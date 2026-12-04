@@ -19215,6 +19215,11 @@
             "title": "include_total_count",
             "description": "Sets total_count in the response."
           },
+          "includeAttributeKeys": {
+            "type": "boolean",
+            "title": "include_attribute_keys",
+            "description": "Include root attribute names for the column picker."
+          },
           "attributeKeys": {
             "type": "array",
             "items": {
@@ -20366,6 +20371,14 @@
               "title": "value"
             },
             "description": "Requested attributes of the root span; missing keys are omitted."
+          },
+          "availableAttributeKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "available_attribute_keys",
+            "description": "Present when include_attribute_keys is requested."
           }
         },
         "title": "TraceSummary",

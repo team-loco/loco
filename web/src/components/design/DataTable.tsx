@@ -1,6 +1,7 @@
 import { ColumnPicker, type ColumnPickerProps } from "./ColumnPicker";
 import { columnCanHide, defaultColumnVisibility, parseColumnVisibility } from "./column-visibility";
 import {
+	columnOrderingFeature,
 	columnResizingFeature,
 	columnSizingFeature,
 	columnVisibilityFeature,
@@ -10,8 +11,8 @@ import {
 	metaHelper,
 	rowPaginationFeature,
 	rowSortingFeature,
-	sortFn_basic,
 	Subscribe,
+	sortFn_basic,
 	tableFeatures,
 	useTable,
 	type Column,
@@ -27,7 +28,7 @@ import {
 	type TableOptions,
 } from "@tanstack/react-table";
 import { NavArrow } from "@/components/design/NavArrow";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from "lucide-react";
 import {
 	Fragment,
 	useRef,
@@ -43,14 +44,7 @@ import {
 
 import { ColumnResizeHandle } from "@/components/design/ColumnResizeHandle";
 import { Button } from "@/components/design/Button";
-import {
-	DropdownMenu,
-	DropdownMenuCheckboxItem,
-	DropdownMenuContent,
-	DropdownMenuGroup,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "@/components/design/DropdownMenu";
+
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -75,14 +69,13 @@ export interface DataColumnMeta {
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
 	label?: string;
-	/** Lets the viewer drag the header onto another movable column's header to reorder them; needs the table's `onColumnMove`. */
-	movable?: boolean;
 	cellClassName?: string;
 	defaultHidden?: boolean;
 }
 
 export const dataTableFeatures = tableFeatures({
 	columnVisibilityFeature,
+	columnOrderingFeature,
 	columnSizingFeature,
 	columnResizingFeature,
 	rowSortingFeature,
@@ -130,7 +123,7 @@ function Template<P extends object>({
 	return typeof render === "function" ? (render(context) as ReactNode) : render;
 }
 
-/** Shared column controls and browser-persisted widths and visibility. Callers can keep either in URL state instead. */
+/** Shared column controls and browser-persisted order, widths and visibility. Callers can keep them in URL state instead. */
 export function useDataTable<T extends RowData>(
 	id: string,
 	options: Omit<TableOptions<Features, T>, "features" | "columns"> & {
@@ -140,6 +133,11 @@ export function useDataTable<T extends RowData>(
 ): ReactTable<Features, T> {
 	const { columnPicker, ...tableOptions } = options;
 	const pickerHeader = columnPicker === undefined ? DataTableColumnsMenu : () => <ColumnPicker {...columnPicker} />;
+	const [storedOrder, setOrder] = useLayout(
+		options.onColumnOrderChange === undefined ? `table.${id}.order` : null,
+		(value) => (Array.isArray(value) ? value.filter((key): key is string => typeof key === "string") : []),
+	);
+	const order = options.state?.columnOrder ?? storedOrder;
 	const external = options.onColumnSizingChange !== undefined;
 	const [stored, setStored] = useLayout(external ? null : `table.${id}`, parseSizing);
 	const [visibility, setVisibility] = useLayout(
@@ -163,6 +161,9 @@ export function useDataTable<T extends RowData>(
 			cell: () => null,
 		});
 	}
+	const ids = columns.map((column) => column.id);
+	const ordered = [...order.filter((key) => ids.includes(key)), ...ids.filter((key) => !order.includes(key))];
+	const pinned = columns.filter((column) => column.meta?.pinEnd).map((column) => column.id);
 	const defaults = defaultColumnVisibility(columns);
 	const fixedVisibility = Object.fromEntries(
 		columns.filter((column) => !columnCanHide(column)).map((column) => [column.id, true]),
@@ -186,8 +187,10 @@ export function useDataTable<T extends RowData>(
 				...options.state?.columnVisibility,
 				...fixedVisibility,
 			},
+			columnOrder: [...ordered.filter((key) => !pinned.includes(key)), ...pinned],
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
 		},
+		onColumnOrderChange: options.onColumnOrderChange ?? setOrder,
 		onColumnVisibilityChange: options.onColumnVisibilityChange ?? setVisibility,
 		onColumnSizingChange:
 			options.onColumnSizingChange ??
@@ -480,7 +483,6 @@ export function DataTable<T extends RowData>({
 	renderExpanded,
 	className,
 	label,
-	onColumnMove,
 }: {
 	table: ReactTable<Features, T>;
 	/** Content of the single row shown when there are no rows; null shows none. */
@@ -505,22 +507,22 @@ export function DataTable<T extends RowData>({
 	renderExpanded?: (row: Row<Features, T>) => ReactNode;
 	className?: string;
 	label?: string;
-	/** Called when a movable column's header is dropped on another's, with the dragged and target column ids. */
-	onColumnMove?: (from: string, to: string) => void;
 }) {
 	const columns = table.getVisibleLeafColumns();
 	const fromRef = useRef<string | null>(null);
 	const [over, setOver] = useState<string | null>(null);
-	const moveProps =
-		onColumnMove === undefined
-			? undefined
-			: (id: string) =>
-					columnMoveProps(
-						id,
-						columns.find((c) => c.id === id)?.columnDef.meta?.movable === true,
-						{ fromRef, over, setOver },
-						onColumnMove,
-					);
+	const moveProps = (id: string) =>
+		columnMoveProps(
+			id,
+			columns.find((column) => column.id === id)?.columnDef.meta?.pinEnd !== true,
+			{ fromRef, over, setOver },
+			(from, to) => {
+				const order = table.getAllLeafColumns().map((column) => column.id);
+				const next = order.filter((key) => key !== from);
+				next.splice(order.indexOf(to), 0, from);
+				table.setColumnOrder(next);
+			},
+		);
 	const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
 	const sizing =
 		preview === null ? table.state.columnSizing : { ...table.state.columnSizing, [preview.id]: preview.width };
@@ -735,44 +737,23 @@ export function expandColumn<T extends RowData>(
 	};
 }
 
-// The tick sits in a box at the start of the option.
-const COLUMN_OPTION =
-	"pr-2.5 pl-8 *:data-[slot=dropdown-menu-checkbox-item-indicator]:right-auto *:data-[slot=dropdown-menu-checkbox-item-indicator]:left-2.5 *:data-[slot=dropdown-menu-checkbox-item-indicator]:size-3.5 *:data-[slot=dropdown-menu-checkbox-item-indicator]:rounded-[4px] *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-[1.5px] *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-line2 *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-inset data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:bg-foreground data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:text-background data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-0 *:data-[slot=dropdown-menu-checkbox-item-indicator]:[&_svg]:size-2.5";
-
 function DataTableColumnsMenu<T extends RowData>({ table }: { table: DataTableInstance<T> }) {
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				render={
-					<Button variant="ghost" size="icon-sm" aria-label="Add a column" title="Add a column" className="text-fg3" />
-				}
-			>
-				<PlusIcon />
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-[220px]">
-				<DropdownMenuGroup>
-					<DropdownMenuLabel>Columns</DropdownMenuLabel>
-					<Subscribe source={table.atoms.columnVisibility}>
-						{(visibility) =>
-							table
-								.getAllLeafColumns()
-								.filter((column) => column.getCanHide())
-								.map((column) => (
-									<DropdownMenuCheckboxItem
-										key={column.id}
-										className={COLUMN_OPTION}
-										checked={visibility[column.id] !== false}
-										onCheckedChange={(on) => {
-											column.toggleVisibility(on);
-										}}
-									>
-										<span className="flex-1">{columnLabel(column)}</span>
-									</DropdownMenuCheckboxItem>
-								))
-						}
-					</Subscribe>
-				</DropdownMenuGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<Subscribe source={table.atoms.columnVisibility}>
+			{(visibility) => {
+				const choices = table.getAllLeafColumns().filter((column) => column.getCanHide());
+				return (
+					<ColumnPicker
+						columns={choices.filter((column) => visibility[column.id] !== false).map((column) => column.id)}
+						options={choices.map((column) => ({ key: column.id, label: columnLabel(column) }))}
+						onColumns={(next) => {
+							table.setColumnVisibility(
+								Object.fromEntries(choices.map((column) => [column.id, next.includes(column.id)])),
+							);
+						}}
+					/>
+				);
+			}}
+		</Subscribe>
 	);
 }

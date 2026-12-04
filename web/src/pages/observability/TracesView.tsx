@@ -103,6 +103,7 @@ function TraceSession({
 		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
+	const [includeAttributeKeys, setIncludeAttributeKeys] = useState(false);
 	const attributeKeys = params.traceCols
 		.filter((key) => key.startsWith(ATTRIBUTE_PREFIX))
 		.map((key) => key.slice(ATTRIBUTE_PREFIX.length));
@@ -136,6 +137,7 @@ function TraceSession({
         {
             ...request,
             attributeKeys,
+            includeAttributeKeys,
             pageSize: params.size,
             orderBy,
             descending: !ascending,
@@ -333,6 +335,8 @@ function TraceSession({
 					</ToggleGroup>
 				</div>
 				<TraceList
+					columnsLoading={includeAttributeKeys && browse.isFetching}
+					onPickerOpen={setIncludeAttributeKeys}
 					visibleColumns={params.traceCols}
 					onColumns={(traceCols) => {
 						void setParams({ traceCols }, { history: "replace" });
@@ -491,6 +495,8 @@ function traceAttributeColumn(id: string): DataColumn<TraceSummary> {
 }
 
 function TraceList({
+	columnsLoading,
+	onPickerOpen,
 	visibleColumns,
 	onColumns,
 	traces,
@@ -507,6 +513,8 @@ function TraceList({
 	onWidths,
 	empty,
 }: {
+	columnsLoading: boolean;
+	onPickerOpen: (open: boolean) => void;
 	visibleColumns: string[];
 	onColumns: (next: string[]) => void;
 	traces: TraceSummary[];
@@ -531,25 +539,44 @@ function TraceList({
 		onOpen,
 	});
 	const custom = visibleColumns.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
+	const available = [
+		...new Set([
+			...custom,
+			...traces.flatMap((trace) =>
+				trace.availableAttributeKeys
+					.filter((key) => key !== "" && new TextEncoder().encode(key).length <= 256)
+					.map((key) => ATTRIBUTE_PREFIX + key),
+			),
+		]),
+	].toSorted();
 	const columns = [
 		...standard.filter((column) => column.id === "span" || visibleColumns.includes(column.id)),
 		...custom.map(traceAttributeColumn),
 	];
 	const table = useDataTable("traces", {
 		columnPicker: {
+			loading: columnsLoading,
+			onOpenChange: onPickerOpen,
 			columns: visibleColumns,
 			onColumns,
 			options: [
 				...standard
 					.filter((column) => column.id !== "span")
 					.map((column) => ({ key: column.id, label: String(column.header) })),
-				...custom.map((key) => ({
+				...available.map((key) => ({
 					key,
 					label: key.slice(ATTRIBUTE_PREFIX.length),
 					mono: true,
+					disabled: !custom.includes(key) && custom.length >= 32,
 				})),
 			],
-			onAddAttribute: (key) => {
+			validateColumn: (key) => {
+				// Matches ListTracesRequest.attribute_keys in observability.proto.
+				if (new TextEncoder().encode(key).length > 256) return "Attribute keys must be 256 bytes or fewer.";
+				if (custom.length >= 32 && key !== "") return "You can show up to 32 attribute columns.";
+				return null;
+			},
+			onAddColumn: (key) => {
 				const id = ATTRIBUTE_PREFIX + key;
 				if (visibleColumns.includes(id) || custom.length >= 32) return;
 				onColumns([...visibleColumns, id]);

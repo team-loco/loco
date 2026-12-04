@@ -6,6 +6,8 @@ import {
 import { cn } from "@/lib/utils";
 export {
 	Combobox,
+	ComboboxInput,
+	ComboboxTrigger,
 	ComboboxChipsInput,
 	ComboboxGroup,
 	ComboboxLabel,

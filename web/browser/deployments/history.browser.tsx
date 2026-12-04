@@ -39,7 +39,7 @@ test("history starts with bounded requests and exposes columns, accessible actio
 	await expect.element(section().getByRole("columnheader", { name: "Message", exact: true })).not.toBeInTheDocument();
 	await expect.element(section().getByText("CLI", { exact: true }).first()).toBeVisible();
 	await section().getByRole("button", { name: "Add a column", exact: true }).click();
-	await page.getByRole("menuitemcheckbox", { name: "Message", exact: true }).click();
+	await page.getByRole("option", { name: "Message", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect
 		.element(

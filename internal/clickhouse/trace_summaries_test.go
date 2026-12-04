@@ -566,9 +566,10 @@ func TestTraceSummarySource(t *testing.T) {
 		}
 	}
 	req := &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-		StartTime: timestamppb.New(f.start),
-		EndTime:   timestamppb.New(f.end),
+		IncludeAttributeKeys: true,
+		Scope:                &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
+		StartTime:            timestamppb.New(f.start),
+		EndTime:              timestamppb.New(f.end),
 		AttributeKeys: []string{
 			httpRouteAttribute,
 			urlPathAttribute,
@@ -594,6 +595,9 @@ func TestTraceSummarySource(t *testing.T) {
 			strings.Join(summary.GetPlatformComponents(), ","),
 			summary.GetHttpPath(),
 			summary.GetHttpPathSource(),
+		}
+		if !slices.Contains(summary.GetAvailableAttributeKeys(), "shared") {
+			t.Fatalf("available keys = %v", summary.GetAvailableAttributeKeys())
 		}
 		attrs := summary.GetAttributes()
 		if _, exists := attrs["absent"]; exists {

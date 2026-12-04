@@ -32,7 +32,7 @@ async function setup(route = "/system/logs?live=0") {
 			level: LogLevel.INFO,
 			body,
 			resourceAttributes: { "service.name": "loco-api" },
-			logAttributes: { request: value },
+			logAttributes: { request: value, time: "UTC" },
 		}),
 	);
 	entries.push(
@@ -72,8 +72,8 @@ test("Source column survives remount, distinguishes identical messages and shows
 	await expect.element(lines().getByRole("row").filter({ hasText: "request completed" })).toHaveLength(2);
 	await expect.element(header()).not.toBeInTheDocument();
 	await page.getByRole("button", { name: "Add a column", exact: true }).click();
-	const toggle = page.getByRole("checkbox", { name: "Source", exact: true });
-	await expect.element(toggle).not.toBeChecked();
+	const toggle = page.getByRole("option", { name: "Source", exact: true });
+	await expect.element(toggle).toHaveAttribute("aria-selected", "false");
 	await toggle.click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(header()).toBeVisible();
@@ -128,3 +128,18 @@ for (const body of ["plain text log", "malformed JSON log"])
 		await openLog(body);
 		await expect.element(detail().getByRole("button", { name: "Parsed JSON", exact: true })).toBeDisabled();
 	});
+
+test("column search suggests loaded log attributes without colliding with fixed columns", async () => {
+	await setup();
+	await lines().getByRole("row").filter({ hasText: "handled request" }).hover();
+	await page.getByRole("button", { name: "Add a column", exact: true }).click();
+	const search = page.getByRole("combobox", { name: "Search columns", exact: true });
+	await search.fill("req");
+	await expect.element(page.getByRole("option", { name: "request", exact: true })).toBeVisible();
+	await search.fill("time");
+	await page.getByRole("option", { name: "time", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(lines().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
+	await expect.element(lines().getByRole("columnheader", { name: "time", exact: true })).toBeVisible();
+	await expect.element(lines().getByRole("row").filter({ hasText: "handled request" })).toMatchTextContent("UTC");
+});

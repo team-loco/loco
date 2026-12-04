@@ -1848,6 +1848,8 @@ type ListTracesRequest struct {
 	Descending bool       `protobuf:"varint,11,opt,name=descending,proto3" json:"descending,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,13,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
+	// Include root attribute names for the column picker.
+	IncludeAttributeKeys bool `protobuf:"varint,15,opt,name=include_attribute_keys,json=includeAttributeKeys,proto3" json:"include_attribute_keys,omitempty"`
 	// Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
 	AttributeKeys []string `protobuf:"bytes,14,rep,name=attribute_keys,json=attributeKeys,proto3" json:"attribute_keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1943,6 +1945,13 @@ func (x *ListTracesRequest) GetDescending() bool {
 func (x *ListTracesRequest) GetIncludeTotalCount() bool {
 	if x != nil {
 		return x.IncludeTotalCount
+	}
+	return false
+}
+
+func (x *ListTracesRequest) GetIncludeAttributeKeys() bool {
+	if x != nil {
+		return x.IncludeAttributeKeys
 	}
 	return false
 }
@@ -2461,9 +2470,11 @@ type TraceSummary struct {
 	// The root span attribute used for http_path: http.route or url.path.
 	HttpPathSource string `protobuf:"bytes,12,opt,name=http_path_source,json=httpPathSource,proto3" json:"http_path_source,omitempty"`
 	// Requested attributes of the root span; missing keys are omitted.
-	Attributes    map[string]string `protobuf:"bytes,13,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Attributes map[string]string `protobuf:"bytes,13,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Present when include_attribute_keys is requested.
+	AvailableAttributeKeys []string `protobuf:"bytes,14,rep,name=available_attribute_keys,json=availableAttributeKeys,proto3" json:"available_attribute_keys,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TraceSummary) Reset() {
@@ -2583,6 +2594,13 @@ func (x *TraceSummary) GetHttpPathSource() string {
 func (x *TraceSummary) GetAttributes() map[string]string {
 	if x != nil {
 		return x.Attributes
+	}
+	return nil
+}
+
+func (x *TraceSummary) GetAvailableAttributeKeys() []string {
+	if x != nil {
+		return x.AvailableAttributeKeys
 	}
 	return nil
 }
@@ -3063,7 +3081,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x120\n" +
 	"\fresource_ids\x18\x02 \x03(\tB\r\xbaH\n" +
 	"\x92\x01\a\"\x05r\x03\xb0\x01\x01R\vresourceIds\x122\n" +
-	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\x85\x05\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\xbb\x05\n" +
 	"\x11ListTracesRequest\x12?\n" +
 	"\x05scope\x18\x01 \x01(\v2!.loco.observability.v1.TraceScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12A\n" +
 	"\n" +
@@ -3079,7 +3097,8 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"descending\x18\v \x01(\bR\n" +
 	"descending\x12.\n" +
-	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount\x12:\n" +
+	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount\x124\n" +
+	"\x16include_attribute_keys\x18\x0f \x01(\bR\x14includeAttributeKeys\x12:\n" +
 	"\x0eattribute_keys\x18\x0e \x03(\tB\x13\xbaH\x10\x92\x01\r\x10 \x18\x01\"\ar\x05\x10\x01(\x80\x02R\rattributeKeys:q\xbaHn\x1al\n" +
 	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"\xa0\x01\n" +
 	"\x12ListTracesResponse\x12A\n" +
@@ -3125,7 +3144,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12%\n" +
 	"\x0eduration_nanos\x18\a \x01(\x04R\rdurationNanos\x12\x1f\n" +
 	"\vstatus_code\x18\b \x01(\tR\n" +
-	"statusCode\"\x86\x05\n" +
+	"statusCode\"\xc0\x05\n" +
 	"\fTraceSummary\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12$\n" +
 	"\x0eroot_span_name\x18\x02 \x01(\tR\frootSpanName\x12!\n" +
@@ -3145,7 +3164,8 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x10http_path_source\x18\f \x01(\tR\x0ehttpPathSource\x12S\n" +
 	"\n" +
 	"attributes\x18\r \x03(\v23.loco.observability.v1.TraceSummary.AttributesEntryR\n" +
-	"attributes\x1a=\n" +
+	"attributes\x128\n" +
+	"\x18available_attribute_keys\x18\x0e \x03(\tR\x16availableAttributeKeys\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd8\a\n" +
