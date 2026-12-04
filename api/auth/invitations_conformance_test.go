@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/validate"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
@@ -98,11 +99,12 @@ func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 		validate.NewServerInterceptor(),
 	)
 	invitations := service.InvitationConfig{TTL: journeyTTL, WebURL: journeyWebURL}
-	orgv1connect.RegisterOrgServiceHandler(
-		server,
-		service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil),
-	)
-	userv1connect.RegisterUserServiceHandler(server, service.NewUserServer(pool, queries, machine))
+	orgs := service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil)
+	orgv1connect.RegisterOrgServiceHandler(server, orgs)
+	adminv1connect.RegisterOrgAdminServiceHandler(server, orgs)
+	users := service.NewUserServer(pool, queries, machine)
+	userv1connect.RegisterUserServiceHandler(server, users)
+	adminv1connect.RegisterUserAdminServiceHandler(server, users)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
 	httpServer := httptest.NewServer(mux)

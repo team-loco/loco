@@ -440,17 +440,20 @@ func TestOTLPIngestIsReadableThroughTheQueryPath(t *testing.T) {
 		t.Fatalf("GetTrace = %v, want the ingested span", spans)
 	}
 
-	series, err := reader.QueryMetrics(t.Context(), &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:     testWorkspaceID,
-		EnvironmentId:   testEnvironmentID,
-		Region:          testRegion,
-		ResourceIds:     []string{testResourceID},
-		StartTime:       timestamppb.New(start),
-		EndTime:         timestamppb.New(end),
-		MetricName:      testMetricName,
-		IntervalSeconds: testIntervalSeconds,
-		Aggregation:     avgAggregation,
-	})
+	series, err := reader.QueryMetrics(
+		t.Context(),
+		&chClient.MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
+			WorkspaceId:     testWorkspaceID,
+			EnvironmentId:   testEnvironmentID,
+			Region:          testRegion,
+			ResourceIds:     []string{testResourceID},
+			StartTime:       timestamppb.New(start),
+			EndTime:         timestamppb.New(end),
+			MetricName:      testMetricName,
+			IntervalSeconds: testIntervalSeconds,
+			Aggregation:     avgAggregation,
+		}},
+	)
 	if err != nil {
 		t.Fatalf("QueryMetrics: %v", err)
 	}
@@ -599,17 +602,20 @@ func TestClusterLevelRowsStayOutOfTenantQueries(t *testing.T) {
 	if len(traceResult.GetSpans()) != 1 {
 		t.Fatalf("GetTrace returned %d spans, want only the workspace's span", len(traceResult.GetSpans()))
 	}
-	series, err := reader.QueryMetrics(t.Context(), &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:     testWorkspaceID,
-		EnvironmentId:   testEnvironmentID,
-		Region:          testRegion,
-		ResourceIds:     []string{testResourceID},
-		StartTime:       timestamppb.New(start),
-		EndTime:         timestamppb.New(end),
-		MetricName:      testMetricName,
-		IntervalSeconds: testIntervalSeconds,
-		Aggregation:     sumAggregation,
-	})
+	series, err := reader.QueryMetrics(
+		t.Context(),
+		&chClient.MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
+			WorkspaceId:     testWorkspaceID,
+			EnvironmentId:   testEnvironmentID,
+			Region:          testRegion,
+			ResourceIds:     []string{testResourceID},
+			StartTime:       timestamppb.New(start),
+			EndTime:         timestamppb.New(end),
+			MetricName:      testMetricName,
+			IntervalSeconds: testIntervalSeconds,
+			Aggregation:     sumAggregation,
+		}},
+	)
 	if err != nil {
 		t.Fatalf("QueryMetrics: %v", err)
 	}
