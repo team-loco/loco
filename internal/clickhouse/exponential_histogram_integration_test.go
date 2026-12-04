@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const zeroSide = "zero"
+
 func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 	f := newQueryFixture(t)
 	start := f.start.Truncate(time.Minute)
@@ -52,7 +54,7 @@ func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 			check.aggregation,
 			got,
 		)
-		if math.Abs(got-check.want) > 1e-8 {
+		if math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-check.want) > 1e-8 {
 			t.Fatalf("%s = %g, want %g", check.aggregation, got, check.want)
 		}
 	}
@@ -72,7 +74,7 @@ func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
 	start := f.start.Truncate(time.Minute)
 	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
 	attrs[regionAttribute] = testRegion
-	for _, side := range []string{"positive", "negative", "zero"} {
+	for _, side := range []string{"positive", "negative", zeroSide} {
 		positiveCounts, negativeCounts := []uint64{20}, []uint64{}
 		metric, want := side+"_native", 1.5
 		var zeroCount uint64
@@ -80,7 +82,7 @@ func TestNativeHistogramPercentilesKeepOuterBucketBoundaries(t *testing.T) {
 			want = -1.5
 			positiveCounts, negativeCounts = negativeCounts, positiveCounts
 		}
-		if side == "zero" {
+		if side == zeroSide {
 			positiveCounts, zeroCount, want = []uint64{}, 20, 0
 		}
 		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
@@ -135,4 +137,52 @@ func TestHistogramZeroPointMassDoesNotFlattenFiniteNegativeBuckets(t *testing.T)
 	check(-0.25)
 	req.Aggregation = "p95"
 	check(0)
+}
+
+func TestNativeHistogramPercentilesCombineDisjointStreams(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	for _, sample := range []struct {
+		pod    string
+		offset int32
+		counts []uint64
+		zero   uint64
+	}{
+		{"low", 0, []uint64{20}, 0},
+		{"high", 2, []uint64{20}, 0},
+		{zeroSide, 0, nil, 10},
+	} {
+		attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		attrs[regionAttribute] = testRegion
+		attrs["k8s.pod.uid"] = sample.pod
+		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,Scale,PositiveOffset,
+ PositiveBucketCounts,ZeroCount,Count,AggregationTemporality)
+ VALUES (?,?,?,?,0,?,?,?,?,1)`, attrs, "disjoint_native", start, start.Add(30*time.Second),
+			sample.offset, sample.counts, sample.zero, uint64(len(sample.counts))*20+sample.zero); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := metricsRequest(start, start.Add(time.Minute))
+	req.MetricName, req.IntervalSeconds = "disjoint_native", 60
+	for _, check := range []struct {
+		aggregation string
+		want        float64
+	}{
+		{medianAggregation, 1.75}, {"p95", 7.5},
+	} {
+		req.Aggregation = check.aggregation
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || len(series[0].GetPoints()) != 1 {
+			t.Fatalf("%s: %v", check.aggregation, series)
+		}
+		got := series[0].GetPoints()[0].GetValue()
+		t.Logf("disjoint native streams %s = %g, want %g", check.aggregation, got, check.want)
+		if math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-check.want) > 1e-8 {
+			t.Fatalf("%s = %g, want %g", check.aggregation, got, check.want)
+		}
+	}
 }

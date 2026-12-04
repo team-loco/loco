@@ -3,7 +3,7 @@ package clickhouse
 import "fmt"
 
 // Both OTLP histogram encodings feed the same rate and percentile calculations.
-// Native bucket layouts are aligned per stream before subtracting cumulative samples.
+// Native bucket layouts are aligned across contributing streams before subtracting samples.
 const histogramTables = `(SELECT
  ResourceAttributes, ScopeName, ScopeVersion, ScopeAttributes, ServiceName, MetricName, Attributes,
  StartTimeUnix, TimeUnix, Count, AggregationTemporality, Flags, WorkspaceId, ResourceId, EnvironmentId,
@@ -48,6 +48,7 @@ func nativeHistogramSamples(name, samples string) string {
  notEmpty(NegativeBucketCounts)) OVER w) AS NegativeBegin,
  toInt64(maxIf(ceil((NegativeOffset+length(NegativeBucketCounts)) * exp2(CommonScale-Scale)),
  notEmpty(NegativeBucketCounts)) OVER w) AS NegativeEnd
- FROM (SELECT *, min(Scale) OVER (PARTITION BY Stream) AS CommonScale FROM %[1]s_raw)
- WINDOW w AS (PARTITION BY Stream))))`, name, samples, bucketCounts("Negative"), bucketCounts("Positive"))
+ FROM (SELECT *, min(Scale) OVER (PARTITION BY Resource, SeriesGroup, Region, Native) AS CommonScale FROM %[1]s_raw)
+ WINDOW w AS (PARTITION BY Resource, SeriesGroup, Region, Native))))`,
+		name, samples, bucketCounts("Negative"), bucketCounts("Positive"))
 }
