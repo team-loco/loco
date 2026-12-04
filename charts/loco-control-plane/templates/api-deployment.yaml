@@ -72,6 +72,13 @@ spec:
                 secretKeyRef:
                   name: {{ include "loco-control-plane.postgresCluster" . }}-app
                   key: uri
+            {{- if .Values.postgres.pooler.enabled }}
+            {{- if hasKey .Values.api.env "DATABASE_POOL_ADDRESS" }}
+            {{- fail "api.env.DATABASE_POOL_ADDRESS cannot be set while postgres.pooler.enabled is true" }}
+            {{- end }}
+            - name: DATABASE_POOL_ADDRESS
+              value: {{ printf "%s-pooler:5432" (include "loco-control-plane.postgresCluster" .) | quote }}
+            {{- end }}
             {{- end }}
             - name: LOCO_SECRETS_TRANSIT_ADDR
               value: {{ include "loco-control-plane.openbaoURL" . | quote }}

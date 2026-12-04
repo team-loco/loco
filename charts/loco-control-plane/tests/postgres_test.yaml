@@ -109,17 +109,18 @@ tests:
     set:
       postgres.enabled: true
     template: templates/postgres.yaml
-    documentSelector: {path: kind, value: NetworkPolicy}
+    documentSelector: {path: spec.podSelector.matchLabels, value: {cnpg.io/cluster: loco-control-plane-postgres, cnpg.io/podRole: instance}}
     asserts:
       - equal:
           path: spec.podSelector.matchLabels
-          value: {cnpg.io/cluster: loco-control-plane-postgres}
+          value: {cnpg.io/cluster: loco-control-plane-postgres, cnpg.io/podRole: instance}
       - equal:
           path: spec.ingress
           value:
             - from:
                 - podSelector: {matchLabels: {app: loco-control-plane-api}}
                 - podSelector: {matchLabels: {cnpg.io/cluster: loco-control-plane-postgres}}
+                - podSelector: {matchLabels: {cnpg.io/poolerName: loco-control-plane-postgres-pooler}}
                 - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}
               ports: [{protocol: TCP, port: 5432}]
             - from:
@@ -132,8 +133,89 @@ tests:
       postgres.clients:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sign-in}}
     template: templates/postgres.yaml
-    documentSelector: {path: kind, value: NetworkPolicy}
+    documentSelector: {path: spec.podSelector.matchLabels, value: {cnpg.io/cluster: loco-control-plane-postgres, cnpg.io/podRole: instance}}
     asserts:
       - contains:
           path: spec.ingress[0].from
           content: {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sign-in}}}
+
+  - it: multiplexes API connections with bounded backends and supports prepared statements
+    set:
+      postgres.enabled: true
+      postgres.pooler.maxConnections: 7
+    template: templates/postgres.yaml
+    documentSelector: {path: kind, value: Pooler}
+    asserts:
+      - equal:
+          path: spec.cluster.name
+          value: loco-control-plane-postgres
+      - equal:
+          path: spec.instances
+          value: 2
+      - equal:
+          path: spec.type
+          value: rw
+      - equal:
+          path: spec.serviceTemplate.spec.sessionAffinity
+          value: ClientIP
+      - equal:
+          path: spec.pgbouncer.poolMode
+          value: transaction
+      - equal:
+          path: spec.pgbouncer.parameters
+          value: {max_client_conn: "200", default_pool_size: "7", max_db_connections: "7", max_prepared_statements: "200", server_idle_timeout: "60"}
+      - matchRegex:
+          path: spec.pgbouncer.image
+          pattern: ^ghcr\.io/cloudnative-pg/pgbouncer:[^@]+@sha256:[a-f0-9]{64}$
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value: {requests: {cpu: 25m, memory: 32Mi}, limits: {memory: 128Mi}}
+
+  - it: routes ordinary API queries through the pooler while retaining the direct database URL
+    set:
+      postgres.enabled: true
+    template: templates/api-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: DATABASE_POOL_ADDRESS, value: "loco-control-plane-postgres-pooler:5432"}
+
+  - it: permits opting out of pooling without removing the database
+    set:
+      postgres.enabled: true
+      postgres.pooler.enabled: false
+    asserts:
+      - hasDocuments: {count: 2}
+        template: templates/postgres.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: DATABASE_POOL_ADDRESS}
+          any: true
+        template: templates/api-deployment.yaml
+
+  - it: refuses conflicting pool routing
+    set:
+      postgres.enabled: true
+      api.env.DATABASE_POOL_ADDRESS: elsewhere:5432
+    template: templates/api-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: api.env.DATABASE_POOL_ADDRESS cannot be set while postgres.pooler.enabled is true
+
+  - it: admits only the API and operator to the pooler even when other database clients are allowed
+    set:
+      postgres.enabled: true
+      postgres.clients:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sign-in}}
+    template: templates/postgres.yaml
+    documentSelector:
+      path: spec.podSelector.matchLabels
+      value: {cnpg.io/poolerName: loco-control-plane-postgres-pooler}
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector: {matchLabels: {app: loco-control-plane-api}}
+                - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}
+              ports: [{protocol: TCP, port: 5432}]

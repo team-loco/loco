@@ -16,3 +16,13 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+  pgbouncer:
+    image: ${PGBOUNCER_IMAGE:?read postgres.pooler.image from the control-plane chart}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer-userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - 6432:6432

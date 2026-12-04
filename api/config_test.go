@@ -294,6 +294,18 @@ func TestNewAPIConfigAcceptsAuditRetentionEqualToEventsRetention(t *testing.T) {
 	}
 }
 
+func TestNewAPIConfigSeparatesPooledQueriesFromDirectSessions(t *testing.T) {
+	clearAPIConfigEnv(t)
+	t.Setenv("DATABASE_POOL_ADDRESS", "pooler:5432")
+	cfg := newAPIConfig()
+	if cfg.Database.PoolAddress != "pooler:5432" {
+		t.Fatalf("pool address = %q", cfg.Database.PoolAddress)
+	}
+	if cfg.Database.URL != testDatabaseURL || cfg.DatabaseListenConfig.ConnString() != testDatabaseURL {
+		t.Fatal("pooling changed the direct migration or listener connection")
+	}
+}
+
 func TestNewAPIConfigCapsDefaultDatabaseMinConnsAtMax(t *testing.T) {
 	clearAPIConfigEnv(t)
 	t.Setenv("DATABASE_MAX_CONNS", "4")

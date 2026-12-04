@@ -136,6 +136,7 @@ func TestControlPlane(t *testing.T) {
 		{"the Gateway routes the API and dashboard", cp.checkRouting},
 		{"the registry sends clients to the API for tokens", cp.checkRegistry},
 		{"OpenBao keeps its keys across an upgrade", cp.checkUpgrade},
+		{"PgBouncer bounds backends and recovers after a restart", cp.checkDatabasePooling},
 		{"a snapshot restores into a reinstalled OpenBao", cp.checkRestore},
 		{"the API issues ingest tokens the ingest proxy takes", cp.checkIngest},
 		{"the API retries only requests that never reached a replica", cp.checkFailover},

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -10,12 +11,14 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 	"github.com/team-loco/loco/api/service"
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/tvm"
+	"go.opentelemetry.io/otel/metric/noop"
 )
 
 const (
@@ -44,7 +47,19 @@ func (emptyRegistry) TagDigest(context.Context, string, string) (string, error) 
 
 func startJobs(t *testing.T, pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob) {
 	t.Helper()
-	client, _, err := newJobs(PurgeConfig{}, time.Second, pool, nil, telemetry{}, workers, periodic)
+	queryPool := pool
+	if address := os.Getenv("LOCO_TEST_POOL_ADDRESS"); address != "" {
+		var err error
+		queryPool, err = db.NewPool(t.Context(), db.Config{
+			URL: pool.Config().ConnConfig.ConnString(), PoolAddress: address,
+			MaxConns: 25, MinConns: 20, StatementTimeout: 15 * time.Second,
+		}, noop.NewMeterProvider())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(queryPool.Close)
+	}
+	client, _, err := newJobs(PurgeConfig{}, time.Second, queryPool, pool, nil, telemetry{}, workers, periodic)
 	if err != nil {
 		t.Fatal(err)
 	}

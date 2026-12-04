@@ -6,7 +6,7 @@ Provide these dependencies before installing the chart:
 
 | Dependency | Configuration |
 | --- | --- |
-| PostgreSQL | `DATABASE_URL` in the API environment Secret; use a direct connection for startup migrations. Set `DATABASE_LISTEN_URL` to a direct connection if normal API queries use a transaction pooler. Or `postgres.enabled: true` runs it on CloudNativePG; see [Bundled PostgreSQL](#bundled-postgresql). |
+| PostgreSQL | `DATABASE_URL` in the API environment Secret; use a direct connection for startup migrations. Set `DATABASE_POOL_ADDRESS` to route ordinary queries through a transaction pooler. Or `postgres.enabled: true` runs it on CloudNativePG; see [Bundled PostgreSQL](#bundled-postgresql). |
 | Identity provider | `AUTH_ISSUERS` in the API environment Secret, with the issuer, audience and web-client settings supported by the API. |
 | Source object storage | Existing S3-compatible bucket and `LOCO_SOURCE_BUCKET*` API environment settings. Without a bucket, source builds are disabled. |
 | Application image registry | Existing registry and `LOCO_REGISTRY_*` API environment settings. Builders and worker nodes must also reach this registry. Or `registry.enabled: true` runs one; see [Bundled registry](#bundled-registry). |
@@ -224,6 +224,8 @@ The bundled PostgreSQL has no backups yet: losing its volumes loses the database
 
 CloudNativePG initializes the database `loco`, owned by the role `loco`, and writes its connection details to the Secret `<release>-postgres-app`. The API reads `DATABASE_URL` from that Secret's `uri` key, which points at the read-write Service `<release>-postgres-rw` on port 5432, and runs its migrations on startup as the database owner. `api.env.DATABASE_URL` is refused while `postgres.enabled` is true; a `DATABASE_URL` in the API environment Secret is overridden. The API pods wait in `CreateContainerConfigError` until the cluster's first instance has initialized and the Secret exists.
 
+`postgres.pooler.enabled` defaults to `true`. A CloudNativePG `Pooler` named `<release>-postgres-pooler` runs `postgres.pooler.instances` PgBouncer replicas (2), each limited to `postgres.pooler.maxConnections` PostgreSQL backends per database (5). The API's ordinary queries use this transaction pool through `DATABASE_POOL_ADDRESS`; migrations and notification listeners connect directly. Thus the default poolers use at most 10 query backends across both replicas, plus direct listeners, migrations and operator connections. Protocol prepared statements remain enabled. The API configures its role's `statement_timeout` default only in the API database, and pooled connections omit that startup parameter because PgBouncer 1.26.1 has an [upstream tracking bug](https://github.com/pgbouncer/pgbouncer/issues/1634). All API replicas must use the same timeout. Recycle the pooler's server connections after changing `DATABASE_STATEMENT_TIMEOUT`; the API refuses a backend with an outdated timeout. Direct migrations explicitly disable the query timeout. The Pooler Service uses client IP affinity so a query cancellation reaches the PgBouncer instance holding its connection. Pods prefer different nodes. `postgres.pooler.image` pins PgBouncer; `postgres.pooler.resources` sets each pod's resources. Setting `postgres.pooler.enabled: false` sends ordinary queries directly again.
+
 The `Cluster` carries `helm.sh/resource-policy: keep`: setting `postgres.enabled: false` or uninstalling the release leaves the cluster, its volumes and its Secrets in place. Delete the `Cluster` yourself to remove the data.
 
 `postgres.databases` adds databases for other services on the same cluster. Each entry has a `name`, an `owner` login role, `createRole: true` to grant that role `CREATEROLE`, and `passwordSecret`, an existing `kubernetes.io/basic-auth` Secret in the release namespace whose `username` is the owner and whose `password` CloudNativePG sets on the role. The chart adds the role to the cluster's managed roles, never as a superuser, and a CloudNativePG `Database` named `<release>-postgres-<name, underscores as dashes>`. CloudNativePG keeps a database when its entry is removed. The owning service connects to `<release>-postgres-rw.<release namespace>:5432` with the role and password from its Secret:
@@ -242,7 +244,7 @@ postgres:
           kubernetes.io/metadata.name: sign-in
 ```
 
-The cluster's NetworkPolicy admits the API pods, the cluster's own instances and the operator namespace on port 5432, and the operator namespace on port 8000, the instance status port. `postgres.clients` adds NetworkPolicy peers admitted on port 5432, such as the namespaces of the services that own `postgres.databases`.
+The cluster's NetworkPolicy admits the API pods, the pooler pods, the cluster's own instances and the operator namespace on port 5432, and the operator namespace on port 8000, the instance status port. The pooler admits the API and operator namespace on port 5432. `postgres.clients` adds NetworkPolicy peers admitted directly to PostgreSQL on port 5432, such as the namespaces of the services that own `postgres.databases`.
 
 ## Bundled registry
 

@@ -60,6 +60,7 @@ spec:
   podSelector:
     matchLabels:
       cnpg.io/cluster: {{ $cluster }}
+      cnpg.io/podRole: instance
   policyTypes:
     - Ingress
   ingress:
@@ -70,6 +71,11 @@ spec:
         - podSelector:
             matchLabels:
               cnpg.io/cluster: {{ $cluster }}
+        {{- if .pooler.enabled }}
+        - podSelector:
+            matchLabels:
+              cnpg.io/poolerName: {{ $cluster }}-pooler
+        {{- end }}
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .operatorNamespace }}
@@ -86,5 +92,69 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+{{- if .pooler.enabled }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: {{ $cluster }}-pooler
+  namespace: {{ $.Release.Namespace }}
+spec:
+  cluster:
+    name: {{ $cluster }}
+  instances: {{ .pooler.instances }}
+  type: rw
+  # Keep pgx cancellation connections on the same pooler as the API connection.
+  serviceTemplate:
+    spec:
+      sessionAffinity: ClientIP
+  pgbouncer:
+    image: {{ .pooler.image | quote }}
+    poolMode: transaction
+    parameters:
+      max_client_conn: "200"
+      default_pool_size: {{ .pooler.maxConnections | quote }}
+      max_db_connections: {{ .pooler.maxConnections | quote }}
+      max_prepared_statements: "200"
+      server_idle_timeout: "60"
+  template:
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    cnpg.io/poolerName: {{ $cluster }}-pooler
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: pgbouncer
+          resources:
+            {{- toYaml .pooler.resources | nindent 12 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $cluster }}-pooler
+  namespace: {{ $.Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/poolerName: {{ $cluster }}-pooler
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: {{ $.Release.Name }}-api
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .operatorNamespace }}
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- end }}
 {{- end }}
 {{- end }}

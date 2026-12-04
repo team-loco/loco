@@ -65,6 +65,7 @@ jobs:
     env:
       MISE_ENABLE_TOOLS: go,yq,github:project-zot/zot
       LOCO_TEST_DATABASE_URL: postgres://loco_test:loco_test@localhost:5432/loco_test?sslmode=disable
+      LOCO_TEST_POOL_ADDRESS: localhost:6432
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,7 +76,9 @@ jobs:
           image-cache: true
 
       - name: Start Postgres
-        run: docker compose -f .github/compose.api-tests.yaml up -d --wait
+        run: |
+          export PGBOUNCER_IMAGE=$(yq '.postgres.pooler.image' charts/loco-control-plane/values.yaml)
+          docker compose -f .github/compose.api-tests.yaml up -d --wait
 
       - name: Run tests
         run: mise run test:api
