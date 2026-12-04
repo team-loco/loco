@@ -790,6 +790,7 @@ func (o *observed) traceSummary(t *testing.T) {
 			OrderBy:   observabilityv1.TraceOrder_TRACE_ORDER_STATUS,
 
 			IncludeTotalCount: true,
+			AttributeKeys:     []string{"loco.workspace.id"},
 		})
 		if err != nil {
 			return err
@@ -798,6 +799,9 @@ func (o *observed) traceSummary(t *testing.T) {
 			listed.GetTotalCount() != 1 || listed.GetSummaries()[0].GetHttpStatusCode() != http.StatusOK ||
 			listed.GetSummaries()[0].GetTraceId() != traceID {
 			return fmt.Errorf("summaries %v, total %d", listed.GetSummaries(), listed.GetTotalCount())
+		}
+		if got := listed.GetSummaries()[0].GetAttributes()["loco.workspace.id"]; got != w.ID {
+			return fmt.Errorf("root workspace attribute = %q, want %q", got, w.ID)
 		}
 		return nil
 	})

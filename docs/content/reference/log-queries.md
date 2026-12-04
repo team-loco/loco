@@ -78,6 +78,10 @@ Terms separated by spaces must all match. `AND` says the same explicitly, `OR` m
 
 The dashboard's traces view and the `query` field of `ListTraces` and `QueryTraceBuckets` take the same syntax, with fields of their own. A trace query selects whole traces: a field matches a trace when any of its spans matches it, so `@user.id:42` finds every trace with a span whose `user.id` is `42`, and `-@user.id:42` finds the traces with no such span.
 
+Use the **+** at the right of the traces results table to choose columns or enter an attribute key. Attribute columns show the root span's value, with span attributes taking precedence over resource attributes. Missing attributes display `—`. These columns describe the root span; query filters still match any span in the trace. Column choices stay in the page URL.
+
+`ListTraces.attribute_keys` requests up to 32 root attribute keys. Each summary returns the requested values in `attributes`, omitting missing keys.
+
 Text matches the root span's name, ignoring case: `checkout` matches a trace whose root span is `POST /Checkout`.
 
 | Field | Matches |

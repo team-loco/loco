@@ -76,7 +76,12 @@ export function SpanPanel({
 		mono?: boolean;
 		filter?: DetailFilter | undefined;
 	}[] = [
-		{ label: installation ? "Component" : "Resource", value: label(selected), mono: false, filter: resourceFilter },
+		{
+			label: installation ? "Component" : "Resource",
+			value: label(selected),
+			mono: false,
+			filter: resourceFilter,
+		},
 		{
 			label: "Duration",
 			value: durationLabel(selected.durationNanos),
@@ -192,7 +197,12 @@ export function SpanPanel({
 						))}
 					</TabsList>
 					<TabsContent value="Links" className="pt-2">
-						<SpanLinks span={selected} linkedFrom={linkedFrom} truncated={incoming.linkedFromTruncated} />
+						<SpanLinks
+							spans={trace.spans}
+							span={selected}
+							linkedFrom={linkedFrom}
+							truncated={incoming.linkedFromTruncated}
+						/>
 					</TabsContent>
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">

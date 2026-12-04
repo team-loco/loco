@@ -274,9 +274,9 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 			title: `@${vmDef.key} values${sampledKeys?.has(vmDef.key) ? ", counts from loaded lines" : ""}`,
 			items,
 		});
-	} else if (km) {
-		const neg = km[1] === "-";
-		const ks = fields.filter((f) => f.key.startsWith((km[2] ?? "").toLowerCase()));
+	} else if (km || cur === "-") {
+		const neg = cur.startsWith("-");
+		const ks = fields.filter((f) => f.key.startsWith((km?.[2] ?? "").toLowerCase()));
 		groups.push({ title: "Attributes", items: ks.map((f) => keyItem(f, neg)) });
 	} else if (cur.trim() === "") {
 		if (pinnedList.length > 0) {
@@ -413,83 +413,87 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 				<div
 					role="presentation"
 					onClick={focusInput}
-					className="flex min-h-10.5 cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-line2 bg-raise py-[5px] pr-1.5 pl-3 focus-within:border-fg3 focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--fg)_7%,transparent)]"
+					className="flex min-h-10.5 cursor-text items-start gap-1.5 rounded-lg border border-line2 bg-raise py-[5px] pr-1.5 pl-3 focus-within:border-fg3 focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--fg)_7%,transparent)]"
 				>
-					<SearchIcon className="mr-0.5 size-3.5 shrink-0 text-fg3" />
-					{tokens.map((t, i) => (
-						<TokenChip
-							key={`${String(i)}-${t.key}-${t.value}`}
-							token={t}
-							reason={support[i]?.ok === true ? null : (support[i]?.reason ?? null)}
-							color={t.key === "resource" ? resourceByName.get(t.value)?.color : undefined}
-							onFlip={() => {
-								setTokens(tokens.map((x, j) => (j === i ? { ...x, neg: !x.neg } : x)));
+					<SearchIcon className="mt-2 mr-0.5 size-3.5 shrink-0 text-fg3" />
+					<div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+						{tokens.map((t, i) => (
+							<TokenChip
+								key={`${String(i)}-${t.key}-${t.value}`}
+								token={t}
+								reason={support[i]?.ok === true ? null : (support[i]?.reason ?? null)}
+								color={t.key === "resource" ? resourceByName.get(t.value)?.color : undefined}
+								onFlip={() => {
+									setTokens(tokens.map((x, j) => (j === i ? { ...x, neg: !x.neg } : x)));
+								}}
+								onRemove={() => {
+									setTokens(tokens.filter((_, j) => j !== i));
+								}}
+							/>
+						))}
+						<ComboboxChipsInput
+							ref={inputRef}
+							aria-keyshortcuts={searchShortcut ? "/" : undefined}
+							onKeyDown={onKeyDown}
+							onFocus={() => {
+								setNow(Date.now());
+								setOpen(true);
 							}}
-							onRemove={() => {
-								setTokens(tokens.filter((_, j) => j !== i));
-							}}
+							placeholder={tokens.length > 0 ? "" : placeholder(view, installation)}
+							aria-label="Search and filter"
+							aria-describedby={textIgnored ? "omni-text-ignored" : undefined}
+							autoComplete="off"
+							spellCheck={false}
+							className={cn(
+								"h-7.5 min-w-[min(200px,100%)] flex-1 border-0 bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-[13px] placeholder:text-fg4",
+								textIgnored && "text-fg3 line-through",
+							)}
 						/>
-					))}
-					<ComboboxChipsInput
-						ref={inputRef}
-						aria-keyshortcuts={searchShortcut ? "/" : undefined}
-						onKeyDown={onKeyDown}
-						onFocus={() => {
-							setNow(Date.now());
-							setOpen(true);
-						}}
-						placeholder={tokens.length > 0 ? "" : placeholder(view, installation)}
-						aria-label="Search and filter"
-						aria-describedby={textIgnored ? "omni-text-ignored" : undefined}
-						autoComplete="off"
-						spellCheck={false}
-						className={cn(
-							"h-7.5 min-w-[200px] flex-1 border-0 bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-[13px] placeholder:text-fg4",
-							textIgnored && "text-fg3 line-through",
+						{textIgnored && (
+							<span id="omni-text-ignored" className="text-[12px] text-fg3">
+								Text search doesn&apos;t filter {view}
+							</span>
 						)}
-					/>
-					{textIgnored && (
-						<span id="omni-text-ignored" className="text-[12px] text-fg3">
-							Text search doesn&apos;t filter {view}
-						</span>
-					)}
-					{(pinned || appliedRecent !== "") && (
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							aria-label={pinned ? "Unpin this search" : "Pin this search"}
-							title={pinned ? "Unpin this search" : "Pin this search"}
-							onClick={(e) => {
-								e.stopPropagation();
-								updatePinned((list) =>
-									pinned ? list.filter((x) => x !== curQuery) : [curQuery, ...list].slice(0, MAX_PINNED),
-								);
-								toast.success(pinned ? "Unpinned" : "Pinned");
-							}}
-							className={cn(pinned ? "text-warn hover:text-warn" : "text-fg3")}
-						>
-							<StarIcon className={cn("size-[15px]", pinned && "fill-current")} />
-						</Button>
-					)}
-					{curQuery !== "" && (
-						<Button
-							variant="plain-link"
-							onClick={(e) => {
-								e.stopPropagation();
-								setText("");
-								setQuery([], "");
-								focusInput();
-							}}
-							className="px-1 text-[12px] text-fg3"
-						>
-							Clear
-						</Button>
-					)}
-					{searchShortcut && (
-						<Kbd aria-hidden="true" className="size-5.5 shrink-0 justify-center p-0 text-[12.5px]">
-							/
-						</Kbd>
-					)}
+					</div>
+					<div className="flex shrink-0 items-center gap-1.5">
+						{(pinned || appliedRecent !== "") && (
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								aria-label={pinned ? "Unpin this search" : "Pin this search"}
+								title={pinned ? "Unpin this search" : "Pin this search"}
+								onClick={(e) => {
+									e.stopPropagation();
+									updatePinned((list) =>
+										pinned ? list.filter((x) => x !== curQuery) : [curQuery, ...list].slice(0, MAX_PINNED),
+									);
+									toast.success(pinned ? "Unpinned" : "Pinned");
+								}}
+								className={cn(pinned ? "text-warn hover:text-warn" : "text-fg3")}
+							>
+								<StarIcon className={cn("size-[15px]", pinned && "fill-current")} />
+							</Button>
+						)}
+						{curQuery !== "" && (
+							<Button
+								variant="plain-link"
+								onClick={(e) => {
+									e.stopPropagation();
+									setText("");
+									setQuery([], "");
+									focusInput();
+								}}
+								className="px-1 text-[12px] text-fg3"
+							>
+								Clear
+							</Button>
+						)}
+						{searchShortcut && (
+							<Kbd aria-hidden="true" className="size-5.5 shrink-0 justify-center p-0 text-[12.5px]">
+								/
+							</Kbd>
+						)}
+					</div>
 				</div>
 				<ComboboxContent
 					anchor={anchor}
@@ -610,7 +614,7 @@ function TokenChip({
 		<span
 			data-slot="query-token"
 			className={cn(
-				"inline-flex h-6.5 items-center overflow-hidden rounded-sm border border-line2 bg-panel",
+				"inline-flex h-6.5 max-w-full items-center overflow-hidden rounded-sm border border-line2 bg-panel",
 				reason !== null && "opacity-55",
 			)}
 		>
@@ -623,7 +627,7 @@ function TokenChip({
 					onFlip();
 				}}
 				className={cn(
-					"flex h-full items-center gap-[5px] pr-1 pl-2 font-mono text-[12px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+					"flex h-full min-w-0 items-center gap-[5px] whitespace-nowrap pr-1 pl-2 font-mono text-[12px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
 					neg ? "text-bad-fg" : "text-foreground",
 					reason !== null && "line-through",
 				)}
@@ -633,7 +637,9 @@ function TokenChip({
 				</span>
 				{levelDot !== null && <span className={cn("size-[7px] rounded-[2px]", levelDot)} />}
 				{color !== undefined && <Dot color={color} />}
-				{token.value}
+				<span className="truncate" title={token.value}>
+					{token.value}
+				</span>
 			</button>
 			<button
 				type="button"
@@ -642,7 +648,7 @@ function TokenChip({
 					e.stopPropagation();
 					onRemove();
 				}}
-				className="flex h-full w-5 items-center justify-center rounded-none text-fg3 hover:bg-panel2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				className="flex h-full w-5 shrink-0 items-center justify-center rounded-none text-fg3 hover:bg-panel2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			>
 				<XIcon className="size-3" />
 			</button>

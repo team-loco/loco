@@ -496,6 +496,17 @@ message ListTracesRequest {
   bool descending = 11;
   // Sets total_count in the response.
   bool include_total_count = 13;
+  // Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
+  repeated string attribute_keys = 14 [(buf.validate.field).repeated = {
+    max_items: 32
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_bytes: 256
+      }
+    }
+  }];
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -609,6 +620,8 @@ message TraceSummary {
   repeated string platform_components = 11;
   // The root span attribute used for http_path: http.route or url.path.
   string http_path_source = 12;
+  // Requested attributes of the root span; missing keys are omitted.
+  map<string, string> attributes = 13;
 }
 
 message TraceSpan {
