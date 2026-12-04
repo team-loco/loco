@@ -35,7 +35,7 @@ const capacityListPageSize = 500
 type capacityWatch struct {
 	nodes, pods *capacityStore
 	ctx         context.Context
-	stop        context.CancelFunc
+	stop        context.CancelCauseFunc
 	done        chan struct{}
 	ready       chan struct{}
 }
@@ -56,7 +56,7 @@ func (i *Inspector) StartCapacity(ctx context.Context, cfg *rest.Config, buildNa
 }
 
 func (i *Inspector) startCapacity(parent context.Context, client kubernetes.Interface, buildNamespace string) error {
-	ctx, stop := context.WithCancel(parent)
+	ctx, stop := context.WithCancelCause(parent)
 	ctx, onWatchError := kube.StopOnDeadWatch(ctx)
 	w := &capacityWatch{ctx: ctx, stop: stop, done: make(chan struct{}), ready: make(chan struct{}),
 		nodes: newCapacityStore(), pods: newCapacityStore()}
@@ -171,7 +171,7 @@ func (i *Inspector) startCapacity(parent context.Context, client kubernetes.Inte
 
 func (i *Inspector) StopCapacity() {
 	if i.capacity != nil {
-		i.capacity.stop()
+		i.capacity.stop(fmt.Errorf("cluster capacity watches stopped: %w", context.Canceled))
 		<-i.capacity.done
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
 
 	charmLog "charm.land/log/v2"
@@ -220,7 +221,6 @@ func run() (err error) {
 	}
 
 	d, err := newDeps(ctx, ac, pool, sessionPool, clickhouse, telemetry{
-		tracer: tracerProvider,
 		meter:  meterProvider,
 		stores: storeMetrics,
 	})
@@ -685,7 +685,7 @@ func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {
 // connections still open.
 func shutdown(server, pprofServer *http.Server, drainTimeout time.Duration) error {
 	ctx := context.Background()
-	drainCtx, cancel := context.WithTimeout(ctx, drainTimeout)
+	drainCtx, cancel := contextcause.WithTimeout(ctx, drainTimeout, "API request draining")
 	defer cancel()
 
 	if pprofServer != nil {

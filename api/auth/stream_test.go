@@ -8,11 +8,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/team-loco/loco/api/pkg/tracingtest"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/internal/contextcause"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 func TestGuardStreamEndsIdleStreamsOnCredentialOrPermissionLoss(t *testing.T) {
@@ -186,5 +189,38 @@ func TestGuardStreamEndsARecheckCancelledByStopWithoutError(t *testing.T) {
 		if span.Status().Code == codes.Error {
 			t.Fatalf("%s status = %+v, want no error", span.Name(), span.Status())
 		}
+	}
+}
+
+func TestGuardStreamCleanupPreservesTheStreamDeadlineReason(t *testing.T) {
+	recorder := tracingtest.Record(t)
+	ctx, span := otel.Tracer("test").Start(t.Context(), "deployment watch")
+	ctx = WithStreamValidation(ctx, StreamConfig{Interval: time.Hour, Timeout: time.Second},
+		func(context.Context) (reqctx.Principal, error) { return reqctx.Principal{}, nil })
+	ctx, stop, err := GuardStream(ctx, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline, cancel := contextcause.WithTimeout(ctx, -time.Nanosecond, "deployment watch maximum duration")
+	defer cancel()
+	// Stream handlers record their own deadline before stopping credential monitoring.
+	otelsetup.RecordCancellationCause(deadline)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	span.End()
+	var reason string
+	for _, recorded := range recorder.Ended() {
+		if recorded.Name() != "deployment watch" {
+			continue
+		}
+		for _, attr := range recorded.Attributes() {
+			if attr.Key == "context.cause" {
+				reason = attr.Value.AsString()
+			}
+		}
+	}
+	if want := context.Cause(deadline).Error(); reason != want {
+		t.Fatalf("stream reason = %q, want %q", reason, want)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/internal/contextcause"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -95,7 +96,7 @@ type inventoryPlacement struct {
 
 // inventory marks interrupted staging writes pending so the API retries the Apply.
 func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
-	ctx, cancel := context.WithTimeout(ctx, inventoryListTimeout)
+	ctx, cancel := contextcause.WithTimeout(ctx, inventoryListTimeout, "placement inventory listing")
 	defer cancel()
 	var placements []inventoryPlacement
 	continuation := ""

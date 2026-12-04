@@ -34,14 +34,14 @@ func workspaceNamespaceSelector() labels.Selector {
 }
 
 type namespacePullWatch struct {
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 	done   chan struct{}
 }
 
 func (r *PlacementReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events chan<- event.GenericEvent) error {
 	return mgr.Add(manager.RunnableFunc(func(parent context.Context) (result error) {
 		ctx, cancel := context.WithCancelCause(parent)
-		defer cancel(nil)
+		defer cancel(fmt.Errorf("workspace pod-event watcher stopped: %w", context.Canceled))
 		namespaces, namespaceErr := mgr.GetCache().GetInformer(ctx, &corev1.Namespace{})
 		if namespaceErr != nil {
 			return fmt.Errorf("watch workspace namespaces: %w", namespaceErr)
@@ -59,7 +59,7 @@ func (r *PlacementReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events c
 			watch, watching := watches[ns.Name]
 			if !active {
 				if watching {
-					watch.cancel()
+					watch.cancel(fmt.Errorf("workspace namespace %s no longer active: %w", ns.Name, context.Canceled))
 					<-watch.done
 					delete(watches, ns.Name)
 					r.forgetPodEventNamespace(ns.Name)
@@ -84,7 +84,7 @@ func (r *PlacementReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events c
 				cancel(fmt.Errorf("create pull informer for %s: %w", ns.Name, err))
 				return
 			}
-			watchCtx, stop := context.WithCancel(ctx)
+			watchCtx, stop := context.WithCancelCause(ctx)
 			forward := func(obj any) {
 				if obj, ok := obj.(client.Object); ok {
 					select {
@@ -96,7 +96,7 @@ func (r *PlacementReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events c
 			if _, err := informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
 				AddFunc: forward, UpdateFunc: func(_, obj any) { forward(obj) },
 			}); err != nil {
-				stop()
+				stop(fmt.Errorf("pull event handler setup failed: %w: %w", err, context.Canceled))
 				cancel(fmt.Errorf("handle pull events for %s: %w", ns.Name, err))
 				return
 			}
@@ -129,12 +129,12 @@ func (r *PlacementReconciler) watchWorkspacePodEvents(mgr ctrl.Manager, events c
 			return fmt.Errorf("handle workspace namespaces: %w", err)
 		}
 		defer func() {
-			cancel(nil)
+			cancel(fmt.Errorf("workspace pod-event watcher stopped: %w", context.Canceled))
 			result = errors.Join(result, namespaces.RemoveEventHandler(registration))
 			mu.Lock()
 			defer mu.Unlock()
 			for name, watch := range watches {
-				watch.cancel()
+				watch.cancel(context.Cause(ctx))
 				<-watch.done
 				r.forgetPodEventNamespace(name)
 			}

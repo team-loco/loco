@@ -68,10 +68,14 @@ func untrustedCaller(*http.Request) bool {
 }
 
 func withServerTracing(next http.Handler) http.Handler {
-	return otelhttp.NewHandler(next, defaultServiceName,
+	handler := otelhttp.NewHandler(next, defaultServiceName,
 		otelhttp.WithFilter(traceHTTPRequest),
 		otelhttp.WithPublicEndpointFn(untrustedCaller),
 	)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := otelsetup.WithHTTPRequestContext(r.Context())
+		handler.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func newTracingInterceptor() (connect.ServerInterceptor, error) {

@@ -20,6 +20,7 @@ import (
 
 	"github.com/team-loco/loco/internal/clickhouse/migrationlock"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
+	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/observability-proxy/pkg/config"
 	"github.com/team-loco/loco/observability-proxy/pkg/ingest"
 )
@@ -115,7 +116,7 @@ func openConn(cfg *config.Config, maxConns int) (driver.Conn, error) {
 // the writer. The retry budget covers waiting for the lock as well as the migrations.
 func (s *ingestServer) start(ctx context.Context, cfg *config.Config) error {
 	schema := migrations.Config{DSN: cfg.ClickHouseMigratorURL, Database: cfg.ClickHouseDB}
-	budgetCtx, cancel := context.WithTimeout(ctx, cfg.MigrationRetryBudget)
+	budgetCtx, cancel := contextcause.WithTimeout(ctx, cfg.MigrationRetryBudget, "telemetry schema initialization")
 	defer cancel()
 	err := s.lock.WithLock(budgetCtx, func(lockCtx context.Context) error {
 		return migrations.UpWithRetry(lockCtx, schema, cfg.MigrationRetryInterval)

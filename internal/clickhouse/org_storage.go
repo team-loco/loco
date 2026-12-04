@@ -29,7 +29,7 @@ LIMIT ?`
 
 // OrgStorage returns the limit organizations with the most telemetry on disk, the unattributed disk and the total.
 func (c *Client) OrgStorage(ctx context.Context, limit int) (*clusterv1.ListOrgTelemetryStorageResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	query := orgStorageQuery + fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	rows, err := c.query(ctx, "OrgStorage", query, limit)

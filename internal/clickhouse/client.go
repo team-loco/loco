@@ -1,12 +1,15 @@
 package clickhouse
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	"github.com/team-loco/loco/internal/contextcause"
 )
 
 type Client struct {
@@ -39,4 +42,8 @@ func (c *Client) Close() {
 	if err := c.conn.Close(); err != nil {
 		slog.Error("failed to close clickhouse connection", "error", err)
 	}
+}
+
+func (c *Client) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return contextcause.WithTimeout(ctx, c.queryTimeout, "ClickHouse query")
 }

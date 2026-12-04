@@ -15,6 +15,8 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
+	"github.com/team-loco/loco/internal/contextcause"
+	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -59,8 +61,9 @@ func (s *ObservabilityServer) TailLogs(
 			err = authErr
 		}
 	}()
-	ctx, cancel := context.WithTimeout(ctx, s.cfg.MaxTailDuration)
+	ctx, cancel := contextcause.WithTimeout(ctx, s.cfg.MaxTailDuration, "live log tail maximum duration")
 	defer cancel()
+	defer otelsetup.RecordCancellationCause(ctx)
 	// The first poll can find nothing for seconds; open the stream for the client before it.
 	if err = stream.SendHeaders(); err != nil {
 		return err

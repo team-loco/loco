@@ -17,7 +17,7 @@ var ErrCapacitySampleID = errors.New("invalid capacity sample ID")
 
 // CapacitySampleAt resolves a pinned collection ID and confirms the collection is still complete.
 func (c *Client) CapacitySampleAt(ctx context.Context, cluster, id string) (CapacitySample, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	separator := strings.LastIndexByte(id, ':')
 	if separator <= 0 {
@@ -69,7 +69,7 @@ AND MetricName=? AND Attributes['source_id']=? AND TimeUnix=fromUnixTimestamp64M
 
 // CapacityNodeNative reads one node's native capacity; ok is false when it reports none.
 func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (NodeCapacity, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	native, err := c.nodeCapacities(ctx, cluster, []string{name})
 	if err != nil {
@@ -115,7 +115,7 @@ func (c *Client) CapacityConsumers(
 	sample CapacitySample,
 	q CapacityConsumerQuery,
 ) (CapacityConsumerPage, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	// Resources aggregate across the whole node, so the node's totals stay whole-node;
 	// the selected workspace scopes only the consumers.

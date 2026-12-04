@@ -85,12 +85,13 @@ func (ss *syncSession) sendLoop(ctx context.Context, sendErr chan<- error) {
 	}
 }
 
-func (a *Agent) syncLoop(ctx context.Context) error {
-	streamCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+func (a *Agent) syncLoop(ctx context.Context) (result error) {
+	streamCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(fmt.Errorf("sync stream completed: %w", context.Canceled))
 
 	stream, err := a.client.Sync(streamCtx)
 	if err != nil {
+		cancel(fmt.Errorf("opening sync stream failed: %w: %w", err, context.Canceled))
 		return err
 	}
 
@@ -113,7 +114,11 @@ func (a *Agent) syncLoop(ctx context.Context) error {
 	a.stats.queues.Store(&syncQueues{outbound: session.outbound, builds: buildOps})
 	var workers sync.WaitGroup
 	defer func() {
-		cancel()
+		cause := fmt.Errorf("sync stream completed: %w", context.Canceled)
+		if result != nil {
+			cause = fmt.Errorf("sync stream ended: %w: %w", result, context.Canceled)
+		}
+		cancel(cause)
 		closeStream(ctx, stream)
 		workers.Wait()
 		a.stats.connected.Store(0)

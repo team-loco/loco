@@ -10,6 +10,7 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
+	"github.com/team-loco/loco/internal/contextcause"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -243,7 +244,7 @@ func (s *ImageSweeper) deleteUnusedManifest(
 			return nil
 		}
 		// A short deadline bounds how long a build's success waits for the registry.
-		deleteCtx, cancel := context.WithTimeout(ctx, manifestDeleteTimeout)
+		deleteCtx, cancel := contextcause.WithTimeout(ctx, manifestDeleteTimeout, "registry manifest deletion")
 		defer cancel()
 		if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
 			return err

@@ -54,7 +54,7 @@ type CapacityScope struct {
 }
 
 func (c *Client) CapacityTotals(ctx context.Context, s CapacitySample, scope CapacityScope) ([]CapacityTotals, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	return c.capacityTotals(ctx, []CapacitySample{s}, scope)
 }
@@ -186,7 +186,7 @@ func (c *Client) CapacityRanked(
 	scope CapacityScope,
 	rank CapacityRank,
 ) ([]CapacityTotals, []CapacitySample, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	samples, err := c.capacitySamples(ctx, clusters)
 	if err != nil {
@@ -347,7 +347,7 @@ func (c *Client) CapacityNodes(
 	memory bool,
 	limit, offset int,
 ) (CapacityNodePage, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	samples, err := c.capacitySamples(ctx, []string{cluster})
 	if err != nil {
@@ -444,7 +444,7 @@ func (c *Client) CapacityInventory(
 	clusters []string,
 	scope CapacityScope,
 ) ([]CapacityTotals, []CapacitySample, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.queryTimeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 	samples, err := c.capacitySamples(ctx, clusters)
 	if err != nil {
