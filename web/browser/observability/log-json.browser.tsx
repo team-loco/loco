@@ -32,7 +32,7 @@ async function setup(route = "/system/logs?live=0") {
 			level: LogLevel.INFO,
 			body,
 			resourceAttributes: { "service.name": "loco-api" },
-			logAttributes: { request: value, time: "UTC" },
+			logAttributes: { request: value, time: "UTC", "attribute:time": "distinct", "table-controls": "safe" },
 		}),
 	);
 	entries.push(
@@ -136,10 +136,15 @@ test("column search suggests loaded log attributes without colliding with fixed 
 	const search = page.getByRole("combobox", { name: "Search columns", exact: true });
 	await search.fill("req");
 	await expect.element(page.getByRole("option", { name: "request", exact: true })).toBeVisible();
-	await search.fill("time");
-	await page.getByRole("option", { name: "time", exact: true }).click();
+	for (const key of ["time", "attribute:time", "table-controls"]) {
+		await search.fill(key);
+		await page.getByRole("option", { name: key, exact: true }).click();
+	}
 	await userEvent.keyboard("{Escape}");
 	await expect.element(lines().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
 	await expect.element(lines().getByRole("columnheader", { name: "time", exact: true })).toBeVisible();
-	await expect.element(lines().getByRole("row").filter({ hasText: "handled request" })).toMatchTextContent("UTC");
+	const row = lines().getByRole("row").filter({ hasText: "handled request" });
+	for (const value of ["UTC", "distinct", "safe"]) {
+		await expect.element(row.getByRole("cell", { name: value, exact: true })).toBeVisible();
+	}
 });

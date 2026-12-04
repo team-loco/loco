@@ -566,6 +566,7 @@ function TraceList({
 				...available.map((key) => ({
 					key,
 					label: key.slice(ATTRIBUTE_PREFIX.length),
+					attributeKey: key.slice(ATTRIBUTE_PREFIX.length),
 					mono: true,
 					disabled: !custom.includes(key) && custom.length >= 32,
 				})),

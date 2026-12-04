@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 export interface ColumnOption {
 	key: string;
 	label: string;
+	attributeKey?: string;
 	mono?: boolean;
 	disabled?: boolean;
 }
@@ -59,7 +60,7 @@ export function ColumnPicker({
 	const [attribute, setAttribute] = useState("");
 	const query = attribute.trim().toLowerCase();
 	const matching = options.filter((option) => option.label.toLowerCase().includes(query));
-	const exact = options.some((option) => option.label === attribute.trim());
+	const exact = options.some((option) => option.attributeKey === attribute.trim());
 	const hasCustomKey = query !== "" && !exact;
 	const error = hasCustomKey ? (validateColumn?.(attribute.trim()) ?? null) : null;
 	const canAdd = onAddColumn !== undefined && hasCustomKey;
