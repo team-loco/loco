@@ -487,6 +487,7 @@ func publishReservationPods(t *testing.T, client *ch.Client, cluster uuid.UUID, 
 		labels := map[string]string{
 			capacitymetrics.Source:      source,
 			capacitymetrics.PodUID:      fmt.Sprintf("pod-%d", i),
+			capacitymetrics.Pod:         fmt.Sprintf("pod-%d", i),
 			capacitymetrics.Node:        pod.node,
 			capacitymetrics.Workspace:   pod.workspace,
 			capacitymetrics.Resource:    pod.resource,
@@ -565,5 +566,134 @@ func TestControlPlaneNodesListFromTheirNativeCapacity(t *testing.T) {
 	if len(nodes) != 1 || nodes[0].GetName() != controlPlaneNode || !nodes[0].GetReady() ||
 		nodes[0].GetCpuMillicoresAllocatable() != 4000 || listed.GetSample() != nil {
 		t.Fatalf("control-plane nodes = %v, want cp-node ready with 4 CPUs and no reservation sample", listed)
+	}
+}
+
+func TestCapacityTelemetryClusterNamespacesAndPods(t *testing.T) {
+	t.Parallel()
+	const nodeA, nodeB = "node-a", "node-b"
+	const systemNamespace = "loco-system"
+	const secondPod = "pod-1"
+	const podKind = "pod"
+	f := newDeployFixture(t)
+	client := newTestClickHouse(t)
+	cfg := testAgentConfig()
+	server := NewClusterAdminServer(
+		f.pool,
+		f.queries,
+		cfg.JoinTokenTTL,
+		cfg.JoinTokenMaxTTL,
+		testHeartbeatInterval,
+		client,
+	)
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+	publishReservationPods(t, client, f.clusterID, at, []reservationPod{
+		{node: nodeA, namespace: systemNamespace, cpu: 100, memory: 10},
+		{node: nodeB, namespace: systemNamespace, cpu: 200, memory: 20},
+		{node: nodeB, namespace: "loco-obs", cpu: 50, memory: 30},
+	})
+	ctx := systemAdminContext(t)
+	nodes, err := server.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &clusterv1.GetNodeAllocationsRequest{ClusterId: f.clusterID.String(), SampleId: nodes.GetSample().GetId()}
+	cluster, err := server.GetNodeAllocations(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cluster.GetTotalCount() != 2 || cluster.GetConsumers()[0].GetName() != systemNamespace ||
+		cluster.GetConsumers()[0].GetCpuMillicores() != 300 {
+		t.Fatalf("cluster namespaces=%v", cluster)
+	}
+	req.Namespace = systemNamespace
+	req.Sort = updateNameField
+	req.Ascending = true
+	pods, err := server.GetNodeAllocations(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pods.GetTotalCount() != 2 || pods.GetConsumers()[0].GetName() != "pod-0" ||
+		pods.GetConsumers()[1].GetName() != secondPod {
+		t.Fatalf("namespace pods=%v", pods)
+	}
+	if pods.GetConsumers()[0].GetKind() != podKind {
+		t.Fatalf("pod consumer=%v", pods.GetConsumers()[0])
+	}
+	req.Query = secondPod
+	filtered, err := server.GetNodeAllocations(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filtered.GetTotalCount() != 1 || filtered.GetConsumers()[0].GetCpuMillicores() != 200 {
+		t.Fatalf("pod search=%v", filtered)
+	}
+	req.Query = ""
+	req.Node = nodeA
+	node, err := server.GetNodeAllocations(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if node.GetTotalCount() != 1 || node.GetConsumers()[0].GetName() != "pod-0" {
+		t.Fatalf("node scope=%v", node)
+	}
+}
+
+func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newTestClickHouse(t)
+	workspace := f.tenant.workspace(t, "sort-reservations")
+	pods := make([]reservationPod, 0, 12)
+	ids := make([]uuid.UUID, 0, 12)
+	for i := range 12 {
+		resource := f.tenant.resource(t, workspace, fmt.Sprintf("sort-seed-%02d", i), &resourcev1.ServiceSpec{})
+		ids = append(ids, resource)
+		pods = append(pods, reservationPod{node: reservationNode, workspace: workspace.String(),
+			resource: resource.String(), namespace: "sort-reservations", cpu: int64(i + 1)})
+	}
+	// Oppose display-name order to ID order so UUID sorting cannot accidentally pass.
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	for i, id := range ids {
+		if _, err := f.pool.Exec(t.Context(), "UPDATE resources SET name=$2 WHERE id=$1",
+			id, fmt.Sprintf("sort-%02d", len(ids)-1-i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publishReservationPods(t, client, f.clusterID, time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute), pods)
+	cfg := testAgentConfig()
+	server := NewClusterAdminServer(f.pool, f.queries, cfg.JoinTokenTTL, cfg.JoinTokenMaxTTL,
+		testHeartbeatInterval, client)
+	ctx := systemAdminContext(t)
+	nodes, err := server.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ascending := range []bool{true, false} {
+		var names []string
+		for page := range 2 {
+			response, readErr := server.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
+				ClusterId: f.clusterID.String(), SampleId: nodes.GetSample().GetId(), WorkspaceId: workspace.String(),
+				Sort: updateNameField, Ascending: ascending, Page: int32(page),
+			})
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			for _, consumer := range response.GetConsumers() {
+				names = append(names, consumer.GetName())
+			}
+		}
+		if len(names) != 12 {
+			t.Fatalf("resource pages=%v", names)
+		}
+		for i, name := range names {
+			index := i
+			if !ascending {
+				index = 11 - i
+			}
+			if want := fmt.Sprintf("sort-%02d", index); name != want {
+				t.Fatalf("resource pages=%v, position %d want %s", names, i, want)
+			}
+		}
 	}
 }

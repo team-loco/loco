@@ -83,9 +83,12 @@ func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (
 
 // CapacityConsumerQuery selects one page of a node's namespaces, or of one workspace's resources.
 type CapacityConsumerQuery struct {
-	Node, Workspace string
-	Memory          bool
-	RemainderOnly   bool
+	Node, Workspace, Namespace string
+	Sort                       string
+	NameIDs, Names             []string
+	Ascending                  bool
+	Memory                     bool
+	RemainderOnly              bool
 	// Search keeps consumers whose ID contains it or whose ID is in Matches.
 	Search        string
 	Matches       []string
@@ -123,6 +126,9 @@ func (c *Client) CapacityConsumers(
 	if q.Workspace != "" {
 		scope.Group = CapacityByResource
 	}
+	if q.Namespace != "" {
+		scope.Group = CapacityByPod
+	}
 	totals, totalArgs, err := capacityTotalsQuery(scope)
 	if err != nil {
 		return CapacityConsumerPage{}, err
@@ -131,9 +137,27 @@ func (c *Client) CapacityConsumers(
 	if err != nil {
 		return CapacityConsumerPage{}, err
 	}
-	metric := "cpu"
+	metric := PodCPU
 	if q.Memory {
-		metric = "memory"
+		metric = PodMemory
+	}
+	order := metric + " DESC,id"
+	var nameArgs []any
+	if q.Sort != "" {
+		column := map[string]string{
+			"name": "id", PodCPU: PodCPU, PodMemory: PodMemory, "pods": "pods", "resources": "resources",
+		}[q.Sort]
+		if column == "" {
+			return CapacityConsumerPage{}, errors.New("invalid consumer sort")
+		}
+		if q.Sort == "name" && len(q.NameIDs) > 0 {
+			column = "transform(id,?,?,id)"
+			nameArgs = []any{q.NameIDs, q.Names}
+		}
+		order = column + " DESC,id"
+		if q.Ascending {
+			order = column + " ASC,id"
+		}
 	}
 	// One aggregation ranks every consumer. Window totals carry the remainder, the match
 	// count and the node's totals on every returned row, so an empty page keeps them.
@@ -145,7 +169,7 @@ FROM (
  SELECT *,
   listed AND (NOT ? OR has(?,id) OR positionCaseInsensitive(id,?)>0) AS hit,
   toInt64(countIf(hit) OVER ()) AS matched,
-  toInt64(countIf(hit) OVER (ORDER BY consumer DESC,rank ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
+  toInt64(countIf(hit) OVER (ORDER BY consumer DESC,` + order + ` ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
    AS matched_position,
   sumIf(cpu,remainder) OVER () AS rest_cpu,sumIf(memory,remainder) OVER () AS rest_memory,
   sumIf(pods,remainder) OVER () AS rest_pods,sumIf(resources,remainder) OVER () AS rest_resources,
@@ -156,25 +180,26 @@ FROM (
   FROM (
    SELECT resource AS id,organization,workspace,runtime_cpu+build_cpu AS cpu,
     runtime_memory+build_memory AS memory,toInt64(pod_count) AS pods,
-    toInt64(if(workspace='',0,resource_count)) AS resources,(?='' OR workspace=?) AS consumer,
+    toInt64(if(workspace='',0,resource_count)) AS resources,
+    (?='' OR workspace=?) AND (?='' OR startsWith(resource,concat(?,'/'))) AS consumer,
     row_number() OVER (PARTITION BY consumer ORDER BY ` + metric + ` DESC,id) AS rank
    FROM (` + totals + `)
   )
  )
 )
 WHERE top OR on_page
-ORDER BY consumer DESC,rank`
+ORDER BY consumer DESC,matched_position`
 	matches := q.Matches
 	if matches == nil {
 		matches = []string{}
 	}
 	// Placeholders in the order they appear in the query text.
-	args := append([]any{
-		q.Offset + 1, q.Offset + q.Limit,
-		q.Search != "", matches, q.Search,
+	args := append([]any{q.Offset + 1, q.Offset + q.Limit, q.Search != "", matches, q.Search}, nameArgs...)
+	args = append(args, []any{
 		q.RemainderOnly, TopConsumers, TopConsumers, TopConsumers,
-		q.Workspace, q.Workspace,
-	}, totalArgs...)
+		q.Workspace, q.Workspace, q.Namespace, q.Namespace,
+	}...)
+	args = append(args, totalArgs...)
 	rows, err := c.query(cohorts, "CapacityConsumers", query, args...)
 	if err != nil {
 		return CapacityConsumerPage{}, fmt.Errorf("rank node consumers: %w", err)
@@ -204,4 +229,34 @@ ORDER BY consumer DESC,rank`
 		}
 	}
 	return page, rows.Err()
+}
+
+// CapacityClusterNative sums each node's most recent native allocatable capacity.
+func (c *Client) CapacityClusterNative(ctx context.Context, cluster string) (NodeCapacity, bool, error) {
+	nodes, err := c.nodeCapacities(ctx, cluster, nil)
+	if err != nil {
+		return NodeCapacity{}, false, err
+	}
+	if len(nodes) == 0 {
+		return NodeCapacity{Stale: true}, false, nil
+	}
+	var cpu, memory int64
+	out := NodeCapacity{CPU: &cpu, Memory: &memory}
+	for _, node := range nodes {
+		if node.CPU == nil {
+			out.CPU = nil
+		} else {
+			cpu += *node.CPU
+		}
+		if node.Memory == nil {
+			out.Memory = nil
+		} else {
+			memory += *node.Memory
+		}
+		out.Stale = out.Stale || node.Stale
+		if out.At.IsZero() || node.At.Before(out.At) {
+			out.At = node.At
+		}
+	}
+	return out, true, nil
 }

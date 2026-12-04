@@ -2549,16 +2549,22 @@ func (x *AllocationConsumer) GetWorkspaceName() string {
 }
 
 type GetNodeAllocationsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ClusterId     string                 `protobuf:"bytes,1,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
-	Node          string                 `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
-	WorkspaceId   string                 `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	Memory        bool                   `protobuf:"varint,4,opt,name=memory,proto3" json:"memory,omitempty"`
-	Query         string                 `protobuf:"bytes,5,opt,name=query,proto3" json:"query,omitempty"`
-	Page          int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
-	RemainderOnly bool                   `protobuf:"varint,7,opt,name=remainder_only,json=remainderOnly,proto3" json:"remainder_only,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ClusterId string                 `protobuf:"bytes,1,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	// Empty aggregates every node in the cluster.
+	Node          string `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
+	WorkspaceId   string `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Memory        bool   `protobuf:"varint,4,opt,name=memory,proto3" json:"memory,omitempty"`
+	Query         string `protobuf:"bytes,5,opt,name=query,proto3" json:"query,omitempty"`
+	Page          int32  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
+	RemainderOnly bool   `protobuf:"varint,7,opt,name=remainder_only,json=remainderOnly,proto3" json:"remainder_only,omitempty"`
 	// Pins the inspector to the node list collection. An unavailable collection returns Aborted.
-	SampleId      string `protobuf:"bytes,8,opt,name=sample_id,json=sampleId,proto3" json:"sample_id,omitempty"`
+	SampleId string `protobuf:"bytes,8,opt,name=sample_id,json=sampleId,proto3" json:"sample_id,omitempty"`
+	// Empty lists namespaces; set to inspect the pods of any namespace.
+	Namespace string `protobuf:"bytes,9,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// Ordering of the consumer table; the treemap always keeps the largest reservations.
+	Sort          string `protobuf:"bytes,10,opt,name=sort,proto3" json:"sort,omitempty"`
+	Ascending     bool   `protobuf:"varint,11,opt,name=ascending,proto3" json:"ascending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2649,6 +2655,27 @@ func (x *GetNodeAllocationsRequest) GetSampleId() string {
 	return ""
 }
 
+func (x *GetNodeAllocationsRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GetNodeAllocationsRequest) GetSort() string {
+	if x != nil {
+		return x.Sort
+	}
+	return ""
+}
+
+func (x *GetNodeAllocationsRequest) GetAscending() bool {
+	if x != nil {
+		return x.Ascending
+	}
+	return false
+}
+
 type GetNodeAllocationsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sample        *v12.AllocationSample  `protobuf:"bytes,1,opt,name=sample,proto3" json:"sample,omitempty"`
@@ -2661,6 +2688,7 @@ type GetNodeAllocationsResponse struct {
 	WorkspaceId   string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	WorkspaceName string                 `protobuf:"bytes,10,opt,name=workspace_name,json=workspaceName,proto3" json:"workspace_name,omitempty"`
 	RemainderOnly bool                   `protobuf:"varint,11,opt,name=remainder_only,json=remainderOnly,proto3" json:"remainder_only,omitempty"`
+	Namespace     string                 `protobuf:"bytes,12,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2763,6 +2791,13 @@ func (x *GetNodeAllocationsResponse) GetRemainderOnly() bool {
 		return x.RemainderOnly
 	}
 	return false
+}
+
+func (x *GetNodeAllocationsResponse) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
 }
 
 type ListWorkspaceAllocationsRequest struct {
@@ -3202,12 +3237,11 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	" \x01(\x05R\x04pods\x126\n" +
 	"\x17resource_link_available\x18\v \x01(\bR\x15resourceLinkAvailable\x12,\n" +
 	"\x12org_link_available\x18\f \x01(\bR\x10orgLinkAvailable\x12%\n" +
-	"\x0eworkspace_name\x18\r \x01(\tR\rworkspaceName\"\xbc\x02\n" +
+	"\x0eworkspace_name\x18\r \x01(\tR\rworkspaceName\"\xc0\x03\n" +
 	"\x19GetNodeAllocationsRequest\x12'\n" +
 	"\n" +
-	"cluster_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tclusterId\x12\x1e\n" +
-	"\x04node\x18\x02 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xfd\x01R\x04node\x12-\n" +
+	"cluster_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tclusterId\x12\x1c\n" +
+	"\x04node\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xfd\x01R\x04node\x12-\n" +
 	"\fworkspace_id\x18\x03 \x01(\tB\n" +
 	"\xbaH\a\xd8\x01\x01r\x02\x18?R\vworkspaceId\x12\x16\n" +
 	"\x06memory\x18\x04 \x01(\bR\x06memory\x12\x1e\n" +
@@ -3215,7 +3249,11 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\x04page\x18\x06 \x01(\x05B\v\xbaH\b\x1a\x06\x18\xc0\x84=(\x00R\x04page\x12%\n" +
 	"\x0eremainder_only\x18\a \x01(\bR\rremainderOnly\x12'\n" +
 	"\tsample_id\x18\b \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\bsampleId\"\xf2\x03\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\bsampleId\x12%\n" +
+	"\tnamespace\x18\t \x01(\tB\a\xbaH\x04r\x02\x18?R\tnamespace\x12?\n" +
+	"\x04sort\x18\n" +
+	" \x01(\tB+\xbaH(r&R\x00R\x04nameR\x03cpuR\x06memoryR\x04podsR\tresourcesR\x04sort\x12\x1c\n" +
+	"\tascending\x18\v \x01(\bR\tascending\"\x90\x04\n" +
 	"\x1aGetNodeAllocationsResponse\x12:\n" +
 	"\x06sample\x18\x01 \x01(\v2\".loco.capacity.v1.AllocationSampleR\x06sample\x121\n" +
 	"\x04node\x18\x02 \x01(\v2\x1d.loco.cluster.v1.NodeCapacityR\x04node\x125\n" +
@@ -3228,7 +3266,8 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12%\n" +
 	"\x0eworkspace_name\x18\n" +
 	" \x01(\tR\rworkspaceName\x12%\n" +
-	"\x0eremainder_only\x18\v \x01(\bR\rremainderOnly\"\xb9\x01\n" +
+	"\x0eremainder_only\x18\v \x01(\bR\rremainderOnly\x12\x1c\n" +
+	"\tnamespace\x18\f \x01(\tR\tnamespace\"\xb9\x01\n" +
 	"\x1fListWorkspaceAllocationsRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12\x1e\n" +
 	"\x05query\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01R\x05query\x12\x1f\n" +
