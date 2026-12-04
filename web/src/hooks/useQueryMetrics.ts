@@ -1,6 +1,6 @@
 import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { useEffect, useEffectEvent, useRef } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
 import { MetricGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -112,12 +112,17 @@ export function metricsQueryOptions(
 
 /** Advances related live queries together while keeping their successful data in the same scope cache. */
 export function useMetricQueries(transport: Transport, options: UseQueryMetricsOptions[], liveEndMs: number) {
+	const queryClient = useQueryClient();
 	const queries = options.map((option) => metricsQueryOptions(transport, { ...option, liveEndMs }));
 	const results = useQueries({ queries });
 	const previousRef = useRef(liveEndMs);
 	const refresh = useEffectEvent(() => {
 		queries.forEach((query, index) => {
-			if (query.enabled && options[index]?.endMs === undefined) void results[index]?.refetch();
+			if (query.enabled && options[index]?.endMs === undefined) {
+				void queryClient
+					.cancelQueries({ queryKey: query.queryKey, exact: true })
+					.then(async () => await results[index]?.refetch());
+			}
 		});
 	});
 	useEffect(() => {

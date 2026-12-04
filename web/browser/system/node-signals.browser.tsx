@@ -80,3 +80,41 @@ test.each([true, false])("node usage survives node search with reservation sampl
 	await expect.element(page.getByText("No nodes match", { exact: true })).toBeVisible();
 	expect(api.requests(ClusterAdminService, "getNodeAllocations").length > 0).toBe(hasSample);
 });
+
+test("a slow initial metric restarts with the shared window on the next minute", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	const now = Date.now();
+	const api = systemApi();
+	const initial = api.hold<void>();
+	let first = true;
+	api.on(ClusterAdminService, {
+		listClusterNodes: () => ({
+			nodes: [{ name: "node-a", ready: true, cpuMillicoresAllocatable: 4000n }],
+			totalCount: 1,
+		}),
+	});
+	api.on(ObservabilityService, {
+		queryMetrics: async (request) => {
+			if (request.metricName === "k8s.node.cpu.usage" && first) {
+				first = false;
+				await initial.response;
+			}
+			return { series: [{ points: [{ timestamp: request.endTime, value: 1 }] }] };
+		},
+	});
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBe(6);
+	await vi.advanceTimersByTimeAsync(60_000);
+	await expect
+		.poll(
+			() =>
+				api.requests(ObservabilityService, "queryMetrics").filter((r) => r.metricName === "k8s.node.cpu.usage").length,
+		)
+		.toBe(2);
+	const current = api.requests(ObservabilityService, "queryMetrics").slice(-6);
+	expect(current).toHaveLength(6);
+	for (const request of current)
+		expect(Number(request.endTime?.seconds) * 1000 + (request.endTime?.nanos ?? 0) / 1e6).toBe(now + 60_000);
+	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
+	initial.release();
+});
