@@ -2,6 +2,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import evidence
@@ -676,3 +677,22 @@ def test_capture_url_response_accepts_framed_stream_request(tmp_path):
         )
         assert target.exists()
         browser.close()
+
+
+@pytest.mark.parametrize("capture", [False, True])
+def test_commands_do_not_consume_parent_terminal_input(capture):
+    child = "import sys; print('child:' + repr(sys.stdin.read()))"
+    wrapper = (
+        "import evidence, sys; "
+        f"output = evidence.run([sys.executable, '-c', {child!r}], capture={capture!r}); "
+        "print(output)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", wrapper],
+        cwd=Path(evidence.__file__).parent,
+        input="pending terminal input\n",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert "child:''" in result.stdout + result.stderr
