@@ -578,7 +578,7 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	const requestsBeforeInvalid = api.requests(ObservabilityService, "listTraces").length;
 	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("界".repeat(100));
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Attribute keys must be 256 bytes or fewer.");
-	await expect.element(page.getByRole("option", { name: /^Add “界/ })).toBeDisabled();
+	await expect.element(page.getByRole("option", { name: /^Add attribute “界/ })).toBeDisabled();
 	expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(requestsBeforeInvalid);
 	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("tenant.id");
 	await expect
@@ -617,16 +617,46 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).not.toBeInTheDocument();
 	await picker.click();
 	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("Duration");
-	await expect.element(page.getByRole("option", { name: "Add “Duration”", exact: true })).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole("option", { name: "Add attribute “Duration”", exact: true }))
+		.not.toBeInTheDocument();
 	await page.getByRole("option", { name: "Duration (attribute)", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual(["Duration"]);
 	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toHaveLength(1);
 	await picker.click();
 	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("Duration");
-	await expect.element(page.getByRole("option", { name: "Add “Duration”", exact: true })).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole("option", { name: "Add attribute “Duration”", exact: true }))
+		.not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toHaveLength(1);
+});
+
+test("freeform attributes keep case-sensitive identity and distinguish standard column labels", async () => {
+	const { api } = traceApi();
+	await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	const picker = page.getByRole("button", { name: "Add a column", exact: true });
+	await picker.click();
+	const columnSearch = page.getByRole("combobox", { name: "Search columns", exact: true });
+	for (const key of ["duration", "tenant.id", "Tenant.ID"]) {
+		await columnSearch.fill(key);
+		await page.getByRole("option", { name: `Add attribute “${key}”`, exact: true }).click();
+		await columnSearch.fill(key);
+		await expect
+			.element(page.getByRole("option", { name: `Add attribute “${key}”`, exact: true }))
+			.not.toBeInTheDocument();
+	}
+	await userEvent.keyboard("{Escape}");
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual([
+		"duration",
+		"tenant.id",
+		"Tenant.ID",
+	]);
+	for (const label of ["Duration", "duration (attribute)", "tenant.id", "Tenant.ID"]) {
+		await expect.element(page.getByRole("columnheader", { name: label, exact: true })).toHaveLength(1);
+	}
 });
 
 test("attribute autocomplete waits for nearby keys before offering a new column", async () => {

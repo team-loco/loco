@@ -76,7 +76,10 @@ export const columnsParser = createParser<ColumnKey[]>({
 }).withDefault(DEFAULT_COLUMNS);
 
 export function columnLabel(key: ColumnKey): string {
-	return LABELS[key] ?? key;
+	const standard = LABELS[key];
+	if (standard !== undefined) return standard;
+	const sameLabel = Object.values(LABELS).some((label) => label.toLowerCase() === key.toLowerCase());
+	return sameLabel ? `${key} (attribute)` : key;
 }
 
 export type ColumnWidths = Record<ColumnKey, number>;

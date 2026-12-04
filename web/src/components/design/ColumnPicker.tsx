@@ -63,9 +63,7 @@ export function ColumnPicker({
 	const [attribute, setAttribute] = useState("");
 	const query = attribute.trim().toLowerCase();
 	const matching = options.filter((option) => option.label.toLowerCase().includes(query));
-	const exact = options.some(
-		(option) => option.attributeKey === attribute.trim() || option.label.toLowerCase() === query,
-	);
+	const exact = options.some((option) => option.attributeKey === attribute.trim());
 	const hasCustomKey = query !== "" && !exact;
 	const error = hasCustomKey ? (validateColumn?.(attribute.trim()) ?? null) : null;
 	const canAdd = onAddColumn !== undefined && hasCustomKey;
@@ -74,7 +72,7 @@ export function ColumnPicker({
 	if (canAdd && !loading)
 		items.push({
 			key: attribute.trim(),
-			label: `Add “${attribute.trim()}”`,
+			label: `Add attribute “${attribute.trim()}”`,
 			create: true,
 			disabled: error !== null,
 		});
