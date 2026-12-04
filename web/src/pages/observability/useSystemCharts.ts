@@ -1,8 +1,7 @@
 import { useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
 
 import { useNow } from "@/hooks/useNow";
-import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { maybeTsMs } from "@/lib/time";
 
 import { seriesColor } from "./context";
@@ -33,30 +32,29 @@ export function useSystemCharts(
 ) {
 	const transport = useTransport();
 	const now = useNow(60_000).getTime();
-	const queryEnd = endMs ?? now;
 	const requests = charts.flatMap(({ group, chart }, index) =>
 		chartQueries(chart, group).flatMap((query, q) => scoped.map((scope) => ({ index, q, group, scope, query }))),
 	);
-	const results = useQueries({
-		queries: requests.map(({ group, scope, query }) =>
-			metricsQueryOptions(transport, {
-				workspaceId: "",
-				installation: true,
-				environmentId: "",
-				resourceIds: [],
-				spanMs,
-				endMs: queryEnd,
-				metricName: query.metric,
-				aggregation: query.aggregation,
-				regions: scope.regions,
-				byRegion: scope.byRegion,
-				attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
-				attributeIn: query.attributeIn,
-				groupBy: query.split,
-				topGroups: TOP_GROUPS,
-			}),
-		),
-	});
+	const results = useMetricQueries(
+		transport,
+		requests.map(({ group, scope, query }) => ({
+			workspaceId: "",
+			installation: true,
+			environmentId: "",
+			resourceIds: [],
+			spanMs,
+			endMs,
+			metricName: query.metric,
+			aggregation: query.aggregation,
+			regions: scope.regions,
+			byRegion: scope.byRegion,
+			attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
+			attributeIn: query.attributeIn,
+			groupBy: query.split,
+			topGroups: TOP_GROUPS,
+		})),
+		now,
+	);
 	const resultsOf = (index: number) => results.filter((_, i) => requests[i]?.index === index);
 	const seriesOf = (index: number): ChartSeries[] => {
 		const entry = charts[index];

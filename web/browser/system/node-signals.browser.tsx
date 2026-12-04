@@ -13,7 +13,11 @@ test.each([true, false])("node usage survives node search with reservation sampl
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	const now = Date.now();
 	const node = { name: "node-a", ready: true, cpuMillicoresAllocatable: 4000n };
-	const api = systemApi()
+	let holdRefresh = false;
+	const api = systemApi();
+	const response = { series: [{ points: [{ timestamp: timestampFromMs(now - 60_000), value: 1 }] }] };
+	const refreshed = api.hold<typeof response>();
+	api
 		.on(ClusterAdminService, {
 			listClusterNodes: (request) => ({
 				nodes: request.query === "missing" ? [] : [node],
@@ -23,7 +27,7 @@ test.each([true, false])("node usage survives node search with reservation sampl
 			getNodeAllocations: () => ({ node, sample: { id: "sample:1" } }),
 		})
 		.on(ObservabilityService, {
-			queryMetrics: () => ({ series: [{ points: [{ timestamp: timestampFromMs(now - 60_000), value: 1 }] }] }),
+			queryMetrics: async () => (holdRefresh ? await refreshed.response : response),
 		});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
@@ -43,10 +47,13 @@ test.each([true, false])("node usage survives node search with reservation sampl
 	};
 	assertSharedWindow();
 	const previousEnd = api.requests(ObservabilityService, "queryMetrics").at(-1)?.endTime;
+	holdRefresh = true;
 	await vi.advanceTimersByTimeAsync(60_000);
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(12);
 	assertSharedWindow();
 	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.endTime).not.toEqual(previousEnd);
+	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
+	refreshed.release(response);
 	const cpu = api
 		.requests(ObservabilityService, "queryMetrics")
 		.slice(-6)

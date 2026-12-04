@@ -1,11 +1,10 @@
 import { useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
 
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
-import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { useTelemetryRetention } from "@/hooks/useTelemetryRetention";
 import { getErrorMessage } from "@/lib/error-handler";
 import {
@@ -64,22 +63,22 @@ function Signal({
 		{ metric: signal.requested, name: "Requested", dash: "3 3" },
 		{ metric: signal.allocatable, name: "Allocatable", dash: "8 4" },
 	];
-	const results = useQueries({
-		queries: lines.map(({ metric }) =>
-			metricsQueryOptions(transport, {
-				workspaceId: "",
-				installation: true,
-				resourceIds: [],
-				environmentId: "",
-				spanMs: windowSpan(range),
-				endMs: to,
-				metricName: metric,
-				aggregation: "avg",
-				sumPods: true,
-				attributes: nodeName === "" ? { cluster: clusterId } : { cluster: clusterId, node: nodeName },
-			}),
-		),
-	});
+	const results = useMetricQueries(
+		transport,
+		lines.map(({ metric }) => ({
+			workspaceId: "",
+			installation: true,
+			resourceIds: [],
+			environmentId: "",
+			spanMs: windowSpan(range),
+			endMs: range.kind === "absolute" ? range.to : undefined,
+			metricName: metric,
+			aggregation: "avg",
+			sumPods: true,
+			attributes: nodeName === "" ? { cluster: clusterId } : { cluster: clusterId, node: nodeName },
+		})),
+		endMs,
+	);
 	const series = lines.flatMap((line, index) =>
 		(results[index]?.data ?? []).map((item) => ({
 			key: String(index),

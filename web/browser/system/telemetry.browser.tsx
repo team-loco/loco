@@ -2,7 +2,7 @@ import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Route, Routes } from "react-router";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
@@ -440,4 +440,41 @@ test("trace detail, its logs and live tail use installation scope without worksp
 	await expect.element(drawer).not.toBeInTheDocument();
 	await page.getByRole("link", { name: "Logs", exact: true }).click();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "tailLogs").length).toBeGreaterThan(0);
+});
+
+test("system metric comparisons retain successful lines during a shared-window refresh", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	const now = Date.now();
+	let hold = false;
+	const response = {
+		series: [
+			{
+				labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": "controller-a" },
+				points: [
+					{ timestamp: timestampFromMs(now - 60_000), value: 1 },
+					{ timestamp: timestampFromMs(now), value: 1 },
+				],
+			},
+		],
+	};
+	const api = systemApi();
+	const refreshed = api.hold<typeof response>();
+	api.on(ObservabilityService, { queryMetrics: async () => (hold ? await refreshed.response : response) });
+	await renderConsole(<SystemObservability view="metrics" />, {
+		api,
+		route: "/system/metrics?range=1h&q=%40component%3Aloco-controller",
+	});
+	const cpu = page.getByRole("region", { name: "CPU vs limit", exact: true });
+	await expect.poll(() => cpu.element().querySelectorAll(".recharts-line-curve").length).toBe(3);
+	const count = api.requests(ObservabilityService, "queryMetrics").length;
+	hold = true;
+	await vi.advanceTimersByTimeAsync(60_000);
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(count * 2);
+	await expect.poll(() => cpu.element().querySelectorAll(".recharts-line-curve").length).toBe(3);
+	const ends = api
+		.requests(ObservabilityService, "queryMetrics")
+		.slice(count)
+		.map((request) => `${String(request.endTime?.seconds)}/${String(request.endTime?.nanos)}`);
+	expect(new Set(ends).size).toBe(1);
+	refreshed.release(response);
 });
