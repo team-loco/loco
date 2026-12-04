@@ -553,3 +553,15 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 		await expect.element(tableFor(view).getByRole("columnheader", { name: label, exact: true })).toBeVisible();
 	});
 }
+
+test("fixed identities and actions stay available when saved choices hide them", async () => {
+	localStorage.setItem(
+		"loco-layout",
+		JSON.stringify({ "table.environments.columns": { name: false, actions: false } }),
+	);
+	await setup("environments");
+	const table = tableFor("environments");
+	await expect.element(table.getByRole("columnheader", { name: "Name", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("button", { name: "Edit Staging EU West", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("button", { name: "Add a column", exact: true })).toBeVisible();
+});

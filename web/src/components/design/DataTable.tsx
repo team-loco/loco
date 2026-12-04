@@ -164,6 +164,9 @@ export function useDataTable<T extends RowData>(
 		});
 	}
 	const defaults = defaultColumnVisibility(columns);
+	const fixedVisibility = Object.fromEntries(
+		columns.filter((column) => !columnCanHide(column)).map((column) => [column.id, true]),
+	);
 	const mobile = useIsMobile();
 	const mobileHidden = mobile
 		? options.columns.filter((c) => c.meta?.hideOnMobile === true).map((c): [string, boolean] => [c.id, false])
@@ -181,6 +184,7 @@ export function useDataTable<T extends RowData>(
 				...Object.fromEntries(mobileHidden),
 				...visibility,
 				...options.state?.columnVisibility,
+				...fixedVisibility,
 			},
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
 		},
