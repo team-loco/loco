@@ -229,6 +229,7 @@ envoyProxy:
       bytes_received: "%BYTES_RECEIVED%"
       bytes_sent: "%BYTES_SENT%"
       upstream_cluster: "%UPSTREAM_CLUSTER%"
+      route_name: "%ROUTE_NAME%"
       upstream_host: "%UPSTREAM_HOST%"
       request_id: "%REQ(X-REQUEST-ID)%"
       trace_id: "%TRACE_ID%"
@@ -941,8 +942,8 @@ workloadCollector:
           - context: log
             conditions: *envoyResource
             statements:
-              - set(cache["cluster"], attributes["upstream_cluster"])
-              - *parseRoute
+              - set(cache["cluster"], attributes["route_name"])
+              - merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+/match/[0-9]+/[^/]+$$"), "upsert") where cache["cluster"] != nil
               - *setResource
               - *setNamespace
         metric_statements:

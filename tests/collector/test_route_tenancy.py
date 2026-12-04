@@ -60,7 +60,7 @@ SIGNALS = {
         ],
     ),
     "logs": (
-        "upstream_cluster",
+        "route_name",
         lambda resource, record: {
             "resourceLogs": [
                 {
@@ -142,9 +142,11 @@ def route_records(request, worker_relays, tmp_path_factory):
             }
         },
     }
-    record = attributes(
-        {**FORGED, cluster: f"httproute/{namespace()}/resource-resource-a-route/rule/0"}
-    )
+    route = f"httproute/{namespace()}/resource-resource-a-route/rule/0"
+    if signal == "logs":
+        # Local 503 replies have a matched route but no upstream cluster.
+        route += "/match/0/app_example_test"
+    record = attributes({**FORGED, cluster: route})
     directory = tmp_path_factory.mktemp(signal)
     with run_collector(directory, config, "workload-collector") as collector:
         for resource in ({GATEWAY_LABEL: "loco"}, {"service.name": "dependency"}):
