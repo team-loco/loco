@@ -73,15 +73,15 @@ func unaryRPC(_ context.Context, spec connect.Spec) bool {
 	return spec.StreamType == connect.StreamTypeUnary
 }
 
-// newMetricsInterceptor records rpc.server.call.duration for unary RPCs by method and status code on meters.
-func newMetricsInterceptor(meters metric.MeterProvider) (connect.ServerInterceptor, error) {
-	metricsInterceptor, err := otelconnect.NewServerInterceptor(
-		otelconnect.WithoutTracing(),
+// newUnaryTelemetryInterceptor records unary RPC spans and rpc.server.call.duration together.
+// A separate metrics-only interceptor would replace the recording span with a no-op span.
+func newUnaryTelemetryInterceptor(meters metric.MeterProvider) (connect.ServerInterceptor, error) {
+	interceptor, err := otelconnect.NewServerInterceptor(
 		otelconnect.WithMeterProvider(meters),
 		otelconnect.WithFilter(unaryRPC),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("metrics interceptor: %w", err)
+		return nil, fmt.Errorf("unary telemetry interceptor: %w", err)
 	}
-	return metricsInterceptor, nil
+	return interceptor, nil
 }
