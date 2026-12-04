@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-const zeroSide = "zero"
+const (
+	zeroSide     = "zero"
+	highQuantile = "p99"
+)
 
 func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 	f := newQueryFixture(t)
@@ -41,7 +44,7 @@ func TestNativeHistogramRatesAndLatencySurviveLayoutChanges(t *testing.T) {
 		aggregation string
 		want        float64
 	}{
-		{"rate", 11.0 / 60}, {medianAggregation, 2.625}, {"p99", 3.9725},
+		{rateAggregation, 11.0 / 60}, {medianAggregation, 2.625}, {highQuantile, 3.9725},
 	} {
 		req.Aggregation = check.aggregation
 		series, err := f.client.QueryMetrics(t.Context(), req)
@@ -229,7 +232,7 @@ func TestNativeHistogramSparseHighResolutionStreams(t *testing.T) {
 				if negative {
 					wants = []float64{-2, -1 - 0.1*width, -1 - 0.02*width}
 				}
-				for i, aggregation := range []string{medianAggregation, trafficQuantile, "p99", "rate"} {
+				for i, aggregation := range []string{medianAggregation, trafficQuantile, highQuantile, rateAggregation} {
 					req.Aggregation = aggregation
 					want := 40.0 / 60
 					if i < len(wants) {
@@ -265,5 +268,57 @@ func TestNativeHistogramSparseHighResolutionStreams(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestNativeHistogramGapsRetainExplicitBoundaries(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	const metric = "mixed_gap_latency"
+	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+	attrs[regionAttribute] = testRegion
+	for _, offset := range []int32{0, 3} {
+		attrs["k8s.pod.uid"] = strconv.FormatInt(int64(offset), 10)
+		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_exponential_histogram
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,Scale,PositiveOffset,
+ PositiveBucketCounts,Count,AggregationTemporality)
+ VALUES (?,?,?,?,0,?,[20],20,1)`, attrs, metric, start, start.Add(time.Minute), offset); err != nil {
+			t.Fatal(err)
+		}
+	}
+	attrs["k8s.pod.uid"] = "explicit-stream"
+	if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_histogram
+ (ResourceAttributes,MetricName,StartTimeUnix,TimeUnix,ExplicitBounds,BucketCounts,Count,AggregationTemporality)
+ VALUES (?,?,?,?,[0,4],[0,20,20],40,1)`, attrs, metric, start, start.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	req := metricsRequest(start, start.Add(time.Minute))
+	req.MetricName, req.IntervalSeconds = metric, 60
+	for _, aggregation := range []string{medianAggregation, trafficQuantile, highQuantile, rateAggregation} {
+		req.Aggregation = aggregation
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || len(series[0].GetPoints()) != 1 {
+			t.Fatalf("%s series=%v", aggregation, series)
+		}
+		got, want := series[0].GetPoints()[0].GetValue(), 4.0
+		if aggregation == rateAggregation {
+			want = 80.0 / 60
+		}
+		t.Logf("mixed native gap/explicit: %s=%g, want %g", aggregation, got, want)
+		if math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-want) > 1e-10 {
+			t.Fatalf("%s=%g, want %g", aggregation, got, want)
+		}
+	}
+	stages := trafficStages("traffic", req, histogramBuckets, "MetricName='"+metric+"'", "true")
+	var mass float64
+	if err := f.conn.QueryRow(t.Context(), "WITH "+strings.Join(stages, ",")+" SELECT sum(Total) FROM traffic_totals").
+		Scan(&mass); err != nil {
+		t.Fatal(err)
+	}
+	if mass != 80 {
+		t.Fatalf("normalized mass=%g, want 80", mass)
 	}
 }

@@ -29,12 +29,22 @@ func nativeHistogramSamples(name, samples string) string {
  %[1]sBucketCounts, arrayEnumerate(%[1]sBucketCounts))), %[1]sIndices)`, side)
 	}
 	edges := func(side string) string {
+		sign, comparison := "", ">"
+		if side == "Negative" {
+			sign, comparison = "-", "<"
+		}
+		// Explicit bounds on the common exponential grid can split empty gaps without
+		// splitting a populated bucket. Retain them for mixed-encoding percentiles.
 		return fmt.Sprintf(`arraySort(groupUniqArrayArray(arrayConcat(
  arrayMap(j -> toInt64(floor((%[1]sOffset + toInt64(j) - 1) * exp2(CommonScale-Scale))),
  arrayEnumerate(%[1]sBucketCounts)),
  arrayMap(j -> toInt64(floor((%[1]sOffset + toInt64(j) - 1) * exp2(CommonScale-Scale))) + 1,
- arrayEnumerate(%[1]sBucketCounts)))) OVER w) AS %[1]sEdges`, side)
+ arrayEnumerate(%[1]sBucketCounts)),
+ arrayFilter(i -> has(SharedExplicitBounds, %[2]sexp2(i * exp2(-CommonScale))),
+ arrayMap(x -> toInt64(round(log2(abs(x)) * exp2(CommonScale))),
+ arrayFilter(x -> isFinite(x) AND x %[3]s 0, SharedExplicitBounds))))) OVER w) AS %[1]sEdges`, side, sign, comparison)
 	}
+
 	return fmt.Sprintf(`%[1]s_raw AS %[2]s,
 %[1]s_samples AS (SELECT * EXCEPT(Counts, Bounds),
  if(Native, arrayMap(n -> toFloat64(n),
@@ -48,7 +58,9 @@ func nativeHistogramSamples(name, samples string) string {
  arrayPopBack(NegativeEdges) AS NegativeIndices,
  PositiveEdges[1] AS PositiveBegin, NegativeEdges[-1] AS NegativeEnd
  FROM (SELECT *, %[5]s, %[6]s
- FROM (SELECT *, min(Scale) OVER (PARTITION BY Resource, SeriesGroup, Region, Native) AS CommonScale FROM %[1]s_raw)
+ FROM (SELECT *, min(Scale) OVER (PARTITION BY Resource, SeriesGroup, Region, Native) AS CommonScale,
+ groupUniqArrayArray(if(Native, CAST([], 'Array(Float64)'), Bounds))
+ OVER (PARTITION BY Resource, SeriesGroup, Region) AS SharedExplicitBounds FROM %[1]s_raw)
  WINDOW w AS (PARTITION BY Resource, SeriesGroup, Region, Native))))`,
 		name, samples, bucketCounts("Negative"), bucketCounts("Positive"), edges("Negative"), edges("Positive"))
 }
