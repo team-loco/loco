@@ -78,7 +78,9 @@ export const columnsParser = createParser<ColumnKey[]>({
 export function columnLabel(key: ColumnKey): string {
 	const standard = LABELS[key];
 	if (standard !== undefined) return standard;
-	const sameLabel = Object.values(LABELS).some((label) => label.toLowerCase() === key.toLowerCase());
+	const sameLabel = [...Object.values(LABELS), "Time", "Message", "Actions"].some(
+		(label) => label.toLowerCase() === key.toLowerCase(),
+	);
 	return sameLabel ? `${key} (attribute)` : key;
 }
 

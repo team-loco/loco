@@ -138,11 +138,11 @@ test("column search suggests loaded log attributes without colliding with fixed 
 	await expect.element(page.getByRole("option", { name: "request", exact: true })).toBeVisible();
 	for (const key of ["time", "attribute:time", "table-controls"]) {
 		await search.fill(key);
-		await page.getByRole("option", { name: key, exact: true }).click();
+		await page.getByRole("option", { name: key === "time" ? "time (attribute)" : key, exact: true }).click();
 	}
 	await userEvent.keyboard("{Escape}");
 	await expect.element(lines().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
-	await expect.element(lines().getByRole("columnheader", { name: "time", exact: true })).toBeVisible();
+	await expect.element(lines().getByRole("columnheader", { name: "time (attribute)", exact: true })).toBeVisible();
 	const row = lines().getByRole("row").filter({ hasText: "handled request" });
 	for (const value of ["UTC", "distinct", "safe"]) {
 		await expect.element(row.getByRole("cell", { name: value, exact: true })).toBeVisible();
