@@ -2513,9 +2513,13 @@ type TraceSummary struct {
 	SpanCount      uint64                 `protobuf:"varint,8,opt,name=span_count,json=spanCount,proto3" json:"span_count,omitempty"`
 	HttpStatusCode uint32                 `protobuf:"varint,9,opt,name=http_status_code,json=httpStatusCode,proto3" json:"http_status_code,omitempty"`
 	// The root span's http.route, or url.path when no route is recorded.
-	HttpPath      string `protobuf:"bytes,10,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	HttpPath string `protobuf:"bytes,10,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
+	// The distinct loco.platform.component values across the trace, in sorted order.
+	PlatformComponents []string `protobuf:"bytes,11,rep,name=platform_components,json=platformComponents,proto3" json:"platform_components,omitempty"`
+	// The root span attribute used for http_path: http.route or url.path.
+	HttpPathSource string `protobuf:"bytes,12,opt,name=http_path_source,json=httpPathSource,proto3" json:"http_path_source,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *TraceSummary) Reset() {
@@ -2614,6 +2618,20 @@ func (x *TraceSummary) GetHttpStatusCode() uint32 {
 func (x *TraceSummary) GetHttpPath() string {
 	if x != nil {
 		return x.HttpPath
+	}
+	return ""
+}
+
+func (x *TraceSummary) GetPlatformComponents() []string {
+	if x != nil {
+		return x.PlatformComponents
+	}
+	return nil
+}
+
+func (x *TraceSummary) GetHttpPathSource() string {
+	if x != nil {
+		return x.HttpPathSource
 	}
 	return ""
 }
@@ -3173,7 +3191,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12%\n" +
 	"\x0eduration_nanos\x18\a \x01(\x04R\rdurationNanos\x12\x1f\n" +
 	"\vstatus_code\x18\b \x01(\tR\n" +
-	"statusCode\"\x97\x03\n" +
+	"statusCode\"\xf2\x03\n" +
 	"\fTraceSummary\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12$\n" +
 	"\x0eroot_span_name\x18\x02 \x01(\tR\frootSpanName\x12!\n" +
@@ -3188,7 +3206,9 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"span_count\x18\b \x01(\x04R\tspanCount\x12(\n" +
 	"\x10http_status_code\x18\t \x01(\rR\x0ehttpStatusCode\x12\x1b\n" +
 	"\thttp_path\x18\n" +
-	" \x01(\tR\bhttpPath\"\xd8\a\n" +
+	" \x01(\tR\bhttpPath\x12/\n" +
+	"\x13platform_components\x18\v \x03(\tR\x12platformComponents\x12(\n" +
+	"\x10http_path_source\x18\f \x01(\tR\x0ehttpPathSource\"\xd8\a\n" +
 	"\tTraceSpan\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12$\n" +

@@ -44,9 +44,9 @@ with session(out) as browser:
     )
     more = allocated.get_by_role("link", name=re.compile(r"^3 more"))
     expect(more).to_be_visible()
-    expect(more).to_have_attribute("href", re.compile(r"/resources\?.*sort=size\.desc"))
+    expect(more).to_have_attribute("href", re.compile(r"/resources\?env=production$"))
     more.click()
-    expect(page).to_have_url(re.compile(r"/resources\?.*sort=size\.desc"))
+    expect(page).to_have_url(re.compile(r"/resources\?env=production$"))
     page.go_back()
     expect(allocated).to_contain_text("GiB memory")
     # Full history uses real ListDeployments responses and synthetic stored deployments.

@@ -605,6 +605,10 @@ message TraceSummary {
   uint32 http_status_code = 9;
   // The root span's http.route, or url.path when no route is recorded.
   string http_path = 10;
+  // The distinct loco.platform.component values across the trace, in sorted order.
+  repeated string platform_components = 11;
+  // The root span attribute used for http_path: http.route or url.path.
+  string http_path_source = 12;
 }
 
 message TraceSpan {

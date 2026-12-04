@@ -19,7 +19,6 @@ import { ROLLOUT_STYLE, resourceStatusStyle } from "@/components/design/StatusBa
 import { type Glyph, StatusGlyph } from "@/components/design/StatusGlyph";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { DRAFT_NOTE } from "@/lib/drafts";
-import { formatCpu, formatMemory } from "@/lib/quantity";
 import { draftSearch, observabilityPath, resourcePath } from "@/lib/routes";
 import { agoLabel, formatMonthDayYear } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -159,7 +158,7 @@ function RowActions({ row }: { row: ResourceRow }) {
 	const { resource, address } = row;
 	const env = linkEnvironment(row, environments, active);
 	return (
-		<ResourceRowMenu resource={resource} workspaceId={workspaceId} title={resource.name} monoTitle>
+		<ResourceRowMenu resource={resource} workspaceId={workspaceId}>
 			{row.cells.size === 0 && (
 				<DropdownMenuItem onClick={() => void navigate(resourcePath(orgId, workspaceId, resource.id))}>
 					<RocketIcon className="text-fg3" />
@@ -178,7 +177,7 @@ function RowActions({ row }: { row: ResourceRow }) {
 					}
 				>
 					<ScrollTextIcon className="text-fg3" />
-					Logs
+					View logs
 				</DropdownMenuItem>
 			)}
 			<DropdownMenuItem
@@ -255,7 +254,7 @@ function envColumn(environment: Environment): DataColumn<ListRow> {
 		size: 172,
 		minSize: 150,
 		maxSize: 280,
-		meta: { fit: true },
+		meta: { fit: true, defaultHidden: environment.slug !== "production" },
 		accessorFn: (row) => row.cells.get(environment.id)?.status,
 		cell: ({ row }) =>
 			isDraftRow(row.original) && row.original.environmentId === environment.id ? (
@@ -290,30 +289,17 @@ export function resourceColumns(environments: Environment[]): DataColumn<ListRow
 			cell: ({ row }) => <NameCell row={row.original} />,
 		},
 		...environments.map(envColumn),
-		{
-			id: "size",
-			header: "Configured size",
-			size: 170,
-			minSize: 140,
-			maxSize: 240,
-			meta: { fit: true },
-			accessorFn: (row) => row.cpuMilli,
-			sortDescFirst: true,
-			cell: ({ row: { original: row } }) => (
-				<Mono text={row.cpuMilli === 0 ? null : `${formatCpu(row.cpuMilli)}, ${formatMemory(row.memMi)}`} />
-			),
-		},
 		...([false, true] as const).map((memory): DataColumn<ListRow> => ({
 			id: memory ? "reserved-memory" : "reserved-cpu",
 			header: () => (
 				<span title="Actual runtime pod reservations across all regions in the selected environment">
-					{memory ? "Reserved memory" : "Reserved CPU"}
+					{memory ? "Memory" : "CPU"}
 				</span>
 			),
 			size: 170,
 			minSize: 130,
 			enableSorting: false,
-			meta: { label: memory ? "Reserved memory" : "Reserved CPU" },
+			meta: { label: memory ? "Memory" : "CPU" },
 			cell: ({ row }) => <ReservationCell row={row.original} memory={memory} />,
 		})),
 		{
@@ -322,7 +308,7 @@ export function resourceColumns(environments: Environment[]): DataColumn<ListRow
 			size: 92,
 			minSize: 80,
 			maxSize: 140,
-			meta: { fit: true, defaultHidden: true },
+			meta: { fit: true },
 			cell: ({ row }) => <Mono text={replicasLabel(row.original)} />,
 		},
 		{
@@ -361,7 +347,7 @@ export function resourceColumns(environments: Environment[]): DataColumn<ListRow
 			maxSize: 200,
 			accessorFn: (row) => row.createdMs,
 			sortDescFirst: true,
-			meta: { fit: true, defaultHidden: true },
+			meta: { fit: true },
 			cell: ({ row: { original: row } }) => (
 				<Created ms={row.createdMs} by={isDraftRow(row) ? "" : row.resource.createdBy} />
 			),

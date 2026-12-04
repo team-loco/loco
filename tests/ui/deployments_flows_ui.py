@@ -429,7 +429,7 @@ def history(browser):
     page.goto(
         state["ui_url"]
         + base
-        + "/resources?env=staging&cols=env-production,env-staging,size,replicas"
+        + "/resources?env=staging&cols=env-production,env-staging,reserved-cpu,reserved-memory,replicas"
     )
     pilot_row = page.get_by_role("row").filter(
         has=page.get_by_role("link", name="history-pilot", exact=True)

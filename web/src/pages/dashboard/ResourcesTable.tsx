@@ -44,7 +44,7 @@ import { imageVersion } from "@/lib/image";
 import { rolloutState } from "@/lib/resource-status";
 import { draftSearch, resourcesPath } from "@/lib/routes";
 import { agoLabel, msToTimestamp, readyMs } from "@/lib/time";
-import { pageTokensParser, tokenPageLabel } from "@/lib/paging";
+import { pagedRows, pageParser, pageTokensParser, tokenPageLabel } from "@/lib/paging";
 import { sortParser } from "@/lib/sort-parser";
 import { cn } from "@/lib/utils";
 import { shownDrafts, statusCounts, statusInput, useResourcePage } from "@/pages/resources/query";
@@ -66,7 +66,7 @@ import {
 } from "./resource-rows";
 import { envResource, type EnvResource } from "./useDashboardData";
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 const MAX_PIPS = 12;
 const ROW_BUCKETS = 6;
 
@@ -370,6 +370,7 @@ const TABLE_PARAMS = {
 	query: parseAsString.withDefault(""),
 	sort: sortParser(sortableIds(COLUMNS), { id: "status", desc: false }),
 	page: pageTokensParser,
+	draftPage: pageParser.withDefault(0),
 };
 const TABLE_URL_KEYS = { query: "q" };
 
@@ -446,7 +447,7 @@ export function ResourcesTable({
 		{ ...matchedBy, includeFacets: true },
 		regionsCounted ? undefined : { ...matchedBy, ...statusInput(ALL), region: "" },
 		state.page,
-		(page) => void setState({ page }),
+		(page) => void setState({ page, draftPage: null }),
 		draftsOnly,
 	);
 
@@ -456,7 +457,18 @@ export function ResourcesTable({
 	const pageResources = listed.query.data?.resources ?? [];
 	const current = useCurrentDeployments(pageResources, environmentId);
 	const serverRows = draftsOnly ? [] : pageResources.map((r, i) => envResource(r, current[i] ?? [], environmentId));
-	const data: DashboardItem[] = [...serverRows, ...(state.page.length === 0 ? shownItems : [])];
+	// Local drafts follow the final server page, sharing its remaining space.
+	const tail = pagedRows<DashboardItem>(
+		[...serverRows, ...(pager.onNext === null ? shownItems : [])],
+		{ page: state.draftPage, size: PAGE_SIZE },
+		({ page }) => void setState({ draftPage: page }),
+		[PAGE_SIZE],
+	);
+	const data = tail.rows;
+	const page = pager.page + tail.pager.page;
+	const onFirst = page > 0 ? () => void setState({ page: null, draftPage: null }) : null;
+	const onPrev = tail.pager.onPrev ?? pager.onPrev;
+	const onNext = tail.pager.onNext ?? pager.onNext;
 	const pageIds = serverRows.map((r) => r.resource.id);
 	const deployBuckets = useConnectQuery(
 		queryDeploymentBuckets,
@@ -473,12 +485,14 @@ export function ResourcesTable({
 		{ enabled: pageIds.length > 0, placeholderData: keepPreviousData },
 	).data?.buckets;
 	const deploys = Map.groupBy(deployBuckets ?? [], (b) => b.resourceId);
-	const matched = draftsOnly ? draftCount : listed.total;
+	let matched = listed.total;
+	if (draftsOnly) matched = draftCount;
+	else if (matched !== undefined) matched += shownItems.length;
 	const shown = useShownPage(
-		pager.page,
+		page,
 		data.length === 0
 			? `0 of ${(total + drafts.length).toString()}`
-			: tokenPageLabel(pager.page, PAGE_SIZE, draftsOnly ? data.length : serverRows.length, matched),
+			: tokenPageLabel(page, PAGE_SIZE, data.length, matched),
 		listed.query.isPlaceholderData && !draftsOnly,
 	);
 
@@ -490,7 +504,7 @@ export function ResourcesTable({
 		manualSorting: true,
 		onSortingChange: (updater) => {
 			const next = functionalUpdate(updater, sorting)[0];
-			if (next !== undefined) void setState({ sort: next, page: null });
+			if (next !== undefined) void setState({ sort: next, page: null, draftPage: null });
 		},
 	});
 
@@ -513,7 +527,7 @@ export function ResourcesTable({
 	];
 
 	const update = (patch: Partial<RowFilter>) => {
-		void setState({ ...patch, page: null });
+		void setState({ ...patch, page: null, draftPage: null });
 	};
 	const clearFilters = () => {
 		update({ status: ALL, type: ALL, region: ALL, query: "" });
@@ -552,7 +566,6 @@ export function ResourcesTable({
 			<FilterMenu
 				label="Region"
 				icon={<GlobeIcon />}
-				mono
 				value={filter.region}
 				options={regionOptions}
 				onChange={(region) => {
@@ -620,7 +633,15 @@ export function ResourcesTable({
 							empty={empty}
 						/>
 					</DashboardCellContext>
-					<Pager {...pager} {...shown} total={data.length} pageSizes={[PAGE_SIZE]} />
+					<Pager
+						{...pager}
+						{...shown}
+						onFirst={onFirst}
+						onPrev={onPrev}
+						onNext={onNext}
+						total={data.length}
+						pageSizes={[PAGE_SIZE]}
+					/>
 				</>
 			)}
 		</Section>

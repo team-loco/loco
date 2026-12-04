@@ -4,11 +4,12 @@ import { listTraces } from "@gen/loco/observability/v1/observability-Observabili
 import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observability/v1/observability_pb";
 import { useCallback, useState, type ReactNode } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
-import { ZoomOutIcon } from "lucide-react";
+import { GlobeIcon, ZoomOutIcon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
@@ -375,6 +376,7 @@ function TraceTime({ trace, crossesDay, today }: { trace: TraceSummary; crossesD
 }
 
 function traceColumns({
+	onOpen,
 	crossesDay,
 	today,
 	resourceName,
@@ -384,6 +386,7 @@ function traceColumns({
 	today: string;
 	resourceName: (t: TraceSummary) => ReturnType<typeof traceIdentity>;
 	resourceHeader: string;
+	onOpen: (id: string) => void;
 }): DataColumn<TraceSummary>[] {
 	return [
 		{
@@ -414,11 +417,7 @@ function traceColumns({
 			size: 260,
 			sortDescFirst: true,
 			meta: { grow: true, primary: true },
-			cell: ({ row }) => {
-				const { rootSpanName, httpPath } = row.original;
-				const path = httpPath !== "" && !rootSpanName.includes(httpPath) ? httpPath : undefined;
-				return <CellText text={rootSpanName || "Unnamed span"} detail={path} className="font-mono text-foreground" />;
-			},
+			cell: ({ row }) => <TraceOperation trace={row.original} onOpen={onOpen} />,
 		},
 		{
 			id: "status",
@@ -487,7 +486,7 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader });
+	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
 	const table = useDataTable("traces", {
 		columns,
 		data: traces,
@@ -517,5 +516,48 @@ function TraceList({
 			}}
 			rowLabel={(row) => `Open trace ${row.original.rootSpanName || row.original.traceId}`}
 		/>
+	);
+}
+
+function TraceOperation({ trace, onOpen }: { trace: TraceSummary; onOpen: (id: string) => void }) {
+	const { rootSpanName, httpPath, platformComponents, httpPathSource } = trace;
+	const name = rootSpanName || "Unnamed span";
+	const expanded = httpPath !== "" && !rootSpanName.includes(httpPath);
+	const label = expanded ? `${name} ${httpPath}` : name;
+	const annotated = expanded && httpPathSource !== "";
+	return (
+		<div className="flex min-w-0 items-center gap-2">
+			{platformComponents.map((component) => (
+				<span
+					key={component}
+					className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line2 px-1.5 py-0.5 text-[11px] text-fg2"
+				>
+					<GlobeIcon aria-hidden className="size-3" />
+					{component === "loco-gateway" ? "Loco gateway" : component}
+				</span>
+			))}
+			{annotated ? (
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<button
+								type="button"
+								onClick={() => {
+									onOpen(trace.traceId);
+								}}
+							/>
+						}
+						className="min-w-0 truncate border-b border-dashed border-fg4 font-mono text-foreground"
+					>
+						{label}
+					</TooltipTrigger>
+					<TooltipContent role="tooltip">
+						Path from {httpPathSource}. The span is called {name}.
+					</TooltipContent>
+				</Tooltip>
+			) : (
+				<CellText text={label} className="font-mono text-foreground" />
+			)}
+		</div>
 	);
 }

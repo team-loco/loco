@@ -147,6 +147,13 @@ const RESOURCE_VIEWS: {
 	{ view: "traces", label: "Traces", icon: <WaypointsIcon /> },
 ];
 
+const RESOURCE_LIST: SubList = {
+	id: "resources",
+	crumb: "Resources",
+	heading: "Resources",
+	placeholder: "Search resources",
+};
+
 function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): PaletteItem[] {
 	const navigate = useNavigate();
 	const [, copy] = useCopy();
@@ -225,6 +232,14 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 				),
 			},
 		);
+		items.push({
+			id: "go-to-resource",
+			group: "Go to",
+			label: "Go to resource…",
+			keywords: "resource service open",
+			icon: <LayersIcon />,
+			run: RESOURCE_LIST,
+		});
 		for (const r of resourceList) {
 			const list: SubList = {
 				id: `resource:${r.id}`,
@@ -234,12 +249,22 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			};
 			items.push({
 				id: `resource-${r.id}`,
+				searchOnly: true,
 				group: "Resources",
 				label: r.name,
 				keywords: `${r.slug} ${r.description ?? ""}`,
 				meta: r.description,
 				icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
 				run: list,
+			});
+			items.push({
+				id: `go-to-resource-${r.id}`,
+				list: RESOURCE_LIST.id,
+				group: "Resources",
+				label: r.name,
+				keywords: `${r.slug} ${r.description ?? ""}`,
+				icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
+				run: go(resourcePath(orgId, workspaceId, r.id, { env })),
 			});
 			for (const v of RESOURCE_VIEWS) {
 				items.push({
@@ -503,7 +528,7 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 			if (browsing)
 				return {
 					group,
-					items: group !== "Appearance" ? inGroup.slice(0, BROWSE_LIMIT) : inGroup,
+					items: list === null && group !== "Appearance" ? inGroup.slice(0, BROWSE_LIMIT) : inGroup,
 				};
 			if (list !== null) return { group, items: inGroup };
 			const scored = inGroup.map((item) => ({

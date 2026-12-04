@@ -17,6 +17,8 @@ import (
 )
 
 const (
+	httpRouteAttribute = "http.route"
+	urlPathAttribute   = "url.path"
 	traceSortTimestamp = "Int64"
 	traceSortUnsigned  = "UInt64"
 	traceSortText      = "String" //nolint:usestdlibvars // ClickHouse type name, not a Go constant kind.
@@ -41,15 +43,21 @@ func buildTraceSummaryQuery(req traceRequest, filter TraceFilter, b *positionalB
 	query := "SELECT TraceId, argMin(tuple(SpanName, ServiceName, ResourceId, " +
 		"toUInt32OrZero(coalesce(nullIf(SpanAttributes[" + b.str("http.response.status_code") + "], " +
 		b.str("") + "), SpanAttributes[" + b.str("http.status_code") + "])), " +
-		"coalesce(nullIf(SpanAttributes[" + b.str("http.route") + "], " + b.str("") +
-		"), SpanAttributes[" + b.str("url.path") + "])), " +
+		"coalesce(nullIf(SpanAttributes[" + b.str(httpRouteAttribute) + "], " + b.str("") +
+		"), SpanAttributes[" + b.str(urlPathAttribute) + "]), " +
+		"multiIf(SpanAttributes[" + b.str(httpRouteAttribute) + "] != " + b.str("") + ", " + b.str(httpRouteAttribute) +
+		", SpanAttributes[" + b.str(urlPathAttribute) + "] != " + b.str("") + ", " +
+		b.str(urlPathAttribute) + ", " + b.str("") + ")), " +
 		"tuple(ParentSpanId != '', Timestamp, SpanId)) AS root, min(Timestamp) AS start_time, " +
 		"toUInt64(max(toInt128(toUnixTimestamp64Nano(Timestamp)) + Duration) - " +
 		"toInt128(toUnixTimestamp64Nano(start_time))) AS duration_nanos, " +
 		"if(countIf(StatusCode = " + b.str(ptrace.StatusCodeError.String()) + ") > 0, toInt32(" +
 		b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_ERROR)) + "), toInt32(" +
 		b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_OK)) + ")) AS status, " +
-		"uniqExact(SpanId) AS span_count FROM otel_traces WHERE " + spans() + " GROUP BY TraceId"
+		"uniqExact(SpanId) AS span_count, " +
+		"arraySort(groupUniqArrayIf(ResourceAttributes[" + b.str(platformComponentAttribute) + "], " +
+		"ResourceAttributes[" + b.str(platformComponentAttribute) + "] != " + b.str("") + ")) AS platform_components " +
+		"FROM otel_traces WHERE " + spans() + " GROUP BY TraceId"
 	if filter.Query != nil {
 		query += " HAVING " + traceFilterSQL(filter.Query, filter.Resources, spans, b)
 	}
@@ -98,7 +106,8 @@ func (c *Client) ListTraces(
 	if req.GetDescending() || req.GetOrderBy() == observabilityv1.TraceOrder_TRACE_ORDER_UNSPECIFIED {
 		direction = " DESC"
 	}
-	columns := "TraceId, root.1, root.2, root.3, start_time, duration_nanos, status, span_count, root.4, root.5"
+	columns := "TraceId, root.1, root.2, root.3, start_time, duration_nanos, status, span_count, root.4, root.5, " +
+		"platform_components, root.6"
 	query = "WITH trace_summaries AS (" + query + ") SELECT *, " + sort + " AS sort_value FROM trace_summaries"
 	if req.GetIncludeTotalCount() {
 		// Count the whole matching range before seeking past the previous page.
@@ -125,13 +134,27 @@ func (c *Client) ListTraces(
 	var lastValue string
 	var total uint64
 	for rows.Next() {
-		var id, name, service, resource, path string
+		var id, name, service, resource, path, pathSource string
+		var components []string
 		var status int32
 		var httpStatus uint32
 		var start time.Time
 		var duration, count uint64
 		var value string
-		dest := []any{&id, &name, &service, &resource, &start, &duration, &status, &count, &httpStatus, &path}
+		dest := []any{
+			&id,
+			&name,
+			&service,
+			&resource,
+			&start,
+			&duration,
+			&status,
+			&count,
+			&httpStatus,
+			&path,
+			&components,
+			&pathSource,
+		}
 		if req.GetIncludeTotalCount() {
 			dest = append(dest, &total)
 		}
@@ -140,16 +163,18 @@ func (c *Client) ListTraces(
 			return nil, fmt.Errorf("scan trace summary: %w", err)
 		}
 		summaries = append(summaries, &observabilityv1.TraceSummary{
-			TraceId:        id,
-			RootSpanName:   name,
-			ServiceName:    service,
-			ResourceId:     resource,
-			StartTime:      timestamppb.New(start),
-			DurationNanos:  duration,
-			Status:         observabilityv1.TraceStatus(status),
-			SpanCount:      count,
-			HttpStatusCode: httpStatus,
-			HttpPath:       path,
+			TraceId:            id,
+			RootSpanName:       name,
+			ServiceName:        service,
+			ResourceId:         resource,
+			StartTime:          timestamppb.New(start),
+			DurationNanos:      duration,
+			Status:             observabilityv1.TraceStatus(status),
+			SpanCount:          count,
+			HttpStatusCode:     httpStatus,
+			HttpPath:           path,
+			PlatformComponents: components,
+			HttpPathSource:     pathSource,
 		})
 		if int32(len(summaries)) == limit {
 			lastValue = value

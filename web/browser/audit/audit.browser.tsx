@@ -171,6 +171,7 @@ test("custom and preset ranges send bounds, hide stale rows while pending and di
 	expect(request.startTime!.seconds).toBeLessThan(request.endTime!.seconds);
 	await page.getByRole("button", { name: /–/ }).click();
 	const range = page.getByRole("dialog", { name: "Time range", exact: true });
+	await range.getByRole("tab", { name: "Relative", exact: true }).click();
 	await expect.element(range.getByRole("group", { name: "Presets" }).getByRole("button")).toHaveLength(4);
 	await range.getByRole("button", { name: /Past 30 days/ }).click();
 	await expect.element(table().getByRole("row").filter({ hasText: "Created a resource" })).not.toBeInTheDocument();
@@ -338,6 +339,7 @@ test("applying the default range sends absolute bounds and disables live", async
 	await page.getByRole("button", { name: /^Past 7 days/ }).click();
 	const range = page.getByRole("dialog", { name: "Time range", exact: true });
 	await expect.element(range.getByRole("button", { name: /Past 7 days$/ })).toHaveAttribute("aria-pressed", "true");
+	await range.getByRole("tab", { name: "Custom", exact: true }).click();
 	await range.getByRole("button", { name: "Apply", exact: true }).click();
 	await expect.poll(() => api.requests(AuditService, "listAudit").some((r) => r.endTime !== undefined)).toBe(true);
 	const params = new URLSearchParams(router.state.location.search);

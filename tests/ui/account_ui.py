@@ -99,7 +99,9 @@ with session(repo / "tests/ui/out/account-deletion") as browser:
     delete.click()
     dialog = page.get_by_role("alertdialog", name="Delete your account", exact=True)
     expect(
-        dialog.get_by_text(re.compile("tokens you issued keep working"))
+        dialog.get_by_text(
+            re.compile(r"Tokens issued \(except personal tokens\) keep working")
+        )
     ).to_be_visible()
     confirm = dialog.get_by_role("button", name="Delete account", exact=True)
     dialog.get_by_role("textbox").fill(state["users"]["departing"]["email"])
@@ -252,11 +254,9 @@ def verify(state):
     with session(repo / "tests/ui/out/active-sessions") as browser:
         context, page, errors = open_page(browser, state=state, narrow=True)
         page.goto(state["ui_url"] + "/profile")
-        sessions = page.get_by_role("list", name="Active sessions", exact=True)
-        current = sessions.get_by_role("listitem").first
-        cli_row = sessions.get_by_role("listitem").filter(
-            has_text="Loco CLI on build-box"
-        )
+        sessions = page.get_by_role("table", name="Active sessions", exact=True)
+        current = sessions.get_by_role("row").filter(has_text="This browser")
+        cli_row = sessions.get_by_role("row").filter(has_text="Loco CLI on build-box")
         expect(cli_row).to_be_visible()
         sign_out = sessions.get_by_role(
             "button", name="Sign out Loco CLI on build-box session"

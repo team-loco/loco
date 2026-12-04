@@ -22,7 +22,7 @@ import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { tookLabel } from "@/lib/activity-deploys";
-import { deploymentTrigger } from "@/lib/deployment-utils";
+import { deploymentImage, deploymentTrigger } from "@/lib/deployment-utils";
 import { getErrorMessage } from "@/lib/error-handler";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { maybeTsMs } from "@/lib/time";
@@ -34,7 +34,6 @@ import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookM
 import { useResourceBuilds } from "./useBuilds";
 import {
 	DeploymentActor,
-	DeploymentId,
 	DEPLOYMENT_TIME_CELL,
 	DeploymentMessageCell,
 	DeploymentRegionsCell,
@@ -136,7 +135,7 @@ function rolloutColumns({
 			enableHiding: false,
 			cell: ({ row: { original: rollout } }) => (
 				<CopyCell copy={lead(rollout).id} label="Copy deployment ID">
-					<DeploymentId deployment={lead(rollout)} />
+					<CellText text={formatShortId(lead(rollout).id)} className="font-mono text-[12.5px]" />
 				</CopyCell>
 			),
 		},
@@ -148,6 +147,16 @@ function rolloutColumns({
 			meta: { fit: true, fitMax: 140 },
 			enableHiding: false,
 			cell: ({ row: { original: rollout } }) => <DeploymentStatusCell deployment={lead(rollout)} />,
+		},
+		{
+			id: "image",
+			header: "Image",
+			size: 180,
+			minSize: 120,
+			meta: { fit: true, fitMax: 240 },
+			cell: ({ row: { original: rollout } }) => (
+				<CellText text={deploymentImage(lead(rollout))} className="font-mono text-[12px] text-fg2" />
+			),
 		},
 		{
 			id: "build",

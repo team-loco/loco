@@ -1,22 +1,22 @@
 import { createQueryOptions, useMutation, useTransport } from "@connectrpc/connect-query";
 import { listSessions, revokeSession } from "@gen/loco/user/v1/user-UserService_connectquery";
-import { SessionKind, type ListSessionsResponse } from "@gen/loco/user/v1/user_pb";
+import { SessionKind, type Session, type ListSessionsResponse } from "@gen/loco/user/v1/user_pb";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOutIcon, MonitorIcon, SmartphoneIcon, TerminalIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "@/lib/toast";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
-import { Skeleton } from "@/components/design/Skeleton";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useNow } from "@/hooks/useNow";
-import { formatFullTime, formatMonthDay, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { agoLabel, formatFullTime, formatMonthDay, maybeTsMs, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { SettingsCard } from "./parts";
 import { LogoutConfirm } from "./LogoutConfirm";
-import { activeLabel, describeSession } from "./sessions";
+import { describeSession } from "./sessions";
 
 const signedOutIcon = <LogOutIcon className="size-4" />;
 
@@ -51,128 +51,100 @@ export function ActiveSessions() {
 
 	const rows = sessions.data?.sessions.toSorted((a, b) => Number(b.current) - Number(a.current)) ?? [];
 
+	const actions = (session: Session): ReactNode => {
+		const { label } = describeSession(session);
+		if (session.current)
+			return (
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={() => {
+						setLoggingOut(true);
+					}}
+				>
+					Log out
+				</Button>
+			);
+		if (asking === session.id)
+			return (
+				<div
+					role="group"
+					aria-label="Confirm sign out"
+					className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-fg2"
+				>
+					<span className="mr-1">Sign out this session?</span>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							setAsking(null);
+						}}
+					>
+						Cancel
+					</Button>
+					<Button
+						variant="destructive-outline"
+						size="sm"
+						disabled={revoke.isPending}
+						onClick={() => {
+							revoke.mutate({ sessionId: session.id });
+						}}
+					>
+						{revoke.isPending ? "Signing out…" : "Sign out"}
+					</Button>
+					{revoke.isError && (
+						<p role="alert" className="basis-full text-bad-fg">
+							{getErrorMessage(revoke.error, "Could not sign out this session")}
+						</p>
+					)}
+				</div>
+			);
+		return (
+			<Button
+				variant="outline"
+				size="sm"
+				aria-label={`Sign out ${label} session`}
+				onClick={() => {
+					revoke.reset();
+					setAsking(session.id);
+				}}
+			>
+				Sign out
+			</Button>
+		);
+	};
+	const table = useDataTable("active-sessions", {
+		columns: sessionColumns(pref, nowMs, actions),
+		data: rows,
+		getRowId: (session) => session.id,
+	});
+
 	return (
-		<SettingsCard className="mt-3">
-			<div className="border-b border-line px-5 py-3.5">
-				<div className="flex items-baseline gap-2">
-					<h3 id="active-sessions-title" className="text-[13.5px] font-medium">
-						Active sessions
-					</h3>
-					{sessions.isSuccess && <span className="font-mono text-[12px] text-fg3">{rows.length}</span>}
-				</div>
-				<p className="mt-0.5 text-[12.5px] text-fg3">Browsers and CLI sessions signed in to your account.</p>
-			</div>
-			{sessions.isPending ? (
-				<div role="status" aria-label="Loading sessions" className="space-y-2 px-5 py-4">
-					<Skeleton className="h-4 w-36" />
-					<Skeleton className="h-3 w-48 max-w-full" />
-				</div>
-			) : sessions.isError && rows.length === 0 ? (
-				<div className="flex flex-wrap items-center gap-3 px-5 py-3.5">
-					<p className="flex-1 text-[13.5px] text-fg3" role="alert">
+		<section className="mt-5 flex min-w-0 flex-col gap-3" aria-labelledby="active-sessions-title">
+			<h3 id="active-sessions-title" className="flex items-baseline gap-2 text-[13.5px] font-medium">
+				Active sessions
+				{sessions.isSuccess && <span className="font-mono text-[12px] font-normal text-fg3">{rows.length}</span>}
+			</h3>
+			{sessions.isError && (
+				<div className="flex items-center gap-3">
+					<p role="alert" className="flex-1 text-[13.5px] text-fg3">
 						{getErrorMessage(sessions.error, "Could not load active sessions")}
 					</p>
 					<Button variant="outline" size="sm" disabled={sessions.isFetching} onClick={() => void sessions.refetch()}>
 						Retry
 					</Button>
 				</div>
-			) : rows.length === 0 ? (
-				<p className="px-5 py-3.5 text-[13.5px] text-fg3">No active sessions.</p>
-			) : (
-				<ul aria-labelledby="active-sessions-title" className="divide-y divide-line">
-					{rows.map((session) => {
-						const { label, detail, ipAddress } = describeSession(session);
-						const Icon =
-							session.kind === SessionKind.CLI
-								? TerminalIcon
-								: /iPhone|Android/.test(session.userAgent)
-									? SmartphoneIcon
-									: MonitorIcon;
-						const lastUsed = maybeTsMs(session.lastUsedAt);
-						const created = maybeTsMs(session.createdAt);
-						return (
-							<li key={session.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
-								<Icon className="size-4 shrink-0 text-fg3" aria-hidden="true" />
-								<div className="flex min-w-[144px] flex-1 flex-col gap-0.5">
-									<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-										<span className="text-[13.5px] font-medium">{label}</span>
-										{session.current && (
-											<Badge size="sm" tone="info" className="sess-this">
-												This browser
-											</Badge>
-										)}
-									</div>
-									{(detail !== "" || ipAddress !== "") && (
-										<span className="text-[12.5px] text-fg3">{[detail, ipAddress].filter(Boolean).join(", ")}</span>
-									)}
-									<div className="flex flex-wrap gap-x-3.5 gap-y-0.5 text-[12.5px] text-fg3">
-										{lastUsed !== undefined && (
-											<SessionTime ms={lastUsed} label={activeLabel(lastUsed, nowMs, pref)} pref={pref} />
-										)}
-										{created !== undefined && (
-											<SessionTime ms={created} label={`Signed in ${formatMonthDay(created, pref)}`} pref={pref} />
-										)}
-									</div>
-								</div>
-								{session.current ? (
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => {
-											setLoggingOut(true);
-										}}
-									>
-										Log out
-									</Button>
-								) : asking === session.id ? (
-									<div
-										role="group"
-										aria-label="Confirm sign out"
-										className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-fg2"
-									>
-										<span className="mr-1">Sign out this session?</span>
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => {
-												setAsking(null);
-											}}
-										>
-											Cancel
-										</Button>
-										<Button
-											variant="destructive-outline"
-											size="sm"
-											disabled={revoke.isPending}
-											onClick={() => {
-												revoke.mutate({ sessionId: session.id });
-											}}
-										>
-											{revoke.isPending ? "Signing out…" : "Sign out"}
-										</Button>
-										{revoke.isError && (
-											<p role="alert" className="basis-full text-bad-fg">
-												{getErrorMessage(revoke.error, "Could not sign out this session")}
-											</p>
-										)}
-									</div>
-								) : (
-									<Button
-										variant="outline"
-										size="sm"
-										aria-label={`Sign out ${label} session`}
-										onClick={() => {
-											revoke.reset();
-											setAsking(session.id);
-										}}
-									>
-										Sign out
-									</Button>
-								)}
-							</li>
-						);
-					})}
-				</ul>
+			)}
+			{(!sessions.isError || rows.length > 0) && (
+				<SettingsCard>
+					<DataTable
+						table={table}
+						label="Active sessions"
+						loading={sessions.isPending}
+						className="[--row-h:62px]"
+						empty={<p className="px-5 py-4 text-fg3">No active sessions.</p>}
+					/>
+				</SettingsCard>
 			)}
 			<LogoutConfirm
 				open={loggingOut}
@@ -180,6 +152,79 @@ export function ActiveSessions() {
 					setLoggingOut(false);
 				}}
 			/>
-		</SettingsCard>
+		</section>
 	);
+}
+
+function sessionIcon(session: Session) {
+	if (session.kind === SessionKind.CLI) return TerminalIcon;
+	if (/iPhone|Android/.test(session.userAgent)) return SmartphoneIcon;
+	return MonitorIcon;
+}
+
+function sessionColumns(
+	pref: TimePreferences,
+	nowMs: number,
+	actions: (session: Session) => ReactNode,
+): DataColumn<Session>[] {
+	return [
+		{
+			id: "device",
+			header: "Device",
+			size: 350,
+			minSize: 160,
+			enableHiding: false,
+			meta: { grow: true, fit: true, fitMax: 480 },
+			cell: ({ row: { original: session } }) => {
+				const { label, detail, ipAddress } = describeSession(session);
+				const Icon = sessionIcon(session);
+				return (
+					<div className="flex min-w-0 items-center gap-3">
+						<Icon className="size-4 shrink-0 text-fg3" aria-hidden />
+						<div className="flex min-w-0 flex-col gap-0.5">
+							<div className="flex flex-wrap items-center gap-2">
+								<CellText text={label} className="text-[13.5px] font-medium" />
+								{session.current && (
+									<Badge size="sm" tone="info">
+										{session.kind === SessionKind.CLI ? "This session" : "This browser"}
+									</Badge>
+								)}
+							</div>
+							{(detail !== "" || ipAddress !== "") && (
+								<CellText text={[detail, ipAddress].filter(Boolean).join(", ")} className="text-[12.5px] text-fg3" />
+							)}
+						</div>
+					</div>
+				);
+			},
+		},
+		{
+			id: "active",
+			header: "Last active",
+			size: 160,
+			minSize: 110,
+			enableHiding: false,
+			cell: ({ row: { original: session } }) => {
+				const ms = maybeTsMs(session.lastUsedAt);
+				return ms === undefined ? "—" : <SessionTime ms={ms} label={agoLabel(ms, nowMs)} pref={pref} />;
+			},
+		},
+		{
+			id: "created",
+			header: "Signed in",
+			size: 140,
+			minSize: 100,
+			enableHiding: false,
+			cell: ({ row: { original: session } }) => {
+				const ms = maybeTsMs(session.createdAt);
+				return ms === undefined ? "—" : <SessionTime ms={ms} label={formatMonthDay(ms, pref)} pref={pref} />;
+			},
+		},
+		{
+			id: "actions",
+			enableHiding: false,
+			meta: { pinEnd: true },
+			cell: ({ row }): ReactNode => actions(row.original),
+		},
+	];
 }

@@ -87,10 +87,9 @@ describe("resourcesOrder", () => {
 		});
 	});
 
-	test("name, size and created read the active environment", () => {
+	test("name and created read the active environment", () => {
 		for (const [id, orderBy] of [
 			["name", ResourceOrder.NAME],
-			["size", ResourceOrder.SIZE],
 			["created", ResourceOrder.CREATED],
 		] as const) {
 			expect(resourcesOrder({ id, desc: false }, environments, "e-prod")).toEqual({

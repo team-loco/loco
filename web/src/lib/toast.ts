@@ -8,12 +8,15 @@ export const toastsKey = "loco:toasts:v1";
 
 type Show = (message: Parameters<typeof sonner.success>[0], data?: ExternalToast) => string | number;
 
-// With toasts off, only a toast that asks for an answer or stays until dismissed still shows. Errors and warnings always show.
+// All notification types follow the browser preference.
 function quiet(show: Show): Show {
-	return (message, data) =>
-		readStorage(toastsKey) !== "off" || data?.action !== undefined || data?.duration === Infinity
-			? show(message, data)
-			: "";
+	return (message, data) => (readStorage(toastsKey) !== "off" ? show(message, data) : "");
 }
 
-export const toast = Object.assign(quiet(sonner), sonner, { success: quiet(sonner.success), info: quiet(sonner.info) });
+export const toast = Object.assign(quiet(sonner), {
+	dismiss: sonner.dismiss,
+	success: quiet(sonner.success),
+	info: quiet(sonner.info),
+	warning: quiet(sonner.warning),
+	error: quiet(sonner.error),
+});

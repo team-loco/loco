@@ -24,7 +24,7 @@ export function AppearanceSection() {
 	const toastsLabelId = useId();
 
 	return (
-		<SettingsSection title="Appearance" meta="saved in this browser">
+		<SettingsSection title="Appearance" meta="saved in browser">
 			<SettingsCard className="flex flex-col gap-5 px-5 py-[18px]">
 				<div className="flex flex-col gap-2.5">
 					<span id={modeLabelId} className={label}>
@@ -89,10 +89,7 @@ export function AppearanceSection() {
 				<div className="flex items-center justify-between gap-4">
 					<span className="flex flex-col gap-0.5">
 						<span id={toastsLabelId} className={label}>
-							Toasts
-						</span>
-						<span className="text-[12.5px] text-fg3">
-							Show a notice in the corner when an action finishes. Errors always show.
+							Show toast notifications
 						</span>
 					</span>
 					<Switch
@@ -101,6 +98,7 @@ export function AppearanceSection() {
 						onCheckedChange={(checked: boolean) => {
 							setToasts(checked ? "on" : "off");
 							if (checked) toast.success("Toasts are on");
+							else toast.dismiss();
 						}}
 					/>
 				</div>

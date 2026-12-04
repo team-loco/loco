@@ -108,7 +108,7 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	await expect.element(table.getByRole("row")).toHaveLength(2);
 	await table.getByRole("link", { name: "shared", exact: true }).click();
 	const resources = page.getByRole("table", { name: "Resources", exact: true });
-	await expect.element(resources.getByRole("columnheader", { name: "Configured size", exact: true })).toBeVisible();
+	await expect.element(resources.getByRole("columnheader", { name: "CPU", exact: true })).toBeVisible();
 	const row = resources.getByRole("row").filter({ hasText: "capacity-api" });
 	await expect.element(row).toMatchTextContent("0.125 vCPU");
 	await expect.element(row).toMatchTextContent("64 MiB");
