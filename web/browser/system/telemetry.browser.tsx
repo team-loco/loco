@@ -251,17 +251,36 @@ test("system logs filter components and carry the range and filter to applicable
 	).toBe(true);
 });
 
+test("metric tooltip labels and values remain readable on a phone", async () => {
+	await setup("/system/metrics?range=6h&q=%40component%3Aloco-api");
+	await page.viewport(390, 844);
+	const chart = page.getByRole("region", { name: "CPU vs limit", exact: true });
+	await expect.poll(() => chart.element().querySelectorAll(".recharts-line-curve").length).toBeGreaterThan(0);
+	const bounds = chart.element().getBoundingClientRect();
+	await userEvent.pointer({ coords: { x: bounds.x + bounds.width * 0.65, y: bounds.y + bounds.height * 0.6 } });
+	await expect.poll(() => chart.element().querySelectorAll("[data-tooltip-row]").length).toBeGreaterThan(0);
+	const rows = [...chart.element().querySelectorAll("[data-tooltip-row]")];
+	for (const row of rows) {
+		const box = row.getBoundingClientRect();
+		expect(box.left).toBeGreaterThanOrEqual(0);
+		expect(box.right).toBeLessThanOrEqual(390);
+		expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+	}
+});
+
 test("cluster suggestions search names but send ingestion IDs", async () => {
 	const { api, router } = await setup("/system/metrics?range=6h");
 	await expect.element(page.getByRole("button", { name: /Past 6 hours/ })).toBeVisible();
 	const search = page.getByPlaceholder("Type @component or @cluster to filter");
 	await search.fill("@cluster:");
-	await expect.element(page.getByRole("option", { name: "@cluster:control-plane", exact: true })).toBeVisible();
-	const cluster = page.getByRole("option", { name: `@cluster:${clusterId} us-ca-1`, exact: true });
+	await expect
+		.element(page.getByRole("option", { name: '@cluster:"Control plane" control-plane', exact: true }))
+		.toBeVisible();
+	const cluster = page.getByRole("option", { name: `@cluster:us-ca-1 ${clusterId}`, exact: true });
 	await expect.element(cluster).toBeVisible();
 	await search.fill("@cluster:us-ca-1");
 	await expect
-		.element(page.getByRole("option", { name: "@cluster:control-plane", exact: true }))
+		.element(page.getByRole("option", { name: '@cluster:"Control plane" control-plane', exact: true }))
 		.not.toBeInTheDocument();
 	await cluster.click();
 	await userEvent.keyboard("{Escape}");
