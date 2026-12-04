@@ -1,4 +1,5 @@
 import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
+import { MetricChart } from "@/pages/observability/MetricChart";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Route, Routes } from "react-router";
@@ -252,19 +253,60 @@ test("system logs filter components and carry the range and filter to applicable
 });
 
 test("metric tooltip labels and values remain readable on a phone", async () => {
-	await setup("/system/metrics?range=6h&q=%40component%3Aloco-api");
 	await page.viewport(390, 844);
-	const chart = page.getByRole("region", { name: "CPU vs limit", exact: true });
-	await expect.poll(() => chart.element().querySelectorAll(".recharts-line-curve").length).toBeGreaterThan(0);
+	const now = Date.now();
+	const samples = [
+		{ name: "loco-staging-us-ca-1 · loco-controller-7dfbcb6857-bqjwb", value: 0.32 },
+		{ name: "loco-staging-us-ca-1 · loco-controller-7dfbcb6857-cgnrm", value: 0.46 },
+	];
+	const series = samples.map((sample, index) => ({
+		key: String(index),
+		name: sample.name,
+		color: `var(--series-${String(index)})`,
+		dashed: false,
+		limits: [],
+		points: [
+			{ t: now - 60_000, v: sample.value },
+			{ t: now, v: sample.value },
+		],
+	}));
+	await renderConsole(
+		<section aria-label="CPU">
+			<MetricChart
+				title="CPU"
+				series={series}
+				from={now - 60_000}
+				to={now}
+				fmt={(value) => `${value.toFixed(2)} vCPU`}
+				unit=" vCPU"
+				height={240}
+				highlight={null}
+				markers={[]}
+				actions={() => []}
+			/>
+		</section>,
+		{ api: systemApi(), route: "/system/metrics" },
+	);
+	const chart = page.getByRole("region", { name: "CPU", exact: true });
+	await expect.poll(() => chart.element().querySelectorAll(".recharts-line-curve").length).toBe(2);
 	const bounds = chart.element().getBoundingClientRect();
 	await userEvent.pointer({ coords: { x: bounds.x + bounds.width * 0.65, y: bounds.y + bounds.height * 0.6 } });
-	await expect.poll(() => chart.element().querySelectorAll("[data-tooltip-row]").length).toBeGreaterThan(0);
-	const rows = [...chart.element().querySelectorAll("[data-tooltip-row]")];
-	for (const row of rows) {
-		const box = row.getBoundingClientRect();
-		expect(box.left).toBeGreaterThanOrEqual(0);
-		expect(box.right).toBeLessThanOrEqual(390);
-		expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+	await expect.poll(() => chart.element().querySelectorAll("[data-tooltip-row]").length).toBe(2);
+	for (const sample of samples) {
+		const label = chart.getByText(sample.name, { exact: true });
+		const value = chart.getByText(`${sample.value.toFixed(2)} vCPU`, { exact: true });
+		await expect.element(label).toBeVisible();
+		await expect.element(value).toBeVisible();
+		for (const item of [label.element(), value.element()]) {
+			const box = item.getBoundingClientRect();
+			expect(box.left).toBeGreaterThanOrEqual(0);
+			expect(box.right).toBeLessThanOrEqual(390);
+			expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
+			expect(item.scrollHeight).toBeLessThanOrEqual(item.clientHeight);
+		}
+		expect(label.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+			value.element().getBoundingClientRect().left,
+		);
 	}
 });
 
