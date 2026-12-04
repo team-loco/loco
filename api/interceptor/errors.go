@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect/v2"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -27,8 +28,12 @@ func NewErrorInterceptor() connect.ServerInterceptor {
 			// Only an error the handler built itself is public. One found deeper in the chain, such
 			// as an outbound RPC's, carries another server's message.
 			if connectErr, ok := err.(*connect.Error); ok { //nolint:errorlint // see above
+				if cause := connectErr.Unwrap(); cause != nil {
+					trace.SpanFromContext(ctx).RecordError(cause)
+				}
 				return connectErr
 			}
+			trace.SpanFromContext(ctx).RecordError(err)
 			if public, ok := rpcerr.Public(err); ok {
 				return public
 			}
