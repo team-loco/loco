@@ -19,6 +19,7 @@ INTERNAL_RESOURCE = {
 }
 KEPT_RESOURCE = {"loco.region": "region-a"}
 INTERNAL_RECORD = {
+    "route_name": "httproute/ns/resource-a-route/rule/0/match/0/app_example_com",
     "upstream_cluster": "httproute/ns/resource-a-route/rule/0",
     "node_id": "envoy-abc",
     "zone": "",

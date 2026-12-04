@@ -68,6 +68,17 @@ mise run test:collectors
 
 The same directory holds the tests helm-unittest cannot express: one compares the pod checksum annotation across two renders, one compares resource quantities, and `test_control_plane_values.py` checks which API settings loco-control-plane accepts.
 
+## Observability chart integration
+
+The Observability Chart workflow runs two additional integration checks:
+
+```sh
+mise run test:obs-retention
+mise run test:obs-tenancy
+```
+
+`test:obs-tenancy` sends records through the rendered collectors, their OTLP exporter, the observability proxy and ClickHouse. Pod and namespace labels stand in for the Kubernetes API. Its signal fixtures live in `mise-tasks/test/obs-tenancy`, separately from the pytest fixtures in `tests/collector`; update both when changing collector input attributes.
+
 ## Installation tests
 
 The e2e suites install the charts on kind: `mise run e2e controlplane` for the charts on their own, and `mise run e2e builds`, `apps` or `telemetry` for loco-worker with the whole platform.

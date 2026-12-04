@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -158,7 +157,7 @@ func TestObservability(t *testing.T) {
 
 	t.Run("QueryLogs filters access logs by attribute with OR and exclusion", o.attributeLogs)
 
-	t.Run("QueryMetrics reports gateway requests, errors, bytes and latency", o.gatewayMetrics)
+	t.Run("gateway metrics report requests, errors, bytes and latency", o.gatewayMetrics)
 
 	t.Run("QueryMetrics returns the fixture's counters to its workspace only", o.counterMetrics)
 
@@ -1045,9 +1044,8 @@ func (o *observed) attributeLogs(t *testing.T) {
 	)
 }
 
-// gatewayMetrics sends requestCount requests to the app with no ready replica, starting with the first
-// request its route ever serves, and the fixture successful and 5xx requests until QueryMetrics reports
-// both resources' traffic.
+// gatewayMetrics checks upstream statistics for the fixture and the exact access-log counts
+// of requestCount local 503s for an app with no ready replica.
 func (o *observed) gatewayMetrics(t *testing.T) {
 	unreadyHost := o.w.Host(unreadyApp)
 	unreadyID := o.w.ResourceID(t, unreadyApp)
@@ -1071,7 +1069,8 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 		}
 		unreadySent++
 	}
-	var app, unready gatewayTraffic
+	var app gatewayTraffic
+	var unreadyRequests, unreadyErrors uint64
 	platform.Eventually(
 		t,
 		telemetryTimeout,
@@ -1100,24 +1099,43 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 			if app, err = o.queryGatewayTraffic(ctx, o.own, o.resourceID); err != nil {
 				return err
 			}
-			if unready, err = o.queryGatewayTraffic(ctx, o.own, unreadyID); err != nil {
+			response, err := o.own.Observability.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+				WorkspaceId:     o.w.ID,
+				EnvironmentId:   o.tenant.EnvironmentID,
+				ResourceId:      unreadyID,
+				StartTime:       timestamppb.New(time.Now().Add(-queryWindow)),
+				EndTime:         timestamppb.Now(),
+				IntervalSeconds: metricInterval,
+			})
+			if err != nil {
 				return err
 			}
-			if app.requests == 0 || app.errors == 0 || app.bytes == 0 || app.latency == 0 ||
-				math.Round(unready.requests) != float64(unreadySent) ||
-				math.Round(unready.errors) != float64(unreadySent) {
+			unreadyRequests, unreadyErrors = 0, 0
+			for _, bucket := range response.GetBuckets() {
+				unreadyRequests += bucket.GetRequests()
+				unreadyErrors += bucket.GetServerErrors()
+			}
+			appReported := app.requests > 0 && app.errors > 0 && app.bytes > 0 && app.latency > 0
+			unreadyReported := unreadyRequests == uint64(unreadySent) && unreadyErrors == uint64(unreadySent)
+			if !appReported || !unreadyReported {
 				return fmt.Errorf(
-					"fixture %+v, app with no ready replica %+v, want exactly %d requests and errors",
-					app, unready, unreadySent,
+					"fixture %+v, app with no ready replica requests=%d errors=%d, want exactly %d requests and errors",
+					app, unreadyRequests, unreadyErrors, unreadySent,
 				)
 			}
 			return nil
 		},
 	)
-	for what, traffic := range map[string]gatewayTraffic{"the fixture": app, "the app with no ready replica": unready} {
-		if traffic.errors > traffic.requests {
-			t.Errorf("%s: %.2f errors exceed %.2f requests", what, traffic.errors, traffic.requests)
-		}
+	t.Logf(
+		"gateway traffic: fixture %+v; app with no ready replica has %d requests and %d errors from access logs; "+
+			"sent exactly %d local 503s",
+		app,
+		unreadyRequests,
+		unreadyErrors,
+		unreadySent,
+	)
+	if app.errors > app.requests {
+		t.Errorf("fixture: %.2f errors exceed %.2f requests", app.errors, app.requests)
 	}
 	if _, err := o.queryGatewayTraffic(t.Context(), o.other, o.resourceID); connect.CodeOf(err) !=
 		connect.CodePermissionDenied {

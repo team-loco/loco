@@ -266,6 +266,7 @@ tests:
             path: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%"
             response_code: "%RESPONSE_CODE%"
             duration: "%DURATION%"
+            route_name: "%ROUTE_NAME%"
             upstream_cluster: "%UPSTREAM_CLUSTER%"
             trace_id: "%TRACE_ID%"
         template: templates/gateway.yaml

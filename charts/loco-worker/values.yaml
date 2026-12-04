@@ -228,6 +228,7 @@ envoyProxy:
       duration: "%DURATION%"
       bytes_received: "%BYTES_RECEIVED%"
       bytes_sent: "%BYTES_SENT%"
+      route_name: "%ROUTE_NAME%"
       upstream_cluster: "%UPSTREAM_CLUSTER%"
       upstream_host: "%UPSTREAM_HOST%"
       request_id: "%REQ(X-REQUEST-ID)%"
@@ -825,7 +826,7 @@ platformServices:
   # Regular expressions of log and span attribute keys dropped from their logs and traces. Metric data
   # points keep theirs: they tell series apart.
   recordAttributes:
-    - ^(node_id|zone|upstream_cluster|upstream_cluster\.name)$
+    - ^(node_id|zone|route_name|upstream_cluster|upstream_cluster\.name)$
 
 # @schema skipProperties
 workloadCollector:
@@ -932,7 +933,7 @@ workloadCollector:
               - resource.attributes["gateway.envoyproxy.io/owning-gateway-name"] != nil
             statements:
               - set(cache["cluster"], attributes["upstream_cluster"])
-              - &parseRoute merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+$$"), "upsert") where cache["cluster"] != nil
+              - &parseRoute merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+(?:/match/[0-9]+/[^/]+)?$$"), "upsert") where cache["cluster"] != nil
               - &setNamespace set(attributes["k8s.namespace.name"], cache["namespace"]) where cache["namespace"] != nil
               - &setResource set(attributes["loco.resource.id"], cache["resource"]) where cache["resource"] != nil
         log_statements:
@@ -941,7 +942,7 @@ workloadCollector:
           - context: log
             conditions: *envoyResource
             statements:
-              - set(cache["cluster"], attributes["upstream_cluster"])
+              - set(cache["cluster"], attributes["route_name"])
               - *parseRoute
               - *setResource
               - *setNamespace
