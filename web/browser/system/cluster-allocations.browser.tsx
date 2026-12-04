@@ -1,6 +1,6 @@
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
@@ -68,7 +68,7 @@ function inspectionApi() {
 				};
 			},
 		})
-		.on(ObservabilityService, {
+		.on(ObservabilityAdminService, {
 			queryMetrics: (request) => ({
 				series: [
 					{

@@ -31,6 +31,7 @@ test.each([true, false])("node usage survives node search with reservation sampl
 			queryMetrics: async () => (holdRefresh ? await refreshed.response : response),
 		});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
 	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
 	const assertSharedWindow = () => {
@@ -73,7 +74,6 @@ test.each([true, false])("node usage survives node search with reservation sampl
 			return Number(request?.endTime?.seconds ?? 0n) - Number(request?.startTime?.seconds ?? 0n);
 		})
 		.toBe(4 * 3600);
-	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
 	await page.getByRole("textbox", { name: "Find a node", exact: true }).fill("missing");
 	await expect.poll(() => api.requests(ClusterAdminService, "listClusterNodes").at(-1)?.query).toBe("missing");
 	await expect.element(page.getByRole("button", { name: /Past 4 hours/ })).toBeVisible();
@@ -103,6 +103,7 @@ test("a slow initial metric restarts with the shared window on the next minute",
 		},
 	});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
 	const initialEnd = tsMs(api.requests(ObservabilityAdminService, "queryMetrics")[0]?.endTime);
 	await vi.advanceTimersByTimeAsync(60_000);
