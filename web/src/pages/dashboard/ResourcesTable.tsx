@@ -611,7 +611,7 @@ export function ResourcesTable({
 					>
 						<DataTable
 							table={table}
-							inset
+
 							label="Resources"
 							loading={listed.query.isPending || listed.resetting}
 							onRowClick={(row) => void navigate(itemHref(row.original))}

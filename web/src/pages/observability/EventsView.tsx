@@ -272,7 +272,7 @@ export function EventsView() {
 					<DataTable
 						table={table}
 						label="Events"
-						band
+
 						loading={loading}
 						skeleton={EVENT_SKELETON}
 						skeletonRows={8}

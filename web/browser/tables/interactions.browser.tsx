@@ -483,3 +483,85 @@ test("event columns resize and its row opens the matching detail", async () => {
 	await table.getByRole("row", { name: "Degraded in us-ca-1", exact: true }).getByRole("cell").nth(2).click();
 	await expect.element(page.getByRole("dialog", { name: "Degraded in us-ca-1", exact: true })).toBeVisible();
 });
+
+for (const view of ["dashboard", "resources"] as const) {
+	test(`${view}: the column picker hides and restores a column without navigating`, async () => {
+		const { router } = await setup(view);
+		await page.viewport(390, 844);
+		const table = tableFor(view);
+		const picker = table.getByRole("button", { name: "Add a column", exact: true });
+		const label = view === "dashboard" ? "Region" : "Configured size";
+		const location = router.state.location.pathname;
+		await onTop(picker);
+		await picker.click();
+		await expect.element(page.getByRole("menuitemcheckbox", { name: "Resource", exact: true })).not.toBeInTheDocument();
+		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await userEvent.keyboard("{Escape}");
+		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).not.toBeInTheDocument();
+		await picker.click();
+		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await userEvent.keyboard("{Escape}");
+		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe(location);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+	});
+}
+
+for (const view of (Object.keys(views) as View[]).filter((candidate) => candidate !== "audit")) {
+	test(`${view}: the shared column picker keeps a column choice after remount`, async () => {
+		let rendered = await setup(view);
+		let label = views[view].keyboard as string;
+		if (view === "resources") label = "Configured size";
+		if (view === "builds") label = "Time";
+		const picker = () => tableFor(view).getByRole("button", { name: "Add a column", exact: true });
+		await expect.element(picker()).toBeVisible();
+		await picker().click();
+		const identity: Record<View, string> = {
+			resources: "Resource",
+			dashboard: "Resource",
+			recent: "Resource",
+			history: "Deployment ID",
+			builds: "Build",
+			organizations: "Organization",
+			workspaces: "Name",
+			environments: "Name",
+			retention: "Signal",
+			audit: "Event",
+			team: "Person",
+			tokens: "Token",
+			webhooks: "Endpoint",
+		};
+		await expect
+			.element(page.getByRole("menuitemcheckbox", { name: identity[view], exact: true }))
+			.not.toBeInTheDocument();
+		await expect.element(page.getByRole("menuitemcheckbox", { name: "Actions", exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("menuitemcheckbox", { name: "", exact: true })).not.toBeInTheDocument();
+		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await userEvent.keyboard("{Escape}");
+		await expect
+			.element(tableFor(view).getByRole("columnheader", { name: label, exact: true }))
+			.not.toBeInTheDocument();
+		const shared = rendered.router.state.location.pathname + rendered.router.state.location.search;
+		await rendered.unmount();
+		rendered = await setup(view, shared);
+		await expect
+			.element(tableFor(view).getByRole("columnheader", { name: label, exact: true }))
+			.not.toBeInTheDocument();
+		await picker().click();
+		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await userEvent.keyboard("{Escape}");
+		await expect.element(tableFor(view).getByRole("columnheader", { name: label, exact: true })).toBeVisible();
+	});
+}
+
+test("fixed identities and actions stay available when saved choices hide them", async () => {
+	localStorage.setItem(
+		"loco-layout",
+		JSON.stringify({ "table.environments.columns": { name: false, actions: false } }),
+	);
+	await setup("environments");
+	const table = tableFor("environments");
+	await expect.element(table.getByRole("columnheader", { name: "Name", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("button", { name: "Edit Staging EU West", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("button", { name: "Add a column", exact: true })).toBeVisible();
+});

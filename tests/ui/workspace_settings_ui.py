@@ -40,9 +40,9 @@ def row(section, signal):
 
 
 def expect_row(section, signal, kept, source):
-    expect(row(section, signal).get_by_role("cell")).to_have_text(
-        [signal, kept + source, install]
-    )
+    cells = row(section, signal).get_by_role("cell")
+    for index, value in enumerate([signal, kept + source, install]):
+        expect(cells.nth(index)).to_have_text(value)
 
 
 call(
@@ -93,7 +93,7 @@ with session(out) as browser:
     expect(workspaces.get_by_role("row").filter(has_text="shared")).to_have_count(0)
     expect(workspaces.get_by_text("1–1 of 1", exact=True)).to_be_visible()
     workspace_row = workspaces.get_by_role("row").filter(has_text="sibling")
-    expect(workspace_row.get_by_role("cell").last).to_have_text(
+    expect(workspace_row.get_by_role("cell").nth(3)).to_have_text(
         re.compile(r"^[A-Z][a-z]{2} \d{1,2}, \d{4}$")
     )
 

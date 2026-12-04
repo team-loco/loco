@@ -133,7 +133,7 @@ function History({
 					<>
 						<DataTable
 							table={table}
-							inset
+
 							label="Deployments"
 							loading={history.query.isPending}
 							className="[--row-h:66px]"

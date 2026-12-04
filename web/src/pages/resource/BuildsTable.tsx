@@ -1,5 +1,5 @@
+import { TimeAgo, TIME_CELL } from "@/components/design/TableCells";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMutation } from "@connectrpc/connect-query";
 import { RocketIcon, ScrollTextIcon, XIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
@@ -13,18 +13,10 @@ import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { CopyButton } from "@/components/design/CopyButton";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
-import { functionalUpdate } from "@tanstack/react-table";
-import {
-	CellText,
-	DataTable,
-	DataTableColumnsMenu,
-	expandColumn,
-	useDataTable,
-	type DataColumn,
-} from "@/components/design/DataTable";
+import { CellText, DataTable, expandColumn, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
-import { agoLabel, maybeTsMs } from "@/lib/time";
+import { maybeTsMs } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
 import { logLevel } from "@/pages/observability/query";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
@@ -41,8 +33,6 @@ import {
 	emptyBuildLogText,
 	formatBuildDuration,
 } from "./builds";
-import { formatFullTime } from "./format";
-import { useLayout } from "@/lib/layout";
 import { BUILD_LOG_LIMIT, useBuildLog } from "./useBuilds";
 import { withCode } from "@/components/design/InlineCode";
 
@@ -308,27 +298,6 @@ function BuildActions({
 	);
 }
 
-/** How long ago `ms` was, with the full time on hover. */
-export function TimeAgo({ ms, nowMs }: { ms: number | undefined; nowMs: number }) {
-	const timePref = useTimePreferences();
-	return (
-		<span title={ms === undefined ? undefined : formatFullTime(ms, false, timePref)}>
-			{ms === undefined ? "—" : agoLabel(ms, nowMs)}
-		</span>
-	);
-}
-
-export const TIME_CELL = "font-mono text-[12px] text-fg2";
-
-export type Visibility = Record<string, boolean>;
-
-export function parseVisibility(value: unknown): Visibility {
-	if (typeof value !== "object" || value === null) return {};
-	return Object.fromEntries(
-		Object.entries(value).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"),
-	);
-}
-
 function buildColumns(
 	nowMs: number,
 	openId: string | null,
@@ -396,7 +365,7 @@ function buildColumns(
 			header: "Took",
 			size: 72,
 			minSize: 72,
-			meta: { align: "end", cellClassName: TIME_CELL },
+			meta: { align: "end", cellClassName: TIME_CELL, defaultHidden: true },
 			cell: ({ row: { original: build } }) => {
 				const took = buildTookMs(build);
 				return took === undefined ? "—" : formatBuildDuration(took);
@@ -412,7 +381,7 @@ function buildColumns(
 		},
 		{
 			id: "actions",
-			header: ({ table }) => <DataTableColumnsMenu table={table} />,
+
 			meta: { label: "Actions", pinEnd: true },
 			enableHiding: false,
 			cell: ({ row: { original: build } }) => (
@@ -453,8 +422,6 @@ export function BuildsTable({
 	onCanceled: () => void;
 	emptyText: ReactNode;
 }) {
-	const [shownColumns, setShownColumns] = useLayout("tables.history.builds", parseVisibility);
-	const columnVisibility: Visibility = { took: false, ...shownColumns };
 	const table = useDataTable("builds", {
 		columns: buildColumns(nowMs, openId, onOpen, {
 			canWrite,
@@ -464,16 +431,12 @@ export function BuildsTable({
 		}),
 		data: builds,
 		getRowId: (build) => build.id,
-		state: { columnVisibility },
-		onColumnVisibilityChange: (updater) => {
-			setShownColumns(functionalUpdate(updater, columnVisibility));
-		},
 	});
 	return (
 		<DataTable
 			table={table}
 			label="Builds"
-			band
+
 			empty={
 				<div className="flex h-24 items-center justify-center text-fg3">
 					<span>{emptyText}</span>

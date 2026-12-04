@@ -1,5 +1,6 @@
-import type { ColumnSort, ColumnVisibilityState } from "@tanstack/react-table";
-import { createParser, parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
+import { columnVisibilityParser, type VisibilityColumn } from "@/components/design/column-visibility";
+import type { ColumnSort } from "@tanstack/react-table";
+import { parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
 import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, ResourceType, type RegionInfo, type Resource } from "@gen/loco/resource/v1/resource_pb";
@@ -209,15 +210,10 @@ export function linkEnvironment(row: ResourceRow, environments: Environment[], a
 	return environments.find((e) => row.cells.has(e.id)) ?? active;
 }
 
-export interface TableColumn {
-	id: string;
+export interface TableColumn extends VisibilityColumn {
 	accessorFn?: unknown;
 	enableSorting?: boolean;
-	enableHiding?: boolean;
-	meta?: { defaultHidden?: boolean };
 }
-
-const COLS_SEPARATOR = ",";
 
 export const FILTER_URL_KEYS = { query: "q" };
 
@@ -262,21 +258,6 @@ function defaultSort(columns: readonly TableColumn[]): ColumnSort {
 	};
 }
 
-function hideable(columns: readonly TableColumn[]): TableColumn[] {
-	return columns.filter((c) => c.enableHiding !== false);
-}
-
-function visibleIds(columns: readonly TableColumn[], visibility: ColumnVisibilityState): string {
-	return hideable(columns)
-		.filter((c) => visibility[c.id] !== false)
-		.map((c) => c.id)
-		.join(COLS_SEPARATOR);
-}
-
-function defaultVisibility(columns: readonly TableColumn[]): ColumnVisibilityState {
-	return Object.fromEntries(hideable(columns).map((c) => [c.id, c.meta?.defaultHidden !== true]));
-}
-
 export function sortableIds(columns: readonly TableColumn[]): string[] {
 	return columns.filter((c) => c.accessorFn !== undefined && c.enableSorting !== false).map((c) => c.id);
 }
@@ -287,13 +268,6 @@ export function tableParsers(columns: readonly TableColumn[]) {
 		sort: sortParser(sortableIds(columns), defaultSort(columns)),
 		page: pageTokensParser,
 		size: parseAsNumberLiteral(PAGE_SIZES).withDefault(PAGE_SIZES[0]),
-		cols: createParser<ColumnVisibilityState>({
-			parse: (raw) => {
-				const wanted = new Set(raw.split(COLS_SEPARATOR));
-				return Object.fromEntries(hideable(columns).map((c) => [c.id, wanted.has(c.id)]));
-			},
-			serialize: (visibility) => visibleIds(columns, visibility),
-			eq: (a, b) => visibleIds(columns, a) === visibleIds(columns, b),
-		}).withDefault(defaultVisibility(columns)),
+		cols: columnVisibilityParser(columns),
 	};
 }

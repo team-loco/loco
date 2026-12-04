@@ -25,18 +25,15 @@ export function RemoveColumnButton({ label, onRemove }: { label: string; onRemov
 	);
 }
 
-/** A plus button that opens a checklist of the columns a table can add. */
-export function ColumnPicker({
-	columns,
-	options,
-	onColumns,
-	label = "Add a column",
-}: {
+export interface ColumnPickerProps {
 	columns: string[];
 	options: ColumnOption[];
 	onColumns: (next: string[]) => void;
 	label?: string;
-}) {
+}
+
+/** A plus button that opens a checklist of the columns a table can add. */
+export function ColumnPicker({ columns, options, onColumns, label = "Add a column" }: ColumnPickerProps) {
 	return (
 		<Popover>
 			<PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label={label} title={label} />}>

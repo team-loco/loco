@@ -1,3 +1,5 @@
+import { ColumnPicker, type ColumnPickerProps } from "./ColumnPicker";
+import { columnCanHide, defaultColumnVisibility, parseColumnVisibility } from "./column-visibility";
 import {
 	columnResizingFeature,
 	columnSizingFeature,
@@ -17,7 +19,6 @@ import {
 	type ColumnDefTemplate,
 	type ColumnSizingState,
 	type Header,
-	type PaginationState,
 	type ReactTable,
 	type Row,
 	type RowData,
@@ -50,12 +51,10 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { Pager } from "@/components/design/Pager";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { pageRangeLabel } from "@/lib/paging";
 import { useLayout } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 
@@ -113,11 +112,6 @@ export function columnLabel<T extends RowData>(column: Column<Features, T>): str
 	return typeof header === "string" ? header : (column.columnDef.meta?.label ?? column.id);
 }
 
-export function pageWithin(pagination: PaginationState, rowCount: number): PaginationState {
-	const last = Math.max(0, Math.ceil(rowCount / pagination.pageSize) - 1);
-	return { ...pagination, pageIndex: Math.min(pagination.pageIndex, last) };
-}
-
 function parseSizing(value: unknown): ColumnSizingState {
 	if (typeof value !== "object" || value === null) return {};
 	return Object.fromEntries(
@@ -136,13 +130,43 @@ function Template<P extends object>({
 	return typeof render === "function" ? (render(context) as ReactNode) : render;
 }
 
-/** A table of every row it is given unless the caller paginates; the viewer resizes its columns and this browser keeps the widths under `id`, unless the caller keeps them. */
+/** Shared column controls and browser-persisted widths and visibility. Callers can keep either in URL state instead. */
 export function useDataTable<T extends RowData>(
 	id: string,
-	options: Omit<TableOptions<Features, T>, "features" | "columns"> & { columns: DataColumn<T>[] },
+	options: Omit<TableOptions<Features, T>, "features" | "columns"> & {
+		columns: DataColumn<T>[];
+		columnPicker?: ColumnPickerProps;
+	},
 ): ReactTable<Features, T> {
+	const { columnPicker, ...tableOptions } = options;
+	const pickerHeader = columnPicker === undefined ? DataTableColumnsMenu : () => <ColumnPicker {...columnPicker} />;
 	const external = options.onColumnSizingChange !== undefined;
 	const [stored, setStored] = useLayout(external ? null : `table.${id}`, parseSizing);
+	const [visibility, setVisibility] = useLayout(
+		options.onColumnVisibilityChange === undefined ? `table.${id}.columns` : null,
+		parseColumnVisibility,
+	);
+	const hasChoices = columnPicker !== undefined || options.columns.some(columnCanHide);
+	const columns = options.columns.map((column) => {
+		if (column.meta?.pinEnd === true) {
+			return hasChoices ? { ...column, enableHiding: false, header: pickerHeader } : { ...column, enableHiding: false };
+		}
+		return column.meta?.primary === true ? { ...column, enableHiding: false } : column;
+	});
+	const hasActions = columns.some((column) => column.meta?.pinEnd === true);
+	if (hasChoices && !hasActions) {
+		columns.push({
+			id: "table-controls",
+			header: pickerHeader,
+			enableHiding: false,
+			meta: { pinEnd: true, label: "Columns" },
+			cell: () => null,
+		});
+	}
+	const defaults = defaultColumnVisibility(columns);
+	const fixedVisibility = Object.fromEntries(
+		columns.filter((column) => !columnCanHide(column)).map((column) => [column.id, true]),
+	);
 	const mobile = useIsMobile();
 	const mobileHidden = mobile
 		? options.columns.filter((c) => c.meta?.hideOnMobile === true).map((c): [string, boolean] => [c.id, false])
@@ -150,13 +174,21 @@ export function useDataTable<T extends RowData>(
 	return useTable({
 		...sortOptions,
 		manualPagination: true,
-		...options,
+		...tableOptions,
+		columns,
 		features: dataTableFeatures,
 		state: {
 			...options.state,
-			columnVisibility: { ...options.state?.columnVisibility, ...Object.fromEntries(mobileHidden) },
+			columnVisibility: {
+				...defaults,
+				...Object.fromEntries(mobileHidden),
+				...visibility,
+				...options.state?.columnVisibility,
+				...fixedVisibility,
+			},
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
 		},
+		onColumnVisibilityChange: options.onColumnVisibilityChange ?? setVisibility,
 		onColumnSizingChange:
 			options.onColumnSizingChange ??
 			((updater) => {
@@ -183,12 +215,8 @@ function maxOf<T extends RowData>(column: Column<Features, T>): number {
 	return column.columnDef.maxSize ?? (column.columnDef.meta?.grow === true ? Infinity : MAX_WIDTH);
 }
 
-export function gridTracks<T extends RowData>(
-	columns: Column<Features, T>[],
-	sizing: ColumnSizingState,
-	tail = false,
-): string {
-	const growIndex = tail ? -1 : growIndexOf(columns, sizing);
+function gridTracks<T extends RowData>(columns: Column<Features, T>[], sizing: ColumnSizingState): string {
+	const growIndex = growIndexOf(columns, sizing);
 	const tracks = columns.map((column, index) => {
 		const size = widthOf(column, sizing);
 		const resized = column.id in sizing;
@@ -198,7 +226,7 @@ export function gridTracks<T extends RowData>(
 		if (fit) return "max-content";
 		return `${String(size)}px`;
 	});
-	return (tail ? [...tracks, "minmax(0,1fr)"] : tracks).join(" ");
+	return tracks.join(" ");
 }
 
 // A fit column's cells cap the width they ask for, so its track spans the widest cell up to `maxSize`;
@@ -213,12 +241,10 @@ function fitBounds<T extends RowData>(
 	return { minWidth: column.columnDef.minSize ?? MIN_WIDTH, maxWidth: index === 0 ? `min(${max}, 50cqi)` : max };
 }
 
-// Marks the scroll container with its scroll position and the pinned end column's width, which the stylesheet uses to fade the clipped edge and shade pinned columns.
+// Marks overflow and scroll position so pinned columns can show the edge of the scrolling content.
 function trackScroll(container: HTMLElement | null) {
 	if (container === null) return;
 	const update = () => {
-		const end = container.querySelector<HTMLElement>("thead [data-pin=end]");
-		container.style.setProperty("--pin-end", `${String(end?.offsetWidth ?? 0)}px`);
 		const max = container.scrollWidth - container.clientWidth;
 		if (max <= 1) container.removeAttribute("data-scroll");
 		else
@@ -444,8 +470,6 @@ export function DataTable<T extends RowData>({
 	loading = false,
 	skeleton,
 	skeletonRows = 5,
-	tail = false,
-	separators = false,
 	activeRowId,
 	onRowClick,
 	onRowHover,
@@ -456,8 +480,6 @@ export function DataTable<T extends RowData>({
 	renderExpanded,
 	className,
 	label,
-	inset = false,
-	band = false,
 	onColumnMove,
 }: {
 	table: ReactTable<Features, T>;
@@ -467,10 +489,6 @@ export function DataTable<T extends RowData>({
 	/** The content of one loading row: a ruled row holding one bar by default, an unruled row when given. */
 	skeleton?: ReactNode;
 	skeletonRows?: number;
-	/** Keeps every column at its width and leaves the rest of the row empty, instead of widening one column. */
-	tail?: boolean;
-	/** Draws the lines between header cells at all times, not only while the pointer is over the header. */
-	separators?: boolean;
 	/** The row whose details are open; it shows as selected. */
 	activeRowId?: string | null;
 	onRowClick?: (row: Row<Features, T>) => void;
@@ -487,10 +505,6 @@ export function DataTable<T extends RowData>({
 	renderExpanded?: (row: Row<Features, T>) => ReactNode;
 	className?: string;
 	label?: string;
-	/** Keeps row content 10px inside the card edge instead of 20px; row tints and dividers reach 10px past it. */
-	inset?: boolean;
-	/** Draws rows as rounded bands 12px inside the card edge, with no dividers between them. */
-	band?: boolean;
 	/** Called when a movable column's header is dropped on another's, with the dragged and target column ids. */
 	onColumnMove?: (from: string, to: string) => void;
 }) {
@@ -511,7 +525,7 @@ export function DataTable<T extends RowData>({
 	const sizing =
 		preview === null ? table.state.columnSizing : { ...table.state.columnSizing, [preview.id]: preview.width };
 	const rows = table.getRowModel().rows;
-	const growIndex = tail ? -1 : growIndexOf(columns, sizing);
+	const growIndex = growIndexOf(columns, sizing);
 	const primaryIndex = Math.max(
 		0,
 		columns.findIndex((c) => c.columnDef.meta?.primary === true),
@@ -520,8 +534,7 @@ export function DataTable<T extends RowData>({
 		<div
 			ref={trackScroll}
 			data-slot="data-table"
-			data-band={band ? "" : undefined}
-			data-separators={separators ? "" : undefined}
+			data-separators=""
 			className="@container relative w-full overflow-x-auto [--row-h:52px]"
 		>
 			<table
@@ -529,12 +542,10 @@ export function DataTable<T extends RowData>({
 				aria-label={label}
 				className={cn(
 					"grid w-full text-[13px] [&_td]:px-2.5 [&_th]:px-2.5",
-					inset
-						? "[&_tr>:first-child]:pl-2.5 [&_tr>:last-child]:pr-2.5"
-						: "[&_tr>:first-child]:pl-5 [&_tr>:last-child]:pr-5",
+					"[&_tr>:first-child]:pl-2.5 [&_tr>:last-child]:pr-2.5",
 					className,
 				)}
-				style={{ gridTemplateColumns: gridTracks(columns, sizing, tail) }}
+				style={{ gridTemplateColumns: gridTracks(columns, sizing) }}
 			>
 				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
 					{table.getHeaderGroups().map((group) => (
@@ -604,7 +615,7 @@ export function DataTable<T extends RowData>({
 									{opensGroup && (
 										<TableRow role="row" data-group="" className={cn(ROW, "border-b-0 hover:bg-transparent")}>
 											<TableCell role="cell" className="col-span-full pt-4 pb-1.5 text-[12px] text-fg3">
-												<span className={band ? undefined : "sticky left-5"}>{group}</span>
+												<span>{group}</span>
 											</TableCell>
 										</TableRow>
 									)}
@@ -690,7 +701,7 @@ export function DataTable<T extends RowData>({
 			</table>
 		</div>
 	);
-	return inset ? <div className="px-2.5">{scroller}</div> : scroller;
+	return scroller;
 }
 
 /** A chevron column that shows or hides the details of row `openId`; `name` completes "Show …" and "Hide …". */
@@ -728,7 +739,7 @@ export function expandColumn<T extends RowData>(
 const COLUMN_OPTION =
 	"pr-2.5 pl-8 *:data-[slot=dropdown-menu-checkbox-item-indicator]:right-auto *:data-[slot=dropdown-menu-checkbox-item-indicator]:left-2.5 *:data-[slot=dropdown-menu-checkbox-item-indicator]:size-3.5 *:data-[slot=dropdown-menu-checkbox-item-indicator]:rounded-[4px] *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-[1.5px] *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-line2 *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-inset data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:bg-foreground data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:text-background data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-0 *:data-[slot=dropdown-menu-checkbox-item-indicator]:[&_svg]:size-2.5";
 
-export function DataTableColumnsMenu<T extends RowData>({ table }: { table: DataTableInstance<T> }) {
+function DataTableColumnsMenu<T extends RowData>({ table }: { table: DataTableInstance<T> }) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -763,33 +774,5 @@ export function DataTableColumnsMenu<T extends RowData>({ table }: { table: Data
 				</DropdownMenuGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>
-	);
-}
-
-export function DataTablePager<T extends RowData>({
-	table,
-	pageSizes,
-	empty = "0 of 0",
-}: {
-	table: ReactTable<Features, T>;
-	pageSizes: readonly number[];
-	empty?: string;
-}) {
-	const { pageIndex, pageSize } = table.state.pagination;
-	const total = table.getRowCount();
-	return (
-		<Pager
-			label={total > 0 ? pageRangeLabel(pageIndex, pageSize, total) : empty}
-			page={pageIndex}
-			total={total}
-			pageSizes={pageSizes}
-			pageSize={pageSize}
-			onPageSize={(size) => {
-				table.setPagination({ pageIndex: 0, pageSize: size });
-			}}
-			onFirst={table.getCanPreviousPage() ? table.firstPage : null}
-			onPrev={table.getCanPreviousPage() ? table.previousPage : null}
-			onNext={table.getCanNextPage() ? table.nextPage : null}
-		/>
 	);
 }

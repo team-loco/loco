@@ -168,7 +168,7 @@ export function WorkspaceTable({
 		<DataTable
 			table={table}
 			label="Workspaces"
-			band
+
 			onRowClick={({ original }) => {
 				onOpenWorkspace(original);
 			}}

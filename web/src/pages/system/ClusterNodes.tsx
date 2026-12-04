@@ -444,7 +444,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							) : null
 						}
 						label="Nodes"
-						band
+
 						loading={nodes.isLoading}
 						rowAction="open"
 						rowLabel={({ original }) => `Inspect ${original.name}`}
@@ -615,7 +615,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							<DataTable
 								table={consumerTable}
 								label="Node consumers"
-								band
+
 								empty={<p className="m-0 px-5 py-5 text-[13px] text-fg3">No reservations match</p>}
 							/>
 							<AllocationPager

@@ -44,7 +44,7 @@ function retentionValue(label: string) {
 		.getByRole("row")
 		.filter({ has: page.getByRole("cell", { name: label, exact: true }) })
 		.getByRole("cell")
-		.last();
+		.nth(3);
 }
 
 for (const narrow of [false, true]) {

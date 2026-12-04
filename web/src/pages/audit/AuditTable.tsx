@@ -1,7 +1,7 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { CpuIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 
-import { ColumnPicker, RemoveColumnButton } from "@/components/design/ColumnPicker";
+import { RemoveColumnButton } from "@/components/design/ColumnPicker";
 import { CopyButton } from "@/components/design/CopyButton";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { useLayout } from "@/lib/layout";
@@ -183,20 +183,6 @@ function auditColumns(
 				]
 			: []),
 		...shown(EXTRA_COLUMNS.filter((c) => !INLINE_COLUMNS.includes(c.key))),
-		{
-			id: "actions",
-			header: () => (
-				<ColumnPicker
-					label="Add column"
-					columns={extra}
-					onColumns={onExtra}
-					options={EXTRA_COLUMNS.map((c) => ({ key: c.key, label: c.label }))}
-				/>
-			),
-			size: 36,
-			meta: { label: "Add column", pinEnd: true },
-			cell: () => null,
-		},
 	];
 }
 
@@ -229,6 +215,12 @@ export function AuditTable({
 	const timePref = useTimePreferences();
 	const [extra, setExtra] = useLayout("tables.auditX", parseExtraColumns);
 	const table = useDataTable("audit", {
+		columnPicker: {
+			label: "Add column",
+			columns: extra,
+			onColumns: setExtra,
+			options: EXTRA_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
+		},
 		columns: auditColumns(nowMs, extra, setExtra, showOrg),
 		data: rows,
 		getRowId: (row) => row.event.id,
@@ -237,7 +229,7 @@ export function AuditTable({
 		<DataTable
 			table={table}
 			label="Audit events"
-			band
+
 			className="[--row-h:48px] [&_td]:py-1.5"
 			loading={loading}
 			activeRowId={selectedId}

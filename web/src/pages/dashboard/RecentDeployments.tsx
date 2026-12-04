@@ -137,7 +137,7 @@ export function RecentDeployments({
 			) : (
 				<DataTable
 					table={table}
-					inset
+
 					label="Deployments"
 					loading={listed.isPending}
 					className="[--row-h:66px]"

@@ -122,5 +122,5 @@ export function TelemetryFreshness({
 	if (freshness.error !== null && freshness.data === undefined) {
 		return <ErrorCard error={freshness.error} fallbackMessage="Failed to load telemetry times" minHeight="min-h-32" />;
 	}
-	return <DataTable table={table} label="Telemetry by cluster" band loading={freshness.isLoading} />;
+	return <DataTable table={table} label="Telemetry by cluster" loading={freshness.isLoading} />;
 }

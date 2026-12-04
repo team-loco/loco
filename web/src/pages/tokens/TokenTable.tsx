@@ -107,7 +107,7 @@ function tokenColumns({
 			header: "Token",
 			size: 220,
 			minSize: 120,
-			meta: { fit: true, fitMax: 220 },
+			meta: { primary: true, fit: true, fitMax: 220 },
 			cell: ({ row: { original: t } }) => (
 				<span className="flex min-w-0 flex-col gap-px font-mono text-[13px]">
 					<CellText text={t.name} />
@@ -211,7 +211,7 @@ export function TokenTable({
 		<DataTable
 			table={table}
 			label="Tokens"
-			band
+
 			loading={isLoading}
 			empty={empty}
 			rowLabel={(row) => `View access for ${row.original.name}`}

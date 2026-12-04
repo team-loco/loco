@@ -11,7 +11,7 @@ import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { useCopy } from "@/hooks/useCopy";
 import { useDrafts } from "@/hooks/useDrafts";
 import { ResourceRowMenu } from "@/components/ResourceRowMenu";
-import { CellText, DataTableColumnsMenu, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn } from "@/components/design/DataTable";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { SoonTag } from "@/components/design/SoonTag";
@@ -368,7 +368,7 @@ export function resourceColumns(environments: Environment[]): DataColumn<ListRow
 		},
 		{
 			id: "actions",
-			header: ({ table }) => <DataTableColumnsMenu table={table} />,
+
 			cell: ({ row }) =>
 				isDraftRow(row.original) ? <DraftActions row={row.original} /> : <RowActions row={row.original} />,
 			enableHiding: false,

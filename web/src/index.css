@@ -367,26 +367,19 @@
 	}
 }
 
-[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) {
-	mask:
-		linear-gradient(
-				to right,
-				#000 calc(100% - var(--pin-end, 0px) - 32px),
-				transparent calc(100% - var(--pin-end, 0px)),
-				#000 calc(100% - var(--pin-end, 0px))
-			)
-			top / 100% calc(100% - 10px) no-repeat,
-		linear-gradient(#000, #000) bottom / 100% 10px no-repeat;
+[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"] {
+	box-shadow:
+		-1px 0 0 var(--line),
+		-8px 0 12px -12px var(--fg4);
 }
 
 [data-slot="data-table"][data-scroll]::-webkit-scrollbar {
-	height: 10px;
+	height: 6px;
 }
 
 [data-slot="data-table"][data-scroll]::-webkit-scrollbar-thumb {
-	border: 2px solid transparent;
 	border-radius: 999px;
-	background: var(--line2) padding-box;
+	background: var(--line2);
 }
 
 [data-slot="data-table"][data-scroll]::-webkit-scrollbar-thumb:hover {
@@ -448,7 +441,7 @@
 }
 
 /* Banded rows sit inside the card as rounded shapes; pinned cells round their own ends over their opaque background. The paper theme keeps ruled rows. */
-:root:not([data-theme="paper"]) [data-slot="data-table"][data-band] {
+:root:not([data-theme="paper"]) [data-slot="data-table"] {
 	width: auto;
 	margin-inline: 12px;
 	padding-block: 2px 8px;
@@ -535,7 +528,7 @@
 }
 
 /* A pager under a banded table has no rule and sits inside the card's 12px inset. */
-:root:not([data-theme="paper"]) :has([data-slot="data-table"][data-band]) > [data-slot="pager"] {
+:root:not([data-theme="paper"]) :has([data-slot="data-table"]) > [data-slot="pager"] {
 	border-top-width: 0;
 	padding-inline: 12px;
 }

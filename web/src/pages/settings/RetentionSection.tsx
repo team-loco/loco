@@ -48,7 +48,7 @@ function retentionColumns(
 			header: "Signal",
 			size: 120,
 			minSize: 80,
-			meta: { fit: true },
+			meta: { primary: true, fit: true },
 			cell: ({ row }) => row.original.label,
 		},
 		{
@@ -202,7 +202,7 @@ export function RetentionSection({ workspace, canWrite }: { workspace: Workspace
 						submit();
 					}}
 				>
-					<DataTable table={table} label="Data retention" band />
+					<DataTable table={table} label="Data retention" />
 					<div className="mx-3 flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-[12.5px] text-fg3">
 						<p className="m-0">
 							A change applies to telemetry ingested after it. Stored telemetry keeps the retention it was written with.
