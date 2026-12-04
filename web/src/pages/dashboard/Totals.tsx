@@ -232,7 +232,12 @@ function Breakdown({
 					))}
 					{restCount > 0 && (
 						<li>
-							<BreakdownEntry href={moreHref} style={{ transitionDelay: `${(60 + shown.length * 40).toString()}ms` }}>
+							<BreakdownEntry
+								href={moreHref}
+								style={{
+									transitionDelay: `${(60 + shown.length * 40).toString()}ms`,
+								}}
+							>
 								<span className="flex items-center justify-between gap-2.5 text-[13.5px] text-fg2">
 									<span className="flex min-w-0 flex-1 items-center">
 										{restCount.toString()} more
@@ -363,9 +368,19 @@ interface TrafficCardSpec {
 }
 
 const TRAFFIC_CARDS: TrafficCardSpec[] = [
-	{ label: "Requests", field: "requests", format: formatCompact, warnOnRise: false },
+	{
+		label: "Requests",
+		field: "requests",
+		format: formatCompact,
+		warnOnRise: false,
+	},
 	{ label: "Errors", field: "errors", format: formatCompact, warnOnRise: true },
-	{ label: "Bandwidth out", field: "bytes", format: formatBytes, warnOnRise: false },
+	{
+		label: "Bandwidth out",
+		field: "bytes",
+		format: formatBytes,
+		warnOnRise: false,
+	},
 ];
 
 function TrafficCard({
@@ -405,10 +420,16 @@ function TrafficCard({
 		.filter(([, amount]) => amount > 0)
 		.map(([id, amount]) => {
 			const { name, live } = trafficResourceName(id, names ?? new Map<string, string>(), deleted);
-			return { id, name, amount, label: spec.format(amount), href: live ? hrefFor(id) : undefined };
+			return {
+				id,
+				name,
+				amount,
+				label: spec.format(amount),
+				href: live ? hrefFor(id) : undefined,
+			};
 		})
 		.toSorted((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
-	const comparison = change === undefined ? `No prior ${range} data to compare` : `${change} vs prior ${range}`;
+	const comparison = change === undefined ? "" : `${change} vs prior ${range}`;
 	const warn = spec.warnOnRise && total !== undefined && total > 0;
 	return (
 		<StatCard
@@ -433,7 +454,11 @@ function TrafficCard({
 					</PopoverContent>
 				</Popover>
 			}
-			ariaLabel={state === "loading" ? `${spec.label}: loading` : `${spec.label}: ${shown}, ${comparison}`}
+			ariaLabel={
+				state === "loading"
+					? `${spec.label}: loading`
+					: `${spec.label}: ${[shown, comparison].filter(Boolean).join(", ")}`
+			}
 			breakdown={
 				state === "ready" && names !== undefined && rows.length > 0 && total !== undefined ? (
 					<Breakdown rows={rows} total={total} format={spec.format} moreHref={moreHref} noun="public resource" />
@@ -452,7 +477,7 @@ function TrafficCard({
 					</span>
 					<span
 						className={cn(
-							"truncate font-mono text-[11.5px]",
+							"min-h-lh truncate font-mono text-[11.5px]",
 							spec.warnOnRise && change?.startsWith("↑") === true ? "text-warn" : "text-fg3",
 						)}
 						title={comparison}
@@ -556,7 +581,10 @@ export function Totals({
 		{ workspaceId, environmentId },
 		{ refetchInterval: ALLOCATION_POLL_MS },
 	);
-	const metricsHref = observabilityPath(orgId, workspaceId, "metrics", { env: envName, range: spanMs });
+	const metricsHref = observabilityPath(orgId, workspaceId, "metrics", {
+		env: envName,
+		range: spanMs,
+	});
 	const sizeHref = `${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envName, sort: "size.desc" }).toString()}`;
 	return (
 		<Section

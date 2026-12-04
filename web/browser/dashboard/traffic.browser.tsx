@@ -86,11 +86,12 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 		.toMatch(/failed/);
 });
 
-test("traffic has no prior data", async () => {
+test("traffic leaves the comparison blank without prior data", async () => {
 	await setup("dashboard", desktop);
 	const totals = page.getByRole("region", { name: "Totals", exact: true });
 	for (const label of ["Requests", "Errors"]) {
-		const card = totals.getByRole("group", { name: `${label}: —,`, exact: false });
-		await expect.element(card.getByText("No prior 24h data to compare", { exact: true })).toBeVisible();
+		const card = totals.getByRole("group", { name: `${label}: —`, exact: true });
+		await expect.element(card).toBeVisible();
+		expect(card.element().querySelector('[data-slot="stat-value"]')!.nextElementSibling!.textContent).toBe("");
 	}
 });
