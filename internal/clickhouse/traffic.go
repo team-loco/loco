@@ -112,7 +112,7 @@ func trafficQuery(
 	var query string
 	if source.histogram {
 		query = fmt.Sprintf(`SELECT Resource, SeriesGroup, false, Region, fromUnixTimestamp64Nano(Bucket),
- multiIf(isInfinite(Upper), Lower, At = 1 AND Upper <= 0, Upper,
+ multiIf(isInfinite(Upper), Lower, Upper = 0, 0, At = 1 AND Upper < 0, Upper,
   Lower + (Upper - Lower) * (Target - Below) / (Cumulative[At] - Below))
  FROM (SELECT *, Total > 0 AND notEmpty(Common) AS Estimable,
   arrayPushBack(arraySort(Common), inf) AS Uppers,

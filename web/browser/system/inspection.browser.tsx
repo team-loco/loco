@@ -100,6 +100,8 @@ test("cluster inspection starts across nodes, drills into system pods and sorts 
 	await table.getByRole("button", { name: "loco-system", exact: true }).click();
 	await expect.element(table).toMatchTextContent("loco-controller-a");
 	expect(api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.namespace).toBe("loco-system");
+	await page.getByRole("button", { name: "Memory", exact: true }).click();
+	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.sort).toBe("memory");
 	await table.getByRole("columnheader", { name: "Pod", exact: true }).getByRole("button").click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.sort).toBe("name");
 	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("controller-b");

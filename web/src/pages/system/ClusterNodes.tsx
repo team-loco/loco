@@ -35,7 +35,7 @@ const CONSUMER_QUERY_LIMIT = 200;
 const PARAMS = {
 	node: parseAsString.withDefault(""),
 	namespace: parseAsString.withDefault(""),
-	sort: parseAsStringLiteral(["name", "cpu", "memory", "pods", "resources"]).withDefault("cpu"),
+	sort: parseAsStringLiteral(["name", "cpu", "memory", "pods", "resources"]),
 	ascending: parseAsBoolean.withDefault(false),
 	workspace: parseAsString.withDefault(""),
 	metric: parseAsStringLiteral(["cpu", "memory"]).withDefault("cpu"),
@@ -104,7 +104,7 @@ function consumerColumns(
 	choose: (id: string, workspaceId?: string) => void,
 	selectedMemory: boolean,
 ): DataColumn<AllocationConsumer>[] {
-	return [
+	const columns: DataColumn<AllocationConsumer>[] = [
 		{
 			id: "name",
 			accessorFn: (consumer) => consumer.name,
@@ -186,6 +186,8 @@ function consumerColumns(
 				allocationQuantity(memory ? original.memoryBytes : original.cpuMillicores, memory),
 		})),
 	];
+	if (namespace !== "") return columns.filter((column) => column.id !== "org" && column.id !== "resources");
+	return columns;
 }
 
 function NodeReady({ node }: { node: NodeCapacity }) {
@@ -336,6 +338,7 @@ function AllocationPager({
 
 export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	const [params, setParams] = useQueryStates(PARAMS, { history: "replace" });
+	const consumerSort = params.sort ?? params.metric;
 	const nodes = useQuery(
 		listClusterNodes,
 		{
@@ -359,7 +362,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			sampleId: sample?.id ?? "",
 			workspaceId: params.workspace,
 			namespace: params.namespace,
-			sort: params.sort,
+			sort: consumerSort,
 			ascending: params.ascending,
 			memory: params.metric === "memory",
 			query: params.consumerQ,
@@ -380,6 +383,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		void setParams({
 			namespace: workspaceId === "" ? id : "",
 			workspace: workspaceId,
+			sort: null,
+			ascending: false,
 			consumersPage: 0,
 			consumerQ: "",
 			others: false,
@@ -390,7 +395,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 		columns: nodeColumns(sample !== undefined && !sample.stale).filter((c) => !unreserved || c.id === "name"),
 		getRowId: (item) => item.name,
 	});
-	const sorting = [{ id: params.sort, desc: !params.ascending }];
+	const sorting = [{ id: consumerSort, desc: !params.ascending }];
 	const consumerTable = useDataTable("node-consumers", {
 		data: data?.consumers ?? [],
 		columns: consumerColumns(params.namespace, params.workspace, choose, params.metric === "memory"),
