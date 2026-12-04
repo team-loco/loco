@@ -41,14 +41,6 @@ export const deleteOrg = OrgService.method.deleteOrg;
 export const listUserOrgs = OrgService.method.listUserOrgs;
 
 /**
- * ListOrgs lists every organization in the installation, whether or not the caller belongs to it.
- * It requires system read.
- *
- * @generated from rpc loco.org.v1.OrgService.ListOrgs
- */
-export const listOrgs = OrgService.method.listOrgs;
-
-/**
  * ListOrgMembers lists organization members; organization membership is required.
  *
  * @generated from rpc loco.org.v1.OrgService.ListOrgMembers
@@ -78,23 +70,6 @@ export const setOrgMemberRole = OrgService.method.setOrgMemberRole;
 export const removeOrgMember = OrgService.method.removeOrgMember;
 
 /**
- * SuspendOrg stops every workload of the organization and rejects deployments until ResumeOrg.
- * It keeps resources, specs, secrets, domains and deployment history. It requires system:admin.
- * Suspending a suspended organization changes nothing and keeps the first reason.
- *
- * @generated from rpc loco.org.v1.OrgService.SuspendOrg
- */
-export const suspendOrg = OrgService.method.suspendOrg;
-
-/**
- * ResumeOrg runs again what the organization's active deployments describe. It requires system:admin.
- * Resuming an organization that is not suspended changes nothing.
- *
- * @generated from rpc loco.org.v1.OrgService.ResumeOrg
- */
-export const resumeOrg = OrgService.method.resumeOrg;
-
-/**
  * GetOrgLimits returns the organization's effective count limits. Any member may call it. A caller
  * holding a scope on one of the organization's workspaces or resources reads the limits without
  * the reason, updater and overridden fields.
@@ -102,16 +77,6 @@ export const resumeOrg = OrgService.method.resumeOrg;
  * @generated from rpc loco.org.v1.OrgService.GetOrgLimits
  */
 export const getOrgLimits = OrgService.method.getOrgLimits;
-
-/**
- * SetOrgLimits overrides the install's count limits for one organization. Only the fields in
- * update_mask change; a masked field set to 0 goes back to the install default. orgs_per_user
- * and services_per_file cannot be overridden. Lowering a limit deletes nothing. It requires
- * system:admin.
- *
- * @generated from rpc loco.org.v1.OrgService.SetOrgLimits
- */
-export const setOrgLimits = OrgService.method.setOrgLimits;
 
 /**
  * InviteOrgMember invites an email address; requires an organization admin user and rejects existing members.

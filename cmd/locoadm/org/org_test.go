@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -30,8 +32,8 @@ const (
 
 type fakeOrgs struct {
 	orgv1connect.UnimplementedOrgServiceHandler
-	sets  []*orgv1.SetOrgLimitsRequest
-	lists []*orgv1.ListOrgsRequest
+	sets  []*adminv1.SetOrgLimitsRequest
+	lists []*adminv1.ListOrgsRequest
 }
 
 func (*fakeOrgs) GetOrgLimits(
@@ -47,10 +49,10 @@ func (*fakeOrgs) GetOrgLimits(
 
 func (f *fakeOrgs) SetOrgLimits(
 	_ context.Context,
-	req *orgv1.SetOrgLimitsRequest,
-) (*orgv1.SetOrgLimitsResponse, error) {
+	req *adminv1.SetOrgLimitsRequest,
+) (*adminv1.SetOrgLimitsResponse, error) {
 	f.sets = append(f.sets, req)
-	return &orgv1.SetOrgLimitsResponse{Limits: &orgv1.OrgLimits{Limits: req.GetLimits()}}, nil
+	return &adminv1.SetOrgLimitsResponse{Limits: &orgv1.OrgLimits{Limits: req.GetLimits()}}, nil
 }
 
 func runOrgCmd(t *testing.T, fake *fakeOrgs, args ...string) (string, error) {
@@ -144,10 +146,10 @@ func TestLimitsChangesNeedAReasonAndALimit(t *testing.T) {
 	}
 }
 
-func (f *fakeOrgs) ListOrgs(_ context.Context, req *orgv1.ListOrgsRequest) (*orgv1.ListOrgsResponse, error) {
+func (f *fakeOrgs) ListOrgs(_ context.Context, req *adminv1.ListOrgsRequest) (*adminv1.ListOrgsResponse, error) {
 	f.lists = append(f.lists, req)
 	if req.GetPageToken() == "" {
-		return &orgv1.ListOrgsResponse{NextPageToken: "next", Orgs: []*orgv1.OrgSummary{{
+		return &adminv1.ListOrgsResponse{NextPageToken: "next", Orgs: []*orgv1.OrgSummary{{
 			Organization: &orgv1.Organization{
 				Id: "org-1", Name: "Acme", CreatedAt: timestamppb.New(time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)),
 				WorkspaceCount: new(int64(2)), MemberCount: new(int64(3)),
@@ -156,7 +158,7 @@ func (f *fakeOrgs) ListOrgs(_ context.Context, req *orgv1.ListOrgsRequest) (*org
 			ResourceCount: 5,
 		}}}, nil
 	}
-	return &orgv1.ListOrgsResponse{Orgs: []*orgv1.OrgSummary{{
+	return &adminv1.ListOrgsResponse{Orgs: []*orgv1.OrgSummary{{
 		Organization: &orgv1.Organization{
 			Id: "org-2", Name: "Beta", SuspendedAt: timestamppb.Now(), SuspensionReason: "unpaid",
 			CreatedAt: timestamppb.Now(), WorkspaceCount: new(int64(0)), MemberCount: new(int64(1)),

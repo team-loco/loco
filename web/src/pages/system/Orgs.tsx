@@ -1,4 +1,4 @@
-import { listOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { listOrgs } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import { OrgOrder, OrgState, type OrgSummary } from "@gen/loco/org/v1/org_pb";
 import { keepPreviousData } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";

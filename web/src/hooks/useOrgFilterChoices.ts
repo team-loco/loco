@@ -1,5 +1,5 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { listOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { listOrgs } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useState } from "react";
 

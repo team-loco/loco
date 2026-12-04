@@ -354,7 +354,7 @@ func TestSystemReaderReadsEveryOrganizationAndChangesNothing(t *testing.T) {
 			return err
 		},
 		"list users": func() error {
-			_, err := clients.User.ListUsers(ctx, &userv1.ListUsersRequest{})
+			_, err := clients.UserAdmin.ListUsers(ctx, &adminv1.ListUsersRequest{})
 			return err
 		},
 		"list system roles": func() error {
@@ -387,12 +387,12 @@ func TestSystemReaderReadsEveryOrganizationAndChangesNothing(t *testing.T) {
 			return err
 		},
 		"suspend org": func() error {
-			_, err := clients.Org.SuspendOrg(ctx, &orgv1.SuspendOrgRequest{OrgId: o.orgID, Reason: "abuse"})
+			_, err := clients.OrgAdmin.SuspendOrg(ctx, &adminv1.SuspendOrgRequest{OrgId: o.orgID, Reason: "abuse"})
 			return err
 		},
 		"set user status": func() error {
-			_, err := clients.User.SetUserStatus(ctx, &userv1.SetUserStatusRequest{
-				Key:    &userv1.SetUserStatusRequest_UserId{UserId: o.owner.id.String()},
+			_, err := clients.UserAdmin.SetUserStatus(ctx, &adminv1.SetUserStatusRequest{
+				Key:    &adminv1.SetUserStatusRequest_UserId{UserId: o.owner.id.String()},
 				Status: userv1.UserStatus_USER_STATUS_SUSPENDED,
 			})
 			return err

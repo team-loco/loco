@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -55,10 +57,10 @@ func TestListUsersSearchesNameAndEmailAndCounts(t *testing.T) {
 	a.signUp(t, "underXscore")
 	ctx := t.Context()
 
-	search := func(query string, pageSize int32) *userv1.ListUsersResponse {
+	search := func(query string, pageSize int32) *adminv1.ListUsersResponse {
 		t.Helper()
-		listed, err := reader.clients.User.ListUsers(ctx,
-			&userv1.ListUsersRequest{Query: query, PageSize: pageSize, IncludeTotalCount: true})
+		listed, err := reader.clients.UserAdmin.ListUsers(ctx,
+			&adminv1.ListUsersRequest{Query: query, PageSize: pageSize, IncludeTotalCount: true})
 		if err != nil {
 			t.Fatalf("list users %q: %v", query, err)
 		}
@@ -79,9 +81,9 @@ func TestListUsersSearchesNameAndEmailAndCounts(t *testing.T) {
 	}
 
 	var seen []string
-	request := &userv1.ListUsersRequest{Query: "PAGER", PageSize: 2, IncludeTotalCount: true}
+	request := &adminv1.ListUsersRequest{Query: "PAGER", PageSize: 2, IncludeTotalCount: true}
 	for pages := 0; ; pages++ {
-		listed, err := reader.clients.User.ListUsers(ctx, request)
+		listed, err := reader.clients.UserAdmin.ListUsers(ctx, request)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +104,7 @@ func TestListUsersSearchesNameAndEmailAndCounts(t *testing.T) {
 	if !slices.Equal(seen, wantSeen) {
 		t.Errorf("paged users = %v, want %v", seen, wantSeen)
 	}
-	withoutTotal, err := reader.clients.User.ListUsers(ctx, &userv1.ListUsersRequest{})
+	withoutTotal, err := reader.clients.UserAdmin.ListUsers(ctx, &adminv1.ListUsersRequest{})
 	if err != nil || withoutTotal.GetTotalCount() != 0 {
 		t.Fatalf("list without include_total_count: total %d, err %v", withoutTotal.GetTotalCount(), err)
 	}
@@ -112,7 +114,7 @@ func TestOrdinaryUserCannotListUsers(t *testing.T) {
 	t.Parallel()
 	a := newMembershipAPI(t)
 	ordinary := a.signUp(t, "ordinary")
-	_, err := ordinary.clients.User.ListUsers(t.Context(), &userv1.ListUsersRequest{Query: "ordinary"})
+	_, err := ordinary.clients.UserAdmin.ListUsers(t.Context(), &adminv1.ListUsersRequest{Query: "ordinary"})
 	if code := connect.CodeOf(err); code != connect.CodePermissionDenied {
 		t.Fatalf("list users as an ordinary user: code %v, want %v", code, connect.CodePermissionDenied)
 	}
@@ -148,7 +150,7 @@ func TestSystemReaderSeesUserStateAndLastActive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	listed, err := reader.clients.User.ListUsers(ctx, &userv1.ListUsersRequest{})
+	listed, err := reader.clients.UserAdmin.ListUsers(ctx, &adminv1.ListUsersRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

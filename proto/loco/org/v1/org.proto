@@ -3,7 +3,6 @@ syntax = "proto3";
 package loco.org.v1;
 
 import "buf/validate/validate.proto";
-import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/config/v1/config.proto";
 
@@ -23,9 +22,6 @@ service OrgService {
   // ListUserOrgs lists organizations for a user, with the user's scopes on each. Listing another user's
   // organizations requires system read.
   rpc ListUserOrgs(ListUserOrgsRequest) returns (ListUserOrgsResponse);
-  // ListOrgs lists every organization in the installation, whether or not the caller belongs to it.
-  // It requires system read.
-  rpc ListOrgs(ListOrgsRequest) returns (ListOrgsResponse);
   // ListOrgMembers lists organization members; organization membership is required.
   rpc ListOrgMembers(ListOrgMembersRequest) returns (ListOrgMembersResponse);
   // ListOrgPeople lists members and open invitations together: invitations newest first, then the
@@ -36,22 +32,10 @@ service OrgService {
   // RemoveOrgMember removes another member; requires organization admin and preserves at least one admin.
   rpc RemoveOrgMember(RemoveOrgMemberRequest) returns (RemoveOrgMemberResponse);
 
-  // SuspendOrg stops every workload of the organization and rejects deployments until ResumeOrg.
-  // It keeps resources, specs, secrets, domains and deployment history. It requires system:admin.
-  // Suspending a suspended organization changes nothing and keeps the first reason.
-  rpc SuspendOrg(SuspendOrgRequest) returns (SuspendOrgResponse);
-  // ResumeOrg runs again what the organization's active deployments describe. It requires system:admin.
-  // Resuming an organization that is not suspended changes nothing.
-  rpc ResumeOrg(ResumeOrgRequest) returns (ResumeOrgResponse);
   // GetOrgLimits returns the organization's effective count limits. Any member may call it. A caller
   // holding a scope on one of the organization's workspaces or resources reads the limits without
   // the reason, updater and overridden fields.
   rpc GetOrgLimits(GetOrgLimitsRequest) returns (GetOrgLimitsResponse);
-  // SetOrgLimits overrides the install's count limits for one organization. Only the fields in
-  // update_mask change; a masked field set to 0 goes back to the install default. orgs_per_user
-  // and services_per_file cannot be overridden. Lowering a limit deletes nothing. It requires
-  // system:admin.
-  rpc SetOrgLimits(SetOrgLimitsRequest) returns (SetOrgLimitsResponse);
   // InviteOrgMember invites an email address; requires an organization admin user and rejects existing members.
   rpc InviteOrgMember(InviteOrgMemberRequest) returns (InviteOrgMemberResponse);
   // ListInvitations lists open invitations; organization membership is required.
@@ -149,20 +133,6 @@ enum OrgOrder {
 }
 
 // ListOrgsRequest selects a page of the installation's organizations.
-message ListOrgsRequest {
-  int32 page_size = 1 [(buf.validate.field).int32 = {
-    gte: 0
-    lte: 200
-  }]; // default: 50, max: 200
-  string page_token = 2 [(buf.validate.field).string.max_len = 1024];
-  // Sets total_count in the response.
-  bool include_total_count = 3;
-  // Matches an organization's name, its ID or the email of one of its owners, ignoring case.
-  string query = 4 [(buf.validate.field).string.max_len = 200];
-  OrgState state = 5 [(buf.validate.field).enum.defined_only = true];
-  OrgOrder order_by = 6 [(buf.validate.field).enum.defined_only = true];
-  bool descending = 7;
-}
 
 // OrgSummary is an organization with the people and counts an operator looks for.
 message OrgSummary {
@@ -174,14 +144,6 @@ message OrgSummary {
 }
 
 // ListOrgsResponse is a page of organizations.
-message ListOrgsResponse {
-  repeated OrgSummary orgs = 1;
-  // Empty on the last page.
-  string next_page_token = 2;
-  // The organizations the query and state match, ignoring page_token; set when include_total_count
-  // is. Exact up to 10,000; 10,001 means more than 10,000.
-  int32 total_count = 3;
-}
 
 // ListOrgMembersRequest selects a page of organization members.
 message ListOrgMembersRequest {
@@ -390,28 +352,12 @@ message DeleteOrgRequest {
 message DeleteOrgResponse {}
 
 // SuspendOrgRequest is the request to suspend an organization.
-message SuspendOrgRequest {
-  string org_id = 1 [(buf.validate.field).string.uuid = true];
-  string reason = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 500
-  }];
-}
 
 // SuspendOrgResponse is the organization after the request.
-message SuspendOrgResponse {
-  Organization organization = 1;
-}
 
 // ResumeOrgRequest is the request to resume a suspended organization.
-message ResumeOrgRequest {
-  string org_id = 1 [(buf.validate.field).string.uuid = true];
-}
 
 // ResumeOrgResponse is the organization after the request.
-message ResumeOrgResponse {
-  Organization organization = 1;
-}
 
 // OrgLimits are an organization's effective count limits and the latest change to them.
 message OrgLimits {
@@ -435,17 +381,5 @@ message GetOrgLimitsResponse {
 }
 
 // SetOrgLimitsRequest is the request to override an organization's count limits.
-message SetOrgLimitsRequest {
-  string org_id = 1 [(buf.validate.field).string.uuid = true];
-  loco.config.v1.CountLimits limits = 2 [(buf.validate.field).required = true];
-  google.protobuf.FieldMask update_mask = 3 [(buf.validate.field).required = true];
-  string reason = 4 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 500
-  }];
-}
 
 // SetOrgLimitsResponse holds the organization's count limits after the request.
-message SetOrgLimitsResponse {
-  OrgLimits limits = 1;
-}

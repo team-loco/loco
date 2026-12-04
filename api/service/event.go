@@ -58,15 +58,23 @@ func decodeEventPosition(cursor string) (eventPosition, error) {
 	return eventPosition(binary.BigEndian.Uint64(raw)), nil
 }
 
-type EventServer struct {
+type eventReader struct {
 	db      genDb.DBTX
 	queries genDb.Querier
-	authz   *authz.Authorizer
 	poll    time.Duration
 }
 
+type EventServer struct {
+	eventReader
+	authz *authz.Authorizer
+}
+
 func NewEventServer(db genDb.DBTX, queries genDb.Querier) *EventServer {
-	return &EventServer{db: db, queries: queries, poll: streamPollInterval, authz: authz.New(queries)}
+	reader := eventReader{db: db, queries: queries, poll: streamPollInterval}
+	return &EventServer{
+		eventReader: reader,
+		authz:       authz.New(queries),
+	}
 }
 
 func uuidString(id *uuid.UUID) string {
@@ -115,6 +123,33 @@ func (s *EventServer) ListEvents(
 	if err != nil {
 		return nil, err
 	}
+	query, err := eventQuery(req, scope.query())
+	if err != nil {
+		return nil, err
+	}
+	return s.listPage(ctx, req, query)
+}
+
+// Both public list requests share filtering and pagination semantics.
+type eventReadRequest interface {
+	GetStartTime() *timestamppb.Timestamp
+	GetEndTime() *timestamppb.Timestamp
+	GetEnvironmentId() string
+	GetDeploymentId() string
+	GetTypes() []string
+	GetFilter() *eventv1.EventFilter
+	GetAfterCursor() string
+	GetPageToken() string
+	GetPageSize() int32
+	GetIncludeTotalCount() bool
+	GetIncludeFacets() bool
+}
+
+func (s *eventReader) listPage(
+	ctx context.Context,
+	req eventReadRequest,
+	query events.Query,
+) (*eventv1.ListEventsResponse, error) {
 	before, err := decodeEventPosition(req.GetPageToken())
 	if err != nil {
 		return nil, fieldError("page_token", publicInvalidPageToken, "")
@@ -122,10 +157,6 @@ func (s *EventServer) ListEvents(
 	pageSize := req.GetPageSize()
 	if pageSize == 0 {
 		pageSize = defaultEventPage
-	}
-	query, err := eventQuery(req, scope)
-	if err != nil {
-		return nil, err
 	}
 	position, err := s.queries.GetEventStreamPosition(ctx)
 	if err != nil {
@@ -137,13 +168,13 @@ func (s *EventServer) ListEvents(
 		return events.Count(ctx, s.db, counted)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("count audit events: %w", err)
+		return nil, fmt.Errorf("count events: %w", err)
 	}
 	query.BeforeSeq = int64(before)
 	query.Limit = pageSize + 1
 	rows, err := s.listEvents(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("list audit events: %w", err)
+		return nil, fmt.Errorf("list events: %w", err)
 	}
 	response := &eventv1.ListEventsResponse{
 		Events:       rows,
@@ -164,7 +195,7 @@ func (s *EventServer) ListEvents(
 	return response, nil
 }
 
-func (s *EventServer) facets(ctx context.Context, query events.Query) ([]*eventv1.EventFacet, error) {
+func (s *eventReader) facets(ctx context.Context, query events.Query) ([]*eventv1.EventFacet, error) {
 	rows, err := events.Facets(ctx, s.db, query)
 	if err != nil {
 		return nil, fmt.Errorf("count event facets: %w", err)
@@ -228,41 +259,9 @@ func (s *EventServer) readableResourceGrants(
 	return readable, nil
 }
 
-// narrowsBelowOrganization reports whether the request filters by workspace or resource.
-func narrowsBelowOrganization(req *eventv1.ListEventsRequest) bool {
-	return req.GetWorkspaceId() != "" || req.GetResourceId() != "" || len(req.GetResourceIds()) > 0
-}
-
-// authorizeListScope authorizes a ListEvents. A request without an organization lists every
-// organization's events and the installation's, which needs system read; so does the whole log
-// of one organization, for a caller who is not its admin. Streams use the same authorization.
-func (s *EventServer) authorizeListScope(ctx context.Context, req *eventv1.ListEventsRequest) (eventScope, error) {
-	if req.GetOrgId() == "" {
-		if narrowsBelowOrganization(req) {
-			return eventScope{}, connect.NewError(
-				connect.CodeInvalidArgument,
-				"org_id is required to filter by workspace or resource",
-			)
-		}
-		return eventScope{kind: eventScopeOrg}, authorizeSystem(ctx, s.authz, actions.ListInstallationEvents)
-	}
-	if req.GetInstallationOnly() {
-		return eventScope{}, connect.NewError(connect.CodeInvalidArgument, "installation_only excludes org_id")
-	}
-	scope, err := s.authorizeEventScope(ctx, req, actions.ListWorkspaceAuditEvents)
-	if err == nil || narrowsBelowOrganization(req) {
-		return scope, err
-	}
-	if authorizeSystem(ctx, s.authz, actions.ListInstallationEvents) != nil {
-		return scope, err
-	}
-	return eventScope{kind: eventScopeOrg, orgID: uuid.MustParse(req.GetOrgId())}, nil
-}
-
-func (s *EventServer) authorizeEventScope(
+func (s *EventServer) authorizeListScope(
 	ctx context.Context,
 	req *eventv1.ListEventsRequest,
-	workspaceAction actions.Action,
 ) (eventScope, error) {
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
@@ -312,7 +311,7 @@ func (s *EventServer) authorizeEventScope(
 		if err != nil {
 			return eventScope{}, err
 		}
-		denied := authorize(ctx, s.authz, workspaceAction, workspaceID)
+		denied := authorize(ctx, s.authz, actions.ListWorkspaceAuditEvents, workspaceID)
 		resources := requested
 		resourcesOnly := false
 		if denied != nil {
@@ -357,12 +356,14 @@ func (s *EventServer) authorizeEventScope(
 		}, nil
 	}
 	if err := authorize(ctx, s.authz, actions.ListOrgAuditEvents, orgID); err != nil {
-		return eventScope{}, err
+		if systemErr := authorizeSystem(ctx, s.authz, actions.ListInstallationEvents); systemErr != nil {
+			return eventScope{}, err
+		}
 	}
 	return eventScope{kind: eventScopeOrg, orgID: orgID}, nil
 }
 
-func (s *EventServer) listEvents(ctx context.Context, query events.Query) ([]*eventv1.Event, error) {
+func (s *eventReader) listEvents(ctx context.Context, query events.Query) ([]*eventv1.Event, error) {
 	rows, err := events.List(ctx, s.db, query)
 	if err != nil {
 		return nil, err
@@ -395,8 +396,8 @@ func (s *EventServer) StreamEvents(
 ) (err error) {
 	scoped := &eventv1.ListEventsRequest{
 		OrgId: req.GetOrgId(), WorkspaceId: req.GetWorkspaceId(), ResourceId: req.GetResourceId(),
-		EnvironmentId: req.GetEnvironmentId(), InstallationOnly: req.GetInstallationOnly(),
-		StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), Filter: req.GetFilter(),
+		EnvironmentId: req.GetEnvironmentId(),
+		StartTime:     req.GetStartTime(), EndTime: req.GetEndTime(), Filter: req.GetFilter(),
 		Types: req.GetTypes(), ReadableResources: req.GetReadableResources(), ResourceIds: req.GetResourceIds(),
 		DeploymentId: req.GetDeploymentId(),
 	}
@@ -407,11 +408,16 @@ func (s *EventServer) StreamEvents(
 	if err != nil {
 		return err
 	}
-	query, err := eventQuery(scoped, scope)
+	query, err := eventQuery(scoped, scope.query())
 	if err != nil {
 		return err
 	}
-	ctx, stop, err := auth.GuardStream(ctx, func(check context.Context) error {
+	return s.streamEvents(ctx, query, req.GetCursor(), eventStream{
+		sendHeaders: stream.SendHeaders,
+		send: func(entries []*eventv1.Event, cursor string) error {
+			return stream.Send(&eventv1.StreamEventsResponse{Events: entries, Cursor: cursor})
+		},
+	}, func(check context.Context) error {
 		current, checkErr := s.authorizeListScope(check, scoped)
 		if checkErr != nil {
 			return checkErr
@@ -421,6 +427,18 @@ func (s *EventServer) StreamEvents(
 		}
 		return nil
 	})
+}
+
+type eventStream struct {
+	sendHeaders func() error
+	send        func([]*eventv1.Event, string) error
+}
+
+func (s *eventReader) streamEvents(
+	ctx context.Context, query events.Query, cursor string, stream eventStream,
+	recheck func(context.Context) error,
+) (err error) {
+	ctx, stop, err := auth.GuardStream(ctx, recheck)
 	if err != nil {
 		return err
 	}
@@ -429,12 +447,12 @@ func (s *EventServer) StreamEvents(
 			err = authErr
 		}
 	}()
-	position, err := decodeEventPosition(req.GetCursor())
+	position, err := decodeEventPosition(cursor)
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
 	// The stream sends only when events arrive; open it for the client before the first one.
-	if err = stream.SendHeaders(); err != nil {
+	if err = stream.sendHeaders(); err != nil {
 		return err
 	}
 	ticker := time.NewTicker(s.poll)
@@ -457,11 +475,10 @@ func (s *EventServer) StreamEvents(
 			if convertErr != nil {
 				return convertErr
 			}
-			resp := &eventv1.StreamEventsResponse{Events: streamed, Cursor: position.encode()}
 			if err = ctx.Err(); err != nil {
 				return err
 			}
-			if sendErr := stream.Send(resp); sendErr != nil {
+			if sendErr := stream.send(streamed, position.encode()); sendErr != nil {
 				return sendErr
 			}
 			if len(rows) == streamBatch {
@@ -502,7 +519,7 @@ func eventScopeNarrowed(previous, current eventScope) bool {
 	return false
 }
 
-func validateEventRange(req *eventv1.ListEventsRequest) error {
+func validateEventRange(req eventReadRequest) error {
 	if req.GetStartTime() != nil && req.GetEndTime() != nil &&
 		!req.GetStartTime().AsTime().Before(req.GetEndTime().AsTime()) {
 		public := connect.NewError(connect.CodeInvalidArgument, "end_time must be after start_time")
@@ -515,11 +532,19 @@ func validateEventRange(req *eventv1.ListEventsRequest) error {
 	return nil
 }
 
-func eventQuery(req *eventv1.ListEventsRequest, scope eventScope) (events.Query, error) {
-	query := events.Query{
-		OrgID: scope.orgID, InstallationOnly: req.GetInstallationOnly(), Types: req.GetTypes(),
-		Filter: eventFilter(req.GetFilter()),
+func (scope eventScope) query() events.Query {
+	query := events.Query{OrgID: scope.orgID, ResourceIDs: scope.resourceIDs, ResourcesOnly: scope.resourcesOnly}
+	if scope.kind != eventScopeOrg {
+		query.WorkspaceID = &scope.workspaceID
 	}
+	if scope.kind == eventScopeResource {
+		query.ResourceID = &scope.resourceID
+	}
+	return query
+}
+
+func eventQuery(req eventReadRequest, query events.Query) (events.Query, error) {
+	query.Types, query.Filter = req.GetTypes(), eventFilter(req.GetFilter())
 	if req.GetAfterCursor() != "" {
 		position, err := decodeEventPosition(req.GetAfterCursor())
 		if err != nil || position < 0 {
@@ -531,14 +556,6 @@ func eventQuery(req *eventv1.ListEventsRequest, scope eventScope) (events.Query,
 		}
 		query.AfterPosition = new(int64(position))
 	}
-	if scope.kind != eventScopeOrg {
-		query.WorkspaceID = &scope.workspaceID
-	}
-	if scope.kind == eventScopeResource {
-		query.ResourceID = &scope.resourceID
-	}
-	query.ResourceIDs = scope.resourceIDs
-	query.ResourcesOnly = scope.resourcesOnly
 	if req.GetEnvironmentId() != "" {
 		id, err := parseID("environment_id", req.GetEnvironmentId())
 		if err != nil {

@@ -5,8 +5,8 @@
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
-import type { FieldMask, FieldMaskJson, Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { CountLimits, CountLimitsJson } from "../../config/v1/config_pb";
 import { file_loco_config_v1_config } from "../../config/v1/config_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/org/v1/org.proto.
  */
 export const file_loco_org_v1_org: GenFile = /*@__PURE__*/
-  fileDesc("ChVsb2NvL29yZy92MS9vcmcucHJvdG8SC2xvY28ub3JnLnYxItcCCgxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpjcmVhdGVkX2J5GAMgASgJEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDHN1c3BlbmRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGQoRc3VzcGVuc2lvbl9yZWFzb24YByABKAkSHAoPd29ya3NwYWNlX2NvdW50GAggASgDSACIAQESGQoMbWVtYmVyX2NvdW50GAkgASgDSAGIAQESDgoGc2NvcGVzGAogAygJQhIKEF93b3Jrc3BhY2VfY291bnRCDwoNX21lbWJlcl9jb3VudCI5ChBDcmVhdGVPcmdSZXF1ZXN0EhwKBG5hbWUYASABKAlCCbpIBnIEEAEYZEgAiAEBQgcKBV9uYW1lIjEKEUNyZWF0ZU9yZ1Jlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIMCgRuYW1lGAIgASgJIikKDUdldE9yZ1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASJBCg5HZXRPcmdSZXNwb25zZRIvCgxvcmdhbml6YXRpb24YASABKAsyGS5sb2NvLm9yZy52MS5Pcmdhbml6YXRpb24iswEKE0xpc3RVc2VyT3Jnc1JlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESHQoJcGFnZV9zaXplGAIgASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YAyABKAkSGQoRY3JlYXRlX2lmX21pc3NpbmcYBCABKAgSGwoTaW5jbHVkZV90b3RhbF9jb3VudBgFIAEoCBIWCgRuYW1lGAYgASgJQgi6SAVyAxjIASKEAQoUTGlzdFVzZXJPcmdzUmVzcG9uc2USJwoEb3JncxgBIAMoCzIZLmxvY28ub3JnLnYxLk9yZ2FuaXphdGlvbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSFQoNY3JlYXRlZF9jb3VudBgEIAEoBSL7AQoPTGlzdE9yZ3NSZXF1ZXN0Eh0KCXBhZ2Vfc2l6ZRgBIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAIgASgJQgi6SAVyAxiACBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GAMgASgIEhcKBXF1ZXJ5GAQgASgJQgi6SAVyAxjIARIuCgVzdGF0ZRgFIAEoDjIVLmxvY28ub3JnLnYxLk9yZ1N0YXRlQgi6SAWCAQIQARIxCghvcmRlcl9ieRgGIAEoDjIVLmxvY28ub3JnLnYxLk9yZ09yZGVyQgi6SAWCAQIQARISCgpkZXNjZW5kaW5nGAcgASgIIngKCk9yZ1N1bW1hcnkSLwoMb3JnYW5pemF0aW9uGAEgASgLMhkubG9jby5vcmcudjEuT3JnYW5pemF0aW9uEiEKBm93bmVycxgCIAMoCzIRLmxvY28ub3JnLnYxLlVzZXISFgoOcmVzb3VyY2VfY291bnQYAyABKAMiZwoQTGlzdE9yZ3NSZXNwb25zZRIlCgRvcmdzGAEgAygLMhcubG9jby5vcmcudjEuT3JnU3VtbWFyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUiZAoVTGlzdE9yZ01lbWJlcnNSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQESHQoJcGFnZV9zaXplGAIgASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YAyABKAkiWgoWTGlzdE9yZ01lbWJlcnNSZXNwb25zZRInCgdtZW1iZXJzGAEgAygLMhYubG9jby5vcmcudjEuT3JnTWVtYmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKeAQoJT3JnTWVtYmVyEh8KBHVzZXIYASABKAsyES5sb2NvLm9yZy52MS5Vc2VyEg4KBnNjb3BlcxgCIAMoCRItCglqb2luZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDWxhc3RfbG9naW5fYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIvoBChRMaXN0T3JnUGVvcGxlUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAMgASgJQgi6SAVyAxiABBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GAQgASgIEhcKBXF1ZXJ5GAUgASgJQgi6SAVyAxjIARIyCgR2aWV3GAYgASgOMhoubG9jby5vcmcudjEuT3JnUGVvcGxlVmlld0IIukgFggECEAESIQoMd29ya3NwYWNlX2lkGAcgASgJQgu6SAjYAQFyA7ABASKmAQoJT3JnUGVyc29uEigKBm1lbWJlchgBIAEoCzIWLmxvY28ub3JnLnYxLk9yZ01lbWJlckgAEi0KCmludml0YXRpb24YAiABKAsyFy5sb2NvLm9yZy52MS5JbnZpdGF0aW9uSAASNgoKd29ya3NwYWNlcxgDIAMoCzIiLmxvY28ub3JnLnYxLk1lbWJlcldvcmtzcGFjZUFjY2Vzc0IICgZwZXJzb24iVQoVTWVtYmVyV29ya3NwYWNlQWNjZXNzEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIWCg53b3Jrc3BhY2VfbmFtZRgCIAEoCRIOCgZzY29wZXMYAyADKAki2gIKFUxpc3RPcmdQZW9wbGVSZXNwb25zZRImCgZwZW9wbGUYASADKAsyFi5sb2NvLm9yZy52MS5PcmdQZXJzb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEhQKDG1lbWJlcl9jb3VudBgEIAEoBRIYChBpbnZpdGF0aW9uX2NvdW50GAUgASgFEl4KF3dvcmtzcGFjZV9tZW1iZXJfY291bnRzGAYgAygLMj0ubG9jby5vcmcudjEuTGlzdE9yZ1Blb3BsZVJlc3BvbnNlLldvcmtzcGFjZU1lbWJlckNvdW50c0VudHJ5Eh0KFW9wZW5faW52aXRhdGlvbl9jb3VudBgHIAEoBRo8ChpXb3Jrc3BhY2VNZW1iZXJDb3VudHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAU6AjgBIk0KFlJlbW92ZU9yZ01lbWJlclJlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABARIZCgd1c2VyX2lkGAIgASgJQgi6SAVyA7ABASIZChdSZW1vdmVPcmdNZW1iZXJSZXNwb25zZSJ+ChdTZXRPcmdNZW1iZXJSb2xlUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEhkKB3VzZXJfaWQYAiABKAlCCLpIBXIDsAEBEi4KBHJvbGUYAyABKA4yFC5sb2NvLm9yZy52MS5PcmdSb2xlQgq6SAeCAQQQASAAIhoKGFNldE9yZ01lbWJlclJvbGVSZXNwb25zZSLwAQoKSW52aXRhdGlvbhIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSDQoFZW1haWwYAyABKAkSJQoKaW52aXRlZF9ieRgEIAEoCzIRLmxvY28ub3JnLnYxLlVzZXISLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEbGluaxgHIAEoCRIiCgRyb2xlGAggASgOMhQubG9jby5vcmcudjEuT3JnUm9sZSJ4ChZJbnZpdGVPcmdNZW1iZXJSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQESFgoFZW1haWwYAiABKAlCB7pIBHICEAESLAoEcm9sZRgDIAEoDjIULmxvY28ub3JnLnYxLk9yZ1JvbGVCCLpIBYIBAhABIkYKF0ludml0ZU9yZ01lbWJlclJlc3BvbnNlEisKCmludml0YXRpb24YASABKAsyFy5sb2NvLm9yZy52MS5JbnZpdGF0aW9uImUKFkxpc3RJbnZpdGF0aW9uc1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABARIdCglwYWdlX3NpemUYAiABKAVCCrpIBxoFGMgBKAASEgoKcGFnZV90b2tlbhgDIAEoCSJgChdMaXN0SW52aXRhdGlvbnNSZXNwb25zZRIsCgtpbnZpdGF0aW9ucxgBIAMoCzIXLmxvY28ub3JnLnYxLkludml0YXRpb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIi8KF1Jldm9rZUludml0YXRpb25SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASIaChhSZXZva2VJbnZpdGF0aW9uUmVzcG9uc2UiLwoXUmVzZW5kSW52aXRhdGlvblJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBIkcKGFJlc2VuZEludml0YXRpb25SZXNwb25zZRIrCgppbnZpdGF0aW9uGAEgASgLMhcubG9jby5vcmcudjEuSW52aXRhdGlvbiJDCgRVc2VyEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEgwKBG5hbWUYAyABKAkSEgoKYXZhdGFyX3VybBgEIAEoCSJTChBVcGRhdGVPcmdSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQESHAoEbmFtZRgCIAEoCUIJukgGcgQQARhkSACIAQFCBwoFX25hbWUiIwoRVXBkYXRlT3JnUmVzcG9uc2USDgoGb3JnX2lkGAEgASgJIiwKEERlbGV0ZU9yZ1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASITChFEZWxldGVPcmdSZXNwb25zZSJJChFTdXNwZW5kT3JnUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEhoKBnJlYXNvbhgCIAEoCUIKukgHcgUQARj0AyJFChJTdXNwZW5kT3JnUmVzcG9uc2USLwoMb3JnYW5pemF0aW9uGAEgASgLMhkubG9jby5vcmcudjEuT3JnYW5pemF0aW9uIiwKEFJlc3VtZU9yZ1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASJEChFSZXN1bWVPcmdSZXNwb25zZRIvCgxvcmdhbml6YXRpb24YASABKAsyGS5sb2NvLm9yZy52MS5Pcmdhbml6YXRpb24ioAEKCU9yZ0xpbWl0cxIrCgZsaW1pdHMYASABKAsyGy5sb2NvLmNvbmZpZy52MS5Db3VudExpbWl0cxISCgpvdmVycmlkZGVuGAIgAygJEg4KBnJlYXNvbhgDIAEoCRISCgp1cGRhdGVkX2J5GAQgASgJEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi8KE0dldE9yZ0xpbWl0c1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASI+ChRHZXRPcmdMaW1pdHNSZXNwb25zZRImCgZsaW1pdHMYASABKAsyFi5sb2NvLm9yZy52MS5PcmdMaW1pdHMiuQEKE1NldE9yZ0xpbWl0c1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABARIzCgZsaW1pdHMYAiABKAsyGy5sb2NvLmNvbmZpZy52MS5Db3VudExpbWl0c0IGukgDyAEBEjcKC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFza0IGukgDyAEBEhoKBnJlYXNvbhgEIAEoCUIKukgHcgUQARj0AyI+ChRTZXRPcmdMaW1pdHNSZXNwb25zZRImCgZsaW1pdHMYASABKAsyFi5sb2NvLm9yZy52MS5PcmdMaW1pdHMqVAoIT3JnU3RhdGUSGQoVT1JHX1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQT1JHX1NUQVRFX0FDVElWRRABEhcKE09SR19TVEFURV9TVVNQRU5ERUQQAipTCghPcmdPcmRlchIZChVPUkdfT1JERVJfVU5TUEVDSUZJRUQQABISCg5PUkdfT1JERVJfTkFNRRABEhgKFE9SR19PUkRFUl9DUkVBVEVEX0FUEAIqbgoNT3JnUGVvcGxlVmlldxIfChtPUkdfUEVPUExFX1ZJRVdfVU5TUEVDSUZJRUQQABIbChdPUkdfUEVPUExFX1ZJRVdfTUVNQkVSUxABEh8KG09SR19QRU9QTEVfVklFV19JTlZJVEFUSU9OUxACKkwKB09yZ1JvbGUSGAoUT1JHX1JPTEVfVU5TUEVDSUZJRUQQABISCg5PUkdfUk9MRV9BRE1JThABEhMKD09SR19ST0xFX01FTUJFUhACMoYMCgpPcmdTZXJ2aWNlEkoKCUNyZWF0ZU9yZxIdLmxvY28ub3JnLnYxLkNyZWF0ZU9yZ1JlcXVlc3QaHi5sb2NvLm9yZy52MS5DcmVhdGVPcmdSZXNwb25zZRJBCgZHZXRPcmcSGi5sb2NvLm9yZy52MS5HZXRPcmdSZXF1ZXN0GhsubG9jby5vcmcudjEuR2V0T3JnUmVzcG9uc2USSgoJVXBkYXRlT3JnEh0ubG9jby5vcmcudjEuVXBkYXRlT3JnUmVxdWVzdBoeLmxvY28ub3JnLnYxLlVwZGF0ZU9yZ1Jlc3BvbnNlEkoKCURlbGV0ZU9yZxIdLmxvY28ub3JnLnYxLkRlbGV0ZU9yZ1JlcXVlc3QaHi5sb2NvLm9yZy52MS5EZWxldGVPcmdSZXNwb25zZRJTCgxMaXN0VXNlck9yZ3MSIC5sb2NvLm9yZy52MS5MaXN0VXNlck9yZ3NSZXF1ZXN0GiEubG9jby5vcmcudjEuTGlzdFVzZXJPcmdzUmVzcG9uc2USRwoITGlzdE9yZ3MSHC5sb2NvLm9yZy52MS5MaXN0T3Jnc1JlcXVlc3QaHS5sb2NvLm9yZy52MS5MaXN0T3Jnc1Jlc3BvbnNlElkKDkxpc3RPcmdNZW1iZXJzEiIubG9jby5vcmcudjEuTGlzdE9yZ01lbWJlcnNSZXF1ZXN0GiMubG9jby5vcmcudjEuTGlzdE9yZ01lbWJlcnNSZXNwb25zZRJWCg1MaXN0T3JnUGVvcGxlEiEubG9jby5vcmcudjEuTGlzdE9yZ1Blb3BsZVJlcXVlc3QaIi5sb2NvLm9yZy52MS5MaXN0T3JnUGVvcGxlUmVzcG9uc2USXwoQU2V0T3JnTWVtYmVyUm9sZRIkLmxvY28ub3JnLnYxLlNldE9yZ01lbWJlclJvbGVSZXF1ZXN0GiUubG9jby5vcmcudjEuU2V0T3JnTWVtYmVyUm9sZVJlc3BvbnNlElwKD1JlbW92ZU9yZ01lbWJlchIjLmxvY28ub3JnLnYxLlJlbW92ZU9yZ01lbWJlclJlcXVlc3QaJC5sb2NvLm9yZy52MS5SZW1vdmVPcmdNZW1iZXJSZXNwb25zZRJNCgpTdXNwZW5kT3JnEh4ubG9jby5vcmcudjEuU3VzcGVuZE9yZ1JlcXVlc3QaHy5sb2NvLm9yZy52MS5TdXNwZW5kT3JnUmVzcG9uc2USSgoJUmVzdW1lT3JnEh0ubG9jby5vcmcudjEuUmVzdW1lT3JnUmVxdWVzdBoeLmxvY28ub3JnLnYxLlJlc3VtZU9yZ1Jlc3BvbnNlElMKDEdldE9yZ0xpbWl0cxIgLmxvY28ub3JnLnYxLkdldE9yZ0xpbWl0c1JlcXVlc3QaIS5sb2NvLm9yZy52MS5HZXRPcmdMaW1pdHNSZXNwb25zZRJTCgxTZXRPcmdMaW1pdHMSIC5sb2NvLm9yZy52MS5TZXRPcmdMaW1pdHNSZXF1ZXN0GiEubG9jby5vcmcudjEuU2V0T3JnTGltaXRzUmVzcG9uc2USXAoPSW52aXRlT3JnTWVtYmVyEiMubG9jby5vcmcudjEuSW52aXRlT3JnTWVtYmVyUmVxdWVzdBokLmxvY28ub3JnLnYxLkludml0ZU9yZ01lbWJlclJlc3BvbnNlElwKD0xpc3RJbnZpdGF0aW9ucxIjLmxvY28ub3JnLnYxLkxpc3RJbnZpdGF0aW9uc1JlcXVlc3QaJC5sb2NvLm9yZy52MS5MaXN0SW52aXRhdGlvbnNSZXNwb25zZRJfChBSZXZva2VJbnZpdGF0aW9uEiQubG9jby5vcmcudjEuUmV2b2tlSW52aXRhdGlvblJlcXVlc3QaJS5sb2NvLm9yZy52MS5SZXZva2VJbnZpdGF0aW9uUmVzcG9uc2USXwoQUmVzZW5kSW52aXRhdGlvbhIkLmxvY28ub3JnLnYxLlJlc2VuZEludml0YXRpb25SZXF1ZXN0GiUubG9jby5vcmcudjEuUmVzZW5kSW52aXRhdGlvblJlc3BvbnNlQjRaMmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vb3JnL3YxO29yZ3YxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_loco_config_v1_config]);
+  fileDesc("ChVsb2NvL29yZy92MS9vcmcucHJvdG8SC2xvY28ub3JnLnYxItcCCgxPcmdhbml6YXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpjcmVhdGVkX2J5GAMgASgJEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDHN1c3BlbmRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGQoRc3VzcGVuc2lvbl9yZWFzb24YByABKAkSHAoPd29ya3NwYWNlX2NvdW50GAggASgDSACIAQESGQoMbWVtYmVyX2NvdW50GAkgASgDSAGIAQESDgoGc2NvcGVzGAogAygJQhIKEF93b3Jrc3BhY2VfY291bnRCDwoNX21lbWJlcl9jb3VudCI5ChBDcmVhdGVPcmdSZXF1ZXN0EhwKBG5hbWUYASABKAlCCbpIBnIEEAEYZEgAiAEBQgcKBV9uYW1lIjEKEUNyZWF0ZU9yZ1Jlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIMCgRuYW1lGAIgASgJIikKDUdldE9yZ1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASJBCg5HZXRPcmdSZXNwb25zZRIvCgxvcmdhbml6YXRpb24YASABKAsyGS5sb2NvLm9yZy52MS5Pcmdhbml6YXRpb24iswEKE0xpc3RVc2VyT3Jnc1JlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESHQoJcGFnZV9zaXplGAIgASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YAyABKAkSGQoRY3JlYXRlX2lmX21pc3NpbmcYBCABKAgSGwoTaW5jbHVkZV90b3RhbF9jb3VudBgFIAEoCBIWCgRuYW1lGAYgASgJQgi6SAVyAxjIASKEAQoUTGlzdFVzZXJPcmdzUmVzcG9uc2USJwoEb3JncxgBIAMoCzIZLmxvY28ub3JnLnYxLk9yZ2FuaXphdGlvbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSFQoNY3JlYXRlZF9jb3VudBgEIAEoBSJ4CgpPcmdTdW1tYXJ5Ei8KDG9yZ2FuaXphdGlvbhgBIAEoCzIZLmxvY28ub3JnLnYxLk9yZ2FuaXphdGlvbhIhCgZvd25lcnMYAiADKAsyES5sb2NvLm9yZy52MS5Vc2VyEhYKDnJlc291cmNlX2NvdW50GAMgASgDImQKFUxpc3RPcmdNZW1iZXJzUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUYyAEoABISCgpwYWdlX3Rva2VuGAMgASgJIloKFkxpc3RPcmdNZW1iZXJzUmVzcG9uc2USJwoHbWVtYmVycxgBIAMoCzIWLmxvY28ub3JnLnYxLk9yZ01lbWJlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkingEKCU9yZ01lbWJlchIfCgR1c2VyGAEgASgLMhEubG9jby5vcmcudjEuVXNlchIOCgZzY29wZXMYAiADKAkSLQoJam9pbmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X2xvZ2luX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL6AQoUTGlzdE9yZ1Blb3BsZVJlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABARIdCglwYWdlX3NpemUYAiABKAVCCrpIBxoFGMgBKAASHAoKcGFnZV90b2tlbhgDIAEoCUIIukgFcgMYgAQSGwoTaW5jbHVkZV90b3RhbF9jb3VudBgEIAEoCBIXCgVxdWVyeRgFIAEoCUIIukgFcgMYyAESMgoEdmlldxgGIAEoDjIaLmxvY28ub3JnLnYxLk9yZ1Blb3BsZVZpZXdCCLpIBYIBAhABEiEKDHdvcmtzcGFjZV9pZBgHIAEoCUILukgI2AEBcgOwAQEipgEKCU9yZ1BlcnNvbhIoCgZtZW1iZXIYASABKAsyFi5sb2NvLm9yZy52MS5PcmdNZW1iZXJIABItCgppbnZpdGF0aW9uGAIgASgLMhcubG9jby5vcmcudjEuSW52aXRhdGlvbkgAEjYKCndvcmtzcGFjZXMYAyADKAsyIi5sb2NvLm9yZy52MS5NZW1iZXJXb3Jrc3BhY2VBY2Nlc3NCCAoGcGVyc29uIlUKFU1lbWJlcldvcmtzcGFjZUFjY2VzcxIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFgoOd29ya3NwYWNlX25hbWUYAiABKAkSDgoGc2NvcGVzGAMgAygJItoCChVMaXN0T3JnUGVvcGxlUmVzcG9uc2USJgoGcGVvcGxlGAEgAygLMhYubG9jby5vcmcudjEuT3JnUGVyc29uEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBRIUCgxtZW1iZXJfY291bnQYBCABKAUSGAoQaW52aXRhdGlvbl9jb3VudBgFIAEoBRJeChd3b3Jrc3BhY2VfbWVtYmVyX2NvdW50cxgGIAMoCzI9LmxvY28ub3JnLnYxLkxpc3RPcmdQZW9wbGVSZXNwb25zZS5Xb3Jrc3BhY2VNZW1iZXJDb3VudHNFbnRyeRIdChVvcGVuX2ludml0YXRpb25fY291bnQYByABKAUaPAoaV29ya3NwYWNlTWVtYmVyQ291bnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4ASJNChZSZW1vdmVPcmdNZW1iZXJSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQESGQoHdXNlcl9pZBgCIAEoCUIIukgFcgOwAQEiGQoXUmVtb3ZlT3JnTWVtYmVyUmVzcG9uc2UifgoXU2V0T3JnTWVtYmVyUm9sZVJlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABARIZCgd1c2VyX2lkGAIgASgJQgi6SAVyA7ABARIuCgRyb2xlGAMgASgOMhQubG9jby5vcmcudjEuT3JnUm9sZUIKukgHggEEEAEgACIaChhTZXRPcmdNZW1iZXJSb2xlUmVzcG9uc2Ui8AEKCkludml0YXRpb24SCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEg0KBWVtYWlsGAMgASgJEiUKCmludml0ZWRfYnkYBCABKAsyES5sb2NvLm9yZy52MS5Vc2VyEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGxpbmsYByABKAkSIgoEcm9sZRgIIAEoDjIULmxvY28ub3JnLnYxLk9yZ1JvbGUieAoWSW52aXRlT3JnTWVtYmVyUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEhYKBWVtYWlsGAIgASgJQge6SARyAhABEiwKBHJvbGUYAyABKA4yFC5sb2NvLm9yZy52MS5PcmdSb2xlQgi6SAWCAQIQASJGChdJbnZpdGVPcmdNZW1iZXJSZXNwb25zZRIrCgppbnZpdGF0aW9uGAEgASgLMhcubG9jby5vcmcudjEuSW52aXRhdGlvbiJlChZMaXN0SW52aXRhdGlvbnNSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQESHQoJcGFnZV9zaXplGAIgASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YAyABKAkiYAoXTGlzdEludml0YXRpb25zUmVzcG9uc2USLAoLaW52aXRhdGlvbnMYASADKAsyFy5sb2NvLm9yZy52MS5JbnZpdGF0aW9uEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIvChdSZXZva2VJbnZpdGF0aW9uUmVxdWVzdBIUCgJpZBgBIAEoCUIIukgFcgOwAQEiGgoYUmV2b2tlSW52aXRhdGlvblJlc3BvbnNlIi8KF1Jlc2VuZEludml0YXRpb25SZXF1ZXN0EhQKAmlkGAEgASgJQgi6SAVyA7ABASJHChhSZXNlbmRJbnZpdGF0aW9uUmVzcG9uc2USKwoKaW52aXRhdGlvbhgBIAEoCzIXLmxvY28ub3JnLnYxLkludml0YXRpb24iQwoEVXNlchIKCgJpZBgBIAEoCRINCgVlbWFpbBgCIAEoCRIMCgRuYW1lGAMgASgJEhIKCmF2YXRhcl91cmwYBCABKAkiUwoQVXBkYXRlT3JnUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEhwKBG5hbWUYAiABKAlCCbpIBnIEEAEYZEgAiAEBQgcKBV9uYW1lIiMKEVVwZGF0ZU9yZ1Jlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCSIsChBEZWxldGVPcmdSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiEwoRRGVsZXRlT3JnUmVzcG9uc2UioAEKCU9yZ0xpbWl0cxIrCgZsaW1pdHMYASABKAsyGy5sb2NvLmNvbmZpZy52MS5Db3VudExpbWl0cxISCgpvdmVycmlkZGVuGAIgAygJEg4KBnJlYXNvbhgDIAEoCRISCgp1cGRhdGVkX2J5GAQgASgJEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi8KE0dldE9yZ0xpbWl0c1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABASI+ChRHZXRPcmdMaW1pdHNSZXNwb25zZRImCgZsaW1pdHMYASABKAsyFi5sb2NvLm9yZy52MS5PcmdMaW1pdHMqVAoIT3JnU3RhdGUSGQoVT1JHX1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQT1JHX1NUQVRFX0FDVElWRRABEhcKE09SR19TVEFURV9TVVNQRU5ERUQQAipTCghPcmdPcmRlchIZChVPUkdfT1JERVJfVU5TUEVDSUZJRUQQABISCg5PUkdfT1JERVJfTkFNRRABEhgKFE9SR19PUkRFUl9DUkVBVEVEX0FUEAIqbgoNT3JnUGVvcGxlVmlldxIfChtPUkdfUEVPUExFX1ZJRVdfVU5TUEVDSUZJRUQQABIbChdPUkdfUEVPUExFX1ZJRVdfTUVNQkVSUxABEh8KG09SR19QRU9QTEVfVklFV19JTlZJVEFUSU9OUxACKkwKB09yZ1JvbGUSGAoUT1JHX1JPTEVfVU5TUEVDSUZJRUQQABISCg5PUkdfUk9MRV9BRE1JThABEhMKD09SR19ST0xFX01FTUJFUhACMs0JCgpPcmdTZXJ2aWNlEkoKCUNyZWF0ZU9yZxIdLmxvY28ub3JnLnYxLkNyZWF0ZU9yZ1JlcXVlc3QaHi5sb2NvLm9yZy52MS5DcmVhdGVPcmdSZXNwb25zZRJBCgZHZXRPcmcSGi5sb2NvLm9yZy52MS5HZXRPcmdSZXF1ZXN0GhsubG9jby5vcmcudjEuR2V0T3JnUmVzcG9uc2USSgoJVXBkYXRlT3JnEh0ubG9jby5vcmcudjEuVXBkYXRlT3JnUmVxdWVzdBoeLmxvY28ub3JnLnYxLlVwZGF0ZU9yZ1Jlc3BvbnNlEkoKCURlbGV0ZU9yZxIdLmxvY28ub3JnLnYxLkRlbGV0ZU9yZ1JlcXVlc3QaHi5sb2NvLm9yZy52MS5EZWxldGVPcmdSZXNwb25zZRJTCgxMaXN0VXNlck9yZ3MSIC5sb2NvLm9yZy52MS5MaXN0VXNlck9yZ3NSZXF1ZXN0GiEubG9jby5vcmcudjEuTGlzdFVzZXJPcmdzUmVzcG9uc2USWQoOTGlzdE9yZ01lbWJlcnMSIi5sb2NvLm9yZy52MS5MaXN0T3JnTWVtYmVyc1JlcXVlc3QaIy5sb2NvLm9yZy52MS5MaXN0T3JnTWVtYmVyc1Jlc3BvbnNlElYKDUxpc3RPcmdQZW9wbGUSIS5sb2NvLm9yZy52MS5MaXN0T3JnUGVvcGxlUmVxdWVzdBoiLmxvY28ub3JnLnYxLkxpc3RPcmdQZW9wbGVSZXNwb25zZRJfChBTZXRPcmdNZW1iZXJSb2xlEiQubG9jby5vcmcudjEuU2V0T3JnTWVtYmVyUm9sZVJlcXVlc3QaJS5sb2NvLm9yZy52MS5TZXRPcmdNZW1iZXJSb2xlUmVzcG9uc2USXAoPUmVtb3ZlT3JnTWVtYmVyEiMubG9jby5vcmcudjEuUmVtb3ZlT3JnTWVtYmVyUmVxdWVzdBokLmxvY28ub3JnLnYxLlJlbW92ZU9yZ01lbWJlclJlc3BvbnNlElMKDEdldE9yZ0xpbWl0cxIgLmxvY28ub3JnLnYxLkdldE9yZ0xpbWl0c1JlcXVlc3QaIS5sb2NvLm9yZy52MS5HZXRPcmdMaW1pdHNSZXNwb25zZRJcCg9JbnZpdGVPcmdNZW1iZXISIy5sb2NvLm9yZy52MS5JbnZpdGVPcmdNZW1iZXJSZXF1ZXN0GiQubG9jby5vcmcudjEuSW52aXRlT3JnTWVtYmVyUmVzcG9uc2USXAoPTGlzdEludml0YXRpb25zEiMubG9jby5vcmcudjEuTGlzdEludml0YXRpb25zUmVxdWVzdBokLmxvY28ub3JnLnYxLkxpc3RJbnZpdGF0aW9uc1Jlc3BvbnNlEl8KEFJldm9rZUludml0YXRpb24SJC5sb2NvLm9yZy52MS5SZXZva2VJbnZpdGF0aW9uUmVxdWVzdBolLmxvY28ub3JnLnYxLlJldm9rZUludml0YXRpb25SZXNwb25zZRJfChBSZXNlbmRJbnZpdGF0aW9uEiQubG9jby5vcmcudjEuUmVzZW5kSW52aXRhdGlvblJlcXVlc3QaJS5sb2NvLm9yZy52MS5SZXNlbmRJbnZpdGF0aW9uUmVzcG9uc2VCNFoyZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9vcmcvdjE7b3JndjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_config_v1_config]);
 
 /**
  * Organization represents a top-level organization container for users, workspaces, and resources.
@@ -459,109 +459,6 @@ export const ListUserOrgsResponseSchema: GenMessage<ListUserOrgsResponse, {jsonT
   messageDesc(file_loco_org_v1_org, 6);
 
 /**
- * ListOrgsRequest selects a page of the installation's organizations.
- *
- * @generated from message loco.org.v1.ListOrgsRequest
- */
-export type ListOrgsRequest = Message<"loco.org.v1.ListOrgsRequest"> & {
-  /**
-   * default: 50, max: 200
-   *
-   * @generated from field: int32 page_size = 1;
-   */
-  pageSize: number;
-
-  /**
-   * @generated from field: string page_token = 2;
-   */
-  pageToken: string;
-
-  /**
-   * Sets total_count in the response.
-   *
-   * @generated from field: bool include_total_count = 3;
-   */
-  includeTotalCount: boolean;
-
-  /**
-   * Matches an organization's name, its ID or the email of one of its owners, ignoring case.
-   *
-   * @generated from field: string query = 4;
-   */
-  query: string;
-
-  /**
-   * @generated from field: loco.org.v1.OrgState state = 5;
-   */
-  state: OrgState;
-
-  /**
-   * @generated from field: loco.org.v1.OrgOrder order_by = 6;
-   */
-  orderBy: OrgOrder;
-
-  /**
-   * @generated from field: bool descending = 7;
-   */
-  descending: boolean;
-};
-
-/**
- * ListOrgsRequest selects a page of the installation's organizations.
- *
- * @generated from message loco.org.v1.ListOrgsRequest
- */
-export type ListOrgsRequestJson = {
-  /**
-   * default: 50, max: 200
-   *
-   * @generated from field: int32 page_size = 1;
-   */
-  pageSize?: number;
-
-  /**
-   * @generated from field: string page_token = 2;
-   */
-  pageToken?: string;
-
-  /**
-   * Sets total_count in the response.
-   *
-   * @generated from field: bool include_total_count = 3;
-   */
-  includeTotalCount?: boolean;
-
-  /**
-   * Matches an organization's name, its ID or the email of one of its owners, ignoring case.
-   *
-   * @generated from field: string query = 4;
-   */
-  query?: string;
-
-  /**
-   * @generated from field: loco.org.v1.OrgState state = 5;
-   */
-  state?: OrgStateJson;
-
-  /**
-   * @generated from field: loco.org.v1.OrgOrder order_by = 6;
-   */
-  orderBy?: OrgOrderJson;
-
-  /**
-   * @generated from field: bool descending = 7;
-   */
-  descending?: boolean;
-};
-
-/**
- * Describes the message loco.org.v1.ListOrgsRequest.
- * Use `create(ListOrgsRequestSchema)` to create a new message.
- */
-export const ListOrgsRequestSchema: GenMessage<ListOrgsRequest, {jsonType: ListOrgsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 7);
-
-/**
  * OrgSummary is an organization with the people and counts an operator looks for.
  *
  * @generated from message loco.org.v1.OrgSummary
@@ -618,68 +515,7 @@ export type OrgSummaryJson = {
  * Use `create(OrgSummarySchema)` to create a new message.
  */
 export const OrgSummarySchema: GenMessage<OrgSummary, {jsonType: OrgSummaryJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 8);
-
-/**
- * ListOrgsResponse is a page of organizations.
- *
- * @generated from message loco.org.v1.ListOrgsResponse
- */
-export type ListOrgsResponse = Message<"loco.org.v1.ListOrgsResponse"> & {
-  /**
-   * @generated from field: repeated loco.org.v1.OrgSummary orgs = 1;
-   */
-  orgs: OrgSummary[];
-
-  /**
-   * Empty on the last page.
-   *
-   * @generated from field: string next_page_token = 2;
-   */
-  nextPageToken: string;
-
-  /**
-   * The organizations the query and state match, ignoring page_token; set when include_total_count
-   * is. Exact up to 10,000; 10,001 means more than 10,000.
-   *
-   * @generated from field: int32 total_count = 3;
-   */
-  totalCount: number;
-};
-
-/**
- * ListOrgsResponse is a page of organizations.
- *
- * @generated from message loco.org.v1.ListOrgsResponse
- */
-export type ListOrgsResponseJson = {
-  /**
-   * @generated from field: repeated loco.org.v1.OrgSummary orgs = 1;
-   */
-  orgs?: OrgSummaryJson[];
-
-  /**
-   * Empty on the last page.
-   *
-   * @generated from field: string next_page_token = 2;
-   */
-  nextPageToken?: string;
-
-  /**
-   * The organizations the query and state match, ignoring page_token; set when include_total_count
-   * is. Exact up to 10,000; 10,001 means more than 10,000.
-   *
-   * @generated from field: int32 total_count = 3;
-   */
-  totalCount?: number;
-};
-
-/**
- * Describes the message loco.org.v1.ListOrgsResponse.
- * Use `create(ListOrgsResponseSchema)` to create a new message.
- */
-export const ListOrgsResponseSchema: GenMessage<ListOrgsResponse, {jsonType: ListOrgsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 9);
+  messageDesc(file_loco_org_v1_org, 7);
 
 /**
  * ListOrgMembersRequest selects a page of organization members.
@@ -738,7 +574,7 @@ export type ListOrgMembersRequestJson = {
  * Use `create(ListOrgMembersRequestSchema)` to create a new message.
  */
 export const ListOrgMembersRequestSchema: GenMessage<ListOrgMembersRequest, {jsonType: ListOrgMembersRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 10);
+  messageDesc(file_loco_org_v1_org, 8);
 
 /**
  * ListOrgMembersResponse contains a page of members and a continuation token.
@@ -783,7 +619,7 @@ export type ListOrgMembersResponseJson = {
  * Use `create(ListOrgMembersResponseSchema)` to create a new message.
  */
 export const ListOrgMembersResponseSchema: GenMessage<ListOrgMembersResponse, {jsonType: ListOrgMembersResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 11);
+  messageDesc(file_loco_org_v1_org, 9);
 
 /**
  * OrgMember pairs a user with their organization scopes.
@@ -848,7 +684,7 @@ export type OrgMemberJson = {
  * Use `create(OrgMemberSchema)` to create a new message.
  */
 export const OrgMemberSchema: GenMessage<OrgMember, {jsonType: OrgMemberJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 12);
+  messageDesc(file_loco_org_v1_org, 10);
 
 /**
  * ListOrgPeopleRequest selects a page of an organization's members and open invitations.
@@ -951,7 +787,7 @@ export type ListOrgPeopleRequestJson = {
  * Use `create(ListOrgPeopleRequestSchema)` to create a new message.
  */
 export const ListOrgPeopleRequestSchema: GenMessage<ListOrgPeopleRequest, {jsonType: ListOrgPeopleRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 13);
+  messageDesc(file_loco_org_v1_org, 11);
 
 /**
  * OrgPerson is a member or an open invitation.
@@ -1013,7 +849,7 @@ export type OrgPersonJson = {
  * Use `create(OrgPersonSchema)` to create a new message.
  */
 export const OrgPersonSchema: GenMessage<OrgPerson, {jsonType: OrgPersonJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 14);
+  messageDesc(file_loco_org_v1_org, 12);
 
 /**
  * MemberWorkspaceAccess is a member's scopes in one workspace.
@@ -1064,7 +900,7 @@ export type MemberWorkspaceAccessJson = {
  * Use `create(MemberWorkspaceAccessSchema)` to create a new message.
  */
 export const MemberWorkspaceAccessSchema: GenMessage<MemberWorkspaceAccess, {jsonType: MemberWorkspaceAccessJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 15);
+  messageDesc(file_loco_org_v1_org, 13);
 
 /**
  * ListOrgPeopleResponse is a page of people. The counts are set when include_total_count is; each is
@@ -1179,7 +1015,7 @@ export type ListOrgPeopleResponseJson = {
  * Use `create(ListOrgPeopleResponseSchema)` to create a new message.
  */
 export const ListOrgPeopleResponseSchema: GenMessage<ListOrgPeopleResponse, {jsonType: ListOrgPeopleResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 16);
+  messageDesc(file_loco_org_v1_org, 14);
 
 /**
  * RemoveOrgMemberRequest identifies another user to remove from the organization.
@@ -1220,7 +1056,7 @@ export type RemoveOrgMemberRequestJson = {
  * Use `create(RemoveOrgMemberRequestSchema)` to create a new message.
  */
 export const RemoveOrgMemberRequestSchema: GenMessage<RemoveOrgMemberRequest, {jsonType: RemoveOrgMemberRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 17);
+  messageDesc(file_loco_org_v1_org, 15);
 
 /**
  * RemoveOrgMemberResponse acknowledges member removal.
@@ -1243,7 +1079,7 @@ export type RemoveOrgMemberResponseJson = {
  * Use `create(RemoveOrgMemberResponseSchema)` to create a new message.
  */
 export const RemoveOrgMemberResponseSchema: GenMessage<RemoveOrgMemberResponse, {jsonType: RemoveOrgMemberResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 18);
+  messageDesc(file_loco_org_v1_org, 16);
 
 /**
  * SetOrgMemberRoleRequest identifies the organization member and their desired role.
@@ -1294,7 +1130,7 @@ export type SetOrgMemberRoleRequestJson = {
  * Use `create(SetOrgMemberRoleRequestSchema)` to create a new message.
  */
 export const SetOrgMemberRoleRequestSchema: GenMessage<SetOrgMemberRoleRequest, {jsonType: SetOrgMemberRoleRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 19);
+  messageDesc(file_loco_org_v1_org, 17);
 
 /**
  * SetOrgMemberRoleResponse acknowledges the member role assignment.
@@ -1317,7 +1153,7 @@ export type SetOrgMemberRoleResponseJson = {
  * Use `create(SetOrgMemberRoleResponseSchema)` to create a new message.
  */
 export const SetOrgMemberRoleResponseSchema: GenMessage<SetOrgMemberRoleResponse, {jsonType: SetOrgMemberRoleResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 20);
+  messageDesc(file_loco_org_v1_org, 18);
 
 /**
  * Invitation describes an open invitation and its sign-in link.
@@ -1418,7 +1254,7 @@ export type InvitationJson = {
  * Use `create(InvitationSchema)` to create a new message.
  */
 export const InvitationSchema: GenMessage<Invitation, {jsonType: InvitationJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 21);
+  messageDesc(file_loco_org_v1_org, 19);
 
 /**
  * InviteOrgMemberRequest identifies the organization and email address to invite.
@@ -1473,7 +1309,7 @@ export type InviteOrgMemberRequestJson = {
  * Use `create(InviteOrgMemberRequestSchema)` to create a new message.
  */
 export const InviteOrgMemberRequestSchema: GenMessage<InviteOrgMemberRequest, {jsonType: InviteOrgMemberRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 22);
+  messageDesc(file_loco_org_v1_org, 20);
 
 /**
  * InviteOrgMemberResponse contains the created invitation.
@@ -1504,7 +1340,7 @@ export type InviteOrgMemberResponseJson = {
  * Use `create(InviteOrgMemberResponseSchema)` to create a new message.
  */
 export const InviteOrgMemberResponseSchema: GenMessage<InviteOrgMemberResponse, {jsonType: InviteOrgMemberResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 23);
+  messageDesc(file_loco_org_v1_org, 21);
 
 /**
  * ListInvitationsRequest selects a page of open organization invitations.
@@ -1559,7 +1395,7 @@ export type ListInvitationsRequestJson = {
  * Use `create(ListInvitationsRequestSchema)` to create a new message.
  */
 export const ListInvitationsRequestSchema: GenMessage<ListInvitationsRequest, {jsonType: ListInvitationsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 24);
+  messageDesc(file_loco_org_v1_org, 22);
 
 /**
  * ListInvitationsResponse contains a page of invitations and a continuation token.
@@ -1604,7 +1440,7 @@ export type ListInvitationsResponseJson = {
  * Use `create(ListInvitationsResponseSchema)` to create a new message.
  */
 export const ListInvitationsResponseSchema: GenMessage<ListInvitationsResponse, {jsonType: ListInvitationsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 25);
+  messageDesc(file_loco_org_v1_org, 23);
 
 /**
  * RevokeInvitationRequest identifies the open invitation to revoke.
@@ -1635,7 +1471,7 @@ export type RevokeInvitationRequestJson = {
  * Use `create(RevokeInvitationRequestSchema)` to create a new message.
  */
 export const RevokeInvitationRequestSchema: GenMessage<RevokeInvitationRequest, {jsonType: RevokeInvitationRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 26);
+  messageDesc(file_loco_org_v1_org, 24);
 
 /**
  * RevokeInvitationResponse acknowledges invitation revocation.
@@ -1658,7 +1494,7 @@ export type RevokeInvitationResponseJson = {
  * Use `create(RevokeInvitationResponseSchema)` to create a new message.
  */
 export const RevokeInvitationResponseSchema: GenMessage<RevokeInvitationResponse, {jsonType: RevokeInvitationResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 27);
+  messageDesc(file_loco_org_v1_org, 25);
 
 /**
  * ResendInvitationRequest identifies the open invitation to extend and resend.
@@ -1689,7 +1525,7 @@ export type ResendInvitationRequestJson = {
  * Use `create(ResendInvitationRequestSchema)` to create a new message.
  */
 export const ResendInvitationRequestSchema: GenMessage<ResendInvitationRequest, {jsonType: ResendInvitationRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 28);
+  messageDesc(file_loco_org_v1_org, 26);
 
 /**
  * ResendInvitationResponse contains the invitation with its extended expiry.
@@ -1720,7 +1556,7 @@ export type ResendInvitationResponseJson = {
  * Use `create(ResendInvitationResponseSchema)` to create a new message.
  */
 export const ResendInvitationResponseSchema: GenMessage<ResendInvitationResponse, {jsonType: ResendInvitationResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 29);
+  messageDesc(file_loco_org_v1_org, 27);
 
 /**
  * User is a lightweight representation of a user for listing.
@@ -1781,7 +1617,7 @@ export type UserJson = {
  * Use `create(UserSchema)` to create a new message.
  */
 export const UserSchema: GenMessage<User, {jsonType: UserJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 30);
+  messageDesc(file_loco_org_v1_org, 28);
 
 /**
  * UpdateOrgRequest is the request to update an organization.
@@ -1822,7 +1658,7 @@ export type UpdateOrgRequestJson = {
  * Use `create(UpdateOrgRequestSchema)` to create a new message.
  */
 export const UpdateOrgRequestSchema: GenMessage<UpdateOrgRequest, {jsonType: UpdateOrgRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 31);
+  messageDesc(file_loco_org_v1_org, 29);
 
 /**
  * UpdateOrgResponse is the response containing the updated organization ID.
@@ -1853,7 +1689,7 @@ export type UpdateOrgResponseJson = {
  * Use `create(UpdateOrgResponseSchema)` to create a new message.
  */
 export const UpdateOrgResponseSchema: GenMessage<UpdateOrgResponse, {jsonType: UpdateOrgResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 32);
+  messageDesc(file_loco_org_v1_org, 30);
 
 /**
  * DeleteOrgRequest is the request to delete an organization.
@@ -1884,7 +1720,7 @@ export type DeleteOrgRequestJson = {
  * Use `create(DeleteOrgRequestSchema)` to create a new message.
  */
 export const DeleteOrgRequestSchema: GenMessage<DeleteOrgRequest, {jsonType: DeleteOrgRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 33);
+  messageDesc(file_loco_org_v1_org, 31);
 
 /**
  * DeleteOrgResponse is the response after deleting an organization.
@@ -1907,141 +1743,7 @@ export type DeleteOrgResponseJson = {
  * Use `create(DeleteOrgResponseSchema)` to create a new message.
  */
 export const DeleteOrgResponseSchema: GenMessage<DeleteOrgResponse, {jsonType: DeleteOrgResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 34);
-
-/**
- * SuspendOrgRequest is the request to suspend an organization.
- *
- * @generated from message loco.org.v1.SuspendOrgRequest
- */
-export type SuspendOrgRequest = Message<"loco.org.v1.SuspendOrgRequest"> & {
-  /**
-   * @generated from field: string org_id = 1;
-   */
-  orgId: string;
-
-  /**
-   * @generated from field: string reason = 2;
-   */
-  reason: string;
-};
-
-/**
- * SuspendOrgRequest is the request to suspend an organization.
- *
- * @generated from message loco.org.v1.SuspendOrgRequest
- */
-export type SuspendOrgRequestJson = {
-  /**
-   * @generated from field: string org_id = 1;
-   */
-  orgId?: string;
-
-  /**
-   * @generated from field: string reason = 2;
-   */
-  reason?: string;
-};
-
-/**
- * Describes the message loco.org.v1.SuspendOrgRequest.
- * Use `create(SuspendOrgRequestSchema)` to create a new message.
- */
-export const SuspendOrgRequestSchema: GenMessage<SuspendOrgRequest, {jsonType: SuspendOrgRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 35);
-
-/**
- * SuspendOrgResponse is the organization after the request.
- *
- * @generated from message loco.org.v1.SuspendOrgResponse
- */
-export type SuspendOrgResponse = Message<"loco.org.v1.SuspendOrgResponse"> & {
-  /**
-   * @generated from field: loco.org.v1.Organization organization = 1;
-   */
-  organization?: Organization | undefined;
-};
-
-/**
- * SuspendOrgResponse is the organization after the request.
- *
- * @generated from message loco.org.v1.SuspendOrgResponse
- */
-export type SuspendOrgResponseJson = {
-  /**
-   * @generated from field: loco.org.v1.Organization organization = 1;
-   */
-  organization?: OrganizationJson;
-};
-
-/**
- * Describes the message loco.org.v1.SuspendOrgResponse.
- * Use `create(SuspendOrgResponseSchema)` to create a new message.
- */
-export const SuspendOrgResponseSchema: GenMessage<SuspendOrgResponse, {jsonType: SuspendOrgResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 36);
-
-/**
- * ResumeOrgRequest is the request to resume a suspended organization.
- *
- * @generated from message loco.org.v1.ResumeOrgRequest
- */
-export type ResumeOrgRequest = Message<"loco.org.v1.ResumeOrgRequest"> & {
-  /**
-   * @generated from field: string org_id = 1;
-   */
-  orgId: string;
-};
-
-/**
- * ResumeOrgRequest is the request to resume a suspended organization.
- *
- * @generated from message loco.org.v1.ResumeOrgRequest
- */
-export type ResumeOrgRequestJson = {
-  /**
-   * @generated from field: string org_id = 1;
-   */
-  orgId?: string;
-};
-
-/**
- * Describes the message loco.org.v1.ResumeOrgRequest.
- * Use `create(ResumeOrgRequestSchema)` to create a new message.
- */
-export const ResumeOrgRequestSchema: GenMessage<ResumeOrgRequest, {jsonType: ResumeOrgRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 37);
-
-/**
- * ResumeOrgResponse is the organization after the request.
- *
- * @generated from message loco.org.v1.ResumeOrgResponse
- */
-export type ResumeOrgResponse = Message<"loco.org.v1.ResumeOrgResponse"> & {
-  /**
-   * @generated from field: loco.org.v1.Organization organization = 1;
-   */
-  organization?: Organization | undefined;
-};
-
-/**
- * ResumeOrgResponse is the organization after the request.
- *
- * @generated from message loco.org.v1.ResumeOrgResponse
- */
-export type ResumeOrgResponseJson = {
-  /**
-   * @generated from field: loco.org.v1.Organization organization = 1;
-   */
-  organization?: OrganizationJson;
-};
-
-/**
- * Describes the message loco.org.v1.ResumeOrgResponse.
- * Use `create(ResumeOrgResponseSchema)` to create a new message.
- */
-export const ResumeOrgResponseSchema: GenMessage<ResumeOrgResponse, {jsonType: ResumeOrgResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 38);
+  messageDesc(file_loco_org_v1_org, 32);
 
 /**
  * OrgLimits are an organization's effective count limits and the latest change to them.
@@ -2120,7 +1822,7 @@ export type OrgLimitsJson = {
  * Use `create(OrgLimitsSchema)` to create a new message.
  */
 export const OrgLimitsSchema: GenMessage<OrgLimits, {jsonType: OrgLimitsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 39);
+  messageDesc(file_loco_org_v1_org, 33);
 
 /**
  * GetOrgLimitsRequest is the request for an organization's count limits.
@@ -2151,7 +1853,7 @@ export type GetOrgLimitsRequestJson = {
  * Use `create(GetOrgLimitsRequestSchema)` to create a new message.
  */
 export const GetOrgLimitsRequestSchema: GenMessage<GetOrgLimitsRequest, {jsonType: GetOrgLimitsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 40);
+  messageDesc(file_loco_org_v1_org, 34);
 
 /**
  * GetOrgLimitsResponse holds the organization's count limits.
@@ -2182,99 +1884,7 @@ export type GetOrgLimitsResponseJson = {
  * Use `create(GetOrgLimitsResponseSchema)` to create a new message.
  */
 export const GetOrgLimitsResponseSchema: GenMessage<GetOrgLimitsResponse, {jsonType: GetOrgLimitsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 41);
-
-/**
- * SetOrgLimitsRequest is the request to override an organization's count limits.
- *
- * @generated from message loco.org.v1.SetOrgLimitsRequest
- */
-export type SetOrgLimitsRequest = Message<"loco.org.v1.SetOrgLimitsRequest"> & {
-  /**
-   * @generated from field: string org_id = 1;
-   */
-  orgId: string;
-
-  /**
-   * @generated from field: loco.config.v1.CountLimits limits = 2;
-   */
-  limits?: CountLimits | undefined;
-
-  /**
-   * @generated from field: google.protobuf.FieldMask update_mask = 3;
-   */
-  updateMask?: FieldMask | undefined;
-
-  /**
-   * @generated from field: string reason = 4;
-   */
-  reason: string;
-};
-
-/**
- * SetOrgLimitsRequest is the request to override an organization's count limits.
- *
- * @generated from message loco.org.v1.SetOrgLimitsRequest
- */
-export type SetOrgLimitsRequestJson = {
-  /**
-   * @generated from field: string org_id = 1;
-   */
-  orgId?: string;
-
-  /**
-   * @generated from field: loco.config.v1.CountLimits limits = 2;
-   */
-  limits?: CountLimitsJson;
-
-  /**
-   * @generated from field: google.protobuf.FieldMask update_mask = 3;
-   */
-  updateMask?: FieldMaskJson;
-
-  /**
-   * @generated from field: string reason = 4;
-   */
-  reason?: string;
-};
-
-/**
- * Describes the message loco.org.v1.SetOrgLimitsRequest.
- * Use `create(SetOrgLimitsRequestSchema)` to create a new message.
- */
-export const SetOrgLimitsRequestSchema: GenMessage<SetOrgLimitsRequest, {jsonType: SetOrgLimitsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 42);
-
-/**
- * SetOrgLimitsResponse holds the organization's count limits after the request.
- *
- * @generated from message loco.org.v1.SetOrgLimitsResponse
- */
-export type SetOrgLimitsResponse = Message<"loco.org.v1.SetOrgLimitsResponse"> & {
-  /**
-   * @generated from field: loco.org.v1.OrgLimits limits = 1;
-   */
-  limits?: OrgLimits | undefined;
-};
-
-/**
- * SetOrgLimitsResponse holds the organization's count limits after the request.
- *
- * @generated from message loco.org.v1.SetOrgLimitsResponse
- */
-export type SetOrgLimitsResponseJson = {
-  /**
-   * @generated from field: loco.org.v1.OrgLimits limits = 1;
-   */
-  limits?: OrgLimitsJson;
-};
-
-/**
- * Describes the message loco.org.v1.SetOrgLimitsResponse.
- * Use `create(SetOrgLimitsResponseSchema)` to create a new message.
- */
-export const SetOrgLimitsResponseSchema: GenMessage<SetOrgLimitsResponse, {jsonType: SetOrgLimitsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_org_v1_org, 43);
+  messageDesc(file_loco_org_v1_org, 35);
 
 /**
  * OrgState is whether an organization runs its workloads.
@@ -2484,17 +2094,6 @@ export const OrgService: GenService<{
     output: typeof ListUserOrgsResponseSchema;
   },
   /**
-   * ListOrgs lists every organization in the installation, whether or not the caller belongs to it.
-   * It requires system read.
-   *
-   * @generated from rpc loco.org.v1.OrgService.ListOrgs
-   */
-  listOrgs: {
-    methodKind: "unary";
-    input: typeof ListOrgsRequestSchema;
-    output: typeof ListOrgsResponseSchema;
-  },
-  /**
    * ListOrgMembers lists organization members; organization membership is required.
    *
    * @generated from rpc loco.org.v1.OrgService.ListOrgMembers
@@ -2536,29 +2135,6 @@ export const OrgService: GenService<{
     output: typeof RemoveOrgMemberResponseSchema;
   },
   /**
-   * SuspendOrg stops every workload of the organization and rejects deployments until ResumeOrg.
-   * It keeps resources, specs, secrets, domains and deployment history. It requires system:admin.
-   * Suspending a suspended organization changes nothing and keeps the first reason.
-   *
-   * @generated from rpc loco.org.v1.OrgService.SuspendOrg
-   */
-  suspendOrg: {
-    methodKind: "unary";
-    input: typeof SuspendOrgRequestSchema;
-    output: typeof SuspendOrgResponseSchema;
-  },
-  /**
-   * ResumeOrg runs again what the organization's active deployments describe. It requires system:admin.
-   * Resuming an organization that is not suspended changes nothing.
-   *
-   * @generated from rpc loco.org.v1.OrgService.ResumeOrg
-   */
-  resumeOrg: {
-    methodKind: "unary";
-    input: typeof ResumeOrgRequestSchema;
-    output: typeof ResumeOrgResponseSchema;
-  },
-  /**
    * GetOrgLimits returns the organization's effective count limits. Any member may call it. A caller
    * holding a scope on one of the organization's workspaces or resources reads the limits without
    * the reason, updater and overridden fields.
@@ -2569,19 +2145,6 @@ export const OrgService: GenService<{
     methodKind: "unary";
     input: typeof GetOrgLimitsRequestSchema;
     output: typeof GetOrgLimitsResponseSchema;
-  },
-  /**
-   * SetOrgLimits overrides the install's count limits for one organization. Only the fields in
-   * update_mask change; a masked field set to 0 goes back to the install default. orgs_per_user
-   * and services_per_file cannot be overridden. Lowering a limit deletes nothing. It requires
-   * system:admin.
-   *
-   * @generated from rpc loco.org.v1.OrgService.SetOrgLimits
-   */
-  setOrgLimits: {
-    methodKind: "unary";
-    input: typeof SetOrgLimitsRequestSchema;
-    output: typeof SetOrgLimitsResponseSchema;
   },
   /**
    * InviteOrgMember invites an email address; requires an organization admin user and rejects existing members.

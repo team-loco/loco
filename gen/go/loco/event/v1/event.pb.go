@@ -407,10 +407,8 @@ func (x *EventFilter) GetRequestId() string {
 
 type ListEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Empty lists the events of every organization and the installation, which needs system read.
+	// The organization whose events to read.
 	OrgId string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	// With no org_id: only the events that belong to no organization.
-	InstallationOnly bool `protobuf:"varint,19,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`
 	// next_page_token from the previous page; empty for the newest events.
 	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	PageSize      int32  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -478,13 +476,6 @@ func (x *ListEventsRequest) GetOrgId() string {
 		return x.OrgId
 	}
 	return ""
-}
-
-func (x *ListEventsRequest) GetInstallationOnly() bool {
-	if x != nil {
-		return x.InstallationOnly
-	}
-	return false
 }
 
 func (x *ListEventsRequest) GetPageToken() string {
@@ -790,14 +781,12 @@ type StreamEventsRequest struct {
 	ResourceId    string                 `protobuf:"bytes,6,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	EnvironmentId string                 `protobuf:"bytes,7,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	// Inclusive start and exclusive end of the time the events occurred.
-	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	EndTime   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	Filter    *EventFilter           `protobuf:"bytes,13,opt,name=filter,proto3" json:"filter,omitempty"`
-	// Uses the same scope, authorization and type filters as ListEvents.
-	InstallationOnly  bool     `protobuf:"varint,19,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`
-	Types             []string `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
-	ReadableResources bool     `protobuf:"varint,17,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`
-	ResourceIds       []string `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
+	StartTime         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	EndTime           *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	Filter            *EventFilter           `protobuf:"bytes,13,opt,name=filter,proto3" json:"filter,omitempty"`
+	Types             []string               `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
+	ReadableResources bool                   `protobuf:"varint,17,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`
+	ResourceIds       []string               `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	// Only events of this deployment. Authorized by the scope the other fields name.
 	DeploymentId  string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -888,13 +877,6 @@ func (x *StreamEventsRequest) GetFilter() *EventFilter {
 		return x.Filter
 	}
 	return nil
-}
-
-func (x *StreamEventsRequest) GetInstallationOnly() bool {
-	if x != nil {
-		return x.InstallationOnly
-	}
-	return false
 }
 
 func (x *StreamEventsRequest) GetTypes() []string {
@@ -1027,10 +1009,9 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\tproducers\x18\x05 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tproducers\x12&\n" +
 	"\tresources\x18\x06 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tresources\x12'\n" +
 	"\n" +
-	"request_id\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\"\xa5\x06\n" +
-	"\x11ListEventsRequest\x12\"\n" +
-	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
-	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12&\n" +
+	"request_id\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\"\xf5\x05\n" +
+	"\x11ListEventsRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12&\n" +
 	"\n" +
 	"page_token\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\tpageToken\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +
@@ -1063,10 +1044,10 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x121\n" +
 	"\x06facets\x18\x04 \x03(\v2\x19.loco.event.v1.EventFacetR\x06facets\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xf4\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xc4\x04\n" +
 	"\x13StreamEventsRequest\x12\x1f\n" +
-	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
-	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12.\n" +
+	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\x1f\n" +
+	"\x06org_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12.\n" +
 	"\fworkspace_id\x18\x05 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12,\n" +
 	"\vresource_id\x18\x06 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x122\n" +
@@ -1074,8 +1055,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\n" +
 	"start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
 	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x122\n" +
-	"\x06filter\x18\r \x01(\v2\x1a.loco.event.v1.EventFilterR\x06filter\x12+\n" +
-	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12\x1e\n" +
+	"\x06filter\x18\r \x01(\v2\x1a.loco.event.v1.EventFilterR\x06filter\x12\x1e\n" +
 	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12-\n" +
 	"\x12readable_resources\x18\x11 \x01(\bR\x11readableResources\x122\n" +
 	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x120\n" +

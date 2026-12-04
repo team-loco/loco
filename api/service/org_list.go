@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -51,7 +53,7 @@ func (c orgListCursor) key() any {
 }
 
 // ListOrgs lists every organization in the installation. It requires system read.
-func (s *OrgServer) ListOrgs(ctx context.Context, req *orgv1.ListOrgsRequest) (*orgv1.ListOrgsResponse, error) {
+func (s *OrgServer) ListOrgs(ctx context.Context, req *adminv1.ListOrgsRequest) (*adminv1.ListOrgsResponse, error) {
 	if err := authorizeSystem(ctx, s.authz, actions.ListOrgs); err != nil {
 		return nil, err
 	}
@@ -72,7 +74,7 @@ func (s *OrgServer) ListOrgs(ctx context.Context, req *orgv1.ListOrgsRequest) (*
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
-	response := &orgv1.ListOrgsResponse{}
+	response := &adminv1.ListOrgsResponse{}
 	if len(page) > int(pageSize) {
 		page = page[:pageSize]
 		token, encodeErr := json.Marshal(page[len(page)-1])

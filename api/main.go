@@ -297,6 +297,7 @@ type deps struct {
 	user          *service.UserServer
 	auth          *service.AuthServer
 	event         *service.EventServer
+	eventAdmin    *service.EventAdminServer
 	audit         *service.AuditServer
 	webhook       *service.WebhookServer
 	org           *service.OrgServer
@@ -505,6 +506,7 @@ func newDeps(
 		user:        service.NewUserServer(pool, queries, machine),
 		auth:        authServiceHandler,
 		event:       service.NewEventServer(pool, queries),
+		eventAdmin:  service.NewEventAdminServer(pool, queries),
 		audit:       service.NewAuditServer(queries),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
@@ -625,11 +627,15 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	clusterv1connect.RegisterRegionAdminServiceHandler(authenticatedServer, d.regionAdmin)
 	adminv1connect.RegisterSystemRoleServiceHandler(authenticatedServer, d.systemRole)
 	userv1connect.RegisterUserServiceHandler(authenticatedServer, d.user)
+	adminv1connect.RegisterUserAdminServiceHandler(authenticatedServer, d.user)
 	authv1connect.RegisterAuthServiceHandler(authenticatedServer, d.auth)
 	eventv1connect.RegisterEventServiceHandler(authenticatedServer, d.event)
+	adminv1connect.RegisterEventAdminServiceHandler(authenticatedServer, d.eventAdmin)
 	auditv1connect.RegisterAuditServiceHandler(authenticatedServer, d.audit)
+	adminv1connect.RegisterAuditAdminServiceHandler(authenticatedServer, service.NewAuditAdminServer(d.audit))
 	webhookv1connect.RegisterWebhookServiceHandler(authenticatedServer, d.webhook)
 	orgv1connect.RegisterOrgServiceHandler(authenticatedServer, d.org)
+	adminv1connect.RegisterOrgAdminServiceHandler(authenticatedServer, d.org)
 	workspacev1connect.RegisterWorkspaceServiceHandler(authenticatedServer, d.workspace)
 	resourcev1connect.RegisterResourceServiceHandler(authenticatedServer, d.resource)
 	deploymentv1connect.RegisterDeploymentServiceHandler(authenticatedServer, d.deployment)
@@ -639,7 +645,12 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	planv1connect.RegisterPlanServiceHandler(authenticatedServer, d.plan)
 	environmentv1connect.RegisterEnvironmentServiceHandler(authenticatedServer, d.environment)
 	secretv1connect.RegisterSecretServiceHandler(authenticatedServer, d.secret)
+	adminv1connect.RegisterSecretAdminServiceHandler(authenticatedServer, d.secret)
 	observabilityv1connect.RegisterObservabilityServiceHandler(authenticatedServer, d.observability)
+	adminv1connect.RegisterObservabilityAdminServiceHandler(
+		authenticatedServer,
+		service.NewObservabilityAdminServer(d.observability),
+	)
 
 	mux.HandleFunc("GET "+ingesttoken.JWKSPath, d.ingest.JWKS)
 	if d.registryKey != nil {

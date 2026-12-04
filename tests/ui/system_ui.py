@@ -243,8 +243,8 @@ with session(repo / "tests/ui/out/system") as browser:
 
 GRANT = "loco.admin.v1.SystemRoleService/GrantSystemRole"
 REVOKE = "loco.admin.v1.SystemRoleService/RevokeSystemRole"
-SET_STATUS = "loco.user.v1.UserService/SetUserStatus"
-LIST_USERS = "loco.user.v1.UserService/ListUsers"
+SET_STATUS = "loco.admin.v1.UserAdminService/SetUserStatus"
+LIST_USERS = "loco.admin.v1.UserAdminService/ListUsers"
 
 
 def user_row(page, label):

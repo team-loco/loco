@@ -1,3 +1,4 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Route, Routes } from "react-router";
 import { expect, test } from "vitest";
@@ -5,7 +6,7 @@ import { page } from "vitest/browser";
 
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
-import { MetricGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { MetricGroup } from "@gen/loco/observability/v1/observability_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
@@ -43,7 +44,7 @@ async function setup(route: string, telemetry: "fresh" | "stale" | "none") {
 				nodes: [{ name: "cp-node-1", ready: true, cpuMillicoresAllocatable: 4000n }],
 			}),
 		})
-		.on(ObservabilityService, {
+		.on(ObservabilityAdminService, {
 			queryMetrics: (request) => {
 				const points = [
 					{ timestamp: stamp(900), value: 2 },
@@ -84,7 +85,7 @@ test("the cluster list opens the control plane's read-only page, built from its 
 	await expect.element(page.getByRole("region", { name: "Restarts", exact: true })).toHaveLength(3);
 	await expect.element(page.getByRole("region", { name: "Collector queue fill", exact: true })).toBeVisible();
 
-	const metrics = api.requests(ObservabilityService, "queryMetrics");
+	const metrics = api.requests(ObservabilityAdminService, "queryMetrics");
 	expect(metrics.map((request) => request.metricName)).toEqual(
 		expect.arrayContaining([
 			"k8s.pod.cpu.usage",
@@ -105,14 +106,14 @@ test("the control plane page says platform telemetry is off and reads no metrics
 	await expect.element(page.getByText("Platform telemetry is off", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Nodes", exact: true })).not.toBeInTheDocument();
 	expect(api.requests(ClusterAdminService, "listClusterNodes")).toHaveLength(0);
-	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
+	expect(api.requests(ObservabilityAdminService, "queryMetrics")).toHaveLength(0);
 });
 
 test("the control plane page keeps its charts under a notice when its telemetry stopped", async () => {
 	const { api } = await setup("/system/clusters/control-plane", "stale");
 	await expect.element(page.getByRole("note").getByText(/^No telemetry since/)).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Nodes", exact: true })).toBeVisible();
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThan(0);
 });
 
 test("a cluster filter hides the control plane entry", async () => {

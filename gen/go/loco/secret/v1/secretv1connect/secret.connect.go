@@ -31,9 +31,6 @@ const (
 	SecretServiceDeleteSecretsProcedure = "/loco.secret.v1.SecretService/DeleteSecrets"
 	// SecretServiceListSecretsProcedure is the procedure name of the SecretService's ListSecrets RPC.
 	SecretServiceListSecretsProcedure = "/loco.secret.v1.SecretService/ListSecrets"
-	// SecretServiceRewrapEnvironmentKeysProcedure is the procedure name of the SecretService's
-	// RewrapEnvironmentKeys RPC.
-	SecretServiceRewrapEnvironmentKeysProcedure = "/loco.secret.v1.SecretService/RewrapEnvironmentKeys"
 )
 
 var (
@@ -58,13 +55,6 @@ var (
 			Procedure:  SecretServiceListSecretsProcedure,
 		}
 	})
-	secretServiceRewrapEnvironmentKeysSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_secret_v1_secret_proto.Services().ByName("SecretService").Methods().ByName("RewrapEnvironmentKeys"),
-			Procedure:  SecretServiceRewrapEnvironmentKeysProcedure,
-		}
-	})
 )
 
 // SecretServiceClient is a client for the loco.secret.v1.SecretService service.
@@ -77,9 +67,6 @@ type SecretServiceClient interface {
 	// ListSecrets lists an environment's secrets with their version, who set them and the
 	// resources that use them.
 	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
-	// RewrapEnvironmentKeys rewraps environment data keys under the provider's current key, and with
-	// new_dek replaces one environment's data key and re-encrypts its values.
-	RewrapEnvironmentKeys(context.Context, *v1.RewrapEnvironmentKeysRequest) (*v1.RewrapEnvironmentKeysResponse, error)
 }
 
 // NewSecretServiceClient constructs a client for the loco.secret.v1.SecretService service. Multiple
@@ -98,9 +85,6 @@ type SecretServiceHandler interface {
 	// ListSecrets lists an environment's secrets with their version, who set them and the
 	// resources that use them.
 	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
-	// RewrapEnvironmentKeys rewraps environment data keys under the provider's current key, and with
-	// new_dek replaces one environment's data key and re-encrypts its values.
-	RewrapEnvironmentKeys(context.Context, *v1.RewrapEnvironmentKeysRequest) (*v1.RewrapEnvironmentKeysResponse, error)
 }
 
 // RegisterSecretServiceHandler registers svc as the loco.secret.v1.SecretService implementation on
@@ -111,7 +95,6 @@ func RegisterSecretServiceHandler(server *connect.Server, svc SecretServiceHandl
 		connect.Method{Spec: secretServiceSetSecretsSpec(), Handler: adapter.setSecrets},
 		connect.Method{Spec: secretServiceDeleteSecretsSpec(), Handler: adapter.deleteSecrets},
 		connect.Method{Spec: secretServiceListSecretsSpec(), Handler: adapter.listSecrets},
-		connect.Method{Spec: secretServiceRewrapEnvironmentKeysSpec(), Handler: adapter.rewrapEnvironmentKeys},
 	)
 }
 
@@ -128,10 +111,6 @@ func (UnimplementedSecretServiceHandler) DeleteSecrets(context.Context, *v1.Dele
 
 func (UnimplementedSecretServiceHandler) ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.secret.v1.SecretService.ListSecrets is not implemented")
-}
-
-func (UnimplementedSecretServiceHandler) RewrapEnvironmentKeys(context.Context, *v1.RewrapEnvironmentKeysRequest) (*v1.RewrapEnvironmentKeysResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.secret.v1.SecretService.RewrapEnvironmentKeys is not implemented")
 }
 
 type secretServiceClient struct {
@@ -157,14 +136,6 @@ func (c *secretServiceClient) DeleteSecrets(ctx context.Context, req *v1.DeleteS
 func (c *secretServiceClient) ListSecrets(ctx context.Context, req *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error) {
 	var res v1.ListSecretsResponse
 	if err := c.client.CallUnary(ctx, secretServiceListSecretsSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *secretServiceClient) RewrapEnvironmentKeys(ctx context.Context, req *v1.RewrapEnvironmentKeysRequest) (*v1.RewrapEnvironmentKeysResponse, error) {
-	var res v1.RewrapEnvironmentKeysResponse
-	if err := c.client.CallUnary(ctx, secretServiceRewrapEnvironmentKeysSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -202,18 +173,6 @@ func (h secretServiceHandler) listSecrets(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.ListSecrets(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h secretServiceHandler) rewrapEnvironmentKeys(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RewrapEnvironmentKeysRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RewrapEnvironmentKeys(ctx, &req)
 	if err != nil {
 		return err
 	}

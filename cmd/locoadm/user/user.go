@@ -5,6 +5,8 @@ import (
 	"io"
 	"text/tabwriter"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/team-loco/loco/cmd/internal/auth"
 	"github.com/team-loco/loco/cmd/locoadm/internal/lastactive"
 
@@ -55,11 +57,11 @@ func BuildUserCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				request := &userv1.SetUserStatusRequest{
-					Key:    &userv1.SetUserStatusRequest_Email{Email: args[0]},
+				request := &adminv1.SetUserStatusRequest{
+					Key:    &adminv1.SetUserStatusRequest_Email{Email: args[0]},
 					Status: op.status,
 				}
-				if _, err = login.Clients.User.SetUserStatus(cmd.Context(), request); err != nil {
+				if _, err = login.Clients.UserAdmin.SetUserStatus(cmd.Context(), request); err != nil {
 					return fmt.Errorf("unable to %s %s: %w", op.name, args[0], err)
 				}
 				_, err = fmt.Fprintf(cmd.OutOrStdout(), "User %s: %s\n", args[0], op.result)
@@ -87,9 +89,9 @@ func buildListCmd() *cobra.Command {
 				return err
 			}
 			var users []*userv1.User
-			request := &userv1.ListUsersRequest{Query: query, PageSize: listPageSize}
+			request := &adminv1.ListUsersRequest{Query: query, PageSize: listPageSize}
 			for {
-				listed, listErr := login.Clients.User.ListUsers(cmd.Context(), request)
+				listed, listErr := login.Clients.UserAdmin.ListUsers(cmd.Context(), request)
 				if listErr != nil {
 					return fmt.Errorf("unable to list users: %w", listErr)
 				}

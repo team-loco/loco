@@ -3,7 +3,8 @@ import { FieldMaskSchema } from "@bufbuild/protobuf/wkt";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { CountLimitsSchema } from "@gen/loco/config/v1/config_pb";
-import { getOrgLimits, setOrgLimits } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { getOrgLimits } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { setOrgLimits } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 

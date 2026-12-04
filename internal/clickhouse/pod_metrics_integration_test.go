@@ -4,8 +4,6 @@ import (
 	"math"
 	"testing"
 	"time"
-
-	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 )
 
 const (
@@ -42,7 +40,7 @@ func (f *queryFixture) insertPodSamples(t *testing.T, metric string, sum bool, s
 }
 
 // podValues queries one bucket per series and keys each value by the series' pod label.
-func (f *queryFixture) podValues(t *testing.T, req *observabilityv1.QueryMetricsRequest) map[string]float64 {
+func (f *queryFixture) podValues(t *testing.T, req *MetricsQuery) map[string]float64 {
 	t.Helper()
 	series, err := f.client.QueryMetrics(t.Context(), req)
 	if err != nil {

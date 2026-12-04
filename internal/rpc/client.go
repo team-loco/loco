@@ -30,27 +30,33 @@ import (
 )
 
 type Clients struct {
-	ClusterAdmin  clusterv1connect.ClusterAdminServiceClient
-	RegionAdmin   clusterv1connect.RegionAdminServiceClient
-	SystemRole    adminv1connect.SystemRoleServiceClient
-	Agent         agentv1connect.AgentServiceClient
-	Auth          authv1connect.AuthServiceClient
-	Build         buildv1connect.BuildServiceClient
-	Config        configv1connect.ConfigServiceClient
-	Deployment    deploymentv1connect.DeploymentServiceClient
-	Domain        domainv1connect.DomainServiceClient
-	Environment   environmentv1connect.EnvironmentServiceClient
-	Event         eventv1connect.EventServiceClient
-	Audit         auditv1connect.AuditServiceClient
-	Org           orgv1connect.OrgServiceClient
-	Plan          planv1connect.PlanServiceClient
-	Resource      resourcev1connect.ResourceServiceClient
-	Secret        secretv1connect.SecretServiceClient
-	Token         tokenv1connect.TokenServiceClient
-	User          userv1connect.UserServiceClient
-	Webhook       webhookv1connect.WebhookServiceClient
-	Workspace     workspacev1connect.WorkspaceServiceClient
-	Observability observabilityv1connect.ObservabilityServiceClient
+	ClusterAdmin       clusterv1connect.ClusterAdminServiceClient
+	RegionAdmin        clusterv1connect.RegionAdminServiceClient
+	SystemRole         adminv1connect.SystemRoleServiceClient
+	Agent              agentv1connect.AgentServiceClient
+	Auth               authv1connect.AuthServiceClient
+	Build              buildv1connect.BuildServiceClient
+	Config             configv1connect.ConfigServiceClient
+	Deployment         deploymentv1connect.DeploymentServiceClient
+	Domain             domainv1connect.DomainServiceClient
+	Environment        environmentv1connect.EnvironmentServiceClient
+	Event              eventv1connect.EventServiceClient
+	EventAdmin         adminv1connect.EventAdminServiceClient
+	AuditAdmin         adminv1connect.AuditAdminServiceClient
+	Audit              auditv1connect.AuditServiceClient
+	Org                orgv1connect.OrgServiceClient
+	OrgAdmin           adminv1connect.OrgAdminServiceClient
+	Plan               planv1connect.PlanServiceClient
+	Resource           resourcev1connect.ResourceServiceClient
+	Secret             secretv1connect.SecretServiceClient
+	SecretAdmin        adminv1connect.SecretAdminServiceClient
+	Token              tokenv1connect.TokenServiceClient
+	User               userv1connect.UserServiceClient
+	UserAdmin          adminv1connect.UserAdminServiceClient
+	Webhook            webhookv1connect.WebhookServiceClient
+	Workspace          workspacev1connect.WorkspaceServiceClient
+	ObservabilityAdmin adminv1connect.ObservabilityAdminServiceClient
+	Observability      observabilityv1connect.ObservabilityServiceClient
 }
 
 // NewHTTPClient creates an HTTP client with HTTP/2 support enabled.
@@ -75,27 +81,33 @@ func NewHTTPClients(httpClient *http.Client, host, token string) *Clients {
 
 func NewClients(connectClient *connect.Client) *Clients {
 	return &Clients{
-		ClusterAdmin:  clusterv1connect.NewClusterAdminServiceClient(connectClient),
-		RegionAdmin:   clusterv1connect.NewRegionAdminServiceClient(connectClient),
-		SystemRole:    adminv1connect.NewSystemRoleServiceClient(connectClient),
-		Agent:         agentv1connect.NewAgentServiceClient(connectClient),
-		Auth:          authv1connect.NewAuthServiceClient(connectClient),
-		Build:         buildv1connect.NewBuildServiceClient(connectClient),
-		Config:        configv1connect.NewConfigServiceClient(connectClient),
-		Deployment:    deploymentv1connect.NewDeploymentServiceClient(connectClient),
-		Domain:        domainv1connect.NewDomainServiceClient(connectClient),
-		Environment:   environmentv1connect.NewEnvironmentServiceClient(connectClient),
-		Event:         eventv1connect.NewEventServiceClient(connectClient),
-		Audit:         auditv1connect.NewAuditServiceClient(connectClient),
-		Org:           orgv1connect.NewOrgServiceClient(connectClient),
-		Plan:          planv1connect.NewPlanServiceClient(connectClient),
-		Resource:      resourcev1connect.NewResourceServiceClient(connectClient),
-		Secret:        secretv1connect.NewSecretServiceClient(connectClient),
-		Token:         tokenv1connect.NewTokenServiceClient(connectClient),
-		User:          userv1connect.NewUserServiceClient(connectClient),
-		Webhook:       webhookv1connect.NewWebhookServiceClient(connectClient),
-		Workspace:     workspacev1connect.NewWorkspaceServiceClient(connectClient),
-		Observability: observabilityv1connect.NewObservabilityServiceClient(connectClient),
+		ClusterAdmin:       clusterv1connect.NewClusterAdminServiceClient(connectClient),
+		RegionAdmin:        clusterv1connect.NewRegionAdminServiceClient(connectClient),
+		SystemRole:         adminv1connect.NewSystemRoleServiceClient(connectClient),
+		Agent:              agentv1connect.NewAgentServiceClient(connectClient),
+		Auth:               authv1connect.NewAuthServiceClient(connectClient),
+		Build:              buildv1connect.NewBuildServiceClient(connectClient),
+		Config:             configv1connect.NewConfigServiceClient(connectClient),
+		Deployment:         deploymentv1connect.NewDeploymentServiceClient(connectClient),
+		Domain:             domainv1connect.NewDomainServiceClient(connectClient),
+		Environment:        environmentv1connect.NewEnvironmentServiceClient(connectClient),
+		Event:              eventv1connect.NewEventServiceClient(connectClient),
+		EventAdmin:         adminv1connect.NewEventAdminServiceClient(connectClient),
+		Audit:              auditv1connect.NewAuditServiceClient(connectClient),
+		AuditAdmin:         adminv1connect.NewAuditAdminServiceClient(connectClient),
+		Org:                orgv1connect.NewOrgServiceClient(connectClient),
+		OrgAdmin:           adminv1connect.NewOrgAdminServiceClient(connectClient),
+		Plan:               planv1connect.NewPlanServiceClient(connectClient),
+		Resource:           resourcev1connect.NewResourceServiceClient(connectClient),
+		Secret:             secretv1connect.NewSecretServiceClient(connectClient),
+		SecretAdmin:        adminv1connect.NewSecretAdminServiceClient(connectClient),
+		Token:              tokenv1connect.NewTokenServiceClient(connectClient),
+		User:               userv1connect.NewUserServiceClient(connectClient),
+		UserAdmin:          adminv1connect.NewUserAdminServiceClient(connectClient),
+		Webhook:            webhookv1connect.NewWebhookServiceClient(connectClient),
+		Workspace:          workspacev1connect.NewWorkspaceServiceClient(connectClient),
+		ObservabilityAdmin: adminv1connect.NewObservabilityAdminServiceClient(connectClient),
+		Observability:      observabilityv1connect.NewObservabilityServiceClient(connectClient),
 	}
 }
 

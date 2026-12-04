@@ -1,0 +1,271 @@
+syntax = "proto3";
+
+package loco.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "loco/observability/v1/observability.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1";
+
+// ObservabilityAdminService reads installation data. Every RPC requires system read.
+service ObservabilityAdminService {
+  rpc QueryLogs(QueryLogsRequest) returns (QueryLogsResponse);
+  rpc QueryLogBuckets(QueryLogBucketsRequest) returns (QueryLogBucketsResponse);
+  rpc TailLogs(TailLogsRequest) returns (stream TailLogsResponse);
+  rpc QueryMetrics(QueryMetricsRequest) returns (QueryMetricsResponse);
+  rpc ListTraces(ListTracesRequest) returns (ListTracesResponse);
+  rpc QueryTraceBuckets(QueryTraceBucketsRequest) returns (QueryTraceBucketsResponse);
+  rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
+}
+
+message QueryLogBucketsRequest {
+  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+  string query = 5 [(buf.validate.field).string.max_bytes = 4096];
+  int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
+  loco.observability.v1.LogBucketGroup group_by = 7 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+
+message QueryLogBucketsResponse {
+  repeated loco.observability.v1.LogBucket buckets = 1;
+}
+
+message QueryLogsRequest {
+  // Workspace ID to query logs from; set this or installation.
+  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
+  // Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.
+
+  // Start of time range (inclusive).
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  // End of time range (inclusive).
+  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+
+  // Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+  // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
+  string query = 5 [(buf.validate.field).string.max_bytes = 4096];
+
+  // Log lines per page: 0 for the API's default, at most 10,000.
+  int32 page_size = 8 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  // next_page_token from the previous page of the same query and order; empty for the first page.
+  string page_token = 9;
+
+  // Ordering of results (newest/oldest first).
+  loco.observability.v1.LogOrder order = 10;
+
+  // Sets total_count in the response.
+  bool include_total_count = 14;
+
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+
+message QueryLogsResponse {
+  // Log entries matching the query.
+  repeated loco.observability.v1.LogEntry entries = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // The log lines the query matches, ignoring page_token; set when include_total_count is.
+  int64 total_count = 3;
+}
+
+message TailLogsRequest {
+  // Workspace ID to tail logs from; set this or installation.
+  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
+  // Resource IDs to filter by. Empty means all resources.
+
+  // Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+  // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
+  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  // The earliest log line to send; empty starts shortly before the call.
+  google.protobuf.Timestamp start_time = 6;
+}
+
+message TailLogsResponse {
+  // Event is either a new log entry or a heartbeat.
+  oneof event {
+    // New log entry.
+    loco.observability.v1.LogEntry entry = 1;
+    // Heartbeat to indicate stream is still active.
+    loco.observability.v1.Heartbeat heartbeat = 2;
+  }
+}
+
+message QueryMetricsRequest {
+  // Workspace ID to query metrics from; set this or installation.
+  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
+  // Resource IDs to filter by. Empty means all resources in the workspace.
+
+  // Start of time range (inclusive).
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  // End of time range (inclusive).
+  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+
+  // Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
+  string metric_name = 5 [(buf.validate.field).string.min_len = 1];
+
+  // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
+  int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
+
+  // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
+  // per-second increase of a monotonic sum or of a histogram's observation count.
+  string aggregation = 7 [(buf.validate.field).cel = {
+    id: "aggregation.valid_values"
+    message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate"
+    expression: "this in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate']"
+  }];
+
+  // Empty environment selects every environment in the workspace.
+
+  // Region to filter by, matching the loco.region attribute each cluster's collectors stamp
+  // on its telemetry. Empty means every region.
+  string region = 9;
+
+  map<string, string> attributes = 10;
+
+  // Returns one series per pod of a single resource, labelled with k8s.pod.name.
+
+  // Combines resources before returning rates or calculating histogram percentiles.
+  bool combine_resources = 13;
+  // For gauges, sums the pods' usage in each bucket. Each pod counts by the share of the bucket it
+  // reported in, so usage is independent of the collection frequency and pods that overlap during
+  // a rollout are not counted twice.
+  bool sum_pods = 14;
+  // Keeps regions in separate series, labelled with loco.region.
+  bool by_region = 15;
+  // Region subset. Empty selects all; mutually exclusive with region.
+  repeated string regions = 16 [(buf.validate.field).repeated.items.string.max_len = 63];
+  // With no resource_ids, reads only resources the caller may read in this workspace.
+  // Keeps each group of installation metrics in its own series.
+  loco.observability.v1.MetricGroup group_by = 18 [(buf.validate.field).enum.defined_only = true];
+  // With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and
+  // every region: the largest first, or the lowest average for min, and for histogram percentiles
+  // the most observations. Every other group folds into one series per region marked rest, aggregated
+  // with the same function over the raw values, or summed for rate. Histogram percentiles return
+  // no rest series. Zero takes the API's default of 20.
+  int32 top_groups = 19 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // Keeps data points whose attribute holds one of the listed values, as attributes keeps those
+  // holding one value.
+  repeated loco.observability.v1.AttributeIn attribute_in = 20 [(buf.validate.field).repeated.max_items = 8];
+  option (buf.validate.message).cel = {
+    id: "metrics.group_exclusive"
+    message: "group_by excludes by_pod and sum_pods"
+    expression: "this.group_by == 0 || !this.sum_pods"
+  };
+  option (buf.validate.message).cel = {
+    id: "metrics.top_groups"
+    message: "top_groups needs group_by"
+    expression: "this.top_groups == 0 || this.group_by != 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "metrics.region_filter"
+    message: "set region or regions, not both"
+    expression: "this.region == '' || size(this.regions) == 0"
+  };
+
+  option (buf.validate.message).cel = {
+    id: "metrics.sum_pods_gauge"
+    message: "sum_pods requires avg aggregation"
+    expression: "!this.sum_pods || this.aggregation == 'avg'"
+  };
+
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+
+message QueryMetricsResponse {
+  // Metric series, grouped by the requested resource, region and pod dimensions.
+  repeated loco.observability.v1.MetricSeries series = 1;
+}
+
+message ListTracesRequest {
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
+  // Trace query: free text matched in the root span name, @status, @duration, @trace, @resource
+  // and span or resource attributes, with AND, OR, - and parentheses.
+  // docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
+  string query = 4 [(buf.validate.field).string.max_bytes = 4096];
+  int32 page_size = 5 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  // next_page_token from the previous page of the same query and order; empty for the first page.
+  string page_token = 12;
+  loco.observability.v1.TraceOrder order_by = 10 [(buf.validate.field).enum.defined_only = true];
+  bool descending = 11;
+  // Sets total_count in the response.
+  bool include_total_count = 13;
+
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+
+message ListTracesResponse {
+  repeated loco.observability.v1.TraceSummary summaries = 1;
+  // The traces the query matches, ignoring page_token; set when include_total_count is.
+  uint64 total_count = 2;
+  // Empty on the last page.
+  string next_page_token = 3;
+}
+
+message QueryTraceBucketsRequest {
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
+  // Trace query, as in ListTracesRequest.
+  string query = 4 [(buf.validate.field).string.max_bytes = 4096];
+  // Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
+  // range may span at most the API's bucket limit.
+  int32 interval_seconds = 9 [(buf.validate.field).int32.gte = 1];
+
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+
+message QueryTraceBucketsResponse {
+  repeated loco.observability.v1.TraceBucket buckets = 1;
+  // Summarizes every trace in the range, without a start_time.
+  loco.observability.v1.TraceBucket total = 2;
+}
+
+message GetTraceRequest {
+  string trace_id = 2 [
+    (buf.validate.field).string.pattern = "^[0-9a-f]{32}$",
+    (buf.validate.field).string.not_in = "00000000000000000000000000000000"
+  ];
+}
+
+message GetTraceResponse {
+  repeated loco.observability.v1.TraceSpan spans = 1;
+  // Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100.
+  repeated loco.observability.v1.TraceLinkedFrom linked_from = 2;
+  // More spans link to this trace than linked_from holds.
+  bool linked_from_truncated = 3;
+}

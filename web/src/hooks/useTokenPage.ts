@@ -1,4 +1,4 @@
-import type { DescMessage, DescMethodUnary, MessageInitShape } from "@bufbuild/protobuf";
+import type { DescMethodUnary, MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, type UseQueryOptions } from "@connectrpc/connect-query";
 import { useEffect } from "react";
@@ -16,15 +16,15 @@ const COUNT_REFRESH_MS = 60_000;
  * onInvalidTokens, when given, runs while the API rejects tokens, such as an old link's, to go back
  * to the first page; until then the rejection is no error.
  */
-export function useTokenPage<I extends DescMessage, O extends DescMessage>(
-	schema: DescMethodUnary<I, O>,
-	input: MessageInitShape<I>,
+export function useTokenPage<M extends DescMethodUnary>(
+	schema: M,
+	input: MessageInitShape<M["input"]>,
 	tokens: readonly string[],
-	options?: UseQueryOptions<O>,
-	countInput: MessageInitShape<I> | null = input,
+	options?: UseQueryOptions<M["output"]>,
+	countInput: MessageInitShape<M["input"]> | null = input,
 	onInvalidTokens?: () => void,
 ) {
-	const query = useQuery(schema, { ...input, pageToken: tokens.at(-1) ?? "" }, options);
+	const query = useQuery<M["input"], M["output"]>(schema, { ...input, pageToken: tokens.at(-1) ?? "" }, options);
 	const invalid =
 		onInvalidTokens !== undefined &&
 		tokens.length > 0 &&
@@ -34,7 +34,7 @@ export function useTokenPage<I extends DescMessage, O extends DescMessage>(
 	useEffect(() => {
 		if (invalid) onInvalidTokens();
 	}, [invalid, onInvalidTokens]);
-	const counted = useQuery(
+	const counted = useQuery<M["input"], M["output"]>(
 		schema,
 		{ ...(countInput ?? input), pageSize: 1, pageToken: "", includeTotalCount: true },
 		{

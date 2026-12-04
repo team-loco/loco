@@ -5,12 +5,15 @@ import (
 	"errors"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
@@ -35,8 +38,6 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
 	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
-	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
-	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 	"github.com/team-loco/loco/gen/go/loco/webhook/v1/webhookv1connect"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
@@ -78,11 +79,11 @@ func TestServicesExposePublicWireErrors(t *testing.T) {
 		message  string
 	}{
 		{name: "User", register: func(server *connect.Server) {
-			userv1connect.RegisterUserServiceHandler(server, &UserServer{authz: authorizer})
+			adminv1connect.RegisterUserAdminServiceHandler(server, &UserServer{authz: authorizer})
 		},
 			call: func(ctx context.Context, client *connect.Client) error {
-				serviceClient := userv1connect.NewUserServiceClient(client)
-				request := &userv1.ListUsersRequest{}
+				serviceClient := adminv1connect.NewUserAdminServiceClient(client)
+				request := &adminv1.ListUsersRequest{}
 				_, err := serviceClient.ListUsers(ctx, request)
 				return err
 			}, code: connect.CodePermissionDenied, message: expectedPermissionMessage},

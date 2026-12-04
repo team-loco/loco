@@ -248,10 +248,10 @@ func TestPersonalAPITokenManagesSystemAdministratorsAndStatus(t *testing.T) {
 		userv1.UserStatus_USER_STATUS_SUSPENDED,
 		userv1.UserStatus_USER_STATUS_ACTIVE,
 	} {
-		if _, err := client.User.SetUserStatus(
+		if _, err := client.UserAdmin.SetUserStatus(
 			t.Context(),
-			&userv1.SetUserStatusRequest{
-				Key:    &userv1.SetUserStatusRequest_UserId{UserId: member.id.String()},
+			&adminv1.SetUserStatusRequest{
+				Key:    &adminv1.SetUserStatusRequest_UserId{UserId: member.id.String()},
 				Status: status,
 			},
 		); err != nil {
@@ -374,8 +374,8 @@ func TestAdministrativeAPITokensRequireActionPermissions(t *testing.T) {
 					return err
 				}},
 				{"user suspension", func() error {
-					_, err := client.User.SetUserStatus(t.Context(), &userv1.SetUserStatusRequest{
-						Key:    &userv1.SetUserStatusRequest_UserId{UserId: member.id.String()},
+					_, err := client.UserAdmin.SetUserStatus(t.Context(), &adminv1.SetUserStatusRequest{
+						Key:    &adminv1.SetUserStatusRequest_UserId{UserId: member.id.String()},
 						Status: userv1.UserStatus_USER_STATUS_SUSPENDED,
 					})
 					return err

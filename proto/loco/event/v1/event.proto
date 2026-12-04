@@ -81,13 +81,8 @@ message EventFilter {
 }
 
 message ListEventsRequest {
-  // Empty lists the events of every organization and the installation, which needs system read.
-  string org_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // With no org_id: only the events that belong to no organization.
-  bool installation_only = 19;
+  // The organization whose events to read.
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
   // next_page_token from the previous page; empty for the newest events.
   string page_token = 2 [(buf.validate.field).string.max_len = 64];
   int32 page_size = 4 [(buf.validate.field).int32 = {
@@ -168,10 +163,7 @@ message ListEventsResponse {
 
 message StreamEventsRequest {
   string cursor = 1 [(buf.validate.field).string.max_len = 64];
-  string org_id = 2 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
+  string org_id = 2 [(buf.validate.field).string.uuid = true];
   string workspace_id = 5 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
@@ -188,8 +180,6 @@ message StreamEventsRequest {
   google.protobuf.Timestamp start_time = 8;
   google.protobuf.Timestamp end_time = 9;
   EventFilter filter = 13;
-  // Uses the same scope, authorization and type filters as ListEvents.
-  bool installation_only = 19;
   repeated string types = 15 [(buf.validate.field).repeated.max_items = 100];
   bool readable_resources = 17;
   repeated string resource_ids = 18 [(buf.validate.field).repeated = {

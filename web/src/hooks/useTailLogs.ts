@@ -1,3 +1,4 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { useState, useEffect, useEffectEvent } from "react";
 import { createClient } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
@@ -39,10 +40,7 @@ export function tailLogsRequest({
 	sinceMs,
 }: UseTailLogsOptions) {
 	return {
-		workspaceId,
-		installation,
-		environmentId: allEnvironments ? "" : environmentId,
-		resourceIds,
+		...(installation ? {} : { workspaceId, environmentId: allEnvironments ? "" : environmentId, resourceIds }),
 		query,
 		startTime: sinceMs === undefined ? undefined : msToTimestamp(sinceMs),
 	};
@@ -51,10 +49,11 @@ export function tailLogsRequest({
 export function useTailLogs(options: UseTailLogsOptions) {
 	const { workspaceId, installation, environmentId, allEnvironments = false, sinceMs, enabled = true } = options;
 	const transport = useTransport();
+	const service = installation ? ObservabilityAdminService : ObservabilityService;
 	const request = tailLogsRequest(options);
 	const streamKey = JSON.stringify([
 		enabled,
-		createConnectQueryKey({ schema: ObservabilityService, transport, cardinality: "finite" }),
+		createConnectQueryKey({ schema: service, transport, cardinality: "finite" }),
 		{ ...request, since: sinceMs ?? null },
 	]);
 	const [tail, setTail] = useState<TailState>({ key: streamKey, ...NO_TAIL });
@@ -65,7 +64,7 @@ export function useTailLogs(options: UseTailLogsOptions) {
 		const consume = async () => {
 			if (!enabled || !scopeReady({ workspaceId, environmentId, installation }, allEnvironments)) return;
 			try {
-				const client = createClient(ObservabilityService, transport);
+				const client = createClient(service, transport);
 				for await (const message of client.tailLogs(request, { signal })) {
 					if (signal.aborted) return;
 					setTail((previous) => {

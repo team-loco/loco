@@ -82,7 +82,7 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 	ctx, info := connect.NewClientContext(t.Context())
 	info.RequestHeader().Set("Authorization", bearer.Header(token))
 	open := func() error {
-		stream, openErr := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{})
+		stream, openErr := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{OrgId: uuid.NewString()})
 		if openErr != nil {
 			return openErr
 		}

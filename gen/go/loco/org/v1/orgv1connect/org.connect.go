@@ -34,8 +34,6 @@ const (
 	OrgServiceDeleteOrgProcedure = "/loco.org.v1.OrgService/DeleteOrg"
 	// OrgServiceListUserOrgsProcedure is the procedure name of the OrgService's ListUserOrgs RPC.
 	OrgServiceListUserOrgsProcedure = "/loco.org.v1.OrgService/ListUserOrgs"
-	// OrgServiceListOrgsProcedure is the procedure name of the OrgService's ListOrgs RPC.
-	OrgServiceListOrgsProcedure = "/loco.org.v1.OrgService/ListOrgs"
 	// OrgServiceListOrgMembersProcedure is the procedure name of the OrgService's ListOrgMembers RPC.
 	OrgServiceListOrgMembersProcedure = "/loco.org.v1.OrgService/ListOrgMembers"
 	// OrgServiceListOrgPeopleProcedure is the procedure name of the OrgService's ListOrgPeople RPC.
@@ -45,14 +43,8 @@ const (
 	OrgServiceSetOrgMemberRoleProcedure = "/loco.org.v1.OrgService/SetOrgMemberRole"
 	// OrgServiceRemoveOrgMemberProcedure is the procedure name of the OrgService's RemoveOrgMember RPC.
 	OrgServiceRemoveOrgMemberProcedure = "/loco.org.v1.OrgService/RemoveOrgMember"
-	// OrgServiceSuspendOrgProcedure is the procedure name of the OrgService's SuspendOrg RPC.
-	OrgServiceSuspendOrgProcedure = "/loco.org.v1.OrgService/SuspendOrg"
-	// OrgServiceResumeOrgProcedure is the procedure name of the OrgService's ResumeOrg RPC.
-	OrgServiceResumeOrgProcedure = "/loco.org.v1.OrgService/ResumeOrg"
 	// OrgServiceGetOrgLimitsProcedure is the procedure name of the OrgService's GetOrgLimits RPC.
 	OrgServiceGetOrgLimitsProcedure = "/loco.org.v1.OrgService/GetOrgLimits"
-	// OrgServiceSetOrgLimitsProcedure is the procedure name of the OrgService's SetOrgLimits RPC.
-	OrgServiceSetOrgLimitsProcedure = "/loco.org.v1.OrgService/SetOrgLimits"
 	// OrgServiceInviteOrgMemberProcedure is the procedure name of the OrgService's InviteOrgMember RPC.
 	OrgServiceInviteOrgMemberProcedure = "/loco.org.v1.OrgService/InviteOrgMember"
 	// OrgServiceListInvitationsProcedure is the procedure name of the OrgService's ListInvitations RPC.
@@ -101,13 +93,6 @@ var (
 			Procedure:  OrgServiceListUserOrgsProcedure,
 		}
 	})
-	orgServiceListOrgsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_org_v1_org_proto.Services().ByName("OrgService").Methods().ByName("ListOrgs"),
-			Procedure:  OrgServiceListOrgsProcedure,
-		}
-	})
 	orgServiceListOrgMembersSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -136,32 +121,11 @@ var (
 			Procedure:  OrgServiceRemoveOrgMemberProcedure,
 		}
 	})
-	orgServiceSuspendOrgSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_org_v1_org_proto.Services().ByName("OrgService").Methods().ByName("SuspendOrg"),
-			Procedure:  OrgServiceSuspendOrgProcedure,
-		}
-	})
-	orgServiceResumeOrgSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_org_v1_org_proto.Services().ByName("OrgService").Methods().ByName("ResumeOrg"),
-			Procedure:  OrgServiceResumeOrgProcedure,
-		}
-	})
 	orgServiceGetOrgLimitsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_loco_org_v1_org_proto.Services().ByName("OrgService").Methods().ByName("GetOrgLimits"),
 			Procedure:  OrgServiceGetOrgLimitsProcedure,
-		}
-	})
-	orgServiceSetOrgLimitsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_org_v1_org_proto.Services().ByName("OrgService").Methods().ByName("SetOrgLimits"),
-			Procedure:  OrgServiceSetOrgLimitsProcedure,
 		}
 	})
 	orgServiceInviteOrgMemberSpec = sync.OnceValue(func() connect.Spec {
@@ -207,9 +171,6 @@ type OrgServiceClient interface {
 	// ListUserOrgs lists organizations for a user, with the user's scopes on each. Listing another user's
 	// organizations requires system read.
 	ListUserOrgs(context.Context, *v1.ListUserOrgsRequest) (*v1.ListUserOrgsResponse, error)
-	// ListOrgs lists every organization in the installation, whether or not the caller belongs to it.
-	// It requires system read.
-	ListOrgs(context.Context, *v1.ListOrgsRequest) (*v1.ListOrgsResponse, error)
 	// ListOrgMembers lists organization members; organization membership is required.
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	// ListOrgPeople lists members and open invitations together: invitations newest first, then the
@@ -219,22 +180,10 @@ type OrgServiceClient interface {
 	SetOrgMemberRole(context.Context, *v1.SetOrgMemberRoleRequest) (*v1.SetOrgMemberRoleResponse, error)
 	// RemoveOrgMember removes another member; requires organization admin and preserves at least one admin.
 	RemoveOrgMember(context.Context, *v1.RemoveOrgMemberRequest) (*v1.RemoveOrgMemberResponse, error)
-	// SuspendOrg stops every workload of the organization and rejects deployments until ResumeOrg.
-	// It keeps resources, specs, secrets, domains and deployment history. It requires system:admin.
-	// Suspending a suspended organization changes nothing and keeps the first reason.
-	SuspendOrg(context.Context, *v1.SuspendOrgRequest) (*v1.SuspendOrgResponse, error)
-	// ResumeOrg runs again what the organization's active deployments describe. It requires system:admin.
-	// Resuming an organization that is not suspended changes nothing.
-	ResumeOrg(context.Context, *v1.ResumeOrgRequest) (*v1.ResumeOrgResponse, error)
 	// GetOrgLimits returns the organization's effective count limits. Any member may call it. A caller
 	// holding a scope on one of the organization's workspaces or resources reads the limits without
 	// the reason, updater and overridden fields.
 	GetOrgLimits(context.Context, *v1.GetOrgLimitsRequest) (*v1.GetOrgLimitsResponse, error)
-	// SetOrgLimits overrides the install's count limits for one organization. Only the fields in
-	// update_mask change; a masked field set to 0 goes back to the install default. orgs_per_user
-	// and services_per_file cannot be overridden. Lowering a limit deletes nothing. It requires
-	// system:admin.
-	SetOrgLimits(context.Context, *v1.SetOrgLimitsRequest) (*v1.SetOrgLimitsResponse, error)
 	// InviteOrgMember invites an email address; requires an organization admin user and rejects existing members.
 	InviteOrgMember(context.Context, *v1.InviteOrgMemberRequest) (*v1.InviteOrgMemberResponse, error)
 	// ListInvitations lists open invitations; organization membership is required.
@@ -264,9 +213,6 @@ type OrgServiceHandler interface {
 	// ListUserOrgs lists organizations for a user, with the user's scopes on each. Listing another user's
 	// organizations requires system read.
 	ListUserOrgs(context.Context, *v1.ListUserOrgsRequest) (*v1.ListUserOrgsResponse, error)
-	// ListOrgs lists every organization in the installation, whether or not the caller belongs to it.
-	// It requires system read.
-	ListOrgs(context.Context, *v1.ListOrgsRequest) (*v1.ListOrgsResponse, error)
 	// ListOrgMembers lists organization members; organization membership is required.
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	// ListOrgPeople lists members and open invitations together: invitations newest first, then the
@@ -276,22 +222,10 @@ type OrgServiceHandler interface {
 	SetOrgMemberRole(context.Context, *v1.SetOrgMemberRoleRequest) (*v1.SetOrgMemberRoleResponse, error)
 	// RemoveOrgMember removes another member; requires organization admin and preserves at least one admin.
 	RemoveOrgMember(context.Context, *v1.RemoveOrgMemberRequest) (*v1.RemoveOrgMemberResponse, error)
-	// SuspendOrg stops every workload of the organization and rejects deployments until ResumeOrg.
-	// It keeps resources, specs, secrets, domains and deployment history. It requires system:admin.
-	// Suspending a suspended organization changes nothing and keeps the first reason.
-	SuspendOrg(context.Context, *v1.SuspendOrgRequest) (*v1.SuspendOrgResponse, error)
-	// ResumeOrg runs again what the organization's active deployments describe. It requires system:admin.
-	// Resuming an organization that is not suspended changes nothing.
-	ResumeOrg(context.Context, *v1.ResumeOrgRequest) (*v1.ResumeOrgResponse, error)
 	// GetOrgLimits returns the organization's effective count limits. Any member may call it. A caller
 	// holding a scope on one of the organization's workspaces or resources reads the limits without
 	// the reason, updater and overridden fields.
 	GetOrgLimits(context.Context, *v1.GetOrgLimitsRequest) (*v1.GetOrgLimitsResponse, error)
-	// SetOrgLimits overrides the install's count limits for one organization. Only the fields in
-	// update_mask change; a masked field set to 0 goes back to the install default. orgs_per_user
-	// and services_per_file cannot be overridden. Lowering a limit deletes nothing. It requires
-	// system:admin.
-	SetOrgLimits(context.Context, *v1.SetOrgLimitsRequest) (*v1.SetOrgLimitsResponse, error)
 	// InviteOrgMember invites an email address; requires an organization admin user and rejects existing members.
 	InviteOrgMember(context.Context, *v1.InviteOrgMemberRequest) (*v1.InviteOrgMemberResponse, error)
 	// ListInvitations lists open invitations; organization membership is required.
@@ -311,15 +245,11 @@ func RegisterOrgServiceHandler(server *connect.Server, svc OrgServiceHandler) {
 		connect.Method{Spec: orgServiceUpdateOrgSpec(), Handler: adapter.updateOrg},
 		connect.Method{Spec: orgServiceDeleteOrgSpec(), Handler: adapter.deleteOrg},
 		connect.Method{Spec: orgServiceListUserOrgsSpec(), Handler: adapter.listUserOrgs},
-		connect.Method{Spec: orgServiceListOrgsSpec(), Handler: adapter.listOrgs},
 		connect.Method{Spec: orgServiceListOrgMembersSpec(), Handler: adapter.listOrgMembers},
 		connect.Method{Spec: orgServiceListOrgPeopleSpec(), Handler: adapter.listOrgPeople},
 		connect.Method{Spec: orgServiceSetOrgMemberRoleSpec(), Handler: adapter.setOrgMemberRole},
 		connect.Method{Spec: orgServiceRemoveOrgMemberSpec(), Handler: adapter.removeOrgMember},
-		connect.Method{Spec: orgServiceSuspendOrgSpec(), Handler: adapter.suspendOrg},
-		connect.Method{Spec: orgServiceResumeOrgSpec(), Handler: adapter.resumeOrg},
 		connect.Method{Spec: orgServiceGetOrgLimitsSpec(), Handler: adapter.getOrgLimits},
-		connect.Method{Spec: orgServiceSetOrgLimitsSpec(), Handler: adapter.setOrgLimits},
 		connect.Method{Spec: orgServiceInviteOrgMemberSpec(), Handler: adapter.inviteOrgMember},
 		connect.Method{Spec: orgServiceListInvitationsSpec(), Handler: adapter.listInvitations},
 		connect.Method{Spec: orgServiceRevokeInvitationSpec(), Handler: adapter.revokeInvitation},
@@ -350,10 +280,6 @@ func (UnimplementedOrgServiceHandler) ListUserOrgs(context.Context, *v1.ListUser
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.ListUserOrgs is not implemented")
 }
 
-func (UnimplementedOrgServiceHandler) ListOrgs(context.Context, *v1.ListOrgsRequest) (*v1.ListOrgsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.ListOrgs is not implemented")
-}
-
 func (UnimplementedOrgServiceHandler) ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.ListOrgMembers is not implemented")
 }
@@ -370,20 +296,8 @@ func (UnimplementedOrgServiceHandler) RemoveOrgMember(context.Context, *v1.Remov
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.RemoveOrgMember is not implemented")
 }
 
-func (UnimplementedOrgServiceHandler) SuspendOrg(context.Context, *v1.SuspendOrgRequest) (*v1.SuspendOrgResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.SuspendOrg is not implemented")
-}
-
-func (UnimplementedOrgServiceHandler) ResumeOrg(context.Context, *v1.ResumeOrgRequest) (*v1.ResumeOrgResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.ResumeOrg is not implemented")
-}
-
 func (UnimplementedOrgServiceHandler) GetOrgLimits(context.Context, *v1.GetOrgLimitsRequest) (*v1.GetOrgLimitsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.GetOrgLimits is not implemented")
-}
-
-func (UnimplementedOrgServiceHandler) SetOrgLimits(context.Context, *v1.SetOrgLimitsRequest) (*v1.SetOrgLimitsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.org.v1.OrgService.SetOrgLimits is not implemented")
 }
 
 func (UnimplementedOrgServiceHandler) InviteOrgMember(context.Context, *v1.InviteOrgMemberRequest) (*v1.InviteOrgMemberResponse, error) {
@@ -446,14 +360,6 @@ func (c *orgServiceClient) ListUserOrgs(ctx context.Context, req *v1.ListUserOrg
 	return &res, nil
 }
 
-func (c *orgServiceClient) ListOrgs(ctx context.Context, req *v1.ListOrgsRequest) (*v1.ListOrgsResponse, error) {
-	var res v1.ListOrgsResponse
-	if err := c.client.CallUnary(ctx, orgServiceListOrgsSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 func (c *orgServiceClient) ListOrgMembers(ctx context.Context, req *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error) {
 	var res v1.ListOrgMembersResponse
 	if err := c.client.CallUnary(ctx, orgServiceListOrgMembersSpec(), req, &res); err != nil {
@@ -486,33 +392,9 @@ func (c *orgServiceClient) RemoveOrgMember(ctx context.Context, req *v1.RemoveOr
 	return &res, nil
 }
 
-func (c *orgServiceClient) SuspendOrg(ctx context.Context, req *v1.SuspendOrgRequest) (*v1.SuspendOrgResponse, error) {
-	var res v1.SuspendOrgResponse
-	if err := c.client.CallUnary(ctx, orgServiceSuspendOrgSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *orgServiceClient) ResumeOrg(ctx context.Context, req *v1.ResumeOrgRequest) (*v1.ResumeOrgResponse, error) {
-	var res v1.ResumeOrgResponse
-	if err := c.client.CallUnary(ctx, orgServiceResumeOrgSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 func (c *orgServiceClient) GetOrgLimits(ctx context.Context, req *v1.GetOrgLimitsRequest) (*v1.GetOrgLimitsResponse, error) {
 	var res v1.GetOrgLimitsResponse
 	if err := c.client.CallUnary(ctx, orgServiceGetOrgLimitsSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *orgServiceClient) SetOrgLimits(ctx context.Context, req *v1.SetOrgLimitsRequest) (*v1.SetOrgLimitsResponse, error) {
-	var res v1.SetOrgLimitsResponse
-	if err := c.client.CallUnary(ctx, orgServiceSetOrgLimitsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -612,18 +494,6 @@ func (h orgServiceHandler) listUserOrgs(ctx context.Context, _ connect.Spec, str
 	return stream.Send(res)
 }
 
-func (h orgServiceHandler) listOrgs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListOrgsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListOrgs(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 func (h orgServiceHandler) listOrgMembers(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.ListOrgMembersRequest
 	if err := stream.Receive(&req); err != nil {
@@ -672,48 +542,12 @@ func (h orgServiceHandler) removeOrgMember(ctx context.Context, _ connect.Spec, 
 	return stream.Send(res)
 }
 
-func (h orgServiceHandler) suspendOrg(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SuspendOrgRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SuspendOrg(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h orgServiceHandler) resumeOrg(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ResumeOrgRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ResumeOrg(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 func (h orgServiceHandler) getOrgLimits(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.GetOrgLimitsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
 	res, err := h.svc.GetOrgLimits(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h orgServiceHandler) setOrgLimits(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetOrgLimitsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SetOrgLimits(ctx, &req)
 	if err != nil {
 		return err
 	}

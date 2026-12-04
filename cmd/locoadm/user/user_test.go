@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/team-loco/loco/cmd/internal/clitest"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
@@ -19,15 +21,15 @@ type fakeUsers struct {
 	userv1connect.UnimplementedUserServiceHandler
 	t        *testing.T
 	session  string
-	requests []*userv1.SetUserStatusRequest
+	requests []*adminv1.SetUserStatusRequest
 	users    []*userv1.User
-	queries  []*userv1.ListUsersRequest
+	queries  []*adminv1.ListUsersRequest
 }
 
 func (f *fakeUsers) ListUsers(
 	_ context.Context,
-	req *userv1.ListUsersRequest,
-) (*userv1.ListUsersResponse, error) {
+	req *adminv1.ListUsersRequest,
+) (*adminv1.ListUsersResponse, error) {
 	f.queries = append(f.queries, req)
 	// Two users per page, so the command has to follow the page token.
 	start := 0
@@ -39,19 +41,19 @@ func (f *fakeUsers) ListUsers(
 	if end < len(f.users) {
 		token = "next"
 	}
-	return &userv1.ListUsersResponse{Users: f.users[start:end], NextPageToken: token}, nil
+	return &adminv1.ListUsersResponse{Users: f.users[start:end], NextPageToken: token}, nil
 }
 
 func (f *fakeUsers) SetUserStatus(
 	ctx context.Context,
-	req *userv1.SetUserStatusRequest,
-) (*userv1.SetUserStatusResponse, error) {
+	req *adminv1.SetUserStatusRequest,
+) (*adminv1.SetUserStatusResponse, error) {
 	info, ok := connect.CallInfoForServerContext(ctx)
 	if !ok || info.RequestHeader().Get("Authorization") != "Bearer "+f.session {
 		f.t.Error("CLI did not send the signed-in session")
 	}
 	f.requests = append(f.requests, req)
-	return &userv1.SetUserStatusResponse{}, nil
+	return &adminv1.SetUserStatusResponse{}, nil
 }
 
 func runUserCmd(t *testing.T, fake *fakeUsers, args ...string) string {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -13,7 +15,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
-	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -303,7 +304,7 @@ func TestSyncDecryptsFromOneSnapshotWhileTheDEKRotates(t *testing.T) {
 	rotator := f.secretServer(newTestKeyProvider(t, "k1"))
 	admin := secretAuthzContext(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin})
 	hooked := &hookedProvider{Provider: provider, hook: func() {
-		_, err := rotator.RewrapEnvironmentKeys(admin, &secretv1.RewrapEnvironmentKeysRequest{
+		_, err := rotator.RewrapEnvironmentKeys(admin, &adminv1.RewrapEnvironmentKeysRequest{
 			EnvironmentId: f.envID.String(), NewDek: true,
 		})
 		if err != nil {

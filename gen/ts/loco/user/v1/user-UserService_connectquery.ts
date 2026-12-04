@@ -26,13 +26,6 @@ export const whoAmI = UserService.method.whoAmI;
 export const updateUser = UserService.method.updateUser;
 
 /**
- * ListUsers lists users with pagination and an optional name or email search. It requires system read.
- *
- * @generated from rpc loco.user.v1.UserService.ListUsers
- */
-export const listUsers = UserService.method.listUsers;
-
-/**
  * GetAccountDeletionImpact previews deleting the current session account, or user_id's with system read.
  *
  * @generated from rpc loco.user.v1.UserService.GetAccountDeletionImpact
@@ -66,17 +59,3 @@ export const listSessions = UserService.method.listSessions;
  * @generated from rpc loco.user.v1.UserService.RevokeSession
  */
 export const revokeSession = UserService.method.revokeSession;
-
-/**
- * RevokeUserSessions ends every session of a user. It requires system admin.
- *
- * @generated from rpc loco.user.v1.UserService.RevokeUserSessions
- */
-export const revokeUserSessions = UserService.method.revokeUserSessions;
-
-/**
- * SetUserStatus suspends or reinstates a user. Requires system admin.
- *
- * @generated from rpc loco.user.v1.UserService.SetUserStatus
- */
-export const setUserStatus = UserService.method.setUserStatus;

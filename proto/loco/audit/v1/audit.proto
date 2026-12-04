@@ -9,8 +9,7 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/team-loco/loco/gen/go/loco/audit/v1;auditv1";
 
 // AuditService reads the audit trail: who did what, with which credential, and what came of it.
-// An organization's records need its admin role or installation admin; records that belong to no
-// organization, and every organization's at once, need installation admin.
+// Reads one organization's audit records for its admins or installation admins.
 service AuditService {
   rpc ListAudit(ListAuditRequest) returns (ListAuditResponse);
   rpc StreamAudit(StreamAuditRequest) returns (stream StreamAuditResponse);
@@ -110,13 +109,8 @@ message AuditRecord {
 message ListAuditRequest {
   reserved 10, 13;
   reserved "query", "include_facets";
-  // Empty lists every organization's records and the installation's, which needs installation admin.
-  string org_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // With no org_id: only the records that belong to no organization.
-  bool installation_only = 2;
+  // The organization whose audit records to read.
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
   // next_page_token from the previous page; empty for the newest records.
   string page_token = 3 [(buf.validate.field).string.max_len = 64];
   int32 page_size = 4 [(buf.validate.field).int32 = {
@@ -191,11 +185,7 @@ message StreamAuditRequest {
   reserved 9;
   reserved "query";
   string cursor = 1 [(buf.validate.field).string.max_len = 64];
-  string org_id = 2 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  bool installation_only = 3;
+  string org_id = 2 [(buf.validate.field).string.uuid = true];
   string workspace_id = 4 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true

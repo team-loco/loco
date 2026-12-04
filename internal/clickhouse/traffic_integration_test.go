@@ -254,7 +254,7 @@ func (f *queryFixture) insertTraffic(t *testing.T, metric string, histogram bool
 
 func (f *queryFixture) trafficSeries(
 	t *testing.T,
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 ) []*observabilityv1.MetricSeries {
 	t.Helper()
 	series, err := f.client.QueryMetrics(t.Context(), req)

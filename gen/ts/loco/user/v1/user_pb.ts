@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/user/v1/user.proto.
  */
 export const file_loco_user_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("Chdsb2NvL3VzZXIvdjEvdXNlci5wcm90bxIMbG9jby51c2VyLnYxIoECCgRVc2VyEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEhIKCmF2YXRhcl91cmwYAyABKAkSDAoEbmFtZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZzdGF0dXMYByABKA4yGC5sb2NvLnVzZXIudjEuVXNlclN0YXR1cxIyCg5sYXN0X2FjdGl2ZV9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiTgoOR2V0VXNlclJlcXVlc3QSGwoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQFIABIYCgVlbWFpbBgCIAEoCUIHukgEcgJgAUgAQgUKA2tleSIzCg9HZXRVc2VyUmVzcG9uc2USIAoEdXNlchgBIAEoCzISLmxvY28udXNlci52MS5Vc2VyIs8BChFVcGRhdGVVc2VyUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARJqCgphdmF0YXJfdXJsGAIgASgJQlG6SE66AUsKD3VzZXIuYXZhdGFyX3VybBIcbXVzdCBiZSBlbXB0eSBvciBhIHZhbGlkIFVSSRoadGhpcyA9PSAnJyB8fCB0aGlzLmlzVXJpKClIAIgBARIbCgRuYW1lGAMgASgJQgi6SAVyAxjIAUgBiAEBQg0KC19hdmF0YXJfdXJsQgcKBV9uYW1lIiUKElVwZGF0ZVVzZXJSZXNwb25zZRIPCgd1c2VyX2lkGAEgASgJInsKEExpc3RVc2Vyc1JlcXVlc3QSHQoJcGFnZV9zaXplGAEgASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YAiABKAkSFwoFcXVlcnkYAyABKAlCCLpIBXIDGMgBEhsKE2luY2x1ZGVfdG90YWxfY291bnQYBCABKAgiZAoRTGlzdFVzZXJzUmVzcG9uc2USIQoFdXNlcnMYASADKAsyEi5sb2NvLnVzZXIudjEuVXNlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUiDwoNV2hvQW1JUmVxdWVzdCJiCg5XaG9BbUlSZXNwb25zZRIgCgR1c2VyGAEgASgLMhIubG9jby51c2VyLnYxLlVzZXISLgoMY2xhaW1lZF9vcmdzGAIgAygLMhgubG9jby51c2VyLnYxLkNsYWltZWRPcmciRAoKQ2xhaW1lZE9yZxIOCgZvcmdfaWQYASABKAkSEAoIb3JnX25hbWUYAiABKAkSFAoMaW52aXRlcl9uYW1lGAMgASgJIpEBChRTZXRVc2VyU3RhdHVzUmVxdWVzdBIbCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABAUgAEhgKBWVtYWlsGAIgASgJQge6SARyAmABSAASNAoGc3RhdHVzGAMgASgOMhgubG9jby51c2VyLnYxLlVzZXJTdGF0dXNCCrpIB4IBBBABIABCDAoDa2V5EgW6SAIIASIXChVTZXRVc2VyU3RhdHVzUmVzcG9uc2UiLgoRRGVsZXRlVXNlclJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQEiFAoSRGVsZXRlVXNlclJlc3BvbnNlIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2UicgofR2V0QWNjb3VudERlbGV0aW9uSW1wYWN0UmVxdWVzdBIdCglwYWdlX3NpemUYASABKAVCCrpIBxoFGMgBKAASEgoKcGFnZV90b2tlbhgCIAEoCRIcCgd1c2VyX2lkGAMgASgJQgu6SAjYAQFyA7ABASI/ChtBY2NvdW50RGVsZXRpb25Pcmdhbml6YXRpb24SDgoGb3JnX2lkGAEgASgJEhAKCG9yZ19uYW1lGAIgASgJItcBChRBY2NvdW50RGVsZXRpb25Ub2tlbhIMCgRuYW1lGAEgASgJEi4KC2VudGl0eV90eXBlGAIgASgOMhkubG9jby50b2tlbi52MS5FbnRpdHlUeXBlEhEKCWVudGl0eV9pZBgDIAEoCRISCgpvd25lcl9uYW1lGAQgASgJEi4KCmV4cGlyZXNfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmRpc3BsYXlfc3VmZml4GAYgASgJEhIKCmNhbl9yZXZva2UYByABKAgimQIKIEdldEFjY291bnREZWxldGlvbkltcGFjdFJlc3BvbnNlElIKH2xhc3RfYWN0aXZlX2FkbWluX29yZ2FuaXphdGlvbnMYASADKAsyKS5sb2NvLnVzZXIudjEuQWNjb3VudERlbGV0aW9uT3JnYW5pemF0aW9uEjgKDG93bmVkX3Rva2VucxgCIAMoCzIiLmxvY28udXNlci52MS5BY2NvdW50RGVsZXRpb25Ub2tlbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAyABKAkSJQodaGFzX2luYWNjZXNzaWJsZV9vd25lZF90b2tlbnMYBCABKAgSJwofaGFzX21vcmVfYmxvY2tpbmdfb3JnYW5pemF0aW9ucxgFIAEoCCLZAQoHU2Vzc2lvbhIKCgJpZBgBIAEoCRInCgRraW5kGAIgASgOMhkubG9jby51c2VyLnYxLlNlc3Npb25LaW5kEi4KCmNyZWF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKdXNlcl9hZ2VudBgFIAEoCRIPCgdjdXJyZW50GAYgASgIEhIKCmlwX2FkZHJlc3MYByABKAkiMwoTTGlzdFNlc3Npb25zUmVxdWVzdBIcCgd1c2VyX2lkGAEgASgJQgu6SAjYAQFyA7ABASI/ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRInCghzZXNzaW9ucxgBIAMoCzIVLmxvY28udXNlci52MS5TZXNzaW9uIlIKFFJldm9rZVNlc3Npb25SZXF1ZXN0EhwKCnNlc3Npb25faWQYASABKAlCCLpIBXIDsAEBEhwKB3VzZXJfaWQYAiABKAlCC7pICNgBAXIDsAEBIhcKFVJldm9rZVNlc3Npb25SZXNwb25zZSI2ChlSZXZva2VVc2VyU2Vzc2lvbnNSZXF1ZXN0EhkKB3VzZXJfaWQYASABKAlCCLpIBXIDsAEBIhwKGlJldm9rZVVzZXJTZXNzaW9uc1Jlc3BvbnNlKlwKClVzZXJTdGF0dXMSGwoXVVNFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIWChJVU0VSX1NUQVRVU19BQ1RJVkUQARIZChVVU0VSX1NUQVRVU19TVVNQRU5ERUQQAipXCgtTZXNzaW9uS2luZBIcChhTRVNTSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIUChBTRVNTSU9OX0tJTkRfV0VCEAESFAoQU0VTU0lPTl9LSU5EX0NMSRACMr4HCgtVc2VyU2VydmljZRJGCgdHZXRVc2VyEhwubG9jby51c2VyLnYxLkdldFVzZXJSZXF1ZXN0Gh0ubG9jby51c2VyLnYxLkdldFVzZXJSZXNwb25zZRJDCgZXaG9BbUkSGy5sb2NvLnVzZXIudjEuV2hvQW1JUmVxdWVzdBocLmxvY28udXNlci52MS5XaG9BbUlSZXNwb25zZRJPCgpVcGRhdGVVc2VyEh8ubG9jby51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GiAubG9jby51c2VyLnYxLlVwZGF0ZVVzZXJSZXNwb25zZRJMCglMaXN0VXNlcnMSHi5sb2NvLnVzZXIudjEuTGlzdFVzZXJzUmVxdWVzdBofLmxvY28udXNlci52MS5MaXN0VXNlcnNSZXNwb25zZRJ5ChhHZXRBY2NvdW50RGVsZXRpb25JbXBhY3QSLS5sb2NvLnVzZXIudjEuR2V0QWNjb3VudERlbGV0aW9uSW1wYWN0UmVxdWVzdBouLmxvY28udXNlci52MS5HZXRBY2NvdW50RGVsZXRpb25JbXBhY3RSZXNwb25zZRJPCgpEZWxldGVVc2VyEh8ubG9jby51c2VyLnYxLkRlbGV0ZVVzZXJSZXF1ZXN0GiAubG9jby51c2VyLnYxLkRlbGV0ZVVzZXJSZXNwb25zZRJDCgZMb2dvdXQSGy5sb2NvLnVzZXIudjEuTG9nb3V0UmVxdWVzdBocLmxvY28udXNlci52MS5Mb2dvdXRSZXNwb25zZRJVCgxMaXN0U2Vzc2lvbnMSIS5sb2NvLnVzZXIudjEuTGlzdFNlc3Npb25zUmVxdWVzdBoiLmxvY28udXNlci52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJYCg1SZXZva2VTZXNzaW9uEiIubG9jby51c2VyLnYxLlJldm9rZVNlc3Npb25SZXF1ZXN0GiMubG9jby51c2VyLnYxLlJldm9rZVNlc3Npb25SZXNwb25zZRJnChJSZXZva2VVc2VyU2Vzc2lvbnMSJy5sb2NvLnVzZXIudjEuUmV2b2tlVXNlclNlc3Npb25zUmVxdWVzdBooLmxvY28udXNlci52MS5SZXZva2VVc2VyU2Vzc2lvbnNSZXNwb25zZRJYCg1TZXRVc2VyU3RhdHVzEiIubG9jby51c2VyLnYxLlNldFVzZXJTdGF0dXNSZXF1ZXN0GiMubG9jby51c2VyLnYxLlNldFVzZXJTdGF0dXNSZXNwb25zZUI2WjRnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3VzZXIvdjE7dXNlcnYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_token_v1_token]);
+  fileDesc("Chdsb2NvL3VzZXIvdjEvdXNlci5wcm90bxIMbG9jby51c2VyLnYxIoECCgRVc2VyEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEhIKCmF2YXRhcl91cmwYAyABKAkSDAoEbmFtZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZzdGF0dXMYByABKA4yGC5sb2NvLnVzZXIudjEuVXNlclN0YXR1cxIyCg5sYXN0X2FjdGl2ZV9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiTgoOR2V0VXNlclJlcXVlc3QSGwoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQFIABIYCgVlbWFpbBgCIAEoCUIHukgEcgJgAUgAQgUKA2tleSIzCg9HZXRVc2VyUmVzcG9uc2USIAoEdXNlchgBIAEoCzISLmxvY28udXNlci52MS5Vc2VyIs8BChFVcGRhdGVVc2VyUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARJqCgphdmF0YXJfdXJsGAIgASgJQlG6SE66AUsKD3VzZXIuYXZhdGFyX3VybBIcbXVzdCBiZSBlbXB0eSBvciBhIHZhbGlkIFVSSRoadGhpcyA9PSAnJyB8fCB0aGlzLmlzVXJpKClIAIgBARIbCgRuYW1lGAMgASgJQgi6SAVyAxjIAUgBiAEBQg0KC19hdmF0YXJfdXJsQgcKBV9uYW1lIiUKElVwZGF0ZVVzZXJSZXNwb25zZRIPCgd1c2VyX2lkGAEgASgJIg8KDVdob0FtSVJlcXVlc3QiYgoOV2hvQW1JUmVzcG9uc2USIAoEdXNlchgBIAEoCzISLmxvY28udXNlci52MS5Vc2VyEi4KDGNsYWltZWRfb3JncxgCIAMoCzIYLmxvY28udXNlci52MS5DbGFpbWVkT3JnIkQKCkNsYWltZWRPcmcSDgoGb3JnX2lkGAEgASgJEhAKCG9yZ19uYW1lGAIgASgJEhQKDGludml0ZXJfbmFtZRgDIAEoCSIuChFEZWxldGVVc2VyUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABASIUChJEZWxldGVVc2VyUmVzcG9uc2UiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZSJyCh9HZXRBY2NvdW50RGVsZXRpb25JbXBhY3RSZXF1ZXN0Eh0KCXBhZ2Vfc2l6ZRgBIAEoBUIKukgHGgUYyAEoABISCgpwYWdlX3Rva2VuGAIgASgJEhwKB3VzZXJfaWQYAyABKAlCC7pICNgBAXIDsAEBIj8KG0FjY291bnREZWxldGlvbk9yZ2FuaXphdGlvbhIOCgZvcmdfaWQYASABKAkSEAoIb3JnX25hbWUYAiABKAki1wEKFEFjY291bnREZWxldGlvblRva2VuEgwKBG5hbWUYASABKAkSLgoLZW50aXR5X3R5cGUYAiABKA4yGS5sb2NvLnRva2VuLnYxLkVudGl0eVR5cGUSEQoJZW50aXR5X2lkGAMgASgJEhIKCm93bmVyX25hbWUYBCABKAkSLgoKZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZGlzcGxheV9zdWZmaXgYBiABKAkSEgoKY2FuX3Jldm9rZRgHIAEoCCKZAgogR2V0QWNjb3VudERlbGV0aW9uSW1wYWN0UmVzcG9uc2USUgofbGFzdF9hY3RpdmVfYWRtaW5fb3JnYW5pemF0aW9ucxgBIAMoCzIpLmxvY28udXNlci52MS5BY2NvdW50RGVsZXRpb25Pcmdhbml6YXRpb24SOAoMb3duZWRfdG9rZW5zGAIgAygLMiIubG9jby51c2VyLnYxLkFjY291bnREZWxldGlvblRva2VuEhcKD25leHRfcGFnZV90b2tlbhgDIAEoCRIlCh1oYXNfaW5hY2Nlc3NpYmxlX293bmVkX3Rva2VucxgEIAEoCBInCh9oYXNfbW9yZV9ibG9ja2luZ19vcmdhbml6YXRpb25zGAUgASgIItkBCgdTZXNzaW9uEgoKAmlkGAEgASgJEicKBGtpbmQYAiABKA4yGS5sb2NvLnVzZXIudjEuU2Vzc2lvbktpbmQSLgoKY3JlYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF91c2VkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgp1c2VyX2FnZW50GAUgASgJEg8KB2N1cnJlbnQYBiABKAgSEgoKaXBfYWRkcmVzcxgHIAEoCSIzChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhwKB3VzZXJfaWQYASABKAlCC7pICNgBAXIDsAEBIj8KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEicKCHNlc3Npb25zGAEgAygLMhUubG9jby51c2VyLnYxLlNlc3Npb24iUgoUUmV2b2tlU2Vzc2lvblJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESHAoHdXNlcl9pZBgCIAEoCUILukgI2AEBcgOwAQEiFwoVUmV2b2tlU2Vzc2lvblJlc3BvbnNlKlwKClVzZXJTdGF0dXMSGwoXVVNFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIWChJVU0VSX1NUQVRVU19BQ1RJVkUQARIZChVVU0VSX1NUQVRVU19TVVNQRU5ERUQQAipXCgtTZXNzaW9uS2luZBIcChhTRVNTSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIUChBTRVNTSU9OX0tJTkRfV0VCEAESFAoQU0VTU0lPTl9LSU5EX0NMSRACMq0FCgtVc2VyU2VydmljZRJGCgdHZXRVc2VyEhwubG9jby51c2VyLnYxLkdldFVzZXJSZXF1ZXN0Gh0ubG9jby51c2VyLnYxLkdldFVzZXJSZXNwb25zZRJDCgZXaG9BbUkSGy5sb2NvLnVzZXIudjEuV2hvQW1JUmVxdWVzdBocLmxvY28udXNlci52MS5XaG9BbUlSZXNwb25zZRJPCgpVcGRhdGVVc2VyEh8ubG9jby51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GiAubG9jby51c2VyLnYxLlVwZGF0ZVVzZXJSZXNwb25zZRJ5ChhHZXRBY2NvdW50RGVsZXRpb25JbXBhY3QSLS5sb2NvLnVzZXIudjEuR2V0QWNjb3VudERlbGV0aW9uSW1wYWN0UmVxdWVzdBouLmxvY28udXNlci52MS5HZXRBY2NvdW50RGVsZXRpb25JbXBhY3RSZXNwb25zZRJPCgpEZWxldGVVc2VyEh8ubG9jby51c2VyLnYxLkRlbGV0ZVVzZXJSZXF1ZXN0GiAubG9jby51c2VyLnYxLkRlbGV0ZVVzZXJSZXNwb25zZRJDCgZMb2dvdXQSGy5sb2NvLnVzZXIudjEuTG9nb3V0UmVxdWVzdBocLmxvY28udXNlci52MS5Mb2dvdXRSZXNwb25zZRJVCgxMaXN0U2Vzc2lvbnMSIS5sb2NvLnVzZXIudjEuTGlzdFNlc3Npb25zUmVxdWVzdBoiLmxvY28udXNlci52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJYCg1SZXZva2VTZXNzaW9uEiIubG9jby51c2VyLnYxLlJldm9rZVNlc3Npb25SZXF1ZXN0GiMubG9jby51c2VyLnYxLlJldm9rZVNlc3Npb25SZXNwb25zZUI2WjRnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3VzZXIvdjE7dXNlcnYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_token_v1_token]);
 
 /**
  * User represents a user account with OAuth identity and profile information.
@@ -290,144 +290,6 @@ export const UpdateUserResponseSchema: GenMessage<UpdateUserResponse, {jsonType:
   messageDesc(file_loco_user_v1_user, 4);
 
 /**
- * ListUsersRequest is the request to list users.
- *
- * @generated from message loco.user.v1.ListUsersRequest
- */
-export type ListUsersRequest = Message<"loco.user.v1.ListUsersRequest"> & {
-  /**
-   * default: 50, max: 200
-   *
-   * @generated from field: int32 page_size = 1;
-   */
-  pageSize: number;
-
-  /**
-   * cursor from previous page (base64-encoded timestamp+id)
-   *
-   * @generated from field: string page_token = 2;
-   */
-  pageToken: string;
-
-  /**
-   * Only users whose name or email contains this text, ignoring case.
-   *
-   * @generated from field: string query = 3;
-   */
-  query: string;
-
-  /**
-   * Sets total_count in the response.
-   *
-   * @generated from field: bool include_total_count = 4;
-   */
-  includeTotalCount: boolean;
-};
-
-/**
- * ListUsersRequest is the request to list users.
- *
- * @generated from message loco.user.v1.ListUsersRequest
- */
-export type ListUsersRequestJson = {
-  /**
-   * default: 50, max: 200
-   *
-   * @generated from field: int32 page_size = 1;
-   */
-  pageSize?: number;
-
-  /**
-   * cursor from previous page (base64-encoded timestamp+id)
-   *
-   * @generated from field: string page_token = 2;
-   */
-  pageToken?: string;
-
-  /**
-   * Only users whose name or email contains this text, ignoring case.
-   *
-   * @generated from field: string query = 3;
-   */
-  query?: string;
-
-  /**
-   * Sets total_count in the response.
-   *
-   * @generated from field: bool include_total_count = 4;
-   */
-  includeTotalCount?: boolean;
-};
-
-/**
- * Describes the message loco.user.v1.ListUsersRequest.
- * Use `create(ListUsersRequestSchema)` to create a new message.
- */
-export const ListUsersRequestSchema: GenMessage<ListUsersRequest, {jsonType: ListUsersRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 5);
-
-/**
- * ListUsersResponse is the response containing user list.
- *
- * @generated from message loco.user.v1.ListUsersResponse
- */
-export type ListUsersResponse = Message<"loco.user.v1.ListUsersResponse"> & {
-  /**
-   * @generated from field: repeated loco.user.v1.User users = 1;
-   */
-  users: User[];
-
-  /**
-   * empty if no more pages
-   *
-   * @generated from field: string next_page_token = 2;
-   */
-  nextPageToken: string;
-
-  /**
-   * The users the query matches, ignoring page_token; set when include_total_count is.
-   * Exact up to 10,000; 10,001 means more than 10,000.
-   *
-   * @generated from field: int32 total_count = 3;
-   */
-  totalCount: number;
-};
-
-/**
- * ListUsersResponse is the response containing user list.
- *
- * @generated from message loco.user.v1.ListUsersResponse
- */
-export type ListUsersResponseJson = {
-  /**
-   * @generated from field: repeated loco.user.v1.User users = 1;
-   */
-  users?: UserJson[];
-
-  /**
-   * empty if no more pages
-   *
-   * @generated from field: string next_page_token = 2;
-   */
-  nextPageToken?: string;
-
-  /**
-   * The users the query matches, ignoring page_token; set when include_total_count is.
-   * Exact up to 10,000; 10,001 means more than 10,000.
-   *
-   * @generated from field: int32 total_count = 3;
-   */
-  totalCount?: number;
-};
-
-/**
- * Describes the message loco.user.v1.ListUsersResponse.
- * Use `create(ListUsersResponseSchema)` to create a new message.
- */
-export const ListUsersResponseSchema: GenMessage<ListUsersResponse, {jsonType: ListUsersResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 6);
-
-/**
  * WhoAmIRequest is the request to get the current authenticated user.
  *
  * @generated from message loco.user.v1.WhoAmIRequest
@@ -448,7 +310,7 @@ export type WhoAmIRequestJson = {
  * Use `create(WhoAmIRequestSchema)` to create a new message.
  */
 export const WhoAmIRequestSchema: GenMessage<WhoAmIRequest, {jsonType: WhoAmIRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 7);
+  messageDesc(file_loco_user_v1_user, 5);
 
 /**
  * WhoAmIResponse is the response containing the current user.
@@ -493,7 +355,7 @@ export type WhoAmIResponseJson = {
  * Use `create(WhoAmIResponseSchema)` to create a new message.
  */
 export const WhoAmIResponseSchema: GenMessage<WhoAmIResponse, {jsonType: WhoAmIResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 8);
+  messageDesc(file_loco_user_v1_user, 6);
 
 /**
  * ClaimedOrg is an organization the user joined through an invitation.
@@ -544,88 +406,7 @@ export type ClaimedOrgJson = {
  * Use `create(ClaimedOrgSchema)` to create a new message.
  */
 export const ClaimedOrgSchema: GenMessage<ClaimedOrg, {jsonType: ClaimedOrgJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 9);
-
-/**
- * SetUserStatusRequest is the request to suspend or reinstate a user.
- *
- * @generated from message loco.user.v1.SetUserStatusRequest
- */
-export type SetUserStatusRequest = Message<"loco.user.v1.SetUserStatusRequest"> & {
-  /**
-   * @generated from oneof loco.user.v1.SetUserStatusRequest.key
-   */
-  key: {
-    /**
-     * @generated from field: string user_id = 1;
-     */
-    value: string;
-    case: "userId";
-  } | {
-    /**
-     * @generated from field: string email = 2;
-     */
-    value: string;
-    case: "email";
-  } | { case: undefined; value?: undefined };
-
-  /**
-   * @generated from field: loco.user.v1.UserStatus status = 3;
-   */
-  status: UserStatus;
-};
-
-/**
- * SetUserStatusRequest is the request to suspend or reinstate a user.
- *
- * @generated from message loco.user.v1.SetUserStatusRequest
- */
-export type SetUserStatusRequestJson = {
-  /**
-   * @generated from field: string user_id = 1;
-   */
-  userId?: string;
-
-  /**
-   * @generated from field: string email = 2;
-   */
-  email?: string;
-
-  /**
-   * @generated from field: loco.user.v1.UserStatus status = 3;
-   */
-  status?: UserStatusJson;
-};
-
-/**
- * Describes the message loco.user.v1.SetUserStatusRequest.
- * Use `create(SetUserStatusRequestSchema)` to create a new message.
- */
-export const SetUserStatusRequestSchema: GenMessage<SetUserStatusRequest, {jsonType: SetUserStatusRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 10);
-
-/**
- * SetUserStatusResponse is the response after changing a user's status.
- *
- * @generated from message loco.user.v1.SetUserStatusResponse
- */
-export type SetUserStatusResponse = Message<"loco.user.v1.SetUserStatusResponse"> & {
-};
-
-/**
- * SetUserStatusResponse is the response after changing a user's status.
- *
- * @generated from message loco.user.v1.SetUserStatusResponse
- */
-export type SetUserStatusResponseJson = {
-};
-
-/**
- * Describes the message loco.user.v1.SetUserStatusResponse.
- * Use `create(SetUserStatusResponseSchema)` to create a new message.
- */
-export const SetUserStatusResponseSchema: GenMessage<SetUserStatusResponse, {jsonType: SetUserStatusResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 11);
+  messageDesc(file_loco_user_v1_user, 7);
 
 /**
  * DeleteUserRequest is the request to delete a user.
@@ -656,7 +437,7 @@ export type DeleteUserRequestJson = {
  * Use `create(DeleteUserRequestSchema)` to create a new message.
  */
 export const DeleteUserRequestSchema: GenMessage<DeleteUserRequest, {jsonType: DeleteUserRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 12);
+  messageDesc(file_loco_user_v1_user, 8);
 
 /**
  * DeleteUserResponse is the response after deleting a user.
@@ -679,7 +460,7 @@ export type DeleteUserResponseJson = {
  * Use `create(DeleteUserResponseSchema)` to create a new message.
  */
 export const DeleteUserResponseSchema: GenMessage<DeleteUserResponse, {jsonType: DeleteUserResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 13);
+  messageDesc(file_loco_user_v1_user, 9);
 
 /**
  * LogoutRequest is the request to logout the current user.
@@ -702,7 +483,7 @@ export type LogoutRequestJson = {
  * Use `create(LogoutRequestSchema)` to create a new message.
  */
 export const LogoutRequestSchema: GenMessage<LogoutRequest, {jsonType: LogoutRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 14);
+  messageDesc(file_loco_user_v1_user, 10);
 
 /**
  * LogoutResponse is the response after logging out.
@@ -725,7 +506,7 @@ export type LogoutResponseJson = {
  * Use `create(LogoutResponseSchema)` to create a new message.
  */
 export const LogoutResponseSchema: GenMessage<LogoutResponse, {jsonType: LogoutResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 15);
+  messageDesc(file_loco_user_v1_user, 11);
 
 /**
  * GetAccountDeletionImpactRequest pages a user's surviving owned tokens.
@@ -780,7 +561,7 @@ export type GetAccountDeletionImpactRequestJson = {
  * Use `create(GetAccountDeletionImpactRequestSchema)` to create a new message.
  */
 export const GetAccountDeletionImpactRequestSchema: GenMessage<GetAccountDeletionImpactRequest, {jsonType: GetAccountDeletionImpactRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 16);
+  messageDesc(file_loco_user_v1_user, 12);
 
 /**
  * AccountDeletionOrganization needs another active administrator before deletion.
@@ -821,7 +602,7 @@ export type AccountDeletionOrganizationJson = {
  * Use `create(AccountDeletionOrganizationSchema)` to create a new message.
  */
 export const AccountDeletionOrganizationSchema: GenMessage<AccountDeletionOrganization, {jsonType: AccountDeletionOrganizationJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 17);
+  messageDesc(file_loco_user_v1_user, 13);
 
 /**
  * AccountDeletionToken is a surviving token whose owner the caller can currently read.
@@ -912,7 +693,7 @@ export type AccountDeletionTokenJson = {
  * Use `create(AccountDeletionTokenSchema)` to create a new message.
  */
 export const AccountDeletionTokenSchema: GenMessage<AccountDeletionToken, {jsonType: AccountDeletionTokenJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 18);
+  messageDesc(file_loco_user_v1_user, 14);
 
 /**
  * GetAccountDeletionImpactResponse is a preview; DeleteUser rechecks blockers atomically.
@@ -991,7 +772,7 @@ export type GetAccountDeletionImpactResponseJson = {
  * Use `create(GetAccountDeletionImpactResponseSchema)` to create a new message.
  */
 export const GetAccountDeletionImpactResponseSchema: GenMessage<GetAccountDeletionImpactResponse, {jsonType: GetAccountDeletionImpactResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 19);
+  messageDesc(file_loco_user_v1_user, 15);
 
 /**
  * Session is a sign-in that can still be refreshed.
@@ -1086,7 +867,7 @@ export type SessionJson = {
  * Use `create(SessionSchema)` to create a new message.
  */
 export const SessionSchema: GenMessage<Session, {jsonType: SessionJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 20);
+  messageDesc(file_loco_user_v1_user, 16);
 
 /**
  * @generated from message loco.user.v1.ListSessionsRequest
@@ -1117,7 +898,7 @@ export type ListSessionsRequestJson = {
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest, {jsonType: ListSessionsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 21);
+  messageDesc(file_loco_user_v1_user, 17);
 
 /**
  * @generated from message loco.user.v1.ListSessionsResponse
@@ -1144,7 +925,7 @@ export type ListSessionsResponseJson = {
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse, {jsonType: ListSessionsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 22);
+  messageDesc(file_loco_user_v1_user, 18);
 
 /**
  * @generated from message loco.user.v1.RevokeSessionRequest
@@ -1185,7 +966,7 @@ export type RevokeSessionRequestJson = {
  * Use `create(RevokeSessionRequestSchema)` to create a new message.
  */
 export const RevokeSessionRequestSchema: GenMessage<RevokeSessionRequest, {jsonType: RevokeSessionRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 23);
+  messageDesc(file_loco_user_v1_user, 19);
 
 /**
  * @generated from message loco.user.v1.RevokeSessionResponse
@@ -1204,53 +985,7 @@ export type RevokeSessionResponseJson = {
  * Use `create(RevokeSessionResponseSchema)` to create a new message.
  */
 export const RevokeSessionResponseSchema: GenMessage<RevokeSessionResponse, {jsonType: RevokeSessionResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 24);
-
-/**
- * @generated from message loco.user.v1.RevokeUserSessionsRequest
- */
-export type RevokeUserSessionsRequest = Message<"loco.user.v1.RevokeUserSessionsRequest"> & {
-  /**
-   * @generated from field: string user_id = 1;
-   */
-  userId: string;
-};
-
-/**
- * @generated from message loco.user.v1.RevokeUserSessionsRequest
- */
-export type RevokeUserSessionsRequestJson = {
-  /**
-   * @generated from field: string user_id = 1;
-   */
-  userId?: string;
-};
-
-/**
- * Describes the message loco.user.v1.RevokeUserSessionsRequest.
- * Use `create(RevokeUserSessionsRequestSchema)` to create a new message.
- */
-export const RevokeUserSessionsRequestSchema: GenMessage<RevokeUserSessionsRequest, {jsonType: RevokeUserSessionsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 25);
-
-/**
- * @generated from message loco.user.v1.RevokeUserSessionsResponse
- */
-export type RevokeUserSessionsResponse = Message<"loco.user.v1.RevokeUserSessionsResponse"> & {
-};
-
-/**
- * @generated from message loco.user.v1.RevokeUserSessionsResponse
- */
-export type RevokeUserSessionsResponseJson = {
-};
-
-/**
- * Describes the message loco.user.v1.RevokeUserSessionsResponse.
- * Use `create(RevokeUserSessionsResponseSchema)` to create a new message.
- */
-export const RevokeUserSessionsResponseSchema: GenMessage<RevokeUserSessionsResponse, {jsonType: RevokeUserSessionsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_user_v1_user, 26);
+  messageDesc(file_loco_user_v1_user, 20);
 
 /**
  * UserStatus is whether a user may sign in.
@@ -1359,16 +1094,6 @@ export const UserService: GenService<{
     output: typeof UpdateUserResponseSchema;
   },
   /**
-   * ListUsers lists users with pagination and an optional name or email search. It requires system read.
-   *
-   * @generated from rpc loco.user.v1.UserService.ListUsers
-   */
-  listUsers: {
-    methodKind: "unary";
-    input: typeof ListUsersRequestSchema;
-    output: typeof ListUsersResponseSchema;
-  },
-  /**
    * GetAccountDeletionImpact previews deleting the current session account, or user_id's with system read.
    *
    * @generated from rpc loco.user.v1.UserService.GetAccountDeletionImpact
@@ -1417,26 +1142,6 @@ export const UserService: GenService<{
     methodKind: "unary";
     input: typeof RevokeSessionRequestSchema;
     output: typeof RevokeSessionResponseSchema;
-  },
-  /**
-   * RevokeUserSessions ends every session of a user. It requires system admin.
-   *
-   * @generated from rpc loco.user.v1.UserService.RevokeUserSessions
-   */
-  revokeUserSessions: {
-    methodKind: "unary";
-    input: typeof RevokeUserSessionsRequestSchema;
-    output: typeof RevokeUserSessionsResponseSchema;
-  },
-  /**
-   * SetUserStatus suspends or reinstates a user. Requires system admin.
-   *
-   * @generated from rpc loco.user.v1.UserService.SetUserStatus
-   */
-  setUserStatus: {
-    methodKind: "unary";
-    input: typeof SetUserStatusRequestSchema;
-    output: typeof SetUserStatusResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_user_v1_user, 0);

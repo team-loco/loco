@@ -45,12 +45,7 @@ enum LogLevel {
 }
 
 message QueryLogBucketsRequest {
-  string workspace_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
-  bool installation = 9;
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
   google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
@@ -70,12 +65,6 @@ message QueryLogBucketsRequest {
     message: "start_time must be before or equal to end_time"
     expression: "this.start_time <= this.end_time"
   };
-
-  option (buf.validate.message).cel = {
-    id: "scope.workspace_xor_installation"
-    message: "set workspace_id or installation, not both and not neither"
-    expression: "this.installation == (this.workspace_id == '')"
-  };
 }
 
 // QueryLogBucketsResponse contains nonempty groups ordered by bucket start and group value.
@@ -94,13 +83,8 @@ message LogBucket {
 
 // QueryLogsRequest specifies filters and pagination for querying historical logs.
 message QueryLogsRequest {
-  // Workspace ID to query logs from; set this or installation.
-  string workspace_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
-  bool installation = 15;
+  // Workspace ID to query logs from;
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   // Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
 
@@ -135,12 +119,6 @@ message QueryLogsRequest {
     id: "time_range.start_lte_end"
     message: "start_time must be before or equal to end_time"
     expression: "this.start_time <= this.end_time"
-  };
-
-  option (buf.validate.message).cel = {
-    id: "scope.workspace_xor_installation"
-    message: "set workspace_id or installation, not both and not neither"
-    expression: "this.installation == (this.workspace_id == '')"
   };
 }
 
@@ -190,13 +168,8 @@ message LogEntry {
 
 // TailLogsRequest specifies filters for tailing live logs.
 message TailLogsRequest {
-  // Workspace ID to tail logs from; set this or installation.
-  string workspace_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
-  bool installation = 10;
+  // Workspace ID to tail logs from;
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   // Resource IDs to filter by. Empty means all resources.
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
 
@@ -209,12 +182,6 @@ message TailLogsRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-
-  option (buf.validate.message).cel = {
-    id: "scope.workspace_xor_installation"
-    message: "set workspace_id or installation, not both and not neither"
-    expression: "this.installation == (this.workspace_id == '')"
-  };
 }
 
 // TailLogsResponse is a server-streamed event (log entry or heartbeat).
@@ -254,13 +221,8 @@ enum MetricGroup {
 
 // QueryMetricsRequest specifies a metrics query with aggregation parameters.
 message QueryMetricsRequest {
-  // Workspace ID to query metrics from; set this or installation.
-  string workspace_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
-  bool installation = 12;
+  // Workspace ID to query metrics from;
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   // Resource IDs to filter by. Empty means all resources in the workspace.
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
 
@@ -310,40 +272,9 @@ message QueryMetricsRequest {
   repeated string regions = 16 [(buf.validate.field).repeated.items.string.max_len = 63];
   // With no resource_ids, reads only resources the caller may read in this workspace.
   bool readable_resources = 17;
-  // Keeps each group of installation metrics in its own series.
-  MetricGroup group_by = 18 [(buf.validate.field).enum.defined_only = true];
-  // With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and
-  // every region: the largest first, or the lowest average for min, and for histogram percentiles
-  // the most observations. Every other group folds into one series per region marked rest, aggregated
-  // with the same function over the raw values, or summed for rate. Histogram percentiles return
-  // no rest series. Zero takes the API's default of 20.
-  int32 top_groups = 19 [(buf.validate.field).int32 = {
-    gte: 0
-    lte: 100
-  }];
   // Keeps data points whose attribute holds one of the listed values, as attributes keeps those
   // holding one value.
   repeated AttributeIn attribute_in = 20 [(buf.validate.field).repeated.max_items = 8];
-  option (buf.validate.message).cel = {
-    id: "metrics.group_installation"
-    message: "group_by needs installation"
-    expression: "this.group_by == 0 || this.installation"
-  };
-  option (buf.validate.message).cel = {
-    id: "metrics.group_exclusive"
-    message: "group_by excludes by_pod and sum_pods"
-    expression: "this.group_by == 0 || (!this.by_pod && !this.sum_pods)"
-  };
-  option (buf.validate.message).cel = {
-    id: "metrics.top_groups"
-    message: "top_groups needs group_by"
-    expression: "this.top_groups == 0 || this.group_by != 0"
-  };
-  option (buf.validate.message).cel = {
-    id: "metrics.readable_workspace"
-    message: "readable_resources applies only to workspace metrics"
-    expression: "!this.readable_resources || !this.installation"
-  };
   option (buf.validate.message).cel = {
     id: "metrics.region_filter"
     message: "set region or regions, not both"
@@ -370,12 +301,6 @@ message QueryMetricsRequest {
     id: "by_pod.needs_one_resource"
     message: "by_pod needs exactly one resource_id"
     expression: "!this.by_pod || size(this.resource_ids) == 1"
-  };
-
-  option (buf.validate.message).cel = {
-    id: "scope.workspace_xor_installation"
-    message: "set workspace_id or installation, not both and not neither"
-    expression: "this.installation == (this.workspace_id == '')"
   };
 }
 
@@ -459,23 +384,12 @@ message RequestMetricBucket {
 }
 
 message TraceScope {
-  string workspace_id = 1 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // Reads Loco's own telemetry instead of a workspace's; needs the system read role.
-  bool installation = 4;
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
   string environment_id = 3 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-
-  option (buf.validate.message).cel = {
-    id: "scope.workspace_xor_installation"
-    message: "set workspace_id or installation, not both and not neither"
-    expression: "this.installation == (this.workspace_id == '')"
-  };
 }
 
 message ListTracesRequest {

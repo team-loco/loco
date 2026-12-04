@@ -462,140 +462,6 @@ func (x *UpdateUserResponse) GetUserId() string {
 	return ""
 }
 
-// ListUsersRequest is the request to list users.
-type ListUsersRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	PageSize  int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`   // default: 50, max: 200
-	PageToken string                 `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"` // cursor from previous page (base64-encoded timestamp+id)
-	// Only users whose name or email contains this text, ignoring case.
-	Query string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
-	// Sets total_count in the response.
-	IncludeTotalCount bool `protobuf:"varint,4,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *ListUsersRequest) Reset() {
-	*x = ListUsersRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListUsersRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListUsersRequest) ProtoMessage() {}
-
-func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
-func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *ListUsersRequest) GetPageSize() int32 {
-	if x != nil {
-		return x.PageSize
-	}
-	return 0
-}
-
-func (x *ListUsersRequest) GetPageToken() string {
-	if x != nil {
-		return x.PageToken
-	}
-	return ""
-}
-
-func (x *ListUsersRequest) GetQuery() string {
-	if x != nil {
-		return x.Query
-	}
-	return ""
-}
-
-func (x *ListUsersRequest) GetIncludeTotalCount() bool {
-	if x != nil {
-		return x.IncludeTotalCount
-	}
-	return false
-}
-
-// ListUsersResponse is the response containing user list.
-type ListUsersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Users         []*User                `protobuf:"bytes,1,rep,name=users,proto3" json:"users,omitempty"`
-	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"` // empty if no more pages
-	// The users the query matches, ignoring page_token; set when include_total_count is.
-	// Exact up to 10,000; 10,001 means more than 10,000.
-	TotalCount    int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListUsersResponse) Reset() {
-	*x = ListUsersResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListUsersResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListUsersResponse) ProtoMessage() {}
-
-func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
-func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *ListUsersResponse) GetUsers() []*User {
-	if x != nil {
-		return x.Users
-	}
-	return nil
-}
-
-func (x *ListUsersResponse) GetNextPageToken() string {
-	if x != nil {
-		return x.NextPageToken
-	}
-	return ""
-}
-
-func (x *ListUsersResponse) GetTotalCount() int32 {
-	if x != nil {
-		return x.TotalCount
-	}
-	return 0
-}
-
 // WhoAmIRequest is the request to get the current authenticated user.
 type WhoAmIRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -605,7 +471,7 @@ type WhoAmIRequest struct {
 
 func (x *WhoAmIRequest) Reset() {
 	*x = WhoAmIRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[7]
+	mi := &file_loco_user_v1_user_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -617,7 +483,7 @@ func (x *WhoAmIRequest) String() string {
 func (*WhoAmIRequest) ProtoMessage() {}
 
 func (x *WhoAmIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[7]
+	mi := &file_loco_user_v1_user_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -630,7 +496,7 @@ func (x *WhoAmIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoAmIRequest.ProtoReflect.Descriptor instead.
 func (*WhoAmIRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{7}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{5}
 }
 
 // WhoAmIResponse is the response containing the current user.
@@ -645,7 +511,7 @@ type WhoAmIResponse struct {
 
 func (x *WhoAmIResponse) Reset() {
 	*x = WhoAmIResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[8]
+	mi := &file_loco_user_v1_user_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -657,7 +523,7 @@ func (x *WhoAmIResponse) String() string {
 func (*WhoAmIResponse) ProtoMessage() {}
 
 func (x *WhoAmIResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[8]
+	mi := &file_loco_user_v1_user_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -670,7 +536,7 @@ func (x *WhoAmIResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoAmIResponse.ProtoReflect.Descriptor instead.
 func (*WhoAmIResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{8}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *WhoAmIResponse) GetUser() *User {
@@ -699,7 +565,7 @@ type ClaimedOrg struct {
 
 func (x *ClaimedOrg) Reset() {
 	*x = ClaimedOrg{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[9]
+	mi := &file_loco_user_v1_user_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -711,7 +577,7 @@ func (x *ClaimedOrg) String() string {
 func (*ClaimedOrg) ProtoMessage() {}
 
 func (x *ClaimedOrg) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[9]
+	mi := &file_loco_user_v1_user_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -724,7 +590,7 @@ func (x *ClaimedOrg) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimedOrg.ProtoReflect.Descriptor instead.
 func (*ClaimedOrg) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{9}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ClaimedOrg) GetOrgId() string {
@@ -748,134 +614,6 @@ func (x *ClaimedOrg) GetInviterName() string {
 	return ""
 }
 
-// SetUserStatusRequest is the request to suspend or reinstate a user.
-type SetUserStatusRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Key:
-	//
-	//	*SetUserStatusRequest_UserId
-	//	*SetUserStatusRequest_Email
-	Key           isSetUserStatusRequest_Key `protobuf_oneof:"key"`
-	Status        UserStatus                 `protobuf:"varint,3,opt,name=status,proto3,enum=loco.user.v1.UserStatus" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetUserStatusRequest) Reset() {
-	*x = SetUserStatusRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetUserStatusRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetUserStatusRequest) ProtoMessage() {}
-
-func (x *SetUserStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetUserStatusRequest.ProtoReflect.Descriptor instead.
-func (*SetUserStatusRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *SetUserStatusRequest) GetKey() isSetUserStatusRequest_Key {
-	if x != nil {
-		return x.Key
-	}
-	return nil
-}
-
-func (x *SetUserStatusRequest) GetUserId() string {
-	if x != nil {
-		if x, ok := x.Key.(*SetUserStatusRequest_UserId); ok {
-			return x.UserId
-		}
-	}
-	return ""
-}
-
-func (x *SetUserStatusRequest) GetEmail() string {
-	if x != nil {
-		if x, ok := x.Key.(*SetUserStatusRequest_Email); ok {
-			return x.Email
-		}
-	}
-	return ""
-}
-
-func (x *SetUserStatusRequest) GetStatus() UserStatus {
-	if x != nil {
-		return x.Status
-	}
-	return UserStatus_USER_STATUS_UNSPECIFIED
-}
-
-type isSetUserStatusRequest_Key interface {
-	isSetUserStatusRequest_Key()
-}
-
-type SetUserStatusRequest_UserId struct {
-	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3,oneof"`
-}
-
-type SetUserStatusRequest_Email struct {
-	Email string `protobuf:"bytes,2,opt,name=email,proto3,oneof"`
-}
-
-func (*SetUserStatusRequest_UserId) isSetUserStatusRequest_Key() {}
-
-func (*SetUserStatusRequest_Email) isSetUserStatusRequest_Key() {}
-
-// SetUserStatusResponse is the response after changing a user's status.
-type SetUserStatusResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetUserStatusResponse) Reset() {
-	*x = SetUserStatusResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetUserStatusResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetUserStatusResponse) ProtoMessage() {}
-
-func (x *SetUserStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetUserStatusResponse.ProtoReflect.Descriptor instead.
-func (*SetUserStatusResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{11}
-}
-
 // DeleteUserRequest is the request to delete a user.
 type DeleteUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -886,7 +624,7 @@ type DeleteUserRequest struct {
 
 func (x *DeleteUserRequest) Reset() {
 	*x = DeleteUserRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[12]
+	mi := &file_loco_user_v1_user_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -898,7 +636,7 @@ func (x *DeleteUserRequest) String() string {
 func (*DeleteUserRequest) ProtoMessage() {}
 
 func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[12]
+	mi := &file_loco_user_v1_user_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -911,7 +649,7 @@ func (x *DeleteUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserRequest.ProtoReflect.Descriptor instead.
 func (*DeleteUserRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{12}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeleteUserRequest) GetUserId() string {
@@ -930,7 +668,7 @@ type DeleteUserResponse struct {
 
 func (x *DeleteUserResponse) Reset() {
 	*x = DeleteUserResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[13]
+	mi := &file_loco_user_v1_user_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -942,7 +680,7 @@ func (x *DeleteUserResponse) String() string {
 func (*DeleteUserResponse) ProtoMessage() {}
 
 func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[13]
+	mi := &file_loco_user_v1_user_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -955,7 +693,7 @@ func (x *DeleteUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteUserResponse.ProtoReflect.Descriptor instead.
 func (*DeleteUserResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{13}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{9}
 }
 
 // LogoutRequest is the request to logout the current user.
@@ -967,7 +705,7 @@ type LogoutRequest struct {
 
 func (x *LogoutRequest) Reset() {
 	*x = LogoutRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[14]
+	mi := &file_loco_user_v1_user_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -979,7 +717,7 @@ func (x *LogoutRequest) String() string {
 func (*LogoutRequest) ProtoMessage() {}
 
 func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[14]
+	mi := &file_loco_user_v1_user_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -992,7 +730,7 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
 func (*LogoutRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{14}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{10}
 }
 
 // LogoutResponse is the response after logging out.
@@ -1004,7 +742,7 @@ type LogoutResponse struct {
 
 func (x *LogoutResponse) Reset() {
 	*x = LogoutResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[15]
+	mi := &file_loco_user_v1_user_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1016,7 +754,7 @@ func (x *LogoutResponse) String() string {
 func (*LogoutResponse) ProtoMessage() {}
 
 func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[15]
+	mi := &file_loco_user_v1_user_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1029,7 +767,7 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
 func (*LogoutResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{15}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{11}
 }
 
 // GetAccountDeletionImpactRequest pages a user's surviving owned tokens.
@@ -1045,7 +783,7 @@ type GetAccountDeletionImpactRequest struct {
 
 func (x *GetAccountDeletionImpactRequest) Reset() {
 	*x = GetAccountDeletionImpactRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[16]
+	mi := &file_loco_user_v1_user_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1057,7 +795,7 @@ func (x *GetAccountDeletionImpactRequest) String() string {
 func (*GetAccountDeletionImpactRequest) ProtoMessage() {}
 
 func (x *GetAccountDeletionImpactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[16]
+	mi := &file_loco_user_v1_user_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1070,7 +808,7 @@ func (x *GetAccountDeletionImpactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountDeletionImpactRequest.ProtoReflect.Descriptor instead.
 func (*GetAccountDeletionImpactRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{16}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetAccountDeletionImpactRequest) GetPageSize() int32 {
@@ -1105,7 +843,7 @@ type AccountDeletionOrganization struct {
 
 func (x *AccountDeletionOrganization) Reset() {
 	*x = AccountDeletionOrganization{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[17]
+	mi := &file_loco_user_v1_user_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1117,7 +855,7 @@ func (x *AccountDeletionOrganization) String() string {
 func (*AccountDeletionOrganization) ProtoMessage() {}
 
 func (x *AccountDeletionOrganization) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[17]
+	mi := &file_loco_user_v1_user_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1130,7 +868,7 @@ func (x *AccountDeletionOrganization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountDeletionOrganization.ProtoReflect.Descriptor instead.
 func (*AccountDeletionOrganization) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{17}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AccountDeletionOrganization) GetOrgId() string {
@@ -1163,7 +901,7 @@ type AccountDeletionToken struct {
 
 func (x *AccountDeletionToken) Reset() {
 	*x = AccountDeletionToken{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[18]
+	mi := &file_loco_user_v1_user_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1175,7 +913,7 @@ func (x *AccountDeletionToken) String() string {
 func (*AccountDeletionToken) ProtoMessage() {}
 
 func (x *AccountDeletionToken) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[18]
+	mi := &file_loco_user_v1_user_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1188,7 +926,7 @@ func (x *AccountDeletionToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountDeletionToken.ProtoReflect.Descriptor instead.
 func (*AccountDeletionToken) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{18}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AccountDeletionToken) GetName() string {
@@ -1256,7 +994,7 @@ type GetAccountDeletionImpactResponse struct {
 
 func (x *GetAccountDeletionImpactResponse) Reset() {
 	*x = GetAccountDeletionImpactResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[19]
+	mi := &file_loco_user_v1_user_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1268,7 +1006,7 @@ func (x *GetAccountDeletionImpactResponse) String() string {
 func (*GetAccountDeletionImpactResponse) ProtoMessage() {}
 
 func (x *GetAccountDeletionImpactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[19]
+	mi := &file_loco_user_v1_user_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1281,7 +1019,7 @@ func (x *GetAccountDeletionImpactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountDeletionImpactResponse.ProtoReflect.Descriptor instead.
 func (*GetAccountDeletionImpactResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{19}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetAccountDeletionImpactResponse) GetLastActiveAdminOrganizations() []*AccountDeletionOrganization {
@@ -1336,7 +1074,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[20]
+	mi := &file_loco_user_v1_user_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1348,7 +1086,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[20]
+	mi := &file_loco_user_v1_user_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1361,7 +1099,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{20}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Session) GetId() string {
@@ -1423,7 +1161,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[21]
+	mi := &file_loco_user_v1_user_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1435,7 +1173,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[21]
+	mi := &file_loco_user_v1_user_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1448,7 +1186,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{21}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListSessionsRequest) GetUserId() string {
@@ -1467,7 +1205,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[22]
+	mi := &file_loco_user_v1_user_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1217,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[22]
+	mi := &file_loco_user_v1_user_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1230,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{22}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*Session {
@@ -1513,7 +1251,7 @@ type RevokeSessionRequest struct {
 
 func (x *RevokeSessionRequest) Reset() {
 	*x = RevokeSessionRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[23]
+	mi := &file_loco_user_v1_user_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1525,7 +1263,7 @@ func (x *RevokeSessionRequest) String() string {
 func (*RevokeSessionRequest) ProtoMessage() {}
 
 func (x *RevokeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[23]
+	mi := &file_loco_user_v1_user_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1538,7 +1276,7 @@ func (x *RevokeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{23}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RevokeSessionRequest) GetSessionId() string {
@@ -1563,7 +1301,7 @@ type RevokeSessionResponse struct {
 
 func (x *RevokeSessionResponse) Reset() {
 	*x = RevokeSessionResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[24]
+	mi := &file_loco_user_v1_user_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1575,7 +1313,7 @@ func (x *RevokeSessionResponse) String() string {
 func (*RevokeSessionResponse) ProtoMessage() {}
 
 func (x *RevokeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[24]
+	mi := &file_loco_user_v1_user_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1588,87 +1326,7 @@ func (x *RevokeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{24}
-}
-
-type RevokeUserSessionsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokeUserSessionsRequest) Reset() {
-	*x = RevokeUserSessionsRequest{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[25]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeUserSessionsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeUserSessionsRequest) ProtoMessage() {}
-
-func (x *RevokeUserSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[25]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeUserSessionsRequest.ProtoReflect.Descriptor instead.
-func (*RevokeUserSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{25}
-}
-
-func (x *RevokeUserSessionsRequest) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-type RevokeUserSessionsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokeUserSessionsResponse) Reset() {
-	*x = RevokeUserSessionsResponse{}
-	mi := &file_loco_user_v1_user_proto_msgTypes[26]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeUserSessionsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeUserSessionsResponse) ProtoMessage() {}
-
-func (x *RevokeUserSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_user_proto_msgTypes[26]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeUserSessionsResponse.ProtoReflect.Descriptor instead.
-func (*RevokeUserSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{26}
+	return file_loco_user_v1_user_proto_rawDescGZIP(), []int{20}
 }
 
 var File_loco_user_v1_user_proto protoreflect.FileDescriptor
@@ -1703,19 +1361,7 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\v_avatar_urlB\a\n" +
 	"\x05_name\"-\n" +
 	"\x12UpdateUserResponse\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"\xaa\x01\n" +
-	"\x10ListUsersRequest\x12'\n" +
-	"\tpage_size\x18\x01 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\x12\x1d\n" +
-	"\n" +
-	"page_token\x18\x02 \x01(\tR\tpageToken\x12\x1e\n" +
-	"\x05query\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01R\x05query\x12.\n" +
-	"\x13include_total_count\x18\x04 \x01(\bR\x11includeTotalCount\"\x86\x01\n" +
-	"\x11ListUsersResponse\x12(\n" +
-	"\x05users\x18\x01 \x03(\v2\x12.loco.user.v1.UserR\x05users\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
-	"\vtotal_count\x18\x03 \x01(\x05R\n" +
-	"totalCount\"\x0f\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x0f\n" +
 	"\rWhoAmIRequest\"u\n" +
 	"\x0eWhoAmIResponse\x12&\n" +
 	"\x04user\x18\x01 \x01(\v2\x12.loco.user.v1.UserR\x04user\x12;\n" +
@@ -1724,14 +1370,7 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"ClaimedOrg\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
 	"\borg_name\x18\x02 \x01(\tR\aorgName\x12!\n" +
-	"\finviter_name\x18\x03 \x01(\tR\vinviterName\"\xa8\x01\n" +
-	"\x14SetUserStatusRequest\x12#\n" +
-	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x00R\x06userId\x12\x1f\n" +
-	"\x05email\x18\x02 \x01(\tB\a\xbaH\x04r\x02`\x01H\x00R\x05email\x12<\n" +
-	"\x06status\x18\x03 \x01(\x0e2\x18.loco.user.v1.UserStatusB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06statusB\f\n" +
-	"\x03key\x12\x05\xbaH\x02\b\x01\"\x17\n" +
-	"\x15SetUserStatusResponse\"6\n" +
+	"\finviter_name\x18\x03 \x01(\tR\vinviterName\"6\n" +
 	"\x11DeleteUserRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x14\n" +
 	"\x12DeleteUserResponse\"\x0f\n" +
@@ -1784,10 +1423,7 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\x12$\n" +
 	"\auser_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\"\x17\n" +
-	"\x15RevokeSessionResponse\">\n" +
-	"\x19RevokeUserSessionsRequest\x12!\n" +
-	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x1c\n" +
-	"\x1aRevokeUserSessionsResponse*\\\n" +
+	"\x15RevokeSessionResponse*\\\n" +
 	"\n" +
 	"UserStatus\x12\x1b\n" +
 	"\x17USER_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -1796,21 +1432,18 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\vSessionKind\x12\x1c\n" +
 	"\x18SESSION_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10SESSION_KIND_WEB\x10\x01\x12\x14\n" +
-	"\x10SESSION_KIND_CLI\x10\x022\xbe\a\n" +
+	"\x10SESSION_KIND_CLI\x10\x022\xad\x05\n" +
 	"\vUserService\x12F\n" +
 	"\aGetUser\x12\x1c.loco.user.v1.GetUserRequest\x1a\x1d.loco.user.v1.GetUserResponse\x12C\n" +
 	"\x06WhoAmI\x12\x1b.loco.user.v1.WhoAmIRequest\x1a\x1c.loco.user.v1.WhoAmIResponse\x12O\n" +
 	"\n" +
-	"UpdateUser\x12\x1f.loco.user.v1.UpdateUserRequest\x1a .loco.user.v1.UpdateUserResponse\x12L\n" +
-	"\tListUsers\x12\x1e.loco.user.v1.ListUsersRequest\x1a\x1f.loco.user.v1.ListUsersResponse\x12y\n" +
+	"UpdateUser\x12\x1f.loco.user.v1.UpdateUserRequest\x1a .loco.user.v1.UpdateUserResponse\x12y\n" +
 	"\x18GetAccountDeletionImpact\x12-.loco.user.v1.GetAccountDeletionImpactRequest\x1a..loco.user.v1.GetAccountDeletionImpactResponse\x12O\n" +
 	"\n" +
 	"DeleteUser\x12\x1f.loco.user.v1.DeleteUserRequest\x1a .loco.user.v1.DeleteUserResponse\x12C\n" +
 	"\x06Logout\x12\x1b.loco.user.v1.LogoutRequest\x1a\x1c.loco.user.v1.LogoutResponse\x12U\n" +
 	"\fListSessions\x12!.loco.user.v1.ListSessionsRequest\x1a\".loco.user.v1.ListSessionsResponse\x12X\n" +
-	"\rRevokeSession\x12\".loco.user.v1.RevokeSessionRequest\x1a#.loco.user.v1.RevokeSessionResponse\x12g\n" +
-	"\x12RevokeUserSessions\x12'.loco.user.v1.RevokeUserSessionsRequest\x1a(.loco.user.v1.RevokeUserSessionsResponse\x12X\n" +
-	"\rSetUserStatus\x12\".loco.user.v1.SetUserStatusRequest\x1a#.loco.user.v1.SetUserStatusResponseB6Z4github.com/team-loco/loco/gen/go/loco/user/v1;userv1b\x06proto3"
+	"\rRevokeSession\x12\".loco.user.v1.RevokeSessionRequest\x1a#.loco.user.v1.RevokeSessionResponseB6Z4github.com/team-loco/loco/gen/go/loco/user/v1;userv1b\x06proto3"
 
 var (
 	file_loco_user_v1_user_proto_rawDescOnce sync.Once
@@ -1825,7 +1458,7 @@ func file_loco_user_v1_user_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_user_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_loco_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_loco_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_loco_user_v1_user_proto_goTypes = []any{
 	(UserStatus)(0),                          // 0: loco.user.v1.UserStatus
 	(SessionKind)(0),                         // 1: loco.user.v1.SessionKind
@@ -1834,76 +1467,62 @@ var file_loco_user_v1_user_proto_goTypes = []any{
 	(*GetUserResponse)(nil),                  // 4: loco.user.v1.GetUserResponse
 	(*UpdateUserRequest)(nil),                // 5: loco.user.v1.UpdateUserRequest
 	(*UpdateUserResponse)(nil),               // 6: loco.user.v1.UpdateUserResponse
-	(*ListUsersRequest)(nil),                 // 7: loco.user.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),                // 8: loco.user.v1.ListUsersResponse
-	(*WhoAmIRequest)(nil),                    // 9: loco.user.v1.WhoAmIRequest
-	(*WhoAmIResponse)(nil),                   // 10: loco.user.v1.WhoAmIResponse
-	(*ClaimedOrg)(nil),                       // 11: loco.user.v1.ClaimedOrg
-	(*SetUserStatusRequest)(nil),             // 12: loco.user.v1.SetUserStatusRequest
-	(*SetUserStatusResponse)(nil),            // 13: loco.user.v1.SetUserStatusResponse
-	(*DeleteUserRequest)(nil),                // 14: loco.user.v1.DeleteUserRequest
-	(*DeleteUserResponse)(nil),               // 15: loco.user.v1.DeleteUserResponse
-	(*LogoutRequest)(nil),                    // 16: loco.user.v1.LogoutRequest
-	(*LogoutResponse)(nil),                   // 17: loco.user.v1.LogoutResponse
-	(*GetAccountDeletionImpactRequest)(nil),  // 18: loco.user.v1.GetAccountDeletionImpactRequest
-	(*AccountDeletionOrganization)(nil),      // 19: loco.user.v1.AccountDeletionOrganization
-	(*AccountDeletionToken)(nil),             // 20: loco.user.v1.AccountDeletionToken
-	(*GetAccountDeletionImpactResponse)(nil), // 21: loco.user.v1.GetAccountDeletionImpactResponse
-	(*Session)(nil),                          // 22: loco.user.v1.Session
-	(*ListSessionsRequest)(nil),              // 23: loco.user.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),             // 24: loco.user.v1.ListSessionsResponse
-	(*RevokeSessionRequest)(nil),             // 25: loco.user.v1.RevokeSessionRequest
-	(*RevokeSessionResponse)(nil),            // 26: loco.user.v1.RevokeSessionResponse
-	(*RevokeUserSessionsRequest)(nil),        // 27: loco.user.v1.RevokeUserSessionsRequest
-	(*RevokeUserSessionsResponse)(nil),       // 28: loco.user.v1.RevokeUserSessionsResponse
-	(*timestamppb.Timestamp)(nil),            // 29: google.protobuf.Timestamp
-	(v1.EntityType)(0),                       // 30: loco.token.v1.EntityType
+	(*WhoAmIRequest)(nil),                    // 7: loco.user.v1.WhoAmIRequest
+	(*WhoAmIResponse)(nil),                   // 8: loco.user.v1.WhoAmIResponse
+	(*ClaimedOrg)(nil),                       // 9: loco.user.v1.ClaimedOrg
+	(*DeleteUserRequest)(nil),                // 10: loco.user.v1.DeleteUserRequest
+	(*DeleteUserResponse)(nil),               // 11: loco.user.v1.DeleteUserResponse
+	(*LogoutRequest)(nil),                    // 12: loco.user.v1.LogoutRequest
+	(*LogoutResponse)(nil),                   // 13: loco.user.v1.LogoutResponse
+	(*GetAccountDeletionImpactRequest)(nil),  // 14: loco.user.v1.GetAccountDeletionImpactRequest
+	(*AccountDeletionOrganization)(nil),      // 15: loco.user.v1.AccountDeletionOrganization
+	(*AccountDeletionToken)(nil),             // 16: loco.user.v1.AccountDeletionToken
+	(*GetAccountDeletionImpactResponse)(nil), // 17: loco.user.v1.GetAccountDeletionImpactResponse
+	(*Session)(nil),                          // 18: loco.user.v1.Session
+	(*ListSessionsRequest)(nil),              // 19: loco.user.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),             // 20: loco.user.v1.ListSessionsResponse
+	(*RevokeSessionRequest)(nil),             // 21: loco.user.v1.RevokeSessionRequest
+	(*RevokeSessionResponse)(nil),            // 22: loco.user.v1.RevokeSessionResponse
+	(*timestamppb.Timestamp)(nil),            // 23: google.protobuf.Timestamp
+	(v1.EntityType)(0),                       // 24: loco.token.v1.EntityType
 }
 var file_loco_user_v1_user_proto_depIdxs = []int32{
-	29, // 0: loco.user.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	29, // 1: loco.user.v1.User.updated_at:type_name -> google.protobuf.Timestamp
+	23, // 0: loco.user.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	23, // 1: loco.user.v1.User.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.user.v1.User.status:type_name -> loco.user.v1.UserStatus
-	29, // 3: loco.user.v1.User.last_active_at:type_name -> google.protobuf.Timestamp
+	23, // 3: loco.user.v1.User.last_active_at:type_name -> google.protobuf.Timestamp
 	2,  // 4: loco.user.v1.GetUserResponse.user:type_name -> loco.user.v1.User
-	2,  // 5: loco.user.v1.ListUsersResponse.users:type_name -> loco.user.v1.User
-	2,  // 6: loco.user.v1.WhoAmIResponse.user:type_name -> loco.user.v1.User
-	11, // 7: loco.user.v1.WhoAmIResponse.claimed_orgs:type_name -> loco.user.v1.ClaimedOrg
-	0,  // 8: loco.user.v1.SetUserStatusRequest.status:type_name -> loco.user.v1.UserStatus
-	30, // 9: loco.user.v1.AccountDeletionToken.entity_type:type_name -> loco.token.v1.EntityType
-	29, // 10: loco.user.v1.AccountDeletionToken.expires_at:type_name -> google.protobuf.Timestamp
-	19, // 11: loco.user.v1.GetAccountDeletionImpactResponse.last_active_admin_organizations:type_name -> loco.user.v1.AccountDeletionOrganization
-	20, // 12: loco.user.v1.GetAccountDeletionImpactResponse.owned_tokens:type_name -> loco.user.v1.AccountDeletionToken
-	1,  // 13: loco.user.v1.Session.kind:type_name -> loco.user.v1.SessionKind
-	29, // 14: loco.user.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	29, // 15: loco.user.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
-	22, // 16: loco.user.v1.ListSessionsResponse.sessions:type_name -> loco.user.v1.Session
-	3,  // 17: loco.user.v1.UserService.GetUser:input_type -> loco.user.v1.GetUserRequest
-	9,  // 18: loco.user.v1.UserService.WhoAmI:input_type -> loco.user.v1.WhoAmIRequest
-	5,  // 19: loco.user.v1.UserService.UpdateUser:input_type -> loco.user.v1.UpdateUserRequest
-	7,  // 20: loco.user.v1.UserService.ListUsers:input_type -> loco.user.v1.ListUsersRequest
-	18, // 21: loco.user.v1.UserService.GetAccountDeletionImpact:input_type -> loco.user.v1.GetAccountDeletionImpactRequest
-	14, // 22: loco.user.v1.UserService.DeleteUser:input_type -> loco.user.v1.DeleteUserRequest
-	16, // 23: loco.user.v1.UserService.Logout:input_type -> loco.user.v1.LogoutRequest
-	23, // 24: loco.user.v1.UserService.ListSessions:input_type -> loco.user.v1.ListSessionsRequest
-	25, // 25: loco.user.v1.UserService.RevokeSession:input_type -> loco.user.v1.RevokeSessionRequest
-	27, // 26: loco.user.v1.UserService.RevokeUserSessions:input_type -> loco.user.v1.RevokeUserSessionsRequest
-	12, // 27: loco.user.v1.UserService.SetUserStatus:input_type -> loco.user.v1.SetUserStatusRequest
-	4,  // 28: loco.user.v1.UserService.GetUser:output_type -> loco.user.v1.GetUserResponse
-	10, // 29: loco.user.v1.UserService.WhoAmI:output_type -> loco.user.v1.WhoAmIResponse
-	6,  // 30: loco.user.v1.UserService.UpdateUser:output_type -> loco.user.v1.UpdateUserResponse
-	8,  // 31: loco.user.v1.UserService.ListUsers:output_type -> loco.user.v1.ListUsersResponse
-	21, // 32: loco.user.v1.UserService.GetAccountDeletionImpact:output_type -> loco.user.v1.GetAccountDeletionImpactResponse
-	15, // 33: loco.user.v1.UserService.DeleteUser:output_type -> loco.user.v1.DeleteUserResponse
-	17, // 34: loco.user.v1.UserService.Logout:output_type -> loco.user.v1.LogoutResponse
-	24, // 35: loco.user.v1.UserService.ListSessions:output_type -> loco.user.v1.ListSessionsResponse
-	26, // 36: loco.user.v1.UserService.RevokeSession:output_type -> loco.user.v1.RevokeSessionResponse
-	28, // 37: loco.user.v1.UserService.RevokeUserSessions:output_type -> loco.user.v1.RevokeUserSessionsResponse
-	13, // 38: loco.user.v1.UserService.SetUserStatus:output_type -> loco.user.v1.SetUserStatusResponse
-	28, // [28:39] is the sub-list for method output_type
-	17, // [17:28] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	2,  // 5: loco.user.v1.WhoAmIResponse.user:type_name -> loco.user.v1.User
+	9,  // 6: loco.user.v1.WhoAmIResponse.claimed_orgs:type_name -> loco.user.v1.ClaimedOrg
+	24, // 7: loco.user.v1.AccountDeletionToken.entity_type:type_name -> loco.token.v1.EntityType
+	23, // 8: loco.user.v1.AccountDeletionToken.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 9: loco.user.v1.GetAccountDeletionImpactResponse.last_active_admin_organizations:type_name -> loco.user.v1.AccountDeletionOrganization
+	16, // 10: loco.user.v1.GetAccountDeletionImpactResponse.owned_tokens:type_name -> loco.user.v1.AccountDeletionToken
+	1,  // 11: loco.user.v1.Session.kind:type_name -> loco.user.v1.SessionKind
+	23, // 12: loco.user.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	23, // 13: loco.user.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
+	18, // 14: loco.user.v1.ListSessionsResponse.sessions:type_name -> loco.user.v1.Session
+	3,  // 15: loco.user.v1.UserService.GetUser:input_type -> loco.user.v1.GetUserRequest
+	7,  // 16: loco.user.v1.UserService.WhoAmI:input_type -> loco.user.v1.WhoAmIRequest
+	5,  // 17: loco.user.v1.UserService.UpdateUser:input_type -> loco.user.v1.UpdateUserRequest
+	14, // 18: loco.user.v1.UserService.GetAccountDeletionImpact:input_type -> loco.user.v1.GetAccountDeletionImpactRequest
+	10, // 19: loco.user.v1.UserService.DeleteUser:input_type -> loco.user.v1.DeleteUserRequest
+	12, // 20: loco.user.v1.UserService.Logout:input_type -> loco.user.v1.LogoutRequest
+	19, // 21: loco.user.v1.UserService.ListSessions:input_type -> loco.user.v1.ListSessionsRequest
+	21, // 22: loco.user.v1.UserService.RevokeSession:input_type -> loco.user.v1.RevokeSessionRequest
+	4,  // 23: loco.user.v1.UserService.GetUser:output_type -> loco.user.v1.GetUserResponse
+	8,  // 24: loco.user.v1.UserService.WhoAmI:output_type -> loco.user.v1.WhoAmIResponse
+	6,  // 25: loco.user.v1.UserService.UpdateUser:output_type -> loco.user.v1.UpdateUserResponse
+	17, // 26: loco.user.v1.UserService.GetAccountDeletionImpact:output_type -> loco.user.v1.GetAccountDeletionImpactResponse
+	11, // 27: loco.user.v1.UserService.DeleteUser:output_type -> loco.user.v1.DeleteUserResponse
+	13, // 28: loco.user.v1.UserService.Logout:output_type -> loco.user.v1.LogoutResponse
+	20, // 29: loco.user.v1.UserService.ListSessions:output_type -> loco.user.v1.ListSessionsResponse
+	22, // 30: loco.user.v1.UserService.RevokeSession:output_type -> loco.user.v1.RevokeSessionResponse
+	23, // [23:31] is the sub-list for method output_type
+	15, // [15:23] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_loco_user_v1_user_proto_init() }
@@ -1916,17 +1535,13 @@ func file_loco_user_v1_user_proto_init() {
 		(*GetUserRequest_Email)(nil),
 	}
 	file_loco_user_v1_user_proto_msgTypes[3].OneofWrappers = []any{}
-	file_loco_user_v1_user_proto_msgTypes[10].OneofWrappers = []any{
-		(*SetUserStatusRequest_UserId)(nil),
-		(*SetUserStatusRequest_Email)(nil),
-	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_user_v1_user_proto_rawDesc), len(file_loco_user_v1_user_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   27,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

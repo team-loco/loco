@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -109,11 +111,11 @@ func TestSecretServiceAuthorization(t *testing.T) {
 			return err
 		}, connect.CodeNotFound},
 		{"rewrap with workspace write", []genDb.EntityScope{write}, func(ctx context.Context) error {
-			_, err := server.RewrapEnvironmentKeys(ctx, &secretv1.RewrapEnvironmentKeysRequest{})
+			_, err := server.RewrapEnvironmentKeys(ctx, &adminv1.RewrapEnvironmentKeysRequest{})
 			return err
 		}, connect.CodePermissionDenied},
 		{"rewrap with system read", []genDb.EntityScope{systemRead}, func(ctx context.Context) error {
-			_, err := server.RewrapEnvironmentKeys(ctx, &secretv1.RewrapEnvironmentKeysRequest{})
+			_, err := server.RewrapEnvironmentKeys(ctx, &adminv1.RewrapEnvironmentKeysRequest{})
 			return err
 		}, connect.CodePermissionDenied},
 	}

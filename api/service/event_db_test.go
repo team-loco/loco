@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
+
 	"connectrpc.com/connect/v2/connectinprocess"
 
 	"connectrpc.com/connect/v2"
@@ -19,7 +22,6 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
-	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -35,14 +37,16 @@ import (
 const auditOwnerEmail = "owner@acme.test"
 
 type eventFixture struct {
-	pool    *pgxpool.Pool
-	queries *genDb.Queries
-	tenant  tenant
-	machine *tvm.VendingMachine
-	events  *EventServer
-	audit   *AuditServer
-	owner   context.Context
-	orgID   string
+	pool        *pgxpool.Pool
+	queries     *genDb.Queries
+	tenant      tenant
+	machine     *tvm.VendingMachine
+	events      *EventServer
+	adminEvents *EventAdminServer
+	audit       *AuditServer
+	adminAudit  *AuditAdminServer
+	owner       context.Context
+	orgID       string
 }
 
 func scoped(t *testing.T, q genDb.Querier, userID uuid.UUID) context.Context {
@@ -65,14 +69,16 @@ func newEventFixture(t *testing.T) *eventFixture {
 	machine := testMachine(queries)
 	tn := seedTenant(t, pool, queries, auditOwnerEmail, "acme")
 	return &eventFixture{
-		pool:    pool,
-		queries: queries,
-		tenant:  tn,
-		machine: machine,
-		events:  NewEventServer(pool, queries),
-		audit:   NewAuditServer(queries),
-		owner:   tn.owner(t),
-		orgID:   tn.orgID.String(),
+		pool:        pool,
+		queries:     queries,
+		tenant:      tn,
+		machine:     machine,
+		events:      NewEventServer(pool, queries),
+		adminEvents: NewEventAdminServer(pool, queries),
+		audit:       NewAuditServer(queries),
+		adminAudit:  NewAuditAdminServer(NewAuditServer(queries)),
+		owner:       tn.owner(t),
+		orgID:       tn.orgID.String(),
 	}
 }
 
@@ -105,10 +111,9 @@ func TestSignupAndOrgCreationAreRecorded(t *testing.T) {
 func TestAuthorizeEventScopeForAnOrganization(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	scope, err := f.events.authorizeEventScope(
+	scope, err := f.events.authorizeListScope(
 		f.owner,
 		&eventv1.ListEventsRequest{OrgId: f.orgID},
-		actions.ListWorkspaceAuditEvents,
 	)
 	if err != nil {
 		t.Fatalf("authorize: %v", err)
@@ -226,12 +231,12 @@ func publishEvents(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func (f *eventFixture) streamClient(t *testing.T, asSystem *atomic.Bool) eventv1connect.EventServiceClient {
+func (f *eventFixture) streamClient(t *testing.T, asSystem *atomic.Bool) adminv1connect.EventAdminServiceClient {
 	t.Helper()
 	systemScopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeAdmin},
 	}
-	return testEventClient(t, f.events, scopeInjector(func() []genDb.EntityScope {
+	return testAdminEventClient(t, f.adminEvents, scopeInjector(func() []genDb.EntityScope {
 		if asSystem.Load() {
 			return systemScopes
 		}
@@ -245,6 +250,24 @@ func testEventClient(
 	principal connect.ServerInterceptor,
 ) eventv1connect.EventServiceClient {
 	t.Helper()
+	server := testEventServer(t, principal)
+	eventv1connect.RegisterEventServiceHandler(server, handler)
+	return eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+}
+
+func testAdminEventClient(
+	t *testing.T,
+	handler *EventAdminServer,
+	principal connect.ServerInterceptor,
+) adminv1connect.EventAdminServiceClient {
+	t.Helper()
+	server := testEventServer(t, principal)
+	adminv1connect.RegisterEventAdminServiceHandler(server, handler)
+	return adminv1connect.NewEventAdminServiceClient(connect.NewClient(connectinprocess.New(server)))
+}
+
+func testEventServer(t *testing.T, principal connect.ServerInterceptor) *connect.Server {
+	t.Helper()
 	var handlers sync.WaitGroup
 	t.Cleanup(handlers.Wait)
 	server := connect.NewServer(func(next connect.ServerFunc) connect.ServerFunc {
@@ -254,13 +277,12 @@ func testEventClient(
 			return next(ctx, spec, stream)
 		}
 	}, principal)
-	eventv1connect.RegisterEventServiceHandler(server, handler)
-	return eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
+	return server
 }
 
 func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
 	f := newEventFixture(t)
-	f.events.poll = 10 * time.Millisecond
+	f.adminEvents.poll = 10 * time.Millisecond
 	var asSystem atomic.Bool
 	asSystem.Store(true)
 	client := f.streamClient(t, &asSystem)
@@ -269,7 +291,7 @@ func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
 	defer cancel()
 	recordEvents(t, f, events.BuildCreated, events.BuildStarted)
 	publishEvents(t, f.pool)
-	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{})
+	stream, err := client.StreamEvents(ctx, &adminv1.StreamEventsRequest{})
 	if err != nil {
 		t.Fatalf("stream: %v", err)
 	}
@@ -318,7 +340,7 @@ func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
 	cancel()
 
 	asSystem.Store(false)
-	denied, err := client.StreamEvents(t.Context(), &eventv1.StreamEventsRequest{})
+	denied, err := client.StreamEvents(t.Context(), &adminv1.StreamEventsRequest{})
 	if err == nil {
 		_, err = denied.Receive()
 		if err == nil {
@@ -332,7 +354,7 @@ func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
 
 func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	f := newEventFixture(t)
-	f.events.poll = 10 * time.Millisecond
+	f.adminEvents.poll = 10 * time.Millisecond
 	var asSystem atomic.Bool
 	asSystem.Store(true)
 	client := f.streamClient(t, &asSystem)
@@ -368,7 +390,7 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	}
 
 	publishEvents(t, f.pool)
-	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{})
+	stream, err := client.StreamEvents(ctx, &adminv1.StreamEventsRequest{})
 	if err != nil {
 		t.Fatalf("stream: %v", err)
 	}
@@ -417,7 +439,7 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 	publishEvents(t, f.pool)
 	resumeCtx, resumeCancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer resumeCancel()
-	resumed, err := client.StreamEvents(resumeCtx, &eventv1.StreamEventsRequest{Cursor: cursor})
+	resumed, err := client.StreamEvents(resumeCtx, &adminv1.StreamEventsRequest{Cursor: cursor})
 	if err != nil {
 		t.Fatalf("resume: %v", err)
 	}
@@ -431,7 +453,7 @@ func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
 
 	bad, err := client.StreamEvents(
 		t.Context(),
-		&eventv1.StreamEventsRequest{Cursor: "not-a-cursor"},
+		&adminv1.StreamEventsRequest{Cursor: "not-a-cursor"},
 	)
 	if err == nil {
 		_, err = bad.Receive()

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,17 +27,17 @@ const (
 	otherSuspensionReason = "legal hold"
 )
 
-func (f *deployFixture) suspend(t *testing.T, reason string) (*orgv1.SuspendOrgResponse, error) {
+func (f *deployFixture) suspend(t *testing.T, reason string) (*adminv1.SuspendOrgResponse, error) {
 	t.Helper()
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
-	req := &orgv1.SuspendOrgRequest{OrgId: f.organizationID(t), Reason: reason}
+	req := &adminv1.SuspendOrgRequest{OrgId: f.organizationID(t), Reason: reason}
 	return server.SuspendOrg(systemAdminContext(t), req)
 }
 
-func (f *deployFixture) resume(t *testing.T) (*orgv1.ResumeOrgResponse, error) {
+func (f *deployFixture) resume(t *testing.T) (*adminv1.ResumeOrgResponse, error) {
 	t.Helper()
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
-	return server.ResumeOrg(systemAdminContext(t), &orgv1.ResumeOrgRequest{OrgId: f.organizationID(t)})
+	return server.ResumeOrg(systemAdminContext(t), &adminv1.ResumeOrgRequest{OrgId: f.organizationID(t)})
 }
 
 func (f *deployFixture) mustSuspend(t *testing.T) *orgv1.Organization {
@@ -133,11 +135,11 @@ func TestSuspendAndResumeRequireSystemAdmin(t *testing.T) {
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 
 	for name, ctx := range map[string]context.Context{"org admin": orgAdmin, "system writer": systemWriter} {
-		_, err := server.SuspendOrg(ctx, &orgv1.SuspendOrgRequest{OrgId: orgID, Reason: testSuspensionReason})
+		_, err := server.SuspendOrg(ctx, &adminv1.SuspendOrgRequest{OrgId: orgID, Reason: testSuspensionReason})
 		if codeOf(err) != connect.CodePermissionDenied {
 			t.Fatalf("%s suspended the organization: %v", name, err)
 		}
-		_, err = server.ResumeOrg(ctx, &orgv1.ResumeOrgRequest{OrgId: orgID})
+		_, err = server.ResumeOrg(ctx, &adminv1.ResumeOrgRequest{OrgId: orgID})
 		if codeOf(err) != connect.CodePermissionDenied {
 			t.Fatalf("%s resumed the organization: %v", name, err)
 		}
@@ -155,7 +157,7 @@ func TestSuspendOrgOfAnUnknownOrganizationIsNotFound(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
-	req := &orgv1.SuspendOrgRequest{OrgId: uuid.NewString(), Reason: testSuspensionReason}
+	req := &adminv1.SuspendOrgRequest{OrgId: uuid.NewString(), Reason: testSuspensionReason}
 	_, err := server.SuspendOrg(systemAdminContext(t), req)
 	wantCode(t, err, connect.CodeNotFound)
 }

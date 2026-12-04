@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/validate"
@@ -306,8 +308,8 @@ func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) 
 	t.Logf("step 6: erin rejected in closed mode, no user created")
 
 	setStatus := func(status userv1.UserStatus) error {
-		_, setErr := a.admin.User.SetUserStatus(ctx, &userv1.SetUserStatusRequest{
-			Key: &userv1.SetUserStatusRequest_Email{Email: carolEmail}, Status: status,
+		_, setErr := a.admin.UserAdmin.SetUserStatus(ctx, &adminv1.SetUserStatusRequest{
+			Key: &adminv1.SetUserStatusRequest_Email{Email: carolEmail}, Status: status,
 		})
 		return setErr
 	}

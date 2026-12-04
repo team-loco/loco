@@ -3,6 +3,8 @@ package apps
 import (
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
@@ -79,8 +81,8 @@ func grantLifecycleWorkspace(t *testing.T, workspaceID, userID string, scopes ..
 
 func setLifecycleStatus(t *testing.T, userID string, status userv1.UserStatus) {
 	t.Helper()
-	if _, err := p.Admin.User.SetUserStatus(t.Context(), &userv1.SetUserStatusRequest{
-		Key: &userv1.SetUserStatusRequest_UserId{UserId: userID}, Status: status,
+	if _, err := p.Admin.UserAdmin.SetUserStatus(t.Context(), &adminv1.SetUserStatusRequest{
+		Key: &adminv1.SetUserStatusRequest_UserId{UserId: userID}, Status: status,
 	}); err != nil {
 		t.Fatal(err)
 	}

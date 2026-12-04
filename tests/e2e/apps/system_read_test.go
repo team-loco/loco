@@ -64,7 +64,10 @@ func TestGrantedSystemReaderFindsAnOrganizationItDoesNotBelongTo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	listed, err := reader.session.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{Query: "org-owner@test.local"})
+	listed, err := reader.session.OrgAdmin.ListOrgs(
+		t.Context(),
+		&adminv1.ListOrgsRequest{Query: "org-owner@test.local"},
+	)
 	if err != nil {
 		t.Fatalf("ListOrgs as a system reader: %v", err)
 	}
@@ -74,7 +77,7 @@ func TestGrantedSystemReaderFindsAnOrganizationItDoesNotBelongTo(t *testing.T) {
 	if !found {
 		t.Fatalf("ListOrgs as a system reader does not list %s: %v", created.GetOrgId(), listed.GetOrgs())
 	}
-	_, err = owner.session.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{})
+	_, err = owner.session.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("ListOrgs as an organization owner: %v, want permission_denied", err)
 	}
@@ -119,11 +122,11 @@ func TestSystemAdminSeesAnInstallationClusterPauseInTheAuditLog(t *testing.T) {
 	})
 
 	reader := grantSystemReader(t, "system-audit-reader@test.local")
-	_, err = reader.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{InstallationOnly: true})
+	_, err = reader.session.AuditAdmin.ListAudit(t.Context(), &adminv1.ListAuditRequest{InstallationOnly: true})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("ListAudit as a system reader: %v, want permission_denied", err)
 	}
-	listed, err := admin.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
+	listed, err := admin.session.AuditAdmin.ListAudit(t.Context(), &adminv1.ListAuditRequest{
 		InstallationOnly: true, Actions: []string{"cluster.paused"},
 	})
 	if err != nil {
@@ -171,7 +174,7 @@ func TestGrantedSystemReaderFindsAUserByEmail(t *testing.T) {
 	reader := grantSystemReader(t, "user-finder@test.local")
 	findable := signInLifecycleUser(t, "user-findable@test.local")
 
-	listed, err := reader.session.User.ListUsers(t.Context(), &userv1.ListUsersRequest{Query: "USER-FINDABLE"})
+	listed, err := reader.session.UserAdmin.ListUsers(t.Context(), &adminv1.ListUsersRequest{Query: "USER-FINDABLE"})
 	if err != nil {
 		t.Fatalf("ListUsers as a system reader: %v", err)
 	}
@@ -179,7 +182,7 @@ func TestGrantedSystemReaderFindsAUserByEmail(t *testing.T) {
 		listed.GetUsers()[0].GetStatus() != userv1.UserStatus_USER_STATUS_ACTIVE {
 		t.Fatalf("ListUsers as a system reader = %v, want the active user %s", listed.GetUsers(), findable.id)
 	}
-	_, err = findable.session.User.ListUsers(t.Context(), &userv1.ListUsersRequest{})
+	_, err = findable.session.UserAdmin.ListUsers(t.Context(), &adminv1.ListUsersRequest{})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("ListUsers as an ordinary user: %v, want permission_denied", err)
 	}
@@ -210,7 +213,10 @@ func TestSystemAdminEndsAnotherUsersSessionsAndAReaderCannot(t *testing.T) {
 	if len(listed.GetSessions()) == 0 {
 		t.Fatalf("ListSessions as a system reader lists no session of %s", target.id)
 	}
-	_, err = reader.session.User.RevokeUserSessions(t.Context(), &userv1.RevokeUserSessionsRequest{UserId: target.id})
+	_, err = reader.session.UserAdmin.RevokeUserSessions(
+		t.Context(),
+		&adminv1.RevokeUserSessionsRequest{UserId: target.id},
+	)
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("RevokeUserSessions as a system reader: %v, want permission_denied", err)
 	}
@@ -218,8 +224,8 @@ func TestSystemAdminEndsAnotherUsersSessionsAndAReaderCannot(t *testing.T) {
 		t.Fatalf("target after the reader's refused revoke: %v", err)
 	}
 
-	if _, err = admin.session.User.RevokeUserSessions(t.Context(),
-		&userv1.RevokeUserSessionsRequest{UserId: target.id}); err != nil {
+	if _, err = admin.session.UserAdmin.RevokeUserSessions(t.Context(),
+		&adminv1.RevokeUserSessionsRequest{UserId: target.id}); err != nil {
 		t.Fatalf("RevokeUserSessions as a system admin: %v", err)
 	}
 	listed, err = admin.session.User.ListSessions(t.Context(), &userv1.ListSessionsRequest{UserId: target.id})

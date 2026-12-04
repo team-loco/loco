@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -85,10 +87,10 @@ func TestSystemReaderListsSessionsButChangesNothing(t *testing.T) {
 		_, err := caller.clients.User.RevokeSession(ctx,
 			&userv1.RevokeSessionRequest{SessionId: sessions[0].GetId(), UserId: userID})
 		wantOperatorCode(t, "revoke one session", err, connect.CodePermissionDenied)
-		_, err = caller.clients.User.RevokeUserSessions(ctx, &userv1.RevokeUserSessionsRequest{UserId: userID})
+		_, err = caller.clients.UserAdmin.RevokeUserSessions(ctx, &adminv1.RevokeUserSessionsRequest{UserId: userID})
 		wantOperatorCode(t, "revoke all sessions", err, connect.CodePermissionDenied)
 	}
-	_, err := f.target.clients.User.RevokeUserSessions(ctx, &userv1.RevokeUserSessionsRequest{UserId: userID})
+	_, err := f.target.clients.UserAdmin.RevokeUserSessions(ctx, &adminv1.RevokeUserSessionsRequest{UserId: userID})
 	wantOperatorCode(t, "revoke all of one's own sessions", err, connect.CodePermissionDenied)
 	_, err = f.ordinary.clients.User.ListSessions(ctx, &userv1.ListSessionsRequest{UserId: userID})
 	wantOperatorCode(t, "ordinary list", err, connect.CodePermissionDenied)
@@ -124,9 +126,9 @@ func TestSystemAdminRevokesOneThenAllSessions(t *testing.T) {
 		t.Fatalf("target's other session after revoking one: %v", err)
 	}
 
-	if _, err = f.admin.clients.User.RevokeUserSessions(
+	if _, err = f.admin.clients.UserAdmin.RevokeUserSessions(
 		ctx,
-		&userv1.RevokeUserSessionsRequest{UserId: userID},
+		&adminv1.RevokeUserSessionsRequest{UserId: userID},
 	); err != nil {
 		t.Fatalf("revoke all: %v", err)
 	}
