@@ -122,9 +122,23 @@ def log(message):
 def run(cmd, cwd=None, env=None, capture=False):
     log(f"$ {' '.join(cmd)}")
     if capture:
-        result = subprocess.run(cmd, cwd=cwd, env=env, text=True, capture_output=True)
+        result = subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            text=True,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+        )
     else:
-        result = subprocess.run(cmd, cwd=cwd, env=env, text=True, stdout=sys.stderr)
+        result = subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            text=True,
+            stdout=sys.stderr,
+            stdin=subprocess.DEVNULL,
+        )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() if capture else ""
         raise EvidenceError(
