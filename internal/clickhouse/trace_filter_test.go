@@ -34,7 +34,7 @@ func FuzzTraceSummaryQueryBindsEveryValue(f *testing.F) {
 			return
 		}
 		b := &positionalBinder{}
-		sql := buildTraceSummaryQuery(req, TraceFilter{Query: expr, Resources: resources}, b, nil)
+		sql := buildTraceSummaryQuery(req, TraceFilter{Query: expr, Resources: resources}, b, nil, false)
 		if placeholders := strings.Count(sql, "?"); placeholders != len(b.args) {
 			t.Fatalf("%q compiled to %d placeholders for %d arguments: %s", query, placeholders, len(b.args), sql)
 		}

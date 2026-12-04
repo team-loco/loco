@@ -543,6 +543,9 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	api.on(ObservabilityService, {
 		listTraces: (request) => ({
 			summaries: summaries.map((summary) => ({
+				availableAttributeKeys: request.includeAttributeKeys
+					? ["tenant.id", "http.request.method", "http.response.status_code"]
+					: [],
 				...summary,
 				attributes: request.attributeKeys.includes("tenant.id") ? { "tenant.id": "acme" } : {},
 			})),
@@ -552,24 +555,84 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await expect.element(traceRow()).toBeVisible();
 	const picker = page.getByRole("button", { name: "Add a column", exact: true });
 	await picker.click();
-	await page.getByRole("checkbox", { name: "Duration", exact: true }).click();
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("http.");
+	await expect.element(page.getByRole("option", { name: "http.request.method", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "http.response.status_code", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "Duration", exact: true })).not.toBeInTheDocument();
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.includeAttributeKeys).toBe(true);
+	await userEvent.keyboard("{ArrowDown}{Enter}");
+	await expect
+		.element(page.getByRole("columnheader", { name: "http.response.status_code", exact: true }))
+		.toBeVisible();
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toContain("http.response.status_code");
+	await page.getByRole("option", { name: "http.response.status_code", exact: true }).click();
+	await expect
+		.element(page.getByRole("columnheader", { name: "http.response.status_code", exact: true }))
+		.not.toBeInTheDocument();
+
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("");
+	await page.getByRole("option", { name: "Duration", exact: true }).click();
 	await expect.element(page.getByRole("columnheader", { name: "Duration", exact: true })).not.toBeInTheDocument();
-	await page.getByRole("textbox", { name: "Attribute key", exact: true }).fill("界".repeat(100));
+	const requestsBeforeInvalid = api.requests(ObservabilityService, "listTraces").length;
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("界".repeat(100));
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Attribute keys must be 256 bytes or fewer.");
-	await expect.element(page.getByRole("button", { name: "Add attribute column", exact: true })).toBeDisabled();
-	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual([]);
-	await page.getByRole("textbox", { name: "Attribute key", exact: true }).fill("tenant.id");
+	await expect.element(page.getByRole("option", { name: /^Add “界/ })).toBeDisabled();
+	expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(requestsBeforeInvalid);
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("tenant.id");
 	await expect
 		.element(page.getByText("Attribute keys must be 256 bytes or fewer.", { exact: true }))
 		.not.toBeInTheDocument();
-	await page.getByRole("button", { name: "Add attribute column", exact: true }).click();
+	await userEvent.keyboard("{Enter}");
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
 	await expect.element(traceRow()).toMatchTextContent("acme");
+	const table = page.getByRole("table", { name: "Traces", exact: true });
+	const from = table.getByRole("columnheader", { name: "tenant.id", exact: true }).element();
+	const to = table.getByRole("columnheader", { name: "Resource", exact: true }).element();
+	const transfer = new DataTransfer();
+	for (const [node, type] of [
+		[from, "dragstart"],
+		[to, "dragover"],
+		[to, "drop"],
+		[from, "dragend"],
+	] as const)
+		node.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true }));
+	await expect
+		.poll(() =>
+			table
+				.getByRole("columnheader")
+				.elements()
+				.map((node) => node.getAttribute("aria-label"))
+				.indexOf("tenant.id"),
+		)
+		.toBe(1);
+
 	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual(["tenant.id"]);
 	expect(new URLSearchParams(router.state.location.search).get("traceCols")).toContain("attr:tenant.id");
 	await picker.click();
-	await page.getByRole("checkbox", { name: "tenant.id", exact: true }).click();
+	await page.getByRole("option", { name: "tenant.id", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).not.toBeInTheDocument();
+});
+
+test("attribute autocomplete waits for nearby keys before offering a new column", async () => {
+	const { api, summaries } = traceApi();
+	const keys = api.hold<{ summaries: typeof summaries }>();
+	api.on(ObservabilityService, {
+		listTraces: async (request) => (request.includeAttributeKeys ? await keys.response : { summaries }),
+	});
+	await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	await page.getByRole("button", { name: "Add a column", exact: true }).click();
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("http.");
+	await expect.element(page.getByRole("status").filter({ hasText: "Loading columns…" })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^Add / })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Enter}");
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual([]);
+	keys.release({
+		summaries: summaries.map((summary) => ({ ...summary, availableAttributeKeys: ["http.request.method"] })),
+	});
+	await expect.element(page.getByRole("option", { name: "http.request.method", exact: true })).toBeVisible();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(page.getByRole("columnheader", { name: "http.request.method", exact: true })).toBeVisible();
 });

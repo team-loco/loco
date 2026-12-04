@@ -496,6 +496,8 @@ message ListTracesRequest {
   bool descending = 11;
   // Sets total_count in the response.
   bool include_total_count = 13;
+  // Include root attribute names for the column picker.
+  bool include_attribute_keys = 15;
   // Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
   repeated string attribute_keys = 14 [(buf.validate.field).repeated = {
     max_items: 32
@@ -622,6 +624,8 @@ message TraceSummary {
   string http_path_source = 12;
   // Requested attributes of the root span; missing keys are omitted.
   map<string, string> attributes = 13;
+  // Present when include_attribute_keys is requested.
+  repeated string available_attribute_keys = 14;
 }
 
 message TraceSpan {

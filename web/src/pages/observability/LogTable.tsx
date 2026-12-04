@@ -24,6 +24,7 @@ import { LogRowMenu } from "./LogRowMenu";
 import { WORKLOAD_TITLE, type LogRow } from "./rows";
 
 const TIME_KEY = "time";
+const FIXED_COLUMN_IDS = new Set([TIME_KEY, "message", "actions"]);
 
 const LOG_SKELETON = (
 	<div className="grid w-full grid-cols-[112px_92px_130px_minmax(0,1fr)] items-center gap-3">
@@ -56,7 +57,7 @@ function logColumns({
 			cell: ({ row }) => <TimeCell row={row.original} dated={dated} />,
 		},
 		...columns.map((c): DataColumn<LogRow> => ({
-			id: c,
+			id: FIXED_COLUMN_IDS.has(c) ? `attribute:${c}` : c,
 			header: () => (
 				<>
 					<span className="truncate">{columnLabel(c)}</span>
@@ -71,7 +72,7 @@ function logColumns({
 			size: columnWidth(c),
 			minSize: MIN_COLUMN_WIDTH,
 			maxSize: MAX_COLUMN_WIDTH,
-			meta: { label: columnLabel(c), fit: true, fitMax: columnWidth(c), movable: true },
+			meta: { label: columnLabel(c), fit: true, fitMax: columnWidth(c) },
 			cell: ({ row }) => <Cell row={row.original} column={c} />,
 		})),
 		{
@@ -120,11 +121,20 @@ export function LogTable({
 }) {
 	const { installation } = useObs();
 	const pickable = pickableColumns(installation);
+	const attributes = rows.flatMap((row) => [
+		...Object.keys(row.entry.resourceAttributes),
+		...Object.keys(row.entry.logAttributes),
+	]);
+	const choices = [...new Set([...pickable, ...columns, ...attributes])];
 	const table = useDataTable("logs", {
 		columnPicker: {
+			loading,
 			columns,
 			onColumns,
-			options: [...pickable, ...columns.filter((c) => !pickable.includes(c))].map((key) => ({
+			onAddColumn: (key) => {
+				if (!columns.includes(key)) onColumns([...columns, key]);
+			},
+			options: choices.map((key) => ({
 				key,
 				label: columnLabel(key),
 				mono: !pickable.includes(key),
@@ -149,11 +159,6 @@ export function LogTable({
 			skeletonRows={10}
 
 			empty={empty}
-			onColumnMove={(from, to) => {
-				const next = columns.filter((c) => c !== from);
-				next.splice(columns.indexOf(to), 0, from);
-				onColumns(next);
-			}}
 			activeRowId={selectedKey}
 			onRowClick={(row) => {
 				onSelect(row.id);
