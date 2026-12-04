@@ -65,11 +65,12 @@ FROM events_matching(
     sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
-    sqlc.narg('request_id')::text) e
+    sqlc.narg('request_id')::text, sqlc.arg('query')::text, sqlc.narg('cluster_id')::uuid) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+
 ORDER BY e.seq DESC
 LIMIT sqlc.arg('row_limit');
 
@@ -85,11 +86,12 @@ FROM events_matching(
     sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
-    sqlc.narg('request_id')::text) e
+    sqlc.narg('request_id')::text, sqlc.arg('query')::text, sqlc.narg('cluster_id')::uuid) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+
 ORDER BY e.stream_position
 LIMIT sqlc.arg('row_limit');
 
@@ -104,7 +106,8 @@ SELECT count(*) FROM (
     sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
-    sqlc.narg('request_id')::text) e
+    sqlc.narg('request_id')::text, sqlc.arg('query')::text, sqlc.narg('cluster_id')::uuid) e
+
     LIMIT sqlc.arg('row_limit')
 ) capped;
 
@@ -118,8 +121,9 @@ FROM (
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
     sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
-    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
+    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL, sqlc.arg('query')::text, sqlc.narg('cluster_id')::uuid) e
     LEFT JOIN resources rn ON rn.id = e.resource_id
+
     ORDER BY e.seq DESC
     LIMIT sqlc.arg('row_limit')
 ) e
@@ -130,3 +134,5 @@ CROSS JOIN LATERAL (VALUES
 WHERE f.value <> ''
 GROUP BY f.key, f.value
 ORDER BY f.key, count(*) DESC, f.value;
+
+

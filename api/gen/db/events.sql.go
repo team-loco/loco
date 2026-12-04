@@ -21,10 +21,11 @@ FROM (
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
     $10::timestamptz, $11::timestamptz,
-    $12::bigint, $13::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
+    $12::bigint, $13::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL, $14::text, $15::uuid) e
     LEFT JOIN resources rn ON rn.id = e.resource_id
+
     ORDER BY e.seq DESC
-    LIMIT $14
+    LIMIT $16
 ) e
 CROSS JOIN LATERAL (VALUES
     ('type'::text, e.type), ('severity', event_severity(e.type, e.data)), ('region', event_region(e.data)),
@@ -49,6 +50,8 @@ type CountEventFacetsParams struct {
 	EndTime          *time.Time  `json:"endTime"`
 	AfterPosition    *int64      `json:"afterPosition"`
 	BeforeSeq        *int64      `json:"beforeSeq"`
+	Query            string      `json:"query"`
+	ClusterID        *uuid.UUID  `json:"clusterId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -74,6 +77,8 @@ func (q *Queries) CountEventFacets(ctx context.Context, arg CountEventFacetsPara
 		arg.EndTime,
 		arg.AfterPosition,
 		arg.BeforeSeq,
+		arg.Query,
+		arg.ClusterID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -104,8 +109,9 @@ SELECT count(*) FROM (
     $12::bigint, $13::bigint, $14::text[],
     $15::text[], $16::text[], $17::text[],
     $18::text[], $19::text[],
-    $20::text) e
-    LIMIT $21
+    $20::text, $21::text, $22::uuid) e
+
+    LIMIT $23
 ) capped
 `
 
@@ -130,6 +136,8 @@ type CountEventsParams struct {
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
 	RequestID        *string     `json:"requestId"`
+	Query            string      `json:"query"`
+	ClusterID        *uuid.UUID  `json:"clusterId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -156,6 +164,8 @@ func (q *Queries) CountEvents(ctx context.Context, arg CountEventsParams) (int64
 		arg.Producers,
 		arg.Resources,
 		arg.RequestID,
+		arg.Query,
+		arg.ClusterID,
 		arg.RowLimit,
 	)
 	var count int64
@@ -264,13 +274,14 @@ FROM events_matching(
     $12::bigint, $13::bigint, $14::text[],
     $15::text[], $16::text[], $17::text[],
     $18::text[], $19::text[],
-    $20::text) e
+    $20::text, $21::text, $22::uuid) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+
 ORDER BY e.seq DESC
-LIMIT $21
+LIMIT $23
 `
 
 type ListEventsParams struct {
@@ -294,6 +305,8 @@ type ListEventsParams struct {
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
 	RequestID        *string     `json:"requestId"`
+	Query            string      `json:"query"`
+	ClusterID        *uuid.UUID  `json:"clusterId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -348,6 +361,8 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 		arg.Producers,
 		arg.Resources,
 		arg.RequestID,
+		arg.Query,
+		arg.ClusterID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -457,13 +472,14 @@ FROM events_matching(
     $12::bigint, $13::bigint, $14::text[],
     $15::text[], $16::text[], $17::text[],
     $18::text[], $19::text[],
-    $20::text) e
+    $20::text, $21::text, $22::uuid) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+
 ORDER BY e.stream_position
-LIMIT $21
+LIMIT $23
 `
 
 type StreamEventsParams struct {
@@ -487,6 +503,8 @@ type StreamEventsParams struct {
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
 	RequestID        *string     `json:"requestId"`
+	Query            string      `json:"query"`
+	ClusterID        *uuid.UUID  `json:"clusterId"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -541,6 +559,8 @@ func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]S
 		arg.Producers,
 		arg.Resources,
 		arg.RequestID,
+		arg.Query,
+		arg.ClusterID,
 		arg.RowLimit,
 	)
 	if err != nil {

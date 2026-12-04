@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/admin/v1/event.proto.
  */
 export const file_loco_admin_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2FkbWluL3YxL2V2ZW50LnByb3RvEg1sb2NvLmFkbWluLnYxIrMEChFMaXN0RXZlbnRzUmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIdCgxhZnRlcl9jdXJzb3IYFCABKAlCB7pIBHICGEASIgoNZGVwbG95bWVudF9pZBgVIAEoCUILukgI2AEBcgOwAQEivgMKE1N0cmVhbUV2ZW50c1JlcXVlc3QSFwoGY3Vyc29yGAEgASgJQge6SARyAhhAEhsKBm9yZ19pZBgCIAEoCUILukgI2AEBcgOwAQESIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIqCgZmaWx0ZXIYDSABKAsyGi5sb2NvLmV2ZW50LnYxLkV2ZW50RmlsdGVyEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIiCg1kZXBsb3ltZW50X2lkGBUgASgJQgu6SAjYAQFyA7ABASKqAQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEikKBmZhY2V0cxgEIAMoCzIZLmxvY28uZXZlbnQudjEuRXZlbnRGYWNldBIVCg1zdHJlYW1fY3Vyc29yGAUgASgJIkwKFFN0cmVhbUV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSDgoGY3Vyc29yGAIgASgJMsEBChFFdmVudEFkbWluU2VydmljZRJRCgpMaXN0RXZlbnRzEiAubG9jby5hZG1pbi52MS5MaXN0RXZlbnRzUmVxdWVzdBohLmxvY28uYWRtaW4udjEuTGlzdEV2ZW50c1Jlc3BvbnNlElkKDFN0cmVhbUV2ZW50cxIiLmxvY28uYWRtaW4udjEuU3RyZWFtRXZlbnRzUmVxdWVzdBojLmxvY28uYWRtaW4udjEuU3RyZWFtRXZlbnRzUmVzcG9uc2UwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FkbWluL3YxO2FkbWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_event_v1_event]);
+  fileDesc("Chlsb2NvL2FkbWluL3YxL2V2ZW50LnByb3RvEg1sb2NvLmFkbWluLnYxItQEChFMaXN0RXZlbnRzUmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIdCgxhZnRlcl9jdXJzb3IYFCABKAlCB7pIBHICGEASIgoNZGVwbG95bWVudF9pZBgVIAEoCUILukgI2AEBcgOwAQESHwoKY2x1c3Rlcl9pZBgWIAEoCUILukgI2AEBcgOwAQEi3wMKE1N0cmVhbUV2ZW50c1JlcXVlc3QSFwoGY3Vyc29yGAEgASgJQge6SARyAhhAEhsKBm9yZ19pZBgCIAEoCUILukgI2AEBcgOwAQESIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIqCgZmaWx0ZXIYDSABKAsyGi5sb2NvLmV2ZW50LnYxLkV2ZW50RmlsdGVyEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIiCg1kZXBsb3ltZW50X2lkGBUgASgJQgu6SAjYAQFyA7ABARIfCgpjbHVzdGVyX2lkGBYgASgJQgu6SAjYAQFyA7ABASKqAQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEikKBmZhY2V0cxgEIAMoCzIZLmxvY28uZXZlbnQudjEuRXZlbnRGYWNldBIVCg1zdHJlYW1fY3Vyc29yGAUgASgJIkwKFFN0cmVhbUV2ZW50c1Jlc3BvbnNlEiQKBmV2ZW50cxgBIAMoCzIULmxvY28uZXZlbnQudjEuRXZlbnQSDgoGY3Vyc29yGAIgASgJMsEBChFFdmVudEFkbWluU2VydmljZRJRCgpMaXN0RXZlbnRzEiAubG9jby5hZG1pbi52MS5MaXN0RXZlbnRzUmVxdWVzdBohLmxvY28uYWRtaW4udjEuTGlzdEV2ZW50c1Jlc3BvbnNlElkKDFN0cmVhbUV2ZW50cxIiLmxvY28uYWRtaW4udjEuU3RyZWFtRXZlbnRzUmVxdWVzdBojLmxvY28uYWRtaW4udjEuU3RyZWFtRXZlbnRzUmVzcG9uc2UwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FkbWluL3YxO2FkbWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_event_v1_event]);
 
 /**
  * @generated from message loco.admin.v1.ListEventsRequest
@@ -123,6 +123,13 @@ export type ListEventsRequest = Message<"loco.admin.v1.ListEventsRequest"> & {
    * @generated from field: string deployment_id = 21;
    */
   deploymentId: string;
+
+  /**
+   * Events about this cluster or the work it runs.
+   *
+   * @generated from field: string cluster_id = 22;
+   */
+  clusterId: string;
 };
 
 /**
@@ -231,6 +238,13 @@ export type ListEventsRequestJson = {
    * @generated from field: string deployment_id = 21;
    */
   deploymentId?: string;
+
+  /**
+   * Events about this cluster or the work it runs.
+   *
+   * @generated from field: string cluster_id = 22;
+   */
+  clusterId?: string;
 };
 
 /**
@@ -309,6 +323,13 @@ export type StreamEventsRequest = Message<"loco.admin.v1.StreamEventsRequest"> &
    * @generated from field: string deployment_id = 21;
    */
   deploymentId: string;
+
+  /**
+   * Events about this cluster or the work it runs.
+   *
+   * @generated from field: string cluster_id = 22;
+   */
+  clusterId: string;
 };
 
 /**
@@ -380,6 +401,13 @@ export type StreamEventsRequestJson = {
    * @generated from field: string deployment_id = 21;
    */
   deploymentId?: string;
+
+  /**
+   * Events about this cluster or the work it runs.
+   *
+   * @generated from field: string cluster_id = 22;
+   */
+  clusterId?: string;
 };
 
 /**

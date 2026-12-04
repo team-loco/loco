@@ -585,6 +585,6 @@ func eventQuery(req eventReadRequest, query events.Query) (events.Query, error) 
 func eventFilter(f *eventv1.EventFilter) events.Filter {
 	return events.Filter{
 		Types: f.GetTypes(), Severities: f.GetSeverities(), Regions: f.GetRegions(), Reasons: f.GetReasons(),
-		Producers: f.GetProducers(), Resources: f.GetResources(), RequestID: f.GetRequestId(),
+		Producers: f.GetProducers(), Resources: f.GetResources(), RequestID: f.GetRequestId(), Query: f.GetQuery(),
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/events"
@@ -144,6 +146,78 @@ func TestEventTimeBoundsAtEveryScope(t *testing.T) {
 		excluded, err := f.events.ListEvents(f.owner, req)
 		if err != nil || len(excluded.GetEvents()) != 0 {
 			t.Fatalf("%s exclusive end: %v %v", scope, excluded, err)
+		}
+	}
+}
+
+func TestClusterEventHistoryRequiresSystemRead(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	cluster := uuid.New()
+	req := &adminv1.ListEventsRequest{
+		OrgId:     f.orgID,
+		ClusterId: cluster.String(),
+		Filter:    &eventv1.EventFilter{Query: "registry"},
+	}
+	if _, err := NewEventAdminServer(
+		f.pool,
+		f.queries,
+	).ListEvents(f.owner, req); codeOf(
+		err,
+	) != connect.CodePermissionDenied {
+		t.Fatalf("organization owner read cluster events: %v", err)
+	}
+	req.OrgId = ""
+	if _, err := NewEventAdminServer(f.pool, f.queries).ListEvents(systemAdminContext(t), req); err != nil {
+		t.Fatalf("system admin read: %v", err)
+	}
+}
+
+func TestClusterEventHistoryKeepsDeploymentReportsInTheirCluster(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	deployment, err := f.deploy(t.Context(), staticSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.pool.Exec(t.Context(), `INSERT INTO placements
+ (resource_id,environment_id,cluster_id,region,deployment_id,desired_deleted)
+ VALUES ($1,$2,$3,'us-ca-1',$4,true)`, f.resourceID, f.envID, f.otherCluster, deployment); err != nil {
+		t.Fatal(err)
+	}
+	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+		if _, err = f.queries.InsertEvent(t.Context(), genDb.InsertEventParams{
+			Type:         events.ResourceDegraded,
+			ResourceID:   &f.resourceID,
+			DeploymentID: &deployment,
+			ProducerType: genDb.ProducerTypeAgent,
+			ProducerID:   &cluster,
+			Data:         []byte(`{}`),
+			Message:      cluster.String(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+		entries, readErr := events.List(t.Context(), f.pool, events.Query{
+			ClusterID: &cluster,
+			Limit:     100,
+			Filter:    events.Filter{Types: []string{events.ResourceDegraded}, Query: planSvc},
+		})
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		preview, previewErr := f.queries.ListClusterEvents(t.Context(), &cluster)
+		if previewErr != nil {
+			t.Fatal(previewErr)
+		}
+		for _, row := range preview {
+			if row.Event.Type == events.ResourceDegraded && row.Event.Message != cluster.String() {
+				t.Fatalf("preview leaked another cluster: %v", row)
+			}
+		}
+		if len(entries) != 1 || entries[0].Message != cluster.String() {
+			t.Fatalf("cluster %s got reports %v", cluster, entries)
 		}
 	}
 }

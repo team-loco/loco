@@ -64,12 +64,14 @@ export function ClusterOperations({
 			id: event.id,
 			title: event.title || event.type,
 			by: producerLabel(event),
+			detail: event.message || event.reason,
 			at: event.occurredAt,
 		})),
 		...(result.data?.records ?? []).map(auditEvent).map((record) => ({
 			id: record.id,
 			title: auditLabel(record.type, record.data),
 			by: auditActor(record).name,
+			detail: "",
 			at: record.createdAt,
 		})),
 	].toSorted((a, b) => tsMs(b.at) - tsMs(a.at));
@@ -117,12 +119,20 @@ export function ClusterOperations({
 		<Section
 			title="Events"
 			actions={
-				<Link
-					to={`/system/audit?${new URLSearchParams({ target: clusterId })}`}
-					className="text-[12.5px] text-fg2 underline underline-offset-4"
-				>
-					Audit log
-				</Link>
+				<div className="flex items-center gap-3">
+					<Link
+						to={`/system/audit?${new URLSearchParams({ target: clusterId })}`}
+						className="text-[12.5px] text-fg2 underline underline-offset-4"
+					>
+						Audit log
+					</Link>
+					<Link
+						to={`/system/clusters/${clusterId}/events`}
+						className="text-[12.5px] text-fg2 underline underline-offset-4"
+					>
+						View events
+					</Link>
+				</div>
 			}
 		>
 			{entries.length === 0 ? (
@@ -134,6 +144,7 @@ export function ClusterOperations({
 							<div className="min-w-0">
 								<p className="m-0 text-[13px]">{entry.title}</p>
 								<p className="mt-1 mb-0 text-[12px] text-fg3">{entry.by}</p>
+								{entry.detail !== "" && <p className="mt-1 mb-0 break-words text-[12.5px] text-fg2">{entry.detail}</p>}
 							</div>
 							<SystemTime ts={entry.at} />
 						</li>

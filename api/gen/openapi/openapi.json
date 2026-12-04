@@ -11162,6 +11162,12 @@
             "title": "deployment_id",
             "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          },
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "format": "uuid",
+            "description": "Events about this cluster or the work it runs."
           }
         },
         "title": "ListEventsRequest",
@@ -12080,6 +12086,12 @@
             "title": "deployment_id",
             "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          },
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id",
+            "format": "uuid",
+            "description": "Events about this cluster or the work it runs."
           }
         },
         "title": "StreamEventsRequest",
@@ -18661,6 +18673,12 @@
             "title": "request_id",
             "maxLength": 128,
             "description": "The ID of the request that caused the event; empty keeps every event."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "maxLength": 200,
+            "description": "Case-insensitive search of the event title, message, reason and data."
           }
         },
         "title": "EventFilter",
