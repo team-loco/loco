@@ -282,7 +282,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     page.keyboard.press("Escape")
     # The Workspace column names the workspace of each record.
     page.get_by_role("button", name="Add column", exact=True).click()
-    page.get_by_role("checkbox", name="Workspace").click()
+    page.get_by_role("option", name="Workspace", exact=True).click()
     page.keyboard.press("Escape")
     created_row = (
         page.get_by_role("table", name="Audit events")
