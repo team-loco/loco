@@ -35,7 +35,9 @@ CREATE FUNCTION events_matching(
                 AND (r.name = ANY(p_resources) OR r.slug = ANY(p_resources))))
         AND (p_request_id IS NULL OR e.request_id = p_request_id)
         AND (p_query = '' OR position(lower(p_query) IN lower(concat_ws(' ',
-            event_title(e.type, e.data), e.type, e.message, e.reason, e.data::text))) > 0)
+            event_title(e.type, e.data), e.type, e.message, e.reason, e.data::text))) > 0
+            OR EXISTS (SELECT 1 FROM resources r WHERE r.id = e.resource_id
+                AND position(lower(p_query) IN lower(concat_ws(' ', r.name, r.slug))) > 0))
 $$ LANGUAGE sql STABLE;
 -- +goose StatementEnd
 

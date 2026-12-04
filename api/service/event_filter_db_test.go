@@ -180,15 +180,22 @@ func TestClusterEventHistoryKeepsDeploymentReportsInTheirCluster(t *testing.T) {
 	}
 	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
 		if _, err = f.queries.InsertEvent(t.Context(), genDb.InsertEventParams{
-			Type: events.ResourceDegraded, DeploymentID: &deployment, ProducerType: genDb.ProducerTypeAgent,
-			ProducerID: &cluster, Data: []byte(`{}`), Message: cluster.String(),
+			Type:         events.ResourceDegraded,
+			ResourceID:   &f.resourceID,
+			DeploymentID: &deployment,
+			ProducerType: genDb.ProducerTypeAgent,
+			ProducerID:   &cluster,
+			Data:         []byte(`{}`),
+			Message:      cluster.String(),
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
 		entries, readErr := events.List(t.Context(), f.pool, events.Query{
-			ClusterID: &cluster, Limit: 100, Filter: events.Filter{Types: []string{events.ResourceDegraded}},
+			ClusterID: &cluster,
+			Limit:     100,
+			Filter:    events.Filter{Types: []string{events.ResourceDegraded}, Query: planSvc},
 		})
 		if readErr != nil {
 			t.Fatal(readErr)

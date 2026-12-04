@@ -1,3 +1,6 @@
+import { useQuery } from "@connectrpc/connect-query";
+import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getErrorMessage } from "@/lib/error-handler";
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, WebhookIcon, XIcon } from "lucide-react";
 import type { KeyboardEventHandler } from "react";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -60,7 +63,7 @@ export function EventDetail({ item, onKeyDown, ...nav }: Props) {
 }
 
 function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKeyDown"> & { item: EventItem }) {
-	const { orgId, workspaceId, tokens, text, setQuery, installation } = useObs();
+	const { orgId, workspaceId, tokens, text, setQuery, installation, resourceById } = useObs();
 	const { environments } = useEnvironments(!installation);
 	const scopes = useMyScopes();
 	const { clusterId = "" } = useParams();
@@ -72,6 +75,19 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 	const now = useNow();
 	const [copied, copy] = useCopy();
 	const raw = eventJson(item);
+	const knownResource = resourceById.get(item.resourceId);
+	const resource = useQuery(
+		getResource,
+		{ key: { case: "resourceId", value: item.resourceId } },
+		{
+			enabled: item.resourceId !== "" && knownResource === undefined,
+		},
+	);
+	const resourceSlug = knownResource?.slug ?? resource.data?.resource?.slug ?? "";
+	const diagnosticReady = item.resourceId === "" || resourceSlug !== "";
+	const diagnosticUnavailable = resource.isPending
+		? "Loading resource"
+		: getErrorMessage(resource.error, "Resource details are unavailable");
 	const envSlug = environments.find((e) => e.id === item.environmentId)?.slug ?? null;
 	const environment = envSlug ?? item.environmentId;
 	const diagnosticPath = (view: "logs" | "metrics") => {
@@ -80,7 +96,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			return observabilityPath(eventOrg, eventWorkspace, view, {
 				...link,
 				env: environment,
-				r: item.resourceId === "" ? [] : [item.resourceId],
+				r: resourceSlug === "" ? [] : [resourceSlug],
 			});
 		let cluster = clusterId;
 		if (cluster === "" && item.event.subjectType === "cluster") cluster = item.event.subjectId;
@@ -190,7 +206,12 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						{(["logs", "metrics"] as const).map((view) => (
-							<DropdownMenuItem key={view} render={<Link to={diagnosticPath(view)} />}>
+							<DropdownMenuItem
+								key={view}
+								disabled={!diagnosticReady}
+								title={diagnosticReady ? undefined : diagnosticUnavailable}
+								render={diagnosticReady ? <Link to={diagnosticPath(view)} /> : undefined}
+							>
 								{view === "logs" ? "View logs" : "View metrics"}
 							</DropdownMenuItem>
 						))}

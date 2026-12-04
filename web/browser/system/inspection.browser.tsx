@@ -1,6 +1,8 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { Observability } from "@/pages/Observability";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -8,6 +10,7 @@ import { ClusterNodes } from "@/pages/system/ClusterNodes";
 import { SystemClusterEvents } from "@/pages/system/ClusterEvents";
 import { SystemTime } from "@/pages/system/shared";
 import { renderConsole } from "../fixture";
+import { eventsApi } from "../activity/activity-fixture";
 import { systemApi } from "./system-fixture";
 
 const clusterId = "00000000-0000-4000-8000-000000000001";
@@ -175,28 +178,37 @@ test("cluster event history shares searchable filters and the event detail drawe
 });
 
 test("cluster event resource actions keep the event's tenant and environment", async () => {
-	const api = inspectionApi().on(EventService, {
-		listEvents: () => ({
-			events: [
-				{
-					id: "resource-event",
-					type: "resource.degraded",
-					title: "Resource degraded",
-					severity: "error",
-					orgId: "org-event",
-					workspaceId: "workspace-event",
-					resourceId: "resource-event",
-					environmentId: "environment-event",
-					occurredAt: timestampFromMs(at),
-					data: { resource_name: "frontend" },
-					producer: { type: "agent", id: clusterId },
-				},
-			],
-			totalCount: 1,
-		}),
-		async *streamEvents() {},
-	});
-	await renderConsole(<SystemClusterEvents />, {
+	const api = inspectionApi()
+		.on(ResourceService, {
+			listWorkspaceResources: () => ({
+				resources: [{ id: "resource-event", workspaceId: "wks-1", name: "Frontend service", slug: "frontend" }],
+			}),
+			getResource: () => ({
+				resource: { id: "resource-event", workspaceId: "wks-1", name: "Frontend service", slug: "frontend" },
+			}),
+		})
+		.on(EventService, {
+			listEvents: () => ({
+				events: [
+					{
+						id: "resource-event",
+						type: "resource.degraded",
+						title: "Resource degraded",
+						severity: "error",
+						orgId: "org-1",
+						workspaceId: "wks-1",
+						resourceId: "resource-event",
+						environmentId: "env-1",
+						occurredAt: timestampFromMs(at),
+						data: { resource_name: "frontend" },
+						producer: { type: "agent", id: clusterId },
+					},
+				],
+				totalCount: 1,
+			}),
+			async *streamEvents() {},
+		});
+	const mounted = await renderConsole(<SystemClusterEvents />, {
 		api,
 		route: `/system/clusters/${clusterId}/events?live=0`,
 		path: "/system/clusters/:clusterId/events",
@@ -209,14 +221,36 @@ test("cluster event resource actions keep the event's tenant and environment", a
 	await page.getByRole("button", { name: "Event actions", exact: true }).click();
 	await expect
 		.element(page.getByRole("menuitem", { name: "Open resource", exact: true }))
-		.toHaveAttribute("href", "/org/org-event/wks/workspace-event/resource/resource-event?env=environment-event");
+		.toHaveAttribute("href", "/org/org-1/wks/wks-1/resource/resource-event?env=env-1");
 	const diagnostic = new URL(
 		page.getByRole("menuitem", { name: "View logs", exact: true }).element().getAttribute("href")!,
 		location.origin,
 	);
-	expect(diagnostic.pathname).toBe("/org/org-event/wks/workspace-event/observability");
-	expect(diagnostic.searchParams.get("env")).toBe("environment-event");
-	expect(diagnostic.searchParams.get("r")).toBe("resource-event");
+	expect(diagnostic.pathname).toBe("/org/org-1/wks/wks-1/observability");
+	expect(diagnostic.searchParams.get("env")).toBe("env-1");
+	expect(diagnostic.searchParams.get("r")).toBe("frontend");
+	expect(api.requests(ResourceService, "getResource").at(-1)?.key).toMatchObject({
+		case: "resourceId",
+		value: "resource-event",
+	});
+	await mounted.unmount();
+	const destinationApi = eventsApi().on(ResourceService, {
+		listWorkspaceResources: () => ({
+			resources: [{ id: "resource-event", workspaceId: "wks-1", name: "Frontend service", slug: "frontend" }],
+		}),
+	});
+	await renderConsole(<Observability />, {
+		api: destinationApi,
+		route: diagnostic.pathname + diagnostic.search,
+		path: "/org/:orgId/wks/:workspaceId/*",
+	});
+	await expect
+		.poll(() =>
+			destinationApi
+				.requests(ObservabilityService, "queryLogs")
+				.some((request) => request.workspaceId === "wks-1" && request.query.includes("@resource:frontend")),
+		)
+		.toBe(true);
 });
 
 test("cached workspace environments do not narrow cluster event history or streams", async () => {
