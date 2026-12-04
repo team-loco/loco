@@ -490,3 +490,22 @@ test("every span of a 114-span response is represented", async () => {
 	await renderTraces(api, `&trace=${traceId}`);
 	await expect.element(flame().getByRole("button")).toHaveLength(114);
 });
+
+for (const canceled of [false, true])
+	test(`surfaces ${canceled ? "cancellation causes" : "upstream HTTP responses"} outside status messages`, async () => {
+		const { api, spans } = traceApi();
+		const failed = spans[10]!;
+		failed.kind = "Client";
+		failed.statusMessage = canceled ? "context canceled\ncontext canceled" : "";
+		failed.spanAttributes = canceled
+			? { "context.cause": "HTTP request ended: context canceled" }
+			: { "http.status_code": "401" };
+		failed.events = [];
+		await renderTraces(api, `&trace=${traceId}&span=${failed.spanId}`);
+		const message = canceled
+			? "HTTP request ended: context canceled"
+			: "Upstream service responded with HTTP status code 401.";
+		await expect
+			.element(drawer().getByRole("region", { name: "Span diagnostics" }).getByText(message, { exact: true }))
+			.toBeVisible();
+	});

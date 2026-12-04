@@ -56,6 +56,21 @@ export function spanErrorText(span: TraceSpan): string {
 	return span.statusMessage === "" ? "Error" : `Error: ${span.statusMessage}`;
 }
 
+/** Diagnostics reported by the producer, including details outside the span status. */
+export function spanDiagnostics(span: TraceSpan): string[] {
+	const messages = span.events
+		.filter((event) => event.name === "exception")
+		.map((event) => event.attributes["exception.message"] ?? "");
+	messages.push(span.statusMessage, span.spanAttributes["context.cause"] ?? "");
+	const status = span.spanAttributes["http.response.status_code"] ?? span.spanAttributes["http.status_code"];
+	if (status !== undefined && Number(status) >= 400) {
+		const upstream = span.kind.toLowerCase() === "client";
+		messages.push(`${upstream ? "Upstream service responded" : "Request completed"} with HTTP status code ${status}.`);
+	}
+	const distinct = [...new Set(messages.filter((message) => message !== ""))];
+	return distinct.filter((message) => !distinct.some((other) => other !== message && other.includes(message)));
+}
+
 /** Whether more spans may still arrive: the trace ended under 30s before now, or a span's parent is missing and it ended under 2 minutes before now. */
 export function spansMayArrive(spans: TraceSpan[], now: number): boolean {
 	if (spans.length === 0) return false;

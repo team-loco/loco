@@ -42,7 +42,7 @@ export function SystemMetricsView() {
 		if (key === "cluster") {
 			// The proxy stamps this ID on control-plane telemetry; workers use their registered IDs.
 			return [
-				["control-plane", 0],
+				["control-plane", 0, "Control plane"],
 				...(clusters.data?.clusters ?? []).map((c): [string, number, string] => [c.id, 0, c.name]),
 			];
 		}

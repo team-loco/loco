@@ -304,12 +304,17 @@ export function LogDetail({
 							<ToggleGroupItem value="json">JSON</ToggleGroupItem>
 						</ToggleGroup>
 						<span className="flex-1" />
-						{showJson && parsedJson !== null && (
+						{showJson && (
 							<ToggleChip
 								variant="button"
 								className="h-7 px-2 text-xs"
 								pressed={showParsed}
-								title="Preview JSON objects and arrays inside string attributes. Turn off to see the original values."
+								disabled={parsedJson === null}
+								title={
+									parsedJson === null
+										? "This log has no JSON objects or arrays encoded in string attributes."
+										: "Preview JSON objects and arrays inside string attributes. Turn off to see the original values."
+								}
 								onPressedChange={(pressed) => {
 									setParsedJson(pressed);
 								}}
