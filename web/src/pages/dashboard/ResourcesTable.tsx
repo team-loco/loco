@@ -22,13 +22,7 @@ import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceS
 import { ResourceOrder, ResourceStatus, ResourceType, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
-import {
-	CellText,
-	DataTable,
-	DataTableColumnsMenu,
-	useDataTable,
-	type DataColumn,
-} from "@/components/design/DataTable";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FilterMenu } from "@/components/design/FilterMenu";
@@ -55,7 +49,7 @@ import { sortParser } from "@/lib/sort-parser";
 import { cn } from "@/lib/utils";
 import { shownDrafts, statusCounts, statusInput, useResourcePage } from "@/pages/resources/query";
 import { StatusFilter } from "@/pages/resources/ResourceFilters";
-import { DRAFT, filtersActive, sortableIds, tableParsers } from "@/pages/resources/table";
+import { DRAFT, filtersActive, sortableIds } from "@/pages/resources/table";
 
 import { DashboardRowMenu } from "./DashboardRowMenu";
 import {
@@ -306,7 +300,6 @@ export const COLUMNS: DataColumn<DashboardItem>[] = [
 		id: "name",
 		header: "Resource",
 		accessorFn: itemName,
-		enableHiding: false,
 		size: 160,
 		meta: { grow: true, primary: true },
 		cell: ({ row }) => <NameCell item={row.original} />,
@@ -365,8 +358,6 @@ export const COLUMNS: DataColumn<DashboardItem>[] = [
 	},
 	{
 		id: "menu",
-		header: ({ table }) => <DataTableColumnsMenu table={table} />,
-		enableHiding: false,
 		meta: { pinEnd: true },
 		cell: ({ row }) => <MenuCell item={row.original} />,
 	},
@@ -379,7 +370,6 @@ const TABLE_PARAMS = {
 	query: parseAsString.withDefault(""),
 	sort: sortParser(sortableIds(COLUMNS), { id: "status", desc: false }),
 	page: pageTokensParser,
-	cols: tableParsers(COLUMNS).cols,
 };
 const TABLE_URL_KEYS = { query: "q" };
 
@@ -496,10 +486,7 @@ export function ResourcesTable({
 		data,
 		columns: COLUMNS,
 		getRowId: itemKey,
-		state: { sorting, columnVisibility: state.cols },
-		onColumnVisibilityChange: (updater) => {
-			void setState({ cols: functionalUpdate(updater, state.cols) });
-		},
+		state: { sorting },
 		manualSorting: true,
 		onSortingChange: (updater) => {
 			const next = functionalUpdate(updater, sorting)[0];
@@ -624,8 +611,7 @@ export function ResourcesTable({
 					>
 						<DataTable
 							table={table}
-							band
-							separators
+
 							label="Resources"
 							loading={listed.query.isPending || listed.resetting}
 							onRowClick={(row) => void navigate(itemHref(row.original))}

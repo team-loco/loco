@@ -238,8 +238,6 @@ export function ResourceTable({
 					>
 						<DataTable
 							table={table}
-							band
-							separators
 							label="Resources"
 							loading={listed.query.isPending || listed.resetting}
 							onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, locationSearch))}

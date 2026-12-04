@@ -197,7 +197,7 @@ export function ClusterTable({
 		<DataTable
 			table={table}
 			label={label}
-			band
+
 			loading={loading}
 			empty={empty}
 			{...(byRegion ? { groupBy: (r: ClusterRow) => r.cluster.region } : {})}

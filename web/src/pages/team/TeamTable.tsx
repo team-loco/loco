@@ -326,6 +326,7 @@ const MONO = "font-mono text-[12px]";
 function teamColumns(now: number, accessLoading: boolean, actions: RowActions): DataColumn<TeamRow>[] {
 	return [
 		{
+			meta: { primary: true },
 			id: "person",
 			header: "Person",
 			size: 220,
@@ -423,5 +424,5 @@ export function TeamTable({
 		getRowId: (row) =>
 			row.kind === "invitation" ? `invitation:${row.invitation.id}` : `member:${row.member.member.user?.id ?? ""}`,
 	});
-	return <DataTable table={table} label="People" band loading={isLoading} empty={empty} />;
+	return <DataTable table={table} label="People" loading={isLoading} empty={empty} />;
 }

@@ -106,7 +106,7 @@ export function SystemUsers() {
 						<DataTable
 							table={table}
 							label="Users"
-							band
+
 							loading={page.isLoading}
 							empty={<EmptyState icon={<UsersIcon />} title={emptyTitle} />}
 							activeRowId={params.user}

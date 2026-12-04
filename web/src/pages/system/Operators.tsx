@@ -143,11 +143,11 @@ export function SystemOperators() {
 							/>
 						}
 					>
-						<DataTable table={holderTable} label="Operators" band loading={roles.isLoading} empty={empty} />
+						<DataTable table={holderTable} label="Operators" loading={roles.isLoading} empty={empty} />
 					</Section>
 					{unclaimed.length > 0 && (
 						<Section title="Pending" count={unclaimed.length}>
-							<DataTable table={unclaimedTable} label="Pending" band />
+							<DataTable table={unclaimedTable} label="Pending" />
 						</Section>
 					)}
 				</>

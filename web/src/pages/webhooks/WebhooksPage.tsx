@@ -194,7 +194,7 @@ export function WebhooksPage({
 						<DataTable
 							table={table}
 							label="Webhooks"
-							band
+
 							activeRowId={openId}
 							onRowClick={(row) => {
 								setOpenId(row.id);
@@ -275,7 +275,7 @@ function webhookColumns({
 			header: "Endpoint",
 			size: 160,
 			minSize: 140,
-			meta: { grow: true },
+			meta: { primary: true, grow: true },
 			cell: ({ row: { original: webhook } }) => {
 				const url = new URL(webhook.url);
 				return (

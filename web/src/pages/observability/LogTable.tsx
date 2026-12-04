@@ -2,7 +2,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
-import { ColumnPicker, RemoveColumnButton } from "@/components/design/ColumnPicker";
+import { RemoveColumnButton } from "@/components/design/ColumnPicker";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
 import { formatClock } from "@/lib/time";
@@ -36,13 +36,11 @@ const LOG_SKELETON = (
 
 function logColumns({
 	columns,
-	pickable,
 	dated,
 	words,
 	onColumns,
 }: {
 	columns: ColumnKey[];
-	pickable: ColumnKey[];
 	dated: boolean;
 	words: string[];
 	onColumns: (next: ColumnKey[]) => void;
@@ -86,17 +84,6 @@ function logColumns({
 		},
 		{
 			id: "actions",
-			header: () => (
-				<ColumnPicker
-					columns={columns}
-					onColumns={onColumns}
-					options={[...pickable, ...columns.filter((c) => !pickable.includes(c))].map((key) => ({
-						key,
-						label: columnLabel(key),
-						mono: !pickable.includes(key),
-					}))}
-				/>
-			),
 			meta: { label: "Actions", pinEnd: true },
 			cell: ({ row }) => <LogRowMenu row={row.original} />,
 		},
@@ -132,8 +119,18 @@ export function LogTable({
 	onColumns: (next: ColumnKey[]) => void;
 }) {
 	const { installation } = useObs();
+	const pickable = pickableColumns(installation);
 	const table = useDataTable("logs", {
-		columns: logColumns({ columns, pickable: pickableColumns(installation), dated, words, onColumns }),
+		columnPicker: {
+			columns,
+			onColumns,
+			options: [...pickable, ...columns.filter((c) => !pickable.includes(c))].map((key) => ({
+				key,
+				label: columnLabel(key),
+				mono: !pickable.includes(key),
+			})),
+		},
+		columns: logColumns({ columns, dated, words, onColumns }),
 		data: rows,
 		getRowId: (row) => row.key,
 		state: { columnSizing: widths },
@@ -145,12 +142,12 @@ export function LogTable({
 		<DataTable
 			table={table}
 			label="Log lines"
-			band
+
 			className="text-[12px] [--row-h:34px] [&_td]:py-1"
 			loading={loading}
 			skeleton={LOG_SKELETON}
 			skeletonRows={10}
-			separators
+
 			empty={empty}
 			onColumnMove={(from, to) => {
 				const next = columns.filter((c) => c !== from);

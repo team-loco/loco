@@ -209,7 +209,7 @@ export function SystemOrgs() {
 						<DataTable
 							table={table}
 							label="Organizations"
-							band
+
 							loading={page.query.isPending}
 							empty={empty}
 							rowAction="navigate"

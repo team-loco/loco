@@ -239,7 +239,7 @@ export function OrgLimitsSection({ orgId, admin }: { orgId: string; admin: boole
 			{failure !== null ? (
 				<ErrorCard error={failure} fallbackMessage="Failed to load the limits" minHeight="min-h-32" />
 			) : (
-				<DataTable table={table} label="Limits" band loading={limits.isPending || config.isPending} />
+				<DataTable table={table} label="Limits" loading={limits.isPending || config.isPending} />
 			)}
 			{change !== null && (
 				<ChangeDialog

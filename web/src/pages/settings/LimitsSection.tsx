@@ -60,7 +60,7 @@ const COLUMNS: DataColumn<Row>[] = [
 		header: "Limit",
 		size: 200,
 		minSize: 100,
-		meta: { fit: true },
+		meta: { primary: true, fit: true },
 		cell: ({ row: { original: row } }) => <CellText text={row.label} />,
 	},
 	{
@@ -185,7 +185,7 @@ export function LimitsSection({
 	return (
 		<SettingsSection id="s-lim" title="Limits">
 			<SettingsCard>
-				<DataTable table={table} label="Limits" band groupBy={(row) => row.group} />
+				<DataTable table={table} label="Limits" groupBy={(row) => row.group} />
 			</SettingsCard>
 		</SettingsSection>
 	);

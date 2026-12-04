@@ -1,3 +1,4 @@
+import { CopyCell, TimeAgo, TIME_CELL } from "@/components/design/TableCells";
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { deploymentMessage } from "@/hooks/deployment-watch";
@@ -5,20 +6,13 @@ import { skipToken, useQuery } from "@connectrpc/connect-query";
 import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { keepPreviousData } from "@tanstack/react-query";
-import { functionalUpdate } from "@tanstack/react-table";
-import { CheckIcon, CopyIcon, FileCodeIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { FileCodeIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
+import { useState } from "react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { Button } from "@/components/design/Button";
-import {
-	CellText,
-	DataTable,
-	DataTableColumnsMenu,
-	useDataTable,
-	type DataColumn,
-} from "@/components/design/DataTable";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { Dialog, DialogBody, DialogContent } from "@/components/design/Dialog";
@@ -26,8 +20,6 @@ import { Spinner } from "@/components/design/Spinner";
 import { Pager } from "@/components/design/Pager";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
-import { useCopy } from "@/hooks/useCopy";
-import { useLayout } from "@/lib/layout";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { tookLabel } from "@/lib/activity-deploys";
 import { deploymentTrigger } from "@/lib/deployment-utils";
@@ -37,7 +29,7 @@ import { maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
-import { BuildDetail, BuildsTable, parseVisibility, TIME_CELL, TimeAgo, type Visibility } from "./BuildsTable";
+import { BuildDetail, BuildsTable } from "./BuildsTable";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
 import {
@@ -74,31 +66,6 @@ function historyMessage(dep: Deployment): string {
 }
 
 const HISTORY_CARD = "mt-2.5 min-w-0 rounded-card bg-panel pt-1.5";
-
-/** The ids of the columns the table shows when the viewer has not chosen. */
-const HIDDEN_DEPLOY_COLUMNS = ["commit", "region", "trigger", "message", "deployed"];
-
-/** Text with a copy button that shows while the row is hovered or the button has focus. */
-function CopyCell({ children, copy, label }: { children: ReactNode; copy: string; label: string }) {
-	const [copied, copyText] = useCopy();
-	return (
-		<span className="flex min-w-0 items-center gap-1">
-			{children}
-			<Button
-				variant="ghost"
-				size="icon-xs"
-				aria-label={copied === null ? label : "Copied"}
-				title={label}
-				className="size-5 opacity-0 focus-visible:opacity-100 [tr:hover_&]:opacity-100"
-				onClick={() => {
-					copyText(copy, copy);
-				}}
-			>
-				{copied === null ? <CopyIcon /> : <CheckIcon />}
-			</Button>
-		</span>
-	);
-}
 
 function RolloutActions({
 	rollout,
@@ -309,7 +276,7 @@ function rolloutColumns({
 		},
 		{
 			id: "actions",
-			header: ({ table }) => <DataTableColumnsMenu table={table} />,
+
 			meta: { label: "Actions", pinEnd: true },
 			enableHiding: false,
 			cell: ({ row: { original: rollout } }) => (
@@ -414,11 +381,6 @@ export function DeploymentsSection({
 		}
 		setSelectedBuild(buildId);
 	};
-	const [shownColumns, setShownColumns] = useLayout("tables.history.deployments", parseVisibility);
-	const columnVisibility: Visibility = {
-		...Object.fromEntries(HIDDEN_DEPLOY_COLUMNS.map((id) => [id, false])),
-		...shownColumns,
-	};
 	const deployTable = useDataTable("deployments", {
 		columns: rolloutColumns({
 			nowMs,
@@ -432,10 +394,6 @@ export function DeploymentsSection({
 		}),
 		data: rollouts,
 		getRowId: (rollout) => rollout.key,
-		state: { columnVisibility },
-		onColumnVisibilityChange: (updater) => {
-			setShownColumns(functionalUpdate(updater, columnVisibility));
-		},
 	});
 
 	const running = regions.flatMap((r) => (r.current === undefined ? [] : [r.current]));
@@ -503,7 +461,7 @@ export function DeploymentsSection({
 					<div aria-busy={history.query.isPlaceholderData}>
 						<DataTable
 							table={deployTable}
-							band
+
 							label="Deployments"
 							loading={history.query.isLoading}
 							empty={

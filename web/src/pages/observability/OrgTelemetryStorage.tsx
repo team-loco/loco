@@ -100,7 +100,7 @@ export function OrgTelemetryStorage() {
 			<DataTable
 				table={table}
 				label="Telemetry storage by organization"
-				band
+
 				loading={storage.isPending}
 				empty={<EmptyState icon={<DatabaseIcon />} title="No telemetry stored" />}
 			/>

@@ -61,7 +61,7 @@ function environmentColumns({
 			header: "Name",
 			size: 110,
 			minSize: 100,
-			meta: { grow: true },
+			meta: { primary: true, grow: true },
 			cell: ({ row: { original: env } }) => <CellText text={env.name} className="text-[13px]" />,
 		},
 		{
@@ -79,10 +79,9 @@ function environmentColumns({
 		},
 		{
 			id: "actions",
-			header: "",
 			minSize: 100,
 			enableResizing: false,
-			meta: { align: "end", fit: true, label: "Actions" },
+			meta: { pinEnd: true, label: "Actions" },
 			cell: ({ row: { original: env } }) => {
 				const blocked = deleteBlocked(env);
 				const button = (
@@ -249,7 +248,7 @@ export function EnvironmentsSection({
 				) : environments.length === 0 ? (
 					<div className="px-5 py-7 text-fg3">No environments yet.</div>
 				) : (
-					<DataTable table={table} label="Environments" band />
+					<DataTable table={table} label="Environments" />
 				)}
 				{permissionNote !== null && (
 					<p className="m-0 mx-3 border-t border-line2 pt-3 pb-3 text-[12.5px] text-fg3">{permissionNote}</p>

@@ -2,18 +2,11 @@ import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { functionalUpdate } from "@tanstack/react-table";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listJobRuns } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
-import {
-	CellText,
-	DataTable,
-	DataTableColumnsMenu,
-	useDataTable,
-	type DataColumn,
-} from "@/components/design/DataTable";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FilterMenu } from "@/components/design/FilterMenu";
@@ -21,14 +14,12 @@ import { Pager } from "@/components/design/Pager";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { isManualJob } from "@/lib/job";
-import { useLayout } from "@/lib/layout";
 import { formatShortId, cn } from "@/lib/utils";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { agoLabel, maybeTsMs, type TimePreferences } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 
-import { parseVisibility, type Visibility } from "@/pages/resource/BuildsTable";
 import { OutcomeBadge } from "./OutcomeBadge";
 import {
 	ALL,
@@ -50,9 +41,6 @@ export const RUN_PARAMS = {
 	runRegion: parseAsString.withDefault(ALL),
 	runPage: pageTokensParser,
 };
-
-/** The columns the table hides until the viewer adds them. */
-const HIDDEN_RUN_COLUMNS = ["scheduled", "finished", "version"];
 
 function timeCell(ms: number | undefined, nowMs: number, pref: TimePreferences) {
 	return (
@@ -98,7 +86,7 @@ function columns(nowMs: number, pref: TimePreferences): DataColumn<JobRun>[] {
 			id: "scheduled",
 			header: "Scheduled",
 			size: 190,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: ({ row }) => timeCell(maybeTsMs(row.original.scheduledAt), nowMs, pref),
 		},
 		{
@@ -113,7 +101,7 @@ function columns(nowMs: number, pref: TimePreferences): DataColumn<JobRun>[] {
 			id: "finished",
 			header: "Finished",
 			size: 190,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: ({ row }) => timeCell(maybeTsMs(row.original.finishedAt), nowMs, pref),
 		},
 		{
@@ -158,15 +146,8 @@ function columns(nowMs: number, pref: TimePreferences): DataColumn<JobRun>[] {
 			id: "version",
 			header: "Version",
 			size: 110,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: ({ row }) => <span className="font-mono text-[12px]">{formatShortId(row.original.deploymentId)}</span>,
-		},
-		{
-			id: "actions",
-			header: ({ table }) => <DataTableColumnsMenu table={table} />,
-			meta: { label: "Actions", pinEnd: true },
-			enableHiding: false,
-			cell: () => null,
 		},
 	];
 }
@@ -210,19 +191,10 @@ export function JobRuns({
 		tokenPageLabel(pager.page, pageSize, runs.length, undefined),
 		listed.isPlaceholderData,
 	);
-	const [shownColumns, setShownColumns] = useLayout("tables.job.runs", parseVisibility);
-	const columnVisibility: Visibility = {
-		...Object.fromEntries(HIDDEN_RUN_COLUMNS.map((id) => [id, false])),
-		...shownColumns,
-	};
 	const table = useDataTable("job-runs", {
 		columns: columns(nowMs, pref),
 		data: runs,
 		getRowId: (run) => run.id,
-		state: { columnVisibility },
-		onColumnVisibilityChange: (updater) => {
-			setShownColumns(functionalUpdate(updater, columnVisibility));
-		},
 	});
 	const filtered = state.outcome !== ALL || region !== "";
 	const regionOptions = [

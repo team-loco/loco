@@ -167,7 +167,7 @@ export function SecretsPage({
 						<DataTable
 							table={table}
 							label="Secrets"
-							band
+
 							empty={
 								secrets.length === 0 ? (
 									<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">
@@ -271,6 +271,7 @@ function secretColumns({
 }): DataColumn<Secret>[] {
 	return [
 		{
+			meta: { primary: true },
 			id: "name",
 			header: "Name",
 			size: 220,

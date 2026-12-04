@@ -115,7 +115,7 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 				<ErrorCard error={members.error} fallbackMessage="Failed to load the members" minHeight="min-h-32" />
 			) : (
 				<>
-					<DataTable table={table} label="Members" band loading={members.isPending} />
+					<DataTable table={table} label="Members" loading={members.isPending} />
 					<Pager
 						label={shown.label}
 						page={shown.page}
