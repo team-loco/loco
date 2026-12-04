@@ -30,7 +30,7 @@ const hook = () =>
 	});
 const failure = () => new ConnectError("", Code.Unavailable);
 
-function fixture(empty = false) {
+function fixture(empty = false, installation = false) {
 	const state = { hooks: empty ? [] : [hook()], failReads: false, failSave: false };
 	const response = (offset = 0, size = 25) => ({
 		deliveries: Array.from({ length: Math.min(size, 31 - offset) }, (_, i) => ({
@@ -53,6 +53,7 @@ function fixture(empty = false) {
 		.on(WebhookService, {
 			listWebhooks: () => ({ webhooks: state.hooks }),
 			listWebhookDeliveries: (req) => {
+				if (req.installation !== installation) throw new ConnectError("wrong webhook scope", Code.InvalidArgument);
 				if (state.failReads) throw failure();
 				return response(req.pageToken === "" ? 0 : 25, req.pageSize || 25);
 			},
@@ -399,7 +400,7 @@ test("slash focuses page search and allows immediate typing", async () => {
 });
 
 test("system admins create installation webhooks and see the signing secret once", async () => {
-	const { api } = await setup(fixture(true), "", true);
+	const { api } = await setup(fixture(true, true), "", true);
 	await page.getByRole("button", { name: "New webhook", exact: true }).first().click();
 	const dialog = page.getByRole("dialog");
 	await expect.element(dialog).toMatchTextContent("New installation webhook");
@@ -426,4 +427,14 @@ test("system readers cannot read installation webhook configuration", async () =
 	const view = await setup(f, "", true);
 	await expect.poll(() => view.router.state.location.pathname).toBe("/system");
 	expect(f.api.requests(WebhookService, "listWebhooks")).toHaveLength(0);
+});
+
+test("installation webhook rows load recent delivery status with the installation target", async () => {
+	const { api } = await setup(fixture(false, true), "", true);
+	await expect
+		.element(page.getByRole("img", { name: "24 recent deliveries, 31 failing in total", exact: true }))
+		.toBeVisible();
+	expect(
+		api.requests(WebhookService, "listWebhookDeliveries").every((req) => req.installation && req.workspaceId === ""),
+	).toBe(true);
 });

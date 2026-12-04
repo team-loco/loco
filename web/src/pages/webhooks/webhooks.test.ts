@@ -210,6 +210,11 @@ test("installation event selection includes alerts, cluster health and system ro
 		"cluster.recovered",
 		"cluster.health_changed",
 		"system_role.granted",
+		"user.created",
+		"user.updated",
+		"user.deleted",
+		"cli_login.approved",
+		"cli_login.completed",
 		"invitation.created",
 	]) {
 		expect(types).toContain(type);

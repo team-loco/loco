@@ -131,6 +131,11 @@ const EVENT_TYPES: Record<string, AuditType> = {
 
 /** Events of the installation, listed only in the System audit log. */
 const INSTALLATION_LABELS: Record<string, string> = {
+	"user.created": "Created a user",
+	"user.updated": "Updated a user",
+	"user.deleted": "Deleted a user",
+	"cli_login.approved": "Approved a CLI login",
+	"cli_login.completed": "Completed a CLI login",
 	"cluster.silent": "Cluster stopped reporting",
 	"cluster.recovered": "Cluster resumed reporting",
 	"cluster.health_changed": "Cluster health changed",
