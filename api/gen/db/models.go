@@ -1272,6 +1272,13 @@ type Event struct {
 	RecordedAt     time.Time    `json:"recordedAt"`
 }
 
+type EventCluster struct {
+	ClusterID      uuid.UUID `json:"clusterId"`
+	Seq            int64     `json:"seq"`
+	StreamPosition *int64    `json:"streamPosition"`
+	EventType      string    `json:"eventType"`
+}
+
 type EventStreamCounter struct {
 	Singleton bool  `json:"singleton"`
 	Position  int64 `json:"position"`

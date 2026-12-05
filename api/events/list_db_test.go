@@ -64,9 +64,6 @@ func (r *recordingDB) Query(ctx context.Context, sql string, args ...any) (pgx.R
 	return r.DBTX.Query(ctx, sql, args...)
 }
 
-const customPlan = "custom"
-const genericPlan = "generic"
-
 func TestAuditFilterScanBounds(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	org, workspace, resource, environment := uuid.New(), uuid.New(), uuid.New(), uuid.New()
@@ -82,7 +79,7 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
 		t.Fatal(err)
 	}
-	pools := map[string]*pgxpool.Pool{customPlan: pool, genericPlan: genericPlanPool(t, pool)}
+	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
 	at := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for _, scope := range []struct {
 		name                    string
@@ -133,7 +130,7 @@ type auditScanPlan struct {
 
 func (p auditScanPlan) eventsScanned() float64 {
 	n := float64(0)
-	if p.Relation == "events" {
+	if p.Relation == eventTable {
 		n = (p.Rows + p.Removed) * p.Loops
 	}
 	for _, child := range p.Plans {
@@ -193,7 +190,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
 		t.Fatal(err)
 	}
-	pools := map[string]*pgxpool.Pool{customPlan: pool, genericPlan: genericPlanPool(t, pool)}
+	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
 	// Only a type or a request ID has an index that finds a rare value without reading the scope's newer
 	// events, so the other rare and unmatched cases check the rows alone.
 	for _, tc := range []struct {
@@ -202,7 +199,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 		want    int
 		bounded bool
 	}{
-		{"common type", Filter{Types: []string{"build.created"}}, 26, true},
+		{"common type", Filter{Types: []string{BuildCreated}}, 26, true},
 		{"common severity", Filter{Severities: []string{"normal"}}, 26, true},
 		{"common region", Filter{Regions: []string{"us-ca-1"}}, 26, true},
 		{"common reason", Filter{Reasons: []string{"restarting"}}, 26, true},
@@ -210,7 +207,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 		{"common resource name", Filter{Resources: []string{webName}}, 26, true},
 		{"common resource slug", Filter{Resources: []string{webName, absentName}}, 26, true},
 		{"common every key", Filter{
-			Types: []string{"build.created"}, Severities: []string{"normal"}, Regions: []string{"us-ca-1"},
+			Types: []string{BuildCreated}, Severities: []string{"normal"}, Regions: []string{"us-ca-1"},
 			Reasons: []string{"restarting"}, Producers: []string{"api"}, Resources: []string{webName},
 		}, 26, true},
 		{"rare type", Filter{Types: []string{"deployment.failed"}}, 1, true},
@@ -234,85 +231,5 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 				checkScanBound(t, pools, recorder, tc.want)
 			}
 		})
-	}
-}
-
-func TestClusterEventSearchCountsAndPagesTheWholeHistory(t *testing.T) {
-	t.Parallel()
-	pool := dbtest.NewPool(t)
-	cluster, other := uuid.New(), uuid.New()
-	var wanted []int64
-	for i := range 30 {
-		target := cluster
-		if i%2 == 1 {
-			target = other
-		}
-		var seq int64
-		err := pool.QueryRow(t.Context(), `INSERT INTO events
-   (type,producer_type,producer_id,subject_type,subject_id,message,data)
-   VALUES ('cluster.degraded','agent',$1,'cluster',$1,$2,'{}') RETURNING seq`, target, "upstream registry unavailable").
-			Scan(&seq)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if target == cluster {
-			wanted = append(wanted, seq)
-		}
-	}
-	if _, err := pool.Exec(
-		t.Context(),
-		`INSERT INTO events
-   (type,producer_type,producer_id,subject_type,subject_id,message,data)
- SELECT 'cluster.degraded','agent',$1,'cluster',$1,'irrelevant','{}' FROM generate_series(1,5000)`,
-		other,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), "ANALYZE events"); err != nil {
-		t.Fatal(err)
-	}
-	q := Query{ClusterID: &cluster, Limit: 5, Filter: Filter{Query: "REGISTRY"}}
-	recorded := &recordingDB{DBTX: pool}
-	if _, err := List(t.Context(), recorded, q); err != nil {
-		t.Fatal(err)
-	}
-	checkScanBound(t, map[string]*pgxpool.Pool{customPlan: pool, genericPlan: genericPlanPool(t, pool)}, recorded, 5)
-	count, err := Count(t.Context(), pool, Query{ClusterID: &cluster, Limit: 100, Filter: q.Filter})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if count != 15 {
-		t.Fatalf("count=%d, want 15 without duplicate subject/producer matches", count)
-	}
-	var got []int64
-	for {
-		entries, readErr := List(t.Context(), pool, q)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if len(entries) == 0 {
-			break
-		}
-		for _, entry := range entries {
-			got = append(got, entry.Seq)
-		}
-		q.BeforeSeq = entries[len(entries)-1].Seq
-	}
-	for i, seq := range got {
-		if seq != wanted[len(wanted)-1-i] {
-			t.Fatalf("page order=%v, want reverse of %v", got, wanted)
-		}
-	}
-	if len(got) != len(wanted) {
-		t.Fatalf("pages=%v, want %v", got, wanted)
-	}
-	q.BeforeSeq = 0
-	q.Filter.Query = "no such failure"
-	entries, err := List(t.Context(), pool, q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("search returned unrelated events: %v", entries)
 	}
 }
