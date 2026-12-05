@@ -123,7 +123,7 @@ export function EventsView({ clusterId = "" }: { clusterId?: string }) {
 	});
 	const facets = useQuery<EventMethod["input"], EventMethod["output"]>(
 		listEvents,
-		{ ...base, pageSize: 1, includeFacets: true },
+		{ ...base, filter: { query: text }, pageSize: 1, includeFacets: true },
 		{
 			enabled,
 			placeholderData: keepPreviousData,

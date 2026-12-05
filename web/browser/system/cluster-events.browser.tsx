@@ -143,20 +143,26 @@ test("cluster event resource actions keep the event's tenant and environment", a
 });
 
 test("cached workspace environments do not narrow cluster event history or streams", async () => {
-	const api = inspectionApi().on(EventAdminService, {
+	const api = inspectionApi();
+	const keepOpen = api.hold<{ events: never[]; cursor: string }>();
+	api.on(EventAdminService, {
 		listEvents: () => ({
 			events: [
 				{ id: "cached-scope", title: "Cluster recovered", type: "cluster.recovered", occurredAt: timestampFromMs(at) },
 			],
 			totalCount: 1,
+			streamCursor: "cached-scope-cursor",
 		}),
-		async *streamEvents() {},
+		async *streamEvents() {
+			yield await keepOpen.response;
+		},
 	});
 	const { queryClient } = await renderConsole(<SystemClusterEvents />, {
 		api,
 		route: `/system/clusters/${clusterId}/events`,
 		path: "/system/clusters/:clusterId/events",
 	});
+	await expect.poll(() => api.requests(EventAdminService, "streamEvents").length).toBeGreaterThan(0);
 	const cached = queryClient
 		.getQueryCache()
 		.getAll()
@@ -165,6 +171,12 @@ test("cached workspace environments do not narrow cluster event history or strea
 	queryClient.setQueryData(cached!.queryKey, { environments: [{ id: "cached-workspace-env", slug: "old" }] });
 	await page.getByRole("textbox", { name: "Search events", exact: true }).fill("cache-check");
 	await expect.poll(() => api.requests(EventAdminService, "listEvents").at(-1)?.filter?.query).toBe("cache-check");
+	const streamsBeforeReconnect = api.requests(EventAdminService, "streamEvents").length;
+	await page.getByRole("button", { name: "Pause", exact: true }).click();
+	await page.getByRole("button", { name: "Live", exact: true }).click();
+	await expect
+		.poll(() => api.requests(EventAdminService, "streamEvents").length)
+		.toBeGreaterThan(streamsBeforeReconnect);
 	for (const request of api.requests(EventAdminService, "listEvents")) expect(request.environmentId).toBe("");
 	for (const request of api.requests(EventAdminService, "streamEvents")) expect(request.environmentId).toBe("");
 });
@@ -196,4 +208,54 @@ test("live cluster arrivals refresh rows and counts with omitted default query f
 	arrival.release({ events: [next], cursor: "arrival-cursor" });
 	await expect.element(all).toMatchTextContent("2");
 	await expect.element(page.getByRole("table", { name: "Events", exact: true })).toMatchTextContent("Cluster degraded");
+});
+
+test("cluster event search updates facet requests and displayed counts", async () => {
+	const entries = [
+		{
+			id: "registry",
+			title: "Registry unavailable",
+			message: "Registry unavailable",
+			type: "cluster.health_changed",
+			occurredAt: timestampFromMs(at),
+		},
+		{
+			id: "controller",
+			title: "Controller restarted",
+			message: "Controller restarted",
+			type: "cluster.health_changed",
+			occurredAt: timestampFromMs(at),
+		},
+	];
+	const api = inspectionApi().on(EventAdminService, {
+		listEvents(request) {
+			const matching = entries.filter((entry) =>
+				entry.message.toLowerCase().includes(request.filter?.query.toLowerCase() ?? ""),
+			);
+			return {
+				events: matching,
+				totalCount: matching.length,
+				facets: [{ key: "type", values: [{ value: "cluster.health_changed", count: matching.length }] }],
+			};
+		},
+		async *streamEvents() {},
+	});
+	await renderConsole(<SystemClusterEvents />, {
+		api,
+		route: `/system/clusters/${clusterId}/events?live=0`,
+		path: "/system/clusters/:clusterId/events",
+	});
+	await page.getByRole("button", { name: "Event type", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: /^cluster.health_changed/ })).toMatchTextContent("2");
+	await userEvent.keyboard("{Escape}");
+	await page.getByRole("textbox", { name: "Search events", exact: true }).fill("registry");
+	await expect
+		.poll(() =>
+			api
+				.requests(EventAdminService, "listEvents")
+				.some((request) => request.includeFacets && request.filter?.query === "registry"),
+		)
+		.toBe(true);
+	await page.getByRole("button", { name: "Event type", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: /^cluster.health_changed/ })).toMatchTextContent("1");
 });
