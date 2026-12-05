@@ -588,6 +588,10 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
 	await expect.element(traceRow()).toMatchTextContent("acme");
+	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.includeAttributeKeys).toBe(false);
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.scope?.traceIds).toEqual(
+		summaries.map((summary) => summary.traceId).toSorted(),
+	);
 	const table = page.getByRole("table", { name: "Traces", exact: true });
 	const from = table.getByRole("columnheader", { name: "tenant.id", exact: true }).element();
 	const to = table.getByRole("columnheader", { name: "Resource", exact: true }).element();
@@ -664,7 +668,7 @@ test("column metadata keeps visible trace rows and typing stable when late trace
 	const pending = api.hold<{ summaries: typeof summaries }>();
 	api.on(ObservabilityService, {
 		listTraces: async (request) => {
-			if (request.includeAttributeKeys) return await pending.response;
+			if (request.scope?.traceIds.length) return await pending.response;
 			return { summaries };
 		},
 	});
@@ -699,7 +703,7 @@ test("column metadata keeps visible trace rows and typing stable when late trace
 	await userEvent.keyboard("tp.");
 	await expect.element(columnSearch).toHaveValue("http.");
 	expect(rows()).toEqual(before);
-	expect(api.requests(ObservabilityService, "listTraces").filter((r) => !r.includeAttributeKeys)).toHaveLength(1);
+	expect(api.requests(ObservabilityService, "listTraces").filter((r) => !r.scope?.traceIds.length)).toHaveLength(1);
 	await page.getByRole("option", { name: "http.route", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	expect(rows()).toEqual(before);
@@ -713,7 +717,7 @@ test("Live advances trace reads and Pause holds the current window", async () =>
 		const { api } = traceApi();
 		const { router } = await renderTraces(api);
 		await expect.element(traceRow()).toBeVisible();
-		const last = () => api.requests(ObservabilityService, "listTraces").findLast((r) => !r.includeAttributeKeys)!;
+		const last = () => api.requests(ObservabilityService, "listTraces").findLast((r) => !r.scope?.traceIds.length)!;
 		const end = (r: ReturnType<typeof last>) => Number(r.endTime!.seconds) * 1000 + r.endTime!.nanos / 1000000;
 		await page.getByRole("button", { name: /Past 15 minutes/ }).click();
 		await page.getByRole("button", { name: "Live", exact: true }).click();

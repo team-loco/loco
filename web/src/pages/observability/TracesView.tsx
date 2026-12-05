@@ -110,7 +110,8 @@ function TraceSession({
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
 	const [pickerOpen, setPickerOpen] = useState(false);
-	const live = params.live === "1" && range.kind === "relative" && params.page.length === 0;
+	const firstPageLive = params.live === "1" && params.page.length === 0;
+	const live = firstPageLive && range.kind === "relative";
 	const now = useNow(live ? ARRIVAL_POLL_MS : undefined).getTime();
 	const visibleColumns = [...new Set(params.traceCols)];
 	const attributeKeys = visibleColumns
@@ -189,6 +190,8 @@ function TraceSession({
 	});
 
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
+	const metadataReady = runnable && traces.length > 0;
+	const metadataRequested = pickerOpen || attributeKeys.length > 0;
 	const metadata = useQuery(
 		listTraces,
 		{
@@ -200,7 +203,7 @@ function TraceSession({
 			pageSize: params.size,
 		},
 		{
-			enabled: scopeReady && runnable && traces.length > 0 && (pickerOpen || attributeKeys.length > 0),
+			enabled: metadataReady && metadataRequested,
 			staleTime: Infinity,
 		},
 	);
