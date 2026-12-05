@@ -95,8 +95,8 @@ type Querier interface {
 	CreateSessionToken(ctx context.Context, arg CreateSessionTokenParams) error
 	// User queries for sqlc
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	CreateWebhook(ctx context.Context, arg CreateWebhookParams) (Webhook, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (uuid.UUID, error)
-	CreateWorkspaceWebhook(ctx context.Context, arg CreateWorkspaceWebhookParams) (Webhook, error)
 	DeleteAPITokenByHash(ctx context.Context, tokenHash string) error
 	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error
 	DeleteAlert(ctx context.Context, fingerprint string) error
@@ -115,7 +115,6 @@ type Querier interface {
 	// session is fully dead once the refresh token expires (access expiry alone is not enough)
 	DeleteExpiredSessionTokens(ctx context.Context) error
 	DeleteExpiredUsedRefreshTokens(ctx context.Context) error
-	DeleteInstallWebhooksExcept(ctx context.Context, urls []string) (int64, error)
 	DeleteOrg(ctx context.Context, id uuid.UUID) error
 	DeleteResource(ctx context.Context, id uuid.UUID) error
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
@@ -128,9 +127,9 @@ type Querier interface {
 	DeleteStoppedBuildRegistryCredentials(ctx context.Context) (int64, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	DeleteWebSessionByAccessHash(ctx context.Context, accessTokenHash string) error
+	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
-	DeleteWorkspaceWebhook(ctx context.Context, arg DeleteWorkspaceWebhookParams) (int64, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
 	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
@@ -216,6 +215,7 @@ type Querier interface {
 	GetUserWithActivity(ctx context.Context, id uuid.UUID) (GetUserWithActivityRow, error)
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
+	GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook, error)
 	// The delivery's event with its producer and, for a build or deployment, the principal that requested
 	// it; or its audit record with the principal, the target as subject and its changes. Principals carry
 	// the name and email the audit record holds.
@@ -223,7 +223,6 @@ type Querier interface {
 	GetWorkspaceByIDQuery(ctx context.Context, id uuid.UUID) (GetWorkspaceByIDQueryRow, error)
 	GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceID uuid.UUID) (Environment, error)
 	GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id uuid.UUID) (GetWorkspaceOrganizationIDByResourceIDRow, error)
-	GetWorkspaceWebhook(ctx context.Context, arg GetWorkspaceWebhookParams) (Webhook, error)
 	HasInaccessibleAccountDeletionTokens(ctx context.Context, arg HasInaccessibleAccountDeletionTokensParams) (bool, error)
 	HasScopeInOrg(ctx context.Context, arg HasScopeInOrgParams) (*bool, error)
 	InsertAuditRecord(ctx context.Context, arg InsertAuditRecordParams) (uuid.UUID, error)
@@ -299,7 +298,7 @@ type Querier interface {
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
-	ListInstallWebhookIDs(ctx context.Context) ([]ListInstallWebhookIDsRow, error)
+	ListInstallWebhooks(ctx context.Context) ([]Webhook, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
 	// The jobs among resource_ids configured in the environment that the caller can read, with the
 	// record of their pause, the schedules of the versions placed in the region (every region when
@@ -387,7 +386,6 @@ type Querier interface {
 	LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error)
 	LockEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
 	LockEventStreamCounter(ctx context.Context) (int64, error)
-	LockInstallWebhooks(ctx context.Context, lockKey int64) error
 	LockJobRun(ctx context.Context, id uuid.UUID) (JobRun, error)
 	LockManualJobRun(ctx context.Context, arg LockManualJobRunParams) (LockManualJobRunRow, error)
 	LockOrgForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -410,13 +408,13 @@ type Querier interface {
 	LockUserAdminOrganizations(ctx context.Context, userID uuid.UUID) ([]LockUserAdminOrganizationsRow, error)
 	LockUserForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
+	LockWebhook(ctx context.Context, arg LockWebhookParams) (Webhook, error)
 	LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhookDeliveryStatusParams) (string, error)
 	LockWorkspace(ctx context.Context, id uuid.UUID) (LockWorkspaceRow, error)
 	LockWorkspaceEnvironments(ctx context.Context, id uuid.UUID) error
 	LockWorkspaceForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockWorkspaceForDeletion(ctx context.Context, id uuid.UUID) (LockWorkspaceForDeletionRow, error)
 	LockWorkspaceOrganization(ctx context.Context, id uuid.UUID) error
-	LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWebhookParams) (Webhook, error)
 	MarkAlertAbsent(ctx context.Context, arg MarkAlertAbsentParams) error
 	MarkBuildImageDeleted(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkBuildRunning(ctx context.Context, arg MarkBuildRunningParams) (int64, error)
@@ -499,7 +497,7 @@ type Querier interface {
 	RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmentKeyParams) (int64, error)
 	RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
-	RotateWorkspaceWebhookSecret(ctx context.Context, arg RotateWorkspaceWebhookSecretParams) (Webhook, error)
+	RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error)
 	// Entries sharing a started_at belong to one started sign-in.
 	SetAuthState(ctx context.Context, arg SetAuthStateParams) error
 	SetClusterJoinToken(ctx context.Context, arg SetClusterJoinTokenParams) (uuid.UUID, error)
@@ -549,9 +547,8 @@ type Querier interface {
 	// A job's pause keeps the record of the action that started it, as in UpsertResourceEnvironment.
 	UpdateResourceEnvironmentSpec(ctx context.Context, arg UpdateResourceEnvironmentSpecParams) (int64, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
+	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
-	UpdateWorkspaceWebhook(ctx context.Context, arg UpdateWorkspaceWebhookParams) (Webhook, error)
-	UpsertInstallWebhook(ctx context.Context, arg UpsertInstallWebhookParams) error
 	UpsertJobRunAttempt(ctx context.Context, arg UpsertJobRunAttemptParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)
 	UpsertPlacement(ctx context.Context, arg UpsertPlacementParams) (UpsertPlacementRow, error)

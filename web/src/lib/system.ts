@@ -6,6 +6,7 @@ import { matchPath } from "react-router";
 
 export const SYSTEM_PATH = "/system";
 export const CLUSTERS_PATH = "/system/clusters";
+export const SYSTEM_WEBHOOKS_PATH = "/system/webhooks";
 export const SYSTEM_AUDIT_PATH = "/system/audit";
 export const NEW_CLUSTER_PATH = "/system/clusters/new";
 /** The cluster ID Loco's ingestion stamps on the control plane's own telemetry. */
@@ -19,7 +20,11 @@ export function orgPath(orgId: string): string {
 export const OPERATORS_PATH = "/system/operators";
 export const USERS_PATH = "/system/users";
 
-export const SYSTEM_VIEW_TITLE = { logs: "Logs", metrics: "Metrics", traces: "Traces" } as const;
+export const SYSTEM_VIEW_TITLE = {
+	logs: "Logs",
+	metrics: "Metrics",
+	traces: "Traces",
+} as const;
 
 export function clusterPath(clusterId: string): string {
 	return `${CLUSTERS_PATH}/${clusterId}`;
@@ -95,7 +100,10 @@ export interface RegionGroup {
 export function regionGroups(clusters: readonly Cluster[]): RegionGroup[] {
 	const byRegion = new Map<string, RegionGroup>();
 	for (const cluster of clusters) {
-		const group = byRegion.get(cluster.region) ?? { region: cluster.region, clusters: [] };
+		const group = byRegion.get(cluster.region) ?? {
+			region: cluster.region,
+			clusters: [],
+		};
 		group.clusters.push({ cluster, state: clusterState(cluster) });
 		byRegion.set(cluster.region, group);
 	}

@@ -2,21 +2,19 @@
 title: "Webhooks"
 ---
 
-Install webhooks deliver platform events to operator-configured HTTP(S) consumers. Configure `INSTALL_WEBHOOKS` on the API with a JSON array of objects containing `url`, `secret`, and `eventTypes`; an empty `eventTypes` array receives every event. Each signing secret is `whsec_` followed by standard base64 encoding of exactly 32 bytes. Keep these credentials in the API environment Secret.
+Install webhooks deliver events from the entire installation to operator-configured HTTP(S) consumers. System admins manage them under **System → Webhooks**, or through `WebhookService` with `installation: true` and no `workspaceId`. Every installation-webhook call, including reads, requires `system:admin`.
 
-Operators route install webhook events to any notifier, such as ntfy or Slack, by pointing an install webhook at a receiver they run that forwards the events.
+Choose **New webhook**, enter an optional name and receiver URL, then select **All events** or **Choose events**. The API generates the signing secret and shows it once. Copy it to your receiver before closing the dialog. The receiver can forward events to a notifier such as ntfy or Slack.
 
-```json
-[
-  {
-    "url": "https://notifications.example.com/events",
-    "secret": "whsec_BASE64_SIGNING_KEY",
-    "eventTypes": ["invitation.created", "invitation.resent"]
-  }
-]
+```sh
+curl -sS "$LOCO_API/loco.webhook.v1.WebhookService/CreateWebhook" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"installation":true,"name":"Installation alerts","url":"https://notifications.example.com/events","eventTypes":["alert.firing","alert.resolved"]}'
 ```
 
-The example's signing key is a placeholder. The API seals configured signing keys with the secrets key provider at startup.
+The response contains `webhook` and `secret`. A signing secret is `whsec_` followed by standard base64 encoding of 32 random bytes. PostgreSQL stores the secret encrypted with a per-webhook data key, wrapped by the configured [secrets key provider](secrets-key-provider.md). Lists and delivery history never return it. Configuration and secrets persist across API restarts.
+
+Installation webhooks support the same editing, deletion, test events, delivery history, redelivery and secret rotation described below. Set `installation: true` instead of `workspaceId` on each request. Installation receivers may use HTTP or private addresses; workspace receivers follow the network restrictions below. Two installation webhooks cannot use the same URL.
 
 Events enter the webhook outbox in the transaction that changes platform state, and the same transaction queues a River job for each delivery. API replicas send the deliveries asynchronously, up to 10 at a time each, and retry failures according to `WEBHOOK_RETRY_DELAYS`; `WEBHOOK_TIMEOUT` bounds each attempt. An invitation RPC does not wait for the consumer. Consumers must handle repeated deliveries. The API deletes a delivery's history 30 days after it was created, independent of `EVENTS_RETENTION` and `AUDIT_RETENTION`.
 
@@ -24,7 +22,7 @@ Requests carry `Webhook-Id`, `Webhook-Timestamp`, and `Webhook-Signature`. Verif
 
 ## Workspace webhooks
 
-A workspace webhook delivers the events of one workspace to an HTTPS endpoint. Workspace admins create and manage them on the workspace's **Webhooks** page or through `WebhookService`; every `WebhookService` call requires `workspace:admin`. Deliveries use the outbox, retries, headers and signatures described above.
+A workspace webhook delivers the events of one workspace to an HTTPS endpoint. Workspace admins create and manage them on the workspace's **Webhooks** page or through `WebhookService`; every workspace-webhook call requires `workspace:admin`. Deliveries use the outbox, retries, headers and signatures described above.
 
 ### Create a webhook
 

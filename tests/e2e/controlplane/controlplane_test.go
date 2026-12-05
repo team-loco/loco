@@ -276,13 +276,18 @@ func (cp *controlPlane) upgrade(t *testing.T, overrides ...string) {
 // waitAPIReady waits until every API pod passes its readiness check in one round and the kubelet marks it Ready.
 func (cp *controlPlane) waitAPIReady(t *testing.T) {
 	t.Helper()
-	ns := []string{"-n", cp.namespace}
 	path, port := cp.apiReadinessProbe(t)
 	selector := "app=" + release + "-api"
-	pods := strings.Fields(
-		c.MustKubectl(t, append(ns, "get", "pods", "-l", selector, "-o", "jsonpath={.items[*].metadata.name}")...),
-	)
 	platform.Eventually(t, loginTimeout, "every API pod passes its readiness check", func(ctx context.Context) error {
+		rawPods, err := c.Kubectl(ctx, "-n", cp.namespace, "get", "pods", "-l", selector,
+			"-o", "jsonpath={.items[*].metadata.name}")
+		if err != nil {
+			return err
+		}
+		pods := strings.Fields(rawPods)
+		if len(pods) == 0 {
+			return fmt.Errorf("no API pods match %s", selector)
+		}
 		for _, pod := range pods {
 			raw := "/api/v1/namespaces/" + cp.namespace + "/pods/" + pod + ":" + port + "/proxy" + path
 			if _, err := c.Kubectl(ctx, "get", "--raw", raw); err != nil {
@@ -291,8 +296,8 @@ func (cp *controlPlane) waitAPIReady(t *testing.T) {
 		}
 		return nil
 	})
-	c.MustKubectl(t, append(ns, "wait", "--for=condition=Ready", "pod", "-l", selector,
-		"--timeout", installTimeout.String())...)
+	c.MustKubectl(t, "-n", cp.namespace, "wait", "--for=condition=Ready", "pod", "-l", selector,
+		"--timeout", installTimeout.String())
 }
 
 // apiReadinessProbe returns the API readiness probe's path and its port as a number.

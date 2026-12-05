@@ -10,9 +10,6 @@ import (
 	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
 )
 
-// installWebhookSecret signs the deliveries to the install webhook: whsec_ and the base64 of 32 zero bytes.
-const installWebhookSecret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-
 // WebhookEvent is one event delivered to the install webhook.
 type WebhookEvent struct {
 	Type    string         `json:"type"`
@@ -35,18 +32,23 @@ type WebhookReceiver struct {
 	srv    *httptest.Server
 	mu     sync.Mutex
 	events []WebhookEvent
+	secret string
 }
 
 func startWebhookReceiver() *WebhookReceiver {
-	verifier, err := standardwebhooks.NewWebhook(installWebhookSecret)
-	if err != nil {
-		panic(err)
-	}
 	r := &WebhookReceiver{}
 	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		r.mu.Lock()
+		secret := r.secret
+		r.mu.Unlock()
+		verifier, err := standardwebhooks.NewWebhook(secret)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
 		if err = verifier.Verify(body, req.Header); err != nil {

@@ -64,32 +64,34 @@ func (q *Queries) CountWorkspaceWebhooks(ctx context.Context, workspaceID uuid.U
 	return count, err
 }
 
-const createWorkspaceWebhook = `-- name: CreateWorkspaceWebhook :one
+const createWebhook = `-- name: CreateWebhook :one
 INSERT INTO webhooks (id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, event_types, created_by)
 VALUES (
-    $1, 'workspace', $2::uuid, $3, $4,
-    $5, $6, $7, $8,
-    $9, $10
+    $1, $2::webhook_kind, $3::uuid, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11
 )
 RETURNING id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at
 `
 
-type CreateWorkspaceWebhookParams struct {
-	ID          uuid.UUID  `json:"id"`
-	WorkspaceID uuid.UUID  `json:"workspaceId"`
-	Name        string     `json:"name"`
-	Url         string     `json:"url"`
-	Provider    string     `json:"provider"`
-	KekID       string     `json:"kekId"`
-	WrappedDek  []byte     `json:"wrappedDek"`
-	Secret      []byte     `json:"secret"`
-	EventTypes  []string   `json:"eventTypes"`
-	CreatedBy   *uuid.UUID `json:"createdBy"`
+type CreateWebhookParams struct {
+	ID          uuid.UUID   `json:"id"`
+	Kind        WebhookKind `json:"kind"`
+	WorkspaceID *uuid.UUID  `json:"workspaceId"`
+	Name        string      `json:"name"`
+	Url         string      `json:"url"`
+	Provider    string      `json:"provider"`
+	KekID       string      `json:"kekId"`
+	WrappedDek  []byte      `json:"wrappedDek"`
+	Secret      []byte      `json:"secret"`
+	EventTypes  []string    `json:"eventTypes"`
+	CreatedBy   *uuid.UUID  `json:"createdBy"`
 }
 
-func (q *Queries) CreateWorkspaceWebhook(ctx context.Context, arg CreateWorkspaceWebhookParams) (Webhook, error) {
-	row := q.db.QueryRow(ctx, createWorkspaceWebhook,
+func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) (Webhook, error) {
+	row := q.db.QueryRow(ctx, createWebhook,
 		arg.ID,
+		arg.Kind,
 		arg.WorkspaceID,
 		arg.Name,
 		arg.Url,
@@ -120,13 +122,19 @@ func (q *Queries) CreateWorkspaceWebhook(ctx context.Context, arg CreateWorkspac
 	return i, err
 }
 
-const deleteInstallWebhooksExcept = `-- name: DeleteInstallWebhooksExcept :execrows
+const deleteWebhook = `-- name: DeleteWebhook :execrows
 DELETE FROM webhooks
-WHERE kind = 'install' AND NOT (url = ANY($1::text[]))
+WHERE id = $1 AND kind = $2::webhook_kind AND workspace_id IS NOT DISTINCT FROM $3::uuid
 `
 
-func (q *Queries) DeleteInstallWebhooksExcept(ctx context.Context, urls []string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteInstallWebhooksExcept, urls)
+type DeleteWebhookParams struct {
+	ID          uuid.UUID   `json:"id"`
+	Kind        WebhookKind `json:"kind"`
+	WorkspaceID *uuid.UUID  `json:"workspaceId"`
+}
+
+func (q *Queries) DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWebhook, arg.ID, arg.Kind, arg.WorkspaceID)
 	if err != nil {
 		return 0, err
 	}
@@ -149,24 +157,6 @@ type DeleteWebhookDeliveriesBeforeParams struct {
 
 func (q *Queries) DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteWebhookDeliveriesBefore, arg.Cutoff, arg.BatchSize)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const deleteWorkspaceWebhook = `-- name: DeleteWorkspaceWebhook :execrows
-DELETE FROM webhooks
-WHERE id = $1 AND kind = 'workspace' AND workspace_id = $2::uuid
-`
-
-type DeleteWorkspaceWebhookParams struct {
-	ID          uuid.UUID `json:"id"`
-	WorkspaceID uuid.UUID `json:"workspaceId"`
-}
-
-func (q *Queries) DeleteWorkspaceWebhook(ctx context.Context, arg DeleteWorkspaceWebhookParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteWorkspaceWebhook, arg.ID, arg.WorkspaceID)
 	if err != nil {
 		return 0, err
 	}
@@ -205,6 +195,39 @@ func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getWebhook = `-- name: GetWebhook :one
+SELECT id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at FROM webhooks
+WHERE id = $1 AND kind = $2::webhook_kind AND workspace_id IS NOT DISTINCT FROM $3::uuid
+`
+
+type GetWebhookParams struct {
+	ID          uuid.UUID   `json:"id"`
+	Kind        WebhookKind `json:"kind"`
+	WorkspaceID *uuid.UUID  `json:"workspaceId"`
+}
+
+func (q *Queries) GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook, error) {
+	row := q.db.QueryRow(ctx, getWebhook, arg.ID, arg.Kind, arg.WorkspaceID)
+	var i Webhook
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Url,
+		&i.Provider,
+		&i.KekID,
+		&i.WrappedDek,
+		&i.Secret,
+		&i.PreviousSecret,
+		&i.PreviousSecretExpiresAt,
+		&i.EventTypes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getWebhookDeliveryPayload = `-- name: GetWebhookDeliveryPayload :one
@@ -321,57 +344,35 @@ func (q *Queries) GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (
 	return i, err
 }
 
-const getWorkspaceWebhook = `-- name: GetWorkspaceWebhook :one
-SELECT id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at FROM webhooks
-WHERE id = $1 AND kind = 'workspace' AND workspace_id = $2::uuid
+const listInstallWebhooks = `-- name: ListInstallWebhooks :many
+SELECT id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at FROM webhooks WHERE kind = 'install' ORDER BY created_at
 `
 
-type GetWorkspaceWebhookParams struct {
-	ID          uuid.UUID `json:"id"`
-	WorkspaceID uuid.UUID `json:"workspaceId"`
-}
-
-func (q *Queries) GetWorkspaceWebhook(ctx context.Context, arg GetWorkspaceWebhookParams) (Webhook, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceWebhook, arg.ID, arg.WorkspaceID)
-	var i Webhook
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.Url,
-		&i.Provider,
-		&i.KekID,
-		&i.WrappedDek,
-		&i.Secret,
-		&i.PreviousSecret,
-		&i.PreviousSecretExpiresAt,
-		&i.EventTypes,
-		&i.CreatedBy,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const listInstallWebhookIDs = `-- name: ListInstallWebhookIDs :many
-SELECT id, url FROM webhooks WHERE kind = 'install'
-`
-
-type ListInstallWebhookIDsRow struct {
-	ID  uuid.UUID `json:"id"`
-	Url string    `json:"url"`
-}
-
-func (q *Queries) ListInstallWebhookIDs(ctx context.Context) ([]ListInstallWebhookIDsRow, error) {
-	rows, err := q.db.Query(ctx, listInstallWebhookIDs)
+func (q *Queries) ListInstallWebhooks(ctx context.Context) ([]Webhook, error) {
+	rows, err := q.db.Query(ctx, listInstallWebhooks)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListInstallWebhookIDsRow
+	var items []Webhook
 	for rows.Next() {
-		var i ListInstallWebhookIDsRow
-		if err := rows.Scan(&i.ID, &i.Url); err != nil {
+		var i Webhook
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.Url,
+			&i.Provider,
+			&i.KekID,
+			&i.WrappedDek,
+			&i.Secret,
+			&i.PreviousSecret,
+			&i.PreviousSecretExpiresAt,
+			&i.EventTypes,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -497,46 +498,20 @@ func (q *Queries) ListWorkspaceWebhooks(ctx context.Context, workspaceID uuid.UU
 	return items, nil
 }
 
-const lockInstallWebhooks = `-- name: LockInstallWebhooks :exec
-SELECT pg_advisory_xact_lock($1::bigint)
-`
-
-func (q *Queries) LockInstallWebhooks(ctx context.Context, lockKey int64) error {
-	_, err := q.db.Exec(ctx, lockInstallWebhooks, lockKey)
-	return err
-}
-
-const lockWebhookDeliveryStatus = `-- name: LockWebhookDeliveryStatus :one
-SELECT status FROM webhook_deliveries
-WHERE id = $1 AND webhook_id = $2
-FOR UPDATE
-`
-
-type LockWebhookDeliveryStatusParams struct {
-	ID        uuid.UUID `json:"id"`
-	WebhookID uuid.UUID `json:"webhookId"`
-}
-
-func (q *Queries) LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhookDeliveryStatusParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockWebhookDeliveryStatus, arg.ID, arg.WebhookID)
-	var status string
-	err := row.Scan(&status)
-	return status, err
-}
-
-const lockWorkspaceWebhook = `-- name: LockWorkspaceWebhook :one
+const lockWebhook = `-- name: LockWebhook :one
 SELECT id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at FROM webhooks
-WHERE id = $1 AND kind = 'workspace' AND workspace_id = $2::uuid
+WHERE id = $1 AND kind = $2::webhook_kind AND workspace_id IS NOT DISTINCT FROM $3::uuid
 FOR UPDATE
 `
 
-type LockWorkspaceWebhookParams struct {
-	ID          uuid.UUID `json:"id"`
-	WorkspaceID uuid.UUID `json:"workspaceId"`
+type LockWebhookParams struct {
+	ID          uuid.UUID   `json:"id"`
+	Kind        WebhookKind `json:"kind"`
+	WorkspaceID *uuid.UUID  `json:"workspaceId"`
 }
 
-func (q *Queries) LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWebhookParams) (Webhook, error) {
-	row := q.db.QueryRow(ctx, lockWorkspaceWebhook, arg.ID, arg.WorkspaceID)
+func (q *Queries) LockWebhook(ctx context.Context, arg LockWebhookParams) (Webhook, error) {
+	row := q.db.QueryRow(ctx, lockWebhook, arg.ID, arg.Kind, arg.WorkspaceID)
 	var i Webhook
 	err := row.Scan(
 		&i.ID,
@@ -555,6 +530,24 @@ func (q *Queries) LockWorkspaceWebhook(ctx context.Context, arg LockWorkspaceWeb
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const lockWebhookDeliveryStatus = `-- name: LockWebhookDeliveryStatus :one
+SELECT status FROM webhook_deliveries
+WHERE id = $1 AND webhook_id = $2
+FOR UPDATE
+`
+
+type LockWebhookDeliveryStatusParams struct {
+	ID        uuid.UUID `json:"id"`
+	WebhookID uuid.UUID `json:"webhookId"`
+}
+
+func (q *Queries) LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhookDeliveryStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockWebhookDeliveryStatus, arg.ID, arg.WebhookID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :exec
@@ -586,29 +579,31 @@ func (q *Queries) RequeueWebhookDelivery(ctx context.Context, id uuid.UUID) erro
 	return err
 }
 
-const rotateWorkspaceWebhookSecret = `-- name: RotateWorkspaceWebhookSecret :one
+const rotateWebhookSecret = `-- name: RotateWebhookSecret :one
 UPDATE webhooks
 SET previous_secret = CASE WHEN $1::int > 0 THEN secret END,
     previous_secret_expires_at = CASE
         WHEN $1::int > 0 THEN NOW() + make_interval(secs => $1::int)
     END,
     secret = $2
-WHERE id = $3 AND kind = 'workspace' AND workspace_id = $4::uuid
+WHERE id = $3 AND kind = $4::webhook_kind AND workspace_id IS NOT DISTINCT FROM $5::uuid
 RETURNING id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at
 `
 
-type RotateWorkspaceWebhookSecretParams struct {
-	GraceSeconds int32     `json:"graceSeconds"`
-	Secret       []byte    `json:"secret"`
-	ID           uuid.UUID `json:"id"`
-	WorkspaceID  uuid.UUID `json:"workspaceId"`
+type RotateWebhookSecretParams struct {
+	GraceSeconds int32       `json:"graceSeconds"`
+	Secret       []byte      `json:"secret"`
+	ID           uuid.UUID   `json:"id"`
+	Kind         WebhookKind `json:"kind"`
+	WorkspaceID  *uuid.UUID  `json:"workspaceId"`
 }
 
-func (q *Queries) RotateWorkspaceWebhookSecret(ctx context.Context, arg RotateWorkspaceWebhookSecretParams) (Webhook, error) {
-	row := q.db.QueryRow(ctx, rotateWorkspaceWebhookSecret,
+func (q *Queries) RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error) {
+	row := q.db.QueryRow(ctx, rotateWebhookSecret,
 		arg.GraceSeconds,
 		arg.Secret,
 		arg.ID,
+		arg.Kind,
 		arg.WorkspaceID,
 	)
 	var i Webhook
@@ -631,27 +626,29 @@ func (q *Queries) RotateWorkspaceWebhookSecret(ctx context.Context, arg RotateWo
 	return i, err
 }
 
-const updateWorkspaceWebhook = `-- name: UpdateWorkspaceWebhook :one
+const updateWebhook = `-- name: UpdateWebhook :one
 UPDATE webhooks
 SET name = $1, url = $2, event_types = $3
-WHERE id = $4 AND kind = 'workspace' AND workspace_id = $5::uuid
+WHERE id = $4 AND kind = $5::webhook_kind AND workspace_id IS NOT DISTINCT FROM $6::uuid
 RETURNING id, kind, workspace_id, name, url, provider, kek_id, wrapped_dek, secret, previous_secret, previous_secret_expires_at, event_types, created_by, created_at
 `
 
-type UpdateWorkspaceWebhookParams struct {
-	Name        string    `json:"name"`
-	Url         string    `json:"url"`
-	EventTypes  []string  `json:"eventTypes"`
-	ID          uuid.UUID `json:"id"`
-	WorkspaceID uuid.UUID `json:"workspaceId"`
+type UpdateWebhookParams struct {
+	Name        string      `json:"name"`
+	Url         string      `json:"url"`
+	EventTypes  []string    `json:"eventTypes"`
+	ID          uuid.UUID   `json:"id"`
+	Kind        WebhookKind `json:"kind"`
+	WorkspaceID *uuid.UUID  `json:"workspaceId"`
 }
 
-func (q *Queries) UpdateWorkspaceWebhook(ctx context.Context, arg UpdateWorkspaceWebhookParams) (Webhook, error) {
-	row := q.db.QueryRow(ctx, updateWorkspaceWebhook,
+func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error) {
+	row := q.db.QueryRow(ctx, updateWebhook,
 		arg.Name,
 		arg.Url,
 		arg.EventTypes,
 		arg.ID,
+		arg.Kind,
 		arg.WorkspaceID,
 	)
 	var i Webhook
@@ -672,42 +669,4 @@ func (q *Queries) UpdateWorkspaceWebhook(ctx context.Context, arg UpdateWorkspac
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const upsertInstallWebhook = `-- name: UpsertInstallWebhook :exec
-INSERT INTO webhooks (id, kind, url, provider, kek_id, wrapped_dek, secret, event_types)
-VALUES (
-    $1, 'install', $2,
-    $3, $4, $5, $6,
-    $7
-)
-ON CONFLICT (url) WHERE kind = 'install'
-DO UPDATE SET provider = EXCLUDED.provider,
-              kek_id = EXCLUDED.kek_id,
-              wrapped_dek = EXCLUDED.wrapped_dek,
-              secret = EXCLUDED.secret,
-              event_types = EXCLUDED.event_types
-`
-
-type UpsertInstallWebhookParams struct {
-	ID         uuid.UUID `json:"id"`
-	Url        string    `json:"url"`
-	Provider   string    `json:"provider"`
-	KekID      string    `json:"kekId"`
-	WrappedDek []byte    `json:"wrappedDek"`
-	Secret     []byte    `json:"secret"`
-	EventTypes []string  `json:"eventTypes"`
-}
-
-func (q *Queries) UpsertInstallWebhook(ctx context.Context, arg UpsertInstallWebhookParams) error {
-	_, err := q.db.Exec(ctx, upsertInstallWebhook,
-		arg.ID,
-		arg.Url,
-		arg.Provider,
-		arg.KekID,
-		arg.WrappedDek,
-		arg.Secret,
-		arg.EventTypes,
-	)
-	return err
 }

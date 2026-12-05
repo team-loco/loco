@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import {
 	chosenLabel,
 	groupCountLabel,
-	isHttpsUrl,
+	isWebhookUrl,
 	isPrivateAddress,
 	isUrlRejection,
 	webhookEventGroups,
@@ -29,8 +29,6 @@ import {
 
 type Mode = "all" | "choose";
 
-const GROUPS = webhookEventGroups();
-const EVENT_COUNT = GROUPS.reduce((n, g) => n + g.types.length, 0);
 const NO_TYPES: string[] = [];
 const NAME_MAX = 100;
 
@@ -58,6 +56,18 @@ export function NewWebhookDialog({
 		setSecret(null);
 		onClose();
 	};
+	let title = <>Edit webhook</>;
+	if (secret !== null) title = <>Signing secret</>;
+	else if (webhook === undefined) {
+		title =
+			workspaceId === "" ? (
+				<>New installation webhook</>
+			) : (
+				<>
+					New webhook in <InlineCode>{workspaceName}</InlineCode>
+				</>
+			);
+	}
 	return (
 		<Dialog
 			open={open}
@@ -68,17 +78,7 @@ export function NewWebhookDialog({
 		>
 			{open && (
 				<DialogContent
-					title={
-						secret !== null ? (
-							"Signing secret"
-						) : webhook === undefined ? (
-							<>
-								New webhook in <InlineCode>{workspaceName}</InlineCode>
-							</>
-						) : (
-							"Edit webhook"
-						)
-					}
+					title={title}
 					className={secret === null ? "w-[560px]" : undefined}
 					showCloseButton={secret === null}
 					initialFocus={nameRef}
@@ -133,19 +133,27 @@ function NewWebhookForm({
 
 	const target = url.trim();
 	const rejected = isUrlRejection(mutation.error);
-	const httpsUrl = isHttpsUrl(target);
-	const urlError = isPrivateAddress(target)
-		? "Private and reserved addresses are blocked."
-		: target !== "" && !httpsUrl
-			? "Use an https:// URL."
-			: rejected
-				? getErrorMessage(mutation.error)
-				: null;
-	const ok = httpsUrl && !isPrivateAddress(target) && (mode === "all" || types.size > 0);
+	const installation = workspaceId === "";
+	const validUrl = isWebhookUrl(target, installation);
+	const privateBlocked = !installation && isPrivateAddress(target);
+	let urlError: string | null = null;
+	if (privateBlocked) urlError = "Private and reserved addresses are blocked.";
+	else if (target !== "" && !validUrl)
+		urlError = installation ? "Use an http:// or https:// URL without credentials." : "Use an https:// URL.";
+	else if (rejected) urlError = getErrorMessage(mutation.error);
+	const validEndpoint = validUrl && !privateBlocked;
+	const validEvents = mode === "all" || types.size > 0;
+	const ok = validEndpoint && validEvents;
 
 	const submit = () => {
 		if (!ok || mutation.isPending) return;
-		const input = { workspaceId, name: name.trim(), url: target, eventTypes: mode === "all" ? [] : [...types] };
+		const input = {
+			workspaceId,
+			installation: workspaceId === "",
+			name: name.trim(),
+			url: target,
+			eventTypes: mode === "all" ? [] : [...types],
+		};
 		onPending(true);
 		if (webhook !== undefined) {
 			update.mutate(
@@ -233,6 +241,7 @@ function NewWebhookForm({
 				</div>
 				{mode === "choose" && (
 					<EventPicker
+						installation={workspaceId === ""}
 						selected={types}
 						onChange={(next) => {
 							setTypes(next);
@@ -268,15 +277,19 @@ function NewWebhookForm({
 }
 
 function EventPicker({
+	installation,
 	selected,
 	onChange,
 }: {
+	installation: boolean;
 	selected: ReadonlySet<string>;
 	onChange: (next: ReadonlySet<string>) => void;
 }) {
+	const groups = webhookEventGroups(undefined, installation);
+	const eventCount = groups.reduce((n, g) => n + g.types.length, 0);
 	const [opened, setOpened] = useState<string | null>(() => {
 		const [first] = selected;
-		return GROUPS.find((g) => first !== undefined && g.types.includes(first))?.label ?? null;
+		return groups.find((g) => first !== undefined && g.types.includes(first))?.label ?? null;
 	});
 	const id = useId();
 	return (
@@ -286,7 +299,7 @@ function EventPicker({
 				aria-label="Events to send"
 				className="max-h-[300px] overflow-y-auto rounded-card p-1 ring-1 ring-line ring-inset"
 			>
-				{GROUPS.map((g, i) => {
+				{groups.map((g, i) => {
 					const state = pageSelection(selected, g.types);
 					const open = opened === g.label;
 					const groupId = `${id}-${i.toString()}`;
@@ -347,7 +360,7 @@ function EventPicker({
 					);
 				})}
 			</div>
-			<span className="-mt-1 text-[12px] text-fg3">{chosenLabel(selected.size, EVENT_COUNT)}</span>
+			<span className="-mt-1 text-[12px] text-fg3">{chosenLabel(selected.size, eventCount)}</span>
 		</>
 	);
 }

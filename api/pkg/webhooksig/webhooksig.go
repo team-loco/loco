@@ -34,12 +34,6 @@ func NewSecret() (string, error) {
 	return secretPrefix + base64.StdEncoding.EncodeToString(b), nil
 }
 
-// ValidateSecret reports whether secret is a whsec_ prefix followed by the base64 of 32 bytes.
-func ValidateSecret(secret string) error {
-	_, err := decodeSecret(secret)
-	return err
-}
-
 // Sign returns the Webhook-Signature header value for a message.
 func Sign(secret, id string, timestamp time.Time, body []byte) (string, error) {
 	key, err := decodeSecret(secret)

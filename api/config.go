@@ -47,7 +47,6 @@ var (
 	errRegistryAuthPartial    = errors.New("LOCO_REGISTRY_USERNAME and LOCO_REGISTRY_PASSWORD must be set together")
 	errRegistryAuthNoHost     = errors.New("LOCO_REGISTRY_USERNAME is set without LOCO_REGISTRY_HOST")
 	errInvalidRegistry        = errors.New("invalid registry configuration")
-	errInvalidInstallWebhooks = errors.New("INSTALL_WEBHOOKS is invalid")
 	errAlertTimeouts          = errors.New("alert rule and apply timeouts must add up to under a minute")
 	errInvalidOrgLinks        = errors.New("ORG_LINKS is invalid")
 	errInvalidAuthIssuers     = errors.New("AUTH_ISSUERS is invalid")
@@ -281,7 +280,6 @@ type APIConfig struct {
 	AuditRetention        time.Duration
 	WebhooksAllowPrivate  bool
 	Webhooks              webhooks.Config
-	InstallWebhooks       []webhooks.InstallWebhook
 	OrgLinks              []service.OrgLink
 	Transit               transit.Config
 	Secrets               secretkeys.Config
@@ -325,7 +323,6 @@ func newAPIConfig() *APIConfig {
 	}
 	corsOrigins := listEnv("CORS_ALLOWED_ORIGINS")
 	webhooksAllowPrivate := envconfig.Bool("WEBHOOK_ALLOW_PRIVATE_NETWORKS", false)
-	installWebhooks := newInstallWebhooks()
 	orgLinks := newOrgLinks()
 	authIssuers := newAuthIssuers()
 	streamAuth := auth.StreamConfig{
@@ -414,7 +411,6 @@ func newAPIConfig() *APIConfig {
 		AuditRetention:        auditRetention,
 		WebhooksAllowPrivate:  webhooksAllowPrivate,
 		Webhooks:              newWebhookConfig(),
-		InstallWebhooks:       installWebhooks,
 		OrgLinks:              orgLinks,
 		Transit:               transitConfig,
 		Secrets:               secrets,
@@ -608,15 +604,6 @@ func newMinCLIVersion() string {
 		panic(fmt.Errorf("%w: %q", errInvalidMinCLIVersion, minCLIVersion))
 	}
 	return minCLIVersion
-}
-
-func newInstallWebhooks() []webhooks.InstallWebhook {
-	raw := envconfig.String("INSTALL_WEBHOOKS", "")
-	hooks, err := webhooks.ParseInstallWebhooks(raw)
-	if err != nil {
-		panic(fmt.Errorf("%w: %w", errInvalidInstallWebhooks, err))
-	}
-	return hooks
 }
 
 func newOrgLinks() []service.OrgLink {

@@ -322,7 +322,7 @@ test("webhook focus restores after dismissal and errors describe its uniquely la
 	const input = url.element() as HTMLInputElement;
 	expect(input.labels).toHaveLength(1);
 	expect(descriptions(input)).toEqual([]);
-	await url.fill("https://user:secret@hooks.invalid/loco");
+	await url.fill("https://hooks.invalid/rejected");
 	await page.getByRole("button", { name: "Create webhook", exact: true }).click();
 	await expect.element(page.getByText("Use an https URL with a host name.", { exact: true })).toBeVisible();
 	await expect.element(url).toHaveAttribute("aria-invalid", "true");

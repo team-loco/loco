@@ -131,6 +131,16 @@ const EVENT_TYPES: Record<string, AuditType> = {
 
 /** Events of the installation, listed only in the System audit log. */
 const INSTALLATION_LABELS: Record<string, string> = {
+	"user.created": "Created a user",
+	"user.updated": "Updated a user",
+	"user.deleted": "Deleted a user",
+	"cli_login.approved": "Approved a CLI login",
+	"cli_login.completed": "Completed a CLI login",
+	"cluster.silent": "Cluster stopped reporting",
+	"cluster.recovered": "Cluster resumed reporting",
+	"cluster.health_changed": "Cluster health changed",
+	"alert.firing": "Installation alert fired",
+	"alert.resolved": "Installation alert resolved",
 	"cluster.created": "Created a cluster",
 	"cluster.join_token_issued": "Issued a cluster join token",
 	"cluster.paused": "Paused a cluster",
@@ -151,6 +161,10 @@ export const AUDIT_EVENT_TYPES: readonly string[] = Object.keys(AUDIT_TYPES);
 
 /** Every type a webhook can subscribe to: audit actions and operational events. */
 export const WEBHOOK_EVENT_TYPES: readonly string[] = [...AUDIT_EVENT_TYPES, ...Object.keys(EVENT_TYPES)];
+export const INSTALLATION_WEBHOOK_EVENT_TYPES: readonly string[] = [
+	...WEBHOOK_EVENT_TYPES,
+	...Object.keys(INSTALLATION_LABELS),
+];
 
 export const AUDIT_CATEGORIES: {
 	value: AuditCategory | "all";

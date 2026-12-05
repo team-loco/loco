@@ -60,7 +60,10 @@ export function WebhooksPage({
 }) {
 	const searchRef = useSearchShortcut();
 	const queryClient = useQueryClient();
-	const query = useQuery(listWebhooks, { workspaceId });
+	const query = useQuery(listWebhooks, {
+		workspaceId,
+		installation: workspaceId === "",
+	});
 	const limits = useOrgLimits(orgId);
 	const remove = useMutation(deleteWebhook);
 	const [{ new: creating, types, hook: openId }, setParams] = useQueryStates({
@@ -82,11 +85,15 @@ export function WebhooksPage({
 		`${w.name} ${w.url} ${w.eventTypes.join(" ")}`.toLowerCase().includes(search.toLowerCase()),
 	);
 	const opened = webhooks.find((w) => w.id === openId) ?? null;
-	const listKey = createConnectQueryKey({ schema: listWebhooks, input: { workspaceId }, cardinality: "finite" });
+	const listKey = createConnectQueryKey({
+		schema: listWebhooks,
+		input: { workspaceId, installation: workspaceId === "" },
+		cardinality: "finite",
+	});
 
 	const confirmDelete = (webhook: Webhook) => {
 		remove.mutate(
-			{ workspaceId, webhookId: webhook.id },
+			{ workspaceId, installation: workspaceId === "", webhookId: webhook.id },
 			{
 				onSuccess: () => {
 					toast.success("Deleted webhook");
@@ -118,7 +125,7 @@ export function WebhooksPage({
 	});
 
 	const usage =
-		query.data === undefined
+		query.data === undefined || workspaceId === ""
 			? null
 			: limitUsage(webhooks.length, limits?.webhooksPerWorkspace, "webhooks", "workspace");
 	const createBlocked = limitReason(usage);
@@ -154,8 +161,7 @@ export function WebhooksPage({
 					subtitle={
 						<>
 							Loco sends a signed <InlineCode>POST</InlineCode> to your URL when something happens in{" "}
-							<InlineCode>{workspaceName}</InlineCode>, such as a build finishing, a resource scaling or a secret
-							changing.
+							{workspaceId === "" ? "this installation" : <InlineCode>{workspaceName}</InlineCode>}.
 						</>
 					}
 				>
@@ -309,7 +315,11 @@ function webhookColumns({
 			header: "Events",
 			size: 130,
 			minSize: 90,
-			meta: { hideOnMobile: true, fit: true, cellClassName: "text-[12.5px] whitespace-nowrap text-fg2" },
+			meta: {
+				hideOnMobile: true,
+				fit: true,
+				cellClassName: "text-[12.5px] whitespace-nowrap text-fg2",
+			},
 			cell: ({ row: { original: webhook } }) => <CellText text={eventsSummary(webhook.eventTypes)} />,
 		},
 		{
@@ -324,7 +334,11 @@ function webhookColumns({
 			header: "Created",
 			size: 130,
 			minSize: 90,
-			meta: { hideOnMobile: true, fit: true, cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3" },
+			meta: {
+				hideOnMobile: true,
+				fit: true,
+				cellClassName: "font-mono text-[12px] whitespace-nowrap text-fg3",
+			},
 			cell: ({ row: { original: webhook } }) => <Created webhook={webhook} />,
 		},
 		{
@@ -349,9 +363,14 @@ function webhookColumns({
 const NO_TOKENS: string[] = [];
 
 function DeliveryTicks({ workspaceId, webhookId }: { workspaceId: string; webhookId: string }) {
-	const { query, counts } = useTokenPage(listWebhookDeliveries, { workspaceId, webhookId }, NO_TOKENS, {
-		refetchInterval: (q) => (hasPending(q.state.data?.deliveries) ? PENDING_REFRESH_MS : false),
-	});
+	const { query, counts } = useTokenPage(
+		listWebhookDeliveries,
+		{ workspaceId, webhookId, installation: workspaceId === "" },
+		NO_TOKENS,
+		{
+			refetchInterval: (q) => (hasPending(q.state.data?.deliveries) ? PENDING_REFRESH_MS : false),
+		},
+	);
 	if (query.isPending) return <Skeleton className="h-4 w-36" />;
 	if (query.error !== null) {
 		return <span className="text-[12px] text-bad-fg">{getErrorMessage(query.error, "Failed to load deliveries")}</span>;

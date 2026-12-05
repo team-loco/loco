@@ -18,7 +18,7 @@ import {
 	chosenLabel,
 	groupCountLabel,
 	hasPending,
-	isHttpsUrl,
+	isWebhookUrl,
 	isPrivateAddress,
 	isUrlRejection,
 	refreshDeliveries,
@@ -27,7 +27,13 @@ import {
 } from "./webhooks";
 
 const delivery = (id: string, status: string, lastError = "", attempts = 1) =>
-	create(WebhookDeliverySchema, { id, eventType: "deployment.created", status, attempts, lastError });
+	create(WebhookDeliverySchema, {
+		id,
+		eventType: "deployment.created",
+		status,
+		attempts,
+		lastError,
+	});
 
 test("colours ticks oldest first and caps the strip", () => {
 	const newestFirst = [
@@ -126,15 +132,18 @@ test("lists a type with an unknown prefix under Other", () => {
 });
 
 test("accepts only https endpoint URLs", () => {
-	expect(isHttpsUrl("https://hooks.example.com/loco")).toBe(true);
-	expect(isHttpsUrl("http://hooks.example.com/loco")).toBe(false);
-	expect(isHttpsUrl("hooks.example.com")).toBe(false);
+	expect(isWebhookUrl("https://hooks.example.com/loco")).toBe(true);
+	expect(isWebhookUrl("http://hooks.example.com/loco")).toBe(false);
+	expect(isWebhookUrl("hooks.example.com")).toBe(false);
 });
 
 test("puts runtime alerts in their own group", () => {
 	const groups = webhookEventGroups(["resource.created", "resource.degraded", "resource.recovered"]);
 	expect(groups).toEqual([
-		{ label: "Runtime alerts", types: ["resource.degraded", "resource.recovered"] },
+		{
+			label: "Runtime alerts",
+			types: ["resource.degraded", "resource.recovered"],
+		},
 		{ label: "Resources", types: ["resource.created"] },
 	]);
 });
@@ -190,4 +199,27 @@ test("polls only while a delivery is pending", () => {
 	expect(hasPending(undefined)).toBe(false);
 	expect(hasPending([delivery("a", "succeeded"), delivery("b", "failed")])).toBe(false);
 	expect(hasPending([delivery("a", "succeeded"), delivery("b", "pending")])).toBe(true);
+});
+
+test("installation event selection includes alerts, cluster health and system role changes", () => {
+	const types = webhookEventGroups(undefined, true).flatMap((group) => group.types);
+	for (const type of [
+		"alert.firing",
+		"alert.resolved",
+		"cluster.silent",
+		"cluster.recovered",
+		"cluster.health_changed",
+		"system_role.granted",
+		"user.created",
+		"user.updated",
+		"user.deleted",
+		"cli_login.approved",
+		"cli_login.completed",
+		"invitation.created",
+	]) {
+		expect(types).toContain(type);
+	}
+	expect(types).not.toContain("webhook.test");
+	expect(isWebhookUrl("http://notifier.internal/events", true)).toBe(true);
+	expect(isWebhookUrl("http://notifier.internal/events")).toBe(false);
 });

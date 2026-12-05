@@ -107,8 +107,6 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 		"LOCO_SECRETS_TRANSIT_TOKEN=" + dev["LOCO_SECRETS_TRANSIT_TOKEN"],
 		"LOCO_INGEST_TRANSIT_KEY=" + dev["LOCO_INGEST_TRANSIT_KEY"],
 		"WEBHOOK_ALLOW_PRIVATE_NETWORKS=true",
-		`INSTALL_WEBHOOKS=[{"url":"` + p.Webhook.srv.URL + `","secret":"` + installWebhookSecret +
-			`","eventTypes":["build.failed","alert.firing"]}]`,
 		// One evaluation that finds a condition makes it pending; the next fires it.
 		"LOCO_ALERT_PENDING_FOR=1s",
 	}

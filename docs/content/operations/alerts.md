@@ -6,16 +6,14 @@ Installation alerts tell operators when the Loco installation itself is in troub
 
 ## Receive alerts
 
-Add an install webhook that subscribes to the alert events in the API's `INSTALL_WEBHOOKS`:
+On **System → Webhooks**, create a webhook for your receiver and choose `alert.firing` and `alert.resolved`. Copy the signing secret shown after creation to your receiver. A system admin can also call `WebhookService.CreateWebhook` with:
 
 ```json
-[
-  {
-    "url": "https://notifications.example.com/loco-alerts",
-    "secret": "whsec_BASE64_SIGNING_KEY",
-    "eventTypes": ["alert.firing", "alert.resolved", "cluster.silent", "cluster.recovered"]
-  }
-]
+{
+  "installation": true,
+  "url": "https://notifications.example.com/loco-alerts",
+  "eventTypes": ["alert.firing", "alert.resolved"]
+}
 ```
 
 An install webhook with an empty `eventTypes` receives alerts too. Workspace webhooks never do: alerts belong to the installation.

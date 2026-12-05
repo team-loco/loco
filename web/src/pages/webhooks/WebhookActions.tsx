@@ -54,7 +54,12 @@ export function WebhookActions({
 						size="sm"
 						aria-disabled={test.isPending}
 						onClick={() => {
-							if (!test.isPending) test.mutate({ workspaceId, webhookId: webhook.id });
+							if (!test.isPending)
+								test.mutate({
+									workspaceId,
+									installation: workspaceId === "",
+									webhookId: webhook.id,
+								});
 						}}
 					>
 						Send test event
@@ -65,7 +70,12 @@ export function WebhookActions({
 						<DropdownMenuItem
 							aria-disabled={test.isPending}
 							onClick={() => {
-								if (!test.isPending) test.mutate({ workspaceId, webhookId: webhook.id });
+								if (!test.isPending)
+									test.mutate({
+										workspaceId,
+										installation: workspaceId === "",
+										webhookId: webhook.id,
+									});
 							}}
 						>
 							<SendIcon />
@@ -145,7 +155,10 @@ function RotateSecret({
 	onChanged: () => void;
 	onClose: () => void;
 }) {
-	const rotate = useMutation(rotateWebhookSecret, { gcTime: 0, onSuccess: onChanged });
+	const rotate = useMutation(rotateWebhookSecret, {
+		gcTime: 0,
+		onSuccess: onChanged,
+	});
 	const [seconds, setSeconds] = useState("86400");
 	const secret = rotate.data?.secret;
 	const close = () => {
@@ -175,6 +188,7 @@ function RotateSecret({
 							if (rotate.isPending) return;
 							rotate.mutate({
 								workspaceId,
+								installation: workspaceId === "",
 								webhookId: webhook.id,
 								gracePeriodSeconds: Number(seconds),
 							});

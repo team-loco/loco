@@ -294,7 +294,6 @@ def api_env(dev_env, ports, database, issuer):
             "CORS_ALLOWED_ORIGINS": f"http://{HOST}:{ui_port}",
             "WEB_URL": f"http://{HOST}:{ui_port}",
             "PPROF_ADDR": "",
-            "INSTALL_WEBHOOKS": "",
             "LOCO_IMAGE_RETENTION": "0",
             "LOCO_DEFAULT_REGION": "us-ca-1",
             "LOCO_SOURCE_BUCKET_ENDPOINT": f"http://{HOST}:{unused}",

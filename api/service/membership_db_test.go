@@ -561,8 +561,8 @@ func TestListOrgWorkspacesCountsContentsOfReadableWorkspaces(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create environment: %v", err)
 	}
-	if _, err := o.api.queries.CreateWorkspaceWebhook(ctx, genDb.CreateWorkspaceWebhookParams{
-		ID: uuid.New(), WorkspaceID: sharedID, Name: "deploys", Url: receiverURL,
+	if _, err := o.api.queries.CreateWebhook(ctx, genDb.CreateWebhookParams{
+		ID: uuid.New(), Kind: genDb.WebhookKindWorkspace, WorkspaceID: new(sharedID), Name: "deploys", Url: receiverURL,
 		Provider: "generic", KekID: "k1", WrappedDek: []byte{1}, Secret: []byte{1}, EventTypes: []string{},
 	}); err != nil {
 		t.Fatalf("create webhook: %v", err)

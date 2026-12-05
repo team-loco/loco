@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -39,7 +40,7 @@ const (
 var (
 	ErrWebhookURL       = rpcerr.NewCoded(connect.CodeInvalidArgument, "use an https URL with a host name")
 	ErrWebhookEventType = rpcerr.NewCoded(connect.CodeInvalidArgument, "unknown event type")
-	ErrWebhookNotFound  = rpcerr.NewCoded(connect.CodeNotFound, "webhook not found in this workspace")
+	ErrWebhookNotFound  = rpcerr.NewCoded(connect.CodeNotFound, "webhook not found in this scope")
 	ErrDeliveryNotFound = rpcerr.NewCoded(connect.CodeNotFound, "delivery not found for this webhook")
 	ErrDeliveryPending  = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
@@ -73,12 +74,12 @@ func NewWebhookServer(
 	}
 }
 
-func (s *WebhookServer) validURL(raw string) bool {
+func (s *WebhookServer) validURL(raw string, installation bool) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.User != nil {
 		return false
 	}
-	return u.Scheme == schemeHTTPS || (s.allowPrivate && u.Scheme == schemeHTTP)
+	return u.Scheme == schemeHTTPS || ((s.allowPrivate || installation) && u.Scheme == schemeHTTP)
 }
 
 func webhookToProto(w genDb.Webhook) *webhookv1.Webhook {
@@ -100,7 +101,7 @@ func (s *WebhookServer) CreateWebhook(
 	ctx context.Context,
 	req *webhookv1.CreateWebhookRequest,
 ) (*webhookv1.CreateWebhookResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
@@ -108,10 +109,7 @@ func (s *WebhookServer) CreateWebhook(
 	if err != nil {
 		return nil, err
 	}
-	if err = check(ctx, s.authz, p, actions.New(actions.ManageWorkspaceWebhooks, workspaceID)); err != nil {
-		return nil, err
-	}
-	if !s.validURL(req.GetUrl()) {
+	if !s.validURL(req.GetUrl(), req.GetInstallation()) {
 		return nil, ErrWebhookURL
 	}
 	secret, err := webhooksig.NewSecret()
@@ -139,30 +137,37 @@ func (s *WebhookServer) CreateWebhook(
 	}
 	var row genDb.Webhook
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if limitErr := checkWorkspaceLimit(
-			ctx, qtx, s.counts, limits.WebhooksPerWorkspace, workspaceID, qtx.CountWorkspaceWebhooks,
-		); limitErr != nil {
-			return limitErr
+		if owner.workspaceID != nil {
+			if limitErr := checkWorkspaceLimit(
+				ctx,
+				qtx,
+				s.counts,
+				limits.WebhooksPerWorkspace,
+				*owner.workspaceID,
+				qtx.CountWorkspaceWebhooks,
+			); limitErr != nil {
+				return limitErr
+			}
 		}
-		created, createErr := qtx.CreateWorkspaceWebhook(ctx, genDb.CreateWorkspaceWebhookParams{
+		created, createErr := qtx.CreateWebhook(ctx, genDb.CreateWebhookParams{
 			ID:          id,
-			WorkspaceID: workspaceID,
-			Name:        req.GetName(),
-			Url:         req.GetUrl(),
-			Provider:    key.Provider,
-			KekID:       key.KeyID,
-			WrappedDek:  key.Bytes,
-			Secret:      sealed,
-			EventTypes:  types,
-			CreatedBy:   createdBy,
+			WorkspaceID: owner.workspaceID, Kind: owner.kind,
+			Name:       req.GetName(),
+			Url:        req.GetUrl(),
+			Provider:   key.Provider,
+			KekID:      key.KeyID,
+			WrappedDek: key.Bytes,
+			Secret:     sealed,
+			EventTypes: types,
+			CreatedBy:  createdBy,
 		})
 		if createErr != nil {
-			return fmt.Errorf("insert webhook: %w", createErr)
+			return webhookWriteError("insert", createErr)
 		}
 		row = created
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookCreated,
-			WorkspaceID: new(workspaceID),
+			WorkspaceID: owner.workspaceID,
 			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data: map[string]any{
 				fieldWebhookName: row.Name, fieldWebhookURL: row.Url, fieldWebhookEvents: row.EventTypes,
@@ -179,14 +184,16 @@ func (s *WebhookServer) ListWebhooks(
 	ctx context.Context,
 	req *webhookv1.ListWebhooksRequest,
 ) (*webhookv1.ListWebhooksResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
+	var rows []genDb.Webhook
+	if owner.workspaceID == nil {
+		rows, err = s.queries.ListInstallWebhooks(ctx)
+	} else {
+		rows, err = s.queries.ListWorkspaceWebhooks(ctx, *owner.workspaceID)
 	}
-	rows, err := s.queries.ListWorkspaceWebhooks(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list webhooks: %w", err)
 	}
@@ -201,14 +208,11 @@ func (s *WebhookServer) UpdateWebhook(
 	ctx context.Context,
 	req *webhookv1.UpdateWebhookRequest,
 ) (*webhookv1.UpdateWebhookResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
-	}
-	if !s.validURL(req.GetUrl()) {
+	if !s.validURL(req.GetUrl(), req.GetInstallation()) {
 		return nil, ErrWebhookURL
 	}
 	types := req.GetEventTypes()
@@ -220,8 +224,8 @@ func (s *WebhookServer) UpdateWebhook(
 	}
 	var row genDb.Webhook
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		before, getErr := qtx.LockWorkspaceWebhook(ctx, genDb.LockWorkspaceWebhookParams{
-			ID: uuid.MustParse(req.GetWebhookId()), WorkspaceID: workspaceID,
+		before, getErr := qtx.LockWebhook(ctx, genDb.LockWebhookParams{
+			ID: uuid.MustParse(req.GetWebhookId()), WorkspaceID: owner.workspaceID, Kind: owner.kind,
 		})
 		if errors.Is(getErr, pgx.ErrNoRows) {
 			return ErrWebhookNotFound
@@ -229,23 +233,23 @@ func (s *WebhookServer) UpdateWebhook(
 		if getErr != nil {
 			return fmt.Errorf("get webhook: %w", getErr)
 		}
-		updated, updateErr := qtx.UpdateWorkspaceWebhook(ctx, genDb.UpdateWorkspaceWebhookParams{
+		updated, updateErr := qtx.UpdateWebhook(ctx, genDb.UpdateWebhookParams{
 			ID:          uuid.MustParse(req.GetWebhookId()),
-			WorkspaceID: workspaceID,
-			Name:        req.GetName(),
-			Url:         req.GetUrl(),
-			EventTypes:  types,
+			WorkspaceID: owner.workspaceID, Kind: owner.kind,
+			Name:       req.GetName(),
+			Url:        req.GetUrl(),
+			EventTypes: types,
 		})
 		if errors.Is(updateErr, pgx.ErrNoRows) {
 			return ErrWebhookNotFound
 		}
 		if updateErr != nil {
-			return fmt.Errorf("update webhook: %w", updateErr)
+			return webhookWriteError("update", updateErr)
 		}
 		row = updated
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookUpdated,
-			WorkspaceID: new(workspaceID),
+			WorkspaceID: owner.workspaceID,
 			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: before.Name},
 			Changes: audit.Diff(
 				map[string]any{
@@ -274,14 +278,11 @@ func (s *WebhookServer) RotateWebhookSecret(
 	ctx context.Context,
 	req *webhookv1.RotateWebhookSecretRequest,
 ) (*webhookv1.RotateWebhookSecretResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
-	}
-	current, err := s.loadWebhook(ctx, workspaceID, req.GetWebhookId())
+	current, err := s.loadWebhook(ctx, owner, req.GetWebhookId())
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +290,7 @@ func (s *WebhookServer) RotateWebhookSecret(
 	if err != nil {
 		return nil, fmt.Errorf("generate webhook secret: %w", err)
 	}
-	// A workspace webhook keeps its data key for life, so sealing outside the update cannot race another rotation.
+	// A webhook keeps its data key for life, so sealing outside the update cannot race another rotation.
 	key := secretkeys.WrappedKey{Provider: current.Provider, KeyID: current.KekID, Bytes: current.WrappedDek}
 	sealed, err := webhooks.SealSecret(ctx, s.provider, current.ID, key, secret)
 	if err != nil {
@@ -297,9 +298,9 @@ func (s *WebhookServer) RotateWebhookSecret(
 	}
 	var row genDb.Webhook
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		rotated, rotateErr := qtx.RotateWorkspaceWebhookSecret(ctx, genDb.RotateWorkspaceWebhookSecretParams{
-			ID:           current.ID,
-			WorkspaceID:  workspaceID,
+		rotated, rotateErr := qtx.RotateWebhookSecret(ctx, genDb.RotateWebhookSecretParams{
+			ID:          current.ID,
+			WorkspaceID: owner.workspaceID, Kind: owner.kind,
 			Secret:       sealed,
 			GraceSeconds: req.GetGracePeriodSeconds(),
 		})
@@ -312,7 +313,7 @@ func (s *WebhookServer) RotateWebhookSecret(
 		row = rotated
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookSecretRotated,
-			WorkspaceID: new(workspaceID),
+			WorkspaceID: owner.workspaceID,
 			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data:        map[string]any{fieldGracePeriod: req.GetGracePeriodSeconds()},
 		})
@@ -325,12 +326,12 @@ func (s *WebhookServer) RotateWebhookSecret(
 
 func (s *WebhookServer) loadWebhook(
 	ctx context.Context,
-	workspaceID uuid.UUID,
+	owner webhookOwner,
 	webhookID string,
 ) (genDb.Webhook, error) {
-	row, err := s.queries.GetWorkspaceWebhook(ctx, genDb.GetWorkspaceWebhookParams{
+	row, err := s.queries.GetWebhook(ctx, genDb.GetWebhookParams{
 		ID:          uuid.MustParse(webhookID),
-		WorkspaceID: workspaceID,
+		WorkspaceID: owner.workspaceID, Kind: owner.kind,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, ErrWebhookNotFound
@@ -345,21 +346,18 @@ func (s *WebhookServer) DeleteWebhook(
 	ctx context.Context,
 	req *webhookv1.DeleteWebhookRequest,
 ) (*webhookv1.DeleteWebhookResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
-	}
-	row, err := s.loadWebhook(ctx, workspaceID, req.GetWebhookId())
+	row, err := s.loadWebhook(ctx, owner, req.GetWebhookId())
 	if err != nil {
 		return nil, err
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		deleted, deleteErr := qtx.DeleteWorkspaceWebhook(
+		deleted, deleteErr := qtx.DeleteWebhook(
 			ctx,
-			genDb.DeleteWorkspaceWebhookParams{ID: row.ID, WorkspaceID: workspaceID},
+			genDb.DeleteWebhookParams{ID: row.ID, WorkspaceID: owner.workspaceID, Kind: owner.kind},
 		)
 		if deleteErr != nil {
 			return fmt.Errorf("delete webhook: %w", deleteErr)
@@ -369,7 +367,7 @@ func (s *WebhookServer) DeleteWebhook(
 		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookDeleted,
-			WorkspaceID: new(workspaceID),
+			WorkspaceID: owner.workspaceID,
 			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data:        map[string]any{fieldWebhookURL: row.Url},
 		})
@@ -384,14 +382,11 @@ func (s *WebhookServer) ListWebhookDeliveries(
 	ctx context.Context,
 	req *webhookv1.ListWebhookDeliveriesRequest,
 ) (*webhookv1.ListWebhookDeliveriesResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
-	}
-	row, err := s.loadWebhook(ctx, workspaceID, req.GetWebhookId())
+	row, err := s.loadWebhook(ctx, owner, req.GetWebhookId())
 	if err != nil {
 		return nil, err
 	}
@@ -452,14 +447,11 @@ func (s *WebhookServer) RedeliverWebhookDelivery(
 	ctx context.Context,
 	req *webhookv1.RedeliverWebhookDeliveryRequest,
 ) (*webhookv1.RedeliverWebhookDeliveryResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
-	}
-	row, err := s.loadWebhook(ctx, workspaceID, req.GetWebhookId())
+	row, err := s.loadWebhook(ctx, owner, req.GetWebhookId())
 	if err != nil {
 		return nil, err
 	}
@@ -484,7 +476,7 @@ func (s *WebhookServer) RedeliverWebhookDelivery(
 		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:        audit.WebhookDeliveryRedelivered,
-			WorkspaceID: new(workspaceID),
+			WorkspaceID: owner.workspaceID,
 			Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 			Data:        map[string]any{fieldDeliveryID: deliveryID.String()},
 		})
@@ -499,20 +491,17 @@ func (s *WebhookServer) SendTestEvent(
 	ctx context.Context,
 	req *webhookv1.SendTestEventRequest,
 ) (*webhookv1.SendTestEventResponse, error) {
-	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	owner, err := s.webhookOwner(ctx, req.GetWorkspaceId(), req.GetInstallation())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.ManageWorkspaceWebhooks, workspaceID); err != nil {
-		return nil, err
-	}
-	row, err := s.loadWebhook(ctx, workspaceID, req.GetWebhookId())
+	row, err := s.loadWebhook(ctx, owner, req.GetWebhookId())
 	if err != nil {
 		return nil, err
 	}
 	if err = audit.Record(ctx, s.queries, audit.Action{
 		Name:        audit.WebhookTest,
-		WorkspaceID: new(workspaceID),
+		WorkspaceID: owner.workspaceID,
 		Target:      audit.Target{Type: events.SubjectWebhook, ID: new(row.ID), Name: row.Name},
 		Data:        map[string]any{fieldWebhookURL: row.Url},
 	}); err != nil {
@@ -527,4 +516,49 @@ func knownRecordTypes(names []string) bool {
 	return !slices.ContainsFunc(names, func(name string) bool {
 		return !slices.Contains(events.Types, name) && !slices.Contains(audit.Actions, name)
 	})
+}
+
+// webhookOwner is both the authorization boundary and the SQL ownership predicate.
+type webhookOwner struct {
+	workspaceID *uuid.UUID
+	kind        genDb.WebhookKind
+}
+
+func (s *WebhookServer) webhookOwner(ctx context.Context, workspace string, installation bool) (webhookOwner, error) {
+	if installation {
+		if workspace != "" {
+			return webhookOwner{}, rpcerr.NewCoded(
+				connect.CodeInvalidArgument,
+				"set either workspace_id or installation",
+			)
+		}
+		return webhookOwner{
+			kind: genDb.WebhookKindInstall,
+		}, authorizeSystem(
+			ctx,
+			s.authz,
+			actions.ManageInstallWebhooks,
+		)
+	}
+	id, err := parseID("workspace_id", workspace)
+	if err != nil {
+		return webhookOwner{}, err
+	}
+	return webhookOwner{
+		workspaceID: &id,
+		kind:        genDb.WebhookKindWorkspace,
+	}, authorize(
+		ctx,
+		s.authz,
+		actions.ManageWorkspaceWebhooks,
+		id,
+	)
+}
+
+func webhookWriteError(operation string, err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.ConstraintName == "webhooks_install_url_idx" {
+		return rpcerr.NewCoded(connect.CodeAlreadyExists, "an installation webhook already uses this URL")
+	}
+	return fmt.Errorf("%s webhook: %w", operation, err)
 }

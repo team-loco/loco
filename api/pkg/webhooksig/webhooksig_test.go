@@ -82,9 +82,6 @@ func TestSignedRequestVerifiesWithEverySecret(t *testing.T) {
 
 func TestMalformedSecretRejected(t *testing.T) {
 	for _, secret := range []string{"", "plain", "whsec_not base64", "whsec_YQ=="} {
-		if err := webhooksig.ValidateSecret(secret); !errors.Is(err, webhooksig.ErrInvalidSecret) {
-			t.Errorf("ValidateSecret(%q) = %v", secret, err)
-		}
 		if _, err := webhooksig.Sign(secret, "m", time.Now(), nil); !errors.Is(err, webhooksig.ErrInvalidSecret) {
 			t.Errorf("Sign(%q) = %v", secret, err)
 		}
