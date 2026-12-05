@@ -659,6 +659,82 @@ test("freeform attributes keep case-sensitive identity and distinguish standard 
 	}
 });
 
+test("column metadata keeps visible trace rows and typing stable when late traces arrive", async () => {
+	const { api, summaries } = traceApi();
+	const pending = api.hold<{ summaries: typeof summaries }>();
+	api.on(ObservabilityService, {
+		listTraces: async (request) => {
+			if (request.includeAttributeKeys) return await pending.response;
+			return { summaries };
+		},
+	});
+	const { router } = await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	const rows = () =>
+		page
+			.getByRole("table", { name: "Traces", exact: true })
+			.getByRole("row", { name: /^Open trace / })
+			.elements()
+			.map((node) => node.getAttribute("aria-label"));
+	const before = rows();
+	await page.getByRole("button", { name: "Add a column", exact: true }).click();
+	const columnSearch = page.getByRole("combobox", { name: "Search columns", exact: true });
+	await columnSearch.click();
+	await userEvent.keyboard("ht");
+	const metadataRequest = api.requests(ObservabilityService, "listTraces").at(-1)!;
+	expect(metadataRequest.scope?.traceIds.toSorted()).toEqual(summaries.map((t) => t.traceId).toSorted());
+	const unrelated = { ...summaries[0]!, traceId: "9".repeat(32), rootSpanName: "Late newer trace" };
+	pending.release({
+		summaries: [
+			unrelated,
+			...summaries.map((t) => ({
+				...t,
+				availableAttributeKeys: ["http.route"],
+				attributes: { "http.route": "/checkout" },
+			})),
+		],
+	});
+	await expect.element(page.getByRole("option", { name: "http.route", exact: true })).toBeVisible();
+	await expect.element(columnSearch).toHaveValue("ht");
+	await userEvent.keyboard("tp.");
+	await expect.element(columnSearch).toHaveValue("http.");
+	expect(rows()).toEqual(before);
+	expect(api.requests(ObservabilityService, "listTraces").filter((r) => !r.includeAttributeKeys)).toHaveLength(1);
+	await page.getByRole("option", { name: "http.route", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	expect(rows()).toEqual(before);
+	await expect.element(page.getByRole("columnheader", { name: "http.route", exact: true })).toHaveLength(1);
+	expect(new URLSearchParams(router.state.location.search).get("page")).toBeNull();
+});
+
+test("Live advances trace reads and Pause holds the current window", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	try {
+		const { api } = traceApi();
+		const { router } = await renderTraces(api);
+		await expect.element(traceRow()).toBeVisible();
+		const last = () => api.requests(ObservabilityService, "listTraces").findLast((r) => !r.includeAttributeKeys)!;
+		const end = (r: ReturnType<typeof last>) => Number(r.endTime!.seconds) * 1000 + r.endTime!.nanos / 1000000;
+		await page.getByRole("button", { name: /Past 15 minutes/ }).click();
+		await page.getByRole("button", { name: "Live", exact: true }).click();
+		await expect.poll(() => new URLSearchParams(router.state.location.search).get("live")).toBe("1");
+		await userEvent.keyboard("{Escape}");
+		await expect.element(page.getByRole("button", { name: "Pause", exact: true })).not.toBeInTheDocument();
+		const before = end(last());
+		await vi.advanceTimersByTimeAsync(5000);
+		await expect.poll(() => end(last())).toBeGreaterThan(before);
+		await page.getByRole("button", { name: /Past 15 minutes/ }).click();
+		await page.getByRole("button", { name: "Pause", exact: true }).click();
+		await expect.poll(() => new URLSearchParams(router.state.location.search).get("live")).toBeNull();
+		await userEvent.keyboard("{Escape}");
+		const paused = end(last());
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(end(last())).toBe(paused);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 test("attribute autocomplete waits for nearby keys before offering a new column", async () => {
 	const { api, summaries } = traceApi();
 	const keys = api.hold<{ summaries: typeof summaries }>();

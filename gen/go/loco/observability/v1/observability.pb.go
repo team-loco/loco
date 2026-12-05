@@ -1773,10 +1773,12 @@ func (x *RequestMetricBucket) GetP99Millis() float64 {
 }
 
 type TraceScope struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ResourceIds   []string               `protobuf:"bytes,2,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
-	EnvironmentId string                 `protobuf:"bytes,3,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	// Limit reads to these recorded trace IDs, for metadata about a displayed result page.
+	TraceIds      []string `protobuf:"bytes,5,rep,name=trace_ids,json=traceIds,proto3" json:"trace_ids,omitempty"`
+	ResourceIds   []string `protobuf:"bytes,2,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
+	EnvironmentId string   `protobuf:"bytes,3,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1816,6 +1818,13 @@ func (x *TraceScope) GetWorkspaceId() string {
 		return x.WorkspaceId
 	}
 	return ""
+}
+
+func (x *TraceScope) GetTraceIds() []string {
+	if x != nil {
+		return x.TraceIds
+	}
+	return nil
 }
 
 func (x *TraceScope) GetResourceIds() []string {
@@ -3075,10 +3084,11 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"p95_millis\x18\a \x01(\x01R\tp95Millis\x12\x1d\n" +
 	"\n" +
-	"p99_millis\x18\b \x01(\x01R\tp99Millis\"\x9f\x01\n" +
+	"p99_millis\x18\b \x01(\x01R\tp99Millis\"\xe0\x01\n" +
 	"\n" +
 	"TraceScope\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x120\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12?\n" +
+	"\ttrace_ids\x18\x05 \x03(\tB\"\xbaH\x1f\x92\x01\x1c\x10\xc8\x01\x18\x01\"\x15r\x132\x11^[0-9a-fA-F]{32}$R\btraceIds\x120\n" +
 	"\fresource_ids\x18\x02 \x03(\tB\r\xbaH\n" +
 	"\x92\x01\a\"\x05r\x03\xb0\x01\x01R\vresourceIds\x122\n" +
 	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\xbb\x05\n" +

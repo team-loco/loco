@@ -626,3 +626,28 @@ func TestTraceSummarySource(t *testing.T) {
 		}
 	}
 }
+
+func TestTraceSummaryMetadataKeepsTraceIDScope(t *testing.T) {
+	f, req := newTraceSummaryFixture(t)
+	id := fmt.Sprintf("%032x", 2)
+	req.Scope.TraceIds = []string{id}
+	req.IncludeAttributeKeys = true
+	req.AttributeKeys = []string{"loco.workspace.id"}
+	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage)
+	if len(got.GetSummaries()) != 1 || got.GetSummaries()[0].GetTraceId() != id || got.GetTotalCount() != 1 {
+		t.Fatalf("selected trace metadata: %v", got)
+	}
+	if got.GetSummaries()[0].GetAttributes()["loco.workspace.id"] != testWorkspaceID ||
+		len(got.GetSummaries()[0].GetAvailableAttributeKeys()) == 0 {
+		t.Fatalf("root attributes: %v", got)
+	}
+	req.Scope.WorkspaceId = testOtherWorkspaceID
+	if got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage); len(got.GetSummaries()) != 0 {
+		t.Fatalf("trace selector crossed workspace: %v", got)
+	}
+	req.Scope.WorkspaceId = testWorkspaceID
+	req.Scope.ResourceIds = []string{testWorkerResourceID}
+	if got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage); len(got.GetSummaries()) != 0 {
+		t.Fatalf("trace selector bypassed resource scope: %v", got)
+	}
+}
