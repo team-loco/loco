@@ -200,7 +200,7 @@ function TraceSession({
 			...request,
 			scope: { ...request.scope, traceIds: traces.map((trace) => trace.traceId).toSorted() },
 			query: "",
-			includeAttributeKeys: true,
+			includeAttributeKeys: pickerOpen,
 			attributeKeys,
 			pageSize: params.size,
 		},
