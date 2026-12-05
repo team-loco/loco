@@ -267,6 +267,7 @@ tests:
             response_code: "%RESPONSE_CODE%"
             duration: "%DURATION%"
             upstream_cluster: "%UPSTREAM_CLUSTER%"
+            route_name: "%ROUTE_NAME%"
             trace_id: "%TRACE_ID%"
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}

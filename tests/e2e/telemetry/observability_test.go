@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -1045,9 +1044,8 @@ func (o *observed) attributeLogs(t *testing.T) {
 	)
 }
 
-// gatewayMetrics sends requestCount requests to the app with no ready replica, starting with the first
-// request its route ever serves, and the fixture successful and 5xx requests until QueryMetrics reports
-// both resources' traffic.
+// gatewayMetrics checks upstream metrics on requests that reach a backend, and access-log metrics
+// on local 503 replies, which never create an upstream attempt.
 func (o *observed) gatewayMetrics(t *testing.T) {
 	unreadyHost := o.w.Host(unreadyApp)
 	unreadyID := o.w.ResourceID(t, unreadyApp)
@@ -1071,11 +1069,12 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 		}
 		unreadySent++
 	}
-	var app, unready gatewayTraffic
+	var app gatewayTraffic
+	var unreadyRequests, unreadyErrors uint64
 	platform.Eventually(
 		t,
 		telemetryTimeout,
-		"QueryMetrics to report the gateway traffic of both apps",
+		"upstream metrics and local-reply request metrics to report both apps",
 		func(ctx context.Context) error {
 			for _, request := range []struct {
 				host, path string
@@ -1100,25 +1099,43 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 			if app, err = o.queryGatewayTraffic(ctx, o.own, o.resourceID); err != nil {
 				return err
 			}
-			if unready, err = o.queryGatewayTraffic(ctx, o.own, unreadyID); err != nil {
+			response, err := o.own.Observability.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+				WorkspaceId:   o.w.ID,
+				ResourceId:    unreadyID,
+				EnvironmentId: o.tenant.EnvironmentID,
+				StartTime: timestamppb.New(
+					o.trafficStarted,
+				),
+				EndTime:         timestamppb.Now(),
+				IntervalSeconds: metricInterval,
+			})
+			if err != nil {
 				return err
 			}
+			unreadyRequests, unreadyErrors = 0, 0
+			for _, bucket := range response.GetBuckets() {
+				unreadyRequests += bucket.GetRequests()
+				unreadyErrors += bucket.GetServerErrors()
+			}
 			if app.requests == 0 || app.errors == 0 || app.bytes == 0 || app.latency == 0 ||
-				math.Round(unready.requests) != float64(unreadySent) ||
-				math.Round(unready.errors) != float64(unreadySent) {
+				unreadyRequests != uint64(unreadySent) || unreadyErrors != uint64(unreadySent) {
 				return fmt.Errorf(
-					"fixture %+v, app with no ready replica %+v, want exactly %d requests and errors",
-					app, unready, unreadySent,
+					"fixture %+v, app with no ready replica requests=%d errors=%d, want exactly %d",
+					app, unreadyRequests, unreadyErrors, unreadySent,
 				)
 			}
 			return nil
 		},
 	)
-	for what, traffic := range map[string]gatewayTraffic{"the fixture": app, "the app with no ready replica": unready} {
-		if traffic.errors > traffic.requests {
-			t.Errorf("%s: %.2f errors exceed %.2f requests", what, traffic.errors, traffic.requests)
-		}
+	if app.errors > app.requests {
+		t.Errorf("fixture: %.2f errors exceed %.2f requests", app.errors, app.requests)
 	}
+	t.Logf(
+		"local gateway replies: requests=%d, server errors=%d; expected=%d",
+		unreadyRequests,
+		unreadyErrors,
+		unreadySent,
+	)
 	if _, err := o.queryGatewayTraffic(t.Context(), o.other, o.resourceID); connect.CodeOf(err) !=
 		connect.CodePermissionDenied {
 		t.Errorf("the second workspace reading the fixture's gateway traffic: %v, want permission_denied", err)
@@ -1134,7 +1151,7 @@ const (
 // and the highest p95 latency.
 type gatewayTraffic struct{ requests, errors, bytes, latency float64 }
 
-// queryGatewayTraffic queries the dashboard's gateway metrics of resourceID with client.
+// queryGatewayTraffic queries upstream-attempt metrics of resourceID with client.
 func (o *observed) queryGatewayTraffic(
 	ctx context.Context,
 	client *rpc.Clients,

@@ -158,6 +158,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     {
                         cluster_key: (
                             f"httproute/{namespace}/resource-resource-a-route/rule/0"
+                            + ("/match/0/app_example_test" if signal == "logs" else "")
                         )
                     }
                 )

@@ -123,8 +123,11 @@ table() {
 	esac
 }
 
-cluster_attribute() {
+route_attribute() {
 	case $1 in
+	logs)
+		echo route_name
+		;;
 	metrics)
 		echo envoy.cluster_name
 		;;
@@ -188,7 +191,11 @@ client_gateway="$(attribute gateway.envoyproxy.io/owning-gateway-name "$gateway_
 envoy=tenancy-envoy
 impostor=tenancy-envoy-impostor
 for signal in logs traces metrics; do
-	route="$(attribute "$(cluster_attribute "$signal")" "$route_cluster")"
+	route_value=$route_cluster
+	if [ "$signal" = logs ]; then
+		route_value="$route_cluster/match/0/app.example.test"
+	fi
+	route="$(attribute "$(route_attribute "$signal")" "$route_value")"
 	envoy_payload=$(payload "$signal" "$(attribute service.name "$envoy"), $gateway_labels" b7ad6b7169203333 "$route")
 	impostor_payload=$(payload "$signal" "$(attribute service.name "$impostor"), $client_gateway, $(forged_attributes)" b7ad6b7169203334 \
 		"$route, $(attribute loco.organization.id "$forged_organization"), $(attribute loco.workspace.id "$forged_workspace"), $(attribute loco.resource.id "$forged_resource")")
@@ -198,7 +205,7 @@ for signal in logs traces metrics; do
 	checked_tables="$checked_tables $otel_table"
 	route_tenancy="OrganizationId = '$route_organization' AND EnvironmentId = '$route_environment' AND WorkspaceId = '$route_workspace' AND ResourceId = '$route_resource'"
 	if ! wait_for "Envoy $signal rows with route tenancy" has_rows "$(rows "$otel_table" "$envoy" "$route_tenancy")"; then
-		fail "$envoy_collector did not take Envoy $signal tenancy from the upstream cluster"
+		fail "$envoy_collector did not take Envoy $signal tenancy from the matched route"
 	fi
 	if ! wait_for "$envoy_collector $signal rows" has_rows "$(rows "$otel_table" "$impostor" 1)"; then
 		fail "$envoy_collector wrote no $signal for a client that copied Envoy's attributes"
