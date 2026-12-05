@@ -1,3 +1,7 @@
+import { useQuery } from "@connectrpc/connect-query";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useNow } from "@/hooks/useNow";
+import { attributeGroup } from "@/lib/attribute-groups";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -5,7 +9,7 @@ import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observabil
 import { useCallback, useState, type ReactNode } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { GlobeIcon, ZoomOutIcon } from "lucide-react";
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -18,9 +22,9 @@ import { useGetTrace } from "@/hooks/useGetTrace";
 import { useHeldError } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { scopeReady as canRun } from "@/hooks/observability-scope";
-import { useTokenPage } from "@/hooks/useTokenPage";
+import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
-import { isUnimplemented } from "@/lib/error-handler";
+import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { resolveWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -45,7 +49,11 @@ import { TRACE_ID_PATTERN, durationLabel, spansMayArrive, summarizeTraces, times
 const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as const;
 const DEFAULT_PAGE_SIZE = 25;
 // Page tokens sit in the obs view's page parameter, which query and range changes clear.
+const DEFAULT_TRACE_COLUMNS = ["when", "resource", "status", "duration", "spans"];
+const ATTRIBUTE_PREFIX = "attr:";
 const TRACES_PARAMS = {
+	live: parseAsStringLiteral(["1"]),
+	traceCols: parseAsArrayOf(parseAsString).withDefault(DEFAULT_TRACE_COLUMNS),
 	page: pageTokensParser,
 	size: pagingParsers(PAGE_SIZES, DEFAULT_PAGE_SIZE).size,
 	...WINDOW_PARSERS,
@@ -97,15 +105,25 @@ function TraceSession({
 		tokens,
 		text,
 		setQuery,
+		setRange,
 		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
+	const [pickerOpen, setPickerOpen] = useState(false);
+	const firstPageLive = params.live === "1" && params.page.length === 0;
+	const live = firstPageLive && range.kind === "relative";
+	const now = useNow(live ? ARRIVAL_POLL_MS : undefined).getTime();
+	const visibleColumns = [...new Set(params.traceCols)];
+	const attributeKeys = visibleColumns
+		.filter((key) => key.startsWith(ATTRIBUTE_PREFIX))
+		.map((key) => key.slice(ATTRIBUTE_PREFIX.length));
 	const resetPage = useCallback(() => {
 		void setParams({ page: null }, { history: "replace" });
 	}, [setParams]);
-	const [openedAt] = useState(Date.now);
-	const frozenEnd = Math.max(openedAt, refreshedAt);
-	const bounds = resolveWindow(range, frozenEnd);
+	const [pausedEnd, setPausedEnd] = useState(Date.now);
+	const frozenEnd = Math.max(pausedEnd, refreshedAt);
+	const windowEnd = live ? Math.max(now, frozenEnd) : frozenEnd;
+	const bounds = resolveWindow(range, windowEnd);
 	const scopeReady = scopedResourceIds === null || scopedResourceIds.length > 0;
 	const runnable = canRun({ workspaceId, environmentId, installation });
 	const orderBy = params.sort === null ? TraceOrder.START_TIME : TRACE_ORDERS[params.sort];
@@ -120,16 +138,26 @@ function TraceSession({
 		end: bounds.to,
 	};
 	const request = {
-		scope: { workspaceId, installation, environmentId, resourceIds: filters.resourceIds },
+		scope: {
+			workspaceId,
+			installation,
+			environmentId,
+			resourceIds: filters.resourceIds,
+		},
 		startTime: msToTimestamp(bounds.from),
 		endTime: msToTimestamp(bounds.to),
 		query,
 	};
 	const listed = useTokenPage(
 		listTraces,
-		{ ...request, pageSize: params.size, orderBy, descending: !ascending },
+		{
+			...request,
+			pageSize: params.size,
+			orderBy,
+			descending: !ascending,
+		},
 		params.page,
-		{ enabled: scopeReady && runnable, staleTime: Infinity },
+		{ enabled: scopeReady && runnable, staleTime: Infinity, placeholderData: keepPreviousData },
 		null,
 		resetPage,
 	);
@@ -167,13 +195,43 @@ function TraceSession({
 	});
 
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
+	const metadataReady = runnable && traces.length > 0;
+	const metadataRequested = pickerOpen || attributeKeys.length > 0;
+	const metadata = useQuery(
+		listTraces,
+		{
+			...request,
+			scope: { ...request.scope, traceIds: traces.map((trace) => trace.traceId).toSorted() },
+			query: "",
+			includeAttributeKeys: pickerOpen,
+			attributeKeys,
+			pageSize: params.size,
+		},
+		{
+			enabled: metadataReady && metadataRequested,
+			staleTime: Infinity,
+		},
+	);
+	const metadataById = new Map(metadata.data?.summaries.map((trace) => [trace.traceId, trace]));
+	const displayedTraces = traces.map((trace) => ({
+		...trace,
+		attributes: metadataById.get(trace.traceId)?.attributes ?? {},
+		availableAttributeKeys: metadataById.get(trace.traceId)?.availableAttributeKeys ?? [],
+	}));
+
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
 	const countLabel = (count: bigint | undefined) => (count === undefined ? undefined : formatCount(Number(count)));
 	const errorsOnly = tokens.some((t) => sameToken(t, ERROR_TOKEN));
-	const pager = tokenPager(params.page, listed.nextPageToken, (page) => {
-		void setParams({ page }, { history: "replace" });
+	const pager = tokenPager(params.page, browse.isFetching ? "" : listed.nextPageToken, (page) => {
+		setPausedEnd(windowEnd);
+		void setParams({ page, live: null }, { history: "replace" });
 	});
+	const shownPage = useShownPage(
+		pager.page,
+		tokenPageLabel(pager.page, params.size, traces.length, total),
+		browse.isPlaceholderData,
+	);
 	const listLoading = browse.isLoading || listed.resetting;
 	const loading = environmentLoading || listLoading || (!scopeReady && resourcesLoading);
 	const detailSpans = uniqueSpans(detail.data?.spans ?? []);
@@ -213,6 +271,7 @@ function TraceSession({
 		void setParams({
 			...windowValues({ kind: "absolute", from, to }),
 			page: null,
+			live: null,
 		});
 	};
 	const resetZoom = () => {
@@ -220,7 +279,12 @@ function TraceSession({
 		setZoomPrev(null);
 		void setParams({ ...windowValues(zoomPrev), page: null });
 	};
-	const sorting = [{ id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME), desc: !ascending }];
+	const sorting = [
+		{
+			id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME),
+			desc: !ascending,
+		},
+	];
 	const onSorting = (next: { id: string; desc: boolean }) => {
 		const id = next.id === "span" ? "operation" : next.id;
 		void setParams({
@@ -230,7 +294,24 @@ function TraceSession({
 		});
 	};
 
-	const header = <ViewHeader />;
+	const header = (
+		<ViewHeader
+			live={{
+				on: live,
+				title: live ? "Pause trace updates" : "Refresh traces as they arrive",
+				onToggle: () => {
+					if (live) {
+						setPausedEnd(windowEnd);
+						void setParams({ live: null });
+					} else {
+						setPausedEnd(Date.now());
+						if (range.kind === "absolute") setRange({ kind: "relative", spanMs: range.to - range.from });
+						void setParams({ live: "1", page: null });
+					}
+				},
+			}}
+		/>
+	);
 
 	if (error !== null && isUnimplemented(error)) {
 		return (
@@ -316,11 +397,18 @@ function TraceSession({
 					</ToggleGroup>
 				</div>
 				<TraceList
-					traces={traces}
+					columnsLoading={metadata.isFetching}
+					columnsError={metadata.error}
+					onPickerOpen={setPickerOpen}
+					visibleColumns={visibleColumns}
+					onColumns={(traceCols) => {
+						void setParams({ traceCols: [...new Set(traceCols)] }, { history: "replace" });
+					}}
+					traces={displayedTraces}
 					loading={loading}
 					openId={openId}
 					crossesDay={crossesDay}
-					today={formatIsoDate(frozenEnd, timePref)}
+					today={formatIsoDate(windowEnd, timePref)}
 					resourceName={(t) => traceIdentity(t, resourceById.get(t.resourceId)?.slug)}
 					resourceHeader={installation ? "Component" : "Resource"}
 					onOpen={open}
@@ -333,8 +421,8 @@ function TraceSession({
 					empty={rejected === null ? <NoMatches title="No requests match." /> : null}
 				/>
 				<Pager
-					label={tokenPageLabel(pager.page, params.size, traces.length, total)}
-					page={pager.page}
+					label={shownPage.label}
+					page={shownPage.page}
 					loading={loading}
 					total={traces.length}
 					pageSizes={PAGE_SIZES}
@@ -342,9 +430,9 @@ function TraceSession({
 					onPageSize={(size) => {
 						void setParams({ page: null, size }, { history: "replace" });
 					}}
-					onFirst={loading ? null : pager.onFirst}
-					onPrev={loading ? null : pager.onPrev}
-					onNext={loading ? null : pager.onNext}
+					onFirst={browse.isFetching ? null : pager.onFirst}
+					onPrev={browse.isFetching ? null : pager.onPrev}
+					onNext={browse.isFetching ? null : pager.onNext}
 				/>
 			</section>
 			<TraceDrawer
@@ -457,7 +545,24 @@ function traceColumns({
 	];
 }
 
+function traceAttributeColumn(id: string, label: string): DataColumn<TraceSummary> {
+	const key = id.slice(ATTRIBUTE_PREFIX.length);
+	return {
+		id,
+		header: label,
+		size: 190,
+		meta: { fit: true, fitMax: 190 },
+		enableSorting: false,
+		cell: ({ row }) => <CellText text={row.original.attributes[key] ?? "—"} className="font-mono" />,
+	};
+}
+
 function TraceList({
+	columnsError,
+	columnsLoading,
+	onPickerOpen,
+	visibleColumns,
+	onColumns,
 	traces,
 	loading,
 	openId,
@@ -472,6 +577,11 @@ function TraceList({
 	onWidths,
 	empty,
 }: {
+	columnsError: unknown;
+	columnsLoading: boolean;
+	onPickerOpen: (open: boolean) => void;
+	visibleColumns: string[];
+	onColumns: (next: string[]) => void;
 	traces: TraceSummary[];
 	loading: boolean;
 	openId: string;
@@ -486,9 +596,69 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
+	const standard = traceColumns({
+		crossesDay,
+		today,
+		resourceName,
+		resourceHeader,
+		onOpen,
+	});
+	const custom = visibleColumns.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
+	const available = [
+		...new Set([
+			...custom,
+			...traces.flatMap((trace) =>
+				trace.availableAttributeKeys
+					.filter((key) => key !== "" && new TextEncoder().encode(key).length <= 256)
+					.map((key) => ATTRIBUTE_PREFIX + key),
+			),
+		]),
+	].toSorted();
+	const attributeLabel = (key: string): string => {
+		const matchesColumn = standard.some((column) => String(column.header).toLowerCase() === key.toLowerCase());
+		return matchesColumn ? `${key} (attribute)` : key;
+	};
+	const columns = [
+		...standard.filter((column) => column.id === "span" || visibleColumns.includes(column.id)),
+		...custom.map((id) => traceAttributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)))),
+	];
 	const table = useDataTable("traces", {
-		columns,
+		columnPicker: {
+			loading: columnsLoading,
+			error: columnsError === null ? undefined : getErrorMessage(columnsError, "Could not load attribute columns."),
+			onOpenChange: onPickerOpen,
+			columns: visibleColumns,
+			onColumns,
+			options: [
+				...standard
+					.filter((column) => column.id !== "span")
+					.map((column) => ({
+						key: column.id,
+						label: String(column.header),
+						group: "Columns",
+					})),
+				...available.map((key) => ({
+					key,
+					label: attributeLabel(key.slice(ATTRIBUTE_PREFIX.length)),
+					attributeKey: key.slice(ATTRIBUTE_PREFIX.length),
+					group: attributeGroup(key.slice(ATTRIBUTE_PREFIX.length)),
+					mono: true,
+					disabled: !custom.includes(key) && custom.length >= 32,
+				})),
+			],
+			validateColumn: (key) => {
+				// Matches ListTracesRequest.attribute_keys in observability.proto.
+				if (new TextEncoder().encode(key).length > 256) return "Attribute keys must be 256 bytes or fewer.";
+				if (custom.length >= 32 && key !== "") return "You can show up to 32 attribute columns.";
+				return null;
+			},
+			onAddColumn: (key) => {
+				const id = ATTRIBUTE_PREFIX + key;
+				if (visibleColumns.includes(id) || custom.length >= 32) return;
+				onColumns([...visibleColumns, id]);
+			},
+		},
+		columns: columns.map((column) => ({ ...column, enableHiding: false })),
 		data: traces,
 		getRowId: (t) => t.traceId,
 		manualSorting: true,

@@ -777,18 +777,20 @@ func migrations(t *testing.T) {
 
 func (o *observed) traceSummary(t *testing.T) {
 	w, own, traceID, trafficStarted := o.w, o.own, o.traceID, o.trafficStarted
+	scope := traceScope(w.ID)
+	scope.TraceIds = []string{traceID}
 	platform.Eventually(t, telemetryTimeout, "ListTraces to summarize "+traceID, func(ctx context.Context) error {
 		listed, err := own.Observability.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-			Scope: traceScope(
-				w.ID,
-			),
+			Scope:     scope,
 			StartTime: timestamppb.New(trafficStarted.Add(-queryWindow)),
 			EndTime:   timestamppb.Now(),
-			Query:     "@trace:" + traceID + " @http.request.method:GET",
+			Query:     "@http.request.method:GET",
 			PageSize:  1,
 			OrderBy:   observabilityv1.TraceOrder_TRACE_ORDER_STATUS,
 
-			IncludeTotalCount: true,
+			IncludeTotalCount:    true,
+			AttributeKeys:        []string{"loco.workspace.id"},
+			IncludeAttributeKeys: true,
 		})
 		if err != nil {
 			return err
@@ -797,6 +799,12 @@ func (o *observed) traceSummary(t *testing.T) {
 			listed.GetTotalCount() != 1 || listed.GetSummaries()[0].GetHttpStatusCode() != http.StatusOK ||
 			listed.GetSummaries()[0].GetTraceId() != traceID {
 			return fmt.Errorf("summaries %v, total %d", listed.GetSummaries(), listed.GetTotalCount())
+		}
+		if !slices.Contains(listed.GetSummaries()[0].GetAvailableAttributeKeys(), "loco.workspace.id") {
+			return errors.New("root attribute names missing from picker metadata")
+		}
+		if got := listed.GetSummaries()[0].GetAttributes()["loco.workspace.id"]; got != w.ID {
+			return fmt.Errorf("root workspace attribute = %q, want %q", got, w.ID)
 		}
 		return nil
 	})

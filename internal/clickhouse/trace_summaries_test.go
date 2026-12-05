@@ -544,7 +544,7 @@ func TestTraceSummarySource(t *testing.T) {
 		},
 		{
 			trace: appTrace, id: summaryRootSpan, name: "checkout",
-			attributes: map[string]string{urlPathAttribute: summaryCheckoutPath},
+			attributes: map[string]string{urlPathAttribute: summaryCheckoutPath, "shared": "span", "empty-value": ""},
 		},
 		{
 			trace: appTrace, id: "gateway-child", parent: summaryRootSpan, name: "GET upstream", component: gateway,
@@ -554,6 +554,7 @@ func TestTraceSummarySource(t *testing.T) {
 		{trace: "plain", id: summaryRootSpan, name: "background work"},
 	} {
 		resource := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		resource["shared"] = "resource-value"
 		if span.component != "" {
 			resource[platformComponentAttribute] = span.component
 		}
@@ -565,9 +566,18 @@ func TestTraceSummarySource(t *testing.T) {
 		}
 	}
 	req := &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-		StartTime: timestamppb.New(f.start),
-		EndTime:   timestamppb.New(f.end),
+		IncludeAttributeKeys: true,
+		Scope:                &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
+		StartTime:            timestamppb.New(f.start),
+		EndTime:              timestamppb.New(f.end),
+		AttributeKeys: []string{
+			httpRouteAttribute,
+			urlPathAttribute,
+			"loco.resource.id",
+			"absent",
+			"shared",
+			"empty-value",
+		},
 	}
 	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
 	if len(got) != 3 {
@@ -586,8 +596,58 @@ func TestTraceSummarySource(t *testing.T) {
 			summary.GetHttpPath(),
 			summary.GetHttpPathSource(),
 		}
+		if !slices.Contains(summary.GetAvailableAttributeKeys(), "shared") {
+			t.Fatalf("available keys = %v", summary.GetAvailableAttributeKeys())
+		}
+		attrs := summary.GetAttributes()
+		if _, exists := attrs["absent"]; exists {
+			t.Fatal("missing attribute became an empty value")
+		}
+		if attrs["loco.resource.id"] != testResourceID {
+			t.Fatalf("resource attribute = %v", attrs)
+		}
+		if summary.GetTraceId() == appTrace &&
+			(attrs[urlPathAttribute] != summaryCheckoutPath || attrs[httpRouteAttribute] != "") {
+			t.Fatalf("child attributes replaced root: %v", attrs)
+		}
+		if summary.GetTraceId() == appTrace {
+			if attrs["shared"] != "span" {
+				t.Fatalf("span attribute did not override resource: %v", attrs)
+			}
+			if value, ok := attrs["empty-value"]; !ok || value != "" {
+				t.Fatalf("empty attribute lost: %v", attrs)
+			}
+		}
+		if _, exists := attrs[platformComponentAttribute]; exists {
+			t.Fatal("unrequested attribute returned")
+		}
 		if actual != want[summary.GetTraceId()] {
 			t.Fatalf("trace %s: source = %+v, want %+v", summary.GetTraceId(), actual, want[summary.GetTraceId()])
 		}
+	}
+}
+
+func TestTraceSummaryMetadataKeepsTraceIDScope(t *testing.T) {
+	f, req := newTraceSummaryFixture(t)
+	id := fmt.Sprintf("%032x", 2)
+	req.Scope.TraceIds = []string{id}
+	req.IncludeAttributeKeys = true
+	req.AttributeKeys = []string{"loco.workspace.id"}
+	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage)
+	if len(got.GetSummaries()) != 1 || got.GetSummaries()[0].GetTraceId() != id || got.GetTotalCount() != 1 {
+		t.Fatalf("selected trace metadata: %v", got)
+	}
+	if got.GetSummaries()[0].GetAttributes()["loco.workspace.id"] != testWorkspaceID ||
+		len(got.GetSummaries()[0].GetAvailableAttributeKeys()) == 0 {
+		t.Fatalf("root attributes: %v", got)
+	}
+	req.Scope.WorkspaceId = testOtherWorkspaceID
+	if got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage); len(got.GetSummaries()) != 0 {
+		t.Fatalf("trace selector crossed workspace: %v", got)
+	}
+	req.Scope.WorkspaceId = testWorkspaceID
+	req.Scope.ResourceIds = []string{testWorkerResourceID}
+	if got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage); len(got.GetSummaries()) != 0 {
+		t.Fatalf("trace selector bypassed resource scope: %v", got)
 	}
 }

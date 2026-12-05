@@ -166,6 +166,7 @@ async function setup(view: View, shared = views[view].route as string) {
 	const result = await renderConsole(ui, { api: tableApi(), route: shared, path });
 	if (view === "builds") await page.getByRole("tab", { name: /^Builds/ }).click();
 	await expect.element(tableFor(view).getByRole("row").filter({ hasText: views[view].ready }).first()).toBeVisible();
+	await document.fonts.ready;
 	return result;
 }
 
@@ -219,10 +220,35 @@ for (const view of Object.keys(views) as View[]) {
 			expect(table.element().querySelectorAll("tbody tr[data-interactive]")).toHaveLength(0);
 		if (!["resources", "dashboard", "recent", "workspaces", "organizations"].includes(view))
 			expect(table.element().querySelectorAll('[data-slot="nav-arrow"]')).toHaveLength(0);
+		const headers = table
+			.getByRole("columnheader")
+			.elements()
+			.filter((node) => node.getAttribute("draggable") === "true");
+		expect(headers.length).toBeGreaterThanOrEqual(2);
+		{
+			const from = headers[1]!,
+				to = headers[0]!;
+			const fromName = from.getAttribute("aria-label");
+			const transfer = new DataTransfer();
+			for (const [node, type] of [
+				[from, "dragstart"],
+				[to, "dragover"],
+				[to, "drop"],
+				[from, "dragend"],
+			] as const)
+				node.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true }));
+			await expect.poll(() => table.getByRole("columnheader").elements()[0]?.getAttribute("aria-label")).toBe(fromName);
+		}
+
+		const firstColumn = table.getByRole("columnheader").elements()[0]?.getAttribute("aria-label");
 		await resizeAndRemount(table, spec.keyboard, spec.key, spec.drag, async () => {
 			const shared = rendered.router.state.location.pathname + rendered.router.state.location.search;
 			await rendered.unmount();
-			return await setup(view, shared);
+			const restored = await setup(view, shared);
+			await expect
+				.poll(() => tableFor(view).getByRole("columnheader").elements()[0]?.getAttribute("aria-label"))
+				.toBe(firstColumn);
+			return restored;
 		});
 	});
 }
@@ -268,9 +294,9 @@ test("resource columns, creators and pinned controls remain reachable while the 
 	const columns = table.getByRole("button", { name: "Add a column", exact: true });
 	columns.element().focus({ preventScroll: true });
 	await userEvent.keyboard("{Enter}");
-	await expect.element(page.getByRole("menuitemcheckbox", { name: "Created", exact: true })).toBeVisible();
-	for (const item of page.getByRole("menuitemcheckbox").elements())
-		if (item.getAttribute("aria-checked") !== "true") await page.elementLocator(item).click();
+	await expect.element(page.getByRole("option", { name: "Created", exact: true })).toBeVisible();
+	for (const item of page.getByRole("option").elements())
+		if (item.getAttribute("aria-selected") !== "true") await page.elementLocator(item).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(table.getByRole("columnheader", { name: "Image", exact: true })).toBeVisible();
 	const row = table.getByRole("row").filter({ hasText: "api" }).first();
@@ -286,10 +312,10 @@ test("resource columns, creators and pinned controls remain reachable while the 
 	await onTop(columns);
 	await onTop(actions);
 	await columns.click();
-	await expect.element(page.getByRole("menuitemcheckbox", { name: "Image", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "Image", exact: true })).toBeVisible();
 	await expect
-		.element(page.getByRole("menuitemcheckbox", { name: "Est. cost", exact: true }))
-		.toHaveAttribute("aria-checked", "true");
+		.element(page.getByRole("option", { name: "Est. cost", exact: true }))
+		.toHaveAttribute("aria-selected", "true");
 	await userEvent.keyboard("{Escape}");
 	await row.getByRole("cell").nth(4).click();
 	await expect.poll(() => router.state.location.pathname).toBe(`${base}/resource/res-1`);
@@ -384,10 +410,10 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	const result = await renderTraces(logsApi(), `&view=logs&live=0&cols=${logColumns}`);
 	const table = page.getByRole("table", { name: "Log lines", exact: true });
 	await expect.element(table.getByRole("row").filter({ hasText: "Served checkout request 0" })).toBeVisible();
-	const reopened = await resizeAndRemount(table, "Time", "ArrowRight", "Resource", async () => {
+	await resizeAndRemount(table, "Time", "ArrowRight", "Resource", async () => {
 		const widths = () => new URLSearchParams(result.router.state.location.search).get("widths")?.split(",");
 		await expect.poll(widths).toContain(`time:${Math.round(width(table, "Time"))}`);
-		await expect.poll(widths).toContain(`resource:${Math.round(width(table, "Resource"))}`);
+		await expect.poll(widths).toContain(`attribute:resource:${Math.round(width(table, "Resource"))}`);
 		const shared = result.router.state.location.search;
 		await result.unmount();
 		return await renderTraces(logsApi(), shared);
@@ -398,7 +424,7 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	await expect.element(region).toHaveAttribute("draggable", "true");
 	await expect
 		.element(table.getByRole("columnheader", { name: "Message", exact: true }))
-		.toHaveAttribute("draggable", "false");
+		.toHaveAttribute("draggable", "true");
 	const transfer = new DataTransfer();
 	for (const [target, type] of [
 		[region, "dragstart"],
@@ -408,8 +434,18 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	] as const)
 		target.element().dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true }));
 	await expect
-		.poll(() => new URLSearchParams(reopened.router.state.location.search).get("cols"))
-		.toMatch(/^level,region,resource/);
+		.poll(() =>
+			table
+				.getByRole("columnheader")
+				.elements()
+				.map((node) => node.getAttribute("aria-label")),
+		)
+		.toContain("Region");
+	const order = table
+		.getByRole("columnheader")
+		.elements()
+		.map((node) => node.getAttribute("aria-label"));
+	expect(order.indexOf("Region")).toBeLessThan(order.indexOf("Resource"));
 	const scroller = table.element().parentElement!;
 	expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
 	await userEvent.wheel(table.getByRole("cell").nth(3), { delta: { x: 300, y: 0 } });
@@ -492,12 +528,12 @@ for (const view of ["dashboard", "resources"] as const) {
 		const location = router.state.location.pathname;
 		await onTop(picker);
 		await picker.click();
-		await expect.element(page.getByRole("menuitemcheckbox", { name: "Resource", exact: true })).not.toBeInTheDocument();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await expect.element(page.getByRole("option", { name: "Resource", exact: true })).not.toBeInTheDocument();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).not.toBeInTheDocument();
 		await picker.click();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).toBeInTheDocument();
 		expect(router.state.location.pathname).toBe(location);
@@ -529,12 +565,10 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 			tokens: "Token",
 			webhooks: "Endpoint",
 		};
-		await expect
-			.element(page.getByRole("menuitemcheckbox", { name: identity[view], exact: true }))
-			.not.toBeInTheDocument();
-		await expect.element(page.getByRole("menuitemcheckbox", { name: "Actions", exact: true })).not.toBeInTheDocument();
-		await expect.element(page.getByRole("menuitemcheckbox", { name: "", exact: true })).not.toBeInTheDocument();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await expect.element(page.getByRole("option", { name: identity[view], exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("option", { name: "Actions", exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("option", { name: "", exact: true })).not.toBeInTheDocument();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect
 			.element(tableFor(view).getByRole("columnheader", { name: label, exact: true }))
@@ -546,7 +580,7 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 			.element(tableFor(view).getByRole("columnheader", { name: label, exact: true }))
 			.not.toBeInTheDocument();
 		await picker().click();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(tableFor(view).getByRole("columnheader", { name: label, exact: true })).toBeVisible();
 	});

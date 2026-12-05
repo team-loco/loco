@@ -33,21 +33,43 @@ type traceRequest interface {
 
 // buildTraceSummaryQuery summarizes the traces of the request's spans that match filter, binding
 // every value through b.
-func buildTraceSummaryQuery(req traceRequest, filter TraceFilter, b *positionalBinder) string {
+func buildTraceSummaryQuery(
+	req traceRequest,
+	filter TraceFilter,
+	b *positionalBinder,
+	attributeKeys []string,
+	includeKeys bool,
+) string {
 	spans := func() string {
 		return strings.Join(append(traceScope(req.GetScope(), b),
 			"Timestamp >= fromUnixTimestamp64Nano("+b.num(req.GetStartTime().AsTime().UnixNano())+")",
 			"Timestamp <= fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
 		), " AND ")
 	}
-	query := "SELECT TraceId, argMin(tuple(SpanName, ServiceName, ResourceId, " +
+	root := "SELECT TraceId, argMin(tuple(SpanName, ServiceName, ResourceId, " +
 		"toUInt32OrZero(coalesce(nullIf(SpanAttributes[" + b.str("http.response.status_code") + "], " +
 		b.str("") + "), SpanAttributes[" + b.str("http.status_code") + "])), " +
 		"coalesce(nullIf(SpanAttributes[" + b.str(httpRouteAttribute) + "], " + b.str("") +
 		"), SpanAttributes[" + b.str(urlPathAttribute) + "]), " +
 		"multiIf(SpanAttributes[" + b.str(httpRouteAttribute) + "] != " + b.str("") + ", " + b.str(httpRouteAttribute) +
 		", SpanAttributes[" + b.str(urlPathAttribute) + "] != " + b.str("") + ", " +
-		b.str(urlPathAttribute) + ", " + b.str("") + ")), " +
+		b.str(urlPathAttribute) + ", " + b.str("") + "), "
+	attributes := "CAST(map() AS Map(String, String))"
+	if len(attributeKeys) > 0 {
+		selected := func(source string) string {
+			keys := make([]string, 0, len(attributeKeys))
+			for _, key := range attributeKeys {
+				keys = append(keys, b.str(key))
+			}
+			return "mapFilter((key, value) -> has([" + strings.Join(keys, ", ") + "], key), " + source + ")"
+		}
+		attributes = "mapUpdate(" + selected("ResourceAttributes") + ", " + selected("SpanAttributes") + ")"
+	}
+	keys := "CAST([] AS Array(String))"
+	if includeKeys {
+		keys = "arraySort(arrayDistinct(arrayConcat(mapKeys(ResourceAttributes), mapKeys(SpanAttributes))))"
+	}
+	query := root + attributes + ", " + keys + "), " +
 		"tuple(ParentSpanId != '', Timestamp, SpanId)) AS root, min(Timestamp) AS start_time, " +
 		"toUInt64(max(toInt128(toUnixTimestamp64Nano(Timestamp)) + Duration) - " +
 		"toInt128(toUnixTimestamp64Nano(start_time))) AS duration_nanos, " +
@@ -74,7 +96,7 @@ func (c *Client) ListTraces(
 	limit int32,
 ) (*observabilityv1.ListTracesResponse, error) {
 	b := &positionalBinder{}
-	query := buildTraceSummaryQuery(req, filter, b)
+	query := buildTraceSummaryQuery(req, filter, b, req.GetAttributeKeys(), req.GetIncludeAttributeKeys())
 	settings := fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	summaryQuery, summaryArgs := query, slices.Clone(b.args)
 	sort, sortType := "toUnixTimestamp64Nano(start_time)", traceSortTimestamp
@@ -107,7 +129,7 @@ func (c *Client) ListTraces(
 		direction = " DESC"
 	}
 	columns := "TraceId, root.1, root.2, root.3, start_time, duration_nanos, status, span_count, root.4, root.5, " +
-		"platform_components, root.6"
+		"platform_components, root.6, root.7, root.8"
 	query = "WITH trace_summaries AS (" + query + ") SELECT *, " + sort + " AS sort_value FROM trace_summaries"
 	if req.GetIncludeTotalCount() {
 		// Count the whole matching range before seeking past the previous page.
@@ -135,7 +157,8 @@ func (c *Client) ListTraces(
 	var total uint64
 	for rows.Next() {
 		var id, name, service, resource, path, pathSource string
-		var components []string
+		var components, availableKeys []string
+		var attributes map[string]string
 		var status int32
 		var httpStatus uint32
 		var start time.Time
@@ -154,6 +177,8 @@ func (c *Client) ListTraces(
 			&path,
 			&components,
 			&pathSource,
+			&attributes,
+			&availableKeys,
 		}
 		if req.GetIncludeTotalCount() {
 			dest = append(dest, &total)
@@ -163,18 +188,20 @@ func (c *Client) ListTraces(
 			return nil, fmt.Errorf("scan trace summary: %w", err)
 		}
 		summaries = append(summaries, &observabilityv1.TraceSummary{
-			TraceId:            id,
-			RootSpanName:       name,
-			ServiceName:        service,
-			ResourceId:         resource,
-			StartTime:          timestamppb.New(start),
-			DurationNanos:      duration,
-			Status:             observabilityv1.TraceStatus(status),
-			SpanCount:          count,
-			HttpStatusCode:     httpStatus,
-			HttpPath:           path,
-			PlatformComponents: components,
-			HttpPathSource:     pathSource,
+			TraceId:                id,
+			RootSpanName:           name,
+			ServiceName:            service,
+			ResourceId:             resource,
+			StartTime:              timestamppb.New(start),
+			DurationNanos:          duration,
+			Status:                 observabilityv1.TraceStatus(status),
+			SpanCount:              count,
+			HttpStatusCode:         httpStatus,
+			HttpPath:               path,
+			PlatformComponents:     components,
+			HttpPathSource:         pathSource,
+			Attributes:             attributes,
+			AvailableAttributeKeys: availableKeys,
 		})
 		if int32(len(summaries)) == limit {
 			lastValue = value

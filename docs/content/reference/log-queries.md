@@ -78,6 +78,12 @@ Terms separated by spaces must all match. `AND` says the same explicitly, `OR` m
 
 The dashboard's traces view and the `query` field of `ListTraces` and `QueryTraceBuckets` take the same syntax, with fields of their own. A trace query selects whole traces: a field matches a trace when any of its spans matches it, so `@user.id:42` finds every trace with a span whose `user.id` is `42`, and `-@user.id:42` finds the traces with no such span.
 
+For a relative time range, open the time selector and choose **Live** to refresh traces every five seconds. **Pause** holds the current time window. Moving to another results page pauses Live.
+
+Use the **+** at the right of the traces results table to search columns or enter an attribute key. Typing a prefix such as `http.` suggests root attribute names from the current results. Attribute columns show the root span's value, with span attributes taking precedence over resource attributes. Missing attributes display `—`. These columns describe the root span; query filters still match any span in the trace. Opening the picker and selecting columns fetch metadata for the displayed trace IDs without replacing or reordering the results. `TraceScope.trace_ids` limits these reads to at most 200 trace IDs while preserving workspace, resource and environment scope. Column choices stay in the page URL. Drag headers to reorder columns; the order is saved in the browser for each table.
+
+`ListTraces.attribute_keys` requests up to 32 root attribute keys. Each summary returns the requested values in `attributes`, omitting missing keys. Set `include_attribute_keys` to return each summary's root attribute names in `available_attribute_keys`; the dashboard requests these names while its column picker is open.
+
 Text matches the root span's name, ignoring case: `checkout` matches a trace whose root span is `POST /Checkout`.
 
 | Field | Matches |

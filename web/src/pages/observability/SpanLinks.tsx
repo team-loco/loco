@@ -1,3 +1,8 @@
+import { useQueries } from "@tanstack/react-query";
+import { useTransport } from "@connectrpc/connect-query";
+import { getTraceQueryOptions } from "@/hooks/useGetTrace";
+import { getErrorMessage } from "@/lib/error-handler";
+import { useObs } from "./context";
 import type { ReactNode } from "react";
 import type { TraceSpan, TraceLinkedFrom } from "@gen/loco/observability/v1/observability_pb";
 import { Link, useLocation } from "react-router";
@@ -14,44 +19,95 @@ export function SpanLinks({
 	span,
 	linkedFrom,
 	truncated,
+	spans,
 }: {
 	span: TraceSpan;
+	spans: TraceSpan[];
 	linkedFrom: TraceLinkedFrom[];
 	truncated: boolean;
 }) {
 	const { search } = useLocation();
 	const timePref = useTimePreferences();
+	const transport = useTransport();
+	const { workspaceId, installation, environmentId, scopedResourceIds } = useObs();
+	const traceIds = [...new Set(span.links.map((link) => link.traceId))].filter(
+		(id) => id !== "" && id !== span.traceId,
+	);
+	const targets = useQueries({
+		queries: traceIds.map((traceId) =>
+			getTraceQueryOptions(transport, {
+				workspaceId,
+				installation,
+				environmentId,
+				resourceIds: scopedResourceIds ?? [],
+				traceId,
+			}),
+		),
+	});
+	const linkedTarget = (traceId: string, spanId: string) => {
+		if (traceId === span.traceId)
+			return {
+				span: spans.find((target) => target.spanId === spanId),
+				pending: false,
+				error: null,
+			};
+		const result = targets[traceIds.indexOf(traceId)];
+		return {
+			span: result?.data?.spans.find((target) => target.spanId === spanId),
+			pending: result?.isPending ?? false,
+			error: result?.error ?? null,
+		};
+	};
 	return (
 		<div className="flex min-w-0 flex-col gap-4">
 			{span.links.length > 0 && (
 				<section aria-label="Span links" className="min-w-0">
 					<h5 className="m-0 pb-1.5 text-[12.5px] font-normal text-fg3">Links to</h5>
 					<ol className="m-0 flex list-none flex-col gap-3 p-0">
-						{span.links.map((link, index) => (
-							<li key={`${index.toString()}:${link.spanId}`} className="min-w-0">
-								<LinkCard
-									target={spanLinkSearch(search, link.traceId, link.spanId)}
-									title={
-										<span className="font-mono text-fg3 [overflow-wrap:anywhere]">
-											{link.traceId === span.traceId ? "This trace" : link.traceId || "No trace ID"},{" "}
-											{link.spanId || "no span ID"}
+						{span.links.map((link, index) => {
+							const target = linkedTarget(link.traceId, link.spanId);
+							let title = "Span unavailable";
+							if (target.pending) title = "Loading linked span…";
+							if (target.span !== undefined) title = target.span.name || "Unnamed span";
+							return (
+								<li key={`${index.toString()}:${link.spanId}`} className="min-w-0">
+									<LinkCard
+										target={spanLinkSearch(search, link.traceId, link.spanId)}
+										title={<span className="min-w-0 truncate font-mono">{title}</span>}
+									>
+										{target.span !== undefined && (
+											<span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg3">
+												<span>{target.span.serviceName}</span>
+												<span className="font-mono">
+													{formatClock(timestampMs(target.span.startTime), true, timePref)}
+												</span>
+												<span className="font-mono">{durationLabel(target.span.durationNanos)}</span>
+												<Badge tone={spanError(target.span) ? "bad" : "muted"}>{spanStatus(target.span)}</Badge>
+											</span>
+										)}
+										{target.error !== null && (
+											<p role="alert" className="m-0 mt-1 text-bad-fg">
+												{getErrorMessage(target.error, "Couldn’t load linked span")}
+											</p>
+										)}
+										<span className="sr-only">
+											Trace {link.traceId}, span {link.spanId}
 										</span>
-									}
-								>
-									<dl className="m-0 mt-2 empty:hidden">
-										{Object.entries(link.attributes).map(([key, value]) => (
-											<div
-												key={key}
-												className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line py-1.5 font-mono text-[12px] last:border-0"
-											>
-												<dt className="break-all text-fg3">{key}</dt>
-												<dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground">{value}</dd>
-											</div>
-										))}
-									</dl>
-								</LinkCard>
-							</li>
-						))}
+										<dl className="m-0 mt-2 empty:hidden">
+											{Object.entries(link.attributes).map(([key, value]) => (
+												<div
+													key={key}
+													className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line py-1.5 font-mono text-[12px] last:border-0"
+												>
+													<dt className="break-all text-fg3">{key}</dt>
+													<dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground">{value}</dd>
+												</div>
+											))}
+										</dl>
+									</LinkCard>
+								</li>
+							);
+						})}
 					</ol>
 				</section>
 			)}

@@ -207,7 +207,7 @@ test("loaded-log paging restores page and detail, navigates adjacent lines, copi
 		}
 	}
 	await page.getByRole("button", { name: "Add a column", exact: true }).click();
-	await page.getByRole("dialog", { name: "Columns" }).getByRole("checkbox", { name: "Method", exact: true }).click();
+	await page.getByRole("option", { name: "Method", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.poll(() => query(restored.router).get("cols")).toContain("method");
 	await expect

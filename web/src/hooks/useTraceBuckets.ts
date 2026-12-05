@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { useQuery } from "@connectrpc/connect-query";
 import { queryTraceBuckets } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { msToTimestamp } from "@/lib/time";
@@ -30,6 +31,10 @@ export function useTraceBuckets(options: TraceBucketsOptions) {
 			startTime: msToTimestamp(start),
 			endTime: msToTimestamp(end),
 		},
-		{ enabled: enabled && scopeReady({ workspaceId, environmentId, installation }), staleTime: Infinity },
+		{
+			enabled: enabled && scopeReady({ workspaceId, environmentId, installation }),
+			staleTime: Infinity,
+			placeholderData: keepPreviousData,
+		},
 	);
 }
