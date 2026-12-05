@@ -6,6 +6,1297 @@
     "description": "Deploy applications and manage workspaces, environments, and resources through Loco's Connect RPC API."
   },
   "paths": {
+    "/loco.admin.v1.AuditAdminService/ListAudit": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.AuditAdminService"
+        ],
+        "summary": "ListAudit",
+        "operationId": "loco.admin.v1.AuditAdminService.ListAudit",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListAuditResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.AuditAdminService/StreamAudit": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.AuditAdminService"
+        ],
+        "summary": "StreamAudit",
+        "operationId": "loco.admin.v1.AuditAdminService.StreamAudit",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/connect+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/connect+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc-web": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc-web+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            },
+            "application/grpc-web+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.EventAdminService/ListEvents": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.EventAdminService"
+        ],
+        "summary": "ListEvents",
+        "operationId": "loco.admin.v1.EventAdminService.ListEvents",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListEventsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.EventAdminService/StreamEvents": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.EventAdminService"
+        ],
+        "summary": "StreamEvents",
+        "operationId": "loco.admin.v1.EventAdminService.StreamEvents",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/connect+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/connect+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/grpc": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/grpc+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/grpc+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/grpc-web": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/grpc-web+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            },
+            "application/grpc-web+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/GetTrace": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "GetTrace",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.GetTrace",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.GetTraceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.GetTraceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/ListTraces": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "ListTraces",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.ListTraces",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListTracesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListTracesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/QueryLogBuckets": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "QueryLogBuckets",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.QueryLogBuckets",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.QueryLogBucketsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.QueryLogBucketsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/QueryLogs": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "QueryLogs",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.QueryLogs",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.QueryLogsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.QueryLogsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/QueryMetrics": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "QueryMetrics",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.QueryMetrics",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.QueryMetricsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.QueryMetricsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/QueryTraceBuckets": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "QueryTraceBuckets",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.QueryTraceBuckets",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.QueryTraceBucketsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.QueryTraceBucketsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.ObservabilityAdminService/TailLogs": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.ObservabilityAdminService"
+        ],
+        "summary": "TailLogs",
+        "operationId": "loco.admin.v1.ObservabilityAdminService.TailLogs",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/connect+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/connect+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/grpc": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/grpc+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/grpc+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/grpc-web": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/grpc-web+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            },
+            "application/grpc-web+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.TailLogsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.OrgAdminService/ListOrgs": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.OrgAdminService"
+        ],
+        "summary": "ListOrgs",
+        "operationId": "loco.admin.v1.OrgAdminService.ListOrgs",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListOrgsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListOrgsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.OrgAdminService/ResumeOrg": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.OrgAdminService"
+        ],
+        "summary": "ResumeOrg",
+        "operationId": "loco.admin.v1.OrgAdminService.ResumeOrg",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ResumeOrgRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ResumeOrgResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.OrgAdminService/SetOrgLimits": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.OrgAdminService"
+        ],
+        "summary": "SetOrgLimits",
+        "operationId": "loco.admin.v1.OrgAdminService.SetOrgLimits",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.SetOrgLimitsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.SetOrgLimitsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.OrgAdminService/SuspendOrg": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.OrgAdminService"
+        ],
+        "summary": "SuspendOrg",
+        "operationId": "loco.admin.v1.OrgAdminService.SuspendOrg",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.SuspendOrgRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.SuspendOrgResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.SecretAdminService/RewrapEnvironmentKeys": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.SecretAdminService"
+        ],
+        "summary": "RewrapEnvironmentKeys",
+        "operationId": "loco.admin.v1.SecretAdminService.RewrapEnvironmentKeys",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.RewrapEnvironmentKeysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.RewrapEnvironmentKeysResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.admin.v1.SystemRoleService/GrantSystemRole": {
       "post": {
         "tags": [
@@ -185,6 +1476,189 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.admin.v1.RevokeSystemRoleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.UserAdminService/ListUsers": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.UserAdminService"
+        ],
+        "summary": "ListUsers",
+        "operationId": "loco.admin.v1.UserAdminService.ListUsers",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListUsersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListUsersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.UserAdminService/RevokeUserSessions": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.UserAdminService"
+        ],
+        "summary": "RevokeUserSessions",
+        "operationId": "loco.admin.v1.UserAdminService.RevokeUserSessions",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.RevokeUserSessionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.RevokeUserSessionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.UserAdminService/SetUserStatus": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.UserAdminService"
+        ],
+        "summary": "SetUserStatus",
+        "operationId": "loco.admin.v1.UserAdminService.SetUserStatus",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.SetUserStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.SetUserStatusResponse"
                 }
               }
             }
@@ -5393,68 +6867,6 @@
         }
       }
     },
-    "/loco.org.v1.OrgService/ListOrgs": {
-      "post": {
-        "tags": [
-          "loco.org.v1.OrgService"
-        ],
-        "summary": "ListOrgs",
-        "description": "ListOrgs lists every organization in the installation, whether or not the caller belongs to it.\n It requires system read.",
-        "operationId": "loco.org.v1.OrgService.ListOrgs",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.org.v1.ListOrgsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.org.v1.ListOrgsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.org.v1.OrgService/ListUserOrgs": {
       "post": {
         "tags": [
@@ -5641,68 +7053,6 @@
         }
       }
     },
-    "/loco.org.v1.OrgService/ResumeOrg": {
-      "post": {
-        "tags": [
-          "loco.org.v1.OrgService"
-        ],
-        "summary": "ResumeOrg",
-        "description": "ResumeOrg runs again what the organization's active deployments describe. It requires system:admin.\n Resuming an organization that is not suspended changes nothing.",
-        "operationId": "loco.org.v1.OrgService.ResumeOrg",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.org.v1.ResumeOrgRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.org.v1.ResumeOrgResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.org.v1.OrgService/RevokeInvitation": {
       "post": {
         "tags": [
@@ -5765,68 +7115,6 @@
         }
       }
     },
-    "/loco.org.v1.OrgService/SetOrgLimits": {
-      "post": {
-        "tags": [
-          "loco.org.v1.OrgService"
-        ],
-        "summary": "SetOrgLimits",
-        "description": "SetOrgLimits overrides the install's count limits for one organization. Only the fields in\n update_mask change; a masked field set to 0 goes back to the install default. orgs_per_user\n and services_per_file cannot be overridden. Lowering a limit deletes nothing. It requires\n system:admin.",
-        "operationId": "loco.org.v1.OrgService.SetOrgLimits",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.org.v1.SetOrgLimitsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.org.v1.SetOrgLimitsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.org.v1.OrgService/SetOrgMemberRole": {
       "post": {
         "tags": [
@@ -5882,68 +7170,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.org.v1.SetOrgMemberRoleResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/loco.org.v1.OrgService/SuspendOrg": {
-      "post": {
-        "tags": [
-          "loco.org.v1.OrgService"
-        ],
-        "summary": "SuspendOrg",
-        "description": "SuspendOrg stops every workload of the organization and rejects deployments until ResumeOrg.\n It keeps resources, specs, secrets, domains and deployment history. It requires system:admin.\n Suspending a suspended organization changes nothing and keeps the first reason.",
-        "operationId": "loco.org.v1.OrgService.SuspendOrg",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.org.v1.SuspendOrgRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.org.v1.SuspendOrgResponse"
                 }
               }
             }
@@ -7562,68 +8788,6 @@
         }
       }
     },
-    "/loco.secret.v1.SecretService/RewrapEnvironmentKeys": {
-      "post": {
-        "tags": [
-          "loco.secret.v1.SecretService"
-        ],
-        "summary": "RewrapEnvironmentKeys",
-        "description": "RewrapEnvironmentKeys rewraps environment data keys under the provider's current key, and with\n new_dek replaces one environment's data key and re-encrypts its values.",
-        "operationId": "loco.secret.v1.SecretService.RewrapEnvironmentKeys",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.secret.v1.RewrapEnvironmentKeysRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.secret.v1.RewrapEnvironmentKeysResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.secret.v1.SecretService/SetSecrets": {
       "post": {
         "tags": [
@@ -8244,68 +9408,6 @@
         }
       }
     },
-    "/loco.user.v1.UserService/ListUsers": {
-      "post": {
-        "tags": [
-          "loco.user.v1.UserService"
-        ],
-        "summary": "ListUsers",
-        "description": "ListUsers lists users with pagination and an optional name or email search. It requires system read.",
-        "operationId": "loco.user.v1.UserService.ListUsers",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.user.v1.ListUsersRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.user.v1.ListUsersResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.user.v1.UserService/Logout": {
       "post": {
         "tags": [
@@ -8423,130 +9525,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.user.v1.RevokeSessionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/loco.user.v1.UserService/RevokeUserSessions": {
-      "post": {
-        "tags": [
-          "loco.user.v1.UserService"
-        ],
-        "summary": "RevokeUserSessions",
-        "description": "RevokeUserSessions ends every session of a user. It requires system admin.",
-        "operationId": "loco.user.v1.UserService.RevokeUserSessions",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.user.v1.RevokeUserSessionsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.user.v1.RevokeUserSessionsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/loco.user.v1.UserService/SetUserStatus": {
-      "post": {
-        "tags": [
-          "loco.user.v1.UserService"
-        ],
-        "summary": "SetUserStatus",
-        "description": "SetUserStatus suspends or reinstates a user. Requires system admin.",
-        "operationId": "loco.user.v1.UserService.SetUserStatus",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.user.v1.SetUserStatusRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.user.v1.SetUserStatusResponse"
                 }
               }
             }
@@ -9882,6 +10860,51 @@
         ],
         "description": "Any JSON value: `null`, number, string, boolean, array, or object."
       },
+      "loco.admin.v1.GetTraceRequest": {
+        "type": "object",
+        "properties": {
+          "traceId": {
+            "type": "string",
+            "not": {
+              "type": "string",
+              "enum": [
+                "00000000000000000000000000000000"
+              ]
+            },
+            "title": "trace_id",
+            "pattern": "^[0-9a-f]{32}$"
+          }
+        },
+        "title": "GetTraceRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.GetTraceResponse": {
+        "type": "object",
+        "properties": {
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TraceSpan"
+            },
+            "title": "spans"
+          },
+          "linkedFrom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TraceLinkedFrom"
+            },
+            "title": "linked_from",
+            "description": "Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100."
+          },
+          "linkedFromTruncated": {
+            "type": "boolean",
+            "title": "linked_from_truncated",
+            "description": "More spans link to this trace than linked_from holds."
+          }
+        },
+        "title": "GetTraceResponse",
+        "additionalProperties": false
+      },
       "loco.admin.v1.GrantSystemRoleRequest": {
         "type": "object",
         "properties": {
@@ -9906,6 +10929,344 @@
       "loco.admin.v1.GrantSystemRoleResponse": {
         "type": "object",
         "title": "GrantSystemRoleResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListAuditRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid",
+            "description": "Empty lists every organization's records and the installation's, which needs installation admin."
+          },
+          "installationOnly": {
+            "type": "boolean",
+            "title": "installation_only",
+            "description": "With no org_id: only the records that belong to no organization."
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 64,
+            "description": "next_page_token from the previous page; empty for the newest records."
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 500,
+            "minimum": 0,
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid",
+            "description": "The workspace's records and the organization's own, which belong to no workspace."
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "startTime": {
+            "title": "start_time",
+            "description": "Inclusive start and exclusive end of the time the actions occurred.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "actions",
+            "maxItems": 100,
+            "description": "Only records of these actions; empty matches every action."
+          },
+          "afterCursor": {
+            "type": "string",
+            "title": "after_cursor",
+            "maxLength": 64,
+            "description": "Only published records after this StreamAudit cursor, for counting new arrivals."
+          },
+          "actorId": {
+            "type": "string",
+            "title": "actor_id",
+            "format": "uuid",
+            "description": "Only records this principal (a user or an API token) acted in."
+          },
+          "actorType": {
+            "type": "string",
+            "title": "actor_type",
+            "enum": [
+              "user",
+              "api_token",
+              "system"
+            ],
+            "description": "Only records of principals of this type: user, api_token or system. Loco itself is the\n system principal, which has no ID."
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128,
+            "description": "Only records of the request with this ID."
+          },
+          "targetId": {
+            "type": "string",
+            "title": "target_id",
+            "format": "uuid",
+            "description": "Only records about the target with this ID."
+          }
+        },
+        "title": "ListAuditRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListAuditResponse": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
+            },
+            "title": "records",
+            "description": "Newest first."
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32",
+            "description": "The records the filters match, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
+          },
+          "streamCursor": {
+            "type": "string",
+            "title": "stream_cursor",
+            "description": "Publication boundary captured before reading history. Resume StreamAudit or count arrivals\n with after_cursor from here."
+          }
+        },
+        "title": "ListAuditResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListEventsRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid",
+            "description": "Empty lists the events of every organization and the installation, which needs system read."
+          },
+          "installationOnly": {
+            "type": "boolean",
+            "title": "installation_only",
+            "description": "With no org_id: only the events that belong to no organization."
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 64,
+            "description": "next_page_token from the previous page; empty for the newest events."
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 500,
+            "minimum": 0,
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "startTime": {
+            "title": "start_time",
+            "description": "Inclusive start and exclusive end of the time the events occurred.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "filter": {
+            "title": "filter",
+            "description": "Keeps events matching every key set here. Facets ignore it.",
+            "$ref": "#/components/schemas/loco.event.v1.EventFilter"
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "types",
+            "maxItems": 100,
+            "description": "Only events of these types; empty matches every type. Part of the scope: facets count within these types,\n unlike filter.types, which they ignore."
+          },
+          "includeFacets": {
+            "type": "boolean",
+            "title": "include_facets",
+            "description": "Sets facets in the response."
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "description": "Only events of these resources."
+          },
+          "afterCursor": {
+            "type": "string",
+            "title": "after_cursor",
+            "maxLength": 64,
+            "description": "Only published events after this StreamEvents cursor, for counting new arrivals."
+          },
+          "deploymentId": {
+            "type": "string",
+            "title": "deployment_id",
+            "format": "uuid",
+            "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          }
+        },
+        "title": "ListEventsRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListEventsResponse": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.event.v1.Event"
+            },
+            "title": "events"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token"
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32"
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.event.v1.EventFacet"
+            },
+            "title": "facets"
+          },
+          "streamCursor": {
+            "type": "string",
+            "title": "stream_cursor"
+          }
+        },
+        "title": "ListEventsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListOrgsRequest": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 1024
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "maxLength": 200,
+            "description": "Matches an organization's name, its ID or the email of one of its owners, ignoring case."
+          },
+          "state": {
+            "title": "state",
+            "$ref": "#/components/schemas/loco.org.v1.OrgState"
+          },
+          "orderBy": {
+            "title": "order_by",
+            "$ref": "#/components/schemas/loco.org.v1.OrgOrder"
+          },
+          "descending": {
+            "type": "boolean",
+            "title": "descending"
+          }
+        },
+        "title": "ListOrgsRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListOrgsResponse": {
+        "type": "object",
+        "properties": {
+          "orgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.org.v1.OrgSummary"
+            },
+            "title": "orgs"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32",
+            "description": "The organizations the query and state match, ignoring page_token; set when include_total_count\n is. Exact up to 10,000; 10,001 means more than 10,000."
+          }
+        },
+        "title": "ListOrgsResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.ListSystemRolesRequest": {
@@ -9934,6 +11295,456 @@
         "title": "ListSystemRolesResponse",
         "additionalProperties": false
       },
+      "loco.admin.v1.ListTracesRequest": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Trace query: free text matched in the root span name, @status, @duration, @trace, @resource\n and span or resource attributes, with AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.\nstring.max_bytes = 4096\n"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "description": "next_page_token from the previous page of the same query and order; empty for the first page."
+          },
+          "orderBy": {
+            "title": "order_by",
+            "$ref": "#/components/schemas/loco.observability.v1.TraceOrder"
+          },
+          "descending": {
+            "type": "boolean",
+            "title": "descending"
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          }
+        },
+        "title": "ListTracesRequest",
+        "required": [
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.admin.v1.ListTracesResponse": {
+        "type": "object",
+        "properties": {
+          "summaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TraceSummary"
+            },
+            "title": "summaries"
+          },
+          "totalCount": {
+            "type": "string",
+            "title": "total_count",
+            "format": "int64",
+            "description": "The traces the query matches, ignoring page_token; set when include_total_count is."
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          }
+        },
+        "title": "ListTracesResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListUsersRequest": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "description": "cursor from previous page (base64-encoded timestamp+id)"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "maxLength": 200,
+            "description": "Only users whose name or email contains this text, ignoring case."
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          }
+        },
+        "title": "ListUsersRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListUsersResponse": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.user.v1.User"
+            },
+            "title": "users"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "empty if no more pages"
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32",
+            "description": "The users the query matches, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
+          }
+        },
+        "title": "ListUsersResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.QueryLogBucketsRequest": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "title": "start_time",
+            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "string.max_bytes = 4096\n"
+          },
+          "intervalSeconds": {
+            "type": "integer",
+            "title": "interval_seconds",
+            "minimum": 1,
+            "format": "int32"
+          },
+          "groupBy": {
+            "not": {
+              "enum": [
+                "LOG_BUCKET_GROUP_UNSPECIFIED"
+              ]
+            },
+            "title": "group_by",
+            "$ref": "#/components/schemas/loco.observability.v1.LogBucketGroup"
+          }
+        },
+        "title": "QueryLogBucketsRequest",
+        "required": [
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.admin.v1.QueryLogBucketsResponse": {
+        "type": "object",
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.LogBucket"
+            },
+            "title": "buckets"
+          }
+        },
+        "title": "QueryLogBucketsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.QueryLogsRequest": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "title": "start_time",
+            "description": "Start of time range (inclusive).",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "description": "End of time range (inclusive).",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 10000,
+            "minimum": 0,
+            "format": "int32",
+            "description": "Log lines per page: 0 for the API's default, at most 10,000."
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "description": "next_page_token from the previous page of the same query and order; empty for the first page."
+          },
+          "order": {
+            "title": "order",
+            "description": "Ordering of results (newest/oldest first).",
+            "$ref": "#/components/schemas/loco.observability.v1.LogOrder"
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          }
+        },
+        "title": "QueryLogsRequest",
+        "required": [
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "Workspace ID to query logs from; set this or installation.\n Reads Loco's own telemetry instead of a workspace's; needs the system read role.\n Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.admin.v1.QueryLogsResponse": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.LogEntry"
+            },
+            "title": "entries",
+            "description": "Log entries matching the query."
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          },
+          "totalCount": {
+            "type": "string",
+            "title": "total_count",
+            "format": "int64",
+            "description": "The log lines the query matches, ignoring page_token; set when include_total_count is."
+          }
+        },
+        "title": "QueryLogsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.QueryMetricsRequest": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "title": "start_time",
+            "description": "Start of time range (inclusive).",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "description": "End of time range (inclusive).",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "metricName": {
+            "type": "string",
+            "title": "metric_name",
+            "minLength": 1,
+            "description": "Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them."
+          },
+          "intervalSeconds": {
+            "type": "integer",
+            "title": "interval_seconds",
+            "minimum": 1,
+            "format": "int32",
+            "description": "Aggregation window in seconds (e.g., 60 for 1-minute buckets)."
+          },
+          "aggregation": {
+            "type": "string",
+            "title": "aggregation",
+            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\"). rate is the\n per-second increase of a monotonic sum or of a histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
+          },
+          "region": {
+            "type": "string",
+            "title": "region",
+            "description": "Region to filter by, matching the loco.region attribute each cluster's collectors stamp\n on its telemetry. Empty means every region."
+          },
+          "attributes": {
+            "type": "object",
+            "title": "attributes",
+            "additionalProperties": {
+              "type": "string",
+              "title": "value"
+            }
+          },
+          "combineResources": {
+            "type": "boolean",
+            "title": "combine_resources",
+            "description": "Combines resources before returning rates or calculating histogram percentiles."
+          },
+          "sumPods": {
+            "type": "boolean",
+            "title": "sum_pods",
+            "description": "For gauges, sums the pods' usage in each bucket. Each pod counts by the share of the bucket it\n reported in, so usage is independent of the collection frequency and pods that overlap during\n a rollout are not counted twice."
+          },
+          "byRegion": {
+            "type": "boolean",
+            "title": "by_region",
+            "description": "Keeps regions in separate series, labelled with loco.region."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "title": "regions",
+            "description": "Region subset. Empty selects all; mutually exclusive with region."
+          },
+          "groupBy": {
+            "title": "group_by",
+            "description": "With no resource_ids, reads only resources the caller may read in this workspace.\n Keeps each group of installation metrics in its own series.",
+            "$ref": "#/components/schemas/loco.observability.v1.MetricGroup"
+          },
+          "topGroups": {
+            "type": "integer",
+            "title": "top_groups",
+            "maximum": 100,
+            "minimum": 0,
+            "format": "int32",
+            "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the lowest average for min, and for histogram percentiles\n the most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Histogram percentiles return\n no rest series. Zero takes the API's default of 20."
+          },
+          "attributeIn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.AttributeIn"
+            },
+            "title": "attribute_in",
+            "maxItems": 8,
+            "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
+          }
+        },
+        "title": "QueryMetricsRequest",
+        "required": [
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "Workspace ID to query metrics from; set this or installation.\n Reads Loco's own telemetry instead of a workspace's; needs the system read role.\n Resource IDs to filter by. Empty means all resources in the workspace.\nmetrics.group_exclusive // group_by excludes by_pod and sum_pods\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.admin.v1.QueryMetricsResponse": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.MetricSeries"
+            },
+            "title": "series",
+            "description": "Metric series, grouped by the requested resource, region and pod dimensions."
+          }
+        },
+        "title": "QueryMetricsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.QueryTraceBucketsRequest": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Trace query, as in ListTracesRequest.\nstring.max_bytes = 4096\n"
+          },
+          "intervalSeconds": {
+            "type": "integer",
+            "title": "interval_seconds",
+            "minimum": 1,
+            "format": "int32",
+            "description": "Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the\n range may span at most the API's bucket limit."
+          }
+        },
+        "title": "QueryTraceBucketsRequest",
+        "required": [
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.admin.v1.QueryTraceBucketsResponse": {
+        "type": "object",
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TraceBucket"
+            },
+            "title": "buckets"
+          },
+          "total": {
+            "title": "total",
+            "description": "Summarizes every trace in the range, without a start_time.",
+            "$ref": "#/components/schemas/loco.observability.v1.TraceBucket"
+          }
+        },
+        "title": "QueryTraceBucketsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ResumeOrgRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ResumeOrgRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ResumeOrgResponse": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "title": "organization",
+            "$ref": "#/components/schemas/loco.org.v1.Organization"
+          }
+        },
+        "title": "ResumeOrgResponse",
+        "additionalProperties": false
+      },
       "loco.admin.v1.RevokeSystemRoleRequest": {
         "type": "object",
         "properties": {
@@ -9949,6 +11760,376 @@
       "loco.admin.v1.RevokeSystemRoleResponse": {
         "type": "object",
         "title": "RevokeSystemRoleResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.RevokeUserSessionsRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "title": "user_id",
+            "format": "uuid"
+          }
+        },
+        "title": "RevokeUserSessionsRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.RevokeUserSessionsResponse": {
+        "type": "object",
+        "title": "RevokeUserSessionsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.RewrapEnvironmentKeysRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "newDek": {
+            "type": "boolean",
+            "title": "new_dek"
+          }
+        },
+        "title": "RewrapEnvironmentKeysRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.RewrapEnvironmentKeysResponse": {
+        "type": "object",
+        "properties": {
+          "rewrapped": {
+            "type": "integer",
+            "title": "rewrapped",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "skipped",
+            "format": "int32"
+          },
+          "skippedEnvironmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "skipped_environment_ids"
+          }
+        },
+        "title": "RewrapEnvironmentKeysResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.SetOrgLimitsRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "limits": {
+            "title": "limits",
+            "$ref": "#/components/schemas/loco.config.v1.CountLimits"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "maxLength": 500,
+            "minLength": 1
+          }
+        },
+        "title": "SetOrgLimitsRequest",
+        "required": [
+          "limits",
+          "updateMask"
+        ],
+        "additionalProperties": false
+      },
+      "loco.admin.v1.SetOrgLimitsResponse": {
+        "type": "object",
+        "properties": {
+          "limits": {
+            "title": "limits",
+            "$ref": "#/components/schemas/loco.org.v1.OrgLimits"
+          }
+        },
+        "title": "SetOrgLimitsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.SetUserStatusRequest": {
+        "type": "object",
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "userId",
+                "email"
+              ]
+            },
+            {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "userId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "email"
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "properties": {
+          "userId": {
+            "type": "string",
+            "title": "user_id",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "title": "email",
+            "format": "email"
+          },
+          "status": {
+            "not": {
+              "enum": [
+                "USER_STATUS_UNSPECIFIED"
+              ]
+            },
+            "title": "status",
+            "$ref": "#/components/schemas/loco.user.v1.UserStatus"
+          }
+        },
+        "title": "SetUserStatusRequest",
+        "additionalProperties": false,
+        "description": "Exactly one of `userId`, `email` must be set."
+      },
+      "loco.admin.v1.SetUserStatusResponse": {
+        "type": "object",
+        "title": "SetUserStatusResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.StreamAuditRequest": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "maxLength": 64
+          },
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "installationOnly": {
+            "type": "boolean",
+            "title": "installation_only"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "actions",
+            "maxItems": 100
+          },
+          "actorId": {
+            "type": "string",
+            "title": "actor_id",
+            "format": "uuid"
+          },
+          "actorType": {
+            "type": "string",
+            "title": "actor_type",
+            "enum": [
+              "user",
+              "api_token",
+              "system"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "title": "request_id",
+            "maxLength": 128
+          },
+          "targetId": {
+            "type": "string",
+            "title": "target_id",
+            "format": "uuid"
+          }
+        },
+        "title": "StreamAuditRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.StreamAuditResponse": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
+            },
+            "title": "records"
+          },
+          "cursor": {
+            "type": "string",
+            "title": "cursor"
+          }
+        },
+        "title": "StreamAuditResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.StreamEventsRequest": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "maxLength": 64
+          },
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "startTime": {
+            "title": "start_time",
+            "description": "Inclusive start and exclusive end of the time the events occurred.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "filter": {
+            "title": "filter",
+            "$ref": "#/components/schemas/loco.event.v1.EventFilter"
+          },
+          "installationOnly": {
+            "type": "boolean",
+            "title": "installation_only",
+            "description": "Uses the same scope, authorization and type filters as ListEvents."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "types",
+            "maxItems": 100
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100
+          },
+          "deploymentId": {
+            "type": "string",
+            "title": "deployment_id",
+            "format": "uuid",
+            "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          }
+        },
+        "title": "StreamEventsRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.StreamEventsResponse": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.event.v1.Event"
+            },
+            "title": "events"
+          },
+          "cursor": {
+            "type": "string",
+            "title": "cursor"
+          }
+        },
+        "title": "StreamEventsResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.SuspendOrgRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "maxLength": 500,
+            "minLength": 1
+          }
+        },
+        "title": "SuspendOrgRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.SuspendOrgResponse": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "title": "organization",
+            "$ref": "#/components/schemas/loco.org.v1.Organization"
+          }
+        },
+        "title": "SuspendOrgResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.SystemRole": {
@@ -10004,6 +12185,48 @@
         "title": "SystemRoleHolder",
         "additionalProperties": false,
         "description": "SystemRoleHolder is a user with an installation role, the higher of the configured and the\n granted role."
+      },
+      "loco.admin.v1.TailLogsRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
+          },
+          "startTime": {
+            "title": "start_time",
+            "description": "The earliest log line to send; empty starts shortly before the call.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "TailLogsRequest",
+        "additionalProperties": false,
+        "description": "Workspace ID to tail logs from; set this or installation.\n Reads Loco's own telemetry instead of a workspace's; needs the system read role.\n Resource IDs to filter by. Empty means all resources."
+      },
+      "loco.admin.v1.TailLogsResponse": {
+        "type": "object",
+        "not": {
+          "required": [
+            "entry",
+            "heartbeat"
+          ]
+        },
+        "properties": {
+          "entry": {
+            "title": "entry",
+            "description": "New log entry.",
+            "$ref": "#/components/schemas/loco.observability.v1.LogEntry"
+          },
+          "heartbeat": {
+            "title": "heartbeat",
+            "description": "Heartbeat to indicate stream is still active.",
+            "$ref": "#/components/schemas/loco.observability.v1.Heartbeat"
+          }
+        },
+        "title": "TailLogsResponse",
+        "additionalProperties": false,
+        "description": "At most one of `entry`, `heartbeat` may be set."
       },
       "loco.admin.v1.UnclaimedEmail": {
         "type": "object",
@@ -11419,14 +13642,15 @@
         "properties": {
           "orgId": {
             "type": "string",
+            "not": {
+              "type": "string",
+              "enum": [
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
             "title": "org_id",
             "format": "uuid",
-            "description": "Empty lists every organization's records and the installation's, which needs installation admin."
-          },
-          "installationOnly": {
-            "type": "boolean",
-            "title": "installation_only",
-            "description": "With no org_id: only the records that belong to no organization."
+            "description": "The organization whose audit records to read."
           },
           "pageToken": {
             "type": "string",
@@ -11632,10 +13856,6 @@
             "type": "string",
             "title": "org_id",
             "format": "uuid"
-          },
-          "installationOnly": {
-            "type": "boolean",
-            "title": "installation_only"
           },
           "workspaceId": {
             "type": "string",
@@ -16452,14 +18672,15 @@
         "properties": {
           "orgId": {
             "type": "string",
+            "not": {
+              "type": "string",
+              "enum": [
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
             "title": "org_id",
             "format": "uuid",
-            "description": "Empty lists the events of every organization and the installation, which needs system read."
-          },
-          "installationOnly": {
-            "type": "boolean",
-            "title": "installation_only",
-            "description": "With no org_id: only the events that belong to no organization."
+            "description": "The organization whose events to read."
           },
           "pageToken": {
             "type": "string",
@@ -16650,11 +18871,6 @@
           "filter": {
             "title": "filter",
             "$ref": "#/components/schemas/loco.event.v1.EventFilter"
-          },
-          "installationOnly": {
-            "type": "boolean",
-            "title": "installation_only",
-            "description": "Uses the same scope, authorization and type filters as ListEvents."
           },
           "types": {
             "type": "array",
@@ -17212,11 +19428,6 @@
             "title": "workspace_id",
             "format": "uuid"
           },
-          "installation": {
-            "type": "boolean",
-            "title": "installation",
-            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role."
-          },
           "resourceIds": {
             "type": "array",
             "items": {
@@ -17265,7 +19476,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "scope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryLogBucketsResponse": {
         "type": "object",
@@ -17289,12 +19500,7 @@
             "type": "string",
             "title": "workspace_id",
             "format": "uuid",
-            "description": "Workspace ID to query logs from; set this or installation."
-          },
-          "installation": {
-            "type": "boolean",
-            "title": "installation",
-            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role."
+            "description": "Workspace ID to query logs from;"
           },
           "resourceIds": {
             "type": "array",
@@ -17355,7 +19561,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryLogsRequest specifies filters and pagination for querying historical logs.\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryLogsRequest specifies filters and pagination for querying historical logs.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryLogsResponse": {
         "type": "object",
@@ -17391,12 +19597,7 @@
             "type": "string",
             "title": "workspace_id",
             "format": "uuid",
-            "description": "Workspace ID to query metrics from; set this or installation."
-          },
-          "installation": {
-            "type": "boolean",
-            "title": "installation",
-            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role."
+            "description": "Workspace ID to query metrics from;"
           },
           "resourceIds": {
             "type": "array",
@@ -17488,19 +19689,6 @@
             "title": "readable_resources",
             "description": "With no resource_ids, reads only resources the caller may read in this workspace."
           },
-          "groupBy": {
-            "title": "group_by",
-            "description": "Keeps each group of installation metrics in its own series.",
-            "$ref": "#/components/schemas/loco.observability.v1.MetricGroup"
-          },
-          "topGroups": {
-            "type": "integer",
-            "title": "top_groups",
-            "maximum": 100,
-            "minimum": 0,
-            "format": "int32",
-            "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the lowest average for min, and for histogram percentiles\n the most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Histogram percentiles return\n no rest series. Zero takes the API's default of 20."
-          },
           "attributeIn": {
             "type": "array",
             "items": {
@@ -17517,7 +19705,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.group_exclusive // group_by excludes by_pod and sum_pods\nmetrics.group_installation // group_by needs installation\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.readable_workspace // readable_resources applies only to workspace metrics\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",
@@ -17750,12 +19938,7 @@
             "type": "string",
             "title": "workspace_id",
             "format": "uuid",
-            "description": "Workspace ID to tail logs from; set this or installation."
-          },
-          "installation": {
-            "type": "boolean",
-            "title": "installation",
-            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role."
+            "description": "Workspace ID to tail logs from;"
           },
           "resourceIds": {
             "type": "array",
@@ -17784,7 +19967,7 @@
         },
         "title": "TailLogsRequest",
         "additionalProperties": false,
-        "description": "TailLogsRequest specifies filters for tailing live logs.\nscope.workspace_xor_installation // set workspace_id or installation, not both and not neither\n"
+        "description": "TailLogsRequest specifies filters for tailing live logs."
       },
       "loco.observability.v1.TailLogsResponse": {
         "type": "object",
@@ -17905,11 +20088,6 @@
             "title": "workspace_id",
             "format": "uuid"
           },
-          "installation": {
-            "type": "boolean",
-            "title": "installation",
-            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role."
-          },
           "resourceIds": {
             "type": "array",
             "items": {
@@ -17925,8 +20103,7 @@
           }
         },
         "title": "TraceScope",
-        "additionalProperties": false,
-        "description": "scope.workspace_xor_installation // set workspace_id or installation, not both and not neither\n"
+        "additionalProperties": false
       },
       "loco.observability.v1.TraceSpan": {
         "type": "object",
@@ -18513,76 +20690,6 @@
         "additionalProperties": false,
         "description": "ListOrgPeopleResponse is a page of people. The counts are set when include_total_count is; each is\n exact up to 10,000, and 10,001 means more than 10,000."
       },
-      "loco.org.v1.ListOrgsRequest": {
-        "type": "object",
-        "properties": {
-          "pageSize": {
-            "type": "integer",
-            "title": "page_size",
-            "maximum": 200,
-            "minimum": 0,
-            "format": "int32",
-            "description": "default: 50, max: 200"
-          },
-          "pageToken": {
-            "type": "string",
-            "title": "page_token",
-            "maxLength": 1024
-          },
-          "includeTotalCount": {
-            "type": "boolean",
-            "title": "include_total_count",
-            "description": "Sets total_count in the response."
-          },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "maxLength": 200,
-            "description": "Matches an organization's name, its ID or the email of one of its owners, ignoring case."
-          },
-          "state": {
-            "title": "state",
-            "$ref": "#/components/schemas/loco.org.v1.OrgState"
-          },
-          "orderBy": {
-            "title": "order_by",
-            "$ref": "#/components/schemas/loco.org.v1.OrgOrder"
-          },
-          "descending": {
-            "type": "boolean",
-            "title": "descending"
-          }
-        },
-        "title": "ListOrgsRequest",
-        "additionalProperties": false,
-        "description": "ListOrgsRequest selects a page of the installation's organizations."
-      },
-      "loco.org.v1.ListOrgsResponse": {
-        "type": "object",
-        "properties": {
-          "orgs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.org.v1.OrgSummary"
-            },
-            "title": "orgs"
-          },
-          "nextPageToken": {
-            "type": "string",
-            "title": "next_page_token",
-            "description": "Empty on the last page."
-          },
-          "totalCount": {
-            "type": "integer",
-            "title": "total_count",
-            "format": "int32",
-            "description": "The organizations the query and state match, ignoring page_token; set when include_total_count\n is. Exact up to 10,000; 10,001 means more than 10,000."
-          }
-        },
-        "title": "ListOrgsResponse",
-        "additionalProperties": false,
-        "description": "ListOrgsResponse is a page of organizations."
-      },
       "loco.org.v1.ListUserOrgsRequest": {
         "type": "object",
         "properties": {
@@ -18947,31 +21054,6 @@
         "additionalProperties": false,
         "description": "ResendInvitationResponse contains the invitation with its extended expiry."
       },
-      "loco.org.v1.ResumeOrgRequest": {
-        "type": "object",
-        "properties": {
-          "orgId": {
-            "type": "string",
-            "title": "org_id",
-            "format": "uuid"
-          }
-        },
-        "title": "ResumeOrgRequest",
-        "additionalProperties": false,
-        "description": "ResumeOrgRequest is the request to resume a suspended organization."
-      },
-      "loco.org.v1.ResumeOrgResponse": {
-        "type": "object",
-        "properties": {
-          "organization": {
-            "title": "organization",
-            "$ref": "#/components/schemas/loco.org.v1.Organization"
-          }
-        },
-        "title": "ResumeOrgResponse",
-        "additionalProperties": false,
-        "description": "ResumeOrgResponse is the organization after the request."
-      },
       "loco.org.v1.RevokeInvitationRequest": {
         "type": "object",
         "properties": {
@@ -18990,49 +21072,6 @@
         "title": "RevokeInvitationResponse",
         "additionalProperties": false,
         "description": "RevokeInvitationResponse acknowledges invitation revocation."
-      },
-      "loco.org.v1.SetOrgLimitsRequest": {
-        "type": "object",
-        "properties": {
-          "orgId": {
-            "type": "string",
-            "title": "org_id",
-            "format": "uuid"
-          },
-          "limits": {
-            "title": "limits",
-            "$ref": "#/components/schemas/loco.config.v1.CountLimits"
-          },
-          "updateMask": {
-            "title": "update_mask",
-            "$ref": "#/components/schemas/google.protobuf.FieldMask"
-          },
-          "reason": {
-            "type": "string",
-            "title": "reason",
-            "maxLength": 500,
-            "minLength": 1
-          }
-        },
-        "title": "SetOrgLimitsRequest",
-        "required": [
-          "limits",
-          "updateMask"
-        ],
-        "additionalProperties": false,
-        "description": "SetOrgLimitsRequest is the request to override an organization's count limits."
-      },
-      "loco.org.v1.SetOrgLimitsResponse": {
-        "type": "object",
-        "properties": {
-          "limits": {
-            "title": "limits",
-            "$ref": "#/components/schemas/loco.org.v1.OrgLimits"
-          }
-        },
-        "title": "SetOrgLimitsResponse",
-        "additionalProperties": false,
-        "description": "SetOrgLimitsResponse holds the organization's count limits after the request."
       },
       "loco.org.v1.SetOrgMemberRoleRequest": {
         "type": "object",
@@ -19066,37 +21105,6 @@
         "title": "SetOrgMemberRoleResponse",
         "additionalProperties": false,
         "description": "SetOrgMemberRoleResponse acknowledges the member role assignment."
-      },
-      "loco.org.v1.SuspendOrgRequest": {
-        "type": "object",
-        "properties": {
-          "orgId": {
-            "type": "string",
-            "title": "org_id",
-            "format": "uuid"
-          },
-          "reason": {
-            "type": "string",
-            "title": "reason",
-            "maxLength": 500,
-            "minLength": 1
-          }
-        },
-        "title": "SuspendOrgRequest",
-        "additionalProperties": false,
-        "description": "SuspendOrgRequest is the request to suspend an organization."
-      },
-      "loco.org.v1.SuspendOrgResponse": {
-        "type": "object",
-        "properties": {
-          "organization": {
-            "title": "organization",
-            "$ref": "#/components/schemas/loco.org.v1.Organization"
-          }
-        },
-        "title": "SuspendOrgResponse",
-        "additionalProperties": false,
-        "description": "SuspendOrgResponse is the organization after the request."
       },
       "loco.org.v1.UpdateOrgRequest": {
         "type": "object",
@@ -21486,48 +23494,6 @@
         "additionalProperties": false,
         "description": "ListSecretsResponse lists the secrets of an environment by name."
       },
-      "loco.secret.v1.RewrapEnvironmentKeysRequest": {
-        "type": "object",
-        "properties": {
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
-          },
-          "newDek": {
-            "type": "boolean",
-            "title": "new_dek"
-          }
-        },
-        "title": "RewrapEnvironmentKeysRequest",
-        "additionalProperties": false,
-        "description": "RewrapEnvironmentKeysRequest selects the environment keys to rewrap. An empty environment_id\n selects every environment. new_dek replaces the data key and requires environment_id."
-      },
-      "loco.secret.v1.RewrapEnvironmentKeysResponse": {
-        "type": "object",
-        "properties": {
-          "rewrapped": {
-            "type": "integer",
-            "title": "rewrapped",
-            "format": "int32"
-          },
-          "skipped": {
-            "type": "integer",
-            "title": "skipped",
-            "format": "int32"
-          },
-          "skippedEnvironmentIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "title": "skipped_environment_ids"
-          }
-        },
-        "title": "RewrapEnvironmentKeysResponse",
-        "additionalProperties": false,
-        "description": "RewrapEnvironmentKeysResponse counts the keys rewrapped and lists the environments skipped because\n the provider could not unwrap their key or their key belongs to another provider."
-      },
       "loco.secret.v1.Secret": {
         "type": "object",
         "properties": {
@@ -22188,64 +24154,6 @@
         "title": "ListSessionsResponse",
         "additionalProperties": false
       },
-      "loco.user.v1.ListUsersRequest": {
-        "type": "object",
-        "properties": {
-          "pageSize": {
-            "type": "integer",
-            "title": "page_size",
-            "maximum": 200,
-            "minimum": 0,
-            "format": "int32",
-            "description": "default: 50, max: 200"
-          },
-          "pageToken": {
-            "type": "string",
-            "title": "page_token",
-            "description": "cursor from previous page (base64-encoded timestamp+id)"
-          },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "maxLength": 200,
-            "description": "Only users whose name or email contains this text, ignoring case."
-          },
-          "includeTotalCount": {
-            "type": "boolean",
-            "title": "include_total_count",
-            "description": "Sets total_count in the response."
-          }
-        },
-        "title": "ListUsersRequest",
-        "additionalProperties": false,
-        "description": "ListUsersRequest is the request to list users."
-      },
-      "loco.user.v1.ListUsersResponse": {
-        "type": "object",
-        "properties": {
-          "users": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.user.v1.User"
-            },
-            "title": "users"
-          },
-          "nextPageToken": {
-            "type": "string",
-            "title": "next_page_token",
-            "description": "empty if no more pages"
-          },
-          "totalCount": {
-            "type": "integer",
-            "title": "total_count",
-            "format": "int32",
-            "description": "The users the query matches, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
-          }
-        },
-        "title": "ListUsersResponse",
-        "additionalProperties": false,
-        "description": "ListUsersResponse is the response containing user list."
-      },
       "loco.user.v1.LogoutRequest": {
         "type": "object",
         "title": "LogoutRequest",
@@ -22279,23 +24187,6 @@
       "loco.user.v1.RevokeSessionResponse": {
         "type": "object",
         "title": "RevokeSessionResponse",
-        "additionalProperties": false
-      },
-      "loco.user.v1.RevokeUserSessionsRequest": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "title": "user_id",
-            "format": "uuid"
-          }
-        },
-        "title": "RevokeUserSessionsRequest",
-        "additionalProperties": false
-      },
-      "loco.user.v1.RevokeUserSessionsResponse": {
-        "type": "object",
-        "title": "RevokeUserSessionsResponse",
         "additionalProperties": false
       },
       "loco.user.v1.Session": {
@@ -22344,65 +24235,6 @@
           "SESSION_KIND_CLI"
         ],
         "description": "SessionKind identifies the client that signed in."
-      },
-      "loco.user.v1.SetUserStatusRequest": {
-        "type": "object",
-        "not": {
-          "anyOf": [
-            {
-              "required": [
-                "userId",
-                "email"
-              ]
-            },
-            {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "userId"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "email"
-                    ]
-                  }
-                ]
-              }
-            }
-          ]
-        },
-        "properties": {
-          "userId": {
-            "type": "string",
-            "title": "user_id",
-            "format": "uuid"
-          },
-          "email": {
-            "type": "string",
-            "title": "email",
-            "format": "email"
-          },
-          "status": {
-            "not": {
-              "enum": [
-                "USER_STATUS_UNSPECIFIED"
-              ]
-            },
-            "title": "status",
-            "$ref": "#/components/schemas/loco.user.v1.UserStatus"
-          }
-        },
-        "title": "SetUserStatusRequest",
-        "additionalProperties": false,
-        "description": "SetUserStatusRequest is the request to suspend or reinstate a user.\n\nExactly one of `userId`, `email` must be set."
-      },
-      "loco.user.v1.SetUserStatusResponse": {
-        "type": "object",
-        "title": "SetUserStatusResponse",
-        "additionalProperties": false,
-        "description": "SetUserStatusResponse is the response after changing a user's status."
       },
       "loco.user.v1.UpdateUserRequest": {
         "type": "object",
@@ -23546,25 +25378,46 @@
     },
     {
       "name": "loco.audit.v1.AuditService",
-      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n An organization's records need its admin role or installation admin; records that belong to no\n organization, and every organization's at once, need installation admin."
+      "description": "AuditService reads the audit trail: who did what, with which credential, and what came of it.\n Reads one organization's audit records for its admins or installation admins."
+    },
+    {
+      "name": "loco.admin.v1.AuditAdminService",
+      "description": "AuditAdminService reads installation data. Every RPC requires system admin."
     },
     {
       "name": "loco.event.v1.EventService"
     },
     {
-      "name": "loco.cluster.v1.ClusterAdminService"
+      "name": "loco.admin.v1.EventAdminService",
+      "description": "EventAdminService reads installation and cluster events. Every RPC requires system read."
     },
     {
-      "name": "loco.cluster.v1.RegionAdminService",
-      "description": "RegionAdminService lists the regions clusters run in. A region is the region code its clusters\n carry; CreateCluster builds new codes."
+      "name": "loco.observability.v1.ObservabilityService",
+      "description": "ObservabilityService queries the telemetry the selected regional control plane stores in ClickHouse."
+    },
+    {
+      "name": "loco.admin.v1.ObservabilityAdminService",
+      "description": "ObservabilityAdminService reads installation data. Every RPC requires system read."
     },
     {
       "name": "loco.deployment.v1.DeploymentService",
       "description": "DeploymentService manages resource deployments."
     },
     {
-      "name": "loco.agent.v1.AgentService",
-      "description": "AgentService handles communication between the control plane and data plane agents."
+      "name": "loco.config.v1.ConfigService",
+      "description": "ConfigService provides static configuration values. Clients can query this to show safe defaults."
+    },
+    {
+      "name": "loco.org.v1.OrgService",
+      "description": "OrgService manages organizations."
+    },
+    {
+      "name": "loco.admin.v1.OrgAdminService",
+      "description": "OrgAdminService holds installation-only org operations."
+    },
+    {
+      "name": "loco.admin.v1.SecretAdminService",
+      "description": "SecretAdminService holds installation-only secret operations."
     },
     {
       "name": "loco.token.v1.TokenService",
@@ -23575,14 +25428,25 @@
       "description": "UserService manages user accounts and operations."
     },
     {
+      "name": "loco.admin.v1.UserAdminService",
+      "description": "UserAdminService holds installation-only user operations."
+    },
+    {
+      "name": "loco.cluster.v1.ClusterAdminService"
+    },
+    {
+      "name": "loco.cluster.v1.RegionAdminService",
+      "description": "RegionAdminService lists the regions clusters run in. A region is the region code its clusters\n carry; CreateCluster builds new codes."
+    },
+    {
+      "name": "loco.agent.v1.AgentService",
+      "description": "AgentService handles communication between the control plane and data plane agents."
+    },
+    {
       "name": "loco.auth.v1.AuthService"
     },
     {
       "name": "loco.build.v1.BuildService"
-    },
-    {
-      "name": "loco.config.v1.ConfigService",
-      "description": "ConfigService provides static configuration values. Clients can query this to show safe defaults."
     },
     {
       "name": "loco.domain.v1.DomainService",
@@ -23595,14 +25459,6 @@
     {
       "name": "loco.ingest.v1.IngestService",
       "description": "IngestService authorizes telemetry that worker clusters send to the observability proxy."
-    },
-    {
-      "name": "loco.observability.v1.ObservabilityService",
-      "description": "ObservabilityService queries the telemetry the selected regional control plane stores in ClickHouse."
-    },
-    {
-      "name": "loco.org.v1.OrgService",
-      "description": "OrgService manages organizations."
     },
     {
       "name": "loco.resource.v1.ResourceService",

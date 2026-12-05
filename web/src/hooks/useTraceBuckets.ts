@@ -1,3 +1,4 @@
+import { queryTraceBuckets as adminMethod } from "@gen/loco/admin/v1/observability-ObservabilityAdminService_connectquery";
 import { useQuery } from "@connectrpc/connect-query";
 import { queryTraceBuckets } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { msToTimestamp } from "@/lib/time";
@@ -22,11 +23,14 @@ export function useTraceBuckets(options: TraceBucketsOptions) {
 		resourceIds,
 		...filters
 	} = options;
-	return useQuery(
-		queryTraceBuckets,
+	return useQuery<
+		typeof queryTraceBuckets.input | typeof adminMethod.input,
+		typeof queryTraceBuckets.output | typeof adminMethod.output
+	>(
+		installation ? adminMethod : queryTraceBuckets,
 		{
 			...filters,
-			scope: { workspaceId, installation, environmentId, resourceIds },
+			...(installation ? {} : { scope: { workspaceId, environmentId, resourceIds } }),
 			startTime: msToTimestamp(start),
 			endTime: msToTimestamp(end),
 		},

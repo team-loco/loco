@@ -7,26 +7,28 @@ import (
 	"strings"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/cmd/internal/clitest"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
-	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
 type fakeAudit struct {
-	auditv1connect.UnimplementedAuditServiceHandler
-	requests []*auditv1.ListAuditRequest
+	adminv1connect.UnimplementedAuditAdminServiceHandler
+	requests []*adminv1.ListAuditRequest
 }
 
 func (f *fakeAudit) ListAudit(
-	_ context.Context, req *auditv1.ListAuditRequest,
-) (*auditv1.ListAuditResponse, error) {
+	_ context.Context, req *adminv1.ListAuditRequest,
+) (*adminv1.ListAuditResponse, error) {
 	f.requests = append(f.requests, req)
 	at := timestamppb.New(timestamppb.Now().AsTime().UTC().Truncate(1e9))
-	return &auditv1.ListAuditResponse{Records: []*auditv1.AuditRecord{
+	return &adminv1.ListAuditResponse{Records: []*auditv1.AuditRecord{
 		{
 			Action: "org.suspended", OrgId: "org-1", ActedAsOperator: true, OccurredAt: at,
 			Principal: &auditv1.Principal{Type: "user", Email: "ops@loco.test"},
@@ -38,7 +40,7 @@ func (f *fakeAudit) ListAudit(
 func runAuditCmd(t *testing.T, fake *fakeAudit, args ...string) (string, error) {
 	t.Helper()
 	clitest.Session(t, func(server *connect.Server) {
-		auditv1connect.RegisterAuditServiceHandler(server, fake)
+		adminv1connect.RegisterAuditAdminServiceHandler(server, fake)
 	})
 	cmd := BuildAuditCmd()
 	output := new(bytes.Buffer)

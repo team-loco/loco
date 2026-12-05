@@ -11,7 +11,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/authz"
@@ -60,6 +59,7 @@ type ObservabilityServer struct {
 	authz      *authz.Authorizer
 	queries    *genDb.Queries
 	cfg        ObservabilityConfig
+	platform   bool
 }
 
 func NewObservabilityServer(
@@ -83,7 +83,7 @@ func (s *ObservabilityServer) QueryLogs(
 		return nil, err
 	}
 	query.Start, query.End = req.GetStartTime().AsTime(), req.GetEndTime().AsTime()
-	query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start)
+	query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), s.platform, logRetention, query.Start)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *ObservabilityServer) QueryLogBuckets(
 		return nil, err
 	}
 	query.Start, query.End = req.GetStartTime().AsTime(), req.GetEndTime().AsTime()
-	query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, query.Start)
+	query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), s.platform, logRetention, query.Start)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,6 @@ func (s *ObservabilityServer) QueryLogBuckets(
 // logFilterRequest holds the scope and query QueryLogsRequest and TailLogsRequest share.
 type logFilterRequest interface {
 	GetWorkspaceId() string
-	GetInstallation() bool
 	GetEnvironmentId() string
 	GetResourceIds() []string
 	GetQuery() string
@@ -141,7 +140,7 @@ type logFilterRequest interface {
 func (s *ObservabilityServer) logQuery(ctx context.Context, req logFilterRequest) (chClient.LogQuery, error) {
 	filter, resources, err := s.parseQuery(
 		ctx, req.GetQuery(), chClient.ValidateLogFilter,
-		req.GetWorkspaceId(), req.GetInstallation(), req.GetEnvironmentId(), req.GetResourceIds(),
+		req.GetWorkspaceId(), s.platform, req.GetEnvironmentId(), req.GetResourceIds(),
 	)
 	if err != nil {
 		return chClient.LogQuery{}, err
@@ -151,7 +150,7 @@ func (s *ObservabilityServer) logQuery(ctx context.Context, req logFilterRequest
 		return chClient.LogQuery{}, err
 	}
 	return chClient.LogQuery{
-		WorkspaceID:   queryWorkspace(req.GetWorkspaceId(), req.GetInstallation()),
+		WorkspaceID:   queryWorkspace(req.GetWorkspaceId(), s.platform),
 		EnvironmentID: req.GetEnvironmentId(),
 		ResourceIDs:   req.GetResourceIds(),
 		Filter:        filter,
@@ -255,14 +254,21 @@ func (s *ObservabilityServer) QueryMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryMetricsRequest,
 ) (*observabilityv1.QueryMetricsResponse, error) {
-	if err := guardrails.ValidateMetricsRequest(req); err != nil {
+	return s.queryMetrics(ctx, &chClient.MetricsQuery{QueryMetricsRequest: req})
+}
+
+func (s *ObservabilityServer) queryMetrics(
+	ctx context.Context,
+	req *chClient.MetricsQuery,
+) (*observabilityv1.QueryMetricsResponse, error) {
+	if err := guardrails.ValidateMetricsRequest(req.QueryMetricsRequest); err != nil {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	if req.GetWorkspaceId() == systemtenant.WorkspaceID {
+	if !s.platform && req.GetWorkspaceId() == systemtenant.WorkspaceID {
 		return nil, connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).
 			WithCause(authz.ErrEntityNotFound)
 	}
-	query := proto.CloneOf(req)
+	query := req.Clone()
 	if req.GetReadableResources() && len(req.GetResourceIds()) == 0 {
 		if s.clickhouse == nil {
 			return nil, rpcerr.New(connect.CodeUnavailable, errObservabilityUnavailable)
@@ -276,12 +282,12 @@ func (s *ObservabilityServer) QueryMetrics(
 			query.ResourceIds = append(query.ResourceIds, id.String())
 		}
 	} else if err := s.authorizeRead(
-		ctx, req.GetWorkspaceId(), req.GetInstallation(), req.GetEnvironmentId(), req.GetResourceIds(),
+		ctx, req.GetWorkspaceId(), s.platform, req.GetEnvironmentId(), req.GetResourceIds(),
 	); err != nil {
 		return nil, err
 	}
 	start, err := s.keptStart(
-		ctx, req.GetWorkspaceId(), req.GetInstallation(), metricRetention, req.GetStartTime().AsTime(),
+		ctx, req.GetWorkspaceId(), s.platform, metricRetention, req.GetStartTime().AsTime(),
 	)
 	if err != nil {
 		return nil, err
@@ -290,7 +296,7 @@ func (s *ObservabilityServer) QueryMetrics(
 		return &observabilityv1.QueryMetricsResponse{}, nil
 	}
 	query.StartTime = timestamppb.New(start)
-	query.WorkspaceId = queryWorkspace(req.GetWorkspaceId(), req.GetInstallation())
+	query.WorkspaceId = queryWorkspace(req.GetWorkspaceId(), s.platform)
 	if query.GetGroupBy() != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED && query.GetTopGroups() == 0 {
 		query.TopGroups = defaultTopGroups
 	}
@@ -346,7 +352,7 @@ func (s *ObservabilityServer) ListTraces(
 	}
 	scope := req.GetScope()
 	start := req.GetStartTime().AsTime()
-	start, err = s.keptStart(ctx, scope.GetWorkspaceId(), scope.GetInstallation(), traceRetention, start)
+	start, err = s.keptStart(ctx, scope.GetWorkspaceId(), s.platform, traceRetention, start)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +362,7 @@ func (s *ObservabilityServer) ListTraces(
 	req.StartTime = timestamppb.New(start)
 	needsResourceNames := req.GetOrderBy() == observabilityv1.TraceOrder_TRACE_ORDER_RESOURCE &&
 		len(filter.Resources) == 0
-	if needsResourceNames && !req.GetScope().GetInstallation() {
+	if needsResourceNames && !s.platform {
 		filter.Resources, err = s.resourceNames(ctx, req.GetScope().GetWorkspaceId())
 		if err != nil {
 			return nil, err
@@ -385,7 +391,7 @@ func (s *ObservabilityServer) QueryTraceBuckets(
 	}
 	scope := req.GetScope()
 	start := req.GetStartTime().AsTime()
-	start, err = s.keptStart(ctx, scope.GetWorkspaceId(), scope.GetInstallation(), traceRetention, start)
+	start, err = s.keptStart(ctx, scope.GetWorkspaceId(), s.platform, traceRetention, start)
 	if err != nil {
 		return nil, err
 	}
@@ -411,12 +417,12 @@ func (s *ObservabilityServer) traceFilter(ctx context.Context, req traceFilterRe
 	scope := req.GetScope()
 	query, resources, err := s.parseQuery(
 		ctx, req.GetQuery(), chClient.ValidateTraceFilter,
-		scope.GetWorkspaceId(), scope.GetInstallation(), scope.GetEnvironmentId(), scope.GetResourceIds(),
+		scope.GetWorkspaceId(), s.platform, scope.GetEnvironmentId(), scope.GetResourceIds(),
 	)
 	if err != nil {
 		return chClient.TraceFilter{}, err
 	}
-	scope.WorkspaceId = queryWorkspace(scope.GetWorkspaceId(), scope.GetInstallation())
+	scope.WorkspaceId = queryWorkspace(scope.GetWorkspaceId(), s.platform)
 	return chClient.TraceFilter{Query: query, Resources: resources}, nil
 }
 
@@ -429,11 +435,11 @@ func (s *ObservabilityServer) GetTrace(
 	}
 	scope := req.GetScope()
 	if err := s.authorizeRead(
-		ctx, scope.GetWorkspaceId(), scope.GetInstallation(), scope.GetEnvironmentId(), scope.GetResourceIds(),
+		ctx, scope.GetWorkspaceId(), s.platform, scope.GetEnvironmentId(), scope.GetResourceIds(),
 	); err != nil {
 		return nil, err
 	}
-	scope.WorkspaceId = queryWorkspace(scope.GetWorkspaceId(), scope.GetInstallation())
+	scope.WorkspaceId = queryWorkspace(scope.GetWorkspaceId(), s.platform)
 	response, err := s.clickhouse.GetTrace(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("get trace: %w", err)

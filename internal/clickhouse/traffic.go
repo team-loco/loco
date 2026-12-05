@@ -37,7 +37,7 @@ var (
 
 func (c *Client) queryTrafficMetrics(
 	ctx context.Context,
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 	source trafficSource,
 ) ([]*observabilityv1.MetricSeries, error) {
 	query, args := trafficQuery(req, source, c.queryTimeout)
@@ -88,7 +88,7 @@ var plausibleStart = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 // trafficQuery rates or interpolates each series' buckets; percentiles read buckets only for the top groups.
 func trafficQuery(
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 	source trafficSource,
 	timeout time.Duration,
 ) (string, []any) {
@@ -146,14 +146,14 @@ func trafficQuery(
 	return query, args
 }
 
-func bucketWidth(req *observabilityv1.QueryMetricsRequest) string {
+func bucketWidth(req *MetricsQuery) string {
 	return fmt.Sprintf("toInt64(%d)", int64(req.GetIntervalSeconds())*int64(time.Second))
 }
 
 // trafficStages are the four named stages that sum each kept series' increments per bucket into <name>_totals.
 func trafficStages(
 	name string,
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 	source trafficSource,
 	where, kept string,
 ) []string {

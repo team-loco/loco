@@ -11,7 +11,6 @@ import (
 	v1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -698,101 +697,6 @@ func (x *ListUserOrgsResponse) GetCreatedCount() int32 {
 	return 0
 }
 
-// ListOrgsRequest selects a page of the installation's organizations.
-type ListOrgsRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	PageSize  int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // default: 50, max: 200
-	PageToken string                 `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// Sets total_count in the response.
-	IncludeTotalCount bool `protobuf:"varint,3,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	// Matches an organization's name, its ID or the email of one of its owners, ignoring case.
-	Query         string   `protobuf:"bytes,4,opt,name=query,proto3" json:"query,omitempty"`
-	State         OrgState `protobuf:"varint,5,opt,name=state,proto3,enum=loco.org.v1.OrgState" json:"state,omitempty"`
-	OrderBy       OrgOrder `protobuf:"varint,6,opt,name=order_by,json=orderBy,proto3,enum=loco.org.v1.OrgOrder" json:"order_by,omitempty"`
-	Descending    bool     `protobuf:"varint,7,opt,name=descending,proto3" json:"descending,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListOrgsRequest) Reset() {
-	*x = ListOrgsRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListOrgsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListOrgsRequest) ProtoMessage() {}
-
-func (x *ListOrgsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListOrgsRequest.ProtoReflect.Descriptor instead.
-func (*ListOrgsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *ListOrgsRequest) GetPageSize() int32 {
-	if x != nil {
-		return x.PageSize
-	}
-	return 0
-}
-
-func (x *ListOrgsRequest) GetPageToken() string {
-	if x != nil {
-		return x.PageToken
-	}
-	return ""
-}
-
-func (x *ListOrgsRequest) GetIncludeTotalCount() bool {
-	if x != nil {
-		return x.IncludeTotalCount
-	}
-	return false
-}
-
-func (x *ListOrgsRequest) GetQuery() string {
-	if x != nil {
-		return x.Query
-	}
-	return ""
-}
-
-func (x *ListOrgsRequest) GetState() OrgState {
-	if x != nil {
-		return x.State
-	}
-	return OrgState_ORG_STATE_UNSPECIFIED
-}
-
-func (x *ListOrgsRequest) GetOrderBy() OrgOrder {
-	if x != nil {
-		return x.OrderBy
-	}
-	return OrgOrder_ORG_ORDER_UNSPECIFIED
-}
-
-func (x *ListOrgsRequest) GetDescending() bool {
-	if x != nil {
-		return x.Descending
-	}
-	return false
-}
-
 // OrgSummary is an organization with the people and counts an operator looks for.
 type OrgSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -807,7 +711,7 @@ type OrgSummary struct {
 
 func (x *OrgSummary) Reset() {
 	*x = OrgSummary{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[8]
+	mi := &file_loco_org_v1_org_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -819,7 +723,7 @@ func (x *OrgSummary) String() string {
 func (*OrgSummary) ProtoMessage() {}
 
 func (x *OrgSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[8]
+	mi := &file_loco_org_v1_org_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -832,7 +736,7 @@ func (x *OrgSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgSummary.ProtoReflect.Descriptor instead.
 func (*OrgSummary) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{8}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OrgSummary) GetOrganization() *Organization {
@@ -856,70 +760,6 @@ func (x *OrgSummary) GetResourceCount() int64 {
 	return 0
 }
 
-// ListOrgsResponse is a page of organizations.
-type ListOrgsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Orgs  []*OrgSummary          `protobuf:"bytes,1,rep,name=orgs,proto3" json:"orgs,omitempty"`
-	// Empty on the last page.
-	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	// The organizations the query and state match, ignoring page_token; set when include_total_count
-	// is. Exact up to 10,000; 10,001 means more than 10,000.
-	TotalCount    int32 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListOrgsResponse) Reset() {
-	*x = ListOrgsResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListOrgsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListOrgsResponse) ProtoMessage() {}
-
-func (x *ListOrgsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListOrgsResponse.ProtoReflect.Descriptor instead.
-func (*ListOrgsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ListOrgsResponse) GetOrgs() []*OrgSummary {
-	if x != nil {
-		return x.Orgs
-	}
-	return nil
-}
-
-func (x *ListOrgsResponse) GetNextPageToken() string {
-	if x != nil {
-		return x.NextPageToken
-	}
-	return ""
-}
-
-func (x *ListOrgsResponse) GetTotalCount() int32 {
-	if x != nil {
-		return x.TotalCount
-	}
-	return 0
-}
-
 // ListOrgMembersRequest selects a page of organization members.
 type ListOrgMembersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -932,7 +772,7 @@ type ListOrgMembersRequest struct {
 
 func (x *ListOrgMembersRequest) Reset() {
 	*x = ListOrgMembersRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[10]
+	mi := &file_loco_org_v1_org_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -944,7 +784,7 @@ func (x *ListOrgMembersRequest) String() string {
 func (*ListOrgMembersRequest) ProtoMessage() {}
 
 func (x *ListOrgMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[10]
+	mi := &file_loco_org_v1_org_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -957,7 +797,7 @@ func (x *ListOrgMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListOrgMembersRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{10}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListOrgMembersRequest) GetOrgId() string {
@@ -992,7 +832,7 @@ type ListOrgMembersResponse struct {
 
 func (x *ListOrgMembersResponse) Reset() {
 	*x = ListOrgMembersResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[11]
+	mi := &file_loco_org_v1_org_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1004,7 +844,7 @@ func (x *ListOrgMembersResponse) String() string {
 func (*ListOrgMembersResponse) ProtoMessage() {}
 
 func (x *ListOrgMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[11]
+	mi := &file_loco_org_v1_org_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1017,7 +857,7 @@ func (x *ListOrgMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListOrgMembersResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{11}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListOrgMembersResponse) GetMembers() []*OrgMember {
@@ -1048,7 +888,7 @@ type OrgMember struct {
 
 func (x *OrgMember) Reset() {
 	*x = OrgMember{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[12]
+	mi := &file_loco_org_v1_org_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1060,7 +900,7 @@ func (x *OrgMember) String() string {
 func (*OrgMember) ProtoMessage() {}
 
 func (x *OrgMember) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[12]
+	mi := &file_loco_org_v1_org_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1073,7 +913,7 @@ func (x *OrgMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgMember.ProtoReflect.Descriptor instead.
 func (*OrgMember) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{12}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *OrgMember) GetUser() *User {
@@ -1123,7 +963,7 @@ type ListOrgPeopleRequest struct {
 
 func (x *ListOrgPeopleRequest) Reset() {
 	*x = ListOrgPeopleRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[13]
+	mi := &file_loco_org_v1_org_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1135,7 +975,7 @@ func (x *ListOrgPeopleRequest) String() string {
 func (*ListOrgPeopleRequest) ProtoMessage() {}
 
 func (x *ListOrgPeopleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[13]
+	mi := &file_loco_org_v1_org_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1148,7 +988,7 @@ func (x *ListOrgPeopleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgPeopleRequest.ProtoReflect.Descriptor instead.
 func (*ListOrgPeopleRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{13}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListOrgPeopleRequest) GetOrgId() string {
@@ -1216,7 +1056,7 @@ type OrgPerson struct {
 
 func (x *OrgPerson) Reset() {
 	*x = OrgPerson{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[14]
+	mi := &file_loco_org_v1_org_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1228,7 +1068,7 @@ func (x *OrgPerson) String() string {
 func (*OrgPerson) ProtoMessage() {}
 
 func (x *OrgPerson) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[14]
+	mi := &file_loco_org_v1_org_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1241,7 +1081,7 @@ func (x *OrgPerson) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgPerson.ProtoReflect.Descriptor instead.
 func (*OrgPerson) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{14}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *OrgPerson) GetPerson() isOrgPerson_Person {
@@ -1304,7 +1144,7 @@ type MemberWorkspaceAccess struct {
 
 func (x *MemberWorkspaceAccess) Reset() {
 	*x = MemberWorkspaceAccess{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[15]
+	mi := &file_loco_org_v1_org_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1316,7 +1156,7 @@ func (x *MemberWorkspaceAccess) String() string {
 func (*MemberWorkspaceAccess) ProtoMessage() {}
 
 func (x *MemberWorkspaceAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[15]
+	mi := &file_loco_org_v1_org_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1329,7 +1169,7 @@ func (x *MemberWorkspaceAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemberWorkspaceAccess.ProtoReflect.Descriptor instead.
 func (*MemberWorkspaceAccess) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{15}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MemberWorkspaceAccess) GetWorkspaceId() string {
@@ -1376,7 +1216,7 @@ type ListOrgPeopleResponse struct {
 
 func (x *ListOrgPeopleResponse) Reset() {
 	*x = ListOrgPeopleResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[16]
+	mi := &file_loco_org_v1_org_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1388,7 +1228,7 @@ func (x *ListOrgPeopleResponse) String() string {
 func (*ListOrgPeopleResponse) ProtoMessage() {}
 
 func (x *ListOrgPeopleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[16]
+	mi := &file_loco_org_v1_org_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1401,7 +1241,7 @@ func (x *ListOrgPeopleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgPeopleResponse.ProtoReflect.Descriptor instead.
 func (*ListOrgPeopleResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{16}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListOrgPeopleResponse) GetPeople() []*OrgPerson {
@@ -1464,7 +1304,7 @@ type RemoveOrgMemberRequest struct {
 
 func (x *RemoveOrgMemberRequest) Reset() {
 	*x = RemoveOrgMemberRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[17]
+	mi := &file_loco_org_v1_org_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1316,7 @@ func (x *RemoveOrgMemberRequest) String() string {
 func (*RemoveOrgMemberRequest) ProtoMessage() {}
 
 func (x *RemoveOrgMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[17]
+	mi := &file_loco_org_v1_org_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1329,7 @@ func (x *RemoveOrgMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveOrgMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveOrgMemberRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{17}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RemoveOrgMemberRequest) GetOrgId() string {
@@ -1515,7 +1355,7 @@ type RemoveOrgMemberResponse struct {
 
 func (x *RemoveOrgMemberResponse) Reset() {
 	*x = RemoveOrgMemberResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[18]
+	mi := &file_loco_org_v1_org_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1527,7 +1367,7 @@ func (x *RemoveOrgMemberResponse) String() string {
 func (*RemoveOrgMemberResponse) ProtoMessage() {}
 
 func (x *RemoveOrgMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[18]
+	mi := &file_loco_org_v1_org_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1540,7 +1380,7 @@ func (x *RemoveOrgMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveOrgMemberResponse.ProtoReflect.Descriptor instead.
 func (*RemoveOrgMemberResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{18}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{16}
 }
 
 // SetOrgMemberRoleRequest identifies the organization member and their desired role.
@@ -1555,7 +1395,7 @@ type SetOrgMemberRoleRequest struct {
 
 func (x *SetOrgMemberRoleRequest) Reset() {
 	*x = SetOrgMemberRoleRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[19]
+	mi := &file_loco_org_v1_org_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1567,7 +1407,7 @@ func (x *SetOrgMemberRoleRequest) String() string {
 func (*SetOrgMemberRoleRequest) ProtoMessage() {}
 
 func (x *SetOrgMemberRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[19]
+	mi := &file_loco_org_v1_org_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1580,7 +1420,7 @@ func (x *SetOrgMemberRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrgMemberRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetOrgMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{19}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SetOrgMemberRoleRequest) GetOrgId() string {
@@ -1613,7 +1453,7 @@ type SetOrgMemberRoleResponse struct {
 
 func (x *SetOrgMemberRoleResponse) Reset() {
 	*x = SetOrgMemberRoleResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[20]
+	mi := &file_loco_org_v1_org_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1625,7 +1465,7 @@ func (x *SetOrgMemberRoleResponse) String() string {
 func (*SetOrgMemberRoleResponse) ProtoMessage() {}
 
 func (x *SetOrgMemberRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[20]
+	mi := &file_loco_org_v1_org_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1638,7 +1478,7 @@ func (x *SetOrgMemberRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrgMemberRoleResponse.ProtoReflect.Descriptor instead.
 func (*SetOrgMemberRoleResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{20}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{18}
 }
 
 // Invitation describes an open invitation and its sign-in link.
@@ -1658,7 +1498,7 @@ type Invitation struct {
 
 func (x *Invitation) Reset() {
 	*x = Invitation{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[21]
+	mi := &file_loco_org_v1_org_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1670,7 +1510,7 @@ func (x *Invitation) String() string {
 func (*Invitation) ProtoMessage() {}
 
 func (x *Invitation) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[21]
+	mi := &file_loco_org_v1_org_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1683,7 +1523,7 @@ func (x *Invitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Invitation.ProtoReflect.Descriptor instead.
 func (*Invitation) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{21}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Invitation) GetId() string {
@@ -1755,7 +1595,7 @@ type InviteOrgMemberRequest struct {
 
 func (x *InviteOrgMemberRequest) Reset() {
 	*x = InviteOrgMemberRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[22]
+	mi := &file_loco_org_v1_org_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1767,7 +1607,7 @@ func (x *InviteOrgMemberRequest) String() string {
 func (*InviteOrgMemberRequest) ProtoMessage() {}
 
 func (x *InviteOrgMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[22]
+	mi := &file_loco_org_v1_org_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1780,7 +1620,7 @@ func (x *InviteOrgMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteOrgMemberRequest.ProtoReflect.Descriptor instead.
 func (*InviteOrgMemberRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{22}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *InviteOrgMemberRequest) GetOrgId() string {
@@ -1814,7 +1654,7 @@ type InviteOrgMemberResponse struct {
 
 func (x *InviteOrgMemberResponse) Reset() {
 	*x = InviteOrgMemberResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[23]
+	mi := &file_loco_org_v1_org_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1826,7 +1666,7 @@ func (x *InviteOrgMemberResponse) String() string {
 func (*InviteOrgMemberResponse) ProtoMessage() {}
 
 func (x *InviteOrgMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[23]
+	mi := &file_loco_org_v1_org_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1839,7 +1679,7 @@ func (x *InviteOrgMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteOrgMemberResponse.ProtoReflect.Descriptor instead.
 func (*InviteOrgMemberResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{23}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *InviteOrgMemberResponse) GetInvitation() *Invitation {
@@ -1861,7 +1701,7 @@ type ListInvitationsRequest struct {
 
 func (x *ListInvitationsRequest) Reset() {
 	*x = ListInvitationsRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[24]
+	mi := &file_loco_org_v1_org_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1873,7 +1713,7 @@ func (x *ListInvitationsRequest) String() string {
 func (*ListInvitationsRequest) ProtoMessage() {}
 
 func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[24]
+	mi := &file_loco_org_v1_org_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1886,7 +1726,7 @@ func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitationsRequest.ProtoReflect.Descriptor instead.
 func (*ListInvitationsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{24}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListInvitationsRequest) GetOrgId() string {
@@ -1921,7 +1761,7 @@ type ListInvitationsResponse struct {
 
 func (x *ListInvitationsResponse) Reset() {
 	*x = ListInvitationsResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[25]
+	mi := &file_loco_org_v1_org_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1933,7 +1773,7 @@ func (x *ListInvitationsResponse) String() string {
 func (*ListInvitationsResponse) ProtoMessage() {}
 
 func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[25]
+	mi := &file_loco_org_v1_org_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1946,7 +1786,7 @@ func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitationsResponse.ProtoReflect.Descriptor instead.
 func (*ListInvitationsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{25}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListInvitationsResponse) GetInvitations() []*Invitation {
@@ -1973,7 +1813,7 @@ type RevokeInvitationRequest struct {
 
 func (x *RevokeInvitationRequest) Reset() {
 	*x = RevokeInvitationRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[26]
+	mi := &file_loco_org_v1_org_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1985,7 +1825,7 @@ func (x *RevokeInvitationRequest) String() string {
 func (*RevokeInvitationRequest) ProtoMessage() {}
 
 func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[26]
+	mi := &file_loco_org_v1_org_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1998,7 +1838,7 @@ func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInvitationRequest.ProtoReflect.Descriptor instead.
 func (*RevokeInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{26}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RevokeInvitationRequest) GetId() string {
@@ -2017,7 +1857,7 @@ type RevokeInvitationResponse struct {
 
 func (x *RevokeInvitationResponse) Reset() {
 	*x = RevokeInvitationResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[27]
+	mi := &file_loco_org_v1_org_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2029,7 +1869,7 @@ func (x *RevokeInvitationResponse) String() string {
 func (*RevokeInvitationResponse) ProtoMessage() {}
 
 func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[27]
+	mi := &file_loco_org_v1_org_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2042,7 +1882,7 @@ func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInvitationResponse.ProtoReflect.Descriptor instead.
 func (*RevokeInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{27}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{25}
 }
 
 // ResendInvitationRequest identifies the open invitation to extend and resend.
@@ -2055,7 +1895,7 @@ type ResendInvitationRequest struct {
 
 func (x *ResendInvitationRequest) Reset() {
 	*x = ResendInvitationRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[28]
+	mi := &file_loco_org_v1_org_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2067,7 +1907,7 @@ func (x *ResendInvitationRequest) String() string {
 func (*ResendInvitationRequest) ProtoMessage() {}
 
 func (x *ResendInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[28]
+	mi := &file_loco_org_v1_org_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2080,7 +1920,7 @@ func (x *ResendInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResendInvitationRequest.ProtoReflect.Descriptor instead.
 func (*ResendInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{28}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ResendInvitationRequest) GetId() string {
@@ -2100,7 +1940,7 @@ type ResendInvitationResponse struct {
 
 func (x *ResendInvitationResponse) Reset() {
 	*x = ResendInvitationResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[29]
+	mi := &file_loco_org_v1_org_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2112,7 +1952,7 @@ func (x *ResendInvitationResponse) String() string {
 func (*ResendInvitationResponse) ProtoMessage() {}
 
 func (x *ResendInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[29]
+	mi := &file_loco_org_v1_org_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2125,7 +1965,7 @@ func (x *ResendInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResendInvitationResponse.ProtoReflect.Descriptor instead.
 func (*ResendInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{29}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ResendInvitationResponse) GetInvitation() *Invitation {
@@ -2148,7 +1988,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[30]
+	mi := &file_loco_org_v1_org_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2160,7 +2000,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[30]
+	mi := &file_loco_org_v1_org_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2173,7 +2013,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{30}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *User) GetId() string {
@@ -2215,7 +2055,7 @@ type UpdateOrgRequest struct {
 
 func (x *UpdateOrgRequest) Reset() {
 	*x = UpdateOrgRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[31]
+	mi := &file_loco_org_v1_org_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2227,7 +2067,7 @@ func (x *UpdateOrgRequest) String() string {
 func (*UpdateOrgRequest) ProtoMessage() {}
 
 func (x *UpdateOrgRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[31]
+	mi := &file_loco_org_v1_org_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2240,7 +2080,7 @@ func (x *UpdateOrgRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrgRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOrgRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{31}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *UpdateOrgRequest) GetOrgId() string {
@@ -2267,7 +2107,7 @@ type UpdateOrgResponse struct {
 
 func (x *UpdateOrgResponse) Reset() {
 	*x = UpdateOrgResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[32]
+	mi := &file_loco_org_v1_org_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2279,7 +2119,7 @@ func (x *UpdateOrgResponse) String() string {
 func (*UpdateOrgResponse) ProtoMessage() {}
 
 func (x *UpdateOrgResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[32]
+	mi := &file_loco_org_v1_org_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2292,7 +2132,7 @@ func (x *UpdateOrgResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrgResponse.ProtoReflect.Descriptor instead.
 func (*UpdateOrgResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{32}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *UpdateOrgResponse) GetOrgId() string {
@@ -2312,7 +2152,7 @@ type DeleteOrgRequest struct {
 
 func (x *DeleteOrgRequest) Reset() {
 	*x = DeleteOrgRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[33]
+	mi := &file_loco_org_v1_org_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2324,7 +2164,7 @@ func (x *DeleteOrgRequest) String() string {
 func (*DeleteOrgRequest) ProtoMessage() {}
 
 func (x *DeleteOrgRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[33]
+	mi := &file_loco_org_v1_org_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2337,7 +2177,7 @@ func (x *DeleteOrgRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOrgRequest.ProtoReflect.Descriptor instead.
 func (*DeleteOrgRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{33}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DeleteOrgRequest) GetOrgId() string {
@@ -2356,7 +2196,7 @@ type DeleteOrgResponse struct {
 
 func (x *DeleteOrgResponse) Reset() {
 	*x = DeleteOrgResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[34]
+	mi := &file_loco_org_v1_org_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2368,7 +2208,7 @@ func (x *DeleteOrgResponse) String() string {
 func (*DeleteOrgResponse) ProtoMessage() {}
 
 func (x *DeleteOrgResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[34]
+	mi := &file_loco_org_v1_org_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2381,195 +2221,7 @@ func (x *DeleteOrgResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOrgResponse.ProtoReflect.Descriptor instead.
 func (*DeleteOrgResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{34}
-}
-
-// SuspendOrgRequest is the request to suspend an organization.
-type SuspendOrgRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SuspendOrgRequest) Reset() {
-	*x = SuspendOrgRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[35]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SuspendOrgRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SuspendOrgRequest) ProtoMessage() {}
-
-func (x *SuspendOrgRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[35]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SuspendOrgRequest.ProtoReflect.Descriptor instead.
-func (*SuspendOrgRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{35}
-}
-
-func (x *SuspendOrgRequest) GetOrgId() string {
-	if x != nil {
-		return x.OrgId
-	}
-	return ""
-}
-
-func (x *SuspendOrgRequest) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-// SuspendOrgResponse is the organization after the request.
-type SuspendOrgResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Organization  *Organization          `protobuf:"bytes,1,opt,name=organization,proto3" json:"organization,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SuspendOrgResponse) Reset() {
-	*x = SuspendOrgResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[36]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SuspendOrgResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SuspendOrgResponse) ProtoMessage() {}
-
-func (x *SuspendOrgResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[36]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SuspendOrgResponse.ProtoReflect.Descriptor instead.
-func (*SuspendOrgResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{36}
-}
-
-func (x *SuspendOrgResponse) GetOrganization() *Organization {
-	if x != nil {
-		return x.Organization
-	}
-	return nil
-}
-
-// ResumeOrgRequest is the request to resume a suspended organization.
-type ResumeOrgRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ResumeOrgRequest) Reset() {
-	*x = ResumeOrgRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[37]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ResumeOrgRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ResumeOrgRequest) ProtoMessage() {}
-
-func (x *ResumeOrgRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[37]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ResumeOrgRequest.ProtoReflect.Descriptor instead.
-func (*ResumeOrgRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{37}
-}
-
-func (x *ResumeOrgRequest) GetOrgId() string {
-	if x != nil {
-		return x.OrgId
-	}
-	return ""
-}
-
-// ResumeOrgResponse is the organization after the request.
-type ResumeOrgResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Organization  *Organization          `protobuf:"bytes,1,opt,name=organization,proto3" json:"organization,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ResumeOrgResponse) Reset() {
-	*x = ResumeOrgResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[38]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ResumeOrgResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ResumeOrgResponse) ProtoMessage() {}
-
-func (x *ResumeOrgResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[38]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ResumeOrgResponse.ProtoReflect.Descriptor instead.
-func (*ResumeOrgResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{38}
-}
-
-func (x *ResumeOrgResponse) GetOrganization() *Organization {
-	if x != nil {
-		return x.Organization
-	}
-	return nil
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{32}
 }
 
 // OrgLimits are an organization's effective count limits and the latest change to them.
@@ -2588,7 +2240,7 @@ type OrgLimits struct {
 
 func (x *OrgLimits) Reset() {
 	*x = OrgLimits{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[39]
+	mi := &file_loco_org_v1_org_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2600,7 +2252,7 @@ func (x *OrgLimits) String() string {
 func (*OrgLimits) ProtoMessage() {}
 
 func (x *OrgLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[39]
+	mi := &file_loco_org_v1_org_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2613,7 +2265,7 @@ func (x *OrgLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgLimits.ProtoReflect.Descriptor instead.
 func (*OrgLimits) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{39}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *OrgLimits) GetLimits() *v1.CountLimits {
@@ -2661,7 +2313,7 @@ type GetOrgLimitsRequest struct {
 
 func (x *GetOrgLimitsRequest) Reset() {
 	*x = GetOrgLimitsRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[40]
+	mi := &file_loco_org_v1_org_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2673,7 +2325,7 @@ func (x *GetOrgLimitsRequest) String() string {
 func (*GetOrgLimitsRequest) ProtoMessage() {}
 
 func (x *GetOrgLimitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[40]
+	mi := &file_loco_org_v1_org_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2686,7 +2338,7 @@ func (x *GetOrgLimitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgLimitsRequest.ProtoReflect.Descriptor instead.
 func (*GetOrgLimitsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{40}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetOrgLimitsRequest) GetOrgId() string {
@@ -2706,7 +2358,7 @@ type GetOrgLimitsResponse struct {
 
 func (x *GetOrgLimitsResponse) Reset() {
 	*x = GetOrgLimitsResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[41]
+	mi := &file_loco_org_v1_org_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2718,7 +2370,7 @@ func (x *GetOrgLimitsResponse) String() string {
 func (*GetOrgLimitsResponse) ProtoMessage() {}
 
 func (x *GetOrgLimitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[41]
+	mi := &file_loco_org_v1_org_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2731,124 +2383,10 @@ func (x *GetOrgLimitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgLimitsResponse.ProtoReflect.Descriptor instead.
 func (*GetOrgLimitsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{41}
+	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetOrgLimitsResponse) GetLimits() *OrgLimits {
-	if x != nil {
-		return x.Limits
-	}
-	return nil
-}
-
-// SetOrgLimitsRequest is the request to override an organization's count limits.
-type SetOrgLimitsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	Limits        *v1.CountLimits        `protobuf:"bytes,2,opt,name=limits,proto3" json:"limits,omitempty"`
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetOrgLimitsRequest) Reset() {
-	*x = SetOrgLimitsRequest{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[42]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetOrgLimitsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetOrgLimitsRequest) ProtoMessage() {}
-
-func (x *SetOrgLimitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[42]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetOrgLimitsRequest.ProtoReflect.Descriptor instead.
-func (*SetOrgLimitsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{42}
-}
-
-func (x *SetOrgLimitsRequest) GetOrgId() string {
-	if x != nil {
-		return x.OrgId
-	}
-	return ""
-}
-
-func (x *SetOrgLimitsRequest) GetLimits() *v1.CountLimits {
-	if x != nil {
-		return x.Limits
-	}
-	return nil
-}
-
-func (x *SetOrgLimitsRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
-	if x != nil {
-		return x.UpdateMask
-	}
-	return nil
-}
-
-func (x *SetOrgLimitsRequest) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-// SetOrgLimitsResponse holds the organization's count limits after the request.
-type SetOrgLimitsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Limits        *OrgLimits             `protobuf:"bytes,1,opt,name=limits,proto3" json:"limits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetOrgLimitsResponse) Reset() {
-	*x = SetOrgLimitsResponse{}
-	mi := &file_loco_org_v1_org_proto_msgTypes[43]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetOrgLimitsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetOrgLimitsResponse) ProtoMessage() {}
-
-func (x *SetOrgLimitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_org_v1_org_proto_msgTypes[43]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetOrgLimitsResponse.ProtoReflect.Descriptor instead.
-func (*SetOrgLimitsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_org_v1_org_proto_rawDescGZIP(), []int{43}
-}
-
-func (x *SetOrgLimitsResponse) GetLimits() *OrgLimits {
 	if x != nil {
 		return x.Limits
 	}
@@ -2859,7 +2397,7 @@ var File_loco_org_v1_org_proto protoreflect.FileDescriptor
 
 const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\n" +
-	"\x15loco/org/v1/org.proto\x12\vloco.org.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1bloco/config/v1/config.proto\"\xc6\x03\n" +
+	"\x15loco/org/v1/org.proto\x12\vloco.org.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1bloco/config/v1/config.proto\"\xc6\x03\n" +
 	"\fOrganization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -2901,29 +2439,12 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x12#\n" +
-	"\rcreated_count\x18\x04 \x01(\x05R\fcreatedCount\"\xc6\x02\n" +
-	"\x0fListOrgsRequest\x12'\n" +
-	"\tpage_size\x18\x01 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\x12'\n" +
-	"\n" +
-	"page_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\tpageToken\x12.\n" +
-	"\x13include_total_count\x18\x03 \x01(\bR\x11includeTotalCount\x12\x1e\n" +
-	"\x05query\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01R\x05query\x125\n" +
-	"\x05state\x18\x05 \x01(\x0e2\x15.loco.org.v1.OrgStateB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05state\x12:\n" +
-	"\border_by\x18\x06 \x01(\x0e2\x15.loco.org.v1.OrgOrderB\b\xbaH\x05\x82\x01\x02\x10\x01R\aorderBy\x12\x1e\n" +
-	"\n" +
-	"descending\x18\a \x01(\bR\n" +
-	"descending\"\x9d\x01\n" +
+	"\rcreated_count\x18\x04 \x01(\x05R\fcreatedCount\"\x9d\x01\n" +
 	"\n" +
 	"OrgSummary\x12=\n" +
 	"\forganization\x18\x01 \x01(\v2\x19.loco.org.v1.OrganizationR\forganization\x12)\n" +
 	"\x06owners\x18\x02 \x03(\v2\x11.loco.org.v1.UserR\x06owners\x12%\n" +
-	"\x0eresource_count\x18\x03 \x01(\x03R\rresourceCount\"\x88\x01\n" +
-	"\x10ListOrgsResponse\x12+\n" +
-	"\x04orgs\x18\x01 \x03(\v2\x17.loco.org.v1.OrgSummaryR\x04orgs\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
-	"\vtotal_count\x18\x03 \x01(\x05R\n" +
-	"totalCount\"\x80\x01\n" +
+	"\x0eresource_count\x18\x03 \x01(\x03R\rresourceCount\"\x80\x01\n" +
 	"\x15ListOrgMembersRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12'\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\n" +
@@ -3036,17 +2557,7 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"3\n" +
 	"\x10DeleteOrgRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x13\n" +
-	"\x11DeleteOrgResponse\"X\n" +
-	"\x11SuspendOrgRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12\"\n" +
-	"\x06reason\x18\x02 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"S\n" +
-	"\x12SuspendOrgResponse\x12=\n" +
-	"\forganization\x18\x01 \x01(\v2\x19.loco.org.v1.OrganizationR\forganization\"3\n" +
-	"\x10ResumeOrgRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"R\n" +
-	"\x11ResumeOrgResponse\x12=\n" +
-	"\forganization\x18\x01 \x01(\v2\x19.loco.org.v1.OrganizationR\forganization\"\xd2\x01\n" +
+	"\x11DeleteOrgResponse\"\xd2\x01\n" +
 	"\tOrgLimits\x123\n" +
 	"\x06limits\x18\x01 \x01(\v2\x1b.loco.config.v1.CountLimitsR\x06limits\x12\x1e\n" +
 	"\n" +
@@ -3060,15 +2571,6 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\x13GetOrgLimitsRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"F\n" +
 	"\x14GetOrgLimitsResponse\x12.\n" +
-	"\x06limits\x18\x01 \x01(\v2\x16.loco.org.v1.OrgLimitsR\x06limits\"\xdc\x01\n" +
-	"\x13SetOrgLimitsRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12;\n" +
-	"\x06limits\x18\x02 \x01(\v2\x1b.loco.config.v1.CountLimitsB\x06\xbaH\x03\xc8\x01\x01R\x06limits\x12C\n" +
-	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"updateMask\x12\"\n" +
-	"\x06reason\x18\x04 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"F\n" +
-	"\x14SetOrgLimitsResponse\x12.\n" +
 	"\x06limits\x18\x01 \x01(\v2\x16.loco.org.v1.OrgLimitsR\x06limits*T\n" +
 	"\bOrgState\x12\x19\n" +
 	"\x15ORG_STATE_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -3085,24 +2587,19 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\aOrgRole\x12\x18\n" +
 	"\x14ORG_ROLE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eORG_ROLE_ADMIN\x10\x01\x12\x13\n" +
-	"\x0fORG_ROLE_MEMBER\x10\x022\x86\f\n" +
+	"\x0fORG_ROLE_MEMBER\x10\x022\xcd\t\n" +
 	"\n" +
 	"OrgService\x12J\n" +
 	"\tCreateOrg\x12\x1d.loco.org.v1.CreateOrgRequest\x1a\x1e.loco.org.v1.CreateOrgResponse\x12A\n" +
 	"\x06GetOrg\x12\x1a.loco.org.v1.GetOrgRequest\x1a\x1b.loco.org.v1.GetOrgResponse\x12J\n" +
 	"\tUpdateOrg\x12\x1d.loco.org.v1.UpdateOrgRequest\x1a\x1e.loco.org.v1.UpdateOrgResponse\x12J\n" +
 	"\tDeleteOrg\x12\x1d.loco.org.v1.DeleteOrgRequest\x1a\x1e.loco.org.v1.DeleteOrgResponse\x12S\n" +
-	"\fListUserOrgs\x12 .loco.org.v1.ListUserOrgsRequest\x1a!.loco.org.v1.ListUserOrgsResponse\x12G\n" +
-	"\bListOrgs\x12\x1c.loco.org.v1.ListOrgsRequest\x1a\x1d.loco.org.v1.ListOrgsResponse\x12Y\n" +
+	"\fListUserOrgs\x12 .loco.org.v1.ListUserOrgsRequest\x1a!.loco.org.v1.ListUserOrgsResponse\x12Y\n" +
 	"\x0eListOrgMembers\x12\".loco.org.v1.ListOrgMembersRequest\x1a#.loco.org.v1.ListOrgMembersResponse\x12V\n" +
 	"\rListOrgPeople\x12!.loco.org.v1.ListOrgPeopleRequest\x1a\".loco.org.v1.ListOrgPeopleResponse\x12_\n" +
 	"\x10SetOrgMemberRole\x12$.loco.org.v1.SetOrgMemberRoleRequest\x1a%.loco.org.v1.SetOrgMemberRoleResponse\x12\\\n" +
-	"\x0fRemoveOrgMember\x12#.loco.org.v1.RemoveOrgMemberRequest\x1a$.loco.org.v1.RemoveOrgMemberResponse\x12M\n" +
-	"\n" +
-	"SuspendOrg\x12\x1e.loco.org.v1.SuspendOrgRequest\x1a\x1f.loco.org.v1.SuspendOrgResponse\x12J\n" +
-	"\tResumeOrg\x12\x1d.loco.org.v1.ResumeOrgRequest\x1a\x1e.loco.org.v1.ResumeOrgResponse\x12S\n" +
-	"\fGetOrgLimits\x12 .loco.org.v1.GetOrgLimitsRequest\x1a!.loco.org.v1.GetOrgLimitsResponse\x12S\n" +
-	"\fSetOrgLimits\x12 .loco.org.v1.SetOrgLimitsRequest\x1a!.loco.org.v1.SetOrgLimitsResponse\x12\\\n" +
+	"\x0fRemoveOrgMember\x12#.loco.org.v1.RemoveOrgMemberRequest\x1a$.loco.org.v1.RemoveOrgMemberResponse\x12S\n" +
+	"\fGetOrgLimits\x12 .loco.org.v1.GetOrgLimitsRequest\x1a!.loco.org.v1.GetOrgLimitsResponse\x12\\\n" +
 	"\x0fInviteOrgMember\x12#.loco.org.v1.InviteOrgMemberRequest\x1a$.loco.org.v1.InviteOrgMemberResponse\x12\\\n" +
 	"\x0fListInvitations\x12#.loco.org.v1.ListInvitationsRequest\x1a$.loco.org.v1.ListInvitationsResponse\x12_\n" +
 	"\x10RevokeInvitation\x12$.loco.org.v1.RevokeInvitationRequest\x1a%.loco.org.v1.RevokeInvitationResponse\x12_\n" +
@@ -3121,7 +2618,7 @@ func file_loco_org_v1_org_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_org_v1_org_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_loco_org_v1_org_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_loco_org_v1_org_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_loco_org_v1_org_proto_goTypes = []any{
 	(OrgState)(0),                    // 0: loco.org.v1.OrgState
 	(OrgOrder)(0),                    // 1: loco.org.v1.OrgOrder
@@ -3134,127 +2631,102 @@ var file_loco_org_v1_org_proto_goTypes = []any{
 	(*GetOrgResponse)(nil),           // 8: loco.org.v1.GetOrgResponse
 	(*ListUserOrgsRequest)(nil),      // 9: loco.org.v1.ListUserOrgsRequest
 	(*ListUserOrgsResponse)(nil),     // 10: loco.org.v1.ListUserOrgsResponse
-	(*ListOrgsRequest)(nil),          // 11: loco.org.v1.ListOrgsRequest
-	(*OrgSummary)(nil),               // 12: loco.org.v1.OrgSummary
-	(*ListOrgsResponse)(nil),         // 13: loco.org.v1.ListOrgsResponse
-	(*ListOrgMembersRequest)(nil),    // 14: loco.org.v1.ListOrgMembersRequest
-	(*ListOrgMembersResponse)(nil),   // 15: loco.org.v1.ListOrgMembersResponse
-	(*OrgMember)(nil),                // 16: loco.org.v1.OrgMember
-	(*ListOrgPeopleRequest)(nil),     // 17: loco.org.v1.ListOrgPeopleRequest
-	(*OrgPerson)(nil),                // 18: loco.org.v1.OrgPerson
-	(*MemberWorkspaceAccess)(nil),    // 19: loco.org.v1.MemberWorkspaceAccess
-	(*ListOrgPeopleResponse)(nil),    // 20: loco.org.v1.ListOrgPeopleResponse
-	(*RemoveOrgMemberRequest)(nil),   // 21: loco.org.v1.RemoveOrgMemberRequest
-	(*RemoveOrgMemberResponse)(nil),  // 22: loco.org.v1.RemoveOrgMemberResponse
-	(*SetOrgMemberRoleRequest)(nil),  // 23: loco.org.v1.SetOrgMemberRoleRequest
-	(*SetOrgMemberRoleResponse)(nil), // 24: loco.org.v1.SetOrgMemberRoleResponse
-	(*Invitation)(nil),               // 25: loco.org.v1.Invitation
-	(*InviteOrgMemberRequest)(nil),   // 26: loco.org.v1.InviteOrgMemberRequest
-	(*InviteOrgMemberResponse)(nil),  // 27: loco.org.v1.InviteOrgMemberResponse
-	(*ListInvitationsRequest)(nil),   // 28: loco.org.v1.ListInvitationsRequest
-	(*ListInvitationsResponse)(nil),  // 29: loco.org.v1.ListInvitationsResponse
-	(*RevokeInvitationRequest)(nil),  // 30: loco.org.v1.RevokeInvitationRequest
-	(*RevokeInvitationResponse)(nil), // 31: loco.org.v1.RevokeInvitationResponse
-	(*ResendInvitationRequest)(nil),  // 32: loco.org.v1.ResendInvitationRequest
-	(*ResendInvitationResponse)(nil), // 33: loco.org.v1.ResendInvitationResponse
-	(*User)(nil),                     // 34: loco.org.v1.User
-	(*UpdateOrgRequest)(nil),         // 35: loco.org.v1.UpdateOrgRequest
-	(*UpdateOrgResponse)(nil),        // 36: loco.org.v1.UpdateOrgResponse
-	(*DeleteOrgRequest)(nil),         // 37: loco.org.v1.DeleteOrgRequest
-	(*DeleteOrgResponse)(nil),        // 38: loco.org.v1.DeleteOrgResponse
-	(*SuspendOrgRequest)(nil),        // 39: loco.org.v1.SuspendOrgRequest
-	(*SuspendOrgResponse)(nil),       // 40: loco.org.v1.SuspendOrgResponse
-	(*ResumeOrgRequest)(nil),         // 41: loco.org.v1.ResumeOrgRequest
-	(*ResumeOrgResponse)(nil),        // 42: loco.org.v1.ResumeOrgResponse
-	(*OrgLimits)(nil),                // 43: loco.org.v1.OrgLimits
-	(*GetOrgLimitsRequest)(nil),      // 44: loco.org.v1.GetOrgLimitsRequest
-	(*GetOrgLimitsResponse)(nil),     // 45: loco.org.v1.GetOrgLimitsResponse
-	(*SetOrgLimitsRequest)(nil),      // 46: loco.org.v1.SetOrgLimitsRequest
-	(*SetOrgLimitsResponse)(nil),     // 47: loco.org.v1.SetOrgLimitsResponse
-	nil,                              // 48: loco.org.v1.ListOrgPeopleResponse.WorkspaceMemberCountsEntry
-	(*timestamppb.Timestamp)(nil),    // 49: google.protobuf.Timestamp
-	(*v1.CountLimits)(nil),           // 50: loco.config.v1.CountLimits
-	(*fieldmaskpb.FieldMask)(nil),    // 51: google.protobuf.FieldMask
+	(*OrgSummary)(nil),               // 11: loco.org.v1.OrgSummary
+	(*ListOrgMembersRequest)(nil),    // 12: loco.org.v1.ListOrgMembersRequest
+	(*ListOrgMembersResponse)(nil),   // 13: loco.org.v1.ListOrgMembersResponse
+	(*OrgMember)(nil),                // 14: loco.org.v1.OrgMember
+	(*ListOrgPeopleRequest)(nil),     // 15: loco.org.v1.ListOrgPeopleRequest
+	(*OrgPerson)(nil),                // 16: loco.org.v1.OrgPerson
+	(*MemberWorkspaceAccess)(nil),    // 17: loco.org.v1.MemberWorkspaceAccess
+	(*ListOrgPeopleResponse)(nil),    // 18: loco.org.v1.ListOrgPeopleResponse
+	(*RemoveOrgMemberRequest)(nil),   // 19: loco.org.v1.RemoveOrgMemberRequest
+	(*RemoveOrgMemberResponse)(nil),  // 20: loco.org.v1.RemoveOrgMemberResponse
+	(*SetOrgMemberRoleRequest)(nil),  // 21: loco.org.v1.SetOrgMemberRoleRequest
+	(*SetOrgMemberRoleResponse)(nil), // 22: loco.org.v1.SetOrgMemberRoleResponse
+	(*Invitation)(nil),               // 23: loco.org.v1.Invitation
+	(*InviteOrgMemberRequest)(nil),   // 24: loco.org.v1.InviteOrgMemberRequest
+	(*InviteOrgMemberResponse)(nil),  // 25: loco.org.v1.InviteOrgMemberResponse
+	(*ListInvitationsRequest)(nil),   // 26: loco.org.v1.ListInvitationsRequest
+	(*ListInvitationsResponse)(nil),  // 27: loco.org.v1.ListInvitationsResponse
+	(*RevokeInvitationRequest)(nil),  // 28: loco.org.v1.RevokeInvitationRequest
+	(*RevokeInvitationResponse)(nil), // 29: loco.org.v1.RevokeInvitationResponse
+	(*ResendInvitationRequest)(nil),  // 30: loco.org.v1.ResendInvitationRequest
+	(*ResendInvitationResponse)(nil), // 31: loco.org.v1.ResendInvitationResponse
+	(*User)(nil),                     // 32: loco.org.v1.User
+	(*UpdateOrgRequest)(nil),         // 33: loco.org.v1.UpdateOrgRequest
+	(*UpdateOrgResponse)(nil),        // 34: loco.org.v1.UpdateOrgResponse
+	(*DeleteOrgRequest)(nil),         // 35: loco.org.v1.DeleteOrgRequest
+	(*DeleteOrgResponse)(nil),        // 36: loco.org.v1.DeleteOrgResponse
+	(*OrgLimits)(nil),                // 37: loco.org.v1.OrgLimits
+	(*GetOrgLimitsRequest)(nil),      // 38: loco.org.v1.GetOrgLimitsRequest
+	(*GetOrgLimitsResponse)(nil),     // 39: loco.org.v1.GetOrgLimitsResponse
+	nil,                              // 40: loco.org.v1.ListOrgPeopleResponse.WorkspaceMemberCountsEntry
+	(*timestamppb.Timestamp)(nil),    // 41: google.protobuf.Timestamp
+	(*v1.CountLimits)(nil),           // 42: loco.config.v1.CountLimits
 }
 var file_loco_org_v1_org_proto_depIdxs = []int32{
-	49, // 0: loco.org.v1.Organization.created_at:type_name -> google.protobuf.Timestamp
-	49, // 1: loco.org.v1.Organization.updated_at:type_name -> google.protobuf.Timestamp
-	49, // 2: loco.org.v1.Organization.suspended_at:type_name -> google.protobuf.Timestamp
+	41, // 0: loco.org.v1.Organization.created_at:type_name -> google.protobuf.Timestamp
+	41, // 1: loco.org.v1.Organization.updated_at:type_name -> google.protobuf.Timestamp
+	41, // 2: loco.org.v1.Organization.suspended_at:type_name -> google.protobuf.Timestamp
 	4,  // 3: loco.org.v1.GetOrgResponse.organization:type_name -> loco.org.v1.Organization
 	4,  // 4: loco.org.v1.ListUserOrgsResponse.orgs:type_name -> loco.org.v1.Organization
-	0,  // 5: loco.org.v1.ListOrgsRequest.state:type_name -> loco.org.v1.OrgState
-	1,  // 6: loco.org.v1.ListOrgsRequest.order_by:type_name -> loco.org.v1.OrgOrder
-	4,  // 7: loco.org.v1.OrgSummary.organization:type_name -> loco.org.v1.Organization
-	34, // 8: loco.org.v1.OrgSummary.owners:type_name -> loco.org.v1.User
-	12, // 9: loco.org.v1.ListOrgsResponse.orgs:type_name -> loco.org.v1.OrgSummary
-	16, // 10: loco.org.v1.ListOrgMembersResponse.members:type_name -> loco.org.v1.OrgMember
-	34, // 11: loco.org.v1.OrgMember.user:type_name -> loco.org.v1.User
-	49, // 12: loco.org.v1.OrgMember.joined_at:type_name -> google.protobuf.Timestamp
-	49, // 13: loco.org.v1.OrgMember.last_login_at:type_name -> google.protobuf.Timestamp
-	2,  // 14: loco.org.v1.ListOrgPeopleRequest.view:type_name -> loco.org.v1.OrgPeopleView
-	16, // 15: loco.org.v1.OrgPerson.member:type_name -> loco.org.v1.OrgMember
-	25, // 16: loco.org.v1.OrgPerson.invitation:type_name -> loco.org.v1.Invitation
-	19, // 17: loco.org.v1.OrgPerson.workspaces:type_name -> loco.org.v1.MemberWorkspaceAccess
-	18, // 18: loco.org.v1.ListOrgPeopleResponse.people:type_name -> loco.org.v1.OrgPerson
-	48, // 19: loco.org.v1.ListOrgPeopleResponse.workspace_member_counts:type_name -> loco.org.v1.ListOrgPeopleResponse.WorkspaceMemberCountsEntry
-	3,  // 20: loco.org.v1.SetOrgMemberRoleRequest.role:type_name -> loco.org.v1.OrgRole
-	34, // 21: loco.org.v1.Invitation.invited_by:type_name -> loco.org.v1.User
-	49, // 22: loco.org.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
-	49, // 23: loco.org.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
-	3,  // 24: loco.org.v1.Invitation.role:type_name -> loco.org.v1.OrgRole
-	3,  // 25: loco.org.v1.InviteOrgMemberRequest.role:type_name -> loco.org.v1.OrgRole
-	25, // 26: loco.org.v1.InviteOrgMemberResponse.invitation:type_name -> loco.org.v1.Invitation
-	25, // 27: loco.org.v1.ListInvitationsResponse.invitations:type_name -> loco.org.v1.Invitation
-	25, // 28: loco.org.v1.ResendInvitationResponse.invitation:type_name -> loco.org.v1.Invitation
-	4,  // 29: loco.org.v1.SuspendOrgResponse.organization:type_name -> loco.org.v1.Organization
-	4,  // 30: loco.org.v1.ResumeOrgResponse.organization:type_name -> loco.org.v1.Organization
-	50, // 31: loco.org.v1.OrgLimits.limits:type_name -> loco.config.v1.CountLimits
-	49, // 32: loco.org.v1.OrgLimits.updated_at:type_name -> google.protobuf.Timestamp
-	43, // 33: loco.org.v1.GetOrgLimitsResponse.limits:type_name -> loco.org.v1.OrgLimits
-	50, // 34: loco.org.v1.SetOrgLimitsRequest.limits:type_name -> loco.config.v1.CountLimits
-	51, // 35: loco.org.v1.SetOrgLimitsRequest.update_mask:type_name -> google.protobuf.FieldMask
-	43, // 36: loco.org.v1.SetOrgLimitsResponse.limits:type_name -> loco.org.v1.OrgLimits
-	5,  // 37: loco.org.v1.OrgService.CreateOrg:input_type -> loco.org.v1.CreateOrgRequest
-	7,  // 38: loco.org.v1.OrgService.GetOrg:input_type -> loco.org.v1.GetOrgRequest
-	35, // 39: loco.org.v1.OrgService.UpdateOrg:input_type -> loco.org.v1.UpdateOrgRequest
-	37, // 40: loco.org.v1.OrgService.DeleteOrg:input_type -> loco.org.v1.DeleteOrgRequest
-	9,  // 41: loco.org.v1.OrgService.ListUserOrgs:input_type -> loco.org.v1.ListUserOrgsRequest
-	11, // 42: loco.org.v1.OrgService.ListOrgs:input_type -> loco.org.v1.ListOrgsRequest
-	14, // 43: loco.org.v1.OrgService.ListOrgMembers:input_type -> loco.org.v1.ListOrgMembersRequest
-	17, // 44: loco.org.v1.OrgService.ListOrgPeople:input_type -> loco.org.v1.ListOrgPeopleRequest
-	23, // 45: loco.org.v1.OrgService.SetOrgMemberRole:input_type -> loco.org.v1.SetOrgMemberRoleRequest
-	21, // 46: loco.org.v1.OrgService.RemoveOrgMember:input_type -> loco.org.v1.RemoveOrgMemberRequest
-	39, // 47: loco.org.v1.OrgService.SuspendOrg:input_type -> loco.org.v1.SuspendOrgRequest
-	41, // 48: loco.org.v1.OrgService.ResumeOrg:input_type -> loco.org.v1.ResumeOrgRequest
-	44, // 49: loco.org.v1.OrgService.GetOrgLimits:input_type -> loco.org.v1.GetOrgLimitsRequest
-	46, // 50: loco.org.v1.OrgService.SetOrgLimits:input_type -> loco.org.v1.SetOrgLimitsRequest
-	26, // 51: loco.org.v1.OrgService.InviteOrgMember:input_type -> loco.org.v1.InviteOrgMemberRequest
-	28, // 52: loco.org.v1.OrgService.ListInvitations:input_type -> loco.org.v1.ListInvitationsRequest
-	30, // 53: loco.org.v1.OrgService.RevokeInvitation:input_type -> loco.org.v1.RevokeInvitationRequest
-	32, // 54: loco.org.v1.OrgService.ResendInvitation:input_type -> loco.org.v1.ResendInvitationRequest
-	6,  // 55: loco.org.v1.OrgService.CreateOrg:output_type -> loco.org.v1.CreateOrgResponse
-	8,  // 56: loco.org.v1.OrgService.GetOrg:output_type -> loco.org.v1.GetOrgResponse
-	36, // 57: loco.org.v1.OrgService.UpdateOrg:output_type -> loco.org.v1.UpdateOrgResponse
-	38, // 58: loco.org.v1.OrgService.DeleteOrg:output_type -> loco.org.v1.DeleteOrgResponse
-	10, // 59: loco.org.v1.OrgService.ListUserOrgs:output_type -> loco.org.v1.ListUserOrgsResponse
-	13, // 60: loco.org.v1.OrgService.ListOrgs:output_type -> loco.org.v1.ListOrgsResponse
-	15, // 61: loco.org.v1.OrgService.ListOrgMembers:output_type -> loco.org.v1.ListOrgMembersResponse
-	20, // 62: loco.org.v1.OrgService.ListOrgPeople:output_type -> loco.org.v1.ListOrgPeopleResponse
-	24, // 63: loco.org.v1.OrgService.SetOrgMemberRole:output_type -> loco.org.v1.SetOrgMemberRoleResponse
-	22, // 64: loco.org.v1.OrgService.RemoveOrgMember:output_type -> loco.org.v1.RemoveOrgMemberResponse
-	40, // 65: loco.org.v1.OrgService.SuspendOrg:output_type -> loco.org.v1.SuspendOrgResponse
-	42, // 66: loco.org.v1.OrgService.ResumeOrg:output_type -> loco.org.v1.ResumeOrgResponse
-	45, // 67: loco.org.v1.OrgService.GetOrgLimits:output_type -> loco.org.v1.GetOrgLimitsResponse
-	47, // 68: loco.org.v1.OrgService.SetOrgLimits:output_type -> loco.org.v1.SetOrgLimitsResponse
-	27, // 69: loco.org.v1.OrgService.InviteOrgMember:output_type -> loco.org.v1.InviteOrgMemberResponse
-	29, // 70: loco.org.v1.OrgService.ListInvitations:output_type -> loco.org.v1.ListInvitationsResponse
-	31, // 71: loco.org.v1.OrgService.RevokeInvitation:output_type -> loco.org.v1.RevokeInvitationResponse
-	33, // 72: loco.org.v1.OrgService.ResendInvitation:output_type -> loco.org.v1.ResendInvitationResponse
-	55, // [55:73] is the sub-list for method output_type
-	37, // [37:55] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	4,  // 5: loco.org.v1.OrgSummary.organization:type_name -> loco.org.v1.Organization
+	32, // 6: loco.org.v1.OrgSummary.owners:type_name -> loco.org.v1.User
+	14, // 7: loco.org.v1.ListOrgMembersResponse.members:type_name -> loco.org.v1.OrgMember
+	32, // 8: loco.org.v1.OrgMember.user:type_name -> loco.org.v1.User
+	41, // 9: loco.org.v1.OrgMember.joined_at:type_name -> google.protobuf.Timestamp
+	41, // 10: loco.org.v1.OrgMember.last_login_at:type_name -> google.protobuf.Timestamp
+	2,  // 11: loco.org.v1.ListOrgPeopleRequest.view:type_name -> loco.org.v1.OrgPeopleView
+	14, // 12: loco.org.v1.OrgPerson.member:type_name -> loco.org.v1.OrgMember
+	23, // 13: loco.org.v1.OrgPerson.invitation:type_name -> loco.org.v1.Invitation
+	17, // 14: loco.org.v1.OrgPerson.workspaces:type_name -> loco.org.v1.MemberWorkspaceAccess
+	16, // 15: loco.org.v1.ListOrgPeopleResponse.people:type_name -> loco.org.v1.OrgPerson
+	40, // 16: loco.org.v1.ListOrgPeopleResponse.workspace_member_counts:type_name -> loco.org.v1.ListOrgPeopleResponse.WorkspaceMemberCountsEntry
+	3,  // 17: loco.org.v1.SetOrgMemberRoleRequest.role:type_name -> loco.org.v1.OrgRole
+	32, // 18: loco.org.v1.Invitation.invited_by:type_name -> loco.org.v1.User
+	41, // 19: loco.org.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
+	41, // 20: loco.org.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	3,  // 21: loco.org.v1.Invitation.role:type_name -> loco.org.v1.OrgRole
+	3,  // 22: loco.org.v1.InviteOrgMemberRequest.role:type_name -> loco.org.v1.OrgRole
+	23, // 23: loco.org.v1.InviteOrgMemberResponse.invitation:type_name -> loco.org.v1.Invitation
+	23, // 24: loco.org.v1.ListInvitationsResponse.invitations:type_name -> loco.org.v1.Invitation
+	23, // 25: loco.org.v1.ResendInvitationResponse.invitation:type_name -> loco.org.v1.Invitation
+	42, // 26: loco.org.v1.OrgLimits.limits:type_name -> loco.config.v1.CountLimits
+	41, // 27: loco.org.v1.OrgLimits.updated_at:type_name -> google.protobuf.Timestamp
+	37, // 28: loco.org.v1.GetOrgLimitsResponse.limits:type_name -> loco.org.v1.OrgLimits
+	5,  // 29: loco.org.v1.OrgService.CreateOrg:input_type -> loco.org.v1.CreateOrgRequest
+	7,  // 30: loco.org.v1.OrgService.GetOrg:input_type -> loco.org.v1.GetOrgRequest
+	33, // 31: loco.org.v1.OrgService.UpdateOrg:input_type -> loco.org.v1.UpdateOrgRequest
+	35, // 32: loco.org.v1.OrgService.DeleteOrg:input_type -> loco.org.v1.DeleteOrgRequest
+	9,  // 33: loco.org.v1.OrgService.ListUserOrgs:input_type -> loco.org.v1.ListUserOrgsRequest
+	12, // 34: loco.org.v1.OrgService.ListOrgMembers:input_type -> loco.org.v1.ListOrgMembersRequest
+	15, // 35: loco.org.v1.OrgService.ListOrgPeople:input_type -> loco.org.v1.ListOrgPeopleRequest
+	21, // 36: loco.org.v1.OrgService.SetOrgMemberRole:input_type -> loco.org.v1.SetOrgMemberRoleRequest
+	19, // 37: loco.org.v1.OrgService.RemoveOrgMember:input_type -> loco.org.v1.RemoveOrgMemberRequest
+	38, // 38: loco.org.v1.OrgService.GetOrgLimits:input_type -> loco.org.v1.GetOrgLimitsRequest
+	24, // 39: loco.org.v1.OrgService.InviteOrgMember:input_type -> loco.org.v1.InviteOrgMemberRequest
+	26, // 40: loco.org.v1.OrgService.ListInvitations:input_type -> loco.org.v1.ListInvitationsRequest
+	28, // 41: loco.org.v1.OrgService.RevokeInvitation:input_type -> loco.org.v1.RevokeInvitationRequest
+	30, // 42: loco.org.v1.OrgService.ResendInvitation:input_type -> loco.org.v1.ResendInvitationRequest
+	6,  // 43: loco.org.v1.OrgService.CreateOrg:output_type -> loco.org.v1.CreateOrgResponse
+	8,  // 44: loco.org.v1.OrgService.GetOrg:output_type -> loco.org.v1.GetOrgResponse
+	34, // 45: loco.org.v1.OrgService.UpdateOrg:output_type -> loco.org.v1.UpdateOrgResponse
+	36, // 46: loco.org.v1.OrgService.DeleteOrg:output_type -> loco.org.v1.DeleteOrgResponse
+	10, // 47: loco.org.v1.OrgService.ListUserOrgs:output_type -> loco.org.v1.ListUserOrgsResponse
+	13, // 48: loco.org.v1.OrgService.ListOrgMembers:output_type -> loco.org.v1.ListOrgMembersResponse
+	18, // 49: loco.org.v1.OrgService.ListOrgPeople:output_type -> loco.org.v1.ListOrgPeopleResponse
+	22, // 50: loco.org.v1.OrgService.SetOrgMemberRole:output_type -> loco.org.v1.SetOrgMemberRoleResponse
+	20, // 51: loco.org.v1.OrgService.RemoveOrgMember:output_type -> loco.org.v1.RemoveOrgMemberResponse
+	39, // 52: loco.org.v1.OrgService.GetOrgLimits:output_type -> loco.org.v1.GetOrgLimitsResponse
+	25, // 53: loco.org.v1.OrgService.InviteOrgMember:output_type -> loco.org.v1.InviteOrgMemberResponse
+	27, // 54: loco.org.v1.OrgService.ListInvitations:output_type -> loco.org.v1.ListInvitationsResponse
+	29, // 55: loco.org.v1.OrgService.RevokeInvitation:output_type -> loco.org.v1.RevokeInvitationResponse
+	31, // 56: loco.org.v1.OrgService.ResendInvitation:output_type -> loco.org.v1.ResendInvitationResponse
+	43, // [43:57] is the sub-list for method output_type
+	29, // [29:43] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_loco_org_v1_org_proto_init() }
@@ -3264,18 +2736,18 @@ func file_loco_org_v1_org_proto_init() {
 	}
 	file_loco_org_v1_org_proto_msgTypes[0].OneofWrappers = []any{}
 	file_loco_org_v1_org_proto_msgTypes[1].OneofWrappers = []any{}
-	file_loco_org_v1_org_proto_msgTypes[14].OneofWrappers = []any{
+	file_loco_org_v1_org_proto_msgTypes[12].OneofWrappers = []any{
 		(*OrgPerson_Member)(nil),
 		(*OrgPerson_Invitation)(nil),
 	}
-	file_loco_org_v1_org_proto_msgTypes[31].OneofWrappers = []any{}
+	file_loco_org_v1_org_proto_msgTypes[29].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_org_v1_org_proto_rawDesc), len(file_loco_org_v1_org_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   45,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

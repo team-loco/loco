@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -75,7 +77,7 @@ func (f *deployFixture) setLimit(t *testing.T, limit limits.Limit, value int32) 
 	limit.Set(counts, value)
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	admin := f.asCreator(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin})
-	resp, err := server.SetOrgLimits(admin, &orgv1.SetOrgLimitsRequest{
+	resp, err := server.SetOrgLimits(admin, &adminv1.SetOrgLimitsRequest{
 		OrgId:      f.organizationID(t),
 		Limits:     counts,
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{string(limit.Field)}},
@@ -267,7 +269,7 @@ func TestSetOrgLimitsRequiresSystemAdmin(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
-	req := &orgv1.SetOrgLimitsRequest{
+	req := &adminv1.SetOrgLimitsRequest{
 		OrgId:      f.organizationID(t),
 		Limits:     &configv1.CountLimits{WorkspacesPerOrg: 500},
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{string(limits.WorkspacesPerOrg.Field)}},
@@ -284,7 +286,7 @@ func TestSetOrgLimitsRefusesOrgsPerUser(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
-	_, err := server.SetOrgLimits(systemAdminContext(t), &orgv1.SetOrgLimitsRequest{
+	_, err := server.SetOrgLimits(systemAdminContext(t), &adminv1.SetOrgLimitsRequest{
 		OrgId:      f.organizationID(t),
 		Limits:     &configv1.CountLimits{OrgsPerUser: 50},
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{string(limits.OrgsPerUser.Field)}},
@@ -296,7 +298,7 @@ func TestSetOrgLimitsRefusesOrgsPerUser(t *testing.T) {
 func TestSetOrgLimitsRequiresAReason(t *testing.T) {
 	t.Parallel()
 	for name, reason := range map[string]string{"empty": "", "too long": strings.Repeat("x", 501)} {
-		req := &orgv1.SetOrgLimitsRequest{
+		req := &adminv1.SetOrgLimitsRequest{
 			OrgId:      uuid.NewString(),
 			Limits:     &configv1.CountLimits{},
 			UpdateMask: &fieldmaskpb.FieldMask{},

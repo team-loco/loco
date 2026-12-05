@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
 
 type listPage func(t *testing.T, token string) ([]string, string)
@@ -118,7 +119,7 @@ func TestUserPagingSurvivesDeletingTheCursorRow(t *testing.T) {
 	scoped := reqctx.WithPrincipal(ctx, reqctx.Principal{Scopes: scopes})
 	list := func(t *testing.T, token string) ([]string, string) {
 		t.Helper()
-		resp, err := server.ListUsers(scoped, &userv1.ListUsersRequest{PageSize: 1, PageToken: token})
+		resp, err := server.ListUsers(scoped, &adminv1.ListUsersRequest{PageSize: 1, PageToken: token})
 		if err != nil {
 			t.Fatal(err)
 		}

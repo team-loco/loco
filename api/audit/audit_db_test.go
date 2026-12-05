@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -509,8 +511,8 @@ func TestDeniedRecordNamesTheAction(t *testing.T) {
 	}{
 		"one declared action": {orgv1connect.OrgServiceUpdateOrgProcedure, audit.OrgUpdated},
 		"several declared": {
-			userv1connect.UserServiceSetUserStatusProcedure,
-			"loco.user.v1.UserService/SetUserStatus",
+			adminv1connect.UserAdminServiceSetUserStatusProcedure,
+			"loco.admin.v1.UserAdminService/SetUserStatus",
 		},
 		"declared read":   {orgv1connect.OrgServiceListUserOrgsProcedure, ""},
 		"undeclared read": {orgv1connect.OrgServiceGetOrgProcedure, ""},

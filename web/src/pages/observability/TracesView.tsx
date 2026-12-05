@@ -1,3 +1,4 @@
+import { listTraces as listAdminTraces } from "@gen/loco/admin/v1/observability-ObservabilityAdminService_connectquery";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -120,13 +121,13 @@ function TraceSession({
 		end: bounds.to,
 	};
 	const request = {
-		scope: { workspaceId, installation, environmentId, resourceIds: filters.resourceIds },
+		...(installation ? {} : { scope: { workspaceId, environmentId, resourceIds: filters.resourceIds } }),
 		startTime: msToTimestamp(bounds.from),
 		endTime: msToTimestamp(bounds.to),
 		query,
 	};
 	const listed = useTokenPage(
-		listTraces,
+		installation ? listAdminTraces : listTraces,
 		{ ...request, pageSize: params.size, orderBy, descending: !ascending },
 		params.page,
 		{ enabled: scopeReady && runnable, staleTime: Infinity },

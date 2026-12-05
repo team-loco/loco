@@ -144,17 +144,17 @@ func TestListAuditIDsMustBeUUIDs(t *testing.T) {
 
 func TestAuditRequestFiltersAreValidated(t *testing.T) {
 	t.Parallel()
-	if err := protovalidate.Validate(&auditv1.ListAuditRequest{TargetId: notAnID}); err == nil {
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, TargetId: notAnID}); err == nil {
 		t.Error("target_id not-an-id accepted by ListAuditRequest")
 	}
-	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{TargetId: notAnID}); err == nil {
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{OrgId: wireEntityID, TargetId: notAnID}); err == nil {
 		t.Error("target_id not-an-id accepted by StreamAuditRequest")
 	}
 	long := string(make([]byte, 129))
-	if err := protovalidate.Validate(&auditv1.ListAuditRequest{RequestId: long}); err == nil {
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, RequestId: long}); err == nil {
 		t.Error("a 129-byte request_id accepted by ListAuditRequest")
 	}
-	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{RequestId: long}); err == nil {
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{OrgId: wireEntityID, RequestId: long}); err == nil {
 		t.Error("a 129-byte request_id accepted by StreamAuditRequest")
 	}
 }
@@ -162,17 +162,19 @@ func TestAuditRequestFiltersAreValidated(t *testing.T) {
 func TestAuditActorTypeIsAPrincipalType(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"user", "api_token", "system", ""} {
-		if err := protovalidate.Validate(&auditv1.ListAuditRequest{ActorType: kind}); err != nil {
+		if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, ActorType: kind}); err != nil {
 			t.Errorf("actor_type %q rejected: %v", kind, err)
 		}
-		if err := protovalidate.Validate(&auditv1.StreamAuditRequest{ActorType: kind}); err != nil {
+		if err := protovalidate.Validate(
+			&auditv1.StreamAuditRequest{OrgId: wireEntityID, ActorType: kind},
+		); err != nil {
 			t.Errorf("stream actor_type %q rejected: %v", kind, err)
 		}
 	}
-	if err := protovalidate.Validate(&auditv1.ListAuditRequest{ActorType: "agent"}); err == nil {
+	if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, ActorType: "agent"}); err == nil {
 		t.Error("actor_type agent accepted by ListAuditRequest")
 	}
-	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{ActorType: "agent"}); err == nil {
+	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{OrgId: wireEntityID, ActorType: "agent"}); err == nil {
 		t.Error("actor_type agent accepted by StreamAuditRequest")
 	}
 }

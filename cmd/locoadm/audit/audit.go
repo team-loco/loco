@@ -6,6 +6,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
@@ -39,7 +41,7 @@ func BuildAuditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			listed, err := login.Clients.Audit.ListAudit(cmd.Context(), &auditv1.ListAuditRequest{
+			listed, err := login.Clients.AuditAdmin.ListAudit(cmd.Context(), &adminv1.ListAuditRequest{
 				OrgId: org, InstallationOnly: installationOnly, Actions: actions, ActorId: actorID,
 				ActorType: actorType, PageSize: limit,
 			})

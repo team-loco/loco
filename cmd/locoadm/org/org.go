@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -14,9 +16,10 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	"github.com/team-loco/loco/cmd/internal/auth"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
-	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
+	"github.com/team-loco/loco/internal/rpc"
 )
 
 const flagReason = "reason"
@@ -41,8 +44,8 @@ func getCmd() *cobra.Command {
 	return command(&cobra.Command{
 		Use:   "get <org-id>",
 		Short: "Print the organization's effective limits and which ones it overrides",
-	}, false, func(cmd *cobra.Command, client orgv1connect.OrgServiceClient, orgID string) (proto.Message, error) {
-		return client.GetOrgLimits(cmd.Context(), &orgv1.GetOrgLimitsRequest{OrgId: orgID})
+	}, false, func(cmd *cobra.Command, clients *rpc.Clients, orgID string) (proto.Message, error) {
+		return clients.Org.GetOrgLimits(cmd.Context(), &orgv1.GetOrgLimitsRequest{OrgId: orgID})
 	})
 }
 
@@ -51,7 +54,7 @@ func setCmd() *cobra.Command {
 		Use:     "set <org-id> --<limit> <value>... --reason <text>",
 		Short:   "Override limits for the organization; the others keep their current value",
 		Example: "  locoadm org limits set 0192... --workspaces-per-org 500 --reason \"large customer\"",
-	}, true, func(cmd *cobra.Command, client orgv1connect.OrgServiceClient, orgID string) (proto.Message, error) {
+	}, true, func(cmd *cobra.Command, clients *rpc.Clients, orgID string) (proto.Message, error) {
 		counts := &configv1.CountLimits{}
 		var paths []string
 		for _, field := range limitFields() {
@@ -69,7 +72,7 @@ func setCmd() *cobra.Command {
 		if len(paths) == 0 {
 			return nil, errNoLimits
 		}
-		return setLimits(cmd, client, orgID, counts, paths)
+		return setLimits(cmd, clients.OrgAdmin, orgID, counts, paths)
 	})
 	for _, field := range limitFields() {
 		set.Flags().Int32(flagName(field), 0, "New "+strings.ReplaceAll(string(field.Name()), "_", " ")+" limit")
@@ -83,7 +86,7 @@ func unsetCmd() *cobra.Command {
 		Short:   "Return limits to the install default",
 		Example: "  locoadm org limits unset 0192... workspaces-per-org --reason \"contract ended\"",
 		Args:    cobra.MinimumNArgs(2),
-	}, true, func(cmd *cobra.Command, client orgv1connect.OrgServiceClient, orgID string) (proto.Message, error) {
+	}, true, func(cmd *cobra.Command, clients *rpc.Clients, orgID string) (proto.Message, error) {
 		var paths []string
 		for _, name := range cmd.Flags().Args()[1:] {
 			field := limitField(name)
@@ -92,7 +95,7 @@ func unsetCmd() *cobra.Command {
 			}
 			paths = append(paths, string(field.Name()))
 		}
-		return setLimits(cmd, client, orgID, &configv1.CountLimits{}, paths)
+		return setLimits(cmd, clients.OrgAdmin, orgID, &configv1.CountLimits{}, paths)
 	})
 }
 
@@ -101,7 +104,7 @@ func unsetCmd() *cobra.Command {
 func command(
 	c *cobra.Command,
 	change bool,
-	run func(*cobra.Command, orgv1connect.OrgServiceClient, string) (proto.Message, error),
+	run func(*cobra.Command, *rpc.Clients, string) (proto.Message, error),
 ) *cobra.Command {
 	if c.Args == nil {
 		c.Args = cobra.ExactArgs(1)
@@ -119,7 +122,7 @@ func command(
 		if err != nil {
 			return err
 		}
-		response, err := run(cmd, login.Clients.Org, args[0])
+		response, err := run(cmd, login.Clients, args[0])
 		if err != nil {
 			return err
 		}
@@ -135,7 +138,7 @@ func command(
 
 func setLimits(
 	cmd *cobra.Command,
-	client orgv1connect.OrgServiceClient,
+	client adminv1connect.OrgAdminServiceClient,
 	orgID string,
 	counts *configv1.CountLimits,
 	paths []string,
@@ -144,7 +147,7 @@ func setLimits(
 	if err != nil {
 		return nil, err
 	}
-	return client.SetOrgLimits(cmd.Context(), &orgv1.SetOrgLimitsRequest{
+	return client.SetOrgLimits(cmd.Context(), &adminv1.SetOrgLimitsRequest{
 		OrgId:      orgID,
 		Limits:     counts,
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},

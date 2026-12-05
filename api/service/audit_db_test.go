@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -116,8 +118,8 @@ func TestAuditGoesToAdminsWithItsOrigin(t *testing.T) {
 		}
 	}
 	reader := operatorContext(t, genDb.ScopeRead)
-	for _, req := range []*auditv1.ListAuditRequest{{OrgId: f.orgID}, {}, {InstallationOnly: true}} {
-		_, err := f.audit.ListAudit(reader, req)
+	for _, req := range []*adminv1.ListAuditRequest{{OrgId: f.orgID}, {}, {InstallationOnly: true}} {
+		_, err := f.adminAudit.ListAudit(reader, req)
 		wantCode(t, err, connect.CodePermissionDenied)
 	}
 }
@@ -138,7 +140,6 @@ func TestAuditIsClosedToWorkspaceAdmins(t *testing.T) {
 	for _, req := range []*auditv1.ListAuditRequest{
 		{OrgId: f.orgID},
 		{OrgId: f.orgID, WorkspaceId: workspaceID.String()},
-		{},
 	} {
 		_, err := f.audit.ListAudit(ctx, req)
 		wantCode(t, err, connect.CodePermissionDenied)
@@ -288,4 +289,18 @@ func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
 			}
 		}
 	}
+}
+
+func listAdminAudit(
+	t *testing.T,
+	f *eventFixture,
+	ctx context.Context,
+	req *adminv1.ListAuditRequest,
+) []*auditv1.AuditRecord {
+	t.Helper()
+	response, err := f.adminAudit.ListAudit(ctx, req)
+	if err != nil {
+		t.Fatalf("list admin audit: %v", err)
+	}
+	return response.GetRecords()
 }

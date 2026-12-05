@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package loco.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/field_mask.proto";
+import "loco/config/v1/config.proto";
+import "loco/org/v1/org.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1";
+
+// OrgAdminService holds installation-only org operations.
+service OrgAdminService {
+  rpc ListOrgs(ListOrgsRequest) returns (ListOrgsResponse);
+  rpc SuspendOrg(SuspendOrgRequest) returns (SuspendOrgResponse);
+  rpc ResumeOrg(ResumeOrgRequest) returns (ResumeOrgResponse);
+  rpc SetOrgLimits(SetOrgLimitsRequest) returns (SetOrgLimitsResponse);
+}
+
+message ListOrgsRequest {
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  string page_token = 2 [(buf.validate.field).string.max_len = 1024];
+  // Sets total_count in the response.
+  bool include_total_count = 3;
+  // Matches an organization's name, its ID or the email of one of its owners, ignoring case.
+  string query = 4 [(buf.validate.field).string.max_len = 200];
+  loco.org.v1.OrgState state = 5 [(buf.validate.field).enum.defined_only = true];
+  loco.org.v1.OrgOrder order_by = 6 [(buf.validate.field).enum.defined_only = true];
+  bool descending = 7;
+}
+
+message ListOrgsResponse {
+  repeated loco.org.v1.OrgSummary orgs = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // The organizations the query and state match, ignoring page_token; set when include_total_count
+  // is. Exact up to 10,000; 10,001 means more than 10,000.
+  int32 total_count = 3;
+}
+
+message ResumeOrgRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message SuspendOrgRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message SuspendOrgResponse {
+  loco.org.v1.Organization organization = 1;
+}
+
+message SetOrgLimitsResponse {
+  loco.org.v1.OrgLimits limits = 1;
+}
+
+message ResumeOrgResponse {
+  loco.org.v1.Organization organization = 1;
+}
+
+message SetOrgLimitsRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  loco.config.v1.CountLimits limits = 2 [(buf.validate.field).required = true];
+  google.protobuf.FieldMask update_mask = 3 [(buf.validate.field).required = true];
+  string reason = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}

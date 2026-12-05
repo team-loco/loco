@@ -1,3 +1,7 @@
+import {
+	AuditAdminService,
+	StreamAuditRequestSchema as AdminStreamAuditRequestSchema,
+} from "@gen/loco/admin/v1/audit_pb";
 import { create, toJsonString, type MessageInitShape } from "@bufbuild/protobuf";
 import { createClient, type CallOptions, type Transport } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
@@ -32,18 +36,23 @@ export function useEventSubscription(
 
 /** Streams audit records, refreshing as useStreamSubscription does. */
 export function useAuditSubscription(
-	request: MessageInitShape<typeof StreamAuditRequestSchema>,
+	request: MessageInitShape<typeof AdminStreamAuditRequestSchema>,
 	enabled: boolean,
 	initialCursor: string,
 	onRefresh: () => void,
+	system = false,
 ) {
-	const scoped = create(StreamAuditRequestSchema, request);
+	const { installationOnly: _installationOnly, $typeName: _typeName, ...orgRequest } = request;
+	const input = system
+		? toJsonString(AdminStreamAuditRequestSchema, create(AdminStreamAuditRequestSchema, request))
+		: toJsonString(StreamAuditRequestSchema, create(StreamAuditRequestSchema, orgRequest));
 	return useStreamSubscription(
-		toJsonString(StreamAuditRequestSchema, scoped),
+		`${system ? "admin" : "org"}:${input}`,
 		async function* (transport, cursor, options) {
-			for await (const m of createClient(AuditService, transport).streamAudit({ ...scoped, cursor }, options)) {
-				yield { events: m.records, cursor: m.cursor };
-			}
+			const messages = system
+				? createClient(AuditAdminService, transport).streamAudit({ ...request, cursor }, options)
+				: createClient(AuditService, transport).streamAudit({ ...orgRequest, cursor }, options);
+			for await (const message of messages) yield { events: message.records, cursor: message.cursor };
 		},
 		enabled,
 		initialCursor,

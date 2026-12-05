@@ -6,12 +6,13 @@ import (
 	"sync"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
-	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
 const otherProvider = "transit"
@@ -24,8 +25,8 @@ func systemAdminContext(t *testing.T) context.Context {
 func rewrapKeys(
 	t *testing.T,
 	server *SecretServer,
-	req *secretv1.RewrapEnvironmentKeysRequest,
-) *secretv1.RewrapEnvironmentKeysResponse {
+	req *adminv1.RewrapEnvironmentKeysRequest,
+) *adminv1.RewrapEnvironmentKeysResponse {
 	t.Helper()
 	res, err := server.RewrapEnvironmentKeys(systemAdminContext(t), req)
 	if err != nil {
@@ -53,7 +54,7 @@ func TestRewrapEnvironmentKeysActsOnTheNamedEnvironmentOnly(t *testing.T) {
 	other.set(t, old, map[string]string{alphaKey: "1"})
 
 	rotated := f.server(t, newTestKeyProvider(t, "k2", "k1"))
-	res := rewrapKeys(t, rotated, &secretv1.RewrapEnvironmentKeysRequest{EnvironmentId: f.environmentID.String()})
+	res := rewrapKeys(t, rotated, &adminv1.RewrapEnvironmentKeysRequest{EnvironmentId: f.environmentID.String()})
 	if res.GetRewrapped() != 1 || res.GetSkipped() != 0 {
 		t.Fatalf("rewrap = %+v, want one rewrapped", res)
 	}
@@ -85,7 +86,7 @@ func TestRewrapEnvironmentKeysSkipsAKeyOfAnotherProvider(t *testing.T) {
 		t.Fatalf("change provider: %v", err)
 	}
 
-	res := rewrapKeys(t, server, &secretv1.RewrapEnvironmentKeysRequest{})
+	res := rewrapKeys(t, server, &adminv1.RewrapEnvironmentKeysRequest{})
 	ids := res.GetSkippedEnvironmentIds()
 	if res.GetSkipped() != 1 || len(ids) != 1 || ids[0] != f.environmentID.String() {
 		t.Fatalf("rewrap = %+v, want %s skipped", res, f.environmentID)
@@ -98,7 +99,7 @@ func TestRewrapWithANewDEKRequiresAnEnvironment(t *testing.T) {
 	server := f.server(t, newTestKeyProvider(t, "k1"))
 	_, err := server.RewrapEnvironmentKeys(
 		systemAdminContext(t),
-		&secretv1.RewrapEnvironmentKeysRequest{
+		&adminv1.RewrapEnvironmentKeysRequest{
 			NewDek: true,
 		},
 	)
@@ -122,7 +123,7 @@ func TestRewrapWithANewDEKReencryptsWithoutBumpingVersions(t *testing.T) {
 	revisionBefore := environmentRevision(t, f.queries, f.environmentID)
 	setEvents := f.eventCount(t, "secret.set")
 
-	res := rewrapKeys(t, server, &secretv1.RewrapEnvironmentKeysRequest{
+	res := rewrapKeys(t, server, &adminv1.RewrapEnvironmentKeysRequest{
 		EnvironmentId: f.environmentID.String(), NewDek: true,
 	})
 	if res.GetRewrapped() != 1 || res.GetSkipped() != 0 {
@@ -180,7 +181,7 @@ func TestSetSecretsRetriesWhenADEKRotationReplacesTheKey(t *testing.T) {
 
 	rotator := f.server(t, newTestKeyProvider(t, "k1"))
 	hooked := &hookedProvider{Provider: provider, hook: func() {
-		rewrapKeys(t, rotator, &secretv1.RewrapEnvironmentKeysRequest{
+		rewrapKeys(t, rotator, &adminv1.RewrapEnvironmentKeysRequest{
 			EnvironmentId: f.environmentID.String(), NewDek: true,
 		})
 	}}

@@ -1,3 +1,4 @@
+import { listAudit as listAdminAudit } from "@gen/loco/admin/v1/audit-AuditAdminService_connectquery";
 import { createConnectQueryKey, useQuery, useTransport } from "@connectrpc/connect-query";
 import { listAudit } from "@gen/loco/audit/v1/audit-AuditService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
@@ -164,6 +165,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const setFilters = (next: Partial<{ [K in keyof typeof params]: (typeof params)[K] | null }>) => {
 		void setParams({ ...next, before: null });
 	};
+	const method = system ? listAdminAudit : listAudit;
 	const input = {
 		orgId,
 		workspaceId,
@@ -173,7 +175,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		...actorFilter(actor),
 		requestId: request,
 		targetId: target,
-		installationOnly,
+		...(system ? { installationOnly } : {}),
 		pageSize: size,
 		startTime: msToTimestamp(custom ? from : openedAt - range.ms),
 		...(custom ? { endTime: msToTimestamp(to) } : {}),
@@ -182,13 +184,15 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const filtersValidated = !choicesLoading;
 	const detailsReady = !(params.res || params.env) || !selectedDetails.isLoading;
 	const enabled = targetExists && filtersValidated && detailsReady;
-	const { query, nextPageToken, total } = useTokenPage(listAudit, input, stack, {
+	const { query, nextPageToken, total } = useTokenPage(method, input, stack, {
 		enabled,
 	});
 	const refresh = useCoalescedRefresh(
 		async () => {
 			await queryClient.invalidateQueries({
-				queryKey: createConnectQueryKey({ schema: listAudit, cardinality: "finite" }),
+				queryKey: system
+					? createConnectQueryKey({ schema: listAdminAudit, cardinality: "finite" })
+					: createConnectQueryKey({ schema: listAudit, cardinality: "finite" }),
 			});
 		},
 		2_000,
@@ -210,6 +214,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		() => {
 			refresh();
 		},
+		system,
 	);
 	const members = useTanstackQuery({
 		...orgMembersOptions(transport, orgId),
@@ -303,13 +308,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 		return (
 			<Page>
 				<PageHeader title="Audit log" />
-				<ErrorState
-					error={loadError}
-					what="the audit log"
-					rpc={listAudit}
-					scope={deniedScope}
-					onRetry={query.refetch}
-				/>
+				<ErrorState error={loadError} what="the audit log" rpc={method} scope={deniedScope} onRetry={query.refetch} />
 			</Page>
 		);
 	}
@@ -343,13 +342,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 			/>
 			<EventStreamNotice error={subscription.error} onRetry={subscription.retry} />
 			{loadError !== null && (
-				<ErrorState
-					error={loadError}
-					what="the audit log"
-					rpc={listAudit}
-					scope={deniedScope}
-					onRetry={query.refetch}
-				/>
+				<ErrorState error={loadError} what="the audit log" rpc={method} scope={deniedScope} onRetry={query.refetch} />
 			)}
 			<Section
 				filters={

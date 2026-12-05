@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -164,8 +166,8 @@ func TestOrgAdminChangesRequireAnActiveSuccessor(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := operator.clients.User.SetUserStatus(t.Context(), &userv1.SetUserStatusRequest{
-				Key: &userv1.SetUserStatusRequest_UserId{UserId: o.owner.id.String()}, Status: targetStatus,
+			if _, err := operator.clients.UserAdmin.SetUserStatus(t.Context(), &adminv1.SetUserStatusRequest{
+				Key: &adminv1.SetUserStatusRequest_UserId{UserId: o.owner.id.String()}, Status: targetStatus,
 			}); err != nil {
 				t.Fatalf("set target status: %v", err)
 			}

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/audit"
@@ -22,7 +24,6 @@ import (
 	"github.com/team-loco/loco/api/reqctx"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
-	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -230,7 +231,7 @@ func (f *secretFixture) raiseSecretLimit(t *testing.T, value int32) {
 	})
 	_, err := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil).SetOrgLimits(
 		admin,
-		&orgv1.SetOrgLimitsRequest{
+		&adminv1.SetOrgLimitsRequest{
 			OrgId:      f.orgID.String(),
 			Limits:     counts,
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{string(limits.SecretsPerEnvironment.Field)}},
@@ -341,7 +342,7 @@ func TestRewrapEnvironmentKeysUsesTheCurrentKey(t *testing.T) {
 	admin := secretAuthzContext(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin})
 
 	rotated := f.server(t, newTestKeyProvider(t, "k2", "k1"))
-	res, err := rotated.RewrapEnvironmentKeys(admin, &secretv1.RewrapEnvironmentKeysRequest{})
+	res, err := rotated.RewrapEnvironmentKeys(admin, &adminv1.RewrapEnvironmentKeysRequest{})
 	if err != nil {
 		t.Fatalf("rewrap: %v", err)
 	}
@@ -365,7 +366,7 @@ func TestRewrapEnvironmentKeysUsesTheCurrentKey(t *testing.T) {
 	if bumped.GetVersions()[0].GetVersion() != 2 {
 		t.Fatalf("set after rewrap = %+v, want version 2", bumped)
 	}
-	again, err := withoutK1.RewrapEnvironmentKeys(admin, &secretv1.RewrapEnvironmentKeysRequest{})
+	again, err := withoutK1.RewrapEnvironmentKeys(admin, &adminv1.RewrapEnvironmentKeysRequest{})
 	if err != nil {
 		t.Fatalf("rewrap again: %v", err)
 	}
@@ -377,7 +378,7 @@ func TestRewrapEnvironmentKeysUsesTheCurrentKey(t *testing.T) {
 	staleFixture := *f
 	staleFixture.environmentID = stale
 	staleFixture.set(t, f.server(t, newTestKeyProvider(t, "k0")), map[string]string{"A": "1"})
-	skipped, err := withoutK1.RewrapEnvironmentKeys(admin, &secretv1.RewrapEnvironmentKeysRequest{})
+	skipped, err := withoutK1.RewrapEnvironmentKeys(admin, &adminv1.RewrapEnvironmentKeysRequest{})
 	if err != nil {
 		t.Fatalf("rewrap with a retired key: %v", err)
 	}

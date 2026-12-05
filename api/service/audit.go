@@ -43,6 +43,14 @@ func (s *AuditServer) ListAudit(
 	if err != nil {
 		return nil, err
 	}
+	return s.listAudit(ctx, req, query)
+}
+
+func (s *AuditServer) listAudit(
+	ctx context.Context,
+	req *auditv1.ListAuditRequest,
+	query audit.Query,
+) (*auditv1.ListAuditResponse, error) {
 	before, err := decodeEventPosition(req.GetPageToken())
 	if err != nil {
 		return nil, fieldError("page_token", publicInvalidPageToken, "")
@@ -94,7 +102,7 @@ func (s *AuditServer) StreamAudit(
 	stream auditv1connect.AuditServiceStreamAuditServerStream,
 ) (err error) {
 	scoped := &auditv1.ListAuditRequest{
-		OrgId: req.GetOrgId(), InstallationOnly: req.GetInstallationOnly(), WorkspaceId: req.GetWorkspaceId(),
+		OrgId: req.GetOrgId(), WorkspaceId: req.GetWorkspaceId(),
 		ResourceId: req.GetResourceId(), EnvironmentId: req.GetEnvironmentId(), StartTime: req.GetStartTime(),
 		EndTime: req.GetEndTime(), Actions: req.GetActions(), ActorId: req.GetActorId(),
 		ActorType: req.GetActorType(), RequestId: req.GetRequestId(), TargetId: req.GetTargetId(),
@@ -103,10 +111,23 @@ func (s *AuditServer) StreamAudit(
 	if err != nil {
 		return err
 	}
-	ctx, stop, err := auth.GuardStream(ctx, func(check context.Context) error {
-		_, checkErr := s.authorizeAudit(check, scoped)
-		return checkErr
+	return s.streamAudit(ctx, req.GetCursor(), query, func(check context.Context) error {
+		_, err := s.authorizeAudit(check, scoped)
+		return err
+	}, stream.SendHeaders, func(records []*auditv1.AuditRecord, cursor string) error {
+		return stream.Send(&auditv1.StreamAuditResponse{Records: records, Cursor: cursor})
 	})
+}
+
+func (s *AuditServer) streamAudit(
+	ctx context.Context,
+	cursor string,
+	query audit.Query,
+	authorize func(context.Context) error,
+	sendHeaders func() error,
+	send func([]*auditv1.AuditRecord, string) error,
+) (err error) {
+	ctx, stop, err := auth.GuardStream(ctx, authorize)
 	if err != nil {
 		return err
 	}
@@ -115,12 +136,12 @@ func (s *AuditServer) StreamAudit(
 			err = authErr
 		}
 	}()
-	position, err := decodeEventPosition(req.GetCursor())
+	position, err := decodeEventPosition(cursor)
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
 	// The stream sends only when records arrive; open it for the client before the first one.
-	if err = stream.SendHeaders(); err != nil {
+	if err = sendHeaders(); err != nil {
 		return err
 	}
 	ticker := time.NewTicker(s.poll)
@@ -141,8 +162,7 @@ func (s *AuditServer) StreamAudit(
 			if err = ctx.Err(); err != nil {
 				return err
 			}
-			resp := &auditv1.StreamAuditResponse{Records: auditRecords(rows), Cursor: position.encode()}
-			if sendErr := stream.Send(resp); sendErr != nil {
+			if sendErr := send(auditRecords(rows), position.encode()); sendErr != nil {
 				return sendErr
 			}
 			if len(rows) == streamBatch {
@@ -167,8 +187,15 @@ func (s *AuditServer) auditQuery(ctx context.Context, req *auditv1.ListAuditRequ
 	if err != nil {
 		return audit.Query{}, err
 	}
+	return auditFilters(req, orgID, false)
+}
+
+func auditFilters(req *auditv1.ListAuditRequest, orgID uuid.UUID, installationOnly bool) (audit.Query, error) {
+	if err := validateAuditTimeRange(req); err != nil {
+		return audit.Query{}, err
+	}
 	query := audit.Query{
-		OrgID: orgID, InstallationOnly: req.GetInstallationOnly(), Actions: req.GetActions(),
+		OrgID: orgID, InstallationOnly: installationOnly, Actions: req.GetActions(),
 		ActorType: req.GetActorType(), RequestID: req.GetRequestId(),
 	}
 	for _, scope := range []struct {
@@ -199,41 +226,21 @@ func (s *AuditServer) auditQuery(ctx context.Context, req *auditv1.ListAuditRequ
 	return query, nil
 }
 
-// authorizeAudit returns the organization req reads: one organization's records need its admin
-// role or installation admin, every organization's and the installation's need installation admin.
+// authorizeAudit keeps installation operators able to read one named organization.
 // Every reader is an admin, so records carry their client address and user agent.
 func (s *AuditServer) authorizeAudit(ctx context.Context, req *auditv1.ListAuditRequest) (uuid.UUID, error) {
-	if req.GetOrgId() == "" {
-		if auditNarrowed(req) {
-			return uuid.Nil, connect.NewError(
-				connect.CodeInvalidArgument, "org_id is required to filter by workspace, resource or environment",
-			)
-		}
-		return uuid.Nil, authorizeSystem(ctx, s.authz, actions.ListInstallationAudit)
-	}
-	if req.GetInstallationOnly() {
-		return uuid.Nil, connect.NewError(connect.CodeInvalidArgument, "installation_only excludes org_id")
-	}
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if orgID == uuid.Nil {
+		return uuid.Nil, fieldError("org_id", "organization ID must not be nil", "")
 	}
 	orgErr := authorize(ctx, s.authz, actions.ListOrgAudit, orgID)
 	if orgErr != nil && authorizeSystem(ctx, s.authz, actions.ListInstallationAudit) != nil {
 		return uuid.Nil, orgErr
 	}
 	return orgID, nil
-}
-
-// auditNarrowed reports whether req filters below the organization.
-func auditNarrowed(req *auditv1.ListAuditRequest) bool {
-	if req.GetWorkspaceId() != "" {
-		return true
-	}
-	if req.GetResourceId() != "" {
-		return true
-	}
-	return req.GetEnvironmentId() != ""
 }
 
 func validateAuditTimeRange(req *auditv1.ListAuditRequest) error {

@@ -1,3 +1,4 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Route, Routes } from "react-router";
@@ -106,7 +107,7 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 				],
 			}),
 		})
-		.on(ObservabilityService, {
+		.on(ObservabilityAdminService, {
 			queryLogs: (request) => ({
 				entries: logs.filter((entry) => {
 					const isTraceQuery = request.query.includes("@trace:");
@@ -166,15 +167,10 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 	);
 }
 
-function expectInstallation(scope: unknown) {
-	expect(scope).toMatchObject({ installation: true, workspaceId: "", environmentId: "", resourceIds: [] });
-}
-
 const telemetryMethods = [
 	"queryLogs",
 	"queryLogBuckets",
 	"queryMetrics",
-	"queryRequestMetrics",
 	"listTraces",
 	"queryTraceBuckets",
 	"getTrace",
@@ -185,7 +181,8 @@ for (const view of ["logs", "metrics", "traces"])
 	test(`a member without system scope cannot open ${view} or request telemetry`, async () => {
 		const { api } = await setup(`/system/${view}`, false);
 		await expect.element(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
-		for (const method of telemetryMethods) expect(api.requests(ObservabilityService, method)).toHaveLength(0);
+		for (const method of telemetryMethods) expect(api.requests(ObservabilityAdminService, method)).toHaveLength(0);
+		expect(api.requests(ObservabilityService, "queryRequestMetrics")).toHaveLength(0);
 	});
 
 test("system logs filter components and carry the range and filter to applicable metrics", async () => {
@@ -220,7 +217,7 @@ test("system logs filter components and carry the range and filter to applicable
 		await expect.element(page.getByRole("heading", { name, exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("region", { name: "Open streams", exact: true })).toBeVisible();
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThan(0);
 	const stores = /^loco\.(clickhouse|postgres)\./;
 	const perCluster = new Set([
 		"k8s.deployment.available",
@@ -228,8 +225,7 @@ test("system logs filter components and carry the range and filter to applicable
 		"k8s.pod.memory.limit.current",
 		"pgxpool.max_connections",
 	]);
-	for (const request of api.requests(ObservabilityService, "queryMetrics")) {
-		expectInstallation(request);
+	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
 		expect(request.attributes["component"]).toBe("loco-api");
 		expect(request.metricName).not.toContain("controller");
 		const split = perCluster.has(request.metricName) || stores.test(request.metricName);
@@ -237,7 +233,7 @@ test("system logs filter components and carry the range and filter to applicable
 	}
 	await expect.element(page.getByRole("heading", { name: "Data stores", exact: true })).toBeVisible();
 	const failed = api
-		.requests(ObservabilityService, "queryMetrics")
+		.requests(ObservabilityAdminService, "queryMetrics")
 		.filter((request) => request.metricName === "rpc.server.call.duration" && request.attributeIn.length > 0);
 	expect(failed).toHaveLength(1);
 	expect(failed[0]?.aggregation).toBe("rate");
@@ -253,11 +249,10 @@ test("system logs filter components and carry the range and filter to applicable
 	await expect.poll(() => curves().length).toBe(4);
 	expect([...curves()].filter((line) => (line.getAttribute("stroke-dasharray") ?? "") !== "")).toHaveLength(2);
 	for (const method of ["queryLogs", "queryLogBuckets"] as const) {
-		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
-		for (const request of api.requests(ObservabilityService, method)) expectInstallation(request);
+		expect(api.requests(ObservabilityAdminService, method).length).toBeGreaterThan(0);
 	}
 	expect(
-		api.requests(ObservabilityService, "queryLogs").some((request) => request.query === "@component:loco-api"),
+		api.requests(ObservabilityAdminService, "queryLogs").some((request) => request.query === "@component:loco-api"),
 	).toBe(true);
 });
 
@@ -279,7 +274,7 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 		.poll(
 			() =>
 				api
-					.requests(ObservabilityService, "queryMetrics")
+					.requests(ObservabilityAdminService, "queryMetrics")
 					.filter((request) => request.attributes["cluster"] === clusterId).length,
 		)
 		.toBeGreaterThan(0);
@@ -289,11 +284,11 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 const metricsRoute = "/system/metrics?range=6h";
 
 function metricRequests(api: Awaited<ReturnType<typeof setup>>["api"], match: (name: string) => boolean) {
-	return api.requests(ObservabilityService, "queryMetrics").filter((request) => match(request.metricName));
+	return api.requests(ObservabilityAdminService, "queryMetrics").filter((request) => match(request.metricName));
 }
 
 test("clearing a cluster filter restores every metric group", async () => {
-	const { api, router } = await setup(`${metricsRoute}&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
+	const { router } = await setup(`${metricsRoute}&q=${encodeURIComponent(`@cluster:${clusterId}`)}`);
 	const clear = page.getByRole("button", { name: "Clear", exact: true });
 	await expect.element(clear).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
@@ -312,7 +307,6 @@ test("clearing a cluster filter restores every metric group", async () => {
 	])
 		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
-	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
 });
 
 test("every component draws its summed memory limit dashed", async () => {
@@ -335,7 +329,6 @@ test("node CPU is grouped by cluster and every metric request uses installation 
 	await expect.poll(() => metricRequests(api, (name) => name === "k8s.node.cpu.usage").length).toBeGreaterThan(0);
 	for (const request of metricRequests(api, (name) => name === "k8s.node.cpu.usage"))
 		expect(request.groupBy).toBe(MetricGroup.CLUSTER);
-	for (const request of api.requests(ObservabilityService, "queryMetrics")) expectInstallation(request);
 });
 
 test("agent metrics are grouped by cluster for the agent component", async () => {
@@ -437,18 +430,14 @@ test("trace detail, its logs and live tail use installation scope without worksp
 	await expect.element(drawer.getByRole("tab", { name: "Infrastructure", exact: true })).not.toBeInTheDocument();
 	await expect
 		.poll(() =>
-			api.requests(ObservabilityService, "queryLogs").some((request) => request.query === `@trace:${traceId}`),
+			api.requests(ObservabilityAdminService, "queryLogs").some((request) => request.query === `@trace:${traceId}`),
 		)
 		.toBe(true);
 	for (const method of ["listTraces", "queryTraceBuckets", "getTrace"] as const) {
-		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
-		for (const request of api.requests(ObservabilityService, method)) expectInstallation(request.scope);
+		expect(api.requests(ObservabilityAdminService, method).length).toBeGreaterThan(0);
 	}
 	await userEvent.keyboard("{Escape}");
 	await expect.element(drawer).not.toBeInTheDocument();
 	await page.getByRole("link", { name: "Logs", exact: true }).click();
-	await expect.poll(() => api.requests(ObservabilityService, "tailLogs").length).toBeGreaterThan(0);
-	for (const request of api.requests(ObservabilityService, "tailLogs")) expectInstallation(request);
-	for (const request of api.requests(ObservabilityService, "queryLogs")) expectInstallation(request);
-	for (const request of api.requests(ObservabilityService, "queryLogBuckets")) expectInstallation(request);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "tailLogs").length).toBeGreaterThan(0);
 });

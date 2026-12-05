@@ -1,5 +1,6 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { getOrg, listOrgMembers, listOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { getOrg, listOrgMembers } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { listOrgs } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import type { OrgMember } from "@gen/loco/org/v1/org_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { keepPreviousData } from "@tanstack/react-query";

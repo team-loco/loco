@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package loco.admin.v1;
+
+import "buf/validate/validate.proto";
+import "loco/user/v1/user.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1";
+
+// UserAdminService holds installation-only user operations.
+service UserAdminService {
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc RevokeUserSessions(RevokeUserSessionsRequest) returns (RevokeUserSessionsResponse);
+  rpc SetUserStatus(SetUserStatusRequest) returns (SetUserStatusResponse);
+}
+
+message ListUsersRequest {
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  string page_token = 2; // cursor from previous page (base64-encoded timestamp+id)
+  // Only users whose name or email contains this text, ignoring case.
+  string query = 3 [(buf.validate.field).string.max_len = 200];
+  // Sets total_count in the response.
+  bool include_total_count = 4;
+}
+
+message ListUsersResponse {
+  repeated loco.user.v1.User users = 1;
+  string next_page_token = 2; // empty if no more pages
+  // The users the query matches, ignoring page_token; set when include_total_count is.
+  // Exact up to 10,000; 10,001 means more than 10,000.
+  int32 total_count = 3;
+}
+
+message SetUserStatusRequest {
+  oneof key {
+    option (buf.validate.oneof).required = true;
+    string user_id = 1 [(buf.validate.field).string.uuid = true];
+    string email = 2 [(buf.validate.field).string.email = true];
+  }
+  loco.user.v1.UserStatus status = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message SetUserStatusResponse {}
+
+message RevokeUserSessionsRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message RevokeUserSessionsResponse {}

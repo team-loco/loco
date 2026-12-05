@@ -1,5 +1,5 @@
 import { keepPreviousData } from "@tanstack/react-query";
-import { listUsers } from "@gen/loco/user/v1/user-UserService_connectquery";
+import { listUsers } from "@gen/loco/admin/v1/user-UserAdminService_connectquery";
 import type { User } from "@gen/loco/user/v1/user_pb";
 import { UsersIcon } from "lucide-react";
 import { parseAsNumberLiteral, parseAsString, useQueryStates } from "nuqs";

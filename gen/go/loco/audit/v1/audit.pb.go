@@ -609,10 +609,8 @@ func (x *AuditRecord) GetOccurredAt() *timestamppb.Timestamp {
 
 type ListAuditRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Empty lists every organization's records and the installation's, which needs installation admin.
+	// The organization whose audit records to read.
 	OrgId string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	// With no org_id: only the records that belong to no organization.
-	InstallationOnly bool `protobuf:"varint,2,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`
 	// next_page_token from the previous page; empty for the newest records.
 	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	PageSize  int32  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -677,13 +675,6 @@ func (x *ListAuditRequest) GetOrgId() string {
 		return x.OrgId
 	}
 	return ""
-}
-
-func (x *ListAuditRequest) GetInstallationOnly() bool {
-	if x != nil {
-		return x.InstallationOnly
-	}
-	return false
 }
 
 func (x *ListAuditRequest) GetPageToken() string {
@@ -860,22 +851,21 @@ func (x *ListAuditResponse) GetStreamCursor() string {
 
 // StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
 type StreamAuditRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Cursor           string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
-	OrgId            string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	InstallationOnly bool                   `protobuf:"varint,3,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`
-	WorkspaceId      string                 `protobuf:"bytes,4,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ResourceId       string                 `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	EnvironmentId    string                 `protobuf:"bytes,6,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	StartTime        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	EndTime          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	Actions          []string               `protobuf:"bytes,10,rep,name=actions,proto3" json:"actions,omitempty"`
-	ActorId          string                 `protobuf:"bytes,11,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
-	ActorType        string                 `protobuf:"bytes,12,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
-	RequestId        string                 `protobuf:"bytes,13,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	TargetId         string                 `protobuf:"bytes,14,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cursor        string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	OrgId         string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	WorkspaceId   string                 `protobuf:"bytes,4,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	ResourceId    string                 `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,6,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	StartTime     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	EndTime       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	Actions       []string               `protobuf:"bytes,10,rep,name=actions,proto3" json:"actions,omitempty"`
+	ActorId       string                 `protobuf:"bytes,11,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	ActorType     string                 `protobuf:"bytes,12,opt,name=actor_type,json=actorType,proto3" json:"actor_type,omitempty"`
+	RequestId     string                 `protobuf:"bytes,13,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	TargetId      string                 `protobuf:"bytes,14,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StreamAuditRequest) Reset() {
@@ -920,13 +910,6 @@ func (x *StreamAuditRequest) GetOrgId() string {
 		return x.OrgId
 	}
 	return ""
-}
-
-func (x *StreamAuditRequest) GetInstallationOnly() bool {
-	if x != nil {
-		return x.InstallationOnly
-	}
-	return false
 }
 
 func (x *StreamAuditRequest) GetWorkspaceId() string {
@@ -1115,10 +1098,9 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"occurredAt\x1aQ\n" +
 	"\fChangesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
-	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\x98\x06\n" +
-	"\x10ListAuditRequest\x12\"\n" +
-	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
-	"\x11installation_only\x18\x02 \x01(\bR\x10installationOnly\x12&\n" +
+	"\x05value\x18\x02 \x01(\v2\x15.loco.audit.v1.ChangeR\x05value:\x028\x01\"\x8e\x06\n" +
+	"\x10ListAuditRequest\x12E\n" +
+	"\x06org_id\x18\x01 \x01(\tB.\xbaH+r)Z$00000000-0000-0000-0000-000000000000\xb0\x01\x01R\x05orgId\x12&\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\tpageToken\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +
@@ -1145,11 +1127,10 @@ const file_loco_audit_v1_audit_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursorJ\x04\b\x04\x10\x05R\x06facets\"\xf8\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursorJ\x04\b\x04\x10\x05R\x06facets\"\xc8\x04\n" +
 	"\x12StreamAuditRequest\x12\x1f\n" +
-	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
-	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
-	"\x11installation_only\x18\x03 \x01(\bR\x10installationOnly\x12.\n" +
+	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\x1f\n" +
+	"\x06org_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12.\n" +
 	"\fworkspace_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12,\n" +
 	"\vresource_id\x18\x05 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x122\n" +

@@ -1,3 +1,5 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
+import { EventAdminService } from "@gen/loco/admin/v1/event_pb";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { matchQuery, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
@@ -25,8 +27,8 @@ import { liveTokens, narrow, QUERY_PARSERS, queryStr, queryValues, toQuery, type
 import { EVENTS_MAX_MS, toWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 
 const SERIES_COLORS = 8;
-const TELEMETRY_KEYS = [ObservabilityService, EventService].map((schema) =>
-	createConnectQueryKey({ schema, cardinality: undefined }),
+const TELEMETRY_KEYS = [ObservabilityService, ObservabilityAdminService, EventService, EventAdminService].map(
+	(schema) => createConnectQueryKey({ schema, cardinality: undefined }),
 );
 
 // The views read page, at, trace, span, log and event with their own parsers; the provider only clears them.

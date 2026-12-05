@@ -102,17 +102,20 @@ func (f *queryFixture) groupValues(
 	start, end time.Time,
 ) map[string]float64 {
 	t.Helper()
-	series, err := f.client.QueryMetrics(t.Context(), &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:     systemtenant.WorkspaceID,
-		Installation:    true,
-		StartTime:       timestamppb.New(start),
-		EndTime:         timestamppb.New(end),
-		MetricName:      metric,
-		IntervalSeconds: int32(end.Sub(start).Seconds()),
-		Aggregation:     aggregation,
-		GroupBy:         group,
-		TopGroups:       top,
-	})
+	series, err := f.client.QueryMetrics(
+		t.Context(),
+		&MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
+			WorkspaceId:     systemtenant.WorkspaceID,
+			StartTime:       timestamppb.New(start),
+			EndTime:         timestamppb.New(end),
+			MetricName:      metric,
+			IntervalSeconds: int32(end.Sub(start).Seconds()),
+			Aggregation:     aggregation,
+		},
+			GroupBy:   group,
+			TopGroups: top,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,16 +324,19 @@ func TestOnlyControlPlaneRowsSplitByTheClusterTheirDataPointsName(t *testing.T) 
 	cluster := observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER
 	assertPodValues(t, f.groupValues(t, metric, maxAggregation, cluster, 0, f.start, f.end),
 		map[string]float64{clusterA: 4, clusterB: 90, clusterC: 1000, "unauthenticated": 2})
-	series, err := f.client.QueryMetrics(t.Context(), &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:     systemtenant.WorkspaceID,
-		Installation:    true,
-		StartTime:       timestamppb.New(f.start),
-		EndTime:         timestamppb.New(f.end),
-		MetricName:      metric,
-		IntervalSeconds: int32(f.end.Sub(f.start).Seconds()),
-		Aggregation:     maxAggregation,
-		Attributes:      map[string]string{"cluster": clusterA},
-	})
+	series, err := f.client.QueryMetrics(
+		t.Context(),
+		&MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
+			WorkspaceId:     systemtenant.WorkspaceID,
+			StartTime:       timestamppb.New(f.start),
+			EndTime:         timestamppb.New(f.end),
+			MetricName:      metric,
+			IntervalSeconds: int32(f.end.Sub(f.start).Seconds()),
+			Aggregation:     maxAggregation,
+			Attributes:      map[string]string{"cluster": clusterA},
+		},
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

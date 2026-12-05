@@ -1,3 +1,4 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
 import { MetricGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -55,40 +56,41 @@ export function metricsQueryOptions(
 		enabled = true,
 	}: UseQueryMetricsOptions,
 ) {
+	const service = installation ? ObservabilityAdminService : ObservabilityService;
 	const input = {
-		workspaceId,
-		installation,
-		resourceIds,
+		...(installation ? { groupBy, topGroups } : { workspaceId, environmentId, resourceIds, byPod, readableResources }),
 		metricName,
-		environmentId,
 		region,
 		aggregation,
 		attributes,
-		byPod,
 		combineResources,
 		sumPods,
 		byRegion,
-		readableResources,
 		regions,
-		groupBy,
-		topGroups,
 		attributeIn,
 		intervalSeconds: stepSeconds(spanMs),
 	};
 	return {
 		queryKey: [
-			...createConnectQueryKey({
-				schema: ObservabilityService.method.queryMetrics,
-				transport,
-				cardinality: "finite",
-				input,
-			}),
+			...(installation
+				? createConnectQueryKey({
+						schema: ObservabilityAdminService.method.queryMetrics,
+						transport,
+						cardinality: "finite",
+						input,
+					})
+				: createConnectQueryKey({
+						schema: ObservabilityService.method.queryMetrics,
+						transport,
+						cardinality: "finite",
+						input,
+					})),
 			spanMs,
 			endMs ?? null,
 		],
 		queryFn: async ({ signal }: { signal: AbortSignal }) => {
 			const end = endMs ?? Date.now();
-			const response = await createClient(ObservabilityService, transport).queryMetrics(
+			const response = await createClient(service, transport).queryMetrics(
 				{
 					...input,
 					startTime: msToTimestamp(end - spanMs),

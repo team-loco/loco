@@ -30,8 +30,6 @@ const (
 	UserServiceWhoAmIProcedure = "/loco.user.v1.UserService/WhoAmI"
 	// UserServiceUpdateUserProcedure is the procedure name of the UserService's UpdateUser RPC.
 	UserServiceUpdateUserProcedure = "/loco.user.v1.UserService/UpdateUser"
-	// UserServiceListUsersProcedure is the procedure name of the UserService's ListUsers RPC.
-	UserServiceListUsersProcedure = "/loco.user.v1.UserService/ListUsers"
 	// UserServiceGetAccountDeletionImpactProcedure is the procedure name of the UserService's
 	// GetAccountDeletionImpact RPC.
 	UserServiceGetAccountDeletionImpactProcedure = "/loco.user.v1.UserService/GetAccountDeletionImpact"
@@ -43,11 +41,6 @@ const (
 	UserServiceListSessionsProcedure = "/loco.user.v1.UserService/ListSessions"
 	// UserServiceRevokeSessionProcedure is the procedure name of the UserService's RevokeSession RPC.
 	UserServiceRevokeSessionProcedure = "/loco.user.v1.UserService/RevokeSession"
-	// UserServiceRevokeUserSessionsProcedure is the procedure name of the UserService's
-	// RevokeUserSessions RPC.
-	UserServiceRevokeUserSessionsProcedure = "/loco.user.v1.UserService/RevokeUserSessions"
-	// UserServiceSetUserStatusProcedure is the procedure name of the UserService's SetUserStatus RPC.
-	UserServiceSetUserStatusProcedure = "/loco.user.v1.UserService/SetUserStatus"
 )
 
 var (
@@ -70,13 +63,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_loco_user_v1_user_proto.Services().ByName("UserService").Methods().ByName("UpdateUser"),
 			Procedure:  UserServiceUpdateUserProcedure,
-		}
-	})
-	userServiceListUsersSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_user_v1_user_proto.Services().ByName("UserService").Methods().ByName("ListUsers"),
-			Procedure:  UserServiceListUsersProcedure,
 		}
 	})
 	userServiceGetAccountDeletionImpactSpec = sync.OnceValue(func() connect.Spec {
@@ -114,20 +100,6 @@ var (
 			Procedure:  UserServiceRevokeSessionProcedure,
 		}
 	})
-	userServiceRevokeUserSessionsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_user_v1_user_proto.Services().ByName("UserService").Methods().ByName("RevokeUserSessions"),
-			Procedure:  UserServiceRevokeUserSessionsProcedure,
-		}
-	})
-	userServiceSetUserStatusSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_loco_user_v1_user_proto.Services().ByName("UserService").Methods().ByName("SetUserStatus"),
-			Procedure:  UserServiceSetUserStatusProcedure,
-		}
-	})
 )
 
 // UserServiceClient is a client for the loco.user.v1.UserService service.
@@ -138,8 +110,6 @@ type UserServiceClient interface {
 	WhoAmI(context.Context, *v1.WhoAmIRequest) (*v1.WhoAmIResponse, error)
 	// UpdateUser updates user information.
 	UpdateUser(context.Context, *v1.UpdateUserRequest) (*v1.UpdateUserResponse, error)
-	// ListUsers lists users with pagination and an optional name or email search. It requires system read.
-	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	// GetAccountDeletionImpact previews deleting the current session account, or user_id's with system read.
 	GetAccountDeletionImpact(context.Context, *v1.GetAccountDeletionImpactRequest) (*v1.GetAccountDeletionImpactResponse, error)
 	// DeleteUser deletes a user account. It requires system admin, or the user's own account.
@@ -150,10 +120,6 @@ type UserServiceClient interface {
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// RevokeSession ends a session owned by the signed-in account, or by user_id with system admin.
 	RevokeSession(context.Context, *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error)
-	// RevokeUserSessions ends every session of a user. It requires system admin.
-	RevokeUserSessions(context.Context, *v1.RevokeUserSessionsRequest) (*v1.RevokeUserSessionsResponse, error)
-	// SetUserStatus suspends or reinstates a user. Requires system admin.
-	SetUserStatus(context.Context, *v1.SetUserStatusRequest) (*v1.SetUserStatusResponse, error)
 }
 
 // NewUserServiceClient constructs a client for the loco.user.v1.UserService service. Multiple
@@ -170,8 +136,6 @@ type UserServiceHandler interface {
 	WhoAmI(context.Context, *v1.WhoAmIRequest) (*v1.WhoAmIResponse, error)
 	// UpdateUser updates user information.
 	UpdateUser(context.Context, *v1.UpdateUserRequest) (*v1.UpdateUserResponse, error)
-	// ListUsers lists users with pagination and an optional name or email search. It requires system read.
-	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	// GetAccountDeletionImpact previews deleting the current session account, or user_id's with system read.
 	GetAccountDeletionImpact(context.Context, *v1.GetAccountDeletionImpactRequest) (*v1.GetAccountDeletionImpactResponse, error)
 	// DeleteUser deletes a user account. It requires system admin, or the user's own account.
@@ -182,10 +146,6 @@ type UserServiceHandler interface {
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// RevokeSession ends a session owned by the signed-in account, or by user_id with system admin.
 	RevokeSession(context.Context, *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error)
-	// RevokeUserSessions ends every session of a user. It requires system admin.
-	RevokeUserSessions(context.Context, *v1.RevokeUserSessionsRequest) (*v1.RevokeUserSessionsResponse, error)
-	// SetUserStatus suspends or reinstates a user. Requires system admin.
-	SetUserStatus(context.Context, *v1.SetUserStatusRequest) (*v1.SetUserStatusResponse, error)
 }
 
 // RegisterUserServiceHandler registers svc as the loco.user.v1.UserService implementation on
@@ -196,14 +156,11 @@ func RegisterUserServiceHandler(server *connect.Server, svc UserServiceHandler) 
 		connect.Method{Spec: userServiceGetUserSpec(), Handler: adapter.getUser},
 		connect.Method{Spec: userServiceWhoAmISpec(), Handler: adapter.whoAmI},
 		connect.Method{Spec: userServiceUpdateUserSpec(), Handler: adapter.updateUser},
-		connect.Method{Spec: userServiceListUsersSpec(), Handler: adapter.listUsers},
 		connect.Method{Spec: userServiceGetAccountDeletionImpactSpec(), Handler: adapter.getAccountDeletionImpact},
 		connect.Method{Spec: userServiceDeleteUserSpec(), Handler: adapter.deleteUser},
 		connect.Method{Spec: userServiceLogoutSpec(), Handler: adapter.logout},
 		connect.Method{Spec: userServiceListSessionsSpec(), Handler: adapter.listSessions},
 		connect.Method{Spec: userServiceRevokeSessionSpec(), Handler: adapter.revokeSession},
-		connect.Method{Spec: userServiceRevokeUserSessionsSpec(), Handler: adapter.revokeUserSessions},
-		connect.Method{Spec: userServiceSetUserStatusSpec(), Handler: adapter.setUserStatus},
 	)
 }
 
@@ -220,10 +177,6 @@ func (UnimplementedUserServiceHandler) WhoAmI(context.Context, *v1.WhoAmIRequest
 
 func (UnimplementedUserServiceHandler) UpdateUser(context.Context, *v1.UpdateUserRequest) (*v1.UpdateUserResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.UpdateUser is not implemented")
-}
-
-func (UnimplementedUserServiceHandler) ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.ListUsers is not implemented")
 }
 
 func (UnimplementedUserServiceHandler) GetAccountDeletionImpact(context.Context, *v1.GetAccountDeletionImpactRequest) (*v1.GetAccountDeletionImpactResponse, error) {
@@ -244,14 +197,6 @@ func (UnimplementedUserServiceHandler) ListSessions(context.Context, *v1.ListSes
 
 func (UnimplementedUserServiceHandler) RevokeSession(context.Context, *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.RevokeSession is not implemented")
-}
-
-func (UnimplementedUserServiceHandler) RevokeUserSessions(context.Context, *v1.RevokeUserSessionsRequest) (*v1.RevokeUserSessionsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.RevokeUserSessions is not implemented")
-}
-
-func (UnimplementedUserServiceHandler) SetUserStatus(context.Context, *v1.SetUserStatusRequest) (*v1.SetUserStatusResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.SetUserStatus is not implemented")
 }
 
 type userServiceClient struct {
@@ -277,14 +222,6 @@ func (c *userServiceClient) WhoAmI(ctx context.Context, req *v1.WhoAmIRequest) (
 func (c *userServiceClient) UpdateUser(ctx context.Context, req *v1.UpdateUserRequest) (*v1.UpdateUserResponse, error) {
 	var res v1.UpdateUserResponse
 	if err := c.client.CallUnary(ctx, userServiceUpdateUserSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *userServiceClient) ListUsers(ctx context.Context, req *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
-	var res v1.ListUsersResponse
-	if err := c.client.CallUnary(ctx, userServiceListUsersSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -330,22 +267,6 @@ func (c *userServiceClient) RevokeSession(ctx context.Context, req *v1.RevokeSes
 	return &res, nil
 }
 
-func (c *userServiceClient) RevokeUserSessions(ctx context.Context, req *v1.RevokeUserSessionsRequest) (*v1.RevokeUserSessionsResponse, error) {
-	var res v1.RevokeUserSessionsResponse
-	if err := c.client.CallUnary(ctx, userServiceRevokeUserSessionsSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *userServiceClient) SetUserStatus(ctx context.Context, req *v1.SetUserStatusRequest) (*v1.SetUserStatusResponse, error) {
-	var res v1.SetUserStatusResponse
-	if err := c.client.CallUnary(ctx, userServiceSetUserStatusSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 type userServiceHandler struct{ svc UserServiceHandler }
 
 func (h userServiceHandler) getUser(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -378,18 +299,6 @@ func (h userServiceHandler) updateUser(ctx context.Context, _ connect.Spec, stre
 		return err
 	}
 	res, err := h.svc.UpdateUser(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h userServiceHandler) listUsers(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListUsersRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListUsers(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -450,30 +359,6 @@ func (h userServiceHandler) revokeSession(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.RevokeSession(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h userServiceHandler) revokeUserSessions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RevokeUserSessionsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RevokeUserSessions(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h userServiceHandler) setUserStatus(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetUserStatusRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SetUserStatus(ctx, &req)
 	if err != nil {
 		return err
 	}
