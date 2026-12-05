@@ -229,7 +229,9 @@ WITH related AS (
     UNION
     SELECT recent.seq FROM deployment_regions dp
     CROSS JOIN LATERAL (
-        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT 20
+        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id
+          AND (ed.producer_type <> 'agent' OR ed.producer_id = sqlc.arg(cluster_id))
+        ORDER BY ed.seq DESC LIMIT 20
     ) recent
     WHERE dp.cluster_id = sqlc.arg(cluster_id)
     UNION

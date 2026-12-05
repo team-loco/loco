@@ -130,7 +130,7 @@ type auditScanPlan struct {
 
 func (p auditScanPlan) eventsScanned() float64 {
 	n := float64(0)
-	if p.Relation == "events" {
+	if p.Relation == eventTable {
 		n = (p.Rows + p.Removed) * p.Loops
 	}
 	for _, child := range p.Plans {
@@ -199,7 +199,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 		want    int
 		bounded bool
 	}{
-		{"common type", Filter{Types: []string{"build.created"}}, 26, true},
+		{"common type", Filter{Types: []string{BuildCreated}}, 26, true},
 		{"common severity", Filter{Severities: []string{"normal"}}, 26, true},
 		{"common region", Filter{Regions: []string{"us-ca-1"}}, 26, true},
 		{"common reason", Filter{Reasons: []string{"restarting"}}, 26, true},
@@ -207,7 +207,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 		{"common resource name", Filter{Resources: []string{webName}}, 26, true},
 		{"common resource slug", Filter{Resources: []string{webName, absentName}}, 26, true},
 		{"common every key", Filter{
-			Types: []string{"build.created"}, Severities: []string{"normal"}, Regions: []string{"us-ca-1"},
+			Types: []string{BuildCreated}, Severities: []string{"normal"}, Regions: []string{"us-ca-1"},
 			Reasons: []string{"restarting"}, Producers: []string{"api"}, Resources: []string{webName},
 		}, 26, true},
 		{"rare type", Filter{Types: []string{"deployment.failed"}}, 1, true},

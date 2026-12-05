@@ -3,12 +3,9 @@ import { useState } from "react";
 import { createConnectQueryKey, useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
-import {
-	type EventFilterSchema,
-	type ListEventsRequest,
-	type ListEventsRequestSchema,
-} from "@gen/loco/event/v1/event_pb";
+import { listEvents as publicListEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
+import { listEvents as adminListEvents } from "@gen/loco/admin/v1/event-EventAdminService_connectquery";
+import { type EventFilterSchema, type ListEventsRequestSchema } from "@gen/loco/event/v1/event_pb";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Link } from "react-router";
 import { PlusIcon } from "lucide-react";
@@ -16,6 +13,7 @@ import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { SearchInput } from "@/components/design/SearchInput";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -57,6 +55,8 @@ const PAGE_REFRESH_MS = 2_000;
 const COUNT_REFRESH_MS = 10_000;
 const EVENT_KEYS = ["type", "severity", "region", "reason", "producer", "resource"] as const;
 
+type EventMethod = typeof publicListEvents | typeof adminListEvents;
+
 type Show = "all" | "warning" | "error";
 
 const SHOW_TOKENS: Record<Exclude<Show, "all">, Token> = {
@@ -64,12 +64,13 @@ const SHOW_TOKENS: Record<Exclude<Show, "all">, Token> = {
 	error: { neg: false, key: "severity", value: "error" },
 };
 
-export function EventsView() {
-	const { orgId, workspaceId, resources, resourcesLoading, range, tokens, setQuery } = useObs();
+export function EventsView({ clusterId = "" }: { clusterId?: string }) {
+	const { orgId, workspaceId, resources, resourcesLoading, range, tokens, text, setQuery, installation } = useObs();
+	const listEvents = installation ? adminListEvents : publicListEvents;
 	const [params, setParams] = useQueryStates(EVENTS_PARAMS, { history: "replace" });
 	const live = params.live === null;
 	const [openedAt] = useState(Date.now);
-	const { active: environment } = useEnvironments();
+	const { active: environment } = useEnvironments(!installation);
 	const now = useNow(NOW_TICK_MS);
 	const nowMs = now.getTime();
 
@@ -80,22 +81,24 @@ export function EventsView() {
 	const deploymentId = liveTokens("events", tokens, "deployment")[0]?.value ?? "";
 	// A deployment fixes the scope: its events keep their own environments and types.
 	const followsDeployment = deploymentId !== "";
-	const readEnvironmentId = followsDeployment ? "" : (environment?.id ?? "");
-	const types = followsDeployment ? [] : ENVIRONMENT_EVENT_TYPES;
+	const allEventEnvironments = followsDeployment || installation;
+	const readEnvironmentId = allEventEnvironments ? "" : (environment?.id ?? "");
+	const types = followsDeployment || installation ? [] : ENVIRONMENT_EVENT_TYPES;
 	const base = {
 		orgId,
 		workspaceId,
+		...(installation ? { clusterId } : { readableResources: true }),
 		deploymentId,
 		environmentId: readEnvironmentId,
 		types,
-		readableResources: true,
 		startTime: msToTimestamp(span.from),
 		...(range.kind === "absolute" ? { endTime: msToTimestamp(span.to) } : {}),
 	};
-	const enabled = orgId !== "" && workspaceId !== "" && environment !== undefined;
+	const workspaceReady = orgId !== "" && workspaceId !== "" && environment !== undefined;
+	const enabled = installation || workspaceReady;
 	const chips = EVENT_KEYS.flatMap((key) => liveTokens("events", tokens, key).filter((t) => !t.neg));
 	const resourceChips = chips.filter((t) => t.key === "resource");
-	const filter = eventFilter(chips);
+	const filter = eventFilter(chips, text);
 	const page = useTokenPage(listEvents, { ...base, filter, pageSize: params.size }, params.page, {
 		enabled,
 		placeholderData: keepPreviousData,
@@ -106,6 +109,8 @@ export function EventsView() {
 	const stream = useEventStream({
 		orgId,
 		workspaceId,
+		clusterId,
+		installation,
 		deploymentId,
 		types,
 		startTime: span.from,
@@ -116,26 +121,28 @@ export function EventsView() {
 		onFirstPage: params.page.length === 0,
 		filter,
 	});
-	const facets = useQuery(
+	const facets = useQuery<EventMethod["input"], EventMethod["output"]>(
 		listEvents,
-		{ ...base, pageSize: 1, includeFacets: true },
+		{ ...base, filter: { query: text }, pageSize: 1, includeFacets: true },
 		{
 			enabled,
 			placeholderData: keepPreviousData,
 		},
 	);
-	const counted = { base, resourceChips, enabled };
+	const counted = { base, resourceChips, text, enabled, method: listEvents };
 	const allCount = useSeverityCount(counted, null);
 	const warningCount = useSeverityCount(counted, "warning");
 	const errorCount = useSeverityCount(counted, "error");
 	const names = new Map(resources.map((r) => [r.id, r.slug]));
+	const allEnvironments = installation || followsDeployment;
 	const items = (page.query.data?.events ?? [])
 		.map((e) => ({
 			...runtimeEvent(e),
 			resourceId: e.resourceId,
-			resourceName: names.get(e.resourceId) ?? "",
+			resourceName:
+				names.get(e.resourceId) ?? (typeof e.data?.["resource_name"] === "string" ? e.data["resource_name"] : ""),
 		}))
-		.filter((e) => followsDeployment || eventInEnvironment(e, environment?.id ?? ""))
+		.filter((e) => allEnvironments || eventInEnvironment(e, environment?.id ?? ""))
 		.map(eventItem);
 	const error = useHeldError(page.query.error ?? facets.error, page.query.isFetching || facets.isFetching);
 	const refetch = async () => await Promise.all([page.query.refetch(), facets.refetch()]);
@@ -168,20 +175,35 @@ export function EventsView() {
 		select,
 	);
 	const table = useDataTable("events", {
-		columns: eventColumns(nowMs),
+		columns: eventColumns(nowMs, installation),
 		data: items,
 		getRowId: (e) => e.id,
 	});
 
 	const filters = (
-		<EventFilters
-			tokens={tokens}
-			valueCounts={valueCounts}
-			deploymentId={deploymentId}
-			onChange={(next) => {
-				setQuery(next, "");
-			}}
-		/>
+		<>
+			<SearchInput
+				aria-label="Search events"
+				placeholder="Search events"
+				className="w-60 max-sm:w-full"
+				value={text}
+				maxLength={200}
+				onChange={(event) => {
+					setQuery(tokens, event.target.value);
+				}}
+				onClear={() => {
+					setQuery(tokens, "");
+				}}
+			/>
+			<EventFilters
+				tokens={tokens}
+				valueCounts={valueCounts}
+				deploymentId={deploymentId}
+				onChange={(next) => {
+					setQuery(next, text);
+				}}
+			/>
+		</>
 	);
 	const header = (
 		<>
@@ -209,9 +231,9 @@ export function EventsView() {
 			</>
 		);
 	}
-	const noEvents = allCount === 0 && chips.length === 0;
+	const noEvents = allCount === 0 && chips.length === 0 && text === "";
 	if (!loading && noEvents) {
-		const hasResources = resources.length > 0;
+		const hasResources = installation || resources.length > 0;
 		return (
 			<>
 				{header}
@@ -249,7 +271,7 @@ export function EventsView() {
 							onValueChange={(v: string[]) => {
 								const rest = tokens.filter((t) => t.key !== "severity");
 								const next = v[0];
-								setQuery(next === "warning" || next === "error" ? [...rest, SHOW_TOKENS[next]] : rest, "");
+								setQuery(next === "warning" || next === "error" ? [...rest, SHOW_TOKENS[next]] : rest, text);
 							}}
 						>
 							<ToggleGroupItem value="all" count={countLabel(allCount)}>
@@ -331,6 +353,8 @@ export function EventsView() {
 function useEventStream({
 	orgId,
 	workspaceId,
+	clusterId,
+	installation,
 	deploymentId,
 	types,
 	environmentId,
@@ -343,6 +367,8 @@ function useEventStream({
 }: {
 	orgId: string;
 	workspaceId: string;
+	clusterId: string;
+	installation: boolean;
 	deploymentId: string;
 	types: string[];
 	environmentId: string;
@@ -354,7 +380,8 @@ function useEventStream({
 	onFirstPage: boolean;
 }) {
 	const queryClient = useQueryClient();
-	const scope = `${orgId}/${workspaceId}/${deploymentId}/${environmentId}/${startTime}/${endTime ?? ""}`;
+	const listEvents = installation ? adminListEvents : publicListEvents;
+	const scope = `${clusterId}/${orgId}/${workspaceId}/${deploymentId}/${environmentId}/${startTime}/${endTime ?? ""}`;
 	const bounds = {
 		startTime: msToTimestamp(startTime),
 		...(endTime === undefined ? {} : { endTime: msToTimestamp(endTime) }),
@@ -364,10 +391,17 @@ function useEventStream({
 
 	const invalidate = (counts: boolean) => async () => {
 		await queryClient.invalidateQueries({
-			queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
+			queryKey: installation
+				? createConnectQueryKey({ schema: adminListEvents, cardinality: "finite" })
+				: createConnectQueryKey({ schema: publicListEvents, cardinality: "finite" }),
 			predicate: (q) => {
-				const input = (q.queryKey[1] as { input?: Partial<ListEventsRequest> } | undefined)?.input;
-				return input?.readableResources === true && (input.pageSize === 1) === counts;
+				const input = (
+					q.queryKey[1] as
+						{ input?: { clusterId?: string; readableResources?: boolean; pageSize?: number } } | undefined
+				)?.input;
+				if (input === undefined) return false;
+				const sameScope = (input.clusterId ?? "") === clusterId && (input.readableResources ?? false) === !installation;
+				return sameScope && (input.pageSize === 1) === counts;
 			},
 		});
 	};
@@ -377,10 +411,10 @@ function useEventStream({
 		{
 			orgId,
 			workspaceId,
+			...(installation ? { clusterId } : { readableResources: true }),
 			deploymentId,
 			environmentId,
 			types,
-			readableResources: true,
 			...bounds,
 		},
 		on,
@@ -389,6 +423,7 @@ function useEventStream({
 			refreshCounts();
 			if (onFirstPage) refreshPage();
 		},
+		installation,
 	);
 	const historyReady = initialCursor !== "";
 	const firstPageAdvanced = onFirstPage && viewed.cursor !== initialCursor;
@@ -396,16 +431,16 @@ function useEventStream({
 	if (historyReady && (firstPageAdvanced || newScope)) setViewed({ scope, cursor: initialCursor });
 	const hasBaseline = viewed.scope === scope && viewed.cursor !== "";
 	const countArrivals = on && !onFirstPage && hasBaseline;
-	const received = useQuery(
+	const received = useQuery<EventMethod["input"], EventMethod["output"]>(
 		listEvents,
 		{
 			orgId,
 			workspaceId,
+			...(installation ? { clusterId } : { readableResources: true }),
 			deploymentId,
 			environmentId,
 			filter,
 			types,
-			readableResources: true,
 			...bounds,
 			pageSize: 1,
 			includeTotalCount: true,
@@ -421,26 +456,31 @@ function useSeverityCount(
 	{
 		base,
 		resourceChips,
+		text,
 		enabled,
+		method,
 	}: {
+		method: EventMethod;
 		base: Omit<MessageInitShape<typeof ListEventsRequestSchema>, "$typeName">;
 		resourceChips: Token[];
+		text: string;
 		enabled: boolean;
 	},
 	severity: Exclude<Severity, "normal"> | null,
 ): number | undefined {
 	const chips = severity === null ? resourceChips : [...resourceChips, SHOW_TOKENS[severity]];
-	return useQuery(
-		listEvents,
-		{ ...base, filter: eventFilter(chips), pageSize: 1, includeTotalCount: true },
+	return useQuery<EventMethod["input"], EventMethod["output"]>(
+		method,
+		{ ...base, filter: eventFilter(chips, text), pageSize: 1, includeTotalCount: true },
 		{ enabled },
 	).data?.totalCount;
 }
 
 /** The chips as the API's filter: values of one key are alternatives and different keys all apply. */
-function eventFilter(chips: readonly Token[]): MessageInitShape<typeof EventFilterSchema> {
+function eventFilter(chips: readonly Token[], text = ""): MessageInitShape<typeof EventFilterSchema> {
 	const values = (key: string) => chips.filter((t) => t.key === key).map((t) => unquoteValue(t.value));
 	return {
+		query: text,
 		types: values("type"),
 		severities: values("severity"),
 		regions: values("region"),
@@ -468,7 +508,7 @@ const EVENT_SKELETON = (
 
 const EVENT_LEVEL: Record<Severity, Level> = { error: "error", warning: "warn", normal: "info" };
 
-function eventColumns(nowMs: number): DataColumn<EventItem>[] {
+function eventColumns(nowMs: number, installation: boolean): DataColumn<EventItem>[] {
 	return [
 		{
 			id: "severity",
@@ -495,10 +535,12 @@ function eventColumns(nowMs: number): DataColumn<EventItem>[] {
 		},
 		{
 			id: "resource",
-			header: "Resource",
+			header: installation ? "Resource / subject" : "Resource",
 			size: 160,
 			meta: { fit: true, fitMax: 280 },
-			cell: ({ row }) => <CellText text={row.original.resourceName} className="text-[13px] text-fg2" />,
+			cell: ({ row }) => (
+				<CellText text={row.original.resourceName || row.original.event.subjectId} className="text-[13px] text-fg2" />
+			),
 		},
 		{
 			id: "time",

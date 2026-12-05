@@ -8,3 +8,4 @@ export { SystemUsers } from "./system/Users";
 export { SystemOrgDetail } from "./system/OrgDetail";
 export { SystemOrgs } from "./system/Orgs";
 export { SystemObservability } from "./system/Observability";
+export { SystemClusterEvents } from "./system/ClusterEvents";

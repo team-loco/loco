@@ -78,6 +78,8 @@ message EventFilter {
   repeated string resources = 6 [(buf.validate.field).repeated.max_items = 100];
   // The ID of the request that caused the event; empty keeps every event.
   string request_id = 7 [(buf.validate.field).string.max_len = 128];
+  // Case-insensitive search of the event title, message, reason and data.
+  string query = 8 [(buf.validate.field).string.max_len = 200];
 }
 
 message ListEventsRequest {

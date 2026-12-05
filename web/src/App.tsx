@@ -59,6 +59,7 @@ const Organizations = lazy(async () => ({ default: (await pageImporters.Organiza
 const PersonalSettings = lazy(async () => ({ default: (await pageImporters.Settings()).PersonalSettings }));
 const SystemOverview = lazy(async () => ({ default: (await pageImporters.System()).SystemOverview }));
 const SystemClusters = lazy(async () => ({ default: (await pageImporters.System()).SystemClusters }));
+const SystemClusterEvents = lazy(async () => ({ default: (await pageImporters.System()).SystemClusterEvents }));
 const SystemClusterDetail = lazy(async () => ({ default: (await pageImporters.System()).SystemClusterDetail }));
 const SystemControlPlane = lazy(async () => ({ default: (await pageImporters.System()).SystemControlPlane }));
 const SystemOrgs = lazy(async () => ({ default: (await pageImporters.System()).SystemOrgs }));
@@ -283,6 +284,8 @@ export function AppRoutes() {
 								</>
 							}
 						/>
+						<Route path="clusters/:clusterId/events" element={<SystemClusterEvents />} />
+
 						<Route
 							path="clusters/:clusterId"
 							element={

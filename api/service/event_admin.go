@@ -68,13 +68,13 @@ func (s *EventAdminServer) StreamEvents(
 		WorkspaceId:      req.GetWorkspaceId(),
 		ResourceId:       req.GetResourceId(),
 		EnvironmentId:    req.GetEnvironmentId(),
-		InstallationOnly: req.GetInstallationOnly(),
-		StartTime:        req.GetStartTime(),
-		EndTime:          req.GetEndTime(),
-		Filter:           req.GetFilter(),
-		Types:            req.GetTypes(),
-		ResourceIds:      req.GetResourceIds(),
-		DeploymentId:     req.GetDeploymentId(),
+		InstallationOnly: req.GetInstallationOnly(), ClusterId: req.GetClusterId(),
+		StartTime:    req.GetStartTime(),
+		EndTime:      req.GetEndTime(),
+		Filter:       req.GetFilter(),
+		Types:        req.GetTypes(),
+		ResourceIds:  req.GetResourceIds(),
+		DeploymentId: req.GetDeploymentId(),
 	}
 	if err := validateEventRange(scoped); err != nil {
 		return err
@@ -104,6 +104,14 @@ func adminEventQuery(req *adminv1.ListEventsRequest) (events.Query, error) {
 		)
 	}
 	query := events.Query{InstallationOnly: req.GetInstallationOnly()}
+	if req.GetClusterId() != "" {
+		id, err := parseID("cluster_id", req.GetClusterId())
+		if err != nil {
+			return events.Query{}, err
+		}
+		query.ClusterID = &id
+	}
+
 	org, err := optionalEventID("org_id", req.GetOrgId())
 	if err != nil {
 		return events.Query{}, err

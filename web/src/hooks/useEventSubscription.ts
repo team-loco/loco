@@ -1,4 +1,8 @@
 import {
+	EventAdminService,
+	StreamEventsRequestSchema as AdminStreamEventsRequestSchema,
+} from "@gen/loco/admin/v1/event_pb";
+import {
 	AuditAdminService,
 	StreamAuditRequestSchema as AdminStreamAuditRequestSchema,
 } from "@gen/loco/admin/v1/audit_pb";
@@ -19,15 +23,24 @@ type Stream = (
 
 /** Streams operational events, refreshing as useStreamSubscription does. */
 export function useEventSubscription(
-	request: MessageInitShape<typeof StreamEventsRequestSchema>,
+	request: MessageInitShape<typeof AdminStreamEventsRequestSchema> & { readableResources?: boolean },
 	enabled: boolean,
 	initialCursor: string,
 	onRefresh: () => void,
+	system = false,
 ) {
-	const scoped = create(StreamEventsRequestSchema, request);
+	const { installationOnly, clusterId, readableResources, $typeName: _typeName, ...common } = request;
+	const adminRequest = { ...common, installationOnly: installationOnly ?? false, clusterId: clusterId ?? "" };
+	const orgRequest = { ...common, readableResources: readableResources ?? false };
+	const input = system
+		? toJsonString(AdminStreamEventsRequestSchema, create(AdminStreamEventsRequestSchema, adminRequest))
+		: toJsonString(StreamEventsRequestSchema, create(StreamEventsRequestSchema, orgRequest));
 	return useStreamSubscription(
-		toJsonString(StreamEventsRequestSchema, scoped),
-		(transport, cursor, options) => createClient(EventService, transport).streamEvents({ ...scoped, cursor }, options),
+		`${system ? "admin" : "org"}:${input}`,
+		(transport, cursor, options) =>
+			system
+				? createClient(EventAdminService, transport).streamEvents({ ...adminRequest, cursor }, options)
+				: createClient(EventService, transport).streamEvents({ ...orgRequest, cursor }, options),
 		enabled,
 		initialCursor,
 		onRefresh,

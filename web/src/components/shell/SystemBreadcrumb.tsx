@@ -19,10 +19,10 @@ import {
 
 const PEOPLE_PAGES: Record<string, string> = { [OPERATORS_PATH]: "Operators", [USERS_PATH]: "Users" };
 
-const CRUMB = "flex h-6.5 items-center rounded-[5px] px-1.5 font-mono text-[12.5px] whitespace-nowrap";
+const CRUMB = "flex min-w-0 h-6.5 items-center rounded-[5px] px-1.5 font-mono text-[12.5px] whitespace-nowrap";
 
 function Slash() {
-	return <BreadcrumbSeparator className="px-0.5 text-fg3 max-[760px]:px-0">/</BreadcrumbSeparator>;
+	return <BreadcrumbSeparator className="shrink-0 px-0.5 text-fg3 max-[760px]:px-0">/</BreadcrumbSeparator>;
 }
 
 function Crumb({ to, children }: { to?: string; children: string }) {
@@ -35,7 +35,7 @@ function Crumb({ to, children }: { to?: string; children: string }) {
 					to={to}
 					className={`${CRUMB} text-fg3 outline-none transition-colors hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring/50`}
 				>
-					{children}
+					<span className="truncate">{children}</span>
 				</Link>
 			)}
 		</BreadcrumbItem>
@@ -45,7 +45,8 @@ function Crumb({ to, children }: { to?: string; children: string }) {
 /** Every System page starts with the dark System tag, so it is clear the page is not an organization's. */
 export function SystemBreadcrumb() {
 	const { pathname } = useLocation();
-	const clusterId = matchPath(`${CLUSTERS_PATH}/:clusterId`, pathname)?.params.clusterId;
+	const clusterId = matchPath({ path: `${CLUSTERS_PATH}/:clusterId`, end: false }, pathname)?.params.clusterId;
+	const onEvents = pathname.endsWith("/events");
 	const adding = atPath(pathname, NEW_CLUSTER_PATH, true);
 	const detail = clusterId !== undefined && !adding;
 	const clusters = useQuery(listClusters, {}, { enabled: detail });
@@ -59,8 +60,8 @@ export function SystemBreadcrumb() {
 	const page = view === undefined ? (PEOPLE_PAGES[pathname] ?? "Overview") : SYSTEM_VIEW_TITLE[view];
 	return (
 		<Breadcrumb className="min-w-0 flex-auto overflow-hidden min-[761px]:flex-1 min-[761px]:basis-0">
-			<BreadcrumbList>
-				<BreadcrumbItem>
+			<BreadcrumbList className="[&>li:last-child]:shrink-0">
+				<BreadcrumbItem className="shrink-0">
 					<Link
 						to={SYSTEM_PATH}
 						data-slot="system-tag"
@@ -84,7 +85,13 @@ export function SystemBreadcrumb() {
 						{detail && (
 							<>
 								<Slash />
-								<Crumb>{name}</Crumb>
+								<Crumb {...(onEvents ? { to: `${CLUSTERS_PATH}/${clusterId}` } : {})}>{name}</Crumb>
+								{onEvents && (
+									<>
+										<Slash />
+										<Crumb>Events</Crumb>
+									</>
+								)}
 							</>
 						)}
 					</>
