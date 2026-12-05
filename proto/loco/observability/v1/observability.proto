@@ -459,6 +459,14 @@ message RequestMetricBucket {
 }
 
 message TraceScope {
+  // Limit reads to these recorded trace IDs, for metadata about a displayed result page.
+  repeated string trace_ids = 5 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+    items: {
+      string: {pattern: "^[0-9a-fA-F]{32}$"}
+    }
+  }];
   string workspace_id = 1 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true

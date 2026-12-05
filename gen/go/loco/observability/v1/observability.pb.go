@@ -1831,8 +1831,10 @@ func (x *RequestMetricBucket) GetP99Millis() float64 {
 }
 
 type TraceScope struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Limit reads to these recorded trace IDs, for metadata about a displayed result page.
+	TraceIds    []string `protobuf:"bytes,5,rep,name=trace_ids,json=traceIds,proto3" json:"trace_ids,omitempty"`
+	WorkspaceId string   `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	// Reads Loco's own telemetry instead of a workspace's; needs the system read role.
 	Installation  bool     `protobuf:"varint,4,opt,name=installation,proto3" json:"installation,omitempty"`
 	ResourceIds   []string `protobuf:"bytes,2,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
@@ -1869,6 +1871,13 @@ func (x *TraceScope) ProtoReflect() protoreflect.Message {
 // Deprecated: Use TraceScope.ProtoReflect.Descriptor instead.
 func (*TraceScope) Descriptor() ([]byte, []int) {
 	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *TraceScope) GetTraceIds() []string {
+	if x != nil {
+		return x.TraceIds
+	}
+	return nil
 }
 
 func (x *TraceScope) GetWorkspaceId() string {
@@ -3158,9 +3167,10 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"p95_millis\x18\a \x01(\x01R\tp95Millis\x12\x1d\n" +
 	"\n" +
-	"p99_millis\x18\b \x01(\x01R\tp99Millis\"\xde\x02\n" +
+	"p99_millis\x18\b \x01(\x01R\tp99Millis\"\x9f\x03\n" +
 	"\n" +
-	"TraceScope\x12.\n" +
+	"TraceScope\x12?\n" +
+	"\ttrace_ids\x18\x05 \x03(\tB\"\xbaH\x1f\x92\x01\x1c\x10\xc8\x01\x18\x01\"\x15r\x132\x11^[0-9a-fA-F]{32}$R\btraceIds\x12.\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12\"\n" +
 	"\finstallation\x18\x04 \x01(\bR\finstallation\x120\n" +
 	"\fresource_ids\x18\x02 \x03(\tB\r\xbaH\n" +

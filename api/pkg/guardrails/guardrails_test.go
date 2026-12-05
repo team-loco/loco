@@ -2,6 +2,7 @@ package guardrails
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -81,6 +82,23 @@ func TestValidateListTracesRequest(t *testing.T) {
 			name:   "invalid environment",
 			change: func(r *observabilityv1.ListTracesRequest) { r.Scope.EnvironmentId = malformedID },
 		},
+		{
+			name:   "invalid trace selector",
+			change: func(r *observabilityv1.ListTracesRequest) { r.Scope.TraceIds = []string{malformedID} },
+		},
+		{name: "duplicate trace selectors", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Scope.TraceIds = []string{strings.Repeat("a", 32), strings.Repeat("a", 32)}
+		}},
+		{name: "maximum trace selectors", valid: true, change: func(r *observabilityv1.ListTracesRequest) {
+			for i := range 200 {
+				r.Scope.TraceIds = append(r.Scope.TraceIds, fmt.Sprintf("%032x", i))
+			}
+		}},
+		{name: "excessive trace selectors", change: func(r *observabilityv1.ListTracesRequest) {
+			for i := range 201 {
+				r.Scope.TraceIds = append(r.Scope.TraceIds, fmt.Sprintf("%032x", i))
+			}
+		}},
 		{name: "missing start", change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = nil }},
 		{name: "missing end", change: func(r *observabilityv1.ListTracesRequest) { r.EndTime = nil }},
 		{

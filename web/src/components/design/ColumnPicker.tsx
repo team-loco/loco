@@ -44,6 +44,7 @@ export interface ColumnPickerProps {
 	onColumns: (next: string[]) => void;
 	label?: string;
 	loading?: boolean;
+	error?: string | undefined;
 	onAddColumn?: (key: string) => void;
 	validateColumn?: (key: string) => string | null;
 	onOpenChange?: (open: boolean) => void;
@@ -58,6 +59,7 @@ export function ColumnPicker({
 	validateColumn,
 	onOpenChange,
 	loading = false,
+	error: loadError,
 	label = "Add a column",
 }: ColumnPickerProps) {
 	const [attribute, setAttribute] = useState("");
@@ -105,6 +107,7 @@ export function ColumnPicker({
 				setAttribute("");
 			}}
 			onOpenChange={(open) => {
+				if (!open) setAttribute("");
 				onOpenChange?.(open);
 			}}
 		>
@@ -131,6 +134,11 @@ export function ColumnPicker({
 						className="w-full"
 					/>
 				</div>
+				{loadError !== undefined && (
+					<p role="alert" className="m-0 px-2 py-1 text-xs text-err">
+						{loadError}
+					</p>
+				)}
 				{loading && (
 					<p role="status" className="m-0 flex items-center gap-2 px-2 py-1.5 text-xs text-fg3">
 						<Spinner className="size-3" />

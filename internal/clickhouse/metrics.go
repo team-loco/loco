@@ -325,7 +325,7 @@ func metricsScope(req *observabilityv1.QueryMetricsRequest, b binder) []string {
 		whereParts = append(whereParts, "ResourceAttributes["+b.str(regionAttribute)+"] = "+b.str(req.GetRegion()))
 	}
 	if len(req.GetResourceIds()) > 0 {
-		whereParts = append(whereParts, resourceIn(req.GetResourceIds(), b))
+		whereParts = append(whereParts, columnIn(resourceColumn, req.GetResourceIds(), b))
 	}
 	if len(req.GetRegions()) > 0 {
 		regions := make([]string, 0, len(req.GetRegions()))
