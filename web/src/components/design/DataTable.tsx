@@ -551,7 +551,11 @@ export function DataTable<T extends RowData>({
 			>
 				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
 					{table.getHeaderGroups().map((group) => (
-						<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
+						<TableRow
+							role="row"
+							key={group.id}
+							className={cn(ROW, "hover:bg-transparent has-aria-expanded:bg-transparent")}
+						>
 							{group.headers.map((header, index) => (
 								<DataTableHead
 									key={header.id}
