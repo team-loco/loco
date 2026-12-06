@@ -2,7 +2,7 @@ import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Route, Routes } from "react-router";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
@@ -219,12 +219,7 @@ test("system logs filter components and carry the range and filter to applicable
 	await expect.element(page.getByRole("region", { name: "Open streams", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThan(0);
 	const stores = /^loco\.(clickhouse|postgres)\./;
-	const perCluster = new Set([
-		"k8s.deployment.available",
-		"k8s.pod.cpu.limit.current",
-		"k8s.pod.memory.limit.current",
-		"pgxpool.max_connections",
-	]);
+	const perCluster = new Set(["k8s.deployment.available", "pgxpool.max_connections"]);
 	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
 		expect(request.attributes["component"]).toBe("loco-api");
 		expect(request.metricName).not.toContain("controller");
@@ -309,17 +304,22 @@ test("clearing a cluster filter restores every metric group", async () => {
 	await expect.element(page.getByRole("region", { name: "Reconciles", exact: true })).toHaveLength(2);
 });
 
-test("every component draws its summed memory limit dashed", async () => {
-	await setup(metricsRoute);
-	// Every component's pods, the proxy's two-container pod among them, draw their summed limit dashed.
-	const memory = page.getByRole("region", { name: "Memory vs limit", exact: true });
-	await expect.element(memory).toHaveLength(5);
-	for (const chart of memory.all()) {
-		const dashed = () =>
-			[...chart.element().querySelectorAll(".recharts-line-curve")].filter(
-				(line) => (line.getAttribute("stroke-dasharray") ?? "") !== "",
-			);
-		await expect.poll(() => dashed().length).toBe(1);
+test("each component compares usage with requests and limits for the same pods", async () => {
+	const { api } = await setup(metricsRoute);
+	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(5);
+	const requests = api.requests(ObservabilityAdminService, "queryMetrics");
+	for (const component of ["loco-api", "loco-obs-proxy", "loco-controller", "loco-build-controller", "loco-ui"]) {
+		const componentRequests = requests.filter((request) => request.attributes["component"] === component);
+		for (const metricName of [
+			"k8s.pod.memory.working_set",
+			"k8s.pod.memory.request.current",
+			"k8s.pod.memory.limit.current",
+		]) {
+			const request = componentRequests.find((item) => item.metricName === metricName);
+			expect(request?.groupBy).toBe(MetricGroup.POD);
+			expect(request?.startTime).toEqual(componentRequests[0]?.startTime);
+			expect(request?.endTime).toEqual(componentRequests[0]?.endTime);
+		}
 	}
 });
 
@@ -440,4 +440,43 @@ test("trace detail, its logs and live tail use installation scope without worksp
 	await expect.element(drawer).not.toBeInTheDocument();
 	await page.getByRole("link", { name: "Logs", exact: true }).click();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "tailLogs").length).toBeGreaterThan(0);
+});
+
+test("system metric comparisons retain successful lines during a shared-window refresh", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	const now = Date.now();
+	let hold = false;
+	const response = {
+		series: [
+			{
+				labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": "controller-a" },
+				points: [
+					{ timestamp: timestampFromMs(now - 60_000), value: 1 },
+					{ timestamp: timestampFromMs(now), value: 1 },
+				],
+			},
+		],
+	};
+	const api = systemApi();
+	const refreshed = api.hold<typeof response>();
+	api.on(ObservabilityAdminService, { queryMetrics: async () => (hold ? await refreshed.response : response) });
+	await renderConsole(<SystemObservability view="metrics" />, {
+		api,
+		route: "/system/metrics?range=1h&q=%40component%3Aloco-controller",
+	});
+	const cpu = page.getByRole("region", { name: "CPU vs limit", exact: true });
+	await expect.poll(() => cpu.element().querySelectorAll(".recharts-line-curve").length).toBe(3);
+	const count = api.requests(ObservabilityAdminService, "queryMetrics").length;
+	hold = true;
+	await vi.advanceTimersByTimeAsync(60_000);
+	await expect
+		.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length)
+		.toBeGreaterThanOrEqual(count * 2);
+	await expect.poll(() => cpu.element().querySelectorAll(".recharts-line-curve").length).toBe(3);
+	const ends = api
+		.requests(ObservabilityAdminService, "queryMetrics")
+		.slice(count)
+		.map((request) => `${String(request.endTime?.seconds)}/${String(request.endTime?.nanos)}`);
+	expect(new Set(ends).size).toBe(1);
+	refreshed.release(response);
 });

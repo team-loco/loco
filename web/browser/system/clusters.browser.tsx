@@ -50,6 +50,7 @@ function clusterApi(scope = Scope.ADMIN) {
 		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) })
 		.on(ConfigService, {
 			getConfig: () => ({
+				systemRetentionDays: 7,
 				serviceDefaults: {
 					cpu: "100m",
 					memory: "128Mi",
@@ -261,7 +262,7 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	expect(href.searchParams.get("q")).toBe("@build:build-1");
 	expect(href.searchParams.get("at")).toBe(String(failureAt));
 	await expect.element(page.getByText("No events", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("No data", { exact: true })).toHaveLength(2);
+	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
 });
 
 test("cluster audit and runtime events merge newest first with actor attribution", async () => {
@@ -357,7 +358,7 @@ test("node and cluster transitions clear previous usage while sending installati
 				api.requests(ObservabilityAdminService, "queryMetrics").filter((r) => r.attributes["cluster"] === "cluster-1")
 					.length,
 		)
-		.toBe(2);
+		.toBe(6);
 	await expect
 		.poll(() => signals().flatMap((signal) => [...signal.querySelectorAll('[data-slot="skeleton"]')]).length)
 		.toBe(2);
@@ -365,8 +366,15 @@ test("node and cluster transitions clear previous usage while sending installati
 		expect(request).toMatchObject({
 			aggregation: "avg",
 		});
-		expect(["k8s.node.cpu.usage", "k8s.node.memory.working_set"]).toContain(request.metricName);
-		expect(Object.keys(request.attributes).toSorted()).toEqual(["cluster", "node"]);
+		expect([
+			"k8s.node.cpu.usage",
+			"k8s.node.memory.working_set",
+			"loco_pod_cpu_request_cores",
+			"k8s.node.allocatable_cpu",
+			"loco_pod_memory_request_bytes",
+			"k8s.node.allocatable_memory",
+		]).toContain(request.metricName);
+		expect(request.attributes["cluster"]).toBeTruthy();
 	}
 	expect(
 		api.requests(ObservabilityAdminService, "queryMetrics").some((r) => r.attributes["node"] === "node-0001"),
@@ -382,7 +390,7 @@ test("node and cluster transitions clear previous usage while sending installati
 	for (const request of api.requests(ClusterAdminService, "getNodeAllocations"))
 		expect(request.sampleId).toBe(`sample:${request.clusterId}`);
 	held.release({});
-	await expect.element(page.getByText("No data", { exact: true })).toHaveLength(2);
+	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
 });
 
 test("large node and consumer inventories stay bounded and stale reservations retain every group", async () => {
@@ -435,7 +443,7 @@ test("native usage loads before reservations have ever reported", async () => {
 		listClusterNodes: () => ({ nodes: [{ name: "node-without-sample", ready: true }], totalCount: 1 }),
 	});
 	await setup(api, detail);
-	await expect.element(page.getByRole("heading", { name: "CPU usage", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 	await expect
 		.poll(() => document.querySelectorAll('[aria-label="CPU over time"],[aria-label="Memory over time"]').length)
 		.toBe(2);

@@ -250,12 +250,22 @@ func TestCapacityCountsEffectiveResizeAndPodLevelRequests(t *testing.T) {
 			p.Status.AllocatedResources = resources("2", "1Gi")
 			p.Status.Resources = &corev1.ResourceRequirements{Requests: resources("2", "1Gi")}
 		}},
+		{name: "ordinary init and overhead", cpu: 550, memory: 272 << 20, change: func(p *corev1.Pod) {
+			p.Spec.Containers[0].Resources.Requests = resources("100m", "64Mi")
+			p.Spec.InitContainers = []corev1.Container{
+				{Name: exportInit, Resources: corev1.ResourceRequirements{Requests: resources("500m", "256Mi")}},
+			}
+			p.Spec.Overhead = resources("50m", "16Mi")
+		}},
+		{name: "zero request", change: func(p *corev1.Pod) {
+			p.Spec.Containers[0].Resources.Requests = nil
+		}},
 		{name: "restartable init and overhead", cpu: 575, memory: 304 << 20, change: func(p *corev1.Pod) {
 			p.Spec.Containers[0].Resources.Requests = resources("100m", "64Mi")
 			p.Spec.InitContainers = []corev1.Container{
 				{Name: "sidecar", RestartPolicy: new(corev1.ContainerRestartPolicyAlways),
 					Resources: corev1.ResourceRequirements{Requests: resources("50m", "32Mi")}},
-				{Name: "init", Resources: corev1.ResourceRequirements{Requests: resources("500m", "256Mi")}},
+				{Name: exportInit, Resources: corev1.ResourceRequirements{Requests: resources("500m", "256Mi")}},
 			}
 			p.Spec.Overhead = resources("25m", "16Mi")
 		}},
@@ -271,6 +281,15 @@ func TestCapacityCountsEffectiveResizeAndPodLevelRequests(t *testing.T) {
 			got, _ := store.snapshot()
 			if got.cpu != tc.cpu || got.memory != tc.memory {
 				t.Fatalf("effective requests = %dm/%d bytes, want %dm/%d", got.cpu, got.memory, tc.cpu, tc.memory)
+			}
+			inspector := &Inspector{capacity: &capacityWatch{ctx: t.Context(), ready: make(chan struct{}), pods: store}}
+			close(inspector.capacity.ready)
+			points := scrape(t, inspector.CapacityMetrics())
+			if got := exportedPod(t, points, capacitymetrics.CPU, testCapacityApp).value; got != float64(tc.cpu)/1000 {
+				t.Fatalf("exported CPU = %g, want %g", got, float64(tc.cpu)/1000)
+			}
+			if got := exportedPod(t, points, capacitymetrics.Memory, testCapacityApp).value; got != float64(tc.memory) {
+				t.Fatalf("exported memory = %g, want %d", got, tc.memory)
 			}
 		})
 	}

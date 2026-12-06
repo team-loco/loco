@@ -22,6 +22,8 @@ type seriesGroup struct {
 	attribute, column string
 }
 
+const nodeFilter = "node"
+
 var (
 	componentGroup = seriesGroup{componentAttribute, "ServiceName"}
 	clusterGroup   = seriesGroup{clusterAttribute, "ClusterId"}
@@ -34,7 +36,7 @@ var (
 var systemFields = map[string]seriesGroup{
 	"component": componentGroup,
 	"cluster":   clusterGroup,
-	"node":      nodeGroup,
+	nodeFilter:  nodeGroup,
 }
 
 // metricGroups maps each installation metric group to the identities that name its series.
@@ -87,9 +89,15 @@ func systemTerms(terms []logquery.Expr) []logquery.Expr {
 
 // metricAttribute is the column expression a metrics request's attribute key filters: the data
 // point's own attribute, or an identity column in the system scope.
-func metricAttribute(workspaceID, key string, b binder) string {
-	if group, ok := systemFields[key]; ok && workspaceID == systemtenant.WorkspaceID {
-		return group.column
+func metricAttribute(workspaceID, metricName, key string, b binder) string {
+	if workspaceID == systemtenant.WorkspaceID {
+		source, ok := podMetricSources[metricName]
+		if ok && key == nodeFilter {
+			return "Attributes[" + b.str(source.nodeAttribute) + "]"
+		}
+		if group, ok := systemFields[key]; ok {
+			return group.column
+		}
 	}
 	return "Attributes[" + b.str(key) + "]"
 }
