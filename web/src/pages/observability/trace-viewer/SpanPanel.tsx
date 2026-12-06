@@ -14,7 +14,15 @@ import { useObs } from "../context";
 import { queryKeyReason, quoteValue, withToken } from "../query";
 import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
-import { durationLabel, spanError, spanStart, spanStatus, type IncomingLinks, type TraceSummary } from "../traces";
+import {
+	durationLabel,
+	spanDiagnostics,
+	spanError,
+	spanStart,
+	spanStatus,
+	type IncomingLinks,
+	type TraceSummary,
+} from "../traces";
 import { useTraceResources } from "./TraceColors";
 import { attributeGroups, spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
@@ -54,6 +62,9 @@ export function SpanPanel({
 			: `${key} isn't an attribute`;
 	const cause = useMemo(() => failingSpan(trace, selected), [trace, selected]);
 	const tabs = spanAttributes(selected);
+	const causeMessages = cause === undefined ? [] : spanDiagnostics(cause);
+	const diagnostics = [...new Set([...spanDiagnostics(selected), ...causeMessages])];
+	const hasError = spanError(selected) || cause !== undefined;
 	const stack = selected.events.find((event) => event.attributes["exception.stacktrace"])?.attributes[
 		"exception.stacktrace"
 	];
@@ -157,15 +168,20 @@ export function SpanPanel({
 					<ChevronRightIcon className="ml-auto size-4 shrink-0 text-fg3" />
 				</button>
 			)}
-			{selected.statusMessage !== "" && (
-				<pre
-					className={cn(
-						"m-0 rounded-lg border border-line px-3 py-2.5 font-mono text-[12px] break-words whitespace-pre-wrap",
-						spanError(selected) ? "border-bad-fg/25 bg-bad-bg text-bad-fg" : "bg-panel",
-					)}
-				>
-					{selected.statusMessage}
-				</pre>
+			{diagnostics.length > 0 && (
+				<section aria-label="Span diagnostics" className="flex flex-col gap-2">
+					{diagnostics.map((message) => (
+						<pre
+							key={message}
+							className={cn(
+								"m-0 rounded-lg border border-line px-3 py-2.5 font-mono text-[12px] break-words whitespace-pre-wrap",
+								hasError ? "border-bad-fg/25 bg-bad-bg text-bad-fg" : "bg-panel",
+							)}
+						>
+							{message}
+						</pre>
+					))}
+				</section>
 			)}
 			{stack !== undefined && (
 				<div className="relative min-w-0 rounded-lg border border-bad-fg/25 bg-bad-bg">
