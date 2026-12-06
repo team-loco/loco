@@ -137,20 +137,22 @@ function TraceSession({
 		start: bounds.from,
 		end: bounds.to,
 	};
+	const scope = { workspaceId, environmentId, resourceIds: filters.resourceIds };
+	const traceMethod = installation ? listAdminTraces : listTraces;
 	const request = {
-		...(installation ? {} : { scope: { workspaceId, environmentId, resourceIds: filters.resourceIds } }),
+		...(installation ? {} : { scope }),
 		startTime: msToTimestamp(bounds.from),
 		endTime: msToTimestamp(bounds.to),
 		query,
 	};
 	const listed = useTokenPage(
-        installation ? listAdminTraces : listTraces,
-        {
-            ...request,
-            pageSize: params.size,
-            orderBy,
-            descending: !ascending,
-        },
+		traceMethod,
+		{
+			...request,
+			pageSize: params.size,
+			orderBy,
+			descending: !ascending,
+		},
 		params.page,
 		{ enabled: scopeReady && runnable, staleTime: Infinity, placeholderData: keepPreviousData },
 		null,
@@ -192,11 +194,15 @@ function TraceSession({
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
 	const metadataReady = runnable && traces.length > 0;
 	const metadataRequested = pickerOpen || attributeKeys.length > 0;
-	const metadata = useQuery(
-		listTraces,
+	const traceIds = traces.map((trace) => trace.traceId).toSorted();
+	const metadata = useQuery<
+		typeof listTraces.input | typeof listAdminTraces.input,
+		typeof listTraces.output | typeof listAdminTraces.output
+	>(
+		traceMethod,
 		{
 			...request,
-			scope: { ...request.scope, traceIds: traces.map((trace) => trace.traceId).toSorted() },
+			...(installation ? { traceIds } : { scope: { ...scope, traceIds } }),
 			query: "",
 			includeAttributeKeys: pickerOpen,
 			attributeKeys,

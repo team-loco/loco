@@ -103,15 +103,20 @@ func (s *ObservabilityAdminServer) ListTraces(
 	req *adminv1.ListTracesRequest,
 ) (*adminv1.ListTracesResponse, error) {
 	input := &observabilityv1.ListTracesRequest{
-		Scope:             &observabilityv1.TraceScope{WorkspaceId: systemtenant.WorkspaceID},
-		StartTime:         req.GetStartTime(),
-		EndTime:           req.GetEndTime(),
-		Query:             req.GetQuery(),
-		PageSize:          req.GetPageSize(),
-		PageToken:         req.GetPageToken(),
-		OrderBy:           req.GetOrderBy(),
-		Descending:        req.GetDescending(),
-		IncludeTotalCount: req.GetIncludeTotalCount(),
+		Scope: &observabilityv1.TraceScope{
+			WorkspaceId: systemtenant.WorkspaceID,
+			TraceIds:    req.GetTraceIds(),
+		},
+		StartTime:            req.GetStartTime(),
+		EndTime:              req.GetEndTime(),
+		Query:                req.GetQuery(),
+		PageSize:             req.GetPageSize(),
+		PageToken:            req.GetPageToken(),
+		OrderBy:              req.GetOrderBy(),
+		Descending:           req.GetDescending(),
+		IncludeTotalCount:    req.GetIncludeTotalCount(),
+		AttributeKeys:        req.GetAttributeKeys(),
+		IncludeAttributeKeys: req.GetIncludeAttributeKeys(),
 	}
 	response, err := s.reader.ListTraces(ctx, input)
 	if err != nil {

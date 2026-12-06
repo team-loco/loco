@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -321,6 +322,37 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 				}
 				for _, span := range trace.GetSpans() {
 					if span.GetSpanId() == entry.GetSpanId() && span.GetName() == "placement.status" {
+						metadata, readErr := p.Admin.ObservabilityAdmin.ListTraces(ctx, &adminv1.ListTracesRequest{
+							StartTime: timestamppb.New(start),
+							EndTime:   timestamppb.Now(),
+							TraceIds: []string{
+								entry.GetTraceId(),
+							},
+							AttributeKeys:        []string{"service.name"},
+							IncludeAttributeKeys: true,
+						})
+						if readErr != nil {
+							return readErr
+						}
+						if len(metadata.GetSummaries()) != 1 {
+							return fmt.Errorf(
+								"installation trace metadata: got %d traces, want one",
+								len(metadata.GetSummaries()),
+							)
+						}
+						summary := metadata.GetSummaries()[0]
+						if summary.GetTraceId() != entry.GetTraceId() {
+							return fmt.Errorf(
+								"installation trace metadata returned %s, want %s",
+								summary.GetTraceId(),
+								entry.GetTraceId(),
+							)
+						}
+						if summary.GetAttributes()["service.name"] == "" ||
+							!slices.Contains(summary.GetAvailableAttributeKeys(), "service.name") {
+							return fmt.Errorf("installation trace metadata omitted root service.name: %v", summary)
+						}
+
 						t.Logf(
 							"controller diagnostic read through API: body=%q reason=%s detail=%q trace=%s span=%s resource=%s cluster=%s",
 							entry.GetBody(),

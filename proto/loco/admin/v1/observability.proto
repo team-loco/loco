@@ -217,6 +217,27 @@ message ListTracesRequest {
   bool descending = 11;
   // Sets total_count in the response.
   bool include_total_count = 13;
+  // Include root attribute names for the column picker.
+  bool include_attribute_keys = 15;
+  // Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
+  repeated string attribute_keys = 14 [(buf.validate.field).repeated = {
+    max_items: 32
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_bytes: 256
+      }
+    }
+  }];
+  // Limit metadata reads to the displayed installation trace IDs.
+  repeated string trace_ids = 16 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+    items: {
+      string: {pattern: "^[0-9a-fA-F]{32}$"}
+    }
+  }];
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"

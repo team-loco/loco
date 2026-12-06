@@ -135,7 +135,7 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 						: pods.map((pod) => ({ labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": pod }, points })),
 				};
 			},
-			listTraces: () => ({
+			listTraces: (request) => ({
 				totalCount: 1n,
 				summaries: [
 					{
@@ -146,6 +146,8 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 						durationNanos: 40_000_000n,
 						status: TraceStatus.OK,
 						spanCount: 2n,
+						availableAttributeKeys: request.includeAttributeKeys ? ["service.name"] : [],
+						attributes: request.attributeKeys.includes("service.name") ? { "service.name": "loco-api" } : {},
 					},
 				],
 			}),
@@ -483,6 +485,20 @@ test("trace detail, its logs and live tail use installation scope without worksp
 	await expect.element(page.getByRole("heading", { level: 1, name: "Traces", exact: true })).toBeVisible();
 	const row = page.getByRole("row", { name: `Open trace ${root}`, exact: true });
 	await expect.element(row).toMatchTextContent(/loco-api/);
+	await page.getByRole("button", { name: "Add a column", exact: true }).click();
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("service.");
+	await page.getByRole("option", { name: "service.name", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("columnheader", { name: "service.name", exact: true })).toBeVisible();
+	await expect
+		.poll(() => api.requests(ObservabilityAdminService, "listTraces").at(-1)?.includeAttributeKeys)
+		.toBe(false);
+	const metadataRequest = api.requests(ObservabilityAdminService, "listTraces").at(-1)!;
+	expect(metadataRequest.traceIds).toEqual([traceId]);
+	expect(metadataRequest.attributeKeys).toEqual(["service.name"]);
+	await expect.element(row.getByRole("cell", { name: "loco-api", exact: true })).toHaveLength(2);
+	expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(0);
+
 	await row.click();
 	const drawer = page.getByRole("dialog", { name: root, exact: true });
 	await expect.element(drawer).toBeVisible();

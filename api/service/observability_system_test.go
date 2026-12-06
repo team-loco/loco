@@ -18,29 +18,31 @@ import (
 )
 
 const (
-	systemTraceAPI        = "0123456789abcdef0123456789abcdef"
-	systemTraceController = "fedcba9876543210fedcba9876543210"
-	systemMetric          = "process.runtime.go.goroutines"
-	systemWorkerCluster   = "worker-1"
-	workspaceTrace        = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	workspaceMetricValue  = 999
-	spanError             = "Error"
-	apiComponent          = "loco-api"
-	maxAggregation        = "max"
-	componentKey          = "component"
-	clusterKey            = "cluster"
-	logInfo               = "INFO"
-	apiStarted            = "api started"
-	apiLostDatabase       = "api lost its database"
-	controllerReconciled  = "controller reconciled"
+	systemServiceAttribute = "service.name"
+	systemAPITraceName     = "GET /v1/clusters"
+	systemTraceAPI         = "0123456789abcdef0123456789abcdef"
+	systemTraceController  = "fedcba9876543210fedcba9876543210"
+	systemMetric           = "process.runtime.go.goroutines"
+	systemWorkerCluster    = "worker-1"
+	workspaceTrace         = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	workspaceMetricValue   = 999
+	spanError              = "Error"
+	apiComponent           = "loco-api"
+	maxAggregation         = "max"
+	componentKey           = "component"
+	clusterKey             = "cluster"
+	logInfo                = "INFO"
+	apiStarted             = "api started"
+	apiLostDatabase        = "api lost its database"
+	controllerReconciled   = "controller reconciled"
 )
 
 func systemResource(component, cluster string) map[string]string {
 	return map[string]string{
-		workspaceAttribute: systemtenant.WorkspaceID,
-		retentionAttribute: "1",
-		"service.name":     component,
-		"loco.cluster.id":  cluster,
+		workspaceAttribute:     systemtenant.WorkspaceID,
+		retentionAttribute:     "1",
+		systemServiceAttribute: component,
+		"loco.cluster.id":      cluster,
 	}
 }
 
@@ -67,7 +69,7 @@ func seedSystemTelemetry(
 		{apiLostDatabase, "ERROR", systemResource(apiComponent, systemtenant.ControlPlaneClusterID)},
 		{controllerReconciled, logInfo, systemResource("loco-controller", systemWorkerCluster)},
 		{"workspace log", logInfo, map[string]string{
-			workspaceAttribute: f.workspace.String(), retentionAttribute: "1", "service.name": apiComponent,
+			workspaceAttribute: f.workspace.String(), retentionAttribute: "1", systemServiceAttribute: apiComponent,
 		}},
 	} {
 		if err = logs.Append(at, row.body, row.severity, row.resource); err != nil {
@@ -94,7 +96,7 @@ func seedSystemTelemetry(
 	}{
 		{workspaceTrace, "workspace trace", spanError, workspaceResource()},
 		{systemTraceAPI, "workspace span", "", workspaceResource()},
-		{systemTraceAPI, "GET /v1/clusters", "", systemResource(apiComponent, systemtenant.ControlPlaneClusterID)},
+		{systemTraceAPI, systemAPITraceName, "", systemResource(apiComponent, systemtenant.ControlPlaneClusterID)},
 		{systemTraceController, "reconcile", spanError, systemResource("loco-controller", systemWorkerCluster)},
 	} {
 		if err = traces.Append(
@@ -119,7 +121,7 @@ func seedSystemTelemetry(
 			t.Context(),
 			"INSERT INTO otel_metrics_gauge (ResourceAttributes, ServiceName, MetricName, TimeUnix, Value, Flags) "+
 				"VALUES (?, ?, ?, ?, ?, 0)",
-			row.resource, row.resource["service.name"], systemMetric, at, row.value,
+			row.resource, row.resource[systemServiceAttribute], systemMetric, at, row.value,
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -381,8 +383,27 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 			t.Errorf("QueryTraceBuckets %q counts %d traces, want %d", query, count, len(want))
 		}
 	}
+	metadata, err := client.ListTraces(ctx, &adminv1.ListTracesRequest{
+		StartTime: start, EndTime: end, TraceIds: []string{systemTraceAPI},
+		AttributeKeys: []string{systemServiceAttribute}, IncludeAttributeKeys: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(metadata.GetSummaries()) != 1 {
+		t.Fatalf("selected installation metadata: %v", metadata)
+	}
+	selected := metadata.GetSummaries()[0]
+	if selected.GetTraceId() != systemTraceAPI || selected.GetRootSpanName() != systemAPITraceName {
+		t.Fatalf("selected installation trace: %v", selected)
+	}
+	if selected.GetAttributes()[systemServiceAttribute] != apiComponent ||
+		!slices.Contains(selected.GetAvailableAttributeKeys(), systemServiceAttribute) {
+		t.Fatalf("installation root attributes: %v", selected)
+	}
+
 	trace, err := client.GetTrace(ctx, &adminv1.GetTraceRequest{TraceId: systemTraceAPI})
-	if err != nil || len(trace.GetSpans()) != 1 || trace.GetSpans()[0].GetName() != "GET /v1/clusters" {
+	if err != nil || len(trace.GetSpans()) != 1 || trace.GetSpans()[0].GetName() != systemAPITraceName {
 		t.Errorf("GetTrace = %v, %v", trace, err)
 	}
 }

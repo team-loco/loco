@@ -680,8 +680,14 @@ type ListTracesRequest struct {
 	Descending bool          `protobuf:"varint,11,opt,name=descending,proto3" json:"descending,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,13,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Include root attribute names for the column picker.
+	IncludeAttributeKeys bool `protobuf:"varint,15,opt,name=include_attribute_keys,json=includeAttributeKeys,proto3" json:"include_attribute_keys,omitempty"`
+	// Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
+	AttributeKeys []string `protobuf:"bytes,14,rep,name=attribute_keys,json=attributeKeys,proto3" json:"attribute_keys,omitempty"`
+	// Limit metadata reads to the displayed installation trace IDs.
+	TraceIds      []string `protobuf:"bytes,16,rep,name=trace_ids,json=traceIds,proto3" json:"trace_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTracesRequest) Reset() {
@@ -768,6 +774,27 @@ func (x *ListTracesRequest) GetIncludeTotalCount() bool {
 		return x.IncludeTotalCount
 	}
 	return false
+}
+
+func (x *ListTracesRequest) GetIncludeAttributeKeys() bool {
+	if x != nil {
+		return x.IncludeAttributeKeys
+	}
+	return false
+}
+
+func (x *ListTracesRequest) GetAttributeKeys() []string {
+	if x != nil {
+		return x.AttributeKeys
+	}
+	return nil
+}
+
+func (x *ListTracesRequest) GetTraceIds() []string {
+	if x != nil {
+		return x.TraceIds
+	}
+	return nil
 }
 
 type ListTracesResponse struct {
@@ -1135,7 +1162,7 @@ const file_loco_admin_v1_observability_proto_rawDesc = "" +
 	"\x16metrics.sum_pods_gauge\x12!sum_pods requires avg aggregation\x1a+!this.sum_pods || this.aggregation == 'avg'\x1al\n" +
 	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"S\n" +
 	"\x14QueryMetricsResponse\x12;\n" +
-	"\x06series\x18\x01 \x03(\v2#.loco.observability.v1.MetricSeriesR\x06series\"\x88\x04\n" +
+	"\x06series\x18\x01 \x03(\v2#.loco.observability.v1.MetricSeriesR\x06series\"\xbb\x05\n" +
 	"\x11ListTracesRequest\x12A\n" +
 	"\n" +
 	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
@@ -1150,7 +1177,10 @@ const file_loco_admin_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"descending\x18\v \x01(\bR\n" +
 	"descending\x12.\n" +
-	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount:q\xbaHn\x1al\n" +
+	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount\x124\n" +
+	"\x16include_attribute_keys\x18\x0f \x01(\bR\x14includeAttributeKeys\x12:\n" +
+	"\x0eattribute_keys\x18\x0e \x03(\tB\x13\xbaH\x10\x92\x01\r\x10 \x18\x01\"\ar\x05\x10\x01(\x80\x02R\rattributeKeys\x12?\n" +
+	"\ttrace_ids\x18\x10 \x03(\tB\"\xbaH\x1f\x92\x01\x1c\x10\xc8\x01\x18\x01\"\x15r\x132\x11^[0-9a-fA-F]{32}$R\btraceIds:q\xbaHn\x1al\n" +
 	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"\xa0\x01\n" +
 	"\x12ListTracesResponse\x12A\n" +
 	"\tsummaries\x18\x01 \x03(\v2#.loco.observability.v1.TraceSummaryR\tsummaries\x12\x1f\n" +
