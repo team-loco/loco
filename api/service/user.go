@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -190,8 +192,8 @@ func (s *UserServer) UpdateUser(
 // ListUsers lists all users with pagination
 func (s *UserServer) ListUsers(
 	ctx context.Context,
-	req *userv1.ListUsersRequest,
-) (*userv1.ListUsersResponse, error) {
+	req *adminv1.ListUsersRequest,
+) (*adminv1.ListUsersResponse, error) {
 	if err := authorizeSystem(ctx, s.authz, actions.ListUsers); err != nil {
 		return nil, err
 	}
@@ -230,7 +232,7 @@ func (s *UserServer) ListUsers(
 		return nil, fmt.Errorf("count users: %w", err)
 	}
 
-	return &userv1.ListUsersResponse{
+	return &adminv1.ListUsersResponse{
 		Users:         users,
 		NextPageToken: token,
 		TotalCount:    total,
@@ -312,17 +314,17 @@ func (s *UserServer) DeleteUser(
 // SetUserStatus suspends or reinstates a user
 func (s *UserServer) SetUserStatus(
 	ctx context.Context,
-	req *userv1.SetUserStatusRequest,
-) (*userv1.SetUserStatusResponse, error) {
+	req *adminv1.SetUserStatusRequest,
+) (*adminv1.SetUserStatusResponse, error) {
 	if err := authorizeSystem(ctx, s.authz, actions.SetUserStatus); err != nil {
 		return nil, err
 	}
 
 	var userID uuid.UUID
 	switch key := req.GetKey().(type) {
-	case *userv1.SetUserStatusRequest_UserId:
+	case *adminv1.SetUserStatusRequest_UserId:
 		userID = uuid.MustParse(key.UserId)
-	case *userv1.SetUserStatusRequest_Email:
+	case *adminv1.SetUserStatusRequest_Email:
 		dbUser, getErr := s.queries.GetUserByEmail(ctx, key.Email)
 		if errors.Is(getErr, pgx.ErrNoRows) {
 			return nil, rpcerr.New(connect.CodeNotFound, ErrUserNotFound)
@@ -377,7 +379,7 @@ func (s *UserServer) SetUserStatus(
 	if err != nil {
 		return nil, err
 	}
-	return &userv1.SetUserStatusResponse{}, nil
+	return &adminv1.SetUserStatusResponse{}, nil
 }
 
 // Logout revokes the caller's Loco session token. Provider tokens are left to the provider.

@@ -30,11 +30,11 @@ def log_preference(browser):
         },
     }
     context.route(
-        "**/loco.observability.v1.ObservabilityService/QueryLogs",
+        "**/loco.admin.v1.ObservabilityAdminService/QueryLogs",
         lambda route: route.fulfill(json={"entries": [entry]}),
     )
     context.route(
-        "**/loco.observability.v1.ObservabilityService/QueryLogBuckets",
+        "**/loco.admin.v1.ObservabilityAdminService/QueryLogBuckets",
         lambda route: route.fulfill(json={"buckets": []}),
     )
     page.goto(state["ui_url"] + "/system/logs?live=0")

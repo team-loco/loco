@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package loco.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "loco/event/v1/event.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1";
+
+// EventAdminService reads installation and cluster events. Every RPC requires system read.
+service EventAdminService {
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
+  rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse);
+}
+
+message ListEventsRequest {
+  // Empty lists the events of every organization and the installation, which needs system read.
+  string org_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // With no org_id: only the events that belong to no organization.
+  bool installation_only = 19;
+  // next_page_token from the previous page; empty for the newest events.
+  string page_token = 2 [(buf.validate.field).string.max_len = 64];
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  string workspace_id = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string resource_id = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string environment_id = 7 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Inclusive start and exclusive end of the time the events occurred.
+  google.protobuf.Timestamp start_time = 8;
+  google.protobuf.Timestamp end_time = 9;
+  // Keeps events matching every key set here. Facets ignore it.
+  loco.event.v1.EventFilter filter = 13;
+  // Sets total_count in the response.
+  bool include_total_count = 14;
+  // Only events of these types; empty matches every type. Part of the scope: facets count within these types,
+  // unlike filter.types, which they ignore.
+  repeated string types = 15 [(buf.validate.field).repeated.max_items = 100];
+  // Sets facets in the response.
+  bool include_facets = 16;
+  // Only events of these resources.
+  repeated string resource_ids = 18 [(buf.validate.field).repeated = {
+    max_items: 100
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  // Only published events after this StreamEvents cursor, for counting new arrivals.
+  string after_cursor = 20 [(buf.validate.field).string.max_len = 64];
+  // Only events of this deployment. Authorized by the scope the other fields name.
+  string deployment_id = 21 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+message StreamEventsRequest {
+  string cursor = 1 [(buf.validate.field).string.max_len = 64];
+  string org_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string workspace_id = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string resource_id = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  string environment_id = 7 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Inclusive start and exclusive end of the time the events occurred.
+  google.protobuf.Timestamp start_time = 8;
+  google.protobuf.Timestamp end_time = 9;
+  loco.event.v1.EventFilter filter = 13;
+  // Uses the same scope, authorization and type filters as ListEvents.
+  bool installation_only = 19;
+  repeated string types = 15 [(buf.validate.field).repeated.max_items = 100];
+  repeated string resource_ids = 18 [(buf.validate.field).repeated = {
+    max_items: 100
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  // Only events of this deployment. Authorized by the scope the other fields name.
+  string deployment_id = 21 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+message ListEventsResponse {
+  repeated loco.event.v1.Event events = 1;
+  string next_page_token = 2;
+  int32 total_count = 3;
+  repeated loco.event.v1.EventFacet facets = 4;
+  string stream_cursor = 5;
+}
+
+message StreamEventsResponse {
+  repeated loco.event.v1.Event events = 1;
+  string cursor = 2;
+}

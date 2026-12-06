@@ -11,11 +11,14 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/validate"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
@@ -96,11 +99,12 @@ func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 		validate.NewServerInterceptor(),
 	)
 	invitations := service.InvitationConfig{TTL: journeyTTL, WebURL: journeyWebURL}
-	orgv1connect.RegisterOrgServiceHandler(
-		server,
-		service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil),
-	)
-	userv1connect.RegisterUserServiceHandler(server, service.NewUserServer(pool, queries, machine))
+	orgs := service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil)
+	orgv1connect.RegisterOrgServiceHandler(server, orgs)
+	adminv1connect.RegisterOrgAdminServiceHandler(server, orgs)
+	users := service.NewUserServer(pool, queries, machine)
+	userv1connect.RegisterUserServiceHandler(server, users)
+	adminv1connect.RegisterUserAdminServiceHandler(server, users)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
 	httpServer := httptest.NewServer(mux)
@@ -306,8 +310,8 @@ func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) 
 	t.Logf("step 6: erin rejected in closed mode, no user created")
 
 	setStatus := func(status userv1.UserStatus) error {
-		_, setErr := a.admin.User.SetUserStatus(ctx, &userv1.SetUserStatusRequest{
-			Key: &userv1.SetUserStatusRequest_Email{Email: carolEmail}, Status: status,
+		_, setErr := a.admin.UserAdmin.SetUserStatus(ctx, &adminv1.SetUserStatusRequest{
+			Key: &adminv1.SetUserStatusRequest_Email{Email: carolEmail}, Status: status,
 		})
 		return setErr
 	}

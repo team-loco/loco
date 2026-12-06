@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/team-loco/loco/api/audit"
 
 	"github.com/google/uuid"
@@ -92,8 +94,8 @@ func (s *UserServer) RevokeSession(
 
 func (s *UserServer) RevokeUserSessions(
 	ctx context.Context,
-	req *userv1.RevokeUserSessionsRequest,
-) (*userv1.RevokeUserSessionsResponse, error) {
+	req *adminv1.RevokeUserSessionsRequest,
+) (*adminv1.RevokeUserSessionsResponse, error) {
 	if err := authorizeSystem(ctx, s.authz, actions.RevokeUserSessions); err != nil {
 		return nil, err
 	}
@@ -117,7 +119,7 @@ func (s *UserServer) RevokeUserSessions(
 	if err != nil {
 		return nil, err
 	}
-	return &userv1.RevokeUserSessionsResponse{}, nil
+	return &adminv1.RevokeUserSessionsResponse{}, nil
 }
 
 // sessionOwner returns the caller and the account a session request acts on. The caller's own account

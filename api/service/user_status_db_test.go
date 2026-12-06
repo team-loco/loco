@@ -3,6 +3,8 @@ package service
 import (
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -32,8 +34,8 @@ func setStatus(
 	t *testing.T, caller membershipUser, target membershipUser, status userv1.UserStatus,
 ) error {
 	t.Helper()
-	_, err := caller.clients.User.SetUserStatus(t.Context(), &userv1.SetUserStatusRequest{
-		Key: &userv1.SetUserStatusRequest_UserId{UserId: target.id.String()}, Status: status,
+	_, err := caller.clients.UserAdmin.SetUserStatus(t.Context(), &adminv1.SetUserStatusRequest{
+		Key: &adminv1.SetUserStatusRequest_UserId{UserId: target.id.String()}, Status: status,
 	})
 	return err
 }
@@ -79,18 +81,18 @@ func TestSetUserStatusSuspendsAndReinstates(t *testing.T) {
 		t.Fatalf("user.reinstated events = %d, want 1", n)
 	}
 
-	byEmail := &userv1.SetUserStatusRequest{
-		Key: &userv1.SetUserStatusRequest_Email{Email: "target@acme.test"}, Status: suspended,
+	byEmail := &adminv1.SetUserStatusRequest{
+		Key: &adminv1.SetUserStatusRequest_Email{Email: "target@acme.test"}, Status: suspended,
 	}
-	if _, emailErr := admin.clients.User.SetUserStatus(t.Context(), byEmail); emailErr != nil {
+	if _, emailErr := admin.clients.UserAdmin.SetUserStatus(t.Context(), byEmail); emailErr != nil {
 		t.Fatalf("suspend by email: %v", emailErr)
 	}
 	_, err = target.clients.User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{})
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("target suspended by email: %v", err)
 	}
-	byEmail.Key = &userv1.SetUserStatusRequest_Email{Email: "nobody@acme.test"}
-	_, err = admin.clients.User.SetUserStatus(t.Context(), byEmail)
+	byEmail.Key = &adminv1.SetUserStatusRequest_Email{Email: "nobody@acme.test"}
+	_, err = admin.clients.UserAdmin.SetUserStatus(t.Context(), byEmail)
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("unknown email code = %v, want %v", connect.CodeOf(err), connect.CodeNotFound)
 	}
@@ -114,7 +116,7 @@ func TestSetUserStatusRejectsInvalidRequests(t *testing.T) {
 	if code := connect.CodeOf(err); code != connect.CodeInvalidArgument {
 		t.Fatalf("unspecified status code = %v (%v), want %v", code, err, connect.CodeInvalidArgument)
 	}
-	_, err = admin.clients.User.SetUserStatus(t.Context(), &userv1.SetUserStatusRequest{
+	_, err = admin.clients.UserAdmin.SetUserStatus(t.Context(), &adminv1.SetUserStatusRequest{
 		Status: userv1.UserStatus_USER_STATUS_SUSPENDED,
 	})
 	if code := connect.CodeOf(err); code != connect.CodeInvalidArgument {
@@ -136,14 +138,14 @@ func TestSetUserStatusRejectsSelf(t *testing.T) {
 	}
 	for _, status := range statuses {
 		for _, byEmail := range []bool{false, true} {
-			req := &userv1.SetUserStatusRequest{
-				Key:    &userv1.SetUserStatusRequest_UserId{UserId: admin.id.String()},
+			req := &adminv1.SetUserStatusRequest{
+				Key:    &adminv1.SetUserStatusRequest_UserId{UserId: admin.id.String()},
 				Status: status,
 			}
 			if byEmail {
-				req.Key = &userv1.SetUserStatusRequest_Email{Email: "selfadmin@acme.test"}
+				req.Key = &adminv1.SetUserStatusRequest_Email{Email: "selfadmin@acme.test"}
 			}
-			_, err := admin.clients.User.SetUserStatus(t.Context(), req)
+			_, err := admin.clients.UserAdmin.SetUserStatus(t.Context(), req)
 			if connect.CodeOf(err) != connect.CodePermissionDenied {
 				t.Fatalf("status %s, byEmail %t: got %v, want permission denied", status, byEmail, err)
 			}

@@ -1,3 +1,4 @@
+import { UserAdminService } from "@gen/loco/admin/v1/user_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { SystemRole, SystemRoleService } from "@gen/loco/admin/v1/admin_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -15,11 +16,13 @@ import { systemApi } from "./system-fixture";
 function peopleApi() {
 	return systemApi(Scope.ADMIN)
 		.on(UserService, {
-			listUsers: () => ({
-				users: [{ id: "guest", name: "Gus Guest", email: "guest@acme.test", status: UserStatus.ACTIVE }],
-			}),
 			getUser: () => ({
 				user: { id: "guest", name: "Gus Guest", email: "guest@acme.test", status: UserStatus.ACTIVE },
+			}),
+		})
+		.on(UserAdminService, {
+			listUsers: () => ({
+				users: [{ id: "guest", name: "Gus Guest", email: "guest@acme.test", status: UserStatus.ACTIVE }],
 			}),
 		})
 		.on(SystemRoleService, {
@@ -87,14 +90,14 @@ test("canceling suspension preserves the active account and closing its drawer c
 	await expect.element(confirm).not.toBeInTheDocument();
 	await expect.element(drawer.getByText("Active", { exact: true })).toBeVisible();
 	await expect.element(drawer.getByRole("button", { name: "Suspend", exact: true })).toBeVisible();
-	expect(api.requests(UserService, "setUserStatus")).toHaveLength(0);
+	expect(api.requests(UserAdminService, "setUserStatus")).toHaveLength(0);
 	await userEvent.keyboard("{Escape}");
 	await expect.element(drawer).not.toBeInTheDocument();
 	expect(new URLSearchParams(router.state.location.search).has("user")).toBe(false);
 });
 
 test("a failed user search leaves its controls usable and clearing it recovers", async () => {
-	const api = peopleApi().on(UserService, {
+	const api = peopleApi().on(UserAdminService, {
 		listUsers: (request) => {
 			if (request.query === "failure") throw new ConnectError("User search unavailable", Code.Unavailable);
 			return { users: [{ id: "member", name: "Max Member" }] };
@@ -112,11 +115,11 @@ test("a failed user search leaves its controls usable and clearing it recovers",
 	await page.getByRole("button", { name: "Clear search", exact: true }).click();
 	await expect.element(member).toBeVisible();
 	await expect.element(search).toHaveValue("");
-	expect(api.requests(UserService, "listUsers").some((request) => request.query === "failure")).toBe(true);
+	expect(api.requests(UserAdminService, "listUsers").some((request) => request.query === "failure")).toBe(true);
 });
 
 test("user page tokens change the URL and rows and disable the last page's Next button", async () => {
-	const api = peopleApi().on(UserService, {
+	const api = peopleApi().on(UserAdminService, {
 		listUsers: (request) => {
 			if (request.pageToken === "page-2") return { users: [{ id: "second", name: "Second Page" }] };
 			return { users: [{ id: "first", name: "First Page" }], nextPageToken: "page-2" };
@@ -128,7 +131,7 @@ test("user page tokens change the URL and rows and disable the last page's Next 
 	await page.getByRole("button", { name: "Next page", exact: true }).click();
 	await expect.element(page.getByRole("row", { name: "Open Second Page", exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("pages")).toBe("page-2");
-	expect(api.requests(UserService, "listUsers").at(-1)?.pageToken).toBe("page-2");
+	expect(api.requests(UserAdminService, "listUsers").at(-1)?.pageToken).toBe("page-2");
 	await expect.element(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
 	await page.getByRole("button", { name: "Previous page", exact: true }).click();
 	await expect.element(page.getByRole("row", { name: "Open First Page", exact: true })).toBeVisible();

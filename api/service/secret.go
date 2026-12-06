@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -585,8 +587,8 @@ func (s *SecretServer) ListSecrets(
 // re-encrypts every value under it, keeping each version.
 func (s *SecretServer) RewrapEnvironmentKeys(
 	ctx context.Context,
-	req *secretv1.RewrapEnvironmentKeysRequest,
-) (*secretv1.RewrapEnvironmentKeysResponse, error) {
+	req *adminv1.RewrapEnvironmentKeysRequest,
+) (*adminv1.RewrapEnvironmentKeysResponse, error) {
 	if err := authorizeSystem(ctx, s.authz, actions.RewrapEnvironmentKeys); err != nil {
 		return nil, err
 	}
@@ -597,7 +599,7 @@ func (s *SecretServer) RewrapEnvironmentKeys(
 	if err != nil {
 		return nil, err
 	}
-	response := &secretv1.RewrapEnvironmentKeysResponse{}
+	response := &adminv1.RewrapEnvironmentKeysResponse{}
 	for _, environmentID := range environmentIDs {
 		outcome, rewrapErr := s.rewrapEnvironment(ctx, environmentID, req.GetNewDek())
 		if rewrapErr != nil {

@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/guardrails"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	"github.com/team-loco/loco/internal/bearer"
@@ -50,7 +51,10 @@ var observabilityTestConfig = ObservabilityConfig{
 	SystemRetentionDays: 30,
 }
 
-type observabilityClient = observabilityv1connect.ObservabilityServiceClient
+type observabilityClient struct {
+	observabilityv1connect.ObservabilityServiceClient
+	admin adminv1connect.ObservabilityAdminServiceClient
+}
 
 // observabilityTestClient serves server behind the authenticated server's error and validation
 // interceptors. A bearer token names its caller's scopes in callers; an unknown token is a caller
@@ -64,7 +68,24 @@ func observabilityTestClient(
 	httpServer := httptest.NewServer(observabilityTestHandler(server, callers))
 	t.Cleanup(httpServer.Close)
 	transport := connecthttp.NewTransport(httpServer.Client(), httpServer.URL)
-	return observabilityv1connect.NewObservabilityServiceClient(connect.NewClient(transport))
+	client := connect.NewClient(transport)
+	return observabilityClient{
+		ObservabilityServiceClient: observabilityv1connect.NewObservabilityServiceClient(client),
+		admin:                      adminv1connect.NewObservabilityAdminServiceClient(client),
+	}
+}
+
+func observabilityAdminTestClient(
+	t *testing.T,
+	server *ObservabilityServer,
+	callers map[string][]genDb.EntityScope,
+) adminv1connect.ObservabilityAdminServiceClient {
+	t.Helper()
+	httpServer := httptest.NewServer(observabilityTestHandler(server, callers))
+	t.Cleanup(httpServer.Close)
+	return adminv1connect.NewObservabilityAdminServiceClient(
+		connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL)),
+	)
 }
 
 func observabilityTestHandler(server *ObservabilityServer, callers map[string][]genDb.EntityScope) http.Handler {
@@ -79,6 +100,7 @@ func observabilityTestHandler(server *ObservabilityServer, callers map[string][]
 	}
 	rpcServer := connect.NewServer(interceptor.NewErrorInterceptor(), principals, validate.NewServerInterceptor())
 	observabilityv1connect.RegisterObservabilityServiceHandler(rpcServer, server)
+	adminv1connect.RegisterObservabilityAdminServiceHandler(rpcServer, NewObservabilityAdminServer(server))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer)
 	return mux

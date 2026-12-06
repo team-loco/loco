@@ -86,12 +86,16 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		).Interceptor(),
 		validate.NewServerInterceptor(),
 	)
-	orgv1connect.RegisterOrgServiceHandler(server, NewOrgServer(pool, queries, invitations, limits.Defaults(), nil))
+	orgs := NewOrgServer(pool, queries, invitations, limits.Defaults(), nil)
+	orgv1connect.RegisterOrgServiceHandler(server, orgs)
+	adminv1connect.RegisterOrgAdminServiceHandler(server, orgs)
 	workspacev1connect.RegisterWorkspaceServiceHandler(
 		server,
 		NewWorkspaceServer(pool, queries, limits.Defaults(), nil),
 	)
-	userv1connect.RegisterUserServiceHandler(server, NewUserServer(pool, queries, machine))
+	users := NewUserServer(pool, queries, machine)
+	userv1connect.RegisterUserServiceHandler(server, users)
+	adminv1connect.RegisterUserAdminServiceHandler(server, users)
 	adminv1connect.RegisterSystemRoleServiceHandler(server, NewSystemRoleServer(pool, queries))
 	tokenv1connect.RegisterTokenServiceHandler(server, NewTokenServer(pool, queries, machine, limits.Defaults()))
 	resources := NewResourceServer(pool, queries, testServiceDefaults(), time.Minute, limits.Defaults(), nil, nil)

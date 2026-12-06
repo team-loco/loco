@@ -1,9 +1,10 @@
+import { ObservabilityAdminService as ObservabilityService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
-import { LogEntrySchema, LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { LogEntrySchema, LogLevel } from "@gen/loco/observability/v1/observability_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Toaster } from "@/components/design/Sonner";

@@ -41,10 +41,6 @@ func TestEventSubscriptionsMatchListedScope(t *testing.T) {
 			&eventv1.StreamEventsRequest{OrgId: f.orgID}},
 		{"organization reader denied", genDb.EntityTypeOrganization, org, genDb.ScopeRead,
 			&eventv1.StreamEventsRequest{OrgId: f.orgID}},
-		{"installation audit", genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeRead,
-			&eventv1.StreamEventsRequest{InstallationOnly: true}},
-		{"installation filtered by type", genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeRead,
-			&eventv1.StreamEventsRequest{Types: []string{events.ResourceRecovered}}},
 		{"operator organization audit", genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeRead,
 			&eventv1.StreamEventsRequest{OrgId: f.orgID}},
 		{"workspace audit", genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeAdmin,
@@ -67,8 +63,8 @@ func TestEventSubscriptionsMatchListedScope(t *testing.T) {
 			r := tc.request
 			listed, listErr := f.events.ListEvents(caller, &eventv1.ListEventsRequest{
 				OrgId: r.GetOrgId(), WorkspaceId: r.GetWorkspaceId(), ResourceId: r.GetResourceId(),
-				InstallationOnly: r.GetInstallationOnly(), ReadableResources: r.GetReadableResources(),
-				ResourceIds: r.GetResourceIds(), Types: r.GetTypes(),
+				ReadableResources: r.GetReadableResources(),
+				ResourceIds:       r.GetResourceIds(), Types: r.GetTypes(),
 			})
 			principal, _ := reqctx.PrincipalFrom(caller)
 			client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)

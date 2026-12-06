@@ -1,5 +1,5 @@
 import { useMutation } from "@connectrpc/connect-query";
-import { resumeOrg, suspendOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { resumeOrg, suspendOrg } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import type { Organization } from "@gen/loco/org/v1/org_pb";
 import { useQueryClient } from "@tanstack/react-query";
 import { PauseIcon, PlayIcon } from "lucide-react";

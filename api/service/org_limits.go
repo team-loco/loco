@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -100,8 +102,8 @@ func (s *OrgServer) requireScopeInOrg(ctx context.Context, orgID uuid.UUID, deni
 
 func (s *OrgServer) SetOrgLimits(
 	ctx context.Context,
-	req *orgv1.SetOrgLimitsRequest,
-) (*orgv1.SetOrgLimitsResponse, error) {
+	req *adminv1.SetOrgLimitsRequest,
+) (*adminv1.SetOrgLimitsResponse, error) {
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
 		return nil, err
@@ -188,7 +190,7 @@ func (s *OrgServer) SetOrgLimits(
 	if err != nil {
 		return nil, err
 	}
-	return &orgv1.SetOrgLimitsResponse{Limits: s.orgLimitsToProto(saved)}, nil
+	return &adminv1.SetOrgLimitsResponse{Limits: s.orgLimitsToProto(saved)}, nil
 }
 
 // maskedLimits returns the limits an update mask names, refusing any an organization cannot

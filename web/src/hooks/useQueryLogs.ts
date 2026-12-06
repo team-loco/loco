@@ -1,3 +1,4 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
@@ -47,11 +48,9 @@ export function logsQueryOptions(
 		enabled = true,
 	}: UseQueryLogsOptions,
 ) {
+	const service = installation ? ObservabilityAdminService : ObservabilityService;
 	const input = {
-		workspaceId,
-		installation,
-		environmentId: allEnvironments ? "" : environmentId,
-		resourceIds,
+		...(installation ? {} : { workspaceId, environmentId: allEnvironments ? "" : environmentId, resourceIds }),
 		query,
 		pageSize: limit,
 		pageToken: cursor,
@@ -61,18 +60,25 @@ export function logsQueryOptions(
 	};
 	return {
 		queryKey: [
-			...createConnectQueryKey({
-				schema: ObservabilityService.method.queryLogs,
-				transport,
-				cardinality: "finite",
-				input,
-			}),
+			...(installation
+				? createConnectQueryKey({
+						schema: ObservabilityAdminService.method.queryLogs,
+						transport,
+						cardinality: "finite",
+						input,
+					})
+				: createConnectQueryKey({
+						schema: ObservabilityService.method.queryLogs,
+						transport,
+						cardinality: "finite",
+						input,
+					})),
 			spanMs,
 			around ?? null,
 		],
 		queryFn: async ({ signal }: { signal: AbortSignal }) => {
 			const now = Date.now();
-			const client = createClient(ObservabilityService, transport);
+			const client = createClient(service, transport);
 			const request = {
 				...input,
 				startTime: startTime ?? msToTimestamp(now - spanMs),

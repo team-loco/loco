@@ -396,8 +396,8 @@ func TestLogQueriesPreserveInstrumentationScope(t *testing.T) {
 	}
 }
 
-func metricsRequest(start, end time.Time) *observabilityv1.QueryMetricsRequest {
-	return &observabilityv1.QueryMetricsRequest{
+func metricsRequest(start, end time.Time) *MetricsQuery {
+	return &MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
 		WorkspaceId:     testWorkspaceID,
 		EnvironmentId:   testEnvironmentID,
 		Region:          testRegion,
@@ -407,6 +407,7 @@ func metricsRequest(start, end time.Time) *observabilityv1.QueryMetricsRequest {
 		MetricName:      testMetricName,
 		IntervalSeconds: testIntervalSeconds,
 		Aggregation:     avgAggregation,
+	},
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -32,9 +33,27 @@ var aggregationFunctions = map[string]string{
 	"p99":          "quantile(0.99)",
 }
 
+// MetricsQuery holds the storage query shared by workspace and installation readers.
+// Grouping is an installation concern and does not belong to the public RPC request.
+type MetricsQuery struct {
+	*observabilityv1.QueryMetricsRequest
+	GroupBy   observabilityv1.MetricGroup
+	TopGroups int32
+}
+
+func (q *MetricsQuery) GetGroupBy() observabilityv1.MetricGroup { return q.GroupBy }
+func (q *MetricsQuery) GetTopGroups() int32                     { return q.TopGroups }
+func (q *MetricsQuery) Clone() *MetricsQuery {
+	return &MetricsQuery{
+		QueryMetricsRequest: proto.CloneOf(q.QueryMetricsRequest),
+		GroupBy:             q.GroupBy,
+		TopGroups:           q.TopGroups,
+	}
+}
+
 func (c *Client) QueryMetrics(
 	ctx context.Context,
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 ) ([]*observabilityv1.MetricSeries, error) {
 	if req.GetAggregation() == "rate" {
 		sums, err := c.queryTrafficMetrics(ctx, req, monotonicSums)
@@ -141,7 +160,7 @@ func (c *Client) QueryMetrics(
 	return result, nil
 }
 
-func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout time.Duration) (string, []any) {
+func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, []any) {
 	aggFunc := aggregationFunctions[req.GetAggregation()]
 	interval := req.GetIntervalSeconds()
 
@@ -212,7 +231,7 @@ func buildMetricsQuery(req *observabilityv1.QueryMetricsRequest, queryTimeout ti
 // topGroupsQuery ranks the groups by their aggregate over the range, or by their lowest average for
 // min, then aggregates each bucket with every group past top_groups merged into one rest group.
 func topGroupsQuery(
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 	resource, source string,
 	queryTimeout time.Duration,
 ) string {
@@ -269,7 +288,7 @@ func IsPodLimitMetric(metric string) bool {
 const limitLookback = 5 * time.Minute
 
 // podLimitsQuery is each pod's limit: the sum over its containers of the limit metric's latest value.
-func podLimitsQuery(req *observabilityv1.QueryMetricsRequest, limitMetric string) (string, []any) {
+func podLimitsQuery(req *MetricsQuery, limitMetric string) (string, []any) {
 	b := &positionalBinder{}
 	start := req.GetStartTime().AsTime().Add(-limitLookback)
 	filters := metricsScope(req, b)
@@ -297,7 +316,7 @@ func metricSamples(metric string, start, end time.Time, b binder) []string {
 
 // metricsFilters is the scope every metrics query shares plus its attribute filters, binding every
 // value through b.
-func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string {
+func metricsFilters(req *MetricsQuery, b binder) []string {
 	whereParts := metricsScope(req, b)
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
 		whereParts = append(whereParts,
@@ -316,7 +335,7 @@ func metricsFilters(req *observabilityv1.QueryMetricsRequest, b binder) []string
 }
 
 // metricsScope selects the request's workspace, environment, regions and resources.
-func metricsScope(req *observabilityv1.QueryMetricsRequest, b binder) []string {
+func metricsScope(req *MetricsQuery, b binder) []string {
 	whereParts := []string{workspaceColumn + " = " + b.str(req.GetWorkspaceId())}
 	if req.GetEnvironmentId() != "" {
 		whereParts = append(whereParts, environmentColumn+" = "+b.str(req.GetEnvironmentId()))
@@ -348,7 +367,7 @@ func newGroupKey(values []string) groupKey {
 
 // seriesGroups are the identities that split a resource's series: the pod for by_pod, the
 // request's group, or none.
-func seriesGroups(req *observabilityv1.QueryMetricsRequest) []seriesGroup {
+func seriesGroups(req *MetricsQuery) []seriesGroup {
 	if req.GetByPod() {
 		return []seriesGroup{podGroup}
 	}
@@ -356,7 +375,7 @@ func seriesGroups(req *observabilityv1.QueryMetricsRequest) []seriesGroup {
 }
 
 // groupColumn is the array of group values a series belongs to, empty without grouping.
-func groupColumn(req *observabilityv1.QueryMetricsRequest) string {
+func groupColumn(req *MetricsQuery) string {
 	groups := seriesGroups(req)
 	columns := make([]string, 0, len(groups))
 	for _, group := range groups {
@@ -370,7 +389,7 @@ func groupColumn(req *observabilityv1.QueryMetricsRequest) string {
 
 func labelGroup(
 	series *observabilityv1.MetricSeries,
-	req *observabilityv1.QueryMetricsRequest,
+	req *MetricsQuery,
 	values []string,
 	rest bool,
 ) {
@@ -388,7 +407,7 @@ func labelGroup(
 
 // Each pod counts by the share of the bucket it reported in, measured against the resource's most
 // complete pod, so usage neither grows with scrape frequency nor doubles while a rollout overlaps pods.
-func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.Duration) (string, []any) {
+func sumPodMetricsQuery(req *MetricsQuery, timeout time.Duration) (string, []any) {
 	b := &positionalBinder{}
 	filters := metricsFilters(req, b)
 	filters = append(
@@ -417,14 +436,14 @@ func sumPodMetricsQuery(req *observabilityv1.QueryMetricsRequest, timeout time.D
 	return query, b.args
 }
 
-func metricRegionColumn(req *observabilityv1.QueryMetricsRequest) string {
+func metricRegionColumn(req *MetricsQuery) string {
 	if req.GetByRegion() {
 		return "ResourceAttributes['loco.region']"
 	}
 	return "''"
 }
 
-func labelRegion(series *observabilityv1.MetricSeries, req *observabilityv1.QueryMetricsRequest, region string) {
+func labelRegion(series *observabilityv1.MetricSeries, req *MetricsQuery, region string) {
 	if !req.GetByRegion() {
 		return
 	}

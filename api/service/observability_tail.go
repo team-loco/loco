@@ -33,6 +33,15 @@ func (s *ObservabilityServer) TailLogs(
 	req *observabilityv1.TailLogsRequest,
 	stream observabilityv1connect.ObservabilityServiceTailLogsServerStream,
 ) (err error) {
+	return s.tailLogs(ctx, req, stream.SendHeaders, stream.Send)
+}
+
+func (s *ObservabilityServer) tailLogs(
+	ctx context.Context,
+	req *observabilityv1.TailLogsRequest,
+	sendHeaders func() error,
+	send func(*observabilityv1.TailLogsResponse) error,
+) (err error) {
 	started := time.Now()
 	if validationErr := guardrails.ValidateTailRequest(req, started); validationErr != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, validationErr)
@@ -43,14 +52,14 @@ func (s *ObservabilityServer) TailLogs(
 	}
 	query.Start, query.Limit = started.Add(-defaultTailLookback), tailPageSize
 	if start := req.GetStartTime(); start != nil {
-		query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), req.GetInstallation(), logRetention, start.AsTime())
+		query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), s.platform, logRetention, start.AsTime())
 		if err != nil {
 			return err
 		}
 	}
 	ctx, stop, err := auth.GuardStream(ctx, func(check context.Context) error {
 		return s.authorizeRead(
-			check, req.GetWorkspaceId(), req.GetInstallation(), req.GetEnvironmentId(), req.GetResourceIds(),
+			check, req.GetWorkspaceId(), s.platform, req.GetEnvironmentId(), req.GetResourceIds(),
 		)
 	})
 	if err != nil {
@@ -65,14 +74,14 @@ func (s *ObservabilityServer) TailLogs(
 	defer cancel()
 	defer otelsetup.RecordCancellationCause(ctx)
 	// The first poll can find nothing for seconds; open the stream for the client before it.
-	if err = stream.SendHeaders(); err != nil {
+	if err = sendHeaders(); err != nil {
 		return err
 	}
 	return s.tailLoop(ctx, query, func(response *observabilityv1.TailLogsResponse) error {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return contextErr
 		}
-		return stream.Send(response)
+		return send(response)
 	})
 }
 

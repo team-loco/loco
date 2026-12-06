@@ -16,8 +16,6 @@ service UserService {
   rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
   // UpdateUser updates user information.
   rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse);
-  // ListUsers lists users with pagination and an optional name or email search. It requires system read.
-  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
   // GetAccountDeletionImpact previews deleting the current session account, or user_id's with system read.
   rpc GetAccountDeletionImpact(GetAccountDeletionImpactRequest) returns (GetAccountDeletionImpactResponse);
   // DeleteUser deletes a user account. It requires system admin, or the user's own account.
@@ -28,10 +26,6 @@ service UserService {
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   // RevokeSession ends a session owned by the signed-in account, or by user_id with system admin.
   rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);
-  // RevokeUserSessions ends every session of a user. It requires system admin.
-  rpc RevokeUserSessions(RevokeUserSessionsRequest) returns (RevokeUserSessionsResponse);
-  // SetUserStatus suspends or reinstates a user. Requires system admin.
-  rpc SetUserStatus(SetUserStatusRequest) returns (SetUserStatusResponse);
 }
 
 // User represents a user account with OAuth identity and profile information.
@@ -81,26 +75,8 @@ message UpdateUserResponse {
 }
 
 // ListUsersRequest is the request to list users.
-message ListUsersRequest {
-  int32 page_size = 1 [(buf.validate.field).int32 = {
-    gte: 0
-    lte: 200
-  }]; // default: 50, max: 200
-  string page_token = 2; // cursor from previous page (base64-encoded timestamp+id)
-  // Only users whose name or email contains this text, ignoring case.
-  string query = 3 [(buf.validate.field).string.max_len = 200];
-  // Sets total_count in the response.
-  bool include_total_count = 4;
-}
 
 // ListUsersResponse is the response containing user list.
-message ListUsersResponse {
-  repeated User users = 1;
-  string next_page_token = 2; // empty if no more pages
-  // The users the query matches, ignoring page_token; set when include_total_count is.
-  // Exact up to 10,000; 10,001 means more than 10,000.
-  int32 total_count = 3;
-}
 
 // WhoAmIRequest is the request to get the current authenticated user.
 message WhoAmIRequest {}
@@ -127,20 +103,8 @@ enum UserStatus {
 }
 
 // SetUserStatusRequest is the request to suspend or reinstate a user.
-message SetUserStatusRequest {
-  oneof key {
-    option (buf.validate.oneof).required = true;
-    string user_id = 1 [(buf.validate.field).string.uuid = true];
-    string email = 2 [(buf.validate.field).string.email = true];
-  }
-  UserStatus status = 3 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
-}
 
 // SetUserStatusResponse is the response after changing a user's status.
-message SetUserStatusResponse {}
 
 // DeleteUserRequest is the request to delete a user.
 message DeleteUserRequest {
@@ -239,9 +203,3 @@ message RevokeSessionRequest {
 }
 
 message RevokeSessionResponse {}
-
-message RevokeUserSessionsRequest {
-  string user_id = 1 [(buf.validate.field).string.uuid = true];
-}
-
-message RevokeUserSessionsResponse {}

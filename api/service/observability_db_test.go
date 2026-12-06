@@ -14,6 +14,7 @@ import (
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
@@ -78,7 +79,6 @@ func (f *observabilityFixture) client(t *testing.T, clickhouse *chClient.Client)
 // A read call's workspace argument is a workspace ID or one of these scope selections.
 const (
 	installationScope = "installation"
-	bothScopes        = "both"
 	noScope           = "neither"
 )
 
@@ -86,17 +86,13 @@ func scopeWorkspace(scope string) string {
 	switch scope {
 	case installationScope, noScope:
 		return ""
-	case bothScopes:
-		return observabilityTestWorkspace
 	}
 	return scope
 }
 
-func scopeInstallation(scope string) bool { return scope == installationScope || scope == bothScopes }
-
 func traceScope(workspace string, resources []string) *observabilityv1.TraceScope {
 	return &observabilityv1.TraceScope{
-		WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace), ResourceIds: resources,
+		WorkspaceId: scopeWorkspace(workspace), ResourceIds: resources,
 	}
 }
 
@@ -110,15 +106,32 @@ func readCalls() map[string]readCall {
 	return map[string]readCall{
 		"QueryLogs": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
 			start, end := window()
+			if workspace == installationScope {
+				_, err := client.admin.QueryLogs(ctx, &adminv1.QueryLogsRequest{
+					StartTime: start, EndTime: end,
+				})
+				return err
+			}
+
 			_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
+				WorkspaceId: scopeWorkspace(workspace),
 				ResourceIds: resources, StartTime: start, EndTime: end,
 			})
 			return err
 		},
 		"TailLogs": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
+			if workspace == installationScope {
+				stream, err := client.admin.TailLogs(ctx, &adminv1.TailLogsRequest{})
+				if err != nil {
+					return err
+				}
+				defer stream.Close()
+				_, err = stream.Receive()
+				return err
+			}
+
 			stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
+				WorkspaceId: scopeWorkspace(workspace),
 				ResourceIds: resources,
 			})
 			if err != nil {
@@ -130,15 +143,30 @@ func readCalls() map[string]readCall {
 		},
 		"QueryMetrics": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
 			start, end := window()
+			if workspace == installationScope {
+				_, err := client.admin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
+					StartTime: start, EndTime: end,
+					MetricName: requestCountMetric, IntervalSeconds: 60, Aggregation: maxAggregation,
+				})
+				return err
+			}
+
 			_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
+				WorkspaceId: scopeWorkspace(workspace),
 				ResourceIds: resources, StartTime: start, EndTime: end,
-				MetricName: "http.server.requests", IntervalSeconds: 60, Aggregation: maxAggregation,
+				MetricName: requestCountMetric, IntervalSeconds: 60, Aggregation: maxAggregation,
 			})
 			return err
 		},
 		"ListTraces": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
 			start, end := window()
+			if workspace == installationScope {
+				_, err := client.admin.ListTraces(ctx, &adminv1.ListTracesRequest{
+					StartTime: start, EndTime: end,
+				})
+				return err
+			}
+
 			_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
 				Scope:     traceScope(workspace, resources),
 				StartTime: start, EndTime: end,
@@ -147,8 +175,16 @@ func readCalls() map[string]readCall {
 		},
 		"QueryLogBuckets": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
 			start, end := window()
+			if workspace == installationScope {
+				_, err := client.admin.QueryLogBuckets(ctx, &adminv1.QueryLogBucketsRequest{
+					StartTime: start, EndTime: end,
+					IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				})
+				return err
+			}
+
 			_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
+				WorkspaceId: scopeWorkspace(workspace),
 				ResourceIds: resources, StartTime: start, EndTime: end,
 				IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
 			})
@@ -161,6 +197,13 @@ func readCalls() map[string]readCall {
 			resources []string,
 		) error {
 			start, end := window()
+			if workspace == installationScope {
+				_, err := client.admin.QueryTraceBuckets(ctx, &adminv1.QueryTraceBucketsRequest{
+					StartTime: start, EndTime: end, IntervalSeconds: 60,
+				})
+				return err
+			}
+
 			_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
 				Scope:     traceScope(workspace, resources),
 				StartTime: start, EndTime: end, IntervalSeconds: 60,
@@ -168,6 +211,13 @@ func readCalls() map[string]readCall {
 			return err
 		},
 		"GetTrace": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
+			if workspace == installationScope {
+				_, err := client.admin.GetTrace(ctx, &adminv1.GetTraceRequest{
+					TraceId: observabilityTestTraceID,
+				})
+				return err
+			}
+
 			_, err := client.GetTrace(ctx, &observabilityv1.GetTraceRequest{
 				Scope:   traceScope(workspace, resources),
 				TraceId: observabilityTestTraceID,
@@ -217,7 +267,6 @@ func TestObservabilityReadsNeedWorkspaceReadOrReadOnEveryNamedResource(t *testin
 		{"organization reader in the system scope", orgReader, system, nil, connect.CodePermissionDenied},
 		{"resource reader in the system scope", resourceReader, system, nil, connect.CodePermissionDenied},
 		{"caller without scopes in the system scope", stranger, system, nil, connect.CodePermissionDenied},
-		{"both workspace and installation", systemReader, bothScopes, nil, connect.CodeInvalidArgument},
 		{"neither workspace nor installation", systemReader, noScope, nil, connect.CodeInvalidArgument},
 		{
 			"system admin naming the system tenant as a workspace",
@@ -226,11 +275,6 @@ func TestObservabilityReadsNeedWorkspaceReadOrReadOnEveryNamedResource(t *testin
 		{
 			"system reader naming the system tenant as a workspace",
 			systemReader, systemtenant.WorkspaceID, nil, connect.CodePermissionDenied,
-		},
-		{"system reader naming a resource", systemReader, system, []string{resource}, connect.CodeInvalidArgument},
-		{
-			"workspace reader naming a resource in the system scope",
-			workspaceReader, system, []string{resource}, connect.CodePermissionDenied,
 		},
 		{
 			"resource reader at the cap",
@@ -291,6 +335,8 @@ func TestRequestMetricsAuthorizesTheNamedResource(t *testing.T) {
 	}
 }
 
+const requestCountMetric = "http.server.requests"
+
 const testEnvironmentIDForRequestMetrics = "66666666-7777-8888-9999-000000000000"
 
 // retentionRead reads one signal from start to end.
@@ -312,27 +358,56 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 		read retentionRead
 	}{
 		{"logs", 1, func(ctx context.Context, workspace string, start, end time.Time) error {
+			if workspace == installationScope {
+				_, err := client.admin.QueryLogs(ctx, &adminv1.QueryLogsRequest{
+					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				})
+				return err
+			}
+
 			_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				WorkspaceId: scopeWorkspace(workspace),
+				StartTime:   timestamppb.New(start), EndTime: timestamppb.New(end),
 			})
 			return err
 		}},
 		{"log buckets", 1, func(ctx context.Context, workspace string, start, end time.Time) error {
+			if workspace == installationScope {
+				_, err := client.admin.QueryLogBuckets(ctx, &adminv1.QueryLogBucketsRequest{
+					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+					IntervalSeconds: 3600, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				})
+				return err
+			}
+
 			_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				WorkspaceId: scopeWorkspace(workspace),
+				StartTime:   timestamppb.New(start), EndTime: timestamppb.New(end),
 				IntervalSeconds: 3600, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
 			})
 			return err
 		}},
 		{"traces", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
+			if workspace == installationScope {
+				_, err := client.admin.ListTraces(ctx, &adminv1.ListTracesRequest{
+					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				})
+				return err
+			}
+
 			_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
 				Scope: traceScope(workspace, nil), StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
 			})
 			return err
 		}},
 		{"trace buckets", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
+			if workspace == installationScope {
+				_, err := client.admin.QueryTraceBuckets(ctx, &adminv1.QueryTraceBucketsRequest{
+					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end), IntervalSeconds: 3600,
+				})
+				return err
+			}
+
 			_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
 				Scope:     traceScope(workspace, nil),
 				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end), IntervalSeconds: 3600,
@@ -340,10 +415,18 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 			return err
 		}},
 		{"metrics", 3, func(ctx context.Context, workspace string, start, end time.Time) error {
+			if workspace == installationScope {
+				_, err := client.admin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
+					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+					MetricName: requestCountMetric, IntervalSeconds: 3600, Aggregation: "sum",
+				})
+				return err
+			}
+
 			_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: scopeWorkspace(workspace), Installation: scopeInstallation(workspace),
-				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
-				MetricName: "http.server.requests", IntervalSeconds: 3600, Aggregation: "sum",
+				WorkspaceId: scopeWorkspace(workspace),
+				StartTime:   timestamppb.New(start), EndTime: timestamppb.New(end),
+				MetricName: requestCountMetric, IntervalSeconds: 3600, Aggregation: "sum",
 			})
 			return err
 		}},

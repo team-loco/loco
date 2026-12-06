@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -54,7 +56,7 @@ func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
 	orgs := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
 	if _, err := orgs.SuspendOrg(
 		withInstallationRole(f.owner),
-		&orgv1.SuspendOrgRequest{OrgId: f.orgID, Reason: operatorReason},
+		&adminv1.SuspendOrgRequest{OrgId: f.orgID, Reason: operatorReason},
 	); err != nil {
 		t.Fatalf("suspend: %v", err)
 	}
@@ -125,7 +127,10 @@ func TestTokenActorsFollowTheirUser(t *testing.T) {
 		t.Fatalf("member token: %v", err)
 	}
 	if _, err := orgs.SuspendOrg(
-		asToken(operatorContext(t, genDb.ScopeAdmin)), &orgv1.SuspendOrgRequest{OrgId: f.orgID, Reason: operatorReason},
+		asToken(
+			operatorContext(t, genDb.ScopeAdmin),
+		),
+		&adminv1.SuspendOrgRequest{OrgId: f.orgID, Reason: operatorReason},
 	); err != nil {
 		t.Fatalf("operator token: %v", err)
 	}
@@ -194,7 +199,7 @@ func TestClusterChangesAreRecordedWithoutAnOrganization(t *testing.T) {
 	}
 	var got []string
 	reader := operatorContext(t, genDb.ScopeAdmin)
-	listed := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true})
+	listed := listAdminAudit(t, f, reader, &adminv1.ListAuditRequest{InstallationOnly: true})
 	for _, e := range listed {
 		if e.GetOrgId() != "" || e.GetActedAsOperator() {
 			t.Fatalf("installation event %v carries an organization or an operator mark", e)
@@ -220,7 +225,7 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	reader := operatorContext(t, genDb.ScopeAdmin)
 	all := dbtest.AuditRecords(t, f.pool)
 	orgs := map[string]bool{}
-	for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{}) {
+	for _, e := range listAdminAudit(t, f, reader, &adminv1.ListAuditRequest{}) {
 		orgs[e.GetOrgId()] = true
 	}
 	for _, id := range []string{f.orgID, other.orgID.String(), ""} {
@@ -234,11 +239,11 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 			wantOther = append(wantOther, e.Action)
 		}
 	}
-	page := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{OrgId: other.orgID.String()})
+	page := listAdminAudit(t, f, reader, &adminv1.ListAuditRequest{OrgId: other.orgID.String()})
 	if !slices.Equal(auditActions(page), wantOther) || len(wantOther) == 0 {
 		t.Errorf("organization filter returned %v, want %v", auditActions(page), wantOther)
 	}
-	installation := listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true})
+	installation := listAdminAudit(t, f, reader, &adminv1.ListAuditRequest{InstallationOnly: true})
 	if len(installation) == 0 {
 		t.Fatal("installation-only listing is empty")
 	}
@@ -247,7 +252,7 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 			t.Errorf("installation-only listing returned %v", e)
 		}
 	}
-	paged, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
+	paged, err := f.adminAudit.ListAudit(reader, &adminv1.ListAuditRequest{
 		PageSize: 1, IncludeTotalCount: true, Actions: []string{audit.OrgCreated},
 	})
 	if err != nil {
@@ -259,7 +264,7 @@ func TestSystemReaderListsEveryOrganizationAndTheInstallation(t *testing.T) {
 	if paged.GetNextPageToken() == "" {
 		t.Fatal("paged has no next page token")
 	}
-	next, err := f.audit.ListAudit(reader, &auditv1.ListAuditRequest{
+	next, err := f.adminAudit.ListAudit(reader, &adminv1.ListAuditRequest{
 		PageSize: 1, Actions: []string{audit.OrgCreated}, PageToken: paged.GetNextPageToken(),
 	})
 	if err != nil {
@@ -283,7 +288,7 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 	reader := operatorContext(t, genDb.ScopeAdmin)
 	orgNames := func() map[string]string {
 		names := map[string]string{}
-		for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{}) {
+		for _, e := range listAdminAudit(t, f, reader, &adminv1.ListAuditRequest{}) {
 			names[e.GetAction()+" "+e.GetOrgId()] = e.GetOrgName()
 		}
 		return names
@@ -298,7 +303,7 @@ func TestSystemListingNamesEachEventsOrganization(t *testing.T) {
 	if names := orgNames(); names[updated] != "" || names[created] != name {
 		t.Errorf("after deletion names = %v, want empty for org.updated and %q for org.created", names, name)
 	}
-	for _, e := range listOrgAudit(t, f, reader, &auditv1.ListAuditRequest{InstallationOnly: true}) {
+	for _, e := range listAdminAudit(t, f, reader, &adminv1.ListAuditRequest{InstallationOnly: true}) {
 		if e.GetOrgName() != "" {
 			t.Errorf("installation event %v has an organization name", e)
 		}
@@ -318,16 +323,16 @@ func TestMemberCannotListInstallationEvents(t *testing.T) {
 			t.Fatalf("a member sees the installation event %v", e)
 		}
 	}
-	for name, req := range map[string]*auditv1.ListAuditRequest{
+	for name, req := range map[string]*adminv1.ListAuditRequest{
 		"every organization": {},
 		"installation only":  {InstallationOnly: true},
 	} {
-		_, err := f.audit.ListAudit(f.owner, req)
+		_, err := f.adminAudit.ListAudit(f.owner, req)
 		if connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Errorf("%s: code = %v, want PermissionDenied", name, connect.CodeOf(err))
 		}
 	}
-	_, err := f.audit.ListAudit(operatorContext(t, genDb.ScopeAdmin), &auditv1.ListAuditRequest{
+	_, err := f.adminAudit.ListAudit(operatorContext(t, genDb.ScopeAdmin), &adminv1.ListAuditRequest{
 		OrgId: f.orgID, InstallationOnly: true,
 	})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {

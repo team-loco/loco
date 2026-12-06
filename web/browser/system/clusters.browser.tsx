@@ -1,8 +1,8 @@
+import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { ClusterAdminService, ClusterSchema, ClusterRole, NodeCapacitySchema } from "@gen/loco/cluster/v1/cluster_pb";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { Route, Routes } from "react-router";
@@ -81,7 +81,7 @@ function clusterApi(scope = Scope.ADMIN) {
 				totalCount: 0,
 			}),
 		})
-		.on(ObservabilityService, {
+		.on(ObservabilityAdminService, {
 			queryMetrics: () => ({
 				series: [
 					{
@@ -245,7 +245,7 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 				};
 			},
 		})
-		.on(ObservabilityService, { queryMetrics: () => ({}) });
+		.on(ObservabilityAdminService, { queryMetrics: () => ({}) });
 	await setup(api, detail);
 	const issues = page.getByRole("region", { name: "Issues", exact: true });
 	await expect.element(issues.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
@@ -331,7 +331,7 @@ test("node and cluster transitions clear previous usage while sending installati
 	const api = capacityApi(clusterApi());
 	const held = api.hold<{}>();
 	let pending = false;
-	api.on(ObservabilityService, {
+	api.on(ObservabilityAdminService, {
 		queryMetrics: async () => {
 			if (pending) return await held.response;
 			return { series: [{ points: [{ timestamp: timestampFromMs(Date.now() - 60000), value: 1 }] }] };
@@ -354,27 +354,23 @@ test("node and cluster transitions clear previous usage while sending installati
 	await expect
 		.poll(
 			() =>
-				api.requests(ObservabilityService, "queryMetrics").filter((r) => r.attributes["cluster"] === "cluster-1")
+				api.requests(ObservabilityAdminService, "queryMetrics").filter((r) => r.attributes["cluster"] === "cluster-1")
 					.length,
 		)
 		.toBe(2);
 	await expect
 		.poll(() => signals().flatMap((signal) => [...signal.querySelectorAll('[data-slot="skeleton"]')]).length)
 		.toBe(2);
-	for (const request of api.requests(ObservabilityService, "queryMetrics")) {
+	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
 		expect(request).toMatchObject({
-			installation: true,
-			workspaceId: "",
-			environmentId: "",
-			resourceIds: [],
 			aggregation: "avg",
 		});
 		expect(["k8s.node.cpu.usage", "k8s.node.memory.working_set"]).toContain(request.metricName);
 		expect(Object.keys(request.attributes).toSorted()).toEqual(["cluster", "node"]);
 	}
-	expect(api.requests(ObservabilityService, "queryMetrics").some((r) => r.attributes["node"] === "node-0001")).toBe(
-		true,
-	);
+	expect(
+		api.requests(ObservabilityAdminService, "queryMetrics").some((r) => r.attributes["node"] === "node-0001"),
+	).toBe(true);
 	await expect.element(page.getByRole("row", { name: "Inspect node-0000", exact: true })).not.toMatchTextContent("%");
 	await expect
 		.poll(
@@ -443,9 +439,9 @@ test("native usage loads before reservations have ever reported", async () => {
 	await expect
 		.poll(() => document.querySelectorAll('[aria-label="CPU over time"],[aria-label="Memory over time"]').length)
 		.toBe(2);
-	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThanOrEqual(2);
+	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThanOrEqual(2);
 	expect(api.requests(ClusterAdminService, "getNodeAllocations")).toHaveLength(0);
-	for (const request of api.requests(ObservabilityService, "queryMetrics"))
+	for (const request of api.requests(ObservabilityAdminService, "queryMetrics"))
 		expect(request.attributes).toEqual({ cluster: clusterId, node: "node-without-sample" });
 });
 

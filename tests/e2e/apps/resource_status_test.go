@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -18,7 +20,6 @@ import (
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
@@ -806,7 +807,10 @@ func (s *status) cancelKeepsPreviousServing(t *testing.T) {
 func (s *status) suspension(t *testing.T) {
 	const app = statusApp
 	w, dir, selector := s.w, s.dir, s.selector
-	_, err := p.User.Org.SuspendOrg(t.Context(), &orgv1.SuspendOrgRequest{OrgId: w.OrgID, Reason: suspensionReason})
+	_, err := p.User.OrgAdmin.SuspendOrg(
+		t.Context(),
+		&adminv1.SuspendOrgRequest{OrgId: w.OrgID, Reason: suspensionReason},
+	)
 	if code := connect.CodeOf(err); code != connect.CodePermissionDenied {
 		t.Errorf(
 			"an organization member suspending the organization: code %v (%v), want permission_denied",
@@ -814,9 +818,9 @@ func (s *status) suspension(t *testing.T) {
 			err,
 		)
 	}
-	suspended, err := p.Admin.Org.SuspendOrg(
+	suspended, err := p.Admin.OrgAdmin.SuspendOrg(
 		t.Context(),
-		&orgv1.SuspendOrgRequest{OrgId: w.OrgID, Reason: suspensionReason},
+		&adminv1.SuspendOrgRequest{OrgId: w.OrgID, Reason: suspensionReason},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -846,7 +850,7 @@ func (s *status) suspension(t *testing.T) {
 	if out := w.MustLoco(t, dir, "resource", "status", app).Stdout; !strings.Contains(out, app) {
 		t.Errorf("the service does not read while suspended:\n%s", out)
 	}
-	if _, err := p.Admin.Org.ResumeOrg(t.Context(), &orgv1.ResumeOrgRequest{OrgId: w.OrgID}); err != nil {
+	if _, err := p.Admin.OrgAdmin.ResumeOrg(t.Context(), &adminv1.ResumeOrgRequest{OrgId: w.OrgID}); err != nil {
 		t.Fatal(err)
 	}
 	platform.Eventually(t, statusTimeout, "the resumed app's pod to run", func(context.Context) error {

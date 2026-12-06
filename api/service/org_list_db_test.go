@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -58,7 +60,7 @@ func newOrgListFixture(t *testing.T) (*membershipAPI, orgListFixture) {
 	return a, f
 }
 
-func listedOrgIDs(response *orgv1.ListOrgsResponse) []string {
+func listedOrgIDs(response *adminv1.ListOrgsResponse) []string {
 	ids := make([]string, 0, len(response.GetOrgs()))
 	for _, summary := range response.GetOrgs() {
 		ids = append(ids, summary.GetOrganization().GetId())
@@ -69,7 +71,7 @@ func listedOrgIDs(response *orgv1.ListOrgsResponse) []string {
 func TestListOrgsShowsEveryOrganizationToASystemReader(t *testing.T) {
 	t.Parallel()
 	_, f := newOrgListFixture(t)
-	response, err := f.reader.clients.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{
+	response, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{
 		IncludeTotalCount: true, OrderBy: orgv1.OrgOrder_ORG_ORDER_NAME,
 	})
 	if err != nil {
@@ -114,7 +116,7 @@ func TestListOrgsSearchesNameIDAndOwnerEmail(t *testing.T) {
 		"nobody":                nil,
 		"%":                     nil,
 	} {
-		response, err := f.reader.clients.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{
+		response, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{
 			Query: query, IncludeTotalCount: true,
 		})
 		if err != nil {
@@ -133,7 +135,7 @@ func TestListOrgsFiltersByState(t *testing.T) {
 		orgv1.OrgState_ORG_STATE_SUSPENDED: {f.beta},
 		orgv1.OrgState_ORG_STATE_ACTIVE:    {f.gamma, f.alpha},
 	} {
-		response, err := f.reader.clients.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{
+		response, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{
 			State: state, IncludeTotalCount: true,
 		})
 		if err != nil {
@@ -162,7 +164,7 @@ func TestListOrgsPagesInEveryOrder(t *testing.T) {
 		var got []string
 		token := ""
 		for range 3 {
-			response, err := f.reader.clients.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{
+			response, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{
 				PageSize: 1, PageToken: token, OrderBy: tc.order, Descending: tc.descending, IncludeTotalCount: true,
 			})
 			if err != nil {
@@ -196,8 +198,8 @@ func TestListOrgsPagesEveryOrganizationOnceWhenKeysTie(t *testing.T) {
 	}
 	for _, order := range []orgv1.OrgOrder{orgv1.OrgOrder_ORG_ORDER_NAME, orgv1.OrgOrder_ORG_ORDER_CREATED_AT} {
 		for _, descending := range []bool{false, true} {
-			request := &orgv1.ListOrgsRequest{OrderBy: order, Descending: descending}
-			whole, err := f.reader.clients.Org.ListOrgs(t.Context(), request)
+			request := &adminv1.ListOrgsRequest{OrderBy: order, Descending: descending}
+			whole, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -210,12 +212,12 @@ func TestListOrgsPagesEveryOrganizationOnceWhenKeysTie(t *testing.T) {
 }
 
 // pageOrgIDs lists every organization in the request's order, one per page.
-func pageOrgIDs(t *testing.T, user membershipUser, request *orgv1.ListOrgsRequest) []string {
+func pageOrgIDs(t *testing.T, user membershipUser, request *adminv1.ListOrgsRequest) []string {
 	t.Helper()
-	request = &orgv1.ListOrgsRequest{OrderBy: request.GetOrderBy(), Descending: request.GetDescending(), PageSize: 1}
+	request = &adminv1.ListOrgsRequest{OrderBy: request.GetOrderBy(), Descending: request.GetDescending(), PageSize: 1}
 	var ids []string
 	for {
-		response, err := user.clients.Org.ListOrgs(t.Context(), request)
+		response, err := user.clients.OrgAdmin.ListOrgs(t.Context(), request)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,8 +237,8 @@ func TestListOrgsPagesPastTheLongestName(t *testing.T) {
 	if _, err := erin.clients.Org.CreateOrg(t.Context(), &orgv1.CreateOrgRequest{Name: new(longest)}); err != nil {
 		t.Fatal(err)
 	}
-	request := &orgv1.ListOrgsRequest{OrderBy: orgv1.OrgOrder_ORG_ORDER_NAME, Descending: true, PageSize: 1}
-	first, err := f.reader.clients.Org.ListOrgs(t.Context(), request)
+	request := &adminv1.ListOrgsRequest{OrderBy: orgv1.OrgOrder_ORG_ORDER_NAME, Descending: true, PageSize: 1}
+	first, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +249,7 @@ func TestListOrgsPagesPastTheLongestName(t *testing.T) {
 		t.Fatalf("token has %d characters, want one past the old 512 limit", len(first.GetNextPageToken()))
 	}
 	request.PageToken = first.GetNextPageToken()
-	second, err := f.reader.clients.Org.ListOrgs(t.Context(), request)
+	second, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), request)
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
@@ -259,18 +261,18 @@ func TestListOrgsPagesPastTheLongestName(t *testing.T) {
 func TestListOrgsRejectsATokenFromAnotherOrderOrDirection(t *testing.T) {
 	t.Parallel()
 	_, f := newOrgListFixture(t)
-	first, err := f.reader.clients.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{
+	first, err := f.reader.clients.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{
 		PageSize: 1, OrderBy: orgv1.OrgOrder_ORG_ORDER_NAME,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, request := range map[string]*orgv1.ListOrgsRequest{
+	for name, request := range map[string]*adminv1.ListOrgsRequest{
 		"another order":     {OrderBy: orgv1.OrgOrder_ORG_ORDER_CREATED_AT},
 		"another direction": {OrderBy: orgv1.OrgOrder_ORG_ORDER_NAME, Descending: true},
 	} {
 		request.PageSize, request.PageToken = 1, first.GetNextPageToken()
-		_, err = f.reader.clients.Org.ListOrgs(t.Context(), request)
+		_, err = f.reader.clients.OrgAdmin.ListOrgs(t.Context(), request)
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: err = %v, want InvalidArgument", name, err)
 		}
@@ -281,7 +283,7 @@ func TestListOrgsDeniesNonOperators(t *testing.T) {
 	t.Parallel()
 	a, _ := newOrgListFixture(t)
 	member := a.signUp(t, "dana")
-	_, err := member.clients.Org.ListOrgs(t.Context(), &orgv1.ListOrgsRequest{})
+	_, err := member.clients.OrgAdmin.ListOrgs(t.Context(), &adminv1.ListOrgsRequest{})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("organization owner: err = %v, want PermissionDenied", err)
 	}

@@ -1,7 +1,8 @@
 import { createConnectQueryKey, useQuery } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
-import { getOrg, getOrgLimits, listOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { getOrg, getOrgLimits } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { listOrgs } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { Organization } from "@gen/loco/org/v1/org_pb";
 import type { QueryClient } from "@tanstack/react-query";

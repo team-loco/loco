@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/secret/v1/secret.proto.
  */
 export const file_loco_secret_v1_secret: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL3NlY3JldC92MS9zZWNyZXQucHJvdG8SDmxvY28uc2VjcmV0LnYxIssBChFTZXRTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESZQoGdmFsdWVzGAMgAygLMi0ubG9jby5zZWNyZXQudjEuU2V0U2VjcmV0c1JlcXVlc3QuVmFsdWVzRW50cnlCJrpII5oBIAgBIhxyGjIYXltBLVphLXpfXVtBLVphLXowLTlfXSokGi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiLgoNU2VjcmV0VmVyc2lvbhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAEKElNldFNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAxIvCgh2ZXJzaW9ucxgCIAMoCzIdLmxvY28uc2VjcmV0LnYxLlNlY3JldFZlcnNpb24SKwoHdXNlZF9ieRgDIAMoCzIaLmxvY28uc2VjcmV0LnYxLlNlY3JldFVzZXIibwoKU2VjcmV0VXNlchITCgtyZXNvdXJjZV9pZBgBIAEoCRIVCg1yZXNvdXJjZV9zbHVnGAIgASgJEjUKDXJlc291cmNlX3R5cGUYAyABKA4yHi5sb2NvLnJlc291cmNlLnYxLlJlc291cmNlVHlwZSJvChREZWxldGVTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESNQoFbmFtZXMYAyADKAlCJrpII5IBIAgBIhxyGjIYXltBLVphLXpfXVtBLVphLXowLTlfXSokIikKFURlbGV0ZVNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAyI2ChJMaXN0U2VjcmV0c1JlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBIuQBCgZTZWNyZXQSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEhcKD3VwZGF0ZWRfYnlfdHlwZRgDIAEoCRIVCg11cGRhdGVkX2J5X2lkGAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB3VzZWRfYnkYByADKAsyGi5sb2NvLnNlY3JldC52MS5TZWNyZXRVc2VyIj4KE0xpc3RTZWNyZXRzUmVzcG9uc2USJwoHc2VjcmV0cxgBIAMoCzIWLmxvY28uc2VjcmV0LnYxLlNlY3JldCJUChxSZXdyYXBFbnZpcm9ubWVudEtleXNSZXF1ZXN0EiMKDmVudmlyb25tZW50X2lkGAEgASgJQgu6SAjYAQFyA7ABARIPCgduZXdfZGVrGAIgASgIImQKHVJld3JhcEVudmlyb25tZW50S2V5c1Jlc3BvbnNlEhEKCXJld3JhcHBlZBgBIAEoBRIPCgdza2lwcGVkGAIgASgFEh8KF3NraXBwZWRfZW52aXJvbm1lbnRfaWRzGAMgAygJMpADCg1TZWNyZXRTZXJ2aWNlElMKClNldFNlY3JldHMSIS5sb2NvLnNlY3JldC52MS5TZXRTZWNyZXRzUmVxdWVzdBoiLmxvY28uc2VjcmV0LnYxLlNldFNlY3JldHNSZXNwb25zZRJcCg1EZWxldGVTZWNyZXRzEiQubG9jby5zZWNyZXQudjEuRGVsZXRlU2VjcmV0c1JlcXVlc3QaJS5sb2NvLnNlY3JldC52MS5EZWxldGVTZWNyZXRzUmVzcG9uc2USVgoLTGlzdFNlY3JldHMSIi5sb2NvLnNlY3JldC52MS5MaXN0U2VjcmV0c1JlcXVlc3QaIy5sb2NvLnNlY3JldC52MS5MaXN0U2VjcmV0c1Jlc3BvbnNlEnQKFVJld3JhcEVudmlyb25tZW50S2V5cxIsLmxvY28uc2VjcmV0LnYxLlJld3JhcEVudmlyb25tZW50S2V5c1JlcXVlc3QaLS5sb2NvLnNlY3JldC52MS5SZXdyYXBFbnZpcm9ubWVudEtleXNSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3NlY3JldC92MTtzZWNyZXR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_resource_v1_resource]);
+  fileDesc("Chtsb2NvL3NlY3JldC92MS9zZWNyZXQucHJvdG8SDmxvY28uc2VjcmV0LnYxIssBChFTZXRTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESZQoGdmFsdWVzGAMgAygLMi0ubG9jby5zZWNyZXQudjEuU2V0U2VjcmV0c1JlcXVlc3QuVmFsdWVzRW50cnlCJrpII5oBIAgBIhxyGjIYXltBLVphLXpfXVtBLVphLXowLTlfXSokGi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiLgoNU2VjcmV0VmVyc2lvbhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAEKElNldFNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAxIvCgh2ZXJzaW9ucxgCIAMoCzIdLmxvY28uc2VjcmV0LnYxLlNlY3JldFZlcnNpb24SKwoHdXNlZF9ieRgDIAMoCzIaLmxvY28uc2VjcmV0LnYxLlNlY3JldFVzZXIibwoKU2VjcmV0VXNlchITCgtyZXNvdXJjZV9pZBgBIAEoCRIVCg1yZXNvdXJjZV9zbHVnGAIgASgJEjUKDXJlc291cmNlX3R5cGUYAyABKA4yHi5sb2NvLnJlc291cmNlLnYxLlJlc291cmNlVHlwZSJvChREZWxldGVTZWNyZXRzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESNQoFbmFtZXMYAyADKAlCJrpII5IBIAgBIhxyGjIYXltBLVphLXpfXVtBLVphLXowLTlfXSokIikKFURlbGV0ZVNlY3JldHNSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAyI2ChJMaXN0U2VjcmV0c1JlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBIuQBCgZTZWNyZXQSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEhcKD3VwZGF0ZWRfYnlfdHlwZRgDIAEoCRIVCg11cGRhdGVkX2J5X2lkGAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB3VzZWRfYnkYByADKAsyGi5sb2NvLnNlY3JldC52MS5TZWNyZXRVc2VyIj4KE0xpc3RTZWNyZXRzUmVzcG9uc2USJwoHc2VjcmV0cxgBIAMoCzIWLmxvY28uc2VjcmV0LnYxLlNlY3JldDKaAgoNU2VjcmV0U2VydmljZRJTCgpTZXRTZWNyZXRzEiEubG9jby5zZWNyZXQudjEuU2V0U2VjcmV0c1JlcXVlc3QaIi5sb2NvLnNlY3JldC52MS5TZXRTZWNyZXRzUmVzcG9uc2USXAoNRGVsZXRlU2VjcmV0cxIkLmxvY28uc2VjcmV0LnYxLkRlbGV0ZVNlY3JldHNSZXF1ZXN0GiUubG9jby5zZWNyZXQudjEuRGVsZXRlU2VjcmV0c1Jlc3BvbnNlElYKC0xpc3RTZWNyZXRzEiIubG9jby5zZWNyZXQudjEuTGlzdFNlY3JldHNSZXF1ZXN0GiMubG9jby5zZWNyZXQudjEuTGlzdFNlY3JldHNSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3NlY3JldC92MTtzZWNyZXR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_resource_v1_resource]);
 
 /**
  * SetSecretsRequest sets values by name in one environment.
@@ -439,102 +439,6 @@ export const ListSecretsResponseSchema: GenMessage<ListSecretsResponse, {jsonTyp
   messageDesc(file_loco_secret_v1_secret, 8);
 
 /**
- * RewrapEnvironmentKeysRequest selects the environment keys to rewrap. An empty environment_id
- * selects every environment. new_dek replaces the data key and requires environment_id.
- *
- * @generated from message loco.secret.v1.RewrapEnvironmentKeysRequest
- */
-export type RewrapEnvironmentKeysRequest = Message<"loco.secret.v1.RewrapEnvironmentKeysRequest"> & {
-  /**
-   * @generated from field: string environment_id = 1;
-   */
-  environmentId: string;
-
-  /**
-   * @generated from field: bool new_dek = 2;
-   */
-  newDek: boolean;
-};
-
-/**
- * RewrapEnvironmentKeysRequest selects the environment keys to rewrap. An empty environment_id
- * selects every environment. new_dek replaces the data key and requires environment_id.
- *
- * @generated from message loco.secret.v1.RewrapEnvironmentKeysRequest
- */
-export type RewrapEnvironmentKeysRequestJson = {
-  /**
-   * @generated from field: string environment_id = 1;
-   */
-  environmentId?: string;
-
-  /**
-   * @generated from field: bool new_dek = 2;
-   */
-  newDek?: boolean;
-};
-
-/**
- * Describes the message loco.secret.v1.RewrapEnvironmentKeysRequest.
- * Use `create(RewrapEnvironmentKeysRequestSchema)` to create a new message.
- */
-export const RewrapEnvironmentKeysRequestSchema: GenMessage<RewrapEnvironmentKeysRequest, {jsonType: RewrapEnvironmentKeysRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_secret_v1_secret, 9);
-
-/**
- * RewrapEnvironmentKeysResponse counts the keys rewrapped and lists the environments skipped because
- * the provider could not unwrap their key or their key belongs to another provider.
- *
- * @generated from message loco.secret.v1.RewrapEnvironmentKeysResponse
- */
-export type RewrapEnvironmentKeysResponse = Message<"loco.secret.v1.RewrapEnvironmentKeysResponse"> & {
-  /**
-   * @generated from field: int32 rewrapped = 1;
-   */
-  rewrapped: number;
-
-  /**
-   * @generated from field: int32 skipped = 2;
-   */
-  skipped: number;
-
-  /**
-   * @generated from field: repeated string skipped_environment_ids = 3;
-   */
-  skippedEnvironmentIds: string[];
-};
-
-/**
- * RewrapEnvironmentKeysResponse counts the keys rewrapped and lists the environments skipped because
- * the provider could not unwrap their key or their key belongs to another provider.
- *
- * @generated from message loco.secret.v1.RewrapEnvironmentKeysResponse
- */
-export type RewrapEnvironmentKeysResponseJson = {
-  /**
-   * @generated from field: int32 rewrapped = 1;
-   */
-  rewrapped?: number;
-
-  /**
-   * @generated from field: int32 skipped = 2;
-   */
-  skipped?: number;
-
-  /**
-   * @generated from field: repeated string skipped_environment_ids = 3;
-   */
-  skippedEnvironmentIds?: string[];
-};
-
-/**
- * Describes the message loco.secret.v1.RewrapEnvironmentKeysResponse.
- * Use `create(RewrapEnvironmentKeysResponseSchema)` to create a new message.
- */
-export const RewrapEnvironmentKeysResponseSchema: GenMessage<RewrapEnvironmentKeysResponse, {jsonType: RewrapEnvironmentKeysResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_secret_v1_secret, 10);
-
-/**
  * SecretService stores the named secret values of one environment. Any resource in the environment
  * reads one by referring to it from a variable as ${{ secrets.NAME }}. Values are write-only: no RPC
  * returns one.
@@ -573,17 +477,6 @@ export const SecretService: GenService<{
     methodKind: "unary";
     input: typeof ListSecretsRequestSchema;
     output: typeof ListSecretsResponseSchema;
-  },
-  /**
-   * RewrapEnvironmentKeys rewraps environment data keys under the provider's current key, and with
-   * new_dek replaces one environment's data key and re-encrypts its values.
-   *
-   * @generated from rpc loco.secret.v1.SecretService.RewrapEnvironmentKeys
-   */
-  rewrapEnvironmentKeys: {
-    methodKind: "unary";
-    input: typeof RewrapEnvironmentKeysRequestSchema;
-    output: typeof RewrapEnvironmentKeysResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_secret_v1_secret, 0);

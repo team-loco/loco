@@ -43,12 +43,13 @@ const (
 	collectorOtherResourceValue = 300
 )
 
-func collectorRequest(workspace, resource string, timestamp time.Time) *observabilityv1.QueryMetricsRequest {
-	return &observabilityv1.QueryMetricsRequest{
+func collectorRequest(workspace, resource string, timestamp time.Time) *MetricsQuery {
+	return &MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
 		WorkspaceId: workspace, ResourceIds: []string{resource},
 		EnvironmentId: collectorEnvironment, Region: testRegion,
 		StartTime: timestamppb.New(timestamp.Add(-time.Second)), EndTime: timestamppb.New(timestamp.Add(time.Minute)),
 		MetricName: collectorMetric, IntervalSeconds: collectorInterval, Aggregation: collectorAggregation,
+	},
 	}
 }
 

@@ -54,7 +54,7 @@ export function TraceOverview({
 	to,
 	onZoom,
 }: {
-	data: QueryTraceBucketsResponse | undefined;
+	data: Pick<QueryTraceBucketsResponse, "buckets" | "total"> | undefined;
 	loading: boolean;
 	error: unknown;
 	widthSeconds: number;

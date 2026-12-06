@@ -119,7 +119,7 @@ An expired token stops authenticating and stops counting toward `LOCO_LIMIT_TOKE
 An installation's operator can stop everything an organization runs without deleting any of it, for abuse, non-payment or a legal hold. `OrgService.SuspendOrg` takes the organization ID and a reason, and `OrgService.ResumeOrg` lifts the suspension. Both require `system:admin`; organization admins cannot call them.
 
 ```sh
-curl -sS "$LOCO_API/loco.org.v1.OrgService/SuspendOrg" \
+curl -sS "$LOCO_API/loco.admin.v1.OrgAdminService/SuspendOrg" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"orgId":"<org-id>","reason":"Unpaid invoice"}'
 ```

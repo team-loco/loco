@@ -3,6 +3,8 @@ package service
 import (
 	"testing"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -70,8 +72,8 @@ func TestSetUserStatusByEmailReportsDatabaseFailure(t *testing.T) {
 	server := NewUserServer(pool, genDb.New(pool), nil)
 	scopes := []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeAdmin}}
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: scopes, Method: genDb.DeploymentMethodCli})
-	_, err := server.SetUserStatus(ctx, &userv1.SetUserStatusRequest{
-		Key:    &userv1.SetUserStatusRequest_Email{Email: "a@example.com"},
+	_, err := server.SetUserStatus(ctx, &adminv1.SetUserStatusRequest{
+		Key:    &adminv1.SetUserStatusRequest_Email{Email: "a@example.com"},
 		Status: userv1.UserStatus_USER_STATUS_SUSPENDED,
 	})
 	if err == nil || connect.CodeOf(err) == connect.CodeNotFound ||

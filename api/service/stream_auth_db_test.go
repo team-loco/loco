@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/google/uuid"
@@ -85,6 +88,7 @@ func TestIdleEventStreamsObserveCredentialAndPermissionChanges(t *testing.T) {
 			f, userID, workspaceID := newStreamCredentialFixture(t)
 			// Streams poll for events more often than they recheck access.
 			f.events.poll = 250 * time.Millisecond
+			f.adminEvents.poll = 250 * time.Millisecond
 			var scopes []genDb.EntityScope
 			if tc.system {
 				scopes = []genDb.EntityScope{
@@ -102,20 +106,32 @@ func TestIdleEventStreamsObserveCredentialAndPermissionChanges(t *testing.T) {
 			}
 			token := issueStreamCredential(t, f, userID, workspaceID, tc.credential, scopes)
 			clients := streamCredentialClients(t, f, token)
-			request := &eventv1.StreamEventsRequest{}
-			if !tc.system {
-				request.OrgId, request.WorkspaceId = f.orgID, workspaceID.String()
-			}
 			ctx, cancel := context.WithTimeout(t.Context(), streamWait)
 			defer cancel()
-			stream, err := clients.Event.StreamEvents(ctx, request)
-			if err != nil {
-				t.Fatal(err)
+			var receive func() error
+			if tc.system {
+				stream, err := clients.EventAdmin.StreamEvents(ctx, &adminv1.StreamEventsRequest{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer stream.Close()
+				receive = func() error { _, err := stream.Receive(); return err }
+			} else {
+				stream, err := clients.Event.StreamEvents(
+					ctx,
+					&eventv1.StreamEventsRequest{OrgId: f.orgID, WorkspaceId: workspaceID.String()},
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer stream.Close()
+				receive = func() error { _, err := stream.Receive(); return err }
 			}
-			defer stream.Close()
-			if _, err = stream.Receive(); err != nil {
+			if err := receive(); err != nil {
 				t.Fatalf("initial event batch: %v", err)
 			}
+			var err error
+
 			// The mutation uses a separate DB operation after opening the HTTP stream.
 			switch tc.change {
 			case streamDatabaseUnavailable:
@@ -148,7 +164,7 @@ func TestIdleEventStreamsObserveCredentialAndPermissionChanges(t *testing.T) {
 			}
 			// The change is in effect once its write returns; how long the write took is not the stream's.
 			changed, before := time.Now(), f.pool.Stat()
-			if _, err = stream.Receive(); connect.CodeOf(err) != tc.want {
+			if err = receive(); connect.CodeOf(err) != tc.want {
 				pool := f.pool.Stat()
 				t.Fatalf(
 					"idle stream after %s = %v, want %s; %s after the change, since then the pool made %d acquires "+
@@ -184,6 +200,7 @@ func TestIdleDashboardStreamClosesAfterSuspension(t *testing.T) {
 	}
 	server := streamCredentialServer(f.machine, f.queries)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
+	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
 	endpoint := httptest.NewServer(auth.StreamTransport(mux))
@@ -240,6 +257,7 @@ func TestIdleEventStreamReportsDatabaseConnectionFailure(t *testing.T) {
 	machine := tvm.NewVendingMachine(queries, f.machine.Cfg)
 	server := streamCredentialServer(machine, queries)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
+	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
 	token := issueStreamCredential(t, f, userID, workspaceID, streamSession, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), streamWait)
 	defer cancel()
@@ -284,6 +302,7 @@ func TestEventStreamReportsCanceledDependencyAsInternal(t *testing.T) {
 	t.Parallel()
 	f, userID, workspaceID := newStreamCredentialFixture(t)
 	f.events.poll = 250 * time.Millisecond
+	f.adminEvents.poll = 250 * time.Millisecond
 	db := &canceledQueries{DBTX: f.pool}
 	f.events.db = db
 	token := issueStreamCredential(t, f, userID, workspaceID, streamSession, nil)
@@ -309,6 +328,7 @@ func TestOwnedEventStreamSurvivesIssuerDeletionUntilRevocation(t *testing.T) {
 	t.Parallel()
 	f, userID, workspaceID := newStreamCredentialFixture(t)
 	f.events.poll = 250 * time.Millisecond
+	f.adminEvents.poll = 250 * time.Millisecond
 	revoker, _, err := f.machine.Issue(
 		t.Context(),
 		"revoker",
@@ -418,6 +438,7 @@ func streamCredentialClients(t *testing.T, f *eventFixture, token string) *rpc.C
 	t.Helper()
 	server := streamCredentialServer(f.machine, f.queries)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
+	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
 	return streamHTTPClients(t, server, token)
 }
 

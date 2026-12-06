@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,7 +16,6 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -27,8 +28,8 @@ var ErrOrgSuspended = rpcerr.NewCoded(
 
 func (s *OrgServer) SuspendOrg(
 	ctx context.Context,
-	req *orgv1.SuspendOrgRequest,
-) (*orgv1.SuspendOrgResponse, error) {
+	req *adminv1.SuspendOrgRequest,
+) (*adminv1.SuspendOrgResponse, error) {
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
 		return nil, err
@@ -98,13 +99,13 @@ func (s *OrgServer) SuspendOrg(
 	if err != nil {
 		return nil, err
 	}
-	return &orgv1.SuspendOrgResponse{Organization: orgToProto(org)}, nil
+	return &adminv1.SuspendOrgResponse{Organization: orgToProto(org)}, nil
 }
 
 func (s *OrgServer) ResumeOrg(
 	ctx context.Context,
-	req *orgv1.ResumeOrgRequest,
-) (*orgv1.ResumeOrgResponse, error) {
+	req *adminv1.ResumeOrgRequest,
+) (*adminv1.ResumeOrgResponse, error) {
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
 		return nil, err
@@ -151,7 +152,7 @@ func (s *OrgServer) ResumeOrg(
 	if err != nil {
 		return nil, err
 	}
-	return &orgv1.ResumeOrgResponse{Organization: orgToProto(org)}, nil
+	return &adminv1.ResumeOrgResponse{Organization: orgToProto(org)}, nil
 }
 
 func lockOrgForSuspension(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) (genDb.Organization, error) {

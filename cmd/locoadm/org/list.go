@@ -5,6 +5,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+
 	"github.com/spf13/cobra"
 
 	"github.com/team-loco/loco/cmd/internal/auth"
@@ -31,7 +33,7 @@ func listCmd() *cobra.Command {
 			"  locoadm org list --state suspended",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			request := &orgv1.ListOrgsRequest{Query: query}
+			request := &adminv1.ListOrgsRequest{Query: query}
 			if state != "" {
 				var ok bool
 				if request.State, ok = orgStates[state]; !ok {
@@ -44,7 +46,7 @@ func listCmd() *cobra.Command {
 			}
 			orgs, err := paginate.All(func(token string) ([]*orgv1.OrgSummary, string, error) {
 				request.PageToken = token
-				response, listErr := login.Clients.Org.ListOrgs(cmd.Context(), request)
+				response, listErr := login.Clients.OrgAdmin.ListOrgs(cmd.Context(), request)
 				if listErr != nil {
 					return nil, "", listErr
 				}

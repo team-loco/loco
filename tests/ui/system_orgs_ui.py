@@ -13,6 +13,7 @@ args = parser.parse_args()
 state = load_state(args, "system-orgs", "tests/ui/fixtures/system-orgs/scenario.json")
 ui = state["ui_url"]
 ORG_SERVICE = "loco.org.v1.OrgService/"
+ORG_ADMIN_SERVICE = "loco.admin.v1.OrgAdminService/"
 
 
 def org_row(page, name):
@@ -180,7 +181,7 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     )
     with expect_rpc(
         page,
-        ORG_SERVICE + "SetOrgLimits",
+        ORG_ADMIN_SERVICE + "SetOrgLimits",
         lambda body: (
             body.get("reason") == "raised for onboarding"
             and body.get("limits") == {"membersPerOrg": 40}
@@ -204,7 +205,7 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     dialog.get_by_role("textbox", name="Reason", exact=True).fill("onboarding finished")
     with expect_rpc(
         page,
-        ORG_SERVICE + "SetOrgLimits",
+        ORG_ADMIN_SERVICE + "SetOrgLimits",
         lambda body: (
             body.get("reason") == "onboarding finished"
             and body.get("updateMask") == "membersPerOrg"
@@ -228,7 +229,7 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     dialog.get_by_role("textbox", name="Reason", exact=True).fill("Unpaid invoice")
     with expect_rpc(
         page,
-        ORG_SERVICE + "SuspendOrg",
+        ORG_ADMIN_SERVICE + "SuspendOrg",
         lambda body: (
             body.get("orgId") == labs and body.get("reason") == "Unpaid invoice"
         ),
@@ -263,7 +264,7 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     page.get_by_role("button", name="Resume", exact=True).click()
     dialog = page.get_by_role("alertdialog")
     with expect_rpc(
-        page, ORG_SERVICE + "ResumeOrg", lambda body: body.get("orgId") == labs
+        page, ORG_ADMIN_SERVICE + "ResumeOrg", lambda body: body.get("orgId") == labs
     ):
         dialog.get_by_role("button", name="Resume organization", exact=True).click()
     expect(page.get_by_role("button", name="Suspend", exact=True)).to_be_visible()
