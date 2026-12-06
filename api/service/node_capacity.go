@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
@@ -25,6 +26,7 @@ const clusterNodePage = 10
 
 const allocationKindResource = "resource"
 const allocationKindNamespace = "namespace"
+const noResourceName = "No resource"
 
 func (s *ClusterAdminServer) allocationRead(ctx context.Context, req proto.Message) error {
 	if err := authorizeSystem(ctx, s.authz, actions.ListClusters); err != nil {
@@ -117,7 +119,13 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
-	node, native, err := s.clickhouse.CapacityNodeNative(ctx, sample.Cluster, req.GetNode())
+	var node ch.NodeCapacity
+	var native bool
+	if req.GetNode() == "" {
+		node, native, err = s.clickhouse.CapacityClusterNative(ctx, sample)
+	} else {
+		node, native, err = s.clickhouse.CapacityNodeNative(ctx, sample.Cluster, req.GetNode())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +133,27 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if err != nil {
 		return nil, err
 	}
+	var nameIDs, names []string
+	if req.GetSort() == updateNameField && workspace != "" {
+		nameIDs, names = []string{""}, []string{noResourceName}
+		if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
+			rows, readErr := s.queries.ListAllocationResources(ctx,
+				genDb.ListAllocationResourcesParams{WorkspaceID: &workspaceID})
+			if readErr != nil {
+				return nil, readErr
+			}
+			for _, row := range rows {
+				nameIDs = append(nameIDs, row.ID.String())
+				names = append(names, row.Name)
+			}
+		}
+	}
 	page, err := s.clickhouse.CapacityConsumers(ctx, sample, ch.CapacityConsumerQuery{
-		Node:          req.GetNode(),
+		Node:      req.GetNode(),
+		Namespace: req.GetNamespace(),
+		Sort:      req.GetSort(),
+		NameIDs:   nameIDs, Names: names,
+		Ascending:     req.GetAscending(),
 		Workspace:     workspace,
 		Memory:        req.GetMemory(),
 		RemainderOnly: req.GetRemainderOnly(),
@@ -146,6 +173,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 		Sample:        capacitySample(&sample),
 		Node:          clusterNodeResponse(&sample, []ch.NodeCapacity{node}).GetNodes()[0],
 		Memory:        req.GetMemory(),
+		Namespace:     req.GetNamespace(),
 		WorkspaceId:   workspace,
 		RemainderOnly: req.GetRemainderOnly(),
 		TotalCount:    int32(page.Total),
@@ -158,6 +186,13 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	if workspace != "" {
 		if err = s.nameWorkspace(ctx, out, consumers); err != nil {
 			return nil, err
+		}
+	}
+	if req.GetNamespace() != "" {
+		for _, consumer := range consumers {
+			consumer.Kind = "pod"
+			consumer.Name = strings.TrimPrefix(consumer.GetId(), req.GetNamespace()+"/")
+			consumer.ResourceLinkAvailable = false
 		}
 	}
 	out.Top = consumers[:len(page.Top)]
@@ -185,6 +220,9 @@ func (s *ClusterAdminServer) matchingConsumers(ctx context.Context, workspace, q
 		return nil, nil
 	}
 	ids := []string{}
+	if strings.Contains(strings.ToLower(noResourceName), strings.ToLower(query)) {
+		ids = append(ids, "")
+	}
 	// Resources of an opaque, non-UUID workspace have no names to match.
 	if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
 		rows, err := s.queries.ListAllocationResources(
@@ -277,7 +315,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 	for _, r := range totals {
 		kind, name := allocationKindNamespace, r.Resource
 		if workspace != "" {
-			kind, name = allocationKindResource, cmp.Or(names[r.Resource], r.Resource, "No resource")
+			kind, name = allocationKindResource, cmp.Or(names[r.Resource], r.Resource, noResourceName)
 		}
 		_, recorded := names[r.Resource]
 		orgID := cmp.Or(orgIDs[r.Workspace], r.Organization)

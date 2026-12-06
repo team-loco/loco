@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -244,20 +245,37 @@ AND MetricName IN ('%s','%s','%s')`,
 	return nil
 }
 
-// nodeHasNamespaces finds kube-system, with no workspace, and the workspace's namespace on the node.
+// nodeHasNamespaces reads namespaces and their pods both on one node and across the cluster.
 func nodeHasNamespaces(ctx context.Context, w *platform.Workspace, node, sample string) error {
-	for namespace, workspace := range map[string]string{"kube-system": "", w.Namespace: w.ID} {
-		page, err := p.Admin.ClusterAdmin.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
-			ClusterId: p.ClusterID, Node: node, Query: namespace, SampleId: sample,
-		})
-		if err != nil {
-			return err
-		}
-		found := slices.ContainsFunc(page.GetConsumers(), func(c *clusterv1.AllocationConsumer) bool {
-			return c.GetId() == namespace && c.GetWorkspaceId() == workspace && c.GetCpuMillicores() > 0
-		})
-		if !found {
-			return fmt.Errorf("namespace %s missing from the node's namespaces: %v", namespace, page)
+	for _, selected := range []string{node, ""} {
+		for namespace, workspace := range map[string]string{"kube-system": "", w.Namespace: w.ID} {
+			page, err := p.Admin.ClusterAdmin.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
+				ClusterId: p.ClusterID, Node: selected, Query: namespace, SampleId: sample,
+			})
+			if err != nil {
+				return err
+			}
+			found := slices.ContainsFunc(page.GetConsumers(), func(c *clusterv1.AllocationConsumer) bool {
+				return c.GetId() == namespace && c.GetWorkspaceId() == workspace && c.GetCpuMillicores() > 0
+			})
+			if !found {
+				return fmt.Errorf("namespace %s missing from the node's namespaces: %v", namespace, page)
+			}
+			pods, readErr := p.Admin.ClusterAdmin.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
+				ClusterId: p.ClusterID, Node: selected, Namespace: namespace, SampleId: sample,
+			})
+			if readErr != nil {
+				return readErr
+			}
+			if len(pods.GetConsumers()) == 0 {
+				return fmt.Errorf("no pods in namespace %s", namespace)
+			}
+			for _, pod := range pods.GetConsumers() {
+				namedPod := pod.GetName() != "" && !strings.Contains(pod.GetName(), "/")
+				if pod.GetKind() != "pod" || !namedPod {
+					return fmt.Errorf("namespace %s returned a non-pod consumer: %v", namespace, pod)
+				}
+			}
 		}
 	}
 	return nil

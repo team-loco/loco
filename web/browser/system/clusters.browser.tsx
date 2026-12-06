@@ -248,6 +248,7 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 		})
 		.on(ObservabilityAdminService, { queryMetrics: () => ({}) });
 	await setup(api, detail);
+	await page.getByRole("row", { name: "Inspect node-0001", exact: true }).click();
 	const issues = page.getByRole("region", { name: "Issues", exact: true });
 	await expect.element(issues.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
 	failed = false;
@@ -339,6 +340,7 @@ test("node and cluster transitions clear previous usage while sending installati
 		},
 	});
 	const { router } = await setup(api, detail);
+	await page.getByRole("row", { name: "Inspect node-0000", exact: true }).click();
 	const signals = () => [...document.querySelectorAll('[data-slot="node-runtime-signal"]')];
 	await expect
 		.poll(() => document.querySelectorAll('[aria-label="CPU over time"],[aria-label="Memory over time"]').length)
@@ -404,8 +406,8 @@ test("large node and consumer inventories stay bounded and stale reservations re
 	await expect.poll(() => document.querySelector('[data-slot="allocation-treemap"]')?.children.length).toBe(13);
 	await page.getByRole("button", { name: /^Inspect Other:/ }).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.remainderOnly).toBe(true);
-	await page.getByRole("textbox", { name: "Search node consumers", exact: true }).fill("0999");
-	const consumers = page.getByRole("table", { name: "Node consumers", exact: true });
+	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("0999");
+	const consumers = page.getByRole("table", { name: "Reservations", exact: true });
 	await expect.element(consumers.getByRole("button", { name: "env-0999", exact: true })).toBeVisible();
 	await expect.element(consumers.getByRole("row")).toHaveLength(2);
 });
@@ -420,16 +422,14 @@ test("failed reservation searches keep correction controls and recover to resour
 		},
 	});
 	const { router } = await setup(api, detail);
-	const search = page.getByRole("textbox", { name: "Search node consumers", exact: true });
+	const search = page.getByRole("textbox", { name: "Search reservations", exact: true });
 	await expect.element(search).toHaveAttribute("maxlength", "200");
 	await search.fill("rejected-search");
 	await expect.element(page.getByText("Node reservations unavailable", { exact: true })).toBeVisible();
 	await expect.element(search).toBeEnabled();
 	await expect.element(page.getByRole("button", { name: "All namespaces", exact: true })).toBeVisible();
 	await search.fill("0999");
-	await expect
-		.element(page.getByRole("table", { name: "Node consumers", exact: true }).getByRole("row"))
-		.toHaveLength(2);
+	await expect.element(page.getByRole("table", { name: "Reservations", exact: true }).getByRole("row")).toHaveLength(2);
 	await page.getByRole("button", { name: /^Inspect env-0000:/ }).click();
 	const link = page.getByRole("link", { name: "Resource 0", exact: true });
 	await expect.element(link).toHaveAttribute("href", "/org/org-1/wks/wks-1/resource/res-0");
@@ -443,6 +443,7 @@ test("native usage loads before reservations have ever reported", async () => {
 		listClusterNodes: () => ({ nodes: [{ name: "node-without-sample", ready: true }], totalCount: 1 }),
 	});
 	await setup(api, detail);
+	await page.getByRole("row", { name: "Inspect node-without-sample", exact: true }).click();
 	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 	await expect
 		.poll(() => document.querySelectorAll('[aria-label="CPU over time"],[aria-label="Memory over time"]').length)
