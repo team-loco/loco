@@ -11339,7 +11339,7 @@
           "includeAttributeKeys": {
             "type": "boolean",
             "title": "include_attribute_keys",
-            "description": "Include root attribute names for the column picker."
+            "description": "Include root attribute names for the column picker. Needs trace_ids."
           },
           "attributeKeys": {
             "type": "array",
@@ -11351,7 +11351,7 @@
             "title": "attribute_keys",
             "maxItems": 32,
             "uniqueItems": true,
-            "description": "Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes."
+            "description": "Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes. Needs trace_ids."
           },
           "traceIds": {
             "type": "array",
@@ -11371,7 +11371,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "attribute_columns.trace_ids // attribute_keys and include_attribute_keys need trace_ids\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.admin.v1.ListTracesResponse": {
         "type": "object",
@@ -19246,7 +19246,7 @@
           "includeAttributeKeys": {
             "type": "boolean",
             "title": "include_attribute_keys",
-            "description": "Include root attribute names for the column picker."
+            "description": "Include root attribute names for the column picker. Needs trace_ids."
           },
           "attributeKeys": {
             "type": "array",
@@ -19258,7 +19258,7 @@
             "title": "attribute_keys",
             "maxItems": 32,
             "uniqueItems": true,
-            "description": "Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes."
+            "description": "Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes. Needs trace_ids."
           }
         },
         "title": "ListTracesRequest",
@@ -19268,7 +19268,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "attribute_columns.trace_ids // attribute_keys and include_attribute_keys need trace_ids\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.ListTracesResponse": {
         "type": "object",

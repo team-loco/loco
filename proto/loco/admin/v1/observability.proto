@@ -217,9 +217,9 @@ message ListTracesRequest {
   bool descending = 11;
   // Sets total_count in the response.
   bool include_total_count = 13;
-  // Include root attribute names for the column picker.
+  // Include root attribute names for the column picker. Needs trace_ids.
   bool include_attribute_keys = 15;
-  // Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
+  // Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes. Needs trace_ids.
   repeated string attribute_keys = 14 [(buf.validate.field).repeated = {
     max_items: 32
     unique: true
@@ -243,6 +243,11 @@ message ListTracesRequest {
     id: "time_range.start_lte_end"
     message: "start_time must be before or equal to end_time"
     expression: "this.start_time <= this.end_time"
+  };
+  option (buf.validate.message).cel = {
+    id: "attribute_columns.trace_ids"
+    message: "attribute_keys and include_attribute_keys need trace_ids"
+    expression: "(size(this.attribute_keys) == 0 && !this.include_attribute_keys) || size(this.trace_ids) > 0"
   };
 }
 

@@ -1857,9 +1857,9 @@ type ListTracesRequest struct {
 	Descending bool       `protobuf:"varint,11,opt,name=descending,proto3" json:"descending,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,13,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	// Include root attribute names for the column picker.
+	// Include root attribute names for the column picker. Needs trace_ids.
 	IncludeAttributeKeys bool `protobuf:"varint,15,opt,name=include_attribute_keys,json=includeAttributeKeys,proto3" json:"include_attribute_keys,omitempty"`
-	// Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes.
+	// Root-span attribute keys to return as columns. Span attributes take precedence over resource attributes. Needs trace_ids.
 	AttributeKeys []string `protobuf:"bytes,14,rep,name=attribute_keys,json=attributeKeys,proto3" json:"attribute_keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3091,7 +3091,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\ttrace_ids\x18\x05 \x03(\tB\"\xbaH\x1f\x92\x01\x1c\x10\xc8\x01\x18\x01\"\x15r\x132\x11^[0-9a-fA-F]{32}$R\btraceIds\x120\n" +
 	"\fresource_ids\x18\x02 \x03(\tB\r\xbaH\n" +
 	"\x92\x01\a\"\x05r\x03\xb0\x01\x01R\vresourceIds\x122\n" +
-	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\xbb\x05\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\xfb\x06\n" +
 	"\x11ListTracesRequest\x12?\n" +
 	"\x05scope\x18\x01 \x01(\v2!.loco.observability.v1.TraceScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12A\n" +
 	"\n" +
@@ -3109,8 +3109,9 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"descending\x12.\n" +
 	"\x13include_total_count\x18\r \x01(\bR\x11includeTotalCount\x124\n" +
 	"\x16include_attribute_keys\x18\x0f \x01(\bR\x14includeAttributeKeys\x12:\n" +
-	"\x0eattribute_keys\x18\x0e \x03(\tB\x13\xbaH\x10\x92\x01\r\x10 \x18\x01\"\ar\x05\x10\x01(\x80\x02R\rattributeKeys:q\xbaHn\x1al\n" +
-	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"\xa0\x01\n" +
+	"\x0eattribute_keys\x18\x0e \x03(\tB\x13\xbaH\x10\x92\x01\r\x10 \x18\x01\"\ar\x05\x10\x01(\x80\x02R\rattributeKeys:\xb0\x02\xbaH\xac\x02\x1al\n" +
+	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\x1a\xbb\x01\n" +
+	"\x1battribute_columns.trace_ids\x128attribute_keys and include_attribute_keys need trace_ids\x1ab(size(this.attribute_keys) == 0 && !this.include_attribute_keys) || size(this.scope.trace_ids) > 0\"\xa0\x01\n" +
 	"\x12ListTracesResponse\x12A\n" +
 	"\tsummaries\x18\x01 \x03(\v2#.loco.observability.v1.TraceSummaryR\tsummaries\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x04R\n" +

@@ -86,6 +86,17 @@ func TestValidateListTracesRequest(t *testing.T) {
 			name:   "invalid trace selector",
 			change: func(r *observabilityv1.ListTracesRequest) { r.Scope.TraceIds = []string{malformedID} },
 		},
+		{name: "attribute columns without trace selectors", change: func(r *observabilityv1.ListTracesRequest) {
+			r.AttributeKeys = []string{"http.method"}
+		}},
+		{name: "attribute names without trace selectors", change: func(r *observabilityv1.ListTracesRequest) {
+			r.IncludeAttributeKeys = true
+		}},
+		{name: "attribute columns of selected traces", valid: true, change: func(r *observabilityv1.ListTracesRequest) {
+			r.Scope.TraceIds = []string{strings.Repeat("a", 32)}
+			r.AttributeKeys = []string{"http.method"}
+			r.IncludeAttributeKeys = true
+		}},
 		{name: "duplicate trace selectors", change: func(r *observabilityv1.ListTracesRequest) {
 			r.Scope.TraceIds = []string{strings.Repeat("a", 32), strings.Repeat("a", 32)}
 		}},
