@@ -50,6 +50,7 @@ const (
 	fixtureLinkTrace     = "0102030405060708090a0b0c0d0e0f10"
 	fixtureLinkSpan      = "0102030405060708"
 	fixtureLinkAttribute = "retry"
+	fixtureStartSpan     = "otel-app.start"
 	forgedSpan           = "forged-workspace-span"
 	forgedWorkspace      = "forged-workspace"
 	forgedOrganization   = "forged-organization"
@@ -339,6 +340,16 @@ func fixtureLinkReturned(spans []*observabilityv1.TraceSpan) error {
 		}
 	}
 	return fmt.Errorf("no span of %s carries the fixture's link", fixtureScope)
+}
+
+// fixtureStartLinked checks GetTrace resolves the fixture's link to its stored startup span.
+func fixtureStartLinked(trace *observabilityv1.GetTraceResponse) error {
+	for _, target := range trace.GetLinkedTo() {
+		if target.GetName() == fixtureStartSpan && target.GetTraceId() != fixtureLinkTrace {
+			return nil
+		}
+	}
+	return fmt.Errorf("linked to %v lacks the fixture's %s span", trace.GetLinkedTo(), fixtureStartSpan)
 }
 
 // dependencySpans runs the fixture's image as a pod without resource labels and with forged
@@ -853,7 +864,7 @@ func (o *observed) ingressTrace(t *testing.T) {
 	platform.Eventually(
 		t,
 		telemetryTimeout,
-		"an application span whose parent is the gateway's, with the fixture's span link",
+		"an application span whose parent is the gateway's, with the fixture's span links resolved",
 		func(ctx context.Context) error {
 			trace, err := own.Observability.GetTrace(
 				ctx,
@@ -870,7 +881,10 @@ func (o *observed) ingressTrace(t *testing.T) {
 			if err := ingressTraceLinked(trace.GetSpans(), w.ID, resourceID, w.OrgID, traceID); err != nil {
 				return err
 			}
-			return fixtureLinkReturned(trace.GetSpans())
+			if err := fixtureLinkReturned(trace.GetSpans()); err != nil {
+				return err
+			}
+			return fixtureStartLinked(trace)
 		},
 	)
 }
