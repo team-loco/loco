@@ -1,17 +1,31 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import {
+	DeploymentSchema,
+	DeploymentService,
+	DeploymentStatus,
+	PlacementStatus,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { draftsKey } from "@/lib/drafts";
-import { dashboardApi, deployments, desktop, longName, resources, resourcesTable, setup } from "./dashboard-fixture";
+import {
+	dashboardApi,
+	deployments,
+	desktop,
+	lastName,
+	longName,
+	resources,
+	resourcesTable,
+	setup,
+} from "./dashboard-fixture";
 
-test("the dashboard bounds history and bucket queries and shows resource-relative deployment times", async () => {
+test("the dashboard bounds its deployment history queries", async () => {
 	const { api } = await setup("dashboard", desktop);
-	await expect.element(resourcesTable().getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago$/);
-	await expect.element(page.getByText("now", { exact: true })).not.toBeInTheDocument();
+	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 	await expect
 		.poll(() =>
 			api
@@ -20,17 +34,162 @@ test("the dashboard bounds history and bucket queries and shows resource-relativ
 		)
 		.toBe(true);
 	expect(api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 1)).toBe(true);
-	expect(
-		api
-			.requests(ResourceService, "listWorkspaceResources")
-			.some((request) => request.environmentScoped && request.pageSize === 10),
-	).toBe(true);
 	const listed = api.requests(DeploymentService, "listDeployments");
 	expect(listed.length).toBeGreaterThan(0);
 	for (const request of listed) {
 		expect(request.pageSize).toBe(10);
 		expect(request.startTime).toBeDefined();
 	}
+});
+
+test.each(["dashboard", "resources"] as const)(
+	"the %s table shows traffic, last deploy and deployment time",
+	async (view) => {
+		await setup(view, desktop);
+		const table = resourcesTable();
+		for (const name of ["Traffic, last hour", "Last deploy", "Deployed"])
+			await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();
+		await expect.element(table.getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago/);
+	},
+);
+
+test("View all opens the resources page with the table's search, filters and sort only", async () => {
+	const { router } = await setup(
+		"dashboard",
+		desktop,
+		dashboardApi(),
+		"?env=production&q=responsive&status=healthy&sort=created.desc&size=50&unrelated=1",
+	);
+	await page.getByRole("link", { name: "View all", exact: true }).first().click();
+	await expect.poll(() => router.state.location.pathname).toMatch(/\/resources$/);
+	const params = new URLSearchParams(router.state.location.search);
+	expect(Object.fromEntries(params)).toEqual({
+		env: "production",
+		q: "responsive",
+		status: "healthy",
+		sort: "created.desc",
+	});
+});
+
+test.each(["dashboard", "resources"] as const)("the %s shows one replica pip row per region", async (view) => {
+	const twoRegions = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.SERVICE,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.HEALTHY,
+				regions: ["us-ca-1", "us-va-1"].map((region) => ({ region, desiredReplicas: 2, readyReplicas: 2 })),
+			},
+		],
+	});
+	const api = dashboardApi().on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }),
+	});
+	await setup(view, desktop, api);
+	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
+	await expect.element(row).toBeVisible();
+	await expect.poll(() => row.element().querySelectorAll('[data-slot="replica-pips"]').length).toBe(2);
+});
+
+test("last deploy shows the newest deployment when regions run different ones", async () => {
+	const deployment = (id: string, region: string, tag: string, ageMs: number) =>
+		create(DeploymentSchema, {
+			id,
+			resourceId: "res-0",
+			environmentId: "env-1",
+			status: DeploymentStatus.RUNNING,
+			createdAt: timestampFromMs(Date.now() - ageMs),
+			startedAt: timestampFromMs(Date.now() - ageMs),
+			placements: [{ region, live: true, status: PlacementStatus.RUNNING }],
+			spec: {
+				spec: {
+					case: "service",
+					value: {
+						build: { type: "image", image: `registry.example.com/responsive/application:${tag}` },
+						port: 8080,
+						regions: { [region]: { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
+					},
+				},
+			},
+		});
+	const older = deployment("dep-old", "us-ca-1", "v1", 7_200_000);
+	const newer = deployment("dep-new", "us-va-1", "v2", 3_600_000);
+	const twoRegions = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.SERVICE,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.HEALTHY,
+				regions: [
+					{
+						region: "us-ca-1",
+						deploymentId: older.id,
+						servingDeploymentId: older.id,
+						desiredReplicas: 1,
+						readyReplicas: 1,
+					},
+					{
+						region: "us-va-1",
+						deploymentId: newer.id,
+						servingDeploymentId: newer.id,
+						desiredReplicas: 1,
+						readyReplicas: 1,
+					},
+				],
+			},
+		],
+	});
+	const api = dashboardApi()
+		.on(ResourceService, { listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }) })
+		.on(DeploymentService, {
+			getDeployment: (request) => ({ deployment: [older, newer].find((d) => d.id === request.deploymentId) }),
+		});
+	await setup("dashboard", desktop, api);
+	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
+	await expect.element(row.getByText("v2", { exact: true })).toBeVisible();
+	await expect.element(row).toMatchTextContent(/1h ago/);
+});
+
+test("a region only a draft uses is a choice in the region filter", async () => {
+	localStorage.setItem(
+		draftsKey("org-1", "wks-1", "env-1"),
+		JSON.stringify([
+			{
+				id: "draft-1",
+				name: "draft-api",
+				slug: "draft-api",
+				image: "example.invalid/draft:1",
+				createdMs: Date.now(),
+				edits: { regions: ["us-draft-1"] },
+			},
+		]),
+	);
+	await setup("dashboard", desktop);
+	await page.getByRole("button", { name: "Region: All regions", exact: true }).click();
+	await expect.element(page.getByRole("menuitemradio", { name: /^us-draft-1\b/ })).toBeVisible();
+});
+
+test("the table shows the selected environment's status column", async () => {
+	const api = dashboardApi().on(EnvironmentService, {
+		listEnvironments: () => ({
+			environments: [
+				{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
+				{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
+			],
+		}),
+	});
+	await setup("dashboard", desktop, api, "?env=staging");
+	const table = resourcesTable();
+	await expect.element(table.getByRole("columnheader", { name: "Staging", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("columnheader", { name: "Production", exact: true })).not.toBeInTheDocument();
 });
 
 test("a saved draft opens from its dashboard row menu", async () => {
@@ -49,65 +208,18 @@ test("a saved draft opens from its dashboard row menu", async () => {
 	);
 	const { router } = await setup("dashboard", desktop);
 	await resourcesTable().getByRole("button", { name: "Actions for draft-api", exact: true }).click();
-	await page.getByRole("menuitem", { name: "Open draft", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Edit draft", exact: true }).click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe("draft-1");
 	await expect.element(page.getByRole("dialog", { name: "draft-api", exact: true })).toBeVisible();
 });
 
-test.each([
-	{ search: "?env=production", persisted: 2 },
-	{ search: "?env=production", persisted: 10 },
-	{ search: "?env=production&status=draft", persisted: 0 },
-])(
-	"dashboard drafts remain reachable in ten-row pages: $search, $persisted persisted",
-	async ({ search, persisted }) => {
-		localStorage.setItem(
-			draftsKey("org-1", "wks-1", "env-1"),
-			JSON.stringify(
-				Array.from({ length: 11 }, (_, i) => ({
-					id: `draft-${String(i)}`,
-					name: `draft-api-${String(i)}`,
-					slug: `draft-api-${String(i)}`,
-					image: "example.invalid/draft:1",
-					createdMs: Date.now() - i,
-					edits: {},
-				})),
-			),
-		);
-		const rows = Array.from({ length: persisted }, (_, i) =>
-			create(ResourceSchema, {
-				workspaceId: "wks-1",
-				id: `res-${String(i)}`,
-				name: `persisted-${String(i)}`,
-				slug: `persisted-${String(i)}`,
-			}),
-		);
-		const api = dashboardApi().on(ResourceService, {
-			listWorkspaceResources: () => ({ resources: rows, totalCount: rows.length }),
-		});
-		await setup("dashboard", desktop, api, search);
-		const section = page.getByRole("region", { name: "Resources", exact: true });
-		await expect.element(resourcesTable().getByRole("row")).toHaveLength(11);
-		await section.getByRole("button", { name: "Next page", exact: true }).click();
-		if (persisted === 10) {
-			await expect.element(resourcesTable().getByRole("row")).toHaveLength(11);
-			await section.getByRole("button", { name: "Next page", exact: true }).click();
-		}
-		await expect
-			.element(resourcesTable().getByRole("button", { name: "Actions for draft-api-10", exact: true }))
-			.toBeVisible();
-		await expect.element(section.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
-		await expect.element(section.getByRole("button", { name: "First page", exact: true })).toBeEnabled();
-		await section.getByRole("button", { name: "Previous page", exact: true }).click();
-		await expect.element(resourcesTable().getByRole("row")).toHaveLength(11);
-	},
-);
-
 test("clearing a no-match filter restores the dashboard resources", async () => {
 	const { router } = await setup("dashboard", desktop, dashboardApi(), "?env=production&q=zzz-none");
-	await expect.element(page.getByText("Nothing matches “zzz-none”.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("zzz-none", { exact: false })).toBeVisible();
+	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).not.toBeInTheDocument();
 	await page.getByRole("button", { name: "Clear filters", exact: true }).last().click();
 	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
+	await expect.element(resourcesTable().getByRole("link", { name: lastName, exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).has("q")).toBe(false);
 });
 

@@ -187,7 +187,7 @@ def dashboard(page):
         f"UPDATE deployment_requests SET spec=jsonb_set(spec,'{{regions,us-ca-1,minReplicas}}',to_jsonb(CASE WHEN resources.slug='dashboard-0' THEN 48 ELSE 12 END)) FROM resources WHERE deployment_requests.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); UPDATE placements SET ready_replicas=CASE WHEN resources.slug='dashboard-0' THEN 47 ELSE 12 END FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); INSERT INTO resource_domains(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain) SELECT resources.id, environments.id, 'dashboard-0.apps.example.test', 'app', 'dashboard-0', 'apps.example.test' FROM resources, environments WHERE resources.workspace_id='{workspace}' AND resources.slug='dashboard-0' AND environments.workspace_id='{workspace}' AND environments.slug='production' AND NOT EXISTS (SELECT 1 FROM resource_domains WHERE resource_id=resources.id);",
     )
     page.goto(state["ui_url"] + base + "?env=production")
-    replicas = page.get_by_label("us-ca-1: 47/48", exact=True)
+    replicas = page.get_by_label(re.compile(r"47/48, us-ca-1$"))
     expect(replicas).to_be_visible()
     expect(replicas).to_contain_text("47/48")
     full_row = (
@@ -196,11 +196,6 @@ def dashboard(page):
         .filter(has=page.get_by_role("link", name="dashboard-1", exact=True))
     )
     expect(full_row).to_contain_text("12/12")
-    replicas.focus()
-    expect(page.locator('[data-slot="tooltip-content"]')).to_contain_text(
-        "us-ca-1: 47/48"
-    )
-    page.keyboard.press("Escape")
     totals = page.get_by_role("region", name="Totals", exact=True)
     allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
     expect(allocated).to_be_visible()
@@ -225,7 +220,6 @@ def dashboard(page):
     with (
         expect_rpc(page, "ListWorkspaceResources", lambda body: True),
         expect_rpc(page, "ListDeployments", lambda body: True),
-        expect_rpc(page, "ListRegions", lambda body: True),
     ):
         page.go_back()
     expect(allocated).to_be_visible()
@@ -234,11 +228,8 @@ def dashboard(page):
         f"UPDATE placements SET ready_replicas=48 FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug='dashboard-0';",
     )
     page.reload()
-    ready = page.get_by_label("us-ca-1: 48/48", exact=True)
+    ready = page.get_by_label(re.compile(r"48/48, us-ca-1$"))
     expect(ready).to_be_visible()
-    ready.focus()
-    expect(page.locator('[data-slot="tooltip-content"]')).to_have_text("us-ca-1: 48/48")
-    page.keyboard.press("Escape")
 
 
 def dashboard_counts(page):
@@ -246,9 +237,7 @@ def dashboard_counts(page):
     section = page.get_by_role("region", name="Resources", exact=True)
     count = section.locator("h2 + span")
     everything = (
-        page.get_by_label("Filter resources by status", exact=True)
-        .get_by_role("button")
-        .first
+        page.get_by_label("Filter by status", exact=True).get_by_role("button").first
     )
     expect(section.get_by_role("link", name="dashboard-0", exact=True)).to_be_visible()
     total = int(count.inner_text())
@@ -258,9 +247,7 @@ def dashboard_counts(page):
         page,
         "ListWorkspaceResources",
         lambda body: (
-            body.get("query") == "dashboard-1"
-            and body.get("environmentScoped") is True
-            and body.get("includeFacets") is True
+            body.get("query") == "dashboard-1" and body.get("includeFacets") is True
         ),
     ):
         section.get_by_role("textbox", name="Search resources", exact=True).fill(

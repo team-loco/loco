@@ -146,17 +146,7 @@ def expect_badges(scope, labels):
 
 
 def check_dashboard(page):
-    page.goto(base + "?env=production")
-    expect_badge(row_of(page, "badge-healthy"), "Healthy", "ok")
-    expect_badges(row_of(page, "badge-healthy"), ["Healthy"])
-    expect_badges(row_of(page, "badge-update-failed"), ["Healthy", "Update failed"])
-    expect(
-        row_of(page, "badge-update-failed").locator("[data-status-badge]").nth(1)
-    ).to_have_attribute("data-status-badge", "err")
-    expect_badges(row_of(page, "badge-updating"), ["Healthy", "Updating"])
-    expect_badge(row_of(page, "badge-degraded"), "Degraded", "warn")
-    expect_badge(row_of(page, "badge-pending"), "Pending", "neutral")
-    expect_badge(row_of(page, "badge-draft"), "Draft", "neutral")
+    check_resources_table(page, "?env=production")
     expect_running(page)
 
 
@@ -178,8 +168,8 @@ def check_resource_page(page):
     expect_badges(header, ["Healthy"])
 
 
-def check_resources_table(page):
-    page.goto(base + "/resources?env=production")
+def check_resources_table(page, path):
+    page.goto(base + path)
     expect(row_of(page, "badge-update-failed")).to_contain_text("update failed")
     expect(row_of(page, "badge-updating")).to_contain_text("updating")
     expect(row_of(page, "badge-healthy")).not_to_contain_text("update")
@@ -206,7 +196,7 @@ with session(repo / "tests/ui/out/status-badge") as browser:
     )
     check_dashboard(page)
     check_resource_page(page)
-    check_resources_table(page)
+    check_resources_table(page, "/resources?env=production")
     check_activity(page)
     assert not errors, errors
     context.close()

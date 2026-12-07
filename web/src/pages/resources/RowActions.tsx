@@ -2,28 +2,45 @@ import { createQueryOptions, useMutation, useTransport } from "@connectrpc/conne
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { createDeployment, getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, type EnvironmentStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { ActivityIcon, ChevronsUpDownIcon, RotateCwIcon, ScrollTextIcon, Settings2Icon, Undo2Icon } from "lucide-react";
+import {
+	ActivityIcon,
+	ChevronsUpDownIcon,
+	CopyIcon,
+	PencilIcon,
+	RocketIcon,
+	RotateCwIcon,
+	ScrollTextIcon,
+	Settings2Icon,
+	Trash2Icon,
+	Undo2Icon,
+} from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { toast } from "@/lib/toast";
 
 import { ResourceRowMenu } from "@/components/ResourceRowMenu";
 import { Dialog } from "@/components/design/Dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
+import { withCode } from "@/components/design/InlineCode";
+import { RowMenu } from "@/components/design/RowMenu";
+import { useCopy } from "@/hooks/useCopy";
+import { useDrafts } from "@/hooks/useDrafts";
 import { NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
-import { pluralize } from "@/lib/format";
 import { toastConnectError } from "@/lib/error-handler";
-import { activitySearch, observabilityPath, resourcePath } from "@/lib/routes";
+import { pluralize } from "@/lib/format";
+import { environmentStatus } from "@/lib/resource-status";
+import { activitySearch, draftSearch, observabilityPath, resourcePath } from "@/lib/routes";
+import { toast } from "@/lib/toast";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { buildRegions, depTag, focusRegion } from "@/pages/resource/model";
 import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
+import { DiscardDraftDialog } from "@/pages/resources/DiscardDraftDialog";
 
-import type { EnvResource } from "./useDashboardData";
-import { withCode } from "@/components/design/InlineCode";
+import { useCells } from "./cells";
+import { isDraftRow, linkEnvironment, type DraftRow, type ListRow, type ResourceRow } from "./table";
 
 interface Rollback {
 	target: Deployment;
@@ -32,24 +49,26 @@ interface Rollback {
 
 /** The roll back item of the focus region, shown once the regions' rollback targets load; the menu mounts it only while open. */
 function RollbackItem({
-	item,
+	resource,
+	environmentId,
+	environment,
+	deployments,
 	canWrite,
 	onRollBack,
 }: {
-	item: EnvResource;
+	resource: Resource;
+	environmentId: string;
+	environment: EnvironmentStatus | undefined;
+	deployments: Deployment[];
 	canWrite: boolean;
 	onRollBack: (rollback: Rollback) => void;
 }) {
 	const transport = useTransport();
-	const ids = [
-		...new Set((item.environment?.regions ?? []).map((r) => r.lastGoodDeploymentId).filter((id) => id !== "")),
-	];
+	const ids = [...new Set((environment?.regions ?? []).map((r) => r.lastGoodDeploymentId).filter((id) => id !== ""))];
 	const lastGood = useQueries({
 		queries: ids.map((deploymentId) => createQueryOptions(getDeployment, { deploymentId }, { transport })),
 	}).flatMap((q) => (q.data?.deployment === undefined ? [] : [q.data.deployment]));
-	const focus = focusRegion(
-		buildRegions(item.resource, [], item.environmentId, item.environment, [...item.deployments, ...lastGood]),
-	);
+	const focus = focusRegion(buildRegions(resource, [], environmentId, environment, [...deployments, ...lastGood]));
 	const target = focus?.lastGood;
 	if (target === undefined) return null;
 	return (
@@ -67,27 +86,29 @@ function RollbackItem({
 	);
 }
 
-export function DashboardRowMenu({
-	item,
-	orgId,
-	workspaceId,
-	envName,
-}: {
-	item: EnvResource;
-	orgId: string;
-	workspaceId: string;
-	envName: string;
-}) {
-	const { resource, last } = item;
+function ResourceActions({ row }: { row: ResourceRow }) {
+	const { orgId, workspaceId, environments, active } = useCells();
 	const navigate = useNavigate();
+	const { search } = useLocation();
+	const [, copy] = useCopy();
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const deploy = useMutation(createDeployment);
 	const [rollback, setRollback] = useState<Rollback | null>(null);
 	const [restarting, setRestarting] = useState<DeploymentSource[] | null>(null);
+	const { resource, address } = row;
 	const canWrite = useMyScopes().resourceLevel(orgId, workspaceId, resource.id) >= scopeLevel(Scope.WRITE);
-	const { search } = useLocation();
-	const logsPath = observabilityPath(orgId, workspaceId, "logs", { env: envName, r: [resource.slug] });
+	const env = linkEnvironment(row, environments, active);
+	const envId = env?.id ?? "";
+	const envSlug = env?.slug ?? null;
+	const cell = env === undefined ? undefined : row.cells.get(env.id);
+	const environment = environmentStatus(resource, envId);
+	const rollingOut = cell?.status === ResourceStatus.DEPLOYING;
+	const restartReady = cell?.deployment !== undefined && !rollingOut;
+	const mayAct = canWrite && !deploy.isPending;
+	const restartable = mayAct && restartReady;
+	const tab = (name: "settings" | "scaling") =>
+		resourcePath(orgId, workspaceId, resource.id, { tab: name, env: envSlug });
 
 	const refresh = async () => {
 		await invalidateDeploys(queryClient, transport, workspaceId, resource.id);
@@ -119,47 +140,70 @@ export function DashboardRowMenu({
 		else toastRedeploying(resource.name, sources);
 	};
 
-	const rollingOut = item.status === ResourceStatus.DEPLOYING;
-	const settings = (tab: "settings" | "scaling") =>
-		resourcePath(orgId, workspaceId, resource.id, { tab, env: envName });
-
 	return (
 		<>
 			<ResourceRowMenu resource={resource} workspaceId={workspaceId}>
-				<DropdownMenuItem onClick={() => void navigate(logsPath)}>
-					<ScrollTextIcon className="text-fg3" />
-					View logs
-				</DropdownMenuItem>
+				{row.cells.size === 0 ? (
+					<DropdownMenuItem onClick={() => void navigate(resourcePath(orgId, workspaceId, resource.id))}>
+						<RocketIcon className="text-fg3" />
+						Deploy
+					</DropdownMenuItem>
+				) : (
+					<DropdownMenuItem
+						onClick={() =>
+							void navigate(observabilityPath(orgId, workspaceId, "logs", { env: envSlug, r: [resource.slug] }))
+						}
+					>
+						<ScrollTextIcon className="text-fg3" />
+						View logs
+					</DropdownMenuItem>
+				)}
 				<DropdownMenuItem onClick={() => void navigate({ search: activitySearch(search, resource.slug) })}>
 					<ActivityIcon className="text-fg3" />
 					View events
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
-					disabled={!canWrite || last === undefined || rollingOut || deploy.isPending}
+					disabled={!restartable}
 					title={canWrite ? undefined : NEEDS_WRITE}
 					onClick={() => {
-						setRestarting(
-							currentSources(buildRegions(resource, [], item.environmentId, item.environment, item.deployments)),
-						);
+						setRestarting(currentSources(buildRegions(resource, [], envId, environment, row.deployments)));
 					}}
 				>
 					<RotateCwIcon className="text-fg3" />
 					<span className="flex-1">Restart</span>
 					<span className="font-mono text-[11.5px] text-fg3">
-						{rollingOut ? "rollout in progress" : pluralize(item.totalReplicas, "replica")}
+						{rollingOut ? "rollout in progress" : pluralize(cell?.desired ?? 0, "replica")}
 					</span>
 				</DropdownMenuItem>
-				<DropdownMenuItem onClick={() => void navigate(settings("scaling"))}>
+				<DropdownMenuItem onClick={() => void navigate(tab("scaling"))}>
 					<ChevronsUpDownIcon className="text-fg3" />
 					Scale
 				</DropdownMenuItem>
-				<RollbackItem item={item} canWrite={canWrite} onRollBack={setRollback} />
+				<RollbackItem
+					resource={resource}
+					environmentId={envId}
+					environment={environment}
+					deployments={row.deployments}
+					canWrite={canWrite}
+					onRollBack={setRollback}
+				/>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem onClick={() => void navigate(settings("settings"))}>
+				<DropdownMenuItem onClick={() => void navigate(tab("settings"))}>
 					<Settings2Icon className="text-fg3" />
 					Settings
 				</DropdownMenuItem>
+				{address !== null && (
+					<DropdownMenuItem
+						onClick={() => {
+							copy("address", `https://${address}`, `Copied https://${address}`);
+						}}
+					>
+						<CopyIcon className="text-fg3" />
+						Copy address
+					</DropdownMenuItem>
+				)}
+				<DropdownMenuSeparator />
 			</ResourceRowMenu>
 			<Dialog
 				open={restarting !== null}
@@ -194,4 +238,48 @@ export function DashboardRowMenu({
 			</Dialog>
 		</>
 	);
+}
+
+function DraftActions({ row }: { row: DraftRow }) {
+	const { orgId, workspaceId } = useCells();
+	const navigate = useNavigate();
+	const { search } = useLocation();
+	const { discard } = useDrafts(orgId, workspaceId, row.environmentId);
+	const [discarding, setDiscarding] = useState(false);
+	const { draft } = row;
+	return (
+		<>
+			<RowMenu label={`Actions for ${draft.name}`} title={draft.name} monoTitle>
+				<DropdownMenuItem onClick={() => void navigate(draftSearch(search, draft.id))}>
+					<PencilIcon className="text-fg3" />
+					Edit draft
+				</DropdownMenuItem>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem
+					variant="destructive"
+					onClick={() => {
+						setDiscarding(true);
+					}}
+				>
+					<Trash2Icon />
+					Discard draft
+				</DropdownMenuItem>
+			</RowMenu>
+			<DiscardDraftDialog
+				name={draft.name}
+				open={discarding}
+				onDiscard={() => {
+					discard(draft.id);
+				}}
+				onClose={() => {
+					setDiscarding(false);
+				}}
+			/>
+		</>
+	);
+}
+
+/** The one row menu of a resource list: a resource's actions, or a draft's. */
+export function RowActions({ row }: { row: ListRow }) {
+	return isDraftRow(row) ? <DraftActions row={row} /> : <ResourceActions row={row} />;
 }

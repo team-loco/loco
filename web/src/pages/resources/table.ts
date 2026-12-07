@@ -3,7 +3,13 @@ import type { ColumnSort } from "@tanstack/react-table";
 import { parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
 import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceStatus, ResourceType, type RegionInfo, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceStatus,
+	ResourceType,
+	type RegionInfo,
+	type Resource,
+	type ResourceFacets,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import { jobSchedule } from "@/lib/job";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
@@ -48,9 +54,13 @@ export interface EnvCell {
 	ready: number;
 	desired: number;
 	regions: string[];
+	/** The replicas of each region, in region order. */
+	regionReplicas: { region: string; ready: number; desired: number }[];
 	note: string;
 	deployedMs: number;
 	spec: ServiceDeploymentSpec | JobDeploymentSpec | undefined;
+	/** The deployment the cell's tag, time and spec come from. */
+	deployment: Deployment | undefined;
 	/** The schedule in words for a job, "—" before it has one; undefined for a service. */
 	schedule: string | undefined;
 }
@@ -58,6 +68,8 @@ export interface EnvCell {
 export interface ResourceRow {
 	resource: Resource;
 	cells: Map<string, EnvCell>;
+	/** The resource's loaded deployments, newest first. */
+	deployments: Deployment[];
 	replicas: { min: number; max: number } | null;
 	address: string | null;
 	image: string;
@@ -99,9 +111,15 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
 		regions: status.regions.map((r) => r.region),
+		regionReplicas: status.regions.map((r) => ({
+			region: r.region,
+			ready: r.readyReplicas,
+			desired: r.desiredReplicas,
+		})),
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
+		deployment: active,
 		schedule: resource.type === ResourceType.JOB ? jobSchedule(resource, environment.id, active) || "—" : undefined,
 	};
 }
@@ -151,6 +169,7 @@ export function buildRows(
 		return {
 			resource,
 			cells,
+			deployments: mine,
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
 			address: environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : imageName(deploymentImage(latest)),
@@ -173,6 +192,7 @@ export function draftRows(
 			environmentId,
 			regions: draftRegions(draft, regions, defaultRegion),
 			cells: new Map(),
+			deployments: [],
 			replicas: size === undefined ? null : { min: size.replicas, max: size.replicas },
 			address: null,
 			image: imageName(draft.image),
@@ -189,6 +209,12 @@ export function cellSummary(
 	const more = rest.length > 0 ? ` +${rest.length.toString()}` : "";
 	const lead = cell.schedule ?? `${cell.ready.toString()}/${cell.desired.toString()}`;
 	return `${lead}, ${first}${more}`;
+}
+
+/** The regions a row runs in, across its environments; a draft's chosen regions. */
+export function regionNames(row: ListRow): string[] {
+	if (isDraftRow(row)) return row.regions;
+	return [...new Set([...row.cells.values()].flatMap((cell) => cell.regions))];
 }
 
 export function replicasLabel(row: ListRow): string | null {
@@ -227,6 +253,34 @@ export const FILTER_PARSERS = {
 	type: parseAsStringLiteral([ALL, ...TYPE_FILTERS.map((f) => f.value)]).withDefault(ALL),
 };
 
+/** The request type of a type filter value; unspecified for All. */
+export function typeInput(value: string): ResourceType {
+	return TYPE_FILTERS.find((o) => o.value === value)?.type ?? ResourceType.UNSPECIFIED;
+}
+
+/** The type filter's options with the facet count of each type. */
+export function typeOptions(facets: ResourceFacets | undefined) {
+	const all = facets?.types.reduce((n, c) => n + c.count, 0);
+	return [
+		{ value: ALL, label: "All types", ...(all === undefined ? {} : { count: all }) },
+		...TYPE_FILTERS.map((o) => ({
+			value: o.value,
+			label: o.label,
+			count: facets?.types.find((t) => t.type === o.type)?.count ?? 0,
+		})),
+	];
+}
+
+const TABLE_PARAM_KEYS = new Set(["env", "q", "status", "region", "type", "sort"]);
+
+/** The part of a page's query string the resources table reads for search, filters and sort. */
+export function tableSearch(search: string): string {
+	const params = new URLSearchParams(search);
+	const kept = new URLSearchParams([...params].filter(([key]) => TABLE_PARAM_KEYS.has(key)));
+	const text = kept.toString();
+	return text === "" ? "" : `?${text}`;
+}
+
 export interface Filters {
 	query: string;
 	status: string;
@@ -247,7 +301,7 @@ export function filtersActive(filter: Filters): boolean {
 
 function defaultSort(columns: readonly TableColumn[]): ColumnSort {
 	return {
-		id: columns.find((c) => c.id.startsWith(ENV_PREFIX))?.id ?? "name",
+		id: columns.find((c) => c.id.startsWith(ENV_PREFIX) && c.meta?.defaultHidden !== true)?.id ?? "name",
 		desc: false,
 	};
 }

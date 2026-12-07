@@ -23,6 +23,7 @@ import {
 	linkEnvironment,
 	replicasLabel,
 	tableParsers,
+	tableSearch,
 	type ListRow,
 } from "./table";
 
@@ -47,7 +48,7 @@ function withTable<R>(rows: ListRow[], sorting: ColumnSort, read: (table: DataTa
 const prod = create(EnvironmentSchema, { id: "e-prod", slug: "production" });
 const staging = create(EnvironmentSchema, { id: "e-stg", slug: "staging" });
 const envs = [prod, staging];
-const columns = resourceColumns(envs);
+const columns = resourceColumns(envs, undefined);
 
 interface RegionSeed {
 	region: string;
@@ -199,6 +200,9 @@ describe("sort", () => {
 			name: "asc",
 			"env-production": "asc",
 			"env-staging": "asc",
+			regions: "asc",
+			replicas: "desc",
+			deploy: "desc",
 			created: "desc",
 		});
 	});
@@ -240,9 +244,13 @@ describe("URL state", () => {
 	const shown = {
 		"env-production": true,
 		"env-staging": false,
+		regions: false,
 		"reserved-cpu": true,
 		"reserved-memory": true,
 		replicas: true,
+		traffic: true,
+		last: true,
+		deploy: true,
 		cost: true,
 		address: false,
 		image: false,
@@ -272,7 +280,7 @@ describe("URL state", () => {
 		};
 		const written = serialize(state);
 		expect(new URLSearchParams(written).get("cols")).toBe(
-			"env-staging,reserved-cpu,reserved-memory,replicas,image,created",
+			"env-staging,reserved-cpu,reserved-memory,replicas,traffic,last,deploy,image,created",
 		);
 		expect(load(written)).toEqual(state);
 	});
@@ -289,5 +297,24 @@ describe("URL state", () => {
 	test("an empty column list hides every optional column", () => {
 		const { cols } = load("?cols=");
 		expect(Object.values(cols).some((on) => on)).toBe(false);
+	});
+});
+
+describe("selected environment", () => {
+	const load = createLoader(tableParsers(resourceColumns(envs, staging)), { urlKeys: FILTER_URL_KEYS });
+
+	test("its status column shows and sorts by default", () => {
+		const state = load("?env=staging");
+		expect(state.sort).toEqual({ id: "env-staging", desc: false });
+		expect(state.cols["env-staging"]).toBe(true);
+		expect(state.cols["env-production"]).toBe(false);
+	});
+});
+
+describe("tableSearch", () => {
+	test("keeps the environment, search, filters and sort and drops the rest", () => {
+		const search = "?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc&page=x&size=50&cols=a";
+		expect(tableSearch(search)).toBe("?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc");
+		expect(tableSearch("?size=50")).toBe("");
 	});
 });

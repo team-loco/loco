@@ -21,16 +21,16 @@ const views = {
 		route: `${base}/resources?env=production`,
 		table: "Resources",
 		ready: longName,
-		keyboard: "Resource",
+		keyboard: "Replicas",
 		drag: "CPU",
-		key: "ArrowLeft",
+		key: "ArrowRight",
 	},
 	dashboard: {
 		route: `${base}?env=production`,
 		table: "Resources",
 		ready: longName,
-		keyboard: "Traffic, last hour",
-		drag: "Region",
+		keyboard: "Replicas",
+		drag: "CPU",
 		key: "ArrowRight",
 	},
 	recent: {
@@ -522,7 +522,7 @@ for (const view of ["dashboard", "resources"] as const) {
 		await page.viewport(390, 844);
 		const table = tableFor(view);
 		const picker = table.getByRole("button", { name: "Add a column", exact: true });
-		const label = view === "dashboard" ? "Region" : "CPU";
+		const label = "CPU";
 		const location = router.state.location.pathname;
 		await onTop(picker);
 		await picker.click();
@@ -543,7 +543,7 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 	test(`${view}: the shared column picker keeps a column choice after remount`, async () => {
 		let rendered = await setup(view);
 		let label = views[view].keyboard as string;
-		if (view === "resources") label = "CPU";
+		if (view === "resources" || view === "dashboard") label = "CPU";
 		if (view === "builds") label = "Time";
 		const picker = () => tableFor(view).getByRole("button", { name: "Add a column", exact: true });
 		await expect.element(picker()).toBeVisible();

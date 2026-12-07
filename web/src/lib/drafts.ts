@@ -1,7 +1,6 @@
-import { RegionAvailability, ResourceStatus, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
+import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import type { NewResourceForm } from "@/lib/new-resource";
-import { statusRank } from "@/lib/resource-status";
 import { slug } from "@/lib/slug";
 
 export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">>;
@@ -18,8 +17,6 @@ export interface Draft {
 const KEY_PREFIX = "loco:drafts:v1";
 
 export const DRAFT_NOTE = "Not deployed yet";
-
-export const DRAFT_RANK = (statusRank(ResourceStatus.DEPLOYING) + statusRank(ResourceStatus.UNSPECIFIED)) / 2;
 
 export function draftsKey(orgId: string, workspaceId: string, environmentId: string): string {
 	return `${KEY_PREFIX}:${orgId}:${workspaceId}:${environmentId}`;

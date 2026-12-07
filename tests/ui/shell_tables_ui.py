@@ -143,10 +143,10 @@ with session(repo / "tests/ui/out/shell-tables") as browser:
         page,
         "ListWorkspaceResources",
         lambda body: (
-            body.get("environmentScoped") is True
-            and body.get("environmentId") == production_id()
-            and body.get("orderBy") == "RESOURCE_ORDER_STATUS"
-            and body.get("pageSize") == 10
+            body.get("orderBy") == "RESOURCE_ORDER_STATUS"
+            and body.get("sortEnvironmentId") == production_id()
+            and "environmentId" not in body
+            and body.get("pageSize") == 25
         ),
     ):
         page.goto(base + "?env=production")

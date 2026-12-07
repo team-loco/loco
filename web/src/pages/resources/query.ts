@@ -74,6 +74,9 @@ export function shownDrafts<T extends { draft: Draft }>(
 const ORDERS: Record<string, ResourceOrder> = {
 	name: ResourceOrder.NAME,
 	created: ResourceOrder.CREATED,
+	regions: ResourceOrder.REGION,
+	replicas: ResourceOrder.REPLICAS,
+	deploy: ResourceOrder.DEPLOYED,
 };
 
 /** An environment column sorts by that environment's status. */
