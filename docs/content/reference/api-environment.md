@@ -103,6 +103,20 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_IMAGE_SWEEP_TAG_BATCH` | `100` | Stale tags the sweeper deletes per run. |
 | `LOCO_IMAGE_SWEEP_TAG_MIN_AGE` | `1h` | Age a stale build tag must reach before the sweeper deletes it. |
 
+## GitHub
+
+Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. Set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`: after an install, the dashboard has the user authorize the app. Only an admin of the account the app is installed on can connect it, so the app needs the **Members** organization permission (read) to check that user's role.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `LOCO_GITHUB_APP_ID` | empty | The GitHub App's ID. |
+| `LOCO_GITHUB_APP_SLUG` | empty | The app's URL name, as in `https://github.com/apps/<slug>`. |
+| `LOCO_GITHUB_APP_PRIVATE_KEY` | empty | The app's private key in PEM, as GitHub downloads it. |
+| `LOCO_GITHUB_CLIENT_ID` | empty | The app's OAuth client ID. |
+| `LOCO_GITHUB_CLIENT_SECRET` | empty | The app's OAuth client secret. |
+| `LOCO_GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API, or a GitHub Enterprise Server's. |
+| `LOCO_GITHUB_URL` | `https://github.com` | GitHub's web host, for the install page and the OAuth code exchange. |
+
 ## Registry
 
 | Variable | Default | Effect |

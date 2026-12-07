@@ -215,6 +215,22 @@ var (
 		scope:      db.ScopeMember,
 	}
 
+	// ConnectGitHub requires organization:write.
+	ConnectGitHub = Action{
+		entityType: db.EntityTypeOrganization,
+		scope:      db.ScopeWrite,
+	}
+	// ListGitHubInstallations requires organization:member.
+	ListGitHubInstallations = Action{
+		entityType: db.EntityTypeOrganization,
+		scope:      db.ScopeMember,
+	}
+	// ReadGitHubRepositories requires workspace:read.
+	ReadGitHubRepositories = Action{
+		entityType: db.EntityTypeWorkspace,
+		scope:      db.ScopeRead,
+	}
+
 	// users
 
 	// GetUser requires user:read.

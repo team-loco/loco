@@ -5587,6 +5587,564 @@
         }
       }
     },
+    "/loco.github.v1.GitHubService/CompleteInstallation": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "CompleteInstallation",
+        "description": "CompleteInstallation links the installation GitHub redirected back with to the organization\n the state names. The caller must be the user who started it, and their GitHub account must\n have access to the installation. An installation belongs to one organization.",
+        "operationId": "loco.github.v1.GitHubService.CompleteInstallation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.CompleteInstallationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.CompleteInstallationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/DeleteSource": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "DeleteSource",
+        "description": "DeleteSource removes the service's saved repository in one environment; resource write is required.",
+        "operationId": "loco.github.v1.GitHubService.DeleteSource",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.DeleteSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.DeleteSourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/GetSource": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "GetSource",
+        "description": "GetSource returns the repository a service builds from in one environment; resource read is required.",
+        "operationId": "loco.github.v1.GitHubService.GetSource",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.GetSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.GetSourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/ListBranches": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "ListBranches",
+        "description": "ListBranches lists a repository's branches; workspace read is required.",
+        "operationId": "loco.github.v1.GitHubService.ListBranches",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.ListBranchesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.ListBranchesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/ListInstallations": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "ListInstallations",
+        "description": "ListInstallations lists the organization's installations and whether the server has a GitHub\n App, without calling GitHub; organization membership is required.",
+        "operationId": "loco.github.v1.GitHubService.ListInstallations",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.ListInstallationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.ListInstallationsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/ListRepositories": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "ListRepositories",
+        "description": "ListRepositories lists the repositories one installation of the workspace's organization can\n access; workspace read is required.",
+        "operationId": "loco.github.v1.GitHubService.ListRepositories",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.ListRepositoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.ListRepositoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/ResolveRepository": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "ResolveRepository",
+        "description": "ResolveRepository returns the canonical repository for OWNER/REPO or a github.com URL. It\n fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the\n workspace's organization can access it. Workspace read is required.",
+        "operationId": "loco.github.v1.GitHubService.ResolveRepository",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.ResolveRepositoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.ResolveRepositoryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/SetSource": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "SetSource",
+        "description": "SetSource saves the repository a service builds from in one environment, read through an\n installation of its organization, after checking the branch exists. Resource write is required.",
+        "operationId": "loco.github.v1.GitHubService.SetSource",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.SetSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.SetSourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/StartInstallation": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "StartInstallation",
+        "description": "StartInstallation returns GitHub's page that installs the app, bound to a one-time state for\n the organization and the caller. Requires organization write.",
+        "operationId": "loco.github.v1.GitHubService.StartInstallation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.StartInstallationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.StartInstallationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.ingest.v1.IngestService/GetRetention": {
       "post": {
         "tags": [
@@ -18623,6 +19181,454 @@
         "title": "StreamEventsResponse",
         "additionalProperties": false
       },
+      "loco.github.v1.CompleteInstallationRequest": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "state",
+            "minLength": 1,
+            "description": "The state StartInstallation put in the install URL."
+          },
+          "installationId": {
+            "type": "string",
+            "title": "installation_id",
+            "format": "int64",
+            "description": "int64.gt = 0\n"
+          },
+          "code": {
+            "type": "string",
+            "title": "code",
+            "minLength": 1,
+            "description": "An OAuth code from GitHub's web authorization of the app, by the caller's GitHub account.\n It proves that account can access the installation."
+          }
+        },
+        "title": "CompleteInstallationRequest",
+        "additionalProperties": false,
+        "description": "CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it\n appends to the setup URL, and a code from authorizing the app."
+      },
+      "loco.github.v1.CompleteInstallationResponse": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id"
+          },
+          "installation": {
+            "title": "installation",
+            "$ref": "#/components/schemas/loco.github.v1.Installation"
+          }
+        },
+        "title": "CompleteInstallationResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.DeleteSourceRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string",
+            "title": "revision",
+            "format": "int64",
+            "description": "The ResourceEnvironment revision loaded; the call fails when it moved."
+          }
+        },
+        "title": "DeleteSourceRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.DeleteSourceResponse": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "title": "revision",
+            "format": "int64"
+          }
+        },
+        "title": "DeleteSourceResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.GetSourceRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "GetSourceRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.GetSourceResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "title": "source",
+            "description": "Unset when the service has no saved repository in the environment.",
+            "$ref": "#/components/schemas/loco.github.v1.Source"
+          },
+          "revision": {
+            "type": "string",
+            "title": "revision",
+            "format": "int64",
+            "description": "The ResourceEnvironment revision SetSource and DeleteSource check."
+          }
+        },
+        "title": "GetSourceResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.GitHubUnavailable": {
+        "type": "object",
+        "title": "GitHubUnavailable",
+        "additionalProperties": false,
+        "description": "GitHubUnavailable marks the error of a call to a server without a GitHub App."
+      },
+      "loco.github.v1.Installation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id",
+            "format": "int64",
+            "description": "GitHub's installation ID."
+          },
+          "accountLogin": {
+            "type": "string",
+            "title": "account_login",
+            "description": "The GitHub user or organization the app is installed on."
+          },
+          "createdAt": {
+            "title": "created_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "Installation",
+        "additionalProperties": false,
+        "description": "Installation is a GitHub App installation linked to an organization."
+      },
+      "loco.github.v1.InstallationRequired": {
+        "type": "object",
+        "title": "InstallationRequired",
+        "additionalProperties": false,
+        "description": "InstallationRequired marks the error of a repository no installation of the organization can access."
+      },
+      "loco.github.v1.ListBranchesRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "maxLength": 1024,
+            "minLength": 1,
+            "description": "OWNER/REPO or a github.com URL."
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "description": "From next_page_token; empty for the first page."
+          }
+        },
+        "title": "ListBranchesRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListBranchesResponse": {
+        "type": "object",
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "branches"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          }
+        },
+        "title": "ListBranchesResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListInstallationsRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ListInstallationsRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListInstallationsResponse": {
+        "type": "object",
+        "properties": {
+          "installations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.github.v1.Installation"
+            },
+            "title": "installations"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "configured",
+            "description": "Whether the server has a GitHub App; without one, connecting and building from GitHub fail."
+          }
+        },
+        "title": "ListInstallationsResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListRepositoriesRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "installationId": {
+            "type": "string",
+            "title": "installation_id",
+            "format": "int64",
+            "description": "int64.gt = 0\n"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "description": "From next_page_token; empty for the first page."
+          }
+        },
+        "title": "ListRepositoriesRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListRepositoriesResponse": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.github.v1.Repository"
+            },
+            "title": "repositories"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          }
+        },
+        "title": "ListRepositoriesResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.Repository": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "title": "full_name",
+            "description": "OWNER/REPO as GitHub spells it."
+          },
+          "defaultBranch": {
+            "type": "string",
+            "title": "default_branch"
+          },
+          "private": {
+            "type": "boolean",
+            "title": "private"
+          },
+          "installationId": {
+            "type": "string",
+            "title": "installation_id",
+            "format": "int64"
+          }
+        },
+        "title": "Repository",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ResolveRepositoryRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "maxLength": 1024,
+            "minLength": 1,
+            "description": "OWNER/REPO or a github.com URL."
+          }
+        },
+        "title": "ResolveRepositoryRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ResolveRepositoryResponse": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "title": "repository",
+            "$ref": "#/components/schemas/loco.github.v1.Repository"
+          }
+        },
+        "title": "ResolveRepositoryResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.SetSourceRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string",
+            "title": "revision",
+            "format": "int64",
+            "description": "The ResourceEnvironment revision loaded; the call fails when it moved."
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "maxLength": 1024,
+            "minLength": 1,
+            "description": "OWNER/REPO or a github.com URL; stored as GitHub spells it."
+          },
+          "branch": {
+            "type": "string",
+            "title": "branch",
+            "maxLength": 255,
+            "minLength": 1
+          },
+          "folder": {
+            "type": "string",
+            "title": "folder",
+            "maxLength": 1024,
+            "description": "\".\" or empty for the repository root.\nsource.folder // folder must be '.' or a relative directory inside the repository\n"
+          },
+          "dockerfilePath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "dockerfile_path",
+            "maxLength": 1024,
+            "minLength": 1,
+            "description": "source.dockerfile_path // dockerfile_path must be a relative path inside the folder\n"
+          }
+        },
+        "title": "SetSourceRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.SetSourceResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "title": "source",
+            "$ref": "#/components/schemas/loco.github.v1.Source"
+          },
+          "revision": {
+            "type": "string",
+            "title": "revision",
+            "format": "int64"
+          }
+        },
+        "title": "SetSourceResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.Source": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "description": "OWNER/REPO as GitHub spells it."
+          },
+          "branch": {
+            "type": "string",
+            "title": "branch"
+          },
+          "folder": {
+            "type": "string",
+            "title": "folder",
+            "description": "The build context directory inside the repository; \".\" is its root."
+          },
+          "dockerfilePath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "dockerfile_path",
+            "description": "The Dockerfile relative to folder; unset builds with the Dockerfile at the folder's root\n when the commit has one, and with Railpack otherwise."
+          }
+        },
+        "title": "Source",
+        "additionalProperties": false,
+        "description": "Source is the repository, branch and folder a service builds from in one environment."
+      },
+      "loco.github.v1.StartInstallationRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          }
+        },
+        "title": "StartInstallationRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.StartInstallationResponse": {
+        "type": "object",
+        "properties": {
+          "installUrl": {
+            "type": "string",
+            "title": "install_url",
+            "description": "The host's page that installs the app; it redirects to the setup URL with installation_id and state."
+          },
+          "expiresAt": {
+            "title": "expires_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "authorizeUrl": {
+            "type": "string",
+            "title": "authorize_url",
+            "description": "The host's page where the user authorizes the app after installing it, with the same state; it\n redirects to the callback URL with the code CompleteInstallation needs."
+          }
+        },
+        "title": "StartInstallationResponse",
+        "additionalProperties": false
+      },
       "loco.ingest.v1.GetRetentionRequest": {
         "type": "object",
         "properties": {
@@ -25295,6 +26301,10 @@
     {
       "name": "loco.environment.v1.EnvironmentService",
       "description": "EnvironmentService manages environments within a workspace."
+    },
+    {
+      "name": "loco.github.v1.GitHubService",
+      "description": "GitHubService connects organizations to the Loco GitHub App and saves the repository each\n service builds from. Every call fails with FAILED_PRECONDITION and a GitHubUnavailable detail\n when the server has no GitHub App configured."
     },
     {
       "name": "loco.ingest.v1.IngestService",

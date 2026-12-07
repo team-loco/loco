@@ -42,6 +42,18 @@ api:
     maxTtl: 168h
 ```
 
+`api.github` turns on deploying from GitHub through a GitHub App. Set `appId`, `appSlug` and `clientId`, and name the Secret that holds the app's PEM private key and its OAuth client secret in `existingSecret` (keys `private-key` and `client-secret` by default). On GitHub, set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`, and give the app the **Members** organization permission (read), which checks that the user connecting it is an admin of the account.
+
+```yaml
+api:
+  github:
+    appId: 123456
+    appSlug: loco-deploys
+    clientId: Iv23liExample
+    existingSecret:
+      name: loco-github-app
+```
+
 Set other nonsecret API options through `api.env`; [API environment](../../docs/content/reference/api-environment.md) lists every variable the API reads. The chart supplies `APP_PORT` and, while `obsProxy.enabled` is true, `CLICKHOUSE_URL`, `CLICKHOUSE_DB` and `LOCO_OBS_PROXY_URL`, the proxy's Service on `obsProxy.ingest.port`; `api.env` cannot override them.
 
 Open log tails, deployment watches and event streams periodically recheck access. Set these optional API settings through `api.env` or the API environment Secret:

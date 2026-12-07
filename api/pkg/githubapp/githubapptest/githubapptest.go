@@ -1,0 +1,399 @@
+// Package githubapptest serves a fake GitHub with synthetic responses for the endpoints the
+// githubapp client calls. Nothing it returns was recorded from GitHub.
+package githubapptest
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+
+	"github.com/team-loco/loco/api/pkg/githubapp"
+)
+
+const (
+	AppID        = 4242
+	AppSlug      = "loco-test"
+	ClientID     = "Iv1.synthetic"
+	ClientSecret = "synthetic-secret"
+
+	messageField = "message"
+	commitField  = "commit"
+
+	userTokenPrefix         = "user-"
+	installationTokenPrefix = "inst-"
+)
+
+// Repo is a repository an installation can access.
+type Repo struct {
+	FullName      string
+	DefaultBranch string
+	Private       bool
+	Branches      map[string]Commit
+}
+
+type Commit struct {
+	SHA     string
+	Message string
+}
+
+const (
+	accountOrganization = "Organization"
+	accountUser         = "User"
+)
+
+type installation struct {
+	login       string
+	accountType string
+	suspended   bool
+	repos       []*Repo
+}
+
+// Server is a fake GitHub API, OAuth and codeload host in one.
+type Server struct {
+	*httptest.Server
+	Key *rsa.PrivateKey
+
+	mu            sync.Mutex
+	installations map[int64]*installation
+	// codes maps an OAuth code to the login of the user who authorized the app.
+	codes map[string]string
+	// roles maps an organization login to its members' logins and roles, both lowercased.
+	roles map[string]map[string]string
+}
+
+func New(t *testing.T) *Server {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate app key: %v", err)
+	}
+	s := &Server{
+		Key:           key,
+		installations: map[int64]*installation{},
+		codes:         map[string]string{},
+		roles:         map[string]map[string]string{},
+	}
+	s.Server = httptest.NewServer(s.routes())
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Config is the client configuration that points at this server.
+func (s *Server) Config() githubapp.Config {
+	return githubapp.Config{
+		AppID:        AppID,
+		AppSlug:      AppSlug,
+		PrivateKey:   s.Key,
+		ClientID:     ClientID,
+		ClientSecret: ClientSecret,
+		APIURL:       s.URL,
+		WebURL:       s.URL,
+	}
+}
+
+// AddInstallation installs the app on the organization login.
+func (s *Server) AddInstallation(id int64, login string, repos ...*Repo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installations[id] = &installation{login: login, accountType: accountOrganization, repos: repos}
+}
+
+// AddUserInstallation installs the app on the personal account login.
+func (s *Server) AddUserInstallation(id int64, login string, repos ...*Repo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installations[id] = &installation{login: login, accountType: accountUser, repos: repos}
+}
+
+// Remove uninstalls the app from installation id.
+func (s *Server) Remove(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.installations, id)
+}
+
+func (s *Server) Suspend(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installations[id].suspended = true
+}
+
+// AddCode makes code an OAuth code of the user login.
+func (s *Server) AddCode(code, login string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.codes[code] = login
+}
+
+// SetRole makes the user login an active member of the organization org with role admin or member.
+func (s *Server) SetRole(org, login, role string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	org = strings.ToLower(org)
+	if s.roles[org] == nil {
+		s.roles[org] = map[string]string{}
+	}
+	s.roles[org][strings.ToLower(login)] = role
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /login/oauth/access_token", s.accessToken)
+	mux.HandleFunc("GET /user", s.user(s.userAccount))
+	mux.HandleFunc("GET /user/memberships/orgs/{org}", s.user(s.membership))
+	mux.HandleFunc("GET /app/installations/{id}", s.app(s.installation))
+	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.app(s.installationToken))
+	mux.HandleFunc("GET /installation/repositories", s.installed(s.repositories))
+	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(s.repository))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(s.branches))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(s.branch))
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		panic(err)
+	}
+}
+
+func notFound(w http.ResponseWriter, message string) {
+	writeJSON(w, http.StatusNotFound, map[string]string{messageField: message})
+}
+
+func (s *Server) accessToken(w http.ResponseWriter, r *http.Request) {
+	if r.FormValue("client_id") != ClientID || r.FormValue("client_secret") != ClientSecret {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"error":             "incorrect_client_credentials",
+			"error_description": "The client_id and/or client_secret passed are incorrect.",
+		})
+		return
+	}
+	code := r.FormValue("code")
+	s.mu.Lock()
+	_, known := s.codes[code]
+	s.mu.Unlock()
+	if !known {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"error": "bad_verification_code", "error_description": "The code passed is incorrect or expired.",
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"access_token": userTokenPrefix + code, "token_type": "bearer"})
+}
+
+func pathID(r *http.Request) int64 {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+func bearer(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+// user authenticates the request with a user token and passes the user's login.
+func (s *Server) user(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		code, isUser := strings.CutPrefix(bearer(r), userTokenPrefix)
+		s.mu.Lock()
+		login, known := s.codes[code]
+		s.mu.Unlock()
+		if !isUser || !known {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
+			return
+		}
+		next(w, r, login)
+	}
+}
+
+func (*Server) userAccount(w http.ResponseWriter, _ *http.Request, login string) {
+	writeJSON(w, http.StatusOK, map[string]string{"login": login})
+}
+
+func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string) {
+	s.mu.Lock()
+	role, ok := s.roles[strings.ToLower(r.PathValue("org"))][strings.ToLower(login)]
+	s.mu.Unlock()
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"state": "active", "role": role})
+}
+
+// app authenticates the request as the app with a JWT signed by its key.
+func (s *Server) app(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, err := jwt.ParseSigned(bearer(r), []jose.SignatureAlgorithm{jose.RS256})
+		var claims jwt.Claims
+		if err == nil {
+			err = token.Claims(&s.Key.PublicKey, &claims)
+		}
+		if err != nil || claims.Issuer != strconv.Itoa(AppID) {
+			writeJSON(
+				w,
+				http.StatusUnauthorized,
+				map[string]string{messageField: "A JSON web token could not be decoded"},
+			)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) installation(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inst, ok := s.installations[pathID(r)]
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": pathID(r), "account": map[string]string{"login": inst.login, "type": inst.accountType},
+	})
+}
+
+func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inst, ok := s.installations[pathID(r)]
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	if inst.suspended {
+		writeJSON(w, http.StatusForbidden, map[string]string{messageField: "This installation has been suspended"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"token": installationTokenPrefix + r.PathValue("id")})
+}
+
+// installed authenticates the request with an installation token and passes its installation.
+func (s *Server) installed(next func(http.ResponseWriter, *http.Request, int64, *installation)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		raw, ok := strings.CutPrefix(bearer(r), installationTokenPrefix)
+		id, err := strconv.ParseInt(raw, 10, 64)
+		s.mu.Lock()
+		inst := s.installations[id]
+		s.mu.Unlock()
+		if !ok || err != nil || inst == nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
+			return
+		}
+		next(w, r, id, inst)
+	}
+}
+
+func repoJSON(repo *Repo) map[string]any {
+	return map[string]any{"full_name": repo.FullName, "default_branch": repo.DefaultBranch, "private": repo.Private}
+}
+
+func page(r *http.Request) (int, int) {
+	number, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || number < 1 {
+		number = 1
+	}
+	size, err := strconv.Atoi(r.URL.Query().Get("per_page"))
+	if err != nil || size < 1 {
+		size = 30
+	}
+	return number, size
+}
+
+func window[T any](items []T, number, size int) []T {
+	start := min((number-1)*size, len(items))
+	return items[start:min(start+size, len(items))]
+}
+
+func (s *Server) repositories(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	number, size := page(r)
+	listed := window(inst.repos, number, size)
+	repos := make([]map[string]any, 0, len(listed))
+	for _, repo := range listed {
+		repos = append(repos, repoJSON(repo))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(inst.repos), "repositories": repos})
+}
+
+// find matches the owner and name case-insensitively, as GitHub does.
+func (inst *installation) find(r *http.Request) *Repo {
+	name := r.PathValue("owner") + "/" + r.PathValue("repo")
+	for _, repo := range inst.repos {
+		if strings.EqualFold(repo.FullName, name) {
+			return repo
+		}
+	}
+	return nil
+}
+
+func (s *Server) repository(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo := inst.find(r)
+	if repo == nil {
+		notFound(w, "Not Found")
+		return
+	}
+	writeJSON(w, http.StatusOK, repoJSON(repo))
+}
+
+func (s *Server) branches(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo := inst.find(r)
+	if repo == nil {
+		notFound(w, "Not Found")
+		return
+	}
+	names := slices.Sorted(func(yield func(string) bool) {
+		for name := range repo.Branches {
+			if !yield(name) {
+				return
+			}
+		}
+	})
+	number, size := page(r)
+	out := []map[string]any{}
+	for _, name := range window(names, number, size) {
+		out = append(out, map[string]any{"name": name, commitField: map[string]string{"sha": repo.Branches[name].SHA}})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) branch(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo := inst.find(r)
+	if repo == nil {
+		notFound(w, "Not Found")
+		return
+	}
+	commit, ok := repo.Branches[r.PathValue("branch")]
+	if !ok {
+		notFound(w, "Branch not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name": r.PathValue("branch"),
+		commitField: map[string]any{
+			"sha": commit.SHA, commitField: map[string]string{messageField: commit.Message},
+		},
+	})
+}

@@ -1,0 +1,382 @@
+// Package githubapp calls GitHub as the Loco GitHub App: as the app itself, as one of its
+// installations, and as a user who authorized it.
+package githubapp
+
+import (
+	"context"
+	"crypto/rsa"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+)
+
+const (
+	// pageSize is the most items GitHub returns per page.
+	pageSize = 100
+	// GitHub rejects an app JWT that expires more than ten minutes out; issuing it a minute in the
+	// past absorbs clock drift.
+	jwtLifetime = 9 * time.Minute
+	jwtBackdate = time.Minute
+
+	apiVersion       = "2022-11-28"
+	maxErrorBodySize = 64 << 10
+	maxBodySize      = 8 << 20
+
+	accountUser = "User"
+	roleAdmin   = "admin"
+	stateActive = "active"
+)
+
+var (
+	// ErrNotAdmin means the user does not administer the account the app is installed on: they are
+	// neither that personal account nor an active admin of that organization.
+	ErrNotAdmin = errors.New("only an admin of the GitHub account the app is installed on can connect it")
+	// ErrInvalidRepository means the text names no repository: neither OWNER/REPO nor a github.com URL.
+	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
+
+	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
+	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+)
+
+// Config identifies the app. APIURL and WebURL point at GitHub, or GitHub Enterprise.
+type Config struct {
+	AppID        int64
+	AppSlug      string
+	PrivateKey   *rsa.PrivateKey
+	ClientID     string
+	ClientSecret string
+	APIURL       string
+	WebURL       string
+}
+
+// Error is a request GitHub answered with an error status, and the message it gave.
+type Error struct {
+	Status  int
+	Message string
+}
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("GitHub answered %d: %s", e.Status, e.Message)
+}
+
+type Installation struct {
+	ID           int64
+	AccountLogin string
+}
+
+type Repository struct {
+	FullName      string `json:"full_name"`
+	DefaultBranch string `json:"default_branch"`
+	Private       bool   `json:"private"`
+}
+
+type Commit struct {
+	SHA     string
+	Message string
+}
+
+// App calls GitHub. Each installation call creates a new installation token, which GitHub
+// expires after an hour; none is kept.
+type App struct {
+	config Config
+	client *http.Client
+}
+
+func New(config Config, client *http.Client) *App {
+	return &App{config: config, client: client}
+}
+
+// InstallURL is GitHub's page that installs the app; GitHub sends state back to the setup URL.
+func (a *App) InstallURL(state string) string {
+	return a.config.WebURL + "/apps/" + url.PathEscape(a.config.AppSlug) + "/installations/new?" +
+		url.Values{"state": {state}}.Encode()
+}
+
+// AuthorizeURL is GitHub's page where a user authorizes the app; GitHub sends state and a code to the callback URL.
+func (a *App) AuthorizeURL(state string) string {
+	return a.config.WebURL + "/login/oauth/authorize?" +
+		url.Values{"client_id": {a.config.ClientID}, "state": {state}}.Encode()
+}
+
+// AuthorizeInstallation exchanges the OAuth code from the user's authorization of the app for
+// their token, and returns the installation when that user administers the account it is on.
+func (a *App) AuthorizeInstallation(ctx context.Context, code string, installationID int64) (Installation, error) {
+	userToken, err := a.exchange(ctx, code)
+	if err != nil {
+		return Installation{}, err
+	}
+	appToken, err := a.appToken()
+	if err != nil {
+		return Installation{}, err
+	}
+	var installed struct {
+		ID      int64 `json:"id"`
+		Account struct {
+			Login string `json:"login"`
+			Type  string `json:"type"`
+		} `json:"account"`
+	}
+	if err = a.get(ctx, appToken, fmt.Sprintf("/app/installations/%d", installationID), &installed); err != nil {
+		return Installation{}, err
+	}
+	account := installed.Account.Login
+	if err = a.checkAdmin(ctx, userToken, account, installed.Account.Type == accountUser); err != nil {
+		return Installation{}, err
+	}
+	return Installation{ID: installed.ID, AccountLogin: account}, nil
+}
+
+func (a *App) checkAdmin(ctx context.Context, userToken, account string, personal bool) error {
+	if personal {
+		var user struct {
+			Login string `json:"login"`
+		}
+		if err := a.get(ctx, userToken, "/user", &user); err != nil {
+			return err
+		}
+		if !strings.EqualFold(user.Login, account) {
+			return ErrNotAdmin
+		}
+		return nil
+	}
+	var membership struct {
+		State string `json:"state"`
+		Role  string `json:"role"`
+	}
+	err := a.get(ctx, userToken, "/user/memberships/orgs/"+url.PathEscape(account), &membership)
+	if gitHubErr, ok := errors.AsType[*Error](err); ok && gitHubErr.Status == http.StatusNotFound {
+		return ErrNotAdmin
+	}
+	if err != nil {
+		return err
+	}
+	if membership.State != stateActive || membership.Role != roleAdmin {
+		return ErrNotAdmin
+	}
+	return nil
+}
+
+// Repositories returns one page of the repositories the installation can access, and whether more follow.
+func (a *App) Repositories(ctx context.Context, installationID int64, page int) ([]Repository, bool, error) {
+	token, err := a.installationToken(ctx, installationID)
+	if err != nil {
+		return nil, false, err
+	}
+	var body struct {
+		TotalCount   int          `json:"total_count"`
+		Repositories []Repository `json:"repositories"`
+	}
+	path := fmt.Sprintf("/installation/repositories?per_page=%d&page=%d", pageSize, page)
+	if err = a.get(ctx, token, path, &body); err != nil {
+		return nil, false, err
+	}
+	return body.Repositories, page*pageSize < body.TotalCount, nil
+}
+
+// Repository returns the repository OWNER/REPO names, as GitHub spells it.
+func (a *App) Repository(ctx context.Context, installationID int64, fullName string) (Repository, error) {
+	token, err := a.installationToken(ctx, installationID)
+	if err != nil {
+		return Repository{}, err
+	}
+	var repo Repository
+	if err = a.get(ctx, token, "/repos/"+fullName, &repo); err != nil {
+		return Repository{}, err
+	}
+	return repo, nil
+}
+
+// Branches returns one page of the repository's branch names, and whether more follow.
+func (a *App) Branches(ctx context.Context, installationID int64, fullName string, page int) ([]string, bool, error) {
+	token, err := a.installationToken(ctx, installationID)
+	if err != nil {
+		return nil, false, err
+	}
+	var body []struct {
+		Name string `json:"name"`
+	}
+	path := fmt.Sprintf("/repos/%s/branches?per_page=%d&page=%d", fullName, pageSize, page)
+	if err = a.get(ctx, token, path, &body); err != nil {
+		return nil, false, err
+	}
+	names := make([]string, 0, len(body))
+	for _, branch := range body {
+		names = append(names, branch.Name)
+	}
+	return names, len(body) == pageSize, nil
+}
+
+// Branch returns the commit the branch points at.
+func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch string) (Commit, error) {
+	token, err := a.installationToken(ctx, installationID)
+	if err != nil {
+		return Commit{}, err
+	}
+	var body struct {
+		Commit struct {
+			SHA    string `json:"sha"`
+			Commit struct {
+				Message string `json:"message"`
+			} `json:"commit"`
+		} `json:"commit"`
+	}
+	if err = a.get(ctx, token, "/repos/"+fullName+"/branches/"+escapePath(branch), &body); err != nil {
+		return Commit{}, err
+	}
+	return Commit{SHA: body.Commit.SHA, Message: body.Commit.Commit.Message}, nil
+}
+
+// ParseRepository reads OWNER/REPO, or a github.com URL of a repository or a page inside one.
+func ParseRepository(text string) (string, string, error) {
+	text = strings.TrimSpace(text)
+	parts := strings.Split(text, "/")
+	if rest, isURL := cutGitHubHost(text); isURL {
+		parts = strings.Split(strings.Trim(rest, "/"), "/")
+		if len(parts) > 2 {
+			parts = parts[:2]
+		}
+	}
+	if len(parts) != 2 {
+		return "", "", ErrInvalidRepository
+	}
+	owner, name := parts[0], strings.TrimSuffix(parts[1], ".git")
+	if !ownerPattern.MatchString(owner) || !namePattern.MatchString(name) || name == "." || name == ".." {
+		return "", "", ErrInvalidRepository
+	}
+	return owner, name, nil
+}
+
+func cutGitHubHost(text string) (string, bool) {
+	for _, scheme := range []string{"https://", "http://", ""} {
+		for _, host := range []string{"github.com/", "www.github.com/"} {
+			if rest, ok := strings.CutPrefix(text, scheme+host); ok {
+				return rest, true
+			}
+		}
+	}
+	return "", false
+}
+
+func escapePath(branch string) string {
+	segments := strings.Split(branch, "/")
+	for i, segment := range segments {
+		segments[i] = url.PathEscape(segment)
+	}
+	return strings.Join(segments, "/")
+}
+
+func (a *App) exchange(ctx context.Context, code string) (string, error) {
+	form := url.Values{"client_id": {a.config.ClientID}, "client_secret": {a.config.ClientSecret}, "code": {code}}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, a.config.WebURL+"/login/oauth/access_token", strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return "", fmt.Errorf("build the GitHub code exchange: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	var body struct {
+		AccessToken      string `json:"access_token"`
+		ErrorDescription string `json:"error_description"`
+	}
+	if err = a.do(req, &body); err != nil {
+		return "", fmt.Errorf("exchange the GitHub code: %w", err)
+	}
+	if body.AccessToken == "" {
+		return "", fmt.Errorf("exchange the GitHub code: %s", body.ErrorDescription)
+	}
+	return body.AccessToken, nil
+}
+
+func (a *App) appToken() (string, error) {
+	signer, err := jose.NewSigner(
+		jose.SigningKey{Algorithm: jose.RS256, Key: a.config.PrivateKey},
+		(&jose.SignerOptions{}).WithType("JWT"),
+	)
+	if err != nil {
+		return "", fmt.Errorf("create the GitHub App signer: %w", err)
+	}
+	now := time.Now()
+	token, err := jwt.Signed(signer).Claims(jwt.Claims{
+		Issuer:   strconv.FormatInt(a.config.AppID, 10),
+		IssuedAt: jwt.NewNumericDate(now.Add(-jwtBackdate)),
+		Expiry:   jwt.NewNumericDate(now.Add(jwtLifetime)),
+	}).Serialize()
+	if err != nil {
+		return "", fmt.Errorf("sign the GitHub App token: %w", err)
+	}
+	return token, nil
+}
+
+func (a *App) installationToken(ctx context.Context, installationID int64) (string, error) {
+	appToken, err := a.appToken()
+	if err != nil {
+		return "", err
+	}
+	path := fmt.Sprintf("/app/installations/%d/access_tokens", installationID)
+	req, err := a.request(ctx, http.MethodPost, appToken, path)
+	if err != nil {
+		return "", err
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err = a.do(req, &body); err != nil {
+		return "", err
+	}
+	return body.Token, nil
+}
+
+func (a *App) get(ctx context.Context, token, path string, out any) error {
+	req, err := a.request(ctx, http.MethodGet, token, path)
+	if err != nil {
+		return err
+	}
+	return a.do(req, out)
+}
+
+func (a *App) request(ctx context.Context, method, token, path string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, a.config.APIURL+path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build GitHub request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Github-Api-Version", apiVersion)
+	return req, nil
+}
+
+func (a *App) do(req *http.Request, out any) error {
+	req.Header.Set("Accept", "application/json")
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("call GitHub: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= http.StatusBadRequest {
+		return responseError(resp)
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, maxBodySize)).Decode(out); err != nil {
+		return fmt.Errorf("decode GitHub response: %w", err)
+	}
+	return nil
+}
+
+func responseError(resp *http.Response) error {
+	var body struct {
+		Message string `json:"message"`
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
+	if err != nil || json.Unmarshal(data, &body) != nil || body.Message == "" {
+		body.Message = http.StatusText(resp.StatusCode)
+	}
+	return &Error{Status: resp.StatusCode, Message: body.Message}
+}

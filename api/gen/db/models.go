@@ -1277,6 +1277,23 @@ type EventStreamCounter struct {
 	Position  int64 `json:"position"`
 }
 
+type GithubInstallation struct {
+	ID           int64     `json:"id"`
+	OrgID        uuid.UUID `json:"orgId"`
+	AccountLogin string    `json:"accountLogin"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+type GithubSource struct {
+	ResourceID     uuid.UUID `json:"resourceId"`
+	EnvironmentID  uuid.UUID `json:"environmentId"`
+	InstallationID int64     `json:"installationId"`
+	Repository     string    `json:"repository"`
+	Branch         string    `json:"branch"`
+	Folder         string    `json:"folder"`
+	DockerfilePath *string   `json:"dockerfilePath"`
+}
+
 type Identity struct {
 	ID            uuid.UUID `json:"id"`
 	UserID        uuid.UUID `json:"userId"`

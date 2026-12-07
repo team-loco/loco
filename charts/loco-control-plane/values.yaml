@@ -139,6 +139,20 @@ api:
     audit: ""
     # @schema type: [integer, "null"]; minimum: 0; maximum: 2147483647
     images: null
+  # The GitHub App that lets organizations deploy from GitHub; GitHub deploys stay off while appId is null.
+  # @schema additionalProperties: false
+  github:
+    # @schema type: [integer, "null"]; minimum: 1
+    appId: null
+    # The app's URL name, as in https://github.com/apps/<appSlug>.
+    appSlug: ""
+    clientId: ""
+    # The Secret that holds the app's PEM private key and its OAuth client secret.
+    # @schema additionalProperties: false
+    existingSecret:
+      name: ""
+      privateKeyKey: private-key
+      clientSecretKey: client-secret
   # @schema additionalProperties: false
   joinToken:
     # @schema type: string; pattern: ^$|^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h)(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))*$; not: {pattern: '^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$'}

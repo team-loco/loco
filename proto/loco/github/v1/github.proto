@@ -1,0 +1,221 @@
+syntax = "proto3";
+
+package loco.github.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/github/v1;githubv1";
+
+// GitHubService connects organizations to the Loco GitHub App and saves the repository each
+// service builds from. Every call fails with FAILED_PRECONDITION and a GitHubUnavailable detail
+// when the server has no GitHub App configured.
+service GitHubService {
+  // StartInstallation returns GitHub's page that installs the app, bound to a one-time state for
+  // the organization and the caller. Requires organization write.
+  rpc StartInstallation(StartInstallationRequest) returns (StartInstallationResponse);
+  // CompleteInstallation links the installation GitHub redirected back with to the organization
+  // the state names. The caller must be the user who started it, and their GitHub account must
+  // have access to the installation. An installation belongs to one organization.
+  rpc CompleteInstallation(CompleteInstallationRequest) returns (CompleteInstallationResponse);
+  // ListInstallations lists the organization's installations and whether the server has a GitHub
+  // App, without calling GitHub; organization membership is required.
+  rpc ListInstallations(ListInstallationsRequest) returns (ListInstallationsResponse);
+  // ListRepositories lists the repositories one installation of the workspace's organization can
+  // access; workspace read is required.
+  rpc ListRepositories(ListRepositoriesRequest) returns (ListRepositoriesResponse);
+  // ListBranches lists a repository's branches; workspace read is required.
+  rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+  // ResolveRepository returns the canonical repository for OWNER/REPO or a github.com URL. It
+  // fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
+  // workspace's organization can access it. Workspace read is required.
+  rpc ResolveRepository(ResolveRepositoryRequest) returns (ResolveRepositoryResponse);
+  // GetSource returns the repository a service builds from in one environment; resource read is required.
+  rpc GetSource(GetSourceRequest) returns (GetSourceResponse);
+  // SetSource saves the repository a service builds from in one environment, read through an
+  // installation of its organization, after checking the branch exists. Resource write is required.
+  rpc SetSource(SetSourceRequest) returns (SetSourceResponse);
+  // DeleteSource removes the service's saved repository in one environment; resource write is required.
+  rpc DeleteSource(DeleteSourceRequest) returns (DeleteSourceResponse);
+}
+
+// GitHubUnavailable marks the error of a call to a server without a GitHub App.
+message GitHubUnavailable {}
+
+// InstallationRequired marks the error of a repository no installation of the organization can access.
+message InstallationRequired {}
+
+// Installation is a GitHub App installation linked to an organization.
+message Installation {
+  // GitHub's installation ID.
+  int64 id = 1;
+  // The GitHub user or organization the app is installed on.
+  string account_login = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message Repository {
+  // OWNER/REPO as GitHub spells it.
+  string full_name = 1;
+  string default_branch = 2;
+  bool private = 3;
+  int64 installation_id = 4;
+}
+
+// Source is the repository, branch and folder a service builds from in one environment.
+message Source {
+  // OWNER/REPO as GitHub spells it.
+  string repository = 1;
+  string branch = 2;
+  // The build context directory inside the repository; "." is its root.
+  string folder = 3;
+  // The Dockerfile relative to folder; unset builds with the Dockerfile at the folder's root
+  // when the commit has one, and with Railpack otherwise.
+  optional string dockerfile_path = 4;
+}
+
+message StartInstallationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message StartInstallationResponse {
+  // The host's page that installs the app; it redirects to the setup URL with installation_id and state.
+  string install_url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  // The host's page where the user authorizes the app after installing it, with the same state; it
+  // redirects to the callback URL with the code CompleteInstallation needs.
+  string authorize_url = 3;
+}
+
+// CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it
+// appends to the setup URL, and a code from authorizing the app.
+message CompleteInstallationRequest {
+  // The state StartInstallation put in the install URL.
+  string state = 1 [(buf.validate.field).string.min_len = 1];
+  int64 installation_id = 2 [(buf.validate.field).int64.gt = 0];
+  // An OAuth code from GitHub's web authorization of the app, by the caller's GitHub account.
+  // It proves that account can access the installation.
+  string code = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+message CompleteInstallationResponse {
+  string org_id = 1;
+  Installation installation = 2;
+}
+
+message ListInstallationsRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListInstallationsResponse {
+  repeated Installation installations = 1;
+  // Whether the server has a GitHub App; without one, connecting and building from GitHub fail.
+  bool configured = 2;
+}
+
+message ListRepositoriesRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  int64 installation_id = 2 [(buf.validate.field).int64.gt = 0];
+  // From next_page_token; empty for the first page.
+  string page_token = 3;
+}
+
+message ListRepositoriesResponse {
+  repeated Repository repositories = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message ListBranchesRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  // OWNER/REPO or a github.com URL.
+  string repository = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  // From next_page_token; empty for the first page.
+  string page_token = 3;
+}
+
+message ListBranchesResponse {
+  repeated string branches = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message ResolveRepositoryRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  // OWNER/REPO or a github.com URL.
+  string repository = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+}
+
+message ResolveRepositoryResponse {
+  Repository repository = 1;
+}
+
+message GetSourceRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message GetSourceResponse {
+  // Unset when the service has no saved repository in the environment.
+  Source source = 1;
+  // The ResourceEnvironment revision SetSource and DeleteSource check.
+  int64 revision = 2;
+}
+
+message SetSourceRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // The ResourceEnvironment revision loaded; the call fails when it moved.
+  int64 revision = 3;
+  // OWNER/REPO or a github.com URL; stored as GitHub spells it.
+  string repository = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  string branch = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // "." or empty for the repository root.
+  string folder = 6 [
+    (buf.validate.field).string.max_len = 1024,
+    (buf.validate.field).cel = {
+      id: "source.folder"
+      message: "folder must be '.' or a relative directory inside the repository"
+      expression: "this == '' || this == '.' || (!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == ''))"
+    }
+  ];
+  optional string dockerfile_path = 7 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 1024
+    },
+    (buf.validate.field).cel = {
+      id: "source.dockerfile_path"
+      message: "dockerfile_path must be a relative path inside the folder"
+      expression: "!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')"
+    }
+  ];
+}
+
+message SetSourceResponse {
+  Source source = 1;
+  int64 revision = 2;
+}
+
+message DeleteSourceRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // The ResourceEnvironment revision loaded; the call fails when it moved.
+  int64 revision = 3;
+}
+
+message DeleteSourceResponse {
+  int64 revision = 1;
+}

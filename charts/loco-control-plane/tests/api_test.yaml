@@ -343,3 +343,45 @@ tests:
           content:
             name: GOMEMLIMIT
             valueFrom: {resourceFieldRef: {containerName: api, resource: limits.memory}}
+
+  - it: leaves GitHub off without an app
+    template: templates/api-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_APP_ID}
+          any: true
+
+  - it: configures the GitHub App with its secrets from the existing Secret
+    set:
+      api.github.appId: 12
+      api.github.appSlug: loco
+      api.github.clientId: Iv1.client
+      api.github.existingSecret.name: loco-github
+    template: templates/api-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_APP_ID, value: "12"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_APP_SLUG, value: loco}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_CLIENT_ID, value: Iv1.client}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_APP_PRIVATE_KEY, valueFrom: {secretKeyRef: {name: loco-github, key: private-key}}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: loco-github, key: client-secret}}}
+
+  - it: requires the GitHub Secret with an app
+    set:
+      api.github.appId: 12
+      api.github.appSlug: loco
+      api.github.clientId: Iv1.client
+    template: templates/api-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: api.github.appId needs api.github.appSlug, api.github.clientId and api.github.existingSecret.name

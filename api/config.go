@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/guardrails"
 	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
@@ -288,6 +289,8 @@ type APIConfig struct {
 	TracingEnabled        bool
 	MetricsEnabled        bool
 	Alerts                alerts.Config
+	// GitHub is nil when no GitHub App is configured.
+	GitHub *githubapp.Config
 }
 
 func newAPIConfig() *APIConfig {
@@ -417,6 +420,7 @@ func newAPIConfig() *APIConfig {
 		TracingEnabled:        tracingEnabled,
 		MetricsEnabled:        newMetricsEnabled(),
 		Alerts:                newAlertsConfig(),
+		GitHub:                newGitHubConfig(),
 	}
 }
 

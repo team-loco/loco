@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
@@ -67,7 +68,11 @@ var declared = map[string][]string{
 	},
 
 	buildv1connect.BuildServiceCreateBuildProcedure: {BuildRequested},
-	buildv1connect.BuildServiceCancelBuildProcedure: {BuildCancelRequested},
+
+	githubv1connect.GitHubServiceCompleteInstallationProcedure: {OrgUpdated},
+	githubv1connect.GitHubServiceSetSourceProcedure:            {ResourceUpdated},
+	githubv1connect.GitHubServiceDeleteSourceProcedure:         {ResourceUpdated},
+	buildv1connect.BuildServiceCancelBuildProcedure:            {BuildCancelRequested},
 
 	clusterv1connect.ClusterAdminServiceCreateClusterProcedure:  {ClusterCreated, ClusterTokenIssued},
 	clusterv1connect.ClusterAdminServiceIssueJoinTokenProcedure: {ClusterTokenIssued},
@@ -154,6 +159,7 @@ var notAudited = map[string]string{
 	agentv1connect.AgentServiceSyncProcedure:                      "agent reports are operational events",
 	buildv1connect.BuildServiceStartBuildProcedure:                "the builder starting work is the build.started event",
 	authv1connect.AuthServiceStartWebLoginProcedure:               "sign-in step before any principal exists",
+	githubv1connect.GitHubServiceStartInstallationProcedure:       "the completed connection records org.updated",
 	authv1connect.AuthServiceStartDeviceLoginProcedure:            "sign-in step before any principal exists",
 	authv1connect.AuthServiceRefreshCLITokenProcedure:             "renews an existing session",
 	authv1connect.AuthServiceRefreshWebSessionProcedure:           "renews an existing session",

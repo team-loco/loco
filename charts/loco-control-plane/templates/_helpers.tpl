@@ -248,6 +248,14 @@ capabilities:
 {{- $_ := set $settings $env $value }}
 {{- end }}
 {{- end }}
+{{- with $.Values.api.github.appId }}
+{{- $_ := set $settings "LOCO_GITHUB_APP_ID" . }}
+{{- end }}
+{{- range $key, $env := dict "appSlug" "LOCO_GITHUB_APP_SLUG" "clientId" "LOCO_GITHUB_CLIENT_ID" }}
+{{- with index $.Values.api.github $key }}
+{{- $_ := set $settings $env . }}
+{{- end }}
+{{- end }}
 {{- $_ := set $settings "LOCO_MAX_STREAMS" $.Values.api.streams.maxPerReplica }}
 {{- $_ := set $settings "LOCO_MAX_CALLER_STREAMS" $.Values.api.streams.maxPerCaller }}
 {{- $_ := set $settings "LOCO_SYSTEM_RETENTION_DAYS" $.Values.platformTelemetry.retentionDays }}

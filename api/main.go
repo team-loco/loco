@@ -42,6 +42,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/migrations"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/registrytoken"
@@ -63,6 +64,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
 	environmentv1connect "github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
@@ -314,6 +316,7 @@ type deps struct {
 	environment   *service.EnvironmentServer
 	secret        *service.SecretServer
 	observability *service.ObservabilityServer
+	github        *service.GitHubServer
 	// registryKey is nil unless registry auth runs in token mode.
 	registryKey http.HandlerFunc
 	ready       http.HandlerFunc
@@ -388,6 +391,12 @@ func newDeps(
 			ac.SourceSweep,
 			service.FinishBuildDeployments,
 		)
+	}
+	var gitHubApp *githubapp.App
+	if ac.GitHub == nil {
+		slog.Warn("LOCO_GITHUB_APP_ID is not set; GitHub deploys are off")
+	} else {
+		gitHubApp = githubapp.New(*ac.GitHub, newOutboundHTTPClient())
 	}
 	imageResolver := imageresolver.New(ac.ImageResolveTimeout, ac.PublicImageMaxBytes, ac.TargetPlatform)
 
@@ -566,6 +575,7 @@ func newDeps(
 			pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits,
 		),
 		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
+		github:        service.NewGitHubServer(pool, queries, gitHubApp),
 		registryKey:   registryKeyHandler,
 		ready:         newReadyHandler(pool, transitKeys.Ingest),
 	}, nil
@@ -637,6 +647,7 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	resourcev1connect.RegisterResourceServiceHandler(authenticatedServer, d.resource)
 	deploymentv1connect.RegisterDeploymentServiceHandler(authenticatedServer, d.deployment)
 	buildv1connect.RegisterBuildServiceHandler(authenticatedServer, d.build)
+	githubv1connect.RegisterGitHubServiceHandler(authenticatedServer, d.github)
 	domainv1connect.RegisterDomainServiceHandler(authenticatedServer, d.domain)
 	tokenv1connect.RegisterTokenServiceHandler(authenticatedServer, d.token)
 	planv1connect.RegisterPlanServiceHandler(authenticatedServer, d.plan)

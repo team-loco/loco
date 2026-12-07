@@ -1,0 +1,414 @@
+package service
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/team-loco/loco/api/db/dbtest"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/githubapp"
+	"github.com/team-loco/loco/api/pkg/githubapp/githubapptest"
+	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/rpc"
+)
+
+const (
+	acmeInstallation  = 101
+	otherInstallation = 202
+	acmeCommit        = "1111111111111111111111111111111111111111"
+	acmeRepo          = "Acme/Web"
+	acmeAdminCode     = "acme-admin"
+	acmeShortName     = "acme/web"
+	sourceFolder      = "app"
+	defaultBranch     = "main"
+)
+
+type gitHubFixture struct {
+	tenant
+	pool        *pgxpool.Pool
+	queries     *genDb.Queries
+	github      *githubapptest.Server
+	server      *GitHubServer
+	workspaceID uuid.UUID
+	envID       uuid.UUID
+	resourceID  uuid.UUID
+}
+
+func newGitHubFixture(t *testing.T) *gitHubFixture {
+	t.Helper()
+	pool := dbtest.NewPool(t)
+	queries := genDb.New(pool)
+	tn := seedTenant(t, pool, queries, "owner@example.com", "acme")
+	workspaceID := tn.workspace(t, "ws")
+	fake := githubapptest.New(t)
+	fake.AddInstallation(acmeInstallation, "Acme", &githubapptest.Repo{
+		FullName: acmeRepo, DefaultBranch: defaultBranch,
+		Branches: map[string]githubapptest.Commit{defaultBranch: {SHA: acmeCommit, Message: "Ship it"}},
+	})
+	fake.AddInstallation(otherInstallation, "Other")
+	fake.AddCode(acmeAdminCode, "carol")
+	fake.SetRole("acme", "carol", "admin")
+	return &gitHubFixture{
+		tenant:      tn,
+		pool:        pool,
+		queries:     queries,
+		github:      fake,
+		server:      NewGitHubServer(pool, queries, githubapp.New(fake.Config(), http.DefaultClient)),
+		workspaceID: workspaceID,
+		envID:       tn.defaultEnvironment(t, workspaceID),
+		resourceID:  tn.resource(t, workspaceID, "web", &resourcev1.ServiceSpec{}),
+	}
+}
+
+// connect starts and completes a connection of installation id to org as an admin of its account.
+func (f *gitHubFixture) connect(t *testing.T, ctx context.Context, orgID uuid.UUID, id int64) error {
+	t.Helper()
+	state := f.start(t, ctx, orgID)
+	_, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
+		State: state, InstallationId: id, Code: acmeAdminCode,
+	})
+	return err
+}
+
+func (f *gitHubFixture) complete(ctx context.Context, state, code string) error {
+	_, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
+		State: state, InstallationId: acmeInstallation, Code: code,
+	})
+	return err
+}
+
+func (f *gitHubFixture) start(t *testing.T, ctx context.Context, orgID uuid.UUID) string {
+	t.Helper()
+	started, err := f.server.StartInstallation(ctx, &githubv1.StartInstallationRequest{OrgId: orgID.String()})
+	if err != nil {
+		t.Fatalf("start installation: %v", err)
+	}
+	installURL, err := url.Parse(started.GetInstallUrl())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return installURL.Query().Get("state")
+}
+
+func (f *gitHubFixture) installations(t *testing.T, ctx context.Context, orgID uuid.UUID) []*githubv1.Installation {
+	t.Helper()
+	listed, err := f.server.ListInstallations(ctx, &githubv1.ListInstallationsRequest{OrgId: orgID.String()})
+	if err != nil {
+		t.Fatalf("list installations: %v", err)
+	}
+	return listed.GetInstallations()
+}
+
+func TestGitHubConnectLinksTheInstallationOnce(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+
+	completed, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
+		State: state, InstallationId: acmeInstallation, Code: acmeAdminCode,
+	})
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if completed.GetOrgId() != f.orgID.String() || completed.GetInstallation().GetAccountLogin() != "Acme" {
+		t.Fatalf("completed = %v", completed)
+	}
+	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 1 || listed[0].GetId() != acmeInstallation {
+		t.Fatalf("installations = %v", listed)
+	}
+	requireCode(t, f.complete(ctx, state, acmeAdminCode), connect.CodeFailedPrecondition, "reused state")
+}
+
+func TestGitHubConnectRefusesAnExpiredState(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+	expire(t, f.pool, gitHubInstallKey(f.ownerID))
+
+	requireCode(t, f.complete(ctx, state, acmeAdminCode), connect.CodeFailedPrecondition, "expired state")
+	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 0 {
+		t.Fatalf("installations = %v, want none", listed)
+	}
+	listed, err := f.server.ListInstallations(ctx, &githubv1.ListInstallationsRequest{OrgId: f.orgID.String()})
+	if err != nil || !listed.GetConfigured() {
+		t.Fatalf("list with an app = %v, %v; want configured true", listed, err)
+	}
+}
+
+func TestGitHubConnectKeepsTheStateThroughFailedAttempts(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	state := f.start(t, f.owner(t), f.orgID)
+	other := signUp(t, openResolver(t, f.pool), "other@example.com", "other@example.com")
+	for _, scope := range []genDb.Scope{genDb.ScopeMember, genDb.ScopeWrite} {
+		if err := f.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
+			UserID: other, EntityType: genDb.EntityTypeOrganization, EntityID: f.orgID, Scope: scope,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	requireCode(t, f.complete(scoped(t, f.queries, other), state, acmeAdminCode),
+		connect.CodeFailedPrecondition, "another user")
+	if err := f.complete(f.owner(t), state, "expired-code"); err == nil {
+		t.Fatal("an unknown code completed the connection")
+	}
+	requireCode(t, f.complete(f.owner(t), "other-state", acmeAdminCode), connect.CodeFailedPrecondition, "wrong state")
+	if err := f.complete(f.owner(t), state, acmeAdminCode); err != nil {
+		t.Fatalf("complete after failed attempts: %v", err)
+	}
+}
+
+func TestGitHubConnectNeedsAnAdminOfTheAccount(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	f.github.AddCode("member", "dave")
+	f.github.SetRole("acme", "dave", "member")
+	f.github.AddUserInstallation(otherInstallation+1, "erin")
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+
+	requireCode(t, f.complete(ctx, state, "member"), connect.CodePermissionDenied, "organization member")
+	_, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
+		State: state, InstallationId: otherInstallation + 1, Code: acmeAdminCode,
+	})
+	requireCode(t, err, connect.CodePermissionDenied, "another user's personal account")
+	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 0 {
+		t.Fatalf("installations = %v, want none", listed)
+	}
+}
+
+func TestGitHubReinstallReplacesTheOlderInstallation(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.setSource(t, f.getSource(t).GetRevision(), defaultBranch); err != nil {
+		t.Fatal(err)
+	}
+	const reinstalled = 303
+	f.github.Remove(acmeInstallation)
+	f.github.AddInstallation(reinstalled, "acme", &githubapptest.Repo{
+		FullName: acmeRepo, DefaultBranch: defaultBranch,
+		Branches: map[string]githubapptest.Commit{defaultBranch: {SHA: acmeCommit}},
+	})
+
+	if err := f.connect(t, f.owner(t), f.orgID, reinstalled); err != nil {
+		t.Fatalf("reinstall: %v", err)
+	}
+	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 1 || listed[0].GetId() != reinstalled {
+		t.Fatalf("installations = %v, want only %d", listed, reinstalled)
+	}
+	resolved, err := f.server.ResolveRepository(f.owner(t), &githubv1.ResolveRepositoryRequest{
+		WorkspaceId: f.workspaceID.String(), Repository: acmeShortName,
+	})
+	if err != nil || resolved.GetRepository().GetInstallationId() != reinstalled {
+		t.Fatalf("resolve after reinstall = %v, %v", resolved, err)
+	}
+	if source := f.getSource(t).GetSource(); source.GetRepository() != acmeRepo {
+		t.Fatalf("source after reinstall = %v", source)
+	}
+}
+
+func TestGitHubConnectRefusesAnInstallationAnotherOrgOwns(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatalf("first connect: %v", err)
+	}
+	rival := seedTenant(t, f.pool, f.queries, "rival@example.com", "rival")
+
+	err := f.connect(t, rival.owner(t), rival.orgID, acmeInstallation)
+	requireCode(t, err, connect.CodeAlreadyExists, "the call")
+	if listed := f.installations(t, rival.owner(t), rival.orgID); len(listed) != 0 {
+		t.Fatalf("rival installations = %v, want none", listed)
+	}
+}
+
+func TestGitHubResolveRepositoryUsesOnlyTheOrgsInstallations(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	resolve := func(ctx context.Context, workspaceID uuid.UUID, repository string) (*githubv1.Repository, error) {
+		resp, err := f.server.ResolveRepository(ctx, &githubv1.ResolveRepositoryRequest{
+			WorkspaceId: workspaceID.String(), Repository: repository,
+		})
+		return resp.GetRepository(), err
+	}
+
+	_, err := resolve(f.owner(t), f.workspaceID, acmeShortName)
+	requireInstallationRequired(t, err)
+
+	if err = f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{acmeShortName, "https://github.com/ACME/web.git"} {
+		repo, resolveErr := resolve(f.owner(t), f.workspaceID, input)
+		if resolveErr != nil {
+			t.Fatalf("resolve %s: %v", input, resolveErr)
+		}
+		if repo.GetFullName() != acmeRepo || repo.GetInstallationId() != acmeInstallation {
+			t.Fatalf("resolve %s = %v", input, repo)
+		}
+	}
+	_, err = resolve(f.owner(t), f.workspaceID, "acme/private")
+	requireInstallationRequired(t, err)
+
+	rival := seedTenant(t, f.pool, f.queries, "rival@example.com", "rival")
+	_, err = resolve(rival.owner(t), rival.workspace(t, "ws"), acmeShortName)
+	requireInstallationRequired(t, err)
+}
+
+func requireInstallationRequired(t *testing.T, err error) {
+	t.Helper()
+	requireCode(t, err, connect.CodeFailedPrecondition, "the call")
+	if _, ok := rpc.ErrorDetail[*githubv1.InstallationRequired](err); !ok {
+		t.Fatalf("err = %v, want an InstallationRequired detail", err)
+	}
+}
+
+func TestGitHubListsRepositoriesAndBranches(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	repos, err := f.server.ListRepositories(f.owner(t), &githubv1.ListRepositoriesRequest{
+		WorkspaceId: f.workspaceID.String(), InstallationId: acmeInstallation,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repos.GetRepositories()) != 1 || repos.GetRepositories()[0].GetFullName() != acmeRepo ||
+		repos.GetNextPageToken() != "" {
+		t.Fatalf("repositories = %v", repos)
+	}
+	_, err = f.server.ListRepositories(f.owner(t), &githubv1.ListRepositoriesRequest{
+		WorkspaceId: f.workspaceID.String(), InstallationId: otherInstallation,
+	})
+	requireCode(t, err, connect.CodeNotFound, "the call")
+
+	branches, err := f.server.ListBranches(f.owner(t), &githubv1.ListBranchesRequest{
+		WorkspaceId: f.workspaceID.String(), Repository: acmeShortName,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := branches.GetBranches(); len(got) != 1 || got[0] != defaultBranch {
+		t.Fatalf("branches = %v", got)
+	}
+}
+
+func (f *gitHubFixture) getSource(t *testing.T) *githubv1.GetSourceResponse {
+	t.Helper()
+	got, err := f.server.GetSource(f.owner(t), &githubv1.GetSourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+	})
+	if err != nil {
+		t.Fatalf("get source: %v", err)
+	}
+	return got
+}
+
+func (f *gitHubFixture) setSource(t *testing.T, revision int64, branch string) (*githubv1.SetSourceResponse, error) {
+	t.Helper()
+	return f.server.SetSource(f.owner(t), &githubv1.SetSourceRequest{
+		ResourceId:     f.resourceID.String(),
+		EnvironmentId:  f.envID.String(),
+		Revision:       revision,
+		Repository:     "github.com/acme/web",
+		Branch:         branch,
+		Folder:         sourceFolder,
+		DockerfilePath: new("deploy/Dockerfile"),
+	})
+}
+
+func TestGitHubSourceSetGetDeleteWithTheRevisionGuard(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	initial := f.getSource(t)
+	if initial.GetSource() != nil {
+		t.Fatalf("source before set = %v", initial.GetSource())
+	}
+	audits := func() int {
+		var n int
+		if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_log WHERE resource_id = $1",
+			f.resourceID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := audits()
+	nothing, err := f.server.DeleteSource(f.owner(t), &githubv1.DeleteSourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: initial.GetRevision(),
+	})
+	if err != nil || nothing.GetRevision() != initial.GetRevision() || audits() != before {
+		t.Fatalf("delete without a source: %v, %v; audit rows %d -> %d", nothing, err, before, audits())
+	}
+
+	_, err = f.setSource(t, initial.GetRevision(), "gone")
+	requireCode(t, err, connect.CodeNotFound, "the call")
+
+	set, err := f.setSource(t, initial.GetRevision(), defaultBranch)
+	if err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	want := &githubv1.Source{
+		Repository:     acmeRepo,
+		Branch:         defaultBranch,
+		Folder:         sourceFolder,
+		DockerfilePath: new("deploy/Dockerfile"),
+	}
+	got := f.getSource(t)
+	if got.GetRevision() != set.GetRevision() || got.GetRevision() <= initial.GetRevision() ||
+		got.GetSource().String() != want.String() {
+		t.Fatalf("after set: %v, want source %v at revision %d", got, want, set.GetRevision())
+	}
+
+	_, err = f.setSource(t, initial.GetRevision(), defaultBranch)
+	requireCode(t, err, connect.CodeFailedPrecondition, "the call")
+	_, err = f.server.DeleteSource(f.owner(t), &githubv1.DeleteSourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: initial.GetRevision(),
+	})
+	requireCode(t, err, connect.CodeFailedPrecondition, "the call")
+
+	deleted, err := f.server.DeleteSource(f.owner(t), &githubv1.DeleteSourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: set.GetRevision(),
+	})
+	if err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if after := f.getSource(t); after.GetSource() != nil || after.GetRevision() != deleted.GetRevision() {
+		t.Fatalf("after delete: %v, want no source at revision %d", after, deleted.GetRevision())
+	}
+}
+
+func TestGitHubUnavailableWithoutAnApp(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewPool(t)
+	queries := genDb.New(pool)
+	tn := seedTenant(t, pool, queries, "owner@example.com", "acme")
+	server := NewGitHubServer(pool, queries, nil)
+	listed, err := server.ListInstallations(tn.owner(t), &githubv1.ListInstallationsRequest{OrgId: tn.orgID.String()})
+	if err != nil || listed.GetConfigured() {
+		t.Fatalf("list without an app = %v, %v; want configured false", listed, err)
+	}
+
+	_, err = server.StartInstallation(tn.owner(t), &githubv1.StartInstallationRequest{OrgId: tn.orgID.String()})
+	requireCode(t, err, connect.CodeFailedPrecondition, "the call")
+	if _, ok := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err); !ok {
+		t.Fatalf("err = %v, want a GitHubUnavailable detail", err)
+	}
+}
