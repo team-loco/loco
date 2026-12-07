@@ -40,7 +40,10 @@ test("custom columns and 12-hour timestamps are readable, Time resizes, and empt
 			logAttributes: { "container.image.name": "registry.example/app:1" },
 		}),
 	);
-	const result = await renderControls(withLogs(logs), "&view=logs&live=0&cols=level,resource,container.image.name");
+	const result = await renderControls(
+		withLogs(logs),
+		"&view=logs&live=0&cols=level,resource,attr:container.image.name",
+	);
 	await expect.element(lines().getByRole("row").filter({ hasText: "Slow request" }).first()).toBeVisible();
 	for (const name of ["Time", "Level", "Resource", "container.image.name"])
 		await expect.element(lines().getByRole("columnheader", { name, exact: true })).toBeVisible();
@@ -207,7 +210,7 @@ test("loaded-log paging restores page and detail, navigates adjacent lines, copi
 		}
 	}
 	await page.getByRole("button", { name: "Add a column", exact: true }).click();
-	await page.getByRole("dialog", { name: "Columns" }).getByRole("checkbox", { name: "Method", exact: true }).click();
+	await page.getByRole("option", { name: "Method", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.poll(() => query(restored.router).get("cols")).toContain("method");
 	await expect

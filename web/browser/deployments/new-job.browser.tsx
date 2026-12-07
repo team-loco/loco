@@ -210,7 +210,7 @@ test("a missed run names its blocker and Run now and Pause send the selected job
 		.poll(() => tabs.elements().map((element) => element.textContent))
 		.toEqual(["Runs", "Deployments", "Builds"]);
 	await page.getByRole("button", { name: "Add a column", exact: true }).click();
-	await expect.element(page.getByRole("menuitemcheckbox", { name: "Version", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "Version", exact: true })).toBeVisible();
 	await userEvent.keyboard("{Escape}");
 	await page.getByRole("button", { name: "Run now", exact: true }).click();
 	const dialog = page.getByRole("alertdialog");

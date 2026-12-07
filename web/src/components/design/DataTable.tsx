@@ -41,7 +41,7 @@ import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { NavArrow } from "@/components/design/NavArrow";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from "lucide-react";
 import {
 	Fragment,
 	useLayoutEffect,
@@ -56,14 +56,6 @@ import {
 
 import { ColumnResizeHandle } from "@/components/design/ColumnResizeHandle";
 import { Button } from "@/components/design/Button";
-import {
-	DropdownMenu,
-	DropdownMenuCheckboxItem,
-	DropdownMenuContent,
-	DropdownMenuGroup,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "@/components/design/DropdownMenu";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -566,7 +558,11 @@ export function DataTable<T extends RowData>({
 			>
 				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
 					{table.getHeaderGroups().map((group) => (
-						<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
+						<TableRow
+							role="row"
+							key={group.id}
+							className={cn(ROW, "hover:bg-transparent has-aria-expanded:bg-transparent")}
+						>
 							<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
 								{group.headers.map((header, index) => (
 									<DataTableHead
@@ -784,44 +780,23 @@ export function expandColumn<T extends RowData>(
 	};
 }
 
-// The tick sits in a box at the start of the option.
-const COLUMN_OPTION =
-	"pr-2.5 pl-8 *:data-[slot=dropdown-menu-checkbox-item-indicator]:right-auto *:data-[slot=dropdown-menu-checkbox-item-indicator]:left-2.5 *:data-[slot=dropdown-menu-checkbox-item-indicator]:size-3.5 *:data-[slot=dropdown-menu-checkbox-item-indicator]:rounded-[4px] *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-[1.5px] *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-line2 *:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-inset data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:bg-foreground data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:text-background data-checked:*:data-[slot=dropdown-menu-checkbox-item-indicator]:ring-0 *:data-[slot=dropdown-menu-checkbox-item-indicator]:[&_svg]:size-2.5";
-
 function DataTableColumnsMenu<T extends RowData>({ table }: { table: DataTableInstance<T> }) {
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				render={
-					<Button variant="ghost" size="icon-sm" aria-label="Add a column" title="Add a column" className="text-fg3" />
-				}
-			>
-				<PlusIcon />
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-[220px]">
-				<DropdownMenuGroup>
-					<DropdownMenuLabel>Columns</DropdownMenuLabel>
-					<Subscribe source={table.atoms.columnVisibility}>
-						{(visibility) =>
-							table
-								.getAllLeafColumns()
-								.filter((column) => column.getCanHide())
-								.map((column) => (
-									<DropdownMenuCheckboxItem
-										key={column.id}
-										className={COLUMN_OPTION}
-										checked={visibility[column.id] !== false}
-										onCheckedChange={(on) => {
-											column.toggleVisibility(on);
-										}}
-									>
-										<span className="flex-1">{columnLabel(column)}</span>
-									</DropdownMenuCheckboxItem>
-								))
-						}
-					</Subscribe>
-				</DropdownMenuGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<Subscribe source={table.atoms.columnVisibility}>
+			{(visibility) => {
+				const choices = table.getAllLeafColumns().filter((column) => column.getCanHide());
+				return (
+					<ColumnPicker
+						columns={choices.filter((column) => visibility[column.id] !== false).map((column) => column.id)}
+						options={choices.map((column) => ({ key: column.id, label: columnLabel(column) }))}
+						onColumns={(next) => {
+							table.setColumnVisibility(
+								Object.fromEntries(choices.map((column) => [column.id, next.includes(column.id)])),
+							);
+						}}
+					/>
+				);
+			}}
+		</Subscribe>
 	);
 }

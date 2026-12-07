@@ -1,9 +1,10 @@
-import { createParser } from "nuqs";
+import { createParser, parseAsArrayOf, parseAsString } from "nuqs";
 
 import { LEVEL_LABEL } from "./format";
 import { CLUSTER_ATTRIBUTE, type LogRow } from "./rows";
 
 export type ColumnKey = string;
+export const ATTRIBUTE_PREFIX = "attr:";
 
 export const SYSTEM_COLUMNS: ColumnKey[] = ["level", "component", "cluster"];
 export const PICKABLE_COLUMNS: ColumnKey[] = [
@@ -69,14 +70,28 @@ export const MIN_COLUMN_WIDTH = 56;
 export const MAX_COLUMN_WIDTH = 640;
 const TRACE_PREFIX = 12;
 
+const columnList = parseAsArrayOf(parseAsString);
+
 export const columnsParser = createParser<ColumnKey[]>({
-	parse: (raw) => [...new Set(raw.split(",").filter(Boolean))],
-	serialize: (columns) => columns.join(","),
+	parse: (raw) => [
+		...new Set(
+			(columnList.parse(raw) ?? []).filter((key) => {
+				const attribute = key.startsWith(ATTRIBUTE_PREFIX) && key.length > ATTRIBUTE_PREFIX.length;
+				return Object.hasOwn(LABELS, key) || attribute;
+			}),
+		),
+	],
+	serialize: (columns) => columnList.serialize(columns),
 	eq: (a, b) => a.join(",") === b.join(","),
 }).withDefault(DEFAULT_COLUMNS);
 
 export function columnLabel(key: ColumnKey): string {
-	return LABELS[key] ?? key;
+	if (!key.startsWith(ATTRIBUTE_PREFIX)) return LABELS[key] ?? key;
+	const name = key.slice(ATTRIBUTE_PREFIX.length);
+	const sameLabel = [...Object.values(LABELS), "Time", "Message", "Actions"].some(
+		(label) => label.toLowerCase() === name.toLowerCase(),
+	);
+	return sameLabel ? `${name} (attribute)` : name;
 }
 
 export type ColumnWidths = Record<ColumnKey, number>;
@@ -119,6 +134,11 @@ function rowAttributes(row: LogRow): Record<string, string> {
 }
 
 export function columnValue(row: LogRow, key: ColumnKey): string {
+	if (key.startsWith(ATTRIBUTE_PREFIX)) {
+		const name = key.slice(ATTRIBUTE_PREFIX.length);
+		const attrs = rowAttributes(row);
+		return Object.hasOwn(attrs, name) ? attrs[name]! : "";
+	}
 	switch (key) {
 		case "level":
 			return LEVEL_LABEL[row.level];
@@ -137,7 +157,7 @@ export function columnValue(row: LogRow, key: ColumnKey): string {
 			return row.entry.traceId.slice(0, TRACE_PREFIX);
 		default: {
 			const attrs = rowAttributes(row);
-			const names = REQUEST_ATTRIBUTES[key] ?? [key];
+			const names = REQUEST_ATTRIBUTES[key] ?? [];
 			return names.map((name) => attrs[name]).find((v) => v !== undefined && v !== "") ?? "";
 		}
 	}

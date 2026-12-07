@@ -36,7 +36,7 @@ import { useStoredValue } from "@/lib/storage";
 import { formatFullTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import type { ColumnKey } from "./columns";
+import { ATTRIBUTE_PREFIX, type ColumnKey } from "./columns";
 import { useObs } from "./context";
 import { bodyParts, LEVEL_LABEL, levelStyle } from "./format";
 import { queryKeyReason, quoteValue, withToken, type Token } from "./query";
@@ -77,7 +77,12 @@ function attributes(row: LogRow): Attribute[] {
 	for (const [key, value] of Object.entries({ ...e.resourceAttributes, ...e.logAttributes })) {
 		if (key === "k8s.pod.name" || key === "loco.region") continue;
 		if (row.installation && (key === COMPONENT_ATTRIBUTE || key === CLUSTER_ATTRIBUTE)) continue;
-		extra.set(key, { key, value, filter: queryKeyReason(key, "logs") ?? field(key, value), column: key });
+		extra.set(key, {
+			key,
+			value,
+			filter: queryKeyReason(key, "logs") ?? field(key, value),
+			column: ATTRIBUTE_PREFIX + key,
+		});
 	}
 	const trace: Attribute = { key: "trace", value: e.traceId, filter: field("trace", e.traceId), column: "trace" };
 	const span: Attribute = { key: "span", value: e.spanId, filter: "Logs cannot be searched by span" };
@@ -360,7 +365,7 @@ export function LogDetail({
 							{attrs.length === 0 && <div className="py-2 text-sm text-fg3">No attributes match.</div>}
 							{attrs.map((a) => (
 								<AttributeRow
-									key={a.key}
+									key={a.column ?? a.key}
 									attribute={a}
 									copied={copied === `a:${a.key}`}
 									isColumn={a.column !== undefined && columns.includes(a.column)}
