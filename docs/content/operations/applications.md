@@ -13,7 +13,7 @@ loco resource events --help
 
 `loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [jobs](#jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
-`loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query '@level:error -@path:/healthz'`.
+`loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query 'level:error -path:/healthz'`.
 
 ## Metrics
 
@@ -93,7 +93,7 @@ loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001
 ```
 
-`pause` stops scheduled runs in one environment without recording the scheduled times as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended: the lines the log query `@run:<run ID>` selects. A run that has not started yet has no logs.
+`pause` stops scheduled runs in one environment without recording the scheduled times as missed; a run already going finishes. `resume` starts the schedule again without running the times it missed. `cancel --run` stops a pending or running run; a running run shows `canceled` once its cluster has stopped it, and a run that already ended stays as it is. `logs --run` prints the logs of every attempt of one run, from a minute before it started to a minute after it ended: the lines the log query `run:<run ID>` selects. A run that has not started yet has no logs.
 
 `restart` refuses a job, and `scale` refuses `--replicas` on one; `--cpu` and `--memory` change the size of its runs.
 

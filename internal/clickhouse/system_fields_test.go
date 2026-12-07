@@ -9,7 +9,7 @@ import (
 )
 
 func TestSystemFieldsMatchOnlyTheSendersResourceAttributes(t *testing.T) {
-	expr, err := logquery.Parse("@cluster:c1 -@component:loco-api @node:node-a")
+	expr, err := logquery.Parse("cluster:c1 -component:loco-api node:node-a")
 	if err != nil {
 		t.Fatal(err)
 	}

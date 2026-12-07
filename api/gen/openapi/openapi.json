@@ -18885,7 +18885,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Trace query: free text matched in the root span name, @status, @duration, @trace, @resource\n and span or resource attributes, with AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.\nstring.max_bytes = 4096\n"
+            "description": "Trace query: free text matched in the root span name, status, duration, trace, resource\n and span or resource attributes as key:value fields, with AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.\nstring.max_bytes = 4096\n"
           },
           "pageSize": {
             "type": "integer",
@@ -19280,7 +19280,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
+            "description": "Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON\n body, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
           },
           "pageSize": {
             "type": "integer",
@@ -19749,7 +19749,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
+            "description": "Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON\n body, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
           },
           "startTime": {
             "title": "start_time",

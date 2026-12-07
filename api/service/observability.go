@@ -146,8 +146,8 @@ func (s *ObservabilityServer) logQuery(
 }
 
 // parseQuery parses text and checks it with validate, authorizes the caller to read the scope and
-// returns the query with the workspace's resource names when it has a @resource field. The system
-// scope has no resources: it takes @component, @cluster and @node instead.
+// returns the query with the workspace's resource names when it has a resource field. The system
+// scope has no resources: it takes component, cluster and node instead.
 func (s *ObservabilityServer) parseQuery(
 	ctx context.Context,
 	text string,
@@ -451,14 +451,14 @@ func queryWorkspace(workspaceID string, installation bool) string {
 	return workspaceID
 }
 
-// systemQuery rejects the workspace fields a system query cannot use and reads @component and
-// @cluster as the service and cluster attributes of Loco's own telemetry.
+// systemQuery rejects the workspace fields a system query cannot use and reads component and
+// cluster as the service and cluster attributes of Loco's own telemetry.
 func systemQuery(expr logquery.Expr) (logquery.Expr, error) {
 	err := logquery.CheckFields(expr, func(field logquery.Field) error {
 		if slices.Contains(workspaceOnlyLogFields, field.Key) {
 			return &logquery.SyntaxError{
 				Position: field.Position,
-				Message:  "@" + field.Key + " applies to workspaces, not to the installation scope",
+				Message:  field.Key + " applies to workspaces, not to the installation scope",
 			}
 		}
 		return nil

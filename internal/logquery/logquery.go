@@ -1,5 +1,6 @@
-// Package logquery parses the query language: free text, @key:value fields, AND, OR, - negation and
-// parentheses. Callers compile the expressions for their own store and give keys their meaning.
+// Package logquery parses the query language: free text, key:value fields, @path:value fields that
+// read a path inside a JSON message, AND, OR, - negation and parentheses. Callers compile the
+// expressions for their own store and give keys their meaning.
 package logquery
 
 import (
@@ -47,14 +48,24 @@ const (
 	Between
 )
 
-// Field matches a record whose Key holds Value (Equal, Prefix) or a number compared with Low and
-// High. Position is where its @ stands, counted in characters from 1.
+// Field matches a record whose Key, or the value at Path in its JSON message, holds Value (Equal,
+// Prefix) or a number compared with Low and High. A field written key:value has a Key and no Path;
+// one written @path:value has a Path and no Key. Position is where the field starts, counted in
+// characters from 1.
 type Field struct {
 	Key       string
+	Path      []Step
 	Match     Match
 	Value     string
 	Low, High float64
 	Position  int
+}
+
+// Step is one step of a JSON path: the object member Key, or the array element Index, counted from
+// 0, when Key is empty.
+type Step struct {
+	Key   string
+	Index int
 }
 
 func (And) expr()   {}
@@ -68,7 +79,7 @@ func Quote(value string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
 }
 
-// Uses reports whether expr has a field named key.
+// Uses reports whether expr has a key:value field named key.
 func Uses(expr Expr, key string) bool {
 	switch expr := expr.(type) {
 	case And:
@@ -227,7 +238,7 @@ func (p *parser) primary() (Expr, error) {
 		p.pos++
 		return expr, nil
 	case '@':
-		return p.field()
+		return p.pathField()
 	case '"':
 		start := p.pos
 		phrase, err := p.quoted()
@@ -239,28 +250,68 @@ func (p *parser) primary() (Expr, error) {
 		}
 		return p.term(Text{Value: phrase})
 	default:
+		if colon, ok := p.keyEnd(); ok {
+			start := p.pos
+			key := string(p.src[start:colon])
+			p.pos = colon + 1
+			return p.value(Field{Key: key, Position: start + 1}, key)
+		}
 		return p.term(Text{Value: p.word()})
 	}
 }
 
-func (p *parser) field() (Expr, error) {
+// keyEnd returns where the colon after the key of a key:value field at the current position
+// stands. A key starts with a letter or _ and goes on with letters, digits and _.-/. A word that
+// ends at its colon, as in "Error: connection refused" or "(timeout OR Error:)", is text.
+func (p *parser) keyEnd() (int, bool) {
+	first := p.peek()
+	if !unicode.IsLetter(first) && first != '_' {
+		return 0, false
+	}
+	end := p.pos
+	for end < len(p.src) && isKeyRune(p.src[end]) {
+		end++
+	}
+	if end == len(p.src) || p.src[end] != ':' {
+		return 0, false
+	}
+	return end, !p.wordEndsAt(end + 1)
+}
+
+// wordEndsAt reports whether the query ends, or has a space or a closing parenthesis, at i.
+func (p *parser) wordEndsAt(i int) bool {
+	return i == len(p.src) || endsWord(p.src[i])
+}
+
+func endsWord(r rune) bool {
+	return unicode.IsSpace(r) || r == ')'
+}
+
+func isKeyRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_.-/", r)
+}
+
+func (p *parser) pathField() (Expr, error) {
 	start := p.pos
 	p.pos++
-	key, err := p.key()
+	path, err := p.path()
 	if err != nil {
 		return nil, err
 	}
-	if key == "" {
-		return nil, p.errorf("expected a key after @")
-	}
+	name := string(p.src[start:p.pos])
 	if p.end() || p.peek() != ':' {
-		return nil, p.errorf("expected : after @%s", key)
+		return nil, p.errorf("expected : after %s", name)
 	}
 	p.pos++
-	field := Field{Key: key, Position: start + 1}
+	return p.value(Field{Path: path, Position: start + 1}, name)
+}
+
+// value reads the value of field, whose name is written as name, after its colon.
+func (p *parser) value(field Field, name string) (Expr, error) {
+	var err error
 	switch {
 	case p.end() || unicode.IsSpace(p.peek()) || p.peek() == ')':
-		return nil, p.errorf("expected a value after @%s:", key)
+		return nil, p.errorf("expected a value after %s:", name)
 	case p.peek() == '"':
 		if field.Value, err = p.quoted(); err != nil {
 			return nil, err
@@ -277,31 +328,49 @@ func (p *parser) field() (Expr, error) {
 	return p.term(field)
 }
 
-func (p *parser) key() (string, error) {
-	var key strings.Builder
-	for !p.end() {
-		r := p.peek()
-		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_.-/", r):
-			key.WriteRune(r)
-			p.pos++
-		case r == '[':
-			open := p.pos
-			p.pos++
-			digits := p.run(unicode.IsDigit)
-			if digits == "" || p.end() || p.peek() != ']' {
-				return "", &SyntaxError{Position: open + 1, Message: "expected [index] with a number"}
+// path reads a JSON path after @: keys of letters, digits and _-/ joined by dots, each optionally
+// followed by [index] steps.
+func (p *parser) path() ([]Step, error) {
+	var path []Step
+	for {
+		key := p.run(func(r rune) bool { return r != '.' && isKeyRune(r) })
+		if key == "" {
+			switch {
+			case len(path) > 0:
+				return nil, p.errorf("expected a key after .")
+			case !p.end() && p.peek() == '[':
+				return nil, p.errorf("expected a key before [")
 			}
-			p.pos++
-			if key.Len() == 0 {
-				return "", &SyntaxError{Position: open + 1, Message: "expected a key before ["}
-			}
-			key.WriteString("." + digits)
-		default:
-			return key.String(), nil
+			return nil, p.errorf("expected a key after @")
 		}
+		path = append(path, Step{Key: key})
+		for !p.end() && p.peek() == '[' {
+			open := p.pos
+			index, ok := p.index()
+			if !ok {
+				return nil, &SyntaxError{Position: open + 1, Message: "expected [index] with a number"}
+			}
+			path = append(path, Step{Index: index})
+		}
+		if p.end() || p.peek() != '.' {
+			return path, nil
+		}
+		p.pos++
 	}
-	return key.String(), nil
+}
+
+// index reads an [index] step of at most math.MaxInt32, which ClickHouse reads as a positive
+// array position.
+func (p *parser) index() (int, bool) {
+	p.pos++
+	index, err := strconv.Atoi(p.run(func(r rune) bool { return r >= '0' && r <= '9' }))
+	inRange := err == nil && index <= math.MaxInt32
+	closed := !p.end() && p.peek() == ']'
+	if !inRange || !closed {
+		return 0, false
+	}
+	p.pos++
+	return index, true
 }
 
 func (p *parser) comparison(field *Field) error {

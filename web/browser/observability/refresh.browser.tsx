@@ -26,7 +26,7 @@ for (const view of ["logs", "metrics", "traces", "activity"] as const)
 			const end = Date.now() - 3_600_000;
 			let query = `&view=${view === "activity" ? "metrics" : view}`;
 			if (fixed) query += `&from=${end - 3_600_000}&to=${end}`;
-			if (view === "activity") query += "&q=@resource:controls-pilot";
+			if (view === "activity") query += "&q=resource:controls-pilot";
 			await renderControls(api, query);
 			await expect.poll(() => ends.length).toBeGreaterThan(0);
 			const first = ends[0];

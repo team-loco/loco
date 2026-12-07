@@ -157,7 +157,7 @@ func TestBackfillFollowsCursorsAndClampsTheRange(t *testing.T) {
 		Sub(first.GetParams().GetStartTime().AsTime()); span != MaxRange {
 		t.Fatalf("queried %s, want the range clamped to %s", span, MaxRange)
 	}
-	if first.GetParams().GetQuery() != `@build:"build-1"` || first.GetScope().GetWorkspaceId() != "ws" {
+	if first.GetParams().GetQuery() != `build:"build-1"` || first.GetScope().GetWorkspaceId() != "ws" {
 		t.Fatalf("query = %v, want the build's query and workspace", first)
 	}
 	if proxy.auth[0] != "Bearer token" {

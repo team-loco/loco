@@ -165,13 +165,13 @@ func TestSystemReadersQueryLogs(t *testing.T) {
 		return bodies
 	}
 	for query, want := range map[string][]string{
-		"":                                  {apiLostDatabase, apiStarted, controllerReconciled},
-		"@component:loco-api":               {apiLostDatabase, apiStarted},
-		"@cluster:" + systemWorkerCluster:   {controllerReconciled},
-		"@level:error":                      {apiLostDatabase},
-		"@component:loco-api -@level:error": {apiStarted},
-		"reconciled OR lost":                {apiLostDatabase, controllerReconciled},
-		"@component:loco-api AND started":   {apiStarted},
+		"":                                {apiLostDatabase, apiStarted, controllerReconciled},
+		"component:loco-api":              {apiLostDatabase, apiStarted},
+		"cluster:" + systemWorkerCluster:  {controllerReconciled},
+		"level:error":                     {apiLostDatabase},
+		"component:loco-api -level:error": {apiStarted},
+		"reconciled OR lost":              {apiLostDatabase, controllerReconciled},
+		"component:loco-api AND started":  {apiStarted},
 	} {
 		if got := logBodies(t, query); !slices.Equal(got, want) {
 			t.Errorf("query %q = %v, want %v", query, got, want)
@@ -188,7 +188,7 @@ func TestSystemReadersQueryLogBuckets(t *testing.T) {
 			EndTime:         end,
 			IntervalSeconds: 60,
 			GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
-			Query:           "@component:loco-api",
+			Query:           "component:loco-api",
 		},
 	})
 	if err != nil {
@@ -209,7 +209,7 @@ func TestSystemReadersTailLogs(t *testing.T) {
 	stream, err := client.TailLogs(callerContext(t, systemReader), &adminv1.TailLogsRequest{
 		Params: &observabilityv1.TailLogsParams{
 			StartTime: start,
-			Query:     "@cluster:" + systemWorkerCluster,
+			Query:     "cluster:" + systemWorkerCluster,
 		},
 	})
 	if err != nil {
@@ -385,10 +385,10 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 	client, start, end := seedSystemTelemetry(t)
 	ctx := callerContext(t, systemReader)
 	for query, want := range map[string][]string{
-		"":                           {systemTraceAPI, systemTraceController},
-		"@component:loco-controller": {systemTraceController},
-		"@cluster:" + systemtenant.ControlPlaneClusterID: {systemTraceAPI},
-		"@status:error": {systemTraceController},
+		"":                          {systemTraceAPI, systemTraceController},
+		"component:loco-controller": {systemTraceController},
+		"cluster:" + systemtenant.ControlPlaneClusterID: {systemTraceAPI},
+		"status:error": {systemTraceController},
 	} {
 		list, err := client.ListTraces(ctx, &adminv1.ListTracesRequest{
 			Params: &observabilityv1.ListTracesParams{
@@ -461,7 +461,7 @@ func TestSystemScopeRejectsWorkspaceFilters(t *testing.T) {
 	client, start, end := seedSystemTelemetry(t)
 	ctx := callerContext(t, systemReader)
 	for _, field := range []string{"resource", "build"} {
-		query := "@" + field + ":web"
+		query := field + ":web"
 		_, logsErr := client.QueryLogs(ctx, &adminv1.QueryLogsRequest{
 			Params: &observabilityv1.QueryLogsParams{
 				StartTime: start,
@@ -477,7 +477,7 @@ func TestSystemScopeRejectsWorkspaceFilters(t *testing.T) {
 			},
 		})
 		for call, err := range map[string]error{"logs": logsErr, "traces": tracesErr} {
-			want := "@" + field + " applies to workspaces, not to the installation scope"
+			want := field + " applies to workspaces, not to the installation scope"
 			if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s with %s: %v, want invalid argument saying %q", call, query, err, want)
 			}

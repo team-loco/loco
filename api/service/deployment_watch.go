@@ -227,9 +227,9 @@ func setPlacementRollout(
 func problemLogsQuery(report *agentv1.ProblemReport, resourceID, buildID string) string {
 	switch {
 	case report.GetReason() == string(loco.ProblemBuildFailed) && buildID != "":
-		return "@build:" + buildID
+		return "build:" + buildID
 	case report.GetReplicaName() != "":
-		return "@replica:" + loco.ReplicaName(resourceID, report.GetReplicaName())
+		return "replica:" + loco.ReplicaName(resourceID, report.GetReplicaName())
 	default:
 		return ""
 	}

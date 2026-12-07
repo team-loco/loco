@@ -122,8 +122,8 @@ test("metric scopes, replica and region selection preserve filters in path break
 
 for (const [selection, traffic] of [
 	["controls-alpha", false],
-	["controls-alpha @resource:controls-zeta", false],
-	["controls-alpha @resource:controls-pilot", true],
+	["controls-alpha resource:controls-zeta", false],
+	["controls-alpha resource:controls-pilot", true],
 ] as const) {
 	test(`metric traffic visibility resolves selected resource networking for ${selection}`, async () => {
 		const api = regionalApi();
@@ -135,14 +135,14 @@ for (const [selection, traffic] of [
 				return { resource: resources.find((r) => req.key.case === "slugKey" && r.slug === req.key.value.slug) };
 			},
 		});
-		await renderControls(api, `&view=metrics&q=${encodeURIComponent("@resource:" + selection)}`);
+		await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:" + selection)}`);
 		await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 		if (pending) {
 			await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
 			pending = false;
 			held.release({ resource: resources[1]! });
 		}
-		await expect.poll(() => curves().length).toBe(selection.includes(" @resource:") ? 8 : 4);
+		await expect.poll(() => curves().length).toBe(selection.includes(" resource:") ? 8 : 4);
 		const heading = page.getByRole("heading", { name: "Traffic", exact: true });
 		if (traffic) await expect.element(heading).toBeVisible();
 		else await expect.element(heading).not.toBeInTheDocument();
@@ -155,10 +155,7 @@ test("failed selected-resource lookup keeps traffic diagnostics visible", async 
 			throw new ConnectError("Resource query failed", Code.Unavailable);
 		},
 	});
-	await renderControls(
-		api,
-		`&view=metrics&q=${encodeURIComponent("@resource:controls-alpha @resource:controls-pilot")}`,
-	);
+	await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:controls-alpha resource:controls-pilot")}`);
 	await expect.element(page.getByRole("alert").filter({ hasText: "Resource query failed" })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
 });

@@ -69,22 +69,22 @@ func TestTraceBuckets(t *testing.T) {
 			r.Params.EndTime = timestamppb.New(r.GetParams().GetStartTime().AsTime().Add(time.Second))
 			r.Params.IntervalSeconds = 2
 		}, []bucketCounts{empty, empty}},
-		{"status", "@status:ok", func(r *observabilityv1.QueryTraceBucketsRequest) {
+		{"status", "status:ok", func(r *observabilityv1.QueryTraceBucketsRequest) {
 			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 0, uint64(time.Second), uint64(time.Second)}, empty}},
 		{"root name", "cart", func(r *observabilityv1.QueryTraceBucketsRequest) {
 			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 1, uint64(2500 * time.Millisecond), uint64(3850 * time.Millisecond)}, empty}},
-		{"minimum duration", "@duration:>=2000", func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
+		{"minimum duration", "duration:>=2000", func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
 			cart, empty, empty, empty, empty, empty,
 		}},
-		{"maximum duration", "@duration:<=2000", func(r *observabilityv1.QueryTraceBucketsRequest) {
+		{"maximum duration", "duration:<=2000", func(r *observabilityv1.QueryTraceBucketsRequest) {
 			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 0, uint64(time.Second), uint64(time.Second)}, empty}},
-		{"trace id", "@trace:" + fmt.Sprintf("%032x", 1), func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
+		{"trace id", "trace:" + fmt.Sprintf("%032x", 1), func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
 			cart, empty, empty, empty, empty, empty,
 		}},
-		{"attribute on any span", "-@user.id:42", func(r *observabilityv1.QueryTraceBucketsRequest) {
+		{"attribute on any span", "-user.id:42", func(r *observabilityv1.QueryTraceBucketsRequest) {
 			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 0, uint64(time.Second), uint64(time.Second)}, empty}},
 		{"resource scope", "", func(r *observabilityv1.QueryTraceBucketsRequest) {

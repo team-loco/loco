@@ -50,7 +50,7 @@ func TestBuildLogsQueryKeepsWorkspaceScopeAndBindsFilterValues(t *testing.T) {
 		End:         end,
 		Filter: mustParse(
 			t,
-			`(@region:US-* OR @region:de-he-1) -@region:us-west-* @status:400..499 @user.tier:"gold plan"`,
+			`(region:US-* OR region:de-he-1) -region:us-west-* status:400..499 user.tier:"gold plan"`,
 		),
 		Limit: testPageSize,
 		Order: observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST,

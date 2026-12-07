@@ -15,7 +15,7 @@ const (
 	DurationField = "duration"
 )
 
-// traceStatuses maps the @status values, ok and error, to their trace statuses.
+// traceStatuses maps the status values, ok and error, to their trace statuses.
 var traceStatuses = func() map[string]observabilityv1.TraceStatus {
 	statuses := make(map[string]observabilityv1.TraceStatus)
 	for _, status := range []observabilityv1.TraceStatus{
@@ -28,28 +28,31 @@ var traceStatuses = func() map[string]observabilityv1.TraceStatus {
 
 var spanAttributes = attributeMap{column: "SpanAttributes", items: "SpanAttributeItems"}
 
-// TraceFilter is a parsed trace query; Resources are the names its @resource fields match.
+// TraceFilter is a parsed trace query; Resources are the names its resource fields match.
 type TraceFilter struct {
 	Query     logquery.Expr
 	Resources []ResourceName
 }
 
-// ValidateTraceFilter rejects fields a trace query cannot use: the loco. attributes Loco sets, a
-// @status other than ok or error, a @duration without a number comparison,
-// and number comparisons on @trace and @resource.
+// ValidateTraceFilter rejects fields a trace query cannot use: an @path, since spans have no
+// message, the loco. attributes Loco sets, a status other than ok or error, a duration without a
+// number comparison, and number comparisons on trace and resource.
 func ValidateTraceFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {
-		if err := rejectReserved(field, "use @resource"); err != nil {
+		if field.Path != nil {
+			return fieldError(field, "spans have no message; write span attributes as key:value")
+		}
+		if err := rejectReserved(field, "filter by resource"); err != nil {
 			return err
 		}
 		switch field.Key {
 		case StatusField:
 			if _, ok := traceStatuses[strings.ToLower(field.Value)]; !ok || field.Match != logquery.Equal {
-				return fieldError(field, "@status is ok or error")
+				return fieldError(field, "status is ok or error")
 			}
 		case DurationField:
 			if field.Match == logquery.Equal || field.Match == logquery.Prefix {
-				return fieldError(field, "@duration compares milliseconds, as in >100 or 100..500")
+				return fieldError(field, "duration compares milliseconds, as in >100 or 100..500")
 			}
 		case TraceField, ResourceField:
 			return rejectNumbers(field)
@@ -59,7 +62,7 @@ func ValidateTraceFilter(expr logquery.Expr) error {
 }
 
 // traceFilterSQL compiles a parsed trace query into a HAVING condition on the traces
-// buildTraceSummaryQuery groups, binding every value through b. A @resource or attribute field
+// buildTraceSummaryQuery groups, binding every value through b. A resource or attribute field
 // matches a trace when any of its spans that spans selects matches it, through a subquery the
 // table's indexes can skip granules for.
 func traceFilterSQL(expr logquery.Expr, resources []ResourceName, spans func() string, b binder) string {

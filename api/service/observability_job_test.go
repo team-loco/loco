@@ -53,12 +53,12 @@ func TestRunQueriesReadTheLinesOfThatRun(t *testing.T) {
 	})
 
 	for query, want := range map[string][]string{
-		"@run:" + runIDs["job-first"]:                  {firstRunLine},
-		"-@run:" + runIDs["job-first"]:                 {secondRunLine},
-		"@run:" + uuid.NewString():                     {},
-		"@run:not-a-run":                               {},
-		"@run:" + runIDs["job-second"] + " second":     {secondRunLine},
-		"@run:" + strings.ToUpper(runIDs["job-first"]): {firstRunLine},
+		"run:" + runIDs["job-first"]:                  {firstRunLine},
+		"-run:" + runIDs["job-first"]:                 {secondRunLine},
+		"run:" + uuid.NewString():                     {},
+		"run:not-a-run":                               {},
+		"run:" + runIDs["job-second"] + " second":     {secondRunLine},
+		"run:" + strings.ToUpper(runIDs["job-first"]): {firstRunLine},
 	} {
 		t.Run(query, func(t *testing.T) {
 			response, err := client.QueryLogs(callerContext(t, workspaceReader), &observabilityv1.QueryLogsRequest{

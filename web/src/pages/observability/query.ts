@@ -21,7 +21,7 @@ export function logLevel(level: LogLevel): Level {
 	return LOG_LEVELS[level];
 }
 
-/** The level a @level query value names. */
+/** The level a level query value names. */
 export function queryLevel(value: string): Level {
 	const s = value.toLowerCase();
 	if (
@@ -106,23 +106,25 @@ export function searchesText(view: ObservabilityView): boolean {
 	return view !== "metrics";
 }
 
-/** A @key:value term; value is written as in the query, quotes included. */
+/** A key:value term, or an @path:value term whose key keeps its @; value is written as in the query, quotes included. */
 export interface Token {
 	neg: boolean;
 	key: string;
 	value: string;
 }
 
-const KEY = String.raw`[\w.\-/]+(?:\[\d+\])*`;
+// keep in sync with the key and path grammar in internal/logquery/logquery.go
+const NAME = String.raw`[\p{L}\p{N}_\-/]+(?:\[\d+\])*`;
+const BARE_KEY = String.raw`[\p{L}_][\p{L}\p{N}_.\-/]*`;
+const KEY = String.raw`(?:${BARE_KEY}|@${NAME}(?:\.${NAME})*)`;
 const VALUE = String.raw`(?:"(?:[^"\\]|\\.)*"|[^\s"()]+)`;
-const TOKEN_RE = new RegExp(String.raw`(?<=^|\s)(-?)@(${KEY}):(${VALUE})(?=\s|$)`, "g");
-export const COMPLETED_TOKEN_RE = new RegExp(String.raw`(^|\s)(-?)@(${KEY}):(${VALUE})\s$`);
-const QUERY_KEY_RE = new RegExp(String.raw`^${KEY}$`);
-const BARE_TOKEN_RE = /^(pod|replica|build):(\S+)$/;
+const TOKEN_RE = new RegExp(String.raw`(?<=^|\s)(-?)(${KEY}):(${VALUE})(?=\s|$)`, "gu");
+export const COMPLETED_TOKEN_RE = new RegExp(String.raw`(^|\s)(-?)(${KEY}):(${VALUE})\s$`, "u");
+const QUERY_KEY_RE = new RegExp(String.raw`^${BARE_KEY}$`, "u");
 const QUOTED_RE = /"(?:[^"\\]|\\.)*"/g;
 const BOOLEAN_RE = /(^|\s)(AND|OR)(?=\s|$)|[()]/;
 const BARE_VALUE_RE = /^[^\s"():*<>]+$/;
-const FIELD_RE = new RegExp(String.raw`-?@${KEY}:${VALUE}`, "g");
+const FIELD_RE = new RegExp(String.raw`-?${KEY}:${VALUE}`, "gu");
 const WORD_RE = /(-?)("(?:[^"\\]|\\.)*"|[^\s"()]+)/g;
 
 export const BUILD_ID_LABEL = "loco.build.id";
@@ -137,14 +139,46 @@ const BUILTIN_KEYS = {
 	logs: new Set(["level", "trace", "resource", "replica", "build", "run", "region"]),
 	traces: new Set(["status", "duration", "trace", "resource"]),
 };
-const RESERVED_HINT = { logs: "@resource, @region or @build", traces: "@resource" };
+const RESERVED_HINT = { logs: "resource, region or build", traces: "resource" };
 
-/** Why an attribute key can't be filtered with @key:value in view, or null when it can. */
+/** Why an attribute key can't be filtered with key:value in view, or null when it can. */
 export function queryKeyReason(key: string, view: "logs" | "traces"): string | null {
-	if (BUILTIN_KEYS[view].has(key)) return `@${key} is a built-in field, not this attribute`;
+	if (BUILTIN_KEYS[view].has(key)) return `${key} is a built-in field, not this attribute`;
 	if (key.startsWith("loco.")) return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
 	if (!QUERY_KEY_RE.test(key)) return `${key} can't be written as a query key`;
 	return null;
+}
+
+const PATH_NAME_RE = new RegExp(String.raw`^[\p{L}\p{N}_\-/]+$`, "u");
+
+const WHOLE_NUMBER_RE = /^-?\d+$/;
+
+/** The scalar values of a JSON message body, each with the @path that reads it, as in @user.id or @roles[0]; members whose name a path can't write are left out. A whole number keeps the digits the body wrote, which JSON.parse rounds past 2^53. */
+export function messagePaths(body: string): [path: string, value: string][] {
+	if (!body.trimStart().startsWith("{")) return [];
+	try {
+		return pathsOf(
+			JSON.parse(body, (_key, value: unknown, context?: { source?: string }) =>
+				typeof value === "number" && WHOLE_NUMBER_RE.test(context?.source ?? "") ? context?.source : value,
+			),
+			"",
+		);
+	} catch {
+		return [];
+	}
+}
+
+function pathsOf(json: unknown, path: string): [path: string, value: string][] {
+	if (Array.isArray(json)) {
+		return path === "" ? [] : json.flatMap((v, i) => pathsOf(v, `${path}[${String(i)}]`));
+	}
+	if (json !== null && typeof json === "object") {
+		return Object.entries(json).flatMap(([name, v]) =>
+			PATH_NAME_RE.test(name) ? pathsOf(v, path === "" ? `@${name}` : `${path}.${name}`) : [],
+		);
+	}
+	const scalar = typeof json === "string" || typeof json === "number" || typeof json === "boolean";
+	return path !== "" && scalar ? [[path, String(json)]] : [];
 }
 
 /** Writes value as a query value that matches it exactly. */
@@ -167,7 +201,7 @@ export function searchWords(text: string): string[] {
 }
 
 function tokStr(t: Token): string {
-	return `${t.neg ? "-" : ""}@${t.key}:${t.value}`;
+	return `${t.neg ? "-" : ""}${t.key}:${t.value}`;
 }
 
 /** Joins tokens and text into one query; text that uses AND, OR or parentheses is grouped. */
@@ -179,20 +213,29 @@ export function queryStr(tokens: Token[], text: string): string {
 
 /** Splits a query into chips and text. A query with AND, OR or parentheses stays whole text, so its order holds. */
 export function parseQuery(q: string): { tokens: Token[]; text: string } {
-	const bare = BARE_TOKEN_RE.exec(q.trim());
-	if (bare !== null) {
-		return {
-			tokens: [{ neg: false, key: KEY_ALIASES[bare[1] ?? ""] ?? bare[1] ?? "", value: bare[2] ?? "" }],
-			text: "",
-		};
-	}
 	if (hasBoolean(q)) return { tokens: [], text: q.replace(/\s+/g, " ").trim() };
 	const tokens: Token[] = [];
-	for (const m of q.matchAll(TOKEN_RE)) {
+	let text = "";
+	let from = 0;
+	// Matching on the masked query keeps field-shaped words inside quoted phrases out of the chips.
+	for (const m of maskPhrases(q).matchAll(TOKEN_RE)) {
+		const end = m.index + m[0].length;
 		const key = m[2] ?? "";
-		tokens.push({ neg: m[1] === "-", key: KEY_ALIASES[key] ?? key, value: m[3] ?? "" });
+		tokens.push({ neg: m[1] === "-", key: KEY_ALIASES[key] ?? key, value: q.slice(end - (m[3]?.length ?? 0), end) });
+		text += q.slice(from, m.index);
+		from = end;
 	}
-	return { tokens, text: q.replace(TOKEN_RE, "").replace(/\s+/g, " ").trim() };
+	return { tokens, text: (text + q.slice(from)).replace(/\s+/g, " ").trim() };
+}
+
+/** Replaces the inside of each quoted phrase with x, keeping every position and the quotes. */
+function maskPhrases(text: string): string {
+	return text.replace(QUOTED_RE, (phrase) => `"${"x".repeat(phrase.length - 2)}"`);
+}
+
+/** Whether position index of text sits inside a quote that is still open. */
+export function insideOpenQuote(text: string, index: number): boolean {
+	return (maskPhrases(text.slice(0, index)).match(/"/g)?.length ?? 0) % 2 === 1;
 }
 
 export interface Query {
@@ -221,7 +264,7 @@ export function toQuery({ q, r }: { q: Query; r: string[] }): Query {
 
 const CARRIED_KEYS = new Set(["resource", "region", "component", "cluster"]);
 
-/** The query a view keeps from another view: its @resource, @region, @component and @cluster terms that the view can filter by; every one in the installation scope, whose logs, metrics and traces share them. */
+/** The query a view keeps from another view: its resource, region, component and cluster terms that the view can filter by; every one in the installation scope, whose logs, metrics and traces share them. */
 export function carriedQuery(view: ObservabilityView, tokens: Token[], installation = false): string | null {
 	const kept = tokens.filter((t) => CARRIED_KEYS.has(t.key) && (installation || fieldDef(t.key)?.views.includes(view)));
 	return queryStr(kept, "") || null;
@@ -249,12 +292,15 @@ const QUERY_VIEWS = new Set<ObservabilityView>(["logs", "traces"]);
 
 export function tokenSupport(view: ObservabilityView, tokens: Token[]): TokenSupport[] {
 	return tokens.map((t) => {
+		if (t.key.startsWith("@") && view !== "logs") {
+			return { ok: false, reason: `${t.key} reads a log line's JSON message; ${view} have no message` };
+		}
 		if (QUERY_VIEWS.has(view)) return SUPPORTED;
 		const def = fieldDef(t.key);
 		if (!def?.views.includes(view)) {
-			return { ok: false, reason: `@${t.key} doesn't apply to ${view}` };
+			return { ok: false, reason: `${t.key} doesn't apply to ${view}` };
 		}
-		if (t.neg && !def.negate.includes(view)) return { ok: false, reason: `Excluding @${t.key} isn't supported yet` };
+		if (t.neg && !def.negate.includes(view)) return { ok: false, reason: `Excluding ${t.key} isn't supported yet` };
 		return SUPPORTED;
 	});
 }

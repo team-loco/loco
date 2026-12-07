@@ -159,31 +159,31 @@ func TestTraceSummaries(t *testing.T) {
 		change func(*observabilityv1.ListTracesRequest)
 		want   []int
 	}{
-		{name: "minimum duration", query: "@duration:>=4000", want: []int{1}},
-		{name: "maximum duration", query: "@duration:<=1000", want: []int{2, 3}},
-		{name: "duration range", query: "@duration:900..1100", want: []int{2, 3}},
-		{name: "error in child", query: "@status:error", want: []int{1}},
-		{name: "ok", query: "@status:OK", want: []int{2, 3}},
+		{name: "minimum duration", query: "duration:>=4000", want: []int{1}},
+		{name: "maximum duration", query: "duration:<=1000", want: []int{2, 3}},
+		{name: "duration range", query: "duration:900..1100", want: []int{2, 3}},
+		{name: "error in child", query: "status:error", want: []int{1}},
+		{name: "ok", query: "status:OK", want: []int{2, 3}},
 		{name: "root name words", query: "get /CART", want: []int{1}},
 		{name: "child name excluded", query: "child"},
-		{name: "trace id", query: "@trace:" + strings.ToUpper(fmt.Sprintf("%032x", 1)), want: []int{1}},
-		{name: "attribute on a child span", query: "@user.id:42", want: []int{1}},
-		{name: "attribute absent from every span", query: "-@user.id:42", want: []int{2, 3}},
+		{name: "trace id", query: "trace:" + strings.ToUpper(fmt.Sprintf("%032x", 1)), want: []int{1}},
+		{name: "attribute on a child span", query: "user.id:42", want: []int{1}},
+		{name: "attribute absent from every span", query: "-user.id:42", want: []int{2, 3}},
 		{
 			name:  "attribute outside the resource scope",
-			query: "@user.id:42",
+			query: "user.id:42",
 			change: func(r *observabilityv1.ListTracesRequest) {
 				r.Scope.ResourceIds = []string{testResourceID}
 			},
 		},
-		{name: "attribute or", query: "@user.id:42 OR @user.id:7", want: []int{2, 1}},
-		{name: "attribute prefix", query: "@http.route:/ca*", want: []int{1}},
-		{name: "attribute range", query: "@http.response.status_code:500..599", want: []int{1}},
-		{name: "attribute and status", query: "@http.response.status_code:>=200 -@status:error", want: []int{2}},
-		{name: "resource attribute fallback", query: "@team:shared", want: []int{2, 1}},
-		{name: "resource of any span", query: "@resource:WORK*", want: []int{1}},
-		{name: "unknown resource", query: "@resource:missing"},
-		{name: "groups", query: "(@status:error OR @duration:<1500) -post", want: []int{2, 1}},
+		{name: "attribute or", query: "user.id:42 OR user.id:7", want: []int{2, 1}},
+		{name: "attribute prefix", query: "http.route:/ca*", want: []int{1}},
+		{name: "attribute range", query: "http.response.status_code:500..599", want: []int{1}},
+		{name: "attribute and status", query: "http.response.status_code:>=200 -status:error", want: []int{2}},
+		{name: "resource attribute fallback", query: "team:shared", want: []int{2, 1}},
+		{name: "resource of any span", query: "resource:WORK*", want: []int{1}},
+		{name: "unknown resource", query: "resource:missing"},
+		{name: "groups", query: "(status:error OR duration:<1500) -post", want: []int{2, 1}},
 		{name: "duration descending", change: func(r *observabilityv1.ListTracesRequest) {
 			r.Params.OrderBy, r.Params.Descending = observabilityv1.TraceOrder_TRACE_ORDER_DURATION, true
 		}, want: []int{1, 2, 3}},

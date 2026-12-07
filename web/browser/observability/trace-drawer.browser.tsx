@@ -112,7 +112,7 @@ test("copies the trace ID, OTLP JSON and selected link and downloads with the tr
 			.elements()
 			.map((item) => item.textContent),
 	).toEqual([
-		"Logs for this traceFilter logs by @trace",
+		"Logs for this traceFilter logs by trace",
 		"Copy as JSON14 spans, OTLP shape",
 		`Download JSONtrace-${traceId.slice(0, 8)}….json`,
 		"Copy linkThis trace and span",
@@ -354,8 +354,8 @@ test("a span with links both ways lists each kind and the header counts only sho
 });
 
 for (const [action, query] of [
-	["Only", "@http.response.status_code:504"],
-	["Hide", "-@http.response.status_code:504"],
+	["Only", "http.response.status_code:504"],
+	["Hide", "-http.response.status_code:504"],
 ]) {
 	test(`${action} filters by the selected attribute and closes the drawer`, async () => {
 		const { api } = traceApi();
@@ -477,8 +477,8 @@ test("zero-duration and 3001-span traces remain selectable and zoomable", async 
 });
 
 for (const [action, query] of [
-	["Only", "@resource:checkout"],
-	["Hide", "-@resource:checkout checkout"],
+	["Only", "resource:checkout"],
+	["Hide", "-resource:checkout checkout"],
 ]) {
 	test(`${action} filters the mapped resource while retaining search text`, async () => {
 		const { api, spans } = traceApi();

@@ -723,7 +723,8 @@ type QueryLogsParams struct {
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// End of time range (inclusive).
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+	// Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+	// body, AND, OR, - and parentheses.
 	// docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
 	Query string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
 	// Log lines per page: 0 for the API's default, at most 10,000.
@@ -1062,7 +1063,8 @@ func (x *TailLogsRequest) GetParams() *TailLogsParams {
 // TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.
 type TailLogsParams struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+	// Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+	// body, AND, OR, - and parentheses.
 	// docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
 	Query string `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
 	// The earliest log line to send; empty starts shortly before the call.
@@ -2002,8 +2004,8 @@ type ListTracesParams struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Trace query: free text matched in the root span name, @status, @duration, @trace, @resource
-	// and span or resource attributes, with AND, OR, - and parentheses.
+	// Trace query: free text matched in the root span name, status, duration, trace, resource
+	// and span or resource attributes as key:value fields, with AND, OR, - and parentheses.
 	// docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
 	Query    string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
 	PageSize int32  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`

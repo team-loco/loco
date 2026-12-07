@@ -165,7 +165,7 @@ test("choosing facet values filters by any of them and keeps other keys", async 
 });
 
 test("a filter that matches nothing shows the empty state", async () => {
-	await setup(eventsApi(), "&live=0&q=%40region%3Aus-nowhere");
+	await setup(eventsApi(), "&live=0&q=region%3Aus-nowhere");
 	await expect.element(page.getByText("No events match.", { exact: true })).toBeVisible();
 });
 
@@ -253,7 +253,7 @@ test("a refused event stream preserves history and reconnects explicitly", async
 });
 
 test("a bookmarked free-text or negated query does not apply", async () => {
-	const { api } = await setup(eventsApi(), "&live=0&q=%40region%3Aus-ca-1%20-%40reason%3Arestarting%20checkout");
+	const { api } = await setup(eventsApi(), "&live=0&q=region%3Aus-ca-1%20-reason%3Arestarting%20checkout");
 	await expect
 		.poll(() => api.requests(EventService, "listEvents").some((r) => r.filter?.regions.join() === "us-ca-1"))
 		.toBe(true);

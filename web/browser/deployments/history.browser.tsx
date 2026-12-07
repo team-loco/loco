@@ -283,13 +283,13 @@ test("build links filter deployments and historical failures keep bounded logs a
 		exact: true,
 	});
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
-	expect(query.get("q")).toBe(`@build:${failed.id}`);
+	expect(query.get("q")).toBe(`build:${failed.id}`);
 	expect(query.has("range")).toBe(false);
 	expect(query.has("from")).toBe(true);
 	expect(query.has("to")).toBe(true);
 	expect(Number(query.get("from"))).toBeLessThan(Number(query.get("to")));
 	expect(Number(query.get("to"))).toBeLessThan(Date.now() - 86400000);
-	const logs = api.requests(ObservabilityService, "queryLogs").find((r) => r.params!.query === `@build:${failed.id}`);
+	const logs = api.requests(ObservabilityService, "queryLogs").find((r) => r.params!.query === `build:${failed.id}`);
 	expect(logs).toMatchObject({
 		scope: { environmentId: "" },
 		params: { order: LogOrder.OLDEST_FIRST },
@@ -303,7 +303,7 @@ test("build links filter deployments and historical failures keep bounded logs a
 		.click();
 	await expect
 		.element(page.getByRole("menuitem", { name: "Build logs", exact: true }))
-		.toHaveAttribute("href", expect.stringContaining(`q=@build:${failed.id}`));
+		.toHaveAttribute("href", expect.stringContaining(`q=build:${failed.id}`));
 	await expect.element(page.getByRole("menuitem", { name: "Cancel build", exact: true })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	expect(api.requests(BuildService, "cancelBuild")).toHaveLength(0);

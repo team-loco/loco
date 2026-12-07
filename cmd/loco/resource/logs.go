@@ -36,7 +36,8 @@ Examples:
   loco resource logs myapp
   loco resource logs myapp --follow
   loco resource logs myapp --since 6h --lines 500 --output json
-  loco resource logs myapp --query '@level:error -@path:/healthz'
+  loco resource logs myapp --query 'level:error -path:/healthz'
+  loco resource logs myapp --query '@user.id:42'
   loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -49,7 +50,7 @@ Examples:
 	cmd.Flags().Int32P("lines", "n", defaultLogLines, "Number of recent lines to show (0 = every line in --since)")
 	cmd.Flags().Duration("since", defaultLogWindow, "How far back to look, up to 24h")
 	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
-	cmd.Flags().StringP("query", "q", "", "Only lines matching this log query, such as '@level:error timeout'")
+	cmd.Flags().StringP("query", "q", "", "Only lines matching this log query, such as 'level:error timeout'")
 	cmd.Flags().String("run", "", "ID of a job's run whose logs to show")
 	cmd.MarkFlagsMutuallyExclusive("run", "since")
 
@@ -135,7 +136,7 @@ func runLogScope(run *deploymentv1.JobRun, opts logOptions, now time.Time) (stri
 	if run.GetJobName() == "" {
 		return "", logstream.Window{}, errRunNotStarted
 	}
-	query := "@run:" + run.GetId()
+	query := "run:" + run.GetId()
 	if opts.query != "" {
 		query += " (" + opts.query + ")"
 	}

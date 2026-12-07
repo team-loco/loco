@@ -5,7 +5,7 @@ title: "Log queries"
 A log query selects log lines by their text, their fields and their attributes. The dashboard's logs view, `loco resource logs --query` and the `query` field of `QueryLogs`, `QueryLogBuckets` and `TailLogs` all take the same syntax, and the API parses it. Traces take the same syntax with their own fields; see [trace queries](#trace-queries).
 
 ```text
-@level:error -@path:/healthz (timeout OR "connection reset")
+level:error -path:/healthz (timeout OR "connection reset")
 ```
 
 This query matches error lines that are not for `/healthz` and that contain `timeout` or the phrase `connection reset`.
@@ -14,42 +14,48 @@ This query matches error lines that are not for `/healthz` and that contain `tim
 
 A word, such as `timeout`, matches lines whose message contains it. A quoted phrase, such as `"payment failed"`, matches the whole phrase. Matching is case-sensitive and finds the text anywhere in the message. Inside quotes, write `\"` for a quote and `\\` for a backslash.
 
+A word that starts with a key and a colon, such as `level:error`, is a [field](#fields); a key starts with a letter or `_` and holds letters, digits and `_.-/`. A word that ends at its colon stays text, so `Error: connection refused` searches for those three words. Other text of that shape, such as a URL or `localhost:8080`, needs quotes to stay text: `"http://example.com"`. A word that starts with `@` is a [message field](#message-fields).
+
 ## Fields
 
-`@key:value` matches lines whose field `key` equals `value`. Keys are case-sensitive.
+`key:value` matches lines whose field `key` equals `value`. Keys are case-sensitive.
 
 | Field | Matches |
 | --- | --- |
-| `@level` | The level: `error`, `warn`, `info` or `debug`. A line's OpenTelemetry severity number sets its level (1–8 debug, 9–12 info, 13–16 warn, 17–24 error); a line without one takes it from its severity text, ignoring case, such as `Warning`, `ERR` or `fatal`, and is info otherwise. Those texts work as values too, so `@level:warning` matches warn lines. Any other value is an error. |
-| `@resource` | The resource with this name, ignoring case. |
-| `@trace` | The OpenTelemetry trace ID, ignoring case. |
-| `@replica` | The replica: its pod name after its workload's name, such as `7c41e9-x2kd9` for the pod `resource-<id>-7c41e9-x2kd9`. |
-| `@build` | The build ID of a build log. |
-| `@run` | The ID of a job's run: the lines of every attempt of that run. Takes the whole ID, as `loco resource runs` prints it. |
-| `@region` | The region the line was recorded in, ignoring case. |
+| `level` | The level: `error`, `warn`, `info` or `debug`. A line's OpenTelemetry severity number sets its level (1–8 debug, 9–12 info, 13–16 warn, 17–24 error); a line without one takes it from its severity text, ignoring case, such as `Warning`, `ERR` or `fatal`, and is info otherwise. Those texts work as values too, so `level:warning` matches warn lines. Any other value is an error. |
+| `resource` | The resource with this name, ignoring case. |
+| `trace` | The OpenTelemetry trace ID, ignoring case. |
+| `replica` | The replica: its pod name after its workload's name, such as `7c41e9-x2kd9` for the pod `resource-<id>-7c41e9-x2kd9`. |
+| `build` | The build ID of a build log. |
+| `run` | The ID of a job's run: the lines of every attempt of that run. Takes the whole ID, as `loco resource runs` prints it. |
+| `region` | The region the line was recorded in, ignoring case. |
 | any other key | The log attribute of that name, or the resource attribute when the line has no such log attribute. |
 
-The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved; use `@resource`, `@region` and `@build` instead.
+The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved; use `resource`, `region` and `build` instead.
 
-When a line's message is a JSON object (on one or multiple lines, or sent as a structured OpenTelemetry body), its fields are also attributes, named by their path: `{"user":{"id":"42"},"roles":["admin"]}` gives `@user.id:42` and `@roles[0]:admin`. Attributes the line already has keep their values. Field extraction requires a complete object with unique field names. Malformed input keeps its body and remains searchable as message text.
+A line with an HTTP method or status code attribute also has it under a short name: `method` reads `http.request.method` or `http.method`, and `status_code` reads `http.response.status_code` or `http.status_code`. A line that has its own `method` or `status_code` attribute keeps it.
 
-A line with an HTTP method or status code attribute also has it under a short name: `@method` reads `http.request.method` or `http.method`, and `@status_code` reads `http.response.status_code` or `http.status_code`. A line that has its own `method` or `status_code` attribute keeps it.
+A value that contains a space, a colon, `..`, a quote or a parenthesis must be quoted: `path:"/a:b"`, `path:"../etc"`. A quoted value matches exactly.
 
-A value that contains a space, a colon, `..`, a quote or a parenthesis must be quoted: `@path:"/a:b"`, `@path:"../etc"`. A quoted value matches exactly.
+## Message fields
+
+`@path:value` matches lines whose message is JSON and holds `value` at `path`. Keys are joined by `.` and array elements are counted from 0 in brackets: `{"user":{"id":"42"},"roles":["admin"]}` matches `@user.id:42` and `@roles[0]:admin`. A message sent as a structured OpenTelemetry body is stored as JSON and reads the same way. Path keys are letters, digits, `_`, `-` and `/`; a JSON key that holds a `.` or other characters can't be written as a path.
+
+Strings, numbers and `true` or `false` compare as text, and numbers read in their shortest form, so `1.50` in a message matches `@amount:1.5`. A line whose message is not JSON, or has no value at the path, matches the field's negation, as a line without an attribute does; `@nickname:""` matches only lines whose message holds an empty string as `nickname`. Prefixes, numbers and ranges below work on message fields too. To use the message text index, a message field first looks for the words of its path and value in the raw message, so a message that writes plain ASCII letters or digits as `\u` escapes, such as `\u0041` for `A`, or a whole number with an exponent, such as `4.2e1`, does not match.
 
 ## Prefixes
 
-A value ending in `*` matches values that start with it: `@path:/api/*` matches `/api/orders` and `/api/cart`. `*` works only at the end of an unquoted value.
+A value ending in `*` matches values that start with it: `path:/api/*` matches `/api/orders` and `/api/cart`. `*` works only at the end of an unquoted value.
 
 ## Numbers
 
 | Query | Matches |
 | --- | --- |
-| `@status:>499` | greater than 499 |
-| `@status:>=500` | 500 or more |
-| `@duration_ms:<100` | less than 100 |
-| `@duration_ms:<=100` | 100 or less |
-| `@status:200..299` | from 200 to 299, both included |
+| `status:>499` | greater than 499 |
+| `status:>=500` | 500 or more |
+| `duration_ms:<100` | less than 100 |
+| `@duration_ms:<=100` | 100 or less, read from the JSON message |
+| `status:200..299` | from 200 to 299, both included |
 
 A line whose field is missing or is not a number does not match a number comparison.
 
@@ -57,26 +63,26 @@ A line whose field is missing or is not a number does not match a number compari
 
 Terms separated by spaces must all match. `AND` says the same explicitly, `OR` matches either side, and parentheses group terms. `AND` and `OR` are operators only in capitals; lower-case `and` and `or` are words to search for. Without parentheses, `AND` binds tighter than `OR`, so `a b OR c` means `(a b) OR c`.
 
-`-` before a term, a field or a group matches the lines it does not: `-@level:debug`, `-"health check"`, `-(@method:GET OR @method:HEAD)`. A line that does not have the field matches its negation, so `-@path:/healthz` keeps lines without a path.
+`-` before a term, a field or a group matches the lines it does not: `-level:debug`, `-"health check"`, `-(method:GET OR method:HEAD)`. A line that does not have the field matches its negation, so `-path:/healthz` keeps lines without a path.
 
 ## Examples
 
 | Query | Finds |
 | --- | --- |
-| `@level:error` | errors |
-| `-@level:debug -@level:info` | everything but debug and info lines |
-| `@resource:api @level:warn` | warnings from the `api` resource |
-| `@method:POST @path:/api/*` | POST requests under `/api/` |
-| `@status:>=500` | requests that failed with a server error |
-| `@duration_ms:1000..5000` | requests that took one to five seconds |
-| `@trace:4bf92f3577b34da6a3ce929d0e0e4736` | every line of one trace |
-| `@user.id:42 -@level:debug` | a user's lines from a JSON message, without debug output |
+| `level:error` | errors |
+| `-level:debug -level:info` | everything but debug and info lines |
+| `resource:api level:warn` | warnings from the `api` resource |
+| `method:POST path:/api/*` | POST requests under `/api/` |
+| `status:>=500` | requests that failed with a server error |
+| `duration_ms:1000..5000` | requests that took one to five seconds |
+| `trace:4bf92f3577b34da6a3ce929d0e0e4736` | every line of one trace |
+| `@user.id:42 -level:debug` | a user's lines from a JSON message, without debug output |
 | `"connection refused" OR "connection reset"` | either phrase |
-| `(@level:error OR @status:>=500) -@path:/healthz` | failures outside health checks |
+| `(level:error OR status:>=500) -path:/healthz` | failures outside health checks |
 
 ## Trace queries
 
-The dashboard's traces view and the `query` field of `ListTraces` and `QueryTraceBuckets` take the same syntax, with fields of their own. A trace query selects whole traces: a field matches a trace when any of its spans matches it, so `@user.id:42` finds every trace with a span whose `user.id` is `42`, and `-@user.id:42` finds the traces with no such span.
+The dashboard's traces view and the `query` field of `ListTraces` and `QueryTraceBuckets` take the same syntax, with fields of their own. A trace query selects whole traces: a field matches a trace when any of its spans matches it, so `user.id:42` finds every trace with a span whose `user.id` is `42`, and `-user.id:42` finds the traces with no such span. Spans have no message, so a trace query rejects `@path` fields.
 
 For a relative time range, open the time selector and choose **Live** to refresh the trace list, totals and histogram every five seconds. **Pause** holds the current time window. Moving to another results page or zooming the histogram to an absolute range pauses Live.
 
@@ -84,10 +90,10 @@ Text matches the root span's name, ignoring case: `checkout` matches a trace who
 
 | Field | Matches |
 | --- | --- |
-| `@status` | `error` when any span failed, otherwise `ok`, ignoring case. |
-| `@duration` | The trace's duration in milliseconds, from its first span's start to its last span's end, compared as a number: `@duration:>500`, `@duration:100..250`. |
-| `@trace` | The OpenTelemetry trace ID, ignoring case. A value ending in `*` matches IDs that start with it. |
-| `@resource` | Traces with a span from the resource with this name, ignoring case. |
+| `status` | `error` when any span failed, otherwise `ok`, ignoring case. |
+| `duration` | The trace's duration in milliseconds, from its first span's start to its last span's end, compared as a number: `duration:>500`, `duration:100..250`. |
+| `trace` | The OpenTelemetry trace ID, ignoring case. A value ending in `*` matches IDs that start with it. |
+| `resource` | Traces with a span from the resource with this name, ignoring case. |
 | any other key | The span attribute of that name, or the resource attribute when the span has no such span attribute. |
 
 Keys starting with `loco.` are reserved. Traces count only the spans within the time range and the resources and environment the request selects, so a span outside them does not make its trace match.
@@ -96,10 +102,10 @@ Keys starting with `loco.` are reserved. Traces count only the spans within the 
 
 | Query | Finds |
 | --- | --- |
-| `@status:error` | traces with a failed span |
-| `@duration:>1000 -@resource:worker` | traces over a second without a `worker` span |
-| `@http.route:/api/* @http.response.status_code:>=500` | traces with a server error under `/api/` |
-| `checkout (@user.id:42 OR @user.id:7)` | `checkout` traces of either user |
+| `status:error` | traces with a failed span |
+| `duration:>1000 -resource:worker` | traces over a second without a `worker` span |
+| `http.route:/api/* http.response.status_code:>=500` | traces with a server error under `/api/` |
+| `checkout (user.id:42 OR user.id:7)` | `checkout` traces of either user |
 
 ### Trace columns
 
@@ -121,5 +127,5 @@ A query is at most 4096 bytes, with at most 100 terms and 16 levels of parenthes
 
 ```text
 unclosed ( at position 1
-quote values that contain : at position 7
+quote values that contain : at position 6
 ```

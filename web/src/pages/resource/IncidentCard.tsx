@@ -138,7 +138,7 @@ export function IncidentCard({
 	const goodMs = lastGood === undefined ? undefined : readyMs(lastGood);
 	const servingMs = serving === undefined ? undefined : (maybeTsMs(serving.startedAt) ?? tsMs(serving.createdAt));
 	const explanation = report?.message ?? problem.message;
-	const query = report === undefined || report.logsQuery === "" ? `@region:${region.name}` : report.logsQuery;
+	const query = report === undefined || report.logsQuery === "" ? `region:${region.name}` : report.logsQuery;
 	const logs = logsHref(query, at);
 
 	return (

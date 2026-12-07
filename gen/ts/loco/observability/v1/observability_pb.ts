@@ -334,7 +334,8 @@ export type QueryLogsParams = Message<"loco.observability.v1.QueryLogsParams"> &
   endTime?: Timestamp | undefined;
 
   /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+   * body, AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
    *
    * @generated from field: string query = 3;
@@ -391,7 +392,8 @@ export type QueryLogsParamsJson = {
   endTime?: TimestampJson;
 
   /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+   * body, AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
    *
    * @generated from field: string query = 3;
@@ -698,7 +700,8 @@ export const TailLogsRequestSchema: GenMessage<TailLogsRequest, {jsonType: TailL
  */
 export type TailLogsParams = Message<"loco.observability.v1.TailLogsParams"> & {
   /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+   * body, AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
    *
    * @generated from field: string query = 1;
@@ -720,7 +723,8 @@ export type TailLogsParams = Message<"loco.observability.v1.TailLogsParams"> & {
  */
 export type TailLogsParamsJson = {
   /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+   * body, AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
    *
    * @generated from field: string query = 1;
@@ -1594,8 +1598,8 @@ export type ListTracesParams = Message<"loco.observability.v1.ListTracesParams">
   endTime?: Timestamp | undefined;
 
   /**
-   * Trace query: free text matched in the root span name, @status, @duration, @trace, @resource
-   * and span or resource attributes, with AND, OR, - and parentheses.
+   * Trace query: free text matched in the root span name, status, duration, trace, resource
+   * and span or resource attributes as key:value fields, with AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
    *
    * @generated from field: string query = 3;
@@ -1672,8 +1676,8 @@ export type ListTracesParamsJson = {
   endTime?: TimestampJson;
 
   /**
-   * Trace query: free text matched in the root span name, @status, @duration, @trace, @resource
-   * and span or resource attributes, with AND, OR, - and parentheses.
+   * Trace query: free text matched in the root span name, status, duration, trace, resource
+   * and span or resource attributes as key:value fields, with AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
    *
    * @generated from field: string query = 3;

@@ -13,6 +13,8 @@ import {
 	pinnedKey,
 	queryError,
 	queryKeyReason,
+	messagePaths,
+	insideOpenQuote,
 	queryLevel,
 	withToken,
 	queryStr,
@@ -52,7 +54,7 @@ describe("regional telemetry filters", () => {
 	});
 });
 
-describe("@level chips", () => {
+describe("level chips", () => {
 	test("colour every error spelling the API accepts as error", () => {
 		for (const value of ["error", "err", "fatal", "critical", "panic", "emergency", "alert"]) {
 			expect(queryLevel(value)).toBe("error");
@@ -62,7 +64,7 @@ describe("@level chips", () => {
 
 describe("omnibar tokens per view", () => {
 	test("marks keys a view can't filter on and keeps the ones it can", () => {
-		const { tokens } = parseQuery("@resource:web @level:error -@replica:web-1 @trace:abc -@trace:def");
+		const { tokens } = parseQuery("resource:web level:error -replica:web-1 trace:abc -trace:def");
 		expect(tokenSupport("logs", tokens).map((s) => s.ok)).toEqual([true, true, true, true, true]);
 		expect(tokenSupport("metrics", tokens).map((s) => s.ok)).toEqual([true, false, false, false, false]);
 		expect(tokenSupport("traces", tokens).map((s) => s.ok)).toEqual([true, true, true, true, true]);
@@ -82,16 +84,16 @@ describe("omnibar tokens per view", () => {
 		);
 		const params = new URLSearchParams(written);
 		expect(params.get("r")).toBeNull();
-		expect(params.get("q")).toBe("-@level:debug slow");
+		expect(params.get("q")).toBe("-level:debug slow");
 		expect(params.get("view")).toBe("logs");
 	});
 });
 
 describe("build log filters", () => {
-	test("reads the build deep link and the @build token", () => {
+	test("reads the build deep link and the build token", () => {
 		const token: Token = { neg: false, key: "build", value: "b-123" };
 		expect(readQuery("?q=build:b-123").tokens).toEqual([token]);
-		expect(parseQuery("@build:b-123 failed")).toEqual({ tokens: [token], text: "failed" });
+		expect(parseQuery("build:b-123 failed")).toEqual({ tokens: [token], text: "failed" });
 	});
 });
 
@@ -139,16 +141,16 @@ describe("recent queries", () => {
 	});
 
 	test("saves only the parts of a query that apply to the view", () => {
-		const { tokens, text } = parseQuery("@resource:api @level:error timeout");
-		expect(recentQuery("logs", tokens, text)).toBe("@resource:api @level:error timeout");
-		expect(recentQuery("metrics", tokens, text)).toBe("@resource:api");
+		const { tokens, text } = parseQuery("resource:api level:error timeout");
+		expect(recentQuery("logs", tokens, text)).toBe("resource:api level:error timeout");
+		expect(recentQuery("metrics", tokens, text)).toBe("resource:api");
 		expect(recentQuery("traces", [], "")).toBe("");
 	});
 });
 
 describe("trace duration filters", () => {
 	test("applies to traces and is an attribute in logs", () => {
-		const { tokens } = parseQuery("@duration:>500");
+		const { tokens } = parseQuery("duration:>500");
 		expect(tokenSupport("metrics", tokens)[0]?.ok).toBe(false);
 		expect(tokenSupport("logs", tokens)[0]?.ok).toBe(true);
 	});
@@ -157,17 +159,17 @@ describe("trace duration filters", () => {
 describe("log queries", () => {
 	test("makes any field a chip and sends the bar's text as the query", () => {
 		const { tokens, text } = parseQuery(
-			'@region:US-* -@level:debug @http.status_code:>=500 @roles[0]:admin @path:"/a:b" timeout',
+			'region:US-* -level:debug http.status_code:>=500 @roles[0]:admin path:"/a:b" timeout',
 		);
 		expect(tokens.map((t) => `${t.neg ? "-" : ""}${t.key}=${t.value}`)).toEqual([
 			"region=US-*",
 			"-level=debug",
 			"http.status_code=>=500",
-			"roles[0]=admin",
+			"@roles[0]=admin",
 			'path="/a:b"',
 		]);
 		expect(buildBackendQuery(tokens, text, null)).toEqual({
-			query: '@region:US-* -@level:debug @http.status_code:>=500 @roles[0]:admin @path:"/a:b" timeout',
+			query: 'region:US-* -level:debug http.status_code:>=500 @roles[0]:admin path:"/a:b" timeout',
 			resourceIds: [],
 			allEnvironments: false,
 			impossible: false,
@@ -175,12 +177,12 @@ describe("log queries", () => {
 	});
 
 	test("keeps a query with AND, OR or parentheses whole, and groups it when a chip joins", () => {
-		const q = '(@level:error OR @status:>=500) -@path:/healthz "x OR y"';
+		const q = '(level:error OR status:>=500) -path:/healthz "x OR y"';
 		expect(parseQuery(q)).toEqual({ tokens: [], text: q });
-		expect(parseQuery('@a:b "x OR (y)"').tokens).toHaveLength(1);
+		expect(parseQuery('a:b "x OR (y)"').tokens).toHaveLength(1);
 		const token: Token = { neg: false, key: "trace", value: "abc" };
-		expect(queryStr([token], "@level:error OR @level:warn")).toBe("@trace:abc (@level:error OR @level:warn)");
-		expect(queryStr([token], "timeout")).toBe("@trace:abc timeout");
+		expect(queryStr([token], "level:error OR level:warn")).toBe("trace:abc (level:error OR level:warn)");
+		expect(queryStr([token], "timeout")).toBe("trace:abc timeout");
 	});
 
 	test("quotes values that would read as syntax, and round trips them through the URL", () => {
@@ -203,6 +205,54 @@ describe("log queries", () => {
 		expect(withToken([only, other], hide)).toEqual([other, hide]);
 	});
 
+	test("reads key:value as a field and @path:value as a path in the JSON message", () => {
+		const { tokens, text } = parseQuery("-@user.id:42 @items[1].sku:B-2 level:error 10:30 user@example.com");
+		expect(tokens).toEqual([
+			{ neg: true, key: "@user.id", value: "42" },
+			{ neg: false, key: "@items[1].sku", value: "B-2" },
+			{ neg: false, key: "level", value: "error" },
+		]);
+		expect(text).toBe("10:30 user@example.com");
+		expect(parseQuery('"invalid level:error received" path:"/a b" x')).toEqual({
+			tokens: [{ neg: false, key: "path", value: '"/a b"' }],
+			text: '"invalid level:error received" x',
+		});
+		expect(insideOpenQuote('"invalid level:error ', 9)).toBe(true);
+		expect(insideOpenQuote('"done" level:error ', 7)).toBe(false);
+		expect(parseQuery("Error: connection refused failed:")).toEqual({
+			tokens: [],
+			text: "Error: connection refused failed:",
+		});
+		expect(queryStr(tokens, text)).toBe("-@user.id:42 @items[1].sku:B-2 level:error 10:30 user@example.com");
+	});
+
+	test("offers @paths only where lines have a JSON message", () => {
+		const { tokens } = parseQuery("@user.id:42");
+		expect(tokenSupport("logs", tokens)[0]?.ok).toBe(true);
+		for (const view of ["traces", "metrics", "events"] as const) {
+			expect(tokenSupport(view, tokens)[0]).toEqual({
+				ok: false,
+				reason: `@user.id reads a log line's JSON message; ${view} have no message`,
+			});
+		}
+	});
+
+	test("lists the @paths of a JSON message's values", () => {
+		expect(
+			messagePaths(
+				'{"user":{"id":9007199254740993,"name":"Ada"},"roles":["admin"],"ok":true,"x":null,"amount":1.50,"a.b":1,"has space":2}',
+			),
+		).toEqual([
+			["@user.id", "9007199254740993"],
+			["@user.name", "Ada"],
+			["@roles[0]", "admin"],
+			["@ok", "true"],
+			["@amount", "1.5"],
+		]);
+		expect(messagePaths("plain text")).toEqual([]);
+		expect(messagePaths("{broken")).toEqual([]);
+	});
+
 	test("says why an attribute key can't be filtered", () => {
 		expect(queryKeyReason("http.status_code", "logs")).toBeNull();
 		expect(queryKeyReason("loco.build.id", "logs")).toContain("Loco sets");
@@ -211,11 +261,11 @@ describe("log queries", () => {
 		expect(queryKeyReason("has space", "logs")).toContain("can't be written");
 		expect(queryKeyReason("level", "traces")).toBeNull();
 		expect(queryKeyReason("duration", "traces")).toContain("built-in");
-		expect(queryKeyReason("loco.workspace.id", "traces")).toBe("Loco sets loco.workspace.id; filter with @resource");
+		expect(queryKeyReason("loco.workspace.id", "traces")).toBe("Loco sets loco.workspace.id; filter with resource");
 	});
 
 	test("highlights the free text a query searches for", () => {
-		expect(searchWords('timeout (@level:error OR "payment failed") -retry -@path:"a b" AND x')).toEqual([
+		expect(searchWords('timeout (level:error OR "payment failed") -retry -path:"a b" AND x')).toEqual([
 			"timeout",
 			"payment failed",
 			"x",
@@ -232,8 +282,8 @@ describe("log queries", () => {
 			{ type: BadRequestSchema.typeName, value: toBinary(BadRequestSchema, violations) },
 			{ type: ErrorInfoSchema.typeName, value: toBinary(ErrorInfoSchema, info) },
 		);
-		expect(queryError(error, "@path:/a:b")).toEqual({
-			query: "@path:/a:b",
+		expect(queryError(error, "path:/a:b")).toEqual({
+			query: "path:/a:b",
 			message: "quote values that contain :",
 			position: 7,
 		});
@@ -242,8 +292,8 @@ describe("log queries", () => {
 	});
 
 	test("reads build logs across environments", () => {
-		expect(buildBackendQuery(parseQuery("@build:b-123").tokens, "", null).allEnvironments).toBe(true);
-		expect(buildBackendQuery(parseQuery("-@build:b-123").tokens, "", null).allEnvironments).toBe(false);
+		expect(buildBackendQuery(parseQuery("build:b-123").tokens, "", null).allEnvironments).toBe(true);
+		expect(buildBackendQuery(parseQuery("-build:b-123").tokens, "", null).allEnvironments).toBe(false);
 	});
 
 	test("scopes to the readable resources and waits until one is known", () => {
@@ -253,16 +303,16 @@ describe("log queries", () => {
 });
 
 describe("carriedQuery", () => {
-	const tokens = parseQuery("@resource:web @region:eu-west-1 @level:error -@resource:api").tokens;
+	const tokens = parseQuery("resource:web region:eu-west-1 level:error -resource:api").tokens;
 
 	test("keeps resource and region terms the target view can filter by", () => {
-		expect(carriedQuery("logs", tokens)).toBe("@resource:web @region:eu-west-1 -@resource:api");
-		expect(carriedQuery("events", tokens)).toBe("@resource:web @region:eu-west-1 -@resource:api");
+		expect(carriedQuery("logs", tokens)).toBe("resource:web region:eu-west-1 -resource:api");
+		expect(carriedQuery("events", tokens)).toBe("resource:web region:eu-west-1 -resource:api");
 	});
 
 	test("drops region where the view has no region filter, and returns null when nothing is left", () => {
-		expect(carriedQuery("traces", tokens)).toBe("@resource:web -@resource:api");
-		expect(carriedQuery("traces", parseQuery("@region:eu-west-1").tokens)).toBeNull();
+		expect(carriedQuery("traces", tokens)).toBe("resource:web -resource:api");
+		expect(carriedQuery("traces", parseQuery("region:eu-west-1").tokens)).toBeNull();
 	});
 });
 

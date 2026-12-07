@@ -24,7 +24,7 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		environmentId: "",
 		allEnvironments: true,
 		resourceIds: [],
-		query: `@build:${buildId}`,
+		query: `build:${buildId}`,
 	};
 	const range = source.kind === "query" ? source : { startMs: 0, endMs: 0 };
 	const query = useQueryLogs({

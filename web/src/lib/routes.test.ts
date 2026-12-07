@@ -44,7 +44,7 @@ test("buildLogsPath opens a day of logs filtered to the build", () => {
 	const url = new URL(buildLogsPath("o1", "w1", "b-123"), "https://loco.test");
 	expect(url.pathname).toBe("/org/o1/wks/w1/observability");
 	expect(url.searchParams.get("view")).toBe("logs");
-	expect(url.searchParams.get("q")).toBe("@build:b-123");
+	expect(url.searchParams.get("q")).toBe("build:b-123");
 	expect(toQuery(createLoader(QUERY_PARSERS)(url)).tokens).toEqual([{ neg: false, key: "build", value: "b-123" }]);
 	expect(toWindow(createLoader(WINDOW_PARSERS)(url), DAY_MS)).toEqual({ kind: "relative", spanMs: DAY_MS });
 });
@@ -73,21 +73,21 @@ test("historical build links include the build interval rather than the last day
 	expect(Number(url.searchParams.get("from"))).toBeLessThanOrEqual(start);
 	expect(Number(url.searchParams.get("to"))).toBeGreaterThanOrEqual(end);
 	expect(Number(url.searchParams.get("to"))).toBeLessThan(Date.now() - 2 * DAY_MS);
-	expect(url.searchParams.get("q")).toBe("@build:build-old");
+	expect(url.searchParams.get("q")).toBe("build:build-old");
 	expect(url.searchParams.has("range")).toBe(false);
 });
 
 test("incident links replace stale time bounds and preserve the replica and environment", () => {
 	const at = Date.now() - 6 * 60 * 60_000;
 	const url = new URL(
-		logsAtHref("/logs?env=production&r=web&q=%40replica%3Aold&range=15m&from=1&to=2", at),
+		logsAtHref("/logs?env=production&r=web&q=replica%3Aold&range=15m&from=1&to=2", at),
 		"https://loco.test",
 	);
 	expect(Number(url.searchParams.get("from"))).toBe(at - 5 * 60_000);
 	expect(Number(url.searchParams.get("to"))).toBe(at + 5 * 60_000);
 	expect(url.searchParams.get("at")).toBe(String(at));
 	expect(url.searchParams.get("env")).toBe("production");
-	expect(url.searchParams.get("q")).toBe("@replica:old");
+	expect(url.searchParams.get("q")).toBe("replica:old");
 	expect(url.searchParams.get("r")).toBe("web");
 	expect(url.searchParams.has("range")).toBe(false);
 	expect(logsAtHref("/logs?range=15m", undefined)).toBe("/logs?range=15m");

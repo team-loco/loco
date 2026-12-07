@@ -24,7 +24,7 @@ var ErrInvalidLogCursor = errors.New("invalid log cursor")
 
 // LogNames resolves the names a log query's fields take to what the log rows record.
 type LogNames struct {
-	// Resources are the resources @resource values name.
+	// Resources are the resources resource values name.
 	Resources []ResourceName
 }
 
