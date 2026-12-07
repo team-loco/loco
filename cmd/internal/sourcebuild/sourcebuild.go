@@ -83,7 +83,7 @@ func (b *Builder) Start(ctx context.Context, in Input) (*buildv1.Build, error) {
 
 	startReq := &buildv1.StartBuildRequest{BuildId: buildID}
 	started, err := b.clients.Build.StartBuild(ctx, startReq)
-	if unavailable := buildsUnavailable(err); unavailable != nil {
+	if unavailable := BuildsUnavailable(err); unavailable != nil {
 		return nil, unavailable
 	}
 	if err != nil {
@@ -116,7 +116,7 @@ func (b *Builder) createBuild(ctx context.Context, in Input) (*buildv1.CreateBui
 		GitCommitMessage:    gitMessage,
 	}
 	resp, err := b.clients.Build.CreateBuild(ctx, req)
-	if unavailable := buildsUnavailable(err); unavailable != nil {
+	if unavailable := BuildsUnavailable(err); unavailable != nil {
 		return nil, unavailable
 	}
 	if connect.CodeOf(err) == connect.CodeInvalidArgument {
@@ -128,7 +128,8 @@ func (b *Builder) createBuild(ctx context.Context, in Input) (*buildv1.CreateBui
 	return resp, nil
 }
 
-func buildsUnavailable(err error) error {
+// BuildsUnavailable is the error to show for a call the API refused because it cannot build, or nil.
+func BuildsUnavailable(err error) error {
 	connectErr, ok := errors.AsType[*connect.Error](err)
 	if !ok || connectErr.Code() != connect.CodeFailedPrecondition {
 		return nil

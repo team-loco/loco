@@ -30,7 +30,8 @@ type Querier interface {
 	// the run ended.
 	CancelJobRun(ctx context.Context, arg CancelJobRunParams) (JobRun, error)
 	CancelOrgActiveBuilds(ctx context.Context, arg CancelOrgActiveBuildsParams) ([]CancelOrgActiveBuildsRow, error)
-	// Each canceled build names a new audit record ID, which the caller records.
+	// Cancels the resource's other unfinished builds from the same origin environment. Each canceled
+	// build names a new audit record ID, which the caller records.
 	CancelOtherActiveBuilds(ctx context.Context, arg CancelOtherActiveBuildsParams) ([]CancelOtherActiveBuildsRow, error)
 	// Records a cancel request on every Run now request of the job in the environment that has
 	// not started.
@@ -139,6 +140,7 @@ type Querier interface {
 	// Locks each build's resource before the build, in resource id order.
 	ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error)
 	ExtendInvitation(ctx context.Context, arg ExtendInvitationParams) (Invitation, error)
+	FailAwaitingBuild(ctx context.Context, arg FailAwaitingBuildParams) (uuid.UUID, error)
 	// Locks each build's resource before the build, in resource id order.
 	FailClusterBuilds(ctx context.Context, arg FailClusterBuildsParams) ([]FailClusterBuildsRow, error)
 	FinishBuild(ctx context.Context, arg FinishBuildParams) (FinishBuildRow, error)
@@ -193,6 +195,9 @@ type Querier interface {
 	// The newest version of the resource in the environment that was not canceled.
 	GetLatestEnvironmentDeployment(ctx context.Context, arg GetLatestEnvironmentDeploymentParams) (Deployment, error)
 	GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDeploymentForRegionParams) (GetLiveDeploymentForRegionRow, error)
+	// A build of the resource from the same origin environment requested after the given one, other
+	// than a failed or canceled one.
+	GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error)
 	GetOrgByID(ctx context.Context, id uuid.UUID) (Organization, error)
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
@@ -323,7 +328,8 @@ type Querier interface {
 	ListJobRuns(ctx context.Context, arg ListJobRunsParams) ([]JobRun, error)
 	ListJobRunsByID(ctx context.Context, ids []uuid.UUID) ([]JobRun, error)
 	ListLatestResourceDeployments(ctx context.Context, resourceID uuid.UUID) ([]Deployment, error)
-	ListLatestSucceededBuildsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ListLatestSucceededBuildsForResourcesRow, error)
+	// The newest succeeded build of each resource that was built for the environment.
+	ListLatestSucceededBuildsForResources(ctx context.Context, arg ListLatestSucceededBuildsForResourcesParams) ([]ListLatestSucceededBuildsForResourcesRow, error)
 	ListLiveDeploymentsForEnvironment(ctx context.Context, environmentID uuid.UUID) ([]ListLiveDeploymentsForEnvironmentRow, error)
 	ListLiveDeploymentsForResource(ctx context.Context, resourceID uuid.UUID) ([]ListLiveDeploymentsForResourceRow, error)
 	ListMemberWorkspaceScopes(ctx context.Context, arg ListMemberWorkspaceScopesParams) ([]ListMemberWorkspaceScopesRow, error)
@@ -513,6 +519,8 @@ type Querier interface {
 	SetClusterJoinToken(ctx context.Context, arg SetClusterJoinTokenParams) (uuid.UUID, error)
 	SetDeploymentBuildImage(ctx context.Context, arg SetDeploymentBuildImageParams) error
 	SetDeploymentCanceledBy(ctx context.Context, arg SetDeploymentCanceledByParams) error
+	// Records the source a GitHub build downloaded while the build still waits for it.
+	SetDownloadedBuildSource(ctx context.Context, arg SetDownloadedBuildSourceParams) (int64, error)
 	// Records, from a complete inventory, the deployments each job placement of the cluster still
 	// runs Jobs of; held maps placement IDs to deployment ID lists, and placements it leaves out hold none.
 	SetJobHeldDeployments(ctx context.Context, arg SetJobHeldDeploymentsParams) error

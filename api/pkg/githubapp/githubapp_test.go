@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,18 +12,19 @@ import (
 	"testing"
 
 	"github.com/team-loco/loco/api/pkg/githubapp"
-	"github.com/team-loco/loco/api/pkg/githubapp/githubapptest"
+	"github.com/team-loco/loco/internal/githubtest"
 )
 
 const (
 	installationID = 7
 	mainBranch     = "main"
+	acmeWeb        = "acme/web"
 )
 
-func newApp(t *testing.T) (*githubapptest.Server, *githubapp.App) {
+func newApp(t *testing.T) (*githubtest.Server, *githubapp.App) {
 	t.Helper()
-	server := githubapptest.New(t)
-	return server, githubapp.New(server.Config(), http.DefaultClient)
+	server := githubtest.New(t)
+	return server, githubapp.New(fakeConfig(server), http.DefaultClient)
 }
 
 func gitHubStatus(t *testing.T, err error) (int, string) {
@@ -42,7 +44,7 @@ func TestInstallURLCarriesTheState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := server.URL + "/apps/" + githubapptest.AppSlug + "/installations/new"; raw[:len(want)] != want {
+	if want := server.URL + "/apps/" + githubtest.AppSlug + "/installations/new"; raw[:len(want)] != want {
 		t.Fatalf("install URL = %s, want prefix %s", raw, want)
 	}
 	if got := parsed.Query().Get("state"); got != "state&value" {
@@ -52,7 +54,7 @@ func TestInstallURLCarriesTheState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if authorize.Path != "/login/oauth/authorize" || authorize.Query().Get("client_id") != githubapptest.ClientID ||
+	if authorize.Path != "/login/oauth/authorize" || authorize.Query().Get("client_id") != githubtest.ClientID ||
 		authorize.Query().Get("state") != "state&value" {
 		t.Fatalf("authorize URL = %s", authorize)
 	}
@@ -95,9 +97,9 @@ func TestAuthorizeInstallationNeedsAnAdminOfTheAccount(t *testing.T) {
 
 func TestAppRequestsAreSignedWithTheAppKey(t *testing.T) {
 	t.Parallel()
-	server := githubapptest.New(t)
+	server := githubtest.New(t)
 	server.AddInstallation(installationID, "Acme")
-	config := server.Config()
+	config := fakeConfig(server)
 	other, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +116,7 @@ func TestSuspendedInstallationFailsWithGitHubsMessage(t *testing.T) {
 	server, app := newApp(t)
 	server.AddInstallation(installationID, "Acme")
 	server.Suspend(installationID)
-	_, err := app.Repository(t.Context(), installationID, "acme/web")
+	_, err := app.Repository(t.Context(), installationID, acmeWeb)
 	status, message := gitHubStatus(t, err)
 	if status != http.StatusForbidden || message != "This installation has been suspended" {
 		t.Fatalf("status %d message %q", status, message)
@@ -124,9 +126,9 @@ func TestSuspendedInstallationFailsWithGitHubsMessage(t *testing.T) {
 func TestRepositoriesPage(t *testing.T) {
 	t.Parallel()
 	server, app := newApp(t)
-	repos := make([]*githubapptest.Repo, 0, 101)
+	repos := make([]*githubtest.Repo, 0, 101)
 	for i := range 101 {
-		repos = append(repos, &githubapptest.Repo{FullName: "acme/r" + strconv.Itoa(i), DefaultBranch: mainBranch})
+		repos = append(repos, &githubtest.Repo{FullName: "acme/r" + strconv.Itoa(i), DefaultBranch: mainBranch})
 	}
 	server.AddInstallation(installationID, "acme", repos...)
 
@@ -152,10 +154,10 @@ func TestRepositoryReturnsGitHubsSpelling(t *testing.T) {
 	server.AddInstallation(
 		installationID,
 		"Acme",
-		&githubapptest.Repo{FullName: "Acme/Web", DefaultBranch: "trunk", Private: true},
+		&githubtest.Repo{FullName: "Acme/Web", DefaultBranch: "trunk", Private: true},
 	)
 
-	repo, err := app.Repository(t.Context(), installationID, "acme/web")
+	repo, err := app.Repository(t.Context(), installationID, acmeWeb)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,13 +176,13 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 	server.AddInstallation(
 		installationID,
 		"acme",
-		&githubapptest.Repo{FullName: "acme/web", Branches: map[string]githubapptest.Commit{
+		&githubtest.Repo{FullName: acmeWeb, Branches: map[string]githubtest.Commit{
 			mainBranch:    {SHA: "1111111111111111111111111111111111111111", Message: "Ship it\n\nBody"},
 			"feature/new": {SHA: "2222222222222222222222222222222222222222", Message: "Try it"},
 		}},
 	)
 
-	branches, more, err := app.Branches(t.Context(), installationID, "acme/web", 1)
+	branches, more, err := app.Branches(t.Context(), installationID, acmeWeb, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,14 +190,14 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 		t.Fatalf("branches = %v, more %v", branches, more)
 	}
 
-	commit, err := app.Branch(t.Context(), installationID, "acme/web", "feature/new")
+	commit, err := app.Branch(t.Context(), installationID, acmeWeb, "feature/new")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if commit != (githubapp.Commit{SHA: "2222222222222222222222222222222222222222", Message: "Try it"}) {
 		t.Fatalf("commit = %+v", commit)
 	}
-	_, err = app.Branch(t.Context(), installationID, "acme/web", "gone")
+	_, err = app.Branch(t.Context(), installationID, acmeWeb, "gone")
 	if status, message := gitHubStatus(t, err); status != http.StatusNotFound || message != "Branch not found" {
 		t.Fatalf("missing branch: %d %q", status, message)
 	}
@@ -204,7 +206,7 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 func TestParseRepository(t *testing.T) {
 	t.Parallel()
 	for _, input := range []string{
-		"acme/web", " acme/web ", "acme/web.git", "https://github.com/acme/web", "http://github.com/acme/web/",
+		acmeWeb, " acme/web ", "acme/web.git", "https://github.com/acme/web", "http://github.com/acme/web/",
 		"github.com/acme/web.git", "https://www.github.com/acme/web/tree/main/app",
 	} {
 		owner, name, err := githubapp.ParseRepository(input)
@@ -218,5 +220,37 @@ func TestParseRepository(t *testing.T) {
 		if _, _, err := githubapp.ParseRepository(input); !errors.Is(err, githubapp.ErrInvalidRepository) {
 			t.Errorf("ParseRepository(%q) err = %v, want ErrInvalidRepository", input, err)
 		}
+	}
+}
+
+func TestArchiveFollowsTheRedirectWithoutTheToken(t *testing.T) {
+	t.Parallel()
+	server, app := newApp(t)
+	server.AddInstallation(installationID, "acme", &githubtest.Repo{
+		FullName: acmeWeb, Archives: map[string][]byte{"abc": []byte("synthetic archive")},
+	})
+	body, err := app.Archive(t.Context(), installationID, acmeWeb, "abc")
+	if err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	if err != nil || string(data) != "synthetic archive" {
+		t.Fatalf("archive = %q, %v", data, err)
+	}
+	if grants := server.Grants(); !slices.Equal(grants, []string{"web:contents"}) {
+		t.Fatalf("token grants = %v, want one for web's contents only", grants)
+	}
+	_, err = app.Archive(t.Context(), installationID, "acme/gone", "abc")
+	if status, _ := gitHubStatus(t, err); status != http.StatusNotFound {
+		t.Fatalf("missing repository status = %d", status)
+	}
+}
+
+// fakeConfig points the app at the fake host.
+func fakeConfig(s *githubtest.Server) githubapp.Config {
+	return githubapp.Config{
+		AppID: githubtest.AppID, AppSlug: githubtest.AppSlug, PrivateKey: s.Key,
+		ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret, APIURL: s.URL, WebURL: s.URL,
 	}
 }

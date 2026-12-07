@@ -3,6 +3,7 @@
 package githubapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rsa"
 	"encoding/json"
@@ -31,10 +32,15 @@ const (
 	apiVersion       = "2022-11-28"
 	maxErrorBodySize = 64 << 10
 	maxBodySize      = 8 << 20
+	maxRedirects     = 10
 
 	accountUser = "User"
-	roleAdmin   = "admin"
-	stateActive = "active"
+
+	permissionMetadata = "metadata"
+	permissionContents = "contents"
+	accessRead         = "read"
+	roleAdmin          = "admin"
+	stateActive        = "active"
 )
 
 var (
@@ -43,6 +49,8 @@ var (
 	ErrNotAdmin = errors.New("only an admin of the GitHub account the app is installed on can connect it")
 	// ErrInvalidRepository means the text names no repository: neither OWNER/REPO nor a github.com URL.
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
+
+	errTooManyRedirects = errors.New("GitHub redirected the download too many times")
 
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -63,6 +71,14 @@ type Config struct {
 type Error struct {
 	Status  int
 	Message string
+	// RateLimited is set when GitHub refused the request for the rate limit.
+	RateLimited bool
+}
+
+// Retryable reports whether the same request can succeed later: a timeout, the rate limit or a GitHub fault.
+func (e *Error) Retryable() bool {
+	return e.RateLimited || e.Status >= http.StatusInternalServerError ||
+		e.Status == http.StatusRequestTimeout || e.Status == http.StatusTooManyRequests
 }
 
 func (e *Error) Error() string {
@@ -168,7 +184,7 @@ func (a *App) checkAdmin(ctx context.Context, userToken, account string, persona
 
 // Repositories returns one page of the repositories the installation can access, and whether more follow.
 func (a *App) Repositories(ctx context.Context, installationID int64, page int) ([]Repository, bool, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, "", permissionMetadata)
 	if err != nil {
 		return nil, false, err
 	}
@@ -185,7 +201,7 @@ func (a *App) Repositories(ctx context.Context, installationID int64, page int) 
 
 // Repository returns the repository OWNER/REPO names, as GitHub spells it.
 func (a *App) Repository(ctx context.Context, installationID int64, fullName string) (Repository, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionMetadata)
 	if err != nil {
 		return Repository{}, err
 	}
@@ -198,7 +214,7 @@ func (a *App) Repository(ctx context.Context, installationID int64, fullName str
 
 // Branches returns one page of the repository's branch names, and whether more follow.
 func (a *App) Branches(ctx context.Context, installationID int64, fullName string, page int) ([]string, bool, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
 	if err != nil {
 		return nil, false, err
 	}
@@ -218,7 +234,7 @@ func (a *App) Branches(ctx context.Context, installationID int64, fullName strin
 
 // Branch returns the commit the branch points at.
 func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch string) (Commit, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -234,6 +250,38 @@ func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch
 		return Commit{}, err
 	}
 	return Commit{SHA: body.Commit.SHA, Message: body.Commit.Commit.Message}, nil
+}
+
+// Archive opens the gzipped tarball of the commit, following GitHub's redirect to its download
+// host. The caller closes it. Only ctx bounds the download.
+func (a *App) Archive(ctx context.Context, installationID int64, fullName, sha string) (io.ReadCloser, error) {
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
+	if err != nil {
+		return nil, err
+	}
+	req, err := a.request(ctx, http.MethodGet, token, "/repos/"+fullName+"/tarball/"+url.PathEscape(sha))
+	if err != nil {
+		return nil, err
+	}
+	// The redirect URL carries its own short-lived token; the installation token stays with GitHub's API.
+	downloads := &http.Client{Transport: a.client.Transport, CheckRedirect: dropToken}
+	resp, err := downloads.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("download from GitHub: %w", err)
+	}
+	if resp.StatusCode >= http.StatusBadRequest {
+		defer resp.Body.Close()
+		return nil, responseError(resp)
+	}
+	return resp.Body, nil
+}
+
+func dropToken(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return errTooManyRedirects
+	}
+	req.Header.Del("Authorization")
+	return nil
 }
 
 // ParseRepository reads OWNER/REPO, or a github.com URL of a repository or a page inside one.
@@ -317,16 +365,34 @@ func (a *App) appToken() (string, error) {
 	return token, nil
 }
 
-func (a *App) installationToken(ctx context.Context, installationID int64) (string, error) {
+// installationToken mints a token that reads only permission, of only the repository OWNER/REPO
+// names, or of every repository the installation can access when fullName is empty.
+func (a *App) installationToken(
+	ctx context.Context,
+	installationID int64,
+	fullName, permission string,
+) (string, error) {
 	appToken, err := a.appToken()
 	if err != nil {
 		return "", err
+	}
+	scope := tokenScope{Permissions: map[string]string{permission: accessRead}}
+	if fullName != "" {
+		_, name, _ := strings.Cut(fullName, "/")
+		scope.Repositories = []string{name}
+	}
+	encoded, err := json.Marshal(scope)
+	if err != nil {
+		return "", fmt.Errorf("encode token scope: %w", err)
 	}
 	path := fmt.Sprintf("/app/installations/%d/access_tokens", installationID)
 	req, err := a.request(ctx, http.MethodPost, appToken, path)
 	if err != nil {
 		return "", err
 	}
+	req.Body = io.NopCloser(bytes.NewReader(encoded))
+	req.ContentLength = int64(len(encoded))
+	req.Header.Set("Content-Type", "application/json")
 	var body struct {
 		Token string `json:"token"`
 	}
@@ -334,6 +400,12 @@ func (a *App) installationToken(ctx context.Context, installationID int64) (stri
 		return "", err
 	}
 	return body.Token, nil
+}
+
+// tokenScope narrows an installation token, as GitHub's access token request takes it.
+type tokenScope struct {
+	Repositories []string          `json:"repositories,omitempty"`
+	Permissions  map[string]string `json:"permissions"`
 }
 
 func (a *App) get(ctx context.Context, token, path string, out any) error {
@@ -378,5 +450,6 @@ func responseError(resp *http.Response) error {
 	if err != nil || json.Unmarshal(data, &body) != nil || body.Message == "" {
 		body.Message = http.StatusText(resp.StatusCode)
 	}
-	return &Error{Status: resp.StatusCode, Message: body.Message}
+	rateLimited := resp.Header.Get("X-Ratelimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""
+	return &Error{Status: resp.StatusCode, Message: body.Message, RateLimited: rateLimited}
 }

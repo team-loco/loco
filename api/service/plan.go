@@ -385,7 +385,9 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 	for _, row := range rows {
 		deployments = append(deployments, genDb.ListLiveDeploymentsForResourceRow(row))
 	}
-	latestBuilds, err := s.queries.ListLatestSucceededBuildsForResources(ctx, ids)
+	latestBuilds, err := s.queries.ListLatestSucceededBuildsForResources(
+		ctx, genDb.ListLatestSucceededBuildsForResourcesParams{ResourceIds: ids, EnvironmentID: new(env.ID)},
+	)
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list latest builds: %w", err)
 	}

@@ -100,15 +100,17 @@ SET status = 'canceled',
     finished_at = NOW(),
     canceled_by_audit_id = uuidv7()
 WHERE resource_id = $2
-  AND id <> $3
+  AND origin_environment_id IS NOT DISTINCT FROM $3
+  AND id <> $4
   AND status IN ('awaiting_upload', 'queued', 'running')
 RETURNING id, cluster_id, source_key, canceled_by_audit_id::uuid AS canceled_by_audit_id, origin_environment_id
 `
 
 type CancelOtherActiveBuildsParams struct {
-	Message    string    `json:"message"`
-	ResourceID uuid.UUID `json:"resourceId"`
-	ID         uuid.UUID `json:"id"`
+	Message             string     `json:"message"`
+	ResourceID          uuid.UUID  `json:"resourceId"`
+	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	ID                  uuid.UUID  `json:"id"`
 }
 
 type CancelOtherActiveBuildsRow struct {
@@ -119,9 +121,15 @@ type CancelOtherActiveBuildsRow struct {
 	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
 }
 
-// Each canceled build names a new audit record ID, which the caller records.
+// Cancels the resource's other unfinished builds from the same origin environment. Each canceled
+// build names a new audit record ID, which the caller records.
 func (q *Queries) CancelOtherActiveBuilds(ctx context.Context, arg CancelOtherActiveBuildsParams) ([]CancelOtherActiveBuildsRow, error) {
-	rows, err := q.db.Query(ctx, cancelOtherActiveBuilds, arg.Message, arg.ResourceID, arg.ID)
+	rows, err := q.db.Query(ctx, cancelOtherActiveBuilds,
+		arg.Message,
+		arg.ResourceID,
+		arg.OriginEnvironmentID,
+		arg.ID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -171,11 +179,12 @@ func (q *Queries) CountBuildsForResource(ctx context.Context, arg CountBuildsFor
 
 const createBuild = `-- name: CreateBuild :one
 INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository,
-                    requested_by_audit_id, git_commit, git_branch, git_commit_message, platform, origin_environment_id, traceparent)
+                    requested_by_audit_id, git_commit, git_branch, git_commit_message, git_repository, platform,
+                    origin_environment_id, traceparent)
 VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8, $9,
-        $10, $11, $12, $13, $14,
-        $15)
-RETURNING id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at
+        $10, $11, $12, $13,
+        $14, $15, $16)
+RETURNING id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, git_repository, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at
 `
 
 type CreateBuildParams struct {
@@ -191,6 +200,7 @@ type CreateBuildParams struct {
 	GitCommit           *string    `json:"gitCommit"`
 	GitBranch           *string    `json:"gitBranch"`
 	GitCommitMessage    *string    `json:"gitCommitMessage"`
+	GitRepository       *string    `json:"gitRepository"`
 	Platform            string     `json:"platform"`
 	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
 	Traceparent         *string    `json:"traceparent"`
@@ -210,6 +220,7 @@ func (q *Queries) CreateBuild(ctx context.Context, arg CreateBuildParams) (Build
 		arg.GitCommit,
 		arg.GitBranch,
 		arg.GitCommitMessage,
+		arg.GitRepository,
 		arg.Platform,
 		arg.OriginEnvironmentID,
 		arg.Traceparent,
@@ -230,6 +241,7 @@ func (q *Queries) CreateBuild(ctx context.Context, arg CreateBuildParams) (Build
 		&i.GitCommit,
 		&i.GitBranch,
 		&i.GitCommitMessage,
+		&i.GitRepository,
 		&i.ImageRepository,
 		&i.Platform,
 		&i.ImageDigest,
@@ -253,9 +265,9 @@ const expireAwaitingUploadBuilds = `-- name: ExpireAwaitingUploadBuilds :many
 WITH expired AS MATERIALIZED (
   SELECT e.id, e.resource_id FROM builds e
   WHERE e.status = 'awaiting_upload'
-    AND e.created_at < $2
+    AND e.created_at < $3
   ORDER BY e.created_at, e.id
-  LIMIT $3
+  LIMIT $4
 ), locked AS MATERIALIZED (
   SELECT r.id FROM resources r
   WHERE r.id IN (SELECT resource_id FROM expired)
@@ -264,28 +276,35 @@ WITH expired AS MATERIALIZED (
 )
 UPDATE builds
 SET status = 'failed',
-    message = $1,
+    message = CASE WHEN source_type = 'github' THEN $1 ELSE $2 END,
     finished_at = NOW()
 WHERE id IN (SELECT id FROM expired)
   AND resource_id IN (SELECT id FROM locked)
   AND status = 'awaiting_upload'
-RETURNING id, resource_id
+RETURNING id, resource_id, source_type
 `
 
 type ExpireAwaitingUploadBuildsParams struct {
-	Message       string    `json:"message"`
-	CreatedBefore time.Time `json:"createdBefore"`
-	MaxBuilds     int32     `json:"maxBuilds"`
+	DownloadMessage string    `json:"downloadMessage"`
+	Message         string    `json:"message"`
+	CreatedBefore   time.Time `json:"createdBefore"`
+	MaxBuilds       int32     `json:"maxBuilds"`
 }
 
 type ExpireAwaitingUploadBuildsRow struct {
 	ID         uuid.UUID `json:"id"`
 	ResourceID uuid.UUID `json:"resourceId"`
+	SourceType string    `json:"sourceType"`
 }
 
 // Locks each build's resource before the build, in resource id order.
 func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error) {
-	rows, err := q.db.Query(ctx, expireAwaitingUploadBuilds, arg.Message, arg.CreatedBefore, arg.MaxBuilds)
+	rows, err := q.db.Query(ctx, expireAwaitingUploadBuilds,
+		arg.DownloadMessage,
+		arg.Message,
+		arg.CreatedBefore,
+		arg.MaxBuilds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +312,7 @@ func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwai
 	var items []ExpireAwaitingUploadBuildsRow
 	for rows.Next() {
 		var i ExpireAwaitingUploadBuildsRow
-		if err := rows.Scan(&i.ID, &i.ResourceID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ResourceID, &i.SourceType); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -302,6 +321,28 @@ func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwai
 		return nil, err
 	}
 	return items, nil
+}
+
+const failAwaitingBuild = `-- name: FailAwaitingBuild :one
+UPDATE builds
+SET status = 'failed',
+    message = $1,
+    finished_at = NOW()
+WHERE id = $2
+  AND status = 'awaiting_upload'
+RETURNING resource_id
+`
+
+type FailAwaitingBuildParams struct {
+	Message string    `json:"message"`
+	ID      uuid.UUID `json:"id"`
+}
+
+func (q *Queries) FailAwaitingBuild(ctx context.Context, arg FailAwaitingBuildParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, failAwaitingBuild, arg.Message, arg.ID)
+	var resource_id uuid.UUID
+	err := row.Scan(&resource_id)
+	return resource_id, err
 }
 
 const failClusterBuilds = `-- name: FailClusterBuilds :many
@@ -409,7 +450,7 @@ func (q *Queries) FinishBuild(ctx context.Context, arg FinishBuildParams) (Finis
 }
 
 const getBuildByID = `-- name: GetBuildByID :one
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds WHERE id = $1
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, git_repository, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds WHERE id = $1
 `
 
 func (q *Queries) GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error) {
@@ -430,6 +471,7 @@ func (q *Queries) GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 		&i.GitCommit,
 		&i.GitBranch,
 		&i.GitCommitMessage,
+		&i.GitRepository,
 		&i.ImageRepository,
 		&i.Platform,
 		&i.ImageDigest,
@@ -498,6 +540,37 @@ func (q *Queries) GetBuildTraceparent(ctx context.Context, id uuid.UUID) (*strin
 	var traceparent *string
 	err := row.Scan(&traceparent)
 	return traceparent, err
+}
+
+const getNewerBuild = `-- name: GetNewerBuild :one
+SELECT id FROM builds
+WHERE resource_id = $1
+  AND origin_environment_id IS NOT DISTINCT FROM $2
+  AND (created_at, id) > ($3::timestamptz, $4::uuid)
+  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type GetNewerBuildParams struct {
+	ResourceID          uuid.UUID  `json:"resourceId"`
+	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	ID                  uuid.UUID  `json:"id"`
+}
+
+// A build of the resource from the same origin environment requested after the given one, other
+// than a failed or canceled one.
+func (q *Queries) GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getNewerBuild,
+		arg.ResourceID,
+		arg.OriginEnvironmentID,
+		arg.CreatedAt,
+		arg.ID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const isBuildDigestLive = `-- name: IsBuildDigestLive :one
@@ -629,7 +702,7 @@ func (q *Queries) ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]Li
 }
 
 const listBuildsForResource = `-- name: ListBuildsForResource :many
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds b
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, git_repository, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds b
 WHERE b.resource_id = $1
   AND ($3::uuid IS NULL
        OR b.origin_environment_id = $3)
@@ -680,6 +753,7 @@ func (q *Queries) ListBuildsForResource(ctx context.Context, arg ListBuildsForRe
 			&i.GitCommit,
 			&i.GitBranch,
 			&i.GitCommitMessage,
+			&i.GitRepository,
 			&i.ImageRepository,
 			&i.Platform,
 			&i.ImageDigest,
@@ -825,10 +899,16 @@ func (q *Queries) ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) 
 const listLatestSucceededBuildsForResources = `-- name: ListLatestSucceededBuildsForResources :many
 SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds
 WHERE resource_id = ANY($1::uuid[])
+  AND origin_environment_id = $2
   AND status = 'succeeded'
   AND image_deletion_started_at IS NULL
 ORDER BY resource_id, finished_at DESC, id DESC
 `
+
+type ListLatestSucceededBuildsForResourcesParams struct {
+	ResourceIds   []uuid.UUID `json:"resourceIds"`
+	EnvironmentID *uuid.UUID  `json:"environmentId"`
+}
 
 type ListLatestSucceededBuildsForResourcesRow struct {
 	ID             uuid.UUID `json:"id"`
@@ -837,8 +917,9 @@ type ListLatestSucceededBuildsForResourcesRow struct {
 	Context        string    `json:"context"`
 }
 
-func (q *Queries) ListLatestSucceededBuildsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ListLatestSucceededBuildsForResourcesRow, error) {
-	rows, err := q.db.Query(ctx, listLatestSucceededBuildsForResources, resourceIds)
+// The newest succeeded build of each resource that was built for the environment.
+func (q *Queries) ListLatestSucceededBuildsForResources(ctx context.Context, arg ListLatestSucceededBuildsForResourcesParams) ([]ListLatestSucceededBuildsForResourcesRow, error) {
+	rows, err := q.db.Query(ctx, listLatestSucceededBuildsForResources, arg.ResourceIds, arg.EnvironmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -972,7 +1053,7 @@ func (q *Queries) ListUndeletedBuildSources(ctx context.Context, maxBuilds int32
 }
 
 const lockBuild = `-- name: LockBuild :one
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds WHERE id = $1 FOR UPDATE
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, git_repository, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockBuild(ctx context.Context, id uuid.UUID) (Build, error) {
@@ -993,6 +1074,7 @@ func (q *Queries) LockBuild(ctx context.Context, id uuid.UUID) (Build, error) {
 		&i.GitCommit,
 		&i.GitBranch,
 		&i.GitCommitMessage,
+		&i.GitRepository,
 		&i.ImageRepository,
 		&i.Platform,
 		&i.ImageDigest,
@@ -1024,7 +1106,7 @@ func (q *Queries) LockBuildImageForDelete(ctx context.Context, id uuid.UUID) (*t
 }
 
 const lockBuildImageForDeploy = `-- name: LockBuildImageForDeploy :one
-SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds WHERE id = $1 FOR SHARE
+SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, git_repository, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at FROM builds WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Build, error) {
@@ -1045,6 +1127,7 @@ func (q *Queries) LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Bu
 		&i.GitCommit,
 		&i.GitBranch,
 		&i.GitCommitMessage,
+		&i.GitRepository,
 		&i.ImageRepository,
 		&i.Platform,
 		&i.ImageDigest,
@@ -1210,6 +1293,29 @@ type QueueBuildParams struct {
 
 func (q *Queries) QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error) {
 	result, err := q.db.Exec(ctx, queueBuild, arg.ClusterID, arg.Message, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setDownloadedBuildSource = `-- name: SetDownloadedBuildSource :execrows
+UPDATE builds
+SET source_size = $1,
+    dockerfile_path = $2
+WHERE id = $3
+  AND status = 'awaiting_upload'
+`
+
+type SetDownloadedBuildSourceParams struct {
+	SourceSize     int64     `json:"sourceSize"`
+	DockerfilePath *string   `json:"dockerfilePath"`
+	ID             uuid.UUID `json:"id"`
+}
+
+// Records the source a GitHub build downloaded while the build still waits for it.
+func (q *Queries) SetDownloadedBuildSource(ctx context.Context, arg SetDownloadedBuildSourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setDownloadedBuildSource, arg.SourceSize, arg.DockerfilePath, arg.ID)
 	if err != nil {
 		return 0, err
 	}

@@ -1,0 +1,34 @@
+# A local deploy to a service with a saved GitHub source uploads the directory and leaves the
+# source alone.
+fakeapi github-saved web Acme/Web main
+fakeapi plan plan.json
+cd app
+exec loco deploy --name web --port 8080 --yes
+stdout '^web: building with Dockerfile Dockerfile in \.$'
+fakeapi built web Dockerfile .
+fakeapi uploaded main.go
+fakeapi github-source web Acme/Web main . -
+! fakeapi called SetSource
+! fakeapi called CreateGitHubBuild
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/Dockerfile --
+FROM scratch
+COPY main.go /
+-- app/main.go --
+package main
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true}
+  ]
+}

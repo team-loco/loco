@@ -1,9 +1,10 @@
 -- name: CreateBuild :one
 INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository,
-                    requested_by_audit_id, git_commit, git_branch, git_commit_message, platform, origin_environment_id, traceparent)
+                    requested_by_audit_id, git_commit, git_branch, git_commit_message, git_repository, platform,
+                    origin_environment_id, traceparent)
 VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8, $9,
-        sqlc.narg(git_commit), sqlc.narg(git_branch), sqlc.narg(git_commit_message), sqlc.arg(platform), sqlc.narg(origin_environment_id),
-        sqlc.narg(traceparent))
+        sqlc.narg(git_commit), sqlc.narg(git_branch), sqlc.narg(git_commit_message), sqlc.narg(git_repository),
+        sqlc.arg(platform), sqlc.narg(origin_environment_id), sqlc.narg(traceparent))
 RETURNING *;
 
 -- name: GetBuildByID :one
@@ -32,13 +33,15 @@ SELECT COUNT(*) FROM (
 ) capped;
 
 -- name: CancelOtherActiveBuilds :many
--- Each canceled build names a new audit record ID, which the caller records.
+-- Cancels the resource's other unfinished builds from the same origin environment. Each canceled
+-- build names a new audit record ID, which the caller records.
 UPDATE builds
 SET status = 'canceled',
     message = sqlc.arg(message),
     finished_at = NOW(),
     canceled_by_audit_id = uuidv7()
 WHERE resource_id = sqlc.arg(resource_id)
+  AND origin_environment_id IS NOT DISTINCT FROM sqlc.narg(origin_environment_id)
   AND id <> sqlc.arg(id)
   AND status IN ('awaiting_upload', 'queued', 'running')
 RETURNING id, cluster_id, source_key, canceled_by_audit_id::uuid AS canceled_by_audit_id, origin_environment_id;
@@ -55,6 +58,34 @@ WHERE builds.resource_id = r.id
   AND w.org_id = sqlc.arg(org_id)
   AND builds.status IN ('awaiting_upload', 'queued', 'running')
 RETURNING builds.id, builds.cluster_id;
+
+-- name: SetDownloadedBuildSource :execrows
+-- Records the source a GitHub build downloaded while the build still waits for it.
+UPDATE builds
+SET source_size = sqlc.arg(source_size),
+    dockerfile_path = sqlc.narg(dockerfile_path)
+WHERE id = sqlc.arg(id)
+  AND status = 'awaiting_upload';
+
+-- name: GetNewerBuild :one
+-- A build of the resource from the same origin environment requested after the given one, other
+-- than a failed or canceled one.
+SELECT id FROM builds
+WHERE resource_id = sqlc.arg(resource_id)
+  AND origin_environment_id IS NOT DISTINCT FROM sqlc.narg(origin_environment_id)
+  AND (created_at, id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
+  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
+-- name: FailAwaitingBuild :one
+UPDATE builds
+SET status = 'failed',
+    message = sqlc.arg(message),
+    finished_at = NOW()
+WHERE id = sqlc.arg(id)
+  AND status = 'awaiting_upload'
+RETURNING resource_id;
 
 -- name: QueueBuild :execrows
 UPDATE builds
@@ -188,12 +219,12 @@ WITH expired AS MATERIALIZED (
 )
 UPDATE builds
 SET status = 'failed',
-    message = sqlc.arg(message),
+    message = CASE WHEN source_type = 'github' THEN sqlc.arg(download_message) ELSE sqlc.arg(message) END,
     finished_at = NOW()
 WHERE id IN (SELECT id FROM expired)
   AND resource_id IN (SELECT id FROM locked)
   AND status = 'awaiting_upload'
-RETURNING id, resource_id;
+RETURNING id, resource_id, source_type;
 
 -- name: ListUndeletedBuildSources :many
 SELECT id, source_key FROM builds
@@ -311,8 +342,10 @@ EXISTS (
 ) AS in_use;
 
 -- name: ListLatestSucceededBuildsForResources :many
+-- The newest succeeded build of each resource that was built for the environment.
 SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds
 WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
+  AND origin_environment_id = sqlc.arg(environment_id)
   AND status = 'succeeded'
   AND image_deletion_started_at IS NULL
 ORDER BY resource_id, finished_at DESC, id DESC;

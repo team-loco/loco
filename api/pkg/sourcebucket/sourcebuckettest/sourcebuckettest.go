@@ -4,6 +4,8 @@ package sourcebuckettest
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -13,7 +15,10 @@ import (
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 )
 
-var errDelete = errors.New("fake delete failure")
+var (
+	errDelete = errors.New("fake delete failure")
+	errPut    = errors.New("fake put failure")
+)
 
 // Bucket keeps objects in memory and records presigns and deletes.
 type Bucket struct {
@@ -22,21 +27,25 @@ type Bucket struct {
 
 	mu          sync.Mutex
 	objects     map[string]int64
+	contents    map[string][]byte
 	modified    map[string]time.Time
 	presigned   map[string]int64
 	gets        map[string]time.Duration
 	deletes     map[string]int
 	deleteFails map[string]int
+	putFails    map[string]int
 }
 
 func New() *Bucket {
 	return &Bucket{
 		objects:     map[string]int64{},
+		contents:    map[string][]byte{},
 		modified:    map[string]time.Time{},
 		presigned:   map[string]int64{},
 		gets:        map[string]time.Duration{},
 		deletes:     map[string]int{},
 		deleteFails: map[string]int{},
+		putFails:    map[string]int{},
 	}
 }
 
@@ -77,6 +86,7 @@ func (b *Bucket) Delete(_ context.Context, key string) error {
 	}
 	b.deletes[key]++
 	delete(b.objects, key)
+	delete(b.contents, key)
 	delete(b.modified, key)
 	return nil
 }
@@ -106,6 +116,37 @@ func (b *Bucket) List(
 	return objects, more, nil
 }
 
+// Put stores body under key and keeps its bytes for Content; it fails while FailPuts has failures left.
+func (b *Bucket) Put(_ context.Context, key string, body io.Reader, size int64) error {
+	b.mu.Lock()
+	if b.putFails[key] > 0 {
+		b.putFails[key]--
+		b.mu.Unlock()
+		return errPut
+	}
+	b.mu.Unlock()
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) != size {
+		return fmt.Errorf("put %s: read %d bytes, want %d", key, len(data), size)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.objects[key] = size
+	b.contents[key] = data
+	b.modified[key] = time.Now()
+	return nil
+}
+
+// Content returns the bytes Put stored under key.
+func (b *Bucket) Content(key string) []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.contents[key]
+}
+
 func (b *Bucket) Upload(key string, size int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -119,6 +160,13 @@ func (b *Bucket) UploadAt(key string, at time.Time) {
 	defer b.mu.Unlock()
 	b.objects[key] = 0
 	b.modified[key] = at
+}
+
+// FailPuts makes the next n puts of key fail.
+func (b *Bucket) FailPuts(key string, n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.putFails[key] = n
 }
 
 // FailDeletes makes the next n deletes of key fail.

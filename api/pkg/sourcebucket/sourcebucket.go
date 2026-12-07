@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 )
 
 const (
+	putSpan    = "source_bucket.put"
 	deleteSpan = "source_bucket.delete"
 	listSpan   = "source_bucket.list"
 	headSpan   = "source_bucket.head"
@@ -147,6 +149,23 @@ func (b *Bucket) PresignGet(ctx context.Context, key string, ttl time.Duration) 
 		return "", fmt.Errorf("presign get %s: %w", key, err)
 	}
 	return req.URL, nil
+}
+
+// Put stores size bytes from body under key.
+func (b *Bucket) Put(ctx context.Context, key string, body io.Reader, size int64) (err error) {
+	ctx, span := b.startSpan(ctx, putSpan)
+	defer func() { tracespan.End(span, err) }()
+	bucket := b.bucket
+	_, err = b.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:        &bucket,
+		Key:           &key,
+		Body:          body,
+		ContentLength: &size,
+	})
+	if err != nil {
+		return fmt.Errorf("put %s: %w", key, err)
+	}
+	return nil
 }
 
 func (b *Bucket) Delete(ctx context.Context, key string) (err error) {

@@ -1,11 +1,17 @@
-// Package githubapptest serves a fake GitHub with synthetic responses for the endpoints the
-// githubapp client calls. Nothing it returns was recorded from GitHub.
-package githubapptest
+// Package githubtest serves a fake GitHub with synthetic responses for the endpoints the API's
+// GitHub App client calls, for the API's tests and the e2e tests. Nothing it returns was recorded
+// from GitHub.
+package githubtest
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -13,11 +19,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
-
-	"github.com/team-loco/loco/api/pkg/githubapp"
 )
 
 const (
@@ -26,19 +31,23 @@ const (
 	ClientID     = "Iv1.synthetic"
 	ClientSecret = "synthetic-secret"
 
-	messageField = "message"
-	commitField  = "commit"
+	messageField       = "message"
+	permissionMetadata = "metadata"
+	permissionContents = "contents"
+	commitField        = "commit"
 
 	userTokenPrefix         = "user-"
 	installationTokenPrefix = "inst-"
 )
 
-// Repo is a repository an installation can access.
+// Repo is a repository an installation can access. Archives maps a commit SHA to the gzipped
+// tarball the host serves for it.
 type Repo struct {
 	FullName      string
 	DefaultBranch string
 	Private       bool
 	Branches      map[string]Commit
+	Archives      map[string][]byte
 }
 
 type Commit struct {
@@ -69,39 +78,62 @@ type Server struct {
 	codes map[string]string
 	// roles maps an organization login to its members' logins and roles, both lowercased.
 	roles map[string]map[string]string
+	// tokens maps each installation token the server issued to what it may read.
+	tokens map[string]grant
+	// OnArchive, when set before the server is shared, runs before each archive download is served.
+	OnArchive func()
+	// throttled is how many more archive requests get a rate-limit refusal.
+	throttled int
 }
 
+// Throttle refuses the next n archive requests for the rate limit, as GitHub does.
+func (s *Server) Throttle(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.throttled = n
+}
+
+// New starts a server that the test's cleanup stops.
 func New(t *testing.T) *Server {
 	t.Helper()
+	s, err := Start(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Start serves on addr until Close.
+func Start(ctx context.Context, addr string) (*Server, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		t.Fatalf("generate app key: %v", err)
+		return nil, fmt.Errorf("generate app key: %w", err)
+	}
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	s := &Server{
 		Key:           key,
 		installations: map[int64]*installation{},
 		codes:         map[string]string{},
 		roles:         map[string]map[string]string{},
+		tokens:        map[string]grant{},
 	}
-	s.Server = httptest.NewServer(s.routes())
-	t.Cleanup(s.Close)
-	return s
+	s.Server = &httptest.Server{
+		Listener: listener,
+		Config:   &http.Server{Handler: s.routes(), ReadHeaderTimeout: time.Minute},
+	}
+	s.Start()
+	return s, nil
 }
 
-// Config is the client configuration that points at this server.
-func (s *Server) Config() githubapp.Config {
-	return githubapp.Config{
-		AppID:        AppID,
-		AppSlug:      AppSlug,
-		PrivateKey:   s.Key,
-		ClientID:     ClientID,
-		ClientSecret: ClientSecret,
-		APIURL:       s.URL,
-		WebURL:       s.URL,
-	}
+// PrivateKeyPEM is the app key as GitHub hands it out.
+func (s *Server) PrivateKeyPEM() string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(s.Key)}))
 }
 
-// AddInstallation installs the app on the organization login.
 func (s *Server) AddInstallation(id int64, login string, repos ...*Repo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -153,10 +185,12 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /user/memberships/orgs/{org}", s.user(s.membership))
 	mux.HandleFunc("GET /app/installations/{id}", s.app(s.installation))
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.app(s.installationToken))
-	mux.HandleFunc("GET /installation/repositories", s.installed(s.repositories))
-	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(s.repository))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(s.branches))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(s.branch))
+	mux.HandleFunc("GET /installation/repositories", s.installed(permissionMetadata, s.repositories))
+	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(permissionMetadata, s.repository))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(permissionContents, s.branches))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(permissionContents, s.branch))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/tarball/{sha}", s.installed(permissionContents, s.tarball))
+	mux.HandleFunc("GET /codeload/{id}/{owner}/{repo}/{sha}", s.codeload)
 	return mux
 }
 
@@ -268,7 +302,38 @@ func (s *Server) installation(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Grants lists the repositories and permission of each installation token issued, in order.
+func (s *Server) Grants() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, len(s.tokens))
+	for token, issued := range s.tokens {
+		index, err := strconv.Atoi(strings.TrimPrefix(token, installationTokenPrefix))
+		if err != nil {
+			panic(err)
+		}
+		out[index] = strings.Join(issued.repositories, ",") + ":" + issued.permission
+	}
+	return out
+}
+
+// grant is what an installation token may read: one installation, its repositories or only the
+// named ones, and the metadata or contents permission.
+type grant struct {
+	installation int64
+	repositories []string
+	permission   string
+}
+
 func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
+	var scope struct {
+		Repositories []string          `json:"repositories"`
+		Permissions  map[string]string `json:"permissions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&scope); err != nil || len(scope.Permissions) != 1 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: "Invalid request"})
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	inst, ok := s.installations[pathID(r)]
@@ -280,22 +345,46 @@ func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{messageField: "This installation has been suspended"})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"token": installationTokenPrefix + r.PathValue("id")})
+	issued := grant{installation: pathID(r), repositories: scope.Repositories}
+	for permission, access := range scope.Permissions {
+		if access != "read" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: "Loco only reads"})
+			return
+		}
+		issued.permission = permission
+	}
+	token := installationTokenPrefix + strconv.Itoa(len(s.tokens))
+	s.tokens[token] = issued
+	writeJSON(w, http.StatusCreated, map[string]string{"token": token})
 }
 
-// installed authenticates the request with an installation token and passes its installation.
-func (s *Server) installed(next func(http.ResponseWriter, *http.Request, int64, *installation)) http.HandlerFunc {
+// installed authenticates the request with an installation token that reads permission, and the
+// repository in the path when the route has one, and passes its installation.
+func (s *Server) installed(
+	permission string,
+	next func(http.ResponseWriter, *http.Request, int64, *installation),
+) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		raw, ok := strings.CutPrefix(bearer(r), installationTokenPrefix)
-		id, err := strconv.ParseInt(raw, 10, 64)
 		s.mu.Lock()
-		inst := s.installations[id]
+		issued, ok := s.tokens[bearer(r)]
+		inst := s.installations[issued.installation]
 		s.mu.Unlock()
-		if !ok || err != nil || inst == nil {
+		if !ok || inst == nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
 			return
 		}
-		next(w, r, id, inst)
+		repo := r.PathValue("repo")
+		outOfScope := repo != "" && len(issued.repositories) > 0 &&
+			!slices.ContainsFunc(issued.repositories, func(name string) bool { return strings.EqualFold(name, repo) })
+		if outOfScope || (permission == permissionContents && issued.permission != permissionContents) {
+			writeJSON(
+				w,
+				http.StatusForbidden,
+				map[string]string{messageField: "Resource not accessible by integration"},
+			)
+			return
+		}
+		next(w, r, issued.installation, inst)
 	}
 }
 
@@ -396,4 +485,53 @@ func (s *Server) branch(w http.ResponseWriter, r *http.Request, _ int64, inst *i
 			"sha": commit.SHA, commitField: map[string]string{messageField: commit.Message},
 		},
 	})
+}
+
+// tarball redirects to a download path that needs no Authorization header, as the host does.
+func (s *Server) tarball(w http.ResponseWriter, r *http.Request, id int64, inst *installation) {
+	s.mu.Lock()
+	repo := inst.find(r)
+	throttled := s.throttled > 0
+	if throttled {
+		s.throttled--
+	}
+	s.mu.Unlock()
+	if throttled {
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{messageField: "API rate limit exceeded"})
+		return
+	}
+	if repo == nil {
+		notFound(w, "Not Found")
+		return
+	}
+	location := fmt.Sprintf("%s/codeload/%d/%s/%s", s.URL, id, repo.FullName, r.PathValue("sha"))
+	http.Redirect(w, r, location, http.StatusFound)
+}
+
+func (s *Server) codeload(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "" {
+		http.Error(w, "codeload takes no Authorization header", http.StatusBadRequest)
+		return
+	}
+	if s.OnArchive != nil {
+		s.OnArchive()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inst := s.installations[pathID(r)]
+	var archive []byte
+	if inst != nil {
+		if repo := inst.find(r); repo != nil {
+			archive = repo.Archives[r.PathValue("sha")]
+		}
+	}
+	if archive == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-gzip")
+	if _, err := w.Write(archive); err != nil {
+		panic(err)
+	}
 }

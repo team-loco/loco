@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	sourceSweepSpan     = "source.sweep"
-	sourceExpiredAttr   = "loco.sweep.expired"
-	sourcesDeletedAttr  = "loco.sweep.sources_deleted"
-	orphansDeletedAttr  = "loco.sweep.orphans_deleted"
-	sourceUploadExpired = "source upload expired"
+	sourceSweepSpan       = "source.sweep"
+	sourceExpiredAttr     = "loco.sweep.expired"
+	sourcesDeletedAttr    = "loco.sweep.sources_deleted"
+	orphansDeletedAttr    = "loco.sweep.orphans_deleted"
+	sourceUploadExpired   = "source upload expired"
+	sourceDownloadExpired = "the source download from GitHub did not finish in time; build again"
 )
 
 // SourceBucket is the part of the source bucket the sweeper uses.
@@ -115,9 +116,10 @@ func (s *SourceSweeper) expireUploads(ctx context.Context) (int, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
 		rows, err := qtx.ExpireAwaitingUploadBuilds(ctx, genDb.ExpireAwaitingUploadBuildsParams{
-			Message:       sourceUploadExpired,
-			CreatedBefore: cutoff,
-			MaxBuilds:     s.config.BuildBatch,
+			Message:         sourceUploadExpired,
+			DownloadMessage: sourceDownloadExpired,
+			CreatedBefore:   cutoff,
+			MaxBuilds:       s.config.BuildBatch,
 		})
 		if err != nil {
 			return err
@@ -126,8 +128,12 @@ func (s *SourceSweeper) expireUploads(ctx context.Context) (int, error) {
 			if err := s.failDeployments(ctx, qtx, row.ID); err != nil {
 				return err
 			}
+			reason, message := events.BuildFailureUploadExpired, sourceUploadExpired
+			if row.SourceType == buildsource.TypeGitHub {
+				reason, message = events.BuildFailureSourceDownload, sourceDownloadExpired
+			}
 			if err := events.ObserveBuild(ctx, qtx, row.ID, row.ResourceID, events.Observation{
-				Type: events.BuildFailed, Reason: events.BuildFailureUploadExpired, Message: sourceUploadExpired,
+				Type: events.BuildFailed, Reason: reason, Message: message,
 			}); err != nil {
 				return err
 			}

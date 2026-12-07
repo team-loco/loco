@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/team-loco/loco/internal/archivepath"
 	"github.com/team-loco/loco/internal/contextcause"
 )
 
@@ -74,7 +75,7 @@ func Fetch(ctx context.Context, source Download, dest string, limits Limits) err
 }
 
 func CheckDockerfile(dest, dockerfile string) error {
-	name, err := cleanName(dockerfile)
+	name, err := archivepath.Clean(dockerfile)
 	if err != nil {
 		return fmt.Errorf("dockerfile path: %w", err)
 	}

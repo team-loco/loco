@@ -32,6 +32,8 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
+	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -117,6 +119,7 @@ type fakePlatform struct {
 	orgs       []*orgv1.Organization
 	workspaces []*workspacev1.Workspace
 	job        fakeJob
+	github     fakeGitHub
 }
 
 func newFakePlatform() *fakePlatform {
@@ -136,6 +139,9 @@ func newFakePlatform() *fakePlatform {
 		deploymentPlacements: map[string][]*deploymentv1.DeploymentPlacement{},
 		deploymentCanceledBy: map[string]string{},
 		retention:            &workspacev1.RetentionDays{},
+		github: fakeGitHub{
+			repos: map[string]*githubv1.Repository{}, sources: map[string]*githubv1.SetSourceRequest{},
+		},
 		workspaces: []*workspacev1.Workspace{
 			{Id: fakeWorkspaceID, OrgId: fakeOrgID, OrgName: fakeOrgName, Name: fakeWorkspaceName},
 		},
@@ -149,6 +155,7 @@ func (f *fakeAPI) registerPlatform(mux *http.ServeMux) {
 	domainv1connect.RegisterDomainServiceHandler(server, &fakeDomainService{api: f})
 	environmentv1connect.RegisterEnvironmentServiceHandler(server, &fakeEnvironmentService{api: f})
 	buildv1connect.RegisterBuildServiceHandler(server, &fakeBuildService{api: f})
+	githubv1connect.RegisterGitHubServiceHandler(server, &fakeGitHubService{api: f})
 	observabilityv1connect.RegisterObservabilityServiceHandler(server, &fakeProxyService{api: f})
 	secretv1connect.RegisterSecretServiceHandler(server, &fakeSecretService{api: f})
 	deploymentv1connect.RegisterDeploymentServiceHandler(server, &fakeDeploymentService{api: f})

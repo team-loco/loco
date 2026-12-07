@@ -1067,6 +1067,7 @@ type Build struct {
 	GitCommit                *string     `json:"gitCommit"`
 	GitBranch                *string     `json:"gitBranch"`
 	GitCommitMessage         *string     `json:"gitCommitMessage"`
+	GitRepository            *string     `json:"gitRepository"`
 	ImageRepository          string      `json:"imageRepository"`
 	Platform                 string      `json:"platform"`
 	ImageDigest              *string     `json:"imageDigest"`

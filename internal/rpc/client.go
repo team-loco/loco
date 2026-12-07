@@ -17,6 +17,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
@@ -41,6 +42,7 @@ type Clients struct {
 	Domain             domainv1connect.DomainServiceClient
 	Environment        environmentv1connect.EnvironmentServiceClient
 	Event              eventv1connect.EventServiceClient
+	GitHub             githubv1connect.GitHubServiceClient
 	EventAdmin         adminv1connect.EventAdminServiceClient
 	AuditAdmin         adminv1connect.AuditAdminServiceClient
 	Audit              auditv1connect.AuditServiceClient
@@ -92,6 +94,7 @@ func NewClients(connectClient *connect.Client) *Clients {
 		Domain:             domainv1connect.NewDomainServiceClient(connectClient),
 		Environment:        environmentv1connect.NewEnvironmentServiceClient(connectClient),
 		Event:              eventv1connect.NewEventServiceClient(connectClient),
+		GitHub:             githubv1connect.NewGitHubServiceClient(connectClient),
 		EventAdmin:         adminv1connect.NewEventAdminServiceClient(connectClient),
 		Audit:              auditv1connect.NewAuditServiceClient(connectClient),
 		AuditAdmin:         adminv1connect.NewAuditAdminServiceClient(connectClient),

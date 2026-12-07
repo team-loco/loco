@@ -13,9 +13,9 @@ import (
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/githubapp"
-	"github.com/team-loco/loco/api/pkg/githubapp/githubapptest"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/githubtest"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -34,7 +34,7 @@ type gitHubFixture struct {
 	tenant
 	pool        *pgxpool.Pool
 	queries     *genDb.Queries
-	github      *githubapptest.Server
+	github      *githubtest.Server
 	server      *GitHubServer
 	workspaceID uuid.UUID
 	envID       uuid.UUID
@@ -47,10 +47,10 @@ func newGitHubFixture(t *testing.T) *gitHubFixture {
 	queries := genDb.New(pool)
 	tn := seedTenant(t, pool, queries, "owner@example.com", "acme")
 	workspaceID := tn.workspace(t, "ws")
-	fake := githubapptest.New(t)
-	fake.AddInstallation(acmeInstallation, "Acme", &githubapptest.Repo{
+	fake := githubtest.New(t)
+	fake.AddInstallation(acmeInstallation, "Acme", &githubtest.Repo{
 		FullName: acmeRepo, DefaultBranch: defaultBranch,
-		Branches: map[string]githubapptest.Commit{defaultBranch: {SHA: acmeCommit, Message: "Ship it"}},
+		Branches: map[string]githubtest.Commit{defaultBranch: {SHA: acmeCommit, Message: "Ship it"}},
 	})
 	fake.AddInstallation(otherInstallation, "Other")
 	fake.AddCode(acmeAdminCode, "carol")
@@ -60,7 +60,7 @@ func newGitHubFixture(t *testing.T) *gitHubFixture {
 		pool:        pool,
 		queries:     queries,
 		github:      fake,
-		server:      NewGitHubServer(pool, queries, githubapp.New(fake.Config(), http.DefaultClient)),
+		server:      NewGitHubServer(pool, queries, githubapp.New(fakeConfig(fake), http.DefaultClient)),
 		workspaceID: workspaceID,
 		envID:       tn.defaultEnvironment(t, workspaceID),
 		resourceID:  tn.resource(t, workspaceID, "web", &resourcev1.ServiceSpec{}),
@@ -198,9 +198,9 @@ func TestGitHubReinstallReplacesTheOlderInstallation(t *testing.T) {
 	}
 	const reinstalled = 303
 	f.github.Remove(acmeInstallation)
-	f.github.AddInstallation(reinstalled, "acme", &githubapptest.Repo{
+	f.github.AddInstallation(reinstalled, "acme", &githubtest.Repo{
 		FullName: acmeRepo, DefaultBranch: defaultBranch,
-		Branches: map[string]githubapptest.Commit{defaultBranch: {SHA: acmeCommit}},
+		Branches: map[string]githubtest.Commit{defaultBranch: {SHA: acmeCommit}},
 	})
 
 	if err := f.connect(t, f.owner(t), f.orgID, reinstalled); err != nil {
@@ -410,5 +410,13 @@ func TestGitHubUnavailableWithoutAnApp(t *testing.T) {
 	requireCode(t, err, connect.CodeFailedPrecondition, "the call")
 	if _, ok := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err); !ok {
 		t.Fatalf("err = %v, want a GitHubUnavailable detail", err)
+	}
+}
+
+// fakeConfig points the app at the fake host.
+func fakeConfig(s *githubtest.Server) githubapp.Config {
+	return githubapp.Config{
+		AppID: githubtest.AppID, AppSlug: githubtest.AppSlug, PrivateKey: s.Key,
+		ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret, APIURL: s.URL, WebURL: s.URL,
 	}
 }

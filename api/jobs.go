@@ -20,6 +20,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/team-loco/loco/api/purge"
+	"github.com/team-loco/loco/api/service"
 	"github.com/team-loco/loco/api/webhooks"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/ingesttoken"
@@ -83,9 +84,10 @@ func newJobs(
 		Middleware:   []rivertype.Middleware{otel.riverMiddleware()},
 		PeriodicJobs: periodic,
 		Queues: map[string]river.QueueConfig{
-			river.QueueDefault: {MaxWorkers: purgeWorkers},
-			periodicQueue:      {MaxWorkers: len(periodic)},
-			webhooks.Queue:     {MaxWorkers: webhooks.Workers},
+			river.QueueDefault:        {MaxWorkers: purgeWorkers},
+			periodicQueue:             {MaxWorkers: len(periodic)},
+			webhooks.Queue:            {MaxWorkers: webhooks.Workers},
+			service.GitHubSourceQueue: {MaxWorkers: service.GitHubSourceWorkers},
 		},
 		RescueStuckJobsAfter: rescueStuckJobsAfter,
 		SoftStopTimeout:      softStopTimeout,

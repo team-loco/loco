@@ -9,11 +9,11 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"strings"
+
+	"github.com/team-loco/loco/internal/archivepath"
 )
 
 const (
-	maxNameLength    = 4096
 	maxTrailingBytes = 1 << 20
 	filePerm         = 0o644
 	execPerm         = 0o755
@@ -32,6 +32,7 @@ type extractor struct {
 	limits  Limits
 	written int64
 	entries int
+	tree    *archivepath.Tree
 }
 
 func Archive(r io.Reader, dest string, limits Limits) error {
@@ -47,7 +48,7 @@ func Archive(r io.Reader, dest string, limits Limits) error {
 	}
 	defer root.Close()
 
-	e := &extractor{root: root, limits: limits}
+	e := &extractor{root: root, limits: limits, tree: archivepath.NewTree()}
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -71,31 +72,16 @@ func Archive(r io.Reader, dest string, limits Limits) error {
 	return checkLinks(root)
 }
 
-func cleanName(name string) (string, error) {
-	if name == "" || len(name) > maxNameLength {
-		return "", fmt.Errorf("invalid entry name %q", name)
-	}
-	if strings.ContainsRune(name, 0) || strings.Contains(name, `\`) {
-		return "", fmt.Errorf("invalid entry name %q", name)
-	}
-	if path.IsAbs(name) {
-		return "", fmt.Errorf("entry %q has an absolute path", name)
-	}
-	for part := range strings.SplitSeq(name, "/") {
-		if part == ".." {
-			return "", fmt.Errorf("entry %q leaves the build context", name)
-		}
-	}
-	return path.Clean(name), nil
-}
-
 func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 	e.entries++
 	if e.limits.MaxEntries > 0 && e.entries > e.limits.MaxEntries {
 		return fmt.Errorf("archive has more than %d entries: %w", e.limits.MaxEntries, ErrLimitExceeded)
 	}
-	name, err := cleanName(hdr.Name)
+	name, err := archivepath.Clean(hdr.Name)
 	if err != nil {
+		return err
+	}
+	if err = e.tree.Add(name, entryKind(hdr.Typeflag)); err != nil {
 		return err
 	}
 	switch hdr.Typeflag {
@@ -111,6 +97,17 @@ func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 		return nil
 	default:
 		return fmt.Errorf("entry %q has unsupported type %q", hdr.Name, hdr.Typeflag)
+	}
+}
+
+func entryKind(typeflag byte) archivepath.Kind {
+	switch typeflag {
+	case tar.TypeDir:
+		return archivepath.Dir
+	case tar.TypeSymlink:
+		return archivepath.Symlink
+	default:
+		return archivepath.File
 	}
 }
 
@@ -192,21 +189,12 @@ func (e *extractor) file(name string, hdr *tar.Header, body io.Reader) error {
 	return nil
 }
 
-func insideRoot(name string) bool {
-	return name != ".." && !strings.HasPrefix(name, "../") && !path.IsAbs(name)
-}
-
 func (e *extractor) symlink(name, target string) error {
 	if name == "." {
 		return fmt.Errorf("symlink %q replaces the build context", name)
 	}
-	if target == "" || strings.ContainsRune(target, 0) || path.IsAbs(target) {
-		return fmt.Errorf("symlink %q has an absolute or empty target %q", name, target)
-	}
-	dir := path.Dir(name)
-	resolved := path.Join(dir, target)
-	if !insideRoot(resolved) {
-		return fmt.Errorf("symlink %q points outside the build context", name)
+	if err := archivepath.CheckSymlink(name, target); err != nil {
+		return err
 	}
 	if err := e.parent(name); err != nil {
 		return err
@@ -224,7 +212,7 @@ func (e *extractor) hardlink(name, target string) error {
 	if name == "." {
 		return fmt.Errorf("hard link %q replaces the build context", name)
 	}
-	cleanTarget, err := cleanName(target)
+	cleanTarget, err := archivepath.Clean(target)
 	if err != nil {
 		return fmt.Errorf("hard link %q: %w", name, err)
 	}

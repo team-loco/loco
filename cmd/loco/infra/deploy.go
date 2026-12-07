@@ -92,6 +92,16 @@ Image services are applied without a build. Without service names, every source 
 file runs in the environment is built. Jobs under jobs: build and deploy the same way;
 name one like a service.
 
+--repo deploys one service from a GitHub repository instead of the current directory,
+which may be empty; it takes the flags for a new service and refuses loco.yaml and --image.
+The organization needs the Loco GitHub App installed with access to the repository; without
+it, the command prints the page that installs it. --branch (default: the repository's default
+branch), --root (default: its root folder) and --dockerfile, relative to --root, are saved as
+the service's source in the environment, and the API builds the branch's latest commit. Without
+--dockerfile it builds with the Dockerfile at the root of --root when the commit has one, and
+with Railpack otherwise. A later local deploy builds the current directory and keeps the
+saved source.
+
 --image deploys a public image without a source build. With loco.yaml, it overrides
 one service's image for this deployment without editing the file. Name exactly one
 service, or omit its name if the environment runs only one service. The whole file
@@ -112,6 +122,7 @@ Examples:
   loco deploy --name web --port 8080 --yes
   loco deploy --no-file preview --port 8080 --yes
   loco deploy --name worker --image ghcr.io/acme/worker:release --yes
+  loco deploy --repo acme/web --branch main --root app --name web --port 8080 --yes
   loco deploy --env staging --yes
   loco deploy --env staging --yes --wait
   loco deploy web worker --file deploy/loco.yaml
@@ -130,6 +141,11 @@ Examples:
 	cmd.Flags().Bool("private", false, "Deploy without a public hostname")
 	cmd.Flags().String("dockerfile", "", "Dockerfile path when deploying without loco.yaml")
 	cmd.Flags().String("context", "", "Build context when deploying without loco.yaml")
+	cmd.Flags().String("repo", "", "Build from a GitHub repository, OWNER/REPO or a github.com URL, without loco.yaml")
+	cmd.Flags().String("branch", "", "Branch to build with --repo (defaults to the repository's default branch)")
+	cmd.Flags().String("root", "", "Folder inside the repository to build with --repo (defaults to its root)")
+	cmd.MarkFlagsMutuallyExclusive("repo", "image")
+	cmd.MarkFlagsMutuallyExclusive("repo", "context")
 	cmd.Flags().BoolP("yes", "y", false, "Deploy without asking for confirmation")
 	cmd.Flags().Bool("confirm-destructive", false, confirmDestructiveUsage)
 	cmd.Flags().Bool("confirm-import", false, confirmImportUsage)
@@ -150,6 +166,10 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return fmt.Errorf("error reading file flag: %w", err)
 	}
+	repo, err := readRepoSource(cmd)
+	if err != nil {
+		return err
+	}
 	file, data, quickDeploy, err := loadDeployFile(cmd, filePath)
 	if err != nil {
 		return err
@@ -161,6 +181,11 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
+	if repo.enabled() {
+		if repo, err = resolveRepo(ctx, t, repo, os.Stdout); err != nil {
+			return err
+		}
+	}
 	dir := filepath.Dir(filePath)
 	if quickDeploy {
 		file, data, err = buildQuickDeploy(cmd, names, t)
@@ -171,9 +196,11 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
-	file, data, err = pinBuilders(dir, file, data, environment)
-	if err != nil {
-		return err
+	if !repo.enabled() {
+		file, data, err = pinBuilders(dir, file, data, environment)
+		if err != nil {
+			return err
+		}
 	}
 	resolved, err := resolveFile(file, filePath, environment)
 	if err != nil {
@@ -191,16 +218,11 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
-	var archive *sourcepack.Archive
-	commit, err := gitsource.Read(ctx, dir)
+	commit, archive, err := packSource(ctx, dir, repo, targets)
 	if err != nil {
 		return err
 	}
-	if len(targets) > 0 {
-		archive, err = packTargets(dir, targets, os.Stdout)
-		if err != nil {
-			return err
-		}
+	if archive != nil {
 		defer func() {
 			if removeErr := archive.Remove(); removeErr != nil {
 				fmt.Fprintf(os.Stdout, "Could not remove %s: %v\n", archive.Path, removeErr)
@@ -228,12 +250,9 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		revision = provisioned.GetRevision()
 	}
 
-	var builds map[string]string
-	if len(targets) > 0 {
-		builds, err = buildServices(ctx, t, archive, commit, targets, os.Stdout)
-		if err != nil {
-			return err
-		}
+	builds, commit, err := startBuilds(ctx, t, repo, archive, commit, targets)
+	if err != nil {
+		return err
 	}
 	applied, err := requestApply(ctx, applyRequest{
 		target:   t,
@@ -254,6 +273,51 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return reachErr
 	}
 	return waitRunning(ctx, t, os.Stdout, applied.GetDeployments())
+}
+
+// packSource reads the directory's commit and packs the targets' source; a repository deploy packs nothing.
+func packSource(
+	ctx context.Context,
+	dir string,
+	repo repoSource,
+	targets []buildTarget,
+) (gitsource.Commit, *sourcepack.Archive, error) {
+	if repo.enabled() {
+		return gitsource.Commit{}, nil, nil
+	}
+	commit, err := gitsource.Read(ctx, dir)
+	if err != nil || len(targets) == 0 {
+		return commit, nil, err
+	}
+	archive, err := packTargets(dir, targets, os.Stdout)
+	return commit, archive, err
+}
+
+// startBuilds builds the targets from the uploaded archive, or the one target from its repository,
+// and returns the builds by service and the commit they deploy.
+func startBuilds(
+	ctx context.Context,
+	t cmdutil.Target,
+	repo repoSource,
+	archive *sourcepack.Archive,
+	commit gitsource.Commit,
+	targets []buildTarget,
+) (map[string]string, gitsource.Commit, error) {
+	if repo.enabled() {
+		if len(targets) != 1 {
+			return nil, gitsource.Commit{}, errRepoOneService
+		}
+		build, err := buildFromRepo(ctx, t, targets[0], repo, os.Stdout)
+		if err != nil {
+			return nil, gitsource.Commit{}, err
+		}
+		return map[string]string{targets[0].name: build.GetId()}, repoCommit(build), nil
+	}
+	if len(targets) == 0 {
+		return nil, commit, nil
+	}
+	builds, err := buildServices(ctx, t, archive, commit, targets, os.Stdout)
+	return builds, commit, err
 }
 
 func resolveFile(file *locofile.File, filePath, environment string) (resolvedFile, error) {

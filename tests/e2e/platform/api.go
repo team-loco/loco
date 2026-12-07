@@ -13,6 +13,8 @@ import (
 	"syscall"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/team-loco/loco/internal/githubtest"
 )
 
 const (
@@ -126,6 +128,21 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 			"LOCO_REGISTRY_USERNAME="+RegistryAPIUser.Name,
 			"LOCO_REGISTRY_PASSWORD="+RegistryAPIUser.Password,
 		)
+	}
+	if p.FakeGitHub && p.GitHub == nil {
+		if p.GitHub, err = githubtest.Start(ctx, "127.0.0.1:0"); err != nil {
+			return err
+		}
+	}
+	if p.GitHub != nil {
+		env = append(env,
+			"LOCO_GITHUB_APP_ID="+strconv.Itoa(githubtest.AppID),
+			"LOCO_GITHUB_APP_SLUG="+githubtest.AppSlug,
+			"LOCO_GITHUB_APP_PRIVATE_KEY="+p.GitHub.PrivateKeyPEM(),
+			"LOCO_GITHUB_CLIENT_ID="+githubtest.ClientID,
+			"LOCO_GITHUB_CLIENT_SECRET="+githubtest.ClientSecret,
+			"LOCO_GITHUB_API_URL="+p.GitHub.URL,
+			"LOCO_GITHUB_URL="+p.GitHub.URL)
 	}
 	if p.Observability {
 		env = append(env,

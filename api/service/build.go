@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
@@ -20,6 +22,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/buildsource"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 	"github.com/team-loco/loco/api/pkg/tracing"
@@ -47,7 +50,10 @@ var (
 	errBuildNotQueueable  = rpcerr.NewCoded(connect.CodeFailedPrecondition, "build is no longer awaiting upload")
 	errBuildNotCancelable = rpcerr.NewCoded(connect.CodeFailedPrecondition, "build has already finished")
 	errSourceNotUploaded  = errors.New("the source has not been uploaded")
-	errNoBuildCluster     = errors.New(
+	errNotUploadBuild     = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "the API downloads this build's source; it takes no upload",
+	)
+	errNoBuildCluster = errors.New(
 		"no cluster in this install accepts builds: requires a healthy cluster with a recent heartbeat",
 	)
 )
@@ -55,6 +61,7 @@ var (
 type SourceBucket interface {
 	PresignPut(ctx context.Context, key string, size int64, ttl time.Duration) (string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	Put(ctx context.Context, key string, body io.Reader, size int64) error
 	ObjectSize(ctx context.Context, key string) (int64, error)
 	Delete(ctx context.Context, key string) error
 	List(ctx context.Context, prefix, startAfter string, limit int32) ([]sourcebucket.Object, bool, error)
@@ -66,6 +73,9 @@ type BuildConfig struct {
 	RegistryHost       string
 	RegistryPrefix     string
 	SourceMaxBytes     int64
+	// SourceMaxContextBytes and SourceMaxContextFiles bound a downloaded source's extracted size and entries.
+	SourceMaxContextBytes int64
+	SourceMaxContextFiles int
 }
 
 type BuildServer struct {
@@ -76,6 +86,16 @@ type BuildServer struct {
 	config  BuildConfig
 	counts  *configv1.CountLimits
 	now     func() time.Time
+	// github and jobs are nil on a server that does not build GitHub sources.
+	github *githubapp.App
+	jobs   *river.Client[pgx.Tx]
+}
+
+// GitHubBuilds is what building saved GitHub sources needs: the app that reads them and the
+// River client that queues their downloads. Both are nil on a server without GitHub.
+type GitHubBuilds struct {
+	App  *githubapp.App
+	Jobs *river.Client[pgx.Tx]
 }
 
 func NewBuildServer(
@@ -84,6 +104,7 @@ func NewBuildServer(
 	bucket SourceBucket,
 	config BuildConfig,
 	counts *configv1.CountLimits,
+	github GitHubBuilds,
 ) *BuildServer {
 	return &BuildServer{
 		db:      db,
@@ -93,6 +114,8 @@ func NewBuildServer(
 		config:  config,
 		counts:  counts,
 		now:     time.Now,
+		github:  github.App,
+		jobs:    github.Jobs,
 	}
 }
 
@@ -109,38 +132,14 @@ func (s *BuildServer) CreateBuild(
 	ctx context.Context,
 	req *buildv1.CreateBuildRequest,
 ) (*buildv1.CreateBuildResponse, error) {
-	if !s.enabled() {
-		return nil, buildsUnavailable(ErrBuildsNotEnabled)
-	}
-
-	resourceID, err := parseID("resource_id", req.GetResourceId())
+	resource, err := s.buildableResource(ctx, req.GetResourceId())
 	if err != nil {
 		return nil, err
 	}
-	p, err := principalFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err = check(ctx, s.authz, p, actions.New(actions.CreateBuild, resourceID)); err != nil {
-		return nil, err
-	}
-
-	if _, clusterErr := s.buildCluster(ctx); clusterErr != nil {
-		return nil, clusterErr
-	}
-
 	sourceSize := req.GetSourceSize()
 	if sourceSize > s.config.SourceMaxBytes {
 		tooLarge := fmt.Errorf("source is %d bytes, over the %d byte limit", sourceSize, s.config.SourceMaxBytes)
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicSourceTooLarge).WithCause(tooLarge)
-	}
-
-	resource, err := s.queries.GetResourceByID(ctx, resourceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrResourceNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get resource %s: %w", resourceID, err)
 	}
 
 	var originEnvironmentID *uuid.UUID
@@ -168,12 +167,6 @@ func (s *BuildServer) CreateBuild(
 		return nil, fmt.Errorf("presign source upload for build %s: %w", buildID, err)
 	}
 
-	repository := imagepath.Repository(
-		s.config.RegistryHost,
-		s.config.RegistryPrefix,
-		resource.WorkspaceID,
-		resource.ID,
-	)
 	var gitCommitMessage *string
 	if req.GitCommitMessage != nil {
 		gitCommitMessage = new(clip.Runes(req.GetGitCommitMessage(), maxGitCommitMessageRunes))
@@ -182,53 +175,18 @@ func (s *BuildServer) CreateBuild(
 	if buildContext == "" {
 		buildContext = defaultBuildContext
 	}
-	requested := uuid.Must(uuid.NewV7())
 	createErr := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if _, err := qtx.CreateBuild(ctx, genDb.CreateBuildParams{
+		return s.insertBuild(ctx, qtx, resource, genDb.CreateBuildParams{
 			ID:                  buildID,
-			ResourceID:          resource.ID,
 			OriginEnvironmentID: originEnvironmentID,
 			SourceType:          buildSourceTypeUpload,
 			SourceKey:           sourceKey,
 			SourceSize:          sourceSize,
 			DockerfilePath:      req.DockerfilePath,
 			Context:             buildContext,
-			ImageRepository:     repository,
-			Platform:            string(s.config.TargetPlatform),
-			RequestedByAuditID:  requested,
 			GitCommit:           req.GitCommit,
 			GitBranch:           req.GitBranch,
 			GitCommitMessage:    gitCommitMessage,
-			Traceparent:         tracing.Origin(ctx),
-		}); err != nil {
-			return fmt.Errorf("create build: %w", err)
-		}
-		if err := s.pruneBuildHistory(ctx, qtx, resource); err != nil {
-			return err
-		}
-		data := map[string]any{
-			events.FieldResourceID: resource.ID.String(),
-			events.FieldSourceSize: sourceSize,
-		}
-		if err := events.Observe(ctx, qtx, events.Observation{
-			Type:          events.BuildCreated,
-			EnvironmentID: originEnvironmentID,
-			WorkspaceID:   new(resource.WorkspaceID),
-			ResourceID:    new(resource.ID),
-			SubjectType:   events.SubjectBuild,
-			SubjectID:     new(buildID),
-			Data:          data,
-		}); err != nil {
-			return err
-		}
-		return audit.Record(ctx, qtx, audit.Action{
-			ID:            requested,
-			Name:          audit.BuildRequested,
-			EnvironmentID: originEnvironmentID,
-			WorkspaceID:   new(resource.WorkspaceID),
-			ResourceID:    new(resource.ID),
-			Target:        audit.Target{Type: events.SubjectBuild, ID: new(buildID)},
-			Data:          data,
 		})
 	})
 	if createErr != nil {
@@ -243,6 +201,78 @@ func (s *BuildServer) CreateBuild(
 		UploadUrl:       uploadURL,
 		UploadExpiresAt: uploadExpiresAt,
 	}, nil
+}
+
+// buildableResource returns the resource once the caller may build it and a cluster accepts builds.
+func (s *BuildServer) buildableResource(ctx context.Context, rawResourceID string) (genDb.Resource, error) {
+	if !s.enabled() {
+		return genDb.Resource{}, buildsUnavailable(ErrBuildsNotEnabled)
+	}
+	resourceID, err := parseID("resource_id", rawResourceID)
+	if err != nil {
+		return genDb.Resource{}, err
+	}
+	if err = authorize(ctx, s.authz, actions.CreateBuild, resourceID); err != nil {
+		return genDb.Resource{}, err
+	}
+	if _, err = s.buildCluster(ctx); err != nil {
+		return genDb.Resource{}, err
+	}
+	resource, err := s.queries.GetResourceByID(ctx, resourceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.Resource{}, ErrResourceNotFound
+	}
+	if err != nil {
+		return genDb.Resource{}, fmt.Errorf("get resource %s: %w", resourceID, err)
+	}
+	return resource, nil
+}
+
+// insertBuild records a requested build of the resource with its image repository, platform and
+// requesting audit record, and prunes the resource's build history.
+func (s *BuildServer) insertBuild(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resource genDb.Resource,
+	params genDb.CreateBuildParams,
+) error {
+	params.ResourceID = resource.ID
+	params.ImageRepository = imagepath.Repository(
+		s.config.RegistryHost, s.config.RegistryPrefix, resource.WorkspaceID, resource.ID,
+	)
+	params.Platform = string(s.config.TargetPlatform)
+	params.RequestedByAuditID = uuid.Must(uuid.NewV7())
+	params.Traceparent = tracing.Origin(ctx)
+	if _, err := qtx.CreateBuild(ctx, params); err != nil {
+		return fmt.Errorf("create build: %w", err)
+	}
+	if err := s.pruneBuildHistory(ctx, qtx, resource); err != nil {
+		return err
+	}
+	data := map[string]any{
+		events.FieldResourceID: resource.ID.String(),
+		events.FieldSourceSize: params.SourceSize,
+	}
+	if err := events.Observe(ctx, qtx, events.Observation{
+		Type:          events.BuildCreated,
+		EnvironmentID: params.OriginEnvironmentID,
+		WorkspaceID:   new(resource.WorkspaceID),
+		ResourceID:    new(resource.ID),
+		SubjectType:   events.SubjectBuild,
+		SubjectID:     new(params.ID),
+		Data:          data,
+	}); err != nil {
+		return err
+	}
+	return audit.Record(ctx, qtx, audit.Action{
+		ID:            params.RequestedByAuditID,
+		Name:          audit.BuildRequested,
+		EnvironmentID: params.OriginEnvironmentID,
+		WorkspaceID:   new(resource.WorkspaceID),
+		ResourceID:    new(resource.ID),
+		Target:        audit.Target{Type: events.SubjectBuild, ID: new(params.ID)},
+		Data:          data,
+	})
 }
 
 func (s *BuildServer) pruneBuildHistory(ctx context.Context, qtx *genDb.Queries, resource genDb.Resource) error {
@@ -306,6 +336,9 @@ func (s *BuildServer) StartBuild(
 			),
 		)
 	}
+	if build.SourceType != buildSourceTypeUpload {
+		return nil, errNotUploadBuild
+	}
 	if build.Status != genDb.BuildStatusAwaitingUpload {
 		notAwaiting := fmt.Errorf("build is %s, not awaiting upload", build.Status)
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, notAwaiting)
@@ -323,16 +356,9 @@ func (s *BuildServer) StartBuild(
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, mismatch)
 	}
 
-	clusterID, err := s.buildCluster(ctx)
-	if err != nil {
+	if err = queueUploadedBuild(ctx, s.db, s.queries, s.bucket, s.config, build); err != nil {
 		return nil, err
 	}
-
-	superseded, err := queueBuild(ctx, s.db, build.ID, build.ResourceID, clusterID)
-	if err != nil {
-		return nil, fmt.Errorf("queue build %s: %w", build.ID, err)
-	}
-	deleteBuildSources(ctx, s.queries, s.bucket, superseded...)
 
 	queued, err := s.getBuild(ctx, rawBuildID)
 	if err != nil {
@@ -346,20 +372,47 @@ func (s *BuildServer) StartBuild(
 }
 
 func (s *BuildServer) buildCluster(ctx context.Context) (uuid.UUID, error) {
-	clusterID, err := s.queries.GetBuildCluster(
+	return buildCluster(ctx, s.queries, s.config)
+}
+
+// buildCluster picks the cluster a new build of the installation's platform runs on.
+func buildCluster(ctx context.Context, queries genDb.Querier, config BuildConfig) (uuid.UUID, error) {
+	clusterID, err := queries.GetBuildCluster(
 		ctx,
 		genDb.GetBuildClusterParams{
-			SilentAfterSeconds: s.config.ClusterSilentAfter.Seconds(),
-			Platform:           string(s.config.TargetPlatform),
+			SilentAfterSeconds: config.ClusterSilentAfter.Seconds(),
+			Platform:           string(config.TargetPlatform),
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.UUID{}, buildsUnavailable(fmt.Errorf("%w for %s", errNoBuildCluster, s.config.TargetPlatform))
+		return uuid.UUID{}, buildsUnavailable(fmt.Errorf("%w for %s", errNoBuildCluster, config.TargetPlatform))
 	}
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("get build cluster: %w", err)
 	}
 	return clusterID, nil
+}
+
+// queueUploadedBuild queues a build whose source is in the bucket on the build cluster, and deletes
+// the sources of the builds it supersedes.
+func queueUploadedBuild(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	queries genDb.Querier,
+	bucket SourceBucket,
+	config BuildConfig,
+	build genDb.Build,
+) error {
+	clusterID, err := buildCluster(ctx, queries, config)
+	if err != nil {
+		return err
+	}
+	superseded, err := queueBuild(ctx, pool, build.ID, build.ResourceID, clusterID)
+	if err != nil {
+		return fmt.Errorf("queue build %s: %w", build.ID, err)
+	}
+	deleteBuildSources(ctx, queries, bucket, superseded...)
+	return nil
 }
 
 func queueBuild(
@@ -386,9 +439,10 @@ func queueBuild(
 			return assignErr
 		}
 		superseded, cancelErr := qtx.CancelOtherActiveBuilds(ctx, genDb.CancelOtherActiveBuildsParams{
-			Message:    supersededMessage,
-			ResourceID: resourceID,
-			ID:         buildID,
+			Message:             supersededMessage,
+			ResourceID:          resourceID,
+			OriginEnvironmentID: build.OriginEnvironmentID,
+			ID:                  buildID,
 		})
 		if cancelErr != nil {
 			return fmt.Errorf("cancel superseded builds: %w", cancelErr)
@@ -595,7 +649,7 @@ func cancelBuild(
 			return lockErr
 		}
 		canceledBy := uuid.Must(uuid.NewV7())
-		canceled, cancelErr := cancelBuildTx(ctx, qtx, buildID, resourceID, canceledBy)
+		canceled, cancelErr := cancelBuildTx(ctx, qtx, buildID, resourceID, canceledBy, "canceled")
 		if errors.Is(cancelErr, pgx.ErrNoRows) {
 			return errBuildNotCancelable
 		}
@@ -617,15 +671,16 @@ func cancelBuild(
 	return nil
 }
 
-// cancelBuildTx cancels an unfinished build for the audit record canceledBy, settles the
+// cancelBuildTx cancels an unfinished build with message for the audit record canceledBy, settles the
 // deployments waiting for it and tells its cluster; pgx.ErrNoRows means the build already finished.
 func cancelBuildTx(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	buildID, resourceID, canceledBy uuid.UUID,
+	message string,
 ) (buildSource, error) {
 	row, err := qtx.CancelBuild(ctx, genDb.CancelBuildParams{
-		Message: "canceled", ID: buildID, CanceledByAuditID: canceledBy,
+		Message: message, ID: buildID, CanceledByAuditID: canceledBy,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return buildSource{}, err
@@ -754,6 +809,7 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 		GitCommit:              b.GitCommit,
 		GitBranch:              b.GitBranch,
 		GitCommitMessage:       b.GitCommitMessage,
+		GitRepository:          b.GitRepository,
 	}
 	if b.OriginEnvironmentID != nil {
 		originID := b.OriginEnvironmentID.String()

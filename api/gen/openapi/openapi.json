@@ -2915,6 +2915,68 @@
         }
       }
     },
+    "/loco.build.v1.BuildService/CreateGitHubBuild": {
+      "post": {
+        "tags": [
+          "loco.build.v1.BuildService"
+        ],
+        "summary": "CreateGitHubBuild",
+        "description": "CreateGitHubBuild builds the service's saved GitHub source in the environment: the commit its\n branch points at now. The API downloads the commit and queues the build; until then the build\n awaits its source, and a failed download fails it with GitHub's message.",
+        "operationId": "loco.build.v1.BuildService.CreateGitHubBuild",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.build.v1.CreateGitHubBuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.build.v1.CreateGitHubBuildResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.build.v1.BuildService/GetBuild": {
       "post": {
         "tags": [
@@ -14643,6 +14705,14 @@
             "type": "string",
             "title": "stage",
             "description": "stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;\n empty before the build pod starts."
+          },
+          "gitRepository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "git_repository",
+            "description": "OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit."
           }
         },
         "title": "Build",
@@ -14775,6 +14845,34 @@
           }
         },
         "title": "CreateBuildResponse",
+        "additionalProperties": false
+      },
+      "loco.build.v1.CreateGitHubBuildRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "CreateGitHubBuildRequest",
+        "additionalProperties": false
+      },
+      "loco.build.v1.CreateGitHubBuildResponse": {
+        "type": "object",
+        "properties": {
+          "build": {
+            "title": "build",
+            "$ref": "#/components/schemas/loco.build.v1.Build"
+          }
+        },
+        "title": "CreateGitHubBuildResponse",
         "additionalProperties": false
       },
       "loco.build.v1.GetBuildRequest": {

@@ -31,7 +31,7 @@ func TestBuildServiceDisabledWithoutConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := NewBuildServer(nil, nil, tt.bucket, tt.config, limits.Defaults())
+			s := NewBuildServer(nil, nil, tt.bucket, tt.config, limits.Defaults(), GitHubBuilds{})
 
 			createReq := &buildv1.CreateBuildRequest{
 				ResourceId:     resourceID,

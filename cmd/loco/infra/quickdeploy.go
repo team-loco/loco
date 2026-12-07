@@ -56,7 +56,9 @@ func loadDeployFile(cmd *cobra.Command, filePath string) (*locofile.File, []byte
 }
 
 func changedQuickDeployFlag(cmd *cobra.Command) bool {
-	for _, name := range []string{"name", "port", "region", "domain", "private", "dockerfile", "context"} {
+	for _, name := range []string{
+		"name", "port", "region", "domain", "private", "dockerfile", "context", "repo", "branch", "root",
+	} {
 		if cmd.Flags().Changed(name) {
 			return true
 		}
@@ -100,6 +102,10 @@ func buildQuickDeploy(cmd *cobra.Command, names []string, t cmdutil.Target) (*lo
 	dockerfile, err := cmd.Flags().GetString("dockerfile")
 	if err != nil {
 		return nil, nil, err
+	}
+	if cmd.Flags().Changed("repo") {
+		// The saved GitHub source holds the Dockerfile; the API picks the builder after downloading.
+		dockerfile = ""
 	}
 	contextDir, err := cmd.Flags().GetString("context")
 	if err != nil {

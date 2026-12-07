@@ -1,0 +1,27 @@
+# --branch and --dockerfile are saved with the source of an existing service.
+fakeapi github-repo Acme/Web main
+fakeapi resource web
+fakeapi plan plan.json
+mkdir empty
+cd empty
+exec loco deploy --repo acme/web --branch release --dockerfile deploy/Dockerfile --name web --port 8080 --yes
+stdout '^web: building Acme/Web release at 3333333 in \.$'
+fakeapi github-source web Acme/Web release . deploy/Dockerfile
+fakeapi built web deploy/Dockerfile .
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true}
+  ]
+}

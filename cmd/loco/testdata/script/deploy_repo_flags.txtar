@@ -1,0 +1,31 @@
+# --repo conflicts are refused before the API is called.
+fakeapi github-repo Acme/Web main
+! exec loco deploy --repo acme/web --image ghcr.io/acme/web:1 --name web --yes
+stderr '(?i)if any flags in the group \[repo image\] are set none of the others can be'
+! exec loco deploy --repo acme/web --context src --name web --yes
+stderr '(?i)if any flags in the group \[repo context\] are set none of the others can be'
+! exec loco deploy --branch main --name web --yes
+stderr '(?i)--branch and --root need --repo'
+cd app
+! exec loco deploy --repo acme/web --yes
+stderr '(?i)flags for a new service need no loco.yaml: remove it or pass --no-file'
+! fakeapi called ResolveRepository
+! fakeapi called Plan
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+services:
+  web:
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }

@@ -249,6 +249,18 @@ loco deploy web --image ghcr.io/acme/web:release --env production --yes
 
 This command skips all source builds and uploads, including builds for other services. It still plans and applies the whole file with the normal import and destructive-operation confirmations. Other services can change, and new source services may still require their initial build. An unknown service, a service disabled in the selected environment, multiple service names or an empty image reference is an error. Image resolution errors stop the deploy before apply.
 
+### Deploy from GitHub
+
+`--repo` deploys one service from a GitHub repository instead of the current directory, which can be empty. It takes the same flags as a deploy without `loco.yaml` and refuses a `loco.yaml` deploy, `--image` and `--context`:
+
+```sh
+loco deploy --repo acme/web --branch main --root app --name web --port 8080 --yes --wait
+```
+
+`--repo` accepts `OWNER/REPO` or a `github.com` URL. The organization needs the Loco GitHub App installed on the repository's owner with access to it; without that, the command prints the page that installs the app and changes nothing. Only an admin of that GitHub account can connect the installation to the organization. `--branch` defaults to the repository's default branch and `--root`, the folder to build, to its root.
+
+The repository, branch, folder and `--dockerfile`, relative to the folder, are saved as the service's source in the environment, and the API builds the branch's latest commit: it downloads the commit, holds it to the same size limits as an upload, and builds it like an uploaded directory. Without `--dockerfile` it builds with the `Dockerfile` at the root of the folder when the commit has one, and with Railpack otherwise. The build records the repository, commit, branch and subject line. A failed download fails the build with GitHub's message. A later deploy from a local directory builds that directory and keeps the saved source.
+
 `apply` and `deploy` return once the API records the deployments they start; the cluster rolls them out afterwards. With `--wait` they return once every one of those deployments is deployed, meaning its replicas run the new configuration and have stayed ready for `controller.minReadySeconds`, and print each activity entry as it arrives, including source fetching, image building, image pushing and rollout progress, prefixed with its region, plus a `<region> · <state>` line each time a region's state changes, followed by a success line for each deployment. A dropped stream resumes after the last printed entry. The command exits with the problem message and detail of each failed region when a deployment fails or crashes, or is canceled because its service stopped or was deleted during the rollout, so a script or CI job can stop on a failed rollout:
 
 ```sh

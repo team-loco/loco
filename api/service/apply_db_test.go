@@ -470,3 +470,24 @@ func requireLiveWithOneReplica(t *testing.T, f *deployFixture, resourceID uuid.U
 			live, err, deployment.ID)
 	}
 }
+
+func TestApplyReusesOnlyABuildFromTheSameEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	f.setRoutedSpec(t)
+	buildID := f.addSucceededBuild(t, planSvc, railpackBuild, defaultBuildContext)
+	staging := f.tenant.environment(t, f.workspaceID(t), "staging")
+	if _, err := f.pool.Exec(t.Context(), "UPDATE builds SET origin_environment_id = $2 WHERE id = $1",
+		buildID, staging); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := applyFile(t, f, planFileHeader+planFileSvc, applyOptions{confirmImport: true}, f.applyScopes(t))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(resp.GetDeployments()) != 0 {
+		t.Fatalf("deployments = %v, want none from another environment's build", resp.GetDeployments())
+	}
+}

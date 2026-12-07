@@ -34,6 +34,9 @@ const (
 	BuildServiceListBuildsProcedure = "/loco.build.v1.BuildService/ListBuilds"
 	// BuildServiceCancelBuildProcedure is the procedure name of the BuildService's CancelBuild RPC.
 	BuildServiceCancelBuildProcedure = "/loco.build.v1.BuildService/CancelBuild"
+	// BuildServiceCreateGitHubBuildProcedure is the procedure name of the BuildService's
+	// CreateGitHubBuild RPC.
+	BuildServiceCreateGitHubBuildProcedure = "/loco.build.v1.BuildService/CreateGitHubBuild"
 )
 
 var (
@@ -72,6 +75,13 @@ var (
 			Procedure:  BuildServiceCancelBuildProcedure,
 		}
 	})
+	buildServiceCreateGitHubBuildSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_build_v1_build_proto.Services().ByName("BuildService").Methods().ByName("CreateGitHubBuild"),
+			Procedure:  BuildServiceCreateGitHubBuildProcedure,
+		}
+	})
 )
 
 // BuildServiceClient is a client for the loco.build.v1.BuildService service.
@@ -81,6 +91,10 @@ type BuildServiceClient interface {
 	GetBuild(context.Context, *v1.GetBuildRequest) (*v1.GetBuildResponse, error)
 	ListBuilds(context.Context, *v1.ListBuildsRequest) (*v1.ListBuildsResponse, error)
 	CancelBuild(context.Context, *v1.CancelBuildRequest) (*v1.CancelBuildResponse, error)
+	// CreateGitHubBuild builds the service's saved GitHub source in the environment: the commit its
+	// branch points at now. The API downloads the commit and queues the build; until then the build
+	// awaits its source, and a failed download fails it with GitHub's message.
+	CreateGitHubBuild(context.Context, *v1.CreateGitHubBuildRequest) (*v1.CreateGitHubBuildResponse, error)
 }
 
 // NewBuildServiceClient constructs a client for the loco.build.v1.BuildService service. Multiple
@@ -96,6 +110,10 @@ type BuildServiceHandler interface {
 	GetBuild(context.Context, *v1.GetBuildRequest) (*v1.GetBuildResponse, error)
 	ListBuilds(context.Context, *v1.ListBuildsRequest) (*v1.ListBuildsResponse, error)
 	CancelBuild(context.Context, *v1.CancelBuildRequest) (*v1.CancelBuildResponse, error)
+	// CreateGitHubBuild builds the service's saved GitHub source in the environment: the commit its
+	// branch points at now. The API downloads the commit and queues the build; until then the build
+	// awaits its source, and a failed download fails it with GitHub's message.
+	CreateGitHubBuild(context.Context, *v1.CreateGitHubBuildRequest) (*v1.CreateGitHubBuildResponse, error)
 }
 
 // RegisterBuildServiceHandler registers svc as the loco.build.v1.BuildService implementation on
@@ -108,6 +126,7 @@ func RegisterBuildServiceHandler(server *connect.Server, svc BuildServiceHandler
 		connect.Method{Spec: buildServiceGetBuildSpec(), Handler: adapter.getBuild},
 		connect.Method{Spec: buildServiceListBuildsSpec(), Handler: adapter.listBuilds},
 		connect.Method{Spec: buildServiceCancelBuildSpec(), Handler: adapter.cancelBuild},
+		connect.Method{Spec: buildServiceCreateGitHubBuildSpec(), Handler: adapter.createGitHubBuild},
 	)
 }
 
@@ -132,6 +151,10 @@ func (UnimplementedBuildServiceHandler) ListBuilds(context.Context, *v1.ListBuil
 
 func (UnimplementedBuildServiceHandler) CancelBuild(context.Context, *v1.CancelBuildRequest) (*v1.CancelBuildResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.build.v1.BuildService.CancelBuild is not implemented")
+}
+
+func (UnimplementedBuildServiceHandler) CreateGitHubBuild(context.Context, *v1.CreateGitHubBuildRequest) (*v1.CreateGitHubBuildResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.build.v1.BuildService.CreateGitHubBuild is not implemented")
 }
 
 type buildServiceClient struct {
@@ -173,6 +196,14 @@ func (c *buildServiceClient) ListBuilds(ctx context.Context, req *v1.ListBuildsR
 func (c *buildServiceClient) CancelBuild(ctx context.Context, req *v1.CancelBuildRequest) (*v1.CancelBuildResponse, error) {
 	var res v1.CancelBuildResponse
 	if err := c.client.CallUnary(ctx, buildServiceCancelBuildSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *buildServiceClient) CreateGitHubBuild(ctx context.Context, req *v1.CreateGitHubBuildRequest) (*v1.CreateGitHubBuildResponse, error) {
+	var res v1.CreateGitHubBuildResponse
+	if err := c.client.CallUnary(ctx, buildServiceCreateGitHubBuildSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -234,6 +265,18 @@ func (h buildServiceHandler) cancelBuild(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.CancelBuild(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h buildServiceHandler) createGitHubBuild(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateGitHubBuildRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateGitHubBuild(ctx, &req)
 	if err != nil {
 		return err
 	}
