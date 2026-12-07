@@ -15,11 +15,16 @@ import (
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
-// jobRunTimeout covers two runs one after the other, each with its pod start and run report.
-const jobRunTimeout = 6 * time.Minute
+const (
+	// jobRunTimeout covers two runs one after the other, each with its pod start and run report.
+	jobRunTimeout = 6 * time.Minute
+	// scheduledRunTimeout covers a tick five minutes away, the Job's pod start and the run report.
+	scheduledRunTimeout = 8 * time.Minute
+)
 
 var (
 	errNoSucceededRuns = errors.New("the two runs have not both succeeded yet")
+	errNoScheduledRun  = errors.New("no scheduled run has succeeded yet")
 	errOtherRunsLines  = errors.New("the run's logs hold lines of other runs")
 	queuedRun          = regexp.MustCompile(`Queued run (\S+) of`)
 )
@@ -68,6 +73,45 @@ func TestAJobRunsLogsAreReadByItsRun(t *testing.T) {
 	})
 	waitForOwnLines(t, w, dir, app, second, marker)
 	waitForOwnLines(t, w, dir, app, first, marker)
+}
+
+// TestAScheduledRunsLogsAreReadByItsRun checks loco resource logs --run reads the stdout and
+// stderr of a run its schedule started.
+func TestAScheduledRunsLogsAreReadByItsRun(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-job-scheduled-logs"
+	marker := "job-ran-" + platform.RandomHex(8)
+	dir := t.TempDir()
+	size := platform.OneReplica()
+	script := "echo " + marker + " out $(cat /etc/hostname); echo " + marker + " err $(cat /etc/hostname) >&2"
+	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Jobs: map[string]locofile.Job{app: {
+		Image:    p.PublicImage,
+		Command:  []string{"sh", "-ec", script},
+		Schedule: "*/5 * * * *",
+		Regions:  map[string]locofile.JobRegion{p.Region: {CPU: size.CPU, Memory: size.Memory}},
+	}}})
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	resourceID := w.ResourceID(t, app)
+
+	var runID string
+	platform.Eventually(t, scheduledRunTimeout, "a scheduled run to succeed", func(ctx context.Context) error {
+		runs, err := p.User.Resource.ListJobRuns(ctx, &resourcev1.ListJobRunsRequest{
+			ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
+		})
+		if err != nil {
+			return err
+		}
+		for _, run := range runs.GetRuns() {
+			if run.GetTrigger() == deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_SCHEDULE &&
+				run.GetOutcome() == deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED {
+				runID = run.GetId()
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: %v", errNoScheduledRun, runs.GetRuns())
+	})
+	waitForOwnLines(t, w, dir, app, runID, marker)
 }
 
 // waitForOwnLines waits until the run's logs hold its pod's stdout and stderr lines and no other

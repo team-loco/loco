@@ -211,6 +211,7 @@ func TestRunNowCarriesTheRunUntilItFinishes(t *testing.T) {
 		JobUid:       testJobUID,
 		JobName:      testJobUID,
 		RunId:        run.GetId(),
+		Trigger:      deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL,
 		DeploymentId: f.placement(t, f.clusterID).DeploymentID.String(),
 		ScheduledAt:  timestamppb.Now(),
 		Outcome:      deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED,
@@ -269,8 +270,12 @@ func (f *jobFixture) report(t *testing.T, runID, jobUID string, outcome deployme
 		t.Fatal(err)
 	}
 	placement := f.placement(t, f.clusterID)
+	trigger := deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL
+	if runID == "" {
+		runID, trigger = scheduledRunID(jobUID).String(), deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_SCHEDULE
+	}
 	report := &agentv1.JobRunReport{
-		PlacementId: placement.ID.String(), JobUid: jobUID, JobName: jobUID, RunId: runID,
+		PlacementId: placement.ID.String(), JobUid: jobUID, JobName: jobUID, RunId: runID, Trigger: trigger,
 		DeploymentId: placement.DeploymentID.String(), ScheduledAt: timestamppb.Now(), Outcome: outcome,
 	}
 	if outcome != deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING {

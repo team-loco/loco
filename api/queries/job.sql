@@ -8,26 +8,28 @@ WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id)
 FOR UPDATE OF r;
 
 -- name: UpsertScheduledJobRun :one
--- Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
--- moves forward, so a late running report never replaces a finished one; the row's times and
--- message come from the report that moved it. A report for a time recorded missed turns that row
--- into the run. The version is kept only when it is one of this resource environment's.
+-- Records a report of a scheduled run under the run ID the controller gave it, keyed by its
+-- placement and scheduled time. The outcome only moves forward, so a late running report never
+-- replaces a finished one; the row's times and message come from the report that moved it. A
+-- report for a time recorded missed turns that row into the run, under the reported ID. The
+-- version is kept only when it is one of this resource environment's.
 WITH old AS (
     SELECT o.outcome FROM job_runs o
     WHERE o.resource_id = sqlc.arg(resource_id) AND o.environment_id = sqlc.arg(environment_id)
       AND o.cluster_id = sqlc.arg(cluster_id) AND o.scheduled_at = sqlc.arg(scheduled_at) AND o.trigger = 'schedule'
 ), saved AS (
     INSERT INTO job_runs (
-        resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger,
+        id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger,
         scheduled_at, started_at, finished_at, outcome, message
     ) VALUES (
-        sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(cluster_id), sqlc.arg(region),
+        sqlc.arg(id), sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(cluster_id), sqlc.arg(region),
         (SELECT d.id FROM deployments d WHERE d.id = sqlc.arg(deployment_id)::uuid
             AND d.resource_id = sqlc.arg(resource_id) AND d.environment_id = sqlc.arg(environment_id)),
         sqlc.arg(job_uid)::text, sqlc.arg(job_name), 'schedule', sqlc.arg(scheduled_at), sqlc.narg(started_at),
         sqlc.narg(finished_at), sqlc.arg(outcome), sqlc.arg(message)
     )
     ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO UPDATE SET
+        id = CASE WHEN job_runs.outcome = 'missed' THEN EXCLUDED.id ELSE job_runs.id END,
         job_uid = COALESCE(job_runs.job_uid, EXCLUDED.job_uid),
         job_name = EXCLUDED.job_name,
         deployment_id = COALESCE(job_runs.deployment_id, EXCLUDED.deployment_id),
@@ -232,13 +234,6 @@ SELECT * FROM deployments
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id) AND status <> 'canceled'
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
-
--- name: ListWorkspaceJobRunJobs :many
--- The Job UIDs of the started runs among run_ids that belong to the workspace's resources.
-SELECT c.id, c.job_uid::text AS job_uid FROM job_runs c
-JOIN resources r ON r.id = c.resource_id
-WHERE c.id = ANY(sqlc.arg(run_ids)::uuid[]) AND r.workspace_id = sqlc.arg(workspace_id)
-  AND c.job_uid IS NOT NULL;
 
 -- name: ListJobActivityJobs :many
 -- The jobs among resource_ids configured in the environment that the caller can read, with the

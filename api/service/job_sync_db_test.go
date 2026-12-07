@@ -87,6 +87,8 @@ func (f *runReportFixture) report(
 		PlacementId:  f.placementID.String(),
 		JobUid:       jobUID,
 		JobName:      "resource-" + f.resourceID.String() + "-1",
+		RunId:        scheduledRunID(jobUID).String(),
+		Trigger:      deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_SCHEDULE,
 		DeploymentId: f.deploymentID.String(),
 		ScheduledAt:  timestamppb.New(tick),
 		Outcome:      outcome,
@@ -105,6 +107,11 @@ func (f *runReportFixture) report(
 		report.Attempts[0].FinishedAt = report.GetFinishedAt()
 	}
 	return report
+}
+
+// scheduledRunID is the run ID the controller gave the scheduled run of the Job jobUID.
+func scheduledRunID(jobUID string) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(jobUID))
 }
 
 func (f *runReportFixture) record(t *testing.T, report *agentv1.JobRunReport) deploymentv1.JobRunOutcome {
@@ -148,6 +155,9 @@ func TestJobRunReportsAreIdempotentAndOnlyMoveForward(t *testing.T) {
 	runs := f.runs(t)
 	if len(runs) != 1 {
 		t.Fatalf("runs = %d, want one row for one Job", len(runs))
+	}
+	if runs[0].ID != scheduledRunID("job-1") {
+		t.Fatalf("run ID = %s, want the reported %s", runs[0].ID, scheduledRunID("job-1"))
 	}
 	if runs[0].Outcome != genDb.JobRunOutcomeSucceeded || runs[0].FinishedAt == nil {
 		t.Fatalf("run = %s finished %v, want succeeded with a finish time", runs[0].Outcome, runs[0].FinishedAt)
@@ -229,7 +239,7 @@ VALUES ($1, $2, $3, 'us-ca-1', 'manual', now(), 'pending') RETURNING id`,
 		t.Fatalf("queue a manual run: %v", err)
 	}
 	report := f.report("job-m", jobFailed, time.Now())
-	report.RunId = runID.String()
+	report.RunId, report.Trigger = runID.String(), deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL
 	if got := f.record(t, report); got != jobFailed {
 		t.Fatalf("ack = %s, want FAILED", got)
 	}
@@ -330,6 +340,9 @@ func TestARunReportReplacesAMissedRunOfItsScheduledTime(t *testing.T) {
 	}
 	if runs[0].JobUid == nil || *runs[0].JobUid != "job-late" {
 		t.Fatalf("run Job = %v, want job-late", runs[0].JobUid)
+	}
+	if runs[0].ID != scheduledRunID("job-late") {
+		t.Fatalf("run ID = %s, want the reported %s", runs[0].ID, scheduledRunID("job-late"))
 	}
 	attempts := `SELECT count(*) FROM job_run_attempts a JOIN job_runs c ON c.id = a.run_id WHERE c.resource_id = $1`
 	if n := f.count(t, attempts); n != 1 {
@@ -496,7 +509,7 @@ VALUES ($1, $2, $3, 'us-ca-1', 'manual', now(), 'running', 'job-a') RETURNING id
 		t.Fatalf("start a manual run: %v", err)
 	}
 	report := f.report("job-b", jobSucceeded, time.Now())
-	report.RunId = runID.String()
+	report.RunId, report.Trigger = runID.String(), deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL
 	if got := f.record(t, report); got != jobCanceled {
 		t.Fatalf("ack for another Job = %s, want CANCELED", got)
 	}

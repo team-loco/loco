@@ -74,8 +74,10 @@ const (
 	AnnotationJobMissedSavedThrough = "loco.io/job-missed-saved-through"
 	// FinalizerJobRunReport holds a run Job until the control plane has saved its result.
 	FinalizerJobRunReport = "loco.io/job-run-report"
-	// LabelJobRunID is the manual run a Job serves; scheduled Jobs have none.
+	// LabelJobRunID is the run a Job serves, on the Job and its pods; telemetry stores it as loco.run.id.
 	LabelJobRunID = "loco.io/job-run-id"
+	// AnnotationJobTrigger is the JobTrigger that started the Job's run.
+	AnnotationJobTrigger = "loco.io/job-trigger"
 	// AnnotationJobScheduledAt is the RFC 3339 tick of a scheduled Job, or when a manual Job was claimed.
 	AnnotationJobScheduledAt = "loco.io/job-scheduled-at"
 	// AnnotationJobAttempts is the JSON list of JobAttempt the Job's ended pods recorded.
@@ -84,6 +86,17 @@ const (
 	AnnotationJobOutcome = "loco.io/job-outcome"
 	// AnnotationDeploymentID is the deployment whose version the Job runs.
 	AnnotationDeploymentID = "loco.io/deployment-id"
+)
+
+// JobTrigger is what started a run.
+// +kubebuilder:validation:Enum=Schedule;Manual
+type JobTrigger string
+
+const (
+	// JobTriggerSchedule is a run a scheduled tick started; the controller mints its run id.
+	JobTriggerSchedule JobTrigger = "Schedule"
+	// JobTriggerManual is a run the control plane requested through ManualRuns, under its id.
+	JobTriggerManual JobTrigger = "Manual"
 )
 
 // JobOutcome is how a job run ended.
@@ -142,9 +155,16 @@ type JobRunRef struct {
 	// ScheduledAt is the tick of a scheduled run, or when the controller claimed a manual run.
 	// +required
 	ScheduledAt metav1.Time `json:"scheduledAt"`
-	// RunID is the manual run the Job serves; empty for a scheduled run.
-	// +optional
-	RunID string `json:"runId,omitempty"`
+	// RunID is the run the Job serves: a ManualRuns id, or one the controller minted for a tick.
+	// +required
+	RunID string `json:"runId"`
+	// +required
+	Trigger JobTrigger `json:"trigger"`
+}
+
+// Manual reports whether the run is one the control plane requested.
+func (ref *JobRunRef) Manual() bool {
+	return ref.Trigger == JobTriggerManual
 }
 
 // JobStatus is the controller's schedule cursor and run claim for a job Placement.

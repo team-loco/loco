@@ -745,44 +745,6 @@ func (q *Queries) ListJobRunsByID(ctx context.Context, ids []uuid.UUID) ([]JobRu
 	return items, nil
 }
 
-const listWorkspaceJobRunJobs = `-- name: ListWorkspaceJobRunJobs :many
-SELECT c.id, c.job_uid::text AS job_uid FROM job_runs c
-JOIN resources r ON r.id = c.resource_id
-WHERE c.id = ANY($1::uuid[]) AND r.workspace_id = $2
-  AND c.job_uid IS NOT NULL
-`
-
-type ListWorkspaceJobRunJobsParams struct {
-	RunIds      []uuid.UUID `json:"runIds"`
-	WorkspaceID uuid.UUID   `json:"workspaceId"`
-}
-
-type ListWorkspaceJobRunJobsRow struct {
-	ID     uuid.UUID `json:"id"`
-	JobUid string    `json:"jobUid"`
-}
-
-// The Job UIDs of the started runs among run_ids that belong to the workspace's resources.
-func (q *Queries) ListWorkspaceJobRunJobs(ctx context.Context, arg ListWorkspaceJobRunJobsParams) ([]ListWorkspaceJobRunJobsRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceJobRunJobs, arg.RunIds, arg.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListWorkspaceJobRunJobsRow
-	for rows.Next() {
-		var i ListWorkspaceJobRunJobsRow
-		if err := rows.Scan(&i.ID, &i.JobUid); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockJobRun = `-- name: LockJobRun :one
 SELECT id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger, requested_by_audit_id, canceled_by_audit_id, scheduled_at, started_at, finished_at, outcome, message, missed_reason, blocked_by_run_id, created_at, updated_at FROM job_runs WHERE id = $1 FOR UPDATE
 `
@@ -1145,16 +1107,17 @@ WITH old AS (
       AND o.cluster_id = $3 AND o.scheduled_at = $4 AND o.trigger = 'schedule'
 ), saved AS (
     INSERT INTO job_runs (
-        resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger,
+        id, resource_id, environment_id, cluster_id, region, deployment_id, job_uid, job_name, trigger,
         scheduled_at, started_at, finished_at, outcome, message
     ) VALUES (
-        $1, $2, $3, $5,
-        (SELECT d.id FROM deployments d WHERE d.id = $6::uuid
+        $5, $1, $2, $3, $6,
+        (SELECT d.id FROM deployments d WHERE d.id = $7::uuid
             AND d.resource_id = $1 AND d.environment_id = $2),
-        $7::text, $8, 'schedule', $4, $9,
-        $10, $11, $12
+        $8::text, $9, 'schedule', $4, $10,
+        $11, $12, $13
     )
     ON CONFLICT (resource_id, environment_id, cluster_id, scheduled_at) WHERE trigger = 'schedule' DO UPDATE SET
+        id = CASE WHEN job_runs.outcome = 'missed' THEN EXCLUDED.id ELSE job_runs.id END,
         job_uid = COALESCE(job_runs.job_uid, EXCLUDED.job_uid),
         job_name = EXCLUDED.job_name,
         deployment_id = COALESCE(job_runs.deployment_id, EXCLUDED.deployment_id),
@@ -1181,6 +1144,7 @@ type UpsertScheduledJobRunParams struct {
 	EnvironmentID uuid.UUID     `json:"environmentId"`
 	ClusterID     uuid.UUID     `json:"clusterId"`
 	ScheduledAt   time.Time     `json:"scheduledAt"`
+	ID            uuid.UUID     `json:"id"`
 	Region        string        `json:"region"`
 	DeploymentID  uuid.UUID     `json:"deploymentId"`
 	JobUid        string        `json:"jobUid"`
@@ -1199,16 +1163,18 @@ type UpsertScheduledJobRunRow struct {
 	Inserted        bool          `json:"inserted"`
 }
 
-// Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
-// moves forward, so a late running report never replaces a finished one; the row's times and
-// message come from the report that moved it. A report for a time recorded missed turns that row
-// into the run. The version is kept only when it is one of this resource environment's.
+// Records a report of a scheduled run under the run ID the controller gave it, keyed by its
+// placement and scheduled time. The outcome only moves forward, so a late running report never
+// replaces a finished one; the row's times and message come from the report that moved it. A
+// report for a time recorded missed turns that row into the run, under the reported ID. The
+// version is kept only when it is one of this resource environment's.
 func (q *Queries) UpsertScheduledJobRun(ctx context.Context, arg UpsertScheduledJobRunParams) (UpsertScheduledJobRunRow, error) {
 	row := q.db.QueryRow(ctx, upsertScheduledJobRun,
 		arg.ResourceID,
 		arg.EnvironmentID,
 		arg.ClusterID,
 		arg.ScheduledAt,
+		arg.ID,
 		arg.Region,
 		arg.DeploymentID,
 		arg.JobUid,

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -86,7 +87,14 @@ func (r *PlacementReconciler) reconcileJob(
 	}
 	backlogged := backlog(jobs) >= jobBacklog
 	if tick := run.advance(backlogged); !tick.IsZero() {
-		claim := locov1alpha1.JobRunRef{JobName: runJobName(app, tick), ScheduledAt: metav1.NewTime(tick)}
+		runID, mintErr := uuid.NewV7()
+		if mintErr != nil {
+			return ctrl.Result{}, fmt.Errorf("mint the run id of tick %s: %w", tick, mintErr)
+		}
+		claim := locov1alpha1.JobRunRef{
+			JobName: runJobName(app, tick), ScheduledAt: metav1.NewTime(tick),
+			RunID: runID.String(), Trigger: locov1alpha1.JobTriggerSchedule,
+		}
 		if err = run.start(ctx, claim); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -164,7 +172,7 @@ func (c *jobRun) commit(ctx context.Context) error {
 // pending is whether the claim's Job may not exist yet: its start is not recorded.
 func (c *jobRun) pending(claim *locov1alpha1.JobRunRef) bool {
 	status := c.app.Status.Job
-	if claim.RunID != "" {
+	if claim.Manual() {
 		return !slices.Contains(status.StartedManualRuns, claim.RunID)
 	}
 	if c.app.Spec.JobSpec.Manual() {
@@ -191,16 +199,16 @@ func (c *jobRun) settle(ctx context.Context) error {
 		}
 		return nil
 	}
-	dropped := claim.RunID != "" && !slices.Contains(c.app.Spec.JobSpec.ManualRuns, claim.RunID)
+	dropped := claim.Manual() && !slices.Contains(c.app.Spec.JobSpec.ManualRuns, claim.RunID)
 	if !c.pending(claim) || dropped {
 		status.ActiveRun = nil
 		return nil
 	}
-	if slices.Contains(c.app.Spec.JobSpec.CancelRunIDs, claim.RunID) {
+	if claim.Manual() && slices.Contains(c.app.Spec.JobSpec.CancelRunIDs, claim.RunID) {
 		status.ActiveRun = nil
 		return c.cancelUnstarted(ctx, claim.RunID)
 	}
-	if claim.RunID == "" && c.now.Sub(claim.ScheduledAt.Time) > jobLateStart {
+	if !claim.Manual() && c.now.Sub(claim.ScheduledAt.Time) > jobLateStart {
 		if !c.app.Spec.JobSpec.Suspend {
 			c.miss(locov1alpha1.JobMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
 		}
@@ -298,7 +306,8 @@ func (c *jobRun) startManual(ctx context.Context, backlogged bool) error {
 	}
 	for _, id := range queued {
 		claim := locov1alpha1.JobRunRef{
-			JobName: manualJobName(c.app, id), ScheduledAt: metav1.NewTime(c.now), RunID: id,
+			JobName: manualJobName(c.app, id), ScheduledAt: metav1.NewTime(c.now),
+			RunID: id, Trigger: locov1alpha1.JobTriggerManual,
 		}
 		return c.start(ctx, claim)
 	}
@@ -308,7 +317,8 @@ func (c *jobRun) startManual(ctx context.Context, backlogged bool) error {
 // cancelUnstarted records a manual run canceled before it started as a Job that never runs.
 func (c *jobRun) cancelUnstarted(ctx context.Context, runID string) error {
 	claim := locov1alpha1.JobRunRef{
-		JobName: manualJobName(c.app, runID), ScheduledAt: metav1.NewTime(c.now), RunID: runID,
+		JobName: manualJobName(c.app, runID), ScheduledAt: metav1.NewTime(c.now),
+		RunID: runID, Trigger: locov1alpha1.JobTriggerManual,
 	}
 	job, err := c.r.desiredRunJob(c.app, claim, c.envSecret)
 	if err != nil {
@@ -338,7 +348,7 @@ func (c *jobRun) start(ctx context.Context, claim locov1alpha1.JobRunRef) error 
 
 func (c *jobRun) started(claim *locov1alpha1.JobRunRef) {
 	status := c.app.Status.Job
-	if claim.RunID != "" {
+	if claim.Manual() {
 		if !slices.Contains(status.StartedManualRuns, claim.RunID) {
 			status.StartedManualRuns = append(status.StartedManualRuns, claim.RunID)
 		}
@@ -435,11 +445,7 @@ func (r *PlacementReconciler) claimedJob(
 }
 
 func servesClaim(app *locov1alpha1.Placement, job *batchv1.Job, claim *locov1alpha1.JobRunRef) bool {
-	if !ownedByPlacement(app, job) || job.Labels[locov1alpha1.LabelJobRunID] != claim.RunID {
-		return false
-	}
-	return claim.RunID != "" ||
-		job.Annotations[locov1alpha1.AnnotationJobScheduledAt] == claim.ScheduledAt.UTC().Format(time.RFC3339)
+	return ownedByPlacement(app, job) && job.Labels[locov1alpha1.LabelJobRunID] == claim.RunID
 }
 
 // createRunJob creates the claim's Job with its run-report finalizer; the claim's own Job counts as created.
@@ -485,7 +491,7 @@ func (r *PlacementReconciler) desiredRunJob(
 	spec := app.Spec.JobSpec
 	namespace := app.Namespace
 	template := podTemplate(app, namespace, envSecret, r.Telemetry, &spec.Resources, corev1.RestartPolicyNever)
-	template.WithLabels(map[string]string{labelRunJob: claim.JobName})
+	template.WithLabels(map[string]string{labelRunJob: claim.JobName, locov1alpha1.LabelJobRunID: claim.RunID})
 	raw, err := json.Marshal(template)
 	if err != nil {
 		return nil, fmt.Errorf("encode the pod template of job %s: %w", claim.JobName, err)
@@ -500,12 +506,12 @@ func (r *PlacementReconciler) desiredRunJob(
 	labels[managed.LabelComponent] = componentJob
 	labels[locov1alpha1.KeyPlacementID] = placementID
 	labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(revision, 10)
-	if claim.RunID != "" {
-		labels[locov1alpha1.LabelJobRunID] = claim.RunID
+	labels[locov1alpha1.LabelJobRunID] = claim.RunID
+	annotations := map[string]string{
+		locov1alpha1.AnnotationJobScheduledAt: claim.ScheduledAt.UTC().Format(time.RFC3339),
+		locov1alpha1.AnnotationDeploymentID:   app.Spec.DeploymentID,
+		locov1alpha1.AnnotationJobTrigger:     string(claim.Trigger),
 	}
-	annotations := map[string]string{}
-	annotations[locov1alpha1.AnnotationJobScheduledAt] = claim.ScheduledAt.UTC().Format(time.RFC3339)
-	annotations[locov1alpha1.AnnotationDeploymentID] = app.Spec.DeploymentID
 	return &batchv1.Job{
 		Name:        claim.JobName,
 		Namespace:   namespace,
@@ -596,10 +602,10 @@ func cancelRequested(spec *locov1alpha1.JobSpec, job *batchv1.Job) bool {
 	if slices.Contains(spec.CancelJobUIDs, string(job.UID)) {
 		return true
 	}
-	runID := job.Labels[locov1alpha1.LabelJobRunID]
-	if runID == "" {
+	if job.Annotations[locov1alpha1.AnnotationJobTrigger] != string(locov1alpha1.JobTriggerManual) {
 		return false
 	}
+	runID := job.Labels[locov1alpha1.LabelJobRunID]
 	// The control plane drops a run id only once it holds the run's result: an unfinished dropped run was canceled.
 	return slices.Contains(spec.CancelRunIDs, runID) || !slices.Contains(spec.ManualRuns, runID)
 }

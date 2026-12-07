@@ -21,6 +21,7 @@ TENANT_LABELS = {
     "loco.io/resource-id": "loco.resource.id",
 }
 BUILD_LABELS = {"loco.io/build-id": "loco.io/build-id"}
+RUN_LABELS = {"loco.io/job-run-id": "loco.run.id"}
 GATEWAY_LABELS = {
     "gateway.envoyproxy.io/owning-gateway-name": "gateway.envoyproxy.io/owning-gateway-name",
     "gateway.envoyproxy.io/owning-gateway-namespace": "gateway.envoyproxy.io/owning-gateway-namespace",
@@ -241,6 +242,7 @@ def test_client_tenancy_is_removed_before_kubernetes_attributes(worker_relays):
     stripped = (
         set(TENANT_LABELS.values())
         | set(BUILD_LABELS.values())
+        | set(RUN_LABELS.values())
         | set(GATEWAY_LABELS.values())
         | set(CLIENT_POD_IDENTITY)
     )
@@ -320,7 +322,7 @@ def test_tenancy_comes_from_pod_resource_labels(worker_relays):
             for rule in extract["labels"]
             if rule["from"] == "pod"
         }
-        expected = TENANT_LABELS | BUILD_LABELS | GATEWAY_LABELS
+        expected = TENANT_LABELS | BUILD_LABELS | RUN_LABELS | GATEWAY_LABELS
         if label == "node-collector-agent k8s_attributes/pod_uid":
             expected |= {"loco.io/platform-log-owner": "loco.platform.log.owner"}
         assert labels == expected, label

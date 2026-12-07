@@ -159,7 +159,8 @@ func fieldSQL(field logquery.Field, names LogNames, b binder) string {
 	case ResourceField:
 		return resourceSQL(field, names.Resources, b)
 	case RunField:
-		return runSQL(field, names.RunJobs, b)
+		field.Value = strings.ToLower(field.Value)
+		return stringMatch("RunId", field, b)
 	case TraceField:
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("TraceId", field, b)
@@ -245,15 +246,6 @@ func levelsMatching(field logquery.Field) []string {
 
 func levelSQL(field logquery.Field) string {
 	return levelColumn + " IN (" + strings.Join(levelsMatching(field), ",") + ")"
-}
-
-// runSQL matches the lines of the pods of the run's Job; a run without a Job matches nothing.
-func runSQL(field logquery.Field, runJobs map[string]string, b binder) string {
-	jobUID, ok := runJobs[strings.ToLower(field.Value)]
-	if !ok {
-		return "0"
-	}
-	return "JobUid = " + b.str(jobUID)
 }
 
 // resourceSQL matches the resources whose name equals the value or starts with it, ignoring case.

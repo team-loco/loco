@@ -49,7 +49,7 @@ func (f *queryFixture) insertPodLogs(t *testing.T, window time.Time) {
 		attributes := tenantAttributes(testUnknownWorkspaceID, testEnvironmentID, testResourceID)
 		attributes["k8s.pod.uid"] = row.pod
 		if row.pod == jobPodUID {
-			attributes["k8s.job.uid"] = "job-uid"
+			attributes["loco.run.id"] = "run-id"
 		}
 		record := map[string]string{}
 		if row.stream != "" {

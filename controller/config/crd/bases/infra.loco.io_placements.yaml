@@ -446,17 +446,25 @@ spec:
                       jobName:
                         type: string
                       runId:
-                        description: RunID is the manual run the Job serves; empty
-                          for a scheduled run.
+                        description: 'RunID is the run the Job serves: a ManualRuns
+                          id, or one the controller minted for a tick.'
                         type: string
                       scheduledAt:
                         description: ScheduledAt is the tick of a scheduled run, or
                           when the controller claimed a manual run.
                         format: date-time
                         type: string
+                      trigger:
+                        description: JobTrigger is what started a run.
+                        enum:
+                        - Schedule
+                        - Manual
+                        type: string
                     required:
                     - jobName
+                    - runId
                     - scheduledAt
+                    - trigger
                     type: object
                   lastTick:
                     description: LastTick is the newest tick the controller has handled,

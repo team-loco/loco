@@ -244,7 +244,8 @@ func claimPassed(app *locoControllerV1.Placement, job *batchv1.Job) bool {
 	if status == nil {
 		return false
 	}
-	if runID := job.Labels[locoControllerV1.LabelJobRunID]; runID != "" {
+	if manual(job) {
+		runID := job.Labels[locoControllerV1.LabelJobRunID]
 		started := slices.Contains(status.StartedManualRuns, runID)
 		return started || !slices.Contains(app.Spec.JobSpec.ManualRuns, runID)
 	}
@@ -308,10 +309,14 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 		JobUid:       string(job.UID),
 		JobName:      job.Name,
 		RunId:        job.Labels[locoControllerV1.LabelJobRunID],
+		Trigger:      deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_SCHEDULE,
 		DeploymentId: job.Annotations[locoControllerV1.AnnotationDeploymentID],
 		ScheduledAt:  timestamppb.New(scheduled),
 		Outcome:      outcome,
 		Attempts:     attemptReports(attempts),
+	}
+	if manual(job) {
+		report.Trigger = deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL
 	}
 	if job.Status.StartTime != nil {
 		report.StartedAt = timestamppb.New(job.Status.StartTime.Time)
@@ -325,6 +330,11 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 	}
 	report.Message = truncate(message, maxMessageLength)
 	return report, nil
+}
+
+// manual reports whether job serves a run the control plane requested.
+func manual(job *batchv1.Job) bool {
+	return job.Annotations[locoControllerV1.AnnotationJobTrigger] == string(locoControllerV1.JobTriggerManual)
 }
 
 func scheduledAt(job *batchv1.Job) (time.Time, error) {

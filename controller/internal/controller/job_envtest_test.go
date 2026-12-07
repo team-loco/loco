@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
@@ -295,6 +296,7 @@ var _ = Describe("Job placements", func() {
 		f.reconcile()
 		f.app.Status.Job.ActiveRun = &locov1alpha1.JobRunRef{
 			JobName: runJobName(f.app, tick(5)), ScheduledAt: metav1.NewTime(tick(5)),
+			RunID: "scheduled-1", Trigger: locov1alpha1.JobTriggerSchedule,
 		}
 		Expect(k8sClient.Status().Update(ctx, f.app)).To(Succeed())
 		f.update(func(spec *locov1alpha1.JobSpec) { spec.Schedule = "" })
@@ -398,9 +400,19 @@ var _ = Describe("Job placements", func() {
 		Expect(job.Labels).To(HaveKeyWithValue(locov1alpha1.KeyPlacementRevision, "1"))
 		Expect(job.Annotations).To(HaveKeyWithValue(locov1alpha1.AnnotationJobScheduledAt, "2027-01-04T10:05:00Z"))
 		Expect(job.Annotations).To(HaveKeyWithValue(locov1alpha1.AnnotationDeploymentID, "d-ticks"))
+		Expect(job.Annotations).To(HaveKeyWithValue(
+			locov1alpha1.AnnotationJobTrigger, string(locov1alpha1.JobTriggerSchedule)))
 		Expect(f.app.Status.Job.LastTick.Time).To(BeTemporally("==", tick(5)))
 		Expect(f.app.Status.Job.ActiveRun.JobName).To(Equal(job.Name))
 		Expect(f.app.Status.Job.NextTick.Time).To(BeTemporally("==", tick(10)))
+
+		runID, err := uuid.Parse(f.app.Status.Job.ActiveRun.RunID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(runID.Version()).To(Equal(uuid.Version(7)))
+		Expect(job.Labels).To(HaveKeyWithValue(locov1alpha1.LabelJobRunID, runID.String()))
+		Expect(job.Spec.Template.Labels).To(HaveKeyWithValue(locov1alpha1.LabelJobRunID, runID.String()))
+		f.reconcile()
+		Expect(f.job(job.Name).Spec.Suspend).NotTo(HaveValue(BeTrue()), "a scheduled run is not a dropped manual run")
 	})
 
 	It("starts the claimed tick once after a crash before its Job was created", func() {
@@ -411,10 +423,12 @@ var _ = Describe("Job placements", func() {
 		Expect(err).To(MatchError(errSimulatedCrash))
 		Expect(f.jobs()).To(BeEmpty())
 		Expect(f.app.Status.Job.ActiveRun.ScheduledAt.Time).To(BeTemporally("==", tick(5)))
+		claimed := f.app.Status.Job.ActiveRun.RunID
 
 		f.reconcile()
 		f.reconcile()
 		Expect(f.jobs()).To(HaveLen(1))
+		Expect(f.jobs()[0].Spec.Template.Labels).To(HaveKeyWithValue(locov1alpha1.LabelJobRunID, claimed))
 		Expect(f.app.Status.Job.LastTick.Time).To(BeTemporally("==", tick(5)))
 		Expect(f.missed()).To(BeEmpty())
 	})
@@ -529,6 +543,9 @@ var _ = Describe("Job placements", func() {
 		Expect(done.Annotations[locov1alpha1.AnnotationJobAttempts]).To(ContainSubstring(`"exitCode":0`))
 		manual := f.job(manualJobName(f.app, "run-1"))
 		Expect(manual.Labels).To(HaveKeyWithValue(locov1alpha1.LabelJobRunID, "run-1"))
+		Expect(manual.Spec.Template.Labels).To(HaveKeyWithValue(locov1alpha1.LabelJobRunID, "run-1"))
+		Expect(manual.Annotations).To(HaveKeyWithValue(
+			locov1alpha1.AnnotationJobTrigger, string(locov1alpha1.JobTriggerManual)))
 		Expect(f.app.Status.Job.StartedManualRuns).To(Equal([]string{"run-1"}))
 		Expect(f.app.Status.Job.ActiveRun.RunID).To(Equal("run-1"))
 
@@ -708,6 +725,7 @@ var _ = Describe("Job placements", func() {
 		for i := range jobKeptJobs + 1 {
 			claim := locov1alpha1.JobRunRef{
 				RunID:   fmt.Sprintf("run-%d", i),
+				Trigger: locov1alpha1.JobTriggerManual,
 				JobName: fmt.Sprintf("%s-done-%d", testAppName(f.app), i),
 			}
 			job, err := f.r.desiredRunJob(f.app, claim, envSecretMount{})
