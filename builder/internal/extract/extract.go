@@ -32,6 +32,7 @@ type extractor struct {
 	limits  Limits
 	written int64
 	entries int
+	tree    *archivepath.Tree
 }
 
 func Archive(r io.Reader, dest string, limits Limits) error {
@@ -47,7 +48,7 @@ func Archive(r io.Reader, dest string, limits Limits) error {
 	}
 	defer root.Close()
 
-	e := &extractor{root: root, limits: limits}
+	e := &extractor{root: root, limits: limits, tree: archivepath.NewTree()}
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -71,17 +72,16 @@ func Archive(r io.Reader, dest string, limits Limits) error {
 	return checkLinks(root)
 }
 
-func cleanName(name string) (string, error) {
-	return archivepath.Clean(name)
-}
-
 func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 	e.entries++
 	if e.limits.MaxEntries > 0 && e.entries > e.limits.MaxEntries {
 		return fmt.Errorf("archive has more than %d entries: %w", e.limits.MaxEntries, ErrLimitExceeded)
 	}
-	name, err := cleanName(hdr.Name)
+	name, err := archivepath.Clean(hdr.Name)
 	if err != nil {
+		return err
+	}
+	if err = e.tree.Add(name, hdr.Typeflag == tar.TypeSymlink); err != nil {
 		return err
 	}
 	switch hdr.Typeflag {
@@ -201,7 +201,7 @@ func (e *extractor) hardlink(name, target string) error {
 	if name == "." {
 		return fmt.Errorf("hard link %q replaces the build context", name)
 	}
-	cleanTarget, err := cleanName(target)
+	cleanTarget, err := archivepath.Clean(target)
 	if err != nil {
 		return fmt.Errorf("hard link %q: %w", name, err)
 	}

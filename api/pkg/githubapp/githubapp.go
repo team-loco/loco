@@ -71,6 +71,14 @@ type Config struct {
 type Error struct {
 	Status  int
 	Message string
+	// RateLimited is set when GitHub refused the request for the rate limit.
+	RateLimited bool
+}
+
+// Retryable reports whether the same request can succeed later: a timeout, the rate limit or a GitHub fault.
+func (e *Error) Retryable() bool {
+	return e.RateLimited || e.Status >= http.StatusInternalServerError ||
+		e.Status == http.StatusRequestTimeout || e.Status == http.StatusTooManyRequests
 }
 
 func (e *Error) Error() string {
@@ -442,5 +450,6 @@ func responseError(resp *http.Response) error {
 	if err != nil || json.Unmarshal(data, &body) != nil || body.Message == "" {
 		body.Message = http.StatusText(resp.StatusCode)
 	}
-	return &Error{Status: resp.StatusCode, Message: body.Message}
+	rateLimited := resp.Header.Get("X-Ratelimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""
+	return &Error{Status: resp.StatusCode, Message: body.Message, RateLimited: rateLimited}
 }

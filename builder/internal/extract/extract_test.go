@@ -156,7 +156,15 @@ func TestArchiveRejectsMaliciousEntries(t *testing.T) {
 				{name: "up", typeflag: tar.TypeSymlink, linkname: "here/.."},
 				{name: "up/escaped", typeflag: tar.TypeReg, body: "x"},
 			},
-			want: "escapes",
+			want: "overlaps a symlink",
+		},
+		{
+			name: "symlink below a symlink to the root",
+			entries: []entry{
+				{name: "d", typeflag: tar.TypeSymlink, linkname: "."},
+				{name: "d/l", typeflag: tar.TypeSymlink, linkname: "../outside"},
+			},
+			want: "overlaps a symlink",
 		},
 		{
 			name:    "hard link outside",

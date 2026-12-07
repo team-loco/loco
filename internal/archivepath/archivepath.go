@@ -16,6 +16,8 @@ var (
 	ErrInvalidName = errors.New("invalid archive entry name")
 	// ErrSymlinkEscapes means a symlink's target is empty, absolute, or outside the archive.
 	ErrSymlinkEscapes = errors.New("symlink points outside the build context")
+	// ErrThroughSymlink means an entry sits below a symlink, or a symlink replaces a directory.
+	ErrThroughSymlink = errors.New("entry overlaps a symlink in the archive")
 )
 
 // Clean returns the cleaned entry name, or ErrInvalidName for one that could write outside the archive root.
@@ -43,5 +45,37 @@ func CheckSymlink(name, target string) error {
 	if resolved == ".." || strings.HasPrefix(resolved, "../") {
 		return fmt.Errorf("%q points to %q: %w", name, target, ErrSymlinkEscapes)
 	}
+	return nil
+}
+
+// Tree checks each entry of an archive against the entries before it, so no entry lands below a
+// symlink of the archive and no symlink takes the place of a directory.
+type Tree struct {
+	links map[string]bool
+	dirs  map[string]bool
+}
+
+func NewTree() *Tree {
+	return &Tree{links: map[string]bool{}, dirs: map[string]bool{}}
+}
+
+// Add records the cleaned entry name, a symlink when symlink is set.
+func (t *Tree) Add(name string, symlink bool) error {
+	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+		if t.links[dir] {
+			return fmt.Errorf("%w: %q is below symlink %q", ErrThroughSymlink, name, dir)
+		}
+	}
+	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+		t.dirs[dir] = true
+	}
+	if !symlink {
+		delete(t.links, name)
+		return nil
+	}
+	if t.dirs[name] {
+		return fmt.Errorf("%w: symlink %q replaces a directory", ErrThroughSymlink, name)
+	}
+	t.links[name] = true
 	return nil
 }

@@ -24,6 +24,7 @@ var (
 	errRepoFlagsWithoutRepo = errors.New("--branch and --root need --repo")
 	errRepoNotInstalled     = errors.New("install the Loco GitHub App with access to the repository, then deploy again")
 	errGitHubUnavailable    = errors.New("this Loco install cannot deploy from GitHub")
+	errRepoOneService       = errors.New("--repo deploys exactly one service")
 )
 
 // repoSource is the repository --repo, --branch, --root and --dockerfile name; zero without --repo.
@@ -42,16 +43,28 @@ func readRepoSource(cmd *cobra.Command) (repoSource, error) {
 		}
 		return repoSource{}, nil
 	}
-	var source repoSource
-	var err error
-	for name, value := range map[string]*string{
-		"repo": &source.repository, "branch": &source.branch, "root": &source.root, "dockerfile": &source.dockerfile,
-	} {
-		if *value, err = flags.GetString(name); err != nil {
-			return repoSource{}, err
-		}
+	repository, err := flags.GetString("repo")
+	if err != nil {
+		return repoSource{}, err
 	}
-	return source, nil
+	branch, err := flags.GetString("branch")
+	if err != nil {
+		return repoSource{}, err
+	}
+	root, err := flags.GetString("root")
+	if err != nil {
+		return repoSource{}, err
+	}
+	dockerfile, err := flags.GetString("dockerfile")
+	if err != nil {
+		return repoSource{}, err
+	}
+	return repoSource{repository: repository, branch: branch, root: root, dockerfile: dockerfile}, nil
+}
+
+// enabled reports whether the deploy builds from a repository.
+func (s repoSource) enabled() bool {
+	return s.repository != ""
 }
 
 // resolveRepo finds the repository through the organization's GitHub installation, and fills in

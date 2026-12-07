@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"path"
 	"strings"
@@ -19,7 +18,6 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/buildsource"
@@ -31,14 +29,14 @@ import (
 )
 
 const (
-	buildSourceTypeGitHub = "github"
-	// GitHubSourceQueue is the River queue that downloads GitHub sources, and GitHubSourceWorkers
-	// how many one API replica downloads at once, each into a temporary file.
-	GitHubSourceQueue    = "github_sources"
-	GitHubSourceWorkers  = 2
-	gitHubSourceAttempts = 3
+	buildSourceTypeGitHub = buildsource.TypeGitHub
+	// GitHubSourceQueue downloads GitHub sources, GitHubSourceWorkers at once per replica.
+	GitHubSourceQueue   = "github_sources"
+	GitHubSourceWorkers = 2
+	// GitHubSourceAttempts is how often a download runs before its build fails.
+	GitHubSourceAttempts = 3
 
-	// The messages a failed build shows in place of errors that can name internal hosts.
+	// Failed builds show these messages, since the underlying errors can name internal hosts.
 	sourceUndownloaded     = "could not download the source from GitHub; build again"
 	sourceUnprepared       = "could not prepare the downloaded source; build again"
 	sourceUnstored         = "could not store the downloaded source; build again"
@@ -53,32 +51,19 @@ func (s *BuildServer) CreateGitHubBuild(
 	ctx context.Context,
 	req *buildv1.CreateGitHubBuildRequest,
 ) (*buildv1.CreateGitHubBuildResponse, error) {
-	if !s.enabled() {
-		return nil, buildsUnavailable(ErrBuildsNotEnabled)
-	}
-	if s.github == nil {
-		return nil, gitHubUnavailable()
-	}
-	resourceID, err := parseID("resource_id", req.GetResourceId())
-	if err != nil {
-		return nil, err
-	}
 	environmentID, err := parseID("environment_id", req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
 	}
-	if err = authorize(ctx, s.authz, actions.CreateBuild, resourceID); err != nil {
-		return nil, err
-	}
-	if _, err = s.buildCluster(ctx); err != nil {
-		return nil, err
-	}
-	resource, err := s.queries.GetResourceByID(ctx, resourceID)
+	resource, err := s.buildableResource(ctx, req.GetResourceId())
 	if err != nil {
-		return nil, fmt.Errorf("get resource %s: %w", resourceID, err)
+		return nil, err
+	}
+	if s.github == nil {
+		return nil, gitHubUnavailable()
 	}
 	source, err := s.queries.GetGitHubSource(ctx, genDb.GetGitHubSourceParams{
-		ResourceID: resourceID, EnvironmentID: environmentID,
+		ResourceID: resource.ID, EnvironmentID: environmentID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errNoGitHubSource
@@ -109,7 +94,7 @@ func (s *BuildServer) CreateGitHubBuild(
 			return insertErr
 		}
 		args := GitHubSourceArgs{BuildID: buildID, InstallationID: source.InstallationID}
-		opts := &river.InsertOpts{Queue: GitHubSourceQueue, MaxAttempts: gitHubSourceAttempts}
+		opts := &river.InsertOpts{Queue: GitHubSourceQueue, MaxAttempts: GitHubSourceAttempts}
 		if _, insertErr := s.jobs.InsertTx(ctx, tx, args, opts); insertErr != nil {
 			return fmt.Errorf("queue the GitHub source download: %w", insertErr)
 		}
@@ -137,9 +122,7 @@ type GitHubSourceArgs struct {
 
 func (GitHubSourceArgs) Kind() string { return "github_build_source" }
 
-// GitHubSourceWorker downloads a GitHub build's commit into the source bucket and queues the build
-// as StartBuild queues an uploaded one. GitHub and archive errors fail the build at once; other
-// errors retry, and fail it on the last attempt.
+// GitHubSourceWorker stores a GitHub build's commit as its source and queues it, retrying what a retry can fix.
 type GitHubSourceWorker struct {
 	river.WorkerDefaults[GitHubSourceArgs]
 
@@ -182,29 +165,32 @@ func (w *GitHubSourceWorker) Work(ctx context.Context, job *river.Job[GitHubSour
 	case errors.Is(err, context.Canceled):
 		// The API is stopping; River runs the job again.
 		return err
-	case permanentSourceError(err) || job.Attempt >= job.MaxAttempts:
+	case permanentSourceError(err), job.Attempt >= job.MaxAttempts:
 		return w.fail(ctx, build, err)
 	default:
 		return err
 	}
 }
 
-// download stores the commit and queues the build, unless the build stopped waiting meanwhile or
-// a newer build of the resource in the environment replaced it.
+// download stores the commit and queues the build, unless the build stopped waiting or a newer one replaced it.
 func (w *GitHubSourceWorker) download(ctx context.Context, build genDb.Build, installationID int64) error {
+	superseded, err := w.supersedeByNewer(ctx, build)
+	if err != nil || superseded {
+		return err
+	}
 	stored, err := w.store(ctx, build, installationID)
 	if err != nil || !stored {
 		return err
 	}
-	superseded, err := w.supersedeByNewer(ctx, build)
+	// A newer build requested during the download replaces this one too.
+	superseded, err = w.supersedeByNewer(ctx, build)
 	if err != nil || superseded {
 		return err
 	}
 	return queueUploadedBuild(ctx, w.db, w.queries, w.bucket, w.config, build)
 }
 
-// store writes the commit to the bucket without GitHub's top-level folder and records its size and
-// builder. It reports false, and deletes what it wrote, when the build stopped waiting meanwhile.
+// store writes the stripped commit to the bucket and records it, or deletes it and reports false for a stopped build.
 func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, installationID int64) (bool, error) {
 	if build.GitRepository == nil || build.GitCommit == nil {
 		return false, fmt.Errorf("build %s names no GitHub commit", build.ID)
@@ -237,7 +223,7 @@ func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, insta
 		limits,
 		path.Join(build.Context, locofile.DefaultDockerfile),
 	)
-	if errors.Is(err, buildsource.ErrInvalidArchive) || errors.Is(err, buildsource.ErrLimitExceeded) {
+	if errors.Is(err, buildsource.ErrInvalidArchive) {
 		return false, err
 	}
 	if err != nil {
@@ -273,8 +259,7 @@ func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, insta
 	return true, nil
 }
 
-// supersedeByNewer cancels the build when a newer one of the resource in the environment exists,
-// so a slow download never queues over it.
+// supersedeByNewer cancels the build when the resource has a newer one in the environment.
 func (w *GitHubSourceWorker) supersedeByNewer(ctx context.Context, build genDb.Build) (bool, error) {
 	newer, err := w.queries.GetNewerBuild(ctx, genDb.GetNewerBuildParams{
 		ResourceID: build.ResourceID, OriginEnvironmentID: build.OriginEnvironmentID,
@@ -346,6 +331,7 @@ func (w *GitHubSourceWorker) fail(ctx context.Context, build genDb.Build, cause 
 	if err != nil {
 		return fmt.Errorf("fail build %s: %w", build.ID, err)
 	}
+	deleteBuildSources(ctx, w.queries, w.bucket, buildSource{id: build.ID, key: build.SourceKey})
 	return nil
 }
 
@@ -363,14 +349,12 @@ func stepFailed(public string, err error) error {
 	return &sourceStepError{public: public, err: err}
 }
 
-// permanentSourceError reports a failure a retry cannot fix: GitHub refusing the request, a bad or
-// oversized archive, or no cluster that builds.
+// permanentSourceError reports a failure a retry cannot fix: GitHub refusing for good, or an unusable archive.
 func permanentSourceError(err error) bool {
 	if gitHubErr, ok := errors.AsType[*githubapp.Error](err); ok {
-		return gitHubErr.Status < http.StatusInternalServerError
+		return !gitHubErr.Retryable()
 	}
-	_, refused := errors.AsType[*connect.Error](err)
-	return refused || errors.Is(err, buildsource.ErrInvalidArchive) || errors.Is(err, buildsource.ErrLimitExceeded)
+	return errors.Is(err, buildsource.ErrInvalidArchive)
 }
 
 func sourceFailureMessage(err error) string {
@@ -380,7 +364,7 @@ func sourceFailureMessage(err error) string {
 	if connectErr, ok := errors.AsType[*connect.Error](err); ok {
 		return connectErr.Message()
 	}
-	if errors.Is(err, buildsource.ErrInvalidArchive) || errors.Is(err, buildsource.ErrLimitExceeded) {
+	if errors.Is(err, buildsource.ErrInvalidArchive) {
 		return err.Error()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {

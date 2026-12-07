@@ -70,7 +70,7 @@ var (
 
 const (
 	defaultSourceMaxBytes = 200 * 1024 * 1024
-	// The worker chart's builds.maxContextSize and builds.maxContextFiles defaults, which bound an uploaded source.
+	// The worker chart's builds.maxContextSize and builds.maxContextFiles defaults.
 	defaultSourceMaxContextBytes = 1 << 30
 	defaultSourceMaxContextFiles = 200000
 	defaultGitHubDownloadTimeout = 10 * time.Minute

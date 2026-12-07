@@ -181,7 +181,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
-	if repo.repository != "" {
+	if repo.enabled() {
 		if repo, err = resolveRepo(ctx, t, repo, os.Stdout); err != nil {
 			return err
 		}
@@ -196,7 +196,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
-	if repo.repository == "" {
+	if !repo.enabled() {
 		file, data, err = pinBuilders(dir, file, data, environment)
 		if err != nil {
 			return err
@@ -282,7 +282,7 @@ func packSource(
 	repo repoSource,
 	targets []buildTarget,
 ) (gitsource.Commit, *sourcepack.Archive, error) {
-	if repo.repository != "" {
+	if repo.enabled() {
 		return gitsource.Commit{}, nil, nil
 	}
 	commit, err := gitsource.Read(ctx, dir)
@@ -303,7 +303,10 @@ func startBuilds(
 	commit gitsource.Commit,
 	targets []buildTarget,
 ) (map[string]string, gitsource.Commit, error) {
-	if repo.repository != "" {
+	if repo.enabled() {
+		if len(targets) != 1 {
+			return nil, gitsource.Commit{}, errRepoOneService
+		}
 		build, err := buildFromRepo(ctx, t, targets[0], repo, os.Stdout)
 		if err != nil {
 			return nil, gitsource.Commit{}, err

@@ -73,11 +73,10 @@ type BuildConfig struct {
 	RegistryHost       string
 	RegistryPrefix     string
 	SourceMaxBytes     int64
-	// SourceMaxContextBytes and SourceMaxContextFiles bound a downloaded GitHub source's extracted
-	// size and entries, as the worker's builder bounds an uploaded one.
+	// SourceMaxContextBytes and SourceMaxContextFiles bound a downloaded source's extracted size and entries.
 	SourceMaxContextBytes int64
 	SourceMaxContextFiles int
-	// GitHubDownloadTimeout bounds downloading and storing one GitHub build's source.
+	// GitHubDownloadTimeout bounds one attempt to download and store a GitHub build's source.
 	GitHubDownloadTimeout time.Duration
 }
 
@@ -135,38 +134,14 @@ func (s *BuildServer) CreateBuild(
 	ctx context.Context,
 	req *buildv1.CreateBuildRequest,
 ) (*buildv1.CreateBuildResponse, error) {
-	if !s.enabled() {
-		return nil, buildsUnavailable(ErrBuildsNotEnabled)
-	}
-
-	resourceID, err := parseID("resource_id", req.GetResourceId())
+	resource, err := s.buildableResource(ctx, req.GetResourceId())
 	if err != nil {
 		return nil, err
 	}
-	p, err := principalFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err = check(ctx, s.authz, p, actions.New(actions.CreateBuild, resourceID)); err != nil {
-		return nil, err
-	}
-
-	if _, clusterErr := s.buildCluster(ctx); clusterErr != nil {
-		return nil, clusterErr
-	}
-
 	sourceSize := req.GetSourceSize()
 	if sourceSize > s.config.SourceMaxBytes {
 		tooLarge := fmt.Errorf("source is %d bytes, over the %d byte limit", sourceSize, s.config.SourceMaxBytes)
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicSourceTooLarge).WithCause(tooLarge)
-	}
-
-	resource, err := s.queries.GetResourceByID(ctx, resourceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrResourceNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get resource %s: %w", resourceID, err)
 	}
 
 	var originEnvironmentID *uuid.UUID
@@ -228,6 +203,31 @@ func (s *BuildServer) CreateBuild(
 		UploadUrl:       uploadURL,
 		UploadExpiresAt: uploadExpiresAt,
 	}, nil
+}
+
+// buildableResource returns the resource once the caller may build it and a cluster accepts builds.
+func (s *BuildServer) buildableResource(ctx context.Context, rawResourceID string) (genDb.Resource, error) {
+	if !s.enabled() {
+		return genDb.Resource{}, buildsUnavailable(ErrBuildsNotEnabled)
+	}
+	resourceID, err := parseID("resource_id", rawResourceID)
+	if err != nil {
+		return genDb.Resource{}, err
+	}
+	if err = authorize(ctx, s.authz, actions.CreateBuild, resourceID); err != nil {
+		return genDb.Resource{}, err
+	}
+	if _, err = s.buildCluster(ctx); err != nil {
+		return genDb.Resource{}, err
+	}
+	resource, err := s.queries.GetResourceByID(ctx, resourceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.Resource{}, ErrResourceNotFound
+	}
+	if err != nil {
+		return genDb.Resource{}, fmt.Errorf("get resource %s: %w", resourceID, err)
+	}
+	return resource, nil
 }
 
 // insertBuild records a requested build of the resource with its image repository, platform and

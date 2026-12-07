@@ -219,12 +219,12 @@ WITH expired AS MATERIALIZED (
 )
 UPDATE builds
 SET status = 'failed',
-    message = sqlc.arg(message),
+    message = CASE WHEN source_type = 'github' THEN sqlc.arg(download_message) ELSE sqlc.arg(message) END,
     finished_at = NOW()
 WHERE id IN (SELECT id FROM expired)
   AND resource_id IN (SELECT id FROM locked)
   AND status = 'awaiting_upload'
-RETURNING id, resource_id;
+RETURNING id, resource_id, source_type;
 
 -- name: ListUndeletedBuildSources :many
 SELECT id, source_key FROM builds

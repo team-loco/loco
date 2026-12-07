@@ -265,9 +265,9 @@ const expireAwaitingUploadBuilds = `-- name: ExpireAwaitingUploadBuilds :many
 WITH expired AS MATERIALIZED (
   SELECT e.id, e.resource_id FROM builds e
   WHERE e.status = 'awaiting_upload'
-    AND e.created_at < $2
+    AND e.created_at < $3
   ORDER BY e.created_at, e.id
-  LIMIT $3
+  LIMIT $4
 ), locked AS MATERIALIZED (
   SELECT r.id FROM resources r
   WHERE r.id IN (SELECT resource_id FROM expired)
@@ -276,28 +276,35 @@ WITH expired AS MATERIALIZED (
 )
 UPDATE builds
 SET status = 'failed',
-    message = $1,
+    message = CASE WHEN source_type = 'github' THEN $1 ELSE $2 END,
     finished_at = NOW()
 WHERE id IN (SELECT id FROM expired)
   AND resource_id IN (SELECT id FROM locked)
   AND status = 'awaiting_upload'
-RETURNING id, resource_id
+RETURNING id, resource_id, source_type
 `
 
 type ExpireAwaitingUploadBuildsParams struct {
-	Message       string    `json:"message"`
-	CreatedBefore time.Time `json:"createdBefore"`
-	MaxBuilds     int32     `json:"maxBuilds"`
+	DownloadMessage string    `json:"downloadMessage"`
+	Message         string    `json:"message"`
+	CreatedBefore   time.Time `json:"createdBefore"`
+	MaxBuilds       int32     `json:"maxBuilds"`
 }
 
 type ExpireAwaitingUploadBuildsRow struct {
 	ID         uuid.UUID `json:"id"`
 	ResourceID uuid.UUID `json:"resourceId"`
+	SourceType string    `json:"sourceType"`
 }
 
 // Locks each build's resource before the build, in resource id order.
 func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error) {
-	rows, err := q.db.Query(ctx, expireAwaitingUploadBuilds, arg.Message, arg.CreatedBefore, arg.MaxBuilds)
+	rows, err := q.db.Query(ctx, expireAwaitingUploadBuilds,
+		arg.DownloadMessage,
+		arg.Message,
+		arg.CreatedBefore,
+		arg.MaxBuilds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +312,7 @@ func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwai
 	var items []ExpireAwaitingUploadBuildsRow
 	for rows.Next() {
 		var i ExpireAwaitingUploadBuildsRow
-		if err := rows.Scan(&i.ID, &i.ResourceID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ResourceID, &i.SourceType); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

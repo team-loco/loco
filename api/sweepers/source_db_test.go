@@ -108,19 +108,19 @@ func (f *sweepFixture) sourceDeleted(t *testing.T, id uuid.UUID) bool {
 	return f.build(t, id).SourceDeletedAt != nil
 }
 
-func (f *sweepFixture) wantFailureEvent(t *testing.T, id uuid.UUID, message string) {
+func (f *sweepFixture) wantFailureEvent(t *testing.T, id uuid.UUID, message, reason string) {
 	t.Helper()
 	var count int
 	err := f.pool.QueryRow(f.ctx, `
 SELECT count(*) FROM events
 WHERE subject_id = $1 AND type = $2 AND message = $3 AND reason = $4 AND producer_type = 'scheduler'`,
-		id, events.BuildFailed, message, events.BuildFailureUploadExpired).Scan(&count)
+		id, events.BuildFailed, message, reason).Scan(&count)
 	if err != nil {
 		t.Fatalf("count build events: %v", err)
 	}
 	if count != 1 {
 		t.Fatalf("build %s has %d %s events from the scheduler with message %q and reason %s, want 1",
-			id, count, events.BuildFailed, message, events.BuildFailureUploadExpired)
+			id, count, events.BuildFailed, message, reason)
 	}
 }
 
@@ -159,7 +159,7 @@ func TestSweepExpiresAbandonedUploads(t *testing.T) {
 		t.Fatalf("deployment.failed producer = %s, want scheduler", producer)
 	}
 	for _, id := range []uuid.UUID{waitingID, uploadedID} {
-		f.wantFailureEvent(t, id, sourceUploadExpired)
+		f.wantFailureEvent(t, id, sourceUploadExpired, events.BuildFailureUploadExpired)
 		build := f.build(t, id)
 		wantStatus(t, build, genDb.BuildStatusFailed)
 		if build.Message != sourceUploadExpired {
@@ -185,6 +185,30 @@ func TestSweepExpiresAbandonedUploads(t *testing.T) {
 	if f.sourceDeleted(t, queuedID) {
 		t.Fatal("the queued build's source is marked deleted")
 	}
+}
+
+func TestSweepExpiresAGitHubBuildAsAnUnfinishedDownload(t *testing.T) {
+	t.Parallel()
+	f := newSweepFixture(t)
+	id := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
+	if _, err := f.pool.Exec(
+		f.ctx,
+		"UPDATE builds SET source_type = $2 WHERE id = $1",
+		id,
+		buildsource.TypeGitHub,
+	); err != nil {
+		t.Fatal(err)
+	}
+	f.sweeper.now = func() time.Time {
+		return time.Now().Add(buildsource.UploadURLTTL + testSourceSweep.UploadGrace + testSweepSkew)
+	}
+	if result := f.sweep(t); result.Expired != 1 {
+		t.Fatalf("expired %d builds, want 1", result.Expired)
+	}
+	if build := f.build(t, id); build.Message != sourceDownloadExpired {
+		t.Fatalf("message = %q, want %q", build.Message, sourceDownloadExpired)
+	}
+	f.wantFailureEvent(t, id, sourceDownloadExpired, events.BuildFailureSourceDownload)
 }
 
 func TestSweepExpiresAnUploadAfterTheResourceLock(t *testing.T) {

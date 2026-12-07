@@ -48,3 +48,33 @@ func TestCheckSymlink(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeRefusesEntriesThroughSymlinks(t *testing.T) {
+	t.Parallel()
+	type entry struct {
+		name    string
+		symlink bool
+	}
+	for name, entries := range map[string][]entry{
+		"below a symlink":               {{"d", true}, {"d/l", true}},
+		"deep below a symlink":          {{"a/d", true}, {"a/d/b/f", false}},
+		"symlink replacing a directory": {{"d/f", false}, {"d", true}},
+	} {
+		tree := archivepath.NewTree()
+		var err error
+		for _, e := range entries {
+			if err = tree.Add(e.name, e.symlink); err != nil {
+				break
+			}
+		}
+		if !errors.Is(err, archivepath.ErrThroughSymlink) {
+			t.Errorf("%s: err = %v, want ErrThroughSymlink", name, err)
+		}
+	}
+	tree := archivepath.NewTree()
+	for _, e := range []entry{{"d/f", false}, {"l", true}, {"l", false}, {"l/f", false}, {"d/g", true}} {
+		if err := tree.Add(e.name, e.symlink); err != nil {
+			t.Fatalf("Add(%q) = %v", e.name, err)
+		}
+	}
+}

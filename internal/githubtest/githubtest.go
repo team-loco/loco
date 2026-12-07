@@ -82,6 +82,15 @@ type Server struct {
 	tokens map[string]grant
 	// OnArchive, when set before the server is shared, runs before each archive download is served.
 	OnArchive func()
+	// throttled is how many more archive requests get a rate-limit refusal.
+	throttled int
+}
+
+// Throttle refuses the next n archive requests for the rate limit, as GitHub does.
+func (s *Server) Throttle(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.throttled = n
 }
 
 // New starts a server that the test's cleanup stops.
@@ -482,7 +491,16 @@ func (s *Server) branch(w http.ResponseWriter, r *http.Request, _ int64, inst *i
 func (s *Server) tarball(w http.ResponseWriter, r *http.Request, id int64, inst *installation) {
 	s.mu.Lock()
 	repo := inst.find(r)
+	throttled := s.throttled > 0
+	if throttled {
+		s.throttled--
+	}
 	s.mu.Unlock()
+	if throttled {
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{messageField: "API rate limit exceeded"})
+		return
+	}
 	if repo == nil {
 		notFound(w, "Not Found")
 		return

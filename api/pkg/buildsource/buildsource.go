@@ -16,6 +16,8 @@ const (
 	UploadURLTTL = 15 * time.Minute
 	// KeyPrefix starts the bucket key of every build source.
 	KeyPrefix = "sources/"
+	// TypeGitHub is the source type of a build the API downloads from GitHub.
+	TypeGitHub = "github"
 )
 
 type Deleter interface {

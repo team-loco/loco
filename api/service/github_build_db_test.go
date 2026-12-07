@@ -156,7 +156,7 @@ func (f *gitHubBuildFixture) attempt(ctx context.Context, t *testing.T, build *b
 		t.Fatal(err)
 	}
 	job := &river.Job[GitHubSourceArgs]{
-		JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: gitHubSourceAttempts}, Args: args,
+		JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: GitHubSourceAttempts}, Args: args,
 	}
 	return f.worker.Work(ctx, job)
 }
@@ -424,9 +424,14 @@ func TestGitHubBuildDownloadYieldsToANewerBuild(t *testing.T) {
 	f.saveSource(t, ".", nil)
 	older := f.createGitHubBuild(t)
 	newer := f.createGitHubBuild(t)
+	downloads := 0
+	f.host.OnArchive = func() { downloads++ }
 
 	f.work(t, older)
 
+	if downloads != 0 {
+		t.Fatalf("the superseded build downloaded its source %d times", downloads)
+	}
 	canceled := f.get(t, older.GetId())
 	wantStatus(t, canceled, buildv1.BuildStatus_BUILD_STATUS_CANCELED)
 	if canceled.GetMessage() != "superseded by build "+newer.GetId() {
@@ -445,7 +450,7 @@ func TestGitHubBuildRetriesAStoreFailureAndFailsOnTheLastAttempt(t *testing.T) {
 	f.saveSource(t, ".", nil)
 	build := f.createGitHubBuild(t)
 	key := buildsource.Key(uuid.MustParse(build.GetId()))
-	f.bucket.FailPuts(key, gitHubSourceAttempts)
+	f.bucket.FailPuts(key, GitHubSourceAttempts)
 
 	if err := f.attempt(t.Context(), t, build, 1); err == nil {
 		t.Fatal("a failed store completed the job")
@@ -454,17 +459,64 @@ func TestGitHubBuildRetriesAStoreFailureAndFailsOnTheLastAttempt(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := f.attempt(canceled, t, build, gitHubSourceAttempts); err == nil {
+	if err := f.attempt(canceled, t, build, GitHubSourceAttempts); err == nil {
 		t.Fatal("a stopped job completed")
 	}
 	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
 
-	if err := f.attempt(t.Context(), t, build, gitHubSourceAttempts); err != nil {
+	if err := f.attempt(t.Context(), t, build, GitHubSourceAttempts); err != nil {
 		t.Fatalf("last attempt: %v", err)
 	}
 	failed := f.get(t, build.GetId())
 	wantStatus(t, failed, buildv1.BuildStatus_BUILD_STATUS_FAILED)
 	if failed.GetMessage() != sourceUnstored {
 		t.Fatalf("message = %q, want %q", failed.GetMessage(), sourceUnstored)
+	}
+}
+
+func TestGitHubBuildRetriesARateLimitedDownload(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
+	f.saveSource(t, ".", nil)
+	build := f.createGitHubBuild(t)
+	f.host.Throttle(1)
+
+	if err := f.attempt(t.Context(), t, build, 1); err == nil {
+		t.Fatal("a rate-limited download completed the job")
+	}
+	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+
+	if err := f.attempt(t.Context(), t, build, 2); err != nil {
+		t.Fatalf("second attempt: %v", err)
+	}
+	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_QUEUED)
+}
+
+func TestGitHubBuildRetriesWithoutABuildCluster(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
+	f.saveSource(t, ".", nil)
+	build := f.createGitHubBuild(t)
+	f.disableBuilds(t, f.clusterID)
+	f.disableBuilds(t, f.otherCluster)
+	key := buildsource.Key(uuid.MustParse(build.GetId()))
+
+	if err := f.attempt(t.Context(), t, build, 1); err == nil {
+		t.Fatal("the job completed without a build cluster")
+	}
+	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+
+	if err := f.attempt(t.Context(), t, build, GitHubSourceAttempts); err != nil {
+		t.Fatalf("last attempt: %v", err)
+	}
+	failed := f.get(t, build.GetId())
+	wantStatus(t, failed, buildv1.BuildStatus_BUILD_STATUS_FAILED)
+	if !strings.Contains(failed.GetMessage(), "no cluster in this install accepts builds") {
+		t.Fatalf("message = %q", failed.GetMessage())
+	}
+	if f.bucket.Has(key) {
+		t.Fatal("the failed build kept its stored source")
 	}
 }

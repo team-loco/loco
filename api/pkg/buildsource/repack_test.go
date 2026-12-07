@@ -233,3 +233,38 @@ func corruptChecksum(archive []byte) []byte {
 func trimTrailer(archive []byte) []byte {
 	return archive[:len(archive)-8]
 }
+
+var errReset = errors.New("connection reset by peer")
+
+// failingReader serves data, then fails as a dropped connection does.
+type failingReader struct{ data []byte }
+
+func (f *failingReader) Read(p []byte) (int, error) {
+	if len(f.data) == 0 {
+		return 0, errReset
+	}
+	n := copy(p, f.data)
+	f.data = f.data[n:]
+	return n, nil
+}
+
+func TestRepackPassesThroughASourceReadError(t *testing.T) {
+	t.Parallel()
+	archive := tarball(t, entry{name: topA, body: strings.Repeat("a", 4096)})
+	_, err := buildsource.Repack(&failingReader{data: archive[:len(archive)/2]}, io.Discard, limits, "Dockerfile")
+	if !errors.Is(err, errReset) || errors.Is(err, buildsource.ErrInvalidArchive) {
+		t.Fatalf("err = %v, want the read error and not ErrInvalidArchive", err)
+	}
+}
+
+func TestRepackRefusesAnEntryBelowASymlink(t *testing.T) {
+	t.Parallel()
+	archive := tarball(t,
+		entry{name: "top/d", typeflag: tar.TypeSymlink, linkname: "."},
+		entry{name: "top/d/l", typeflag: tar.TypeSymlink, linkname: "../outside"},
+	)
+	if _, err := buildsource.Repack(bytes.NewReader(archive), io.Discard, limits, "Dockerfile"); !errors.Is(
+		err, buildsource.ErrInvalidArchive) {
+		t.Fatalf("err = %v, want ErrInvalidArchive", err)
+	}
+}

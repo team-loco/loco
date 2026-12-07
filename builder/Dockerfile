@@ -11,6 +11,7 @@ COPY go.mod go.sum /app/
 COPY builder/go.mod builder/go.sum ./
 RUN go mod download || go mod download
 
+COPY internal/archivepath /app/internal/archivepath
 COPY internal/buildinfo /app/internal/buildinfo
 COPY internal/contextcause /app/internal/contextcause
 COPY internal/sleep /app/internal/sleep

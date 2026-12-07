@@ -16,41 +16,40 @@ import (
 const maxTrailingBytes = 1 << 20
 
 var (
-	// ErrInvalidArchive means the archive is not a gzipped tarball of one top-level folder with safe paths.
+	// ErrInvalidArchive means the archive cannot be built: malformed, unsafe, or over its Limits.
 	ErrInvalidArchive = errors.New("invalid source archive")
 	// ErrLimitExceeded means the archive is over one of its Limits.
-	ErrLimitExceeded = errors.New("source archive is too large")
+	ErrLimitExceeded = fmt.Errorf("%w: it is too large", ErrInvalidArchive)
 )
 
-// Limits bound a downloaded source the way an uploaded one is bounded: its compressed size, as
-// the API caps uploads, and its extracted size and entries, as the builder caps extraction.
+// Limits are the upload's compressed size and the builder's extracted size and entry count.
 type Limits struct {
 	MaxArchiveBytes int64
 	MaxContextBytes int64
 	MaxEntries      int
 }
 
-// Repack copies a commit archive as repository hosts serve it, a gzipped tarball with every entry
-// under one top-level folder, to w as a gzipped tarball without that folder. It reports whether
-// probe, relative to the stripped root, names a regular file or a symlink chain that ends at one.
+// Repack copies a commit archive to w without its top-level folder and reports whether probe names a regular file.
 func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error) {
-	input := &cappedReader{r: r, limit: limits.MaxArchiveBytes}
+	input := &sourceReader{r: r, limit: limits.MaxArchiveBytes}
+	output := &sinkWriter{w: w}
 	gz, err := gzip.NewReader(input)
 	if err != nil {
-		return false, input.blame(fmt.Errorf("%w: %w", ErrInvalidArchive, err))
+		return false, cause(input, output, fmt.Errorf("%w: %w", ErrInvalidArchive, err))
 	}
-	out := gzip.NewWriter(w)
+	out := gzip.NewWriter(output)
 	tw := tar.NewWriter(out)
 	rp := repacker{
-		in: tar.NewReader(gz), out: tw, limits: limits, files: map[string]bool{}, links: map[string]string{},
+		in: tar.NewReader(gz), out: tw, limits: limits, tree: archivepath.NewTree(),
+		files: map[string]bool{}, links: map[string]string{},
 	}
 	if err = rp.copy(); err != nil {
-		return false, input.blame(err)
+		return false, cause(input, output, err)
 	}
 	// Reading past the tar end checks the gzip trailer, so a corrupted or truncated download fails.
 	trailing, err := io.CopyN(io.Discard, gz, maxTrailingBytes+1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return false, input.blame(fmt.Errorf("%w: %w", ErrInvalidArchive, err))
+		return false, cause(input, output, fmt.Errorf("%w: %w", ErrInvalidArchive, err))
 	}
 	if trailing > maxTrailingBytes {
 		return false, fmt.Errorf("%w: data after the tar archive", ErrInvalidArchive)
@@ -71,7 +70,8 @@ type repacker struct {
 	top     string
 	entries int
 	written int64
-	// files and links record the regular files and symlinks, to resolve the probe after the copy.
+	tree    *archivepath.Tree
+	// files and links record the regular files and symlinks for resolving the probe.
 	files map[string]bool
 	links map[string]string
 }
@@ -122,6 +122,9 @@ func (rp *repacker) entry(hdr *tar.Header) error {
 	if rp.entries > rp.limits.MaxEntries {
 		return fmt.Errorf("%w: more than %d entries", ErrLimitExceeded, rp.limits.MaxEntries)
 	}
+	if err = rp.tree.Add(name, hdr.Typeflag == tar.TypeSymlink); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidArchive, err)
+	}
 	out := &tar.Header{Name: name, Mode: hdr.Mode, ModTime: hdr.ModTime, Typeflag: hdr.Typeflag}
 	switch hdr.Typeflag {
 	case tar.TypeDir:
@@ -170,14 +173,15 @@ func (rp *repacker) strip(name string) (string, error) {
 	return cleaned, nil
 }
 
-// cappedReader fails a read once more than limit bytes came through, so a large archive stops there.
-type cappedReader struct {
-	r     io.Reader
-	limit int64
-	read  int64
+// sourceReader fails a read once more than limit bytes came through, and keeps the source's own read error.
+type sourceReader struct {
+	r      io.Reader
+	limit  int64
+	read   int64
+	failed error
 }
 
-func (c *cappedReader) Read(p []byte) (int, error) {
+func (c *sourceReader) Read(p []byte) (int, error) {
 	if c.read > c.limit {
 		return 0, ErrLimitExceeded
 	}
@@ -186,13 +190,35 @@ func (c *cappedReader) Read(p []byte) (int, error) {
 	}
 	n, err := c.r.Read(p)
 	c.read += int64(n)
+	if err != nil && !errors.Is(err, io.EOF) {
+		c.failed = err
+	}
 	return n, err
 }
 
-// blame reports the size limit instead of err when the archive ran past it.
-func (c *cappedReader) blame(err error) error {
-	if c.read > c.limit {
-		return fmt.Errorf("%w: more than %d bytes compressed", ErrLimitExceeded, c.limit)
+// sinkWriter keeps the error of a failed write.
+type sinkWriter struct {
+	w      io.Writer
+	failed error
+}
+
+func (s *sinkWriter) Write(p []byte) (int, error) {
+	n, err := s.w.Write(p)
+	if err != nil {
+		s.failed = err
+	}
+	return n, err
+}
+
+// cause is the error a failed Repack returns: the size limit, a read or write failure, or err.
+func cause(input *sourceReader, output *sinkWriter, err error) error {
+	switch {
+	case input.read > input.limit:
+		return fmt.Errorf("%w: more than %d bytes compressed", ErrLimitExceeded, input.limit)
+	case input.failed != nil:
+		return fmt.Errorf("read the source: %w", input.failed)
+	case output.failed != nil:
+		return fmt.Errorf("write the source: %w", output.failed)
 	}
 	return err
 }
