@@ -368,9 +368,9 @@ test("the builds table keeps its expand column first", async () => {
 			.elements()
 			.map((node) => node.getAttribute("aria-label"));
 	await expect.poll(() => labels()[0]).toBe("Details");
-	await moveColumn(table, "Status", "Details");
-	expect(labels()[0]).toBe("Details");
 	await moveColumn(table, "Details", "Status");
+	expect(labels()[0]).toBe("Details");
+	await moveColumn(table, "Status", "Details");
 	expect(labels()[0]).toBe("Details");
 });
 

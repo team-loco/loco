@@ -85,7 +85,7 @@ export interface DataColumnMeta {
 	/** Keeps the column at the right edge while the table scrolls sideways, end-aligned and as wide as its content; the first column always stays at the left. */
 	pinEnd?: boolean;
 	/** Keeps the column where it is: the viewer can't drag it or drop another column on it. */
-	fixed?: boolean;
+	locked?: boolean;
 	/** Hides the column below 768px. */
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
@@ -747,9 +747,9 @@ export function DataTable<T extends RowData>({
 	);
 }
 
-/** Every column moves but the fixed ones and the one pinned to the end. */
+/** Every column moves but the locked ones and the one pinned to the end. */
 function columnMovable(meta: DataColumnMeta | undefined): boolean {
-	return meta?.fixed !== true && meta?.pinEnd !== true;
+	return meta?.locked !== true && meta?.pinEnd !== true;
 }
 
 /** A chevron column that shows or hides the details of row `openId`; `name` completes "Show …" and "Hide …". */
@@ -763,7 +763,7 @@ export function expandColumn<T extends RowData>(
 		size: 40,
 		minSize: 40,
 		enableResizing: false,
-		meta: { label: "Details", fit: true, fixed: true },
+		meta: { label: "Details", fit: true, locked: true },
 		cell: ({ row }) => {
 			const expanded = openId === row.id;
 			return (
