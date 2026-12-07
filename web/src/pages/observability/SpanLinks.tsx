@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
 
 import { durationLabel, spanError, spanLinkSearch, spanStatus, timestampMs } from "./traces";
 
+// Each linked trace is fetched in full; links beyond these traces show their IDs.
+const MAX_RESOLVED_TRACES = 10;
+
 export function SpanLinks({
 	span,
 	linkedFrom,
@@ -30,9 +33,9 @@ export function SpanLinks({
 	const timePref = useTimePreferences();
 	const transport = useTransport();
 	const { workspaceId, installation, environmentId, scopedResourceIds } = useObs();
-	const traceIds = [...new Set(span.links.map((link) => link.traceId))].filter(
-		(id) => id !== "" && id !== span.traceId,
-	);
+	const traceIds = [...new Set(span.links.map((link) => link.traceId))]
+		.filter((id) => id !== "" && id !== span.traceId)
+		.slice(0, MAX_RESOLVED_TRACES);
 	const targets = useQueries({
 		queries: traceIds.map((traceId) =>
 			getTraceQueryOptions(transport, {
@@ -52,10 +55,11 @@ export function SpanLinks({
 				error: null,
 			};
 		const result = targets[traceIds.indexOf(traceId)];
+		if (result === undefined) return null;
 		return {
-			span: result?.data?.spans.find((target) => target.spanId === spanId),
-			pending: result?.isPending ?? false,
-			error: result?.error ?? null,
+			span: result.data?.spans.find((target) => target.spanId === spanId),
+			pending: result.isPending,
+			error: result.error,
 		};
 	};
 	return (
@@ -66,16 +70,16 @@ export function SpanLinks({
 					<ol className="m-0 flex list-none flex-col gap-3 p-0">
 						{span.links.map((link, index) => {
 							const target = linkedTarget(link.traceId, link.spanId);
-							let title = "Span unavailable";
-							if (target.pending) title = "Loading linked span…";
-							if (target.span !== undefined) title = target.span.name || "Unnamed span";
+							let title = target === null ? `${link.traceId}, ${link.spanId}` : "Span unavailable";
+							if (target?.pending === true) title = "Loading linked span…";
+							if (target?.span !== undefined) title = target.span.name || "Unnamed span";
 							return (
 								<li key={`${index.toString()}:${link.spanId}`} className="min-w-0">
 									<LinkCard
 										target={spanLinkSearch(search, link.traceId, link.spanId)}
 										title={<span className="min-w-0 truncate font-mono">{title}</span>}
 									>
-										{target.span !== undefined && (
+										{target?.span !== undefined && (
 											<span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg3">
 												<span>{target.span.serviceName}</span>
 												<span className="font-mono">
@@ -85,7 +89,7 @@ export function SpanLinks({
 												<Badge tone={spanError(target.span) ? "bad" : "muted"}>{spanStatus(target.span)}</Badge>
 											</span>
 										)}
-										{target.error !== null && (
+										{target?.error instanceof Error && (
 											<p role="alert" className="m-0 mt-1 text-bad-fg">
 												{getErrorMessage(target.error, "Couldn’t load linked span")}
 											</p>
