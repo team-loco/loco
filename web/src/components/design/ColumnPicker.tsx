@@ -71,10 +71,7 @@ export function ColumnPicker({
 			create: true,
 		});
 	const groups = Map.groupBy(items, (option) => option.group ?? "Columns");
-	const selected: Item[] = columns.flatMap((key) => {
-		const option = options.find((item) => item.key === key);
-		return option === undefined ? [] : [option];
-	});
+	const selected: Item[] = columns.flatMap((key) => options.find((item) => item.key === key) ?? []);
 	return (
 		<Combobox
 			multiple

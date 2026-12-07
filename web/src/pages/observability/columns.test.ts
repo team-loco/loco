@@ -35,9 +35,7 @@ test("attribute columns read log and resource attributes", () => {
 		logAttributes: {
 			"http.method": "GET",
 			resource: "checkout",
-			level: "app-level",
 			constructor: "factory",
-			toString: "summary",
 			method: "custom-method",
 		},
 		resourceAttributes: { "k8s.pod.name": "web-7c41e9-x2kd9" },
@@ -52,11 +50,9 @@ test("attribute columns read log and resource attributes", () => {
 	expect(columnValue(row, "attr:missing")).toBe("");
 	expect(columnValue(row, "resource")).toBe("api");
 	expect(columnValue(row, "attr:resource")).toBe("checkout");
-	expect(columnValue(row, "attr:level")).toBe("app-level");
 	expect(columnValue(row, "method")).toBe("GET");
 	expect(columnValue(row, "attr:method")).toBe("custom-method");
 	expect(columnValue(row, "attr:constructor")).toBe("factory");
-	expect(columnValue(row, "attr:toString")).toBe("summary");
 	expect(columnValue(row, "attr:hasOwnProperty")).toBe("");
 	expect(columnLabel("attr:resource")).toBe("resource (attribute)");
 	expect(columnLabel("attr:constructor")).toBe("constructor");

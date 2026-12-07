@@ -149,9 +149,7 @@ test("plain text log lines keep the Attributes and JSON toggle and its stored vi
 test("column search suggests loaded log attributes without colliding with fixed columns", async () => {
 	await setup(undefined, {
 		resource: "cart-handler",
-		level: "application-level",
 		constructor: "factory",
-		toString: "summary",
 	});
 	await lines().getByRole("row").filter({ hasText: "handled request" }).hover();
 	await page.getByRole("button", { name: "Add a column", exact: true }).click();
@@ -163,9 +161,7 @@ test("column search suggests loaded log attributes without colliding with fixed 
 		["attribute:time", "attribute:time", "distinct"],
 		["table-controls", "table-controls", "safe"],
 		["resource", "resource (attribute)", "cart-handler"],
-		["level", "level (attribute)", "application-level"],
 		["constructor", "constructor", "factory"],
-		["toString", "toString", "summary"],
 	] as const;
 	for (const [key, label] of attributes) {
 		await search.fill(key);

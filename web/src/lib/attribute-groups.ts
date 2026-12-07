@@ -19,10 +19,5 @@ export function attributeGroup(key: string): string {
 
 /** Groups attributes by their namespace, in the order each group first appears. */
 export function attributeGroups(pairs: [string, string][]): [string, [string, string][]][] {
-	const groups = new Map<string, [string, string][]>();
-	for (const pair of pairs) {
-		const title = attributeGroup(pair[0]);
-		groups.set(title, [...(groups.get(title) ?? []), pair]);
-	}
-	return [...groups];
+	return [...Map.groupBy(pairs, ([key]) => attributeGroup(key))];
 }

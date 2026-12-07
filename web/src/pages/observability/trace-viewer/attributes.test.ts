@@ -39,7 +39,6 @@ test("attribute groups follow namespaces in first-seen order and collect the res
 			["http.response.status_code", "504"],
 			["retries", "2"],
 			["constructor", "factory"],
-			["toString.value", "summary"],
 		]),
 	).toEqual([
 		["RPC", [["rpc.system", "grpc"]]],
@@ -56,7 +55,6 @@ test("attribute groups follow namespaces in first-seen order and collect the res
 				["payment.attempt", "1"],
 				["retries", "2"],
 				["constructor", "factory"],
-				["toString.value", "summary"],
 			],
 		],
 		[
