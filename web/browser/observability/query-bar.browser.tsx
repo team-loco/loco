@@ -87,3 +87,35 @@ for (const view of ["logs", "traces"])
 		await userEvent.keyboard("/");
 		await expect.element(search()).toHaveValue("checkout/");
 	});
+
+for (const view of ["logs", "traces"])
+	test(`minus suggests exclusion fields in ${view}`, async () => {
+		const { router } = await renderControls(controlsApi(), `&view=${view}&live=0`);
+		await search().fill("-");
+		await expect.element(page.getByRole("option", { name: /^-@resource/ })).toBeVisible();
+		await page.getByRole("option", { name: /^-@resource/ }).click();
+		await expect.element(search()).toHaveValue("-@resource:");
+		await search().fill("-@resource:controls-pilot");
+		await userEvent.keyboard("{Tab}");
+		await expect
+			.poll(() => new URLSearchParams(router.state.location.search).get("q"))
+			.toBe("-@resource:controls-pilot");
+	});
+
+test("wrapped filters keep Clear beside the first row and fit a phone viewport", async () => {
+	await page.viewport(390, 900);
+	await renderControls(
+		controlsApi(),
+		"&view=traces&live=0&q=" +
+			encodeURIComponent(
+				'@status:error -@resource:controls-pilot -@context.cause:"HTTP request ended: context canceled" -@service.name:worker',
+			),
+	);
+	await expect.element(search()).toBeVisible();
+	const first = document.querySelector('[data-slot="query-token"]')!.getBoundingClientRect();
+	const clear = page.getByRole("button", { name: "Clear", exact: true }).element().getBoundingClientRect();
+	expect(clear.top).toBeLessThan(first.bottom);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+	await page.getByRole("button", { name: "Clear", exact: true }).click();
+	await expect.element(page.getByRole("button", { name: /^Remove context.cause/ })).not.toBeInTheDocument();
+});
