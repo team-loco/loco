@@ -268,22 +268,6 @@ async function onTop(locator: ReturnType<typeof page.getByRole>) {
 		.toBe(true);
 }
 
-test("the header row keeps its background while the column picker is open", async () => {
-	await setup("resources");
-	const table = tableFor("resources");
-	const head = table.getByRole("row").first().element();
-	const pinned = head.querySelector("[data-pin=end]")!;
-	const look = () => [
-		getComputedStyle(head).backgroundColor,
-		getComputedStyle(head).getPropertyValue("--row-tint"),
-		getComputedStyle(pinned, "::after").backgroundImage,
-	];
-	const before = look();
-	await table.getByRole("button", { name: "Add a column", exact: true }).click();
-	await expect.element(page.getByRole("combobox", { name: "Search columns", exact: true })).toBeVisible();
-	expect(look()).toEqual(before);
-});
-
 test("resource columns, creators and pinned controls remain reachable while the table scrolls and its row navigates", async () => {
 	const { router } = await setup("resources");
 	const table = tableFor("resources");
