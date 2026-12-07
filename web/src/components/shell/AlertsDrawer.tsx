@@ -50,6 +50,7 @@ import { type Alert, alertedResourceCount, buildAlerts } from "@/lib/alerts";
 import { deploymentBuild, deploymentHeadline, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
 import { ACTIVITY_PARAM, buildLogsPath, observabilityPath, resourcePath } from "@/lib/routes";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 import { asSeverity, eventItem, severityStyle } from "@/pages/observability/events";
@@ -175,6 +176,7 @@ function AlertCard({
 	nowMs: number;
 	onNavigate: () => void;
 }) {
+	const timePref = useTimePreferences();
 	return (
 		<ActivityCard>
 			<div className="flex items-center justify-between gap-2.5">
@@ -183,7 +185,9 @@ function AlertCard({
 					{alert.rollout !== undefined && <StatusLabel {...ROLLOUT_STYLE[alert.rollout]} />}
 				</span>
 				{alert.sinceMs !== undefined && (
-					<span className="font-mono text-[12px] text-fg3">started {formatRelative(alert.sinceMs, nowMs)}</span>
+					<span className="font-mono text-[12px] text-fg3">
+						started {formatRelative(alert.sinceMs, nowMs, timePref)}
+					</span>
 				)}
 			</div>
 			<CardName name={alert.name} href={resourceHref} note={alert.description} onNavigate={onNavigate} />
@@ -223,6 +227,7 @@ function EventCards({
 	nowMs: number;
 	onNavigate: () => void;
 }) {
+	const timePref = useTimePreferences();
 	const names = new Map([...resources].map(([id, r]) => [id, r.name]));
 	const { events } = useWorkspaceEvents(workspaceId, names, {
 		types: ACTIVITY_EVENT_TYPES,
@@ -238,7 +243,7 @@ function EventCards({
 						<StatusGlyph glyph={e.type === "resource.recovered" ? "ok" : severityStyle(severity).glyph} />
 						{SEVERITY_LABEL[severity]}
 					</span>
-					<span className="font-mono text-[12px] text-fg3">{formatRelative(e.ts, nowMs)}</span>
+					<span className="font-mono text-[12px] text-fg3">{formatRelative(e.ts, nowMs, timePref)}</span>
 				</div>
 				<CardName name={e.resourceName} href={resourceHref(e.resourceId)} note={e.title} onNavigate={onNavigate} />
 				{e.detail !== "" && <span className="font-mono text-[12px] break-words text-fg2">{e.detail}</span>}
@@ -275,6 +280,7 @@ function DeployCard({
 	buildLogsHref: string | undefined;
 	onNavigate: () => void;
 }) {
+	const timePref = useTimePreferences();
 	const running = isInFlight(deployment.status);
 	const nowMs = useNow(running ? 1000 : CLOCK_TICK_MS).getTime();
 	const phase = deployPhase(deployment);
@@ -293,7 +299,7 @@ function DeployCard({
 					className={cn("font-mono text-[12px]", running ? "text-foreground" : "text-fg3")}
 					title={running ? "Time since the deployment was created" : "How long it ran"}
 				>
-					{running ? clockLabel(nowMs - created) : finishedLabel(deployment, nowMs)}
+					{running ? clockLabel(nowMs - created) : finishedLabel(deployment, nowMs, timePref)}
 				</span>
 			</div>
 			<CardName name={name} href={resourceHref} note={deploymentHeadline(deployment)} onNavigate={onNavigate} />

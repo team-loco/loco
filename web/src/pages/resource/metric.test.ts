@@ -7,6 +7,8 @@ import { msToTimestamp } from "@/lib/time";
 
 import { allocationRows, deploymentMarkers, usageRows } from "./metric";
 
+const UTC = { zone: "utc", clock: "24" } as const;
+
 const RESOURCE_ID = "0199d1c2-0000-7000-8000-000000000001";
 const STAGING_ID = "0199d1c2-0000-7000-8000-000000000003";
 const NOW_MS = Date.UTC(2026, 9, 11, 12, 0, 0);
@@ -91,7 +93,7 @@ describe("deploymentMarkers", () => {
 				onlyDeployment: { id: "0123456789abcdef" },
 			}),
 		];
-		const markers = deploymentMarkers(buckets, NOW_MS);
+		const markers = deploymentMarkers(buckets, NOW_MS, UTC);
 		expect(markers.map(({ ms, label, count }) => ({ ms, label, count }))).toEqual([
 			{ ms: NOW_MS - 60_000, label: "v2", count: 1 },
 			{ ms: NOW_MS, label: "3 deploys", count: 3 },

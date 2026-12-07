@@ -3,6 +3,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 
 import { msToTimestamp } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { deploymentMarkers, RANGE_MS, type ChartMarker, type MetricRange } from "./metric";
 import { REFRESH_MS } from "./model";
@@ -19,6 +20,7 @@ export function useDeploymentMarkers(target: {
 	range: MetricRange;
 	nowMs: number;
 }): ChartMarker[] {
+	const timePref = useTimePreferences();
 	const buckets = useQuery(
 		queryDeploymentBuckets,
 		{
@@ -31,5 +33,5 @@ export function useDeploymentMarkers(target: {
 		},
 		{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
 	);
-	return deploymentMarkers(buckets.data?.buckets ?? [], target.nowMs);
+	return deploymentMarkers(buckets.data?.buckets ?? [], target.nowMs, timePref);
 }

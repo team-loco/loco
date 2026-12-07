@@ -45,7 +45,7 @@ import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { type TimeWindow, msParser } from "@/lib/obs-time";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { formatRelative, msToTimestamp } from "@/lib/time";
+import { formatDuration, msToTimestamp } from "@/lib/time";
 import { TimeRangePicker } from "./observability/Toolbar";
 
 import { AUDIT_FILTER_FIXES, type DroppedFilter, auditFilterViolations, auditLink } from "./audit/link";
@@ -502,7 +502,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 						label={
 							first === undefined || last === undefined
 								? ""
-								: `${tokenPageLabel(stack.length, size, rows.length, total)} events, ${formatRelative(first.ms, now).replace(/ ago$/, "")} to ${formatRelative(last.ms, now)}`
+								: `${tokenPageLabel(stack.length, size, rows.length, total)} events, ${formatDuration(now - first.ms)} to ${formatDuration(now - last.ms)} ago`
 						}
 						page={pager.page}
 						total={rows.length}

@@ -216,45 +216,38 @@ export function formatAxisTime(ms: number, from: number, to: number, pref: TimeP
 const MINUTE_MS = 60_000;
 const RELATIVE_DATE_AFTER_MS = 30 * DAY_MS;
 
+function suffix(value: number, unit: string): string {
+	return value > 0 ? ` ${value.toString()}${unit}` : "";
+}
+
 /**
  * A duration as its two largest units: "45s", "3m", "2h 5m", "1d 3h".
  * `seconds` keeps the seconds of a duration between one minute and one hour: "3m 5s".
  */
 export function formatDuration(ms: number, { seconds = false }: { seconds?: boolean } = {}): string {
-	const total = Math.max(0, Math.floor(ms / 1000));
-	if (total < 60) return `${total.toString()}s`;
-	const units = [
-		["d", Math.floor(total / 86_400)],
-		["h", Math.floor((total % 86_400) / 3600)],
-		["m", Math.floor((total % 3600) / 60)],
-	] as const;
-	const lead = units.findIndex(([, value]) => value > 0);
-	const [unit, value] = units[lead] ?? ["m", 0];
-	const next = lead < 2 ? units[lead + 1] : seconds ? (["s", total % 60] as const) : undefined;
-	return next !== undefined && next[1] > 0
-		? `${value.toString()}${unit} ${next[1].toString()}${next[0]}`
-		: `${value.toString()}${unit}`;
+	const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+	const totalMinutes = Math.floor(totalSeconds / 60);
+	const totalHours = Math.floor(totalMinutes / 60);
+
+	if (totalHours >= 24) return `${Math.floor(totalHours / 24).toString()}d${suffix(totalHours % 24, "h")}`;
+	if (totalHours >= 1) return `${totalHours.toString()}h${suffix(totalMinutes % 60, "m")}`;
+	if (totalMinutes >= 1) return `${totalMinutes.toString()}m${seconds ? suffix(totalSeconds % 60, "s") : ""}`;
+	return `${totalSeconds.toString()}s`;
 }
 
-interface RelativeOptions {
-	/** Keeps two units: "3h 12m ago". */
-	precise?: boolean;
-	/** The zone of the date shown past 30 days; the browser's zone when omitted. */
-	pref?: TimePreferences;
-}
-
-const LOCAL_PREFERENCES: TimePreferences = { zone: "local", clock: "24" };
-
-/** A time relative to now: "just now", "5m ago", "3h ago", "2d ago", "in 5m", then the date past 30 days. */
-export function formatRelative(ms: number, nowMs: number, { precise = false, pref }: RelativeOptions = {}): string {
+/**
+ * A time relative to now: "just now", "5m ago", "3h ago", "2d ago", "in 5m", then the date in the
+ * user's zone from 30 days away. `precise` keeps two units: "3h 12m ago".
+ */
+export function formatRelative(ms: number, nowMs: number, pref: TimePreferences, { precise = false } = {}): string {
 	if (ms === 0) return "—";
 	const diff = ms - nowMs;
 	const away = Math.abs(diff);
-	if (away < MINUTE_MS) return diff >= 0 ? "in under a minute" : "just now";
-	if (away >= RELATIVE_DATE_AFTER_MS) return formatMonthDayYear(ms, pref ?? LOCAL_PREFERENCES);
+	if (away < MINUTE_MS) return "just now";
+	if (away >= RELATIVE_DATE_AFTER_MS) return formatMonthDayYear(ms, pref);
 	const duration = formatDuration(away);
 	const text = precise ? duration : (duration.split(" ")[0] ?? duration);
-	return diff >= 0 ? `in ${text}` : `${text} ago`;
+	return diff > 0 ? `in ${text}` : `${text} ago`;
 }
 
 export function parseClockInput(value: string, pref: TimePreferences): string | null {

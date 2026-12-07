@@ -189,7 +189,7 @@ function auditColumns(
 function AuditTime({ row, nowMs }: { row: AuditRow; nowMs: number }) {
 	const timePref = useTimePreferences();
 	return (
-		<span className="font-mono text-[12px] text-fg2" title={formatRelative(row.ms, nowMs)}>
+		<span className="font-mono text-[12px] text-fg2" title={formatRelative(row.ms, nowMs, timePref)}>
 			{formatClock(row.ms, false, timePref)}
 		</span>
 	);

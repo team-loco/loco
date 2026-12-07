@@ -377,8 +377,8 @@ export function JobPage({
 								>
 									Schedule paused
 									{pausedBy === undefined ? "" : ` by ${principalLabel(pausedBy)}`}
-									{pausedAt === undefined ? "" : ` ${formatRelative(pausedAt, nowMs)}`}. No runs start until you resume
-									it. Run now still works.
+									{pausedAt === undefined ? "" : ` ${formatRelative(pausedAt, nowMs, pref)}`}. No runs start until you
+									resume it. Run now still works.
 								</Notice>
 							)}
 							{snapshot.actives.map((run) => (

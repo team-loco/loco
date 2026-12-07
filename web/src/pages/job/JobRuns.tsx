@@ -37,7 +37,7 @@ export const RUN_PARAMS = {
 function timeCell(ms: number | undefined, nowMs: number, pref: TimePreferences) {
 	return (
 		<CellText
-			text={ms === undefined ? "—" : `${weekdayDateTime(ms, pref)}, ${formatRelative(ms, nowMs)}`}
+			text={ms === undefined ? "—" : `${weekdayDateTime(ms, pref)}, ${formatRelative(ms, nowMs, pref)}`}
 			className="font-mono text-[12.5px]"
 		/>
 	);

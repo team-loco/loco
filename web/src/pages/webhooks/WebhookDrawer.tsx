@@ -369,7 +369,7 @@ function DeliveryList({
 							className="text-right font-mono text-[11.5px] whitespace-nowrap text-fg3"
 							title={`${formatDate(maybeTsMs(d.createdAt), timePref)}, ${formatClock(tsMs(d.createdAt), false, timePref)}`}
 						>
-							{deliveryWhen(d, nowMs)}
+							{deliveryWhen(d, nowMs, timePref)}
 						</span>
 						<span className="col-start-4 row-start-1">
 							{(d.status === STATUS_SUCCEEDED || d.status === STATUS_FAILED) && (

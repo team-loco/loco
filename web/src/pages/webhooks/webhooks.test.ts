@@ -26,6 +26,8 @@ import {
 	webhookEventGroups,
 } from "./webhooks";
 
+const UTC = { zone: "utc", clock: "24" } as const;
+
 const delivery = (id: string, status: string, lastError = "", attempts = 1) =>
 	create(WebhookDeliverySchema, {
 		id,
@@ -72,9 +74,9 @@ test("shows the next attempt for a pending retry and the age otherwise", () => {
 			nextAttemptAt: msToTimestamp(nextMs),
 			...(deliveredMs === undefined ? {} : { deliveredAt: msToTimestamp(deliveredMs) }),
 		});
-	expect(deliveryWhen(at("pending", now + 2 * 60_000), now)).toBe("retry in 2m");
-	expect(deliveryWhen(at("pending", now - 1), now)).toBe("10m ago");
-	expect(deliveryWhen(at("succeeded", now, now - 60_000), now)).toBe("1m ago");
+	expect(deliveryWhen(at("pending", now + 2 * 60_000), now, UTC)).toBe("retry in 2m");
+	expect(deliveryWhen(at("pending", now - 1), now, UTC)).toBe("10m ago");
+	expect(deliveryWhen(at("succeeded", now, now - 60_000), now, UTC)).toBe("1m ago");
 });
 
 test("describes the last error with the attempt count", () => {

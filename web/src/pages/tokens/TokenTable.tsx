@@ -8,7 +8,8 @@ import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { LEVEL_LABEL } from "@/hooks/useMyScopes";
-import { formatRelative, maybeTsMs } from "@/lib/time";
+import { formatRelative, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
@@ -42,7 +43,17 @@ function AccessCell({ chips }: { chips: AccessChip[] }) {
 	);
 }
 
-export function CreatorCell({ token, creator, now }: { token: Token; creator: Creator | undefined; now: number }) {
+export function CreatorCell({
+	token,
+	creator,
+	now,
+	timePref,
+}: {
+	token: Token;
+	creator: Creator | undefined;
+	now: number;
+	timePref: TimePreferences;
+}) {
 	const created = maybeTsMs(token.createdAt);
 	const name = token.createdBy === "" ? "Unknown" : (creator?.name ?? "") || token.createdBy;
 	return (
@@ -51,7 +62,7 @@ export function CreatorCell({ token, creator, now }: { token: Token; creator: Cr
 			<span className="flex min-w-0 flex-col gap-px">
 				<span className="truncate text-[13px] text-foreground">{name}</span>
 				{created !== undefined && (
-					<span className="font-mono text-[11px] text-fg3">{formatRelative(created, now)}</span>
+					<span className="font-mono text-[11px] text-fg3">{formatRelative(created, now, timePref)}</span>
 				)}
 			</span>
 		</span>
@@ -90,6 +101,7 @@ function tokenColumns({
 	creators,
 	entities,
 	now,
+	timePref,
 	canDuplicate,
 	canRevoke,
 	onDuplicate,
@@ -98,6 +110,7 @@ function tokenColumns({
 	creators: ReadonlyMap<string, Creator>;
 	entities: Entities;
 	now: number;
+	timePref: TimePreferences;
 	canDuplicate: boolean;
 	canRevoke: boolean;
 	onDuplicate: (token: Token) => void;
@@ -131,7 +144,9 @@ function tokenColumns({
 			size: 190,
 			minSize: 100,
 			meta: { grow: true },
-			cell: ({ row: { original: t } }) => <CreatorCell token={t} creator={creators.get(t.createdBy)} now={now} />,
+			cell: ({ row: { original: t } }) => (
+				<CreatorCell token={t} creator={creators.get(t.createdBy)} now={now} timePref={timePref} />
+			),
 		},
 		{
 			id: "used",
@@ -139,7 +154,7 @@ function tokenColumns({
 			size: 110,
 			minSize: 80,
 			cell: ({ row: { original: t } }) => (
-				<span className="font-mono text-[12px] text-fg2">{lastUsedLabel(t, now)}</span>
+				<span className="font-mono text-[12px] text-fg2">{lastUsedLabel(t, now, timePref)}</span>
 			),
 		},
 		{
@@ -160,7 +175,7 @@ function tokenColumns({
 					>
 						{status === "expired" && <StatusGlyph glyph="err" />}
 						{status === "expiring" && <StatusGlyph glyph="warn" />}
-						<CellText text={expiresLabel(t, now)} />
+						<CellText text={expiresLabel(t, now, timePref)} />
 					</span>
 				);
 			},
@@ -204,8 +219,9 @@ export function TokenTable({
 	onDuplicate: (token: Token) => void;
 	onRevoke: (token: Token) => void;
 }) {
+	const timePref = useTimePreferences();
 	const table = useDataTable("tokens", {
-		columns: tokenColumns({ ...columns, now }),
+		columns: tokenColumns({ ...columns, now, timePref }),
 		data: tokens,
 		getRowId: (t) => t.name,
 	});

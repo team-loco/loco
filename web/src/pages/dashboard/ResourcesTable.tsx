@@ -44,6 +44,7 @@ import { imageVersion } from "@/lib/image";
 import { rolloutState } from "@/lib/resource-status";
 import { draftSearch, resourcesPath } from "@/lib/routes";
 import { formatRelative, msToTimestamp, readyMs } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { pageParser, pageTokensParser, pagedRows, tokenPageLabel } from "@/lib/paging";
 import { sortParser } from "@/lib/sort-parser";
 import { cn } from "@/lib/utils";
@@ -239,10 +240,11 @@ function LastDeployCell({ item }: { item: DashboardItem }) {
 }
 
 function DeployedCell({ item }: { item: DashboardItem }) {
+	const timePref = useTimePreferences();
 	const { nowMs } = useCells();
 	const last = isDraftItem(item) ? undefined : item.last;
 	const ready = last === undefined ? undefined : readyMs(last);
-	return <>{ready === undefined ? "—" : formatRelative(ready, nowMs)}</>;
+	return <>{ready === undefined ? "—" : formatRelative(ready, nowMs, timePref)}</>;
 }
 
 function MenuCell({ item }: { item: DashboardItem }) {
@@ -261,8 +263,9 @@ function MenuCell({ item }: { item: DashboardItem }) {
 
 function TrafficCell({ item }: { item: DashboardItem }) {
 	const { traffic, deploys, trafficLoading, trafficError, nowMs } = useCells();
+	const timePref = useTimePreferences();
 	if (isDraftItem(item) || item.resource.type === ResourceType.JOB) return <span className="text-fg3">—</span>;
-	const markers = deployMarkers(deploys.get(item.resource.id) ?? [], nowMs - HOUR_MS, nowMs, nowMs);
+	const markers = deployMarkers(deploys.get(item.resource.id) ?? [], nowMs - HOUR_MS, nowMs, nowMs, timePref);
 	const rate = trafficLoading
 		? "…"
 		: trafficError

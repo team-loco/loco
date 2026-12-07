@@ -206,7 +206,7 @@ function sessionColumns(
 			enableHiding: false,
 			cell: ({ row: { original: session } }) => {
 				const ms = maybeTsMs(session.lastUsedAt);
-				return ms === undefined ? "—" : <SessionTime ms={ms} label={formatRelative(ms, nowMs)} pref={pref} />;
+				return ms === undefined ? "—" : <SessionTime ms={ms} label={formatRelative(ms, nowMs, pref)} pref={pref} />;
 			},
 		},
 		{

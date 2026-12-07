@@ -14,6 +14,8 @@ import {
 	type ScopeName,
 } from "./model";
 
+const UTC = { zone: "utc", clock: "24" } as const;
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -85,9 +87,9 @@ describe("inviteFailure", () => {
 describe("untilLabel", () => {
 	test("shortens the time left to hours or days", () => {
 		const now = 1_000 * DAY_MS;
-		expect(untilLabel(now + 5 * HOUR_MS, now)).toBe("in 5h");
-		expect(untilLabel(now + 6 * DAY_MS, now)).toBe("in 6d");
-		expect(untilLabel(now - 1, now)).toBe("expired");
+		expect(untilLabel(now + 5 * HOUR_MS, now, UTC)).toBe("in 5h");
+		expect(untilLabel(now + 6 * DAY_MS, now, UTC)).toBe("in 6d");
+		expect(untilLabel(now - 1, now, UTC)).toBe("expired");
 	});
 });
 

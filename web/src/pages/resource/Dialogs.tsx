@@ -15,6 +15,7 @@ import {
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
 import { useNow } from "@/hooks/useNow";
 import { formatRelative, readyMs } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { cn } from "@/lib/utils";
 
@@ -91,13 +92,16 @@ export function RedeployDialogContent({
 const NO_OPTIONS: readonly Deployment[] = [];
 
 function RollbackOption({ deployment }: { deployment: Deployment }) {
+	const timePref = useTimePreferences();
 	const started = readyMs(deployment);
 	const nowMs = useNow().getTime();
 	return (
 		<>
 			<span className="font-mono text-[12.5px]">{depTag(deployment)}</span>
 			<DeploymentStatusBadge phase={deployment.status} />
-			<span className="text-[12px] text-fg3">{started === undefined ? "" : formatRelative(started, nowMs)}</span>
+			<span className="text-[12px] text-fg3">
+				{started === undefined ? "" : formatRelative(started, nowMs, timePref)}
+			</span>
 		</>
 	);
 }

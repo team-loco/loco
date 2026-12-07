@@ -5,7 +5,7 @@ import type { WebhookDelivery } from "@gen/loco/webhook/v1/webhook_pb";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { pluralize } from "@/lib/format";
-import { formatDuration, formatRelative, maybeTsMs, tsMs } from "@/lib/time";
+import { formatDuration, formatRelative, maybeTsMs, tsMs, type TimePreferences } from "@/lib/time";
 
 import { INSTALLATION_WEBHOOK_EVENT_TYPES, WEBHOOK_EVENT_TYPES } from "../settings/audit-events";
 
@@ -62,12 +62,12 @@ export function tickStrip(newestFirst: readonly WebhookDelivery[]): TickMark[] {
 		}));
 }
 
-export function deliveryWhen(d: WebhookDelivery, nowMs: number): string {
+export function deliveryWhen(d: WebhookDelivery, nowMs: number, pref: TimePreferences): string {
 	const nextMs = maybeTsMs(d.nextAttemptAt);
 	if (d.status === STATUS_PENDING && nextMs !== undefined && nextMs > nowMs) {
 		return `retry in ${formatDuration(nextMs - nowMs)}`;
 	}
-	return formatRelative(maybeTsMs(d.deliveredAt) ?? tsMs(d.createdAt), nowMs);
+	return formatRelative(maybeTsMs(d.deliveredAt) ?? tsMs(d.createdAt), nowMs, pref);
 }
 
 export function isPrivateAddress(value: string): boolean {

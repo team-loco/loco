@@ -22,6 +22,8 @@ import {
 	tokenStatus,
 } from "./model";
 
+const UTC = { zone: "utc", clock: "24" } as const;
+
 const NOW = Date.UTC(2026, 10, 8);
 
 function expiringIn(ms: number) {
@@ -36,8 +38,8 @@ describe("token expiry", () => {
 	});
 
 	test("labels an expired token with how long ago it expired", () => {
-		expect(expiresLabel(expiringIn(-3 * DAY_MS), NOW)).toBe("expired 3d ago");
-		expect(expiresLabel(expiringIn(23 * DAY_MS), NOW)).toBe("in 23d");
+		expect(expiresLabel(expiringIn(-3 * DAY_MS), NOW, UTC)).toBe("expired 3d ago");
+		expect(expiresLabel(expiringIn(23 * DAY_MS), NOW, UTC)).toBe("in 23d");
 	});
 });
 

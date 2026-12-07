@@ -28,7 +28,8 @@ import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal, pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { resolveWindow } from "@/lib/obs-time";
 import { newResourcePath } from "@/lib/routes";
-import { formatRelative, msToTimestamp } from "@/lib/time";
+import { formatRelative, msToTimestamp, type TimePreferences } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { ENVIRONMENT_EVENT_TYPES, eventInEnvironment, runtimeEvent } from "@/lib/runtime-events";
 
 import { useObs } from "./context";
@@ -72,6 +73,7 @@ export function EventsView() {
 	const { active: environment } = useEnvironments();
 	const now = useNow(NOW_TICK_MS);
 	const nowMs = now.getTime();
+	const timePref = useTimePreferences();
 
 	const windowKey = JSON.stringify([orgId, workspaceId, environment?.id, range]);
 	const [window, setWindow] = useState({ key: windowKey, end: openedAt });
@@ -168,7 +170,7 @@ export function EventsView() {
 		select,
 	);
 	const table = useDataTable("events", {
-		columns: eventColumns(nowMs),
+		columns: eventColumns(nowMs, timePref),
 		data: items,
 		getRowId: (e) => e.id,
 	});
@@ -468,7 +470,7 @@ const EVENT_SKELETON = (
 
 const EVENT_LEVEL: Record<Severity, Level> = { error: "error", warning: "warn", normal: "info" };
 
-function eventColumns(nowMs: number): DataColumn<EventItem>[] {
+function eventColumns(nowMs: number, timePref: TimePreferences): DataColumn<EventItem>[] {
 	return [
 		{
 			id: "severity",
@@ -507,7 +509,7 @@ function eventColumns(nowMs: number): DataColumn<EventItem>[] {
 			meta: { align: "end" },
 			cell: ({ row }) => (
 				<span className="truncate font-mono text-[12px] whitespace-nowrap text-fg3">
-					{formatRelative(row.original.ts, nowMs)}
+					{formatRelative(row.original.ts, nowMs, timePref)}
 				</span>
 			),
 		},

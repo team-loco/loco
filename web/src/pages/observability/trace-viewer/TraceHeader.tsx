@@ -188,7 +188,7 @@ export function TraceHeader({
 								))}
 							<span title={formatFullTime(start, true, timePref)}>
 								<span className="font-mono">{`${formatMonthDay(start, timePref)}, ${formatClock(start, true, timePref)} ${timeZoneLabel(start, timePref)}`}</span>
-								<span className="ml-1.5">({formatRelative(start, now)})</span>
+								<span className="ml-1.5">({formatRelative(start, now, timePref)})</span>
 							</span>
 							{linkCount > 0 && (
 								<Button
