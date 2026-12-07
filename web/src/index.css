@@ -368,11 +368,11 @@
 }
 
 /* Content scrolling under the pinned last column fades out into the row's colour while more lies to the right. */
-[data-slot="data-table"] [data-pin="end"] {
+[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"] {
 	overflow: visible;
 }
 
-[data-slot="data-table"] [data-pin="end"]::after {
+[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"]::after {
 	content: "";
 	position: absolute;
 	inset-block: 1px;
@@ -381,13 +381,7 @@
 	background:
 		linear-gradient(to right, transparent, var(--row-tint)),
 		linear-gradient(to right, transparent, var(--card-bg, var(--panel)));
-	opacity: 0;
-	transition: opacity 0.15s;
 	pointer-events: none;
-}
-
-[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"]::after {
-	opacity: 1;
 }
 
 [data-slot="data-table"][data-scroll]::-webkit-scrollbar {
