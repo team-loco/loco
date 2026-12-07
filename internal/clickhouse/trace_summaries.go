@@ -31,15 +31,21 @@ type timeRange interface {
 }
 
 // buildTraceSummaryQuery summarizes the traces of the scope's spans in the range that match filter,
-// binding every value through b.
+// binding every value through b. list adds ListTraces' trace IDs and root attribute columns; nil adds
+// none.
 func buildTraceSummaryQuery(
 	scope *observabilityv1.Scope,
 	window timeRange,
+	list *observabilityv1.ListTracesParams,
 	filter TraceFilter,
 	b *positionalBinder,
 ) string {
 	spans := func() string {
-		return strings.Join(append(traceScope(scope, b),
+		where := traceScope(scope, b)
+		if len(list.GetTraceIds()) > 0 {
+			where = append(where, columnIn("TraceId", list.GetTraceIds(), b))
+		}
+		return strings.Join(append(where,
 			"Timestamp >= fromUnixTimestamp64Nano("+b.num(window.GetStartTime().AsTime().UnixNano())+")",
 			"Timestamp <= fromUnixTimestamp64Nano("+b.num(window.GetEndTime().AsTime().UnixNano())+")",
 		), " AND ")
@@ -51,7 +57,7 @@ func buildTraceSummaryQuery(
 		"), SpanAttributes[" + b.str(urlPathAttribute) + "]), " +
 		"multiIf(SpanAttributes[" + b.str(httpRouteAttribute) + "] != " + b.str("") + ", " + b.str(httpRouteAttribute) +
 		", SpanAttributes[" + b.str(urlPathAttribute) + "] != " + b.str("") + ", " +
-		b.str(urlPathAttribute) + ", " + b.str("") + ")), " +
+		b.str(urlPathAttribute) + ", " + b.str("") + "), " + rootAttributeColumns(list, b) + "), " +
 		"tuple(ParentSpanId != '', Timestamp, SpanId)) AS root, min(Timestamp) AS start_time, " +
 		"toUInt64(max(toInt128(toUnixTimestamp64Nano(Timestamp)) + Duration) - " +
 		"toInt128(toUnixTimestamp64Nano(start_time))) AS duration_nanos, " +
@@ -68,6 +74,24 @@ func buildTraceSummaryQuery(
 	return query
 }
 
+// rootAttributeColumns selects the root span's requested attribute values and its attribute names,
+// or empty ones when list asks for neither.
+func rootAttributeColumns(list *observabilityv1.ListTracesParams, b *positionalBinder) string {
+	attributes := "CAST(map() AS Map(String, String))"
+	if keys := list.GetAttributeKeys(); len(keys) > 0 {
+		selected := func(source string) string {
+			return "mapFilter((key, value) -> " + columnIn("key", keys, b) + ", " + source + ")"
+		}
+		// mapUpdate keeps the second map's value, so a span attribute wins over a resource attribute.
+		attributes = "mapUpdate(" + selected("ResourceAttributes") + ", " + selected("SpanAttributes") + ")"
+	}
+	names := "CAST([] AS Array(String))"
+	if list.GetIncludeAttributeKeys() {
+		names = "arraySort(arrayDistinct(arrayConcat(mapKeys(ResourceAttributes), mapKeys(SpanAttributes))))"
+	}
+	return attributes + ", " + names
+}
+
 // ErrInvalidTracePageToken rejects a ListTraces page_token no response returned.
 var ErrInvalidTracePageToken = errors.New("invalid trace page token")
 
@@ -79,7 +103,7 @@ func (c *Client) ListTraces(
 ) (*observabilityv1.ListTracesResponse, error) {
 	b := &positionalBinder{}
 	params := req.GetParams()
-	query := buildTraceSummaryQuery(req.GetScope(), params, filter, b)
+	query := buildTraceSummaryQuery(req.GetScope(), params, params, filter, b)
 	settings := fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	summaryQuery, summaryArgs := query, slices.Clone(b.args)
 	sort, sortType := "toUnixTimestamp64Nano(start_time)", traceSortTimestamp
@@ -112,7 +136,7 @@ func (c *Client) ListTraces(
 		direction = " DESC"
 	}
 	columns := "TraceId, root.1, root.2, root.3, start_time, duration_nanos, status, span_count, root.4, root.5, " +
-		"platform_components, root.6"
+		"platform_components, root.6, root.7, root.8"
 	query = "WITH trace_summaries AS (" + query + ") SELECT *, " + sort + " AS sort_value FROM trace_summaries"
 	if params.GetIncludeTotalCount() {
 		// Count the whole matching range before seeking past the previous page.
@@ -140,7 +164,8 @@ func (c *Client) ListTraces(
 	var total uint64
 	for rows.Next() {
 		var id, name, service, resource, path, pathSource string
-		var components []string
+		var components, attributeNames []string
+		var attributes map[string]string
 		var status int32
 		var httpStatus uint32
 		var start time.Time
@@ -159,6 +184,8 @@ func (c *Client) ListTraces(
 			&path,
 			&components,
 			&pathSource,
+			&attributes,
+			&attributeNames,
 		}
 		if params.GetIncludeTotalCount() {
 			dest = append(dest, &total)
@@ -168,18 +195,20 @@ func (c *Client) ListTraces(
 			return nil, fmt.Errorf("scan trace summary: %w", err)
 		}
 		summaries = append(summaries, &observabilityv1.TraceSummary{
-			TraceId:            id,
-			RootSpanName:       name,
-			ServiceName:        service,
-			ResourceId:         resource,
-			StartTime:          timestamppb.New(start),
-			DurationNanos:      duration,
-			Status:             observabilityv1.TraceStatus(status),
-			SpanCount:          count,
-			HttpStatusCode:     httpStatus,
-			HttpPath:           path,
-			PlatformComponents: components,
-			HttpPathSource:     pathSource,
+			TraceId:                id,
+			RootSpanName:           name,
+			ServiceName:            service,
+			ResourceId:             resource,
+			StartTime:              timestamppb.New(start),
+			DurationNanos:          duration,
+			Status:                 observabilityv1.TraceStatus(status),
+			SpanCount:              count,
+			HttpStatusCode:         httpStatus,
+			HttpPath:               path,
+			PlatformComponents:     components,
+			HttpPathSource:         pathSource,
+			Attributes:             attributes,
+			AvailableAttributeKeys: attributeNames,
 		})
 		if int32(len(summaries)) == limit {
 			lastValue = value

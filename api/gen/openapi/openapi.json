@@ -18895,6 +18895,34 @@
             "type": "boolean",
             "title": "include_total_count",
             "description": "Sets total_count in the response."
+          },
+          "traceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "title": "trace_ids",
+            "maxItems": 200,
+            "uniqueItems": true,
+            "description": "Limits the list to these trace IDs, inside the request's scope. Needed by attribute_keys and\n include_attribute_keys, which read the traces a page already shows."
+          },
+          "attributeKeys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "string.max_bytes = 256\n"
+            },
+            "title": "attribute_keys",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "description": "Root span attributes to return in TraceSummary.attributes. A span attribute wins over a\n resource attribute of the same key."
+          },
+          "includeAttributeKeys": {
+            "type": "boolean",
+            "title": "include_attribute_keys",
+            "description": "Sets TraceSummary.available_attribute_keys."
           }
         },
         "title": "ListTracesParams",
@@ -18903,7 +18931,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.\nattribute_keys.trace_ids // attribute_keys and include_attribute_keys need trace_ids\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.ListTracesRequest": {
         "type": "object",
@@ -20097,6 +20125,23 @@
             "type": "string",
             "title": "http_path_source",
             "description": "The root span attribute used for http_path: http.route or url.path."
+          },
+          "attributes": {
+            "type": "object",
+            "title": "attributes",
+            "additionalProperties": {
+              "type": "string",
+              "title": "value"
+            },
+            "description": "The root span's values of ListTracesParams.attribute_keys; a key the span lacks is omitted."
+          },
+          "availableAttributeKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "available_attribute_keys",
+            "description": "The root span's span and resource attribute names, sorted; set by include_attribute_keys."
           }
         },
         "title": "TraceSummary",

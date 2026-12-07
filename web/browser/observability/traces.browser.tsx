@@ -686,3 +686,156 @@ test("Live stays off after a zoom is reset", async () => {
 	await expect.poll(() => router.state.location.search).not.toContain("from=");
 	expect(new URLSearchParams(router.state.location.search).get("live")).toBeNull();
 });
+
+const columnSearch = () => page.getByRole("combobox", { name: "Search columns", exact: true });
+const addColumn = () => page.getByRole("button", { name: "Add a column", exact: true });
+const columnReads = (api: ReturnType<typeof traceApi>["api"]) =>
+	api.requests(ObservabilityService, "listTraces").filter((r) => r.params!.traceIds.length > 0);
+
+test("trace columns offer root attribute names by namespace and read values for the listed traces", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: ({ params }) => ({
+			summaries: summaries.map((summary) => ({
+				...summary,
+				availableAttributeKeys: params!.includeAttributeKeys
+					? ["db.system", "Duration", "http.request.method", "http.response.status_code", "tenant.id"]
+					: [],
+				attributes: params!.attributeKeys.includes("tenant.id") ? { "tenant.id": "acme" } : {},
+			})),
+		}),
+	});
+	const { router } = await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	expect(columnReads(api)).toHaveLength(0);
+	await addColumn().click();
+	await columnSearch().fill("http.");
+	await expect.element(page.getByRole("group", { name: "HTTP", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Database", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("option", { name: "http.request.method", exact: true })).toBeVisible();
+	const namesRead = columnReads(api).at(-1)!.params!;
+	expect(namesRead.includeAttributeKeys).toBe(true);
+	expect(namesRead.traceIds).toEqual(summaries.map((s) => s.traceId).toSorted());
+	await columnSearch().fill("tenant.id");
+	await page.getByRole("option", { name: "tenant.id", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
+	await expect.element(traceRow()).toMatchTextContent("acme");
+	await expect.poll(() => columnReads(api).at(-1)?.params?.includeAttributeKeys).toBe(false);
+	expect(columnReads(api).at(-1)?.params?.attributeKeys).toEqual(["tenant.id"]);
+	expect(new URLSearchParams(router.state.location.search).get("traceCols")).toContain("attr:tenant.id");
+	expect(api.requests(ObservabilityService, "listTraces").filter((r) => r.params!.traceIds.length === 0)).toHaveLength(
+		1,
+	);
+
+	await addColumn().click();
+	await columnSearch().fill("Duration");
+	await expect
+		.element(page.getByRole("option", { name: "Add attribute “Duration”", exact: true }))
+		.not.toBeInTheDocument();
+	await page.getByRole("option", { name: "Duration (attribute)", exact: true }).click();
+	await page.getByRole("option", { name: "tenant.id", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).not.toBeInTheDocument();
+	await expect.poll(() => columnReads(api).at(-1)?.params?.attributeKeys).toEqual(["Duration"]);
+});
+
+test("added attribute keys keep their case, add once and reject keys over 256 bytes", async () => {
+	const { api } = traceApi();
+	await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	await addColumn().click();
+	for (const key of ["duration", "tenant.id", "Tenant.ID"]) {
+		await columnSearch().fill(key);
+		await page.getByRole("option", { name: `Add attribute “${key}”`, exact: true }).click();
+		await columnSearch().fill(key);
+		await expect
+			.element(page.getByRole("option", { name: `Add attribute “${key}”`, exact: true }))
+			.not.toBeInTheDocument();
+	}
+	const reads = columnReads(api).length;
+	await columnSearch().fill("界".repeat(86));
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Attribute keys can be at most 256 bytes.");
+	await expect.element(page.getByRole("option", { name: /^Add attribute “界/ })).toBeDisabled();
+	await userEvent.keyboard("{Escape}");
+	for (const label of ["Duration", "duration (attribute)", "tenant.id", "Tenant.ID"])
+		await expect.element(page.getByRole("columnheader", { name: label, exact: true })).toHaveLength(1);
+	expect(columnReads(api).at(-1)?.params?.attributeKeys).toEqual(["duration", "tenant.id", "Tenant.ID"]);
+	expect(columnReads(api).length).toBeLessThanOrEqual(reads + 1);
+});
+
+test("trace columns from the URL drop keys the API rejects and stop at 32 attribute columns", async () => {
+	const { api } = traceApi();
+	const keys = Array.from({ length: 33 }, (_, i) => `key${String(i)}`);
+	const columns = ["when", "attr:", `attr:${"k".repeat(257)}`, ...keys.map((key) => `attr:${key}`), "attr:key0"];
+	await renderTraces(api, `&traceCols=${columns.join(",")}`);
+	await expect.element(traceRow()).toBeVisible();
+	await expect.poll(() => columnReads(api).at(-1)?.params?.attributeKeys).toEqual(keys.slice(0, 32));
+	await addColumn().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("A table shows at most 32 attribute columns.");
+	await columnSearch().fill("other.key");
+	await expect.element(page.getByRole("option", { name: "Add attribute “other.key”", exact: true })).toBeDisabled();
+});
+
+test("an attribute column shows a dash for a missing key, even one named like an object property", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: ({ params }) => ({
+			summaries: summaries.map((summary) => ({
+				...summary,
+				attributes: params!.attributeKeys.length > 0 ? { empty: "" } : {},
+			})),
+		}),
+	});
+	await renderTraces(api, "&traceCols=when,attr:constructor,attr:empty");
+	await expect.element(page.getByRole("columnheader", { name: "constructor", exact: true })).toBeVisible();
+	await expect.element(traceRow()).toMatchTextContent("—");
+	await expect.element(traceRow()).not.toMatchTextContent(/function/);
+	await expect.element(traceRow().getByRole("cell", { name: "—", exact: true })).toHaveLength(1);
+});
+
+test("a slow column read keeps the list, its order and the typed search", async () => {
+	const { api, summaries } = traceApi();
+	const pending = api.hold<{ summaries: typeof summaries }>();
+	api.on(ObservabilityService, {
+		listTraces: async ({ params }) => (params!.traceIds.length > 0 ? await pending.response : { summaries }),
+	});
+	await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	const rows = () =>
+		page
+			.getByRole("row", { name: /^Open trace / })
+			.elements()
+			.map((node) => node.getAttribute("aria-label"));
+	const before = rows();
+	await addColumn().click();
+	await columnSearch().fill("ht");
+	await expect.element(page.getByRole("status").filter({ hasText: "Loading columns…" })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^Add / })).not.toBeInTheDocument();
+	pending.release({
+		summaries: [
+			{ ...summaries[0]!, traceId: "9".repeat(32), rootSpanName: "Late newer trace" },
+			...summaries.map((t) => ({ ...t, availableAttributeKeys: ["http.route"], attributes: {} })),
+		],
+	});
+	await expect.element(page.getByRole("option", { name: "http.route", exact: true })).toBeVisible();
+	await expect.element(columnSearch()).toHaveValue("ht");
+	expect(rows()).toEqual(before);
+	expect(api.requests(ObservabilityService, "listTraces").filter((r) => r.params!.traceIds.length === 0)).toHaveLength(
+		1,
+	);
+});
+
+test("a failed column read shows its error above the table", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: ({ params }) => {
+			if (params!.traceIds.length > 0) throw new ConnectError("attribute read failed", Code.Unavailable);
+			return { summaries };
+		},
+	});
+	await renderTraces(api, "&traceCols=when,attr:tenant.id");
+	await expect.element(traceRow()).toBeVisible();
+	await expect.element(page.getByRole("alert")).toMatchTextContent(/attribute read failed/i);
+});

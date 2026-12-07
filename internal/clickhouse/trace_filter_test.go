@@ -39,6 +39,7 @@ func FuzzTraceSummaryQueryBindsEveryValue(f *testing.F) {
 		sql := buildTraceSummaryQuery(
 			req.GetScope(),
 			req.GetParams(),
+			nil,
 			TraceFilter{Query: expr, Resources: resources},
 			b,
 		)

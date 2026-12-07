@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -608,5 +609,99 @@ func TestTraceSummarySource(t *testing.T) {
 		if actual != want[summary.GetTraceId()] {
 			t.Fatalf("trace %s: source = %+v, want %+v", summary.GetTraceId(), actual, want[summary.GetTraceId()])
 		}
+	}
+}
+
+func TestTraceSummaryRootAttributes(t *testing.T) {
+	const shared, empty, deployment, cartRoute = "shared", "empty.value", "deployment.name", "/cart"
+	f := newQueryFixture(t)
+	id := fmt.Sprintf("%032x", 1)
+	for _, span := range []struct {
+		id, parent           string
+		resource, attributes map[string]string
+	}{
+		{
+			id:         summaryRootSpan,
+			resource:   map[string]string{shared: "from-resource", deployment: "blue"},
+			attributes: map[string]string{shared: "span", empty: "", httpRouteAttribute: cartRoute},
+		},
+		{
+			id: "child-span", parent: summaryRootSpan,
+			attributes: map[string]string{"child.only": "x", httpRouteAttribute: "/child/route"},
+		},
+	} {
+		resource := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		maps.Copy(resource, span.resource)
+		if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces "+
+			"(Timestamp, TraceId, SpanId, ParentSpanId, SpanName, ResourceAttributes, SpanAttributes) "+
+			"VALUES (?, ?, ?, ?, ?, ?, ?)",
+			f.start, id, span.id, span.parent, "work", resource, span.attributes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := &observabilityv1.ListTracesRequest{
+		Params: &observabilityv1.ListTracesParams{
+			StartTime:            timestamppb.New(f.start),
+			EndTime:              timestamppb.New(f.end),
+			TraceIds:             []string{id},
+			AttributeKeys:        []string{shared, empty, httpRouteAttribute, deployment, "child.only", "absent"},
+			IncludeAttributeKeys: true,
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
+	}
+	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
+	if len(got) != 1 {
+		t.Fatalf("summaries = %v", got)
+	}
+	want := map[string]string{shared: "span", empty: "", httpRouteAttribute: cartRoute, deployment: "blue"}
+	if !maps.Equal(got[0].GetAttributes(), want) {
+		t.Fatalf("attributes = %v, want %v", got[0].GetAttributes(), want)
+	}
+	names := got[0].GetAvailableAttributeKeys()
+	if !slices.IsSorted(names) || !slices.Contains(names, shared) || !slices.Contains(names, deployment) ||
+		slices.Contains(names, "child.only") || len(names) != len(slices.Compact(slices.Clone(names))) {
+		t.Fatalf("available attribute keys = %v", names)
+	}
+
+	req.Params = &observabilityv1.ListTracesParams{
+		StartTime: req.GetParams().GetStartTime(),
+		EndTime:   req.GetParams().GetEndTime(),
+	}
+	got = queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
+	if len(got) != 1 || len(got[0].GetAttributes()) != 0 || len(got[0].GetAvailableAttributeKeys()) != 0 {
+		t.Fatalf("plain list returned attributes: %v", got)
+	}
+}
+
+func TestTraceSummaryTraceIDsKeepScope(t *testing.T) {
+	f, req := newTraceSummaryFixture(t)
+	first, second := fmt.Sprintf("%032x", 1), fmt.Sprintf("%032x", 2)
+	req.Params.TraceIds = []string{first, second}
+	req.Params.AttributeKeys = []string{workspaceAttributeKey, environmentAttrKey}
+	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage)
+	ids := make([]string, 0, len(got.GetSummaries()))
+	for _, summary := range got.GetSummaries() {
+		ids = append(ids, summary.GetTraceId())
+		attributes := summary.GetAttributes()
+		if attributes[workspaceAttributeKey] != testWorkspaceID || attributes[environmentAttrKey] != testEnvironmentID {
+			t.Fatalf("trace %s read another scope: %v", summary.GetTraceId(), attributes)
+		}
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{first, second}) || got.GetTotalCount() != 2 {
+		t.Fatalf("trace ids = %v, total %d", ids, got.GetTotalCount())
+	}
+
+	req.Scope.ResourceIds = []string{testWorkerResourceID}
+	req.Params.TraceIds = []string{second}
+	if crossed := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage); len(crossed.GetSummaries()) != 0 {
+		t.Fatalf("trace ids crossed the resource scope: %v", crossed)
+	}
+	req.Scope = &observabilityv1.Scope{WorkspaceId: testOtherWorkspaceID}
+	req.Params.TraceIds = []string{first}
+	got = queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage)
+	if len(got.GetSummaries()) != 1 ||
+		got.GetSummaries()[0].GetAttributes()[workspaceAttributeKey] != testOtherWorkspaceID {
+		t.Fatalf("trace ids crossed the workspace scope: %v", got)
 	}
 }

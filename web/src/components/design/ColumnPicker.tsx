@@ -21,6 +21,7 @@ export interface ColumnOption {
 	attributeKey?: string;
 	group?: string;
 	mono?: boolean;
+	disabled?: boolean;
 }
 
 /** The button in an added column's header that removes the column. */
@@ -43,7 +44,12 @@ export interface ColumnPickerProps {
 	onColumns: (next: string[]) => void;
 	label?: string;
 	loading?: boolean;
+	/** A message above the options, such as why they could not load. */
+	error?: string | undefined;
 	onAddColumn?: (key: string) => void;
+	/** Why a typed key cannot be added, or null when it can. */
+	validateColumn?: (key: string) => string | null;
+	onOpenChange?: (open: boolean) => void;
 }
 
 /** A plus button that opens a checklist of the columns a table can add. */
@@ -52,6 +58,9 @@ export function ColumnPicker({
 	options,
 	onColumns,
 	onAddColumn,
+	validateColumn,
+	onOpenChange,
+	error: loadError,
 	loading = false,
 	label = "Add a column",
 }: ColumnPickerProps) {
@@ -61,6 +70,7 @@ export function ColumnPicker({
 	const exact = options.some((option) => option.attributeKey === attribute.trim());
 	const hasCustomKey = query !== "" && !exact;
 	const canAdd = onAddColumn !== undefined && hasCustomKey;
+	const invalid = canAdd ? (validateColumn?.(attribute.trim()) ?? null) : null;
 	type Item = ColumnOption & { create?: true };
 	const items: Item[] = [...matching];
 	if (canAdd && !loading)
@@ -69,6 +79,7 @@ export function ColumnPicker({
 			label: `Add attribute “${attribute.trim()}”`,
 			group: "",
 			create: true,
+			disabled: invalid !== null,
 		});
 	const groups = Map.groupBy(items, (option) => option.group ?? "Columns");
 	const selected: Item[] = columns.flatMap((key) => options.find((item) => item.key === key) ?? []);
@@ -96,6 +107,7 @@ export function ColumnPicker({
 			}}
 			onOpenChange={(open) => {
 				if (!open) setAttribute("");
+				onOpenChange?.(open);
 			}}
 		>
 			<ComboboxTrigger
@@ -108,8 +120,18 @@ export function ColumnPicker({
 			<ComboboxContent align="end" aria-label="Columns" className="w-[280px] min-w-0 gap-0 p-1">
 				<div className="mx-1 flex items-center gap-2 border-b border-line px-1">
 					<SearchIcon aria-hidden className="size-3.5 shrink-0 text-fg3" />
-					<ComboboxInput aria-label="Search columns" placeholder="Search columns…" className="w-full" />
+					<ComboboxInput
+						aria-label="Search columns"
+						placeholder="Search columns…"
+						aria-invalid={invalid !== null}
+						className="w-full"
+					/>
 				</div>
+				{loadError !== undefined && (
+					<p role="alert" className="m-0 px-2 py-1.5 text-xs text-bad-fg">
+						{loadError}
+					</p>
+				)}
 				{loading && (
 					<p role="status" className="m-0 flex items-center gap-2 px-2 py-1.5 text-xs text-fg3">
 						<Spinner className="size-3" />
@@ -124,6 +146,7 @@ export function ColumnPicker({
 								<ComboboxItem
 									key={`${option.create ? "new" : "column"}:${option.key}`}
 									value={option}
+									disabled={option.disabled}
 									className="min-h-8 px-2 text-[13px]"
 								>
 									{option.create && <PlusIcon className="size-3.5" />}
@@ -139,6 +162,11 @@ export function ColumnPicker({
 					))}
 					{items.length === 0 && !loading && <p className="m-0 px-2 py-2 text-xs text-fg3">No matching columns.</p>}
 				</ComboboxList>
+				{invalid !== null && (
+					<p role="alert" className="m-0 px-2 py-1.5 text-xs text-bad-fg">
+						{invalid}
+					</p>
+				)}
 			</ComboboxContent>
 		</Combobox>
 	);

@@ -313,6 +313,27 @@ func TestGetTraceReadsTheWholeTraceInTheWorkspace(t *testing.T) {
 		list.GetSummaries()[0].GetSpanCount() != wholeTraceSpans {
 		t.Fatalf("ListTraces: %v", list)
 	}
+	columns := &observabilityv1.ListTracesParams{
+		StartTime:            timestamppb.New(now),
+		EndTime:              timestamppb.New(now),
+		TraceIds:             []string{observabilityTestTraceID},
+		AttributeKeys:        []string{workspaceAttribute},
+		IncludeAttributeKeys: true,
+	}
+	list, err = client.ListTraces(ctx, &observabilityv1.ListTracesRequest{Params: columns, Scope: scope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.GetSummaries()) != 1 ||
+		list.GetSummaries()[0].GetAttributes()[workspaceAttribute] != f.workspace.String() ||
+		!slices.Contains(list.GetSummaries()[0].GetAvailableAttributeKeys(), workspaceAttribute) {
+		t.Fatalf("ListTraces attribute columns: %v", list)
+	}
+	columns.TraceIds = nil
+	_, err = client.ListTraces(ctx, &observabilityv1.ListTracesRequest{Params: columns, Scope: scope})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ListTraces attribute columns without trace ids = %v, want invalid argument", err)
+	}
 	buckets, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
 		Params: &observabilityv1.QueryTraceBucketsParams{
 			StartTime:       timestamppb.New(now),

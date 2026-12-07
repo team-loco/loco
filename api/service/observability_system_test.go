@@ -18,29 +18,30 @@ import (
 )
 
 const (
-	systemTraceAPI        = "0123456789abcdef0123456789abcdef"
-	systemTraceController = "fedcba9876543210fedcba9876543210"
-	systemMetric          = "process.runtime.go.goroutines"
-	systemWorkerCluster   = "worker-1"
-	workspaceTrace        = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	workspaceMetricValue  = 999
-	spanError             = "Error"
-	apiComponent          = "loco-api"
-	maxAggregation        = "max"
-	componentKey          = "component"
-	clusterKey            = "cluster"
-	logInfo               = "INFO"
-	apiStarted            = "api started"
-	apiLostDatabase       = "api lost its database"
-	controllerReconciled  = "controller reconciled"
+	systemServiceAttribute = "service.name"
+	systemTraceAPI         = "0123456789abcdef0123456789abcdef"
+	systemTraceController  = "fedcba9876543210fedcba9876543210"
+	systemMetric           = "process.runtime.go.goroutines"
+	systemWorkerCluster    = "worker-1"
+	workspaceTrace         = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	workspaceMetricValue   = 999
+	spanError              = "Error"
+	apiComponent           = "loco-api"
+	maxAggregation         = "max"
+	componentKey           = "component"
+	clusterKey             = "cluster"
+	logInfo                = "INFO"
+	apiStarted             = "api started"
+	apiLostDatabase        = "api lost its database"
+	controllerReconciled   = "controller reconciled"
 )
 
 func systemResource(component, cluster string) map[string]string {
 	return map[string]string{
-		workspaceAttribute: systemtenant.WorkspaceID,
-		retentionAttribute: "1",
-		"service.name":     component,
-		"loco.cluster.id":  cluster,
+		workspaceAttribute:     systemtenant.WorkspaceID,
+		retentionAttribute:     "1",
+		systemServiceAttribute: component,
+		"loco.cluster.id":      cluster,
 	}
 }
 
@@ -422,6 +423,25 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 		if count := buckets.GetTotal().GetTraceCount(); count != uint64(len(want)) {
 			t.Errorf("QueryTraceBuckets %q counts %d traces, want %d", query, count, len(want))
 		}
+	}
+	columns, err := client.ListTraces(ctx, &adminv1.ListTracesRequest{
+		Params: &observabilityv1.ListTracesParams{
+			StartTime:            start,
+			EndTime:              end,
+			TraceIds:             []string{systemTraceAPI},
+			AttributeKeys:        []string{systemServiceAttribute},
+			IncludeAttributeKeys: true,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(columns.GetSummaries()) != 1 {
+		t.Fatalf("ListTraces attribute columns = %v", columns)
+	}
+	if root := columns.GetSummaries()[0]; root.GetAttributes()[systemServiceAttribute] != apiComponent ||
+		!slices.Contains(root.GetAvailableAttributeKeys(), systemServiceAttribute) {
+		t.Errorf("ListTraces attribute columns = %v", root)
 	}
 	trace, err := client.GetTrace(ctx, &adminv1.GetTraceRequest{
 		Params: &observabilityv1.GetTraceParams{

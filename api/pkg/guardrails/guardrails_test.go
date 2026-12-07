@@ -2,6 +2,7 @@ package guardrails
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,50 @@ func TestValidateListTracesRequest(t *testing.T) {
 			name:   "invalid environment",
 			change: func(r *observabilityv1.ListTracesRequest) { r.Scope.EnvironmentId = malformedID },
 		},
+		{name: "malformed trace id", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = []string{malformedID}
+		}},
+		{name: "uppercase trace id", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = []string{strings.Repeat("A", 32)}
+		}},
+		{name: "duplicate trace ids", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = []string{strings.Repeat("a", 32), strings.Repeat("a", 32)}
+		}},
+		{name: "most trace ids", valid: true, change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(200)
+		}},
+		{name: "too many trace ids", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(201)
+		}},
+		{name: "attribute keys without trace ids", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.AttributeKeys = []string{testAttributeKey}
+		}},
+		{name: "attribute names without trace ids", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.IncludeAttributeKeys = true
+		}},
+		{name: "attributes of listed traces", valid: true, change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(1)
+			r.Params.AttributeKeys = []string{testAttributeKey, strings.Repeat("k", 256)}
+			r.Params.IncludeAttributeKeys = true
+		}},
+		{name: "empty attribute key", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(1)
+			r.Params.AttributeKeys = []string{""}
+		}},
+		{name: "long attribute key", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(1)
+			r.Params.AttributeKeys = []string{strings.Repeat("k", 257)}
+		}},
+		{name: "duplicate attribute keys", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(1)
+			r.Params.AttributeKeys = []string{testAttributeKey, testAttributeKey}
+		}},
+		{name: "too many attribute keys", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Params.TraceIds = traceIDs(1)
+			for i := range 33 {
+				r.Params.AttributeKeys = append(r.Params.AttributeKeys, fmt.Sprintf("key.%d", i))
+			}
+		}},
 		{name: "missing start", change: func(r *observabilityv1.ListTracesRequest) { r.Params.StartTime = nil }},
 		{name: "missing end", change: func(r *observabilityv1.ListTracesRequest) { r.Params.EndTime = nil }},
 		{
@@ -278,4 +323,14 @@ func TestPodLimitMetricsExcludeSumPodsRateAndSum(t *testing.T) {
 			}
 		})
 	}
+}
+
+const testAttributeKey = "http.method"
+
+func traceIDs(count int) []string {
+	ids := make([]string, count)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%032x", i)
+	}
+	return ids
 }

@@ -407,11 +407,39 @@ message ListTracesParams {
   bool descending = 7;
   // Sets total_count in the response.
   bool include_total_count = 8;
+  // Limits the list to these trace IDs, inside the request's scope. Needed by attribute_keys and
+  // include_attribute_keys, which read the traces a page already shows.
+  repeated string trace_ids = 9 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+    items: {
+      string: {pattern: "^[0-9a-f]{32}$"}
+    }
+  }];
+  // Root span attributes to return in TraceSummary.attributes. A span attribute wins over a
+  // resource attribute of the same key.
+  repeated string attribute_keys = 10 [(buf.validate.field).repeated = {
+    max_items: 32
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_bytes: 256
+      }
+    }
+  }];
+  // Sets TraceSummary.available_attribute_keys.
+  bool include_attribute_keys = 11;
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
     message: "start_time must be before or equal to end_time"
     expression: "this.start_time <= this.end_time"
+  };
+  option (buf.validate.message).cel = {
+    id: "attribute_keys.trace_ids"
+    message: "attribute_keys and include_attribute_keys need trace_ids"
+    expression: "(size(this.attribute_keys) == 0 && !this.include_attribute_keys) || size(this.trace_ids) > 0"
   };
 }
 
@@ -548,6 +576,10 @@ message TraceSummary {
   repeated string platform_components = 11;
   // The root span attribute used for http_path: http.route or url.path.
   string http_path_source = 12;
+  // The root span's values of ListTracesParams.attribute_keys; a key the span lacks is omitted.
+  map<string, string> attributes = 13;
+  // The root span's span and resource attribute names, sorted; set by include_attribute_keys.
+  repeated string available_attribute_keys = 14;
 }
 
 message TraceSpan {
