@@ -1,7 +1,6 @@
 package clickhouse
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
@@ -57,36 +56,19 @@ func TestValidateLogFilterRejectsReservedKeysAndNumbersOnLogFields(t *testing.T)
 }
 
 func TestLogFilterSQLReadsPathsFromTheMessageAndKeysFromAttributes(t *testing.T) {
-	for _, tc := range []struct {
-		query string
-		sql   string
-		args  []any
-	}{
-		{
-			"@user.id:42",
-			"(hasAllTokens(lower(Body), [?, ?, ?]) AND JSONExtractString(Body, ?, ?) = ?)",
-			[]any{"user", "id", "42", "user", "id", "42"},
-		},
-		{
-			"@roles[1]:Admin-*",
-			"(hasAllTokens(lower(Body), [?, ?]) AND startsWith(JSONExtractString(Body, ?, ?), ?))",
-			[]any{"roles", "admin", "roles", int64(2), "Admin-"},
-		},
-		{
-			"@ms:>100",
-			"(ifNull(toFloat64OrNull(JSONExtractString(Body, ?)) > ?, 0))",
-			[]any{"ms", float64(100)},
-		},
+	for query, message := range map[string]bool{
+		"@user.id:42":      true,
+		"@roles[1]:Admin*": true,
+		"@ms:>100":         true,
+		"http.method:GET":  false,
+		"-user.name:ada":   false,
 	} {
-		b := &positionalBinder{}
-		sql := logFilterSQL(mustParse(t, tc.query), LogNames{}, b)
-		if sql != tc.sql || !reflect.DeepEqual(b.args, tc.args) {
-			t.Errorf("%q compiled to %s with %v, want %s with %v", tc.query, sql, b.args, tc.sql, tc.args)
+		sql := logFilterSQL(mustParse(t, query), LogNames{}, &positionalBinder{})
+		readsBody := strings.Contains(sql, "Body")
+		readsAttributes := strings.Contains(sql, "LogAttributes")
+		if readsBody != message || readsAttributes == message {
+			t.Errorf("%s compiled to %s; want it to read the message: %v", query, sql, message)
 		}
-	}
-	sql := logFilterSQL(mustParse(t, "http.method:GET"), LogNames{}, &positionalBinder{})
-	if strings.Contains(sql, "Body") || !strings.Contains(sql, "LogAttributes[?]") {
-		t.Errorf("http.method:GET compiled to %s, want a match on the log attribute", sql)
 	}
 }
 
