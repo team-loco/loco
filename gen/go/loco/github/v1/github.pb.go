@@ -573,6 +573,8 @@ func (x *ListInstallationsRequest) GetOrgId() string {
 type ListInstallationsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Installations []*Installation        `protobuf:"bytes,1,rep,name=installations,proto3" json:"installations,omitempty"`
+	// Whether the server has a GitHub App; without one, connecting and building from GitHub fail.
+	Configured    bool `protobuf:"varint,2,opt,name=configured,proto3" json:"configured,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -612,6 +614,13 @@ func (x *ListInstallationsResponse) GetInstallations() []*Installation {
 		return x.Installations
 	}
 	return nil
+}
+
+func (x *ListInstallationsResponse) GetConfigured() bool {
+	if x != nil {
+		return x.Configured
+	}
+	return false
 }
 
 type ListRepositoriesRequest struct {
@@ -1340,9 +1349,12 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12@\n" +
 	"\finstallation\x18\x02 \x01(\v2\x1c.loco.github.v1.InstallationR\finstallation\";\n" +
 	"\x18ListInstallationsRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"_\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x7f\n" +
 	"\x19ListInstallationsResponse\x12B\n" +
-	"\rinstallations\x18\x01 \x03(\v2\x1c.loco.github.v1.InstallationR\rinstallations\"\x97\x01\n" +
+	"\rinstallations\x18\x01 \x03(\v2\x1c.loco.github.v1.InstallationR\rinstallations\x12\x1e\n" +
+	"\n" +
+	"configured\x18\x02 \x01(\bR\n" +
+	"configured\"\x97\x01\n" +
 	"\x17ListRepositoriesRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x120\n" +
 	"\x0finstallation_id\x18\x02 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x0einstallationId\x12\x1d\n" +

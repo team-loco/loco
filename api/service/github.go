@@ -240,7 +240,7 @@ func (s *GitHubServer) ListInstallations(
 	for _, row := range rows {
 		out = append(out, installationProto(row))
 	}
-	return &githubv1.ListInstallationsResponse{Installations: out}, nil
+	return &githubv1.ListInstallationsResponse{Installations: out, Configured: s.app != nil}, nil
 }
 
 func (s *GitHubServer) ListRepositories(

@@ -138,6 +138,10 @@ func TestGitHubConnectRefusesAnExpiredState(t *testing.T) {
 	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 0 {
 		t.Fatalf("installations = %v, want none", listed)
 	}
+	listed, err := f.server.ListInstallations(ctx, &githubv1.ListInstallationsRequest{OrgId: f.orgID.String()})
+	if err != nil || !listed.GetConfigured() {
+		t.Fatalf("list with an app = %v, %v; want configured true", listed, err)
+	}
 }
 
 func TestGitHubConnectKeepsTheStateThroughFailedAttempts(t *testing.T) {
@@ -397,8 +401,12 @@ func TestGitHubUnavailableWithoutAnApp(t *testing.T) {
 	queries := genDb.New(pool)
 	tn := seedTenant(t, pool, queries, "owner@example.com", "acme")
 	server := NewGitHubServer(pool, queries, nil)
+	listed, err := server.ListInstallations(tn.owner(t), &githubv1.ListInstallationsRequest{OrgId: tn.orgID.String()})
+	if err != nil || listed.GetConfigured() {
+		t.Fatalf("list without an app = %v, %v; want configured false", listed, err)
+	}
 
-	_, err := server.StartInstallation(tn.owner(t), &githubv1.StartInstallationRequest{OrgId: tn.orgID.String()})
+	_, err = server.StartInstallation(tn.owner(t), &githubv1.StartInstallationRequest{OrgId: tn.orgID.String()})
 	requireCode(t, err, connect.CodeFailedPrecondition, "the call")
 	if _, ok := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err); !ok {
 		t.Fatalf("err = %v, want a GitHubUnavailable detail", err)

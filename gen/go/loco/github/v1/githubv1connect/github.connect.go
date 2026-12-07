@@ -124,7 +124,8 @@ type GitHubServiceClient interface {
 	// the state names. The caller must be the user who started it, and their GitHub account must
 	// have access to the installation. An installation belongs to one organization.
 	CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error)
-	// ListInstallations lists the organization's installations; organization membership is required.
+	// ListInstallations lists the organization's installations and whether the server has a GitHub
+	// App, without calling GitHub; organization membership is required.
 	ListInstallations(context.Context, *v1.ListInstallationsRequest) (*v1.ListInstallationsResponse, error)
 	// ListRepositories lists the repositories one installation of the workspace's organization can
 	// access; workspace read is required.
@@ -159,7 +160,8 @@ type GitHubServiceHandler interface {
 	// the state names. The caller must be the user who started it, and their GitHub account must
 	// have access to the installation. An installation belongs to one organization.
 	CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error)
-	// ListInstallations lists the organization's installations; organization membership is required.
+	// ListInstallations lists the organization's installations and whether the server has a GitHub
+	// App, without calling GitHub; organization membership is required.
 	ListInstallations(context.Context, *v1.ListInstallationsRequest) (*v1.ListInstallationsResponse, error)
 	// ListRepositories lists the repositories one installation of the workspace's organization can
 	// access; workspace read is required.

@@ -18,7 +18,8 @@ service GitHubService {
   // the state names. The caller must be the user who started it, and their GitHub account must
   // have access to the installation. An installation belongs to one organization.
   rpc CompleteInstallation(CompleteInstallationRequest) returns (CompleteInstallationResponse);
-  // ListInstallations lists the organization's installations; organization membership is required.
+  // ListInstallations lists the organization's installations and whether the server has a GitHub
+  // App, without calling GitHub; organization membership is required.
   rpc ListInstallations(ListInstallationsRequest) returns (ListInstallationsResponse);
   // ListRepositories lists the repositories one installation of the workspace's organization can
   // access; workspace read is required.
@@ -108,6 +109,8 @@ message ListInstallationsRequest {
 
 message ListInstallationsResponse {
   repeated Installation installations = 1;
+  // Whether the server has a GitHub App; without one, connecting and building from GitHub fail.
+  bool configured = 2;
 }
 
 message ListRepositoriesRequest {

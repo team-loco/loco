@@ -5841,7 +5841,7 @@
           "loco.github.v1.GitHubService"
         ],
         "summary": "ListInstallations",
-        "description": "ListInstallations lists the organization's installations; organization membership is required.",
+        "description": "ListInstallations lists the organization's installations and whether the server has a GitHub\n App, without calling GitHub; organization membership is required.",
         "operationId": "loco.github.v1.GitHubService.ListInstallations",
         "parameters": [
           {
@@ -19391,6 +19391,11 @@
               "$ref": "#/components/schemas/loco.github.v1.Installation"
             },
             "title": "installations"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "configured",
+            "description": "Whether the server has a GitHub App; without one, connecting and building from GitHub fail."
           }
         },
         "title": "ListInstallationsResponse",

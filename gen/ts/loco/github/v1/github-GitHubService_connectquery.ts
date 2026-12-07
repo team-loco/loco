@@ -22,7 +22,8 @@ export const startInstallation = GitHubService.method.startInstallation;
 export const completeInstallation = GitHubService.method.completeInstallation;
 
 /**
- * ListInstallations lists the organization's installations; organization membership is required.
+ * ListInstallations lists the organization's installations and whether the server has a GitHub
+ * App, without calling GitHub; organization membership is required.
  *
  * @generated from rpc loco.github.v1.GitHubService.ListInstallations
  */
