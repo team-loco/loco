@@ -17,6 +17,7 @@ export function SearchSelect({
 	disabled = false,
 	mono = false,
 	footer,
+	custom,
 	onChange,
 }: {
 	options: readonly { value: string; label: string; detail?: string }[];
@@ -27,13 +28,23 @@ export function SearchSelect({
 	disabled?: boolean;
 	mono?: boolean;
 	footer?: ReactNode;
+	/** Offers the typed text as a choice when it is acceptable, for a value outside the list. */
+	custom?: { accepts: (text: string) => boolean; label: (text: string) => string; onPick: (text: string) => void };
 	onChange: (value: string) => void;
 }) {
 	const [open, setOpen] = useState(false);
+	const [text, setText] = useState("");
+	const typed = text.trim();
 	const field = use(FieldControlContext);
 	const selected = options.find((o) => o.value === value);
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				setText("");
+			}}
+		>
 			<PopoverTrigger
 				disabled={disabled}
 				render={
@@ -47,16 +58,34 @@ export function SearchSelect({
 					/>
 				}
 			>
-				<span className={cn("truncate", mono && "font-mono", selected === undefined && "text-fg3")}>
-					{selected?.label ?? placeholder}
+				<span className={cn("truncate", mono && "font-mono", value === "" && "text-fg3")}>
+					{selected?.label ?? (value === "" ? placeholder : value)}
 				</span>
 				<ChevronsUpDownIcon className="text-fg3" />
 			</PopoverTrigger>
 			<PopoverContent align="start" className="w-(--anchor-width) min-w-[260px] p-0">
 				<Command>
-					<CommandInput compact placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
+					<CommandInput
+						compact
+						placeholder={searchPlaceholder}
+						aria-label={searchPlaceholder}
+						value={text}
+						onValueChange={setText}
+					/>
 					<CommandList className="max-h-[280px] p-[5px]">
-						<CommandEmpty>{empty}</CommandEmpty>
+						<CommandEmpty>{custom?.accepts(typed) === true ? "" : empty}</CommandEmpty>
+						{custom?.accepts(typed) === true && (
+							<CommandItem
+								value={`${typed} use typed`}
+								onSelect={() => {
+									custom.onPick(typed);
+									setOpen(false);
+									setText("");
+								}}
+							>
+								<span className="min-w-0 flex-1 truncate">{custom.label(typed)}</span>
+							</CommandItem>
+						)}
 						{options.map((option) => (
 							<CommandItem
 								key={option.value}

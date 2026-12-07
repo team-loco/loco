@@ -1,4 +1,4 @@
-import { createClient } from "@connectrpc/connect";
+import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -197,20 +197,43 @@ export function useServiceDeploy(
 	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
 		const size = sizing(form, defaults);
 		let step = "create the service";
+		// Each finished step is kept at once, so a reload after it carries on from there.
+		const record = () => {
+			setProgress({ ...done });
+			onProgress?.({ ...done });
+		};
 		try {
 			if (done.resourceId === undefined) {
 				const created = await createClient(ResourceService, transport).createResource(
 					resourceRequest(workspaceId, env, form, size),
 				);
 				done.resourceId = created.resourceId;
+				record();
 			}
 			const resourceId = done.resourceId;
 			if (!done.sourceSaved) {
 				step = "save the repository";
 				const github = createClient(GitHubService, transport);
-				const { revision } = await github.getSource({ resourceId, environmentId: env.id });
-				await github.setSource({ resourceId, environmentId: env.id, revision, ...sourceFields(source) });
+				let loaded;
+				try {
+					loaded = await github.getSource({ resourceId, environmentId: env.id });
+				} catch (err) {
+					if (!(err instanceof ConnectError) || err.code !== Code.NotFound) throw err;
+					// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
+					Object.assign(done, EMPTY_PROGRESS);
+					record();
+					throw new Error("The service from the earlier attempt no longer exists. Deploy again to create it.", {
+						cause: err,
+					});
+				}
+				await github.setSource({
+					resourceId,
+					environmentId: env.id,
+					revision: loaded.revision,
+					...sourceFields(source),
+				});
 				done.sourceSaved = true;
+				record();
 			}
 			if (done.buildId === undefined) {
 				step = "start the build";
@@ -220,6 +243,7 @@ export function useServiceDeploy(
 				});
 				if (build === undefined) throw new Error("The API returned no build");
 				done.buildId = build.id;
+				record();
 			}
 			step = "create the deployment";
 			await createClient(DeploymentService, transport).createDeployment(

@@ -18,14 +18,20 @@ function useAllPages<P, T>(
 	items: (page: P) => T[],
 ) {
 	const loaded = pages.data?.pages.length ?? 0;
-	const more = pages.hasNextPage && !pages.isFetchingNextPage && pages.error === null && loaded < MAX_PAGES;
+	const hasRoom = loaded < MAX_PAGES;
+	const wantsMore = pages.hasNextPage && hasRoom;
+	const idle = !pages.isFetchingNextPage && pages.error === null;
+	const more = wantsMore && idle;
 	useEffect(() => {
 		if (more) void pages.fetchNextPage();
 	}, [more, pages]);
 	return {
 		items: pages.data?.pages.flatMap(items) ?? [],
 		loading: pages.isLoading,
-		loadingMore: pages.hasNextPage,
+		/** Pages are still being requested. */
+		loadingMore: wantsMore,
+		/** The list is longer than the pages loaded; the rest cannot be searched. */
+		truncated: pages.hasNextPage && !hasRoom,
 		error: pages.error,
 	};
 }

@@ -11,10 +11,12 @@ import { Spinner } from "@/components/design/Spinner";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import {
 	clearPending,
-	EXPIRED,
+	completingInstallation,
+	failureOf,
 	pendingFrom,
 	readPending,
 	setupFailure,
+	startedElsewhere,
 	setupStep,
 	writePending,
 	type SetupFailure,
@@ -22,16 +24,6 @@ import {
 import { redirectTo } from "@/lib/redirect";
 import { orgSettingsPath } from "@/lib/routes";
 import { toast } from "@/lib/toast";
-
-const INCOMPLETE: SetupFailure = {
-	message:
-		"This page is the end of a GitHub connection, and the link is missing what it needs. Start again from the organization settings.",
-	retry: true,
-};
-const REQUESTED: SetupFailure = {
-	message: "The GitHub account's owner has to approve the request first. Connect again once they have.",
-	retry: false,
-};
 
 /** Where GitHub sends the user after installing the app and after authorizing it; finishes the connection. */
 export function GitHubSetup() {
@@ -45,10 +37,8 @@ export function GitHubSetup() {
 	const complete = useMutation(completeInstallation);
 	const start = useMutation(startInstallation);
 	const orgId = pending?.orgId ?? activeOrgId;
-	const installationId = step.kind === "complete" ? (step.installationId ?? pending?.installationId) : undefined;
-	const stale = step.kind === "complete" && (pending?.state !== step.state || installationId === undefined);
-	const failure =
-		rejected ?? (step.kind === "requested" ? REQUESTED : step.kind === "invalid" ? INCOMPLETE : stale ? EXPIRED : null);
+	const installationId = completingInstallation(step, pending);
+	const failure = failureOf(step, pending, rejected);
 	const returnTo = pending?.returnTo ?? (orgId === null ? "/organizations" : orgSettingsPath(orgId, activeWorkspaceId));
 
 	// The page drives a redirect through GitHub and one API call; each step runs once.
@@ -95,7 +85,7 @@ export function GitHubSetup() {
 	};
 
 	// A connection started elsewhere, such as the CLI, is not bound to this tab; the user says which organization gets it.
-	if (failure === null && step.kind === "authorize" && pending?.state !== step.state) {
+	if (failure === null && startedElsewhere(step, pending)) {
 		const orgName = orgs.find((org) => org.id === activeOrgId)?.name;
 		return (
 			<Page>

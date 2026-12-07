@@ -9,7 +9,7 @@ import { page } from "vitest/browser";
 
 import type { Draft } from "@/lib/drafts";
 import { EMPTY_SOURCE } from "@/lib/github-source";
-import { draft as makeDraft, renderService, serviceFixture } from "../scaling/service-fixture";
+import { draft as makeDraft, key, renderService, serviceFixture } from "../scaling/service-fixture";
 import { githubBuild } from "./github-fixture";
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
@@ -19,7 +19,7 @@ function fixture() {
 	const base = serviceFixture();
 	base.api
 		.on(GitHubService, {
-			listInstallations: () => ({ installations: [{ id: 7n, accountLogin: "acme" }] }),
+			listInstallations: () => ({ installations: [{ id: 7n, accountLogin: "acme" }], configured: true }),
 			listRepositories: () => ({
 				repositories: [
 					{ fullName: "acme/web", defaultBranch: "main", installationId: 7n },
@@ -150,4 +150,119 @@ test("a branch that cannot be saved can be changed before deploying again", asyn
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
 	expect(api.requests(GitHubService, "setSource")).toMatchObject([{ branch: "main" }, { branch: "dev" }]);
+});
+
+test("the repository option is disabled with the reason when the server has no app", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, { listInstallations: () => ({ installations: [], configured: false }) });
+	await renderService(service);
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await expect.element(ask.getByRole("button", { name: "Repository", exact: true })).toBeDisabled();
+	await expect.element(ask).toMatchTextContent("Deploying from a repository isn't set up on this Loco server.");
+	await expect.element(field("Container image")).toBeVisible();
+});
+
+test("each step of a repository deploy is kept as soon as it is done", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, {
+		setSource: () => {
+			throw new ConnectError("branch main does not exist", Code.NotFound);
+		},
+	});
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
+	const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[];
+	expect(stored[0]?.progress).toEqual({ resourceId: "res-1", sourceSaved: false });
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
+});
+
+test("a draft reloaded right after its service was created saves the source next", async () => {
+	const draft = repositoryDraft({ source: CHOSEN });
+	draft.progress = { resourceId: "res-1", sourceSaved: false, buildId: undefined };
+	const { api } = await renderService(fixture(), draft);
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+	expect(api.requests(GitHubService, "setSource")).toHaveLength(1);
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
+});
+
+test("a service deleted since an earlier attempt is created again", async () => {
+	const draft = repositoryDraft({ source: CHOSEN });
+	draft.progress = { resourceId: "res-gone", sourceSaved: false, buildId: undefined };
+	const service = fixture();
+	service.api.on(GitHubService, {
+		getSource: (request) => {
+			if (request.resourceId === "res-gone") throw new ConnectError("resource not found", Code.NotFound);
+			return { revision: 5n };
+		},
+	});
+	const { api } = await renderService(service, draft);
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("no longer exists");
+	expect((JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[])[0]?.progress).toEqual({
+		resourceId: undefined,
+		sourceSaved: false,
+		buildId: undefined,
+	});
+	await page.getByRole("button", { name: /^Deploy shop$/ }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
+});
+
+test("while a retry is pending the form is locked except a source that is not saved yet", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, {
+		setSource: () => {
+			throw new ConnectError("branch main does not exist", Code.NotFound);
+		},
+	});
+	await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).toBeVisible();
+	await expect.element(field("Name")).toBeDisabled();
+	expect(field("Port").element().closest("[inert]")).not.toBeNull();
+	expect(page.getByRole("button", { name: "Branch", exact: true }).element().closest("[inert]")).toBeNull();
+	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toBeEnabled();
+});
+
+test("a repository outside the loaded list is picked by typing OWNER/REPO and kept when it is not listed", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, {
+		resolveRepository: (request) => ({
+			repository: { fullName: request.repository, defaultBranch: "trunk", installationId: 7n },
+		}),
+	});
+	const { api } = await renderService(service, repositoryDraft());
+	await page.getByRole("button", { name: "Repository", exact: true }).click();
+	await page.getByRole("combobox", { name: "Search repositories" }).fill("acme/elsewhere");
+	await page.getByRole("option", { name: "Use acme/elsewhere" }).click();
+	await expect
+		.poll(() => api.requests(GitHubService, "resolveRepository"))
+		.toMatchObject([{ repository: "acme/elsewhere" }]);
+	await expect
+		.element(page.getByRole("button", { name: "Repository", exact: true }))
+		.toHaveTextContent("acme/elsewhere");
+	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("trunk");
+});
+
+test("a very long repository list stops loading at its cap and says so", async () => {
+	const service = fixture();
+	let pages = 0;
+	service.api.on(GitHubService, {
+		listRepositories: () => {
+			pages += 1;
+			return {
+				repositories: [{ fullName: `acme/r${pages}`, defaultBranch: "main", installationId: 7n }],
+				nextPageToken: "more",
+			};
+		},
+	});
+	await renderService(service, repositoryDraft());
+	await expect.poll(() => pages).toBe(30);
+	await page.getByRole("button", { name: "Repository", exact: true }).click();
+	await page.getByRole("combobox", { name: "Search repositories" }).fill("nothing-like-this");
+	await expect.element(page.getByText("The list is too long to load in full.")).toBeVisible();
+	expect(pages).toBe(30);
 });

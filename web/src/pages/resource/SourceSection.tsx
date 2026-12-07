@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { deleteSource, getSource, setSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -11,6 +11,7 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Spinner } from "@/components/design/Spinner";
 import { StatusBadge } from "@/components/design/StatusBadge";
+import type { Source } from "@gen/loco/github/v1/github_pb";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
 import {
@@ -22,6 +23,7 @@ import {
 	sourceErrors,
 	sourceFields,
 	sourceToForm,
+	UNAVAILABLE_TEXT,
 	type SourceForm,
 } from "@/lib/github-source";
 import { toast } from "@/lib/toast";
@@ -31,6 +33,7 @@ import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
 import { SourceFields } from "./SourceFields";
 import { SettingsBlock } from "./SettingsSections";
 import type { RegionView } from "./model";
+import { currentSources } from "./redeploy";
 import { useResourceBuilds } from "./useBuilds";
 import { useDeployLatest } from "./useDeployLatest";
 
@@ -38,36 +41,29 @@ const RECENT_BUILDS = 10;
 const CONFLICT_TEXT =
 	"This service's source changed after you opened it. Your edits are kept; save again to replace the current source.";
 
-/** The repository a service builds from in one environment, with Deploy latest, Edit and Disconnect. */
-export function SourceSection({
-	variant,
-	orgId,
-	workspaceId,
-	resourceId,
-	environmentId,
-	regions,
-	canWrite,
-}: {
-	/** The overview shows a saved source only; settings also offers to connect one. */
-	variant: "overview" | "settings";
+interface SourceScope {
 	orgId: string;
 	workspaceId: string;
 	resourceId: string;
 	environmentId: string;
+}
+
+/** The repository a service builds from in one environment, with Deploy latest, Edit and Disconnect. */
+export function SourceSection({
+	variant,
+	regions,
+	canWrite,
+	...scope
+}: SourceScope & {
+	/** The overview shows a saved source only; settings also offers to connect one. */
+	variant: "overview" | "settings";
 	regions: RegionView[];
 	canWrite: boolean;
 }) {
+	const { resourceId, environmentId } = scope;
 	const saved = useQuery(getSource, { resourceId, environmentId }, { enabled: environmentId !== "" });
-	const installations = useInstallations(orgId);
-	const builds = useResourceBuilds(resourceId, environmentId, RECENT_BUILDS, []);
-	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
-	const remove = useMutation(deleteSource);
-	const [editing, setEditing] = useState(false);
-	const [disconnecting, setDisconnecting] = useState(false);
-	const [disconnectError, setDisconnectError] = useState<string | null>(null);
-
 	const source = saved.data?.source;
-	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
+	const revision = saved.data?.revision ?? 0n;
 	const reload = async () => {
 		await saved.refetch();
 	};
@@ -81,57 +77,144 @@ export function SourceSection({
 	}
 	if (source === undefined && variant === "overview") return null;
 
-	const body =
-		saved.error !== null ? (
-			<Notice tone="bad">{getErrorMessage(saved.error, "Couldn't load the source")}</Notice>
-		) : source === undefined ? (
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<span className="text-[13px] text-fg3">No repository is connected in this environment.</span>
-				{canWrite && (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => {
-							setEditing(true);
-						}}
-					>
-						Connect a repository
-					</Button>
-				)}
-			</div>
-		) : (
-			<div className="flex flex-col gap-4">
-				<KeyValues
-					items={[
-						["Repository", <InlineCode key="repo">{source.repository}</InlineCode>],
-						["Branch", <InlineCode key="branch">{source.branch}</InlineCode>],
-						["Folder", <InlineCode key="folder">{source.folder}</InlineCode>],
-						["Builder", builderLabel(source.dockerfilePath)],
-						[
-							"Last build",
-							lastBuild === undefined ? (
-								"None yet"
-							) : (
-								<span key="build" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-									<InlineCode>{shortSha(lastBuild.gitCommit ?? "")}</InlineCode>
-									<StatusBadge {...buildStatusStyle(lastBuild.status)} />
-									{lastBuild.gitCommitMessage !== undefined && (
-										<span className="min-w-0 truncate text-fg3">{lastBuild.gitCommitMessage}</span>
-									)}
-								</span>
-							),
-						],
-					]}
+	let body: ReactNode;
+	if (saved.error !== null) {
+		body = <Notice tone="bad">{getErrorMessage(saved.error, "Couldn't load the source")}</Notice>;
+	} else if (source === undefined) {
+		body = <NoSource {...scope} canWrite={canWrite} revision={revision} onSaved={reload} />;
+	} else {
+		body = (
+			<SavedSource
+				{...scope}
+				source={source}
+				revision={revision}
+				regions={regions}
+				canWrite={canWrite}
+				reload={reload}
+			/>
+		);
+	}
+	return variant === "overview" ? (
+		<Section title="Source" className="max-w-[960px]">
+			<div className="px-5 py-[18px]">{body}</div>
+		</Section>
+	) : (
+		<SettingsBlock id="set-source" title="Source" hint="Build this service from a repository on GitHub.">
+			{body}
+		</SettingsBlock>
+	);
+}
+
+/** A service without a saved source, in settings: connect one unless the server cannot. */
+function NoSource({
+	canWrite,
+	revision,
+	onSaved,
+	...scope
+}: SourceScope & { canWrite: boolean; revision: bigint; onSaved: () => Promise<void> }) {
+	const installations = useInstallations(scope.orgId);
+	const [connecting, setConnecting] = useState(false);
+	const unavailable = installations.data?.configured === false;
+	return (
+		<div className="flex flex-wrap items-center justify-between gap-3">
+			<span className="text-[13px] text-fg3">
+				{unavailable ? UNAVAILABLE_TEXT : "No repository is connected in this environment."}
+			</span>
+			{canWrite && !unavailable && (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={() => {
+						setConnecting(true);
+					}}
+				>
+					Connect a repository
+				</Button>
+			)}
+			{connecting && (
+				<EditSourceDialog
+					{...scope}
+					revision={revision}
+					initial={EMPTY_SOURCE}
+					connecting
+					onClose={() => {
+						setConnecting(false);
+					}}
+					onConflict={onSaved}
+					onSaved={async () => {
+						await onSaved();
+						setConnecting(false);
+					}}
 				/>
-				{latest.failure !== null && (
-					<Notice tone="bad" title="Deploy latest didn't finish">
-						{latest.failure}
-					</Notice>
-				)}
-				{disconnectError !== null && <Notice tone="bad">{disconnectError}</Notice>}
-				{canWrite && (
-					<div className="flex flex-wrap gap-2">
+			)}
+		</div>
+	);
+}
+
+function SavedSource({
+	source,
+	revision,
+	regions,
+	canWrite,
+	reload,
+	...scope
+}: SourceScope & {
+	source: Source;
+	revision: bigint;
+	regions: RegionView[];
+	canWrite: boolean;
+	reload: () => Promise<void>;
+}) {
+	const { orgId, workspaceId, resourceId, environmentId } = scope;
+	const installations = useInstallations(orgId);
+	const builds = useResourceBuilds(resourceId, environmentId, RECENT_BUILDS, []);
+	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
+	const remove = useMutation(deleteSource);
+	const [editing, setEditing] = useState(false);
+	const [disconnecting, setDisconnecting] = useState(false);
+	const [disconnectError, setDisconnectError] = useState<string | null>(null);
+	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
+	// Deploy latest replaces what runs now, so it needs something running.
+	const running = currentSources(regions).length > 0;
+	return (
+		<div className="flex flex-col gap-4">
+			<KeyValues
+				items={[
+					["Repository", <InlineCode key="repo">{source.repository}</InlineCode>],
+					["Branch", <InlineCode key="branch">{source.branch}</InlineCode>],
+					["Folder", <InlineCode key="folder">{source.folder}</InlineCode>],
+					["Builder", builderLabel(source.dockerfilePath)],
+					[
+						"Last build",
+						lastBuild === undefined ? (
+							"None yet"
+						) : (
+							<span key="build" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+								<InlineCode>{shortSha(lastBuild.gitCommit ?? "")}</InlineCode>
+								<StatusBadge {...buildStatusStyle(lastBuild.status)} />
+								{lastBuild.gitCommitMessage !== undefined && (
+									<span className="min-w-0 truncate text-fg3">{lastBuild.gitCommitMessage}</span>
+								)}
+							</span>
+						),
+					],
+				]}
+			/>
+			{latest.failure !== null && (
+				<Notice tone="bad" title="Deploy latest didn't finish">
+					{latest.failure}
+				</Notice>
+			)}
+			{disconnectError !== null && <Notice tone="bad">{disconnectError}</Notice>}
+			{canWrite && !running && (
+				<span className="text-[12.5px] text-fg3">
+					Deploy this service once to use Deploy latest. It replaces what runs now.
+				</span>
+			)}
+			{canWrite && (
+				<div className="flex flex-wrap gap-2">
+					{running && (
 						<Button
 							type="button"
 							disabled={latest.pending}
@@ -144,57 +227,43 @@ export function SourceSection({
 							{latest.pending && <Spinner aria-hidden />}
 							{latest.retrying ? "Retry deployment" : "Deploy latest"}
 						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							disabled={latest.pending}
-							onClick={() => {
-								setEditing(true);
-							}}
-						>
-							Edit
-						</Button>
-						<Button
-							type="button"
-							variant="destructive-outline"
-							disabled={latest.pending}
-							onClick={() => {
-								setDisconnectError(null);
-								setDisconnecting(true);
-							}}
-						>
-							Disconnect
-						</Button>
-					</div>
-				)}
-			</div>
-		);
-
-	return (
-		<>
-			{variant === "overview" ? (
-				<Section title="Source" className="max-w-[960px]">
-					<div className="px-5 py-[18px]">{body}</div>
-				</Section>
-			) : (
-				<SettingsBlock id="set-source" title="Source" hint="Build this service from a repository on GitHub.">
-					{body}
-				</SettingsBlock>
+					)}
+					<Button
+						type="button"
+						variant="outline"
+						disabled={latest.pending}
+						onClick={() => {
+							setEditing(true);
+						}}
+					>
+						Edit
+					</Button>
+					<Button
+						type="button"
+						variant="destructive-outline"
+						disabled={latest.pending}
+						onClick={() => {
+							setDisconnectError(null);
+							setDisconnecting(true);
+						}}
+					>
+						Disconnect
+					</Button>
+				</div>
 			)}
 			{editing && (
 				<EditSourceDialog
-					orgId={orgId}
-					workspaceId={workspaceId}
-					resourceId={resourceId}
-					environmentId={environmentId}
-					revision={saved.data?.revision ?? 0n}
-					initial={source === undefined ? EMPTY_SOURCE : sourceToForm(source, installations.data?.installations ?? [])}
-					connecting={source === undefined}
+					{...scope}
+					revision={revision}
+					initial={sourceToForm(source, installations.data?.installations ?? [])}
+					connecting={false}
 					onClose={() => {
 						setEditing(false);
 					}}
 					onConflict={reload}
 					onSaved={async () => {
+						// A build kept for a retry belongs to the source as it was.
+						latest.reset();
 						await reload();
 						setEditing(false);
 					}}
@@ -203,11 +272,7 @@ export function SourceSection({
 			<ConfirmDialog
 				open={disconnecting}
 				title="Disconnect the repository?"
-				description={
-					source === undefined
-						? ""
-						: withCode`Loco stops building ${source.repository} for this service in this environment. Running deployments and past builds stay.`
-				}
+				description={withCode`Loco stops building ${source.repository} for this service in this environment. Running deployments and past builds stay.`}
 				confirmLabel="Disconnect"
 				pendingLabel="Disconnecting…"
 				confirmVariant="destructive"
@@ -217,7 +282,7 @@ export function SourceSection({
 				}}
 				onConfirm={() => {
 					remove.mutate(
-						{ resourceId, environmentId, revision: saved.data?.revision ?? 0n },
+						{ resourceId, environmentId, revision },
 						{
 							onSuccess: () => {
 								setDisconnecting(false);
@@ -236,7 +301,7 @@ export function SourceSection({
 					);
 				}}
 			/>
-		</>
+		</div>
 	);
 }
 

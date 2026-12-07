@@ -13,7 +13,7 @@ export function SegmentedChoice({
 	className,
 }: {
 	label: string;
-	options: readonly { value: string; label: string }[];
+	options: readonly { value: string; label: string; disabled?: boolean }[];
 	value: string;
 	onChange: (value: string) => void;
 	disabled?: boolean;
@@ -38,7 +38,7 @@ export function SegmentedChoice({
 			}}
 		>
 			{options.map((o) => (
-				<ToggleGroupItem key={o.value} value={o.value}>
+				<ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled === true}>
 					{o.label}
 				</ToggleGroupItem>
 			))}

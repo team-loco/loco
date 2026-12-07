@@ -17,13 +17,14 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 	const installations = useInstallations(orgId);
 	const connect = useConnectGitHub(orgId);
 	const list = installations.data?.installations ?? [];
+	const unavailable = installations.data?.configured === false || connect.unavailable;
 	return (
 		<SettingsSection
 			id="organization-github"
 			title="GitHub"
 			actions={
 				canWrite &&
-				!connect.unavailable && (
+				!unavailable && (
 					<Button variant="outline" size="sm" disabled={connect.isPending} onClick={connect.connect}>
 						<PlusIcon />
 						Connect
@@ -32,8 +33,8 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 			}
 		>
 			<SettingsCard className="flex flex-col gap-3 px-5 py-[18px]">
-				{connect.unavailable && <Notice>{UNAVAILABLE_TEXT}</Notice>}
-				{connect.error !== null && !connect.unavailable && (
+				{unavailable && <Notice>{UNAVAILABLE_TEXT}</Notice>}
+				{connect.error !== null && !unavailable && (
 					<Notice tone="bad">{getErrorMessage(connect.error, "Couldn't start the connection")}</Notice>
 				)}
 				{installations.isPending ? (
@@ -41,9 +42,11 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 				) : installations.error !== null ? (
 					<Notice tone="bad">{getErrorMessage(installations.error, "Couldn't load the connected accounts")}</Notice>
 				) : list.length === 0 ? (
-					<span className="text-[13px] text-fg3">
-						No GitHub account is connected. Connect one to deploy services from its repositories.
-					</span>
+					unavailable ? null : (
+						<span className="text-[13px] text-fg3">
+							No GitHub account is connected. Connect one to deploy services from its repositories.
+						</span>
+					)
 				) : (
 					<ul aria-label="Connected GitHub accounts" className="m-0 flex list-none flex-col p-0">
 						{list.map((installation) => (

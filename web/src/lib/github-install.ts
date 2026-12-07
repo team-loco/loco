@@ -92,6 +92,55 @@ export const EXPIRED: SetupFailure = {
 	retry: true,
 };
 
+const INCOMPLETE: SetupFailure = {
+	message:
+		"This page is the end of a GitHub connection, and the link is missing what it needs. Start again from the organization settings.",
+	retry: true,
+};
+const REQUESTED: SetupFailure = {
+	message: "The GitHub account's owner has to approve the request first. Connect again once they have.",
+	retry: false,
+};
+
+/** The installation a returning link completes: the one it names, else the one the tab stored. */
+export function completingInstallation(step: SetupStep, pending: PendingInstall | null): string | undefined {
+	return step.kind === "complete" ? (step.installationId ?? pending?.installationId) : undefined;
+}
+
+/** Whether the tab started the connection this link belongs to. */
+function startedHere(step: SetupStep, pending: PendingInstall | null): boolean {
+	return "state" in step && pending?.state === step.state;
+}
+
+/** A connection that began outside this tab, such as the CLI's, and returns to authorize. */
+export function startedElsewhere(
+	step: SetupStep,
+	pending: PendingInstall | null,
+): step is Extract<SetupStep, { kind: "authorize" }> {
+	return step.kind === "authorize" && !startedHere(step, pending);
+}
+
+/** Why the page cannot continue with this link, or null when it can. */
+export function failureOf(
+	step: SetupStep,
+	pending: PendingInstall | null,
+	rejected: SetupFailure | null,
+): SetupFailure | null {
+	if (rejected !== null) return rejected;
+	switch (step.kind) {
+		case "requested":
+			return REQUESTED;
+		case "invalid":
+			return INCOMPLETE;
+		case "authorize":
+			return null;
+		case "complete": {
+			const known = startedHere(step, pending) && completingInstallation(step, pending) !== undefined;
+			return known ? null : EXPIRED;
+		}
+	}
+}
+
 /** A failed completion in plain words. */
 export function setupFailure(error: unknown): SetupFailure {
 	if (isGitHubUnavailable(error)) return { message: UNAVAILABLE_TEXT, retry: false };

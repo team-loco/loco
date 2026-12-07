@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { GitHubUnavailableSchema, StartInstallationResponseSchema } from "@gen/loco/github/v1/github_pb";
 import { expect, test } from "bun:test";
 
-import { pendingFrom, setupFailure, setupStep } from "./github-install";
+import { EXPIRED, failureOf, pendingFrom, setupFailure, setupStep, startedElsewhere } from "./github-install";
 
 const params = (query: string) => new URLSearchParams(query);
 
@@ -70,4 +70,33 @@ test("each failure of a connection is explained and says whether starting over h
 		message: "GitHub is down.",
 		retry: true,
 	});
+});
+
+const link = (query: string) => setupStep(new URLSearchParams(query));
+const stored = { state: "s1", authorizeUrl: "https://host.example/authorize?state=s1", orgId: "o1", returnTo: "/back" };
+
+test("a returning link can continue when this tab started its connection", () => {
+	expect(failureOf(link("code=c&state=s1"), { ...stored, installationId: "42" }, null)).toBeNull();
+	expect(failureOf(link("code=c&state=s1&installation_id=42"), stored, null)).toBeNull();
+	expect(failureOf(link("installation_id=42&state=s1"), stored, null)).toBeNull();
+});
+
+test("a link that this tab did not start or that lacks its installation is expired", () => {
+	expect(failureOf(link("code=c&state=other"), { ...stored, installationId: "42" }, null)).toBe(EXPIRED);
+	expect(failureOf(link("code=c&state=s1"), stored, null)).toBe(EXPIRED);
+	expect(failureOf(link("code=c&state=s1&installation_id=42"), null, null)).toBe(EXPIRED);
+});
+
+test("a request awaiting approval, a link without its parts and an earlier rejection stop the page", () => {
+	expect(failureOf(link("setup_action=request"), null, null)?.retry).toBe(false);
+	expect(failureOf(link(""), null, null)?.message).toContain("missing what it needs");
+	const rejected = { message: "no", retry: false };
+	expect(failureOf(link("code=c&state=s1"), { ...stored, installationId: "42" }, rejected)).toBe(rejected);
+});
+
+test("an authorize link from another tab is told apart from one this tab started", () => {
+	expect(startedElsewhere(link("installation_id=42&state=cli"), stored)).toBe(true);
+	expect(startedElsewhere(link("installation_id=42&state=cli"), null)).toBe(true);
+	expect(startedElsewhere(link("installation_id=42&state=s1"), stored)).toBe(false);
+	expect(startedElsewhere(link("code=c&state=cli"), stored)).toBe(false);
 });

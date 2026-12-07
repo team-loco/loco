@@ -130,6 +130,11 @@ export function isGitHubUnavailable(error: unknown): boolean {
 	return hasDetail(error, GitHubUnavailableSchema);
 }
 
+/** No connected account can read the repository. */
+export function isInstallationRequired(error: unknown): boolean {
+	return hasDetail(error, InstallationRequiredSchema);
+}
+
 /** The server refused the save because the resource changed after the form loaded it. */
 export function isRevisionConflict(error: unknown): boolean {
 	return (

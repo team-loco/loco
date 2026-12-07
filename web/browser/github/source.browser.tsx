@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -32,6 +33,8 @@ test("a service without a saved source shows nothing on the overview and an invi
 	const { container } = await renderSource(overview.api);
 	await expect.poll(() => overview.api.requests(GitHubService, "getSource")).toHaveLength(1);
 	expect(container.textContent).toBe("");
+	expect(overview.api.requests(GitHubService, "listInstallations")).toHaveLength(0);
+	expect(overview.api.requests(BuildService, "listBuilds")).toHaveLength(0);
 });
 
 test("a service without a saved source offers to connect one in settings", async () => {
@@ -197,4 +200,79 @@ test("a read-only viewer sees the source without actions", async () => {
 	await renderSource(api, { canWrite: false });
 	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
 	await expect.element(deployLatest()).not.toBeInTheDocument();
+});
+
+test("a service with nothing running hides Deploy latest and says why", async () => {
+	const { api } = githubApi();
+	await renderSource(api, { running: false });
+	await expect
+		.element(page.getByText("Deploy this service once to use Deploy latest.", { exact: false }))
+		.toBeVisible();
+	await expect.element(deployLatest()).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(0);
+});
+
+test("a server without the app disables connecting a repository up front", async () => {
+	const { api } = githubApi({ source: undefined, configured: false, installations: [] });
+	await renderSource(api, { variant: "settings" });
+	await expect.element(page.getByText("Deploying from a repository isn't set up on this Loco server.")).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Connect a repository", exact: true })).not.toBeInTheDocument();
+});
+
+test("the next Save after a conflict sends the reloaded revision", async () => {
+	const { api, state } = githubApi();
+	let attempts = 0;
+	api.on(GitHubService, {
+		setSource: (request) => {
+			attempts += 1;
+			if (attempts === 1) {
+				state.revision = 9n;
+				throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+			}
+			return {
+				source: { repository: request.repository, branch: request.branch, folder: request.folder },
+				revision: 10n,
+			};
+		},
+	});
+	await renderSource(api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(dialog).toMatchTextContent("Your edits are kept");
+	await expect.poll(() => api.requests(GitHubService, "getSource").length).toBeGreaterThan(1);
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => api.requests(GitHubService, "setSource")).toHaveLength(2);
+	expect(api.requests(GitHubService, "setSource").map((r) => r.revision)).toEqual([3n, 9n]);
+	expect(api.requests(GitHubService, "setSource")[1]?.folder).toBe("apps/web");
+});
+
+test("a saved edit forgets a build kept for a retry", async () => {
+	const { api } = githubApi();
+	api.on(BuildService, { createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }) });
+	api.on(DeploymentService, {
+		createDeployment: () => {
+			throw new ConnectError("the cluster is full", Code.ResourceExhausted);
+		},
+	});
+	await renderSource(api);
+	await deployLatest().click();
+	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await expect.element(deployLatest()).toBeVisible();
+});
+
+test("without write access to the organization nobody is offered a connection", async () => {
+	const { api } = githubApi({ source: undefined, installations: [], orgScope: Scope.READ });
+	await renderSource(api, { variant: "settings" });
+	await page.getByRole("button", { name: "Connect a repository", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Connect a repository" });
+	await expect.element(dialog).toMatchTextContent("Ask an organization admin to connect one.");
+	await expect.element(dialog.getByRole("button", { name: "Connect GitHub", exact: true })).not.toBeInTheDocument();
 });

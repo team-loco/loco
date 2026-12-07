@@ -12,6 +12,7 @@ import {
 	type Source,
 } from "@gen/loco/github/v1/github_pb";
 
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import type { RegionView } from "@/pages/resource/model";
 import { SourceSection } from "@/pages/resource/SourceSection";
 import { FakeApi, renderApp } from "../fixture";
@@ -32,7 +33,14 @@ export function unavailable() {
 }
 
 export function githubApi(
-	options: { source?: Source | undefined; installations?: string[]; builds?: ReturnType<typeof githubBuild>[] } = {},
+	options: {
+		source?: Source | undefined;
+		installations?: string[];
+		builds?: ReturnType<typeof githubBuild>[];
+		configured?: boolean;
+		/** The caller's access to the organization; writers can connect accounts. */
+		orgScope?: Scope;
+	} = {},
 ) {
 	const state = { source: "source" in options ? options.source : SAVED, revision: 3n };
 	const installations = (options.installations ?? ["acme"]).map((login, i) =>
@@ -43,7 +51,7 @@ export function githubApi(
 		}),
 	);
 	const api = new FakeApi().on(GitHubService, {
-		listInstallations: () => ({ installations }),
+		listInstallations: () => ({ installations, configured: options.configured ?? true }),
 		listRepositories: () => ({
 			repositories: [
 				create(RepositorySchema, { fullName: "acme/web", defaultBranch: "main", installationId: 7n }),
@@ -69,6 +77,11 @@ export function githubApi(
 		},
 	});
 	api.on(BuildService, { listBuilds: () => ({ builds: options.builds ?? [] }) });
+	api.on(TokenService, {
+		getScopes: () => ({
+			scopes: [{ entityType: EntityType.ORGANIZATION, entityId: "org-1", scope: options.orgScope ?? Scope.WRITE }],
+		}),
+	});
 	return { api, state };
 }
 
@@ -86,7 +99,8 @@ export function githubBuild(status = BuildStatus.SUCCEEDED) {
 }
 
 /** Region views of the settings fixture's running deployment. */
-export function runningRegions(): RegionView[] {
+export function runningRegions(running = true): RegionView[] {
+	if (!running) return [];
 	const { state } = settingsFixture();
 	const current = state.deployments[0]!;
 	return [{ name: WEST, status: undefined, history: [current], current, serving: current, lastGood: current }];
@@ -94,7 +108,11 @@ export function runningRegions(): RegionView[] {
 
 export async function renderSource(
 	api: FakeApi,
-	{ variant = "overview", canWrite = true }: { variant?: "overview" | "settings"; canWrite?: boolean } = {},
+	{
+		variant = "overview",
+		canWrite = true,
+		running = true,
+	}: { variant?: "overview" | "settings"; canWrite?: boolean; running?: boolean } = {},
 ) {
 	return await renderApp(
 		<SourceSection
@@ -103,7 +121,7 @@ export async function renderSource(
 			workspaceId="ws-1"
 			resourceId="res-1"
 			environmentId="env-1"
-			regions={runningRegions()}
+			regions={runningRegions(running)}
 			canWrite={canWrite}
 		/>,
 		{ api },

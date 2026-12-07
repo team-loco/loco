@@ -1,3 +1,6 @@
+import { useMutation } from "@connectrpc/connect-query";
+import { resolveRepository } from "@gen/loco/github/v1/github-GitHubService_connectquery";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { useId } from "react";
 
 import { Button } from "@/components/design/Button";
@@ -9,8 +12,18 @@ import { SearchSelect } from "@/components/design/SearchSelect";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useConnectGitHub, useInstallations } from "@/hooks/useGitHubConnect";
 import { useBranches, useRepositories } from "@/hooks/useGitHubLists";
+import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { getErrorMessage } from "@/lib/error-handler";
-import { isGitHubUnavailable, UNAVAILABLE_TEXT, type SourceErrors, type SourceForm } from "@/lib/github-source";
+import {
+	isGitHubUnavailable,
+	isInstallationRequired,
+	UNAVAILABLE_TEXT,
+	type SourceErrors,
+	type SourceForm,
+} from "@/lib/github-source";
+
+// OWNER/REPO or a pasted repository address.
+const REPOSITORY_TEXT_RE = /^(https?:\/\/\S+|[\w.-]+\/[\w.-]+)$/;
 
 /** Where a service's code comes from: a repository, branch and folder, and optionally a Dockerfile. Shared by new and existing services. */
 export function SourceFields({
@@ -31,6 +44,9 @@ export function SourceFields({
 }) {
 	const installations = useInstallations(orgId);
 	const connect = useConnectGitHub(orgId);
+	const scopes = useMyScopes();
+	const canConnect = scopes.orgLevel(orgId) >= scopeLevel(Scope.WRITE);
+	const resolve = useMutation(resolveRepository);
 	const hintId = useId();
 	const list = installations.data?.installations ?? [];
 	// With one connected account there is nothing to choose.
@@ -49,11 +65,12 @@ export function SourceFields({
 			</Notice>
 		);
 	}
+	if (!installations.data.configured) return <Notice>{UNAVAILABLE_TEXT}</Notice>;
 	if (list.length === 0) {
 		return (
 			<Notice
 				action={
-					connect.unavailable ? undefined : (
+					connect.unavailable || !canConnect ? undefined : (
 						<Button type="button" size="sm" disabled={connect.isPending || disabled} onClick={connect.connect}>
 							Connect GitHub
 						</Button>
@@ -63,7 +80,9 @@ export function SourceFields({
 				{connect.unavailable
 					? UNAVAILABLE_TEXT
 					: connect.error === null
-						? "Connect a GitHub account to build from its repositories."
+						? canConnect
+							? "Connect a GitHub account to build from its repositories."
+							: "No GitHub account is connected. Ask an organization admin to connect one."
 						: getErrorMessage(connect.error, "Couldn't start the connection")}
 			</Notice>
 		);
@@ -95,13 +114,49 @@ export function SourceFields({
 					}}
 				/>
 			</Field>
-			<Field label="Repository" error={shownErrors.repository}>
+			{resolve.error !== null && (
+				<Notice tone="bad">
+					{isInstallationRequired(resolve.error)
+						? "No connected GitHub account can read that repository."
+						: getErrorMessage(resolve.error, "Couldn't find that repository")}
+				</Notice>
+			)}
+			<Field
+				label="Repository"
+				error={shownErrors.repository}
+				hint="Type OWNER/REPO to use a repository that is not listed."
+			>
 				<SearchSelect
 					options={repositoryOptions}
 					value={value.repository}
 					placeholder={repositories.loading ? "Loading repositories…" : "Choose a repository"}
 					searchPlaceholder="Search repositories"
-					empty={repositories.loadingMore ? "Loading more repositories…" : "No repository matches."}
+					empty={
+						repositories.loadingMore
+							? "Loading more repositories…"
+							: repositories.truncated
+								? "The list is too long to load in full."
+								: "No repository matches."
+					}
+					custom={{
+						accepts: (text) => REPOSITORY_TEXT_RE.test(text),
+						label: (text) => `Use ${text}`,
+						onPick: (text) => {
+							resolve.mutate(
+								{ workspaceId, repository: text },
+								{
+									onSuccess: ({ repository }) => {
+										if (repository === undefined) return;
+										onChange({
+											installationId: repository.installationId.toString(),
+											repository: repository.fullName,
+											branch: repository.defaultBranch,
+										});
+									},
+								},
+							);
+						},
+					}}
 					disabled={disabled || account === ""}
 					mono
 					onChange={(repository) => {

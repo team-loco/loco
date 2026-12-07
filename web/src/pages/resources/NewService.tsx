@@ -52,7 +52,8 @@ import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits } from "@/lib/drafts";
-import { EMPTY_SOURCE, sourceErrors } from "@/lib/github-source";
+import { EMPTY_SOURCE, sourceErrors, UNAVAILABLE_TEXT } from "@/lib/github-source";
+import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
@@ -85,10 +86,12 @@ const NETWORK_PUBLIC = "public";
 const NETWORK_INTERNAL = "internal";
 
 type ServiceKind = "image" | "repository";
-const KIND_OPTIONS = [
-	{ value: "image", label: "Container image" },
-	{ value: "repository", label: "Repository" },
-];
+function kindOptions(repositoryAvailable: boolean) {
+	return [
+		{ value: "image", label: "Container image" },
+		{ value: "repository", label: "Repository", disabled: !repositoryAvailable },
+	];
+}
 
 const API_FIELD_LABEL: Record<ApiField, string> = {
 	image: "Container image",
@@ -202,6 +205,7 @@ function ImageStep({
 	onContinue: () => void;
 }) {
 	const scopes = useMyScopes();
+	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
 	const error = fromImage ? imageError(image) : null;
@@ -248,12 +252,13 @@ function ImageStep({
 			<DialogBody>
 				<SegmentedChoice
 					label="Source"
-					options={KIND_OPTIONS}
+					options={kindOptions(repositoryAvailable)}
 					value={kind}
 					onChange={(next) => {
 						onKind(next === "repository" ? "repository" : "image");
 					}}
 				/>
+				{!repositoryAvailable && <p className="m-0 text-[12.5px] text-fg3">{UNAVAILABLE_TEXT}</p>}
 				{fromImage && (
 					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
 						<Input
@@ -394,6 +399,7 @@ function DraftPanel({
 						<SheetTitle className="m-0 flex min-w-0 text-[22px] font-normal tracking-[-0.02em]">
 							<InlineInput
 								aria-label="Name"
+								disabled={deployment.retryable}
 								value={nameText ?? draft.name}
 								size={Math.max(6, (nameText ?? draft.name).length + 1)}
 								maxLength={MAX_NAME_LENGTH}
@@ -424,6 +430,7 @@ function DraftPanel({
 				{draft !== undefined && (
 					<InlineInput
 						aria-label="Description"
+						disabled={deployment.retryable}
 						placeholder="Add a description"
 						value={draft.edits.description ?? ""}
 						autoComplete="off"
@@ -717,219 +724,224 @@ function ServiceForm({
 						</Field>
 					</div>
 				)}
-				<DrawerSection title="Regions">
-					{regionNames.length === 0 ? (
-						<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
-					) : (
-						<RegionCards
-							aria-label="Regions"
-							value={selected}
-							onValueChange={(next: string[]) => {
-								if (next.length > 0) set({ regions: next });
-							}}
-						>
-							{regionNames.map((regionName) => {
-								const region = regions.find((info) => info.region === regionName);
-								const last = selected.includes(regionName) && selected.length === 1;
-								return (
-									<RegionCard
-										key={regionName}
-										name={regionName}
-										value={regionName}
-										health={region}
-										configured={selected.includes(regionName)}
-										aria-disabled={last || undefined}
-										title={last ? "A resource needs at least one region" : undefined}
-									/>
-								);
-							})}
-						</RegionCards>
-					)}
-					{shown(errors.regions, "regions") !== null && (
-						<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
-					)}
-				</DrawerSection>
-
-				<DrawerSection
-					title="Networking"
-					actions={
-						<ToggleGroup
-							variant="segmented"
-							aria-label="Networking"
-							value={[form.isPublic ? NETWORK_PUBLIC : NETWORK_INTERNAL]}
-							onValueChange={(v: string[]) => {
-								if (v.length > 0) set({ isPublic: v.includes(NETWORK_PUBLIC) });
-							}}
-						>
-							<ToggleGroupItem value={NETWORK_INTERNAL}>Internal</ToggleGroupItem>
-							<ToggleGroupItem value={NETWORK_PUBLIC}>Public</ToggleGroupItem>
-						</ToggleGroup>
-					}
+				<div
+					inert={retryable}
+					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
 				>
-					<span className="-mt-1 text-[12.5px] text-fg3">
-						{form.isPublic ? (
-							"Gets an HTTPS address on an app domain."
-						) : form.port === "" ? (
-							"Without a port, this runs as a worker with no internal address."
+					<DrawerSection title="Regions">
+						{regionNames.length === 0 ? (
+							<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
 						) : (
-							<>
-								Reachable at <InlineCode>{`http://${slug}`}</InlineCode> inside the workspace in{" "}
-								<InlineCode>{env.name}</InlineCode>.
-							</>
+							<RegionCards
+								aria-label="Regions"
+								value={selected}
+								onValueChange={(next: string[]) => {
+									if (next.length > 0) set({ regions: next });
+								}}
+							>
+								{regionNames.map((regionName) => {
+									const region = regions.find((info) => info.region === regionName);
+									const last = selected.includes(regionName) && selected.length === 1;
+									return (
+										<RegionCard
+											key={regionName}
+											name={regionName}
+											value={regionName}
+											health={region}
+											configured={selected.includes(regionName)}
+											aria-disabled={last || undefined}
+											title={last ? "A resource needs at least one region" : undefined}
+										/>
+									);
+								})}
+							</RegionCards>
 						)}
-					</span>
-					<div
-						className={cn(
-							"grid grid-cols-1 items-start gap-x-4 gap-y-3",
-							form.isPublic && "sm:grid-cols-[minmax(0,1fr)_110px]",
+						{shown(errors.regions, "regions") !== null && (
+							<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
 						)}
+					</DrawerSection>
+
+					<DrawerSection
+						title="Networking"
+						actions={
+							<ToggleGroup
+								variant="segmented"
+								aria-label="Networking"
+								value={[form.isPublic ? NETWORK_PUBLIC : NETWORK_INTERNAL]}
+								onValueChange={(v: string[]) => {
+									if (v.length > 0) set({ isPublic: v.includes(NETWORK_PUBLIC) });
+								}}
+							>
+								<ToggleGroupItem value={NETWORK_INTERNAL}>Internal</ToggleGroupItem>
+								<ToggleGroupItem value={NETWORK_PUBLIC}>Public</ToggleGroupItem>
+							</ToggleGroup>
+						}
 					>
-						{form.isPublic && (
-							<div className="flex min-w-0 flex-col gap-1.5">
-								<span className="text-[13px] font-medium">Address</span>
-								<AppDomainInput
-									subdomain={form.subdomain}
-									appDomain={form.appDomain}
-									options={appDomains.filter((d) => served.includes(d.domain))}
-									regions={regions}
-									check={check}
-									placeholder={name}
-									onSubdomainChange={(subdomain) => {
-										set({ subdomain });
-									}}
-									onAppDomainChange={(appDomain) => {
-										set({ appDomain });
+						<span className="-mt-1 text-[12.5px] text-fg3">
+							{form.isPublic ? (
+								"Gets an HTTPS address on an app domain."
+							) : form.port === "" ? (
+								"Without a port, this runs as a worker with no internal address."
+							) : (
+								<>
+									Reachable at <InlineCode>{`http://${slug}`}</InlineCode> inside the workspace in{" "}
+									<InlineCode>{env.name}</InlineCode>.
+								</>
+							)}
+						</span>
+						<div
+							className={cn(
+								"grid grid-cols-1 items-start gap-x-4 gap-y-3",
+								form.isPublic && "sm:grid-cols-[minmax(0,1fr)_110px]",
+							)}
+						>
+							{form.isPublic && (
+								<div className="flex min-w-0 flex-col gap-1.5">
+									<span className="text-[13px] font-medium">Address</span>
+									<AppDomainInput
+										subdomain={form.subdomain}
+										appDomain={form.appDomain}
+										options={appDomains.filter((d) => served.includes(d.domain))}
+										regions={regions}
+										check={check}
+										placeholder={name}
+										onSubdomainChange={(subdomain) => {
+											set({ subdomain });
+										}}
+										onAppDomainChange={(appDomain) => {
+											set({ appDomain });
+										}}
+									/>
+									{subdomainError !== null && <span className="text-[12.5px] text-bad-fg">{subdomainError}</span>}
+								</div>
+							)}
+							<Field
+								label="Port"
+								aside={
+									<Popover>
+										<PopoverTrigger
+											openOnHover
+											render={
+												<Button
+													type="button"
+													variant="ghost"
+													size="icon-xs"
+													className="size-4"
+													aria-label="About the container port"
+												/>
+											}
+										>
+											<InfoIcon className="size-3.5" />
+										</PopoverTrigger>
+										<PopoverContent side="top" align="start" aria-label="Container port" className="w-64 text-[12.5px]">
+											The port your application listens on inside the container.
+										</PopoverContent>
+									</Popover>
+								}
+								error={shown(errors.port, "port") ?? apiError("port")}
+								className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
+							>
+								<Input
+									value={form.port}
+									inputMode="numeric"
+									className="font-mono"
+									aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
+									onChange={(e) => {
+										set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
 									}}
 								/>
-								{subdomainError !== null && <span className="text-[12.5px] text-bad-fg">{subdomainError}</span>}
-							</div>
-						)}
-						<Field
-							label="Port"
-							aside={
-								<Popover>
-									<PopoverTrigger
-										openOnHover
-										render={
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon-xs"
-												className="size-4"
-												aria-label="About the container port"
-											/>
-										}
-									>
-										<InfoIcon className="size-3.5" />
-									</PopoverTrigger>
-									<PopoverContent side="top" align="start" aria-label="Container port" className="w-64 text-[12.5px]">
-										The port your application listens on inside the container.
-									</PopoverContent>
-								</Popover>
-							}
-							error={shown(errors.port, "port") ?? apiError("port")}
-							className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
-						>
-							<Input
-								value={form.port}
-								inputMode="numeric"
-								className="font-mono"
-								aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
-								onChange={(e) => {
-									set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
-								}}
-							/>
-						</Field>
-					</div>
-				</DrawerSection>
+							</Field>
+						</div>
+					</DrawerSection>
 
-				<CollapsibleRow
-					title="Scaling"
-					summary={
-						autoscales(form)
-							? `Autoscaling, ${form.replicas.toString()} to ${form.maxReplicas.toString()} replicas per region`
-							: `${form.replicas.toString()} ${form.replicas === 1 ? "replica" : "replicas"} per region`
-					}
-					open={scalingOpen}
-					onOpenChange={setScalingOpen}
-				>
-					<AutoscalingSwitch
-						value={form}
-						replicaRange={sizes.replicas}
-						onChange={set}
-						className="w-full justify-between"
-					/>
-					<ScalingFields
-						value={form}
-						replicaRange={sizes.replicas}
-						onChange={set}
-						error={errors.scaling ?? apiError("replicas")}
-						inDrawer
-					/>
-				</CollapsibleRow>
+					<CollapsibleRow
+						title="Scaling"
+						summary={
+							autoscales(form)
+								? `Autoscaling, ${form.replicas.toString()} to ${form.maxReplicas.toString()} replicas per region`
+								: `${form.replicas.toString()} ${form.replicas === 1 ? "replica" : "replicas"} per region`
+						}
+						open={scalingOpen}
+						onOpenChange={setScalingOpen}
+					>
+						<AutoscalingSwitch
+							value={form}
+							replicaRange={sizes.replicas}
+							onChange={set}
+							className="w-full justify-between"
+						/>
+						<ScalingFields
+							value={form}
+							replicaRange={sizes.replicas}
+							onChange={set}
+							error={errors.scaling ?? apiError("replicas")}
+							inDrawer
+						/>
+					</CollapsibleRow>
 
-				<CollapsibleRow
-					title="Size per replica"
-					summary={`${stepLabel(sizes.cpu, form.cpu)}, ${stepLabel(sizes.memory, form.memory)}`}
-					open={sizeOpen}
-					onOpenChange={setSizeOpen}
-				>
-					<span className="flex items-center gap-1.5 text-[12.5px] text-fg3">
-						Cost <SoonTag />
-					</span>
-					<div className="flex flex-col gap-3">
-						<Field label="CPU" aside={<SliderValue text={stepLabel(sizes.cpu, form.cpu)} />} error={apiError("cpu")}>
-							<StepSlider
-								label="CPU"
-								options={sizes.cpu}
-								value={form.cpu}
-								onChange={(cpu) => {
-									set({ cpu });
-								}}
-							/>
-						</Field>
-						<Field
-							label="Memory"
-							aside={<SliderValue text={stepLabel(sizes.memory, form.memory)} />}
-							error={apiError("memory")}
-						>
-							<StepSlider
+					<CollapsibleRow
+						title="Size per replica"
+						summary={`${stepLabel(sizes.cpu, form.cpu)}, ${stepLabel(sizes.memory, form.memory)}`}
+						open={sizeOpen}
+						onOpenChange={setSizeOpen}
+					>
+						<span className="flex items-center gap-1.5 text-[12.5px] text-fg3">
+							Cost <SoonTag />
+						</span>
+						<div className="flex flex-col gap-3">
+							<Field label="CPU" aside={<SliderValue text={stepLabel(sizes.cpu, form.cpu)} />} error={apiError("cpu")}>
+								<StepSlider
+									label="CPU"
+									options={sizes.cpu}
+									value={form.cpu}
+									onChange={(cpu) => {
+										set({ cpu });
+									}}
+								/>
+							</Field>
+							<Field
 								label="Memory"
-								options={sizes.memory}
-								value={form.memory}
-								onChange={(memory) => {
-									set({ memory });
-								}}
-							/>
-						</Field>
-					</div>
-				</CollapsibleRow>
+								aside={<SliderValue text={stepLabel(sizes.memory, form.memory)} />}
+								error={apiError("memory")}
+							>
+								<StepSlider
+									label="Memory"
+									options={sizes.memory}
+									value={form.memory}
+									onChange={(memory) => {
+										set({ memory });
+									}}
+								/>
+							</Field>
+						</div>
+					</CollapsibleRow>
 
-				<EnvSection
-					env={env}
-					open={varsOpen}
-					onOpenChange={setVarsOpen}
-					rows={form.vars}
-					onChange={(vars) => {
-						set({ vars });
-					}}
-				/>
+					<EnvSection
+						env={env}
+						open={varsOpen}
+						onOpenChange={setVarsOpen}
+						rows={form.vars}
+						onChange={(vars) => {
+							set({ vars });
+						}}
+					/>
 
-				<CommandSection
-					value={form}
-					open={commandOpen}
-					apiError={apiError}
-					onOpenChange={onCommandOpen}
-					onChange={set}
-				/>
+					<CommandSection
+						value={form}
+						open={commandOpen}
+						apiError={apiError}
+						onOpenChange={onCommandOpen}
+						onChange={set}
+					/>
 
-				<HealthSection
-					health={form.health}
-					apiError={apiError}
-					pathError={errors.healthPath}
-					timeoutError={errors.healthTimeout}
-					onChange={setHealth}
-				/>
+					<HealthSection
+						health={form.health}
+						apiError={apiError}
+						pathError={errors.healthPath}
+						timeoutError={errors.healthTimeout}
+						onChange={setHealth}
+					/>
+				</div>
 			</SheetBody>
 			<SheetFooter className="flex-wrap items-center">
 				<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[12.5px] text-fg3 max-sm:basis-full">

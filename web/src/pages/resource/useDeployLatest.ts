@@ -103,6 +103,10 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 		deployLatest,
 		pending,
 		failure: progress.failure,
+		/** Forgets a failure and a kept build, so the next Deploy latest starts from a new build. */
+		reset: () => {
+			setProgress(START);
+		},
 		/** A build exists and only its deployment is left to retry. */
 		retrying: progress.build !== undefined,
 	};
