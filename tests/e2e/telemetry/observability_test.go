@@ -803,6 +803,7 @@ func migrations(t *testing.T) {
 }
 
 func (o *observed) traceSummary(t *testing.T) {
+	const rootWorkspaceAttribute = "loco.workspace.id"
 	w, own, traceID, trafficStarted := o.w, o.own, o.traceID, o.trafficStarted
 	platform.Eventually(t, telemetryTimeout, "ListTraces to summarize "+traceID, func(ctx context.Context) error {
 		listed, err := own.Observability.ListTraces(ctx, &observabilityv1.ListTracesRequest{
@@ -813,6 +814,10 @@ func (o *observed) traceSummary(t *testing.T) {
 				PageSize:          1,
 				OrderBy:           observabilityv1.TraceOrder_TRACE_ORDER_STATUS,
 				IncludeTotalCount: true,
+				TraceIds:          []string{traceID},
+				AttributeKeys:     []string{rootWorkspaceAttribute},
+
+				IncludeAttributeKeys: true,
 			},
 			Scope: traceScope(
 				w.ID,
@@ -825,6 +830,15 @@ func (o *observed) traceSummary(t *testing.T) {
 			listed.GetTotalCount() != 1 || listed.GetSummaries()[0].GetHttpStatusCode() != http.StatusOK ||
 			listed.GetSummaries()[0].GetTraceId() != traceID {
 			return fmt.Errorf("summaries %v, total %d", listed.GetSummaries(), listed.GetTotalCount())
+		}
+		summary := listed.GetSummaries()[0]
+		if summary.GetAttributes()[rootWorkspaceAttribute] != w.ID ||
+			!slices.Contains(summary.GetAvailableAttributeKeys(), rootWorkspaceAttribute) {
+			return fmt.Errorf(
+				"root attributes %v, names %v",
+				summary.GetAttributes(),
+				summary.GetAvailableAttributeKeys(),
+			)
 		}
 		return nil
 	})

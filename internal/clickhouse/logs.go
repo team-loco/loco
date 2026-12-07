@@ -242,15 +242,15 @@ func logScope(q LogQuery, b binder) []string {
 		whereParts = append(whereParts, environmentColumn+" = "+b.str(q.EnvironmentID))
 	}
 	if len(q.ResourceIDs) > 0 {
-		whereParts = append(whereParts, resourceIn(q.ResourceIDs, b))
+		whereParts = append(whereParts, columnIn(resourceColumn, q.ResourceIDs, b))
 	}
 	return append(whereParts, "Timestamp >= fromUnixTimestamp64Nano("+b.num(q.Start.UnixNano())+")")
 }
 
-func resourceIn(values []string, b binder) string {
+func columnIn(column string, values []string, b binder) string {
 	placeholders := make([]string, len(values))
 	for i, value := range values {
 		placeholders[i] = b.str(value)
 	}
-	return resourceColumn + " IN (" + strings.Join(placeholders, ",") + ")"
+	return column + " IN (" + strings.Join(placeholders, ",") + ")"
 }

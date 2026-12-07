@@ -380,7 +380,7 @@ func metricsScope(req *MetricsQuery, b binder) []string {
 		whereParts = append(whereParts, "ResourceAttributes["+b.str(regionAttribute)+"] = "+b.str(req.GetRegion()))
 	}
 	if len(req.ResourceIDs) > 0 {
-		whereParts = append(whereParts, resourceIn(req.ResourceIDs, b))
+		whereParts = append(whereParts, columnIn(resourceColumn, req.ResourceIDs, b))
 	}
 	if len(req.GetRegions()) > 0 {
 		regions := make([]string, 0, len(req.GetRegions()))

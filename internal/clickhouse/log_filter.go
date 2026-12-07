@@ -257,5 +257,5 @@ func resourceSQL(field logquery.Field, resources []ResourceName, b binder) strin
 	if len(ids) == 0 {
 		return "0"
 	}
-	return resourceIn(ids, b)
+	return columnIn(resourceColumn, ids, b)
 }

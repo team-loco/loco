@@ -101,6 +101,20 @@ Keys starting with `loco.` are reserved. Traces count only the spans within the 
 | `@http.route:/api/* @http.response.status_code:>=500` | traces with a server error under `/api/` |
 | `checkout (@user.id:42 OR @user.id:7)` | `checkout` traces of either user |
 
+### Trace columns
+
+The **+** at the right of the traces table's header adds columns. Its list holds the standard columns and the attribute names of the root spans on the page, grouped by namespace: type `http.` to see the HTTP ones. **Add attribute** adds any other key. An attribute column shows the root span's value, with the span attribute taking precedence over a resource attribute of the same key, and `—` when the root span has neither. The column describes the root span only; a query still matches any span of the trace. A table shows at most 32 attribute columns, each key at most 256 bytes. The chosen columns stay in the page URL's `traceCols` parameter, attribute keys with an `attr:` prefix.
+
+The table reads the columns with a second `ListTraces` call limited to the trace IDs on the page, so the list keeps its order while values load. Three `ListTracesParams` fields serve it:
+
+| Field | Effect |
+| --- | --- |
+| `trace_ids` | Lists only these traces, up to 200 lowercase 32-character hex IDs. The scope still applies: an ID from another workspace, environment or resource returns nothing. |
+| `attribute_keys` | Up to 32 root span attribute keys to return in each summary's `attributes`. A key the root span lacks is left out; an empty value stays empty. Needs `trace_ids`. |
+| `include_attribute_keys` | Returns the root span's span and resource attribute names in `available_attribute_keys`, sorted. Needs `trace_ids`. |
+
+The installation service's `ListTraces` takes the same fields for Loco's own traces.
+
 ## Limits and errors
 
 A query is at most 4096 bytes, with at most 100 terms and 16 levels of parentheses and negation. A query the API cannot parse fails with `InvalidArgument` and a message that names the problem and its position, counted in characters from 1:

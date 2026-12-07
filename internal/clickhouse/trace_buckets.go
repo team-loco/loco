@@ -23,7 +23,7 @@ func (c *Client) QueryTraceBuckets(
 	b := &positionalBinder{}
 	failedStatus := b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_ERROR))
 	params := req.GetParams()
-	summaries := buildTraceSummaryQuery(req.GetScope(), params, filter, b)
+	summaries := buildTraceSummaryQuery(req.GetScope(), params, nil, filter, b)
 	query := fmt.Sprintf("SELECT toStartOfInterval(start_time, INTERVAL %d SECOND) AS bucket, count(), "+
 		"countIf(status = %s), quantiles(0.5, 0.95)(duration_nanos) FROM (%s) GROUP BY bucket WITH TOTALS "+
 		"SETTINGS max_execution_time = %d",

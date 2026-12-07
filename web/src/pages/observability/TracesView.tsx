@@ -1,3 +1,4 @@
+import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useNow } from "@/hooks/useNow";
 import { useListNavigation } from "@/hooks/useListNavigation";
@@ -7,7 +8,7 @@ import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observabil
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { GlobeIcon, ZoomOutIcon } from "lucide-react";
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -22,14 +23,15 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { observabilityMethod, scopedRequest, scopeReady as canRun } from "@/hooks/observability-scope";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
-import { isUnimplemented } from "@/lib/error-handler";
+import { attributeGroup } from "@/lib/attribute-groups";
+import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { type TimeWindow, WINDOW_PARSERS, resolveWindow, windowValues } from "@/lib/obs-time";
 import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { formatClock, formatDateTime, formatIsoDate, msToTimestamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { type ColumnWidths, widthsParser } from "./columns";
+import { ATTRIBUTE_PREFIX, type ColumnWidths, widthsParser } from "./columns";
 import { useObs } from "./context";
 import { NoMatches, ObsHero, WidenRangeButton } from "./ObsEmpty";
 import { type FieldKey, QUERY_PARSERS, queryError, queryStr, sameToken } from "./query";
@@ -45,9 +47,12 @@ import { TRACE_ID_PATTERN, durationLabel, spansMayArrive, summarizeTraces, times
 
 const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as const;
 const DEFAULT_PAGE_SIZE = 25;
+// Every standard column but the root span, which always shows.
+const STANDARD_COLUMNS = ["when", "resource", "status", "duration", "spans"];
 // Page tokens sit in the obs view's page parameter, which query and range changes clear.
 const TRACES_PARAMS = {
 	live: parseAsStringLiteral(["1"]),
+	traceCols: parseAsArrayOf(parseAsString).withDefault(STANDARD_COLUMNS),
 	page: pageTokensParser,
 	size: pagingParsers(PAGE_SIZES, DEFAULT_PAGE_SIZE).size,
 	...WINDOW_PARSERS,
@@ -103,6 +108,11 @@ function TraceSession({
 		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
+	const [pickerOpen, setPickerOpen] = useState(false);
+	const visibleColumns = traceColumnKeys(params.traceCols);
+	const attributeKeys = visibleColumns.flatMap((key) =>
+		key.startsWith(ATTRIBUTE_PREFIX) ? [key.slice(ATTRIBUTE_PREFIX.length)] : [],
+	);
 	const resetPage = useCallback(() => {
 		void setParams({ page: null }, { history: "replace" });
 	}, [setParams]);
@@ -184,6 +194,18 @@ function TraceSession({
 	});
 
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
+	const wantsColumnData = pickerOpen || attributeKeys.length > 0;
+	const columns = useTraceColumns({
+		filters,
+		traces,
+		attributeKeys,
+		withNames: pickerOpen,
+		enabled: runnable && wantsColumnData,
+	});
+	const attributeNames = traces.flatMap((trace) => columns.byId.get(trace.traceId)?.names ?? []);
+	const columnsError =
+		columns.read.error === null ? undefined : getErrorMessage(columns.read.error, "Could not load columns.");
+	const attributeColumnsShown = attributeKeys.length > 0 && !pickerOpen;
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
 	const countLabel = (count: bigint | undefined) => (count === undefined ? undefined : formatCount(Number(count)));
@@ -355,7 +377,22 @@ function TraceSession({
 						</ToggleGroupItem>
 					</ToggleGroup>
 				</div>
+				{columnsError !== undefined && attributeColumnsShown && (
+					<p role="alert" className="m-0 px-5 pb-1.5 text-xs text-bad-fg">
+						{columnsError}
+					</p>
+				)}
 				<TraceList
+					columns={visibleColumns}
+					onColumns={(traceCols) => {
+						void setParams({ traceCols }, { history: "replace" });
+					}}
+					columnsLoading={pickerOpen && columns.read.isFetching && attributeNames.length === 0}
+					columnsError={columnsError}
+					attributeNames={attributeNames}
+					columnValues={columns.byId}
+					pendingIds={columns.pending}
+					onPickerOpen={setPickerOpen}
 					traces={traces}
 					loading={loading}
 					openId={openId}
@@ -497,7 +534,143 @@ function traceColumns({
 	];
 }
 
+// ListTracesParams.attribute_keys in observability.proto bounds these.
+const MAX_ATTRIBUTE_COLUMNS = 32;
+const MAX_ATTRIBUTE_KEY_BYTES = 256;
+const FULL_MESSAGE = `A table shows at most ${String(MAX_ATTRIBUTE_COLUMNS)} attribute columns.`;
+
+function keyFits(key: string): boolean {
+	return key !== "" && new TextEncoder().encode(key).length <= MAX_ATTRIBUTE_KEY_BYTES;
+}
+
+/** The URL's trace columns, once each, without keys the API would reject. */
+function traceColumnKeys(keys: string[]): string[] {
+	let attributes = 0;
+	return [...new Set(keys)].filter((key) => {
+		if (!key.startsWith(ATTRIBUTE_PREFIX)) return STANDARD_COLUMNS.includes(key);
+		if (!keyFits(key.slice(ATTRIBUTE_PREFIX.length)) || attributes === MAX_ATTRIBUTE_COLUMNS) return false;
+		attributes++;
+		return true;
+	});
+}
+
+interface ColumnValues {
+	/** The attribute_keys the values were read for, joined by newlines. */
+	keys: string;
+	attributes: Record<string, string>;
+	/** The root span's attribute names, or null when they were not read. */
+	names: string[] | null;
+}
+
+const NO_COLUMN_VALUES = new Map<string, ColumnValues>();
+
+// Values of traces that left the list stay until this many are kept, oldest dropped first.
+const MAX_STORED_TRACES = 1000;
+
+/**
+ * Root attribute values of the listed traces, from a second ListTraces read of their IDs and the time
+ * they cover. Each trace is read once per set of keys, so a Live refresh reads only traces new to the
+ * list; names are read only while withNames is set. Values read for earlier keys stay until new ones
+ * arrive.
+ */
+function useTraceColumns({
+	filters,
+	traces,
+	attributeKeys,
+	withNames,
+	enabled,
+}: {
+	filters: Parameters<typeof scopedRequest>[0];
+	traces: TraceSummary[];
+	attributeKeys: string[];
+	withNames: boolean;
+	enabled: boolean;
+}) {
+	const keys = attributeKeys.join("\n");
+	// A trace's root differs between scopes, so values read in another scope are dropped.
+	const scope = JSON.stringify([filters.installation, filters.workspaceId, filters.environmentId, filters.resourceIds]);
+	const [stored, setStored] = useState(() => ({ scope, byId: NO_COLUMN_VALUES }));
+	const byId = stored.scope === scope ? stored.byId : NO_COLUMN_VALUES;
+	const missing = traces.filter((trace) => needsRead(byId.get(trace.traceId), keys, withNames));
+	const covered = tracesWindow(missing);
+	const read = useQuery(
+		observabilityMethod(filters, "listTraces"),
+		scopedRequest(filters, {
+			startTime: msToTimestamp(covered.from),
+			endTime: msToTimestamp(covered.to),
+			pageSize: missing.length,
+			traceIds: missing.map((trace) => trace.traceId).toSorted(),
+			attributeKeys,
+			includeAttributeKeys: withNames,
+		}),
+		{ enabled: enabled && missing.length > 0, staleTime: Infinity },
+	);
+	// Each response merges into byId once, while rendering, so the next render reads only what is missing.
+	const received = read.data;
+	const [merged, setMerged] = useState(received);
+	if (received !== undefined && received !== merged) {
+		setMerged(received);
+		const next = new Map(byId);
+		for (const trace of received.summaries) {
+			const names = withNames ? trace.availableAttributeKeys : (byId.get(trace.traceId)?.names ?? null);
+			next.delete(trace.traceId);
+			next.set(trace.traceId, { keys, attributes: trace.attributes, names });
+		}
+		for (const id of next.keys()) {
+			if (next.size <= MAX_STORED_TRACES) break;
+			next.delete(id);
+		}
+		setStored({ scope, byId: next });
+	}
+	const pending = new Set(read.isFetching ? missing.map((trace) => trace.traceId) : []);
+	return { byId, pending, read };
+}
+
+/** Whether a trace has no values for keys yet, or no names while they are wanted. */
+function needsRead(values: ColumnValues | undefined, keys: string, withNames: boolean): boolean {
+	if (values?.keys !== keys) return true;
+	return withNames && values.names === null;
+}
+
+/** The time the traces cover, from the first start to the last end. */
+function tracesWindow(traces: TraceSummary[]): { from: number; to: number } {
+	if (traces.length === 0) return { from: 0, to: 0 };
+	const starts = traces.map((trace) => timestampMs(trace.startTime));
+	const ends = traces.map((trace, i) => starts[i]! + Math.ceil(Number(trace.durationNanos) / 1e6));
+	return { from: Math.min(...starts), to: Math.max(...ends) + 1 };
+}
+
+/** A root span attribute column; a trace whose value is still loading shows an empty cell. */
+function attributeColumn(
+	id: string,
+	header: string,
+	values: Map<string, ColumnValues>,
+	pendingIds: Set<string>,
+): DataColumn<TraceSummary> {
+	const key = id.slice(ATTRIBUTE_PREFIX.length);
+	return {
+		id,
+		header,
+		size: 190,
+		meta: { fit: true, fitMax: 190 },
+		enableSorting: false,
+		cell: ({ row }) => {
+			const attributes = values.get(row.original.traceId)?.attributes ?? {};
+			if (Object.hasOwn(attributes, key)) return <CellText text={attributes[key]!} className="font-mono" />;
+			return pendingIds.has(row.original.traceId) ? null : <CellText text="—" className="font-mono" />;
+		},
+	};
+}
+
 function TraceList({
+	columns: shown,
+	onColumns,
+	columnsLoading,
+	columnsError,
+	attributeNames,
+	columnValues,
+	pendingIds,
+	onPickerOpen,
 	traces,
 	loading,
 	openId,
@@ -512,6 +685,14 @@ function TraceList({
 	onWidths,
 	empty,
 }: {
+	columns: string[];
+	onColumns: (next: string[]) => void;
+	columnsLoading: boolean;
+	columnsError: string | undefined;
+	attributeNames: string[];
+	columnValues: Map<string, ColumnValues>;
+	pendingIds: Set<string>;
+	onPickerOpen: (open: boolean) => void;
 	traces: TraceSummary[];
 	loading: boolean;
 	openId: string;
@@ -526,9 +707,53 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const columns = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
+	const standard = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
+	const added = shown.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
+	const full = added.length >= MAX_ATTRIBUTE_COLUMNS;
+	const found = attributeNames.filter(keyFits);
+	const attributes = [...new Set([...added, ...found.map((key) => ATTRIBUTE_PREFIX + key)])].toSorted();
+	const attributeLabel = (key: string) =>
+		standard.some((column) => String(column.header).toLowerCase() === key.toLowerCase()) ? `${key} (attribute)` : key;
+	const columns = [
+		...standard.filter((column) => column.id === "span" || shown.includes(column.id)),
+		...added.map((id) =>
+			attributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)), columnValues, pendingIds),
+		),
+	];
 	const table = useDataTable("traces", {
-		columns,
+		columnPicker: {
+			columns: shown,
+			onColumns,
+			loading: columnsLoading,
+			error: columnsError ?? (full ? FULL_MESSAGE : undefined),
+			onOpenChange: onPickerOpen,
+			options: [
+				...standard
+					.filter((column) => column.id !== "span")
+					.map((column) => ({ key: column.id, label: String(column.header), group: "Columns" })),
+				...attributes.map((id) => {
+					const key = id.slice(ATTRIBUTE_PREFIX.length);
+					return {
+						key: id,
+						label: attributeLabel(key),
+						attributeKey: key,
+						group: attributeGroup(key),
+						mono: true,
+						disabled: full && !added.includes(id),
+					};
+				}),
+			],
+			validateColumn: (key) => {
+				if (!keyFits(key)) return `Attribute keys can be at most ${String(MAX_ATTRIBUTE_KEY_BYTES)} bytes.`;
+				if (full) return FULL_MESSAGE;
+				return null;
+			},
+			onAddColumn: (key) => {
+				const id = ATTRIBUTE_PREFIX + key;
+				if (!shown.includes(id)) onColumns([...shown, id]);
+			},
+		},
+		columns: columns.map((column) => ({ ...column, enableHiding: false })),
 		data: traces,
 		getRowId: (t) => t.traceId,
 		manualSorting: true,

@@ -31,15 +31,21 @@ type timeRange interface {
 }
 
 // buildTraceSummaryQuery summarizes the traces of the scope's spans in the range that match filter,
-// binding every value through b.
+// binding every value through b. list adds ListTraces' trace IDs and the root span's attribute maps
+// as root_attributes when it asks for attribute columns; nil adds neither.
 func buildTraceSummaryQuery(
 	scope *observabilityv1.Scope,
 	window timeRange,
+	list *observabilityv1.ListTracesParams,
 	filter TraceFilter,
 	b *positionalBinder,
 ) string {
 	spans := func() string {
-		return strings.Join(append(traceScope(scope, b),
+		where := traceScope(scope, b)
+		if len(list.GetTraceIds()) > 0 {
+			where = append(where, columnIn("TraceId", list.GetTraceIds(), b))
+		}
+		return strings.Join(append(where,
 			"Timestamp >= fromUnixTimestamp64Nano("+b.num(window.GetStartTime().AsTime().UnixNano())+")",
 			"Timestamp <= fromUnixTimestamp64Nano("+b.num(window.GetEndTime().AsTime().UnixNano())+")",
 		), " AND ")
@@ -60,12 +66,46 @@ func buildTraceSummaryQuery(
 		b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_OK)) + ")) AS status, " +
 		"uniqExact(SpanId) AS span_count, " +
 		"arraySort(groupUniqArrayIf(ResourceAttributes[" + b.str(platformComponentAttribute) + "], " +
-		"ResourceAttributes[" + b.str(platformComponentAttribute) + "] != " + b.str("") + ")) AS platform_components " +
-		"FROM otel_traces WHERE " + spans() + " GROUP BY TraceId"
+		"ResourceAttributes[" + b.str(platformComponentAttribute) + "] != " + b.str("") + ")) AS platform_components" +
+		rootAttributeMaps(list) + " FROM otel_traces WHERE " + spans() + " GROUP BY TraceId"
 	if filter.Query != nil {
 		query += " HAVING " + traceFilterSQL(filter.Query, filter.Resources, spans, b)
 	}
 	return query
+}
+
+func wantsAttributes(list *observabilityv1.ListTracesParams) bool {
+	return len(list.GetAttributeKeys()) > 0 || list.GetIncludeAttributeKeys()
+}
+
+// rootAttributeMaps picks the root span's resource and span attribute maps for each trace.
+func rootAttributeMaps(list *observabilityv1.ListTracesParams) string {
+	if !wantsAttributes(list) {
+		return ""
+	}
+	return ", argMin(tuple(ResourceAttributes, SpanAttributes), tuple(ParentSpanId != '', Timestamp, SpanId)) " +
+		"AS root_attributes"
+}
+
+// rootAttributeColumns reads the requested values and the attribute names from root_attributes, once
+// per trace.
+func rootAttributeColumns(list *observabilityv1.ListTracesParams, b *positionalBinder) string {
+	if !wantsAttributes(list) {
+		return ""
+	}
+	attributes := "CAST(map() AS Map(String, String))"
+	if keys := list.GetAttributeKeys(); len(keys) > 0 {
+		selected := func(source string) string {
+			return "mapFilter((key, value) -> " + columnIn("key", keys, b) + ", " + source + ")"
+		}
+		// mapUpdate keeps the second map's value, so a span attribute wins over a resource attribute.
+		attributes = "mapUpdate(" + selected("root_attributes.1") + ", " + selected("root_attributes.2") + ")"
+	}
+	names := "CAST([] AS Array(String))"
+	if list.GetIncludeAttributeKeys() {
+		names = "arraySort(arrayDistinct(arrayConcat(mapKeys(root_attributes.1), mapKeys(root_attributes.2))))"
+	}
+	return ", " + attributes + " AS attributes, " + names + " AS attribute_names"
 }
 
 // ErrInvalidTracePageToken rejects a ListTraces page_token no response returned.
@@ -79,7 +119,7 @@ func (c *Client) ListTraces(
 ) (*observabilityv1.ListTracesResponse, error) {
 	b := &positionalBinder{}
 	params := req.GetParams()
-	query := buildTraceSummaryQuery(req.GetScope(), params, filter, b)
+	query := buildTraceSummaryQuery(req.GetScope(), params, params, filter, b)
 	settings := fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	summaryQuery, summaryArgs := query, slices.Clone(b.args)
 	sort, sortType := "toUnixTimestamp64Nano(start_time)", traceSortTimestamp
@@ -113,7 +153,11 @@ func (c *Client) ListTraces(
 	}
 	columns := "TraceId, root.1, root.2, root.3, start_time, duration_nanos, status, span_count, root.4, root.5, " +
 		"platform_components, root.6"
-	query = "WITH trace_summaries AS (" + query + ") SELECT *, " + sort + " AS sort_value FROM trace_summaries"
+	if wantsAttributes(params) {
+		columns += ", attributes, attribute_names"
+	}
+	query = "WITH trace_summaries AS (" + query + ") SELECT *, " + sort + " AS sort_value" +
+		rootAttributeColumns(params, b) + " FROM trace_summaries"
 	if params.GetIncludeTotalCount() {
 		// Count the whole matching range before seeking past the previous page.
 		query = "SELECT *, count() OVER () AS total_count FROM (" + query + ")"
@@ -140,7 +184,8 @@ func (c *Client) ListTraces(
 	var total uint64
 	for rows.Next() {
 		var id, name, service, resource, path, pathSource string
-		var components []string
+		var components, attributeNames []string
+		var attributes map[string]string
 		var status int32
 		var httpStatus uint32
 		var start time.Time
@@ -160,6 +205,9 @@ func (c *Client) ListTraces(
 			&components,
 			&pathSource,
 		}
+		if wantsAttributes(params) {
+			dest = append(dest, &attributes, &attributeNames)
+		}
 		if params.GetIncludeTotalCount() {
 			dest = append(dest, &total)
 		}
@@ -168,18 +216,20 @@ func (c *Client) ListTraces(
 			return nil, fmt.Errorf("scan trace summary: %w", err)
 		}
 		summaries = append(summaries, &observabilityv1.TraceSummary{
-			TraceId:            id,
-			RootSpanName:       name,
-			ServiceName:        service,
-			ResourceId:         resource,
-			StartTime:          timestamppb.New(start),
-			DurationNanos:      duration,
-			Status:             observabilityv1.TraceStatus(status),
-			SpanCount:          count,
-			HttpStatusCode:     httpStatus,
-			HttpPath:           path,
-			PlatformComponents: components,
-			HttpPathSource:     pathSource,
+			TraceId:                id,
+			RootSpanName:           name,
+			ServiceName:            service,
+			ResourceId:             resource,
+			StartTime:              timestamppb.New(start),
+			DurationNanos:          duration,
+			Status:                 observabilityv1.TraceStatus(status),
+			SpanCount:              count,
+			HttpStatusCode:         httpStatus,
+			HttpPath:               path,
+			PlatformComponents:     components,
+			HttpPathSource:         pathSource,
+			Attributes:             attributes,
+			AvailableAttributeKeys: attributeNames,
 		})
 		if int32(len(summaries)) == limit {
 			lastValue = value
