@@ -223,6 +223,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
+	// A source is saved per environment the resource is configured in.
+	const sourceEnvironmentId = configuration === undefined ? undefined : environmentId;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const regions = buildRegions(resource, deployments, environmentId ?? "", environment, currentDeployments);
 	const deployed = regions.filter(isDeployed);
@@ -539,13 +541,13 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							</EmptyState>
 						</Section>
 					)}
-					{activeOrgId !== null && environmentId !== undefined && (
+					{activeOrgId !== null && sourceEnvironmentId !== undefined && (
 						<SourceSection
 							variant="overview"
 							orgId={activeOrgId}
 							workspaceId={resource.workspaceId}
 							resourceId={resource.id}
-							environmentId={environmentId}
+							environmentId={sourceEnvironmentId}
 							regions={regions}
 							canWrite={canWrite}
 						/>

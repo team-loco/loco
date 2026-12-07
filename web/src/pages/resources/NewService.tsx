@@ -639,8 +639,8 @@ function ServiceForm({
 		args: edits.args ?? "",
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	// A service created by an earlier attempt owns its address.
-	const own = resourceId === undefined ? [] : [`${form.subdomain}.${form.appDomain}`];
+	// A service from a repository that is waiting for its retry owns the address it reserved.
+	const own = retryable ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);

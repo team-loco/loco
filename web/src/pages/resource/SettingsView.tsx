@@ -17,7 +17,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { NEEDS_ADMIN } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { servedDomains } from "@/lib/new-resource";
-import { isWorker } from "@/lib/resource-regions";
+import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { cn } from "@/lib/utils";
 
@@ -178,6 +178,8 @@ export function SettingsView({
 	const configQuery = useQuery(getConfig, {});
 	const sizes = sizeOptions(configQuery.data?.sizeLimits);
 	const managed = resource.partial !== undefined;
+	// A source is saved per environment the resource is configured in.
+	const sourceConfigured = resourceConfiguration(resource, environmentId) !== undefined;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const worker = isWorker(
 		resource,
@@ -291,7 +293,7 @@ export function SettingsView({
 				</nav>
 				<div ref={sectionsRef} className="flex min-w-0 flex-col">
 					<ImageSection {...props} />
-					{activeOrgId !== null && (
+					{activeOrgId !== null && sourceConfigured && (
 						<SourceSection
 							variant="settings"
 							orgId={activeOrgId}
