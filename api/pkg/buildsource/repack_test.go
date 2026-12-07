@@ -14,6 +14,10 @@ import (
 	"github.com/team-loco/loco/api/pkg/buildsource"
 )
 
+const (
+	scratchDockerfile = "FROM scratch\n"
+)
+
 // entry is one synthetic tarball entry; a name ending in / is a directory.
 type entry struct {
 	name     string
@@ -97,7 +101,7 @@ func TestRepackStripsTheTopFolderAndFindsTheProbe(t *testing.T) {
 	archive := tarball(t,
 		entry{name: "acme-web-1111111/"},
 		entry{name: "acme-web-1111111/app/"},
-		entry{name: "acme-web-1111111/app/Dockerfile", body: "FROM scratch\n"},
+		entry{name: "acme-web-1111111/app/Dockerfile", body: scratchDockerfile},
 		entry{name: "acme-web-1111111/app/main.go", body: "package main\n"},
 		entry{name: "acme-web-1111111/app/link", typeflag: tar.TypeSymlink, linkname: "main.go"},
 		entry{name: "acme-web-1111111/README.md", body: "hello\n"},
@@ -112,7 +116,7 @@ func TestRepackStripsTheTopFolderAndFindsTheProbe(t *testing.T) {
 	}
 	got := read(t, out.Bytes())
 	want := map[string]string{
-		"app/": "", "app/Dockerfile": "FROM scratch\n", "app/main.go": "package main\n", "app/link": "main.go",
+		"app/": "", "app/Dockerfile": scratchDockerfile, "app/main.go": "package main\n", "app/link": "main.go",
 		"README.md": "hello\n",
 	}
 	if !maps.Equal(got, want) {
@@ -122,6 +126,22 @@ func TestRepackStripsTheTopFolderAndFindsTheProbe(t *testing.T) {
 	found, err = buildsource.Repack(bytes.NewReader(archive), io.Discard, limits, "Dockerfile")
 	if err != nil || found {
 		t.Fatalf("root Dockerfile: found %v, err %v", found, err)
+	}
+}
+
+func TestRepackFollowsADockerfileSymlink(t *testing.T) {
+	t.Parallel()
+	archive := tarball(t,
+		entry{name: "top/docker/Dockerfile.prod", body: scratchDockerfile},
+		entry{name: "top/Dockerfile", typeflag: tar.TypeSymlink, linkname: "docker/Dockerfile.prod"},
+		entry{name: "top/broken", typeflag: tar.TypeSymlink, linkname: "missing"},
+		entry{name: "top/loop", typeflag: tar.TypeSymlink, linkname: "loop"},
+	)
+	for probe, want := range map[string]bool{"Dockerfile": true, "broken": false, "loop": false} {
+		found, err := buildsource.Repack(bytes.NewReader(archive), io.Discard, limits, probe)
+		if err != nil || found != want {
+			t.Errorf("probe %s: found %v, err %v, want %v", probe, found, err, want)
+		}
 	}
 }
 
@@ -142,6 +162,14 @@ func TestRepackRefusesBadArchives(t *testing.T) {
 		{"second top folder", tarball(t, entry{name: topA, body: "a"}, entry{name: "other/b", body: "b"}), limits,
 			buildsource.ErrInvalidArchive},
 		{"absolute path", tarball(t, entry{name: "/etc/passwd", body: "x"}), limits, buildsource.ErrInvalidArchive},
+		{
+			"absolute symlink",
+			tarball(t, entry{name: "top/link", typeflag: tar.TypeSymlink, linkname: "/etc/passwd"}),
+			limits,
+			buildsource.ErrInvalidArchive,
+		},
+		{"escaping symlink", tarball(t, entry{name: "top/dir/link", typeflag: tar.TypeSymlink, linkname: "../../x"}),
+			limits, buildsource.ErrInvalidArchive},
 		{"hard link", tarball(t, entry{name: topA, body: "a"},
 			entry{name: topB, typeflag: tar.TypeLink, linkname: topA}), limits, buildsource.ErrInvalidArchive},
 		{

@@ -103,7 +103,7 @@ func TestCreateBuildFailsBeforeUploadWhenNoClusterAcceptsBuilds(t *testing.T) {
 func TestBuildServiceWithoutABucketIsUnavailable(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
-	server := NewBuildServer(f.pool, f.queries, nil, f.server.config, limits.Defaults())
+	server := NewBuildServer(f.pool, f.queries, nil, f.server.config, limits.Defaults(), GitHubBuilds{})
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:     f.resourceID.String(),
 		DockerfilePath: new(testDockerfile),

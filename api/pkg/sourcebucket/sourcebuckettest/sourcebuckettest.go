@@ -15,7 +15,10 @@ import (
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 )
 
-var errDelete = errors.New("fake delete failure")
+var (
+	errDelete = errors.New("fake delete failure")
+	errPut    = errors.New("fake put failure")
+)
 
 // Bucket keeps objects in memory and records presigns and deletes.
 type Bucket struct {
@@ -30,6 +33,7 @@ type Bucket struct {
 	gets        map[string]time.Duration
 	deletes     map[string]int
 	deleteFails map[string]int
+	putFails    map[string]int
 }
 
 func New() *Bucket {
@@ -41,6 +45,7 @@ func New() *Bucket {
 		gets:        map[string]time.Duration{},
 		deletes:     map[string]int{},
 		deleteFails: map[string]int{},
+		putFails:    map[string]int{},
 	}
 }
 
@@ -111,8 +116,15 @@ func (b *Bucket) List(
 	return objects, more, nil
 }
 
-// Put stores body under key and keeps its bytes for Content.
+// Put stores body under key and keeps its bytes for Content; it fails while FailPuts has failures left.
 func (b *Bucket) Put(_ context.Context, key string, body io.Reader, size int64) error {
+	b.mu.Lock()
+	if b.putFails[key] > 0 {
+		b.putFails[key]--
+		b.mu.Unlock()
+		return errPut
+	}
+	b.mu.Unlock()
 	data, err := io.ReadAll(body)
 	if err != nil {
 		return err
@@ -148,6 +160,13 @@ func (b *Bucket) UploadAt(key string, at time.Time) {
 	defer b.mu.Unlock()
 	b.objects[key] = 0
 	b.modified[key] = at
+}
+
+// FailPuts makes the next n puts of key fail.
+func (b *Bucket) FailPuts(key string, n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.putFails[key] = n
 }
 
 // FailDeletes makes the next n deletes of key fail.

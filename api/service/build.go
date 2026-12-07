@@ -89,9 +89,16 @@ type BuildServer struct {
 	config  BuildConfig
 	counts  *configv1.CountLimits
 	now     func() time.Time
-	// github and jobs are nil until EnableGitHubBuilds.
+	// github and jobs are nil on a server that does not build GitHub sources.
 	github *githubapp.App
 	jobs   *river.Client[pgx.Tx]
+}
+
+// GitHubBuilds is what building saved GitHub sources needs: the app that reads them and the
+// River client that queues their downloads. Both are nil on a server without GitHub.
+type GitHubBuilds struct {
+	App  *githubapp.App
+	Jobs *river.Client[pgx.Tx]
 }
 
 func NewBuildServer(
@@ -100,6 +107,7 @@ func NewBuildServer(
 	bucket SourceBucket,
 	config BuildConfig,
 	counts *configv1.CountLimits,
+	github GitHubBuilds,
 ) *BuildServer {
 	return &BuildServer{
 		db:      db,
@@ -109,6 +117,8 @@ func NewBuildServer(
 		config:  config,
 		counts:  counts,
 		now:     time.Now,
+		github:  github.App,
+		jobs:    github.Jobs,
 	}
 }
 
@@ -348,16 +358,9 @@ func (s *BuildServer) StartBuild(
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, mismatch)
 	}
 
-	clusterID, err := s.buildCluster(ctx)
-	if err != nil {
+	if err = queueUploadedBuild(ctx, s.db, s.queries, s.bucket, s.config, build); err != nil {
 		return nil, err
 	}
-
-	superseded, err := queueBuild(ctx, s.db, build.ID, build.ResourceID, clusterID)
-	if err != nil {
-		return nil, fmt.Errorf("queue build %s: %w", build.ID, err)
-	}
-	deleteBuildSources(ctx, s.queries, s.bucket, superseded...)
 
 	queued, err := s.getBuild(ctx, rawBuildID)
 	if err != nil {
@@ -390,6 +393,28 @@ func buildCluster(ctx context.Context, queries genDb.Querier, config BuildConfig
 		return uuid.UUID{}, fmt.Errorf("get build cluster: %w", err)
 	}
 	return clusterID, nil
+}
+
+// queueUploadedBuild queues a build whose source is in the bucket on the build cluster, and deletes
+// the sources of the builds it supersedes.
+func queueUploadedBuild(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	queries genDb.Querier,
+	bucket SourceBucket,
+	config BuildConfig,
+	build genDb.Build,
+) error {
+	clusterID, err := buildCluster(ctx, queries, config)
+	if err != nil {
+		return err
+	}
+	superseded, err := queueBuild(ctx, pool, build.ID, build.ResourceID, clusterID)
+	if err != nil {
+		return fmt.Errorf("queue build %s: %w", build.ID, err)
+	}
+	deleteBuildSources(ctx, queries, bucket, superseded...)
+	return nil
 }
 
 func queueBuild(
@@ -626,7 +651,7 @@ func cancelBuild(
 			return lockErr
 		}
 		canceledBy := uuid.Must(uuid.NewV7())
-		canceled, cancelErr := cancelBuildTx(ctx, qtx, buildID, resourceID, canceledBy)
+		canceled, cancelErr := cancelBuildTx(ctx, qtx, buildID, resourceID, canceledBy, "canceled")
 		if errors.Is(cancelErr, pgx.ErrNoRows) {
 			return errBuildNotCancelable
 		}
@@ -648,15 +673,16 @@ func cancelBuild(
 	return nil
 }
 
-// cancelBuildTx cancels an unfinished build for the audit record canceledBy, settles the
+// cancelBuildTx cancels an unfinished build with message for the audit record canceledBy, settles the
 // deployments waiting for it and tells its cluster; pgx.ErrNoRows means the build already finished.
 func cancelBuildTx(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	buildID, resourceID, canceledBy uuid.UUID,
+	message string,
 ) (buildSource, error) {
 	row, err := qtx.CancelBuild(ctx, genDb.CancelBuildParams{
-		Message: "canceled", ID: buildID, CanceledByAuditID: canceledBy,
+		Message: message, ID: buildID, CanceledByAuditID: canceledBy,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return buildSource{}, err

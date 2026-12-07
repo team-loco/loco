@@ -27,8 +27,10 @@ const (
 	ClientID     = "Iv1.synthetic"
 	ClientSecret = "synthetic-secret"
 
-	messageField = "message"
-	commitField  = "commit"
+	messageField       = "message"
+	permissionMetadata = "metadata"
+	permissionContents = "contents"
+	commitField        = "commit"
 
 	userTokenPrefix         = "user-"
 	installationTokenPrefix = "inst-"
@@ -72,6 +74,10 @@ type Server struct {
 	codes map[string]string
 	// roles maps an organization login to its members' logins and roles, both lowercased.
 	roles map[string]map[string]string
+	// tokens maps each installation token the server issued to what it may read.
+	tokens map[string]grant
+	// OnArchive, when set before the server is shared, runs before each archive download is served.
+	OnArchive func()
 }
 
 func New(t *testing.T) *Server {
@@ -85,6 +91,7 @@ func New(t *testing.T) *Server {
 		installations: map[int64]*installation{},
 		codes:         map[string]string{},
 		roles:         map[string]map[string]string{},
+		tokens:        map[string]grant{},
 	}
 	s.Server = httptest.NewServer(s.routes())
 	t.Cleanup(s.Close)
@@ -156,11 +163,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /user/memberships/orgs/{org}", s.user(s.membership))
 	mux.HandleFunc("GET /app/installations/{id}", s.app(s.installation))
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.app(s.installationToken))
-	mux.HandleFunc("GET /installation/repositories", s.installed(s.repositories))
-	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(s.repository))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(s.branches))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(s.branch))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/tarball/{sha}", s.installed(s.tarball))
+	mux.HandleFunc("GET /installation/repositories", s.installed(permissionMetadata, s.repositories))
+	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(permissionMetadata, s.repository))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(permissionContents, s.branches))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(permissionContents, s.branch))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/tarball/{sha}", s.installed(permissionContents, s.tarball))
 	mux.HandleFunc("GET /codeload/{id}/{owner}/{repo}/{sha}", s.codeload)
 	return mux
 }
@@ -273,7 +280,38 @@ func (s *Server) installation(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Grants lists the repositories and permission of each installation token issued, in order.
+func (s *Server) Grants() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, len(s.tokens))
+	for token, issued := range s.tokens {
+		index, err := strconv.Atoi(strings.TrimPrefix(token, installationTokenPrefix))
+		if err != nil {
+			panic(err)
+		}
+		out[index] = strings.Join(issued.repositories, ",") + ":" + issued.permission
+	}
+	return out
+}
+
+// grant is what an installation token may read: one installation, its repositories or only the
+// named ones, and the metadata or contents permission.
+type grant struct {
+	installation int64
+	repositories []string
+	permission   string
+}
+
 func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
+	var scope struct {
+		Repositories []string          `json:"repositories"`
+		Permissions  map[string]string `json:"permissions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&scope); err != nil || len(scope.Permissions) != 1 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: "Invalid request"})
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	inst, ok := s.installations[pathID(r)]
@@ -285,22 +323,46 @@ func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{messageField: "This installation has been suspended"})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"token": installationTokenPrefix + r.PathValue("id")})
+	issued := grant{installation: pathID(r), repositories: scope.Repositories}
+	for permission, access := range scope.Permissions {
+		if access != "read" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: "Loco only reads"})
+			return
+		}
+		issued.permission = permission
+	}
+	token := installationTokenPrefix + strconv.Itoa(len(s.tokens))
+	s.tokens[token] = issued
+	writeJSON(w, http.StatusCreated, map[string]string{"token": token})
 }
 
-// installed authenticates the request with an installation token and passes its installation.
-func (s *Server) installed(next func(http.ResponseWriter, *http.Request, int64, *installation)) http.HandlerFunc {
+// installed authenticates the request with an installation token that reads permission, and the
+// repository in the path when the route has one, and passes its installation.
+func (s *Server) installed(
+	permission string,
+	next func(http.ResponseWriter, *http.Request, int64, *installation),
+) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		raw, ok := strings.CutPrefix(bearer(r), installationTokenPrefix)
-		id, err := strconv.ParseInt(raw, 10, 64)
 		s.mu.Lock()
-		inst := s.installations[id]
+		issued, ok := s.tokens[bearer(r)]
+		inst := s.installations[issued.installation]
 		s.mu.Unlock()
-		if !ok || err != nil || inst == nil {
+		if !ok || inst == nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
 			return
 		}
-		next(w, r, id, inst)
+		repo := r.PathValue("repo")
+		outOfScope := repo != "" && len(issued.repositories) > 0 &&
+			!slices.ContainsFunc(issued.repositories, func(name string) bool { return strings.EqualFold(name, repo) })
+		if outOfScope || (permission == permissionContents && issued.permission != permissionContents) {
+			writeJSON(
+				w,
+				http.StatusForbidden,
+				map[string]string{messageField: "Resource not accessible by integration"},
+			)
+			return
+		}
+		next(w, r, issued.installation, inst)
 	}
 }
 
@@ -420,6 +482,9 @@ func (s *Server) codeload(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "" {
 		http.Error(w, "codeload takes no Authorization header", http.StatusBadRequest)
 		return
+	}
+	if s.OnArchive != nil {
+		s.OnArchive()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

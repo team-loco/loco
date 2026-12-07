@@ -60,7 +60,7 @@ func newBuildFixture(t *testing.T) *buildFixture {
 		RegistryHost:       testRegistryHost,
 		RegistryPrefix:     "builds",
 		SourceMaxBytes:     1024,
-	}, limits.Defaults())
+	}, limits.Defaults(), GitHubBuilds{})
 
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite},

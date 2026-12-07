@@ -9,11 +9,11 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"strings"
+
+	"github.com/team-loco/loco/internal/archivepath"
 )
 
 const (
-	maxNameLength    = 4096
 	maxTrailingBytes = 1 << 20
 	filePerm         = 0o644
 	execPerm         = 0o755
@@ -72,21 +72,7 @@ func Archive(r io.Reader, dest string, limits Limits) error {
 }
 
 func cleanName(name string) (string, error) {
-	if name == "" || len(name) > maxNameLength {
-		return "", fmt.Errorf("invalid entry name %q", name)
-	}
-	if strings.ContainsRune(name, 0) || strings.Contains(name, `\`) {
-		return "", fmt.Errorf("invalid entry name %q", name)
-	}
-	if path.IsAbs(name) {
-		return "", fmt.Errorf("entry %q has an absolute path", name)
-	}
-	for part := range strings.SplitSeq(name, "/") {
-		if part == ".." {
-			return "", fmt.Errorf("entry %q leaves the build context", name)
-		}
-	}
-	return path.Clean(name), nil
+	return archivepath.Clean(name)
 }
 
 func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
@@ -192,21 +178,12 @@ func (e *extractor) file(name string, hdr *tar.Header, body io.Reader) error {
 	return nil
 }
 
-func insideRoot(name string) bool {
-	return name != ".." && !strings.HasPrefix(name, "../") && !path.IsAbs(name)
-}
-
 func (e *extractor) symlink(name, target string) error {
 	if name == "." {
 		return fmt.Errorf("symlink %q replaces the build context", name)
 	}
-	if target == "" || strings.ContainsRune(target, 0) || path.IsAbs(target) {
-		return fmt.Errorf("symlink %q has an absolute or empty target %q", name, target)
-	}
-	dir := path.Dir(name)
-	resolved := path.Join(dir, target)
-	if !insideRoot(resolved) {
-		return fmt.Errorf("symlink %q points outside the build context", name)
+	if err := archivepath.CheckSymlink(name, target); err != nil {
+		return err
 	}
 	if err := e.parent(name); err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -32,6 +34,10 @@ const (
 	githubBuildBranch       = "main"
 	githubBuildTimeout      = time.Minute
 	appMain                 = "app/main.go"
+)
+
+const (
+	mainGo = "main.go"
 )
 
 type gitHubBuildFixture struct {
@@ -97,7 +103,7 @@ func newGitHubBuildFixture(t *testing.T) *gitHubBuildFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.server.EnableGitHubBuilds(app, jobs)
+	f.server.github, f.server.jobs = app, jobs
 	if _, err = f.queries.LinkGitHubInstallation(t.Context(), genDb.LinkGitHubInstallationParams{
 		ID: githubBuildInstallation, OrgID: f.tenant.orgID, AccountLogin: "Acme",
 	}); err != nil {
@@ -130,8 +136,15 @@ func (f *gitHubBuildFixture) createGitHubBuild(t *testing.T) *buildv1.Build {
 	return created.GetBuild()
 }
 
-// work runs the download job the build queued.
+// work runs the first attempt of the download job the build queued.
 func (f *gitHubBuildFixture) work(t *testing.T, build *buildv1.Build) {
+	t.Helper()
+	if err := f.attempt(t.Context(), t, build, 1); err != nil {
+		t.Fatalf("work: %v", err)
+	}
+}
+
+func (f *gitHubBuildFixture) attempt(ctx context.Context, t *testing.T, build *buildv1.Build, attempt int) error {
 	t.Helper()
 	var raw []byte
 	if err := f.pool.QueryRow(t.Context(), "SELECT args FROM river_job WHERE kind = $1 AND args->>'build_id' = $2",
@@ -142,9 +155,10 @@ func (f *gitHubBuildFixture) work(t *testing.T, build *buildv1.Build) {
 	if err := json.Unmarshal(raw, &args); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.worker.Work(t.Context(), &river.Job[GitHubSourceArgs]{Args: args}); err != nil {
-		t.Fatalf("work: %v", err)
+	job := &river.Job[GitHubSourceArgs]{
+		JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: gitHubSourceAttempts}, Args: args,
 	}
+	return f.worker.Work(ctx, job)
 }
 
 func TestGitHubBuildRecordsTheCommitAndQueuesTheDownload(t *testing.T) {
@@ -260,6 +274,7 @@ func TestGitHubBuildDownloadFailureFailsTheBuild(t *testing.T) {
 	}{
 		{"missing commit archive", nil, "download the source from GitHub: Not Found"},
 		{"malformed archive", []byte("not a tarball"), "invalid source archive"},
+		{"escaping symlink", symlinkArchive(t, "../../etc/passwd"), "invalid source archive"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -294,7 +309,7 @@ func TestGitHubBuildDownloadFailureFailsTheBuild(t *testing.T) {
 func TestGitHubBuildDownloadStopsForACanceledBuild(t *testing.T) {
 	t.Parallel()
 	f := newGitHubBuildFixture(t)
-	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{"main.go": "x"})
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
 	f.saveSource(t, ".", nil)
 	build := f.createGitHubBuild(t)
 	if _, err := f.cancel(build.GetId()); err != nil {
@@ -358,4 +373,98 @@ func TestNewBuildSupersedesOnlyBuildsFromItsEnvironment(t *testing.T) {
 
 	startIn(f.envID)
 	wantStatus(t, f.get(t, production), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+}
+
+func symlinkArchive(t *testing.T, target string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, hdr := range []*tar.Header{
+		{Name: "Acme-Web-2222222/", Typeflag: tar.TypeDir, Mode: 0o755},
+		{Name: "Acme-Web-2222222/link", Typeflag: tar.TypeSymlink, Linkname: target},
+	} {
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestGitHubBuildCanceledDuringTheDownloadStoresNothing(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
+	f.saveSource(t, ".", nil)
+	build := f.createGitHubBuild(t)
+	f.host.OnArchive = func() {
+		if _, err := f.cancel(build.GetId()); err != nil {
+			t.Error(err)
+		}
+	}
+
+	f.work(t, build)
+
+	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+	if f.bucket.Has(buildsource.Key(uuid.MustParse(build.GetId()))) {
+		t.Fatal("a build canceled during its download kept its source")
+	}
+}
+
+func TestGitHubBuildDownloadYieldsToANewerBuild(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
+	f.saveSource(t, ".", nil)
+	older := f.createGitHubBuild(t)
+	newer := f.createGitHubBuild(t)
+
+	f.work(t, older)
+
+	canceled := f.get(t, older.GetId())
+	wantStatus(t, canceled, buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+	if canceled.GetMessage() != "superseded by build "+newer.GetId() {
+		t.Fatalf("message = %q", canceled.GetMessage())
+	}
+	if f.bucket.Has(buildsource.Key(uuid.MustParse(older.GetId()))) {
+		t.Fatal("the superseded build kept its source")
+	}
+	wantStatus(t, f.get(t, newer.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+}
+
+func TestGitHubBuildRetriesAStoreFailureAndFailsOnTheLastAttempt(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
+	f.saveSource(t, ".", nil)
+	build := f.createGitHubBuild(t)
+	key := buildsource.Key(uuid.MustParse(build.GetId()))
+	f.bucket.FailPuts(key, gitHubSourceAttempts)
+
+	if err := f.attempt(t.Context(), t, build, 1); err == nil {
+		t.Fatal("a failed store completed the job")
+	}
+	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := f.attempt(canceled, t, build, gitHubSourceAttempts); err == nil {
+		t.Fatal("a stopped job completed")
+	}
+	wantStatus(t, f.get(t, build.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+
+	if err := f.attempt(t.Context(), t, build, gitHubSourceAttempts); err != nil {
+		t.Fatalf("last attempt: %v", err)
+	}
+	failed := f.get(t, build.GetId())
+	wantStatus(t, failed, buildv1.BuildStatus_BUILD_STATUS_FAILED)
+	if failed.GetMessage() != sourceUnstored {
+		t.Fatalf("message = %q, want %q", failed.GetMessage(), sourceUnstored)
+	}
 }

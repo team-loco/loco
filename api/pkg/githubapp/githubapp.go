@@ -3,6 +3,7 @@
 package githubapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rsa"
 	"encoding/json"
@@ -34,8 +35,12 @@ const (
 	maxRedirects     = 10
 
 	accountUser = "User"
-	roleAdmin   = "admin"
-	stateActive = "active"
+
+	permissionMetadata = "metadata"
+	permissionContents = "contents"
+	accessRead         = "read"
+	roleAdmin          = "admin"
+	stateActive        = "active"
 )
 
 var (
@@ -171,7 +176,7 @@ func (a *App) checkAdmin(ctx context.Context, userToken, account string, persona
 
 // Repositories returns one page of the repositories the installation can access, and whether more follow.
 func (a *App) Repositories(ctx context.Context, installationID int64, page int) ([]Repository, bool, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, "", permissionMetadata)
 	if err != nil {
 		return nil, false, err
 	}
@@ -188,7 +193,7 @@ func (a *App) Repositories(ctx context.Context, installationID int64, page int) 
 
 // Repository returns the repository OWNER/REPO names, as GitHub spells it.
 func (a *App) Repository(ctx context.Context, installationID int64, fullName string) (Repository, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionMetadata)
 	if err != nil {
 		return Repository{}, err
 	}
@@ -201,7 +206,7 @@ func (a *App) Repository(ctx context.Context, installationID int64, fullName str
 
 // Branches returns one page of the repository's branch names, and whether more follow.
 func (a *App) Branches(ctx context.Context, installationID int64, fullName string, page int) ([]string, bool, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
 	if err != nil {
 		return nil, false, err
 	}
@@ -221,7 +226,7 @@ func (a *App) Branches(ctx context.Context, installationID int64, fullName strin
 
 // Branch returns the commit the branch points at.
 func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch string) (Commit, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -242,7 +247,7 @@ func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch
 // Archive opens the gzipped tarball of the commit, following GitHub's redirect to its download
 // host. The caller closes it. Only ctx bounds the download.
 func (a *App) Archive(ctx context.Context, installationID int64, fullName, sha string) (io.ReadCloser, error) {
-	token, err := a.installationToken(ctx, installationID)
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
 	if err != nil {
 		return nil, err
 	}
@@ -352,16 +357,34 @@ func (a *App) appToken() (string, error) {
 	return token, nil
 }
 
-func (a *App) installationToken(ctx context.Context, installationID int64) (string, error) {
+// installationToken mints a token that reads only permission, of only the repository OWNER/REPO
+// names, or of every repository the installation can access when fullName is empty.
+func (a *App) installationToken(
+	ctx context.Context,
+	installationID int64,
+	fullName, permission string,
+) (string, error) {
 	appToken, err := a.appToken()
 	if err != nil {
 		return "", err
+	}
+	scope := tokenScope{Permissions: map[string]string{permission: accessRead}}
+	if fullName != "" {
+		_, name, _ := strings.Cut(fullName, "/")
+		scope.Repositories = []string{name}
+	}
+	encoded, err := json.Marshal(scope)
+	if err != nil {
+		return "", fmt.Errorf("encode token scope: %w", err)
 	}
 	path := fmt.Sprintf("/app/installations/%d/access_tokens", installationID)
 	req, err := a.request(ctx, http.MethodPost, appToken, path)
 	if err != nil {
 		return "", err
 	}
+	req.Body = io.NopCloser(bytes.NewReader(encoded))
+	req.ContentLength = int64(len(encoded))
+	req.Header.Set("Content-Type", "application/json")
 	var body struct {
 		Token string `json:"token"`
 	}
@@ -369,6 +392,12 @@ func (a *App) installationToken(ctx context.Context, installationID int64) (stri
 		return "", err
 	}
 	return body.Token, nil
+}
+
+// tokenScope narrows an installation token, as GitHub's access token request takes it.
+type tokenScope struct {
+	Repositories []string          `json:"repositories,omitempty"`
+	Permissions  map[string]string `json:"permissions"`
 }
 
 func (a *App) get(ctx context.Context, token, path string, out any) error {

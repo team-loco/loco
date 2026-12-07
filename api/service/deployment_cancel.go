@@ -467,7 +467,7 @@ func cancelUnusedBuild(
 	if used {
 		return nil
 	}
-	_, err = cancelBuildTx(ctx, qtx, *deployment.BuildID, deployment.ResourceID, canceledBy)
+	_, err = cancelBuildTx(ctx, qtx, *deployment.BuildID, deployment.ResourceID, canceledBy, "canceled")
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

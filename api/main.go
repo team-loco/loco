@@ -486,10 +486,11 @@ func newDeps(
 		return nil, err
 	}
 
-	build := service.NewBuildServer(pool, queries, sourceBucket, buildConfig, ac.CountLimits)
+	var builds service.GitHubBuilds
 	if gitHubBuilds {
-		build.EnableGitHubBuilds(gitHubApp, jobs)
+		builds = service.GitHubBuilds{App: gitHubApp, Jobs: jobs}
 	}
+	build := service.NewBuildServer(pool, queries, sourceBucket, buildConfig, ac.CountLimits, builds)
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,

@@ -118,7 +118,7 @@ Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn Gi
 | `LOCO_GITHUB_CLIENT_SECRET` | empty | The app's OAuth client secret. |
 | `LOCO_GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API, or a GitHub Enterprise Server's. |
 | `LOCO_GITHUB_URL` | `https://github.com` | GitHub's web host, for the install page and the OAuth code exchange. |
-| `LOCO_GITHUB_DOWNLOAD_TIMEOUT` | `10m` | Limit on downloading and storing one GitHub build's commit. It must stay under 15 minutes plus `LOCO_SOURCE_SWEEP_UPLOAD_GRACE`, after which the build fails as an expired upload. |
+| `LOCO_GITHUB_DOWNLOAD_TIMEOUT` | `10m` | Limit on one attempt to download and store a GitHub build's commit; each replica runs two downloads at once and tries each up to three times. It must stay under 15 minutes plus `LOCO_SOURCE_SWEEP_UPLOAD_GRACE`, after which the build fails as an expired upload. |
 
 ## Registry
 

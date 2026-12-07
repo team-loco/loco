@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"slices"
 	"strings"
+
+	"github.com/team-loco/loco/internal/archivepath"
 )
 
 var (
@@ -28,7 +29,7 @@ type Limits struct {
 
 // Repack copies a commit archive as repository hosts serve it, a gzipped tarball with every entry
 // under one top-level folder, to w as a gzipped tarball without that folder. It reports whether
-// the archive holds a regular file at probe, relative to the stripped root.
+// probe, relative to the stripped root, names a regular file or a symlink chain that ends at one.
 func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error) {
 	input := &cappedReader{r: r, limit: limits.MaxArchiveBytes}
 	gz, err := gzip.NewReader(input)
@@ -37,7 +38,9 @@ func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error)
 	}
 	out := gzip.NewWriter(w)
 	tw := tar.NewWriter(out)
-	rp := repacker{in: tar.NewReader(gz), out: tw, limits: limits, probe: probe}
+	rp := repacker{
+		in: tar.NewReader(gz), out: tw, limits: limits, files: map[string]bool{}, links: map[string]string{},
+	}
 	if err = rp.copy(); err != nil {
 		return false, input.blame(err)
 	}
@@ -47,18 +50,34 @@ func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error)
 	if err = out.Close(); err != nil {
 		return false, fmt.Errorf("finish source archive: %w", err)
 	}
-	return rp.found, nil
+	return rp.regularFile(probe), nil
 }
 
 type repacker struct {
 	in      *tar.Reader
 	out     *tar.Writer
 	limits  Limits
-	probe   string
 	top     string
 	entries int
 	written int64
-	found   bool
+	// files and links record the regular files and symlinks, to resolve the probe after the copy.
+	files map[string]bool
+	links map[string]string
+}
+
+// regularFile follows name through symlinks, at most one hop per entry, to a regular file.
+func (rp *repacker) regularFile(name string) bool {
+	for range len(rp.links) + 1 {
+		if rp.files[name] {
+			return true
+		}
+		target, isLink := rp.links[name]
+		if !isLink {
+			return false
+		}
+		name = path.Join(path.Dir(name), target)
+	}
+	return false
 }
 
 func (rp *repacker) copy() error {
@@ -97,14 +116,18 @@ func (rp *repacker) entry(hdr *tar.Header) error {
 	case tar.TypeDir:
 		out.Name += "/"
 	case tar.TypeSymlink:
+		if err = archivepath.CheckSymlink(name, hdr.Linkname); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidArchive, err)
+		}
 		out.Linkname = hdr.Linkname
+		rp.links[name] = hdr.Linkname
 	case tar.TypeReg:
 		rp.written += hdr.Size
 		if rp.written > rp.limits.MaxContextBytes {
 			return fmt.Errorf("%w: more than %d bytes extracted", ErrLimitExceeded, rp.limits.MaxContextBytes)
 		}
 		out.Size = hdr.Size
-		rp.found = rp.found || name == rp.probe
+		rp.files[name] = true
 	default:
 		return fmt.Errorf("%w: entry %q has unsupported type %q", ErrInvalidArchive, hdr.Name, hdr.Typeflag)
 	}
@@ -129,11 +152,11 @@ func (rp *repacker) strip(name string) (string, error) {
 	if rest == "" {
 		return "", nil
 	}
-	if strings.ContainsAny(rest, "\\\x00") || path.IsAbs(rest) || path.Clean(rest) != rest ||
-		slices.Contains(strings.Split(rest, "/"), "..") {
-		return "", fmt.Errorf("%w: entry %q leaves the archive", ErrInvalidArchive, name)
+	cleaned, err := archivepath.Clean(rest)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidArchive, err)
 	}
-	return rest, nil
+	return cleaned, nil
 }
 
 // cappedReader fails a read once more than limit bytes came through, so a large archive stops there.

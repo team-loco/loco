@@ -238,6 +238,9 @@ func TestArchiveFollowsTheRedirectWithoutTheToken(t *testing.T) {
 	if err != nil || string(data) != "synthetic archive" {
 		t.Fatalf("archive = %q, %v", data, err)
 	}
+	if grants := server.Grants(); !slices.Equal(grants, []string{"web:contents"}) {
+		t.Fatalf("token grants = %v, want one for web's contents only", grants)
+	}
 	_, err = app.Archive(t.Context(), installationID, "acme/gone", "abc")
 	if status, _ := gitHubStatus(t, err); status != http.StatusNotFound {
 		t.Fatalf("missing repository status = %d", status)

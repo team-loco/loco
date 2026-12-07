@@ -67,6 +67,17 @@ SET source_size = sqlc.arg(source_size),
 WHERE id = sqlc.arg(id)
   AND status = 'awaiting_upload';
 
+-- name: GetNewerBuild :one
+-- A build of the resource from the same origin environment requested after the given one, other
+-- than a failed or canceled one.
+SELECT id FROM builds
+WHERE resource_id = sqlc.arg(resource_id)
+  AND origin_environment_id IS NOT DISTINCT FROM sqlc.narg(origin_environment_id)
+  AND (created_at, id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
+  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: FailAwaitingBuild :one
 UPDATE builds
 SET status = 'failed',

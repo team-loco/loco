@@ -535,6 +535,37 @@ func (q *Queries) GetBuildTraceparent(ctx context.Context, id uuid.UUID) (*strin
 	return traceparent, err
 }
 
+const getNewerBuild = `-- name: GetNewerBuild :one
+SELECT id FROM builds
+WHERE resource_id = $1
+  AND origin_environment_id IS NOT DISTINCT FROM $2
+  AND (created_at, id) > ($3::timestamptz, $4::uuid)
+  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type GetNewerBuildParams struct {
+	ResourceID          uuid.UUID  `json:"resourceId"`
+	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	ID                  uuid.UUID  `json:"id"`
+}
+
+// A build of the resource from the same origin environment requested after the given one, other
+// than a failed or canceled one.
+func (q *Queries) GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getNewerBuild,
+		arg.ResourceID,
+		arg.OriginEnvironmentID,
+		arg.CreatedAt,
+		arg.ID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const isBuildDigestLive = `-- name: IsBuildDigestLive :one
 SELECT EXISTS (
   SELECT 1 FROM builds b

@@ -195,6 +195,9 @@ type Querier interface {
 	// The newest version of the resource in the environment that was not canceled.
 	GetLatestEnvironmentDeployment(ctx context.Context, arg GetLatestEnvironmentDeploymentParams) (Deployment, error)
 	GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDeploymentForRegionParams) (GetLiveDeploymentForRegionRow, error)
+	// A build of the resource from the same origin environment requested after the given one, other
+	// than a failed or canceled one.
+	GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error)
 	GetOrgByID(ctx context.Context, id uuid.UUID) (Organization, error)
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
