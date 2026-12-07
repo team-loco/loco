@@ -80,7 +80,7 @@ test("columns read the fields of a JSON message below the line's own attributes"
 	});
 	const row = toRows([entry], new Map())[0];
 	if (row === undefined) throw new Error("no row");
-	expect(["method", "path", "status", "@user.id"].map((c) => columnValue(row, c))).toEqual([
+	expect(["method", "path", "status", "attr:@user.id"].map((c) => columnValue(row, c))).toEqual([
 		"POST",
 		"/cart",
 		"200",

@@ -137,6 +137,8 @@ test("log detail filters by a field of the JSON message with its @path", async (
 	await page.getByRole("region", { name: "Log lines" }).getByRole("row").filter({ hasText: "Paid" }).click();
 	for (const key of ["@msg", "@user.id", "@roles[0]"])
 		await expect.element(detail().getByText(key, { exact: true })).toBeVisible();
+	await detail().getByRole("button", { name: "Add @user.id as a column", exact: true }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("cols")).toContain("attr:@user.id");
 	await detail().getByRole("button", { name: "Only @user.id 42", exact: true }).click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("@user.id:42");
 	const row = page.getByRole("region", { name: "Log lines" }).getByRole("row").filter({ hasText: "Paid" });
@@ -146,4 +148,9 @@ test("log detail filters by a field of the JSON message with its @path", async (
 	await expect
 		.poll(() => new URLSearchParams(router.state.location.search).get("q"))
 		.toBe("@user.id:42 -@roles[0]:admin");
+	await userEvent.keyboard("{Escape}");
+	await expect.element(detail()).not.toBeInTheDocument();
+	const lines = page.getByRole("region", { name: "Log lines" });
+	await expect.element(lines.getByRole("columnheader", { name: "@user.id", exact: true })).toBeVisible();
+	await expect.element(lines.getByRole("cell", { name: "42", exact: true })).toBeVisible();
 });

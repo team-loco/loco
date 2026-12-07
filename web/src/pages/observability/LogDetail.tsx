@@ -87,7 +87,7 @@ function attributes(row: LogRow): Attribute[] {
 		key: path,
 		value,
 		filter: field(path, value),
-		column: path,
+		column: ATTRIBUTE_PREFIX + path,
 	}));
 	const trace: Attribute = { key: "trace", value: e.traceId, filter: field("trace", e.traceId), column: "trace" };
 	const span: Attribute = { key: "span", value: e.spanId, filter: "Logs cannot be searched by span" };
