@@ -1,6 +1,7 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -62,6 +63,30 @@ test("View all opens the resources page with the table's search, filters and sor
 		status: "healthy",
 		sort: "created.desc",
 	});
+});
+
+test.each(["dashboard", "resources"] as const)("the %s shows one replica pip row per region", async (view) => {
+	const twoRegions = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.SERVICE,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.HEALTHY,
+				regions: ["us-ca-1", "us-va-1"].map((region) => ({ region, desiredReplicas: 2, readyReplicas: 2 })),
+			},
+		],
+	});
+	const api = dashboardApi().on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }),
+	});
+	await setup(view, desktop, api);
+	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
+	await expect.element(row).toBeVisible();
+	await expect.poll(() => row.element().querySelectorAll('[data-slot="replica-pips"]').length).toBe(2);
 });
 
 test("a region only a draft uses is a choice in the region filter", async () => {

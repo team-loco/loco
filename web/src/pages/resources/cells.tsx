@@ -70,7 +70,11 @@ function ReplicaPips({ desired, ready, degraded }: { desired: number; ready: num
 	const fill = degraded ? "bg-warn" : "bg-foreground";
 	if (desired > MAX_PIPS)
 		return (
-			<span className="relative block h-1.5 w-[44px] overflow-hidden rounded-[3px] bg-line" aria-hidden="true">
+			<span
+				data-slot="replica-pips"
+				className="relative block h-1.5 w-[44px] overflow-hidden rounded-[3px] bg-line"
+				aria-hidden="true"
+			>
 				<span
 					className={cn("absolute inset-y-0 left-0 rounded-[3px] opacity-85", fill)}
 					style={{ width: `${(Math.min(1, ready / desired) * 100).toString()}%` }}
@@ -78,7 +82,7 @@ function ReplicaPips({ desired, ready, degraded }: { desired: number; ready: num
 			</span>
 		);
 	return (
-		<span className="flex shrink-0 gap-0.5" aria-hidden="true">
+		<span data-slot="replica-pips" className="flex shrink-0 gap-0.5" aria-hidden="true">
 			{Array.from({ length: desired }, (_, i) => (
 				<span
 					key={i}
@@ -122,9 +126,15 @@ export function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
 						</span>
 					)}
 				</span>
-				{showPips && (
-					<ReplicaPips desired={cell.desired} ready={cell.ready} degraded={cell.status === ResourceStatus.DEGRADED} />
-				)}
+				{showPips &&
+					cell.regionReplicas.map((r) => (
+						<ReplicaPips
+							key={r.region}
+							desired={r.desired}
+							ready={r.ready}
+							degraded={cell.status === ResourceStatus.DEGRADED}
+						/>
+					))}
 			</TooltipTrigger>
 			<TooltipContent>{tip}</TooltipContent>
 		</Tooltip>
