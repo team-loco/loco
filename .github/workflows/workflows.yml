@@ -29,3 +29,6 @@ jobs:
 
       - name: Test setup retries
         run: bash .github/retry-test.sh
+
+      - name: Test CI job selection
+        run: mise run test:ci
