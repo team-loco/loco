@@ -89,7 +89,7 @@ describe("omnibar tokens per view", () => {
 });
 
 describe("build log filters", () => {
-	test("reads the build deep link and the @build token", () => {
+	test("reads the build deep link and the build token", () => {
 		const token: Token = { neg: false, key: "build", value: "b-123" };
 		expect(readQuery("?q=build:b-123").tokens).toEqual([token]);
 		expect(parseQuery("build:b-123 failed")).toEqual({ tokens: [token], text: "failed" });

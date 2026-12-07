@@ -397,7 +397,7 @@ test("histogram readouts, brushing and reset change time bounds without adding a
 		{ keys: "[/MouseLeft]" },
 	]);
 	await expect.poll(() => router.state.location.search).toContain("from=");
-	expect(api.requests(ObservabilityService, "queryTraceBuckets").at(-1)?.params?.query).not.toContain("@duration");
+	expect(api.requests(ObservabilityService, "queryTraceBuckets").at(-1)?.params?.query).not.toContain("duration:");
 	await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
 	await expect.poll(() => router.state.location.search).not.toContain("from=");
 	await expect.element(page.getByRole("button", { name: "Reset zoom", exact: true })).not.toBeInTheDocument();
