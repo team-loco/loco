@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -138,52 +136,13 @@ func (s *ObservabilityServer) logQuery(
 	if err != nil {
 		return chClient.LogQuery{}, err
 	}
-	names := chClient.LogNames{Resources: resources}
-	if names.RunJobs, err = s.runJobs(ctx, scope.GetWorkspaceId(), filter); err != nil {
-		return chClient.LogQuery{}, err
-	}
 	return chClient.LogQuery{
 		WorkspaceID:   queryWorkspace(scope.GetWorkspaceId(), s.platform),
 		EnvironmentID: scope.GetEnvironmentId(),
 		ResourceIDs:   scope.GetResourceIds(),
 		Filter:        filter,
-		Names:         names,
+		Names:         chClient.LogNames{Resources: resources},
 	}, nil
-}
-
-// runJobs maps each @run value of the query that is a run ID to the UID of the run's Job; a run of
-// another workspace or one not started yet maps to nothing.
-func (s *ObservabilityServer) runJobs(
-	ctx context.Context,
-	workspaceID string,
-	filter logquery.Expr,
-) (map[string]string, error) {
-	values := map[uuid.UUID][]string{}
-	for _, value := range logquery.Values(filter, chClient.RunField) {
-		if id, err := uuid.Parse(value); err == nil {
-			values[id] = append(values[id], strings.ToLower(value))
-		}
-	}
-	jobs := map[string]string{}
-	if len(values) == 0 {
-		return jobs, nil
-	}
-	workspace, err := parseID("workspace_id", workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.queries.ListWorkspaceJobRunJobs(ctx, genDb.ListWorkspaceJobRunJobsParams{
-		RunIds: slices.Collect(maps.Keys(values)), WorkspaceID: workspace,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list the Jobs of job runs: %w", err)
-	}
-	for _, row := range rows {
-		for _, value := range values[row.ID] {
-			jobs[value] = row.JobUid
-		}
-	}
-	return jobs, nil
 }
 
 // parseQuery parses text and checks it with validate, authorizes the caller to read the scope and

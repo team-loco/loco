@@ -12465,7 +12465,7 @@
             "type": "string",
             "title": "run_id",
             "format": "uuid",
-            "description": "The Run now request the Job serves; empty for a scheduled run."
+            "description": "The run the Job serves: the Run now request's ID, or the ID the controller gave a scheduled run."
           },
           "deploymentId": {
             "type": "string",
@@ -12511,6 +12511,14 @@
             "title": "attempts",
             "maxItems": 16,
             "description": "Every pod the Job ran so far, oldest first."
+          },
+          "trigger": {
+            "title": "trigger",
+            "enum": [
+              "JOB_RUN_TRIGGER_SCHEDULE",
+              "JOB_RUN_TRIGGER_MANUAL"
+            ],
+            "$ref": "#/components/schemas/loco.deployment.v1.JobRunTrigger"
           }
         },
         "title": "JobRunReport",

@@ -158,11 +158,8 @@ message JobRunReport {
   // The Job's UID: the run's identity on the cluster.
   string job_uid = 2 [(buf.validate.field).string.min_len = 1];
   string job_name = 3 [(buf.validate.field).string.min_len = 1];
-  // The Run now request the Job serves; empty for a scheduled run.
-  string run_id = 4 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
+  // The run the Job serves: the Run now request's ID, or the ID the controller gave a scheduled run.
+  string run_id = 4 [(buf.validate.field).string.uuid = true];
   // The version the Job runs.
   string deployment_id = 5 [(buf.validate.field).string.uuid = true];
   // The tick a scheduled Job belongs to; when the Job was created for a manual run.
@@ -183,6 +180,12 @@ message JobRunReport {
   string message = 10 [(buf.validate.field).string.max_len = 1024];
   // Every pod the Job ran so far, oldest first.
   repeated JobRunAttemptReport attempts = 11 [(buf.validate.field).repeated.max_items = 16];
+  loco.deployment.v1.JobRunTrigger trigger = 12 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
 }
 
 // JobRunAttemptReport is one pod of a job run.

@@ -269,9 +269,10 @@ func saveJobRun(
 		finishedAt = optionalTime(report.GetFinishedAt())
 	}
 	deploymentID := uuid.MustParse(report.GetDeploymentId())
-	if report.GetRunId() == "" {
+	runID := uuid.MustParse(report.GetRunId())
+	if report.GetTrigger() == deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_SCHEDULE {
 		row, err := qtx.UpsertScheduledJobRun(ctx, genDb.UpsertScheduledJobRunParams{
-			ResourceID: placement.ResourceID, EnvironmentID: placement.EnvironmentID,
+			ID: runID, ResourceID: placement.ResourceID, EnvironmentID: placement.EnvironmentID,
 			ClusterID: placement.ClusterID, Region: placement.Region, DeploymentID: deploymentID,
 			JobUid: report.GetJobUid(), JobName: report.GetJobName(),
 			ScheduledAt: report.GetScheduledAt().AsTime(), StartedAt: optionalTime(report.GetStartedAt()),
@@ -287,7 +288,6 @@ func saveJobRun(
 			id: row.ID, before: row.Before, after: row.Outcome, inserted: row.Inserted, carried: row.CancelRequested,
 		}, nil
 	}
-	runID := uuid.MustParse(report.GetRunId())
 	locked, err := qtx.LockManualJobRun(ctx, genDb.LockManualJobRunParams{
 		ID: runID, ResourceID: placement.ResourceID, ClusterID: placement.ClusterID,
 	})

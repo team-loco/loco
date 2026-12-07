@@ -20,6 +20,17 @@ tests:
           path: data.relay
           pattern: 'from: namespace\n\s+key: loco.io/workspace-id\n\s+tag_name: loco.workspace.id'
 
+  - it: tags pod logs with the job run of their pod
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: node-collector-agent}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'from: pod\n\s+key: loco.io/job-run-id\n\s+tag_name: loco.run.id'
+      - notMatchRegex:
+          path: data.relay
+          pattern: 'k8s\.job\.uid'
+
   - it: extracts the gateway route namespace for ownership lookup
     template: templates/collectors/collector-configs.yaml
     documentSelector: {path: metadata.name, value: workload-collector}

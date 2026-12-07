@@ -83,28 +83,6 @@ func Uses(expr Expr, key string) bool {
 	return false
 }
 
-// Values returns the values of expr's fields named key, in query order.
-func Values(expr Expr, key string) []string {
-	var values []string
-	switch expr := expr.(type) {
-	case And:
-		for _, term := range expr.Terms {
-			values = append(values, Values(term, key)...)
-		}
-	case Or:
-		for _, term := range expr.Terms {
-			values = append(values, Values(term, key)...)
-		}
-	case Not:
-		return Values(expr.Term, key)
-	case Field:
-		if expr.Key == key {
-			return []string{expr.Value}
-		}
-	}
-	return values
-}
-
 // CheckFields returns the first error check reports for a field of expr.
 func CheckFields(expr Expr, check func(Field) error) error {
 	var terms []Expr

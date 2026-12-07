@@ -358,8 +358,6 @@ type Querier interface {
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) ([]Environment, error)
-	// The Job UIDs of the started runs among run_ids that belong to the workspace's resources.
-	ListWorkspaceJobRunJobs(ctx context.Context, arg ListWorkspaceJobRunJobsParams) ([]ListWorkspaceJobRunJobsRow, error)
 	ListWorkspaceMembersWithUserDetails(ctx context.Context, arg ListWorkspaceMembersWithUserDetailsParams) ([]ListWorkspaceMembersWithUserDetailsRow, error)
 	ListWorkspacePlannedResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error)
 	ListWorkspaceResourceSlugs(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourceSlugsRow, error)
@@ -556,10 +554,11 @@ type Querier interface {
 	// A job's pause keeps the record of the action that started it; paused_by_audit_id names the
 	// action of this write.
 	UpsertResourceEnvironment(ctx context.Context, arg UpsertResourceEnvironmentParams) (ResourceEnvironment, error)
-	// Records a report of a scheduled run, keyed by its placement and scheduled time. The outcome only
-	// moves forward, so a late running report never replaces a finished one; the row's times and
-	// message come from the report that moved it. A report for a time recorded missed turns that row
-	// into the run. The version is kept only when it is one of this resource environment's.
+	// Records a report of a scheduled run under the run ID the controller gave it, keyed by its
+	// placement and scheduled time. The outcome only moves forward, so a late running report never
+	// replaces a finished one; the row's times and message come from the report that moved it. A
+	// report for a time recorded missed turns that row into the run, under the reported ID. The
+	// version is kept only when it is one of this resource environment's.
 	UpsertScheduledJobRun(ctx context.Context, arg UpsertScheduledJobRunParams) (UpsertScheduledJobRunRow, error)
 	UpsertSecrets(ctx context.Context, arg UpsertSecretsParams) error
 	WorkspaceHoldsAnyResource(ctx context.Context, arg WorkspaceHoldsAnyResourceParams) (bool, error)

@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	jobUIDAttribute = "k8s.job.uid"
-	firstRunLine    = "first run"
-	secondRunLine   = "second run"
+	runIDAttribute = "loco.run.id"
+	firstRunLine   = "first run"
+	secondRunLine  = "second run"
 )
 
-func TestRunQueriesReadTheLinesOfThatRunsJob(t *testing.T) {
+func TestRunQueriesReadTheLinesOfThatRun(t *testing.T) {
 	t.Parallel()
 	ch := newTestClickHouse(t)
 	f := newRunReportFixture(t)
@@ -32,6 +32,9 @@ func TestRunQueriesReadTheLinesOfThatRunsJob(t *testing.T) {
 	for _, run := range f.runs(t) {
 		runIDs[*run.JobUid] = run.ID.String()
 	}
+	if len(runIDs) != 2 {
+		t.Fatalf("runs = %v, want the two reported", runIDs)
+	}
 	var workspace uuid.UUID
 	if err := f.pool.QueryRow(context.Background(), "SELECT workspace_id FROM resources WHERE id = $1",
 		f.resourceID).Scan(&workspace); err != nil {
@@ -40,7 +43,8 @@ func TestRunQueriesReadTheLinesOfThatRunsJob(t *testing.T) {
 	timestamp := time.Now().UTC().Add(-time.Minute)
 	for jobUID, body := range map[string]string{"job-first": firstRunLine, "job-second": secondRunLine} {
 		insertLogs(t, ch, timestamp, body, map[string]string{
-			workspaceAttribute: workspace.String(), resourceAttribute: f.resourceID.String(), jobUIDAttribute: jobUID,
+			workspaceAttribute: workspace.String(), resourceAttribute: f.resourceID.String(),
+			runIDAttribute: runIDs[jobUID],
 		}, 1)
 	}
 	client := observabilityTestClient(t, NewObservabilityServer(ch, authz.New(f.queries), f.queries,
