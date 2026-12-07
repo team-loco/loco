@@ -347,16 +347,11 @@ function pinOf<T extends RowData>(column: Column<Features, T>, index: number): "
 // A dragged header moves its column's cells through these variables on the table.
 const MOVE = (index: number) => `--column-move-${index}`;
 const EASE = (index: number) => `--column-ease-${index}`;
-const LIFT = (index: number) => `--column-lift-${index}`;
 
-/** Follows the column's header while it is dragged or makes way for another; the lift paints over the cell's own background. */
-function followHeader(index: number, pinned: boolean): CSSProperties {
-	return {
-		transform: `var(${MOVE(index)}, none)`,
-		transition: `var(${EASE(index)}, none)`,
-		zIndex: `var(${LIFT(index)}, ${pinned ? 1 : "auto"})`,
-		backgroundImage: `var(${LIFT(index)}-bg, none)`,
-	};
+/** Applied only while a column is dragged: each cell follows its header, and the dragged column's cells lift above the rest. */
+function followHeader(index: number, lifted: boolean): CSSProperties {
+	const follow = { transform: `var(${MOVE(index)}, none)`, transition: `var(${EASE(index)}, none)` };
+	return lifted ? { ...follow, zIndex: 2, backgroundImage: "linear-gradient(var(--panel2), var(--panel2))" } : follow;
 }
 
 // Header and column objects keep their identity while table state changes, so the
@@ -393,14 +388,11 @@ function DataTableHead<T extends RowData>({
 		if (style === undefined) return;
 		style.setProperty(MOVE(index), move ?? "none");
 		style.setProperty(EASE(index), transition ?? "none");
-		if (isDragging) {
-			style.setProperty(LIFT(index), "2");
-			style.setProperty(`${LIFT(index)}-bg`, "linear-gradient(var(--panel2), var(--panel2))");
-		}
 		return () => {
-			for (const name of [MOVE(index), EASE(index), LIFT(index), `${LIFT(index)}-bg`]) style.removeProperty(name);
+			style.removeProperty(MOVE(index));
+			style.removeProperty(EASE(index));
 		};
-	}, [node, index, move, transition, isDragging]);
+	}, [node, index, move, transition]);
 	const align = alignOf(column);
 	const label = <Template render={column.columnDef.header} context={header.getContext()} />;
 	const Arrow = sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
@@ -524,6 +516,8 @@ export function DataTable<T extends RowData>({
 }) {
 	const columns = table.getVisibleLeafColumns();
 	const ids = columns.map((column) => column.id);
+	// The column being dragged; its cells and the ones it passes take drag styles only meanwhile.
+	const [dragging, setDragging] = useState<string | null>(null);
 	// Every column moves but the one pinned to the end.
 	const movableIds = columns.filter((column) => column.columnDef.meta?.pinEnd !== true).map((column) => column.id);
 	// A mouse drag starts after a short move, so a click still sorts; a touch drag after a press, so a swipe still scrolls.
@@ -695,7 +689,7 @@ export function DataTable<T extends RowData>({
 													data-pin={pin}
 													style={{
 														...fitBounds(cell.column, sizing, index),
-														...followHeader(index, pin !== undefined),
+														...(dragging === null ? undefined : followHeader(index, cell.column.id === dragging)),
 													}}
 													className={cn(
 														"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
@@ -732,7 +726,14 @@ export function DataTable<T extends RowData>({
 			sensors={sensors}
 			collisionDetection={collision}
 			modifiers={[restrictToHorizontalAxis]}
+			onDragStart={({ active }) => {
+				setDragging(String(active.id));
+			}}
+			onDragCancel={() => {
+				setDragging(null);
+			}}
 			onDragEnd={({ active, over }) => {
+				setDragging(null);
 				if (over === null || active.id === over.id) return;
 				// The full order, so hidden columns keep their place.
 				const order = table.state.columnOrder;

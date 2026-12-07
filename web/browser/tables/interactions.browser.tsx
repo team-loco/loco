@@ -429,6 +429,11 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	expect(table.element().querySelectorAll('[data-slot="nav-arrow"]')).toHaveLength(0);
 	await table.getByRole("row").filter({ hasText: "Served checkout request 1" }).getByRole("cell").nth(2).click();
 	await expect.element(page.getByRole("dialog")).toMatchTextContent("Served checkout request 1");
+	// Paper tints a pinned cell through its own background image, so the table must leave that image alone.
+	document.documentElement.dataset["theme"] = "paper";
+	const pinned = document.querySelector('[data-slot="data-table"] tr[data-state="selected"] [data-pin="start"]')!;
+	expect(getComputedStyle(pinned).backgroundImage).toContain("gradient");
+	delete document.documentElement.dataset["theme"];
 });
 
 test("trace rows restore mouse focus without a ring, resize in the URL and open with Enter", async () => {
