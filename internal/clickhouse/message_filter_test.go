@@ -57,6 +57,7 @@ func TestQueryLogsMatchesPathsInTheJSONMessage(t *testing.T) {
 		"@user:x":             {},
 		`@empty:""`:           {items},
 		`-@empty:""`:          {ada, cafe, text, suffix, spaced, whole},
+		`@n:""`:               {},
 		"user.id:7":           {},
 		"@user.id:42 OR open": {ada, cafe, spaced, whole},
 	} {

@@ -9,7 +9,7 @@ import (
 
 // messageSQL matches an @path field against the value at its path in the line's JSON message. A line
 // whose message is not JSON, or lacks the path, reads as no value: it matches no exact value, the
-// empty one included, and no prefix or number. The hasAllTokens check on the words the path and
+// empty one only on an empty string, and no prefix or number. The hasAllTokens check on the words the path and
 // value put in the message lets the lower(Body) text index skip granules.
 func messageSQL(field logquery.Field, b binder) string {
 	var match []string
@@ -21,7 +21,7 @@ func messageSQL(field logquery.Field, b binder) string {
 		match = append(match, "hasAllTokens(lower(Body), ["+strings.Join(bound, ", ")+"])")
 	}
 	if field.Match == logquery.Equal && field.Value == "" {
-		match = append(match, "JSONHas("+jsonPath(field.Path, b)+")")
+		match = append(match, "JSONType("+jsonPath(field.Path, b)+") = 'String'")
 	}
 	value := "JSONExtractString(" + jsonPath(field.Path, b) + ")"
 	switch field.Match {
