@@ -76,8 +76,6 @@ type BuildConfig struct {
 	// SourceMaxContextBytes and SourceMaxContextFiles bound a downloaded source's extracted size and entries.
 	SourceMaxContextBytes int64
 	SourceMaxContextFiles int
-	// GitHubDownloadTimeout bounds one attempt to download and store a GitHub build's source.
-	GitHubDownloadTimeout time.Duration
 }
 
 type BuildServer struct {

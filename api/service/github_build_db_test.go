@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -32,7 +31,6 @@ const (
 	githubBuildRepo         = "Acme/Web"
 	githubBuildSHA          = "2222222222222222222222222222222222222222"
 	githubBuildBranch       = "main"
-	githubBuildTimeout      = time.Minute
 	appMain                 = "app/main.go"
 )
 
@@ -87,7 +85,6 @@ func newGitHubBuildFixture(t *testing.T) *gitHubBuildFixture {
 	f.server.config.SourceMaxBytes = 1 << 20
 	f.server.config.SourceMaxContextBytes = 1 << 20
 	f.server.config.SourceMaxContextFiles = 100
-	f.server.config.GitHubDownloadTimeout = githubBuildTimeout
 	host := githubtest.New(t)
 	repo := &githubtest.Repo{
 		FullName:      githubBuildRepo,

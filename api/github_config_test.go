@@ -7,7 +7,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"testing"
-	"time"
 )
 
 func setGitHubEnv(t *testing.T) *rsa.PrivateKey {
@@ -43,19 +42,6 @@ func TestGitHubReadsTheApp(t *testing.T) {
 	}
 	if got.APIURL != "https://ghe.example.test/api/v3" || got.WebURL != defaultGitHubURL {
 		t.Fatalf("URLs = %s and %s", got.APIURL, got.WebURL)
-	}
-}
-
-func TestGitHubDownloadMustEndBeforeTheUploadExpires(t *testing.T) {
-	clearAPIConfigEnv(t)
-	t.Setenv("LOCO_SOURCE_SWEEP_UPLOAD_GRACE", "5m")
-	t.Setenv("LOCO_GITHUB_DOWNLOAD_TIMEOUT", "20m")
-	if err := panicValue(t, func() { newAPIConfig() }); !errors.Is(err, errGitHubDownloadTimeout) {
-		t.Fatalf("panic = %v, want %v", err, errGitHubDownloadTimeout)
-	}
-	t.Setenv("LOCO_GITHUB_DOWNLOAD_TIMEOUT", "19m")
-	if got := newAPIConfig().GitHubDownloadTimeout; got != 19*time.Minute {
-		t.Fatalf("download timeout = %s", got)
 	}
 }
 

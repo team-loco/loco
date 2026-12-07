@@ -35,6 +35,8 @@ const (
 	GitHubSourceWorkers = 2
 	// GitHubSourceAttempts is how often a download runs before its build fails.
 	GitHubSourceAttempts = 3
+	// gitHubDownloadTimeout bounds one attempt; three with River's backoff end well inside the sweeper's expiry.
+	gitHubDownloadTimeout = 10 * time.Minute
 
 	// Failed builds show these messages, since the underlying errors can name internal hosts.
 	sourceUndownloaded     = "could not download the source from GitHub; build again"
@@ -143,8 +145,8 @@ func NewGitHubSourceWorker(
 	return &GitHubSourceWorker{db: db, queries: queries, app: app, bucket: bucket, config: config}
 }
 
-func (w *GitHubSourceWorker) Timeout(*river.Job[GitHubSourceArgs]) time.Duration {
-	return w.config.GitHubDownloadTimeout
+func (*GitHubSourceWorker) Timeout(*river.Job[GitHubSourceArgs]) time.Duration {
+	return gitHubDownloadTimeout
 }
 
 func (w *GitHubSourceWorker) Work(ctx context.Context, job *river.Job[GitHubSourceArgs]) error {

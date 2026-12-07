@@ -468,7 +468,6 @@ func newDeps(
 		SourceMaxBytes:        ac.SourceMaxBytes,
 		SourceMaxContextBytes: ac.SourceMaxContextBytes,
 		SourceMaxContextFiles: int(ac.SourceMaxContextFiles),
-		GitHubDownloadTimeout: ac.GitHubDownloadTimeout,
 	}
 	workers := river.NewWorkers()
 	gitHubBuilds := gitHubApp != nil && sourceBucket != nil
