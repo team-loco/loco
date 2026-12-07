@@ -75,474 +75,87 @@ func grantedScopes(t *testing.T, a *authz.Authorizer, userID uuid.UUID) []querie
 	return scopes
 }
 
-// user 1 has only self read/write/admin
-func TestUser1Permissions(t *testing.T) {
+func TestUserPermissions(t *testing.T) {
+	const (
+		org   = queries.EntityTypeOrganization
+		ws    = queries.EntityTypeWorkspace
+		res   = queries.EntityTypeResource
+		user  = queries.EntityTypeUser
+		read  = queries.ScopeRead
+		write = queries.ScopeWrite
+		admin = queries.ScopeAdmin
+	)
+	tests := []struct {
+		name       string
+		user       uuid.UUID
+		entityType queries.EntityType
+		entityID   uuid.UUID
+		scope      queries.Scope
+		allowed    bool
+	}{
+		// User 1 holds read, write and admin on itself only.
+		{"user 1 denied org 1 read", authztest.User1, org, authztest.Org1, read, false},
+		{"user 1 denied workspace 1 read", authztest.User1, ws, authztest.Workspace1, read, false},
+		{"user 1 granted self read", authztest.User1, user, authztest.User1, read, true},
+		{"user 1 denied other user read", authztest.User1, user, authztest.User2, read, false},
+		// User 2 holds read, write and admin on org 1.
+		{"user 2 granted org 1 admin", authztest.User2, org, authztest.Org1, admin, true},
+		{"user 2 granted org 1 read", authztest.User2, org, authztest.Org1, read, true},
+		{"user 2 granted workspace 2 write via org 1", authztest.User2, ws, ws2UUID, write, true},
+		{"user 2 denied workspace 3 read", authztest.User2, ws, authztest.Workspace3, read, false},
+		{"user 2 denied org 2 read", authztest.User2, org, org2UUID, read, false},
+		{"user 2 granted resource 2 write via org 1", authztest.User2, res, res2UUID, write, true},
+		{"user 2 denied resource 3 read", authztest.User2, res, res3UUID, read, false},
+		// User 3 holds read and write on org 1.
+		{"user 3 granted org 1 read", authztest.User3, org, authztest.Org1, read, true},
+		{"user 3 granted org 1 write", authztest.User3, org, authztest.Org1, write, true},
+		{"user 3 denied org 1 admin", authztest.User3, org, authztest.Org1, admin, false},
+		{"user 3 granted workspace 1 write via org 1", authztest.User3, ws, authztest.Workspace1, write, true},
+		{"user 3 granted workspace 2 read via org 1", authztest.User3, ws, ws2UUID, read, true},
+		{"user 3 denied workspace 3 read", authztest.User3, ws, authztest.Workspace3, read, false},
+		{"user 3 granted resource 1 write via org 1", authztest.User3, res, res1UUID, write, true},
+		{"user 3 denied resource 3 read", authztest.User3, res, res3UUID, read, false},
+		{"user 3 denied org 2 read", authztest.User3, org, org2UUID, read, false},
+		// User 4 holds read on workspace 1.
+		{"user 4 granted workspace 1 read", authztest.User4, ws, authztest.Workspace1, read, true},
+		{"user 4 denied workspace 1 write", authztest.User4, ws, authztest.Workspace1, write, false},
+		{"user 4 denied workspace 1 admin", authztest.User4, ws, authztest.Workspace1, admin, false},
+		{"user 4 denied workspace 2 read", authztest.User4, ws, ws2UUID, read, false},
+		{"user 4 denied org 1 read", authztest.User4, org, authztest.Org1, read, false},
+		{"user 4 granted resource 1 read via workspace 1", authztest.User4, res, res1UUID, read, true},
+		{"user 4 denied resource 1 write", authztest.User4, res, res1UUID, write, false},
+		{"user 4 denied resource 2 read", authztest.User4, res, res2UUID, read, false},
+		// User 5 holds read, write and admin on workspace 3.
+		{"user 5 granted workspace 3 read", authztest.User5, ws, authztest.Workspace3, read, true},
+		{"user 5 granted workspace 3 write", authztest.User5, ws, authztest.Workspace3, write, true},
+		{"user 5 granted workspace 3 admin", authztest.User5, ws, authztest.Workspace3, admin, true},
+		{"user 5 denied workspace 1 read", authztest.User5, ws, authztest.Workspace1, read, false},
+		{"user 5 denied org 1 read", authztest.User5, org, authztest.Org1, read, false},
+		{"user 5 denied org 2 read", authztest.User5, org, org2UUID, read, false},
+		{"user 5 denied org 2 admin", authztest.User5, org, org2UUID, admin, false},
+		{"user 5 denied org 1 admin", authztest.User5, org, authztest.Org1, admin, false},
+		{"user 5 granted resource 3 read via workspace 3", authztest.User5, res, res3UUID, read, true},
+		{"user 5 granted resource 3 write via workspace 3", authztest.User5, res, res3UUID, write, true},
+		{"user 5 granted resource 3 admin via workspace 3", authztest.User5, res, res3UUID, admin, true},
+		{"user 5 denied resource 1 read", authztest.User5, res, res1UUID, read, false},
+	}
 	a := authz.New(&fakeQueries{})
-	granted := grantedScopes(t, a, authztest.User1)
-
-	t.Run("denied org 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeRead,
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			granted := grantedScopes(t, a, tt.user)
+			err := a.Check(t.Context(), granted, queries.EntityScope{
+				EntityType: tt.entityType,
+				EntityID:   tt.entityID,
+				Scope:      tt.scope,
+			})
+			if tt.allowed && err != nil {
+				t.Errorf("expected no error, got: %v", err)
+			}
+			if !tt.allowed && !errors.Is(err, authz.ErrInsufficientPermissions) {
+				t.Errorf("expected insufficient permissions error, got: %v", err)
+			}
 		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace1,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("granted self read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeUser,
-			EntityID:   authztest.User1,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for self read, got: %v", err)
-		}
-	})
-
-	t.Run("denied other user read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeUser,
-			EntityID:   authztest.User2,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-}
-
-// user 2 has org 1 r, w, a
-func TestUser2Permissions(t *testing.T) {
-	a := authz.New(&fakeQueries{})
-	granted := grantedScopes(t, a, authztest.User2)
-
-	t.Run("granted org 1 admin", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeAdmin,
-		})
-		if err != nil {
-			t.Errorf("expected no error for org 1 admin, got: %v", err)
-		}
-	})
-
-	t.Run("granted org 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for org 1 read, got: %v", err)
-		}
-	})
-
-	t.Run("granted workspace 2 write via org 1", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   ws2UUID,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 2 write via org 1, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 3 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace3,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 2 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   org2UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("granted resource 2 write via org 1", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res2UUID,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for resource 2 write via org 1, got: %v", err)
-		}
-	})
-
-	t.Run("denied resource 3 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res3UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-}
-
-// user 3 has org 1 r, w
-func TestUser3Permissions(t *testing.T) {
-	a := authz.New(&fakeQueries{})
-	granted := grantedScopes(t, a, authztest.User3)
-
-	t.Run("granted org 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for org 1 read, got: %v", err)
-		}
-	})
-
-	t.Run("granted org 1 write", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for org 1 write, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 1 admin", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeAdmin,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error for org 1 admin, got: %v", err)
-		}
-	})
-
-	t.Run("granted workspace 1 write via org 1", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace1,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 1 write via org 1, got: %v", err)
-		}
-	})
-
-	t.Run("granted workspace 2 read via org 1", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   ws2UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 2 read via org 1, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 3 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace3,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("granted resource 1 write via org 1", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res1UUID,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for resource 1 write via org 1, got: %v", err)
-		}
-	})
-
-	t.Run("denied resource 3 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res3UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 2 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   org2UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-}
-
-// user 4 has r of ws 1
-func TestUser4Permissions(t *testing.T) {
-	a := authz.New(&fakeQueries{})
-	granted := grantedScopes(t, a, authztest.User4)
-
-	t.Run("granted workspace 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace1,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 1 read, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 1 write", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace1,
-			Scope:      queries.ScopeWrite,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error for workspace 1 write, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 1 admin", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace1,
-			Scope:      queries.ScopeAdmin,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error for workspace 1 admin, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 2 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   ws2UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("granted resource 1 read via workspace 1", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res1UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for resource 1 read via workspace 1, got: %v", err)
-		}
-	})
-
-	t.Run("denied resource 1 write", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res1UUID,
-			Scope:      queries.ScopeWrite,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error for resource 1 write, got: %v", err)
-		}
-	})
-
-	t.Run("denied resource 2 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res2UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-}
-
-// user 5 has r, w, a of wks 3
-func TestUser5Permissions(t *testing.T) {
-	a := authz.New(&fakeQueries{})
-	granted := grantedScopes(t, a, authztest.User5)
-
-	t.Run("granted workspace 3 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace3,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 3 read, got: %v", err)
-		}
-	})
-
-	t.Run("granted workspace 3 write", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace3,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 3 write, got: %v", err)
-		}
-	})
-
-	t.Run("granted workspace 3 admin", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace3,
-			Scope:      queries.ScopeAdmin,
-		})
-		if err != nil {
-			t.Errorf("expected no error for workspace 3 admin, got: %v", err)
-		}
-	})
-
-	t.Run("denied workspace 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeWorkspace,
-			EntityID:   authztest.Workspace1,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 2 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   org2UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 2 admin", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   org2UUID,
-			Scope:      queries.ScopeAdmin,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("denied org 1 admin", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeOrganization,
-			EntityID:   authztest.Org1,
-			Scope:      queries.ScopeAdmin,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
-
-	t.Run("granted resource 3 read via workspace 3", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res3UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if err != nil {
-			t.Errorf("expected no error for resource 3 read via workspace 3, got: %v", err)
-		}
-	})
-
-	t.Run("granted resource 3 write via workspace 3", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res3UUID,
-			Scope:      queries.ScopeWrite,
-		})
-		if err != nil {
-			t.Errorf("expected no error for resource 3 write via workspace 3, got: %v", err)
-		}
-	})
-
-	t.Run("granted resource 3 admin via workspace 3", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res3UUID,
-			Scope:      queries.ScopeAdmin,
-		})
-		if err != nil {
-			t.Errorf("expected no error for resource 3 admin via workspace 3, got: %v", err)
-		}
-	})
-
-	t.Run("denied resource 1 read", func(t *testing.T) {
-		err := a.Check(t.Context(), granted, queries.EntityScope{
-			EntityType: queries.EntityTypeResource,
-			EntityID:   res1UUID,
-			Scope:      queries.ScopeRead,
-		})
-		if !errors.Is(err, authz.ErrInsufficientPermissions) {
-			t.Errorf("expected insufficient permissions error, got: %v", err)
-		}
-	})
+	}
 }
 
 func TestOrgMemberScopeDoesNotCascade(t *testing.T) {

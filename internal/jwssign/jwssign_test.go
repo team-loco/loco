@@ -10,20 +10,13 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
 	"github.com/team-loco/loco/internal/jwssign"
 )
 
 const testKeyID = "v3"
 
 var errSignerDown = errors.New("signer unavailable")
-
-type keySigner struct {
-	key ed25519.PrivateKey
-}
-
-func (s keySigner) Sign(_ context.Context, _ string, input []byte) ([]byte, error) {
-	return ed25519.Sign(s.key, input), nil
-}
 
 type fixedSigner struct {
 	signature []byte
@@ -40,7 +33,7 @@ func TestSignProducesAnEdDSAJWTThatVerifiesWithTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := jwt.Claims{Subject: "cluster", ID: "token-id"}
-	token, err := jwssign.Sign(t.Context(), keySigner{key: private}, testKeyID, want)
+	token, err := jwssign.Sign(t.Context(), ingesttest.Signer{ID: testKeyID, Key: private}, testKeyID, want)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -17,32 +16,12 @@ import (
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
+	"github.com/team-loco/loco/api/interceptor/interceptortest"
 	"github.com/team-loco/loco/api/tvm"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	"github.com/team-loco/loco/internal/bearer"
 )
-
-// heldEvents sends one batch on each event stream and holds it open until the client leaves.
-type heldEvents struct {
-	eventv1connect.UnimplementedEventServiceHandler
-}
-
-func (heldEvents) ListEvents(context.Context, *eventv1.ListEventsRequest) (*eventv1.ListEventsResponse, error) {
-	return &eventv1.ListEventsResponse{}, nil
-}
-
-func (heldEvents) StreamEvents(
-	ctx context.Context,
-	_ *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
-) error {
-	if err := stream.Send(&eventv1.StreamEventsResponse{}); err != nil {
-		return err
-	}
-	<-ctx.Done()
-	return nil
-}
 
 func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 	t.Parallel()
@@ -71,7 +50,7 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventv1connect.RegisterEventServiceHandler(authenticated, heldEvents{})
+	eventv1connect.RegisterEventServiceHandler(authenticated, interceptortest.HeldEvents{})
 	mux := http.NewServeMux()
 	mountRPCServers(mux, base, authenticated)
 	httpServer := httptest.NewServer(mux)

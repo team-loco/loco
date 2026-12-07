@@ -95,8 +95,8 @@ func TestCreateBuildFailsBeforeUploadWhenNoClusterAcceptsBuilds(t *testing.T) {
 	}
 	_, err := f.server.CreateBuild(f.ctx, req)
 	wantBuildsUnavailable(t, err, errNoBuildCluster.Error()+" for "+testPlatform)
-	if len(f.bucket.presigned) != 0 {
-		t.Fatalf("presigned %d uploads for a build no cluster can run", len(f.bucket.presigned))
+	if len(f.bucket.Presigned()) != 0 {
+		t.Fatalf("presigned %d uploads for a build no cluster can run", len(f.bucket.Presigned()))
 	}
 }
 
@@ -131,7 +131,7 @@ func TestBuildsQueuedOnAClusterThatDisabledBuildsFail(t *testing.T) {
 	if build.GetMessage() != buildsDisabledMessage {
 		t.Fatalf("message = %q, want %q", build.GetMessage(), buildsDisabledMessage)
 	}
-	if !f.bucket.wasDeleted(sourceKeyFor(id)) {
+	if f.bucket.DeleteCount(sourceKeyFor(id)) == 0 {
 		t.Fatal("the failed build's source was not deleted")
 	}
 	if err := session.sendPendingNow(f.ctx); err != nil {
@@ -235,12 +235,12 @@ func TestBuildSelectionRequiresHealthyRecentHeartbeats(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			presigned := len(f.bucket.presigned)
+			presigned := len(f.bucket.Presigned())
 			_, err = f.server.CreateBuild(f.ctx, &buildv1.CreateBuildRequest{
 				ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 10,
 			})
 			wantBuildsUnavailable(t, err, errNoBuildCluster.Error()+" for "+testPlatform)
-			if len(f.bucket.presigned) != presigned {
+			if len(f.bucket.Presigned()) != presigned {
 				t.Fatal("created an upload without a live builder")
 			}
 		})

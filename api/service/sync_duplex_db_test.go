@@ -16,11 +16,12 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
+	"github.com/team-loco/loco/api/pkg/sourcebucket/sourcebuckettest"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 )
 
 type syncBacklogBucket struct {
-	*fakeBucket
+	*sourcebuckettest.Bucket
 	signature string
 }
 
@@ -45,7 +46,7 @@ FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.requestedBy, b
 	for i := range payload {
 		payload[i] = byte(random.Uint32())
 	}
-	bucket := syncBacklogBucket{fakeBucket: f.bucket, signature: base64.RawURLEncoding.EncodeToString(payload)}
+	bucket := syncBacklogBucket{Bucket: f.bucket, signature: base64.RawURLEncoding.EncodeToString(payload)}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	notifier := pgnotify.New(f.pool.Config().ConnConfig, "placements", 200*time.Millisecond)

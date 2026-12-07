@@ -48,7 +48,7 @@ func TestBuildOutcomeAndDeleteWorkspaceDoNotDeadlock(t *testing.T) {
 				release := sync.OnceFunc(f.holdResourceLock(t))
 				t.Cleanup(release)
 				deleted := make(chan struct{})
-				f.bucket.onDelete = func(string) { <-deleted }
+				f.bucket.OnDelete = func(string) { <-deleted }
 				var buildErr, deleteErr error
 				writers := []func(){
 					func() { buildErr = finish(f, buildID) },

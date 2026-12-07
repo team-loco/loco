@@ -2,12 +2,10 @@ package service
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"buf.build/go/protovalidate"
@@ -17,7 +15,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/buildsource"
-	"github.com/team-loco/loco/api/pkg/sourcebucket"
+	"github.com/team-loco/loco/api/pkg/sourcebucket/sourcebuckettest"
 	"github.com/team-loco/loco/api/reqctx"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
@@ -31,128 +29,10 @@ const (
 	testDockerfile     = "Dockerfile"
 )
 
-var errFakeDelete = errors.New("fake delete failure")
-
-type fakeBucket struct {
-	mu          sync.Mutex
-	objects     map[string]int64
-	modified    map[string]time.Time
-	presigned   map[string]int64
-	gets        map[string]time.Duration
-	deleted     []string
-	deleteFails map[string]int
-	onDelete    func(key string)
-}
-
-func newFakeBucket() *fakeBucket {
-	return &fakeBucket{
-		objects:     map[string]int64{},
-		modified:    map[string]time.Time{},
-		presigned:   map[string]int64{},
-		gets:        map[string]time.Duration{},
-		deleteFails: map[string]int{},
-	}
-}
-
-func (b *fakeBucket) PresignGet(_ context.Context, key string, ttl time.Duration) (string, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.gets[key] = ttl
-	return "https://bucket.test/" + key + "?get", nil
-}
-
-func (b *fakeBucket) wasDeleted(key string) bool {
-	return b.deleteCount(key) > 0
-}
-
-func (b *fakeBucket) PresignPut(_ context.Context, key string, size int64, _ time.Duration) (string, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.presigned[key] = size
-	return "https://bucket.test/" + key + "?signed", nil
-}
-
-func (b *fakeBucket) ObjectSize(_ context.Context, key string) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	size, ok := b.objects[key]
-	if !ok {
-		return 0, sourcebucket.ErrObjectNotFound
-	}
-	return size, nil
-}
-
-func (b *fakeBucket) Delete(_ context.Context, key string) error {
-	b.mu.Lock()
-	hook := b.onDelete
-	b.mu.Unlock()
-	if hook != nil {
-		hook(key)
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.deleteFails[key] > 0 {
-		b.deleteFails[key]--
-		return errFakeDelete
-	}
-	b.deleted = append(b.deleted, key)
-	delete(b.objects, key)
-	delete(b.modified, key)
-	return nil
-}
-
-func (b *fakeBucket) List(
-	_ context.Context,
-	prefix, startAfter string,
-	limit int32,
-) ([]sourcebucket.Object, bool, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	keys := make([]string, 0, len(b.objects))
-	for key := range b.objects {
-		if strings.HasPrefix(key, prefix) && key > startAfter {
-			keys = append(keys, key)
-		}
-	}
-	slices.Sort(keys)
-	more := len(keys) > int(limit)
-	if more {
-		keys = keys[:limit]
-	}
-	objects := make([]sourcebucket.Object, 0, len(keys))
-	for _, key := range keys {
-		objects = append(objects, sourcebucket.Object{Key: key, LastModified: b.modified[key]})
-	}
-	return objects, more, nil
-}
-
-func (b *fakeBucket) upload(key string, size int64) {
-	b.uploadAt(key, size, time.Now())
-}
-
-func (b *fakeBucket) uploadAt(key string, size int64, at time.Time) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.objects[key] = size
-	b.modified[key] = at
-}
-
-func (b *fakeBucket) deleteCount(key string) int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	n := 0
-	for _, deleted := range b.deleted {
-		if deleted == key {
-			n++
-		}
-	}
-	return n
-}
-
 type buildFixture struct {
 	*deployFixture
 	server *BuildServer
-	bucket *fakeBucket
+	bucket *sourcebuckettest.Bucket
 	ctx    context.Context
 }
 
@@ -174,7 +54,7 @@ func newBuildFixture(t *testing.T) *buildFixture {
 		t.Fatalf("name the resource apart from its slug: %v", err)
 	}
 
-	bucket := newFakeBucket()
+	bucket := sourcebuckettest.New()
 	server := NewBuildServer(f.pool, f.queries, bucket, BuildConfig{TargetPlatform: testPlatform,
 		ClusterSilentAfter: testClusterSilentAfter,
 		RegistryHost:       testRegistryHost,
@@ -245,7 +125,7 @@ func (f *buildFixture) uploadFor(t *testing.T, buildID string, size int64) {
 	t.Helper()
 	parsed := uuid.MustParse(buildID)
 	key := buildsource.Key(parsed)
-	f.bucket.upload(key, size)
+	f.bucket.Upload(key, size)
 }
 
 func (f *buildFixture) sourceDeleted(t *testing.T, buildID string) bool {
@@ -282,7 +162,7 @@ func TestBuildLifecycle(t *testing.T) {
 	if uploadURL := created.GetUploadUrl(); !strings.Contains(uploadURL, key) {
 		t.Fatalf("upload url %q does not reference %q", uploadURL, key)
 	}
-	if size := f.bucket.presigned[key]; size != 100 {
+	if size := f.bucket.Presigned()[key]; size != 100 {
 		t.Fatalf("presigned size = %d, want 100", size)
 	}
 

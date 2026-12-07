@@ -157,81 +157,93 @@ func TestResolveRefusesASecondIdentityWithTheSameEmail(t *testing.T) {
 	}
 }
 
-func TestResolveConcurrentIdentitiesWithOneEmailCreateOneUser(t *testing.T) {
+func TestResolveConcurrentSignupsCreateOneUser(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewPool(t)
-	r := NewResolver(pool, open(t), limits.Defaults(), time.Hour)
-
 	const n = 8
-	errs := make([]error, n)
-	var wg sync.WaitGroup
-	for i := range n {
-		wg.Go(func() {
-			id := identity(fmt.Sprintf("race-%d", i), "race@example.test", true)
-			_, _, errs[i] = r.Resolve(context.Background(), id)
-		})
-	}
-	wg.Wait()
-	created := 0
-	for i, err := range errs {
-		switch {
-		case err == nil:
-			created++
-		case !errors.Is(err, ErrEmailTaken):
-			t.Fatalf("resolve %d: %v, want nil or %v", i, err, ErrEmailTaken)
-		}
-	}
-	if created != 1 {
-		t.Fatalf("%d identities signed in, want 1", created)
-	}
-}
-func TestResolveRejectsUnverifiedEmailCollision(t *testing.T) {
-	t.Parallel()
-	pool := dbtest.NewPool(t)
-	r := NewResolver(pool, open(t), limits.Defaults(), time.Hour)
-	q := genDb.New(pool)
+	for _, tt := range []struct {
+		name             string
+		distinctSubjects bool
+		wantSignedIn     int
+	}{
+		{name: "one identity", wantSignedIn: n},
+		{name: "identities sharing an email", distinctSubjects: true, wantSignedIn: 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.NewPool(t)
+			r := NewResolver(pool, open(t), limits.Defaults(), time.Hour)
 
-	if _, _, err := r.Resolve(t.Context(), identity("owner", "dev@example.test", true)); err != nil {
-		t.Fatalf("owner resolve: %v", err)
-	}
-	_, _, err := r.Resolve(t.Context(), identity("intruder", "dev@example.test", false))
-	if !errors.Is(err, ErrEmailUnverified) {
-		t.Fatalf("unverified collision err = %v, want %v", err, ErrEmailUnverified)
-	}
-	_, err = q.GetUserByIdentity(t.Context(), genDb.GetUserByIdentityParams{
-		Issuer: testIssuerURL, Subject: "intruder",
-	})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("intruder identity stored: %v", err)
+			ids := make([]uuid.UUID, n)
+			errs := make([]error, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				wg.Go(func() {
+					subject := "race"
+					if tt.distinctSubjects {
+						subject = fmt.Sprintf("race-%d", i)
+					}
+					user, _, err := r.Resolve(context.Background(), identity(subject, "race@example.test", true))
+					ids[i], errs[i] = user.ID, err
+				})
+			}
+			wg.Wait()
+			signedIn := map[uuid.UUID]int{}
+			for i, err := range errs {
+				switch {
+				case err == nil:
+					signedIn[ids[i]]++
+				case !errors.Is(err, ErrEmailTaken):
+					t.Fatalf("resolve %d: %v, want nil or %v", i, err, ErrEmailTaken)
+				}
+			}
+			if len(signedIn) != 1 {
+				t.Fatalf("signed in as users %v, want one user", signedIn)
+			}
+			for user, count := range signedIn {
+				if count != tt.wantSignedIn {
+					t.Fatalf("%d resolves signed in as %s, want %d", count, user, tt.wantSignedIn)
+				}
+			}
+		})
 	}
 }
 
 func TestResolveUnverifiedIdentityNeverCreatesAnAccount(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewPool(t)
-	r := NewResolver(pool, open(t), limits.Defaults(), time.Hour)
-	q := genDb.New(pool)
+	for _, tt := range []struct {
+		name        string
+		ownerExists bool
+	}{
+		{name: "no account has the email"},
+		{name: "another account has the email", ownerExists: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.NewPool(t)
+			r := NewResolver(pool, open(t), limits.Defaults(), time.Hour)
+			q := genDb.New(pool)
 
-	_, _, err := r.Resolve(t.Context(), identity("squatter", "dev@example.test", false))
-	if !errors.Is(err, ErrEmailUnverified) {
-		t.Fatalf("unverified signup err = %v, want %v", err, ErrEmailUnverified)
-	}
-	if _, lookupErr := q.GetUserByEmail(t.Context(), "dev@example.test"); !errors.Is(lookupErr, pgx.ErrNoRows) {
-		t.Fatalf("unverified identity created a user: %v", lookupErr)
-	}
-
-	if _, _, ownerErr := r.Resolve(t.Context(), identity("owner", "dev@example.test", true)); ownerErr != nil {
-		t.Fatalf("owner resolve: %v", ownerErr)
-	}
-	_, _, err = r.Resolve(t.Context(), identity("squatter", "dev@example.test", false))
-	if !errors.Is(err, ErrEmailUnverified) {
-		t.Fatalf("squatter after owner err = %v, want %v", err, ErrEmailUnverified)
-	}
-	_, err = q.GetUserByIdentity(t.Context(), genDb.GetUserByIdentityParams{
-		Issuer: testIssuerURL, Subject: "squatter",
-	})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("squatter identity stored: %v", err)
+			if tt.ownerExists {
+				if _, _, err := r.Resolve(t.Context(), identity("owner", "dev@example.test", true)); err != nil {
+					t.Fatalf("owner resolve: %v", err)
+				}
+			}
+			_, _, err := r.Resolve(t.Context(), identity("squatter", "dev@example.test", false))
+			if !errors.Is(err, ErrEmailUnverified) {
+				t.Fatalf("unverified signup err = %v, want %v", err, ErrEmailUnverified)
+			}
+			_, err = q.GetUserByIdentity(t.Context(), genDb.GetUserByIdentityParams{
+				Issuer: testIssuerURL, Subject: "squatter",
+			})
+			if !errors.Is(err, pgx.ErrNoRows) {
+				t.Fatalf("squatter identity stored: %v", err)
+			}
+			if !tt.ownerExists {
+				if _, err = q.GetUserByEmail(t.Context(), "dev@example.test"); !errors.Is(err, pgx.ErrNoRows) {
+					t.Fatalf("unverified identity created a user: %v", err)
+				}
+			}
+		})
 	}
 }
 
@@ -282,32 +294,6 @@ func TestResolveRequiresEmail(t *testing.T) {
 		t.Fatalf("err = %v, want rejection", err)
 	} else if rejected.Message == "" {
 		t.Fatal("rejection has no message")
-	}
-}
-
-func TestResolveConcurrentFirstLoginsCreateOneUser(t *testing.T) {
-	t.Parallel()
-	pool := dbtest.NewPool(t)
-	r := NewResolver(pool, open(t), limits.Defaults(), time.Hour)
-
-	const n = 8
-	ids := make([]uuid.UUID, n)
-	errs := make([]error, n)
-	var wg sync.WaitGroup
-	for i := range n {
-		wg.Go(func() {
-			user, _, err := r.Resolve(context.Background(), identity("race", "race@example.test", true))
-			ids[i], errs[i] = user.ID, err
-		})
-	}
-	wg.Wait()
-	for i := range n {
-		if errs[i] != nil {
-			t.Fatalf("resolve %d: %v", i, errs[i])
-		}
-		if ids[i] != ids[0] {
-			t.Fatalf("resolve %d got user %s, want %s", i, ids[i], ids[0])
-		}
 	}
 }
 

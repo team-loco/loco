@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/sourcebucket/sourcebuckettest"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 )
 
@@ -17,7 +18,7 @@ func TestBuildServiceDisabledWithoutConfig(t *testing.T) {
 	ctx := context.Background()
 	resourceID := uuid.NewString()
 	buildID := uuid.NewString()
-	bucket := newFakeBucket()
+	bucket := sourcebuckettest.New()
 
 	tests := []struct {
 		name   string

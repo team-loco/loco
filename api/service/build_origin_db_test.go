@@ -114,7 +114,7 @@ func TestCreateBuildValidatesItsOriginBeforeIssuingAnUpload(t *testing.T) {
 				OriginEnvironmentId: &origin,
 			})
 			wantCode(t, err, expectedCode)
-			if len(f.bucket.presigned) != 0 {
+			if len(f.bucket.Presigned()) != 0 {
 				t.Fatal("invalid origin received an upload URL")
 			}
 			if f.count(t, `SELECT count(*) FROM builds WHERE resource_id=$1`) != 0 {

@@ -1,7 +1,6 @@
 package registrytoken_test
 
 import (
-	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
@@ -16,6 +15,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/team-loco/loco/api/pkg/registrytoken"
+	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
 )
 
 const (
@@ -28,14 +28,6 @@ const (
 	testTokenID  = "token-id"
 	testLifetime = 5 * time.Minute
 )
-
-type keySigner struct {
-	key ed25519.PrivateKey
-}
-
-func (s keySigner) Sign(_ context.Context, _ string, input []byte) ([]byte, error) {
-	return ed25519.Sign(s.key, input), nil
-}
 
 func publicKeyFromPEM(t *testing.T, encoded []byte) ed25519.PublicKey {
 	t.Helper()
@@ -82,7 +74,7 @@ func TestSignedTokenVerifiesWithThePEMKeyAndCarriesTheAccess(t *testing.T) {
 		Access:    access,
 		Build:     testBuildID,
 	}
-	token, err := registrytoken.Sign(t.Context(), keySigner{key: private}, testKeyID, claims)
+	token, err := registrytoken.Sign(t.Context(), ingesttest.Signer{ID: testKeyID, Key: private}, testKeyID, claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +110,8 @@ func TestSignedTokenWithoutAccessCarriesAnEmptyList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := registrytoken.Sign(t.Context(), keySigner{key: private}, testKeyID, registrytoken.Claims{})
+	signer := ingesttest.Signer{ID: testKeyID, Key: private}
+	token, err := registrytoken.Sign(t.Context(), signer, testKeyID, registrytoken.Claims{})
 	if err != nil {
 		t.Fatal(err)
 	}

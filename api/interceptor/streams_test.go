@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/interceptor/interceptortest"
 	"github.com/team-loco/loco/api/reqctx"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
@@ -102,28 +103,7 @@ func TestStreamLimitsAdmitExactlyTheLimitAtOnce(t *testing.T) {
 	}
 }
 
-// heldEvents sends one batch on each event stream and holds it open until the client leaves.
-type heldEvents struct {
-	eventv1connect.UnimplementedEventServiceHandler
-}
-
-func (heldEvents) ListEvents(context.Context, *eventv1.ListEventsRequest) (*eventv1.ListEventsResponse, error) {
-	return &eventv1.ListEventsResponse{}, nil
-}
-
-func (heldEvents) StreamEvents(
-	ctx context.Context,
-	_ *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
-) error {
-	if err := stream.Send(&eventv1.StreamEventsResponse{}); err != nil {
-		return err
-	}
-	<-ctx.Done()
-	return nil
-}
-
-// newHeldEventClient serves heldEvents behind limiter, as the principal its Authorization header names.
+// newHeldEventClient serves interceptortest.HeldEvents behind limiter, as the principal its Authorization header names.
 func newHeldEventClient(t *testing.T, limiter *streamLimiter) eventv1connect.EventServiceClient {
 	t.Helper()
 	var mu sync.Mutex
@@ -143,7 +123,7 @@ func newHeldEventClient(t *testing.T, limiter *streamLimiter) eventv1connect.Eve
 		}
 	}
 	rpcServer := connect.NewServer(NewErrorInterceptor(), principals, limiter.Interceptor())
-	eventv1connect.RegisterEventServiceHandler(rpcServer, heldEvents{})
+	eventv1connect.RegisterEventServiceHandler(rpcServer, interceptortest.HeldEvents{})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer)
 	httpServer := httptest.NewServer(mux)

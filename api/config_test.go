@@ -87,6 +87,14 @@ const (
 	testTransitRole     = "loco-api"
 	testTransitKube     = "kubernetes"
 	testTransitJWT      = "/var/run/secrets/openbao/token"
+	deploymentModeEnv   = "LOCO_DEPLOYMENT_MODE"
+	invitationTTLEnv    = "INVITATION_TTL"
+	apiLifetimeMaxEnv   = "LOCO_API_TOKEN_MAX_LIFETIME"
+	imageResolveEnv     = "LOCO_IMAGE_RESOLVE_TIMEOUT"
+	publicImageBytesEnv = "LOCO_PUBLIC_IMAGE_MAX_BYTES"
+	targetPlatformEnv   = "LOCO_TARGET_PLATFORM"
+	testSchemaURL       = "https://loco.test/schemas/loco.v1.json"
+	testNegativeHour    = "-1h"
 )
 
 func clearAPIConfigEnv(t *testing.T) {
@@ -253,19 +261,52 @@ func TestNewAPIConfigReadsSecretLimits(t *testing.T) {
 	}
 }
 
-func TestNewAPIConfigReadsEventsRetention(t *testing.T) {
-	clearAPIConfigEnv(t)
-	t.Setenv(retentionEnv, "168h")
-	ac := newAPIConfig()
-	if ac.EventsRetention != 168*time.Hour {
-		t.Errorf("events retention = %v, want 168h", ac.EventsRetention)
+func TestNewAPIConfigReadsOneSetting(t *testing.T) {
+	eventsRetention := func(ac *APIConfig) any { return ac.EventsRetention }
+	auditRetention := func(ac *APIConfig) any { return ac.AuditRetention }
+	signupClosed := func(ac *APIConfig) any { return ac.SignupPolicy.Closed }
+	deploymentMode := func(ac *APIConfig) any { return ac.DeploymentMode }
+	schemaURL := func(ac *APIConfig) any { return ac.SchemaURL }
+	invitationURL := func(ac *APIConfig) any { return ac.Invitations.WebURL }
+	invitationTTL := func(ac *APIConfig) any { return ac.Invitations.TTL }
+	imageResolveTimeout := func(ac *APIConfig) any { return ac.ImageResolveTimeout }
+	apiTokenMaximum := func(ac *APIConfig) any { return ac.Tokens.MaxAPITokenDuration }
+	publicImageMaxBytes := func(ac *APIConfig) any { return ac.PublicImageMaxBytes }
+	targetPlatform := func(ac *APIConfig) any { return ac.TargetPlatform }
+	tests := []struct {
+		env   string
+		value string
+		read  func(*APIConfig) any
+		want  any
+	}{
+		{retentionEnv, "168h", eventsRetention, 168 * time.Hour},
+		{"AUDIT_RETENTION", "", auditRetention, 365 * 24 * time.Hour},
+		{"AUTH_SIGNUP_MODE", "closed", signupClosed, true},
+		{deploymentModeEnv, "", deploymentMode, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED},
+		{deploymentModeEnv, "self-hosted", deploymentMode, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED},
+		{deploymentModeEnv, "dedicated", deploymentMode, configv1.DeploymentMode_DEPLOYMENT_MODE_DEDICATED},
+		{deploymentModeEnv, "multi-tenant", deploymentMode, configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT},
+		{"LOCO_SCHEMA_URL", testSchemaURL, schemaURL, testSchemaURL},
+		{"WEB_URL", "https://app.loco.test", invitationURL, "https://app.loco.test"},
+		{invitationTTLEnv, "", invitationTTL, defaultInvitationTTL},
+		{invitationTTLEnv, "24h", invitationTTL, 24 * time.Hour},
+		{imageResolveEnv, "", imageResolveTimeout, 15 * time.Second},
+		{imageResolveEnv, "25s", imageResolveTimeout, 25 * time.Second},
+		{apiLifetimeMaxEnv, "", apiTokenMaximum, defaultAPITokenMaxLifetime},
+		{apiLifetimeMaxEnv, "42h", apiTokenMaximum, 42 * time.Hour},
+		{publicImageBytesEnv, "", publicImageMaxBytes, int64(1 << 30)},
+		{publicImageBytesEnv, "500", publicImageMaxBytes, int64(500)},
+		{targetPlatformEnv, "linux/amd64", targetPlatform, workloadplatform.AMD64},
+		{targetPlatformEnv, "linux/arm64", targetPlatform, workloadplatform.ARM64},
 	}
-}
-
-func TestNewAPIConfigDefaultsAuditRetentionToAYear(t *testing.T) {
-	clearAPIConfigEnv(t)
-	if got := newAPIConfig().AuditRetention; got != 365*24*time.Hour {
-		t.Errorf("audit retention = %v, want 8760h", got)
+	for _, tt := range tests {
+		t.Run(tt.env+"="+tt.value, func(t *testing.T) {
+			clearAPIConfigEnv(t)
+			t.Setenv(tt.env, tt.value)
+			if got := tt.read(newAPIConfig()); got != tt.want {
+				t.Errorf("%s=%q read as %v, want %v", tt.env, tt.value, got, tt.want)
+			}
+		})
 	}
 }
 
@@ -343,36 +384,6 @@ func TestNewAPIConfigReadsOrgLinks(t *testing.T) {
 	want := []service.OrgLink{{Label: "Support", URL: "https://support.loco.test/orgs/{orgId}"}}
 	if !slices.Equal(ac.OrgLinks, want) {
 		t.Errorf("org links = %+v, want %+v", ac.OrgLinks, want)
-	}
-}
-
-func TestNewAPIConfigReadsClosedSignup(t *testing.T) {
-	clearAPIConfigEnv(t)
-	t.Setenv("AUTH_SIGNUP_MODE", "closed")
-	ac := newAPIConfig()
-	if !ac.SignupPolicy.Closed {
-		t.Errorf("signup policy = %+v", ac.SignupPolicy)
-	}
-}
-
-func TestNewAPIConfigReadsDeploymentMode(t *testing.T) {
-	tests := []struct {
-		raw  string
-		want configv1.DeploymentMode
-	}{
-		{"", configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED},
-		{"self-hosted", configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED},
-		{"dedicated", configv1.DeploymentMode_DEPLOYMENT_MODE_DEDICATED},
-		{"multi-tenant", configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT},
-	}
-	for _, tt := range tests {
-		t.Run(tt.raw, func(t *testing.T) {
-			clearAPIConfigEnv(t)
-			t.Setenv("LOCO_DEPLOYMENT_MODE", tt.raw)
-			if got := newAPIConfig().DeploymentMode; got != tt.want {
-				t.Errorf("deployment mode = %v, want %v", got, tt.want)
-			}
-		})
 	}
 }
 
@@ -535,9 +546,9 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 	tests := []struct {
 		name string
 		env  map[string]string
-		want error
+		want error // nil accepts any panic error
 	}{
-		{"unknown deployment mode", map[string]string{"LOCO_DEPLOYMENT_MODE": "saas"}, errInvalidDeploymentMode},
+		{"unknown deployment mode", map[string]string{deploymentModeEnv: "saas"}, errInvalidDeploymentMode},
 		{"non-numeric source max bytes", map[string]string{"LOCO_SOURCE_MAX_BYTES": "lots"}, errInvalidSourceBytes},
 		{"zero source max bytes", map[string]string{"LOCO_SOURCE_MAX_BYTES": "0"}, errInvalidSourceBytes},
 		{
@@ -605,7 +616,7 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 		{"zero upload grace", map[string]string{"LOCO_SOURCE_SWEEP_UPLOAD_GRACE": "0s"}, envconfig.ErrNotPositive},
 		{
 			"negative orphan min age",
-			map[string]string{"LOCO_SOURCE_SWEEP_ORPHAN_MIN_AGE": "-1h"},
+			map[string]string{"LOCO_SOURCE_SWEEP_ORPHAN_MIN_AGE": testNegativeHour},
 			envconfig.ErrNotPositive,
 		},
 		{"zero source build batch", map[string]string{"LOCO_SOURCE_SWEEP_BUILD_BATCH": "0"}, envconfig.ErrNotPositive},
@@ -707,6 +718,30 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 			},
 			errInvalidRegistry,
 		},
+		{"negative invitation ttl", map[string]string{invitationTTLEnv: testNegativeHour}, envconfig.ErrNotPositive},
+		{
+			"zero image resolve timeout",
+			map[string]string{imageResolveEnv: "0s"},
+			envconfig.ErrNotPositive,
+		},
+		{
+			"api token maximum under a second",
+			map[string]string{apiLifetimeMaxEnv: "500ms"},
+			errAPITokenLifetime,
+		},
+		{"zero public image bytes", map[string]string{publicImageBytesEnv: "0"}, errInvalidPublicImageBytes},
+		{"negative public image bytes", map[string]string{publicImageBytesEnv: "-1"}, errInvalidPublicImageBytes},
+		{
+			"public image bytes with a unit",
+			map[string]string{publicImageBytesEnv: "1Gi"},
+			errInvalidPublicImageBytes,
+		},
+		{
+			"public image bytes above int64",
+			map[string]string{publicImageBytesEnv: "9223372036854775808"},
+			errInvalidPublicImageBytes,
+		},
+		{"unsupported target platform", map[string]string{targetPlatformEnv: "darwin/arm64"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -715,7 +750,7 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 				t.Setenv(key, value)
 			}
 			err := panicValue(t, func() { newAPIConfig() })
-			if !errors.Is(err, tt.want) {
+			if tt.want != nil && !errors.Is(err, tt.want) {
 				t.Errorf("panic = %v, want %v", err, tt.want)
 			}
 		})
@@ -872,15 +907,6 @@ func TestNewAPIConfigPanicsOnPartialSourceBucket(t *testing.T) {
 	}
 }
 
-func TestNewAPIConfigReadsSchemaURL(t *testing.T) {
-	clearAPIConfigEnv(t)
-	t.Setenv("LOCO_SCHEMA_URL", "https://loco.test/schemas/loco.v1.json")
-	ac := newAPIConfig()
-	if ac.SchemaURL != "https://loco.test/schemas/loco.v1.json" {
-		t.Errorf("schema url = %q, want the configured value", ac.SchemaURL)
-	}
-}
-
 func TestDatabaseListenURLDefaultsAndOverride(t *testing.T) {
 	t.Setenv("DATABASE_LISTEN_URL", "")
 	fallback := newDatabaseListenConfig(testDatabaseURL)
@@ -972,23 +998,6 @@ func TestDashboardIssuerRequiresWebURL(t *testing.T) {
 	t.Setenv("WEB_URL", "https://example.test/")
 	if got := newAPIConfig().WebURL; got != "https://example.test/" {
 		t.Fatalf("WEB_URL = %q", got)
-	}
-}
-
-func TestNewAPIConfigReadsInvitations(t *testing.T) {
-	clearAPIConfigEnv(t)
-	t.Setenv("WEB_URL", "https://app.loco.test")
-	ac := newAPIConfig()
-	if ac.Invitations.TTL != defaultInvitationTTL || ac.Invitations.WebURL != "https://app.loco.test" {
-		t.Fatalf("invitations = %+v", ac.Invitations)
-	}
-	t.Setenv("INVITATION_TTL", "24h")
-	if got := newAPIConfig().Invitations.TTL; got != 24*time.Hour {
-		t.Fatalf("ttl = %v", got)
-	}
-	t.Setenv("INVITATION_TTL", "-1h")
-	if err := panicValue(t, func() { newAPIConfig() }); err == nil {
-		t.Fatal("negative ttl did not panic")
 	}
 }
 
@@ -1127,7 +1136,11 @@ func TestRegistryAuthPanicsOnInvalidConfiguration(t *testing.T) {
 			envconfig.ErrNotPositive,
 		},
 		{"token with a zero access lifetime", map[string]string{registryAccessEnv: "0s"}, envconfig.ErrNotPositive},
-		{"token with a negative pull lifetime", map[string]string{registryPullEnv: "-1h"}, envconfig.ErrNotPositive},
+		{
+			"token with a negative pull lifetime",
+			map[string]string{registryPullEnv: testNegativeHour},
+			envconfig.ErrNotPositive,
+		},
 		{"token with a pull lifetime in hours", map[string]string{registryPullEnv: "24"}, envconfig.ErrInvalidDuration},
 		{"token with a zero sweep interval", map[string]string{registrySweepEnv: "0s"}, envconfig.ErrNotPositive},
 		{
@@ -1157,58 +1170,6 @@ func TestRegistryAuthPanicsOnInvalidConfiguration(t *testing.T) {
 	}
 }
 
-func TestImageResolveTimeoutConfiguration(t *testing.T) {
-	clearAPIConfigEnv(t)
-	if got := newAPIConfig().ImageResolveTimeout; got != 15*time.Second {
-		t.Fatalf("default image resolve timeout = %s", got)
-	}
-	t.Setenv("LOCO_IMAGE_RESOLVE_TIMEOUT", "25s")
-	if got := newAPIConfig().ImageResolveTimeout; got != 25*time.Second {
-		t.Fatalf("configured image resolve timeout = %s", got)
-	}
-	t.Setenv("LOCO_IMAGE_RESOLVE_TIMEOUT", "0s")
-	if err := panicValue(t, func() { newAPIConfig() }); !errors.Is(err, envconfig.ErrNotPositive) {
-		t.Fatalf("panic = %v, want positive duration validation", err)
-	}
-}
-
-func TestNewAPIConfigTokenMaximum(t *testing.T) {
-	clearAPIConfigEnv(t)
-	if got := newAPIConfig().Tokens.MaxAPITokenDuration; got != defaultAPITokenMaxLifetime {
-		t.Fatalf("maximum = %s", got)
-	}
-	t.Setenv("LOCO_API_TOKEN_MAX_LIFETIME", "42h")
-	if got := newAPIConfig().Tokens.MaxAPITokenDuration; got != 42*time.Hour {
-		t.Fatalf("maximum = %s, want 42h", got)
-	}
-	t.Setenv("LOCO_API_TOKEN_MAX_LIFETIME", "500ms")
-	defer func() {
-		if got, ok := recover().(error); !ok || !errors.Is(got, errAPITokenLifetime) {
-			t.Fatalf("panic = %v", got)
-		}
-	}()
-	newAPIConfig()
-}
-
-func TestPublicImageSizeConfiguration(t *testing.T) {
-	clearAPIConfigEnv(t)
-	if got := newAPIConfig().PublicImageMaxBytes; got != 1<<30 {
-		t.Fatalf("default public image budget = %d", got)
-	}
-	t.Setenv("LOCO_PUBLIC_IMAGE_MAX_BYTES", "500")
-	if got := newAPIConfig().PublicImageMaxBytes; got != 500 {
-		t.Fatalf("configured budget = %d", got)
-	}
-	for _, value := range []string{"0", "-1", "1Gi", "9223372036854775808"} {
-		t.Run(value, func(t *testing.T) {
-			t.Setenv("LOCO_PUBLIC_IMAGE_MAX_BYTES", value)
-			if err := panicValue(t, func() { newAPIConfig() }); !errors.Is(err, errInvalidPublicImageBytes) {
-				t.Fatalf("panic = %v", err)
-			}
-		})
-	}
-}
-
 func TestJoinTokenMaximumTTL(t *testing.T) {
 	t.Setenv("LOCO_CLUSTER_JOIN_TOKEN_TTL", "1h")
 	t.Setenv("LOCO_CLUSTER_JOIN_TOKEN_MAX_TTL", "")
@@ -1224,19 +1185,5 @@ func TestJoinTokenMaximumTTL(t *testing.T) {
 		if err := panicValue(t, func() { newAgentConfig(servicedefaults.Defaults{}) }); err == nil {
 			t.Fatalf("accepted maximum ttl %s", invalid)
 		}
-	}
-}
-
-func TestApplicationTargetPlatformConfiguration(t *testing.T) {
-	clearAPIConfigEnv(t)
-	for _, target := range []string{"linux/amd64", "linux/arm64"} {
-		t.Setenv("LOCO_TARGET_PLATFORM", target)
-		if got := string(newAPIConfig().TargetPlatform); got != target {
-			t.Fatalf("platform %q, want %q", got, target)
-		}
-	}
-	t.Setenv("LOCO_TARGET_PLATFORM", "darwin/arm64")
-	if got := panicValue(t, func() { newAPIConfig() }); got == nil {
-		t.Fatal("unsupported target accepted")
 	}
 }
