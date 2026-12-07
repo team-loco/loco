@@ -1,6 +1,8 @@
 import { ColumnPicker, type ColumnPickerProps } from "./ColumnPicker";
+import { columnOrder, parseOrder } from "./column-order";
 import { columnCanHide, defaultColumnVisibility, parseColumnVisibility } from "./column-visibility";
 import {
+	columnOrderingFeature,
 	columnResizingFeature,
 	columnSizingFeature,
 	columnVisibilityFeature,
@@ -26,19 +28,30 @@ import {
 	type Table as TanStackTable,
 	type TableOptions,
 } from "@tanstack/react-table";
+import {
+	closestCenter,
+	DndContext,
+	MouseSensor,
+	TouchSensor,
+	useSensor,
+	useSensors,
+	type CollisionDetection,
+} from "@dnd-kit/core";
+import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
+import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import {
 	Fragment,
+	useLayoutEffect,
 	useRef,
 	useState,
 	type CSSProperties,
-	type HTMLAttributes,
 	type KeyboardEvent,
 	type MouseEvent,
 	type ReactElement,
 	type ReactNode,
-	type RefObject,
 } from "react";
 
 import { ColumnResizeHandle } from "@/components/design/ColumnResizeHandle";
@@ -75,13 +88,12 @@ export interface DataColumnMeta {
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
 	label?: string;
-	/** Lets the viewer drag the header onto another movable column's header to reorder them; needs the table's `onColumnMove`. */
-	movable?: boolean;
 	cellClassName?: string;
 	defaultHidden?: boolean;
 }
 
 export const dataTableFeatures = tableFeatures({
+	columnOrderingFeature,
 	columnVisibilityFeature,
 	columnSizingFeature,
 	columnResizingFeature,
@@ -130,7 +142,7 @@ function Template<P extends object>({
 	return typeof render === "function" ? (render(context) as ReactNode) : render;
 }
 
-/** Shared column controls and browser-persisted widths and visibility. Callers can keep either in URL state instead. */
+/** Shared column controls and browser-persisted widths, visibility and order. Callers can keep widths or visibility in URL state instead. */
 export function useDataTable<T extends RowData>(
 	id: string,
 	options: Omit<TableOptions<Features, T>, "features" | "columns"> & {
@@ -146,6 +158,7 @@ export function useDataTable<T extends RowData>(
 		options.onColumnVisibilityChange === undefined ? `table.${id}.columns` : null,
 		parseColumnVisibility,
 	);
+	const [order, setOrder] = useLayout(`table.${id}.order`, parseOrder);
 	const hasChoices = columnPicker !== undefined || options.columns.some(columnCanHide);
 	const columns = options.columns.map((column) => {
 		if (column.meta?.pinEnd === true) {
@@ -187,6 +200,13 @@ export function useDataTable<T extends RowData>(
 				...fixedVisibility,
 			},
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
+			columnOrder: columnOrder(
+				columns.map((column) => column.id),
+				order,
+			),
+		},
+		onColumnOrderChange: (updater) => {
+			setOrder((current) => functionalUpdate(updater, current));
 		},
 		onColumnVisibilityChange: options.onColumnVisibilityChange ?? setVisibility,
 		onColumnSizingChange:
@@ -224,7 +244,8 @@ function gridTracks<T extends RowData>(columns: Column<Features, T>[], sizing: C
 		if (column.columnDef.meta?.pinEnd === true) return index === growIndex ? "minmax(max-content,1fr)" : "max-content";
 		if (index === growIndex) return `minmax(${String(fit ? (column.columnDef.minSize ?? MIN_WIDTH) : size)}px,1fr)`;
 		if (fit) return "max-content";
-		return `${String(size)}px`;
+		// Any column can move first and pin, so the pinned one stops at half the table's width.
+		return index === 0 ? `min(${String(size)}px, 50cqi)` : `${String(size)}px`;
 	});
 	return tracks.join(" ");
 }
@@ -238,7 +259,10 @@ function fitBounds<T extends RowData>(
 ): CSSProperties | undefined {
 	if (column.columnDef.meta?.fit !== true || column.id in sizing) return undefined;
 	const max = `${String(column.columnDef.meta.fitMax ?? column.columnDef.maxSize ?? MAX_WIDTH)}px`;
-	return { minWidth: column.columnDef.minSize ?? MIN_WIDTH, maxWidth: index === 0 ? `min(${max}, 50cqi)` : max };
+	return {
+		minWidth: column.columnDef.minSize ?? MIN_WIDTH,
+		maxWidth: index === 0 ? `min(${max}, 50cqi)` : max,
+	};
 }
 
 // Marks overflow and scroll position so pinned columns can show the edge of the scrolling content.
@@ -320,46 +344,18 @@ function pinOf<T extends RowData>(column: Column<Features, T>, index: number): "
 	return column.columnDef.meta?.pinEnd === true ? "end" : undefined;
 }
 
-interface ColumnDrag {
-	/** The column being dragged; a ref, so a dragover right after the drag starts already sees it. */
-	fromRef: RefObject<string | null>;
-	/** The column the pointer is over. */
-	over: string | null;
-	setOver: (id: string | null) => void;
-}
+// A dragged header moves its column's cells through these variables on the table.
+const MOVE = (index: number) => `--column-move-${index}`;
+const EASE = (index: number) => `--column-ease-${index}`;
+const LIFT = (index: number) => `--column-lift-${index}`;
 
-// Drag attributes for the header of column id; only a movable column drags or accepts a drop.
-function columnMoveProps(
-	id: string,
-	movable: boolean,
-	drag: ColumnDrag,
-	onMove: (from: string, to: string) => void,
-): HTMLAttributes<HTMLElement> {
-	const target = movable && drag.over === id && drag.fromRef.current !== id;
+/** Follows the column's header while it is dragged or makes way for another; the lift paints over the cell's own background. */
+function followHeader(index: number, pinned: boolean): CSSProperties {
 	return {
-		draggable: movable,
-		className: cn(movable && "cursor-grab", target && "rounded-md bg-panel2"),
-		onDragStart: (event) => {
-			event.dataTransfer.effectAllowed = "move";
-			event.dataTransfer.setData("text/plain", id);
-			drag.fromRef.current = id;
-		},
-		onDragOver: (event) => {
-			if (drag.fromRef.current === null || !movable) return;
-			event.preventDefault();
-			if (drag.over !== id) drag.setOver(id);
-		},
-		onDrop: (event) => {
-			event.preventDefault();
-			const from = drag.fromRef.current;
-			if (from !== null && movable && from !== id) onMove(from, id);
-			drag.fromRef.current = null;
-			drag.setOver(null);
-		},
-		onDragEnd: () => {
-			drag.fromRef.current = null;
-			drag.setOver(null);
-		},
+		transform: `var(${MOVE(index)}, none)`,
+		transition: `var(${EASE(index)}, none)`,
+		zIndex: `var(${LIFT(index)}, ${pinned ? 1 : "auto"})`,
+		backgroundImage: `var(${LIFT(index)}-bg, none)`,
 	};
 }
 
@@ -373,9 +369,11 @@ function DataTableHead<T extends RowData>({
 	bounds,
 	grow,
 	onPreview,
-	moveProps,
+	index,
+	movable,
 }: {
-	moveProps: ((id: string) => HTMLAttributes<HTMLElement>) | undefined;
+	index: number;
+	movable: boolean;
 	header: Header<Features, T>;
 	sorted: false | SortDirection;
 	width: number;
@@ -385,7 +383,24 @@ function DataTableHead<T extends RowData>({
 	onPreview: (width: number | null) => void;
 }) {
 	const { column } = header;
-	const { className: moveClass, ...moveHandlers } = moveProps?.(column.id) ?? {};
+	const { setNodeRef, listeners, node, transform, transition, isDragging } = useSortable({
+		id: column.id,
+		disabled: !movable,
+	});
+	const move = CSS.Translate.toString(transform);
+	useLayoutEffect(() => {
+		const style = node.current?.closest("table")?.style;
+		if (style === undefined) return;
+		style.setProperty(MOVE(index), move ?? "none");
+		style.setProperty(EASE(index), transition ?? "none");
+		if (isDragging) {
+			style.setProperty(LIFT(index), "2");
+			style.setProperty(`${LIFT(index)}-bg`, "linear-gradient(var(--panel2), var(--panel2))");
+		}
+		return () => {
+			for (const name of [MOVE(index), EASE(index), LIFT(index), `${LIFT(index)}-bg`]) style.removeProperty(name);
+		};
+	}, [node, index, move, transition, isDragging]);
 	const align = alignOf(column);
 	const label = <Template render={column.columnDef.header} context={header.getContext()} />;
 	const Arrow = sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
@@ -401,11 +416,13 @@ function DataTableHead<T extends RowData>({
 				sorted !== false && "text-foreground",
 				align === "end" && "justify-end",
 				pin !== undefined && PINNED,
-				moveClass,
+				movable && "cursor-grab",
+				isDragging && "z-2 cursor-grabbing bg-panel2",
 			)}
-			style={bounds}
+			style={{ ...bounds, transform: move, transition }}
 			aria-sort={sorted === false ? undefined : ARIA_SORT[sorted]}
-			{...moveHandlers}
+			ref={setNodeRef}
+			{...listeners}
 		>
 			{column.getCanSort() ? (
 				<button
@@ -480,7 +497,6 @@ export function DataTable<T extends RowData>({
 	renderExpanded,
 	className,
 	label,
-	onColumnMove,
 }: {
 	table: ReactTable<Features, T>;
 	/** Content of the single row shown when there are no rows; null shows none. */
@@ -505,22 +521,26 @@ export function DataTable<T extends RowData>({
 	renderExpanded?: (row: Row<Features, T>) => ReactNode;
 	className?: string;
 	label?: string;
-	/** Called when a movable column's header is dropped on another's, with the dragged and target column ids. */
-	onColumnMove?: (from: string, to: string) => void;
 }) {
 	const columns = table.getVisibleLeafColumns();
-	const fromRef = useRef<string | null>(null);
-	const [over, setOver] = useState<string | null>(null);
-	const moveProps =
-		onColumnMove === undefined
-			? undefined
-			: (id: string) =>
-					columnMoveProps(
-						id,
-						columns.find((c) => c.id === id)?.columnDef.meta?.movable === true,
-						{ fromRef, over, setOver },
-						onColumnMove,
-					);
+	const ids = columns.map((column) => column.id);
+	// Every column moves but the one pinned to the end.
+	const movableIds = columns.filter((column) => column.columnDef.meta?.pinEnd !== true).map((column) => column.id);
+	// A mouse drag starts after a short move, so a click still sorts; a touch drag after a press, so a swipe still scrolls.
+	const sensors = useSensors(
+		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+	);
+	// The pinned first column covers the columns scrolled under it, so they take no drop there.
+	const collision: CollisionDetection = (args) => {
+		const pinned = args.droppableRects.get(ids[0]!);
+		const shown = (id: string | number) => {
+			if (pinned === undefined || id === ids[0]) return true;
+			const rect = args.droppableRects.get(id);
+			return rect === undefined || rect.left + rect.width / 2 >= pinned.right;
+		};
+		return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => shown(c.id)) });
+	};
 	const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
 	const sizing =
 		preview === null ? table.state.columnSizing : { ...table.state.columnSizing, [preview.id]: preview.width };
@@ -550,21 +570,24 @@ export function DataTable<T extends RowData>({
 				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
 					{table.getHeaderGroups().map((group) => (
 						<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
-							{group.headers.map((header, index) => (
-								<DataTableHead
-									key={header.id}
-									header={header}
-									sorted={header.column.getIsSorted()}
-									width={widthOf(header.column, sizing)}
-									pin={pinOf(header.column, index)}
-									bounds={fitBounds(header.column, sizing, index)}
-									grow={index === growIndex}
-									moveProps={moveProps}
-									onPreview={(width) => {
-										setPreview(width === null ? null : { id: header.column.id, width });
-									}}
-								/>
-							))}
+							<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
+								{group.headers.map((header, index) => (
+									<DataTableHead
+										key={header.id}
+										header={header}
+										sorted={header.column.getIsSorted()}
+										width={widthOf(header.column, sizing)}
+										pin={pinOf(header.column, index)}
+										bounds={fitBounds(header.column, sizing, index)}
+										grow={index === growIndex}
+										index={index}
+										movable={movableIds.includes(header.column.id)}
+										onPreview={(width) => {
+											setPreview(width === null ? null : { id: header.column.id, width });
+										}}
+									/>
+								))}
+							</SortableContext>
 						</TableRow>
 					))}
 				</TableHeader>
@@ -670,7 +693,10 @@ export function DataTable<T extends RowData>({
 													role="cell"
 													key={cell.id}
 													data-pin={pin}
-													style={fitBounds(cell.column, sizing, index)}
+													style={{
+														...fitBounds(cell.column, sizing, index),
+														...followHeader(index, pin !== undefined),
+													}}
 													className={cn(
 														"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
 														alignOf(cell.column) === "end" && "justify-end",
@@ -701,7 +727,21 @@ export function DataTable<T extends RowData>({
 			</table>
 		</div>
 	);
-	return scroller;
+	return (
+		<DndContext
+			sensors={sensors}
+			collisionDetection={collision}
+			modifiers={[restrictToHorizontalAxis]}
+			onDragEnd={({ active, over }) => {
+				if (over === null || active.id === over.id) return;
+				// The full order, so hidden columns keep their place.
+				const order = table.state.columnOrder;
+				table.setColumnOrder(arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id))));
+			}}
+		>
+			{scroller}
+		</DndContext>
+	);
 }
 
 /** A chevron column that shows or hides the details of row `openId`; `name` completes "Show …" and "Hide …". */

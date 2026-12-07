@@ -58,8 +58,13 @@ export function ColumnResizeHandle({
 			}}
 			onMouseDown={(event) => {
 				event.preventDefault();
+				event.stopPropagation();
+			}}
+			onTouchStart={(event) => {
+				event.stopPropagation();
 			}}
 			onPointerDown={(event) => {
+				event.stopPropagation();
 				event.currentTarget.setPointerCapture(event.pointerId);
 				const start = measured(event.currentTarget);
 				dragRef.current = { x: event.clientX, width: start, value: clamp(start) };

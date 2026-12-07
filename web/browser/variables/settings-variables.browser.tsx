@@ -141,5 +141,5 @@ test("restart uses the source deployment and selected environment without synthe
 	expect(sent).toMatchObject({ resourceId: "res-1", environmentId: "env-1", sourceDeploymentId: "dep-us-ca-1" });
 	expect(sent?.spec).toBeUndefined();
 	await expect.element(page.getByText("Redeploying Public Shop", { exact: true })).toBeVisible();
-	await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+	await expect.element(page.getByRole("status").filter({ hasText: "Rolling out" })).not.toBeInTheDocument();
 });
