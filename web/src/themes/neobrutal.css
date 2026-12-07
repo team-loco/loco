@@ -442,6 +442,16 @@
 		border: 2px solid var(--ink);
 		border-radius: 2px;
 	}
+	& [role="img"] > span > i:not(.hidden):has(+ i:not(.hidden)) {
+		margin-bottom: 0;
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+	& [role="img"] > span > i:not(.hidden) + i:not(.hidden) {
+		border-top: 0;
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
 	& i.bg-err {
 		background: var(--chart-error);
 	}
