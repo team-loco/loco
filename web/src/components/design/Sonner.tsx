@@ -25,7 +25,7 @@ function Toaster() {
 				success: <CircleCheckIcon className="size-4 text-ok" />,
 				error: <CircleAlertIcon className="size-4 text-err" />,
 				warning: <TriangleAlertIcon className="size-4 text-warn" />,
-				loading: <Spinner className="size-[13px] text-fg2" />,
+				loading: <Spinner className="size-[13px] text-fg2 motion-reduce:animate-[spin_2.4s_linear_infinite]" />,
 			}}
 			toastOptions={{
 				classNames: {

@@ -10,7 +10,7 @@ import type { BadgeTone } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { MI_PER_GI, formatMemory } from "@/lib/quantity";
+import { MI_PER_GI, MILLI_PER_CORE, formatMemory } from "@/lib/quantity";
 import { formatRelative, maybeTsMs } from "@/lib/time";
 import { logsAtHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,6 @@ import { podUsage, regionReady, replicaLimits, restartCount } from "./replicas";
 const USAGE_SPAN_MS = 5 * 60_000;
 const USAGE_METRICS = ["k8s.pod.cpu.limit.utilization", "k8s.pod.memory.limit.utilization"] as const;
 const HIGH_SHARE = 0.85;
-const MILLI_PER_CORE = 1000;
 
 type CellKind = "ok" | "warn" | "start" | "idle";
 
