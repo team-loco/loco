@@ -114,6 +114,11 @@ func TestArchiveExtractsRegularContext(t *testing.T) {
 	}
 }
 
+const (
+	outsideTarget = "../outside"
+	wantOverlap   = "overlaps a symlink"
+)
+
 func TestArchiveRejectsMaliciousEntries(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -156,19 +161,28 @@ func TestArchiveRejectsMaliciousEntries(t *testing.T) {
 				{name: "up", typeflag: tar.TypeSymlink, linkname: "here/.."},
 				{name: "up/escaped", typeflag: tar.TypeReg, body: "x"},
 			},
-			want: "overlaps a symlink",
+			want: wantOverlap,
+		},
+		{
+			name: "directory entry over a symlink",
+			entries: []entry{
+				{name: "d", typeflag: tar.TypeSymlink, linkname: "."},
+				{name: "d", typeflag: tar.TypeDir},
+				{name: "d/l", typeflag: tar.TypeSymlink, linkname: outsideTarget},
+			},
+			want: wantOverlap,
 		},
 		{
 			name: "symlink below a symlink to the root",
 			entries: []entry{
 				{name: "d", typeflag: tar.TypeSymlink, linkname: "."},
-				{name: "d/l", typeflag: tar.TypeSymlink, linkname: "../outside"},
+				{name: "d/l", typeflag: tar.TypeSymlink, linkname: outsideTarget},
 			},
-			want: "overlaps a symlink",
+			want: wantOverlap,
 		},
 		{
 			name:    "hard link outside",
-			entries: []entry{{name: linkName, typeflag: tar.TypeLink, linkname: "../outside"}},
+			entries: []entry{{name: linkName, typeflag: tar.TypeLink, linkname: outsideTarget}},
 			want:    "leaves the build context",
 		},
 		{

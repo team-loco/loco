@@ -122,7 +122,7 @@ func (rp *repacker) entry(hdr *tar.Header) error {
 	if rp.entries > rp.limits.MaxEntries {
 		return fmt.Errorf("%w: more than %d entries", ErrLimitExceeded, rp.limits.MaxEntries)
 	}
-	if err = rp.tree.Add(name, hdr.Typeflag == tar.TypeSymlink); err != nil {
+	if err = rp.tree.Add(name, entryKind(hdr.Typeflag)); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidArchive, err)
 	}
 	out := &tar.Header{Name: name, Mode: hdr.Mode, ModTime: hdr.ModTime, Typeflag: hdr.Typeflag}
@@ -152,6 +152,17 @@ func (rp *repacker) entry(hdr *tar.Header) error {
 		return fmt.Errorf("%w: entry %q: %w", ErrInvalidArchive, hdr.Name, err)
 	}
 	return nil
+}
+
+func entryKind(typeflag byte) archivepath.Kind {
+	switch typeflag {
+	case tar.TypeDir:
+		return archivepath.Dir
+	case tar.TypeSymlink:
+		return archivepath.Symlink
+	default:
+		return archivepath.File
+	}
 }
 
 // strip returns the entry's path below the top-level folder, empty for the folder itself.

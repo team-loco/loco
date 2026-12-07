@@ -259,12 +259,15 @@ func TestRepackPassesThroughASourceReadError(t *testing.T) {
 
 func TestRepackRefusesAnEntryBelowASymlink(t *testing.T) {
 	t.Parallel()
-	archive := tarball(t,
-		entry{name: "top/d", typeflag: tar.TypeSymlink, linkname: "."},
-		entry{name: "top/d/l", typeflag: tar.TypeSymlink, linkname: "../outside"},
-	)
-	if _, err := buildsource.Repack(bytes.NewReader(archive), io.Discard, limits, "Dockerfile"); !errors.Is(
-		err, buildsource.ErrInvalidArchive) {
-		t.Fatalf("err = %v, want ErrInvalidArchive", err)
+	link := entry{name: "top/d", typeflag: tar.TypeSymlink, linkname: "."}
+	escape := entry{name: "top/d/l", typeflag: tar.TypeSymlink, linkname: "../outside"}
+	for name, archive := range map[string][]byte{
+		"below a symlink":          tarball(t, link, escape),
+		"directory over a symlink": tarball(t, link, entry{name: "top/d/"}, escape),
+	} {
+		_, err := buildsource.Repack(bytes.NewReader(archive), io.Discard, limits, "Dockerfile")
+		if !errors.Is(err, buildsource.ErrInvalidArchive) {
+			t.Errorf("%s: err = %v, want ErrInvalidArchive", name, err)
+		}
 	}
 }

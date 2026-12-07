@@ -48,8 +48,17 @@ func CheckSymlink(name, target string) error {
 	return nil
 }
 
+// Kind is what an archive entry creates.
+type Kind int
+
+const (
+	File Kind = iota
+	Dir
+	Symlink
+)
+
 // Tree checks each entry of an archive against the entries before it, so no entry lands below a
-// symlink of the archive and no symlink takes the place of a directory.
+// symlink of the archive and no symlink and directory take each other's place.
 type Tree struct {
 	links map[string]bool
 	dirs  map[string]bool
@@ -59,8 +68,8 @@ func NewTree() *Tree {
 	return &Tree{links: map[string]bool{}, dirs: map[string]bool{}}
 }
 
-// Add records the cleaned entry name, a symlink when symlink is set.
-func (t *Tree) Add(name string, symlink bool) error {
+// Add records the cleaned entry name of the given kind.
+func (t *Tree) Add(name string, kind Kind) error {
 	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
 		if t.links[dir] {
 			return fmt.Errorf("%w: %q is below symlink %q", ErrThroughSymlink, name, dir)
@@ -69,13 +78,19 @@ func (t *Tree) Add(name string, symlink bool) error {
 	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
 		t.dirs[dir] = true
 	}
-	if !symlink {
+	switch kind {
+	case Dir:
+		if t.links[name] {
+			return fmt.Errorf("%w: directory %q replaces a symlink", ErrThroughSymlink, name)
+		}
+		t.dirs[name] = true
+	case Symlink:
+		if t.dirs[name] {
+			return fmt.Errorf("%w: symlink %q replaces a directory", ErrThroughSymlink, name)
+		}
+		t.links[name] = true
+	default:
 		delete(t.links, name)
-		return nil
 	}
-	if t.dirs[name] {
-		return fmt.Errorf("%w: symlink %q replaces a directory", ErrThroughSymlink, name)
-	}
-	t.links[name] = true
 	return nil
 }

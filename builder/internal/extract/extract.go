@@ -81,7 +81,7 @@ func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if err = e.tree.Add(name, hdr.Typeflag == tar.TypeSymlink); err != nil {
+	if err = e.tree.Add(name, entryKind(hdr.Typeflag)); err != nil {
 		return err
 	}
 	switch hdr.Typeflag {
@@ -97,6 +97,17 @@ func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 		return nil
 	default:
 		return fmt.Errorf("entry %q has unsupported type %q", hdr.Name, hdr.Typeflag)
+	}
+}
+
+func entryKind(typeflag byte) archivepath.Kind {
+	switch typeflag {
+	case tar.TypeDir:
+		return archivepath.Dir
+	case tar.TypeSymlink:
+		return archivepath.Symlink
+	default:
+		return archivepath.File
 	}
 }
 
