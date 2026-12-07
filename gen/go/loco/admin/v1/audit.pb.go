@@ -471,7 +471,7 @@ var File_loco_admin_v1_audit_proto protoreflect.FileDescriptor
 
 const file_loco_admin_v1_audit_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/admin/v1/audit.proto\x12\rloco.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x98\x06\n" +
+	"\x19loco/admin/v1/audit.proto\x12\rloco.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xf5\x05\n" +
 	"\x10ListAuditRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x02 \x01(\bR\x10installationOnly\x12&\n" +
@@ -494,14 +494,13 @@ const file_loco_admin_v1_audit_proto_rawDesc = "" +
 	"actor_type\x18\x10 \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorType\x12'\n" +
 	"\n" +
 	"request_id\x18\x11 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
-	"\ttarget_id\x18\x12 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetIdJ\x04\b\n" +
-	"\x10\vJ\x04\b\r\x10\x0eR\x05queryR\x0einclude_facets\"\xc5\x01\n" +
+	"\ttarget_id\x18\x12 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetId\"\xb7\x01\n" +
 	"\x11ListAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursorJ\x04\b\x04\x10\x05R\x06facets\"\xf8\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xeb\x04\n" +
 	"\x12StreamAuditRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
@@ -520,8 +519,7 @@ const file_loco_admin_v1_audit_proto_rawDesc = "" +
 	"actor_type\x18\f \x01(\tB!\xbaH\x1e\xd8\x01\x01r\x19R\x04userR\tapi_tokenR\x06systemR\tactorType\x12'\n" +
 	"\n" +
 	"request_id\x18\r \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
-	"\ttarget_id\x18\x0e \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetIdJ\x04\b\t\x10\n" +
-	"R\x05query\"c\n" +
+	"\ttarget_id\x18\x0e \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetId\"c\n" +
 	"\x13StreamAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor2\xbb\x01\n" +

@@ -57,8 +57,6 @@ message Cluster {
   string cluster_key = 2;
   string name = 3;
   string region = 4;
-  reserved 5;
-  reserved "tier";
   bool is_active = 6;
   google.protobuf.Timestamp removed_at = 7;
   optional string health_status = 8;
@@ -67,8 +65,6 @@ message Cluster {
   optional string agent_key_fingerprint = 11;
   ClusterRole role = 12;
   repeated string domains = 13;
-  reserved 14, 15;
-  reserved "dns_records", "gateway_hostname";
   // The last heartbeat before the API recorded cluster.silent; unset while the cluster reports.
   google.protobuf.Timestamp silent_since = 16;
   // Last successful capacity sample; absent before the first successful sample.
@@ -114,8 +110,6 @@ message CreateClusterRequest {
     }];
     NewRegion new_region = 6;
   }
-  reserved 3;
-  reserved "tier";
 }
 
 message CreateClusterResponse {

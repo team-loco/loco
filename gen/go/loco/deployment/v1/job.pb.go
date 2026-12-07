@@ -801,13 +801,13 @@ const file_loco_deployment_v1_job_proto_rawDesc = "" +
 	"\rJobRunTrigger\x12\x1f\n" +
 	"\x1bJOB_RUN_TRIGGER_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18JOB_RUN_TRIGGER_SCHEDULE\x10\x01\x12\x1a\n" +
-	"\x16JOB_RUN_TRIGGER_MANUAL\x10\x02*\xe4\x01\n" +
+	"\x16JOB_RUN_TRIGGER_MANUAL\x10\x02*\xc4\x01\n" +
 	"\x0fJobMissedReason\x12!\n" +
 	"\x1dJOB_MISSED_REASON_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eJOB_MISSED_REASON_CLUSTER_DOWN\x10\x01\x12#\n" +
 	"\x1fJOB_MISSED_REASON_STILL_RUNNING\x10\x02\x12\x1d\n" +
 	"\x19JOB_MISSED_REASON_BACKLOG\x10\x04\x12&\n" +
-	"\"JOB_MISSED_REASON_SCHEDULE_CHANGED\x10\x05\"\x04\b\x03\x10\x03*\x18JOB_MISSED_REASON_PAUSEDBBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
+	"\"JOB_MISSED_REASON_SCHEDULE_CHANGED\x10\x05BBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
 
 var (
 	file_loco_deployment_v1_job_proto_rawDescOnce sync.Once

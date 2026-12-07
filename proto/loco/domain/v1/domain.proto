@@ -51,8 +51,6 @@ message ResourceDomain {
   DomainSource domain_source = 4;
   optional string subdomain_label = 5;
   optional string app_domain = 6;
-  reserved 7;
-  reserved "is_primary";
   google.protobuf.Timestamp created_at = 8;
   google.protobuf.Timestamp updated_at = 9;
   string environment_id = 10;

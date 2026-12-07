@@ -41,7 +41,6 @@ enum DeploymentTrigger {
   DEPLOYMENT_TRIGGER_REDEPLOY = 2;
   DEPLOYMENT_TRIGGER_ROLLBACK = 3;
   DEPLOYMENT_TRIGGER_SCALE = 4;
-  reserved 5;
 }
 
 // DeploymentService manages resource deployments.
@@ -86,8 +85,6 @@ message Scalers {
     message: "enabled autoscaling needs a CPU target between 1 and 100"
     expression: "!this.enabled || (has(this.cpu_target) && this.cpu_target > 0)"
   };
-  reserved 3;
-  reserved "memory_target";
 
   bool enabled = 1; // enable autoscaling
   optional int32 cpu_target = 2 [(buf.validate.field).int32 = {
@@ -141,7 +138,6 @@ message ServiceDeploymentSpec {
 
   // Defaults to the environment configuration when omitted; stored in the deployment snapshot.
   ObservabilityConfig observability = 13;
-  reserved 14;
   // The API assigns the installation target when recording this immutable snapshot.
   string platform = 15;
   // command replaces the image entrypoint; without it the image's ENTRYPOINT runs.
@@ -244,8 +240,6 @@ message DeploymentSpec {
 // Deployment is one rollout request for a resource in an environment. It fans out to one
 // placement per target region; the status aggregates the placements.
 message Deployment {
-  reserved 16, 17, 18, 19, 20, 29;
-  reserved "actor_type", "actor_id", "actor_name", "actor_avatar_url", "method", "canceled_by_name";
   string id = 1;
   string resource_id = 2;
   DeploymentStatus status = 6;

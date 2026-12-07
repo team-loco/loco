@@ -107,8 +107,6 @@ message AuditRecord {
 }
 
 message ListAuditRequest {
-  reserved 10, 13;
-  reserved "query", "include_facets";
   // The organization whose audit records to read.
   string org_id = 1 [
     (buf.validate.field).string.uuid = true,
@@ -169,8 +167,6 @@ message ListAuditRequest {
 }
 
 message ListAuditResponse {
-  reserved 4;
-  reserved "facets";
   // Newest first.
   repeated AuditRecord records = 1;
   // Empty on the last page.
@@ -185,8 +181,6 @@ message ListAuditResponse {
 
 // StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
 message StreamAuditRequest {
-  reserved 9;
-  reserved "query";
   string cursor = 1 [(buf.validate.field).string.max_len = 64];
   string org_id = 2 [(buf.validate.field).string.uuid = true];
   string workspace_id = 4 [

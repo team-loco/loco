@@ -3419,13 +3419,13 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x15initial_delay_seconds\x18\x02 \x01(\x05R\x13initialDelaySeconds\x122\n" +
 	"\x10interval_seconds\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x0fintervalSeconds\x120\n" +
 	"\x0ftimeout_seconds\x18\x04 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x0etimeoutSeconds\x124\n" +
-	"\x11failure_threshold\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x10failureThreshold\"\x93\x02\n" +
+	"\x11failure_threshold\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x10failureThreshold\"\xfe\x01\n" +
 	"\aScalers\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
 	"\n" +
 	"cpu_target\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00H\x00R\tcpuTarget\x88\x01\x01:\x9a\x01\xbaH\x96\x01\x1a\x93\x01\n" +
 	"\x17scalers.target_required\x128enabled autoscaling needs a CPU target between 1 and 100\x1a>!this.enabled || (has(this.cpu_target) && this.cpu_target > 0)B\r\n" +
-	"\v_cpu_targetJ\x04\b\x03\x10\x04R\rmemory_target\"\x89\x02\n" +
+	"\v_cpu_target\"\x89\x02\n" +
 	"\vBuildSource\x12\x1b\n" +
 	"\x04type\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04type\x12t\n" +
 	"\x05image\x18\x02 \x01(\tB^\xbaH[\xd8\x01\x01rV2T^([a-z0-9\\-._]+(:[0-9]+)?(/[a-z0-9\\-._]+)*)(:[a-z0-9\\-._]+)?(@sha256:[a-f0-9]{64})?$R\x05image\x12(\n" +
@@ -3440,7 +3440,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"injectOtel\x88\x01\x01\x125\n" +
 	"\x0etrace_sampling\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00H\x01R\rtraceSampling\x88\x01\x01B\x0e\n" +
 	"\f_inject_otelB\x11\n" +
-	"\x0f_trace_sampling\"\x96\b\n" +
+	"\x0f_trace_sampling\"\x90\b\n" +
 	"\x15ServiceDeploymentSpec\x12=\n" +
 	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12M\n" +
 	"\fhealth_check\x18\x02 \x01(\v2%.loco.deployment.v1.HealthCheckConfigH\x00R\vhealthCheck\x88\x01\x01\x12D\n" +
@@ -3464,7 +3464,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\r_health_checkB\a\n" +
 	"\x05_portB\n" +
 	"\n" +
-	"\b_routingJ\x04\b\x0e\x10\x0f\"\xe1\x03\n" +
+	"\b_routing\"\xe1\x03\n" +
 	"\x16RegionDeploymentTarget\x12\x1e\n" +
 	"\x03cpu\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\x03cpu\x88\x01\x01\x12$\n" +
 	"\x06memory\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x01R\x06memory\x88\x01\x01\x12/\n" +
@@ -3508,7 +3508,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x0eDeploymentSpec\x12E\n" +
 	"\aservice\x18\x01 \x01(\v2).loco.deployment.v1.ServiceDeploymentSpecH\x00R\aservice\x129\n" +
 	"\x03job\x18\x02 \x01(\v2%.loco.deployment.v1.JobDeploymentSpecH\x00R\x03jobB\x06\n" +
-	"\x04spec\"\xe3\b\n" +
+	"\x04spec\"\xf1\a\n" +
 	"\n" +
 	"Deployment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -3538,9 +3538,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\vcanceled_by\x18! \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\n" +
 	"canceledByB\r\n" +
 	"\v_started_atB\x0f\n" +
-	"\r_completed_atJ\x04\b\x10\x10\x11J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13J\x04\b\x13\x10\x14J\x04\b\x14\x10\x15J\x04\b\x1d\x10\x1eR\n" +
-	"actor_typeR\bactor_idR\n" +
-	"actor_nameR\x10actor_avatar_urlR\x06methodR\x10canceled_by_name\"\xf8\x04\n" +
+	"\r_completed_at\"\xf8\x04\n" +
 	"\x13DeploymentPlacement\x12\x1d\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tR\tclusterId\x12\x16\n" +
@@ -3750,13 +3748,13 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x18PLACEMENT_STATUS_CRASHED\x10\x05\x12\x1b\n" +
 	"\x17PLACEMENT_STATUS_FAILED\x10\x06\x12\x1d\n" +
 	"\x19PLACEMENT_STATUS_CANCELED\x10\a\x12\x1f\n" +
-	"\x1bPLACEMENT_STATUS_SUPERSEDED\x10\b*\xbc\x01\n" +
+	"\x1bPLACEMENT_STATUS_SUPERSEDED\x10\b*\xb6\x01\n" +
 	"\x11DeploymentTrigger\x12\"\n" +
 	"\x1eDEPLOYMENT_TRIGGER_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DEPLOYMENT_TRIGGER_DEPLOY\x10\x01\x12\x1f\n" +
 	"\x1bDEPLOYMENT_TRIGGER_REDEPLOY\x10\x02\x12\x1f\n" +
 	"\x1bDEPLOYMENT_TRIGGER_ROLLBACK\x10\x03\x12\x1c\n" +
-	"\x18DEPLOYMENT_TRIGGER_SCALE\x10\x04\"\x04\b\x05\x10\x05*{\n" +
+	"\x18DEPLOYMENT_TRIGGER_SCALE\x10\x04*{\n" +
 	"\x12DeploymentListView\x12$\n" +
 	" DEPLOYMENT_LIST_VIEW_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cDEPLOYMENT_LIST_VIEW_SUMMARY\x10\x01\x12\x1d\n" +

@@ -27,8 +27,6 @@ service BuildService {
 }
 
 message Build {
-  reserved 12, 23, 24, 25;
-  reserved "created_by", "actor_type", "method", "actor_name";
   string id = 1;
   string resource_id = 2;
   optional string cluster_id = 3;

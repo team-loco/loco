@@ -931,7 +931,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xe2\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x9e\n" +
 	"\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -979,10 +979,7 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\v_git_branchB\x15\n" +
 	"\x13_git_commit_messageB\x18\n" +
 	"\x16_origin_environment_idB\x1c\n" +
-	"\x1a_image_deletion_started_atJ\x04\b\f\x10\rJ\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aR\n" +
-	"created_byR\n" +
-	"actor_typeR\x06methodR\n" +
-	"actor_name\"\x13\n" +
+	"\x1a_image_deletion_started_at\"\x13\n" +
 	"\x11BuildsUnavailable\"\xbb\a\n" +
 	"\x12CreateBuildRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
