@@ -55,6 +55,7 @@ export function SourceFields({
 	const repositories = useRepositories(workspaceId, account);
 	const branches = useBranches(workspaceId, value.repository);
 
+	if (!scopes.orgMember(orgId)) return <Notice>Only members of the organization can choose a repository.</Notice>;
 	if (installations.isPending) return <Skeleton className="h-24 w-full" />;
 	if (installations.error !== null) {
 		return (

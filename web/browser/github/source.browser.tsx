@@ -276,3 +276,14 @@ test("without write access to the organization nobody is offered a connection", 
 	await expect.element(dialog).toMatchTextContent("Ask an organization admin to connect one.");
 	await expect.element(dialog.getByRole("button", { name: "Connect GitHub", exact: true })).not.toBeInTheDocument();
 });
+
+test("someone outside the organization makes no request for its accounts", async () => {
+	const { api } = githubApi({ orgScope: Scope.UNSPECIFIED });
+	await renderSource(api);
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	await expect
+		.element(page.getByRole("dialog", { name: "Edit the source" }))
+		.toMatchTextContent("Only members of the organization can choose a repository.");
+	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
+});
