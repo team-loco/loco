@@ -1,5 +1,6 @@
 import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
+import type { SourceProgress } from "@/lib/github-source";
 import type { NewResourceForm } from "@/lib/new-resource";
 import { imageName } from "@/lib/image";
 import { slug } from "@/lib/slug";
@@ -13,6 +14,8 @@ export interface Draft {
 	slug: string;
 	createdMs: number;
 	edits: DraftEdits;
+	/** The steps of a deploy from a repository that already ran, so a reload can carry on after them. */
+	progress?: SourceProgress;
 }
 
 const KEY_PREFIX = "loco:drafts:v1";
@@ -55,6 +58,10 @@ export function setDraftImage(drafts: readonly Draft[], id: string, image: strin
 
 export function setDraftName(drafts: readonly Draft[], id: string, name: string): Draft[] {
 	return drafts.map((d) => (d.id === id ? { ...d, name, slug: slug(name) } : d));
+}
+
+export function setDraftProgress(drafts: readonly Draft[], id: string, progress: SourceProgress): Draft[] {
+	return drafts.map((d) => (d.id === id ? { ...d, progress } : d));
 }
 
 export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {

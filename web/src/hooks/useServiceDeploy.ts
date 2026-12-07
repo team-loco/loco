@@ -13,7 +13,13 @@ import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
-import { sourceDockerfile, sourceFolder, type SourceForm } from "@/lib/github-source";
+import {
+	EMPTY_PROGRESS,
+	sourceDockerfile,
+	sourceFolder,
+	type SourceForm,
+	type SourceProgress,
+} from "@/lib/github-source";
 import {
 	apiFieldError,
 	commandEntries,
@@ -102,21 +108,30 @@ function deploymentRequest(
 	};
 }
 
-/** What a source deploy has finished; a retry continues after these steps and never repeats them. */
-interface SourceProgress {
-	resourceId: string | undefined;
-	sourceSaved: boolean;
-	buildId: string | undefined;
-}
+const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
-export function useServiceDeploy(workspaceId: string, env: Environment) {
+/**
+ * Creates a service and deploys it. A service from a repository can carry on after steps an earlier
+ * attempt finished: `resumed` is what a draft saved of them, and `onProgress` saves each attempt's.
+ */
+export function useServiceDeploy(
+	workspaceId: string,
+	env: Environment,
+	{
+		resumed,
+		onProgress,
+	}: { resumed?: SourceProgress | undefined; onProgress?: ((progress: SourceProgress) => void) | undefined } = {},
+) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
-	const [retainedResourceId, setRetainedResourceId] = useState<string>();
-	const [deployError, setDeployError] = useState<DeployError | null>(null);
-	const [retryable, setRetryable] = useState(false);
-	const sourceProgressRef = useRef<SourceProgress>({ resourceId: undefined, sourceSaved: false, buildId: undefined });
+	const [retainedResourceId, setRetainedResourceId] = useState<string | undefined>(resumed?.resourceId);
+	const [deployError, setDeployError] = useState<DeployError | null>(
+		resumed?.resourceId === undefined ? null : { message: RESUMED_TEXT, field: null },
+	);
+	const [retryable, setRetryable] = useState(resumed?.resourceId !== undefined);
+	const [sourceLocked, setSourceLocked] = useState(resumed?.sourceSaved === true);
+	const sourceProgressRef = useRef<SourceProgress>({ ...EMPTY_PROGRESS, ...resumed });
 
 	const removed = async (resourceId: string) => {
 		try {
@@ -240,6 +255,10 @@ export function useServiceDeploy(workspaceId: string, env: Environment) {
 		const result =
 			form.source === undefined ? await attempt(form, defaults) : await attemptSource(form, defaults, form.source);
 		setRetainedResourceId(result.resourceId);
+		if (form.source !== undefined) {
+			setSourceLocked(sourceProgressRef.current.sourceSaved);
+			onProgress?.({ ...sourceProgressRef.current });
+		}
 		setRetryable(form.source !== undefined && result.error !== null && result.resourceId !== undefined);
 		setIsPending(false);
 		setDeployError(result.error);
@@ -253,6 +272,8 @@ export function useServiceDeploy(workspaceId: string, env: Environment) {
 		resourceId: retainedResourceId,
 		/** A service from a repository whose deployment failed after it was created; deploying again continues it. */
 		retryable,
+		/** The repository is saved for the service; changing the form no longer changes what a retry builds. */
+		sourceLocked,
 		deployError,
 		deploy,
 		clearError: () => {

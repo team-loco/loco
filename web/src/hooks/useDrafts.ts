@@ -1,3 +1,4 @@
+import type { SourceProgress } from "@/lib/github-source";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
@@ -9,6 +10,7 @@ import {
 	removeDraft,
 	setDraftImage,
 	setDraftName,
+	setDraftProgress,
 	type Draft,
 	type DraftEdits,
 } from "@/lib/drafts";
@@ -30,6 +32,7 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		edit: (id: string, edits: DraftEdits) => change((all) => editDraft(all, id, edits)),
 		setImage: (id: string, image: string) => change((all) => setDraftImage(all, id, image)),
 		setName: (id: string, name: string) => change((all) => setDraftName(all, id, name)),
+		setProgress: (id: string, progress: SourceProgress) => change((all) => setDraftProgress(all, id, progress)),
 		discard: (id: string) => change((all) => removeDraft(all, id)),
 	};
 }

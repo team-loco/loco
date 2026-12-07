@@ -110,3 +110,44 @@ test("a deployment that fails after the build keeps the service and retries with
 	expect(api.requests(GitHubService, "setSource")).toHaveLength(1);
 	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
 });
+
+const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
+
+test("a draft that saved what an earlier attempt finished carries on after a reload", async () => {
+	const draft = repositoryDraft({ source: CHOSEN });
+	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1" };
+	const { api } = await renderService(fixture(), draft);
+	await expect
+		.element(page.getByText("An earlier attempt created this service. Deploy again to finish it."))
+		.toBeVisible();
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+	expect(api.requests(GitHubService, "setSource")).toHaveLength(0);
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(0);
+	const spec = api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec;
+	expect(spec?.case === "service" && spec.value.build).toMatchObject({ type: "dockerfile", buildId: "build-1" });
+});
+
+test("a branch that cannot be saved can be changed before deploying again", async () => {
+	const service = fixture();
+	let attempts = 0;
+	service.api.on(GitHubService, {
+		setSource: (request) => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("branch main does not exist", Code.NotFound);
+			return { source: { repository: request.repository, branch: request.branch }, revision: 6n };
+		},
+	});
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
+	const branch = page.getByRole("button", { name: "Branch", exact: true });
+	await expect.element(branch).toBeEnabled();
+	await branch.click();
+	await page.getByRole("option", { name: "dev" }).click();
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
+	expect(api.requests(GitHubService, "setSource")).toMatchObject([{ branch: "main" }, { branch: "dev" }]);
+});

@@ -54,9 +54,12 @@ test("the host's first redirect sends the user on to authorize with the stored l
 	expect(readPending()?.installationId).toBe("42");
 });
 
-test("a connection started elsewhere starts a new authorization for the installation", async () => {
+test("a connection started elsewhere asks which organization gets the account, then authorizes the installation", async () => {
 	const api = completing();
 	await renderSetup(api, "?installation_id=42&setup_action=install&state=from-cli");
+	await expect.element(page.getByText("Connect this GitHub account to acme?")).toBeVisible();
+	expect(api.requests(GitHubService, "startInstallation")).toHaveLength(0);
+	await page.getByRole("button", { name: "Connect", exact: true }).click();
 	await expect.poll(() => api.requests(GitHubService, "startInstallation")).toHaveLength(1);
 	await expect.poll(() => vi.mocked(redirectTo)).toHaveBeenCalledWith(AUTHORIZE.replace("s1", "s2"));
 	expect(readPending()).toMatchObject({ state: "s2", installationId: "42" });

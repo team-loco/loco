@@ -363,7 +363,13 @@ function DraftPanel({
 		{ refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
 	);
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
-	const deployment = useServiceDeploy(workspaceId, env);
+	const draft = store.drafts.find((d) => d.id === draftId);
+	const deployment = useServiceDeploy(workspaceId, env, {
+		resumed: draft?.progress,
+		onProgress: (progress) => {
+			store.setProgress(draftId, progress);
+		},
+	});
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
 	const [commandOpen, setCommandOpen] = useState(false);
@@ -371,7 +377,6 @@ function DraftPanel({
 	const [saveFailed, setSaveFailed] = useState(false);
 	const [nameText, setNameText] = useState<string | null>(null);
 
-	const draft = store.drafts.find((d) => d.id === draftId);
 	const loadError = configQuery.error ?? regionsQuery.error ?? domainsQuery.error;
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
@@ -594,7 +599,7 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId, retryable } = deployment;
+	const { deployError, deploy, isPending, resourceId, retryable, sourceLocked } = deployment;
 	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
 	const finished = resourceId !== undefined && !retryable;
 	const [scalingOpen, setScalingOpen] = useState(false);
@@ -627,7 +632,9 @@ function ServiceForm({
 		args: edits.args ?? "",
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, []);
+	// A service created by an earlier attempt owns its address.
+	const own = resourceId === undefined ? [] : [`${form.subdomain}.${form.appDomain}`];
+	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
 	const apiError = (field: ApiField) => (deployError?.field?.field === field ? deployError.field.message : null);
@@ -677,7 +684,7 @@ function ServiceForm({
 							workspaceId={env.workspaceId}
 							value={edits.source}
 							errors={tried ? sourceErrors(edits.source) : undefined}
-							disabled={isPending || resourceId !== undefined}
+							disabled={isPending || sourceLocked}
 							onChange={(patch) => {
 								if (edits.source !== undefined) set({ source: { ...edits.source, ...patch } });
 							}}

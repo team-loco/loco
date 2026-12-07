@@ -16,6 +16,15 @@ export interface SourceForm {
 	dockerfilePath: string;
 }
 
+/** What a deploy from a repository has finished; a retry continues after these steps and never repeats them. */
+export interface SourceProgress {
+	resourceId: string | undefined;
+	sourceSaved: boolean;
+	buildId: string | undefined;
+}
+
+export const EMPTY_PROGRESS: SourceProgress = { resourceId: undefined, sourceSaved: false, buildId: undefined };
+
 export const EMPTY_SOURCE: SourceForm = {
 	installationId: "",
 	repository: "",

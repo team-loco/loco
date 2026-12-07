@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
+import { InlineCode } from "@/components/design/InlineCode";
 import { Page } from "@/components/design/Page";
 import { Spinner } from "@/components/design/Spinner";
 import { useOrgWorkspace } from "@/context/ContextProvider";
@@ -39,7 +40,7 @@ const REQUESTED: SetupFailure = {
 export function GitHubSetup() {
 	const navigate = useNavigate();
 	const [search] = useSearchParams();
-	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
+	const { activeOrgId, activeWorkspaceId, orgs } = useOrgWorkspace();
 	const [pending] = useState(readPending);
 	const step = setupStep(search);
 	const [rejected, setRejected] = useState<SetupFailure | null>(null);
@@ -57,27 +58,10 @@ export function GitHubSetup() {
 	useEffect(() => {
 		if (startedRef.current || failure !== null) return;
 		if (step.kind === "authorize") {
-			if (pending?.state === step.state) {
-				startedRef.current = true;
-				writePending({ ...pending, installationId: step.installationId });
-				redirectTo(pending.authorizeUrl);
-				return;
-			}
-			// A connection started elsewhere, such as the CLI, has no stored authorize page; start one for the installation.
-			if (orgId === null) return;
+			if (pending?.state !== step.state) return;
 			startedRef.current = true;
-			start.mutate(
-				{ orgId },
-				{
-					onSuccess: (next) => {
-						writePending(pendingFrom(next, orgId, returnTo, step.installationId));
-						redirectTo(next.authorizeUrl);
-					},
-					onError: (err) => {
-						setRejected(setupFailure(err));
-					},
-				},
-			);
+			writePending({ ...pending, installationId: step.installationId });
+			redirectTo(pending.authorizeUrl);
 			return;
 		}
 		if (step.kind !== "complete" || installationId === undefined) return;
@@ -113,6 +97,62 @@ export function GitHubSetup() {
 		);
 	};
 
+	// A connection started elsewhere, such as the CLI, is not bound to this tab; the user says which organization gets it.
+	if (failure === null && step.kind === "authorize" && pending?.state !== step.state) {
+		const orgName = orgs.find((org) => org.id === activeOrgId)?.name;
+		return (
+			<Page>
+				<EmptyState
+					title={
+						orgName === undefined ? (
+							"Choose an organization first"
+						) : (
+							<>
+								Connect this GitHub account to <InlineCode>{orgName}</InlineCode>?
+							</>
+						)
+					}
+					action={
+						<>
+							{orgId !== null && (
+								<Button
+									type="button"
+									disabled={start.isPending}
+									onClick={() => {
+										start.mutate(
+											{ orgId },
+											{
+												onSuccess: (next) => {
+													writePending(pendingFrom(next, orgId, returnTo, step.installationId));
+													redirectTo(next.authorizeUrl);
+												},
+												onError: (err) => {
+													setRejected(setupFailure(err));
+												},
+											},
+										);
+									}}
+								>
+									Connect
+								</Button>
+							)}
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									void navigate(returnTo, { replace: true });
+								}}
+							>
+								Cancel
+							</Button>
+						</>
+					}
+				>
+					Switch to another organization first if this is not the one that should use it.
+				</EmptyState>
+			</Page>
+		);
+	}
 	if (failure === null) {
 		return (
 			<Page>
