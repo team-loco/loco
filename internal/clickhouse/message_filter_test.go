@@ -16,7 +16,7 @@ func TestQueryLogsMatchesPathsInTheJSONMessage(t *testing.T) {
 		cafe   = `{"user":{"id":"7"},"msg":"café open","path":"/api/orders"}`
 		text   = "plain text user id 42"
 		suffix = `{"user":{"id":"42x"}}`
-		items  = `{"items":[{"sku":"A-1"},{"sku":"B-2"}],"n":null}`
+		items  = `{"items":[{"sku":"A-1"},{"sku":"B-2"}],"n":null,"empty":""}`
 		spaced = " {\n  \"user\": {\"id\": 42}\n}"
 		whole  = `{"user":{"id":42.0}}`
 	)
@@ -55,6 +55,8 @@ func TestQueryLogsMatchesPathsInTheJSONMessage(t *testing.T) {
 		"@path:/api/*":        {cafe},
 		"@items[1].sku:B-2":   {items},
 		"@user:x":             {},
+		`@empty:""`:           {items},
+		`-@empty:""`:          {ada, cafe, text, suffix, spaced, whole},
 		"user.id:7":           {},
 		"@user.id:42 OR open": {ada, cafe, spaced, whole},
 	} {

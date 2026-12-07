@@ -448,6 +448,8 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 		"@user.id:>10":                     {web1},
 		"@roles[0]:admin":                  {web1},
 		"@msg:web*":                        {web1, web2},
+		`@nickname:""`:                     {},
+		`-@nickname:""`:                    {web1, web2, worker},
 		"user.id:42":                       {},
 		"team:a":                           {web1, worker},
 		"team:b":                           {},

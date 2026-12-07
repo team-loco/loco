@@ -8,9 +8,9 @@ import (
 )
 
 // messageSQL matches an @path field against the value at its path in the line's JSON message. A line
-// whose message is not JSON, or lacks the path, reads as an empty string or as no number. The
-// hasAllTokens check on the words the path and value put in the message lets the lower(Body) text
-// index skip granules.
+// whose message is not JSON, or lacks the path, reads as no value: it matches no exact value, the
+// empty one included, and no prefix or number. The hasAllTokens check on the words the path and
+// value put in the message lets the lower(Body) text index skip granules.
 func messageSQL(field logquery.Field, b binder) string {
 	var match []string
 	if words := messageWords(field); len(words) > 0 {
@@ -20,16 +20,10 @@ func messageSQL(field logquery.Field, b binder) string {
 		}
 		match = append(match, "hasAllTokens(lower(Body), ["+strings.Join(bound, ", ")+"])")
 	}
-	args := []string{"Body"}
-	for _, step := range field.Path {
-		if step.Key == "" {
-			// JSONExtract counts array elements from 1.
-			args = append(args, b.num(int64(step.Index)+1))
-		} else {
-			args = append(args, b.str(step.Key))
-		}
+	if field.Match == logquery.Equal && field.Value == "" {
+		match = append(match, "JSONHas("+jsonPath(field.Path, b)+")")
 	}
-	value := "JSONExtractString(" + strings.Join(args, ", ") + ")"
+	value := "JSONExtractString(" + jsonPath(field.Path, b) + ")"
 	switch field.Match {
 	case logquery.Equal:
 		match = append(match, value+" = "+b.str(field.Value))
@@ -39,6 +33,21 @@ func messageSQL(field logquery.Field, b binder) string {
 		match = append(match, "ifNull("+numberSQL("toFloat64OrNull("+value+")", field, b)+", 0)")
 	}
 	return "(" + strings.Join(match, " AND ") + ")"
+}
+
+// jsonPath writes the arguments of a ClickHouse JSON function that reads path in Body, binding each
+// step through b.
+func jsonPath(path []logquery.Step, b binder) string {
+	args := []string{"Body"}
+	for _, step := range path {
+		if step.Key == "" {
+			// JSON functions count array elements from 1.
+			args = append(args, b.num(int64(step.Index)+1))
+		} else {
+			args = append(args, b.str(step.Key))
+		}
+	}
+	return strings.Join(args, ", ")
 }
 
 // messageWords returns the lowercase words a JSON message holds whenever the field matches it: the
