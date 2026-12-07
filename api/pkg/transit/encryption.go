@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const encryptionKeyType = "aes256-gcm96"
@@ -40,7 +40,7 @@ type keyResponse struct {
 // KeyID returns v<latest_version> of the key, the version Encrypt encrypts with.
 func (k *EncryptionKey) KeyID(ctx context.Context) (_ string, err error) {
 	ctx, span := startKeySpan(ctx, readKeySpan, k.key)
-	defer func() { tracing.End(span, err) }()
+	defer func() { otelsetup.EndSpan(span, err) }()
 	if err = k.client.checkToken(); err != nil {
 		return "", err
 	}
@@ -73,7 +73,7 @@ type encryptResponse struct {
 // of the key. It returns the version's key id and the vault:v<N>:<base64> ciphertext.
 func (k *EncryptionKey) Encrypt(ctx context.Context, plaintext, derivation []byte) (_ string, _ []byte, err error) {
 	ctx, span := startKeySpan(ctx, encryptSpan, k.key)
-	defer func() { tracing.End(span, err) }()
+	defer func() { otelsetup.EndSpan(span, err) }()
 	if _, err = k.KeyID(ctx); err != nil {
 		return "", nil, err
 	}
@@ -114,7 +114,7 @@ func (k *EncryptionKey) Decrypt(
 	ciphertext, derivation []byte,
 ) (_ []byte, err error) {
 	ctx, span := startKeySpan(ctx, decryptSpan, k.key)
-	defer func() { tracing.End(span, err) }()
+	defer func() { otelsetup.EndSpan(span, err) }()
 	named, err := ciphertextKeyID(ciphertext)
 	if err != nil {
 		return nil, err

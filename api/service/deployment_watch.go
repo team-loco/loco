@@ -65,7 +65,7 @@ func (s *DeploymentServer) WatchDeployment(
 		}
 		pollCtx, span := tracing.StartLinked(ctx, deploymentWatchPollSpan)
 		deployment, activity, readErr := s.readDeployment(pollCtx, id, cursor)
-		tracing.End(span, readErr)
+		otelsetup.EndSpan(span, readErr)
 		if readErr != nil {
 			return readErr
 		}

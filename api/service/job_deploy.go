@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
@@ -137,7 +138,7 @@ func rerenderJobPlacements(
 		}
 		_, span := tracing.Start(ctx, deploymentRenderSpan)
 		payload, renderErr := render.payload(withPlainEnv(spec, deployment.PlainEnv), deployment.ID, placement.Region)
-		tracing.End(span, renderErr)
+		otelsetup.EndSpan(span, renderErr)
 		if renderErr != nil {
 			return renderErr
 		}

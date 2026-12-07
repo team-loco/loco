@@ -9,6 +9,7 @@ import (
 
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/tracingtest"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const rootSpanName = "work"
@@ -42,7 +43,7 @@ func TestStartRootIgnoresTheCallersSpan(t *testing.T) {
 	recorder := tracingtest.Record(t)
 	ctx := tracingtest.StartParent(t)
 	_, span := tracing.StartRoot(ctx, rootSpanName)
-	tracing.End(span, errWork)
+	otelsetup.EndSpan(span, errWork)
 	ended := recorder.Ended()
 	if len(ended) != 1 {
 		t.Fatalf("ended spans = %d, want 1", len(ended))

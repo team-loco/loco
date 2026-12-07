@@ -17,12 +17,12 @@ import (
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
-	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/internal/otelsetup"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -457,7 +457,7 @@ func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
 		regions := slices.Sorted(maps.Keys(desired.Regions))
 		deployCtx, span := startServiceSpan(ctx, service)
 		deployErr := a.deploy(deployCtx, qtx, res, desired, regions)
-		tracing.End(span, deployErr)
+		otelsetup.EndSpan(span, deployErr)
 		if deployErr != nil {
 			return deployErr
 		}

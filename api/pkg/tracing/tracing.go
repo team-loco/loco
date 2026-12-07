@@ -5,9 +5,10 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const (
@@ -41,20 +42,12 @@ func Link(span trace.Span, traceparent *string) {
 	}
 }
 
-func End(span trace.Span, err error) {
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-	}
-	span.End()
-}
-
 // EndLive ends span and records err only while ctx is live, leaving a stream's clean end without an error.
 func EndLive(ctx context.Context, span trace.Span, err error) {
 	if ctx.Err() != nil {
 		err = nil
 	}
-	End(span, err)
+	otelsetup.EndSpan(span, err)
 }
 
 func Traceparent(ctx context.Context) string {

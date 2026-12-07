@@ -20,6 +20,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -94,7 +95,7 @@ func (s *ImageSweeper) Run(ctx context.Context) error {
 		attribute.Int(orphanManifestsAttr, result.OrphanManifests),
 		attribute.Int(staleTagsAttr, result.StaleTags),
 	)
-	tracing.End(span, err)
+	otelsetup.EndSpan(span, err)
 	if result.ImagesDeleted+result.OrphanManifests+result.StaleTags > 0 {
 		slog.InfoContext(ctx, "image sweep finished",
 			"imagesDeleted", result.ImagesDeleted,

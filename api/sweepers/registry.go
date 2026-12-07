@@ -10,6 +10,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const (
@@ -31,7 +32,7 @@ func (s *RegistrySweeper) Run(ctx context.Context) error {
 	ctx, span := tracing.Start(ctx, registrySweepSpan)
 	deleted, err := s.Sweep(ctx)
 	span.SetAttributes(attribute.Int64(credentialsDeletedAttr, deleted))
-	tracing.End(span, err)
+	otelsetup.EndSpan(span, err)
 	if deleted > 0 {
 		slog.InfoContext(ctx, "registry credential sweep finished", "deleted", deleted)
 	}

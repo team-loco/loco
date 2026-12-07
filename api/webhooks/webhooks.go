@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/webhooksig"
 	"github.com/team-loco/loco/internal/clip"
+	"github.com/team-loco/loco/internal/otelsetup"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
@@ -234,14 +235,14 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	row, err := w.queries.GetWebhookDeliveryPayload(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		tracing.End(span, err)
+		otelsetup.EndSpan(span, err)
 		return w.failMissingRecord(ctx, id, attempt)
 	case err != nil:
-		tracing.End(span, err)
+		otelsetup.EndSpan(span, err)
 		return w.retryLater(ctx, id, fmt.Errorf("load the delivery: %w", err))
 	case row.Status != StatusPending:
 		// River runs a job again when it stopped before River recorded the delivery's outcome.
-		tracing.End(span, nil)
+		otelsetup.EndSpan(span, nil)
 		return nil
 	}
 	span.SetAttributes(
@@ -259,12 +260,12 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 		sendErr = ErrSecretUnusable
 	default:
 		span.SetAttributes(attribute.String(deliveryStatusAttr, StatusPending))
-		tracing.End(span, err)
+		otelsetup.EndSpan(span, err)
 		return w.postpone(ctx, id, err)
 	}
 	outcome := w.outcome(id, attempt, sendErr)
 	span.SetAttributes(attribute.String(deliveryStatusAttr, outcome.Status))
-	tracing.End(span, sendErr)
+	otelsetup.EndSpan(span, sendErr)
 	recorded, err := w.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), outcome)
 	if err != nil {
 		return w.retryLater(ctx, id, fmt.Errorf("record the delivery: %w", err))

@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const (
@@ -54,7 +55,7 @@ func (r *Resolver) Resolve(ctx context.Context, ref name.Reference) (Result, err
 		attribute.String(imageRefAttr, ref.String()),
 	)
 	result, err := r.resolve(ctx, ref)
-	tracing.End(span, err)
+	otelsetup.EndSpan(span, err)
 	return result, err
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/otelsetup"
 )
 
 const (
@@ -35,7 +36,7 @@ func (s *ClusterSilenceSweeper) Run(ctx context.Context) error {
 	ctx, span := tracing.Start(ctx, clusterSilenceSweepSpan)
 	silenced, err := s.Sweep(ctx)
 	span.SetAttributes(attribute.Int(clustersSilencedAttr, silenced))
-	tracing.End(span, err)
+	otelsetup.EndSpan(span, err)
 	return err
 }
 
