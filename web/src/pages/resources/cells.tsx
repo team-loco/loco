@@ -20,7 +20,7 @@ import { imageVersion } from "@/lib/image";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
-import { agoLabel, formatMonthDayYear } from "@/lib/time";
+import { formatMonthDayYear, formatRelative } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
 import { useTimePreferences } from "@/lib/useTimePreferences";
@@ -99,7 +99,7 @@ export function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
 		style.label,
 		rollout?.label ?? "",
 		cell.note,
-		cell.deployedMs === 0 ? "" : `deployed ${agoLabel(cell.deployedMs, nowMs)}`,
+		cell.deployedMs === 0 ? "" : `deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	]
 		.filter((s) => s !== "")
 		.join(", ");
@@ -224,7 +224,7 @@ export function LastDeployCell({ row }: { row: ListRow }) {
 export function DeployedCell({ row }: { row: ListRow }) {
 	const { nowMs } = useCells();
 	const deployedMs = useActiveCell(row)?.deployedMs ?? 0;
-	return <>{deployedMs === 0 ? "—" : agoLabel(deployedMs, nowMs)}</>;
+	return <>{deployedMs === 0 ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }
 
 export function TrafficCell({ row }: { row: ListRow }) {
