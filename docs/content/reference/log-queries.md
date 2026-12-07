@@ -23,13 +23,13 @@ A word, such as `timeout`, matches lines whose message contains it. A quoted phr
 | `@level` | The level: `error`, `warn`, `info` or `debug`. A line's OpenTelemetry severity number sets its level (1–8 debug, 9–12 info, 13–16 warn, 17–24 error); a line without one takes it from its severity text, ignoring case, such as `Warning`, `ERR` or `fatal`, and is info otherwise. Those texts work as values too, so `@level:warning` matches warn lines. Any other value is an error. |
 | `@resource` | The resource with this name, ignoring case. |
 | `@trace` | The OpenTelemetry trace ID, ignoring case. |
-| `@replica` | The pod name, such as `web-7c41e9-x2kd9`. |
+| `@replica` | The replica: its pod name after its workload's name, such as `7c41e9-x2kd9` for the pod `resource-<id>-7c41e9-x2kd9`. |
 | `@build` | The build ID of a build log. |
 | `@run` | The ID of a job's run: the lines of every attempt of that run. Takes the whole ID, as `loco resource runs` prints it. |
 | `@region` | The region the line was recorded in, ignoring case. |
 | any other key | The log attribute of that name, or the resource attribute when the line has no such log attribute. |
 
-The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved, apart from Kubernetes labels under `loco.io/`; use `@resource` and `@region` instead.
+The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved, apart from the build ID `loco.build.id`; use `@resource` and `@region` instead.
 
 When a line's message is a JSON object (on one or multiple lines, or sent as a structured OpenTelemetry body), its fields are also attributes, named by their path: `{"user":{"id":"42"},"roles":["admin"]}` gives `@user.id:42` and `@roles[0]:admin`. Attributes the line already has keep their values. Field extraction requires a complete object with unique field names. Malformed input keeps its body and remains searchable as message text.
 
@@ -90,7 +90,7 @@ Text matches the root span's name, ignoring case: `checkout` matches a trace who
 | `@resource` | Traces with a span from the resource with this name, ignoring case. |
 | any other key | The span attribute of that name, or the resource attribute when the span has no such span attribute. |
 
-Keys starting with `loco.` are reserved, apart from Kubernetes labels under `loco.io/`. Traces count only the spans within the time range and the resources and environment the request selects, so a span outside them does not make its trace match.
+Keys starting with `loco.` are reserved, apart from the build ID `loco.build.id`. Traces count only the spans within the time range and the resources and environment the request selects, so a span outside them does not make its trace match.
 
 `ListTraces` pages continue after the last trace's sort value and ID. Keep the same scope, time range, query and order when using a page token. A new trace arriving before that position does not shift the next page. Results are live: more spans can change a trace's name, start time, duration, status or span count and move it in the selected order. Refresh from the first page to see those changes; a fixed time range is not a snapshot of received data.
 

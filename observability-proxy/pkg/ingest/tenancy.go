@@ -160,10 +160,19 @@ func (f *tenancyFilter) logs(logs plog.Logs) {
 		return resourceLogs.ScopeLogs().Len() == 0
 	})
 	resources := make([]pcommon.Resource, 0, all.Len())
+	var workspaces []pcommon.Resource
 	for i := range all.Len() {
-		resources = append(resources, all.At(i).Resource())
+		resource := all.At(i).Resource()
+		resources = append(resources, resource)
+		if workspaceOf(resource) != "" && !f.admission.system(resource) {
+			workspaces = append(workspaces, resource)
+		}
 	}
 	f.stamp(resources, (*ingestv1.Retention).GetLogDays)
+	// Nothing reads the cluster of a workspace's logs.
+	for _, resource := range workspaces {
+		resource.Attributes().Remove(clusterAttribute)
+	}
 }
 
 func (f *tenancyFilter) traces(traces ptrace.Traces) {

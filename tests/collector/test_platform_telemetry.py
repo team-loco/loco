@@ -75,9 +75,11 @@ def test_application_pipelines_keep_their_configuration(
         for pipeline, settings in config["service"]["pipelines"].items():
             expected = dict(settings)
             if name == "node-collector-agent" and pipeline == "logs":
+                trim = settings["processors"].index("transform/workload_logs")
                 expected["processors"] = [
-                    *settings["processors"],
+                    *settings["processors"][:trim],
                     "filter/workload_logs",
+                    *settings["processors"][trim:],
                 ]
             actual = dict(configured_relays[name]["service"]["pipelines"][pipeline])
             actual["processors"] = [

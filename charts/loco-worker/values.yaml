@@ -675,7 +675,9 @@ nodeCollector:
             action: delete
           - key: loco.platform.component
             action: delete
-          - key: loco.io/build-id
+          - key: loco.build.id
+            action: delete
+          - key: loco.replica
             action: delete
           - key: loco.run.id
             action: delete
@@ -721,6 +723,35 @@ nodeCollector:
               - set(severity_number, 17) where severity_text == "ERROR"
               - set(severity_text, "FATAL") where cache["level"] == "FATAL" or cache["level"] == "CRITICAL" or cache["level"] == "PANIC"
               - set(severity_number, 21) where severity_text == "FATAL"
+      # loco.replica is the pod name after its workload's name: 5c9d7f456b-m7bpt for a Deployment's
+      # pod, the suffix for a Job's, the whole name for a pod no workload owns.
+      transform/log_replica: &logReplica
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              - set(attributes["loco.replica"], attributes["k8s.pod.name"]) where attributes["k8s.pod.name"] != nil
+              - set(cache["workload"], attributes["k8s.deployment.name"])
+              - set(cache["workload"], attributes["k8s.statefulset.name"]) where cache["workload"] == nil
+              - set(cache["workload"], attributes["k8s.daemonset.name"]) where cache["workload"] == nil
+              - set(cache["workload"], attributes["k8s.job.name"]) where cache["workload"] == nil
+              - set(cache["prefix"], Concat([cache["workload"], "-"], "")) where cache["workload"] != nil
+              - set(attributes["loco.replica"], Substring(attributes["loco.replica"], Len(cache["prefix"]), Len(attributes["loco.replica"]) - Len(cache["prefix"]))) where cache["prefix"] != nil and HasPrefix(attributes["loco.replica"], cache["prefix"])
+      # Workload logs keep only the loco. attributes. The Kubernetes attributes go last, after
+      # namespace routing and the replica name read them; an app's own SDK attributes stay.
+      transform/workload_logs: &workloadLogs
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|pod|replicaset|statefulset)\\..+)$")
+      # Container log records keep only their stream; multiline joining reads the file path first.
+      transform/file_log_attributes:
+        error_mode: ignore
+        log_statements:
+          - context: log
+            statements:
+              - keep_keys(attributes, ["log.iostream"])
       # observability-proxy/pkg/ingest marks self-export failures with this attribute.
       filter/platform_feedback:
         error_mode: propagate
@@ -734,6 +765,7 @@ nodeCollector:
               - set(resource.attributes["service.name"], resource.attributes["loco.platform.service.name"]) where IsString(resource.attributes["loco.platform.service.name"])
               - delete_key(resource.attributes, "loco.platform.service.name")
               - set(resource.attributes["service.instance.id"], resource.attributes["k8s.pod.uid"])
+              - delete_matching_keys(resource.attributes, "^k8s\\.(cronjob|daemonset|deployment|job|pod|statefulset)\\.name$")
               - set(cache["record"], ParseJSON(body)) where IsString(body) and IsMatch(body, "^\\s*\\{")
               - set(body, cache["record"]["msg"]) where IsString(cache["record"]["msg"])
               - set(trace_id, TraceID(cache["record"]["trace_id"])) where IsString(cache["record"]["trace_id"])
@@ -794,7 +826,7 @@ nodeCollector:
               tag_name: loco.resource.id
             - from: pod
               key: loco.io/build-id
-              tag_name: loco.io/build-id
+              tag_name: loco.build.id
             - from: pod
               key: loco.io/job-run-id
               tag_name: loco.run.id
@@ -818,10 +850,10 @@ nodeCollector:
       pipelines:
         logs:
           receivers: [file_log]
-          processors: [memory_limiter, transform/log_severity, k8s_attributes/pod_uid, resource/region]
+          processors: [memory_limiter, transform/log_severity, k8s_attributes/pod_uid, transform/log_replica, transform/workload_logs, transform/file_log_attributes, resource/region]
         logs/otlp:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/log_replica, transform/workload_logs, resource/region]
         metrics:
           receivers: [kubeletstats]
           processors: [memory_limiter, k8s_attributes/pod_uid, resource/region]
@@ -977,6 +1009,8 @@ workloadCollector:
               - *parseRoute
               - *setResource
               - *setNamespace
+      transform/log_replica: *logReplica
+      transform/workload_logs: *workloadLogs
       k8s_attributes/route_namespace:
         passthrough: false
         pod_association:
@@ -1013,7 +1047,7 @@ workloadCollector:
       pipelines:
         logs:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/log_replica, transform/workload_logs, resource/region]
         metrics:
           receivers: [otlp]
           processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, resource/region]

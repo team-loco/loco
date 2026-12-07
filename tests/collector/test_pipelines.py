@@ -20,13 +20,14 @@ TENANT_LABELS = {
     "loco.io/environment-id": "loco.environment.id",
     "loco.io/resource-id": "loco.resource.id",
 }
-BUILD_LABELS = {"loco.io/build-id": "loco.io/build-id"}
+BUILD_LABELS = {"loco.io/build-id": "loco.build.id"}
 RUN_LABELS = {"loco.io/job-run-id": "loco.run.id"}
 GATEWAY_LABELS = {
     "gateway.envoyproxy.io/owning-gateway-name": "gateway.envoyproxy.io/owning-gateway-name",
     "gateway.envoyproxy.io/owning-gateway-namespace": "gateway.envoyproxy.io/owning-gateway-namespace",
 }
 CLIENT_POD_IDENTITY = (
+    "loco.replica",
     "k8s.pod.ip",
     "k8s.pod.uid",
     "k8s.pod.name",
@@ -301,7 +302,7 @@ def test_build_logs_keep_their_build_id(worker_relays):
     assert {
         "from": "pod",
         "key": "loco.io/build-id",
-        "tag_name": "loco.io/build-id",
+        "tag_name": "loco.build.id",
     } in extract["labels"]
 
 

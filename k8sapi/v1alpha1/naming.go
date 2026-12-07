@@ -1,5 +1,7 @@
 package v1alpha1
 
+import "strings"
+
 const (
 	workloadNamePrefix           = "resource-"
 	FinalizerAppResourcesCleanup = "infra.loco.io/app-resources-cleanup"
@@ -13,6 +15,12 @@ const RolloutSurgePercent = 25
 // PlacementName names a resource's placement and workloads within its environment namespace.
 func PlacementName(resourceID string) string {
 	return workloadNamePrefix + resourceID
+}
+
+// ReplicaName names a replica of a resource's Deployment by its pod name after the Deployment's
+// name, as the collectors record it in loco.replica.
+func ReplicaName(resourceID, podName string) string {
+	return strings.TrimPrefix(podName, PlacementName(resourceID)+"-")
 }
 
 // EnvironmentNamespace names the workload namespace of one environment.

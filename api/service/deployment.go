@@ -152,6 +152,7 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 		}
 		if err = setPlacementRollout(
 			placement,
+			d.ResourceID.String(),
 			deploymentBuild(spec).GetBuildId(),
 			view.Rollout,
 			view.Observed,

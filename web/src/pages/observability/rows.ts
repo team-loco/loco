@@ -13,14 +13,11 @@ export interface LogRow {
 	ts: number;
 	level: Level;
 	resourceId: string;
-	/** The Loco resource's name or, for a workload Loco did not create, its Kubernetes workload name; in the installation scope, the component. */
+	/** The Loco resource's name; in the installation scope, the component. */
 	resourceName: string;
 	/** Whether the line is Loco's own telemetry, which has components and clusters instead of resources. */
 	installation: boolean;
-	/** Whether the line comes from a Kubernetes workload that is not a Loco resource. */
-	workload: boolean;
 	color: string;
-	pod: string;
 	replica: string;
 	region: string;
 	build: string;
@@ -36,50 +33,23 @@ function hashString(s: string): string {
 	return (h >>> 0).toString(36);
 }
 
-function podName(entry: LogEntry): string {
-	return entry.resourceAttributes["k8s.pod.name"] ?? "";
-}
-
 /** The resource attributes Loco's own telemetry names its component and cluster by. */
 export const COMPONENT_ATTRIBUTE = "service.name";
 export const CLUSTER_ATTRIBUTE = "loco.cluster.id";
-
-export const WORKLOAD_TITLE = "Kubernetes workload, not a Loco resource";
-
-const WORKLOAD_ATTRIBUTES = [
-	"k8s.deployment.name",
-	"k8s.statefulset.name",
-	"k8s.daemonset.name",
-	"k8s.cronjob.name",
-	"k8s.job.name",
-	"k8s.pod.name",
-];
-
-function workloadName(entry: LogEntry): string {
-	for (const key of WORKLOAD_ATTRIBUTES) {
-		const name = entry.resourceAttributes[key];
-		if (name !== undefined && name !== "") return name;
-	}
-	return "";
-}
-
-export function replicaOf(pod: string): string {
-	const parts = pod.split("-");
-	return parts.length > 1 ? (parts.at(-1) ?? pod) : pod;
-}
+/** The resource attribute naming the line's replica: its pod name after its workload's name. */
+export const REPLICA_ATTRIBUTE = "loco.replica";
 
 export function toRows(entries: LogEntry[], resourceById: Map<string, ObsResource>, installation = false): LogRow[] {
 	const seen = new Map<string, number>();
 	const rows: LogRow[] = [];
 	for (const entry of entries) {
 		const ts = tsMs(entry.timestamp);
-		const pod = podName(entry);
+		const replica = entry.resourceAttributes[REPLICA_ATTRIBUTE] ?? "";
 		const scope = JSON.stringify([entry.scopeName, entry.scopeVersion]);
-		const base = `${entry.timestamp?.seconds.toString() ?? "0"}.${String(entry.timestamp?.nanos ?? 0)}|${entry.resourceId}|${pod}|${hashString(entry.body)}|${scope}`;
+		const base = `${entry.timestamp?.seconds.toString() ?? "0"}.${String(entry.timestamp?.nanos ?? 0)}|${entry.resourceId}|${replica}|${hashString(entry.body)}|${scope}`;
 		const n = seen.get(base) ?? 0;
 		seen.set(base, n + 1);
 		const res = resourceById.get(entry.resourceId);
-		const workload = !installation && entry.resourceId === "";
 		rows.push({
 			key: `${base}#${String(n)}`,
 			ts,
@@ -87,14 +57,10 @@ export function toRows(entries: LogEntry[], resourceById: Map<string, ObsResourc
 			resourceId: entry.resourceId,
 			resourceName: installation
 				? (entry.resourceAttributes[COMPONENT_ATTRIBUTE] ?? "")
-				: workload
-					? workloadName(entry)
-					: (res?.slug ?? formatShortId(entry.resourceId)),
+				: (res?.slug ?? formatShortId(entry.resourceId)),
 			installation,
-			workload,
 			color: res?.color ?? "var(--fg4)",
-			pod,
-			replica: replicaOf(pod),
+			replica,
 			region: entry.resourceAttributes["loco.region"] ?? "",
 			build: entry.resourceAttributes[BUILD_ID_LABEL] ?? "",
 			entry,
@@ -119,8 +85,8 @@ export function logJson(row: LogRow, pref: TimePreferences): string {
 			timestamp: formatIsoTimestamp(row.ts, pref),
 			level: row.level,
 			message: row.json ?? row.message,
-			[row.installation ? "component" : row.workload ? "workload" : "resource"]: row.resourceName,
-			replica: row.pod,
+			[row.installation ? "component" : "resource"]: row.resourceName,
+			replica: row.replica,
 			region: row.region,
 			...(e.traceId === "" ? {} : { trace_id: e.traceId }),
 			...(e.spanId === "" ? {} : { span_id: e.spanId }),

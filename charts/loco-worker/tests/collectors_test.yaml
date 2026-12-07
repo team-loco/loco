@@ -429,6 +429,28 @@ tests:
       - exists: *collectorRequests
         template: charts/clusterCollector/templates/statefulset.yaml
 
+  - it: trims workload log attributes after namespace routing reads them
+    set:
+      global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: node-collector-agent}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: '\n    logs:\n(?:      .*\n)*?      - filter/workload_logs\n      - transform/workload_logs\n      - transform/file_log_attributes\n      - resource/region\n'
+      - matchRegex:
+          path: data.relay
+          pattern: 'tag_name: loco.build.id'
+
+  - it: refuses a node logs pipeline without the workload log trim
+    set:
+      global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}
+      nodeCollector.config.service.pipelines.logs.processors: [memory_limiter, k8s_attributes/pod_uid, resource/region]
+    template: templates/collectors/collector-configs.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: needs transform/workload_logs
+
   - it: reads platform container logs on the node collector
     set:
       global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}

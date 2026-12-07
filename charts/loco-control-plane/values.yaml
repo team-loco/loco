@@ -843,9 +843,24 @@ nodeCollector:
         pod_association:
           - sources: [{from: resource_attribute, name: k8s.pod.uid}]
         extract:
-          metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid, k8s.node.name, k8s.container.name]
+          metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid, k8s.node.name, k8s.container.name, k8s.deployment.name, k8s.statefulset.name, k8s.daemonset.name, k8s.job.name]
           labels:
             - {from: pod, key: app.kubernetes.io/name, tag_name: service.name}
+      # loco.replica is the pod name after its workload's name; keep in sync with transform/log_replica
+      # in charts/loco-worker/values.yaml.
+      transform/log_replica:
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              - set(attributes["loco.replica"], attributes["k8s.pod.name"]) where attributes["k8s.pod.name"] != nil
+              - set(cache["workload"], attributes["k8s.deployment.name"])
+              - set(cache["workload"], attributes["k8s.statefulset.name"]) where cache["workload"] == nil
+              - set(cache["workload"], attributes["k8s.daemonset.name"]) where cache["workload"] == nil
+              - set(cache["workload"], attributes["k8s.job.name"]) where cache["workload"] == nil
+              - set(cache["prefix"], Concat([cache["workload"], "-"], "")) where cache["workload"] != nil
+              - set(attributes["loco.replica"], Substring(attributes["loco.replica"], Len(cache["prefix"]), Len(attributes["loco.replica"]) - Len(cache["prefix"]))) where cache["prefix"] != nil and HasPrefix(attributes["loco.replica"], cache["prefix"])
+              - delete_matching_keys(attributes, "^k8s\\.(daemonset|deployment|job|pod|statefulset)\\.name$")
       transform/platform_log:
         error_mode: ignore
         log_statements:
@@ -876,7 +891,7 @@ nodeCollector:
           exporters: [otlp_http]
         logs:
           receivers: [file_log]
-          processors: [memory_limiter, k8s_attributes/pod_uid, filter/platform_namespace, transform/platform_log, filter/platform_feedback, resource/platform]
+          processors: [memory_limiter, k8s_attributes/pod_uid, filter/platform_namespace, transform/log_replica, transform/platform_log, filter/platform_feedback, resource/platform]
           exporters: [otlp_http]
 
 # @schema skipProperties

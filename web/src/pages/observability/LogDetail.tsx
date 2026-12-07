@@ -40,7 +40,14 @@ import { ATTRIBUTE_PREFIX, type ColumnKey } from "./columns";
 import { useObs } from "./context";
 import { bodyParts, LEVEL_LABEL, levelStyle } from "./format";
 import { queryKeyReason, quoteValue, withToken, type Token } from "./query";
-import { CLUSTER_ATTRIBUTE, COMPONENT_ATTRIBUTE, logJson, logMessageText, WORKLOAD_TITLE, type LogRow } from "./rows";
+import {
+	CLUSTER_ATTRIBUTE,
+	COMPONENT_ATTRIBUTE,
+	logJson,
+	logMessageText,
+	REPLICA_ATTRIBUTE,
+	type LogRow,
+} from "./rows";
 import { parsedLogJson } from "./parsed-log-json";
 import { CopyButton, PanelNav, PlainCode } from "./shared";
 
@@ -61,13 +68,11 @@ function attributes(row: LogRow): Attribute[] {
 	const cluster = e.resourceAttributes[CLUSTER_ATTRIBUTE] ?? "";
 	const owner = row.installation ? "component" : "resource";
 	const list: Attribute[] = [
-		...(row.workload
-			? []
-			: [{ key: owner, value: row.resourceName, filter: field(owner, row.resourceName), column: owner }]),
+		{ key: owner, value: row.resourceName, filter: field(owner, row.resourceName), column: owner },
 		...(row.installation
 			? [{ key: "cluster", value: cluster, filter: field("cluster", cluster), column: "cluster" }]
 			: []),
-		{ key: "replica", value: row.replica, filter: field("replica", row.pod), column: "replica" },
+		{ key: "replica", value: row.replica, filter: field("replica", row.replica), column: "replica" },
 		{ key: "region", value: row.region, filter: field("region", row.region), column: "region" },
 		{ key: "level", value: row.level, filter: field("level", row.level), column: "level" },
 		{ key: "source", value: e.scopeName, filter: "The OpenTelemetry instrumentation scope", column: "source" },
@@ -75,7 +80,7 @@ function attributes(row: LogRow): Attribute[] {
 	];
 	const extra = new Map<string, Attribute>();
 	for (const [key, value] of Object.entries({ ...e.resourceAttributes, ...e.logAttributes })) {
-		if (key === "k8s.pod.name" || key === "loco.region") continue;
+		if (key === REPLICA_ATTRIBUTE || key === "loco.region") continue;
 		if (row.installation && (key === COMPONENT_ATTRIBUTE || key === CLUSTER_ATTRIBUTE)) continue;
 		extra.set(key, {
 			key,
@@ -149,19 +154,7 @@ export function LogDetail({
 			<div className="flex shrink-0 items-start gap-3 border-b border-line pt-[18px] pr-4 pb-4 pl-6">
 				<div className="flex min-w-0 flex-1 flex-col gap-1.5">
 					<div className="flex min-w-0 items-baseline gap-2.5">
-						<Title
-							className={cn(
-								"m-0 truncate text-[20px] font-normal tracking-[-0.02em]",
-								row.workload && "max-w-full shrink-0",
-							)}
-						>
-							{row.resourceName}
-						</Title>
-						{row.workload && (
-							<span className="min-w-0 truncate text-[12px] text-fg3" title={WORKLOAD_TITLE}>
-								Kubernetes workload
-							</span>
-						)}
+						<Title className="m-0 truncate text-[20px] font-normal tracking-[-0.02em]">{row.resourceName}</Title>
 					</div>
 					<div className="flex min-w-0 items-center gap-2">
 						<span
@@ -216,34 +209,30 @@ export function LogDetail({
 								<ClockIcon />
 								<ItemText label="Logs around this line" sub={`${AROUND_LABEL}, same filters`} />
 							</DropdownMenuItem>
-							{row.pod !== "" && (
+							{row.replica !== "" && (
 								<DropdownMenuItem
 									className="items-start"
 									onClick={() => {
-										addTok({ neg: false, key: "replica", value: row.pod });
+										addTok({ neg: false, key: "replica", value: row.replica });
 									}}
 								>
 									<FilterIcon />
 									<ItemText label={`Only replica ${row.replica}`} sub="Add @replica filter" />
 								</DropdownMenuItem>
 							)}
-							{!row.workload && (
-								<DropdownMenuItem
-									className="items-start"
-									onClick={() => {
-										goTo("metrics", {
-											range: aroundWindow(row.ts, Date.now()),
-											tokens: [
-												{ neg: false, key: row.installation ? "component" : "resource", value: row.resourceName },
-											],
-											focusTs: row.ts,
-										});
-									}}
-								>
-									<ChartLineIcon />
-									<ItemText label="Metrics around this line" sub={`${row.resourceName}, ${AROUND_LABEL}`} />
-								</DropdownMenuItem>
-							)}
+							<DropdownMenuItem
+								className="items-start"
+								onClick={() => {
+									goTo("metrics", {
+										range: aroundWindow(row.ts, Date.now()),
+										tokens: [{ neg: false, key: row.installation ? "component" : "resource", value: row.resourceName }],
+										focusTs: row.ts,
+									});
+								}}
+							>
+								<ChartLineIcon />
+								<ItemText label="Metrics around this line" sub={`${row.resourceName}, ${AROUND_LABEL}`} />
+							</DropdownMenuItem>
 							{e.traceId !== "" && (
 								<DropdownMenuItem
 									className="items-start"

@@ -23,7 +23,7 @@ import {
 import { LevelBadge, bodyParts, jsonPreview, levelStyle } from "./format";
 import { useObs } from "./context";
 import { LogRowMenu } from "./LogRowMenu";
-import { type LogRow, WORKLOAD_TITLE } from "./rows";
+import type { LogRow } from "./rows";
 
 const TIME_KEY = "time";
 
@@ -208,13 +208,7 @@ function Cell({ row, column }: { row: LogRow; column: ColumnKey }) {
 			return <LevelBadge level={row.level} />;
 		case "resource":
 		case "component":
-			return row.workload ? (
-				<span className="block truncate font-mono text-[12px] text-fg3" title={WORKLOAD_TITLE}>
-					{row.resourceName}
-				</span>
-			) : (
-				<CellText text={row.resourceName} className="text-[12.5px]" />
-			);
+			return <CellText text={row.resourceName} className="text-[12.5px]" />;
 		default: {
 			const value = columnValue(row, column);
 			return value === "" ? (

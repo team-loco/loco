@@ -310,7 +310,7 @@ func TestFollowTailsFromTheEndOfTheBackfill(t *testing.T) {
 
 func podEntry(second int, pod, body string) *observabilityv1.LogEntry {
 	e := entry(second, body)
-	e.ResourceAttributes = map[string]string{"k8s.pod.name": pod}
+	e.ResourceAttributes = map[string]string{"loco.replica": pod}
 	return e
 }
 
@@ -326,7 +326,7 @@ func TestTailKeepsTheSameLineFromTwoPods(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d entries, want 2", len(got))
 	}
-	pods := []string{got[0].GetResourceAttributes()["k8s.pod.name"], got[1].GetResourceAttributes()["k8s.pod.name"]}
+	pods := []string{got[0].GetResourceAttributes()["loco.replica"], got[1].GetResourceAttributes()["loco.replica"]}
 	if want := []string{"app-a", "app-b"}; !slices.Equal(pods, want) {
 		t.Fatalf("pods = %v, want %v", pods, want)
 	}

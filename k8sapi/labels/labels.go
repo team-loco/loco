@@ -3,7 +3,7 @@ package labels
 const (
 	LabelApp            = "app"
 	ControllerManagedBy = "loco-controller"
-	// keep in sync with labelBuildID in cmd/internal/logstream/logstream.go
+	// the collectors tag pods with it as the loco.build.id telemetry attribute (charts/loco-worker/values.yaml)
 	LabelBuildID        = "loco.io/build-id"
 	LabelManagedBy      = "app.kubernetes.io/managed-by"
 	LabelOrganizationID = "loco.io/organization-id"

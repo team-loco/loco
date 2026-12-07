@@ -7,14 +7,16 @@ from pathlib import Path
 
 import pytest
 from helpers import (
+    RELEASE_NAMESPACE,
     chart_values,
+    collector_relays,
     post_otlp,
     read_output,
     render_chart,
     run_collector,
     wait_for,
 )
-from test_platform_telemetry import own_metrics, platform_pipeline_config
+from test_platform_telemetry import configured, own_metrics, platform_pipeline_config
 
 
 def yaml_document(text):
@@ -300,6 +302,64 @@ def test_control_plane_logs_preserve_typed_fields_and_drop_export_feedback(tmp_p
         item["key"]: item["value"]
         for item in attributes["request"]["kvlistValue"]["values"]
     } == {"id": {"stringValue": "synthetic"}, "attempt": {"doubleValue": 2}}
+
+
+@pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])
+def test_platform_logs_name_their_replica_instead_of_the_pod(chart, tmp_path):
+    if chart == "loco-worker":
+        relay = collector_relays(render_chart(chart, configured()))[
+            "node-collector-agent"
+        ]
+        pipeline = "logs/platform"
+    else:
+        documents = render_chart(
+            chart, {"platformTelemetry": {"enabled": True, "region": "test-region"}}
+        )
+        relay = control_plane_config(documents, "node-collector")
+        pipeline = "logs"
+    config = platform_pipeline_config(relay, pipeline)
+    processors = config["service"]["pipelines"]["logs"]["processors"]
+    processors[:] = [
+        name for name in processors if name.startswith(("transform/", "resource/"))
+    ]
+    config["processors"] = {name: config["processors"][name] for name in processors}
+    resource = {
+        "k8s.namespace.name": RELEASE_NAMESPACE,
+        "k8s.pod.name": "api-7c9f8d6b5-x2k4q",
+        "k8s.pod.uid": "synthetic-pod",
+        "k8s.deployment.name": "api",
+        "k8s.container.name": "api",
+    }
+    payload = {
+        "resourceLogs": [
+            {
+                "resource": {
+                    "attributes": [
+                        {"key": key, "value": {"stringValue": value}}
+                        for key, value in resource.items()
+                    ]
+                },
+                "scopeLogs": [{"logRecords": [{"body": {"stringValue": "started"}}]}],
+            }
+        ]
+    }
+    with run_collector(
+        tmp_path, config, "node-collector-agent", chart=chart
+    ) as collector:
+        post_otlp(collector, "logs", payload)
+        received = read_output(
+            collector,
+            lambda document: [
+                {
+                    item["key"]: item["value"]["stringValue"]
+                    for item in resource["resource"]["attributes"]
+                }
+                for resource in document["resourceLogs"]
+            ],
+            1,
+        )
+    assert received[0]["loco.replica"] == "7c9f8d6b5-x2k4q", received
+    assert not {"k8s.pod.name", "k8s.deployment.name"} & received[0].keys(), received
 
 
 @pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])

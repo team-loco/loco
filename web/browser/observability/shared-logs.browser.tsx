@@ -7,7 +7,6 @@ import { controlsApi, entries, pilot, renderControls, stamp, withLogs } from "./
 
 const lines = () => page.getByRole("region", { name: "Log lines", exact: true });
 const detail = () => page.getByRole("dialog");
-const search = () => page.getByRole("combobox", { name: "Search and filter" });
 const query = (router: Awaited<ReturnType<typeof renderControls>>["router"]) =>
 	new URLSearchParams(router.state.location.search);
 
@@ -77,46 +76,27 @@ test("custom columns and 12-hour timestamps are readable, Time resizes, and empt
 		.toBeVisible();
 });
 
-test("workload logs keep Kubernetes identity out of resource filters and offer only applicable navigation", async () => {
-	await renderControls(
+test("a line names its replica as recorded and filters by it", async () => {
+	const { router } = await renderControls(
 		withLogs([
 			create(LogEntrySchema, {
 				timestamp: stamp(5000),
 				level: LogLevel.INFO,
 				body: "Checkout request served",
 				resourceId: pilot.id,
-				resourceAttributes: { "k8s.pod.name": "controls-pilot-7d9f-x2k4p" },
-			}),
-			create(LogEntrySchema, {
-				timestamp: stamp(9000),
-				level: LogLevel.ERROR,
-				body: "Broker connection lost",
-				resourceAttributes: { "k8s.statefulset.name": "kafka", "k8s.pod.name": "kafka-0" },
+				resourceAttributes: { "loco.replica": "5c9d7f456b-m7bpt" },
 			}),
 		]),
+		"&view=logs&live=0&cols=level,resource,replica",
 	);
-	const row = lines().getByRole("row").filter({ hasText: "Broker connection lost" });
-	await expect.element(row).toMatchTextContent("kafka");
-	await expect.element(lines()).not.toMatchTextContent("unknown");
-	await expect.element(row.getByTitle("Kubernetes workload, not a Loco resource")).toBeVisible();
-	await search().fill("@resource:");
-	await expect.element(page.getByRole("option", { name: /^@resource:controls-pilot/ })).toBeVisible();
-	await expect.element(page.getByRole("option", { name: /kafka/ })).not.toBeInTheDocument();
-	await userEvent.keyboard("{Escape}");
+	const row = lines().getByRole("row").filter({ hasText: "Checkout request served" });
+	await expect.element(row).toMatchTextContent("5c9d7f456b-m7bpt");
 	await row.click();
-	await expect.element(detail().getByTitle("Kubernetes workload, not a Loco resource")).toBeVisible();
-	await expect.element(detail().getByText("@resource", { exact: true })).not.toBeInTheDocument();
-	await expect.element(detail().getByText("@k8s.statefulset.name", { exact: true })).toBeVisible();
+	await expect.element(detail().getByText("@replica", { exact: true })).toBeVisible();
+	await expect.element(detail().getByText("@loco.replica", { exact: true })).not.toBeInTheDocument();
 	await detail().getByRole("button", { name: "More for this line", exact: true }).click();
-	await expect.element(page.getByRole("menuitem", { name: /^Logs around this line/ })).toBeVisible();
-	await expect.element(page.getByRole("menuitem", { name: /^Metrics around/ })).not.toBeInTheDocument();
-	await expect.element(page.getByRole("menuitem", { name: /^View / })).not.toBeInTheDocument();
-	await userEvent.keyboard("{Escape}{Escape}");
-	await expect.element(detail()).not.toBeInTheDocument();
-	await lines().getByRole("row").filter({ hasText: "Checkout request served" }).click();
-	await expect.element(detail().getByText("@resource", { exact: true })).toBeVisible();
-	await detail().getByRole("button", { name: "More for this line", exact: true }).click();
-	await expect.element(page.getByRole("menuitem", { name: /^Metrics around/ })).toBeVisible();
+	await page.getByRole("menuitem", { name: /^Only replica 5c9d7f456b-m7bpt/ }).click();
+	await expect.poll(() => query(router).get("q")).toBe("@replica:5c9d7f456b-m7bpt");
 });
 
 test("message templates resolve known attributes and retain their original template", async () => {

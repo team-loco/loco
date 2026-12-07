@@ -53,8 +53,8 @@ func FuzzTraceSummaryQueryBindsEveryValue(f *testing.F) {
 
 func TestValidateTraceFilter(t *testing.T) {
 	for query, want := range map[string]string{
-		"checkout @status:ERROR @duration:>100 @duration:1..2 @trace:ab* @resource:web @loco.io/build-id:b": "",
-		"@http.response.status_code:>=500 @level:1..2 @region:x":                                            "",
+		"checkout @status:ERROR @duration:>100 @duration:1..2 @trace:ab* @resource:web @loco.build.id:b": "",
+		"@http.response.status_code:>=500 @level:1..2 @region:x":                                         "",
 		"a (@loco.workspace.id:w)": "@loco.workspace.id is reserved; use @resource at position 4",
 		"@status:failed":           "@status is ok or error at position 1",
 		"-@status:err*":            "@status is ok or error at position 2",

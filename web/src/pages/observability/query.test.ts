@@ -205,7 +205,7 @@ describe("log queries", () => {
 
 	test("says why an attribute key can't be filtered", () => {
 		expect(queryKeyReason("http.status_code", "logs")).toBeNull();
-		expect(queryKeyReason("loco.io/build-id", "logs")).toBeNull();
+		expect(queryKeyReason("loco.build.id", "logs")).toBeNull();
 		expect(queryKeyReason("loco.workspace.id", "logs")).toContain("Loco sets");
 		expect(queryKeyReason("level", "logs")).toContain("built-in");
 		expect(queryKeyReason("has space", "logs")).toContain("can't be written");
@@ -284,7 +284,6 @@ describe("installation scope fields", () => {
 		const row = toRows([entry], new Map(), true)[0];
 		if (row === undefined) throw new Error("no row");
 		expect(row.resourceName).toBe("loco-api");
-		expect(row.workload).toBe(false);
 		expect(columnValue(row, "cluster")).toBe("control-plane");
 	});
 });

@@ -35,6 +35,7 @@ import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { notFound, resourceMissing } from "@/lib/not-found";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentStatus } from "@/lib/resource-status";
+import { replicaOf, resourceWorkload } from "@/lib/replica";
 import { activitySearch, buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { NoticeBanner, SecretsChangedNotice } from "@/pages/resource/Banners";
@@ -525,7 +526,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							onRange={(next) => {
 								void setParams({ range: next });
 							}}
-							replicaLogsHref={(replica) => obsLink("logs", { key: "replica", value: replica })}
+							replicaLogsHref={(pod) =>
+								obsLink("logs", { key: "replica", value: replicaOf(pod, resourceWorkload(resource.id)) })
+							}
 						/>
 					) : (
 						<Section>

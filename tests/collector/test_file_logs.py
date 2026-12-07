@@ -1,14 +1,19 @@
+import copy
 import json
+import sys
 
-from helpers import read_output, run_collector
+from helpers import fake_kubernetes, read_output, run_collector
 
 POD_LOGS = "/var/log/pods"
 TEST_LOGS = "/data/pods"
 TIMESTAMP = "2026-10-19T12:00:00.000000000Z"
 
 
-def file_log_pipeline(relays):
-    """The node collector's file-log receiver and processors, reading pod logs from /data/pods."""
+def file_log_pipeline(relays, enrich=False):
+    """The node collector's file-log receiver and processors, reading pod logs from /data/pods.
+
+    Without enrich, the pipeline leaves out pod lookups; with it, they read the API /data/kubeconfig names.
+    """
     config = relays["node-collector-agent"]
     receiver = json.loads(
         json.dumps(config["receivers"]["file_log"]).replace(POD_LOGS, TEST_LOGS)
@@ -18,11 +23,16 @@ def file_log_pipeline(relays):
     processors = [
         name
         for name in config["service"]["pipelines"]["logs"]["processors"]
-        if not name.startswith(("memory_limiter", "k8s_attributes"))
+        if name != "memory_limiter"
+        and (enrich or not name.startswith("k8s_attributes"))
     ]
+    settings = {name: copy.deepcopy(config["processors"][name]) for name in processors}
+    for name, processor in settings.items():
+        if name.startswith("k8s_attributes"):
+            processor.update(auth_type="kubeConfig", wait_for_metadata=True)
     return {
         "receivers": {"file_log": receiver},
-        "processors": {name: config["processors"][name] for name in processors},
+        "processors": settings,
         "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
         "service": {
             "pipelines": {
@@ -36,15 +46,16 @@ def file_log_pipeline(relays):
     }
 
 
-def write_pod_log(directory, namespace, lines, pod="app", container="app"):
+def write_pod_log(
+    directory,
+    namespace,
+    lines,
+    pod="app",
+    container="app",
+    uid="00000000-0000-4000-8000-000000000001",
+):
     """Write lines to a container log file; a (stream, line) pair sets the line's stream, which is stdout otherwise."""
-    path = (
-        directory
-        / "pods"
-        / f"{namespace}_{pod}_00000000-0000-4000-8000-000000000001"
-        / container
-        / "0.log"
-    )
+    path = directory / "pods" / f"{namespace}_{pod}_{uid}" / container / "0.log"
     path.parent.mkdir(parents=True)
     entries = (line if isinstance(line, tuple) else ("stdout", line) for line in lines)
     path.write_text(
@@ -211,3 +222,128 @@ def test_http_echo_access_lines_leave_no_empty_records(worker_relays, tmp_path):
     ) as collector:
         records = collected_records(collector, len(expected))
     assert sorted(map(body, records)) == expected
+
+
+NODE = "node-a"
+WORKLOAD_NAMESPACE = "loco-ws-a"
+TENANCY = {
+    "loco.io/organization-id": "organization-a",
+    "loco.io/workspace-id": "workspace-a",
+    "loco.io/environment-id": "environment-a",
+    "loco.io/resource-id": "resource-a",
+    "loco.io/build-id": "build-a",
+}
+
+
+def workload_pod(name, uid, owner, labels=None):
+    return {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+            "name": name,
+            "namespace": WORKLOAD_NAMESPACE,
+            "uid": uid,
+            "labels": TENANCY | (labels or {}),
+            "ownerReferences": [owner],
+            "resourceVersion": "1",
+        },
+        "spec": {
+            "nodeName": NODE,
+            "containers": [{"name": "app", "image": "example/app:test"}],
+        },
+        "status": {"podIP": "10.0.0.2"},
+    }
+
+
+def resource_attributes(resource):
+    return {
+        item["key"]: item["value"]["stringValue"]
+        for item in resource["resource"]["attributes"]
+    }
+
+
+def test_workload_logs_carry_only_the_attributes_loco_reads(worker_relays, tmp_path):
+    deployment_uid = "00000000-0000-4000-8000-000000000002"
+    job_uid = "00000000-0000-4000-8000-000000000003"
+    replica_set = "resource-a-5c9d7f456b"
+    objects = {
+        "/api/v1/pods": [
+            workload_pod(
+                f"{replica_set}-m7bpt",
+                deployment_uid,
+                {
+                    "apiVersion": "apps/v1",
+                    "kind": "ReplicaSet",
+                    "name": replica_set,
+                    "uid": "rs-a",
+                },
+                {"pod-template-hash": "5c9d7f456b"},
+            ),
+            workload_pod(
+                "migrate-a-x7k2p",
+                job_uid,
+                {
+                    "apiVersion": "batch/v1",
+                    "kind": "Job",
+                    "name": "migrate-a",
+                    "uid": "job-a",
+                },
+                TENANCY | {"loco.io/job-run-id": "run-a"},
+            ),
+        ],
+    }
+    write_pod_log(
+        tmp_path,
+        WORKLOAD_NAMESPACE,
+        ["GET / 200"],
+        f"{replica_set}-m7bpt",
+        uid=deployment_uid,
+    )
+    write_pod_log(
+        tmp_path,
+        WORKLOAD_NAMESPACE,
+        [("stderr", "migrated")],
+        "migrate-a-x7k2p",
+        uid=job_uid,
+    )
+    config = file_log_pipeline(worker_relays, enrich=True)
+    host_gateway = (
+        ["--add-host", "host.docker.internal:host-gateway"]
+        if sys.platform == "linux"
+        else []
+    )
+    with (
+        fake_kubernetes(tmp_path, objects),
+        run_collector(
+            tmp_path,
+            config,
+            "node-collector-agent",
+            *host_gateway,
+            "--env",
+            "KUBECONFIG=/data/kubeconfig",
+            "--env",
+            f"OTEL_K8S_NODE_NAME={NODE}",
+        ) as collector,
+    ):
+        resources = read_output(collector, lambda document: document["resourceLogs"], 2)
+    tenancy = {
+        "loco.organization.id": "organization-a",
+        "loco.workspace.id": "workspace-a",
+        "loco.environment.id": "environment-a",
+        "loco.resource.id": "resource-a",
+        "loco.build.id": "build-a",
+        "loco.region": "local-1",
+    }
+    assert sorted(
+        (resource_attributes(resource) for resource in resources),
+        key=lambda attributes: attributes["loco.replica"],
+    ) == [
+        {**tenancy, "loco.replica": "5c9d7f456b-m7bpt"},
+        {**tenancy, "loco.replica": "x7k2p", "loco.run.id": "run-a"},
+    ]
+    assert [
+        {item["key"] for item in record["attributes"]}
+        for resource in resources
+        for scope in resource["scopeLogs"]
+        for record in scope["logRecords"]
+    ] == [{"log.iostream"}, {"log.iostream"}]

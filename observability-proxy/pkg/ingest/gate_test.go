@@ -376,6 +376,19 @@ func requireClusterStamp(t *testing.T, resource pcommon.Resource) {
 	}
 }
 
+// requireLogClusterStamp checks a workspace's log resource drops the cluster the client sent and a
+// resource outside every workspace carries the token's cluster.
+func requireLogClusterStamp(t *testing.T, resource pcommon.Resource) {
+	t.Helper()
+	if workspaceOf(resource) == "" {
+		requireClusterStamp(t, resource)
+		return
+	}
+	if value, ok := resource.Attributes().Get(clusterAttribute); ok {
+		t.Fatalf("workspace log resource has %s = %v, want none", clusterAttribute, value.AsRaw())
+	}
+}
+
 func requireRejectionMetrics(t *testing.T, reader *sdkmetric.ManualReader, factor int) {
 	t.Helper()
 	for reason, want := range map[verdict]int{
@@ -436,7 +449,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 		if record.Body().Str() != strconv.FormatBool(true) {
 			t.Fatalf("stored a record that should be rejected: %v", record.Body().Str())
 		}
-		requireClusterStamp(t, resourceLogs.Resource())
+		requireLogClusterStamp(t, resourceLogs.Resource())
 	}
 
 	tracesRequest := ptraceotlp.NewExportRequestFromTraces(tenancyTraces(now))

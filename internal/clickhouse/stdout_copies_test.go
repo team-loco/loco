@@ -12,19 +12,21 @@ import (
 )
 
 const (
-	exportingPodUID = "pod-exporting"
-	stdoutPodUID    = "pod-stdout"
-	stoppedPodUID   = "pod-stopped"
-	otlpBody        = "GetCart called with userId={userId}"
-	stdoutCopyBody  = "info: GetCart called with userId=42"
-	stderrBody      = "panic: boom"
-	otherStdoutBody = "GET /health 200"
-	stoppedOTLPBody = "exported before the window"
-	stoppedBody     = "printed after exporting stopped"
-	stdoutStream    = "stdout"
-	jobPodUID       = "pod-job"
-	jobOTLPBody     = "backup started"
-	jobStdoutBody   = "backup failed: disk full"
+	exportingReplica = "5c9d7f456b-m7bpt"
+	stdoutReplica    = "5c9d7f456b-q2xkd"
+	stoppedReplica   = "5c9d7f456b-z8wrn"
+	jobReplica       = "x7k2p"
+	otlpBody         = "GetCart called with userId={userId}"
+	stdoutCopyBody   = "info: GetCart called with userId=42"
+	stderrBody       = "panic: boom"
+	otherStdoutBody  = "GET /health 200"
+	stoppedOTLPBody  = "exported before the window"
+	stoppedBody      = "printed after exporting stopped"
+	stdoutStream     = "stdout"
+	jobOTLPBody      = "backup started"
+	jobStdoutBody    = "backup failed: disk full"
+	// otherResourceBody is stdout of another resource's replica named like an exporting one.
+	otherResourceBody = "GET /orders 200"
 )
 
 func (f *queryFixture) insertPodLogs(t *testing.T, window time.Time) {
@@ -34,21 +36,22 @@ func (f *queryFixture) insertPodLogs(t *testing.T, window time.Time) {
 		t.Fatal(err)
 	}
 	for _, row := range []struct {
-		pod, stream, body string
-		offset            time.Duration
+		resource, replica, stream, body string
+		offset                          time.Duration
 	}{
-		{jobPodUID, "", jobOTLPBody, 5 * time.Second},
-		{jobPodUID, stdoutStream, jobStdoutBody, 6 * time.Second},
-		{exportingPodUID, "", otlpBody, time.Second},
-		{exportingPodUID, stdoutStream, stdoutCopyBody, 2 * time.Second},
-		{exportingPodUID, "stderr", stderrBody, 3 * time.Second},
-		{stdoutPodUID, stdoutStream, otherStdoutBody, 2 * time.Second},
-		{stoppedPodUID, "", stoppedOTLPBody, -time.Minute},
-		{stoppedPodUID, stdoutStream, stoppedBody, 4 * time.Second},
+		{testResourceID, jobReplica, "", jobOTLPBody, 5 * time.Second},
+		{testResourceID, jobReplica, stdoutStream, jobStdoutBody, 6 * time.Second},
+		{testResourceID, exportingReplica, "", otlpBody, time.Second},
+		{testResourceID, exportingReplica, stdoutStream, stdoutCopyBody, 2 * time.Second},
+		{testResourceID, exportingReplica, "stderr", stderrBody, 3 * time.Second},
+		{testResourceID, stdoutReplica, stdoutStream, otherStdoutBody, 2 * time.Second},
+		{testResourceID, stoppedReplica, "", stoppedOTLPBody, -time.Minute},
+		{testResourceID, stoppedReplica, stdoutStream, stoppedBody, 4 * time.Second},
+		{testWorkerResourceID, exportingReplica, stdoutStream, otherResourceBody, 7 * time.Second},
 	} {
-		attributes := tenantAttributes(testUnknownWorkspaceID, testEnvironmentID, testResourceID)
-		attributes["k8s.pod.uid"] = row.pod
-		if row.pod == jobPodUID {
+		attributes := tenantAttributes(testUnknownWorkspaceID, testEnvironmentID, row.resource)
+		attributes["loco.replica"] = row.replica
+		if row.replica == jobReplica {
 			attributes["loco.run.id"] = "run-id"
 		}
 		record := map[string]string{}
@@ -73,11 +76,11 @@ func TestLogQueriesHideStdoutCopiesOfOTLPLogs(t *testing.T) {
 		start time.Time
 		want  []string
 	}{
-		{"pod stopped exporting before the window", window, []string{
-			otlpBody, otherStdoutBody, stderrBody, stoppedBody, jobOTLPBody, jobStdoutBody,
+		{"replica stopped exporting before the window", window, []string{
+			otlpBody, otherStdoutBody, stderrBody, stoppedBody, jobOTLPBody, jobStdoutBody, otherResourceBody,
 		}},
 		{"window covers every export", window.Add(-2 * time.Minute), []string{
-			stoppedOTLPBody, otlpBody, otherStdoutBody, stderrBody, jobOTLPBody, jobStdoutBody,
+			stoppedOTLPBody, otlpBody, otherStdoutBody, stderrBody, jobOTLPBody, jobStdoutBody, otherResourceBody,
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
