@@ -185,6 +185,22 @@ async function dragColumn(table: ReturnType<typeof page.getByRole>, label: strin
 	await expect.poll(() => width(table, label)).toBeCloseTo(before + dx, 0);
 }
 
+async function moveColumn(table: ReturnType<typeof page.getByRole>, from: string, to: string) {
+	const box = (name: string) =>
+		table.getByRole("columnheader", { name, exact: true }).element().getBoundingClientRect();
+	const source = box(from);
+	const target = box(to);
+	const y = source.y + source.height / 2;
+	const x = source.x + source.width / 2;
+	const end = target.x + target.width / 2;
+	await userEvent.pointer([
+		{ keys: "[MouseLeft>]", coords: { x, y } },
+		{ coords: { x: x + Math.sign(end - x) * 8, y } },
+		{ coords: { x: end, y } },
+		{ keys: "[/MouseLeft]" },
+	]);
+}
+
 async function resizeAndRemount<T>(
 	table: ReturnType<typeof page.getByRole>,
 	column: string,
@@ -393,31 +409,15 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 		return await renderTraces(logsApi(), shared);
 	});
 	await dragColumn(table, "Message", -120);
-	const region = table.getByRole("columnheader", { name: "Region", exact: true });
-	const resource = table.getByRole("columnheader", { name: "Resource", exact: true });
-	await expect.element(region).toHaveAttribute("draggable", "true");
-	await expect
-		.element(table.getByRole("columnheader", { name: "Message", exact: true }))
-		.toHaveAttribute("draggable", "false");
-	const transfer = new DataTransfer();
-	const fire = (target: typeof region, type: string) =>
-		target.element().dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true }));
-	fire(region, "dragstart");
-	fire(resource, "dragover");
-	await expect.element(resource).toHaveAttribute("data-drop", "start");
-	fire(table.getByRole("columnheader", { name: "Message", exact: true }), "dragover");
-	await expect.element(resource).not.toHaveAttribute("data-drop");
-	fire(resource, "dragover");
-	fire(resource, "drop");
-	fire(region, "dragend");
-	await expect.element(resource).not.toHaveAttribute("data-drop");
-	await expect
-		.poll(() => new URLSearchParams(reopened.router.state.location.search).get("cols"))
-		.toMatch(/^level,region,resource/);
-	fire(region, "dragstart");
-	fire(resource, "dragover");
-	await expect.element(resource).toHaveAttribute("data-drop", "end");
-	fire(region, "dragend");
+	const headers = () =>
+		[...table.element().querySelectorAll("[role=columnheader]")].map((head) => head.getAttribute("aria-label"));
+	table.element().parentElement!.scrollLeft = 0;
+	await moveColumn(table, "Region", "Resource");
+	await expect.poll(() => headers().slice(0, 4)).toEqual(["Time", "Level", "Region", "Resource"]);
+	await moveColumn(table, "Time", "Level");
+	await expect.poll(() => headers().slice(0, 2)).toEqual(["Level", "Time"]);
+	expect(headers().at(-1)).toBe("Actions");
+	expect(new URLSearchParams(reopened.router.state.location.search).get("sort")).toBeNull();
 	const scroller = table.element().parentElement!;
 	expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
 	await userEvent.wheel(table.getByRole("cell").nth(3), { delta: { x: 300, y: 0 } });

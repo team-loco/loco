@@ -1,6 +1,7 @@
 import { ColumnPicker, type ColumnPickerProps } from "./ColumnPicker";
 import { columnCanHide, defaultColumnVisibility, parseColumnVisibility } from "./column-visibility";
 import {
+	columnOrderingFeature,
 	columnResizingFeature,
 	columnSizingFeature,
 	columnVisibilityFeature,
@@ -17,6 +18,7 @@ import {
 	type Column,
 	type ColumnDef,
 	type ColumnDefTemplate,
+	type ColumnOrderState,
 	type ColumnSizingState,
 	type Header,
 	type ReactTable,
@@ -26,21 +28,22 @@ import {
 	type Table as TanStackTable,
 	type TableOptions,
 } from "@tanstack/react-table";
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
+import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import {
 	Fragment,
+	useLayoutEffect,
 	useRef,
 	useState,
 	type CSSProperties,
-	type Dispatch,
-	type HTMLAttributes,
 	type KeyboardEvent,
 	type MouseEvent,
 	type ReactElement,
 	type ReactNode,
-	type RefObject,
-	type SetStateAction,
 } from "react";
 
 import { ColumnResizeHandle } from "@/components/design/ColumnResizeHandle";
@@ -77,13 +80,12 @@ export interface DataColumnMeta {
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
 	label?: string;
-	/** Lets the viewer drag the header onto another movable column's header to reorder them; needs the table's `onColumnMove`. */
-	movable?: boolean;
 	cellClassName?: string;
 	defaultHidden?: boolean;
 }
 
 export const dataTableFeatures = tableFeatures({
+	columnOrderingFeature,
 	columnVisibilityFeature,
 	columnSizingFeature,
 	columnResizingFeature,
@@ -121,6 +123,19 @@ function parseSizing(value: unknown): ColumnSizingState {
 	);
 }
 
+function parseOrder(value: unknown): ColumnOrderState {
+	return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+}
+
+/** The stored order of the column ids; a column it lacks follows the column before it in `ids`. */
+function columnOrder(ids: string[], stored: ColumnOrderState): ColumnOrderState {
+	const order = stored.filter((id) => ids.includes(id));
+	ids.forEach((id, index) => {
+		if (!order.includes(id)) order.splice(index === 0 ? 0 : order.indexOf(ids[index - 1]!) + 1, 0, id);
+	});
+	return order;
+}
+
 /** Renders a column's header or cell template in one component type, so columns rebuilt on each render keep their state, such as an open menu. */
 function Template<P extends object>({
 	render,
@@ -132,7 +147,7 @@ function Template<P extends object>({
 	return typeof render === "function" ? (render(context) as ReactNode) : render;
 }
 
-/** Shared column controls and browser-persisted widths and visibility. Callers can keep either in URL state instead. */
+/** Shared column controls and browser-persisted widths, visibility and order. Callers can keep widths or visibility in URL state instead. */
 export function useDataTable<T extends RowData>(
 	id: string,
 	options: Omit<TableOptions<Features, T>, "features" | "columns"> & {
@@ -148,6 +163,7 @@ export function useDataTable<T extends RowData>(
 		options.onColumnVisibilityChange === undefined ? `table.${id}.columns` : null,
 		parseColumnVisibility,
 	);
+	const [order, setOrder] = useLayout(`table.${id}.order`, parseOrder);
 	const hasChoices = columnPicker !== undefined || options.columns.some(columnCanHide);
 	const columns = options.columns.map((column) => {
 		if (column.meta?.pinEnd === true) {
@@ -189,6 +205,13 @@ export function useDataTable<T extends RowData>(
 				...fixedVisibility,
 			},
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
+			columnOrder: columnOrder(
+				columns.map((column) => column.id),
+				order,
+			),
+		},
+		onColumnOrderChange: (updater) => {
+			setOrder((current) => functionalUpdate(updater, current));
 		},
 		onColumnVisibilityChange: options.onColumnVisibilityChange ?? setVisibility,
 		onColumnSizingChange:
@@ -325,69 +348,18 @@ function pinOf<T extends RowData>(column: Column<Features, T>, index: number): "
 	return column.columnDef.meta?.pinEnd === true ? "end" : undefined;
 }
 
-interface ColumnDrag {
-	/** The column being dragged; a ref, so events dispatched before React re-renders already see it. */
-	fromRef: RefObject<string | null>;
-	/** The dragged column and the movable column the pointer is over. */
-	state: { from: string; over: string | null } | null;
-	setState: Dispatch<SetStateAction<{ from: string; over: string | null } | null>>;
-	/** The column's place among the visible columns. */
-	indexOf: (id: string) => number;
-}
+// A dragged header moves its column's cells through these variables on the table.
+const MOVE = (index: number) => `--column-move-${index}`;
+const EASE = (index: number) => `--column-ease-${index}`;
+const LIFT = (index: number) => `--column-lift-${index}`;
 
-// Drag attributes for the header of column id; only a movable column drags or accepts a drop.
-// The drop target's data-drop names the edge the dragged column lands on.
-function columnMoveProps(
-	id: string,
-	movable: boolean,
-	drag: ColumnDrag,
-	onMove: (from: string, to: string) => void,
-): HTMLAttributes<HTMLElement> & { "data-drop": "start" | "end" | undefined } {
-	const state = drag.state;
-	let edge: "start" | "end" | undefined;
-	if (state?.over === id && state.from !== id) edge = drag.indexOf(state.from) < drag.indexOf(id) ? "end" : "start";
-	const end = () => {
-		drag.fromRef.current = null;
-		drag.setState(null);
-	};
+/** Follows the column's header while it is dragged or makes way for another; the lift paints over the cell's own background. */
+function followHeader(index: number, pinned: boolean): CSSProperties {
 	return {
-		draggable: movable,
-		"data-drop": edge,
-		className: cn(
-			movable && "cursor-grab",
-			state?.from === id && "opacity-40",
-			"data-[drop=start]:shadow-[inset_2px_0_0_var(--color-foreground)]",
-			"data-[drop=end]:shadow-[inset_-2px_0_0_var(--color-foreground)]",
-		),
-		onDragStart: (event) => {
-			event.dataTransfer.effectAllowed = "move";
-			event.dataTransfer.setData("text/plain", id);
-			const label = event.currentTarget.querySelector("[data-slot=column-label]");
-			if (label !== null) {
-				const box = label.getBoundingClientRect();
-				const x = Math.min(Math.max(event.clientX - box.left, 0), box.width);
-				event.dataTransfer.setDragImage(label, x, box.height / 2);
-			}
-			drag.fromRef.current = id;
-			// The fade waits a tick: the browser captures the drag image after this handler returns.
-			setTimeout(() => {
-				if (drag.fromRef.current === id) drag.setState((prev) => prev ?? { from: id, over: null });
-			});
-		},
-		onDragOver: (event) => {
-			const dragged = drag.fromRef.current;
-			if (dragged === null) return;
-			if (movable) event.preventDefault();
-			const over = movable ? id : null;
-			if (drag.state?.over !== over) drag.setState({ from: dragged, over });
-		},
-		onDrop: (event) => {
-			event.preventDefault();
-			const dragged = drag.fromRef.current;
-			if (dragged !== null && movable && dragged !== id) onMove(dragged, id);
-			end();
-		},
-		onDragEnd: end,
+		transform: `var(${MOVE(index)}, none)`,
+		transition: `var(${EASE(index)}, none)`,
+		zIndex: `var(${LIFT(index)}, ${pinned ? 1 : "auto"})`,
+		backgroundImage: `var(${LIFT(index)}-bg, none)`,
 	};
 }
 
@@ -401,9 +373,11 @@ function DataTableHead<T extends RowData>({
 	bounds,
 	grow,
 	onPreview,
-	moveProps,
+	index,
+	movable,
 }: {
-	moveProps: ((id: string) => HTMLAttributes<HTMLElement>) | undefined;
+	index: number;
+	movable: boolean;
 	header: Header<Features, T>;
 	sorted: false | SortDirection;
 	width: number;
@@ -413,7 +387,24 @@ function DataTableHead<T extends RowData>({
 	onPreview: (width: number | null) => void;
 }) {
 	const { column } = header;
-	const { className: moveClass, ...moveHandlers } = moveProps?.(column.id) ?? {};
+	const { setNodeRef, listeners, node, transform, transition, isDragging } = useSortable({
+		id: column.id,
+		disabled: !movable,
+	});
+	const move = CSS.Translate.toString(transform);
+	useLayoutEffect(() => {
+		const style = node.current?.closest("table")?.style;
+		if (style === undefined) return;
+		style.setProperty(MOVE(index), move ?? "none");
+		style.setProperty(EASE(index), transition ?? "none");
+		if (isDragging) {
+			style.setProperty(LIFT(index), "2");
+			style.setProperty(`${LIFT(index)}-bg`, "linear-gradient(var(--panel2), var(--panel2))");
+		}
+		return () => {
+			for (const name of [MOVE(index), EASE(index), LIFT(index), `${LIFT(index)}-bg`]) style.removeProperty(name);
+		};
+	}, [node, index, move, transition, isDragging]);
 	const align = alignOf(column);
 	const label = <Template render={column.columnDef.header} context={header.getContext()} />;
 	const Arrow = sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
@@ -429,11 +420,13 @@ function DataTableHead<T extends RowData>({
 				sorted !== false && "text-foreground",
 				align === "end" && "justify-end",
 				pin !== undefined && PINNED,
-				moveClass,
+				movable && "cursor-grab touch-none",
+				isDragging && "z-2 cursor-grabbing bg-panel2",
 			)}
-			style={bounds}
+			style={{ ...bounds, transform: move, transition }}
 			aria-sort={sorted === false ? undefined : ARIA_SORT[sorted]}
-			{...moveHandlers}
+			ref={setNodeRef}
+			{...listeners}
 		>
 			{column.getCanSort() ? (
 				<button
@@ -444,9 +437,7 @@ function DataTableHead<T extends RowData>({
 					)}
 					onClick={column.getToggleSortingHandler()}
 				>
-					<span data-slot="column-label" className="truncate">
-						{label}
-					</span>
+					<span className="truncate">{label}</span>
 					{/* A zero-width slot: a header needs no more room than its label. */}
 					<span aria-hidden="true" className="relative flex w-0 items-center self-stretch">
 						<Arrow
@@ -459,9 +450,7 @@ function DataTableHead<T extends RowData>({
 					</span>
 				</button>
 			) : (
-				<span data-slot="column-label" className="inline-flex min-w-0 items-center gap-2 truncate">
-					{label}
-				</span>
+				<span className="inline-flex min-w-0 items-center gap-2 truncate">{label}</span>
 			)}
 			{column.getCanResize() && pin !== "end" && (
 				<ColumnResizeHandle
@@ -512,7 +501,6 @@ export function DataTable<T extends RowData>({
 	renderExpanded,
 	className,
 	label,
-	onColumnMove,
 }: {
 	table: ReactTable<Features, T>;
 	/** Content of the single row shown when there are no rows; null shows none. */
@@ -537,27 +525,13 @@ export function DataTable<T extends RowData>({
 	renderExpanded?: (row: Row<Features, T>) => ReactNode;
 	className?: string;
 	label?: string;
-	/** Called when a movable column's header is dropped on another's, with the dragged and target column ids. */
-	onColumnMove?: (from: string, to: string) => void;
 }) {
 	const columns = table.getVisibleLeafColumns();
-	const fromRef = useRef<string | null>(null);
-	const [dragState, setDragState] = useState<ColumnDrag["state"]>(null);
-	const moveProps =
-		onColumnMove === undefined
-			? undefined
-			: (id: string) =>
-					columnMoveProps(
-						id,
-						columns.find((c) => c.id === id)?.columnDef.meta?.movable === true,
-						{
-							fromRef,
-							state: dragState,
-							setState: setDragState,
-							indexOf: (column) => columns.findIndex((c) => c.id === column),
-						},
-						onColumnMove,
-					);
+	const ids = columns.map((column) => column.id);
+	// Every column moves but the one pinned to the end.
+	const movableIds = columns.filter((column) => column.columnDef.meta?.pinEnd !== true).map((column) => column.id);
+	// A short move first, so a click on the header still sorts it.
+	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 	const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
 	const sizing =
 		preview === null ? table.state.columnSizing : { ...table.state.columnSizing, [preview.id]: preview.width };
@@ -574,168 +548,184 @@ export function DataTable<T extends RowData>({
 			data-separators=""
 			className="@container relative w-full overflow-x-auto [--row-h:52px]"
 		>
-			<table
-				data-slot="table"
-				aria-label={label}
-				className={cn(
-					"grid w-full text-[13px] [&_td]:px-2.5 [&_th]:px-2.5",
-					"[&_tr>:first-child]:pl-2.5 [&_tr>:last-child]:pr-2.5",
-					className,
-				)}
-				style={{ gridTemplateColumns: gridTracks(columns, sizing) }}
+			<DndContext
+				sensors={sensors}
+				collisionDetection={closestCenter}
+				modifiers={[restrictToHorizontalAxis]}
+				onDragEnd={({ active, over }) => {
+					if (over === null || active.id === over.id) return;
+					table.setColumnOrder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+				}}
 			>
-				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
-					{table.getHeaderGroups().map((group) => (
-						<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
-							{group.headers.map((header, index) => (
-								<DataTableHead
-									key={header.id}
-									header={header}
-									sorted={header.column.getIsSorted()}
-									width={widthOf(header.column, sizing)}
-									pin={pinOf(header.column, index)}
-									bounds={fitBounds(header.column, sizing, index)}
-									grow={index === growIndex}
-									moveProps={moveProps}
-									onPreview={(width) => {
-										setPreview(width === null ? null : { id: header.column.id, width });
-									}}
-								/>
-							))}
-						</TableRow>
-					))}
-				</TableHeader>
-				<TableBody role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr:last-child]:border-0">
-					{loading &&
-						Array.from({ length: skeletonRows }, (_, i) => (
-							<TableRow
-								role="row"
-								key={i}
-								data-ruled={skeleton === undefined ? "" : undefined}
-								className={cn(ROW, "hover:bg-transparent", skeleton !== undefined && "border-b-0")}
-							>
-								{skeleton === undefined &&
-									columns.map((column, index) => (
-										<TableCell
-											key={column.id}
-											role="cell"
-											style={fitBounds(column, sizing, index)}
-											className="flex h-(--row-h) min-w-0 items-center"
-										>
-											{column.columnDef.meta?.pinEnd === true ? <Skeleton className="h-3 w-7 shrink-0" /> : BAR}
-										</TableCell>
+				<table
+					data-slot="table"
+					aria-label={label}
+					className={cn(
+						"grid w-full text-[13px] [&_td]:px-2.5 [&_th]:px-2.5",
+						"[&_tr>:first-child]:pl-2.5 [&_tr>:last-child]:pr-2.5",
+						className,
+					)}
+					style={{ gridTemplateColumns: gridTracks(columns, sizing) }}
+				>
+					<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
+						{table.getHeaderGroups().map((group) => (
+							<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
+								<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
+									{group.headers.map((header, index) => (
+										<DataTableHead
+											key={header.id}
+											header={header}
+											sorted={header.column.getIsSorted()}
+											width={widthOf(header.column, sizing)}
+											pin={pinOf(header.column, index)}
+											bounds={fitBounds(header.column, sizing, index)}
+											grow={index === growIndex}
+											index={index}
+											movable={movableIds.includes(header.column.id)}
+											onPreview={(width) => {
+												setPreview(width === null ? null : { id: header.column.id, width });
+											}}
+										/>
 									))}
-								{skeleton !== undefined && (
-									<TableCell role="cell" className="col-span-full flex h-(--row-h) items-center">
-										{skeleton}
-									</TableCell>
-								)}
+								</SortableContext>
 							</TableRow>
 						))}
-					{!loading && rows.length === 0 && empty !== null && (
-						<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
-							<TableCell role="cell" className="col-span-full p-0 whitespace-normal">
-								{empty}
-							</TableCell>
-						</TableRow>
-					)}
-					{!loading &&
-						rows.map((row, i) => {
-							const selected = row.id === activeRowId;
-							const group = groupBy?.(row.original);
-							const previous = rows[i - 1];
-							const opensGroup =
-								group !== undefined && (previous === undefined || groupBy?.(previous.original) !== group);
-							const expanded = renderExpanded?.(row) ?? null;
-							return (
-								<Fragment key={row.id}>
-									{opensGroup && (
-										<TableRow role="row" data-group="" className={cn(ROW, "border-b-0 hover:bg-transparent")}>
-											<TableCell role="cell" className="col-span-full pt-4 pb-1.5 text-[12px] text-fg3">
-												<span>{group}</span>
+					</TableHeader>
+					<TableBody role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr:last-child]:border-0">
+						{loading &&
+							Array.from({ length: skeletonRows }, (_, i) => (
+								<TableRow
+									role="row"
+									key={i}
+									data-ruled={skeleton === undefined ? "" : undefined}
+									className={cn(ROW, "hover:bg-transparent", skeleton !== undefined && "border-b-0")}
+								>
+									{skeleton === undefined &&
+										columns.map((column, index) => (
+											<TableCell
+												key={column.id}
+												role="cell"
+												style={fitBounds(column, sizing, index)}
+												className="flex h-(--row-h) min-w-0 items-center"
+											>
+												{column.columnDef.meta?.pinEnd === true ? <Skeleton className="h-3 w-7 shrink-0" /> : BAR}
 											</TableCell>
-										</TableRow>
+										))}
+									{skeleton !== undefined && (
+										<TableCell role="cell" className="col-span-full flex h-(--row-h) items-center">
+											{skeleton}
+										</TableCell>
 									)}
-									<TableRow
-										role="row"
-										data-state={selected ? "selected" : undefined}
-										data-interactive={onRowClick === undefined ? undefined : ""}
-										aria-selected={activeRowId === undefined ? undefined : row.id === activeRowId}
-										aria-label={rowLabel?.(row)}
-										tabIndex={onRowClick === undefined ? undefined : 0}
-										onClick={
-											onRowClick === undefined
-												? undefined
-												: (event) => {
-														if (!fromControl(event)) onRowClick(row);
-													}
-										}
-										onMouseEnter={
-											onRowHover === undefined
-												? undefined
-												: () => {
-														onRowHover(row);
-													}
-										}
-										onMouseLeave={
-											onRowHover === undefined
-												? undefined
-												: () => {
-														onRowHover(null);
-													}
-										}
-										onKeyDown={
-											onRowClick === undefined
-												? undefined
-												: (event) => {
-														if (event.key !== "Enter" || fromControl(event)) return;
-														event.preventDefault();
-														onRowClick(row);
-													}
-										}
-										className={cn(
-											ROW,
-											"group/row group/nav relative outline-none has-[+[data-group]]:border-b-0",
-											expanded !== null && "border-b-0",
-											rowClassName?.(row),
-										)}
-									>
-										{row.getVisibleCells().map((cell, index) => {
-											const pin = pinOf(cell.column, index);
-											return (
-												<TableCell
-													role="cell"
-													key={cell.id}
-													data-pin={pin}
-													style={fitBounds(cell.column, sizing, index)}
-													className={cn(
-														"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
-														alignOf(cell.column) === "end" && "justify-end",
-														pin !== undefined && PINNED,
-														cell.column.columnDef.meta?.cellClassName,
-													)}
-												>
-													<Template render={cell.column.columnDef.cell} context={cell.getContext()} />
-													{onRowClick !== undefined && rowAction === "navigate" && index === primaryIndex && (
-														<NavArrow />
-													)}
+								</TableRow>
+							))}
+						{!loading && rows.length === 0 && empty !== null && (
+							<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
+								<TableCell role="cell" className="col-span-full p-0 whitespace-normal">
+									{empty}
+								</TableCell>
+							</TableRow>
+						)}
+						{!loading &&
+							rows.map((row, i) => {
+								const selected = row.id === activeRowId;
+								const group = groupBy?.(row.original);
+								const previous = rows[i - 1];
+								const opensGroup =
+									group !== undefined && (previous === undefined || groupBy?.(previous.original) !== group);
+								const expanded = renderExpanded?.(row) ?? null;
+								return (
+									<Fragment key={row.id}>
+										{opensGroup && (
+											<TableRow role="row" data-group="" className={cn(ROW, "border-b-0 hover:bg-transparent")}>
+												<TableCell role="cell" className="col-span-full pt-4 pb-1.5 text-[12px] text-fg3">
+													<span>{group}</span>
 												</TableCell>
-											);
-										})}
-									</TableRow>
-									{expanded !== null && (
-										<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
-											{/* Zero width keeps the details out of the column sizing; min-w-full then gives them the row. */}
-											<TableCell role="cell" className="col-span-full w-0 min-w-full p-0 whitespace-normal">
-												{expanded}
-											</TableCell>
+											</TableRow>
+										)}
+										<TableRow
+											role="row"
+											data-state={selected ? "selected" : undefined}
+											data-interactive={onRowClick === undefined ? undefined : ""}
+											aria-selected={activeRowId === undefined ? undefined : row.id === activeRowId}
+											aria-label={rowLabel?.(row)}
+											tabIndex={onRowClick === undefined ? undefined : 0}
+											onClick={
+												onRowClick === undefined
+													? undefined
+													: (event) => {
+															if (!fromControl(event)) onRowClick(row);
+														}
+											}
+											onMouseEnter={
+												onRowHover === undefined
+													? undefined
+													: () => {
+															onRowHover(row);
+														}
+											}
+											onMouseLeave={
+												onRowHover === undefined
+													? undefined
+													: () => {
+															onRowHover(null);
+														}
+											}
+											onKeyDown={
+												onRowClick === undefined
+													? undefined
+													: (event) => {
+															if (event.key !== "Enter" || fromControl(event)) return;
+															event.preventDefault();
+															onRowClick(row);
+														}
+											}
+											className={cn(
+												ROW,
+												"group/row group/nav relative outline-none has-[+[data-group]]:border-b-0",
+												expanded !== null && "border-b-0",
+												rowClassName?.(row),
+											)}
+										>
+											{row.getVisibleCells().map((cell, index) => {
+												const pin = pinOf(cell.column, index);
+												return (
+													<TableCell
+														role="cell"
+														key={cell.id}
+														data-pin={pin}
+														style={{
+															...fitBounds(cell.column, sizing, index),
+															...followHeader(index, pin !== undefined),
+														}}
+														className={cn(
+															"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
+															alignOf(cell.column) === "end" && "justify-end",
+															pin !== undefined && PINNED,
+															cell.column.columnDef.meta?.cellClassName,
+														)}
+													>
+														<Template render={cell.column.columnDef.cell} context={cell.getContext()} />
+														{onRowClick !== undefined && rowAction === "navigate" && index === primaryIndex && (
+															<NavArrow />
+														)}
+													</TableCell>
+												);
+											})}
 										</TableRow>
-									)}
-								</Fragment>
-							);
-						})}
-				</TableBody>
-			</table>
+										{expanded !== null && (
+											<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
+												{/* Zero width keeps the details out of the column sizing; min-w-full then gives them the row. */}
+												<TableCell role="cell" className="col-span-full w-0 min-w-full p-0 whitespace-normal">
+													{expanded}
+												</TableCell>
+											</TableRow>
+										)}
+									</Fragment>
+								);
+							})}
+					</TableBody>
+				</table>
+			</DndContext>
 		</div>
 	);
 	return scroller;
