@@ -194,15 +194,16 @@ function TraceSession({
 	const metadataReady = runnable && traces.length > 0;
 	const metadataRequested = pickerOpen || attributeKeys.length > 0;
 	const traceIds = traces.map((trace) => trace.traceId).toSorted();
+	const covered = traces.length > 0 ? tracesWindow(traces) : bounds;
 	const metadata = useQuery<
 		typeof listTraces.input | typeof listAdminTraces.input,
 		typeof listTraces.output | typeof listAdminTraces.output
 	>(
 		traceMethod,
 		{
-			...request,
 			...(installation ? { traceIds } : { scope: { ...scope, traceIds } }),
-			query: "",
+			startTime: msToTimestamp(covered.from),
+			endTime: msToTimestamp(covered.to),
 			includeAttributeKeys: pickerOpen,
 			attributeKeys,
 			pageSize: params.size,
@@ -210,8 +211,11 @@ function TraceSession({
 		{
 			enabled: metadataReady && metadataRequested,
 			staleTime: Infinity,
+			placeholderData: keepPreviousData,
 		},
 	);
+	const hasNames = metadata.data?.summaries.some((trace) => trace.availableAttributeKeys.length > 0) === true;
+	const namesLoading = pickerOpen && metadata.isFetching && !hasNames;
 	const metadataById = new Map(metadata.data?.summaries.map((trace) => [trace.traceId, trace]));
 	const displayedTraces = traces.map((trace) => ({
 		...trace,
@@ -397,7 +401,7 @@ function TraceSession({
 					</ToggleGroup>
 				</div>
 				<TraceList
-					columnsLoading={metadata.isFetching}
+					columnsLoading={namesLoading}
 					columnsError={metadata.error}
 					onPickerOpen={setPickerOpen}
 					visibleColumns={visibleColumns}
@@ -545,6 +549,21 @@ function traceColumns({
 	];
 }
 
+// Match ListTracesRequest.attribute_keys in observability.proto.
+const MAX_ATTRIBUTE_COLUMNS = 32;
+const MAX_ATTRIBUTE_KEY_BYTES = 256;
+
+function keyFits(key: string): boolean {
+	return new TextEncoder().encode(key).length <= MAX_ATTRIBUTE_KEY_BYTES;
+}
+
+/** The time the traces cover, which stays the same while a live window moves past the same traces. */
+function tracesWindow(traces: TraceSummary[]): { from: number; to: number } {
+	const starts = traces.map((trace) => timestampMs(trace.startTime));
+	const ends = traces.map((trace, i) => starts[i]! + Math.ceil(Number(trace.durationNanos) / 1e6));
+	return { from: Math.min(...starts), to: Math.max(...ends) + 1 };
+}
+
 function traceAttributeColumn(id: string, label: string): DataColumn<TraceSummary> {
 	const key = id.slice(ATTRIBUTE_PREFIX.length);
 	return {
@@ -604,13 +623,12 @@ function TraceList({
 		onOpen,
 	});
 	const custom = visibleColumns.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
+	const full = custom.length >= MAX_ATTRIBUTE_COLUMNS;
 	const available = [
 		...new Set([
 			...custom,
 			...traces.flatMap((trace) =>
-				trace.availableAttributeKeys
-					.filter((key) => key !== "" && new TextEncoder().encode(key).length <= 256)
-					.map((key) => ATTRIBUTE_PREFIX + key),
+				trace.availableAttributeKeys.filter((key) => key !== "" && keyFits(key)).map((key) => ATTRIBUTE_PREFIX + key),
 			),
 		]),
 	].toSorted();
@@ -643,18 +661,17 @@ function TraceList({
 					attributeKey: key.slice(ATTRIBUTE_PREFIX.length),
 					group: attributeGroup(key.slice(ATTRIBUTE_PREFIX.length)),
 					mono: true,
-					disabled: !custom.includes(key) && custom.length >= 32,
+					disabled: full && !custom.includes(key),
 				})),
 			],
 			validateColumn: (key) => {
-				// Matches ListTracesRequest.attribute_keys in observability.proto.
-				if (new TextEncoder().encode(key).length > 256) return "Attribute keys must be 256 bytes or fewer.";
-				if (custom.length >= 32 && key !== "") return "You can show up to 32 attribute columns.";
+				if (!keyFits(key)) return `Attribute keys must be ${String(MAX_ATTRIBUTE_KEY_BYTES)} bytes or fewer.`;
+				if (full) return `You can show up to ${String(MAX_ATTRIBUTE_COLUMNS)} attribute columns.`;
 				return null;
 			},
 			onAddColumn: (key) => {
 				const id = ATTRIBUTE_PREFIX + key;
-				if (visibleColumns.includes(id) || custom.length >= 32) return;
+				if (full || visibleColumns.includes(id)) return;
 				onColumns([...visibleColumns, id]);
 			},
 		},

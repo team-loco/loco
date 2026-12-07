@@ -739,6 +739,37 @@ test("Live advances trace reads and Pause holds the current window", async () =>
 	}
 });
 
+test("Live keeps attribute values of the same traces without reading them again", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	try {
+		const { api, summaries } = traceApi();
+		api.on(ObservabilityService, {
+			listTraces: (request) => ({
+				summaries: summaries.map((summary) => ({
+					...summary,
+					attributes: request.attributeKeys.includes("tenant.id") ? { "tenant.id": "acme" } : {},
+				})),
+			}),
+		});
+		await renderTraces(api, "&traceCols=when,resource,attr:tenant.id");
+		await expect.element(traceRow()).toMatchTextContent("acme");
+		const metadataReads = () =>
+			api.requests(ObservabilityService, "listTraces").filter((r) => r.scope?.traceIds.length);
+		const primaryReads = () => api.requests(ObservabilityService, "listTraces").length - metadataReads().length;
+		await page.getByRole("button", { name: /Past 15 minutes/ }).click();
+		await page.getByRole("button", { name: "Live", exact: true }).click();
+		await userEvent.keyboard("{Escape}");
+		const reads = metadataReads().length;
+		const primary = primaryReads();
+		await vi.advanceTimersByTimeAsync(5000);
+		await expect.poll(primaryReads).toBeGreaterThan(primary);
+		await expect.element(traceRow()).toMatchTextContent("acme");
+		expect(metadataReads()).toHaveLength(reads);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 test("attribute autocomplete waits for nearby keys before offering a new column", async () => {
 	const { api, summaries } = traceApi();
 	const keys = api.hold<{ summaries: typeof summaries }>();
