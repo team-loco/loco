@@ -14,7 +14,6 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/appdomain"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func domainCluster(cluster genDb.ListEligibleClustersRow) appdomain.Cluster {
@@ -69,15 +68,4 @@ func resourceDomainCheck(
 		return strings.Compare(a.Region+"/"+a.Name, b.Region+"/"+b.Name)
 	})
 	return domainCheck{clusters: regionClusters(eligible), targets: ordered}, nil
-}
-
-func enabledRegions(regions map[string]*resourcev1.RegionTarget) []string {
-	enabled := make([]string, 0, len(regions))
-	for region, target := range regions {
-		if target.GetEnabled() {
-			enabled = append(enabled, region)
-		}
-	}
-	slices.Sort(enabled)
-	return enabled
 }

@@ -36,6 +36,7 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -251,7 +252,7 @@ func (s *ResourceServer) createAppDomain(
 	if err != nil {
 		return err
 	}
-	regions := enabledRegions(req.GetSpec().GetService().GetRegions())
+	regions := regiontarget.Enabled(req.GetSpec().GetService().GetRegions())
 	check, err := resourceDomainCheck(
 		ctx,
 		qtx,

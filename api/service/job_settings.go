@@ -16,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/regiontarget"
 )
 
 // Job settings fields in resource.updated.
@@ -211,7 +212,7 @@ func (s *ResourceServer) addedJobRegions(
 	}
 	var source []liveDeployment
 	var regions []string
-	for _, region := range enabledRegions(desired.GetRegions()) {
+	for _, region := range regiontarget.Enabled(desired.GetRegions()) {
 		if !running[region] {
 			source = append(source, liveDeployment{Deployment: newest, Region: region})
 			regions = append(regions, region)
