@@ -238,7 +238,10 @@ function fitBounds<T extends RowData>(
 ): CSSProperties | undefined {
 	if (column.columnDef.meta?.fit !== true || column.id in sizing) return undefined;
 	const max = `${String(column.columnDef.meta.fitMax ?? column.columnDef.maxSize ?? MAX_WIDTH)}px`;
-	return { minWidth: column.columnDef.minSize ?? MIN_WIDTH, maxWidth: index === 0 ? `min(${max}, 50cqi)` : max };
+	return {
+		minWidth: column.columnDef.minSize ?? MIN_WIDTH,
+		maxWidth: index === 0 ? `min(${max}, 50cqi)` : max,
+	};
 }
 
 // Marks overflow and scroll position so pinned columns can show the edge of the scrolling content.
@@ -323,43 +326,61 @@ function pinOf<T extends RowData>(column: Column<Features, T>, index: number): "
 interface ColumnDrag {
 	/** The column being dragged; a ref, so a dragover right after the drag starts already sees it. */
 	fromRef: RefObject<string | null>;
-	/** The column the pointer is over. */
-	over: string | null;
-	setOver: (id: string | null) => void;
+	/** The dragged column and the column the pointer is over. */
+	state: { from: string; over: string | null } | null;
+	setState: (state: { from: string; over: string | null } | null) => void;
+	/** The column's place among the visible columns. */
+	indexOf: (id: string) => number;
 }
 
 // Drag attributes for the header of column id; only a movable column drags or accepts a drop.
+// The drop target shows a line on the edge the dragged column lands on.
 function columnMoveProps(
 	id: string,
 	movable: boolean,
 	drag: ColumnDrag,
 	onMove: (from: string, to: string) => void,
 ): HTMLAttributes<HTMLElement> {
-	const target = movable && drag.over === id && drag.fromRef.current !== id;
+	const from = drag.state?.from;
+	const target = movable && from !== undefined && from !== id && drag.state?.over === id;
+	const after = target && drag.indexOf(from) < drag.indexOf(id);
+	const end = () => {
+		drag.fromRef.current = null;
+		drag.setState(null);
+	};
 	return {
 		draggable: movable,
-		className: cn(movable && "cursor-grab", target && "rounded-md bg-panel2"),
+		className: cn(
+			movable && "cursor-grab",
+			from === id && "opacity-40",
+			target &&
+				(after ? "shadow-[inset_-2px_0_0_var(--color-foreground)]" : "shadow-[inset_2px_0_0_var(--color-foreground)]"),
+		),
 		onDragStart: (event) => {
 			event.dataTransfer.effectAllowed = "move";
 			event.dataTransfer.setData("text/plain", id);
+			const label = event.currentTarget.querySelector("button, span");
+			if (label !== null) {
+				const box = label.getBoundingClientRect();
+				const x = Math.min(Math.max(event.clientX - box.left, 0), box.width);
+				event.dataTransfer.setDragImage(label, x, box.height / 2);
+			}
 			drag.fromRef.current = id;
+			drag.setState({ from: id, over: null });
 		},
 		onDragOver: (event) => {
-			if (drag.fromRef.current === null || !movable) return;
+			const dragged = drag.fromRef.current;
+			if (dragged === null || !movable) return;
 			event.preventDefault();
-			if (drag.over !== id) drag.setOver(id);
+			if (drag.state?.over !== id) drag.setState({ from: dragged, over: id });
 		},
 		onDrop: (event) => {
 			event.preventDefault();
-			const from = drag.fromRef.current;
-			if (from !== null && movable && from !== id) onMove(from, id);
-			drag.fromRef.current = null;
-			drag.setOver(null);
+			const dragged = drag.fromRef.current;
+			if (dragged !== null && movable && dragged !== id) onMove(dragged, id);
+			end();
 		},
-		onDragEnd: () => {
-			drag.fromRef.current = null;
-			drag.setOver(null);
-		},
+		onDragEnd: end,
 	};
 }
 
@@ -510,7 +531,7 @@ export function DataTable<T extends RowData>({
 }) {
 	const columns = table.getVisibleLeafColumns();
 	const fromRef = useRef<string | null>(null);
-	const [over, setOver] = useState<string | null>(null);
+	const [dragState, setDragState] = useState<ColumnDrag["state"]>(null);
 	const moveProps =
 		onColumnMove === undefined
 			? undefined
@@ -518,7 +539,12 @@ export function DataTable<T extends RowData>({
 					columnMoveProps(
 						id,
 						columns.find((c) => c.id === id)?.columnDef.meta?.movable === true,
-						{ fromRef, over, setOver },
+						{
+							fromRef,
+							state: dragState,
+							setState: setDragState,
+							indexOf: (column) => columns.findIndex((c) => c.id === column),
+						},
 						onColumnMove,
 					);
 	const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
