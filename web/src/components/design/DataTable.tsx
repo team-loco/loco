@@ -348,7 +348,7 @@ function pinOf<T extends RowData>(column: Column<Features, T>, index: number): "
 const MOVE = (index: number) => `--column-move-${index}`;
 const EASE = (index: number) => `--column-ease-${index}`;
 
-/** Applied only while a column is dragged: each cell follows its header, and the dragged column's cells lift above the rest. */
+/** Each cell follows its header; only the dragged column's cells lift, so idle cells keep their own background and stacking. */
 function followHeader(index: number, lifted: boolean): CSSProperties {
 	const follow = { transform: `var(${MOVE(index)}, none)`, transition: `var(${EASE(index)}, none)` };
 	return lifted ? { ...follow, zIndex: 2, backgroundImage: "linear-gradient(var(--panel2), var(--panel2))" } : follow;
@@ -516,7 +516,7 @@ export function DataTable<T extends RowData>({
 }) {
 	const columns = table.getVisibleLeafColumns();
 	const ids = columns.map((column) => column.id);
-	// The column being dragged; its cells and the ones it passes take drag styles only meanwhile.
+	// The column being dragged; only its cells lift.
 	const [dragging, setDragging] = useState<string | null>(null);
 	// Every column moves but the one pinned to the end.
 	const movableIds = columns.filter((column) => column.columnDef.meta?.pinEnd !== true).map((column) => column.id);
@@ -689,7 +689,7 @@ export function DataTable<T extends RowData>({
 													data-pin={pin}
 													style={{
 														...fitBounds(cell.column, sizing, index),
-														...(dragging === null ? undefined : followHeader(index, cell.column.id === dragging)),
+														...followHeader(index, cell.column.id === dragging),
 													}}
 													className={cn(
 														"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
