@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 )
 
@@ -371,11 +374,17 @@ func TestGetTraceReturnsSpansItLinksTo(t *testing.T) {
 	}) {
 		t.Fatalf("workspace linked to = %v, truncated %v", ids, response.GetLinkedToTruncated())
 	}
-	target := response.GetLinkedTo()[0]
-	if target.GetName() != "placement.reconcile" || target.GetServiceName() != linkingService ||
-		target.GetDurationNanos() != uint64(time.Millisecond) || target.GetStatusCode() != linkingStatus ||
-		!target.GetStartTime().AsTime().Equal(f.start.Add(30*time.Second)) {
-		t.Errorf("linked to = %v", target)
+	want := &observabilityv1.TraceLinkTarget{
+		TraceId:       otherTraceID,
+		SpanId:        earlierSpan,
+		Name:          "placement.reconcile",
+		ServiceName:   linkingService,
+		StartTime:     timestamppb.New(f.start.Add(30 * time.Second)),
+		DurationNanos: uint64(time.Millisecond),
+		StatusCode:    linkingStatus,
+	}
+	if target := response.GetLinkedTo()[0]; !proto.Equal(target, want) {
+		t.Errorf("linked to = %v, want %v", target, want)
 	}
 	if ids := targets(get(testResourceID)); !slices.Equal(ids, []string{
 		otherTraceID + "/" + earlierSpan, otherTraceID + "/" + laterSpan,
@@ -406,9 +415,12 @@ func TestGetTraceCapsTheSpansItLinksTo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	linkedTo := response.GetLinkedTo()
-	if len(linkedTo) != linkedToLimit || !response.GetLinkedToTruncated() ||
-		linkedTo[0].GetSpanId() != linkSpans[1] || linkedTo[linkedToLimit-1].GetSpanId() != linkSpans[linkedToLimit] {
-		t.Errorf("capped linked to: %d spans, truncated %v", len(linkedTo), response.GetLinkedToTruncated())
+	ids := make([]string, 0, linkedToLimit)
+	for _, target := range response.GetLinkedTo() {
+		ids = append(ids, target.GetSpanId())
+	}
+	// The first link is the same-trace one; the next linkedToLimit are looked up.
+	if !response.GetLinkedToTruncated() || !slices.Equal(ids, linkSpans[1:linkedToLimit+1]) {
+		t.Errorf("capped linked to: %v, truncated %v", ids, response.GetLinkedToTruncated())
 	}
 }

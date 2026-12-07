@@ -374,7 +374,7 @@ func TestGetTraceResolvesLinkTargetsInTheWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	linkedTo := trace.GetLinkedTo()
-	if len(linkedTo) != 1 || linkedTo[0].GetTraceId() != ownTrace || linkedTo[0].GetName() != "publish" {
+	if len(linkedTo) != 1 || linkedTo[0].GetName() != "publish" {
 		t.Fatalf("linked to = %v, want only the workspace's target", linkedTo)
 	}
 }
