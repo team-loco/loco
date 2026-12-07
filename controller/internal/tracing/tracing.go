@@ -9,12 +9,13 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
+
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -27,14 +28,6 @@ const (
 
 func start(ctx context.Context, name string, attrs ...attribute.KeyValue) (context.Context, trace.Span) {
 	return otel.Tracer(tracerName).Start(ctx, name, trace.WithAttributes(attrs...)) //nolint:spancheck
-}
-
-func end(span trace.Span, err error) {
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-	}
-	span.End()
 }
 
 // Reconcile runs fn in a span named name for the object req names, recording its result.
@@ -50,7 +43,7 @@ func Reconcile(
 	if result.RequeueAfter > 0 {
 		span.SetAttributes(attribute.String(requeueAfterAttr, result.RequeueAfter.String()))
 	}
-	end(span, err)
+	tracespan.End(span, err)
 	return result, err
 }
 
@@ -67,7 +60,7 @@ func Link(ctx context.Context, traceparent string) {
 func Step(ctx context.Context, name string, fn func(context.Context) error) error {
 	ctx, span := start(ctx, name)
 	err := fn(ctx)
-	end(span, err)
+	tracespan.End(span, err)
 	return err
 }
 
@@ -80,7 +73,7 @@ func Wait(ctx context.Context, name string, pending error, fn func(context.Conte
 		span.End()
 		return err
 	}
-	end(span, err)
+	tracespan.End(span, err)
 	return err
 }
 

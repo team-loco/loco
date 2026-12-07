@@ -693,10 +693,7 @@ func (s *SecretServer) rewrapEnvironmentKey(
 	defer secretkeys.Zero(dek)
 	replacement := dek
 	if newDEK {
-		replacement, err = secretkeys.NewDEK()
-		if err != nil {
-			return rewrapSkipped, fmt.Errorf("generate a data key: %w", err)
-		}
+		replacement = secretkeys.NewDEK()
 		defer secretkeys.Zero(replacement)
 	}
 	aad := secretkeys.DEKAAD(key.EnvironmentID.String())
@@ -828,10 +825,7 @@ func (s *SecretServer) createEnvironmentKey(
 	environmentID uuid.UUID,
 	aad []byte,
 ) (genDb.EnvironmentKey, error) {
-	dek, err := secretkeys.NewDEK()
-	if err != nil {
-		return genDb.EnvironmentKey{}, fmt.Errorf("generate a data key: %w", err)
-	}
+	dek := secretkeys.NewDEK()
 	defer secretkeys.Zero(dek)
 	wrapped, err := s.provider.Wrap(ctx, dek, aad)
 	if err != nil {

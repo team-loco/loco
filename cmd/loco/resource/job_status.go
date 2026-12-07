@@ -4,12 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
-	"slices"
 	"strconv"
 	"time"
 
 	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/internal/regiontarget"
 
 	"charm.land/lipgloss/v2"
 	"github.com/team-loco/loco/cmd/internal/ui"
@@ -52,7 +51,7 @@ func renderJobStatus(
 		if _, err := lipgloss.Fprintln(stdout, tableMargin.Render(scheduleLine(spec))); err != nil {
 			return err
 		}
-		if regions := enabledRegions(spec); len(regions) > 1 {
+		if regions := regiontarget.Enabled(spec.GetRegions()); len(regions) > 1 {
 			if err := cmdutil.WarnMultiRegionJob(stderr, resource.GetSlug(), regions); err != nil {
 				return err
 			}
@@ -88,16 +87,6 @@ func scheduleLine(spec *resourcev1.JobSpec) string {
 		line += " · paused"
 	}
 	return line
-}
-
-func enabledRegions(spec *resourcev1.JobSpec) []string {
-	var regions []string
-	for _, region := range slices.Sorted(maps.Keys(spec.GetRegions())) {
-		if spec.GetRegions()[region].GetEnabled() {
-			regions = append(regions, region)
-		}
-	}
-	return regions
 }
 
 func jobRegionRows(regions []*resourcev1.RegionStatus, now time.Time) [][]string {

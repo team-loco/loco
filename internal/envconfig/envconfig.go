@@ -12,7 +12,9 @@ import (
 )
 
 var (
+	ErrMissing         = errors.New("is required")
 	ErrInvalidBool     = errors.New("is not a boolean")
+	ErrInvalidInt      = errors.New("is not an integer")
 	ErrInvalidInt32    = errors.New("is not a 32-bit integer")
 	ErrInvalidDuration = errors.New("is not a duration")
 	ErrNotPositive     = errors.New("must be positive")
@@ -47,6 +49,41 @@ func Int32(name string, fallback int32) int32 {
 		panic(fmt.Errorf("%s %q %w", name, raw, ErrInvalidInt32))
 	}
 	return int32(parsed)
+}
+
+func PositiveInt32(name string, fallback int32) int32 {
+	return positive(name, Int32(name, fallback))
+}
+
+func PositiveInt64(name string, fallback int64) int64 {
+	raw := String(name, "")
+	if raw == "" {
+		return positive(name, fallback)
+	}
+	parsed, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		panic(fmt.Errorf("%s %q %w", name, raw, ErrInvalidInt))
+	}
+	return positive(name, parsed)
+}
+
+func RequiredInt(name string) int {
+	raw := String(name, "")
+	if raw == "" {
+		panic(fmt.Errorf("%s %w", name, ErrMissing))
+	}
+	parsed, err := strconv.Atoi(raw)
+	if err != nil {
+		panic(fmt.Errorf("%s %q %w", name, raw, ErrInvalidInt))
+	}
+	return parsed
+}
+
+func positive[T int32 | int64](name string, value T) T {
+	if value <= 0 {
+		panic(fmt.Errorf("%s %d %w", name, value, ErrNotPositive))
+	}
+	return value
 }
 
 func PositiveDuration(name string, fallback time.Duration) time.Duration {

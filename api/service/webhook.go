@@ -112,14 +112,8 @@ func (s *WebhookServer) CreateWebhook(
 	if !s.validURL(req.GetUrl(), req.GetInstallation()) {
 		return nil, ErrWebhookURL
 	}
-	secret, err := webhooksig.NewSecret()
-	if err != nil {
-		return nil, fmt.Errorf("generate webhook secret: %w", err)
-	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return nil, fmt.Errorf("generate webhook id: %w", err)
-	}
+	secret := webhooksig.NewSecret()
+	id := uuid.Must(uuid.NewV7())
 	key, sealed, err := webhooks.SealSecretWithNewKey(ctx, s.provider, id, secret)
 	if err != nil {
 		return nil, keyProviderUnavailable(err)
@@ -286,10 +280,7 @@ func (s *WebhookServer) RotateWebhookSecret(
 	if err != nil {
 		return nil, err
 	}
-	secret, err := webhooksig.NewSecret()
-	if err != nil {
-		return nil, fmt.Errorf("generate webhook secret: %w", err)
-	}
+	secret := webhooksig.NewSecret()
 	// A webhook keeps its data key for life, so sealing outside the update cannot race another rotation.
 	key := secretkeys.WrappedKey{Provider: current.Provider, KeyID: current.KekID, Bytes: current.WrappedDek}
 	sealed, err := webhooks.SealSecret(ctx, s.provider, current.ID, key, secret)

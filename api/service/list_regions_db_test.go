@@ -138,8 +138,13 @@ func TestListRegionsReportsDegradedRegions(t *testing.T) {
 		t.Fatalf("region = %v, want degraded health status", regions[1])
 	}
 
-	_, err := eligibleCluster(ctx, f.queries, statusSecondRegion, testClusterSilentAfter, testPlatform)
-	wantCode(t, err, connect.CodeFailedPrecondition)
+	clusters, err := eligibleClusters(ctx, f.queries, testClusterSilentAfter, testPlatform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := clusterForRegion(clusters, statusSecondRegion); found {
+		t.Fatalf("deploys land in %s, want no eligible cluster there", statusSecondRegion)
+	}
 }
 
 func TestListRegionsReportsOfflineClusters(t *testing.T) {
@@ -246,11 +251,12 @@ func TestListRegionsNamesTheClusterDeploysLandOn(t *testing.T) {
 		builds bool
 	}{{f.clusterID, "c1", false}, {f.otherCluster, "c2", true}} {
 		regions := listRegions(t, server, f.workspaceReadScopes(t), f.envID.String())
-		eligible, err := eligibleCluster(t.Context(), f.queries, testRegion, testClusterSilentAfter, testPlatform)
+		clusters, err := eligibleClusters(t.Context(), f.queries, testClusterSilentAfter, testPlatform)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if eligible.ID != want.id {
+		eligible, found := clusterForRegion(clusters, testRegion)
+		if !found || eligible.ID != want.id {
 			t.Fatalf("deploys land on %s, want %s", eligible.ID, want.name)
 		}
 		cluster := &resourcev1.RegionCluster{Id: want.id.String(), Name: want.name, Builds: want.builds}

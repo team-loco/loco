@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/sleep"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -144,7 +146,7 @@ func (t *Client) logIn(ctx context.Context) (tokenLease, error) {
 			refused = err
 		}
 		slog.WarnContext(ctx, "transit is unavailable; logging in again", "error", err, "in", t.renewRetry)
-		if !sleepContext(ctx, t.renewRetry) {
+		if sleep.For(ctx, t.renewRetry) != nil {
 			return tokenLease{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 	}
@@ -211,7 +213,7 @@ func (t *Client) waitToRefresh(ctx context.Context, delay time.Duration) bool {
 	case <-t.rejected:
 		backoff := t.rejectionBackoff()
 		slog.WarnContext(ctx, "transit rejected the token; logging in again", "in", backoff)
-		if !sleepContext(ctx, backoff) {
+		if sleep.For(ctx, backoff) != nil {
 			return false
 		}
 	}
@@ -222,19 +224,8 @@ func (t *Client) waitToRefresh(ctx context.Context, delay time.Duration) bool {
 func tracedRefresh(ctx context.Context, refresh func(context.Context) (tokenLease, error)) (tokenLease, error) {
 	ctx, span := tracing.StartRoot(ctx, tokenRefreshSpan)
 	lease, err := refresh(ctx)
-	tracing.End(span, err)
+	tracespan.End(span, err)
 	return lease, err
-}
-
-func sleepContext(ctx context.Context, delay time.Duration) bool {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
 }
 
 func (t *Client) lookupToken(ctx context.Context) (tokenLease, error) {

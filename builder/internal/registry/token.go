@@ -174,14 +174,3 @@ func tokenLifetime(tok *transport.Token) time.Duration {
 func retryDelay(attempt int) time.Duration {
 	return firstRetryDelay << (attempt - 1)
 }
-
-func sleepContext(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}

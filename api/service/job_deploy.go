@@ -21,7 +21,9 @@ import (
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/rpcerr"
+	"github.com/team-loco/loco/internal/tracespan"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -136,7 +138,7 @@ func rerenderJobPlacements(
 		}
 		_, span := tracing.Start(ctx, deploymentRenderSpan)
 		payload, renderErr := render.payload(withPlainEnv(spec, deployment.PlainEnv), deployment.ID, placement.Region)
-		tracing.End(span, renderErr)
+		tracespan.End(span, renderErr)
 		if renderErr != nil {
 			return renderErr
 		}
@@ -221,7 +223,7 @@ func (s *DeploymentServer) createJobDeployment(
 			return fmt.Errorf("decode resource environment spec: %w", specErr)
 		}
 		if len(regions) == 0 {
-			regions = enabledRegions(resourceSpec.GetJob().GetRegions())
+			regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
 		}
 		targets, targetErr := placementTargets(clusters, regions, string(input.platform))
 		if targetErr != nil {

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/team-loco/loco/internal/envconfig"
 	"github.com/team-loco/loco/internal/loglevel"
 )
 
@@ -14,8 +13,6 @@ const (
 	testEnvName     = "LOCO_TEST_ENV_VALUE"
 	testEnvFallback = 7
 )
-
-var errTestInvalid = errors.New("test value is invalid")
 
 func panicValue(t *testing.T, fn func()) error {
 	t.Helper()
@@ -45,34 +42,20 @@ func TestListEnv(t *testing.T) {
 	}
 }
 
-func readPositiveInt32()    { positiveInt32Env(testEnvName, testEnvFallback) }
-func readNonNegativeInt32() { nonNegativeInt32Env(testEnvName, testEnvFallback) }
-func readPositiveInt64()    { positiveInt64Env(testEnvName, testEnvFallback, errTestInvalid) }
-
-func TestIntegerEnvs(t *testing.T) {
-	t.Setenv(testEnvName, "")
+func TestNonNegativeInt32Env(t *testing.T) {
 	t.Setenv(testEnvName, "0")
 	if got := nonNegativeInt32Env(testEnvName, testEnvFallback); got != 0 {
 		t.Errorf("non-negative 0 = %d, want 0", got)
 	}
-	tests := []struct {
-		name  string
-		value string
-		read  func()
-		want  error
-	}{
-		{"positive int32 zero", "0", readPositiveInt32, envconfig.ErrNotPositive},
-		{"non-negative int32 below zero", "-1", readNonNegativeInt32, errNegative},
-		{"positive int64 zero", "0", readPositiveInt64, errTestInvalid},
-		{"positive int64 text", "many", readPositiveInt64, errTestInvalid},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(testEnvName, tt.value)
-			if err := panicValue(t, tt.read); !errors.Is(err, tt.want) {
-				t.Errorf("panic = %v, want %v", err, tt.want)
-			}
-		})
+	t.Setenv(testEnvName, "-1")
+	if err := panicValue(
+		t,
+		func() { nonNegativeInt32Env(testEnvName, testEnvFallback) },
+	); !errors.Is(
+		err,
+		errNegative,
+	) {
+		t.Errorf("panic = %v, want %v", err, errNegative)
 	}
 }
 

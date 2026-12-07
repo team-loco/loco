@@ -33,6 +33,7 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/observabilityconfig"
+	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
 )
@@ -351,7 +352,7 @@ func (s *DeploymentServer) CreateDeployment(
 			return renderErr
 		}
 		if len(regions) == 0 {
-			regions = enabledRegions(resourceSpec.GetService().GetRegions())
+			regions = regiontarget.Enabled(resourceSpec.GetService().GetRegions())
 		}
 		targets, targetErr := placementTargets(clusters, regions, string(platform))
 		if targetErr != nil {

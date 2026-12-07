@@ -16,6 +16,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/layout"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
+
+	"github.com/team-loco/loco/internal/sleep"
 )
 
 const (
@@ -62,7 +64,7 @@ func New(ctx context.Context, insecure bool) *Client {
 		ping:     transport.NewUserAgent(retrying, userAgent),
 		exchange: transport.NewUserAgent(remote.DefaultTransport, userAgent),
 		now:      time.Now,
-		sleep:    sleepContext,
+		sleep:    sleep.For,
 		options: []remote.Option{
 			remote.WithContext(ctx),
 			remote.WithUserAgent(userAgent),

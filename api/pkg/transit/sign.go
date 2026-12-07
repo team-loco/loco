@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const signingKeyType = "ed25519"
@@ -53,7 +53,7 @@ type signingKeyResponse struct {
 
 func (s *Signer) readKey(ctx context.Context) (response signingKeyResponse, err error) {
 	ctx, span := startKeySpan(ctx, readKeySpan, s.key)
-	defer func() { tracing.End(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	if err = s.client.checkToken(); err != nil {
 		return response, err
 	}
@@ -158,7 +158,7 @@ type signResponse struct {
 
 func (s *Signer) Sign(ctx context.Context, keyID string, input []byte) (_ []byte, err error) {
 	ctx, span := startKeySpan(ctx, signSpan, s.key)
-	defer func() { tracing.End(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	version, err := keyVersion(keyID)
 	if err != nil {
 		return nil, err

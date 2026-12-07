@@ -409,10 +409,7 @@ func (f *Fake) encrypt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		f.writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
+	_, _ = rand.Read(nonce)
 	encoded := base64.StdEncoding.EncodeToString(gcm.Seal(nonce, nonce, plaintext, nil))
 	ciphertext := fmt.Sprintf("vault:v%d:%s", version, encoded)
 	f.writeData(w, map[string]any{"ciphertext": ciphertext, "key_version": version})

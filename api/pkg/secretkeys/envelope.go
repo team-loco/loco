@@ -19,12 +19,10 @@ const (
 )
 
 // NewDEK returns a fresh random data-encryption key.
-func NewDEK() ([]byte, error) {
+func NewDEK() []byte {
 	dek := make([]byte, KeySize)
-	if _, err := rand.Read(dek); err != nil {
-		return nil, fmt.Errorf("generate data key: %w", err)
-	}
-	return dek, nil
+	_, _ = rand.Read(dek)
+	return dek
 }
 
 // SecretAAD binds a value's ciphertext to the row that holds it.
@@ -58,9 +56,7 @@ func Seal(key, plaintext, aad []byte) (nonce, ciphertext []byte, err error) {
 		return nil, nil, err
 	}
 	nonce = make([]byte, NonceSize)
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, nil, fmt.Errorf("generate nonce: %w", err)
-	}
+	_, _ = rand.Read(nonce)
 	ciphertext = gcm.Seal(nil, nonce, plaintext, aad)
 	return nonce, ciphertext, nil
 }

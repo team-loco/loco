@@ -24,6 +24,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
+	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -385,7 +386,7 @@ func (s *DomainServer) checkResourceDomain(
 	for _, placement := range placements {
 		placed = append(placed, placement.ClusterID)
 	}
-	regions := enabledRegions(spec.GetService().GetRegions())
+	regions := regiontarget.Enabled(spec.GetService().GetRegions())
 	check, err := resourceDomainCheck(
 		ctx,
 		queries,

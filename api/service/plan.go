@@ -31,6 +31,7 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -210,7 +211,7 @@ func (s *PlanServer) loadPlan(
 		Images:           images,
 		Now:              time.Now(),
 	})
-	tracing.End(computeSpan, err)
+	tracespan.End(computeSpan, err)
 	if err != nil {
 		return nil, fmt.Errorf("compute plan: %w", err)
 	}
@@ -359,7 +360,7 @@ func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.
 
 func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment) (_ liveEnvironment, err error) {
 	ctx, span := tracing.Start(ctx, planLoadLiveSpan)
-	defer func() { tracing.End(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	resources, err := s.queries.ListWorkspacePlannedResources(ctx, env.WorkspaceID)
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list resources: %w", err)

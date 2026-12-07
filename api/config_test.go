@@ -549,8 +549,8 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 		want error // nil accepts any panic error
 	}{
 		{"unknown deployment mode", map[string]string{deploymentModeEnv: "saas"}, errInvalidDeploymentMode},
-		{"non-numeric source max bytes", map[string]string{"LOCO_SOURCE_MAX_BYTES": "lots"}, errInvalidSourceBytes},
-		{"zero source max bytes", map[string]string{"LOCO_SOURCE_MAX_BYTES": "0"}, errInvalidSourceBytes},
+		{"non-numeric source max bytes", map[string]string{"LOCO_SOURCE_MAX_BYTES": "lots"}, envconfig.ErrInvalidInt},
+		{"zero source max bytes", map[string]string{"LOCO_SOURCE_MAX_BYTES": "0"}, envconfig.ErrNotPositive},
 		{
 			"non-boolean force path style",
 			map[string]string{"LOCO_SOURCE_BUCKET_FORCE_PATH_STYLE": "sometimes"},
@@ -729,17 +729,17 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 			map[string]string{apiLifetimeMaxEnv: "500ms"},
 			errAPITokenLifetime,
 		},
-		{"zero public image bytes", map[string]string{publicImageBytesEnv: "0"}, errInvalidPublicImageBytes},
-		{"negative public image bytes", map[string]string{publicImageBytesEnv: "-1"}, errInvalidPublicImageBytes},
+		{"zero public image bytes", map[string]string{publicImageBytesEnv: "0"}, envconfig.ErrNotPositive},
+		{"negative public image bytes", map[string]string{publicImageBytesEnv: "-1"}, envconfig.ErrNotPositive},
 		{
 			"public image bytes with a unit",
 			map[string]string{publicImageBytesEnv: "1Gi"},
-			errInvalidPublicImageBytes,
+			envconfig.ErrInvalidInt,
 		},
 		{
 			"public image bytes above int64",
 			map[string]string{publicImageBytesEnv: "9223372036854775808"},
-			errInvalidPublicImageBytes,
+			envconfig.ErrInvalidInt,
 		},
 		{"unsupported target platform", map[string]string{targetPlatformEnv: "darwin/arm64"}, nil},
 	}

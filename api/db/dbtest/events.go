@@ -70,34 +70,3 @@ func AuditRecords(t *testing.T, pool *pgxpool.Pool) []genDb.AuditLog {
 	}
 	return records
 }
-
-// InstallAudit returns the data of the installation's audit records of the action on the target, oldest first.
-func InstallAudit(t *testing.T, pool *pgxpool.Pool, action string, target uuid.UUID) []map[string]any {
-	t.Helper()
-	rows, err := pool.Query(t.Context(),
-		`SELECT data FROM audit_log WHERE action = $1 AND target_id = $2 AND org_id IS NULL ORDER BY seq`,
-		action, target)
-	if err != nil {
-		t.Fatalf("query install audit records: %v", err)
-	}
-	data, err := pgx.CollectRows(rows, pgx.RowTo[map[string]any])
-	if err != nil {
-		t.Fatalf("read install audit records: %v", err)
-	}
-	return data
-}
-
-// InstallAuditActions returns the actions of the installation's audit records on the target, oldest first.
-func InstallAuditActions(t *testing.T, pool *pgxpool.Pool, target uuid.UUID) []string {
-	t.Helper()
-	rows, err := pool.Query(t.Context(),
-		`SELECT action FROM audit_log WHERE target_id = $1 AND org_id IS NULL ORDER BY seq`, target)
-	if err != nil {
-		t.Fatalf("query install audit actions: %v", err)
-	}
-	actions, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatalf("read install audit actions: %v", err)
-	}
-	return actions
-}

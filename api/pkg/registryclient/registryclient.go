@@ -18,6 +18,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/registrytoken"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/internal/contextcause"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -165,7 +166,7 @@ func isNotFound(err error) bool {
 
 func (c *Client) DeleteManifest(ctx context.Context, path, digest string) (err error) {
 	ctx, span := tracing.Start(ctx, deleteManifestSpan, attribute.String(repositoryAttr, path))
-	defer func() { tracing.End(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	ctx, cancel := contextcause.WithTimeout(ctx, c.timeout, "registry request")
 	defer cancel()
 	repo, err := c.repository(path)
@@ -186,7 +187,7 @@ func (c *Client) DeleteManifest(ctx context.Context, path, digest string) (err e
 
 func (c *Client) Repositories(ctx context.Context, after string, limit int) (_ []string, err error) {
 	ctx, span := tracing.Start(ctx, listRepositoriesSpan)
-	defer func() { tracing.End(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	ctx, cancel := contextcause.WithTimeout(ctx, c.timeout, "registry request")
 	defer cancel()
 	access := repositoryAccess(registrytoken.CatalogRepository, registrytoken.ActionPull)
@@ -203,7 +204,7 @@ func (c *Client) Repositories(ctx context.Context, after string, limit int) (_ [
 
 func (c *Client) Tags(ctx context.Context, path string) (_ []string, err error) {
 	ctx, span := tracing.Start(ctx, listTagsSpan, attribute.String(repositoryAttr, path))
-	defer func() { tracing.End(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	ctx, cancel := contextcause.WithTimeout(ctx, c.timeout, "registry request")
 	defer cancel()
 	repo, err := c.repository(path)
@@ -233,7 +234,7 @@ func (c *Client) TagDigest(ctx context.Context, path, tag string) (_ string, err
 		if errors.Is(failure, ErrTagNotFound) {
 			failure = nil
 		}
-		tracing.End(span, failure)
+		tracespan.End(span, failure)
 	}()
 	ctx, cancel := contextcause.WithTimeout(ctx, c.timeout, "registry request")
 	defer cancel()

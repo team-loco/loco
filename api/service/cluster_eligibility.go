@@ -80,26 +80,3 @@ func clusterForRegion(clusters []genDb.ListEligibleClustersRow, region string) (
 	}
 	return genDb.ListEligibleClustersRow{}, false
 }
-
-// eligibleCluster is clusterForRegion over a fresh listing.
-func eligibleCluster(
-	ctx context.Context,
-	queries genDb.Querier,
-	region string,
-	silentAfter time.Duration,
-	platform workloadplatform.Platform,
-) (genDb.ListEligibleClustersRow, error) {
-	clusters, err := eligibleClusters(ctx, queries, silentAfter, platform)
-	if err != nil {
-		return genDb.ListEligibleClustersRow{}, err
-	}
-	cluster, found := clusterForRegion(clusters, region)
-	if !found {
-		return genDb.ListEligibleClustersRow{}, errNoActiveCluster.Detail(
-			"%s, requires %s",
-			region,
-			platform,
-		)
-	}
-	return cluster, nil
-}

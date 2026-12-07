@@ -11,6 +11,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -34,7 +35,7 @@ func (s *PlacementWindowSweeper) Run(ctx context.Context) error {
 	ctx, span := tracing.Start(ctx, placementWindowSweepSpan)
 	deleted, err := s.Sweep(ctx)
 	span.SetAttributes(attribute.Int64(windowsDeletedAttr, deleted))
-	tracing.End(span, err)
+	tracespan.End(span, err)
 	if deleted > 0 {
 		slog.InfoContext(ctx, "placement window sweep finished", "deleted", deleted)
 	}

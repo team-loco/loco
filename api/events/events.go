@@ -14,6 +14,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/reqctx"
+	"github.com/team-loco/loco/internal/tracespan"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -292,7 +293,7 @@ func DeleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) err
 		}
 	}
 	span.SetAttributes(attribute.Int64(deletedAttribute, deleted))
-	tracing.End(span, err)
+	tracespan.End(span, err)
 	if err != nil {
 		return fmt.Errorf("delete expired events: %w", err)
 	}

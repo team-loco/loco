@@ -18,10 +18,10 @@ import (
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/tracing"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	"github.com/team-loco/loco/internal/rpcerr"
+	"github.com/team-loco/loco/internal/tracespan"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -71,7 +71,7 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) (result error
 		if err == nil {
 			err = stream.Send(msg)
 		}
-		tracing.End(span, err)
+		tracespan.End(span, err)
 		return err
 	}
 	session := newSyncSession(s, cluster.ID, send)
@@ -465,7 +465,7 @@ func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) err
 	return ss.queueReport(ctx, func(ctx context.Context) (settleFunc, error) {
 		ctx, span := ss.server.requestSpan(ctx, ss.clusterID, msg)
 		settle, err := ss.apply(ctx, msg)
-		tracing.End(span, err)
+		tracespan.End(span, err)
 		return settle, err
 	})
 }
