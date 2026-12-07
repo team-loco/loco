@@ -202,9 +202,10 @@ export function useDataTable<T extends RowData>(
 				...fixedVisibility,
 			},
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
+			// Locked columns keep their declared place, whatever order was saved.
 			columnOrder: columnOrder(
 				columns.map((column) => column.id),
-				order,
+				order.filter((key) => columns.find((column) => column.id === key)?.meta?.locked !== true),
 			),
 		},
 		onColumnOrderChange: (updater) => {
