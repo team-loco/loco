@@ -20,13 +20,13 @@ import { RowMenu } from "@/components/design/RowMenu";
 import { SearchInput } from "@/components/design/SearchInput";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { workspaceMembersOptions } from "@/hooks/complete-members";
 import { useCopy } from "@/hooks/useCopy";
 import { useNow } from "@/hooks/useNow";
 import { toastConnectError } from "@/lib/error-handler";
 import { resourcePath } from "@/lib/routes";
-import { daysAgoLabel, formatStarted, tsMs } from "@/lib/time";
+import { formatRelative, formatStarted, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { referenceOf } from "@/pages/resource/variables";
 import { DOCS_URL } from "@/pages/splash/links";
@@ -332,7 +332,7 @@ function secretColumns({
 				<span className="flex items-baseline gap-1.5 whitespace-nowrap">
 					<Tooltip>
 						<TooltipTrigger render={<span className="w-fit" />}>
-							{daysAgoLabel(tsMs(secret.updatedAt), now.getTime())}
+							{formatRelative(tsMs(secret.updatedAt), now.getTime())}
 						</TooltipTrigger>
 						<TooltipContent>{formatStarted(tsMs(secret.updatedAt), timePref)}</TooltipContent>
 					</Tooltip>

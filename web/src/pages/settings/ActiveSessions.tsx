@@ -1,17 +1,17 @@
 import { createQueryOptions, useMutation, useTransport } from "@connectrpc/connect-query";
 import { listSessions, revokeSession } from "@gen/loco/user/v1/user-UserService_connectquery";
-import { SessionKind, type Session, type ListSessionsResponse } from "@gen/loco/user/v1/user_pb";
+import { type ListSessionsResponse, type Session, SessionKind } from "@gen/loco/user/v1/user_pb";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOutIcon, MonitorIcon, SmartphoneIcon, TerminalIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "@/lib/toast";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useNow } from "@/hooks/useNow";
-import { agoLabel, formatFullTime, formatMonthDay, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { type TimePreferences, formatFullTime, formatMonthDay, formatRelative, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { SettingsCard } from "./parts";
@@ -206,7 +206,7 @@ function sessionColumns(
 			enableHiding: false,
 			cell: ({ row: { original: session } }) => {
 				const ms = maybeTsMs(session.lastUsedAt);
-				return ms === undefined ? "—" : <SessionTime ms={ms} label={agoLabel(ms, nowMs)} pref={pref} />;
+				return ms === undefined ? "—" : <SessionTime ms={ms} label={formatRelative(ms, nowMs)} pref={pref} />;
 			},
 		},
 		{

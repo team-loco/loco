@@ -3,13 +3,13 @@ import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observability/v1/observability_pb";
-import { useCallback, useState, type ReactNode } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { GlobeIcon, ZoomOutIcon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
@@ -23,16 +23,15 @@ import { useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
 import { isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
-import { resolveWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
+import { type TimeWindow, WINDOW_PARSERS, resolveWindow, windowValues } from "@/lib/obs-time";
 import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { formatClock, formatIsoDate, msToTimestamp } from "@/lib/time";
+import { formatClock, formatDateTime, formatIsoDate, msToTimestamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { widthsParser, type ColumnWidths } from "./columns";
+import { type ColumnWidths, widthsParser } from "./columns";
 import { useObs } from "./context";
-import { fmtTs } from "./format";
 import { NoMatches, ObsHero, WidenRangeButton } from "./ObsEmpty";
-import { QUERY_PARSERS, queryError, queryStr, sameToken, type FieldKey } from "./query";
+import { type FieldKey, QUERY_PARSERS, queryError, queryStr, sameToken } from "./query";
 import { QueryBar, QueryErrorLine } from "./QueryBar";
 import { PAGE_SIZES } from "./shared";
 import { TraceDrawer } from "./TraceDrawer";
@@ -370,7 +369,7 @@ function TraceTime({ trace, crossesDay, today }: { trace: TraceSummary; crossesD
 	return (
 		<span className="truncate font-mono whitespace-nowrap text-fg3">
 			{crossesDay || formatIsoDate(startMs, timePref) !== today
-				? fmtTs(startMs, false, timePref)
+				? formatDateTime(startMs, true, false, timePref)
 				: formatClock(startMs, false, timePref)}
 		</span>
 	);

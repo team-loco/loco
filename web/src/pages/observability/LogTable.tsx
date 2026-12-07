@@ -3,25 +3,25 @@ import { functionalUpdate } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
 import { RemoveColumnButton } from "@/components/design/ColumnPicker";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
-import { formatClock } from "@/lib/time";
+import { formatClock, formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import {
+	type ColumnKey,
+	type ColumnWidths,
+	MAX_COLUMN_WIDTH,
+	MIN_COLUMN_WIDTH,
 	columnLabel,
 	columnValue,
 	columnWidth,
-	MAX_COLUMN_WIDTH,
-	MIN_COLUMN_WIDTH,
 	pickableColumns,
-	type ColumnKey,
-	type ColumnWidths,
 } from "./columns";
-import { bodyParts, fmtTs, jsonPreview, LevelBadge, levelStyle } from "./format";
+import { LevelBadge, bodyParts, jsonPreview, levelStyle } from "./format";
 import { useObs } from "./context";
 import { LogRowMenu } from "./LogRowMenu";
-import { WORKLOAD_TITLE, type LogRow } from "./rows";
+import { type LogRow, WORKLOAD_TITLE } from "./rows";
 
 const TIME_KEY = "time";
 
@@ -172,7 +172,7 @@ function TimeCell({ row, dated }: { row: LogRow; dated: boolean }) {
 	const timePref = useTimePreferences();
 	return (
 		<span className="font-mono whitespace-nowrap text-fg3">
-			{dated ? fmtTs(row.ts, true, timePref) : formatClock(row.ts, true, timePref)}
+			{dated ? formatDateTime(row.ts, true, true, timePref) : formatClock(row.ts, true, timePref)}
 		</span>
 	);
 }

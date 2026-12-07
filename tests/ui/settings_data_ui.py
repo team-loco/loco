@@ -187,7 +187,7 @@ with session(out) as browser:
     row = page.get_by_role("row").filter(has_text="DATABASE_URL")
     expect(row).to_contain_text("Not used")
     expect(row).to_contain_text("v1")
-    expect(row).to_contain_text("today")
+    expect(row).to_contain_text(re.compile(r"just now|\dm ago"))
     assert "hunter2" not in stored("DATABASE_URL")
     sql(
         state,

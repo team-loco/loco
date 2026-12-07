@@ -20,7 +20,8 @@ import { LogsSection } from "./LogsSection";
 import { DateTimeSection } from "./DateTimeSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { ActiveSessions } from "./ActiveSessions";
-import { formatDay, KeyValues, SettingsCard, SettingsSection } from "./parts";
+import { KeyValues, SettingsCard, SettingsSection } from "./parts";
+import { formatDate, maybeTsMs } from "@/lib/time";
 
 const TOKENS_PATH = "/tokens?owner=user";
 
@@ -102,7 +103,7 @@ export function PersonalTab({
 									<span className="truncate">{user.id}</span>
 								</CopyId>,
 							],
-							["Joined", formatDay(user.createdAt, timePref)],
+							["Joined", formatDate(maybeTsMs(user.createdAt), timePref)],
 						]}
 					/>
 				</SettingsCard>

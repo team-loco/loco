@@ -1,21 +1,21 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { ScrollTextIcon, Undo2Icon } from "lucide-react";
 import { Link } from "react-router";
-import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { Button } from "@/components/design/Button";
 import { InlineCode } from "@/components/design/InlineCode";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { aroundWindow, HOUR_MS, windowSpan } from "@/lib/obs-time";
+import { HOUR_MS, aroundWindow, windowSpan } from "@/lib/obs-time";
 import { placementIn } from "@/lib/deployment-utils";
-import { agoLabel, formatClock, formatDateTime, maybeTsMs, msToTimestamp, readyMs, tsMs } from "@/lib/time";
+import { formatClock, formatDateTime, formatRelative, maybeTsMs, msToTimestamp, readyMs, tsMs } from "@/lib/time";
 
 import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
 
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 
-import { depTag, type RegionProblem, type RegionView } from "./model";
+import { type RegionProblem, type RegionView, depTag } from "./model";
 
 const LOG_LINES = 3;
 
@@ -156,7 +156,7 @@ export function IncidentCard({
 						{serving !== undefined && servingMs !== undefined && (
 							<p className="m-0 text-[12.5px] text-fg2">
 								Serving deployment <InlineCode>{depTag(serving)}</InlineCode> in <InlineCode>{region.name}</InlineCode>,
-								deployed {agoLabel(servingMs, nowMs)}
+								deployed {formatRelative(servingMs, nowMs)}
 							</p>
 						)}
 					</div>
@@ -200,7 +200,7 @@ export function IncidentCard({
 					<span className="text-[13px]">
 						<span className="text-fg3">Last healthy</span>{" "}
 						<span className="font-mono text-[12.5px]">{depTag(lastGood)}</span>
-						{goodMs !== undefined && `, deployed ${agoLabel(goodMs, nowMs)}`}
+						{goodMs !== undefined && `, deployed ${formatRelative(goodMs, nowMs)}`}
 					</span>
 					<Button
 						variant="outline"

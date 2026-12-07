@@ -1,5 +1,7 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import {
+	BoxIcon,
+	BracesIcon,
 	CheckIcon,
 	CopyIcon,
 	DownloadIcon,
@@ -7,10 +9,8 @@ import {
 	LinkIcon,
 	ScrollTextIcon,
 	XIcon,
-	BracesIcon,
-	BoxIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 import { Badge } from "@/components/design/Badge";
@@ -23,15 +23,15 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { SheetTitle, SheetDescription } from "@/components/design/Sheet";
+import { SheetDescription, SheetTitle } from "@/components/design/Sheet";
 import { useCopy } from "@/hooks/useCopy";
-import { agoLabel, formatClock, formatFullTime, formatMonthDay, timeZoneLabel } from "@/lib/time";
+import { formatClock, formatFullTime, formatMonthDay, formatRelative, timeZoneLabel } from "@/lib/time";
 import { traceLogWindow } from "./trace-time";
 import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { useTraceResources } from "./TraceColors";
-import { durationLabel, spanError, type IncomingLinks, type TraceSummary } from "../traces";
+import { type IncomingLinks, type TraceSummary, durationLabel, spanError } from "../traces";
 import { traceIdentity, traceServiceKey, traceServiceLabel } from "../trace-service";
 import { traceJson } from "./trace-json";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -188,7 +188,7 @@ export function TraceHeader({
 								))}
 							<span title={formatFullTime(start, true, timePref)}>
 								<span className="font-mono">{`${formatMonthDay(start, timePref)}, ${formatClock(start, true, timePref)} ${timeZoneLabel(start, timePref)}`}</span>
-								<span className="ml-1.5">({agoLabel(start, now)})</span>
+								<span className="ml-1.5">({formatRelative(start, now)})</span>
 							</span>
 							{linkCount > 0 && (
 								<Button

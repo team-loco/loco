@@ -1,12 +1,12 @@
 import { loneSampleDot } from "@/lib/chart-dot";
 import { axisTimeTick } from "@/components/design/axis-time-tick";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { ListIcon } from "lucide-react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, usePlotArea, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis, usePlotArea } from "recharts";
 
 import { Button } from "@/components/design/Button";
-import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/design/Chart";
+import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -19,12 +19,10 @@ import {
 import { deploysLabel, mergeMarkers } from "@/lib/deploy-markers";
 import { MarkerTag } from "@/components/design/MarkerTag";
 import { formatPercent, quarterAxis } from "@/lib/compute-chart";
-import { limitAt, type LimitStep } from "@/lib/limit-history";
+import { type LimitStep, limitAt } from "@/lib/limit-history";
 import { trafficAxis } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
-import { formatAxisTime, timeAxis } from "@/lib/time";
-
-import { fmtTs } from "./format";
+import { formatAxisTime, formatDateTime, timeAxis } from "@/lib/time";
 
 export interface ChartSeries {
 	key: string;
@@ -125,7 +123,7 @@ function MetricEvents({
 								<span className="flex min-w-0 flex-col gap-0.5">
 									<span className="break-words whitespace-normal">{marker.title}</span>
 									<time dateTime={new Date(marker.t).toISOString()} className="text-sm text-fg3 tabular-nums">
-										{fmtTs(marker.t, false, timePref)}
+										{formatDateTime(marker.t, true, false, timePref)}
 									</time>
 								</span>
 							</DropdownMenuItem>
@@ -166,7 +164,7 @@ function MetricTooltip({
 	return (
 		<div className="w-max min-w-[200px] max-w-[min(480px,100%)] rounded-lg border border-line bg-background px-2.5 py-2 text-[12px] shadow-popover">
 			<div className="mb-1.5 flex items-center justify-between gap-3 font-mono text-[11px] whitespace-nowrap text-fg3">
-				<span>{fmtTs(t, false, timePref)}</span>
+				<span>{formatDateTime(t, true, false, timePref)}</span>
 				<span>{unit ?? "% of limit"}</span>
 			</div>
 			{shown.map(({ s, v }) => (
@@ -212,10 +210,10 @@ function PinMenu({
 			anchor={{ getBoundingClientRect: anchor }}
 			sideOffset={8}
 			className="w-[190px]"
-			aria-label={`Around ${fmtTs(t, false, timePref)}`}
+			aria-label={`Around ${formatDateTime(t, true, false, timePref)}`}
 		>
 			<DropdownMenuGroup>
-				<DropdownMenuLabel>{fmtTs(t, false, timePref)}</DropdownMenuLabel>
+				<DropdownMenuLabel>{formatDateTime(t, true, false, timePref)}</DropdownMenuLabel>
 				{actions.map((a) => (
 					<Fragment key={a.key}>
 						{a.separated === true && <DropdownMenuSeparator />}

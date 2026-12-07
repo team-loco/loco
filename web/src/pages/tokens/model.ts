@@ -3,7 +3,7 @@ import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 
 import { scopeLevel } from "@/hooks/useMyScopes";
 import { pluralize } from "@/lib/format";
-import { agoLabel, DAY_MS, maybeTsMs, shortDurationLabel } from "@/lib/time";
+import { DAY_MS, formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 export type NodeKind = "org" | "ws" | "res" | "user" | "system";
@@ -306,20 +306,12 @@ export function tokenStatus(token: Token, now: number): TokenStatus {
 
 export function expiresLabel(token: Token, now: number): string {
 	const exp = maybeTsMs(token.expiresAt) ?? now;
-	return exp < now ? `expired ${agoLabel(exp, now)}` : `in ${shortDurationLabel(exp - now)}`;
-}
-
-export function relAgo(ms: number, now: number): string {
-	const d = now - ms;
-	if (d < 3_600_000) return `${Math.max(1, Math.round(d / 60_000)).toString()} min ago`;
-	if (d < DAY_MS) return `${Math.round(d / 3_600_000).toString()}h ago`;
-	const n = Math.round(d / DAY_MS);
-	return n === 1 ? "yesterday" : `${n.toString()} days ago`;
+	return exp < now ? `expired ${formatRelative(exp, now)}` : `in ${formatDuration(exp - now)}`;
 }
 
 export function lastUsedLabel(token: Token, now: number): string {
 	const used = maybeTsMs(token.lastUsedAt);
-	return used === undefined ? "never" : agoLabel(used, now);
+	return used === undefined ? "never" : formatRelative(used, now);
 }
 
 export function matchesQuery(entities: Entities, token: Token, q: string, creator = ""): boolean {

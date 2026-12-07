@@ -1,15 +1,13 @@
 import type { Duration } from "@bufbuild/protobuf/wkt";
 import {
-	JobRunOutcome,
 	type JobRun,
 	type JobRunBucket,
 	type JobRunCounts,
+	JobRunOutcome,
 	type JobRunStats,
 } from "@gen/loco/deployment/v1/job_pb";
 
-import { maybeTsMs } from "@/lib/time";
-
-import { durationLabel } from "./runs";
+import { formatDuration, maybeTsMs } from "@/lib/time";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -119,8 +117,8 @@ export function bucketMarks(
 /** A bar's duration for its tooltip: median and longest when it has succeeded, failed or timed-out runs. */
 export function durationNote(mark: RunMark): string {
 	const { succeeded, failed, timedOut } = mark.counts;
-	if (succeeded + failed + timedOut === 0) return durationLabel(mark.durationMs);
-	return `median ${durationLabel(mark.durationMs)}, longest ${durationLabel(mark.longestMs)}`;
+	if (succeeded + failed + timedOut === 0) return formatDuration(mark.durationMs, { seconds: true });
+	return `median ${formatDuration(mark.durationMs, { seconds: true })}, longest ${formatDuration(mark.longestMs, { seconds: true })}`;
 }
 
 /** The runs in a bucket that did not succeed first time, one line per kind: "2 failed". */

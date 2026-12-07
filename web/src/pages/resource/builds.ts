@@ -7,9 +7,6 @@ import { shortDigest } from "@/lib/image";
 import { maybeTsMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
-const SECOND_MS = 1000;
-const SECONDS_PER_MINUTE = 60;
-const MINUTES_PER_HOUR = 60;
 const FINISHED_LOG_MARGIN_MS = 60_000;
 
 interface BuildStatusStyle {
@@ -49,17 +46,6 @@ export function buildTookMs(build: Build): number | undefined {
 	const finished = maybeTsMs(build.finishedAt);
 	if (started === undefined || finished === undefined) return undefined;
 	return Math.max(0, finished - started);
-}
-
-export function formatBuildDuration(ms: number): string {
-	const totalSeconds = Math.floor(ms / SECOND_MS);
-	const seconds = totalSeconds % SECONDS_PER_MINUTE;
-	const totalMinutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
-	const minutes = totalMinutes % MINUTES_PER_HOUR;
-	const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR);
-	if (hours > 0) return `${hours.toString()}h ${minutes.toString()}m`;
-	if (minutes > 0) return `${minutes.toString()}m ${seconds.toString().padStart(2, "0")}s`;
-	return `${seconds.toString()}s`;
 }
 
 export function buildImageLabel(build: Build): { text: string; muted: boolean } {

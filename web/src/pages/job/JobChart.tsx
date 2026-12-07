@@ -9,30 +9,29 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { formatDateTime, formatHourMinute, formatMonthDay, type TimePreferences } from "@/lib/time";
+import { type TimePreferences, formatDateTime, formatDuration, formatHourMinute, formatMonthDay } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 import { cn } from "@/lib/utils";
 
 import {
 	BUCKETS,
+	type ChartSlot,
 	MARK_CLASS,
 	MARK_LABEL,
+	type MarkKind,
 	RANGES,
+	type RangeValue,
+	type RunMark,
 	axisLabel,
 	bucketMarks,
-	countNotes,
 	chartSlots,
+	countNotes,
 	durationAxis,
 	durationNote,
 	runStats,
 	timeTicks,
 	totalRuns,
-	type ChartSlot,
-	type MarkKind,
-	type RangeValue,
-	type RunMark,
 } from "./chart";
-import { durationLabel } from "./runs";
 
 const PLOT_HEIGHT = 170;
 const X_AXIS_HEIGHT = 24;
@@ -48,7 +47,7 @@ function markTip(mark: RunMark, pref: TimePreferences): string {
 		return [`${runs.toString()} runs around ${when}, ${durationNote(mark)}`, ...countNotes(mark.counts)].join("\n");
 	}
 	const parts = [MARK_LABEL[mark.kind], when];
-	if (mark.kind !== "missed") parts.push(durationLabel(mark.durationMs));
+	if (mark.kind !== "missed") parts.push(formatDuration(mark.durationMs, { seconds: true }));
 	return parts.join(", ");
 }
 
@@ -202,12 +201,12 @@ export function JobChart({
 					/>
 					<Stat
 						label="Typical duration"
-						value={stats.medianMs === undefined ? "—" : durationLabel(stats.medianMs)}
+						value={stats.medianMs === undefined ? "—" : formatDuration(stats.medianMs, { seconds: true })}
 						sub={`median, last ${range}`}
 					/>
 					<Stat
 						label="Longest run"
-						value={stats.longestMs === undefined ? "—" : durationLabel(stats.longestMs)}
+						value={stats.longestMs === undefined ? "—" : formatDuration(stats.longestMs, { seconds: true })}
 						sub={stats.longestAtMs === undefined ? "" : formatDateTime(stats.longestAtMs, false, false, pref)}
 					/>
 				</div>

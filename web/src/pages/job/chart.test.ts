@@ -75,7 +75,7 @@ describe("durationNote", () => {
 	});
 
 	test("names the median and longest of a slice with finished runs", () => {
-		expect(durationNote(mark({ succeeded: 2, canceled: 1 }))).toBe("median 42s, longest 5m 00s");
+		expect(durationNote(mark({ succeeded: 2, canceled: 1 }))).toBe("median 42s, longest 5m");
 	});
 
 	test("gives only the duration of a slice without finished runs", () => {

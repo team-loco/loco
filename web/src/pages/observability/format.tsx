@@ -1,13 +1,8 @@
 import type { ReactNode } from "react";
 
-import { formatDateTime, type TimePreferences } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import type { Level } from "./query";
-
-export function fmtTs(ms: number, withMs: boolean, pref: TimePreferences): string {
-	return formatDateTime(ms, true, withMs, pref);
-}
 
 export const LEVEL_LABEL: Record<Level, string> = {
 	error: "Error",

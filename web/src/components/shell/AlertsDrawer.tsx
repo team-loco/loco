@@ -1,16 +1,16 @@
 import "./Activity.css";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { createQueryOptions, useTransport, useQuery as useConnectQuery } from "@connectrpc/connect-query";
+import { createQueryOptions, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { keepPreviousData, useQueries, useQueryClient, useQuery } from "@tanstack/react-query";
-import { RotateCwIcon, XIcon, ScrollTextIcon } from "lucide-react";
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RotateCwIcon, ScrollTextIcon, XIcon } from "lucide-react";
 import { withCode } from "@/components/design/InlineCode";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "@/lib/toast";
 
@@ -18,7 +18,7 @@ import { Button } from "@/components/design/Button";
 import { Kbd } from "@/components/design/Kbd";
 import { FilterMenu } from "@/components/design/FilterMenu";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
-import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle, type StatusStyle } from "@/components/design/StatusBadge";
+import { ROLLOUT_STYLE, StatusBadge, type StatusStyle, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { NavArrow } from "@/components/design/NavArrow";
 import { PlacementChips, RegionChip } from "@/components/design/PlacementChips";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
@@ -32,7 +32,9 @@ import { ACTIVITY_EVENT_TYPES } from "@/lib/runtime-events";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import {
 	ACTIVITY_PAGE,
+	type ActivityLevel,
 	RECENT_MS,
+	type StepState,
 	activityDeployments,
 	activityEvents,
 	clockLabel,
@@ -43,19 +45,17 @@ import {
 	rollingOutRegions,
 	runningDeployRegions,
 	withoutRunningDeploys,
-	type ActivityLevel,
-	type StepState,
 } from "@/lib/activity-deploys";
 import { type Alert, alertedResourceCount, buildAlerts } from "@/lib/alerts";
-import { deploymentHeadline, deploymentProblem, deploymentBuild, isInFlight } from "@/lib/deployment-utils";
+import { deploymentBuild, deploymentHeadline, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
 import { ACTIVITY_PARAM, buildLogsPath, observabilityPath, resourcePath } from "@/lib/routes";
-import { agoLabel, DAY_MS, maybeTsMs } from "@/lib/time";
+import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 import { asSeverity, eventItem, severityStyle } from "@/pages/observability/events";
 import { PROBLEM_REASONS, problemLogsHref } from "@/pages/resource/deployment-progress";
 
-import { degradedToast, deployToasts, type DeployToast } from "./deploy-toasts";
+import { type DeployToast, degradedToast, deployToasts } from "./deploy-toasts";
 import { useDeployEvents } from "./useDeployEvents";
 
 const EMPTY_RESOURCES: Resource[] = [];
@@ -183,7 +183,7 @@ function AlertCard({
 					{alert.rollout !== undefined && <StatusLabel {...ROLLOUT_STYLE[alert.rollout]} />}
 				</span>
 				{alert.sinceMs !== undefined && (
-					<span className="font-mono text-[12px] text-fg3">started {agoLabel(alert.sinceMs, nowMs)}</span>
+					<span className="font-mono text-[12px] text-fg3">started {formatRelative(alert.sinceMs, nowMs)}</span>
 				)}
 			</div>
 			<CardName name={alert.name} href={resourceHref} note={alert.description} onNavigate={onNavigate} />
@@ -238,7 +238,7 @@ function EventCards({
 						<StatusGlyph glyph={e.type === "resource.recovered" ? "ok" : severityStyle(severity).glyph} />
 						{SEVERITY_LABEL[severity]}
 					</span>
-					<span className="font-mono text-[12px] text-fg3">{agoLabel(e.ts, nowMs)}</span>
+					<span className="font-mono text-[12px] text-fg3">{formatRelative(e.ts, nowMs)}</span>
 				</div>
 				<CardName name={e.resourceName} href={resourceHref(e.resourceId)} note={e.title} onNavigate={onNavigate} />
 				{e.detail !== "" && <span className="font-mono text-[12px] break-words text-fg2">{e.detail}</span>}

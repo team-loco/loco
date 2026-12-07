@@ -1,4 +1,5 @@
 import { isManualJob } from "@/lib/job";
+import { pad } from "@/lib/time";
 export type SchedulePreset = "manual" | "every" | "hourly" | "daily" | "weekly" | "custom";
 
 /** The pieces a preset schedule is built from; each is the text of one input. */
@@ -30,8 +31,6 @@ const HOURLY_RE = /^(\d+) \* \* \* \*$/;
 const DAILY_RE = /^(\d+) (\d+) \* \* \*$/;
 const WEEKLY_RE = /^(\d+) (\d+) \* \* ([0-6])$/;
 
-const pad = (n: string) => n.padStart(2, "0");
-
 /** The preset an expression is an instance of, with the values it sets; any other expression is custom. */
 export function parseSchedule(schedule: string): ScheduleParts {
 	const text = schedule.trim();
@@ -41,13 +40,14 @@ export function parseSchedule(schedule: string): ScheduleParts {
 	const hourly = HOURLY_RE.exec(text);
 	if (hourly !== null) return { ...DEFAULTS, preset: "hourly", minute: hourly[1] ?? DEFAULTS.minute };
 	const daily = DAILY_RE.exec(text);
-	if (daily !== null) return { ...DEFAULTS, preset: "daily", time: `${pad(daily[2] ?? "0")}:${pad(daily[1] ?? "0")}` };
+	if (daily !== null)
+		return { ...DEFAULTS, preset: "daily", time: `${pad(Number(daily[2] ?? "0"))}:${pad(Number(daily[1] ?? "0"))}` };
 	const weekly = WEEKLY_RE.exec(text);
 	if (weekly !== null)
 		return {
 			...DEFAULTS,
 			preset: "weekly",
-			time: `${pad(weekly[2] ?? "0")}:${pad(weekly[1] ?? "0")}`,
+			time: `${pad(Number(weekly[2] ?? "0"))}:${pad(Number(weekly[1] ?? "0"))}`,
 			day: weekly[3] ?? DEFAULTS.day,
 		};
 	return DEFAULTS;

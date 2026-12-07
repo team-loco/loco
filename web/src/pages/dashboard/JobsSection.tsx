@@ -4,23 +4,23 @@ import { ArrowRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listWorkspaceResources, queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceType, type JobActivity, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { type JobActivity, type Resource, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { isManualJob, configuredJob, describeSchedule } from "@/lib/job";
+import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
 import { resourcePath, resourcesPath } from "@/lib/routes";
-import { formatDateTime, formatHourMinute, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatDuration, formatHourMinute, formatRelative, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/job/chart";
-import { durationLabel, relativeLabel, runDurationMs } from "@/pages/job/runs";
+import { runDurationMs } from "@/pages/job/runs";
 import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
@@ -105,13 +105,13 @@ function nextCell(
 		const pausedBy = activity?.pause?.pausedBy;
 		const sub = [
 			pausedBy === undefined ? "" : `by ${principalLabel(pausedBy)}`,
-			pausedAt === undefined ? "" : relativeLabel(pausedAt, nowMs),
+			pausedAt === undefined ? "" : formatRelative(pausedAt, nowMs),
 		];
 		return { text: "Paused", sub: sub.filter((s) => s !== "").join(", ") };
 	}
 	const next = maybeTsMs(activity?.nextRuns[0]);
 	if (next === undefined) return { text: "—", sub: "" };
-	return { text: formatDateTime(next, false, false, pref), sub: relativeLabel(next, nowMs) };
+	return { text: formatDateTime(next, false, false, pref), sub: formatRelative(next, nowMs) };
 }
 
 function columns(
@@ -202,7 +202,7 @@ function columns(
 							text={
 								finished === undefined
 									? ""
-									: `${relativeLabel(finished, nowMs)}${took === undefined ? "" : `, ${durationLabel(took)}`}`
+									: `${formatRelative(finished, nowMs)}${took === undefined ? "" : `, ${formatDuration(took, { seconds: true })}`}`
 							}
 							className="font-mono text-[12px] text-fg3"
 						/>

@@ -5,11 +5,11 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { HOUR_MS } from "@/lib/obs-time";
 import {
 	TRAFFIC_METRICS,
+	type TrafficPoint,
 	latestTraffic,
 	trafficPoints,
 	trafficSeries,
 	trafficValue,
-	type TrafficPoint,
 } from "@/lib/traffic";
 import { functionalUpdate } from "@tanstack/react-table";
 import { ArrowRightIcon, FilePenLineIcon, GlobeIcon } from "lucide-react";
@@ -19,10 +19,10 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceOrder, ResourceStatus, ResourceType, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
+import { type RegionInfo, ResourceOrder, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FilterMenu } from "@/components/design/FilterMenu";
@@ -37,14 +37,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Too
 import { useShownPage } from "@/hooks/useTokenPage";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { jobSchedule } from "@/lib/job";
-import { deployMarkers, MARKER_NAMES } from "@/lib/deploy-markers";
+import { MARKER_NAMES, deployMarkers } from "@/lib/deploy-markers";
 import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
 import { imageVersion } from "@/lib/image";
 import { rolloutState } from "@/lib/resource-status";
 import { draftSearch, resourcesPath } from "@/lib/routes";
-import { agoLabel, msToTimestamp, readyMs } from "@/lib/time";
-import { pagedRows, pageParser, pageTokensParser, tokenPageLabel } from "@/lib/paging";
+import { formatRelative, msToTimestamp, readyMs } from "@/lib/time";
+import { pageParser, pageTokensParser, pagedRows, tokenPageLabel } from "@/lib/paging";
 import { sortParser } from "@/lib/sort-parser";
 import { cn } from "@/lib/utils";
 import { shownDrafts, statusCounts, statusInput, useResourcePage } from "@/pages/resources/query";
@@ -54,17 +54,17 @@ import { DRAFT, filtersActive, sortableIds } from "@/pages/resources/table";
 import { DashboardRowMenu } from "./DashboardRowMenu";
 import {
 	ALL,
+	type DashboardItem,
+	type DraftItem,
+	type RowFilter,
 	isDraftItem,
 	itemKey,
 	itemName,
 	typeInput,
 	typeOptions,
 	viewAllSearch,
-	type DashboardItem,
-	type DraftItem,
-	type RowFilter,
 } from "./resource-rows";
-import { envResource, type EnvResource } from "./useDashboardData";
+import { type EnvResource, envResource } from "./useDashboardData";
 
 const PAGE_SIZE = 10;
 const MAX_PIPS = 12;
@@ -242,7 +242,7 @@ function DeployedCell({ item }: { item: DashboardItem }) {
 	const { nowMs } = useCells();
 	const last = isDraftItem(item) ? undefined : item.last;
 	const ready = last === undefined ? undefined : readyMs(last);
-	return <>{ready === undefined ? "—" : agoLabel(ready, nowMs)}</>;
+	return <>{ready === undefined ? "—" : formatRelative(ready, nowMs)}</>;
 }
 
 function MenuCell({ item }: { item: DashboardItem }) {

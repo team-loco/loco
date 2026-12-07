@@ -1,5 +1,5 @@
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { HistoryIcon, SearchIcon, StarIcon, XIcon } from "lucide-react";
 import { toast } from "@/lib/toast";
 
@@ -7,33 +7,37 @@ import {
 	Combobox,
 	ComboboxChipsInput,
 	ComboboxContent,
-	ComboboxList,
-	ComboboxItem,
-	ComboboxGroup,
-	ComboboxLabel,
 	ComboboxEmpty,
+	ComboboxGroup,
+	ComboboxItem,
+	ComboboxLabel,
+	ComboboxList,
 	useComboboxAnchor,
 } from "@/components/design/Combobox";
 import { Button } from "@/components/design/Button";
 import { Kbd } from "@/components/design/Kbd";
 import { formatCount } from "@/lib/format";
-import { agoLabel } from "@/lib/time";
+import { formatRelative } from "@/lib/time";
 import { useStoredJSON } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
-import { useObs, type ObsResource } from "./context";
+import { type ObsResource, useObs } from "./context";
 import { levelStyle } from "./format";
 import {
-	addRecent,
 	COMPLETED_TOKEN_RE,
+	type FieldDef,
+	type FieldKey,
+	type QueryError,
+	type Token,
+	addRecent,
 	fieldDef,
 	hasBoolean,
-	queryLevel,
 	parseQuery,
 	pinnedKey,
-	quoteValue,
 	pinnedQueries,
+	queryLevel,
 	queryStr,
+	quoteValue,
 	recentKey,
 	recentQueries,
 	recentQuery,
@@ -42,10 +46,6 @@ import {
 	shownRecent,
 	tokenSupport,
 	viewFields,
-	type FieldDef,
-	type FieldKey,
-	type QueryError,
-	type Token,
 } from "./query";
 import type { ObservabilityView } from "@/lib/routes";
 import { Dot } from "./shared";
@@ -316,7 +316,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 					key: `r:${r.q}`,
 					icon: <HistoryIcon className="size-3.5" />,
 					main: r.q,
-					hint: agoLabel(r.ts, now),
+					hint: formatRelative(r.ts, now),
 					apply: () => {
 						loadQuery(r.q);
 					},

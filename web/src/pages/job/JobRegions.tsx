@@ -1,10 +1,10 @@
 import { Section } from "@/components/design/Page";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
-import { formatDateTime, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, relativeLabel, runDurationMs } from "./runs";
+import { runDurationMs } from "./runs";
 import type { RegionJob } from "./state";
 
 /** Each region's health, next run and last finished run. */
@@ -45,7 +45,7 @@ export function JobRegions({
 								) : (
 									<span>
 										{formatDateTime(nextMs, false, false, pref)}{" "}
-										<span className="text-fg3">{relativeLabel(nextMs, nowMs)}</span>
+										<span className="text-fg3">{formatRelative(nextMs, nowMs)}</span>
 									</span>
 								)}
 							</span>
@@ -63,8 +63,8 @@ export function JobRegions({
 									>
 										<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
 										<span className="truncate text-fg3">
-											{lastEnd === undefined ? "" : relativeLabel(lastEnd, nowMs)}
-											{lastDuration === undefined ? "" : `, took ${durationLabel(lastDuration)}`}
+											{lastEnd === undefined ? "" : formatRelative(lastEnd, nowMs)}
+											{lastDuration === undefined ? "" : `, took ${formatDuration(lastDuration, { seconds: true })}`}
 										</span>
 									</button>
 								)}

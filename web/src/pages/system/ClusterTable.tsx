@@ -5,12 +5,12 @@ import { ChevronRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
 import { Badge } from "@/components/design/Badge";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { useNow } from "@/hooks/useNow";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { agoLabel, formatFullTime, maybeTsMs } from "@/lib/time";
-import { agentBehind, clusterPath, CONTROL_PLANE, ROLE_LABEL, type ClusterState } from "@/lib/system";
+import { formatFullTime, formatRelative, maybeTsMs } from "@/lib/time";
+import { CONTROL_PLANE, type ClusterState, ROLE_LABEL, agentBehind, clusterPath } from "@/lib/system";
 
 import { CapacityCell } from "./Capacity";
 import { ClusterRowMenu } from "./ClusterActions";
@@ -47,7 +47,7 @@ export function LastTelemetry({
 	return (
 		<span className="flex min-w-0 items-center gap-2">
 			<time dateTime={new Date(ms).toISOString()} title={formatFullTime(ms, false, pref)} className="text-[13px]">
-				{agoLabel(ms, now)}
+				{formatRelative(ms, now)}
 			</time>
 			{freshness.stale && (
 				<Badge tone="warn" size="sm">

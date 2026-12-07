@@ -1,22 +1,22 @@
-import { TimeAgo, TIME_CELL } from "@/components/design/TableCells";
+import { TIME_CELL, TimeAgo } from "@/components/design/TableCells";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMutation } from "@connectrpc/connect-query";
 import { RocketIcon, ScrollTextIcon, XIcon } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 import { cancelBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
-import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
+import { type Build, BuildStatus } from "@gen/loco/build/v1/build_pb";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { CopyButton } from "@/components/design/CopyButton";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
-import { CellText, DataTable, expandColumn, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, expandColumn, useDataTable } from "@/components/design/DataTable";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
-import { maybeTsMs } from "@/lib/time";
+import { formatDuration, maybeTsMs } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
 import { logLevel } from "@/pages/observability/query";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
@@ -31,7 +31,6 @@ import {
 	buildTookMs,
 	canCancelBuild,
 	emptyBuildLogText,
-	formatBuildDuration,
 } from "./builds";
 import { BUILD_LOG_LIMIT, useBuildLog } from "./useBuilds";
 import { withCode } from "@/components/design/InlineCode";
@@ -368,7 +367,7 @@ function buildColumns(
 			meta: { align: "end", cellClassName: TIME_CELL, defaultHidden: true },
 			cell: ({ row: { original: build } }) => {
 				const took = buildTookMs(build);
-				return took === undefined ? "—" : formatBuildDuration(took);
+				return took === undefined ? "—" : formatDuration(took, { seconds: true });
 			},
 		},
 		{

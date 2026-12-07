@@ -8,10 +8,10 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 
 import type { BadgeTone } from "@/components/design/Badge";
-import { currentReplica, tookLabel } from "@/lib/activity-deploys";
+import { currentReplica } from "@/lib/activity-deploys";
 import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
 import { logsAtHref } from "@/lib/routes";
-import { maybeTsMs, tsMs } from "@/lib/time";
+import { formatDuration, maybeTsMs, tsMs } from "@/lib/time";
 
 import { regionDeployment, type RegionView } from "./model";
 
@@ -227,7 +227,7 @@ export function rolloutHeadline(
 ): { title: string; tone: Tone; when: string } {
 	const [doing, done, name] = rolloutVerbs(deployment);
 	const problem = deploymentProblem(deployment) !== undefined;
-	const length = elapsedMs === undefined ? "" : tookLabel(elapsedMs);
+	const length = elapsedMs === undefined ? "" : formatDuration(elapsedMs, { seconds: true });
 	switch (deployment.status) {
 		case DeploymentStatus.BUILDING:
 			return {

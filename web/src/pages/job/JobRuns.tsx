@@ -6,7 +6,7 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listJobRuns } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FilterMenu } from "@/components/design/FilterMenu";
@@ -14,22 +14,14 @@ import { Pager } from "@/components/design/Pager";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { isManualJob } from "@/lib/job";
-import { formatShortId, cn } from "@/lib/utils";
+import { cn, formatShortId } from "@/lib/utils";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { agoLabel, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { type TimePreferences, formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import {
-	ALL,
-	OUTCOME_FILTERS,
-	durationLabel,
-	filterOutcomes,
-	runDurationMs,
-	triggerLabel,
-	weekdayDateTime,
-} from "./runs";
+import { ALL, OUTCOME_FILTERS, filterOutcomes, runDurationMs, triggerLabel, weekdayDateTime } from "./runs";
 
 const PAGE_SIZES = [25, 50, 100];
 const DEFAULT_PAGE_SIZE = 25;
@@ -45,7 +37,7 @@ export const RUN_PARAMS = {
 function timeCell(ms: number | undefined, nowMs: number, pref: TimePreferences) {
 	return (
 		<CellText
-			text={ms === undefined ? "—" : `${weekdayDateTime(ms, pref)}, ${agoLabel(ms, nowMs)}`}
+			text={ms === undefined ? "—" : `${weekdayDateTime(ms, pref)}, ${formatRelative(ms, nowMs)}`}
 			className="font-mono text-[12.5px]"
 		/>
 	);
@@ -112,7 +104,11 @@ function columns(nowMs: number, pref: TimePreferences): DataColumn<JobRun>[] {
 			meta: { fit: true, align: "end" },
 			cell: ({ row }) => {
 				const ms = runDurationMs(row.original, nowMs);
-				return <span className="font-mono text-[12px]">{ms === undefined ? "—" : durationLabel(ms)}</span>;
+				return (
+					<span className="font-mono text-[12px]">
+						{ms === undefined ? "—" : formatDuration(ms, { seconds: true })}
+					</span>
+				);
 			},
 		},
 		{

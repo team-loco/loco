@@ -23,31 +23,31 @@ import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { pagingParsers } from "@/lib/paging";
 import { createLogHistory, moveLogHistory, oldestLogHistory } from "@/lib/log-history";
-import { DAY_MS, msToTimestamp } from "@/lib/time";
+import { DAY_MS, formatDateTime, msToTimestamp } from "@/lib/time";
 import { DEFAULT_SPAN_MS, msParser, windowLabel, windowSpan } from "@/lib/obs-time";
 import { cn } from "@/lib/utils";
 
-import { columnsParser, SYSTEM_COLUMNS, widthsParser, type ColumnKey } from "./columns";
+import { type ColumnKey, SYSTEM_COLUMNS, columnsParser, widthsParser } from "./columns";
 import { useObs, useObsNow } from "./context";
-import { fmtTs, LEVEL_LABEL } from "./format";
+import { LEVEL_LABEL } from "./format";
 import { LogDetail } from "./LogDetail";
-import { cancelLogResume, completeLogResume, logPlaybackForKey, type LogPlayback } from "./log-playback";
+import { type LogPlayback, cancelLogResume, completeLogResume, logPlaybackForKey } from "./log-playback";
 import { LogTable } from "./LogTable";
-import { coversWholeRange, ObsHero, WidenRangeButton } from "./ObsEmpty";
+import { ObsHero, WidenRangeButton, coversWholeRange } from "./ObsEmpty";
 import {
-	buildBackendQuery,
+	type FieldKey,
 	LEVELS,
+	type Level,
+	type Token,
+	buildBackendQuery,
 	queryError,
 	queryStr,
 	sameToken,
 	searchWords,
-	type FieldKey,
-	type Level,
-	type Token,
 } from "./query";
 import { QueryBar, QueryErrorLine } from "./QueryBar";
 import { logVolume } from "./log-volume";
-import { CLUSTER_ATTRIBUTE, toRows, visibleLogRows, type LogRow } from "./rows";
+import { CLUSTER_ATTRIBUTE, type LogRow, toRows, visibleLogRows } from "./rows";
 import { PAGE_SIZES, VOLUME_BARS_HEIGHT, VolumeBars, type VolumeBucket } from "./shared";
 import { ViewHeader } from "./ViewHeader";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -321,7 +321,7 @@ export function LogsView() {
 	const buckets: VolumeBucket[] = points.map((point) => {
 		const total = [...point.counts.values()].reduce((a, n) => a + n, 0);
 		return {
-			label: `${fmtTs(point.start, false, timePref)}, ${formatCount(total)} ${total === 1 ? "line" : "lines"}`,
+			label: `${formatDateTime(point.start, true, false, timePref)}, ${formatCount(total)} ${total === 1 ? "line" : "lines"}`,
 			segments: LEVELS.map((level) => ({ value: point.counts.get(level) ?? 0, color: LEVEL_COLOR[level] })),
 		};
 	});

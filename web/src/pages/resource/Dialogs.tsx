@@ -14,7 +14,7 @@ import {
 } from "@/components/design/DropdownMenu";
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
 import { useNow } from "@/hooks/useNow";
-import { agoLabel, readyMs } from "@/lib/time";
+import { formatRelative, readyMs } from "@/lib/time";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { cn } from "@/lib/utils";
 
@@ -97,7 +97,7 @@ function RollbackOption({ deployment }: { deployment: Deployment }) {
 		<>
 			<span className="font-mono text-[12.5px]">{depTag(deployment)}</span>
 			<DeploymentStatusBadge phase={deployment.status} />
-			<span className="text-[12px] text-fg3">{started === undefined ? "" : agoLabel(started, nowMs)}</span>
+			<span className="text-[12px] text-fg3">{started === undefined ? "" : formatRelative(started, nowMs)}</span>
 		</>
 	);
 }

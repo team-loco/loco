@@ -2,7 +2,7 @@ import { loneSampleDot } from "@/lib/chart-dot";
 import { axisTimeTick } from "@/components/design/axis-time-tick";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
-import { CartesianGrid, ComposedChart, Line, usePlotArea, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, XAxis, YAxis, usePlotArea } from "recharts";
 
 import { MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
@@ -10,12 +10,11 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
 import type { LimitStep } from "@/lib/limit-history";
-import { formatAxisTime, timeAxis } from "@/lib/time";
+import { formatAxisTime, formatFullTime, timeAxis } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { chartMax, limitLabelX } from "./chart-layout";
-import { formatFullTime } from "./format";
-import { allocationRows, usageRows, RANGE_MS, type AllocationRow, type ChartMarker, type MetricRange } from "./metric";
+import { type AllocationRow, type ChartMarker, type MetricRange, RANGE_MS, allocationRows, usageRows } from "./metric";
 
 const AXIS_FONT = 11;
 const CHAR_PX = 6;

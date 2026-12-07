@@ -4,14 +4,14 @@ import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
-import { maybeTsMs } from "@/lib/time";
+import { formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 
-import { durationLabel, relativeLabel, runDurationMs } from "./runs";
+import { runDurationMs } from "./runs";
 
 /** The one sentence of the failed-run banner. */
 export function failedSentence(run: JobRun, nowMs: number): string {
 	const finished = maybeTsMs(run.finishedAt);
-	const when = finished === undefined ? "" : ` ${relativeLabel(finished, nowMs)}`;
+	const when = finished === undefined ? "" : ` ${formatRelative(finished, nowMs)}`;
 	const code = run.exitCode === undefined ? "" : ` with exit code ${run.exitCode.toString()}`;
 	const attempts = run.attemptCount > 1 ? ` after ${run.attemptCount.toString()} attempts` : "";
 	return `Last run failed${when}${code}${attempts}`;
@@ -21,7 +21,9 @@ export function failedSentence(run: JobRun, nowMs: number): string {
 function runningSentence(run: JobRun, nowMs: number, showRegion: boolean): string {
 	const elapsed = runDurationMs(run, nowMs);
 	const region = showRegion ? ` in ${run.region}` : "";
-	return elapsed === undefined ? `Waiting to start${region}` : `Running for ${durationLabel(elapsed)}${region}`;
+	return elapsed === undefined
+		? `Waiting to start${region}`
+		: `Running for ${formatDuration(elapsed, { seconds: true })}${region}`;
 }
 
 /** A one-line banner for the run that failed last, or a run going now, with its actions. */

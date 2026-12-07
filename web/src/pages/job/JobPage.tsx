@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { type Deployment, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
 import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
@@ -42,7 +42,7 @@ import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMy
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
-import { isManualJob, configuredJob, describeSchedule } from "@/lib/job";
+import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { deploymentImage, deploymentRegions, getJobSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
@@ -50,22 +50,22 @@ import { shortImageRef } from "@/lib/image";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
-import { formatDateTime, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
-import { buildRegions, rollbackChoices, specChoices, type RegionView } from "@/pages/resource/model";
+import { type RegionView, buildRegions, rollbackChoices, specChoices } from "@/pages/resource/model";
 import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
-import { BUCKETS, RANGES, DEFAULT_RANGE } from "./chart";
+import { BUCKETS, DEFAULT_RANGE, RANGES } from "./chart";
 import { JobChart } from "./JobChart";
 import { JobIncident } from "./JobIncident";
 import { JobRegions } from "./JobRegions";
 import { JobSchedule } from "./JobSchedule";
-import { relativeLabel, runLogQuery } from "./runs";
+import { runLogQuery } from "./runs";
 import { JOB_STATE_STYLE, jobBadge, jobSnapshot, jobState } from "./state";
 import { JobRuns, RUN_PARAMS } from "./JobRuns";
 import { RunNowDialog } from "./RunNowDialog";
@@ -377,7 +377,7 @@ export function JobPage({
 								>
 									Schedule paused
 									{pausedBy === undefined ? "" : ` by ${principalLabel(pausedBy)}`}
-									{pausedAt === undefined ? "" : ` ${relativeLabel(pausedAt, nowMs)}`}. No runs start until you resume
+									{pausedAt === undefined ? "" : ` ${formatRelative(pausedAt, nowMs)}`}. No runs start until you resume
 									it. Run now still works.
 								</Notice>
 							)}

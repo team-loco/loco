@@ -3,7 +3,7 @@ import { ChevronDownIcon, ChevronUpIcon, PlayIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
-import { JobRunOutcome, type JobRun, type JobRunAttempt } from "@gen/loco/deployment/v1/job_pb";
+import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { formatClock, formatDateTime, maybeTsMs, msToTimestamp } from "@/lib/time";
+import { formatClock, formatDateTime, formatDuration, maybeTsMs, msToTimestamp } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 import { shortImageRef } from "@/lib/image";
 import { cn, formatShortId } from "@/lib/utils";
@@ -22,14 +22,13 @@ import { logLevel } from "@/pages/observability/query";
 
 import { OutcomeBadge } from "./OutcomeBadge";
 import {
+	attemptDurationMs,
 	attemptOutcome,
-	durationLabel,
 	isActiveOutcome,
 	logWindow,
 	missedReasonLabel,
 	runDurationMs,
 	triggerLabel,
-	attemptDurationMs,
 	weekdayDateTime,
 } from "./runs";
 
@@ -180,7 +179,7 @@ function RunBody({
 								: `${weekdayDateTime(started, pref)} (${timeZone === "" ? "UTC" : timeZone})`}
 						</Fact>
 						<Fact term="Finished">{finishedMs === undefined ? "—" : weekdayDateTime(finishedMs, pref)}</Fact>
-						<Fact term="Duration">{duration === undefined ? "—" : durationLabel(duration)}</Fact>
+						<Fact term="Duration">{duration === undefined ? "—" : formatDuration(duration, { seconds: true })}</Fact>
 					</>
 				)}
 				<Fact term="Region">
@@ -229,7 +228,7 @@ function RunBody({
 										<OutcomeBadge outcome={attemptOutcome(a)} />
 									</span>
 									<span className="font-mono text-[12px] text-fg2">
-										{took === undefined ? "" : durationLabel(took)}
+										{took === undefined ? "" : formatDuration(took, { seconds: true })}
 									</span>
 									<span className={cn("text-right font-mono text-[12px]", failedExit ? "text-bad-fg" : "text-fg3")}>
 										{a.exitCode === undefined ? "—" : `exit ${a.exitCode.toString()}`}
