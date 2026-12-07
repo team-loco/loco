@@ -15,12 +15,7 @@ import (
 
 const FileKeyID = "local"
 
-var (
-	ErrKeyID   = errors.New("ingest signer holds a different key")
-	ErrKeyFile = errors.New("ingest signing key file must hold a 32-byte Ed25519 seed")
-
-	errPublicKey = errors.New("ed25519 private key has no Ed25519 public key")
-)
+var errPublicKey = errors.New("ed25519 private key has no Ed25519 public key")
 
 type Signer struct {
 	ID  string
@@ -41,7 +36,7 @@ func ReadSigner(path string) (Signer, error) {
 		return Signer{}, fmt.Errorf("read ingest signing key: %w", err)
 	}
 	if len(seed) != ed25519.SeedSize {
-		return Signer{}, fmt.Errorf("%w: %s", ErrKeyFile, path)
+		return Signer{}, fmt.Errorf("ingest signing key file must hold a 32-byte Ed25519 seed: %s", path)
 	}
 	return Signer{ID: FileKeyID, Key: ed25519.NewKeyFromSeed(seed)}, nil
 }
@@ -52,7 +47,7 @@ func (s Signer) KeyID(context.Context) (string, error) {
 
 func (s Signer) Sign(_ context.Context, keyID string, input []byte) ([]byte, error) {
 	if keyID != s.ID {
-		return nil, fmt.Errorf("%w: %q", ErrKeyID, keyID)
+		return nil, fmt.Errorf("ingest signer holds a different key: %q", keyID)
 	}
 	return ed25519.Sign(s.Key, input), nil
 }
