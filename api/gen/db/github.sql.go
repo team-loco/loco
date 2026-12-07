@@ -74,6 +74,23 @@ func (q *Queries) GetGitHubInstallation(ctx context.Context, arg GetGitHubInstal
 	return i, err
 }
 
+const getGitHubInstallationForAccount = `-- name: GetGitHubInstallationForAccount :one
+SELECT id FROM github_installations
+WHERE org_id = $1 AND lower(account_login) = lower($2)
+`
+
+type GetGitHubInstallationForAccountParams struct {
+	OrgID        uuid.UUID `json:"orgId"`
+	AccountLogin string    `json:"accountLogin"`
+}
+
+func (q *Queries) GetGitHubInstallationForAccount(ctx context.Context, arg GetGitHubInstallationForAccountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getGitHubInstallationForAccount, arg.OrgID, arg.AccountLogin)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getGitHubSource = `-- name: GetGitHubSource :one
 SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path FROM github_sources
 WHERE resource_id = $1 AND environment_id = $2
@@ -156,6 +173,33 @@ func (q *Queries) ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const replaceGitHubInstallation = `-- name: ReplaceGitHubInstallation :one
+UPDATE github_installations
+SET id = $1, account_login = $2
+WHERE org_id = $3 AND lower(account_login) = lower($2)
+RETURNING id, org_id, account_login, created_at
+`
+
+type ReplaceGitHubInstallationParams struct {
+	ID           int64     `json:"id"`
+	AccountLogin string    `json:"accountLogin"`
+	OrgID        uuid.UUID `json:"orgId"`
+}
+
+// Moves the organization's installation on the same account, and the sources that read through it,
+// to a reinstalled app's ID. Fails with a unique violation when another organization owns that ID.
+func (q *Queries) ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitHubInstallationParams) (GithubInstallation, error) {
+	row := q.db.QueryRow(ctx, replaceGitHubInstallation, arg.ID, arg.AccountLogin, arg.OrgID)
+	var i GithubInstallation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.AccountLogin,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const upsertGitHubSource = `-- name: UpsertGitHubSource :one

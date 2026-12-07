@@ -1,3 +1,11 @@
+-- name: ReplaceGitHubInstallation :one
+-- Moves the organization's installation on the same account, and the sources that read through it,
+-- to a reinstalled app's ID. Fails with a unique violation when another organization owns that ID.
+UPDATE github_installations
+SET id = sqlc.arg(id), account_login = sqlc.arg(account_login)
+WHERE org_id = sqlc.arg(org_id) AND lower(account_login) = lower(sqlc.arg(account_login))
+RETURNING *;
+
 -- name: LinkGitHubInstallation :one
 -- Returns no row when another organization already owns the installation.
 INSERT INTO github_installations (id, org_id, account_login)
@@ -15,6 +23,10 @@ ORDER BY created_at, id;
 -- name: GetGitHubInstallation :one
 SELECT * FROM github_installations
 WHERE id = sqlc.arg(id) AND org_id = sqlc.arg(org_id);
+
+-- name: GetGitHubInstallationForAccount :one
+SELECT id FROM github_installations
+WHERE org_id = sqlc.arg(org_id) AND lower(account_login) = lower(sqlc.arg(account_login));
 
 -- name: GetGitHubSource :one
 SELECT * FROM github_sources

@@ -105,7 +105,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 
 ## GitHub
 
-Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. Set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`: after an install, the dashboard has the user authorize the app, which proves their GitHub account can reach the installation.
+Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. Set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`: after an install, the dashboard has the user authorize the app. Only an admin of the account the app is installed on can connect it, so the app needs the **Members** organization permission (read) to check that user's role.
 
 | Variable | Default | Effect |
 | --- | --- | --- |

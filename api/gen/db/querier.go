@@ -180,6 +180,7 @@ type Querier interface {
 	GetEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
 	GetEventStreamPosition(ctx context.Context) (int64, error)
 	GetGitHubInstallation(ctx context.Context, arg GetGitHubInstallationParams) (GithubInstallation, error)
+	GetGitHubInstallationForAccount(ctx context.Context, arg GetGitHubInstallationForAccountParams) (int64, error)
 	GetGitHubSource(ctx context.Context, arg GetGitHubSourceParams) (GithubSource, error)
 	GetIdentity(ctx context.Context, arg GetIdentityParams) (Identity, error)
 	GetIdentityForUser(ctx context.Context, userID uuid.UUID) (Identity, error)
@@ -491,6 +492,9 @@ type Querier interface {
 	RemoveSystemScopes(ctx context.Context, userID uuid.UUID) error
 	RemoveUserScope(ctx context.Context, arg RemoveUserScopeParams) error
 	RemoveWorkspace(ctx context.Context, id uuid.UUID) error
+	// Moves the organization's installation on the same account, and the sources that read through it,
+	// to a reinstalled app's ID. Fails with a unique violation when another organization owns that ID.
+	ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitHubInstallationParams) (GithubInstallation, error)
 	RequeueWebhookDelivery(ctx context.Context, id uuid.UUID) error
 	ReserveBuildPlacement(ctx context.Context, arg ReserveBuildPlacementParams) error
 	ResetLockTimeout(ctx context.Context) error

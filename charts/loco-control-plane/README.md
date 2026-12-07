@@ -42,7 +42,7 @@ api:
     maxTtl: 168h
 ```
 
-`api.github` turns on deploying from GitHub through a GitHub App. Set `appId`, `appSlug` and `clientId`, and name the Secret that holds the app's PEM private key and its OAuth client secret in `existingSecret` (keys `private-key` and `client-secret` by default). On GitHub, set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`. `apiUrl` and `url` point at a GitHub Enterprise Server instead of github.com.
+`api.github` turns on deploying from GitHub through a GitHub App. Set `appId`, `appSlug` and `clientId`, and name the Secret that holds the app's PEM private key and its OAuth client secret in `existingSecret` (keys `private-key` and `client-secret` by default). On GitHub, set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`, and give the app the **Members** organization permission (read), which checks that the user connecting it is an admin of the account. `apiUrl` and `url` point at a GitHub Enterprise Server instead of github.com.
 
 ```yaml
 api:

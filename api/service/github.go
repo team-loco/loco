@@ -2,13 +2,12 @@ package service
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -39,9 +38,6 @@ var (
 	errGitHubInstallGone   = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition, "the GitHub connection expired or was already completed; start it again",
 	)
-	errGitHubInstallOtherUser = rpcerr.NewCoded(
-		connect.CodePermissionDenied, "another user started this GitHub connection",
-	)
 	errGitHubInstallOwned = rpcerr.NewCoded(
 		connect.CodeAlreadyExists, "this GitHub installation is connected to another organization",
 	)
@@ -71,18 +67,19 @@ func NewGitHubServer(db *pgxpool.Pool, queries genDb.Querier, app *githubapp.App
 	}
 }
 
-// pendingInstallation is what a started connection stores under its state.
+// pendingInstallation is the connection a user started; each user has at most one, which a new start replaces.
 type pendingInstallation struct {
-	OrgID  uuid.UUID `json:"orgId"`
-	UserID uuid.UUID `json:"userId"`
+	OrgID     uuid.UUID `json:"orgId"`
+	StateHash string    `json:"stateHash"`
 }
 
 func (s *GitHubServer) StartInstallation(
 	ctx context.Context,
 	req *githubv1.StartInstallationRequest,
 ) (*githubv1.StartInstallationResponse, error) {
-	if s.app == nil {
-		return nil, gitHubUnavailable()
+	app, err := s.client()
+	if err != nil {
+		return nil, err
 	}
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
@@ -96,63 +93,119 @@ func (s *GitHubServer) StartInstallation(
 		return nil, err
 	}
 	state := bearer.New("")
-	data, err := json.Marshal(pendingInstallation{OrgID: orgID, UserID: p.UserID})
+	data, err := json.Marshal(pendingInstallation{OrgID: orgID, StateHash: bearer.Hash(state)})
 	if err != nil {
 		return nil, fmt.Errorf("encode GitHub connection: %w", err)
 	}
-	if err = s.state.Start(ctx, gitHubInstallTTL, startEntry{key: gitHubInstallKey(state), value: data}); err != nil {
+	// Set, unlike a sign-in's Start, keeps the entry out of the sign-in cap; one key per user bounds it.
+	if err = s.state.Set(ctx, gitHubInstallKey(p.UserID), data, gitHubInstallTTL); err != nil {
 		return nil, authStoreUnavailable(err)
 	}
 	return &githubv1.StartInstallationResponse{
-		InstallUrl:   s.app.InstallURL(state),
-		AuthorizeUrl: s.app.AuthorizeURL(state),
+		InstallUrl:   app.InstallURL(state),
+		AuthorizeUrl: app.AuthorizeURL(state),
 		ExpiresAt:    timestamppb.New(s.now().Add(gitHubInstallTTL)),
 	}, nil
 }
 
+// CompleteInstallation checks everything before it takes the caller's pending connection, so a
+// failed check or a GitHub error leaves it for a retry.
 func (s *GitHubServer) CompleteInstallation(
 	ctx context.Context,
 	req *githubv1.CompleteInstallationRequest,
 ) (*githubv1.CompleteInstallationResponse, error) {
-	if s.app == nil {
-		return nil, gitHubUnavailable()
+	app, err := s.client()
+	if err != nil {
+		return nil, err
 	}
 	p, err := requireSession(ctx)
 	if err != nil {
 		return nil, err
 	}
-	taken, err := s.state.Take(ctx, gitHubInstallKey(req.GetState()))
+	key := gitHubInstallKey(p.UserID)
+	data, err := s.state.Get(ctx, key)
 	if errors.Is(err, errAuthStateNotFound) {
 		return nil, errGitHubInstallGone
 	}
 	if err != nil {
 		return nil, authStoreUnavailable(err)
 	}
-	var pending pendingInstallation
-	if err = json.Unmarshal(taken.value, &pending); err != nil {
-		return nil, fmt.Errorf("decode GitHub connection: %w", err)
-	}
-	if pending.UserID != p.UserID {
-		return nil, errGitHubInstallOtherUser
+	pending, err := decodePendingInstallation(data, req.GetState())
+	if err != nil {
+		return nil, err
 	}
 	if err = check(ctx, s.authz, p, actions.New(actions.ConnectGitHub, pending.OrgID)); err != nil {
 		return nil, err
 	}
-	installation, err := s.app.AuthorizeInstallation(ctx, req.GetCode(), req.GetInstallationId())
-	if errors.Is(err, githubapp.ErrNoAccess) {
+	installation, err := app.AuthorizeInstallation(ctx, req.GetCode(), req.GetInstallationId())
+	if errors.Is(err, githubapp.ErrNotAdmin) {
 		return nil, rpcerr.New(connect.CodePermissionDenied, err)
 	}
 	if err != nil {
 		return nil, gitHubCallError(err)
 	}
 
+	taken, err := s.state.Take(ctx, key)
+	if errors.Is(err, errAuthStateNotFound) {
+		return nil, errGitHubInstallGone
+	}
+	if err != nil {
+		return nil, authStoreUnavailable(err)
+	}
+	if _, err = decodePendingInstallation(taken.value, req.GetState()); err != nil {
+		// A newer start replaced the connection while this call checked it.
+		return nil, s.restore(ctx, key, taken, err)
+	}
+	linked, err := s.link(ctx, pending.OrgID, installation)
+	if errors.Is(err, errGitHubInstallOwned) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, s.restore(ctx, key, taken, err)
+	}
+	return &githubv1.CompleteInstallationResponse{
+		OrgId: pending.OrgID.String(), Installation: installationProto(linked),
+	}, nil
+}
+
+// restore puts a taken connection back for a retry and returns cause, or the store's error.
+func (s *GitHubServer) restore(ctx context.Context, key string, taken authEntry, cause error) error {
+	if err := s.state.Restore(ctx, key, taken); err != nil {
+		return authStoreUnavailable(err)
+	}
+	return cause
+}
+
+func decodePendingInstallation(data []byte, state string) (pendingInstallation, error) {
+	var pending pendingInstallation
+	if err := json.Unmarshal(data, &pending); err != nil {
+		return pendingInstallation{}, fmt.Errorf("decode GitHub connection: %w", err)
+	}
+	if subtle.ConstantTimeCompare([]byte(pending.StateHash), []byte(bearer.Hash(state))) != 1 {
+		return pendingInstallation{}, errGitHubInstallGone
+	}
+	return pending, nil
+}
+
+// link records the installation for the organization. A reinstall on an account the organization
+// already connected replaces the older installation, and its saved sources follow.
+func (s *GitHubServer) link(
+	ctx context.Context,
+	orgID uuid.UUID,
+	installation githubapp.Installation,
+) (genDb.GithubInstallation, error) {
 	var linked genDb.GithubInstallation
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		var linkErr error
-		linked, linkErr = qtx.LinkGitHubInstallation(ctx, genDb.LinkGitHubInstallationParams{
-			ID: installation.ID, OrgID: pending.OrgID, AccountLogin: installation.AccountLogin,
+		linked, linkErr = qtx.ReplaceGitHubInstallation(ctx, genDb.ReplaceGitHubInstallationParams{
+			ID: installation.ID, OrgID: orgID, AccountLogin: installation.AccountLogin,
 		})
 		if errors.Is(linkErr, pgx.ErrNoRows) {
+			linked, linkErr = qtx.LinkGitHubInstallation(ctx, genDb.LinkGitHubInstallationParams{
+				ID: installation.ID, OrgID: orgID, AccountLogin: installation.AccountLogin,
+			})
+		}
+		if errors.Is(linkErr, pgx.ErrNoRows) || isUniqueViolation(linkErr, pgGitHubInstallationKey) {
 			return errGitHubInstallOwned
 		}
 		if linkErr != nil {
@@ -160,28 +213,20 @@ func (s *GitHubServer) CompleteInstallation(
 		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:   audit.OrgUpdated,
-			OrgID:  new(pending.OrgID),
-			Target: audit.Target{Type: events.SubjectOrg, ID: new(pending.OrgID)},
+			OrgID:  new(orgID),
+			Target: audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
 			Data: map[string]any{
 				"githubInstallationId": installation.ID, "githubAccount": installation.AccountLogin,
 			},
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &githubv1.CompleteInstallationResponse{
-		OrgId: pending.OrgID.String(), Installation: installationProto(linked),
-	}, nil
+	return linked, err
 }
 
 func (s *GitHubServer) ListInstallations(
 	ctx context.Context,
 	req *githubv1.ListInstallationsRequest,
 ) (*githubv1.ListInstallationsResponse, error) {
-	if s.app == nil {
-		return nil, gitHubUnavailable()
-	}
 	orgID, err := parseID("org_id", req.GetOrgId())
 	if err != nil {
 		return nil, err
@@ -204,6 +249,10 @@ func (s *GitHubServer) ListRepositories(
 	ctx context.Context,
 	req *githubv1.ListRepositoriesRequest,
 ) (*githubv1.ListRepositoriesResponse, error) {
+	app, err := s.client()
+	if err != nil {
+		return nil, err
+	}
 	orgID, err := s.workspaceOrg(ctx, req.GetWorkspaceId())
 	if err != nil {
 		return nil, err
@@ -221,7 +270,7 @@ func (s *GitHubServer) ListRepositories(
 	if err != nil {
 		return nil, fmt.Errorf("get GitHub installation: %w", err)
 	}
-	repos, more, err := s.app.Repositories(ctx, req.GetInstallationId(), page)
+	repos, more, err := app.Repositories(ctx, req.GetInstallationId(), page)
 	if err != nil {
 		return nil, gitHubCallError(err)
 	}
@@ -274,9 +323,6 @@ func (s *GitHubServer) GetSource(
 	ctx context.Context,
 	req *githubv1.GetSourceRequest,
 ) (*githubv1.GetSourceResponse, error) {
-	if s.app == nil {
-		return nil, gitHubUnavailable()
-	}
 	key, err := s.sourceKey(ctx, actions.GetResource, req.GetResourceId(), req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
@@ -299,9 +345,6 @@ func (s *GitHubServer) SetSource(
 	ctx context.Context,
 	req *githubv1.SetSourceRequest,
 ) (*githubv1.SetSourceResponse, error) {
-	if s.app == nil {
-		return nil, gitHubUnavailable()
-	}
 	key, err := s.sourceKey(ctx, actions.UpdateResource, req.GetResourceId(), req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
@@ -362,9 +405,6 @@ func (s *GitHubServer) DeleteSource(
 	ctx context.Context,
 	req *githubv1.DeleteSourceRequest,
 ) (*githubv1.DeleteSourceResponse, error) {
-	if s.app == nil {
-		return nil, gitHubUnavailable()
-	}
 	key, err := s.sourceKey(ctx, actions.UpdateResource, req.GetResourceId(), req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
@@ -375,12 +415,16 @@ func (s *GitHubServer) DeleteSource(
 	}
 	var revision int64
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		var txErr error
-		revision, txErr = bumpRevisionIf(ctx, qtx, key, req.GetRevision())
+		previous, txErr := gitHubSourceIfAny(ctx, qtx, key)
 		if txErr != nil {
 			return txErr
 		}
-		previous, txErr := gitHubSourceIfAny(ctx, qtx, key)
+		if previous == nil {
+			config, configErr := resourceEnvironment(ctx, qtx, key.ResourceID, key.EnvironmentID)
+			revision = config.Revision
+			return configErr
+		}
+		revision, txErr = bumpRevisionIf(ctx, qtx, key, req.GetRevision())
 		if txErr != nil {
 			return txErr
 		}
@@ -397,9 +441,6 @@ func (s *GitHubServer) DeleteSource(
 
 // workspaceOrg authorizes reading the workspace's repositories and returns its organization.
 func (s *GitHubServer) workspaceOrg(ctx context.Context, rawWorkspaceID string) (uuid.UUID, error) {
-	if s.app == nil {
-		return uuid.Nil, gitHubUnavailable()
-	}
 	workspaceID, err := parseID("workspace_id", rawWorkspaceID)
 	if err != nil {
 		return uuid.Nil, err
@@ -423,24 +464,26 @@ func (s *GitHubServer) resolveRepository(
 	orgID uuid.UUID,
 	text string,
 ) (int64, githubapp.Repository, error) {
+	app, err := s.client()
+	if err != nil {
+		return 0, githubapp.Repository{}, err
+	}
 	owner, name, err := githubapp.ParseRepository(text)
 	if err != nil {
 		return 0, githubapp.Repository{}, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	installations, err := s.queries.ListGitHubInstallations(ctx, orgID)
-	if err != nil {
-		return 0, githubapp.Repository{}, fmt.Errorf("list GitHub installations: %w", err)
-	}
-	index := slices.IndexFunc(installations, func(i genDb.GithubInstallation) bool {
-		return strings.EqualFold(i.AccountLogin, owner)
+	installationID, err := s.queries.GetGitHubInstallationForAccount(ctx, genDb.GetGitHubInstallationForAccountParams{
+		OrgID: orgID, AccountLogin: owner,
 	})
-	if index < 0 {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, githubapp.Repository{}, installationRequired(
 			fmt.Errorf("the organization has not installed the GitHub App on %s", owner),
 		)
 	}
-	installationID := installations[index].ID
-	repo, err := s.app.Repository(ctx, installationID, owner+"/"+name)
+	if err != nil {
+		return 0, githubapp.Repository{}, fmt.Errorf("get GitHub installation: %w", err)
+	}
+	repo, err := app.Repository(ctx, installationID, owner+"/"+name)
 	if gitHubErr, ok := errors.AsType[*githubapp.Error](err); ok && gitHubErr.Status == http.StatusNotFound {
 		return 0, githubapp.Repository{}, installationRequired(
 			fmt.Errorf("the GitHub App installed on %s cannot access %s/%s", owner, owner, name),
@@ -524,6 +567,14 @@ func recordSourceChange(
 	})
 }
 
+// client is the app, or a GitHubUnavailable error on a server without one.
+func (s *GitHubServer) client() (*githubapp.App, error) {
+	if s.app == nil {
+		return nil, gitHubUnavailable()
+	}
+	return s.app, nil
+}
+
 func gitHubUnavailable() error {
 	return withDetail(rpcerr.New(connect.CodeFailedPrecondition, errGitHubNotConfigured), &githubv1.GitHubUnavailable{})
 }
@@ -545,8 +596,8 @@ func gitHubCallError(err error) error {
 	return connect.NewError(code, "GitHub: "+gitHubErr.Message).WithCause(err)
 }
 
-func gitHubInstallKey(state string) string {
-	return "github:install:" + bearer.Hash(state)
+func gitHubInstallKey(userID uuid.UUID) string {
+	return "github:install:" + userID.String()
 }
 
 func gitHubPage(token string) (int, error) {

@@ -100,6 +100,7 @@ const (
 	pgResourceDomainUnique  = "uniq_resource_domain_per_environment"
 	pgOpenInvitationUnique  = "invitations_open_idx"
 	pgClusterKeyUnique      = "clusters_cluster_key_key"
+	pgGitHubInstallationKey = "github_installations_pkey"
 )
 
 func isUniqueViolation(err error, constraint string) bool {

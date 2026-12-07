@@ -233,13 +233,14 @@ CREATE TABLE github_installations (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
 );
 
-CREATE INDEX idx_github_installations_org ON github_installations (org_id);
+-- One installation per organization and account: reinstalling the app replaces the older one.
+CREATE UNIQUE INDEX uniq_github_installations_org_account ON github_installations (org_id, lower(account_login));
 
 -- The repository a resource builds from in one environment, read through one installation of its organization.
 CREATE TABLE github_sources (
     resource_id UUID NOT NULL,
     environment_id UUID NOT NULL,
-    installation_id BIGINT NOT NULL REFERENCES github_installations (id) ON DELETE CASCADE,
+    installation_id BIGINT NOT NULL REFERENCES github_installations (id) ON UPDATE CASCADE ON DELETE CASCADE,
     repository TEXT NOT NULL,
     branch TEXT NOT NULL,
     folder TEXT NOT NULL,

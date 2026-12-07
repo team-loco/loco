@@ -30,11 +30,17 @@ const (
 
 	apiVersion       = "2022-11-28"
 	maxErrorBodySize = 64 << 10
+	maxBodySize      = 8 << 20
+
+	accountUser = "User"
+	roleAdmin   = "admin"
+	stateActive = "active"
 )
 
 var (
-	// ErrNoAccess means the GitHub user cannot access the installation.
-	ErrNoAccess = errors.New("your GitHub account cannot access this installation")
+	// ErrNotAdmin means the user does not administer the account the app is installed on: they are
+	// neither that personal account nor an active admin of that organization.
+	ErrNotAdmin = errors.New("only an admin of the GitHub account the app is installed on can connect it")
 	// ErrInvalidRepository means the text names no repository: neither OWNER/REPO nor a github.com URL.
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
 
@@ -69,9 +75,9 @@ type Installation struct {
 }
 
 type Repository struct {
-	FullName      string
-	DefaultBranch string
-	Private       bool
+	FullName      string `json:"full_name"`
+	DefaultBranch string `json:"default_branch"`
+	Private       bool   `json:"private"`
 }
 
 type Commit struct {
@@ -103,18 +109,10 @@ func (a *App) AuthorizeURL(state string) string {
 		url.Values{"client_id": {a.config.ClientID}, "state": {state}}.Encode()
 }
 
-// AuthorizeInstallation exchanges the OAuth code GitHub sent to the setup URL for the user's
-// token, and returns the installation when that user can access it.
+// AuthorizeInstallation exchanges the OAuth code from the user's authorization of the app for
+// their token, and returns the installation when that user administers the account it is on.
 func (a *App) AuthorizeInstallation(ctx context.Context, code string, installationID int64) (Installation, error) {
 	userToken, err := a.exchange(ctx, code)
-	if err != nil {
-		return Installation{}, err
-	}
-	path := fmt.Sprintf("/user/installations/%d/repositories?per_page=1", installationID)
-	err = a.get(ctx, userToken, path, &struct{}{})
-	if gitHubErr, ok := errors.AsType[*Error](err); ok && gitHubErr.Status == http.StatusNotFound {
-		return Installation{}, ErrNoAccess
-	}
 	if err != nil {
 		return Installation{}, err
 	}
@@ -122,16 +120,51 @@ func (a *App) AuthorizeInstallation(ctx context.Context, code string, installati
 	if err != nil {
 		return Installation{}, err
 	}
-	var body struct {
+	var installed struct {
 		ID      int64 `json:"id"`
 		Account struct {
 			Login string `json:"login"`
+			Type  string `json:"type"`
 		} `json:"account"`
 	}
-	if err = a.get(ctx, appToken, fmt.Sprintf("/app/installations/%d", installationID), &body); err != nil {
+	if err = a.get(ctx, appToken, fmt.Sprintf("/app/installations/%d", installationID), &installed); err != nil {
 		return Installation{}, err
 	}
-	return Installation{ID: body.ID, AccountLogin: body.Account.Login}, nil
+	account := installed.Account.Login
+	if err = a.checkAdmin(ctx, userToken, account, installed.Account.Type == accountUser); err != nil {
+		return Installation{}, err
+	}
+	return Installation{ID: installed.ID, AccountLogin: account}, nil
+}
+
+func (a *App) checkAdmin(ctx context.Context, userToken, account string, personal bool) error {
+	if personal {
+		var user struct {
+			Login string `json:"login"`
+		}
+		if err := a.get(ctx, userToken, "/user", &user); err != nil {
+			return err
+		}
+		if !strings.EqualFold(user.Login, account) {
+			return ErrNotAdmin
+		}
+		return nil
+	}
+	var membership struct {
+		State string `json:"state"`
+		Role  string `json:"role"`
+	}
+	err := a.get(ctx, userToken, "/user/memberships/orgs/"+url.PathEscape(account), &membership)
+	if gitHubErr, ok := errors.AsType[*Error](err); ok && gitHubErr.Status == http.StatusNotFound {
+		return ErrNotAdmin
+	}
+	if err != nil {
+		return err
+	}
+	if membership.State != stateActive || membership.Role != roleAdmin {
+		return ErrNotAdmin
+	}
+	return nil
 }
 
 // Repositories returns one page of the repositories the installation can access, and whether more follow.
@@ -141,18 +174,14 @@ func (a *App) Repositories(ctx context.Context, installationID int64, page int) 
 		return nil, false, err
 	}
 	var body struct {
-		TotalCount   int              `json:"total_count"`
-		Repositories []repositoryJSON `json:"repositories"`
+		TotalCount   int          `json:"total_count"`
+		Repositories []Repository `json:"repositories"`
 	}
 	path := fmt.Sprintf("/installation/repositories?per_page=%d&page=%d", pageSize, page)
 	if err = a.get(ctx, token, path, &body); err != nil {
 		return nil, false, err
 	}
-	repos := make([]Repository, 0, len(body.Repositories))
-	for _, repo := range body.Repositories {
-		repos = append(repos, repo.repository())
-	}
-	return repos, page*pageSize < body.TotalCount, nil
+	return body.Repositories, page*pageSize < body.TotalCount, nil
 }
 
 // Repository returns the repository OWNER/REPO names, as GitHub spells it.
@@ -161,11 +190,11 @@ func (a *App) Repository(ctx context.Context, installationID int64, fullName str
 	if err != nil {
 		return Repository{}, err
 	}
-	var body repositoryJSON
-	if err = a.get(ctx, token, "/repos/"+fullName, &body); err != nil {
+	var repo Repository
+	if err = a.get(ctx, token, "/repos/"+fullName, &repo); err != nil {
 		return Repository{}, err
 	}
-	return body.repository(), nil
+	return repo, nil
 }
 
 // Branches returns one page of the repository's branch names, and whether more follow.
@@ -237,16 +266,6 @@ func cutGitHubHost(text string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-type repositoryJSON struct {
-	FullName      string `json:"full_name"`
-	DefaultBranch string `json:"default_branch"`
-	Private       bool   `json:"private"`
-}
-
-func (r repositoryJSON) repository() Repository {
-	return Repository(r)
 }
 
 func escapePath(branch string) string {
@@ -346,7 +365,7 @@ func (a *App) do(req *http.Request, out any) error {
 	if resp.StatusCode >= http.StatusBadRequest {
 		return responseError(resp)
 	}
-	if err = json.NewDecoder(resp.Body).Decode(out); err != nil {
+	if err = json.NewDecoder(io.LimitReader(resp.Body, maxBodySize)).Decode(out); err != nil {
 		return fmt.Errorf("decode GitHub response: %w", err)
 	}
 	return nil

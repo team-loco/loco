@@ -46,10 +46,16 @@ type Commit struct {
 	Message string
 }
 
+const (
+	accountOrganization = "Organization"
+	accountUser         = "User"
+)
+
 type installation struct {
-	login     string
-	suspended bool
-	repos     []*Repo
+	login       string
+	accountType string
+	suspended   bool
+	repos       []*Repo
 }
 
 // Server is a fake GitHub API, OAuth and codeload host in one.
@@ -59,7 +65,10 @@ type Server struct {
 
 	mu            sync.Mutex
 	installations map[int64]*installation
-	codes         map[string][]int64
+	// codes maps an OAuth code to the login of the user who authorized the app.
+	codes map[string]string
+	// roles maps an organization login to its members' logins and roles, both lowercased.
+	roles map[string]map[string]string
 }
 
 func New(t *testing.T) *Server {
@@ -68,7 +77,12 @@ func New(t *testing.T) *Server {
 	if err != nil {
 		t.Fatalf("generate app key: %v", err)
 	}
-	s := &Server{Key: key, installations: map[int64]*installation{}, codes: map[string][]int64{}}
+	s := &Server{
+		Key:           key,
+		installations: map[int64]*installation{},
+		codes:         map[string]string{},
+		roles:         map[string]map[string]string{},
+	}
 	s.Server = httptest.NewServer(s.routes())
 	t.Cleanup(s.Close)
 	return s
@@ -87,10 +101,25 @@ func (s *Server) Config() githubapp.Config {
 	}
 }
 
+// AddInstallation installs the app on the organization login.
 func (s *Server) AddInstallation(id int64, login string, repos ...*Repo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.installations[id] = &installation{login: login, repos: repos}
+	s.installations[id] = &installation{login: login, accountType: accountOrganization, repos: repos}
+}
+
+// AddUserInstallation installs the app on the personal account login.
+func (s *Server) AddUserInstallation(id int64, login string, repos ...*Repo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installations[id] = &installation{login: login, accountType: accountUser, repos: repos}
+}
+
+// Remove uninstalls the app from installation id.
+func (s *Server) Remove(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.installations, id)
 }
 
 func (s *Server) Suspend(id int64) {
@@ -99,17 +128,29 @@ func (s *Server) Suspend(id int64) {
 	s.installations[id].suspended = true
 }
 
-// AddCode makes code an OAuth code of a GitHub user who can access the installations ids.
-func (s *Server) AddCode(code string, ids ...int64) {
+// AddCode makes code an OAuth code of the user login.
+func (s *Server) AddCode(code, login string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.codes[code] = ids
+	s.codes[code] = login
+}
+
+// SetRole makes the user login an active member of the organization org with role admin or member.
+func (s *Server) SetRole(org, login, role string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	org = strings.ToLower(org)
+	if s.roles[org] == nil {
+		s.roles[org] = map[string]string{}
+	}
+	s.roles[org][strings.ToLower(login)] = role
 }
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login/oauth/access_token", s.accessToken)
-	mux.HandleFunc("GET /user/installations/{id}/repositories", s.userInstallationRepositories)
+	mux.HandleFunc("GET /user", s.user(s.userAccount))
+	mux.HandleFunc("GET /user/memberships/orgs/{org}", s.user(s.membership))
 	mux.HandleFunc("GET /app/installations/{id}", s.app(s.installation))
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.app(s.installationToken))
 	mux.HandleFunc("GET /installation/repositories", s.installed(s.repositories))
@@ -164,15 +205,34 @@ func bearer(r *http.Request) string {
 	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
 
-func (s *Server) userInstallationRepositories(w http.ResponseWriter, r *http.Request) {
+// user authenticates the request with a user token and passes the user's login.
+func (s *Server) user(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		code, isUser := strings.CutPrefix(bearer(r), userTokenPrefix)
+		s.mu.Lock()
+		login, known := s.codes[code]
+		s.mu.Unlock()
+		if !isUser || !known {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
+			return
+		}
+		next(w, r, login)
+	}
+}
+
+func (*Server) userAccount(w http.ResponseWriter, _ *http.Request, login string) {
+	writeJSON(w, http.StatusOK, map[string]string{"login": login})
+}
+
+func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	code, isUser := strings.CutPrefix(bearer(r), userTokenPrefix)
-	if !isUser || !slices.Contains(s.codes[code], pathID(r)) {
+	role, ok := s.roles[strings.ToLower(r.PathValue("org"))][strings.ToLower(login)]
+	s.mu.Unlock()
+	if !ok {
 		notFound(w, "Not Found")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total_count": 0, "repositories": []any{}})
+	writeJSON(w, http.StatusOK, map[string]string{"state": "active", "role": role})
 }
 
 // app authenticates the request as the app with a JWT signed by its key.
@@ -203,7 +263,9 @@ func (s *Server) installation(w http.ResponseWriter, r *http.Request) {
 		notFound(w, "Not Found")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": pathID(r), "account": map[string]string{"login": inst.login}})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": pathID(r), "account": map[string]string{"login": inst.login, "type": inst.accountType},
+	})
 }
 
 func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
