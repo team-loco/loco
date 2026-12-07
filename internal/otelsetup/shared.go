@@ -17,7 +17,7 @@ import (
 // replicaAttributes tell one replica or release of a service from another.
 var replicaAttributes = []attribute.Key{
 	semconv.ServiceInstanceIDKey, semconv.ServiceVersionKey, semconv.TelemetrySDKVersionKey,
-	semconv.K8SPodNameKey, semconv.K8SPodUIDKey,
+	"loco.replica", semconv.K8SPodUIDKey,
 }
 
 // SharedMetrics exports samples of something every replica shares as one series, without replicaAttributes.

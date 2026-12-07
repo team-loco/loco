@@ -56,7 +56,7 @@ func insertAlertSamples(t *testing.T, client *Client, sum bool, samples ...alert
 			workspaceAttributeKey: workspace,
 			retentionAttributeKey: "1",
 			clusterAttribute:      s.cluster,
-			podAttribute:          s.pod,
+			replicaAttribute:      s.pod,
 			podUIDAttribute:       s.cluster + "/" + s.pod,
 			containerLabel:        s.container,
 		}

@@ -15,7 +15,7 @@ import { limitAxis } from "@/lib/compute-chart";
 import { BYTES_PER_MI, MILLI_PER_CORE, formatCpu, formatMemory } from "@/lib/quantity";
 import { trafficValue } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
-import { POD_LABEL } from "@/pages/resource/replicas";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 import { useObs } from "../context";
 import type { EventItem } from "../events";
 import type { TraceSummary } from "../traces";
@@ -65,7 +65,7 @@ export function Infrastructure({
 	const { active } = useEnvironments();
 	const transport = useTransport();
 	const [hoverTime, setHoverTime] = useState<number | null>(null);
-	const pod = selected.resourceAttributes[POD_LABEL] ?? "";
+	const pod = selected.resourceAttributes[REPLICA_ATTRIBUTE] ?? "";
 	const { start, end } = traceBounds(trace);
 	const from = start - minutes * 60_000;
 	const to = end + minutes * 60_000;
@@ -87,7 +87,7 @@ export function Infrastructure({
 		),
 	});
 	const [cpu, cpuShare, memory, memoryShare, incoming, outgoing] = queries.map((query) =>
-		query.data?.filter((series) => series.labels[POD_LABEL] === pod),
+		query.data?.filter((series) => series.labels[REPLICA_ATTRIBUTE] === pod),
 	);
 	const points = useMemo(() => {
 		const id = selected.resourceId;

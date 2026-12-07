@@ -808,7 +808,7 @@ def test_a_collectors_own_metrics_arrive_as_platform_telemetry_of_its_cluster(
     assert "otelcol_process_memory_rss" not in names
     for attributes, _ in received:
         assert attributes["service.name"] == role
-        assert attributes["k8s.pod.name"] == "collector-0"
+        assert attributes["loco.replica"] == "collector-0"
         assert attributes["k8s.cluster.name"] == "test-cluster"
         assert attributes["loco.telemetry.scope"] == "platform"
 

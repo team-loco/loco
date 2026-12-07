@@ -5,6 +5,7 @@ import { CONTROL_PLANE } from "@/lib/system";
 import { formatBytes, trafficValue } from "@/lib/traffic";
 
 import { liveTokens, passes, type Token } from "./query";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 
 export interface SystemChart {
 	key: string;
@@ -392,7 +393,7 @@ function seriesName(
 ): string {
 	const pods = split === MetricGroup.POD;
 	const cluster = clusterName(series.labels["loco.cluster.id"] ?? "", clusterNames);
-	const pod = labelOr(series, "k8s.pod.name", "Unknown pod");
+	const pod = labelOr(series, REPLICA_ATTRIBUTE, "Unknown pod");
 	const scopeCluster = scope.attributes["cluster"];
 	const rest = [pods ? "Other pods" : "Other clusters"];
 	if (scopeCluster !== undefined) rest.push(clusterName(scopeCluster, clusterNames));
@@ -419,7 +420,7 @@ export function namedSeries(
 }
 
 /** The labels that tell one line of a request from another. */
-const IDENTITY_LABELS = ["loco.cluster.id", "k8s.pod.name", "loco.region"];
+const IDENTITY_LABELS = ["loco.cluster.id", REPLICA_ATTRIBUTE, "loco.region"];
 
 /** A colour index fixed by a line's key. */
 export function lineColor(name: string): number {

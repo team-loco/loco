@@ -852,7 +852,7 @@ export type QueryMetricsRequest = Message<"loco.observability.v1.QueryMetricsReq
   params?: QueryMetricsParams | undefined;
 
   /**
-   * Returns one series per pod of a single resource, labelled with k8s.pod.name.
+   * Returns one series per pod of a single resource, labelled with loco.replica.
    *
    * @generated from field: bool by_pod = 3;
    */
@@ -883,7 +883,7 @@ export type QueryMetricsRequestJson = {
   params?: QueryMetricsParamsJson;
 
   /**
-   * Returns one series per pod of a single resource, labelled with k8s.pod.name.
+   * Returns one series per pod of a single resource, labelled with loco.replica.
    *
    * @generated from field: bool by_pod = 3;
    */
@@ -2941,7 +2941,7 @@ export enum MetricGroup {
   NODE = 3,
 
   /**
-   * loco.cluster.id and k8s.pod.name.
+   * loco.cluster.id and loco.replica.
    *
    * @generated from enum value: METRIC_GROUP_POD = 4;
    */

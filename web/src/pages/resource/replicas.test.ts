@@ -15,7 +15,7 @@ describe("podUsage", () => {
 	const series = (pod: string | undefined, points: [number, number][]) =>
 		create(MetricSeriesSchema, {
 			resourceId: "r",
-			labels: pod === undefined ? {} : { "k8s.pod.name": pod },
+			labels: pod === undefined ? {} : { "loco.replica": pod },
 			points: points.map(([agoMs, value]) => ({ timestamp: msToTimestamp(NOW_MS - agoMs), value })),
 		});
 

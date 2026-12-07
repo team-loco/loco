@@ -134,7 +134,7 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 				return {
 					series: byCluster
 						? clusters.map((id) => ({ labels: { "loco.cluster.id": id }, points }))
-						: pods.map((pod) => ({ labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": pod }, points })),
+						: pods.map((pod) => ({ labels: { "loco.cluster.id": "control-plane", "loco.replica": pod }, points })),
 				};
 			},
 			listTraces: () => ({
@@ -518,7 +518,7 @@ test("system metric comparisons retain successful lines during a shared-window r
 	const response = {
 		series: [
 			{
-				labels: { "loco.cluster.id": "control-plane", "k8s.pod.name": "controller-a" },
+				labels: { "loco.cluster.id": "control-plane", "loco.replica": "controller-a" },
 				points: [
 					{ timestamp: timestampFromMs(now - 60_000), value: 1 },
 					{ timestamp: timestampFromMs(now), value: 1 },

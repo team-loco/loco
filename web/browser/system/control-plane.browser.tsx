@@ -51,7 +51,7 @@ async function setup(route: string, telemetry: "fresh" | "stale" | "none") {
 					{ timestamp: stamp(300), value: 3 },
 				];
 				const labels: Record<string, string> = { "loco.cluster.id": "control-plane" };
-				if (request.groupBy === MetricGroup.POD) labels["k8s.pod.name"] = "pod-0";
+				if (request.groupBy === MetricGroup.POD) labels["loco.replica"] = "pod-0";
 				return { series: [{ labels, points }] };
 			},
 		});

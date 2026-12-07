@@ -160,16 +160,22 @@ func (f *tenancyFilter) logs(logs plog.Logs) {
 		return resourceLogs.ScopeLogs().Len() == 0
 	})
 	resources := make([]pcommon.Resource, 0, all.Len())
-	var workspaces []pcommon.Resource
 	for i := range all.Len() {
-		resource := all.At(i).Resource()
-		resources = append(resources, resource)
+		resources = append(resources, all.At(i).Resource())
+	}
+	f.stampWithoutCluster(resources, (*ingestv1.Retention).GetLogDays)
+}
+
+// stampWithoutCluster stamps resources and then removes the cluster from a workspace's, which
+// nothing reads on its logs and spans.
+func (f *tenancyFilter) stampWithoutCluster(resources []pcommon.Resource, signalDays func(*ingestv1.Retention) int32) {
+	var workspaces []pcommon.Resource
+	for _, resource := range resources {
 		if workspaceOf(resource) != "" && !f.admission.system(resource) {
 			workspaces = append(workspaces, resource)
 		}
 	}
-	f.stamp(resources, (*ingestv1.Retention).GetLogDays)
-	// Nothing reads the cluster of a workspace's logs.
+	f.stamp(resources, signalDays)
 	for _, resource := range workspaces {
 		resource.Attributes().Remove(clusterAttribute)
 	}
@@ -191,7 +197,7 @@ func (f *tenancyFilter) traces(traces ptrace.Traces) {
 	for i := range all.Len() {
 		resources = append(resources, all.At(i).Resource())
 	}
-	f.stamp(resources, (*ingestv1.Retention).GetTraceDays)
+	f.stampWithoutCluster(resources, (*ingestv1.Retention).GetTraceDays)
 }
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {

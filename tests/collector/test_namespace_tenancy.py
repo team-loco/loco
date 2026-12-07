@@ -74,6 +74,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                             else {}
                         ),
                         "uid": "pod-a",
+                        "creationTimestamp": "2026-10-19T12:00:00Z",
                         "resourceVersion": "1",
                     },
                     "spec": {
@@ -233,13 +234,24 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                 assert "loco.resource.id" not in attrs[0], signal
                 assert attrs[0]["loco.replica"] == "dependency", attrs
                 assert not [key for key in attrs[0] if key.startswith("k8s.")], attrs
+            elif signal == "traces":
+                assert attrs[0] == {
+                    "service.name": "dependency",
+                    "loco.organization.id": "organization-a",
+                    "loco.workspace.id": "workspace-a",
+                    "loco.environment.id": "environment-a",
+                    "loco.region": attrs[0]["loco.region"],
+                    "loco.replica": "dependency",
+                    "k8s.pod.start_time": "2026-10-19T12:00:00Z",
+                }, attrs
             else:
                 assert "loco.resource.id" not in attrs[0], signal
+                assert "k8s.pod.name" not in attrs[0], attrs
                 assert (
                     attrs[0].items()
                     >= {
                         "k8s.namespace.name": namespace,
-                        "k8s.pod.name": "dependency",
+                        "loco.replica": "dependency",
                     }.items()
                 ), (signal, attrs)
             assert not any(

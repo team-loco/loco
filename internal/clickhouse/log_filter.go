@@ -62,16 +62,15 @@ var logFields = map[string]bool{
 }
 
 const (
-	// buildAttribute is the one loco. attribute a query may name, as traces have no @build field.
 	buildAttribute          = "loco.build.id"
 	reservedAttributePrefix = "loco."
 )
 
-// ValidateLogFilter rejects fields a log query cannot use: the loco. attributes Loco sets, apart
-// from the build, number comparisons on the log fields and @level values that name no level.
+// ValidateLogFilter rejects fields a log query cannot use: the loco. attributes Loco sets, number
+// comparisons on the log fields and @level values that name no level.
 func ValidateLogFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {
-		if err := rejectReserved(field, "use @resource or @region"); err != nil {
+		if err := rejectReserved(field, "use @resource, @region or @build"); err != nil {
 			return err
 		}
 		if !logFields[field.Key] {
@@ -91,7 +90,7 @@ func ValidateLogFilter(expr logquery.Expr) error {
 }
 
 func rejectReserved(field logquery.Field, hint string) error {
-	if strings.HasPrefix(field.Key, reservedAttributePrefix) && field.Key != buildAttribute {
+	if strings.HasPrefix(field.Key, reservedAttributePrefix) {
 		return fieldError(field, "@%s is reserved; %s", field.Key, hint)
 	}
 	return nil

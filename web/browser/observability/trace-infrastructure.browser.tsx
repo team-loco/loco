@@ -10,13 +10,13 @@ function infrastructureApi() {
 	for (const span of fixture.spans) {
 		span.resourceId = "res-1";
 		Object.assign(span.resourceAttributes, {
-			"k8s.pod.name": "checkout-abc-123",
+			"loco.replica": "checkout-abc-123",
 			"k8s.pod.start_time": new Date(start - 3600_000).toISOString(),
 			"loco.region": "us-ca-1",
 		});
 	}
-	delete fixture.spans[6]!.resourceAttributes["k8s.pod.name"];
-	fixture.spans[5]!.resourceAttributes["k8s.pod.name"] = "catalog-def-456";
+	delete fixture.spans[6]!.resourceAttributes["loco.replica"];
+	fixture.spans[5]!.resourceAttributes["loco.replica"] = "catalog-def-456";
 	let mode = "normal";
 	fixture.api.on(ObservabilityService, {
 		queryMetrics: (req) => {
@@ -47,7 +47,7 @@ function infrastructureApi() {
 					["catalog-def-456", 0.5],
 				].map(([pod, scale]) => ({
 					resourceId: "res-1",
-					labels: { "k8s.pod.name": String(pod) },
+					labels: { "loco.replica": String(pod) },
 					points: [-900, -60, 60, 120].map((offset, i) => ({
 						timestamp: stamp(offset * 1000),
 						value: values[Math.max(0, i - 1)]! * Number(scale),

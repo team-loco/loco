@@ -222,7 +222,7 @@ enum MetricGroup {
   METRIC_GROUP_COMPONENT = 2;
   // loco.cluster.id and k8s.node.name.
   METRIC_GROUP_NODE = 3;
-  // loco.cluster.id and k8s.pod.name.
+  // loco.cluster.id and loco.replica.
   METRIC_GROUP_POD = 4;
 }
 
@@ -230,7 +230,7 @@ enum MetricGroup {
 message QueryMetricsRequest {
   Scope scope = 1 [(buf.validate.field).required = true];
   QueryMetricsParams params = 2 [(buf.validate.field).required = true];
-  // Returns one series per pod of a single resource, labelled with k8s.pod.name.
+  // Returns one series per pod of a single resource, labelled with loco.replica.
   bool by_pod = 3;
   // With no resource_ids, reads only resources the caller may read in this workspace.
   bool readable_resources = 4;

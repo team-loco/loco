@@ -23,7 +23,7 @@ const series = (cluster: string | null, points: [number, number][]) =>
 
 const pod = (cluster: string | null, name: string, points: [number, number][]) => {
 	const s = series(cluster, points);
-	if (cluster !== null) s.labels["k8s.pod.name"] = name;
+	if (cluster !== null) s.labels["loco.replica"] = name;
 	return s;
 };
 

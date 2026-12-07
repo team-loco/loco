@@ -429,6 +429,17 @@ tests:
       - exists: *collectorRequests
         template: charts/clusterCollector/templates/statefulset.yaml
 
+  - it: strips SDK detector attributes at every OTLP entry point and trims workload spans last
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: workload-collector}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: '\n    traces:\n(?:      .*\n)*?      - resource/strip_tenancy\n      - transform/sdk_resource\n(?:      .*\n)*?      - transform/replica\n      - transform/workload_spans\n      - resource/region\n'
+      - matchRegex:
+          path: data.relay
+          pattern: '\n    metrics:\n(?:      .*\n)*?      - resource/strip_tenancy\n      - transform/sdk_resource\n(?:      .*\n)*?      - transform/replica\n      - resource/region\n'
+
   - it: trims workload log attributes after namespace routing reads them
     set:
       global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}

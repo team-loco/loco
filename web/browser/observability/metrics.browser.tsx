@@ -13,7 +13,7 @@ function regionalApi() {
 				(req.params!.regions.length ? req.params!.regions : regions).flatMap((region) =>
 					(req.byPod ? ["pod-a", "pod-b"] : [""]).map((pod) => ({
 						resourceId,
-						labels: { "loco.region": region, "k8s.pod.name": pod },
+						labels: { "loco.region": region, "loco.replica": pod },
 						points,
 					})),
 				),

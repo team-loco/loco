@@ -50,7 +50,7 @@ func (f *queryFixture) insertSystemSamples(t *testing.T, metric string, sum bool
 				workspaceAttributeKey: workspaceID,
 				componentAttribute:    component,
 				clusterAttribute:      sample.cluster,
-				podAttribute:          sample.pod,
+				replicaAttribute:      sample.pod,
 				podUIDAttribute:       sample.pod,
 				"k8s.container.name":  sample.container,
 				nodeAttribute:         cmp.Or(sample.node, nodeA),

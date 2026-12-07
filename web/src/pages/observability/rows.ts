@@ -1,6 +1,7 @@
 import type { LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
 import { formatIsoTimestamp, tsMs, type TimePreferences } from "@/lib/time";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 import { formatShortId } from "@/lib/utils";
 
 import type { ObsResource } from "./context";
@@ -36,8 +37,6 @@ function hashString(s: string): string {
 /** The resource attributes Loco's own telemetry names its component and cluster by. */
 export const COMPONENT_ATTRIBUTE = "service.name";
 export const CLUSTER_ATTRIBUTE = "loco.cluster.id";
-/** The resource attribute naming the line's replica: its pod name after its workload's name. */
-export const REPLICA_ATTRIBUTE = "loco.replica";
 
 export function toRows(entries: LogEntry[], resourceById: Map<string, ObsResource>, installation = false): LogRow[] {
 	const seen = new Map<string, number>();

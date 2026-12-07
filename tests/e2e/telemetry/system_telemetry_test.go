@@ -382,7 +382,7 @@ func TestSystemMetricsGroupByClusterAndPod(t *testing.T) {
 		for pod, value := range pods {
 			resource := metrics.ResourceMetrics().AppendEmpty()
 			resource.Resource().Attributes().PutStr("loco.telemetry.scope", "platform")
-			resource.Resource().Attributes().PutStr("k8s.pod.name", pod)
+			resource.Resource().Attributes().PutStr("loco.replica", pod)
 			metric := resource.ScopeMetrics().AppendEmpty().Metrics().AppendEmpty()
 			metric.SetName(name)
 			point := metric.SetEmptyGauge().DataPoints().AppendEmpty()
@@ -422,7 +422,7 @@ func TestSystemMetricsGroupByClusterAndPod(t *testing.T) {
 		for _, series := range response.GetSeries() {
 			key := rest
 			if !series.GetRest() {
-				key = series.GetLabels()["loco.cluster.id"] + "/" + series.GetLabels()["k8s.pod.name"]
+				key = series.GetLabels()["loco.cluster.id"] + "/" + series.GetLabels()["loco.replica"]
 			}
 			for _, point := range series.GetPoints() {
 				values[key] = math.Max(values[key], point.GetValue())
@@ -545,7 +545,7 @@ func TestDataStoreHealthReachesTheSystemTenant(t *testing.T) {
 	waitCount(t, "the API's PostgreSQL and ClickHouse samples", fmt.Sprintf(
 		"SELECT uniqExact(MetricName) FROM otel_metrics_gauge WHERE WorkspaceId = '%s' AND ServiceName = 'loco-api' "+
 			"AND MetricName IN ('loco.postgres.connections', 'loco.clickhouse.disk.free') AND Value > 0 "+
-			"AND ResourceAttributes['loco.cluster.id'] = '%s' AND ResourceAttributes['k8s.pod.name'] = ''",
+			"AND ResourceAttributes['loco.cluster.id'] = '%s' AND Replica = ''",
 		systemtenant.WorkspaceID, systemtenant.ControlPlaneClusterID,
 	), func(count int) bool { return count == 2 })
 }

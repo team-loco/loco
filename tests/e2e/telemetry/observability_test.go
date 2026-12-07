@@ -439,7 +439,7 @@ func (o *observed) dependencySpans(t *testing.T) {
 				span.GetResourceId() != "" ||
 				attributes[organizationAttr] != w.OrgID ||
 				attributes["loco.resource.id"] != "" ||
-				attributes["k8s.namespace.name"] != w.Namespace {
+				attributes["k8s.namespace.name"] != "" {
 				return fmt.Errorf("span %v", span)
 			}
 			return nil

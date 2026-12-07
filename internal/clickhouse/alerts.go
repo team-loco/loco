@@ -19,14 +19,14 @@ type AlertValue struct {
 // series of data-point attributes, and returns the pods whose fullest queue holds at least share of its capacity.
 func (c *Client) QueuesAbove(ctx context.Context, since time.Time, share float64) ([]AlertValue, error) {
 	b := &positionalBinder{}
-	query := fmt.Sprintf(`SELECT ClusterId, PodName, max(Fill) AS Fullest
- FROM (SELECT ClusterId, PodName,
+	query := fmt.Sprintf(`SELECT ClusterId, Replica, max(Fill) AS Fullest
+ FROM (SELECT ClusterId, Replica,
  argMaxIf(Value, TimeUnix, MetricName = 'otelcol_exporter_queue_size')
  / argMaxIf(Value, TimeUnix, MetricName = 'otelcol_exporter_queue_capacity') AS Fill
- FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, PodName, cityHash64(mapSort(Attributes))
+ FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, Replica, cityHash64(mapSort(Attributes))
  HAVING countIf(MetricName = 'otelcol_exporter_queue_capacity') > 0
  AND argMaxIf(Value, TimeUnix, MetricName = 'otelcol_exporter_queue_capacity') > 0)
- GROUP BY ClusterId, PodName HAVING Fullest >= %s
+ GROUP BY ClusterId, Replica HAVING Fullest >= %s
  SETTINGS max_execution_time = %d`,
 		systemSamples(b, since, "otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"),
 		b.float(share), c.timeoutSeconds())
@@ -58,7 +58,7 @@ func (c *Client) PodLimitsAbove(
 	usages := systemSamples(b, since, metrics.usage)
 	limits := systemSamples(b, since, metrics.limit)
 	query := fmt.Sprintf(`SELECT ClusterId, Pod, Usage / PodLimit AS Share
- FROM (SELECT ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID, any(PodName) AS Pod,
+ FROM (SELECT ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID, any(Replica) AS Pod,
  argMax(Value, TimeUnix) AS Usage FROM otel_metrics_gauge WHERE %s GROUP BY ClusterId, PodUID) AS Usages
  INNER JOIN (SELECT PodUID, sum(ContainerLimit) AS PodLimit
  FROM (SELECT ResourceAttributes['k8s.pod.uid'] AS PodUID, ResourceAttributes['k8s.container.name'] AS Container,

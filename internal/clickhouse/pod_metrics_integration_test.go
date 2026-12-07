@@ -25,7 +25,7 @@ func (f *queryFixture) insertPodSamples(t *testing.T, metric string, sum bool, s
 	t.Helper()
 	for _, sample := range samples {
 		attrs := tenantAttributes(sample.workspaceID, testEnvironmentID, sample.resourceID)
-		attrs[regionAttribute], attrs[podAttribute], attrs[podUIDAttribute] = testRegion, sample.pod, sample.pod
+		attrs[regionAttribute], attrs[replicaAttribute], attrs[podUIDAttribute] = testRegion, sample.pod, sample.pod
 		query := "INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)"
 		args := []any{attrs, metric, sample.at, sample.value}
 		if sum {
@@ -51,9 +51,9 @@ func (f *queryFixture) podValues(t *testing.T, req *MetricsQuery) map[string]flo
 		if s.GetResourceId() != testResourceID || len(s.GetPoints()) != 1 {
 			t.Fatalf("series = %v, want one point for resource %s", s, testResourceID)
 		}
-		pod, ok := s.GetLabels()[podAttribute]
+		pod, ok := s.GetLabels()[replicaAttribute]
 		if !ok {
-			t.Fatalf("series %v has no %s label", s, podAttribute)
+			t.Fatalf("series %v has no %s label", s, replicaAttribute)
 		}
 		values[pod] = s.GetPoints()[0].GetValue()
 	}
@@ -122,7 +122,7 @@ func (f *queryFixture) insertContainerLimits(t *testing.T, limits ...containerLi
 	t.Helper()
 	for _, limit := range limits {
 		attrs := tenantAttributes(limit.workspaceID, testEnvironmentID, testResourceID)
-		attrs[regionAttribute], attrs[podAttribute], attrs[podUIDAttribute] = testRegion, limit.pod, limit.pod
+		attrs[regionAttribute], attrs[replicaAttribute], attrs[podUIDAttribute] = testRegion, limit.pod, limit.pod
 		attrs["k8s.container.name"] = limit.container
 		if err := f.conn.Exec(t.Context(),
 			"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)",
