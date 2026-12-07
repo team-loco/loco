@@ -58,7 +58,7 @@ export function DeploymentWhen({ deployment, nowMs }: { deployment: Deployment; 
 	const ready = readyMs(deployment);
 	return (
 		<span title={ready === undefined ? undefined : formatStarted(ready, timePref)}>
-			{ready === undefined ? "—" : formatRelative(ready, nowMs, timePref)}
+			{ready === undefined ? "—" : formatRelative(ready, nowMs, { past: true })}
 		</span>
 	);
 }

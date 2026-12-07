@@ -179,7 +179,7 @@ export function JobScheduleEditor({
 					(unchanged ? (
 						nextMs.slice(0, 3).map((ms) => (
 							<span key={ms} className="font-mono text-[12px]">
-								Next: {formatDateTime(ms, false, false, pref)}, {formatRelative(ms, nowMs, pref)}
+								Next: {formatDateTime(ms, false, false, pref)}, {formatRelative(ms, nowMs)}
 							</span>
 						))
 					) : (

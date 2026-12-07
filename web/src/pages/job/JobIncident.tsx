@@ -4,15 +4,14 @@ import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
-import { formatDuration, formatRelative, maybeTsMs, type TimePreferences } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
+import { formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 
 import { runDurationMs } from "./runs";
 
 /** The one sentence of the failed-run banner. */
-export function failedSentence(run: JobRun, nowMs: number, pref: TimePreferences): string {
+export function failedSentence(run: JobRun, nowMs: number): string {
 	const finished = maybeTsMs(run.finishedAt);
-	const when = finished === undefined ? "" : ` ${formatRelative(finished, nowMs, pref)}`;
+	const when = finished === undefined ? "" : ` ${formatRelative(finished, nowMs, { past: true })}`;
 	const code = run.exitCode === undefined ? "" : ` with exit code ${run.exitCode.toString()}`;
 	const attempts = run.attemptCount > 1 ? ` after ${run.attemptCount.toString()} attempts` : "";
 	return `Last run failed${when}${code}${attempts}`;
@@ -48,7 +47,6 @@ export function JobIncident({
 	onOpenRun: (runId: string) => void;
 	onCancel: (runId: string) => void;
 }) {
-	const timePref = useTimePreferences();
 	const failed = kind === "failed";
 	return (
 		<Notice
@@ -85,7 +83,7 @@ export function JobIncident({
 			}
 		>
 			<span data-slot={failed ? "job-failed" : "job-running"}>
-				{failed ? failedSentence(run, nowMs, timePref) : runningSentence(run, nowMs, showRegion)}
+				{failed ? failedSentence(run, nowMs) : runningSentence(run, nowMs, showRegion)}
 			</span>
 		</Notice>
 	);

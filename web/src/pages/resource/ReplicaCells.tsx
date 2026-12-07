@@ -12,7 +12,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Pop
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { formatMemory } from "@/lib/quantity";
 import { formatRelative, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
 import { logsAtHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -162,7 +161,6 @@ export function ReplicaCells({
 	usageHidden: boolean;
 	replicaLogsHref: (replica: string) => string | undefined;
 }) {
-	const timePref = useTimePreferences();
 	const transport = useTransport();
 	const [cpu, memory] = useQueries({
 		queries: USAGE_METRICS.map((metricName) =>
@@ -204,7 +202,7 @@ export function ReplicaCells({
 					<span className="ml-1 text-[12px] text-fg3">
 						{reportedMs === undefined
 							? "Not reported yet"
-							: `Last reported ${formatRelative(reportedMs, nowMs, timePref)}`}
+							: `Last reported ${formatRelative(reportedMs, nowMs, { past: true })}`}
 					</span>
 				)}
 			</span>

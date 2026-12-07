@@ -45,7 +45,7 @@ export function JobRegions({
 								) : (
 									<span>
 										{formatDateTime(nextMs, false, false, pref)}{" "}
-										<span className="text-fg3">{formatRelative(nextMs, nowMs, pref)}</span>
+										<span className="text-fg3">{formatRelative(nextMs, nowMs)}</span>
 									</span>
 								)}
 							</span>
@@ -63,7 +63,7 @@ export function JobRegions({
 									>
 										<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
 										<span className="truncate text-fg3">
-											{lastEnd === undefined ? "" : formatRelative(lastEnd, nowMs, pref)}
+											{lastEnd === undefined ? "" : formatRelative(lastEnd, nowMs, { past: true })}
 											{lastDuration === undefined ? "" : `, took ${formatDuration(lastDuration, { seconds: true })}`}
 										</span>
 									</button>

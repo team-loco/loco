@@ -7,7 +7,6 @@ import { msToTimestamp } from "@/lib/time";
 
 import { deployMarkers, mergeMarkers } from "./deploy-markers";
 
-const UTC = { zone: "utc", clock: "24" } as const;
 const START = 1_760_000_000_000;
 const END = START + 24 * HOUR_MS;
 
@@ -25,7 +24,7 @@ function single(hoursIn: number, status = DeploymentStatus.RUNNING) {
 
 describe("deployMarkers", () => {
 	test("places a marker at its bucket's mean creation time, inside the edges", () => {
-		const markers = deployMarkers([single(1), single(0)], START, END, END, UTC);
+		const markers = deployMarkers([single(1), single(0)], START, END, END);
 		expect(markers[0]?.at).toBeCloseTo(1 / 24);
 		expect(markers[1]?.at).toBeCloseTo(0.015);
 	});
@@ -47,7 +46,6 @@ describe("deployMarkers", () => {
 			START,
 			END,
 			END,
-			UTC,
 		);
 		expect(marker?.count).toBe(3);
 		expect(marker?.failed).toBe(true);
@@ -55,7 +53,7 @@ describe("deployMarkers", () => {
 	});
 
 	test("names a single failed deployment's version and resource", () => {
-		const [marker] = deployMarkers([single(2, DeploymentStatus.FAILED)], START, END, START + 3 * HOUR_MS, UTC);
+		const [marker] = deployMarkers([single(2, DeploymentStatus.FAILED)], START, END, START + 3 * HOUR_MS);
 		expect(marker?.failed).toBe(true);
 		expect(marker?.tip).toBe("v2, web\nfailed 1h ago");
 	});

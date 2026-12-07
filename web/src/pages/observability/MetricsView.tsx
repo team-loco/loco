@@ -26,7 +26,6 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
 import { deploySummaries, markerTip, summaryLabel } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
@@ -131,7 +130,6 @@ export function MetricsView() {
 	const [pathInput, setPathInput] = useState("");
 	const [deploymentId, setDeploymentId] = useState<string | null>(null);
 	const now = useObsNow(REFRESH_MS);
-	const timePref = useTimePreferences();
 	const { from, to } = resolveWindow(range, now);
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
@@ -291,7 +289,7 @@ export function MetricsView() {
 	});
 	const buckets = deploymentQuery.data?.buckets ?? [];
 	const markers: ChartMarker[] = deploySummaries(buckets).map((s) => {
-		const tip = markerTip(s, now, timePref);
+		const tip = markerTip(s, now);
 		return {
 			t: s.ms,
 			label: summaryLabel(s),

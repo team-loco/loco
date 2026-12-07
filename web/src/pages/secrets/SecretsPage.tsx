@@ -332,7 +332,7 @@ function secretColumns({
 				<span className="flex items-baseline gap-1.5 whitespace-nowrap">
 					<Tooltip>
 						<TooltipTrigger render={<span className="w-fit" />}>
-							{formatRelative(tsMs(secret.updatedAt), now.getTime(), timePref)}
+							{formatRelative(tsMs(secret.updatedAt), now.getTime(), { past: true })}
 						</TooltipTrigger>
 						<TooltipContent>{formatStarted(tsMs(secret.updatedAt), timePref)}</TooltipContent>
 					</Tooltip>

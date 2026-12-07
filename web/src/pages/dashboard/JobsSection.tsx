@@ -105,13 +105,13 @@ function nextCell(
 		const pausedBy = activity?.pause?.pausedBy;
 		const sub = [
 			pausedBy === undefined ? "" : `by ${principalLabel(pausedBy)}`,
-			pausedAt === undefined ? "" : formatRelative(pausedAt, nowMs, pref),
+			pausedAt === undefined ? "" : formatRelative(pausedAt, nowMs, { past: true }),
 		];
 		return { text: "Paused", sub: sub.filter((s) => s !== "").join(", ") };
 	}
 	const next = maybeTsMs(activity?.nextRuns[0]);
 	if (next === undefined) return { text: "—", sub: "" };
-	return { text: formatDateTime(next, false, false, pref), sub: formatRelative(next, nowMs, pref) };
+	return { text: formatDateTime(next, false, false, pref), sub: formatRelative(next, nowMs) };
 }
 
 function columns(
@@ -202,7 +202,7 @@ function columns(
 							text={
 								finished === undefined
 									? ""
-									: `${formatRelative(finished, nowMs, pref)}${took === undefined ? "" : `, ${formatDuration(took, { seconds: true })}`}`
+									: `${formatRelative(finished, nowMs, { past: true })}${took === undefined ? "" : `, ${formatDuration(took, { seconds: true })}`}`
 							}
 							className="font-mono text-[12px] text-fg3"
 						/>

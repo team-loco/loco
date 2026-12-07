@@ -156,7 +156,7 @@ export function IncidentCard({
 						{serving !== undefined && servingMs !== undefined && (
 							<p className="m-0 text-[12.5px] text-fg2">
 								Serving deployment <InlineCode>{depTag(serving)}</InlineCode> in <InlineCode>{region.name}</InlineCode>,
-								deployed {formatRelative(servingMs, nowMs, timePref)}
+								deployed {formatRelative(servingMs, nowMs, { past: true })}
 							</p>
 						)}
 					</div>
@@ -200,7 +200,7 @@ export function IncidentCard({
 					<span className="text-[13px]">
 						<span className="text-fg3">Last healthy</span>{" "}
 						<span className="font-mono text-[12.5px]">{depTag(lastGood)}</span>
-						{goodMs !== undefined && `, deployed ${formatRelative(goodMs, nowMs, timePref)}`}
+						{goodMs !== undefined && `, deployed ${formatRelative(goodMs, nowMs, { past: true })}`}
 					</span>
 					<Button
 						variant="outline"

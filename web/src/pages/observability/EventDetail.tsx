@@ -198,7 +198,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			<SheetBody>
 				<div className="flex flex-wrap items-center gap-2 text-[12px] text-fg3">
 					<time dateTime={new Date(item.ts).toISOString()}>{formatFullTime(item.ts, false, pref)}</time>
-					<span>{formatRelative(item.ts, now.getTime(), pref)}</span>
+					<span>{formatRelative(item.ts, now.getTime(), { past: true })}</span>
 					{admin && (
 						<Button
 							className="ml-auto"

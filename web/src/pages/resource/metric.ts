@@ -2,7 +2,7 @@ import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
 import { deploySummaries, markerTip, summaryLabel } from "@/lib/deploy-markers";
-import { maybeTsMs, type TimePreferences } from "@/lib/time";
+import { maybeTsMs } from "@/lib/time";
 import type { LimitStep } from "@/lib/limit-history";
 
 export interface ChartMarker {
@@ -24,16 +24,12 @@ export const RANGE_MS: Record<MetricRange, number> = {
 };
 
 /** A chart marker per bucket of deployments, at their mean creation time, naming a lone one by its version. */
-export function deploymentMarkers(
-	buckets: readonly DeploymentBucket[],
-	nowMs: number,
-	pref: TimePreferences,
-): ChartMarker[] {
+export function deploymentMarkers(buckets: readonly DeploymentBucket[], nowMs: number): ChartMarker[] {
 	return deploySummaries(buckets).map((s) => ({
 		ms: s.ms,
 		label: summaryLabel(s),
 		count: s.count,
-		tip: markerTip(s, nowMs, pref),
+		tip: markerTip(s, nowMs),
 	}));
 }
 

@@ -2,7 +2,7 @@ import { type DeploymentBucket, DeploymentStatus } from "@gen/loco/deployment/v1
 
 import { formatCount } from "@/lib/format";
 import { imageTag } from "@/lib/image";
-import { formatRelative, maybeTsMs, tsMs, type TimePreferences } from "@/lib/time";
+import { formatRelative, maybeTsMs, tsMs } from "@/lib/time";
 
 const EDGE = 0.015;
 const BAD_SHARE = 0.3;
@@ -122,21 +122,20 @@ export function deployMarkers(
 	startMs: number,
 	endMs: number,
 	nowMs: number,
-	pref: TimePreferences,
 ): DeployMarker[] {
 	return deploySummaries(buckets).map((s) => ({
 		at: Math.min(1 - EDGE, Math.max(EDGE, (s.ms - startMs) / (endMs - startMs))),
 		failed: s.only === undefined ? s.failed / s.count >= BAD_SHARE : s.only.failed,
 		count: s.count,
-		tip: markerTip(s, nowMs, pref),
+		tip: markerTip(s, nowMs),
 	}));
 }
 
 /** What hovering a bucket's marker shows. */
-export function markerTip(s: DeploySummary, nowMs: number, pref: TimePreferences): string {
+export function markerTip(s: DeploySummary, nowMs: number): string {
 	if (s.only !== undefined) {
 		const verb = s.only.failed ? "failed" : "deployed";
-		return `${s.only.version}, ${s.only.resource}\n${verb} ${formatRelative(s.only.createdMs, nowMs, pref)}`;
+		return `${s.only.version}, ${s.only.resource}\n${verb} ${formatRelative(s.only.createdMs, nowMs, { past: true })}`;
 	}
 	const more = s.moreNames > 0 ? ` +${s.moreNames.toString()}` : "";
 	const failed = s.failed > 0 ? `, ${s.failed.toString()} failed` : "";

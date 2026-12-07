@@ -32,7 +32,7 @@ export function TimeAgo({ ms, nowMs }: { ms: number | undefined; nowMs: number }
 	const timePref = useTimePreferences();
 	return (
 		<span title={ms === undefined ? undefined : formatFullTime(ms, false, timePref)}>
-			{ms === undefined ? "—" : formatRelative(ms, nowMs, timePref)}
+			{ms === undefined ? "—" : formatRelative(ms, nowMs, { past: true })}
 		</span>
 	);
 }

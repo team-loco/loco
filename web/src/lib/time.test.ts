@@ -2,56 +2,59 @@ import { expect, test } from "bun:test";
 
 import { formatDate, formatDateTime, formatDuration, formatRelative } from "./time";
 
-const utc = { zone: "utc", clock: "24" } as const;
-
 test("formatRelative gives just now, then minutes, hours and days", () => {
 	const now = Date.UTC(2026, 0, 10);
-	expect(formatRelative(now - 10_000, now, utc)).toBe("just now");
-	expect(formatRelative(now - 5 * 60_000, now, utc)).toBe("5m ago");
-	expect(formatRelative(now - 3 * 3_600_000, now, utc)).toBe("3h ago");
-	expect(formatRelative(now - 2 * 86_400_000, now, utc)).toBe("2d ago");
-	expect(formatRelative(now - 26 * 3_600_000, now, utc)).toBe("1d ago");
-	expect(formatRelative(now - 14.9 * 60_000, now, utc)).toBe("14m ago");
-	expect(formatRelative(0, now, utc)).toBe("—");
+	expect(formatRelative(now - 10_000, now)).toBe("just now");
+	expect(formatRelative(now - 5 * 60_000, now)).toBe("5m ago");
+	expect(formatRelative(now - 3 * 3_600_000, now)).toBe("3h ago");
+	expect(formatRelative(now - 2 * 86_400_000, now)).toBe("2d ago");
+	expect(formatRelative(now - 26 * 3_600_000, now)).toBe("1d ago");
+	expect(formatRelative(now - 14.9 * 60_000, now)).toBe("14m ago");
+	expect(formatRelative(0, now)).toBe("—");
 });
 
 test("formatRelative looks ahead", () => {
-	expect(formatRelative(10 * 60_000, 0, utc)).toBe("in 10m");
-	expect(formatRelative(3 * 86_400_000, 0, utc)).toBe("in 3d");
-});
-
-test("formatRelative reads a time less than a minute away in either direction as just now", () => {
-	const now = Date.UTC(2026, 0, 10);
-	expect(formatRelative(now, now, utc)).toBe("just now");
-	expect(formatRelative(now + 30_000, now, utc)).toBe("just now");
-	expect(formatRelative(now + 59_999, now, utc)).toBe("just now");
-	expect(formatRelative(now + 60_000, now, utc)).toBe("in 1m");
+	expect(formatRelative(10 * 60_000, 0)).toBe("in 10m");
+	expect(formatRelative(30_000, 0)).toBe("in under a minute");
+	expect(formatRelative(3 * 86_400_000, 0)).toBe("in 3d");
 });
 
 test("formatRelative keeps two units when precise", () => {
 	const now = 1_000_000_000;
-	expect(formatRelative(now + (4 * 60 + 4) * 60_000, now, utc, { precise: true })).toBe("in 4h 4m");
-	expect(formatRelative(now + (28 * 60 + 5) * 60_000, now, utc, { precise: true })).toBe("in 1d 4h");
-	expect(formatRelative(now - (19 * 60 + 55) * 60_000, now, utc, { precise: true })).toBe("19h 55m ago");
-	expect(formatRelative(now + 12 * 60_000, now, utc, { precise: true })).toBe("in 12m");
+	expect(formatRelative(now + (4 * 60 + 4) * 60_000, now, { precise: true })).toBe("in 4h 4m");
+	expect(formatRelative(now + (28 * 60 + 5) * 60_000, now, { precise: true })).toBe("in 1d 4h");
+	expect(formatRelative(now - (19 * 60 + 55) * 60_000, now, { precise: true })).toBe("19h 55m ago");
+	expect(formatRelative(now + 12 * 60_000, now, { precise: true })).toBe("in 12m");
 });
 
-test("formatRelative gives the date in the preferred zone from 30 days away", () => {
+test("formatRelative stays relative at any age", () => {
 	const now = Date.UTC(2026, 11, 7);
-	expect(formatRelative(now - 29 * 86_400_000, now, utc)).toBe("29d ago");
-	expect(formatRelative(Date.UTC(2026, 9, 12, 23, 30), now, utc)).toBe("Oct 12, 2026");
-	expect(formatRelative(Date.UTC(2027, 0, 20), now, utc)).toBe("Jan 20, 2027");
-	expect(
-		formatRelative(Date.UTC(2026, 9, 12, 23, 30), now, { zone: "local", clock: "24", timeZone: "Asia/Tokyo" }),
-	).toBe("Oct 13, 2026");
+	expect(formatRelative(now - 29 * 86_400_000, now)).toBe("29d ago");
+	expect(formatRelative(now - 45 * 86_400_000, now)).toBe("45d ago");
+	expect(formatRelative(now + 40 * 86_400_000, now)).toBe("in 40d");
+});
+
+test("formatRelative reads a past event with a slightly future timestamp as just now", () => {
+	const now = Date.UTC(2026, 0, 10);
+	expect(formatRelative(now + 30_000, now, { past: true })).toBe("just now");
+	expect(formatRelative(now, now)).toBe("just now");
+	expect(formatRelative(now + 90_000, now, { past: true })).toBe("in 1m");
+});
+
+test("formatRelative keeps a genuine future time under a minute", () => {
+	const now = Date.UTC(2026, 0, 10);
+	expect(formatRelative(now + 30_000, now)).toBe("in under a minute");
+	expect(formatRelative(now + 5 * 60_000, now)).toBe("in 5m");
 });
 
 test("formatDate gives the date, or a dash when there is no time", () => {
+	const utc = { zone: "utc", clock: "24" } as const;
 	expect(formatDate(Date.UTC(2026, 10, 18), utc)).toBe("Nov 18, 2026");
 	expect(formatDate(undefined, utc)).toBe("—");
 });
 
 test("formatDateTime joins the month, day and clock, with seconds on request", () => {
+	const utc = { zone: "utc", clock: "24" } as const;
 	const at = Date.UTC(2026, 10, 18, 15, 49, 7, 123);
 	expect(formatDateTime(at, false, false, utc)).toBe("Nov 18, 15:49");
 	expect(formatDateTime(at, true, false, utc)).toBe("Nov 18, 15:49:07");

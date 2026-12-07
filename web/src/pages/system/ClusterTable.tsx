@@ -47,7 +47,7 @@ export function LastTelemetry({
 	return (
 		<span className="flex min-w-0 items-center gap-2">
 			<time dateTime={new Date(ms).toISOString()} title={formatFullTime(ms, false, pref)} className="text-[13px]">
-				{formatRelative(ms, now, pref)}
+				{formatRelative(ms, now, { past: true })}
 			</time>
 			{freshness.stale && (
 				<Badge tone="warn" size="sm">

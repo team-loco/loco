@@ -18,7 +18,7 @@ import {
 	placementPhase,
 } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
-import { formatDuration, formatRelative, maybeTsMs, readyMs, tsMs, type TimePreferences } from "@/lib/time";
+import { formatDuration, formatRelative, maybeTsMs, readyMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 export const RECENT_MS = 30 * 60_000;
@@ -119,10 +119,10 @@ export function clockLabel(ms: number): string {
 	return `${Math.floor(seconds / 60).toString()}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
-export function finishedLabel(d: Deployment, nowMs: number, pref: TimePreferences): string {
+export function finishedLabel(d: Deployment, nowMs: number): string {
 	const created = maybeTsMs(d.createdAt) ?? nowMs;
 	const end = readyMs(d) ?? maybeTsMs(d.completedAt) ?? created;
-	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, pref)}`;
+	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, { past: true })}`;
 }
 
 /** The resource/region keys of the deployments in flight. */

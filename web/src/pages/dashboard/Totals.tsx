@@ -23,7 +23,6 @@ import {
 import { useTelemetryRetention } from "@/hooks/useTelemetryRetention";
 import { stepSeconds } from "@/lib/obs-time";
 import { DAY_MS, msToTimestamp } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
 import { ChevronDownIcon, InfoIcon } from "lucide-react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -398,7 +397,6 @@ function TrafficCard({
 	buckets: readonly DeploymentBucket[];
 	nowMs: number;
 }) {
-	const timePref = useTimePreferences();
 	const perResource = trafficTotals(current, spec.field, stepMs, windows.current);
 	const total = sumTotals(perResource);
 	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field, stepMs, windows.prior)));
@@ -474,9 +472,7 @@ function TrafficCard({
 					className={cn("h-[38px]", warn ? "text-warn" : "text-foreground")}
 				/>
 				{state === "ready" && (
-					<DeployMarkers
-						markers={deployMarkers(buckets, windows.current.startMs, windows.current.endMs, nowMs, timePref)}
-					/>
+					<DeployMarkers markers={deployMarkers(buckets, windows.current.startMs, windows.current.endMs, nowMs)} />
 				)}
 			</div>
 		</StatCard>

@@ -24,7 +24,6 @@ import { formatShortId } from "@/lib/utils";
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
-const UTC = { zone: "utc", clock: "24" } as const;
 
 function deployment(id: string, status: DeploymentStatus, agoMin: number, extra: object = {}, placement: object = {}) {
 	return create(DeploymentSchema, {
@@ -138,14 +137,14 @@ test("rolloutReadyLabel counts ready replicas of this deployment", () => {
 
 test("finishedLabel gives the run time and when it ended", () => {
 	const d = deployment("d", DeploymentStatus.RUNNING, 7, { startedAt: timestampFromMs(NOW - 7 * MIN + 59_000) });
-	expect(finishedLabel(d, NOW, UTC)).toBe("took 59s, 6m ago");
+	expect(finishedLabel(d, NOW)).toBe("took 59s, 6m ago");
 	const now = deployment("d", DeploymentStatus.RUNNING, 1, { startedAt: timestampFromMs(NOW - 10_000) });
-	expect(finishedLabel(now, NOW, UTC)).toBe("took 50s, just now");
+	expect(finishedLabel(now, NOW)).toBe("took 50s, just now");
 	const superseded = deployment("d", DeploymentStatus.SUPERSEDED, 7, {
 		startedAt: timestampFromMs(NOW - 7 * MIN + 59_000),
 		completedAt: timestampFromMs(NOW - MIN),
 	});
-	expect(finishedLabel(superseded, NOW, UTC)).toBe("took 59s, 6m ago");
+	expect(finishedLabel(superseded, NOW)).toBe("took 59s, 6m ago");
 });
 
 test("withoutRunningDeploys drops rollout alerts a deploy card covers", () => {

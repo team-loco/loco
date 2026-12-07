@@ -18,7 +18,6 @@ import { Button } from "@/components/design/Button";
 import { Kbd } from "@/components/design/Kbd";
 import { formatCount } from "@/lib/format";
 import { formatRelative } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useStoredJSON } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
@@ -151,7 +150,6 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 	}
 	const [open, setOpen] = useOpenState(onOpenChange);
 	const [now, setNow] = useState(Date.now);
-	const timePref = useTimePreferences();
 	const highlightedRef = useRef<Suggestion | undefined>(undefined);
 	const anchor = useComboboxAnchor();
 	const [pinnedList, updatePinned] = useStoredJSON(pinnedKey(orgId, workspaceId, view), pinnedQueries);
@@ -318,7 +316,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 					key: `r:${r.q}`,
 					icon: <HistoryIcon className="size-3.5" />,
 					main: r.q,
-					hint: formatRelative(r.ts, now, timePref),
+					hint: formatRelative(r.ts, now, { past: true }),
 					apply: () => {
 						loadQuery(r.q);
 					},

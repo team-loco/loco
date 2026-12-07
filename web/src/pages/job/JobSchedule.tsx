@@ -128,7 +128,7 @@ export function JobSchedule({
 							</span>
 							{lastEnd !== undefined && (
 								<span className="text-[12.5px] text-fg3">
-									{when(lastEnd)}, {formatRelative(lastEnd, nowMs, pref, { precise: true })}
+									{when(lastEnd)}, {formatRelative(lastEnd, nowMs, { precise: true, past: true })}
 								</span>
 							)}
 						</button>
@@ -175,7 +175,7 @@ export function JobSchedule({
 						<>
 							<div className="flex flex-col gap-0.5">
 								<span className="font-mono text-[20px] tracking-[-0.01em]">{when(nextMs)}</span>
-								<span className="text-[12.5px] text-fg3">{formatRelative(nextMs, nowMs, pref, { precise: true })}</span>
+								<span className="text-[12.5px] text-fg3">{formatRelative(nextMs, nowMs, { precise: true })}</span>
 							</div>
 							{later.length > 0 && (
 								<div className="mt-1 flex flex-col border-t border-line pt-2.5" data-slot="job-then">
@@ -183,7 +183,7 @@ export function JobSchedule({
 									{later.slice(0, THEN_COUNT).map((t) => (
 										<div key={t} className="flex h-[26px] items-center justify-between gap-2.5 text-[12.5px]">
 											<span className="font-mono">{when(t)}</span>
-											<span className="text-fg3">{formatRelative(t, nowMs, pref, { precise: true })}</span>
+											<span className="text-fg3">{formatRelative(t, nowMs, { precise: true })}</span>
 										</div>
 									))}
 								</div>

@@ -18,7 +18,7 @@ import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { formatMonthYear, formatRelative, tsMs, type TimePreferences } from "@/lib/time";
+import { formatMonthYear, formatRelative, tsMs } from "@/lib/time";
 import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
 
@@ -79,11 +79,10 @@ function memberName(member: Member): string {
 }
 
 function Person({ row, now, actions }: { row: TeamRow; now: number; actions: RowActions }) {
-	const pref = useTimePreferences();
 	if (row.kind === "invitation") {
 		const { invitation } = row;
 		const inviter = invitation.invitedBy;
-		const sent = formatRelative(tsMs(invitation.createdAt), now, pref);
+		const sent = formatRelative(tsMs(invitation.createdAt), now, { past: true });
 		return (
 			<span className="flex min-w-0 items-center gap-2.5">
 				<MemberAvatar name="" email={invitation.email} avatarUrl="" className="size-[30px] shrink-0" />
@@ -219,7 +218,9 @@ function Joined({ row, now }: { row: TeamRow; now: number }) {
 		const expires = tsMs(row.invitation.expiresAt);
 		return (
 			<>
-				{expires <= now ? `expired ${formatRelative(expires, now, pref)}` : `expires ${untilLabel(expires, now, pref)}`}
+				{expires <= now
+					? `expired ${formatRelative(expires, now, { past: true })}`
+					: `expires ${untilLabel(expires, now)}`}
 			</>
 		);
 	}
@@ -328,12 +329,7 @@ function InvitationMenu({ invitation, now, actions }: { invitation: Invitation; 
 
 const MONO = "font-mono text-[12px]";
 
-function teamColumns(
-	now: number,
-	pref: TimePreferences,
-	accessLoading: boolean,
-	actions: RowActions,
-): DataColumn<TeamRow>[] {
+function teamColumns(now: number, accessLoading: boolean, actions: RowActions): DataColumn<TeamRow>[] {
 	return [
 		{
 			meta: { primary: true },
@@ -389,7 +385,9 @@ function teamColumns(
 			cell: ({ row: { original: row } }) => {
 				if (row.kind === "invitation") return <Dash />;
 				const last = row.member.member.lastLoginAt;
-				return <span title="Last recorded sign-in">{last ? formatRelative(tsMs(last), now, pref) : <Dash />}</span>;
+				return (
+					<span title="Last recorded sign-in">{last ? formatRelative(tsMs(last), now, { past: true }) : <Dash />}</span>
+				);
 			},
 		},
 		{
@@ -428,9 +426,8 @@ export function TeamTable({
 	empty: ReactNode;
 	actions: RowActions;
 }) {
-	const timePref = useTimePreferences();
 	const table = useDataTable("team", {
-		columns: teamColumns(now, timePref, accessLoading, actions),
+		columns: teamColumns(now, accessLoading, actions),
 		data: rows,
 		getRowId: (row) =>
 			row.kind === "invitation" ? `invitation:${row.invitation.id}` : `member:${row.member.member.user?.id ?? ""}`,

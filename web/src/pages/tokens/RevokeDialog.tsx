@@ -6,7 +6,6 @@ import type { Token } from "@gen/loco/token/v1/token_pb";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { toastConnectError } from "@/lib/error-handler";
 import { formatRelative, maybeTsMs } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -21,7 +20,6 @@ export function RevokeDialog({
 	onClose: () => void;
 	onRevoked: (name: string) => void;
 }) {
-	const timePref = useTimePreferences();
 	const mutation = useMutation(revokeToken);
 	const [shown, setShown] = useState<Token | null>(token);
 	if (token !== null && token !== shown) setShown(token);
@@ -59,7 +57,7 @@ export function RevokeDialog({
 			onClose={onClose}
 		>
 			<span className="text-[12.5px] text-fg3">
-				{used === undefined ? "Never used" : `Last used ${formatRelative(used, now, timePref)}`}
+				{used === undefined ? "Never used" : `Last used ${formatRelative(used, now, { past: true })}`}
 			</span>
 		</ConfirmDialog>
 	);

@@ -3,7 +3,7 @@ import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 
 import { scopeLevel } from "@/hooks/useMyScopes";
 import { pluralize } from "@/lib/format";
-import { DAY_MS, formatRelative, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 export type NodeKind = "org" | "ws" | "res" | "user" | "system";
@@ -304,15 +304,15 @@ export function tokenStatus(token: Token, now: number): TokenStatus {
 	return "active";
 }
 
-export function expiresLabel(token: Token, now: number, pref: TimePreferences): string {
+export function expiresLabel(token: Token, now: number): string {
 	const exp = maybeTsMs(token.expiresAt) ?? now;
-	const when = formatRelative(exp, now, pref);
+	const when = formatRelative(exp, now);
 	return exp < now ? `expired ${when}` : when;
 }
 
-export function lastUsedLabel(token: Token, now: number, pref: TimePreferences): string {
+export function lastUsedLabel(token: Token, now: number): string {
 	const used = maybeTsMs(token.lastUsedAt);
-	return used === undefined ? "never" : formatRelative(used, now, pref);
+	return used === undefined ? "never" : formatRelative(used, now, { past: true });
 }
 
 export function matchesQuery(entities: Entities, token: Token, q: string, creator = ""): boolean {

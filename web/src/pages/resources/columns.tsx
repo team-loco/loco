@@ -65,7 +65,6 @@ const SUMMARY_TONE: Partial<Record<Glyph, string>> = {
 
 function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
 	const { nowMs } = useCells();
-	const pref = useTimePreferences();
 	if (cell === undefined) return <span className="text-fg4">—</span>;
 	const style = resourceStatusStyle(cell.status);
 	const rollout = cell.rollout === undefined ? undefined : ROLLOUT_STYLE[cell.rollout];
@@ -73,7 +72,7 @@ function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
 		style.label,
 		rollout?.label ?? "",
 		cell.note,
-		cell.deployedMs === 0 ? "" : `deployed ${formatRelative(cell.deployedMs, nowMs, pref)}`,
+		cell.deployedMs === 0 ? "" : `deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	]
 		.filter((s) => s !== "")
 		.join(", ");

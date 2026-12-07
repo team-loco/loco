@@ -18,14 +18,7 @@ test("token creator uses a member name, preserves an unresolved ID and marks abs
 		create(TokenSchema, { name: "unlabelled", createdBy: "unlabelled-member-id" }),
 	]
 		.map((token) =>
-			renderToStaticMarkup(
-				createElement(CreatorCell, {
-					token,
-					creator: creators.get(token.createdBy),
-					now: 0,
-					timePref: { zone: "utc", clock: "24" },
-				}),
-			),
+			renderToStaticMarkup(createElement(CreatorCell, { token, creator: creators.get(token.createdBy), now: 0 })),
 		)
 		.join("");
 	expect(html).toContain("Olivia Owner");

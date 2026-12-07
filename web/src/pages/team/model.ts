@@ -3,7 +3,7 @@ import { type Invitation, type OrgMember, OrgPeopleView, type OrgPerson, OrgRole
 
 import type { AccessLevel } from "@/hooks/useMyScopes";
 import { getErrorMessage } from "@/lib/error-handler";
-import { formatRelative, type TimePreferences } from "@/lib/time";
+import { formatRelative } from "@/lib/time";
 
 export type ScopeName = "read" | "write" | "admin";
 export type Level = AccessLevel;
@@ -132,8 +132,8 @@ export function inviteFailure(email: string, err: unknown): InviteOutcome {
 	return { kind: "failed", email, message };
 }
 
-export function untilLabel(ms: number, now: number, pref: TimePreferences): string {
-	return ms <= now ? "expired" : formatRelative(ms, now, pref);
+export function untilLabel(ms: number, now: number): string {
+	return ms <= now ? "expired" : formatRelative(ms, now);
 }
 
 /** The rows of one page of ListOrgPeople. */

@@ -214,7 +214,6 @@ export function formatAxisTime(ms: number, from: number, to: number, pref: TimeP
 }
 
 const MINUTE_MS = 60_000;
-const RELATIVE_DATE_AFTER_MS = 30 * DAY_MS;
 
 function suffix(value: number, unit: string): string {
 	return value > 0 ? ` ${value.toString()}${unit}` : "";
@@ -235,17 +234,24 @@ export function formatDuration(ms: number, { seconds = false }: { seconds?: bool
 	return `${totalSeconds.toString()}s`;
 }
 
-/**
- * A time relative to now: "just now", "5m ago", "3h ago", "2d ago", "in 5m", then the date in the
- * user's zone from 30 days away. `precise` keeps two units: "3h 12m ago".
- */
-export function formatRelative(ms: number, nowMs: number, pref: TimePreferences, { precise = false } = {}): string {
+interface RelativeOptions {
+	/** Keeps two units: "3h 12m ago". */
+	precise?: boolean;
+	/** The time is something that already happened, so a time slightly ahead of now (clock skew) reads as just now. */
+	past?: boolean;
+}
+
+/** A time relative to now: "just now", "5m ago", "3h ago", "2d ago", "in under a minute", "in 5m". */
+export function formatRelative(
+	ms: number,
+	nowMs: number,
+	{ precise = false, past = false }: RelativeOptions = {},
+): string {
 	if (ms === 0) return "—";
 	const diff = ms - nowMs;
-	const away = Math.abs(diff);
-	if (away < MINUTE_MS) return "just now";
-	if (away >= RELATIVE_DATE_AFTER_MS) return formatMonthDayYear(ms, pref);
-	const duration = formatDuration(away);
+	if (diff === 0 || (past && diff > 0 && diff < MINUTE_MS)) return "just now";
+	if (Math.abs(diff) < MINUTE_MS) return diff > 0 ? "in under a minute" : "just now";
+	const duration = formatDuration(Math.abs(diff));
 	const text = precise ? duration : (duration.split(" ")[0] ?? duration);
 	return diff > 0 ? `in ${text}` : `${text} ago`;
 }
