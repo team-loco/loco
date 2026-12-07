@@ -33,17 +33,23 @@ func TestIngestedTraceSummaryStatus(t *testing.T) {
 			}
 			reader := f.reader(t)
 			req := &observabilityv1.ListTracesRequest{
-				Scope: &observabilityv1.TraceScope{
+				Params: &observabilityv1.ListTracesParams{
+					StartTime:         timestamppb.New(now.Add(-testWindow)),
+					EndTime:           timestamppb.New(now.Add(testWindow)),
+					IncludeTotalCount: true,
+				},
+				Scope: &observabilityv1.Scope{
 					WorkspaceId: testWorkspaceID,
 				},
-				StartTime: timestamppb.New(now.Add(-testWindow)),
-				EndTime:   timestamppb.New(now.Add(testWindow)),
-
-				IncludeTotalCount: true,
 			}
 			spans, err := reader.GetTrace(
 				t.Context(),
-				&observabilityv1.GetTraceRequest{Scope: req.GetScope(), TraceId: testTraceID.String()},
+				&observabilityv1.GetTraceRequest{
+					Params: &observabilityv1.GetTraceParams{
+						TraceId: testTraceID.String(),
+					},
+					Scope: req.GetScope(),
+				},
 			)
 			if err != nil {
 				t.Fatal(err)

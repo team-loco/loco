@@ -357,15 +357,16 @@ test("node and cluster transitions clear previous usage while sending installati
 	await expect
 		.poll(
 			() =>
-				api.requests(ObservabilityAdminService, "queryMetrics").filter((r) => r.attributes["cluster"] === "cluster-1")
-					.length,
+				api
+					.requests(ObservabilityAdminService, "queryMetrics")
+					.filter((r) => r.params!.attributes["cluster"] === "cluster-1").length,
 		)
 		.toBe(6);
 	await expect
 		.poll(() => signals().flatMap((signal) => [...signal.querySelectorAll('[data-slot="skeleton"]')]).length)
 		.toBe(2);
 	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
-		expect(request).toMatchObject({
+		expect(request.params).toMatchObject({
 			aggregation: "avg",
 		});
 		expect([
@@ -375,11 +376,11 @@ test("node and cluster transitions clear previous usage while sending installati
 			"k8s.node.allocatable_cpu",
 			"loco_pod_memory_request_bytes",
 			"k8s.node.allocatable_memory",
-		]).toContain(request.metricName);
-		expect(request.attributes["cluster"]).toBeTruthy();
+		]).toContain(request.params!.metricName);
+		expect(request.params!.attributes["cluster"]).toBeTruthy();
 	}
 	expect(
-		api.requests(ObservabilityAdminService, "queryMetrics").some((r) => r.attributes["node"] === "node-0001"),
+		api.requests(ObservabilityAdminService, "queryMetrics").some((r) => r.params!.attributes["node"] === "node-0001"),
 	).toBe(true);
 	await expect.element(page.getByRole("row", { name: "Inspect node-0000", exact: true })).not.toMatchTextContent("%");
 	await expect
@@ -451,7 +452,7 @@ test("native usage loads before reservations have ever reported", async () => {
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThanOrEqual(2);
 	expect(api.requests(ClusterAdminService, "getNodeAllocations")).toHaveLength(0);
 	for (const request of api.requests(ObservabilityAdminService, "queryMetrics"))
-		expect(request.attributes).toEqual({ cluster: clusterId, node: "node-without-sample" });
+		expect(request.params!.attributes).toEqual({ cluster: clusterId, node: "node-without-sample" });
 });
 
 test("the pinned inspector refreshes a node even after it is paged off the list", async () => {

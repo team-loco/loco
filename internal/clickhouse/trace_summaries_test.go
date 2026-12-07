@@ -23,8 +23,12 @@ const summaryCheckoutPath = "/checkout"
 func TestTraceSummaryPageIncludesLateRootAndChildren(t *testing.T) {
 	f := newQueryFixture(t)
 	req := &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-		StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IncludeTotalCount: true,
+		Params: &observabilityv1.ListTracesParams{
+			StartTime:         timestamppb.New(f.start),
+			EndTime:           timestamppb.New(f.end),
+			IncludeTotalCount: true,
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 	}
 	insert := func(trace int, span, parent, name string, offset time.Duration) {
 		t.Helper()
@@ -45,7 +49,7 @@ func TestTraceSummaryPageIncludesLateRootAndChildren(t *testing.T) {
 	// Seeking over raw spans would silently remove that child from its summary.
 	insert(1, summaryRootSpan, "", "GET /late-root", 0)
 	insert(1, "later-child", summaryRootSpan, "later child", 3*time.Second)
-	req.PageToken = first.GetNextPageToken()
+	req.Params.PageToken = first.GetNextPageToken()
 	second := queryTraceSummaries(t, f, req, TraceFilter{}, 1)
 	if len(second.GetSummaries()) != 1 {
 		t.Fatalf("second page: %v", second)
@@ -71,8 +75,12 @@ func TestTraceSummaryPagesAfterLateArrival(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%t", order, descending), func(t *testing.T) {
 				f := newQueryFixture(t)
 				req := &observabilityv1.ListTracesRequest{
-					Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-					StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IncludeTotalCount: true,
+					Params: &observabilityv1.ListTracesParams{
+						StartTime:         timestamppb.New(f.start),
+						EndTime:           timestamppb.New(f.end),
+						IncludeTotalCount: true,
+					},
+					Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 				}
 				insert := func(id int) {
 					t.Helper()
@@ -95,7 +103,7 @@ func TestTraceSummaryPagesAfterLateArrival(t *testing.T) {
 				for _, id := range []int{32, 48, 64} {
 					insert(id)
 				}
-				req.OrderBy, req.Descending = order, descending
+				req.Params.OrderBy, req.Params.Descending = order, descending
 				filter := TraceFilter{Resources: []ResourceName{{ID: testResourceID, Name: "aaa"}}}
 				original := queryTraceSummaries(t, f, req, filter, testFullPage).GetSummaries()
 				first := queryTraceSummaries(t, f, req, filter, 1)
@@ -103,7 +111,7 @@ func TestTraceSummaryPagesAfterLateArrival(t *testing.T) {
 				// This new trace ties the boundary's primary sort value but its lower ID puts it
 				// before the first page, in either direction. It must not shift the next page.
 				insert(16)
-				req.PageToken = first.GetNextPageToken()
+				req.Params.PageToken = first.GetNextPageToken()
 				second := queryTraceSummaries(t, f, req, filter, testFullPage)
 				got := make([]string, 0, len(second.GetSummaries()))
 				want := make([]string, 0, len(original)-1)
@@ -125,7 +133,7 @@ func TestTraceSummaryPagesAfterLateArrival(t *testing.T) {
 
 func TestTraceSummaries(t *testing.T) {
 	f, base := newTraceSummaryFixture(t)
-	start := base.GetStartTime().AsTime()
+	start := base.GetParams().GetStartTime().AsTime()
 	result := queryTraceSummaries(t, f, base, TraceFilter{}, testFullPage)
 	if result.GetTotalCount() != 3 || len(result.GetSummaries()) != 3 {
 		t.Fatalf("summary result: %v", result)
@@ -176,13 +184,13 @@ func TestTraceSummaries(t *testing.T) {
 		{name: "unknown resource", query: "@resource:missing"},
 		{name: "groups", query: "(@status:error OR @duration:<1500) -post", want: []int{2, 1}},
 		{name: "duration descending", change: func(r *observabilityv1.ListTracesRequest) {
-			r.OrderBy, r.Descending = observabilityv1.TraceOrder_TRACE_ORDER_DURATION, true
+			r.Params.OrderBy, r.Params.Descending = observabilityv1.TraceOrder_TRACE_ORDER_DURATION, true
 		}, want: []int{1, 2, 3}},
 		{name: "duration ascending", change: func(r *observabilityv1.ListTracesRequest) {
-			r.OrderBy = observabilityv1.TraceOrder_TRACE_ORDER_DURATION
+			r.Params.OrderBy = observabilityv1.TraceOrder_TRACE_ORDER_DURATION
 		}, want: []int{2, 3, 1}},
 		{name: "start ascending", change: func(r *observabilityv1.ListTracesRequest) {
-			r.OrderBy = observabilityv1.TraceOrder_TRACE_ORDER_START_TIME
+			r.Params.OrderBy = observabilityv1.TraceOrder_TRACE_ORDER_START_TIME
 		}, want: []int{1, 2, 3}},
 		{name: "empty workspace", change: func(r *observabilityv1.ListTracesRequest) {
 			r.Scope.WorkspaceId = testUnknownWorkspaceID
@@ -225,7 +233,7 @@ func TestTraceSummarySortColumns(t *testing.T) {
 		for _, descending := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", tc.order, descending), func(t *testing.T) {
 				req := proto.CloneOf(base)
-				req.OrderBy, req.Descending = tc.order, descending
+				req.Params.OrderBy, req.Params.Descending = tc.order, descending
 				want := tc.ascending
 				if descending {
 					want = tc.descending
@@ -233,7 +241,7 @@ func TestTraceSummarySortColumns(t *testing.T) {
 				for page, id := range want {
 					filter := TraceFilter{Resources: []ResourceName{{ID: testResourceID, Name: "aaa"}}}
 					result := queryTraceSummaries(t, f, req, filter, 1)
-					req.PageToken = result.GetNextPageToken()
+					req.Params.PageToken = result.GetNextPageToken()
 					if len(result.GetSummaries()) != 1 ||
 						result.GetSummaries()[0].GetTraceId() != fmt.Sprintf("%032x", id) {
 						t.Fatalf("page %d: %v, want trace %d", page, result, id)
@@ -253,10 +261,18 @@ func TestTraceSummarySortColumns(t *testing.T) {
 func TestTraceSummaryLegacyHTTPCode(t *testing.T) {
 	f, req := newTraceSummaryFixture(t)
 	id := fmt.Sprintf("%032x", 4)
-	err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces "+
-		"(Timestamp, TraceId, SpanId, ResourceAttributes, SpanAttributes) VALUES (?, ?, ?, ?, ?)",
-		req.GetStartTime().AsTime(), id, "legacy", tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID),
-		map[string]string{"http.status_code": "201"})
+	err := f.conn.Exec(
+		t.Context(),
+		"INSERT INTO otel_traces "+
+			"(Timestamp, TraceId, SpanId, ResourceAttributes, SpanAttributes) VALUES (?, ?, ?, ?, ?)",
+		req.GetParams().
+			GetStartTime().
+			AsTime(),
+		id,
+		"legacy",
+		tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID),
+		map[string]string{"http.status_code": "201"},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +303,7 @@ func TestTraceSummaryPages(t *testing.T) {
 	for _, counted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("counted=%t", counted), func(t *testing.T) {
 			req := proto.CloneOf(base)
-			req.IncludeTotalCount = counted
+			req.Params.IncludeTotalCount = counted
 			var wantTotal uint64
 			if counted {
 				wantTotal = 3
@@ -308,7 +324,7 @@ func TestTraceSummaryPages(t *testing.T) {
 				if got.GetNextPageToken() == "" {
 					break
 				}
-				req.PageToken = got.GetNextPageToken()
+				req.Params.PageToken = got.GetNextPageToken()
 			}
 			if !slices.Equal(ids, want) {
 				t.Fatalf("trace pages = %v, want %v", ids, want)
@@ -317,8 +333,8 @@ func TestTraceSummaryPages(t *testing.T) {
 	}
 	req := proto.CloneOf(base)
 	last := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()[2]
-	req.PageToken = encodeTraceCursor(
-		req,
+	req.Params.PageToken = encodeTraceCursor(
+		req.GetParams(),
 		last.GetTraceId(),
 		strconv.FormatInt(last.GetStartTime().AsTime().UnixNano(), 10),
 	)
@@ -327,9 +343,9 @@ func TestTraceSummaryPages(t *testing.T) {
 		t.Fatalf("page past the end: %v", got)
 	}
 	durationOrder := proto.CloneOf(base)
-	durationOrder.OrderBy = observabilityv1.TraceOrder_TRACE_ORDER_DURATION
+	durationOrder.Params.OrderBy = observabilityv1.TraceOrder_TRACE_ORDER_DURATION
 	reversed := proto.CloneOf(base)
-	reversed.Descending = true
+	reversed.Params.Descending = true
 	for _, tc := range []struct {
 		name, token string
 		order       observabilityv1.TraceOrder
@@ -337,22 +353,22 @@ func TestTraceSummaryPages(t *testing.T) {
 		{name: "bad base64", token: "not base64!"},
 		{name: "missing boundary", token: "LTE"},
 		{name: "invalid trace ID", token: base64.RawURLEncoding.EncodeToString([]byte("0:false:bad:3"))},
-		{name: "invalid time", token: encodeTraceCursor(base, last.GetTraceId(), "not a time")},
+		{name: "invalid time", token: encodeTraceCursor(base.GetParams(), last.GetTraceId(), "not a time")},
 		{name: "different sort", token: encodeTraceCursor(
-			durationOrder, last.GetTraceId(), strconv.FormatUint(last.GetDurationNanos(), 10),
+			durationOrder.GetParams(), last.GetTraceId(), strconv.FormatUint(last.GetDurationNanos(), 10),
 		)},
 		{name: "different direction", token: encodeTraceCursor(
-			reversed, last.GetTraceId(), strconv.FormatInt(last.GetStartTime().AsTime().UnixNano(), 10),
+			reversed.GetParams(), last.GetTraceId(), strconv.FormatInt(last.GetStartTime().AsTime().UnixNano(), 10),
 		)},
-		{name: "negative unsigned value", token: encodeTraceCursor(durationOrder, last.GetTraceId(), "-1"),
-			order: durationOrder.GetOrderBy()},
+		{name: "negative unsigned value", token: encodeTraceCursor(durationOrder.GetParams(), last.GetTraceId(), "-1"),
+			order: durationOrder.GetParams().GetOrderBy()},
 		{name: "overflowing unsigned value",
-			token: encodeTraceCursor(durationOrder, last.GetTraceId(), "18446744073709551616"),
-			order: durationOrder.GetOrderBy()},
+			token: encodeTraceCursor(durationOrder.GetParams(), last.GetTraceId(), "18446744073709551616"),
+			order: durationOrder.GetParams().GetOrderBy()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := proto.CloneOf(base)
-			req.OrderBy, req.PageToken = tc.order, tc.token
+			req.Params.OrderBy, req.Params.PageToken = tc.order, tc.token
 			_, err := f.client.ListTraces(t.Context(), req, TraceFilter{}, 1)
 			if !errors.Is(err, ErrInvalidTracePageToken) {
 				t.Errorf("token %q: err = %v, want ErrInvalidTracePageToken", tc.token, err)
@@ -505,11 +521,12 @@ func newTraceSummaryFixture(t *testing.T) (*queryFixture, *observabilityv1.ListT
 		t.Fatal(err)
 	}
 	base := &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-		StartTime: timestamppb.New(start),
-		EndTime:   timestamppb.New(start.Add(5 * time.Second)),
-
-		IncludeTotalCount: true,
+		Params: &observabilityv1.ListTracesParams{
+			StartTime:         timestamppb.New(start),
+			EndTime:           timestamppb.New(start.Add(5 * time.Second)),
+			IncludeTotalCount: true,
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 	}
 	base.Scope.EnvironmentId = testEnvironmentID
 	return f, base
@@ -565,9 +582,11 @@ func TestTraceSummarySource(t *testing.T) {
 		}
 	}
 	req := &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-		StartTime: timestamppb.New(f.start),
-		EndTime:   timestamppb.New(f.end),
+		Params: &observabilityv1.ListTracesParams{
+			StartTime: timestamppb.New(f.start),
+			EndTime:   timestamppb.New(f.end),
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 	}
 	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
 	if len(got) != 3 {

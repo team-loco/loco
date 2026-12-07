@@ -223,10 +223,15 @@ func verifyApplication(
 		return errVerificationSecretDelivery
 	}
 	request := &observabilityv1.QueryLogsRequest{
-		WorkspaceId: environment.GetWorkspaceId(), EnvironmentId: environment.GetId(),
-		Query:       logquery.Quote(marker) + " @region:" + logquery.Quote(region),
-		ResourceIds: []string{resourceID},
-		StartTime:   started,
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   environment.GetWorkspaceId(),
+			EnvironmentId: environment.GetId(),
+			ResourceIds:   []string{resourceID},
+		},
+		Params: &observabilityv1.QueryLogsParams{
+			Query:     logquery.Quote(marker) + " @region:" + logquery.Quote(region),
+			StartTime: started,
+		},
 	}
 	if logsErr := verificationLogs(ctx, clients, request, marker); logsErr != nil {
 		return logsErr
@@ -365,7 +370,7 @@ func verificationLogs(
 	marker string,
 ) error {
 	for {
-		request.EndTime = timestamppb.Now()
+		request.Params.EndTime = timestamppb.Now()
 		response, err := clients.Observability.QueryLogs(ctx, request)
 		if err != nil {
 			return errVerificationLogs

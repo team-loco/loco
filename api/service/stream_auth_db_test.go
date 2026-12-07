@@ -532,8 +532,10 @@ func TestIdleLogTailClosesAfterRevocation(t *testing.T) {
 	stream, err := streamHTTPClients(t, server, token).Observability.TailLogs(
 		ctx,
 		&observabilityv1.TailLogsRequest{
-			WorkspaceId: workspaceID.String(),
-			StartTime:   timestamppb.New(started.Add(-time.Second)),
+			Scope: &observabilityv1.Scope{WorkspaceId: workspaceID.String()},
+			Params: &observabilityv1.TailLogsParams{
+				StartTime: timestamppb.New(started.Add(-time.Second)),
+			},
 		},
 	)
 	if err != nil {

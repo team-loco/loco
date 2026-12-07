@@ -22,11 +22,12 @@ func (c *Client) QueryTraceBuckets(
 ) (*observabilityv1.QueryTraceBucketsResponse, error) {
 	b := &positionalBinder{}
 	failedStatus := b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_ERROR))
-	summaries := buildTraceSummaryQuery(req, filter, b)
+	params := req.GetParams()
+	summaries := buildTraceSummaryQuery(req.GetScope(), params, filter, b)
 	query := fmt.Sprintf("SELECT toStartOfInterval(start_time, INTERVAL %d SECOND) AS bucket, count(), "+
 		"countIf(status = %s), quantiles(0.5, 0.95)(duration_nanos) FROM (%s) GROUP BY bucket WITH TOTALS "+
 		"SETTINGS max_execution_time = %d",
-		req.GetIntervalSeconds(), failedStatus, summaries, int(c.queryTimeout.Seconds()))
+		params.GetIntervalSeconds(), failedStatus, summaries, int(c.queryTimeout.Seconds()))
 	rows, err := c.query(ctx, "QueryTraceBuckets", query, b.args...)
 	if err != nil {
 		return nil, fmt.Errorf("query trace buckets: %w", err)
@@ -52,9 +53,9 @@ func (c *Client) QueryTraceBuckets(
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("scan trace bucket totals: %w", err)
 	}
-	interval := int64(req.GetIntervalSeconds()) * int64(time.Second)
-	first := bucketStart(req.GetStartTime().AsTime(), req.GetIntervalSeconds())
-	count := BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
+	interval := int64(params.GetIntervalSeconds()) * int64(time.Second)
+	first := bucketStart(params.GetStartTime().AsTime(), params.GetIntervalSeconds())
+	count := BucketCount(params.GetStartTime().AsTime(), params.GetEndTime().AsTime(), params.GetIntervalSeconds())
 	buckets := make([]*observabilityv1.TraceBucket, 0, count)
 	for i := range count {
 		at := first + i*interval

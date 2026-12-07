@@ -17,7 +17,7 @@ func TestIdleLogTailEndsAfterTokenRevocation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	stream, err := p.Clients(token).Observability.TailLogs(ctx, &observabilityv1.TailLogsRequest{
-		WorkspaceId: w.ID,
+		Scope: &observabilityv1.Scope{WorkspaceId: w.ID},
 	})
 	if err != nil {
 		t.Fatal(err)

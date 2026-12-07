@@ -110,13 +110,14 @@ func (c *Client) query(
 	pageToken := ""
 	for {
 		req := &observabilityv1.QueryLogsRequest{
-			WorkspaceId: filter.WorkspaceID,
-			ResourceIds: filter.ResourceIDs,
-			Query:       filter.Query,
-			StartTime:   startTime,
-			EndTime:     endTime,
-			PageToken:   pageToken,
-			Order:       order,
+			Scope: &observabilityv1.Scope{WorkspaceId: filter.WorkspaceID, ResourceIds: filter.ResourceIDs},
+			Params: &observabilityv1.QueryLogsParams{
+				Query:     filter.Query,
+				StartTime: startTime,
+				EndTime:   endTime,
+				PageToken: pageToken,
+				Order:     order,
+			},
 		}
 
 		resp, err := c.Observability.QueryLogs(ctx, req)
@@ -137,10 +138,11 @@ func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit 
 	for {
 		start := timestamppb.New(seen.latest)
 		req := &observabilityv1.TailLogsRequest{
-			WorkspaceId: filter.WorkspaceID,
-			ResourceIds: filter.ResourceIDs,
-			Query:       filter.Query,
-			StartTime:   start,
+			Scope: &observabilityv1.Scope{WorkspaceId: filter.WorkspaceID, ResourceIds: filter.ResourceIDs},
+			Params: &observabilityv1.TailLogsParams{
+				Query:     filter.Query,
+				StartTime: start,
+			},
 		}
 
 		stream, err := c.Observability.TailLogs(ctx, req)

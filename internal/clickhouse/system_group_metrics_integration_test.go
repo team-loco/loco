@@ -107,16 +107,17 @@ func (f *queryFixture) groupValues(
 	t.Helper()
 	series, err := f.client.QueryMetrics(
 		t.Context(),
-		&MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-			WorkspaceId:     systemtenant.WorkspaceID,
-			StartTime:       timestamppb.New(start),
-			EndTime:         timestamppb.New(end),
-			MetricName:      metric,
-			IntervalSeconds: int32(end.Sub(start).Seconds()),
-			Aggregation:     aggregation,
-		},
-			GroupBy:   group,
-			TopGroups: top,
+		&MetricsQuery{
+			QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+				StartTime:       timestamppb.New(start),
+				EndTime:         timestamppb.New(end),
+				MetricName:      metric,
+				IntervalSeconds: int32(end.Sub(start).Seconds()),
+				Aggregation:     aggregation,
+			},
+			WorkspaceID: systemtenant.WorkspaceID,
+			GroupBy:     group,
+			TopGroups:   top,
 		},
 	)
 	if err != nil {
@@ -329,15 +330,16 @@ func TestOnlyControlPlaneRowsSplitByTheClusterTheirDataPointsName(t *testing.T) 
 		map[string]float64{clusterA: 4, clusterB: 90, clusterC: 1000, "unauthenticated": 2})
 	series, err := f.client.QueryMetrics(
 		t.Context(),
-		&MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-			WorkspaceId:     systemtenant.WorkspaceID,
-			StartTime:       timestamppb.New(f.start),
-			EndTime:         timestamppb.New(f.end),
-			MetricName:      metric,
-			IntervalSeconds: int32(f.end.Sub(f.start).Seconds()),
-			Aggregation:     maxAggregation,
-			Attributes:      map[string]string{"cluster": clusterA},
-		},
+		&MetricsQuery{
+			QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+				StartTime:       timestamppb.New(f.start),
+				EndTime:         timestamppb.New(f.end),
+				MetricName:      metric,
+				IntervalSeconds: int32(f.end.Sub(f.start).Seconds()),
+				Aggregation:     maxAggregation,
+				Attributes:      map[string]string{"cluster": clusterA},
+			},
+			WorkspaceID: systemtenant.WorkspaceID,
 		},
 	)
 	if err != nil {
@@ -457,18 +459,20 @@ func TestReservationUsageFiltersItsReportedNodeAndSumsEveryPod(t *testing.T) {
 			}
 		}
 	}
-	req := &MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:     systemtenant.WorkspaceID,
-		MetricName:      "loco_pod_cpu_request_cores",
-		Aggregation:     avgAggregation,
-		SumPods:         true,
-		IntervalSeconds: 60,
-		StartTime: timestamppb.New(
-			at,
-		),
-		EndTime:    timestamppb.New(at.Add(time.Minute)),
-		Attributes: map[string]string{"cluster": clusterA},
-	}}
+	req := &MetricsQuery{
+		QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+			MetricName:      "loco_pod_cpu_request_cores",
+			Aggregation:     avgAggregation,
+			SumPods:         true,
+			IntervalSeconds: 60,
+			StartTime: timestamppb.New(
+				at,
+			),
+			EndTime:    timestamppb.New(at.Add(time.Minute)),
+			Attributes: map[string]string{"cluster": clusterA},
+		},
+		WorkspaceID: systemtenant.WorkspaceID,
+	}
 	for _, check := range []struct {
 		node string
 		want float64

@@ -133,9 +133,9 @@ test("switching from a scope with logs to an empty time range restores first-run
 		resourceId: "res-1",
 	});
 	const api = logsApi().on(ObservabilityService, {
-		queryLogs: (req) => ({ entries: req.startTime!.seconds <= timestamp.seconds ? [entry] : [] }),
+		queryLogs: (req) => ({ entries: req.params!.startTime!.seconds <= timestamp.seconds ? [entry] : [] }),
 		queryLogBuckets: (req) => ({
-			buckets: req.startTime!.seconds <= timestamp.seconds ? [{ ...bucket, startTime: timestamp }] : [],
+			buckets: req.params!.startTime!.seconds <= timestamp.seconds ? [{ ...bucket, startTime: timestamp }] : [],
 		}),
 	});
 	const { router } = await renderLogs(api);

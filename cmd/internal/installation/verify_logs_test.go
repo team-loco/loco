@@ -39,10 +39,10 @@ func (api *verificationLogsAPI) QueryLogs(
 		api.t.Logf("query validation failed: %v", err)
 		return nil, connect.NewError(connect.CodeInvalidArgument, "invalid verification log query").WithCause(err)
 	}
-	if !request.GetStartTime().AsTime().Equal(api.start) {
+	if !request.GetParams().GetStartTime().AsTime().Equal(api.start) {
 		api.t.Error("log query lost the pre-deployment start time")
 	}
-	api.ends = append(api.ends, request.GetEndTime().AsTime())
+	api.ends = append(api.ends, request.GetParams().GetEndTime().AsTime())
 	if len(api.ends) == 1 {
 		return &observabilityv1.QueryLogsResponse{}, nil
 	}
@@ -62,8 +62,15 @@ func TestVerificationLogsUseValidAdvancingTimeBounds(t *testing.T) {
 	defer endpoint.Close()
 	clients := rpc.ForHost(endpoint.URL, "fixture-token")
 	request := &observabilityv1.QueryLogsRequest{
-		WorkspaceId: uuid.NewString(), EnvironmentId: uuid.NewString(), ResourceIds: []string{uuid.NewString()},
-		StartTime: timestamppb.New(started), Query: logquery.Quote(verificationLogsTestMarker),
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   uuid.NewString(),
+			EnvironmentId: uuid.NewString(),
+			ResourceIds:   []string{uuid.NewString()},
+		},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(started),
+			Query:     logquery.Quote(verificationLogsTestMarker),
+		},
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), verificationLogsTestTimeout)
 	defer cancel()
@@ -73,7 +80,7 @@ func TestVerificationLogsUseValidAdvancingTimeBounds(t *testing.T) {
 	if len(api.ends) != 2 || !api.ends[1].After(api.ends[0]) {
 		t.Fatal("log polling did not advance the query end time")
 	}
-	request.ResourceIds = []string{"not-a-uuid"}
+	request.Scope.ResourceIds = []string{"not-a-uuid"}
 	if err := verificationLogs(ctx, clients, request, verificationLogsTestMarker); !errors.Is(err, errVerification) {
 		t.Fatalf("log polling bypassed resource ID validation: %v", err)
 	}

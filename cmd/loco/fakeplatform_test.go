@@ -738,7 +738,7 @@ func (s *fakeProxyService) QueryLogs(
 	f.platform.logQueries = append(f.platform.logQueries, req)
 	f.mu.Unlock()
 	base := time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)
-	lines, err := fakeLogLines(req.GetQuery(), req.GetResourceIds())
+	lines, err := fakeLogLines(req.GetParams().GetQuery(), req.GetScope().GetResourceIds())
 	if err != nil {
 		return nil, err
 	}
@@ -747,7 +747,7 @@ func (s *fakeProxyService) QueryLogs(
 		ts := base.Add(time.Duration(i) * time.Second)
 		entries = append(entries, &observabilityv1.LogEntry{Timestamp: timestamppb.New(ts), Body: line})
 	}
-	if req.GetOrder() == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
+	if req.GetParams().GetOrder() == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
 		slices.Reverse(entries)
 	}
 	return &observabilityv1.QueryLogsResponse{Entries: entries}, nil

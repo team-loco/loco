@@ -44,21 +44,34 @@ enum LogLevel {
   LOG_LEVEL_ERROR = 4;
 }
 
-message QueryLogBucketsRequest {
+// Scope selects the workspace telemetry a request reads.
+message Scope {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  // Resource IDs to filter by. Empty means all resources.
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
-  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
-  string query = 5 [(buf.validate.field).string.max_bytes = 4096];
-  int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
-  LogBucketGroup group_by = 7 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
-  string environment_id = 8 [
+  // Empty environment selects every environment in the workspace.
+  string environment_id = 3 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
+}
+
+message QueryLogBucketsRequest {
+  Scope scope = 1 [(buf.validate.field).required = true];
+  QueryLogBucketsParams params = 2 [(buf.validate.field).required = true];
+}
+
+// QueryLogBucketsParams is the query QueryLogBuckets runs, shared by the workspace and
+// installation services.
+message QueryLogBucketsParams {
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
+  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
+  LogBucketGroup group_by = 5 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -83,37 +96,34 @@ message LogBucket {
 
 // QueryLogsRequest specifies filters and pagination for querying historical logs.
 message QueryLogsRequest {
-  // Workspace ID to query logs from;
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-  // Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.
-  repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+  Scope scope = 1 [(buf.validate.field).required = true];
+  QueryLogsParams params = 2 [(buf.validate.field).required = true];
+}
 
+// QueryLogsParams is the query QueryLogs runs, shared by the workspace and installation services.
+message QueryLogsParams {
   // Start of time range (inclusive).
-  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
   // End of time range (inclusive).
-  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
 
   // Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-  string query = 5 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
 
   // Log lines per page: 0 for the API's default, at most 10,000.
-  int32 page_size = 8 [(buf.validate.field).int32 = {
+  int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 10000
   }];
   // next_page_token from the previous page of the same query and order; empty for the first page.
-  string page_token = 9;
+  string page_token = 5;
 
   // Ordering of results (newest/oldest first).
-  LogOrder order = 10;
+  LogOrder order = 6;
 
-  string environment_id = 13 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
   // Sets total_count in the response.
-  bool include_total_count = 14;
+  bool include_total_count = 7;
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -168,20 +178,17 @@ message LogEntry {
 
 // TailLogsRequest specifies filters for tailing live logs.
 message TailLogsRequest {
-  // Workspace ID to tail logs from;
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-  // Resource IDs to filter by. Empty means all resources.
-  repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+  Scope scope = 1 [(buf.validate.field).required = true];
+  TailLogsParams params = 2;
+}
 
+// TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.
+message TailLogsParams {
   // Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 1 [(buf.validate.field).string.max_bytes = 4096];
   // The earliest log line to send; empty starts shortly before the call.
-  google.protobuf.Timestamp start_time = 6;
-  string environment_id = 9 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
+  google.protobuf.Timestamp start_time = 2;
 }
 
 // TailLogsResponse is a server-streamed event (log entry or heartbeat).
@@ -221,86 +228,80 @@ enum MetricGroup {
 
 // QueryMetricsRequest specifies a metrics query with aggregation parameters.
 message QueryMetricsRequest {
-  // Workspace ID to query metrics from;
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-  // Resource IDs to filter by. Empty means all resources in the workspace.
-  repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+  Scope scope = 1 [(buf.validate.field).required = true];
+  QueryMetricsParams params = 2 [(buf.validate.field).required = true];
+  // Returns one series per pod of a single resource, labelled with k8s.pod.name.
+  bool by_pod = 3;
+  // With no resource_ids, reads only resources the caller may read in this workspace.
+  bool readable_resources = 4;
 
+  option (buf.validate.message).cel = {
+    id: "metrics.pod_grouping"
+    message: "by_pod cannot combine resources or sum pods"
+    expression: "!this.by_pod || (!this.params.combine_resources && !this.params.sum_pods)"
+  };
+  option (buf.validate.message).cel = {
+    id: "by_pod.needs_one_resource"
+    message: "by_pod needs exactly one resource_id"
+    expression: "!this.by_pod || size(this.scope.resource_ids) == 1"
+  };
+}
+
+// QueryMetricsParams is the query QueryMetrics runs, shared by the workspace and installation services.
+message QueryMetricsParams {
   // Start of time range (inclusive).
-  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
   // End of time range (inclusive).
-  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
 
   // Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
-  string metric_name = 5 [(buf.validate.field).string.min_len = 1];
+  string metric_name = 3 [(buf.validate.field).string.min_len = 1];
 
   // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
-  int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
+  int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
 
   // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
   // per-second increase of a monotonic sum or of a histogram's observation count.
-  string aggregation = 7 [(buf.validate.field).cel = {
+  string aggregation = 5 [(buf.validate.field).cel = {
     id: "aggregation.valid_values"
     message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate"
     expression: "this in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate']"
   }];
 
-  // Empty environment selects every environment in the workspace.
-  string environment_id = 8 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-
   // Region to filter by, matching the loco.region attribute each cluster's collectors stamp
   // on its telemetry. Empty means every region.
-  string region = 9;
+  string region = 6;
 
-  map<string, string> attributes = 10;
-
-  // Returns one series per pod of a single resource, labelled with k8s.pod.name.
-  bool by_pod = 11;
+  map<string, string> attributes = 7;
 
   // Combines resources before returning rates or calculating histogram percentiles.
-  bool combine_resources = 13;
+  bool combine_resources = 8;
   // For gauges, sums the pods' usage in each bucket. Each pod counts by the share of the bucket it
   // reported in, so usage is independent of the collection frequency and pods that overlap during
   // a rollout are not counted twice.
-  bool sum_pods = 14;
+  bool sum_pods = 9;
   // Keeps regions in separate series, labelled with loco.region.
-  bool by_region = 15;
+  bool by_region = 10;
   // Region subset. Empty selects all; mutually exclusive with region.
-  repeated string regions = 16 [(buf.validate.field).repeated.items.string.max_len = 63];
-  // With no resource_ids, reads only resources the caller may read in this workspace.
-  bool readable_resources = 17;
+  repeated string regions = 11 [(buf.validate.field).repeated.items.string.max_len = 63];
   // Keeps data points whose attribute holds one of the listed values, as attributes keeps those
   // holding one value.
-  repeated AttributeIn attribute_in = 20 [(buf.validate.field).repeated.max_items = 8];
+  repeated AttributeIn attribute_in = 12 [(buf.validate.field).repeated.max_items = 8];
+
   option (buf.validate.message).cel = {
     id: "metrics.region_filter"
     message: "set region or regions, not both"
     expression: "this.region == '' || size(this.regions) == 0"
-  };
-
-  option (buf.validate.message).cel = {
-    id: "metrics.pod_grouping"
-    message: "by_pod cannot combine resources or sum pods"
-    expression: "!this.by_pod || (!this.combine_resources && !this.sum_pods)"
   };
   option (buf.validate.message).cel = {
     id: "metrics.sum_pods_gauge"
     message: "sum_pods requires avg aggregation"
     expression: "!this.sum_pods || this.aggregation == 'avg'"
   };
-
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
     message: "start_time must be before or equal to end_time"
     expression: "this.start_time <= this.end_time"
-  };
-  option (buf.validate.message).cel = {
-    id: "by_pod.needs_one_resource"
-    message: "by_pod needs exactly one resource_id"
-    expression: "!this.by_pod || size(this.resource_ids) == 1"
   };
 }
 
@@ -383,33 +384,29 @@ message RequestMetricBucket {
   double p99_millis = 8;
 }
 
-message TraceScope {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-  repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
-  string environment_id = 3 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
+message ListTracesRequest {
+  Scope scope = 1 [(buf.validate.field).required = true];
+  ListTracesParams params = 2 [(buf.validate.field).required = true];
 }
 
-message ListTracesRequest {
-  TraceScope scope = 1 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
+// ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.
+message ListTracesParams {
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
   // Trace query: free text matched in the root span name, @status, @duration, @trace, @resource
   // and span or resource attributes, with AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
-  string query = 4 [(buf.validate.field).string.max_bytes = 4096];
-  int32 page_size = 5 [(buf.validate.field).int32 = {
+  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 200
   }];
   // next_page_token from the previous page of the same query and order; empty for the first page.
-  string page_token = 12;
-  TraceOrder order_by = 10 [(buf.validate.field).enum.defined_only = true];
-  bool descending = 11;
+  string page_token = 5;
+  TraceOrder order_by = 6 [(buf.validate.field).enum.defined_only = true];
+  bool descending = 7;
   // Sets total_count in the response.
-  bool include_total_count = 13;
+  bool include_total_count = 8;
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -427,14 +424,20 @@ message ListTracesResponse {
 }
 
 message QueryTraceBucketsRequest {
-  TraceScope scope = 1 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
-  // Trace query, as in ListTracesRequest.
-  string query = 4 [(buf.validate.field).string.max_bytes = 4096];
+  Scope scope = 1 [(buf.validate.field).required = true];
+  QueryTraceBucketsParams params = 2 [(buf.validate.field).required = true];
+}
+
+// QueryTraceBucketsParams is the query QueryTraceBuckets runs, shared by the workspace and
+// installation services.
+message QueryTraceBucketsParams {
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
+  // Trace query, as in ListTracesParams.
+  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
   // Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
   // range may span at most the API's bucket limit.
-  int32 interval_seconds = 9 [(buf.validate.field).int32.gte = 1];
+  int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -462,8 +465,13 @@ message TraceBucket {
 }
 
 message GetTraceRequest {
-  TraceScope scope = 1 [(buf.validate.field).required = true];
-  string trace_id = 2 [
+  Scope scope = 1 [(buf.validate.field).required = true];
+  GetTraceParams params = 2 [(buf.validate.field).required = true];
+}
+
+// GetTraceParams names the trace GetTrace reads, shared by the workspace and installation services.
+message GetTraceParams {
+  string trace_id = 1 [
     (buf.validate.field).string.pattern = "^[0-9a-f]{32}$",
     (buf.validate.field).string.not_in = "00000000000000000000000000000000"
   ];

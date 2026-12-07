@@ -24,10 +24,12 @@ func countsOf(bucket *observabilityv1.TraceBucket) bucketCounts {
 func TestTraceBuckets(t *testing.T) {
 	f, summaries := newTraceSummaryFixture(t)
 	base := &observabilityv1.QueryTraceBucketsRequest{
-		Scope:           summaries.GetScope(),
-		StartTime:       summaries.GetStartTime(),
-		EndTime:         summaries.GetEndTime(),
-		IntervalSeconds: 1,
+		Params: &observabilityv1.QueryTraceBucketsParams{
+			StartTime:       summaries.GetParams().GetStartTime(),
+			EndTime:         summaries.GetParams().GetEndTime(),
+			IntervalSeconds: 1,
+		},
+		Scope: summaries.GetScope(),
 	}
 	empty := bucketCounts{}
 	cart := bucketCounts{1, 1, uint64(4 * time.Second), uint64(4 * time.Second)}
@@ -59,43 +61,43 @@ func TestTraceBuckets(t *testing.T) {
 		{"one second", "", func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
 			cart, {2, 0, uint64(time.Second), uint64(time.Second)}, empty, empty, empty, empty,
 		}},
-		{"percentiles", "", func(r *observabilityv1.QueryTraceBucketsRequest) { r.IntervalSeconds = 5 }, []bucketCounts{
-			{3, 1, uint64(time.Second), uint64(3700 * time.Millisecond)}, empty,
-		}},
+		{"percentiles", "", func(r *observabilityv1.QueryTraceBucketsRequest) {
+			r.Params.IntervalSeconds = 5
+		}, []bucketCounts{{3, 1, uint64(time.Second), uint64(3700 * time.Millisecond)}, empty}},
 		{"unaligned start", "", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.StartTime = timestamppb.New(r.GetStartTime().AsTime().Add(1500 * time.Millisecond))
-			r.EndTime = timestamppb.New(r.GetStartTime().AsTime().Add(time.Second))
-			r.IntervalSeconds = 2
+			r.Params.StartTime = timestamppb.New(r.GetParams().GetStartTime().AsTime().Add(1500 * time.Millisecond))
+			r.Params.EndTime = timestamppb.New(r.GetParams().GetStartTime().AsTime().Add(time.Second))
+			r.Params.IntervalSeconds = 2
 		}, []bucketCounts{empty, empty}},
 		{"status", "@status:ok", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.IntervalSeconds = 5
+			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 0, uint64(time.Second), uint64(time.Second)}, empty}},
 		{"root name", "cart", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.IntervalSeconds = 5
+			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 1, uint64(2500 * time.Millisecond), uint64(3850 * time.Millisecond)}, empty}},
 		{"minimum duration", "@duration:>=2000", func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
 			cart, empty, empty, empty, empty, empty,
 		}},
 		{"maximum duration", "@duration:<=2000", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.IntervalSeconds = 5
+			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 0, uint64(time.Second), uint64(time.Second)}, empty}},
 		{"trace id", "@trace:" + fmt.Sprintf("%032x", 1), func(*observabilityv1.QueryTraceBucketsRequest) {}, []bucketCounts{
 			cart, empty, empty, empty, empty, empty,
 		}},
 		{"attribute on any span", "-@user.id:42", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.IntervalSeconds = 5
+			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{2, 0, uint64(time.Second), uint64(time.Second)}, empty}},
 		{"resource scope", "", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.Scope = &observabilityv1.TraceScope{
+			r.Scope = &observabilityv1.Scope{
 				WorkspaceId:   testWorkspaceID,
 				EnvironmentId: testEnvironmentID,
 				ResourceIds:   []string{testWorkerResourceID},
 			}
-			r.IntervalSeconds = 5
+			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{1, 1, uint64(3 * time.Second), uint64(3 * time.Second)}, empty}},
 		{"workspace scope", "", func(r *observabilityv1.QueryTraceBucketsRequest) {
-			r.Scope = &observabilityv1.TraceScope{WorkspaceId: testOtherWorkspaceID}
-			r.IntervalSeconds = 5
+			r.Scope = &observabilityv1.Scope{WorkspaceId: testOtherWorkspaceID}
+			r.Params.IntervalSeconds = 5
 		}, []bucketCounts{{1, 0, uint64(time.Hour), uint64(time.Hour)}, empty}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,10 +107,10 @@ func TestTraceBuckets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			interval := time.Duration(req.GetIntervalSeconds()) * time.Second
+			interval := time.Duration(req.GetParams().GetIntervalSeconds()) * time.Second
 			got := make([]bucketCounts, 0, len(result.GetBuckets()))
 			for i, bucket := range result.GetBuckets() {
-				start := req.GetStartTime().AsTime().Truncate(interval).Add(time.Duration(i) * interval)
+				start := req.GetParams().GetStartTime().AsTime().Truncate(interval).Add(time.Duration(i) * interval)
 				if !bucket.GetStartTime().AsTime().Equal(start) {
 					t.Fatalf("bucket %d starts at %v, want %v", i, bucket.GetStartTime().AsTime(), start)
 				}

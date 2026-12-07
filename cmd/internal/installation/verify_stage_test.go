@@ -53,7 +53,8 @@ func TestVerificationRPCFailuresIdentifyStageWithoutProviderOutput(t *testing.T)
 			return verificationBuild(t.Context(), clients, "fixture-build")
 		}},
 		{"logs", "verify application logs: installation source verification failed", func() error {
-			return verificationLogs(t.Context(), clients, &observabilityv1.QueryLogsRequest{}, "fixture-marker")
+			request := &observabilityv1.QueryLogsRequest{Params: &observabilityv1.QueryLogsParams{}}
+			return verificationLogs(t.Context(), clients, request, "fixture-marker")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

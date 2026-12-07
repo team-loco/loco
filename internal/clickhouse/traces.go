@@ -11,7 +11,7 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 )
 
-func traceScope(scope *observabilityv1.TraceScope, b binder) []string {
+func traceScope(scope *observabilityv1.Scope, b binder) []string {
 	where := []string{workspaceColumn + " = " + b.str(scope.GetWorkspaceId())}
 	if len(scope.GetResourceIds()) > 0 {
 		where = append(where, resourceIn(scope.GetResourceIds(), b))
@@ -143,7 +143,7 @@ func buildLinkedFromQuery(
 	timeout time.Duration,
 ) (string, []any) {
 	b := &positionalBinder{}
-	traceID := req.GetTraceId()
+	traceID := req.GetParams().GetTraceId()
 	where := append(traceScope(req.GetScope(), b),
 		"has(`Links.TraceId`, "+b.str(traceID)+")",
 		"LinkTraceId = "+b.str(traceID),
@@ -162,7 +162,7 @@ func buildLinkedFromQuery(
 
 func buildGetTraceQueries(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, string, []any) {
 	b := &positionalBinder{}
-	where := append(traceScope(req.GetScope(), b), "TraceId = "+b.str(req.GetTraceId()))
+	where := append(traceScope(req.GetScope(), b), "TraceId = "+b.str(req.GetParams().GetTraceId()))
 	args := b.args
 	predicates := strings.Join(where, " AND ")
 	settings := fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))

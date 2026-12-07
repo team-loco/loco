@@ -33,7 +33,7 @@ func TestRegionalUsageWeightsPodsByReportedShareBeforeCombiningResources(t *test
 		t.Fatal(err)
 	}
 	req := metricsRequest(f.start, f.end)
-	req.ResourceIds = nil
+	req.ResourceIDs = nil
 	req.Region = ""
 	req.MetricName = metric
 	req.ByRegion, req.SumPods = true, true
@@ -236,7 +236,7 @@ func TestCombinedGatewayMetricsMergeCountsWithinEachRegion(t *testing.T) {
 		}
 	}
 	req := metricsRequest(f.start, f.start.Add(time.Minute))
-	req.ResourceIds = nil
+	req.ResourceIDs = nil
 	req.Region = ""
 	req.CombineResources = true
 	req.ByRegion = true

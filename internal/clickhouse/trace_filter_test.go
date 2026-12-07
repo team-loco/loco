@@ -19,13 +19,15 @@ func FuzzTraceSummaryQueryBindsEveryValue(f *testing.F) {
 		f.Add(seed)
 	}
 	req := &observabilityv1.ListTracesRequest{
-		Scope: &observabilityv1.TraceScope{
+		Params: &observabilityv1.ListTracesParams{
+			StartTime: timestamppb.New(time.Unix(0, 0)),
+			EndTime:   timestamppb.New(time.Unix(60, 0)),
+		},
+		Scope: &observabilityv1.Scope{
 			WorkspaceId:   testWorkspaceID,
 			EnvironmentId: testEnvironmentID,
 			ResourceIds:   []string{testResourceID},
 		},
-		StartTime: timestamppb.New(time.Unix(0, 0)),
-		EndTime:   timestamppb.New(time.Unix(60, 0)),
 	}
 	resources := []ResourceName{{ID: testResourceID, Name: "api"}}
 	f.Fuzz(func(t *testing.T, query string) {
@@ -34,7 +36,12 @@ func FuzzTraceSummaryQueryBindsEveryValue(f *testing.F) {
 			return
 		}
 		b := &positionalBinder{}
-		sql := buildTraceSummaryQuery(req, TraceFilter{Query: expr, Resources: resources}, b)
+		sql := buildTraceSummaryQuery(
+			req.GetScope(),
+			req.GetParams(),
+			TraceFilter{Query: expr, Resources: resources},
+			b,
+		)
 		if placeholders := strings.Count(sql, "?"); placeholders != len(b.args) {
 			t.Fatalf("%q compiled to %d placeholders for %d arguments: %s", query, placeholders, len(b.args), sql)
 		}

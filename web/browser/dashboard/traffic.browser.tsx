@@ -27,14 +27,14 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 		})
 		.on(ObservabilityService, {
 			queryMetrics: (request) => {
-				const end = Number(request.endTime!.seconds) * 1000 + request.endTime!.nanos / 1_000_000;
-				const start = Number(request.startTime!.seconds) * 1000 + request.startTime!.nanos / 1_000_000;
+				const end = Number(request.params!.endTime!.seconds) * 1000 + request.params!.endTime!.nanos / 1_000_000;
+				const start = Number(request.params!.startTime!.seconds) * 1000 + request.params!.startTime!.nanos / 1_000_000;
 				return {
 					series: [resources[0]!.id, "retired", "unknown"].map((resourceId) => ({
 						resourceId,
 						points: [50, 30, 10].map((fraction) => ({
 							timestamp: timestampFromMs(end - ((end - start) * fraction) / 60),
-							value: rates[request.metricName]!,
+							value: rates[request.params!.metricName]!,
 						})),
 					})),
 				};

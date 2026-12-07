@@ -14,7 +14,8 @@ const COUNT_REFRESH_MS = 60_000;
  * countInput, input by default, is the request the total and any counts beside it answer.
  * Pass null when another response already supplies the total.
  * onInvalidTokens, when given, runs while the API rejects tokens, such as an old link's, to go back
- * to the first page; until then the rejection is no error.
+ * to the first page; until then the rejection is no error. A request with params, such as an
+ * observability query, takes the page fields in its params.
  */
 export function useTokenPage<M extends DescMethodUnary>(
 	schema: M,
@@ -24,7 +25,7 @@ export function useTokenPage<M extends DescMethodUnary>(
 	countInput: MessageInitShape<M["input"]> | null = input,
 	onInvalidTokens?: () => void,
 ) {
-	const query = useQuery<M["input"], M["output"]>(schema, { ...input, pageToken: tokens.at(-1) ?? "" }, options);
+	const query = useQuery<M["input"], M["output"]>(schema, withPage(input, { pageToken: tokens.at(-1) ?? "" }), options);
 	const invalid =
 		onInvalidTokens !== undefined &&
 		tokens.length > 0 &&
@@ -36,7 +37,7 @@ export function useTokenPage<M extends DescMethodUnary>(
 	}, [invalid, onInvalidTokens]);
 	const counted = useQuery<M["input"], M["output"]>(
 		schema,
-		{ ...(countInput ?? input), pageSize: 1, pageToken: "", includeTotalCount: true },
+		withPage(countInput ?? input, { pageSize: 1, pageToken: "", includeTotalCount: true }),
 		{
 			enabled: countInput !== null && (options?.enabled ?? true),
 			...(options?.placeholderData === undefined ? {} : { placeholderData: options.placeholderData }),
@@ -54,6 +55,11 @@ export function useTokenPage<M extends DescMethodUnary>(
 		/** The response that carried the total, for lists that return more counts beside it. */
 		counts: counted.data,
 	};
+}
+
+function withPage<I extends object>(input: I, page: Record<string, unknown>): I {
+	if ("params" in input) return { ...input, params: { ...(input.params as object), ...page } };
+	return { ...input, ...page };
 }
 
 /**

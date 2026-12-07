@@ -88,7 +88,7 @@ test("the cluster list opens the control plane's read-only page, built from its 
 
 	const metrics = api.requests(ObservabilityAdminService, "queryMetrics");
 	await expect
-		.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").map((request) => request.metricName))
+		.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").map((request) => request.params!.metricName))
 		.toEqual(
 			expect.arrayContaining([
 				"k8s.pod.cpu.usage",
@@ -99,7 +99,7 @@ test("the cluster list opens the control plane's read-only page, built from its 
 				"k8s.node.cpu.usage",
 			]),
 		);
-	for (const request of metrics) expect(request.attributes["cluster"]).toBe("control-plane");
+	for (const request of metrics) expect(request.params!.attributes["cluster"]).toBe("control-plane");
 	for (const name of ["Pause", "Remove", "Issue join token"])
 		await expect.element(page.getByRole("button", { name, exact: true })).not.toBeInTheDocument();
 });

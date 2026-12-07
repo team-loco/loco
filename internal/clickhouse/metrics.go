@@ -12,7 +12,6 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -23,7 +22,7 @@ const (
 	noRecordedValueFlag = 1
 )
 
-// aggregationFunctions maps the aggregations the QueryMetricsRequest proto rule allows to their
+// aggregationFunctions maps the aggregations the QueryMetricsParams proto rule allows to their
 // ClickHouse functions; update both together.
 var aggregationFunctions = map[string]string{
 	"avg":          "avg",
@@ -35,22 +34,16 @@ var aggregationFunctions = map[string]string{
 	"p99":          "quantile(0.99)",
 }
 
-// MetricsQuery holds the storage query shared by workspace and installation readers.
-// Grouping is an installation concern and does not belong to the public RPC request.
+// MetricsQuery is one metrics read: the RPC params, the workspace it reads, and how its series split.
+// ByPod comes from workspace requests and GroupBy from installation requests.
 type MetricsQuery struct {
-	*observabilityv1.QueryMetricsRequest
-	GroupBy   observabilityv1.MetricGroup
-	TopGroups int32
-}
-
-func (q *MetricsQuery) GetGroupBy() observabilityv1.MetricGroup { return q.GroupBy }
-func (q *MetricsQuery) GetTopGroups() int32                     { return q.TopGroups }
-func (q *MetricsQuery) Clone() *MetricsQuery {
-	return &MetricsQuery{
-		QueryMetricsRequest: proto.CloneOf(q.QueryMetricsRequest),
-		GroupBy:             q.GroupBy,
-		TopGroups:           q.TopGroups,
-	}
+	*observabilityv1.QueryMetricsParams
+	WorkspaceID   string
+	EnvironmentID string
+	ResourceIDs   []string
+	ByPod         bool
+	GroupBy       observabilityv1.MetricGroup
+	TopGroups     int32
 }
 
 func (c *Client) QueryMetrics(
@@ -218,10 +211,10 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 		)
 		args = append(args, limitArgs...)
 	}
-	if req.GetTopGroups() > 0 {
+	if req.TopGroups > 0 {
 		// Pod comparisons all select the same groups from usage, before ceilings can
 		// change their ranking or drop pods with no limit. Other metrics keep their own rank.
-		podComparison := req.GetGroupBy() == observabilityv1.MetricGroup_METRIC_GROUP_POD &&
+		podComparison := req.GroupBy == observabilityv1.MetricGroup_METRIC_GROUP_POD &&
 			(metric == podCPU.usage || metric == podMemory.usage)
 		if isPodLimit && podLimit.value != podLimitColumn {
 			podComparison = false
@@ -272,7 +265,7 @@ func topGroupsQuery(
 		aggFunc,
 		source,
 		rank,
-		req.GetTopGroups(),
+		req.TopGroups,
 		int(queryTimeout.Seconds()),
 		rankingSource,
 	)
@@ -336,8 +329,8 @@ func podLimitsQuery(req *MetricsQuery, limitMetric string) (string, []any) {
 func podRequestsQuery(req *MetricsQuery, metric string) (string, []any) {
 	b := &positionalBinder{}
 	filters := []string{workspaceColumn + " = " + b.str(systemtenant.WorkspaceID)}
-	if req.GetWorkspaceId() != systemtenant.WorkspaceID {
-		filters = append(filters, "Attributes['workspace_id'] = "+b.str(req.GetWorkspaceId()))
+	if req.WorkspaceID != systemtenant.WorkspaceID {
+		filters = append(filters, "Attributes['workspace_id'] = "+b.str(req.WorkspaceID))
 	}
 	filters = append(
 		filters,
@@ -363,11 +356,11 @@ func metricsFilters(req *MetricsQuery, b binder) []string {
 	whereParts := metricsScope(req, b)
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
 		whereParts = append(whereParts,
-			metricAttribute(req.GetWorkspaceId(), req.GetMetricName(), key, b)+" = "+b.str(req.GetAttributes()[key]))
+			metricAttribute(req.WorkspaceID, req.GetMetricName(), key, b)+" = "+b.str(req.GetAttributes()[key]))
 	}
 	for _, match := range req.GetAttributeIn() {
 		// Positional arguments bind in the order the SQL names them: the key, then its values.
-		column := metricAttribute(req.GetWorkspaceId(), req.GetMetricName(), match.GetKey(), b)
+		column := metricAttribute(req.WorkspaceID, req.GetMetricName(), match.GetKey(), b)
 		values := make([]string, 0, len(match.GetValues()))
 		for _, value := range match.GetValues() {
 			values = append(values, b.str(value))
@@ -379,15 +372,15 @@ func metricsFilters(req *MetricsQuery, b binder) []string {
 
 // metricsScope selects the request's workspace, environment, regions and resources.
 func metricsScope(req *MetricsQuery, b binder) []string {
-	whereParts := []string{workspaceColumn + " = " + b.str(req.GetWorkspaceId())}
-	if req.GetEnvironmentId() != "" {
-		whereParts = append(whereParts, environmentColumn+" = "+b.str(req.GetEnvironmentId()))
+	whereParts := []string{workspaceColumn + " = " + b.str(req.WorkspaceID)}
+	if req.EnvironmentID != "" {
+		whereParts = append(whereParts, environmentColumn+" = "+b.str(req.EnvironmentID))
 	}
 	if req.GetRegion() != "" {
 		whereParts = append(whereParts, "ResourceAttributes["+b.str(regionAttribute)+"] = "+b.str(req.GetRegion()))
 	}
-	if len(req.GetResourceIds()) > 0 {
-		whereParts = append(whereParts, resourceIn(req.GetResourceIds(), b))
+	if len(req.ResourceIDs) > 0 {
+		whereParts = append(whereParts, resourceIn(req.ResourceIDs, b))
 	}
 	if len(req.GetRegions()) > 0 {
 		regions := make([]string, 0, len(req.GetRegions()))
@@ -411,10 +404,10 @@ func newGroupKey(values []string) groupKey {
 // seriesGroups are the identities that split a resource's series: the pod for by_pod, the
 // request's group, or none.
 func seriesGroups(req *MetricsQuery) []seriesGroup {
-	if req.GetByPod() {
+	if req.ByPod {
 		return []seriesGroup{podGroup}
 	}
-	return metricGroups[req.GetGroupBy()]
+	return metricGroups[req.GroupBy]
 }
 
 // groupColumn is the array of group values a series belongs to, empty without grouping.

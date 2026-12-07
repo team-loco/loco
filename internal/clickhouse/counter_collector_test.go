@@ -44,12 +44,18 @@ const (
 )
 
 func collectorRequest(workspace, resource string, timestamp time.Time) *MetricsQuery {
-	return &MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-		WorkspaceId: workspace, ResourceIds: []string{resource},
-		EnvironmentId: collectorEnvironment, Region: testRegion,
-		StartTime: timestamppb.New(timestamp.Add(-time.Second)), EndTime: timestamppb.New(timestamp.Add(time.Minute)),
-		MetricName: collectorMetric, IntervalSeconds: collectorInterval, Aggregation: collectorAggregation,
-	},
+	return &MetricsQuery{
+		QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+			Region:          testRegion,
+			StartTime:       timestamppb.New(timestamp.Add(-time.Second)),
+			EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
+			MetricName:      collectorMetric,
+			IntervalSeconds: collectorInterval,
+			Aggregation:     collectorAggregation,
+		},
+		WorkspaceID:   workspace,
+		ResourceIDs:   []string{resource},
+		EnvironmentID: collectorEnvironment,
 	}
 }
 

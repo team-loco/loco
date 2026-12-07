@@ -192,7 +192,7 @@ def check_scoped_user(browser):
                 return
             body = route.request.post_data_json
             if method in telemetry:
-                scope = body.get("scope", body)
+                scope = body["scope"]
                 named = scope.get("resourceIds") or []
                 named_scope = bool(named) and set(named) == {rid}
                 # Metrics resolves the caller's readable resource scope on the server.

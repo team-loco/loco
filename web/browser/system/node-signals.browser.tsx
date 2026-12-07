@@ -40,7 +40,7 @@ test.each([true, false])("node usage survives node search with reservation sampl
 		expect(
 			new Set(
 				requests.map((request) =>
-					JSON.stringify([request.startTime, request.endTime], (_, value: unknown) =>
+					JSON.stringify([request.params!.startTime, request.params!.endTime], (_, value: unknown) =>
 						typeof value === "bigint" ? value.toString() : value,
 					),
 				),
@@ -48,30 +48,30 @@ test.each([true, false])("node usage survives node search with reservation sampl
 		).toBe(1);
 	};
 	assertSharedWindow();
-	const previousEnd = api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.endTime;
+	const previousEnd = api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.params?.endTime;
 	holdRefresh = true;
 	await vi.advanceTimersByTimeAsync(60_000);
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBeGreaterThanOrEqual(12);
 	assertSharedWindow();
-	expect(api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.endTime).not.toEqual(previousEnd);
+	expect(api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.params?.endTime).not.toEqual(previousEnd);
 	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
 	refreshed.release(response);
 	const cpu = api
 		.requests(ObservabilityAdminService, "queryMetrics")
 		.slice(-6)
-		.filter((request) => request.metricName.includes("cpu"));
-	expect(cpu.map((request) => request.metricName).toSorted()).toEqual([
+		.filter((request) => request.params!.metricName.includes("cpu"));
+	expect(cpu.map((request) => request.params!.metricName).toSorted()).toEqual([
 		"k8s.node.allocatable_cpu",
 		"k8s.node.cpu.usage",
 		"loco_pod_cpu_request_cores",
 	]);
-	for (const request of cpu) expect(request.sumPods).toBe(true);
+	for (const request of cpu) expect(request.params!.sumPods).toBe(true);
 	await page.getByRole("button", { name: /Past hour/ }).click();
 	await page.getByRole("button", { name: /Past 4 hours/ }).click();
 	await expect
 		.poll(() => {
 			const request = api.requests(ObservabilityAdminService, "queryMetrics").at(-1);
-			return Number(request?.endTime?.seconds ?? 0n) - Number(request?.startTime?.seconds ?? 0n);
+			return Number(request?.params?.endTime?.seconds ?? 0n) - Number(request?.params?.startTime?.seconds ?? 0n);
 		})
 		.toBe(4 * 3600);
 	await page.getByRole("textbox", { name: "Find a node", exact: true }).fill("missing");
@@ -95,28 +95,29 @@ test("a slow initial metric restarts with the shared window on the next minute",
 	});
 	api.on(ObservabilityAdminService, {
 		queryMetrics: async (request) => {
-			if (request.metricName === "k8s.node.cpu.usage" && first) {
+			if (request.params!.metricName === "k8s.node.cpu.usage" && first) {
 				first = false;
 				await initial.response;
 			}
-			return { series: [{ points: [{ timestamp: request.endTime, value: 1 }] }] };
+			return { series: [{ points: [{ timestamp: request.params!.endTime, value: 1 }] }] };
 		},
 	});
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
-	const initialEnd = tsMs(api.requests(ObservabilityAdminService, "queryMetrics")[0]?.endTime);
+	const initialEnd = tsMs(api.requests(ObservabilityAdminService, "queryMetrics")[0]?.params?.endTime);
 	await vi.advanceTimersByTimeAsync(60_000);
 	await expect
 		.poll(
 			() =>
-				api.requests(ObservabilityAdminService, "queryMetrics").filter((r) => r.metricName === "k8s.node.cpu.usage")
-					.length,
+				api
+					.requests(ObservabilityAdminService, "queryMetrics")
+					.filter((r) => r.params!.metricName === "k8s.node.cpu.usage").length,
 		)
 		.toBe(2);
 	const current = api.requests(ObservabilityAdminService, "queryMetrics").slice(-6);
 	expect(current).toHaveLength(6);
-	for (const request of current) expect(tsMs(request.endTime)).toBe(initialEnd + 60_000);
+	for (const request of current) expect(tsMs(request.params!.endTime)).toBe(initialEnd + 60_000);
 	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
 	initial.release();
 });

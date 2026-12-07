@@ -136,8 +136,13 @@ func TestSystemReadersQueryLogs(t *testing.T) {
 	logBodies := func(t *testing.T, query string) []string {
 		t.Helper()
 		response, err := client.QueryLogs(callerContext(t, systemReader), &adminv1.QueryLogsRequest{
-			StartTime: start, EndTime: end, Query: query,
-			PageSize: 100, IncludeTotalCount: true,
+			Params: &observabilityv1.QueryLogsParams{
+				StartTime:         start,
+				EndTime:           end,
+				Query:             query,
+				PageSize:          100,
+				IncludeTotalCount: true,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -171,8 +176,13 @@ func TestSystemReadersQueryLogBuckets(t *testing.T) {
 	t.Parallel()
 	client, start, end := seedSystemTelemetry(t)
 	response, err := client.QueryLogBuckets(callerContext(t, systemAdmin), &adminv1.QueryLogBucketsRequest{
-		StartTime: start, EndTime: end, IntervalSeconds: 60,
-		GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL, Query: "@component:loco-api",
+		Params: &observabilityv1.QueryLogBucketsParams{
+			StartTime:       start,
+			EndTime:         end,
+			IntervalSeconds: 60,
+			GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+			Query:           "@component:loco-api",
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -190,8 +200,10 @@ func TestSystemReadersTailLogs(t *testing.T) {
 	t.Parallel()
 	client, start, _ := seedSystemTelemetry(t)
 	stream, err := client.TailLogs(callerContext(t, systemReader), &adminv1.TailLogsRequest{
-		StartTime: start,
-		Query:     "@cluster:" + systemWorkerCluster,
+		Params: &observabilityv1.TailLogsParams{
+			StartTime: start,
+			Query:     "@cluster:" + systemWorkerCluster,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -225,8 +237,14 @@ func TestSystemReadersQueryMetrics(t *testing.T) {
 		{map[string]string{componentKey: apiComponent, clusterKey: systemWorkerCluster}, 0},
 	} {
 		response, err := client.QueryMetrics(callerContext(t, systemReader), &adminv1.QueryMetricsRequest{
-			StartTime: start, EndTime: end, MetricName: systemMetric,
-			IntervalSeconds: 60, Aggregation: maxAggregation, Attributes: tc.attributes,
+			Params: &observabilityv1.QueryMetricsParams{
+				StartTime:       start,
+				EndTime:         end,
+				MetricName:      systemMetric,
+				IntervalSeconds: 60,
+				Aggregation:     maxAggregation,
+				Attributes:      tc.attributes,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -284,10 +302,14 @@ func TestSystemReadersQueryMetricsByNode(t *testing.T) {
 	for node, want := range map[string]float64{nodeA: 0.4, nodeB: 0.9, "unreported-node": 0} {
 		t.Run(node, func(t *testing.T) {
 			response, err := client.QueryMetrics(callerContext(t, systemReader), &adminv1.QueryMetricsRequest{
-				StartTime:  timestamppb.New(at.Add(-time.Second)),
-				EndTime:    timestamppb.New(at.Add(time.Second)),
-				MetricName: nodeMetric, IntervalSeconds: 60, Aggregation: "avg",
-				Attributes: map[string]string{"cluster": systemWorkerCluster, nodeKey: node},
+				Params: &observabilityv1.QueryMetricsParams{
+					StartTime:       timestamppb.New(at.Add(-time.Second)),
+					EndTime:         timestamppb.New(at.Add(time.Second)),
+					MetricName:      nodeMetric,
+					IntervalSeconds: 60,
+					Aggregation:     "avg",
+					Attributes:      map[string]string{"cluster": systemWorkerCluster, nodeKey: node},
+				},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -327,9 +349,13 @@ func TestSystemReadersGroupMetricsUpToTheDefaultTopGroups(t *testing.T) {
 		t, NewObservabilityServer(ch, f.authorizer, f.queries, observabilityTestConfig), f.callers,
 	)
 	response, err := client.QueryMetrics(callerContext(t, systemReader), &adminv1.QueryMetricsRequest{
-		StartTime:  timestamppb.New(at.Add(-time.Second)),
-		EndTime:    timestamppb.New(at.Add(time.Second)),
-		MetricName: systemMetric, IntervalSeconds: 60, Aggregation: maxAggregation,
+		Params: &observabilityv1.QueryMetricsParams{
+			StartTime:       timestamppb.New(at.Add(-time.Second)),
+			EndTime:         timestamppb.New(at.Add(time.Second)),
+			MetricName:      systemMetric,
+			IntervalSeconds: 60,
+			Aggregation:     maxAggregation,
+		},
 		GroupBy: observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
 	})
 	if err != nil {
@@ -358,7 +384,12 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 		"@status:error": {systemTraceController},
 	} {
 		list, err := client.ListTraces(ctx, &adminv1.ListTracesRequest{
-			StartTime: start, EndTime: end, Query: query, PageSize: 100,
+			Params: &observabilityv1.ListTracesParams{
+				StartTime: start,
+				EndTime:   end,
+				Query:     query,
+				PageSize:  100,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -372,7 +403,12 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 			t.Errorf("ListTraces %q = %v, want %v", query, got, want)
 		}
 		buckets, err := client.QueryTraceBuckets(ctx, &adminv1.QueryTraceBucketsRequest{
-			StartTime: start, EndTime: end, Query: query, IntervalSeconds: 60,
+			Params: &observabilityv1.QueryTraceBucketsParams{
+				StartTime:       start,
+				EndTime:         end,
+				Query:           query,
+				IntervalSeconds: 60,
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -381,7 +417,11 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 			t.Errorf("QueryTraceBuckets %q counts %d traces, want %d", query, count, len(want))
 		}
 	}
-	trace, err := client.GetTrace(ctx, &adminv1.GetTraceRequest{TraceId: systemTraceAPI})
+	trace, err := client.GetTrace(ctx, &adminv1.GetTraceRequest{
+		Params: &observabilityv1.GetTraceParams{
+			TraceId: systemTraceAPI,
+		},
+	})
 	if err != nil || len(trace.GetSpans()) != 1 || trace.GetSpans()[0].GetName() != "GET /v1/clusters" {
 		t.Errorf("GetTrace = %v, %v", trace, err)
 	}
@@ -394,10 +434,18 @@ func TestSystemScopeRejectsWorkspaceFilters(t *testing.T) {
 	for _, field := range []string{"resource", "build"} {
 		query := "@" + field + ":web"
 		_, logsErr := client.QueryLogs(ctx, &adminv1.QueryLogsRequest{
-			StartTime: start, EndTime: end, Query: query,
+			Params: &observabilityv1.QueryLogsParams{
+				StartTime: start,
+				EndTime:   end,
+				Query:     query,
+			},
 		})
 		_, tracesErr := client.ListTraces(ctx, &adminv1.ListTracesRequest{
-			StartTime: start, EndTime: end, Query: query,
+			Params: &observabilityv1.ListTracesParams{
+				StartTime: start,
+				EndTime:   end,
+				Query:     query,
+			},
 		})
 		for call, err := range map[string]error{"logs": logsErr, "traces": tracesErr} {
 			want := "@" + field + " applies to workspaces, not to the installation scope"

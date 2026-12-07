@@ -400,7 +400,7 @@ func (o *observed) dependencySpans(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("the dependency answered HTTP %d", response.StatusCode)
 	}
-	scope := &observabilityv1.TraceScope{WorkspaceId: w.ID}
+	scope := &observabilityv1.Scope{WorkspaceId: w.ID}
 	platform.Eventually(
 		t,
 		telemetryTimeout,
@@ -408,7 +408,12 @@ func (o *observed) dependencySpans(t *testing.T) {
 		func(ctx context.Context) error {
 			trace, getErr := own.Observability.GetTrace(
 				ctx,
-				&observabilityv1.GetTraceRequest{Scope: scope, TraceId: traceID},
+				&observabilityv1.GetTraceRequest{
+					Params: &observabilityv1.GetTraceParams{
+						TraceId: traceID,
+					},
+					Scope: scope,
+				},
 			)
 			if getErr != nil {
 				return getErr
@@ -429,13 +434,23 @@ func (o *observed) dependencySpans(t *testing.T) {
 			return nil
 		},
 	)
-	_, err = other.Observability.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{Scope: scope, TraceId: traceID})
+	_, err = other.Observability.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{
+		Params: &observabilityv1.GetTraceParams{
+			TraceId: traceID,
+		},
+		Scope: scope,
+	})
 	if code := connect.CodeOf(err); code != connect.CodePermissionDenied {
 		t.Errorf("the second workspace reading the dependency trace: code %v, want permission_denied", code)
 	}
 	trace, err := other.Observability.GetTrace(
 		t.Context(),
-		&observabilityv1.GetTraceRequest{Scope: &observabilityv1.TraceScope{WorkspaceId: second.ID}, TraceId: traceID},
+		&observabilityv1.GetTraceRequest{
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: traceID,
+			},
+			Scope: &observabilityv1.Scope{WorkspaceId: second.ID},
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -613,35 +628,36 @@ type observed struct {
 	trafficStarted time.Time
 }
 
-func traceScope(workspace string) *observabilityv1.TraceScope {
-	return &observabilityv1.TraceScope{WorkspaceId: workspace}
+func traceScope(workspace string) *observabilityv1.Scope {
+	return &observabilityv1.Scope{WorkspaceId: workspace}
 }
 
 func (o *observed) logsRequest(workspace string, resources ...string) *observabilityv1.QueryLogsRequest {
 	return &observabilityv1.QueryLogsRequest{
-		WorkspaceId: workspace,
-		ResourceIds: resources,
-		StartTime:   timestamppb.New(o.trafficStarted.Add(-queryWindow)),
-		EndTime:     timestamppb.Now(),
-		Query:       logquery.Quote("trace_id=" + o.traceID),
-		PageSize:    proxyLimit,
-
-		IncludeTotalCount: true,
+		Scope: &observabilityv1.Scope{WorkspaceId: workspace, ResourceIds: resources},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime:         timestamppb.New(o.trafficStarted.Add(-queryWindow)),
+			EndTime:           timestamppb.Now(),
+			Query:             logquery.Quote("trace_id=" + o.traceID),
+			PageSize:          proxyLimit,
+			IncludeTotalCount: true,
+		},
 	}
 }
 
 func (o *observed) metricsRequest(metric string) *observabilityv1.QueryMetricsRequest {
 	now := time.Now()
 	return &observabilityv1.QueryMetricsRequest{
-		WorkspaceId: o.w.ID,
-		ResourceIds: []string{o.resourceID},
-		MetricName:  metric,
-		StartTime: timestamppb.New(
-			now.Add(-queryWindow),
-		),
-		EndTime:         timestamppb.New(now),
-		IntervalSeconds: metricInterval,
-		Aggregation:     maxAggregation,
+		Scope: &observabilityv1.Scope{WorkspaceId: o.w.ID, ResourceIds: []string{o.resourceID}},
+		Params: &observabilityv1.QueryMetricsParams{
+			MetricName: metric,
+			StartTime: timestamppb.New(
+				now.Add(-queryWindow),
+			),
+			EndTime:         timestamppb.New(now),
+			IntervalSeconds: metricInterval,
+			Aggregation:     maxAggregation,
+		},
 	}
 }
 
@@ -779,16 +795,17 @@ func (o *observed) traceSummary(t *testing.T) {
 	w, own, traceID, trafficStarted := o.w, o.own, o.traceID, o.trafficStarted
 	platform.Eventually(t, telemetryTimeout, "ListTraces to summarize "+traceID, func(ctx context.Context) error {
 		listed, err := own.Observability.ListTraces(ctx, &observabilityv1.ListTracesRequest{
+			Params: &observabilityv1.ListTracesParams{
+				StartTime:         timestamppb.New(trafficStarted.Add(-queryWindow)),
+				EndTime:           timestamppb.Now(),
+				Query:             "@trace:" + traceID + " @http.request.method:GET",
+				PageSize:          1,
+				OrderBy:           observabilityv1.TraceOrder_TRACE_ORDER_STATUS,
+				IncludeTotalCount: true,
+			},
 			Scope: traceScope(
 				w.ID,
 			),
-			StartTime: timestamppb.New(trafficStarted.Add(-queryWindow)),
-			EndTime:   timestamppb.Now(),
-			Query:     "@trace:" + traceID + " @http.request.method:GET",
-			PageSize:  1,
-			OrderBy:   observabilityv1.TraceOrder_TRACE_ORDER_STATUS,
-
-			IncludeTotalCount: true,
 		})
 		if err != nil {
 			return err
@@ -806,11 +823,13 @@ func (o *observed) traceBuckets(t *testing.T) {
 	w, own, traceID, trafficStarted := o.w, o.own, o.traceID, o.trafficStarted
 	platform.Eventually(t, telemetryTimeout, "QueryTraceBuckets to count "+traceID, func(ctx context.Context) error {
 		response, err := own.Observability.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-			Scope:           traceScope(w.ID),
-			StartTime:       timestamppb.New(trafficStarted.Add(-queryWindow)),
-			EndTime:         timestamppb.Now(),
-			Query:           "@trace:" + traceID,
-			IntervalSeconds: 60,
+			Params: &observabilityv1.QueryTraceBucketsParams{
+				StartTime:       timestamppb.New(trafficStarted.Add(-queryWindow)),
+				EndTime:         timestamppb.Now(),
+				Query:           "@trace:" + traceID,
+				IntervalSeconds: 60,
+			},
+			Scope: traceScope(w.ID),
 		})
 		if err != nil {
 			return err
@@ -838,7 +857,12 @@ func (o *observed) ingressTrace(t *testing.T) {
 		func(ctx context.Context) error {
 			trace, err := own.Observability.GetTrace(
 				ctx,
-				&observabilityv1.GetTraceRequest{Scope: traceScope(w.ID), TraceId: traceID},
+				&observabilityv1.GetTraceRequest{
+					Params: &observabilityv1.GetTraceParams{
+						TraceId: traceID,
+					},
+					Scope: traceScope(w.ID),
+				},
 			)
 			if err != nil {
 				return err
@@ -868,9 +892,18 @@ func (o *observed) logBuckets(t *testing.T) {
 	} {
 		platform.Eventually(t, telemetryTimeout, "log buckets for the fixture trace", func(ctx context.Context) error {
 			result, err := o.own.Observability.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
-				WorkspaceId: o.w.ID, EnvironmentId: o.tenant.EnvironmentID, ResourceIds: []string{o.resourceID},
-				StartTime: timestamppb.New(o.trafficStarted), EndTime: timestamppb.Now(),
-				Query: o.traceID, IntervalSeconds: 60, GroupBy: group,
+				Scope: &observabilityv1.Scope{
+					WorkspaceId:   o.w.ID,
+					EnvironmentId: o.tenant.EnvironmentID,
+					ResourceIds:   []string{o.resourceID},
+				},
+				Params: &observabilityv1.QueryLogBucketsParams{
+					StartTime:       timestamppb.New(o.trafficStarted),
+					EndTime:         timestamppb.Now(),
+					Query:           o.traceID,
+					IntervalSeconds: 60,
+					GroupBy:         group,
+				},
 			})
 			if err != nil {
 				return err
@@ -985,7 +1018,7 @@ func (o *observed) scopedLogs(t *testing.T) {
 				)
 			}
 			included := o.logsRequest(w.ID, resourceID)
-			included.Query += " @region:" + logquery.Quote(region)
+			included.Params.Query += " @region:" + logquery.Quote(region)
 			if logs, err = own.Observability.QueryLogs(ctx, included); err != nil {
 				return err
 			}
@@ -996,7 +1029,7 @@ func (o *observed) scopedLogs(t *testing.T) {
 				return fmt.Errorf("total_count = %d for %d entries", logs.GetTotalCount(), len(logs.GetEntries()))
 			}
 			excluded := o.logsRequest(w.ID, resourceID)
-			excluded.Query += " -@region:" + logquery.Quote(region)
+			excluded.Params.Query += " -@region:" + logquery.Quote(region)
 			if logs, err = own.Observability.QueryLogs(ctx, excluded); err != nil {
 				return err
 			}
@@ -1021,7 +1054,7 @@ func (o *observed) attributeLogs(t *testing.T) {
 		"QueryLogs to return the successful GET access logs except the excluded paths",
 		func(ctx context.Context) error {
 			request := o.logsRequest(o.w.ID, o.resourceID)
-			request.Query = query
+			request.Params.Query = query
 			logs, err := o.own.Observability.QueryLogs(ctx, request)
 			if err != nil {
 				return err
@@ -1169,8 +1202,8 @@ func (o *observed) queryGatewayTraffic(
 		{&traffic.latency, "cluster.upstream_rq_time", "p95", nil},
 	} {
 		request := o.metricsRequest(metric.name)
-		request.ResourceIds = []string{resourceID}
-		request.EnvironmentId, request.Aggregation, request.Attributes =
+		request.Scope.ResourceIds = []string{resourceID}
+		request.Scope.EnvironmentId, request.Params.Aggregation, request.Params.Attributes =
 			o.tenant.EnvironmentID, metric.aggregation, metric.attributes
 		response, err := client.Observability.QueryMetrics(ctx, request)
 		if err != nil {
@@ -1295,7 +1328,12 @@ func (o *observed) isolation(t *testing.T) {
 		}
 		_, err = read.client.Observability.GetTrace(
 			t.Context(),
-			&observabilityv1.GetTraceRequest{Scope: traceScope(read.scope), TraceId: traceID},
+			&observabilityv1.GetTraceRequest{
+				Params: &observabilityv1.GetTraceParams{
+					TraceId: traceID,
+				},
+				Scope: traceScope(read.scope),
+			},
 		)
 		if code := connect.CodeOf(err); code != connect.CodePermissionDenied {
 			t.Errorf("GetTrace, %s: code %v, want permission_denied", read.what, code)
@@ -1312,7 +1350,12 @@ func (o *observed) isolation(t *testing.T) {
 	}
 	trace, err := other.Observability.GetTrace(
 		t.Context(),
-		&observabilityv1.GetTraceRequest{Scope: traceScope(second.ID), TraceId: traceID},
+		&observabilityv1.GetTraceRequest{
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: traceID,
+			},
+			Scope: traceScope(second.ID),
+		},
 	)
 	if err != nil {
 		t.Fatal(err)

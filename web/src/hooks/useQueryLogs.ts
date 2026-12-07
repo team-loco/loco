@@ -1,12 +1,11 @@
-import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { ObservabilityService, LogOrder } from "@gen/loco/observability/v1/observability_pb";
+import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observability-scope";
+import { observabilityMethod, observabilityService, scopedRequest, scopeReady } from "./observability-scope";
 
 const NANOS_PER_SECOND = 1_000_000_000;
 
@@ -29,14 +28,9 @@ interface UseQueryLogsOptions {
 	keepPrevious?: boolean;
 }
 
-export function logsQueryOptions(
-	transport: Transport,
-	{
-		workspaceId,
-		installation = false,
-		environmentId,
+export function logsQueryOptions(transport: Transport, options: UseQueryLogsOptions) {
+	const {
 		allEnvironments = false,
-		resourceIds,
 		spanMs,
 		query,
 		cursor = "",
@@ -46,33 +40,17 @@ export function logsQueryOptions(
 		endTime,
 		around,
 		enabled = true,
-	}: UseQueryLogsOptions,
-) {
-	const service = installation ? ObservabilityAdminService : ObservabilityService;
-	const input = {
-		...(installation ? {} : { workspaceId, environmentId: allEnvironments ? "" : environmentId, resourceIds }),
-		query,
-		pageSize: limit,
-		pageToken: cursor,
-		order,
-		startTime,
-		endTime,
-	};
+	} = options;
+	const service = observabilityService(options);
+	const params = { query, pageSize: limit, pageToken: cursor, order, startTime, endTime };
 	return {
 		queryKey: [
-			...(installation
-				? createConnectQueryKey({
-						schema: ObservabilityAdminService.method.queryLogs,
-						transport,
-						cardinality: "finite",
-						input,
-					})
-				: createConnectQueryKey({
-						schema: ObservabilityService.method.queryLogs,
-						transport,
-						cardinality: "finite",
-						input,
-					})),
+			...createConnectQueryKey({
+				schema: observabilityMethod(options, "queryLogs"),
+				transport,
+				cardinality: "finite",
+				input: scopedRequest(options, params),
+			}),
 			spanMs,
 			around ?? null,
 		],
@@ -80,10 +58,12 @@ export function logsQueryOptions(
 			const now = Date.now();
 			const client = createClient(service, transport);
 			const request = {
-				...input,
+				...params,
 				startTime: startTime ?? msToTimestamp(now - spanMs),
 				endTime: endTime ?? msToTimestamp(now),
 			};
+			const queryLogs = async (page: typeof request) =>
+				await client.queryLogs(scopedRequest(options, page), { signal });
 			if (around !== undefined) {
 				const target = msToTimestamp(around);
 				const before = {
@@ -94,11 +74,8 @@ export function logsQueryOptions(
 				if (cursor === "") {
 					const half = Math.max(1, Math.floor(limit / 2));
 					const [older, newer] = await Promise.all([
-						client.queryLogs({ ...request, endTime: before, pageSize: half, order: LogOrder.NEWEST_FIRST }, { signal }),
-						client.queryLogs(
-							{ ...request, startTime: target, pageSize: half, order: LogOrder.OLDEST_FIRST },
-							{ signal },
-						),
+						queryLogs({ ...request, endTime: before, pageSize: half, order: LogOrder.NEWEST_FIRST }),
+						queryLogs({ ...request, startTime: target, pageSize: half, order: LogOrder.OLDEST_FIRST }),
 					]);
 					return {
 						...older,
@@ -110,14 +87,14 @@ export function logsQueryOptions(
 				if (order === LogOrder.OLDEST_FIRST) request.startTime = target;
 				else request.endTime = before;
 			}
-			const response = await client.queryLogs(request, { signal });
+			const response = await queryLogs(request);
 			return {
 				...response,
 				olderCursor: order === LogOrder.OLDEST_FIRST ? "" : response.nextPageToken,
 				newerCursor: order === LogOrder.OLDEST_FIRST ? response.nextPageToken : "",
 			};
 		},
-		enabled: enabled && scopeReady({ workspaceId, environmentId, installation }, allEnvironments),
+		enabled: enabled && scopeReady(options, allEnvironments),
 		staleTime: 30_000,
 	};
 }

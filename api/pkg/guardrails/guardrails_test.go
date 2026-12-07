@@ -34,7 +34,10 @@ func validated(req proto.Message, guardrail func() error) error {
 }
 
 func tailRequest(now time.Time, change func(*observabilityv1.TailLogsRequest)) error {
-	req := &observabilityv1.TailLogsRequest{WorkspaceId: testWorkspaceID}
+	req := &observabilityv1.TailLogsRequest{
+		Scope:  &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
+		Params: &observabilityv1.TailLogsParams{},
+	}
 	change(req)
 	return validated(
 		req,
@@ -45,7 +48,7 @@ func tailRequest(now time.Time, change func(*observabilityv1.TailLogsRequest)) e
 func TestValidateTailRequestChecksStartTime(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	since := func(at *timestamppb.Timestamp) func(*observabilityv1.TailLogsRequest) {
-		return func(r *observabilityv1.TailLogsRequest) { r.StartTime = at }
+		return func(r *observabilityv1.TailLogsRequest) { r.Params.StartTime = at }
 	}
 
 	if err := tailRequest(now, since(timestamppb.New(now.Add(-time.Minute)))); err != nil {
@@ -81,37 +84,39 @@ func TestValidateListTracesRequest(t *testing.T) {
 			name:   "invalid environment",
 			change: func(r *observabilityv1.ListTracesRequest) { r.Scope.EnvironmentId = malformedID },
 		},
-		{name: "missing start", change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = nil }},
-		{name: "missing end", change: func(r *observabilityv1.ListTracesRequest) { r.EndTime = nil }},
+		{name: "missing start", change: func(r *observabilityv1.ListTracesRequest) { r.Params.StartTime = nil }},
+		{name: "missing end", change: func(r *observabilityv1.ListTracesRequest) { r.Params.EndTime = nil }},
 		{
 			name:   "invalid timestamp",
-			change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = &timestamppb.Timestamp{Nanos: -1} },
+			change: func(r *observabilityv1.ListTracesRequest) { r.Params.StartTime = &timestamppb.Timestamp{Nanos: -1} },
 		},
 		{name: "unrepresentable nanoseconds", change: func(r *observabilityv1.ListTracesRequest) {
-			r.StartTime = timestamppb.New(time.Date(2500, time.January, 1, 0, 0, 0, 0, time.UTC))
-			r.EndTime = r.GetStartTime()
+			r.Params.StartTime = timestamppb.New(time.Date(2500, time.January, 1, 0, 0, 0, 0, time.UTC))
+			r.Params.EndTime = r.GetParams().GetStartTime()
 		}},
 		{
 			name:   "reversed range",
-			change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = timestamppb.New(now.Add(time.Second)) },
+			change: func(r *observabilityv1.ListTracesRequest) { r.Params.StartTime = timestamppb.New(now.Add(time.Second)) },
 		},
 		{
 			name:   "equal timestamps",
 			valid:  true,
-			change: func(r *observabilityv1.ListTracesRequest) { r.StartTime = r.GetEndTime() },
+			change: func(r *observabilityv1.ListTracesRequest) { r.Params.StartTime = r.GetParams().GetEndTime() },
 		},
-		{name: "negative page size", change: func(r *observabilityv1.ListTracesRequest) { r.PageSize = -1 }},
+		{name: "negative page size", change: func(r *observabilityv1.ListTracesRequest) { r.Params.PageSize = -1 }},
 		{
 			name:   "excessive page size",
-			change: func(r *observabilityv1.ListTracesRequest) { r.PageSize = testTracePageSize + 1 },
+			change: func(r *observabilityv1.ListTracesRequest) { r.Params.PageSize = testTracePageSize + 1 },
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			req := &observabilityv1.ListTracesRequest{
-				Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-				StartTime: timestamppb.New(now.Add(-time.Hour)),
-				EndTime:   timestamppb.New(now),
+				Params: &observabilityv1.ListTracesParams{
+					StartTime: timestamppb.New(now.Add(-time.Hour)),
+					EndTime:   timestamppb.New(now),
+				},
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 			}
 			if tc.change != nil {
 				tc.change(req)
@@ -129,29 +134,48 @@ func validateEveryQuery(workspace, environment string, resources []string) map[s
 	start := timestamppb.New(now.Add(-time.Minute))
 	end := timestamppb.New(now)
 	logs := &observabilityv1.QueryLogsRequest{
-		WorkspaceId: workspace, EnvironmentId: environment, ResourceIds: resources, StartTime: start, EndTime: end,
+		Scope: &observabilityv1.Scope{WorkspaceId: workspace, EnvironmentId: environment, ResourceIds: resources},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: start,
+			EndTime:   end,
+		},
 	}
-	tail := &observabilityv1.TailLogsRequest{WorkspaceId: workspace, EnvironmentId: environment, ResourceIds: resources}
+	tail := &observabilityv1.TailLogsRequest{
+		Scope: &observabilityv1.Scope{WorkspaceId: workspace, EnvironmentId: environment, ResourceIds: resources},
+	}
 	metrics := &observabilityv1.QueryMetricsRequest{
-		WorkspaceId: workspace, EnvironmentId: environment, ResourceIds: resources, StartTime: start, EndTime: end,
-		MetricName: "m", IntervalSeconds: 1, Aggregation: testWorkspaceAggregation,
+		Scope: &observabilityv1.Scope{WorkspaceId: workspace, EnvironmentId: environment, ResourceIds: resources},
+		Params: &observabilityv1.QueryMetricsParams{
+			StartTime:       start,
+			EndTime:         end,
+			MetricName:      "m",
+			IntervalSeconds: 1,
+			Aggregation:     testWorkspaceAggregation,
+		},
 	}
 	traces := &observabilityv1.ListTracesRequest{
-		Scope: &observabilityv1.TraceScope{
+		Params: &observabilityv1.ListTracesParams{
+			StartTime: start,
+			EndTime:   end,
+		},
+		Scope: &observabilityv1.Scope{
 			WorkspaceId:   workspace,
 			EnvironmentId: environment,
 			ResourceIds:   resources,
 		},
-		StartTime: start,
-		EndTime:   end,
 	}
-	getTrace := &observabilityv1.GetTraceRequest{Scope: traces.GetScope(), TraceId: "0123456789abcdef0123456789abcdef"}
+	getTrace := &observabilityv1.GetTraceRequest{
+		Params: &observabilityv1.GetTraceParams{
+			TraceId: "0123456789abcdef0123456789abcdef",
+		},
+		Scope: traces.GetScope(),
+	}
 	return map[string]error{
 		"logs":      validated(logs, func() error { return ValidateLogsRequest(logs) }),
 		"tail":      validated(tail, func() error { return ValidateTailRequest(tail, now) }),
 		"metrics":   validated(metrics, func() error { return ValidateMetricsRequest(metrics) }),
 		"traces":    validated(traces, func() error { return ValidateListTracesRequest(traces) }),
-		"get trace": validated(getTrace, func() error { return ValidateTraceScope(getTrace.GetScope()) }),
+		"get trace": validated(getTrace, func() error { return ValidateScope(getTrace.GetScope()) }),
 	}
 }
 
@@ -199,9 +223,15 @@ func TestPodGroupingNeedsExactlyOneResource(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: testWorkspaceID, ResourceIds: tc.resources,
-				StartTime: timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
-				MetricName: "k8s.pod.cpu.usage", IntervalSeconds: 60, Aggregation: avgAggregation, ByPod: true,
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID, ResourceIds: tc.resources},
+				Params: &observabilityv1.QueryMetricsParams{
+					StartTime:       timestamppb.New(now.Add(-time.Minute)),
+					EndTime:         timestamppb.New(now),
+					MetricName:      "k8s.pod.cpu.usage",
+					IntervalSeconds: 60,
+					Aggregation:     avgAggregation,
+				},
+				ByPod: true,
 			}
 			err := validated(req, func() error { return ValidateMetricsRequest(req) })
 			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
@@ -232,9 +262,15 @@ func TestPodLimitMetricsExcludeSumPodsRateAndSum(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: testWorkspaceID,
-				StartTime:   timestamppb.New(now.Add(-time.Minute)), EndTime: timestamppb.New(now),
-				MetricName: tc.metric, IntervalSeconds: 60, Aggregation: tc.aggregation, SumPods: tc.sumPods,
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
+				Params: &observabilityv1.QueryMetricsParams{
+					StartTime:       timestamppb.New(now.Add(-time.Minute)),
+					EndTime:         timestamppb.New(now),
+					MetricName:      tc.metric,
+					IntervalSeconds: 60,
+					Aggregation:     tc.aggregation,
+					SumPods:         tc.sumPods,
+				},
 			}
 			err := validated(req, func() error { return ValidateMetricsRequest(req) })
 			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {

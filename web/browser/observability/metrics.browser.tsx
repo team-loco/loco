@@ -9,8 +9,8 @@ const curves = (name = "CPU over time") =>
 function regionalApi() {
 	return controlsApi().on(ObservabilityService, {
 		queryMetrics: (req) => ({
-			series: (req.combineResources ? [""] : req.resourceIds).flatMap((resourceId) =>
-				(req.regions.length ? req.regions : regions).flatMap((region) =>
+			series: (req.params!.combineResources ? [""] : req.scope!.resourceIds).flatMap((resourceId) =>
+				(req.params!.regions.length ? req.params!.regions : regions).flatMap((region) =>
 					(req.byPod ? ["pod-a", "pod-b"] : [""]).map((pod) => ({
 						resourceId,
 						labels: { "loco.region": region, "k8s.pod.name": pod },
@@ -40,14 +40,16 @@ test("metric scopes, replica and region selection preserve filters in path break
 	});
 	const { router } = await renderControls(api, "&view=metrics&range=1h");
 	await expect.poll(() => curves().length).toBe(4);
-	expect(api.requests(ObservabilityService, "queryMetrics").every((req) => req.byRegion && req.combineResources)).toBe(
-		true,
-	);
+	expect(
+		api
+			.requests(ObservabilityService, "queryMetrics")
+			.every((req) => req.params!.byRegion && req.params!.combineResources),
+	).toBe(true);
 	expect(api.requests(ResourceService, "listWorkspaceResources").every((req) => req.pageSize <= 20)).toBe(true);
 	expect(
 		api
 			.requests(ObservabilityService, "queryMetrics")
-			.some((req) => req.metricName === "k8s.pod.cpu.usage" && req.sumPods),
+			.some((req) => req.params!.metricName === "k8s.pod.cpu.usage" && req.params!.sumPods),
 	).toBe(true);
 	await page.getByRole("button", { name: "All resources", exact: true }).click();
 	const picker = page.getByRole("dialog", { name: "Filter by resources", exact: true });
@@ -73,7 +75,10 @@ test("metric scopes, replica and region selection preserve filters in path break
 	const byPod = api.requests(ObservabilityService, "queryMetrics").filter((req) => req.byPod);
 	expect(byPod.length).toBeGreaterThan(0);
 	expect(
-		byPod.every((req) => req.resourceIds.length === 1 && req.resourceIds[0] === pilot.id && !req.combineResources),
+		byPod.every(
+			(req) =>
+				req.scope!.resourceIds.length === 1 && req.scope!.resourceIds[0] === pilot.id && !req.params!.combineResources,
+		),
 	).toBe(true);
 	await page.getByRole("button", { name: "All regions", exact: true }).click();
 	await page.getByRole("option", { name: "us-ca-1", exact: true }).click();

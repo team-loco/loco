@@ -115,14 +115,18 @@ func TestReadableMetricScopeIncludesOnlyGrantedResources(t *testing.T) {
 		}
 	}
 	req := &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:       f.workspace.String(),
-		EnvironmentId:     testEnvironmentIDForRequestMetrics,
-		StartTime:         timestamppb.New(at),
-		EndTime:           timestamppb.New(at.Add(time.Minute)),
-		MetricName:        "test.usage",
-		IntervalSeconds:   60,
-		Aggregation:       "avg",
-		ByRegion:          true,
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   f.workspace.String(),
+			EnvironmentId: testEnvironmentIDForRequestMetrics,
+		},
+		Params: &observabilityv1.QueryMetricsParams{
+			StartTime:       timestamppb.New(at),
+			EndTime:         timestamppb.New(at.Add(time.Minute)),
+			MetricName:      "test.usage",
+			IntervalSeconds: 60,
+			Aggregation:     "avg",
+			ByRegion:        true,
+		},
 		ReadableResources: true,
 	}
 	response, err := client.QueryMetrics(callerContext(t, resourceReader), req)
@@ -155,7 +159,7 @@ func TestReadableMetricScopeIncludesOnlyGrantedResources(t *testing.T) {
 	) != connect.CodePermissionDenied {
 		t.Fatalf("stranger error=%v", err)
 	}
-	req.WorkspaceId = systemtenant.WorkspaceID
+	req.Scope.WorkspaceId = systemtenant.WorkspaceID
 	for _, caller := range []string{systemAdmin, systemReader} {
 		if _, err := client.QueryMetrics(
 			callerContext(t, caller),

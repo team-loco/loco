@@ -216,7 +216,7 @@ func TestObservabilityProxy(t *testing.T) {
 		}
 		query := p.Clients(w.MintToken(t, "e2e-proxy-ingest", tokenv1.Scope_SCOPE_READ))
 		request := queryLogsRequest(w.ID)
-		request.Query = "@method:PATCH"
+		request.Params.Query = "@method:PATCH"
 		logs, err := query.Observability.QueryLogs(t.Context(), request)
 		if err != nil {
 			t.Fatal(err)
@@ -237,9 +237,11 @@ func TestObservabilityProxy(t *testing.T) {
 func queryLogsRequest(workspaceID string) *observabilityv1.QueryLogsRequest {
 	now := time.Now()
 	return &observabilityv1.QueryLogsRequest{
-		WorkspaceId: workspaceID,
-		StartTime:   timestamppb.New(now.Add(-queryWindow)),
-		EndTime:     timestamppb.New(now),
+		Scope: &observabilityv1.Scope{WorkspaceId: workspaceID},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(now.Add(-queryWindow)),
+			EndTime:   timestamppb.New(now),
+		},
 	}
 }
 
