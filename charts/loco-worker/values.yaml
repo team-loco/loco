@@ -694,22 +694,27 @@ nodeCollector:
           - key: gateway.envoyproxy.io/owning-gateway-namespace
             action: delete
       # Every OTLP entry point deletes what SDK resource detectors add, and any k8s. key an app sets
-      # itself, right after the client's tenancy; k8s_attributes then adds the pod's own.
+      # itself, right after the client's tenancy; k8s_attributes then adds the pod's own. Metrics keep
+      # service.instance.id, which keeps each process's cumulative series apart.
       transform/sdk_resource: &sdkResource
         error_mode: ignore
-        log_statements: &sdkResourceStatements
-          - context: resource
+        metric_statements:
+          - &sdkDetectorKeys
+            context: resource
             statements:
               - delete_matching_keys(attributes, "^host\\.(name|id|arch)$")
               - delete_matching_keys(attributes, "^process\\.(pid|parent_pid|command|command_line|command_args|owner)$")
               - delete_matching_keys(attributes, "^process\\.(executable|runtime)\\.")
               - delete_matching_keys(attributes, "^os\\.")
               - delete_matching_keys(attributes, "^telemetry\\.(sdk|distro)\\.")
-              - delete_matching_keys(attributes, "^service\\.instance\\.id$")
               - delete_matching_keys(attributes, "^container\\.id$")
               - delete_matching_keys(attributes, "^k8s\\.")
-        metric_statements: *sdkResourceStatements
-        trace_statements: *sdkResourceStatements
+        log_statements: &sdkRecordStatements
+          - *sdkDetectorKeys
+          - context: resource
+            statements:
+              - delete_key(attributes, "service.instance.id")
+        trace_statements: *sdkRecordStatements
       transform/log_severity:
         error_mode: silent
         log_statements:

@@ -48,13 +48,52 @@ def test_otlp_entry_points_drop_sdk_detector_attributes(
     ]
     if "otlp" not in pipeline["receivers"]:
         pytest.skip(f"{collector} {signal} has no OTLP receiver")
-    # Pod lookups need a Kubernetes API; the strip and the trims run without one.
+    config = otlp_pipeline(relay, pipeline, signal)
+    _, payload, records = SIGNALS[signal]
+    with run_collector(tmp_path, config, collector) as running:
+        post_otlp(running, signal, payload({"attributes": attributes(SENT)}, []))
+        exported = read_output(running, records, 1)
+    kept = {
+        "service.name": "checkout",
+        "service.version": "1.4.2",
+        "deployment.environment.name": "production",
+        "custom.team": "payments",
+        "loco.region": "local-1",
+    }
+    if signal == "metrics":
+        kept["service.instance.id"] = SENT["service.instance.id"]
+    assert flatten(exported[0][0]["attributes"]) == kept
+
+
+def test_processes_of_one_pod_keep_separate_metric_resources(worker_relays, tmp_path):
+    """Two processes of one pod export the same counter; service.instance.id keeps them apart."""
+    relay = worker_relays["workload-collector"]
+    config = otlp_pipeline(relay, relay["service"]["pipelines"]["metrics"], "metrics")
+    _, payload, records = SIGNALS["metrics"]
+    resources = [
+        payload(
+            {"attributes": attributes({**SENT, "service.instance.id": instance})}, []
+        )["resourceMetrics"][0]
+        for instance in ("worker-1", "worker-2")
+    ]
+    with run_collector(tmp_path, config, "workload-collector") as running:
+        post_otlp(running, "metrics", {"resourceMetrics": resources})
+        exported = read_output(running, records, 2)
+    assert sorted(
+        flatten(resource["attributes"])["service.instance.id"]
+        for resource, _ in exported
+    ) == ["worker-1", "worker-2"]
+
+
+def otlp_pipeline(relay, pipeline, signal):
+    """The pipeline's processors on an OTLP receiver and a file exporter, without pod lookups,
+    which need a Kubernetes API."""
     processors = [
         name
         for name in pipeline["processors"]
         if not name.startswith(("memory_limiter", "k8s_attributes", "groupbyattrs"))
     ]
-    config = {
+    return {
         "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
         "processors": {name: relay["processors"][name] for name in processors},
         "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
@@ -67,15 +106,4 @@ def test_otlp_entry_points_drop_sdk_detector_attributes(
                 }
             }
         },
-    }
-    _, payload, records = SIGNALS[signal]
-    with run_collector(tmp_path, config, collector) as running:
-        post_otlp(running, signal, payload({"attributes": attributes(SENT)}, []))
-        exported = read_output(running, records, 1)
-    assert flatten(exported[0][0]["attributes"]) == {
-        "service.name": "checkout",
-        "service.version": "1.4.2",
-        "deployment.environment.name": "production",
-        "custom.team": "payments",
-        "loco.region": "local-1",
     }
