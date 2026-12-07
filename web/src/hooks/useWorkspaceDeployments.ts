@@ -5,9 +5,8 @@ import type { GetDeploymentResponse } from "@gen/loco/deployment/v1/deployment_p
 import { getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { workspaceDeploymentsOptions } from "@/hooks/workspace-deployments";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
-import { isInFlight, isLive, placementPhase } from "@/lib/deployment-utils";
+import { isInFlight, placementPhase } from "@/lib/deployment-utils";
 
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 15_000;
@@ -67,27 +66,4 @@ export function useCurrentDeployments(resources: readonly Resource[], environmen
 		),
 	);
 	return resources.map((r) => currentDeploymentIds(r, environmentId).flatMap((id) => byId.get(id) ?? []));
-}
-
-export function useWorkspaceEnvironmentDeployments(
-	orgId: string | null,
-	workspaceId: string | null,
-	environmentId: string,
-) {
-	const transport = useTransport();
-	const resourcesQuery = usePollingWorkspaceResources(orgId, workspaceId);
-	const deploymentsQuery = useQuery({
-		...workspaceDeploymentsOptions(transport, workspaceId ?? "", environmentId),
-		refetchInterval: (q) => {
-			const list = q.state.data?.deployments ?? [];
-			return list.some((d) => isLive(d) && isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS;
-		},
-	});
-	return {
-		resources: resourcesQuery.data?.resources ?? [],
-		deployments: deploymentsQuery.data?.deployments ?? [],
-		isLoading: resourcesQuery.isLoading || deploymentsQuery.isLoading,
-		error: resourcesQuery.error ?? deploymentsQuery.error,
-		refetch: async () => await Promise.all([resourcesQuery.refetch(), deploymentsQuery.refetch()]),
-	};
 }

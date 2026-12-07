@@ -1,10 +1,5 @@
 import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import {
-	ResourceStatus,
-	type EnvironmentStatus,
-	type RegionStatus,
-	type Resource,
-} from "@gen/loco/resource/v1/resource_pb";
+import { type EnvironmentStatus, type RegionStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 export function environmentStatus(
 	resource: Resource,
@@ -21,25 +16,6 @@ export function rolloutState(regions: readonly RegionStatus[]): Rollout | undefi
 	if (serving.some((s) => s === PlacementStatus.FAILED || s === PlacementStatus.CRASHED)) return "failed";
 	if (serving.some((s) => s === PlacementStatus.PENDING || s === PlacementStatus.DEPLOYING)) return "updating";
 	return undefined;
-}
-
-export function statusRank(status: ResourceStatus): number {
-	switch (status) {
-		case ResourceStatus.DEGRADED:
-			return 0;
-		case ResourceStatus.UNAVAILABLE:
-			return 0;
-		case ResourceStatus.UNKNOWN:
-			return 1;
-		case ResourceStatus.DEPLOYING:
-			return 1;
-		case ResourceStatus.UNSPECIFIED:
-			return 2;
-		case ResourceStatus.PAUSED:
-			return 2;
-		case ResourceStatus.HEALTHY:
-			return 3;
-	}
 }
 
 export function environmentDomain(resource: Resource, environmentId?: string): string | null {

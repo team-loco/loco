@@ -56,11 +56,6 @@ export function deploymentRegions(d: Deployment): string[] {
 	return d.placements.map((p) => p.region);
 }
 
-/** Whether the deployment is live in any region. */
-export function isLive(d: Deployment): boolean {
-	return d.placements.some((p) => p.live);
-}
-
 /** The first problem any region of the deployment reports. */
 export function deploymentProblem(d: Deployment): Problem | undefined {
 	return d.placements.find((p) => p.problem !== undefined)?.problem;

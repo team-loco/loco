@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
-import { RegionAvailability, RegionInfoSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { RegionAvailability, RegionInfoSchema } from "@gen/loco/resource/v1/resource_pb";
 
 import {
 	addDraft,
-	DRAFT_RANK,
 	draftIsPublic,
 	draftRegions,
 	draftSizing,
@@ -14,7 +13,6 @@ import {
 	removeDraft,
 	type Draft,
 } from "./drafts";
-import { statusRank } from "./resource-status";
 
 function draft(id: string, name = id): Draft {
 	return { id, name, slug: name, image: `ghcr.io/acme/${name}:1`, createdMs: 1, edits: {} };
@@ -109,9 +107,4 @@ describe("draft placement", () => {
 		expect(draftIsPublic(draft("a"))).toBe(true);
 		expect(draftIsPublic({ ...draft("a"), edits: { isPublic: false } })).toBe(false);
 	});
-});
-
-test("drafts rank after deploying and before healthy", () => {
-	expect(DRAFT_RANK).toBeGreaterThan(statusRank(ResourceStatus.DEPLOYING));
-	expect(DRAFT_RANK).toBeLessThan(statusRank(ResourceStatus.HEALTHY));
 });
