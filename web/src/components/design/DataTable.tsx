@@ -557,189 +557,191 @@ export function DataTable<T extends RowData>({
 			data-separators=""
 			className="@container relative w-full overflow-x-auto [--row-h:52px]"
 		>
-			<DndContext
-				sensors={sensors}
-				collisionDetection={collision}
-				modifiers={[restrictToHorizontalAxis]}
-				onDragEnd={({ active, over }) => {
-					if (over === null || active.id === over.id) return;
-					// The full order, so hidden columns keep their place.
-					const order = table.state.columnOrder;
-					table.setColumnOrder(arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id))));
-				}}
+			<table
+				data-slot="table"
+				aria-label={label}
+				className={cn(
+					"grid w-full text-[13px] [&_td]:px-2.5 [&_th]:px-2.5",
+					"[&_tr>:first-child]:pl-2.5 [&_tr>:last-child]:pr-2.5",
+					className,
+				)}
+				style={{ gridTemplateColumns: gridTracks(columns, sizing) }}
 			>
-				<table
-					data-slot="table"
-					aria-label={label}
-					className={cn(
-						"grid w-full text-[13px] [&_td]:px-2.5 [&_th]:px-2.5",
-						"[&_tr>:first-child]:pl-2.5 [&_tr>:last-child]:pr-2.5",
-						className,
-					)}
-					style={{ gridTemplateColumns: gridTracks(columns, sizing) }}
-				>
-					<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
-						{table.getHeaderGroups().map((group) => (
-							<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
-								<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
-									{group.headers.map((header, index) => (
-										<DataTableHead
-											key={header.id}
-											header={header}
-											sorted={header.column.getIsSorted()}
-											width={widthOf(header.column, sizing)}
-											pin={pinOf(header.column, index)}
-											bounds={fitBounds(header.column, sizing, index)}
-											grow={index === growIndex}
-											index={index}
-											movable={movableIds.includes(header.column.id)}
-											onPreview={(width) => {
-												setPreview(width === null ? null : { id: header.column.id, width });
-											}}
-										/>
+				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
+					{table.getHeaderGroups().map((group) => (
+						<TableRow role="row" key={group.id} className={cn(ROW, "hover:bg-transparent")}>
+							<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
+								{group.headers.map((header, index) => (
+									<DataTableHead
+										key={header.id}
+										header={header}
+										sorted={header.column.getIsSorted()}
+										width={widthOf(header.column, sizing)}
+										pin={pinOf(header.column, index)}
+										bounds={fitBounds(header.column, sizing, index)}
+										grow={index === growIndex}
+										index={index}
+										movable={movableIds.includes(header.column.id)}
+										onPreview={(width) => {
+											setPreview(width === null ? null : { id: header.column.id, width });
+										}}
+									/>
+								))}
+							</SortableContext>
+						</TableRow>
+					))}
+				</TableHeader>
+				<TableBody role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr:last-child]:border-0">
+					{loading &&
+						Array.from({ length: skeletonRows }, (_, i) => (
+							<TableRow
+								role="row"
+								key={i}
+								data-ruled={skeleton === undefined ? "" : undefined}
+								className={cn(ROW, "hover:bg-transparent", skeleton !== undefined && "border-b-0")}
+							>
+								{skeleton === undefined &&
+									columns.map((column, index) => (
+										<TableCell
+											key={column.id}
+											role="cell"
+											style={fitBounds(column, sizing, index)}
+											className="flex h-(--row-h) min-w-0 items-center"
+										>
+											{column.columnDef.meta?.pinEnd === true ? <Skeleton className="h-3 w-7 shrink-0" /> : BAR}
+										</TableCell>
 									))}
-								</SortableContext>
+								{skeleton !== undefined && (
+									<TableCell role="cell" className="col-span-full flex h-(--row-h) items-center">
+										{skeleton}
+									</TableCell>
+								)}
 							</TableRow>
 						))}
-					</TableHeader>
-					<TableBody role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr:last-child]:border-0">
-						{loading &&
-							Array.from({ length: skeletonRows }, (_, i) => (
-								<TableRow
-									role="row"
-									key={i}
-									data-ruled={skeleton === undefined ? "" : undefined}
-									className={cn(ROW, "hover:bg-transparent", skeleton !== undefined && "border-b-0")}
-								>
-									{skeleton === undefined &&
-										columns.map((column, index) => (
-											<TableCell
-												key={column.id}
-												role="cell"
-												style={fitBounds(column, sizing, index)}
-												className="flex h-(--row-h) min-w-0 items-center"
-											>
-												{column.columnDef.meta?.pinEnd === true ? <Skeleton className="h-3 w-7 shrink-0" /> : BAR}
+					{!loading && rows.length === 0 && empty !== null && (
+						<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
+							<TableCell role="cell" className="col-span-full p-0 whitespace-normal">
+								{empty}
+							</TableCell>
+						</TableRow>
+					)}
+					{!loading &&
+						rows.map((row, i) => {
+							const selected = row.id === activeRowId;
+							const group = groupBy?.(row.original);
+							const previous = rows[i - 1];
+							const opensGroup =
+								group !== undefined && (previous === undefined || groupBy?.(previous.original) !== group);
+							const expanded = renderExpanded?.(row) ?? null;
+							return (
+								<Fragment key={row.id}>
+									{opensGroup && (
+										<TableRow role="row" data-group="" className={cn(ROW, "border-b-0 hover:bg-transparent")}>
+											<TableCell role="cell" className="col-span-full pt-4 pb-1.5 text-[12px] text-fg3">
+												<span>{group}</span>
 											</TableCell>
-										))}
-									{skeleton !== undefined && (
-										<TableCell role="cell" className="col-span-full flex h-(--row-h) items-center">
-											{skeleton}
-										</TableCell>
-									)}
-								</TableRow>
-							))}
-						{!loading && rows.length === 0 && empty !== null && (
-							<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
-								<TableCell role="cell" className="col-span-full p-0 whitespace-normal">
-									{empty}
-								</TableCell>
-							</TableRow>
-						)}
-						{!loading &&
-							rows.map((row, i) => {
-								const selected = row.id === activeRowId;
-								const group = groupBy?.(row.original);
-								const previous = rows[i - 1];
-								const opensGroup =
-									group !== undefined && (previous === undefined || groupBy?.(previous.original) !== group);
-								const expanded = renderExpanded?.(row) ?? null;
-								return (
-									<Fragment key={row.id}>
-										{opensGroup && (
-											<TableRow role="row" data-group="" className={cn(ROW, "border-b-0 hover:bg-transparent")}>
-												<TableCell role="cell" className="col-span-full pt-4 pb-1.5 text-[12px] text-fg3">
-													<span>{group}</span>
-												</TableCell>
-											</TableRow>
-										)}
-										<TableRow
-											role="row"
-											data-state={selected ? "selected" : undefined}
-											data-interactive={onRowClick === undefined ? undefined : ""}
-											aria-selected={activeRowId === undefined ? undefined : row.id === activeRowId}
-											aria-label={rowLabel?.(row)}
-											tabIndex={onRowClick === undefined ? undefined : 0}
-											onClick={
-												onRowClick === undefined
-													? undefined
-													: (event) => {
-															if (!fromControl(event)) onRowClick(row);
-														}
-											}
-											onMouseEnter={
-												onRowHover === undefined
-													? undefined
-													: () => {
-															onRowHover(row);
-														}
-											}
-											onMouseLeave={
-												onRowHover === undefined
-													? undefined
-													: () => {
-															onRowHover(null);
-														}
-											}
-											onKeyDown={
-												onRowClick === undefined
-													? undefined
-													: (event) => {
-															if (event.key !== "Enter" || fromControl(event)) return;
-															event.preventDefault();
-															onRowClick(row);
-														}
-											}
-											className={cn(
-												ROW,
-												"group/row group/nav relative outline-none has-[+[data-group]]:border-b-0",
-												expanded !== null && "border-b-0",
-												rowClassName?.(row),
-											)}
-										>
-											{row.getVisibleCells().map((cell, index) => {
-												const pin = pinOf(cell.column, index);
-												return (
-													<TableCell
-														role="cell"
-														key={cell.id}
-														data-pin={pin}
-														style={{
-															...fitBounds(cell.column, sizing, index),
-															...followHeader(index, pin !== undefined),
-														}}
-														className={cn(
-															"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
-															alignOf(cell.column) === "end" && "justify-end",
-															pin !== undefined && PINNED,
-															cell.column.columnDef.meta?.cellClassName,
-														)}
-													>
-														<Template render={cell.column.columnDef.cell} context={cell.getContext()} />
-														{onRowClick !== undefined && rowAction === "navigate" && index === primaryIndex && (
-															<NavArrow />
-														)}
-													</TableCell>
-												);
-											})}
 										</TableRow>
-										{expanded !== null && (
-											<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
-												{/* Zero width keeps the details out of the column sizing; min-w-full then gives them the row. */}
-												<TableCell role="cell" className="col-span-full w-0 min-w-full p-0 whitespace-normal">
-													{expanded}
-												</TableCell>
-											</TableRow>
+									)}
+									<TableRow
+										role="row"
+										data-state={selected ? "selected" : undefined}
+										data-interactive={onRowClick === undefined ? undefined : ""}
+										aria-selected={activeRowId === undefined ? undefined : row.id === activeRowId}
+										aria-label={rowLabel?.(row)}
+										tabIndex={onRowClick === undefined ? undefined : 0}
+										onClick={
+											onRowClick === undefined
+												? undefined
+												: (event) => {
+														if (!fromControl(event)) onRowClick(row);
+													}
+										}
+										onMouseEnter={
+											onRowHover === undefined
+												? undefined
+												: () => {
+														onRowHover(row);
+													}
+										}
+										onMouseLeave={
+											onRowHover === undefined
+												? undefined
+												: () => {
+														onRowHover(null);
+													}
+										}
+										onKeyDown={
+											onRowClick === undefined
+												? undefined
+												: (event) => {
+														if (event.key !== "Enter" || fromControl(event)) return;
+														event.preventDefault();
+														onRowClick(row);
+													}
+										}
+										className={cn(
+											ROW,
+											"group/row group/nav relative outline-none has-[+[data-group]]:border-b-0",
+											expanded !== null && "border-b-0",
+											rowClassName?.(row),
 										)}
-									</Fragment>
-								);
-							})}
-					</TableBody>
-				</table>
-			</DndContext>
+									>
+										{row.getVisibleCells().map((cell, index) => {
+											const pin = pinOf(cell.column, index);
+											return (
+												<TableCell
+													role="cell"
+													key={cell.id}
+													data-pin={pin}
+													style={{
+														...fitBounds(cell.column, sizing, index),
+														...followHeader(index, pin !== undefined),
+													}}
+													className={cn(
+														"flex min-h-(--row-h) min-w-0 items-center overflow-hidden py-2.5",
+														alignOf(cell.column) === "end" && "justify-end",
+														pin !== undefined && PINNED,
+														cell.column.columnDef.meta?.cellClassName,
+													)}
+												>
+													<Template render={cell.column.columnDef.cell} context={cell.getContext()} />
+													{onRowClick !== undefined && rowAction === "navigate" && index === primaryIndex && (
+														<NavArrow />
+													)}
+												</TableCell>
+											);
+										})}
+									</TableRow>
+									{expanded !== null && (
+										<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
+											{/* Zero width keeps the details out of the column sizing; min-w-full then gives them the row. */}
+											<TableCell role="cell" className="col-span-full w-0 min-w-full p-0 whitespace-normal">
+												{expanded}
+											</TableCell>
+										</TableRow>
+									)}
+								</Fragment>
+							);
+						})}
+				</TableBody>
+			</table>
 		</div>
 	);
-	return scroller;
+	return (
+		<DndContext
+			sensors={sensors}
+			collisionDetection={collision}
+			modifiers={[restrictToHorizontalAxis]}
+			onDragEnd={({ active, over }) => {
+				if (over === null || active.id === over.id) return;
+				// The full order, so hidden columns keep their place.
+				const order = table.state.columnOrder;
+				table.setColumnOrder(arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id))));
+			}}
+		>
+			{scroller}
+		</DndContext>
+	);
 }
 
 /** A chevron column that shows or hides the details of row `openId`; `name` completes "Show …" and "Hide …". */
