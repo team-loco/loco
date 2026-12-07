@@ -72,6 +72,7 @@ func TestParse(t *testing.T) {
 			Text{Value: "Error:"}, Text{Value: "connection"}, Text{Value: "refused"},
 		}}},
 		{"failed: retry", And{Terms: []Expr{Text{Value: "failed:"}, Text{Value: "retry"}}}},
+		{"(slow OR Error:)", Or{Terms: []Expr{Text{Value: "slow"}, Text{Value: "Error:"}}}},
 		{"localhost:8080", eq("localhost", "8080")},
 		{"@roles[2147483647]:x", at("x", key("roles"), Step{Index: 2147483647})},
 		{"http://example.com", eq("http", "//example.com")},

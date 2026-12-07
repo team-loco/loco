@@ -262,7 +262,7 @@ func (p *parser) primary() (Expr, error) {
 
 // keyEnd returns where the colon after the key of a key:value field at the current position
 // stands. A key starts with a letter or _ and goes on with letters, digits and _.-/. A word that
-// ends in its colon, as in "Error: connection refused", is text.
+// ends at its colon, as in "Error: connection refused" or "(timeout OR Error:)", is text.
 func (p *parser) keyEnd() (int, bool) {
 	first := p.peek()
 	if !unicode.IsLetter(first) && first != '_' {
@@ -278,9 +278,13 @@ func (p *parser) keyEnd() (int, bool) {
 	return end, !p.wordEndsAt(end + 1)
 }
 
-// wordEndsAt reports whether the query ends or has a space at i.
+// wordEndsAt reports whether the query ends, or has a space or a closing parenthesis, at i.
 func (p *parser) wordEndsAt(i int) bool {
-	return i == len(p.src) || unicode.IsSpace(p.src[i])
+	return i == len(p.src) || endsWord(p.src[i])
+}
+
+func endsWord(r rune) bool {
+	return unicode.IsSpace(r) || r == ')'
 }
 
 func isKeyRune(r rune) bool {

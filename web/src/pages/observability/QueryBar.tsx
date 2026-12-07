@@ -346,7 +346,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 		const neg = cur.startsWith("-");
 		const word = (neg ? cur.slice(1) : cur).toLowerCase();
 		const values = fields
-			.filter((f) => word !== "" && TEXT_VALUE_KEYS.has(f.key) && f.views.includes(view))
+			.filter((f) => TEXT_VALUE_KEYS.has(f.key))
 			.flatMap((f) =>
 				valueCounts(f.key)
 					.filter(([v]) => v.toLowerCase().includes(word))
