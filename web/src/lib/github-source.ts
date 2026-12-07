@@ -1,0 +1,136 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import {
+	GitHubUnavailableSchema,
+	InstallationRequiredSchema,
+	type Installation,
+	type Source,
+} from "@gen/loco/github/v1/github_pb";
+
+/** The repository settings of a service in one environment, as the form edits them. */
+export interface SourceForm {
+	/** The installation (account) the repository is read through; a decimal string so drafts store as JSON. */
+	installationId: string;
+	repository: string;
+	branch: string;
+	folder: string;
+	dockerfilePath: string;
+}
+
+export const EMPTY_SOURCE: SourceForm = {
+	installationId: "",
+	repository: "",
+	branch: "",
+	folder: ".",
+	dockerfilePath: "",
+};
+
+export interface SourceErrors {
+	repository: string | null;
+	branch: string | null;
+	folder: string | null;
+	dockerfilePath: string | null;
+}
+
+const SHORT_SHA_LENGTH = 7;
+
+/** A path inside the repository: relative, no trailing slash and no `.`, `..` or empty parts. */
+function relativePathError(path: string, what: string): string | null {
+	if (path.startsWith("/")) return `${what} must be relative to the repository`;
+	if (path.endsWith("/")) return `${what} can't end with a slash`;
+	if (path.split("/").some((part) => part === "" || part === "." || part === "..")) {
+		return `${what} can't contain empty, . or .. parts`;
+	}
+	return null;
+}
+
+export function folderError(folder: string): string | null {
+	const trimmed = folder.trim();
+	return trimmed === "" || trimmed === "." ? null : relativePathError(trimmed, "The folder");
+}
+
+export function dockerfileError(path: string): string | null {
+	const trimmed = path.trim();
+	return trimmed === "" ? null : relativePathError(trimmed, "The Dockerfile path");
+}
+
+export function sourceErrors(form: SourceForm): SourceErrors {
+	return {
+		repository: form.repository.trim() === "" ? "Choose a repository" : null,
+		branch: form.branch.trim() === "" ? "Choose a branch" : null,
+		folder: folderError(form.folder),
+		dockerfilePath: dockerfileError(form.dockerfilePath),
+	};
+}
+
+export function firstSourceError(errors: SourceErrors): string | null {
+	return errors.repository ?? errors.branch ?? errors.folder ?? errors.dockerfilePath;
+}
+
+export function sourceFolder(form: Pick<SourceForm, "folder">): string {
+	const trimmed = form.folder.trim();
+	return trimmed === "" ? "." : trimmed;
+}
+
+export function sourceDockerfile(form: Pick<SourceForm, "dockerfilePath">): string | undefined {
+	const trimmed = form.dockerfilePath.trim();
+	return trimmed === "" ? undefined : trimmed;
+}
+
+export function repositoryOwner(repository: string): string {
+	return repository.split("/")[0] ?? "";
+}
+
+/** The form for a saved source: its account is the installation whose account owns the repository. */
+export function sourceToForm(source: Source, installations: readonly Installation[]): SourceForm {
+	const owner = repositoryOwner(source.repository).toLowerCase();
+	const installation = installations.find((i) => i.accountLogin.toLowerCase() === owner);
+	return {
+		installationId: installation === undefined ? "" : installation.id.toString(),
+		repository: source.repository,
+		branch: source.branch,
+		folder: source.folder,
+		dockerfilePath: source.dockerfilePath ?? "",
+	};
+}
+
+export function sameSource(a: SourceForm, b: SourceForm): boolean {
+	return (
+		a.repository === b.repository &&
+		a.branch === b.branch &&
+		sourceFolder(a) === sourceFolder(b) &&
+		(sourceDockerfile(a) ?? "") === (sourceDockerfile(b) ?? "")
+	);
+}
+
+export function shortSha(commit: string): string {
+	return commit.slice(0, SHORT_SHA_LENGTH);
+}
+
+/** What builds the saved source: its Dockerfile path, else a Dockerfile in the folder, else Railpack. */
+export function builderLabel(dockerfilePath: string | undefined): string {
+	return dockerfilePath === undefined ? "Dockerfile in the folder, else Railpack" : `Dockerfile ${dockerfilePath}`;
+}
+
+function hasDetail(
+	error: unknown,
+	schema: typeof GitHubUnavailableSchema | typeof InstallationRequiredSchema,
+): boolean {
+	return error instanceof ConnectError && error.findDetails(schema).length > 0;
+}
+
+/** The server has no GitHub App configured. */
+export function isGitHubUnavailable(error: unknown): boolean {
+	return hasDetail(error, GitHubUnavailableSchema);
+}
+
+/** The server refused the save because the resource changed after the form loaded it. */
+export function isRevisionConflict(error: unknown): boolean {
+	return (
+		error instanceof ConnectError &&
+		error.code === Code.FailedPrecondition &&
+		!hasDetail(error, GitHubUnavailableSchema) &&
+		!hasDetail(error, InstallationRequiredSchema)
+	);
+}
+
+export const UNAVAILABLE_TEXT = "Deploying from a repository isn't set up on this Loco server.";

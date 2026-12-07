@@ -9,7 +9,9 @@ import {
 	buildImageLabel,
 	buildLogSource,
 	buildMessage,
+	buildNote,
 	buildStageNote,
+	buildStatusStyle,
 	buildStarter,
 	buildTookMs,
 	canCancelBuild,
@@ -92,6 +94,16 @@ describe("builds", () => {
 		expect(buildMessage(build(BuildStatus.CANCELED, { message: "canceled" }))).toBe("canceled");
 		expect(buildMessage(build(BuildStatus.SUCCEEDED, { message: "pushed" }))).toBeUndefined();
 		expect(buildMessage(build(BuildStatus.FAILED))).toBeUndefined();
+	});
+
+	test("a build of a repository is fetching its source while it awaits the download", () => {
+		const fetching = build(BuildStatus.AWAITING_UPLOAD, { sourceType: "github" });
+		expect(buildNote(fetching)).toBe("Fetching source");
+		expect(buildNote(build(BuildStatus.RUNNING, { sourceType: "github", stage: "Prepare" }))).toBe("Preparing");
+		expect(buildNote(build(BuildStatus.AWAITING_UPLOAD, { sourceType: "cli" }))).toBe("Building the image");
+		expect(buildStatusStyle(BuildStatus.AWAITING_UPLOAD, "github").label).toBe("Fetching source");
+		expect(buildStatusStyle(BuildStatus.AWAITING_UPLOAD).label).toBe("Awaiting upload");
+		expect(emptyBuildLogText(BuildStatus.AWAITING_UPLOAD, "github")).toBe("Downloading the source from GitHub.");
 	});
 
 	test("waits for the upload, tails running builds and queries finished ones", () => {

@@ -39,6 +39,7 @@ import { SoonTag } from "@/components/design/SoonTag";
 import { AutoscalingSwitch, autoscales, ScalingFields } from "@/components/design/ScalingFields";
 import { Switch } from "@/components/design/Switch";
 import { CommandFields, type CommandValue } from "@/components/design/CommandFields";
+import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Spinner } from "@/components/design/Spinner";
 import { Textarea } from "@/components/design/Textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -51,6 +52,7 @@ import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits } from "@/lib/drafts";
+import { EMPTY_SOURCE, sourceErrors } from "@/lib/github-source";
 import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
@@ -70,6 +72,7 @@ import {
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
+import { SourceFields } from "@/pages/resource/SourceFields";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -80,6 +83,12 @@ const MAX_NAME_LENGTH = 63;
 const NO_NAMES: ReadonlySet<string> = new Set();
 const NETWORK_PUBLIC = "public";
 const NETWORK_INTERNAL = "internal";
+
+type ServiceKind = "image" | "repository";
+const KIND_OPTIONS = [
+	{ value: "image", label: "Container image" },
+	{ value: "repository", label: "Repository" },
+];
 
 const API_FIELD_LABEL: Record<ApiField, string> = {
 	image: "Container image",
@@ -112,11 +121,12 @@ export function NewService({
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
+	const [kind, setKind] = useState<ServiceKind>("image");
 	const [image, setImage] = useState("");
 	const [editedName, setEditedName] = useState<string | null>(null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
-	const name = editedName ?? nameFromImage(image, new Set([...taken.names, ...taken.slugs]));
+	const name = editedName ?? (kind === "image" ? nameFromImage(image, new Set([...taken.names, ...taken.slugs])) : "");
 	return (
 		<Dialog
 			open
@@ -132,6 +142,8 @@ export function NewService({
 				finalFocus={() => !continuedRef.current}
 			>
 				<ImageStep
+					kind={kind}
+					onKind={setKind}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={env}
@@ -145,11 +157,11 @@ export function NewService({
 						const id = crypto.randomUUID();
 						const draft = {
 							id,
-							image: image.trim(),
+							image: kind === "image" ? image.trim() : "",
 							name: name.trim(),
 							slug: slugOf(name),
 							createdMs: Date.now(),
-							edits: {},
+							edits: kind === "image" ? {} : { source: EMPTY_SOURCE },
 						};
 						if (store.create(draft)) {
 							continuedRef.current = true;
@@ -163,6 +175,8 @@ export function NewService({
 }
 
 function ImageStep({
+	kind,
+	onKind,
 	orgId,
 	workspaceId,
 	env,
@@ -174,6 +188,8 @@ function ImageStep({
 	onName,
 	onContinue,
 }: {
+	kind: ServiceKind;
+	onKind: (kind: ServiceKind) => void;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -187,7 +203,8 @@ function ImageStep({
 }) {
 	const scopes = useMyScopes();
 	const [edited, setEdited] = useState(false);
-	const error = imageError(image);
+	const fromImage = kind === "image";
+	const error = fromImage ? imageError(image) : null;
 	const shown =
 		edited && error !== null && image.trim() !== "" ? "Use registry/repository:tag or an @sha256 digest." : null;
 	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
@@ -226,24 +243,35 @@ function ImageStep({
 			}}
 		>
 			<DialogBody>
-				<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
-					<Input
-						autoFocus
-						value={image}
-						className="h-9 font-mono"
-						placeholder="ghcr.io/acme/web:1.4.2"
-						autoComplete="off"
-						spellCheck={false}
-						aria-invalid={shown !== null}
-						onChange={(e) => {
-							setEdited(true);
-							onImage(e.target.value);
-						}}
-					/>
-				</Field>
+				<SegmentedChoice
+					label="Source"
+					options={KIND_OPTIONS}
+					value={kind}
+					onChange={(next) => {
+						onKind(next === "repository" ? "repository" : "image");
+					}}
+				/>
+				{fromImage && (
+					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
+						<Input
+							autoFocus
+							value={image}
+							className="h-9 font-mono"
+							placeholder="ghcr.io/acme/web:1.4.2"
+							autoComplete="off"
+							spellCheck={false}
+							aria-invalid={shown !== null}
+							onChange={(e) => {
+								setEdited(true);
+								onImage(e.target.value);
+							}}
+						/>
+					</Field>
+				)}
 				{error === null && (
 					<Field label="Name" error={nameErr}>
 						<Input
+							autoFocus={!fromImage}
 							value={name}
 							className="h-9"
 							autoComplete="off"
@@ -429,6 +457,7 @@ function DraftPanel({
 		}
 		return (
 			<ServiceForm
+				orgId={orgId}
 				env={env}
 				regions={regionsQuery.data.regions}
 				defaultRegion={config.defaultRegion}
@@ -521,6 +550,7 @@ function defaultHealth(defaults: DefaultServiceConfig): HealthForm {
 }
 
 function ServiceForm({
+	orgId,
 	env,
 	draft,
 	defaults,
@@ -540,6 +570,7 @@ function ServiceForm({
 	onDeployed,
 	onDiscard,
 }: {
+	orgId: string;
 	env: Environment;
 	draft: Draft;
 	defaults: DefaultServiceConfig;
@@ -560,7 +591,9 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId } = deployment;
+	const { deployError, deploy, isPending, resourceId, retryable } = deployment;
+	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
+	const finished = resourceId !== undefined && !retryable;
 	const [scalingOpen, setScalingOpen] = useState(false);
 	const [sizeOpen, setSizeOpen] = useState(false);
 	const [varsOpen, setVarsOpen] = useState(false);
@@ -571,6 +604,7 @@ function ServiceForm({
 	const served = servedDomains(appDomains, selected);
 	const form: NewResourceForm = {
 		image,
+		source: edits.source,
 		name,
 		slug,
 		description: edits.description ?? "",
@@ -612,7 +646,7 @@ function ServiceForm({
 				onTry();
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
-				if (blocker !== null || isPending || resourceId !== undefined) return;
+				if (blocker !== null || isPending || finished) return;
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
@@ -633,31 +667,46 @@ function ServiceForm({
 						</Notice>
 					</div>
 				)}
-				<div>
-					<Field
-						label="Container image"
-						error={errors.image ?? apiError("image") ?? imageCheck.error}
-						aside={
-							imageCheck.checking ? (
-								<span role="status" className="text-[12.5px] text-fg3">
-									Checking the image…
-								</span>
-							) : undefined
-						}
-					>
-						<Input
-							autoFocus
-							value={image}
-							className="font-mono"
-							autoComplete="off"
-							spellCheck={false}
-							aria-invalid={(errors.image ?? apiError("image") ?? imageCheck.error) !== null}
-							onChange={(e) => {
-								onImage(e.target.value);
+				{edits.source !== undefined ? (
+					<DrawerSection title="Repository">
+						<SourceFields
+							orgId={orgId}
+							workspaceId={env.workspaceId}
+							value={edits.source}
+							errors={tried ? sourceErrors(edits.source) : undefined}
+							disabled={isPending || resourceId !== undefined}
+							onChange={(patch) => {
+								if (edits.source !== undefined) set({ source: { ...edits.source, ...patch } });
 							}}
 						/>
-					</Field>
-				</div>
+					</DrawerSection>
+				) : (
+					<div>
+						<Field
+							label="Container image"
+							error={errors.image ?? apiError("image") ?? imageCheck.error}
+							aside={
+								imageCheck.checking ? (
+									<span role="status" className="text-[12.5px] text-fg3">
+										Checking the image…
+									</span>
+								) : undefined
+							}
+						>
+							<Input
+								autoFocus
+								value={image}
+								className="font-mono"
+								autoComplete="off"
+								spellCheck={false}
+								aria-invalid={(errors.image ?? apiError("image") ?? imageCheck.error) !== null}
+								onChange={(e) => {
+									onImage(e.target.value);
+								}}
+							/>
+						</Field>
+					</div>
+				)}
 				<DrawerSection title="Regions">
 					{regionNames.length === 0 ? (
 						<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
@@ -887,9 +936,9 @@ function ServiceForm({
 						Open resource
 					</Button>
 				)}
-				<Button type="submit" className="max-w-full" disabled={isPending || resourceId !== undefined}>
+				<Button type="submit" className="max-w-full" disabled={isPending || finished}>
 					{isPending && <Spinner aria-hidden />}
-					<span className="truncate">{`Deploy ${name}`}</span>
+					<span className="truncate">{retryable ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>

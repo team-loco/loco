@@ -6,6 +6,7 @@ import {
 	addDraft,
 	draftIsPublic,
 	draftRegions,
+	draftSource,
 	draftSizing,
 	draftsKey,
 	editDraft,
@@ -106,5 +107,13 @@ describe("draft placement", () => {
 	test("a draft is public until switched to internal", () => {
 		expect(draftIsPublic(draft("a"))).toBe(true);
 		expect(draftIsPublic({ ...draft("a"), edits: { isPublic: false } })).toBe(false);
+	});
+});
+
+describe("draftSource", () => {
+	test("names the repository of a draft that builds from one, else its image", () => {
+		const source = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
+		expect(draftSource({ ...draft("a"), image: "", edits: { source } })).toBe("acme/web");
+		expect(draftSource(draft("b", "shop"))).toBe("ghcr.io/acme/shop");
 	});
 });

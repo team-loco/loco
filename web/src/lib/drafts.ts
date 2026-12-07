@@ -1,6 +1,7 @@
 import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import type { NewResourceForm } from "@/lib/new-resource";
+import { imageName } from "@/lib/image";
 import { slug } from "@/lib/slug";
 
 export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">>;
@@ -93,4 +94,9 @@ export function draftSizing(draft: Draft, defaults: ServiceSizing) {
 		maxReplicas: draft.edits.maxReplicas ?? replicas,
 		cpuTarget: draft.edits.cpuTarget ?? defaults.cpuTarget,
 	};
+}
+
+/** What a draft deploys, for lists: its repository, or its image's name. */
+export function draftSource(draft: Draft): string {
+	return draft.edits.source === undefined ? imageName(draft.image) : draft.edits.source.repository;
 }

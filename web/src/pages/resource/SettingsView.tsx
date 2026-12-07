@@ -55,6 +55,7 @@ import {
 	DeploymentSection,
 } from "./SettingsSections";
 import { sectionInView } from "./SettingsNav";
+import { SourceSection } from "./SourceSection";
 import { VariablesSection } from "./VariablesSection";
 
 export const SETTINGS_FOCUSES = ["settings", "scaling"] as const;
@@ -63,6 +64,7 @@ export type SettingsFocus = (typeof SETTINGS_FOCUSES)[number];
 const READ_ONLY_ID = "settings-read-only";
 
 const NAV = [
+	{ id: "set-source", label: "Source" },
 	{ id: "set-image", label: "Image" },
 	{ id: "set-command", label: "Start command" },
 	{ id: "set-scaling", label: "Scaling" },
@@ -288,6 +290,17 @@ export function SettingsView({
 					))}
 				</nav>
 				<div ref={sectionsRef} className="flex min-w-0 flex-col">
+					{activeOrgId !== null && (
+						<SourceSection
+							variant="settings"
+							orgId={activeOrgId}
+							workspaceId={resource.workspaceId}
+							resourceId={resource.id}
+							environmentId={environmentId}
+							regions={regions}
+							canWrite={canWrite && !managed}
+						/>
+					)}
 					<ImageSection {...props} />
 					<CommandSection {...props} workspaceId={resource.workspaceId} />
 					<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />

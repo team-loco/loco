@@ -1,0 +1,109 @@
+import { createClient } from "@connectrpc/connect";
+import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { BuildService, type Build } from "@gen/loco/build/v1/build_pb";
+import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+
+import { invalidateDeploys } from "@/hooks/workspace-deployments";
+import { getErrorMessage } from "@/lib/error-handler";
+import { shortSha } from "@/lib/github-source";
+
+import { planBuildDeploys, type BuildDeploy } from "./deploy-source";
+import type { RegionView } from "./model";
+
+interface Progress {
+	/** The build already created; a retry deploys it instead of building again. */
+	build: Build | undefined;
+	/** The deployments still to create for that build. */
+	remaining: BuildDeploy[];
+	failure: string | null;
+}
+
+const START: Progress = { build: undefined, remaining: [], failure: null };
+
+/** Builds the saved branch and deploys the result to the regions that run the service now. */
+export function useDeployLatest(workspaceId: string, resourceId: string, environmentId: string, regions: RegionView[]) {
+	const transport = useTransport();
+	const queryClient = useQueryClient();
+	const runningRef = useRef(false);
+	const [pending, setPending] = useState(false);
+	const [progress, setProgress] = useState<Progress>(START);
+
+	const deployLatest = async (): Promise<boolean> => {
+		if (runningRef.current) return false;
+		runningRef.current = true;
+		setPending(true);
+		try {
+			let build = progress.build;
+			let remaining = progress.remaining;
+			if (build === undefined) {
+				try {
+					const created = await createClient(BuildService, transport).createGitHubBuild({ resourceId, environmentId });
+					build = created.build;
+				} catch (err) {
+					setProgress({
+						...START,
+						failure: `Couldn't start the build: ${getErrorMessage(err, "Failed to start the build")}`,
+					});
+					return false;
+				}
+				if (build === undefined) {
+					setProgress({ ...START, failure: "Couldn't start the build." });
+					return false;
+				}
+				remaining = planBuildDeploys(regions, build.id);
+			}
+			const label = `Build ${shortSha(build.gitCommit ?? build.id)}`;
+			if (remaining.length === 0) {
+				setProgress({
+					build,
+					remaining,
+					failure: `${label} started, but no deployment of this service is running to replace.`,
+				});
+				return false;
+			}
+			const failed: BuildDeploy[] = [];
+			const messages: string[] = [];
+			for (const planned of remaining) {
+				try {
+					await createClient(DeploymentService, transport).createDeployment({
+						resourceId,
+						environmentId,
+						regions: planned.regions,
+						spec: planned.spec,
+					});
+				} catch (err) {
+					failed.push(planned);
+					messages.push(`${planned.regions.join(", ")}: ${getErrorMessage(err, "Couldn't create the deployment")}`);
+				}
+			}
+			void invalidateDeploys(queryClient, transport, workspaceId, resourceId);
+			void queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: listBuilds, cardinality: undefined }),
+			});
+			if (failed.length === 0) {
+				setProgress(START);
+				return true;
+			}
+			setProgress({
+				build,
+				remaining: failed,
+				failure: `${label} started, but its deployment failed. ${messages.join(" ")}`,
+			});
+			return false;
+		} finally {
+			runningRef.current = false;
+			setPending(false);
+		}
+	};
+
+	return {
+		deployLatest,
+		pending,
+		failure: progress.failure,
+		/** A build exists and only its deployment is left to retry. */
+		retrying: progress.build !== undefined,
+	};
+}

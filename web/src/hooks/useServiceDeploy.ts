@@ -1,9 +1,11 @@
 import { createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
+import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
@@ -11,6 +13,7 @@ import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
+import { sourceDockerfile, sourceFolder, type SourceForm } from "@/lib/github-source";
 import {
 	apiFieldError,
 	commandEntries,
@@ -26,12 +29,94 @@ export interface DeployError {
 	field: ApiFieldError | null;
 }
 
+const BUILD_OUTPUT_TYPE = "dockerfile";
+
+function sizing(form: NewResourceForm, defaults: DefaultServiceConfig) {
+	const port = form.port.trim() === "" ? undefined : Number(form.port);
+	const replicas = { cpu: form.cpu.trim(), memory: form.memory.trim(), ...scalingSpec(form) };
+	const healthCheck = healthCheckSpec(form.health, defaults.healthCheck?.initialDelaySeconds ?? 0);
+	return { port, replicas, health: healthCheck === undefined ? {} : { healthCheck } };
+}
+
+type Sizing = ReturnType<typeof sizing>;
+
+function resourceRequest(
+	workspaceId: string,
+	env: Environment,
+	form: NewResourceForm,
+	{ port, replicas, health }: Sizing,
+) {
+	return {
+		workspaceId,
+		environmentId: env.id,
+		name: form.name,
+		type: ResourceType.SERVICE,
+		...(form.description.trim() === "" ? {} : { description: form.description.trim() }),
+		...(form.isPublic
+			? {
+					domain: {
+						domainSource: DomainSource.APP,
+						subdomain: form.subdomain,
+						appDomain: form.appDomain,
+					},
+				}
+			: {}),
+		spec: {
+			spec: {
+				case: "service" as const,
+				value: {
+					routing: { port },
+					regions: Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...replicas }])),
+					...health,
+				},
+			},
+		},
+	};
+}
+
+function deploymentRequest(
+	resourceId: string,
+	env: Environment,
+	form: NewResourceForm,
+	{ port, replicas, health }: Sizing,
+	build: { type: string; image?: string; buildId?: string },
+) {
+	return {
+		resourceId,
+		regions: form.regions,
+		environmentId: env.id,
+		spec: {
+			spec: {
+				case: "service" as const,
+				value: {
+					build,
+					regions: Object.fromEntries(form.regions.map((r) => [r, replicas])),
+					env: Object.fromEntries(envVars(form.vars)),
+					port,
+					command: commandEntries(form.command),
+					args: commandEntries(form.args),
+					...health,
+				},
+			},
+		},
+	};
+}
+
+/** What a source deploy has finished; a retry continues after these steps and never repeats them. */
+interface SourceProgress {
+	resourceId: string | undefined;
+	sourceSaved: boolean;
+	buildId: string | undefined;
+}
+
 export function useServiceDeploy(workspaceId: string, env: Environment) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
 	const [retainedResourceId, setRetainedResourceId] = useState<string>();
 	const [deployError, setDeployError] = useState<DeployError | null>(null);
+	const [retryable, setRetryable] = useState(false);
+	const sourceProgressRef = useRef<SourceProgress>({ resourceId: undefined, sourceSaved: false, buildId: undefined });
 
 	const removed = async (resourceId: string) => {
 		try {
@@ -46,61 +131,16 @@ export function useServiceDeploy(workspaceId: string, env: Environment) {
 		form: NewResourceForm,
 		defaults: DefaultServiceConfig,
 	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
-		const port = form.port.trim() === "" ? undefined : Number(form.port);
-		const replicas = { cpu: form.cpu.trim(), memory: form.memory.trim(), ...scalingSpec(form) };
-		const healthCheck = healthCheckSpec(form.health, defaults.healthCheck?.initialDelaySeconds ?? 0);
-		const health = healthCheck === undefined ? {} : { healthCheck };
+		const size = sizing(form, defaults);
 		try {
 			const deployments = createClient(DeploymentService, transport);
 			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, form.image);
-			const { resourceId } = await createClient(ResourceService, transport).createResource({
-				workspaceId,
-				environmentId: env.id,
-				name: form.name,
-				type: ResourceType.SERVICE,
-				...(form.description.trim() === "" ? {} : { description: form.description.trim() }),
-				...(form.isPublic
-					? {
-							domain: {
-								domainSource: DomainSource.APP,
-								subdomain: form.subdomain,
-								appDomain: form.appDomain,
-							},
-						}
-					: {}),
-				spec: {
-					spec: {
-						case: "service",
-						value: {
-							routing: { port },
-							regions: Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...replicas }])),
-							...health,
-						},
-					},
-				},
-			});
-			const envMap = Object.fromEntries(envVars(form.vars));
+			const { resourceId } = await createClient(ResourceService, transport).createResource(
+				resourceRequest(workspaceId, env, form, size),
+			);
 			const result = await (async (): Promise<{ error: string | null; cause: unknown }> => {
 				try {
-					await deployments.createDeployment({
-						resourceId,
-						regions: form.regions,
-						environmentId: env.id,
-						spec: {
-							spec: {
-								case: "service",
-								value: {
-									build: { type: "image", image },
-									regions: Object.fromEntries(form.regions.map((r) => [r, replicas])),
-									env: envMap,
-									port,
-									command: commandEntries(form.command),
-									args: commandEntries(form.args),
-									...health,
-								},
-							},
-						},
-					});
+					await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
 					return { error: null, cause: null };
 				} catch (err) {
 					return { error: getErrorMessage(err, "Couldn't start the deployment"), cause: err };
@@ -136,11 +176,71 @@ export function useServiceDeploy(workspaceId: string, env: Environment) {
 		}
 	};
 
+	// A service from a repository is created, given its source, built and deployed in turn. Once it has a
+	// build nothing is deleted: a failure leaves the service, source and build logs, and a retry carries on.
+	const attemptSource = async (
+		form: NewResourceForm,
+		defaults: DefaultServiceConfig,
+		source: SourceForm,
+	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
+		const done = sourceProgressRef.current;
+		const size = sizing(form, defaults);
+		let step = "create the service";
+		try {
+			if (done.resourceId === undefined) {
+				const created = await createClient(ResourceService, transport).createResource(
+					resourceRequest(workspaceId, env, form, size),
+				);
+				done.resourceId = created.resourceId;
+			}
+			const resourceId = done.resourceId;
+			if (!done.sourceSaved) {
+				step = "save the repository";
+				const github = createClient(GitHubService, transport);
+				const { revision } = await github.getSource({ resourceId, environmentId: env.id });
+				const dockerfilePath = sourceDockerfile(source);
+				await github.setSource({
+					resourceId,
+					environmentId: env.id,
+					revision,
+					repository: source.repository.trim(),
+					branch: source.branch.trim(),
+					folder: sourceFolder(source),
+					...(dockerfilePath === undefined ? {} : { dockerfilePath }),
+				});
+				done.sourceSaved = true;
+			}
+			if (done.buildId === undefined) {
+				step = "start the build";
+				const { build } = await createClient(BuildService, transport).createGitHubBuild({
+					resourceId,
+					environmentId: env.id,
+				});
+				if (build === undefined) throw new Error("The API returned no build");
+				done.buildId = build.id;
+			}
+			step = "create the deployment";
+			await createClient(DeploymentService, transport).createDeployment(
+				deploymentRequest(resourceId, env, form, size, { type: BUILD_OUTPUT_TYPE, buildId: done.buildId }),
+			);
+			return { error: null, resourceId };
+		} catch (err) {
+			const reason = getErrorMessage(err, "Failed");
+			const message =
+				done.buildId === undefined
+					? `Couldn't ${step}: ${reason}`
+					: `The build started, but Loco couldn't ${step}: ${reason}`;
+			return { error: { message, field: apiFieldError(err) }, resourceId: done.resourceId };
+		}
+	};
+
 	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
 		setDeployError(null);
 		setIsPending(true);
-		const result = await attempt(form, defaults);
+		const result =
+			form.source === undefined ? await attempt(form, defaults) : await attemptSource(form, defaults, form.source);
 		setRetainedResourceId(result.resourceId);
+		setRetryable(form.source !== undefined && result.error !== null && result.resourceId !== undefined);
 		setIsPending(false);
 		setDeployError(result.error);
 		void invalidateDeploys(queryClient, transport, workspaceId, result.resourceId);
@@ -151,6 +251,8 @@ export function useServiceDeploy(workspaceId: string, env: Environment) {
 	return {
 		isPending,
 		resourceId: retainedResourceId,
+		/** A service from a repository whose deployment failed after it was created; deploying again continues it. */
+		retryable,
 		deployError,
 		deploy,
 		clearError: () => {

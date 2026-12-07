@@ -8,6 +8,7 @@ import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
 import { isEnvKey } from "@/lib/dotenv";
 import { parseImage } from "@/lib/image";
 import { SUBDOMAIN_RE, type DomainCheck } from "@/lib/app-domain";
+import { firstSourceError, sourceErrors, type SourceForm } from "@/lib/github-source";
 import { slug } from "@/lib/slug";
 
 export const IMAGE_RE = /^([a-z0-9\-._]+(:[0-9]+)?(\/[a-z0-9\-._]+)*)(:[a-z0-9\-._]+)?(@sha256:[a-f0-9]{64})?$/;
@@ -28,6 +29,8 @@ export interface HealthForm {
 
 export interface NewResourceForm {
 	image: string;
+	/** Set when the service builds from a repository instead of running a container image. */
+	source: SourceForm | undefined;
 	name: string;
 	slug: string;
 	description: string;
@@ -49,6 +52,7 @@ export interface NewResourceForm {
 
 export interface FormErrors {
 	image: string | null;
+	source: string | null;
 	regions: string | null;
 	port: string | null;
 	subdomain: ReactNode;
@@ -159,7 +163,8 @@ export function validateForm(
 	replicaLimit: number,
 ): FormErrors {
 	return {
-		image: imageError(form.image),
+		image: form.source === undefined ? imageError(form.image) : null,
+		source: form.source === undefined ? null : firstSourceError(sourceErrors(form.source)),
 		regions: form.regions.length === 0 ? "Choose at least one region" : null,
 		port: portError(form),
 		subdomain: subdomainError(form, availability),
@@ -218,6 +223,7 @@ export function scalingSpec(form: Scaling) {
 export function firstError(errors: FormErrors): ReactNode {
 	const ordered: ReactNode[] = [
 		errors.image,
+		errors.source,
 		errors.regions,
 		errors.port,
 		errors.subdomain,

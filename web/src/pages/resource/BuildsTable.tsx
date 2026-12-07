@@ -58,7 +58,7 @@ function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string })
 				aria-busy={log.isLoading}
 				className="rounded-lg bg-panel px-4 py-4 font-mono text-[12.5px] text-fg3 shadow-[inset_0_0_0_1px_var(--line)]"
 			>
-				{log.isLoading ? "Loading logs…" : emptyBuildLogText(build.status)}
+				{log.isLoading ? "Loading logs…" : emptyBuildLogText(build.status, build.sourceType)}
 			</div>
 		);
 	}
@@ -313,7 +313,7 @@ function buildColumns(
 			size: 140,
 			minSize: 90,
 			enableHiding: false,
-			cell: ({ row: { original: build } }) => <StatusBadge {...buildStatusStyle(build.status)} />,
+			cell: ({ row: { original: build } }) => <StatusBadge {...buildStatusStyle(build.status, build.sourceType)} />,
 		},
 		{
 			id: "build",

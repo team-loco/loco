@@ -361,7 +361,10 @@ export function DeploymentsSection({
 	});
 	const [selectedBuild, setSelectedBuild] = useState<string | null>(null);
 	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild });
-	const selectedStatus = selected.data?.build === undefined ? undefined : buildStatusStyle(selected.data.build.status);
+	const selectedStatus =
+		selected.data?.build === undefined
+			? undefined
+			: buildStatusStyle(selected.data.build.status, selected.data.build.sourceType);
 	const [hist, setHist] = useQueryState("hist", runs === undefined ? histParser : runsHistParser);
 
 	const regionIndex = new Map(regions.map((r, i) => [r.name, i]));

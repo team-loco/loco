@@ -12,5 +12,6 @@ export const pageImporters = {
 	Tokens: async () => await import("@/pages/Tokens"),
 	System: async () => await import("@/pages/System"),
 	Organizations: async () => await import("@/pages/Organizations"),
+	GitHubSetup: async () => await import("@/pages/GitHubSetup"),
 	DashboardRedirect: async () => await import("@/pages/DashboardRedirect"),
 } as const;

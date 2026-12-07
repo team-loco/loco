@@ -68,6 +68,7 @@ const SystemObservability = lazy(async () => ({ default: (await pageImporters.Sy
 const SystemAddCluster = lazy(async () => ({ default: (await pageImporters.System()).SystemAddCluster }));
 const SystemOperators = lazy(async () => ({ default: (await pageImporters.System()).SystemOperators }));
 const SystemUsers = lazy(async () => ({ default: (await pageImporters.System()).SystemUsers }));
+const GitHubSetup = lazy(async () => ({ default: (await pageImporters.GitHubSetup()).GitHubSetup }));
 const DashboardRedirect = lazy(async () => ({ default: (await pageImporters.DashboardRedirect()).DashboardRedirect }));
 
 import { onSessionExpired, transport } from "./auth/connect-transport";
@@ -186,6 +187,15 @@ export function AppRoutes() {
 							<>
 								<PageTitle title="Organizations" />
 								<Organizations />
+							</>
+						}
+					/>
+					<Route
+						path="/github/setup"
+						element={
+							<>
+								<PageTitle title="Connect GitHub" />
+								<GitHubSetup />
 							</>
 						}
 					/>
