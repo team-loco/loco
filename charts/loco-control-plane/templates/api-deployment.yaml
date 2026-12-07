@@ -128,6 +128,23 @@ spec:
             - name: LOCO_SYSTEM_READERS
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- with .Values.api.github }}
+            {{- if .appId }}
+            {{- if not (and .appSlug .clientId .existingSecret.name) }}
+            {{- fail "api.github.appId needs api.github.appSlug, api.github.clientId and api.github.existingSecret.name" }}
+            {{- end }}
+            - name: LOCO_GITHUB_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret.name | quote }}
+                  key: {{ .existingSecret.privateKeyKey | quote }}
+            - name: LOCO_GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret.name | quote }}
+                  key: {{ .existingSecret.clientSecretKey | quote }}
+            {{- end }}
+            {{- end }}
             - name: LOCO_TRUSTED_PROXY_HOPS
               value: {{ .Values.api.trustedProxyHops | quote }}
             {{- with .Values.api.invitationTtl }}

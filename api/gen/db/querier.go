@@ -22,6 +22,8 @@ type Querier interface {
 	BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, error)
 	BuildUsedByOtherDeployments(ctx context.Context, arg BuildUsedByOtherDeploymentsParams) (bool, error)
 	BumpEnvironmentRevision(ctx context.Context, id uuid.UUID) error
+	// Returns no row when the resource has no configuration in the environment or its revision moved.
+	BumpResourceEnvironmentRevisionIf(ctx context.Context, arg BumpResourceEnvironmentRevisionIfParams) (int64, error)
 	BumpResourceEnvironmentRevisions(ctx context.Context, id uuid.UUID) error
 	CancelBuild(ctx context.Context, arg CancelBuildParams) (CancelBuildRow, error)
 	// Records a cancel request on an unfinished run; its outcome stays until its cluster reports how
@@ -115,6 +117,7 @@ type Querier interface {
 	// session is fully dead once the refresh token expires (access expiry alone is not enough)
 	DeleteExpiredSessionTokens(ctx context.Context) error
 	DeleteExpiredUsedRefreshTokens(ctx context.Context) error
+	DeleteGitHubSource(ctx context.Context, arg DeleteGitHubSourceParams) (int64, error)
 	DeleteOrg(ctx context.Context, id uuid.UUID) error
 	DeleteResource(ctx context.Context, id uuid.UUID) error
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
@@ -176,6 +179,8 @@ type Querier interface {
 	GetEnvironmentByID(ctx context.Context, id uuid.UUID) (Environment, error)
 	GetEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
 	GetEventStreamPosition(ctx context.Context) (int64, error)
+	GetGitHubInstallation(ctx context.Context, arg GetGitHubInstallationParams) (GithubInstallation, error)
+	GetGitHubSource(ctx context.Context, arg GetGitHubSourceParams) (GithubSource, error)
 	GetIdentity(ctx context.Context, arg GetIdentityParams) (Identity, error)
 	GetIdentityForUser(ctx context.Context, userID uuid.UUID) (Identity, error)
 	GetInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
@@ -238,6 +243,8 @@ type Querier interface {
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
 	IsOrgMemberEmail(ctx context.Context, arg IsOrgMemberEmailParams) (bool, error)
+	// Returns no row when another organization already owns the installation.
+	LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInstallationParams) (GithubInstallation, error)
 	ListAPITokensForEntity(ctx context.Context, arg ListAPITokensForEntityParams) ([]ListAPITokensForEntityRow, error)
 	// Keep these predicates aligned with OrgAdminHasNoActiveSuccessor, which DeleteUser checks.
 	ListAccountDeletionBlockingOrganizations(ctx context.Context, arg ListAccountDeletionBlockingOrganizationsParams) ([]ListAccountDeletionBlockingOrganizationsRow, error)
@@ -298,6 +305,7 @@ type Querier interface {
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) ([]GithubInstallation, error)
 	ListInstallWebhooks(ctx context.Context) ([]Webhook, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
 	// The jobs among resource_ids configured in the environment that the caller can read, with the
@@ -547,6 +555,7 @@ type Querier interface {
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
+	UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error)
 	UpsertJobRunAttempt(ctx context.Context, arg UpsertJobRunAttemptParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)
 	UpsertPlacement(ctx context.Context, arg UpsertPlacementParams) (UpsertPlacementRow, error)

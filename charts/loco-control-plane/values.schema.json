@@ -207,6 +207,46 @@
           "type": "string",
           "minLength": 1
         },
+        "github": {
+          "type": "object",
+          "properties": {
+            "apiUrl": {
+              "type": "string"
+            },
+            "appId": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "appSlug": {
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string"
+            },
+            "existingSecret": {
+              "type": "object",
+              "properties": {
+                "clientSecretKey": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "privateKeyKey": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "image": {
           "type": "object",
           "required": [

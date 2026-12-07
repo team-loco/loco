@@ -224,6 +224,32 @@ CREATE INDEX idx_resource_environments_environment ON resource_environments (env
 
 CREATE INDEX idx_resource_environments_resource_workspace ON resource_environments (resource_id, workspace_id);
 
+-- A GitHub App installation linked to the one organization whose user connected it.
+CREATE TABLE github_installations (
+    -- GitHub's installation ID
+    id BIGINT PRIMARY KEY,
+    org_id UUID NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+    account_login TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+);
+
+CREATE INDEX idx_github_installations_org ON github_installations (org_id);
+
+-- The repository a resource builds from in one environment, read through one installation of its organization.
+CREATE TABLE github_sources (
+    resource_id UUID NOT NULL,
+    environment_id UUID NOT NULL,
+    installation_id BIGINT NOT NULL REFERENCES github_installations (id) ON DELETE CASCADE,
+    repository TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    dockerfile_path TEXT,
+    PRIMARY KEY (resource_id, environment_id),
+    FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_github_sources_installation ON github_sources (installation_id);
+
 -- Secret values of one environment, AES-256-GCM ciphertext under the environment's data-encryption key
 CREATE TABLE
     secrets (
