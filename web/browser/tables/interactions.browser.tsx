@@ -413,7 +413,7 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	await resizeAndRemount(table, "Time", "ArrowRight", "Resource", async () => {
 		const widths = () => new URLSearchParams(result.router.state.location.search).get("widths")?.split(",");
 		await expect.poll(widths).toContain(`time:${Math.round(width(table, "Time"))}`);
-		await expect.poll(widths).toContain(`attribute:resource:${Math.round(width(table, "Resource"))}`);
+		await expect.poll(widths).toContain(`resource:${Math.round(width(table, "Resource"))}`);
 		const shared = result.router.state.location.search;
 		await result.unmount();
 		return await renderTraces(logsApi(), shared);

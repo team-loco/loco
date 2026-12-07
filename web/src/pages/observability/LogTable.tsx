@@ -58,7 +58,7 @@ function logColumns({
 			cell: ({ row }) => <TimeCell row={row.original} dated={dated} />,
 		},
 		...columns.map((c): DataColumn<LogRow> => ({
-			id: `attribute:${c}`,
+			id: c,
 			header: () => (
 				<>
 					<span className="truncate">{columnLabel(c)}</span>
