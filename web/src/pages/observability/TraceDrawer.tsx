@@ -110,6 +110,7 @@ function TraceView({
 		),
 		linkedFromTruncated: links?.linkedFromTruncated ?? false,
 		linkedTo: links?.linkedTo ?? [],
+		linkedToTruncated: links?.linkedToTruncated ?? false,
 	};
 	const openLinks = () => {
 		const span = trace?.spans.find(

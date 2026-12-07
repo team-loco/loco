@@ -151,7 +151,7 @@ export function gatewayTraceSpans(): TraceSpan[] {
 
 export function traceApi(
 	spans = traceSpans(),
-	links: Partial<Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated" | "linkedTo">> = {},
+	links: Partial<Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated" | "linkedTo" | "linkedToTruncated">> = {},
 ) {
 	const summaries = [
 		rootName,

@@ -99,7 +99,10 @@ export interface TraceSummary {
 }
 
 /** The spans of other traces that link to or from an open trace, as the API resolved them. */
-export type TraceLinks = Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated" | "linkedTo">;
+export type TraceLinks = Pick<
+	GetTraceResponse,
+	"linkedFrom" | "linkedFromTruncated" | "linkedTo" | "linkedToTruncated"
+>;
 
 export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
 	const groups = new Map<string, TraceSpan[]>();

@@ -321,21 +321,30 @@ func TestGetTraceReturnsSpansItLinksTo(t *testing.T) {
 	ws, env := testWorkspaceID, testEnvironmentID
 	otherWorkspaceTrace, workerTrace := fmt.Sprintf("%032x", 3), fmt.Sprintf("%032x", 4)
 	unstoredTrace := fmt.Sprintf("%032x", 5)
-	// The root span links twice to one target and once to each of the others.
-	linkTraces := []string{
-		otherTraceID, knownTraceID, otherWorkspaceTrace, workerTrace, unstoredTrace, otherTraceID, otherTraceID,
+	// The root span links twice to one target and once to each of the others, after a full cap of
+	// links that lack a trace or span ID.
+	linkTraces := make([]string, 0, linkedToLimit+7)
+	linkSpans := make([]string, 0, linkedToLimit+7)
+	for i := range linkedToLimit {
+		if i%2 == 0 {
+			linkTraces, linkSpans = append(linkTraces, ""), append(linkSpans, fmt.Sprintf("%016x", i))
+		} else {
+			linkTraces, linkSpans = append(linkTraces, fmt.Sprintf("%032x", i+linkedToLimit)), append(linkSpans, "")
+		}
 	}
-	linkSpans := []string{earlierSpan, childSpan, foreignSpan, workerSpan, unstoredSpan, laterSpan, earlierSpan}
+	linkTraces = append(linkTraces,
+		otherTraceID, knownTraceID, otherWorkspaceTrace, workerTrace, unstoredTrace, otherTraceID, otherTraceID,
+	)
+	linkSpans = append(linkSpans, earlierSpan, childSpan, foreignSpan, workerSpan, unstoredSpan, laterSpan, earlierSpan)
 	insertLinkedSpans(t, f, testResourceID, []linkedSpan{
 		{30 * time.Second, otherTraceID, earlierSpan, ws, env, nil, nil},
 		{time.Minute, knownTraceID, rootSpan, ws, env, linkTraces, linkSpans},
 		{time.Minute, knownTraceID, childSpan, ws, env, nil, nil},
-		// A fraction of a second past the target trace's lookup bounds.
-		{2*time.Minute + 900*time.Millisecond, otherTraceID, laterSpan, ws, env, nil, nil},
+		{2 * time.Minute, otherTraceID, laterSpan, ws, env, nil, nil},
 		{2 * time.Minute, otherWorkspaceTrace, foreignSpan, testOtherWorkspaceID, env, nil, nil},
 	})
 	insertLinkedSpans(t, f, testWorkerResourceID, []linkedSpan{
-		{3*time.Minute + 900*time.Millisecond, workerTrace, workerSpan, ws, env, nil, nil},
+		{3 * time.Minute, workerTrace, workerSpan, ws, env, nil, nil},
 	})
 	get := func(resources ...string) *observabilityv1.GetTraceResponse {
 		t.Helper()

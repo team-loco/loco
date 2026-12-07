@@ -209,13 +209,7 @@ export function SpanPanel({
 						))}
 					</TabsList>
 					<TabsContent value="Links" className="pt-2">
-						<SpanLinks
-							span={selected}
-							spans={trace.spans}
-							linkedTo={links.linkedTo}
-							linkedFrom={linkedFrom}
-							truncated={links.linkedFromTruncated}
-						/>
+						<SpanLinks span={selected} spans={trace.spans} links={links} linkedFrom={linkedFrom} />
 					</TabsContent>
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">

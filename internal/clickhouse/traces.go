@@ -144,7 +144,7 @@ func (c *Client) linkedTo(
 
 type spanRef struct{ traceID, spanID string }
 
-// linkTargets returns the distinct link targets outside the trace, in span and link order, up to
+// linkTargets returns the distinct link targets in other traces, in span and link order, up to
 // linkedToLimit, and whether more exist.
 func linkTargets(traceID string, spans []*observabilityv1.TraceSpan) ([]spanRef, bool) {
 	var targets []spanRef
@@ -152,6 +152,10 @@ func linkTargets(traceID string, spans []*observabilityv1.TraceSpan) ([]spanRef,
 	for _, span := range spans {
 		for _, link := range span.GetLinks() {
 			target := spanRef{link.GetTraceId(), link.GetSpanId()}
+			// A link without both IDs names no span.
+			if target.traceID == "" || target.spanID == "" {
+				continue
+			}
 			if target.traceID == traceID || seen[target] {
 				continue
 			}
@@ -165,44 +169,34 @@ func linkTargets(traceID string, spans []*observabilityv1.TraceSpan) ([]spanRef,
 	return targets, false
 }
 
-// buildLinkedToQuery reads the target spans in one query. The target traces' bounds in the trace ID
-// lookup limit the partitions it reads.
+// buildLinkedToQuery reads the target spans in one query; idx_trace_id selects their granules.
 func buildLinkedToQuery(
 	scope *observabilityv1.Scope,
 	targets []spanRef,
 	timeout time.Duration,
 ) (string, []any) {
 	b := &positionalBinder{}
+	where := traceScope(scope, b)
 	traceIDs := make([]string, 0, len(targets))
 	for _, target := range targets {
 		if !slices.Contains(traceIDs, target.traceID) {
 			traceIDs = append(traceIDs, target.traceID)
 		}
 	}
-	traceIn := func() string {
-		placeholders := make([]string, len(traceIDs))
-		for i, id := range traceIDs {
-			placeholders[i] = b.str(id)
-		}
-		return "TraceId IN (" + strings.Join(placeholders, ",") + ")"
+	placeholders := make([]string, len(traceIDs))
+	for i, traceID := range traceIDs {
+		placeholders[i] = b.str(traceID)
 	}
-	bounds := "(SELECT (min(Start), max(End)) FROM otel_traces_trace_id_ts WHERE " +
-		strings.Join(append(traceScope(scope, b), traceIn()), " AND ") + ")"
-	where := append(traceScope(scope, b), traceIn())
 	pairs := make([]string, len(targets))
 	for i, target := range targets {
 		pairs[i] = "(" + b.str(target.traceID) + "," + b.str(target.spanID) + ")"
 	}
 	where = append(where,
+		"TraceId IN ("+strings.Join(placeholders, ",")+")",
 		"(TraceId, SpanId) IN ("+strings.Join(pairs, ",")+")",
-		// The lookup stores whole seconds, so include the fractional part of the final second. The bounds
-		// are DateTime64: ClickHouse compares Timestamp with a DateTime in whole seconds.
-		"Timestamp >= toDateTime64(bounds.1, 9)",
-		"Timestamp < toDateTime64(bounds.2, 9) + INTERVAL 1 SECOND",
 	)
 	// DISTINCT folds a span stored more than once into one row.
-	query := "WITH " + bounds + " AS bounds " +
-		"SELECT DISTINCT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
+	query := "SELECT DISTINCT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
 		"FROM otel_traces WHERE " + strings.Join(where, " AND ") +
 		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC" +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))

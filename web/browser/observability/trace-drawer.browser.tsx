@@ -272,18 +272,22 @@ test("span links select within a trace and open another trace with zoom reset", 
 		.toHaveAttribute("aria-selected", "true");
 });
 
-test("a link whose target the API did not resolve shows its IDs", async () => {
+test("links whose targets the API did not resolve show their IDs and the lookup cap", async () => {
 	const spans = traceSpans();
 	spans[11]!.links.push(create(TraceSpanLinkSchema, {}));
-	const { api } = traceApi(spans);
+	const { api } = traceApi(spans, { linkedToTruncated: true });
 	await renderTraces(api, `&trace=${traceId}`);
 	await flame()
 		.getByRole("button", { name: /^payment Charge · attempt 2,/ })
 		.click();
 	await attributes().getByRole("tab", { name: "Links", exact: true }).click();
-	const links = drawer().getByRole("region", { name: "Span links" }).getByRole("listitem");
+	const region = drawer().getByRole("region", { name: "Span links" });
+	const links = region.getByRole("listitem");
 	await expect.element(links.nth(1)).toMatchTextContent(`${linkedTrace}, ${linkedSpan}`);
 	await expect.element(links.nth(2)).toMatchTextContent("No trace ID, no span ID");
+	await expect
+		.element(region.getByText("Only the first spans this trace links to show details.", { exact: true }))
+		.toBeVisible();
 });
 
 test("lists the spans of other traces that link to a span and opens one", async () => {

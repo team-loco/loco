@@ -8,25 +8,23 @@ import { formatClock } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
-import { durationLabel, spanError, spanLinkSearch, spanStatus, timestampMs } from "./traces";
+import { durationLabel, spanError, spanLinkSearch, spanStatus, timestampMs, type TraceLinks } from "./traces";
 
 export function SpanLinks({
 	span,
 	spans,
-	linkedTo,
+	links,
 	linkedFrom,
-	truncated,
 }: {
 	span: TraceSpan;
 	spans: TraceSpan[];
-	linkedTo: TraceLinkTarget[];
+	links: TraceLinks;
 	linkedFrom: TraceLinkedFrom[];
-	truncated: boolean;
 }) {
 	const { search } = useLocation();
 	// A link within the trace resolves to one of its spans; the API resolves links to other traces.
 	const target = (traceId: string, spanId: string) =>
-		(traceId === span.traceId ? spans : linkedTo).find(
+		(traceId === span.traceId ? spans : links.linkedTo).find(
 			(candidate) => candidate.traceId === traceId && candidate.spanId === spanId,
 		);
 	return (
@@ -68,6 +66,9 @@ export function SpanLinks({
 							);
 						})}
 					</ol>
+					{links.linkedToTruncated && (
+						<p className="m-0 mt-2 text-[12px] text-fg3">Only the first spans this trace links to show details.</p>
+					)}
 				</section>
 			)}
 			{linkedFrom.length > 0 && (
@@ -85,7 +86,7 @@ export function SpanLinks({
 							</li>
 						))}
 					</ol>
-					{truncated && (
+					{links.linkedFromTruncated && (
 						<p className="m-0 mt-2 text-[12px] text-fg3">Only the earliest spans that link to this trace are shown.</p>
 					)}
 				</section>
