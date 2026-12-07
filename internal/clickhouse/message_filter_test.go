@@ -18,8 +18,9 @@ func TestQueryLogsMatchesPathsInTheJSONMessage(t *testing.T) {
 		suffix = `{"user":{"id":"42x"}}`
 		items  = `{"items":[{"sku":"A-1"},{"sku":"B-2"}],"n":null}`
 		spaced = " {\n  \"user\": {\"id\": 42}\n}"
+		whole  = `{"user":{"id":42.0}}`
 	)
-	bodies := []string{ada, cafe, text, suffix, items, spaced}
+	bodies := []string{ada, cafe, text, suffix, items, spaced, whole}
 	batch, err := f.conn.PrepareBatch(t.Context(), "INSERT INTO otel_logs ("+logsInsertColumns+")")
 	if err != nil {
 		t.Fatal(err)
@@ -37,10 +38,10 @@ func TestQueryLogsMatchesPathsInTheJSONMessage(t *testing.T) {
 	f.start = f.end
 	f.end = f.start.Add(time.Duration(len(bodies)) * time.Nanosecond)
 	for query, want := range map[string][]string{
-		"@user.id:42":         {ada, spaced},
+		"@user.id:42":         {ada, spaced, whole},
 		"-@user.id:42":        {cafe, text, suffix, items},
-		"@user.id:4*":         {ada, suffix, spaced},
-		"@user.id:>10":        {ada, spaced},
+		"@user.id:4*":         {ada, suffix, spaced, whole},
+		"@user.id:>10":        {ada, spaced, whole},
 		"@user.id:5..10":      {cafe},
 		"@user.name:Ada":      {ada},
 		"@user.name:ada":      {},
@@ -55,7 +56,7 @@ func TestQueryLogsMatchesPathsInTheJSONMessage(t *testing.T) {
 		"@items[1].sku:B-2":   {items},
 		"@user:x":             {},
 		"user.id:7":           {},
-		"@user.id:42 OR open": {ada, cafe, spaced},
+		"@user.id:42 OR open": {ada, cafe, spaced, whole},
 	} {
 		t.Run(query, func(t *testing.T) {
 			expr, err := logquery.Parse(query)

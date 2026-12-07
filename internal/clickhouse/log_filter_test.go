@@ -64,8 +64,8 @@ func TestLogFilterSQLReadsPathsFromTheMessageAndKeysFromAttributes(t *testing.T)
 	}{
 		{
 			"@user.id:42",
-			"(hasAllTokens(lower(Body), [?, ?]) AND JSONExtractString(Body, ?, ?) = ?)",
-			[]any{"user", "id", "user", "id", "42"},
+			"(hasAllTokens(lower(Body), [?, ?, ?]) AND JSONExtractString(Body, ?, ?) = ?)",
+			[]any{"user", "id", "42", "user", "id", "42"},
 		},
 		{
 			"@roles[1]:Admin*",
@@ -102,6 +102,8 @@ func TestMessageWordsLeaveOutTextEncodersRewrite(t *testing.T) {
 		`@backslash:"a\\b"`:           "backslash",
 		"@amount:1.50":                "amount",
 		"@total:1e3":                  "total",
+		"@user.id:4242":               "user id 4242",
+		"@delta:-7":                   "delta 7",
 		"@ms:>1":                      "ms",
 		"@tags[0]:x":                  "tags x",
 		"@naïve:yes":                  "yes",

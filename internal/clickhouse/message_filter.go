@@ -44,8 +44,8 @@ func messageSQL(field logquery.Field, b binder) string {
 // messageWords returns the lowercase words a JSON message holds whenever the field matches it: the
 // words of its path's keys and of an exact or prefix value, without a prefix's last, partial word.
 // Text a JSON encoder may write differently is left out: anything a common encoder escapes, such as
-// non-ASCII letters, quotes, < and &, and a value that could be a number, which JSONExtractString
-// rewrites (1.50 reads as 1.5).
+// non-ASCII letters, quotes, < and &, and a value that could be a number with a fraction or an
+// exponent, which JSONExtractString rewrites (1.50 reads as 1.5). A whole number keeps its digits.
 func messageWords(field logquery.Field) []string {
 	var words []string
 	for _, step := range field.Path {
@@ -56,7 +56,7 @@ func messageWords(field logquery.Field) []string {
 	if field.Match != logquery.Equal && field.Match != logquery.Prefix {
 		return words
 	}
-	if !verbatim(field.Value) || strings.Trim(field.Value, "0123456789.eE+-") == "" {
+	if !verbatim(field.Value) || fractional(field.Value) {
 		return words
 	}
 	value := tokens(field.Value)
@@ -64,6 +64,11 @@ func messageWords(field logquery.Field) []string {
 		value = value[:len(value)-1]
 	}
 	return append(words, value...)
+}
+
+// fractional reports whether text could be a number with a fraction or an exponent.
+func fractional(text string) bool {
+	return strings.Trim(text, "0123456789.eE+-") == "" && strings.ContainsAny(text, ".eE+")
 }
 
 // verbatim reports whether JSON encoders write text as it is: ASCII letters and digits and
