@@ -183,3 +183,12 @@ test("column search suggests loaded log attributes without colliding with fixed 
 	}
 	await expect.element(lines().getByRole("columnheader", { name: "Level", exact: true })).toBeVisible();
 });
+
+test("an unmatched key is offered as an attribute column in the same list", async () => {
+	await setup();
+	await page.getByRole("button", { name: "Add a column", exact: true }).click();
+	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("not.loaded");
+	await page.getByRole("option", { name: "Add attribute “not.loaded”", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(lines().getByRole("columnheader", { name: "not.loaded", exact: true })).toBeVisible();
+});

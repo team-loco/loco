@@ -1,7 +1,7 @@
 import { attributeGroup } from "@/lib/attribute-groups";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { functionalUpdate } from "@tanstack/react-table";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { RemoveColumnButton } from "@/components/design/ColumnPicker";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -122,10 +122,14 @@ export function LogTable({
 }) {
 	const { installation } = useObs();
 	const pickable = pickableColumns(installation);
-	const attributes = rows.flatMap((row) => [
-		...Object.keys(row.entry.resourceAttributes),
-		...Object.keys(row.entry.logAttributes),
-	]);
+	const attributes = useMemo(
+		() => [
+			...new Set(
+				rows.flatMap((row) => [...Object.keys(row.entry.resourceAttributes), ...Object.keys(row.entry.logAttributes)]),
+			),
+		],
+		[rows],
+	);
 	const choices = [...new Set([...pickable, ...columns, ...attributes.map((key) => ATTRIBUTE_PREFIX + key)])];
 	const table = useDataTable("logs", {
 		columnPicker: {
