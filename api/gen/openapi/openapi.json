@@ -11357,7 +11357,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[0-9a-fA-F]{32}$"
+              "pattern": "^[0-9a-f]{32}$"
             },
             "title": "trace_ids",
             "maxItems": 200,
@@ -20164,7 +20164,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[0-9a-fA-F]{32}$"
+              "pattern": "^[0-9a-f]{32}$"
             },
             "title": "trace_ids",
             "maxItems": 200,

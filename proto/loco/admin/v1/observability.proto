@@ -235,7 +235,7 @@ message ListTracesRequest {
     max_items: 200
     unique: true
     items: {
-      string: {pattern: "^[0-9a-fA-F]{32}$"}
+      string: {pattern: "^[0-9a-f]{32}$"}
     }
   }];
 

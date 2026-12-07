@@ -390,7 +390,7 @@ message TraceScope {
     max_items: 200
     unique: true
     items: {
-      string: {pattern: "^[0-9a-fA-F]{32}$"}
+      string: {pattern: "^[0-9a-f]{32}$"}
     }
   }];
   repeated string resource_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
