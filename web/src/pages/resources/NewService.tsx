@@ -209,6 +209,9 @@ function ImageStep({
 		edited && error !== null && image.trim() !== "" ? "Use registry/repository:tag or an @sha256 digest." : null;
 	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
 
+	// An empty name is only an error once the user has typed in the field, or when a derived name fails.
+	const shownNameErr = fromImage || name !== "" ? nameErr : null;
+
 	const waiting = scopes.isLoading || loading;
 	const ready = !waiting && error === null && nameErr === null;
 	const notice = waiting
@@ -269,13 +272,13 @@ function ImageStep({
 					</Field>
 				)}
 				{error === null && (
-					<Field label="Name" error={nameErr}>
+					<Field label="Name" error={shownNameErr}>
 						<Input
 							autoFocus={!fromImage}
 							value={name}
 							className="h-9"
 							autoComplete="off"
-							aria-invalid={nameErr !== null}
+							aria-invalid={shownNameErr !== null}
 							onChange={(e) => {
 								onName(e.target.value);
 							}}
