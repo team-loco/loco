@@ -39,7 +39,7 @@ test("resource readers render canned logs with the production environment and th
 	for (const method of ["queryLogs", "queryLogBuckets"] as const) {
 		expect(api.requests(ObservabilityService, method).length).toBeGreaterThan(0);
 		for (const request of api.requests(ObservabilityService, method))
-			expect(request).toMatchObject({ workspaceId: "wks-1", environmentId: "env-1", resourceIds: ["res-1"] });
+			expect(request.scope).toMatchObject({ workspaceId: "wks-1", environmentId: "env-1", resourceIds: ["res-1"] });
 	}
 });
 test("resource readers render canned metrics with the production environment and their readable scope", async () => {
@@ -53,10 +53,8 @@ test("resource readers render canned metrics with the production environment and
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
 	for (const request of api.requests(ObservabilityService, "queryMetrics"))
 		expect(request).toMatchObject({
-			workspaceId: "wks-1",
-			environmentId: "env-1",
+			scope: { workspaceId: "wks-1", environmentId: "env-1", resourceIds: [] },
 			readableResources: true,
-			resourceIds: [],
 		});
 });
 test("resource readers render canned traces with the production environment and their readable scope", async () => {

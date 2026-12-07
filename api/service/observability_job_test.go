@@ -58,8 +58,13 @@ func TestRunQueriesReadTheLinesOfThatRunsJob(t *testing.T) {
 	} {
 		t.Run(query, func(t *testing.T) {
 			response, err := client.QueryLogs(callerContext(t, workspaceReader), &observabilityv1.QueryLogsRequest{
-				WorkspaceId: workspace.String(), Query: query,
-				StartTime: timestamppb.New(timestamp), EndTime: timestamppb.New(timestamp), PageSize: 2,
+				Scope: &observabilityv1.Scope{WorkspaceId: workspace.String()},
+				Params: &observabilityv1.QueryLogsParams{
+					Query:     query,
+					StartTime: timestamppb.New(timestamp),
+					EndTime:   timestamppb.New(timestamp),
+					PageSize:  2,
+				},
 			})
 			if err != nil {
 				t.Fatal(err)

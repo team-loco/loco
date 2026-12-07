@@ -74,7 +74,7 @@ function inspectionApi() {
 					{
 						points: Array.from({ length: 13 }, (_, i) => ({
 							timestamp: timestampFromMs(at - (12 - i) * 300_000),
-							value: request.metricName.includes("memory") ? 1024 ** 3 : 0.25 + i * 0.03,
+							value: request.params!.metricName.includes("memory") ? 1024 ** 3 : 0.25 + i * 0.03,
 						})),
 					},
 				],

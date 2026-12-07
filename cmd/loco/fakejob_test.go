@@ -82,7 +82,7 @@ func cmdFakeJob(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string
 	case "log-query":
 		requireArgs(ts, neg, args, 2, "fakeapi log-query <query>")
 		queries := api.platform.logQueries
-		if len(queries) == 0 || queries[len(queries)-1].GetQuery() != args[1] {
+		if len(queries) == 0 || queries[len(queries)-1].GetParams().GetQuery() != args[1] {
 			ts.Fatalf("fakeapi: last log query is not %q: %v", args[1], queries)
 		}
 	default:

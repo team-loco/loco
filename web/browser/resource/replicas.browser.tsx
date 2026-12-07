@@ -50,9 +50,9 @@ function replicasFixture({ fresh = false, count = 2 } = {}) {
 					series: [{ resourceId: "res-1", points: [{ timestamp: timestampFromMs(now - 60_000), value: 0.42 }] }],
 				};
 			}
-			const values = request.metricName.includes("cpu") ? [0.45, 0.9] : [0.6, 0.99];
+			const values = request.params!.metricName.includes("cpu") ? [0.45, 0.9] : [0.6, 0.99];
 			const series = regions.flatMap((region) => {
-				if (region.region !== request.region) return [];
+				if (region.region !== request.params!.region) return [];
 				const sampleCount = region.region === WEST ? 2 : 1;
 				return region.replicas.slice(0, sampleCount).map((replica, index) => ({
 					resourceId: "res-1",
@@ -98,7 +98,10 @@ test("replica popovers show identity, state, restarts and usage, close and link 
 	await expect.element(popover()).not.toBeInTheDocument();
 	for (const region of [WEST, EAST])
 		for (const metricName of ["k8s.pod.cpu.limit.utilization", "k8s.pod.memory.limit.utilization"]) {
-			expect(api.requests(ObservabilityService, "queryMetrics")).toEqual(
+			const sent = api
+				.requests(ObservabilityService, "queryMetrics")
+				.map((request) => ({ ...request.scope, ...request.params, byPod: request.byPod }));
+			expect(sent).toEqual(
 				expect.arrayContaining([expect.objectContaining({ region, resourceIds: ["res-1"], metricName, byPod: true })]),
 			);
 		}

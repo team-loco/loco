@@ -18,10 +18,11 @@ for (const view of ["logs", "metrics", "traces", "activity"] as const)
 				return {};
 			};
 			if (view === "activity") api.on(EventService, { listEvents: async (req) => await answer(req.endTime) });
-			else if (view === "logs") api.on(ObservabilityService, { queryLogs: async (req) => await answer(req.endTime) });
+			else if (view === "logs")
+				api.on(ObservabilityService, { queryLogs: async (req) => await answer(req.params!.endTime) });
 			else if (view === "metrics")
-				api.on(ObservabilityService, { queryMetrics: async (req) => await answer(req.endTime) });
-			else api.on(ObservabilityService, { listTraces: async (req) => await answer(req.endTime) });
+				api.on(ObservabilityService, { queryMetrics: async (req) => await answer(req.params!.endTime) });
+			else api.on(ObservabilityService, { listTraces: async (req) => await answer(req.params!.endTime) });
 			const end = Date.now() - 3_600_000;
 			let query = `&view=${view === "activity" ? "metrics" : view}`;
 			if (fixed) query += `&from=${end - 3_600_000}&to=${end}`;

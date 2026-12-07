@@ -110,14 +110,17 @@ test("an old failure with a removed replica shows bounded before/after logs with
 	const requests = f.api.requests(ObservabilityService, "queryLogs");
 	expect(requests).toHaveLength(2);
 	for (const r of requests) {
-		expect(r).toMatchObject({ query: "@replica:progress-new-1", environmentId: "env-1", resourceIds: ["res-0"] });
-		expect(Number(r.startTime!.seconds) * 1000).toBeGreaterThanOrEqual(Math.floor((at - 300000) / 1000) * 1000);
-		expect(Number(r.endTime!.seconds) * 1000).toBeLessThanOrEqual(at + 300000);
+		expect(r).toMatchObject({
+			scope: { environmentId: "env-1", resourceIds: ["res-0"] },
+			params: { query: "@replica:progress-new-1" },
+		});
+		expect(Number(r.params!.startTime!.seconds) * 1000).toBeGreaterThanOrEqual(Math.floor((at - 300000) / 1000) * 1000);
+		expect(Number(r.params!.endTime!.seconds) * 1000).toBeLessThanOrEqual(at + 300000);
 	}
-	expect(Math.min(...requests.map((r) => Number(r.startTime!.seconds) * 1000))).toBe(
+	expect(Math.min(...requests.map((r) => Number(r.params!.startTime!.seconds) * 1000))).toBe(
 		Math.floor((at - 300000) / 1000) * 1000,
 	);
-	expect(Math.max(...requests.map((r) => Number(r.endTime!.seconds) * 1000))).toBe(
+	expect(Math.max(...requests.map((r) => Number(r.params!.endTime!.seconds) * 1000))).toBe(
 		Math.floor((at + 300000) / 1000) * 1000,
 	);
 	await page.getByRole("button", { name: "Roll back", exact: true }).click();
@@ -294,7 +297,8 @@ test("a mounted failure preview follows a newer watched problem and requests its
 		})
 		.on(ObservabilityService, {
 			queryLogs: (request) => {
-				const updated = latestFailure > firstFailure && Number(request.endTime?.seconds) * 1000 >= latestFailure;
+				const updated =
+					latestFailure > firstFailure && Number(request.params!.endTime?.seconds) * 1000 >= latestFailure;
 				return {
 					entries: [
 						{
@@ -318,7 +322,7 @@ test("a mounted failure preview follows a newer watched problem and requests its
 		.poll(() =>
 			f.api
 				.requests(ObservabilityService, "queryLogs")
-				.some((request) => Number(request.startTime?.seconds) * 1000 === latestFailure - 5 * 60000),
+				.some((request) => Number(request.params!.startTime?.seconds) * 1000 === latestFailure - 5 * 60000),
 		)
 		.toBe(true);
 });

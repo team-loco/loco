@@ -200,14 +200,16 @@ export function traceApi(
 		})
 		.on(EventService, { listEvents: () => ({ events: [] }) })
 		.on(ObservabilityService, {
-			listTraces: (req) => ({ summaries: req.query.includes("@status:error") ? summaries.slice(0, 1) : summaries }),
+			listTraces: (req) => ({
+				summaries: req.params!.query.includes("@status:error") ? summaries.slice(0, 1) : summaries,
+			}),
 			queryTraceBuckets: () => ({
 				total: { traceCount: 7n, errorCount: 1n, p50DurationNanos: 42_000_000n, p95DurationNanos: 360_000_000n },
 			}),
 			getTrace: (req) => ({
-				...(req.traceId === linkedTrace ? {} : incoming),
+				...(req.params!.traceId === linkedTrace ? {} : incoming),
 				spans:
-					req.traceId === linkedTrace
+					req.params!.traceId === linkedTrace
 						? [
 								create(TraceSpanSchema, {
 									...spans[5]!,

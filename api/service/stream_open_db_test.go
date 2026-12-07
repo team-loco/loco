@@ -28,7 +28,9 @@ func TestIdleTailLogsOpensAtOnce(t *testing.T) {
 	ctx := callerContext(t, workspaceReader)
 	requireHeadersWithin(t, observabilityTestHandler(server, f.callers), func(transport connect.Transport) error {
 		client := observabilityv1connect.NewObservabilityServiceClient(connect.NewClient(transport))
-		_, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{WorkspaceId: f.workspace.String()})
+		_, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
+			Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+		})
 		return err
 	})
 }

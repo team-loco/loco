@@ -75,9 +75,9 @@ export function controlsApi() {
 	api.on(ObservabilityService, {
 		queryLogs: () => ({ entries }),
 		queryLogBuckets: (req) => {
-			const width = BigInt(req.intervalSeconds);
-			const startTime = { seconds: (req.endTime!.seconds / width) * width };
-			if (req.groupBy === LogBucketGroup.RESOURCE)
+			const width = BigInt(req.params!.intervalSeconds);
+			const startTime = { seconds: (req.params!.endTime!.seconds / width) * width };
+			if (req.params!.groupBy === LogBucketGroup.RESOURCE)
 				return { buckets: [{ startTime, resourceId: pilot.id, count: 647n }] };
 			return { buckets: levels.map((level, i) => ({ startTime, level, count: [10005n, 2n, 3n, 4n][i]! })) };
 		},

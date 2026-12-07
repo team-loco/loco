@@ -12,7 +12,9 @@ describe("get trace", () => {
 			router.service(ObservabilityService, {
 				getTrace(request) {
 					received = request;
-					return { spans: Array.from({ length: 700 }, (_, i) => ({ traceId: request.traceId, spanId: String(i) })) };
+					return {
+						spans: Array.from({ length: 700 }, (_, i) => ({ traceId: request.params!.traceId, spanId: String(i) })),
+					};
 				},
 			});
 		});
@@ -23,7 +25,7 @@ describe("get trace", () => {
 			environmentId: input.environmentId,
 			resourceIds: input.resourceIds,
 		});
-		expect(received?.traceId).toBe(input.traceId);
+		expect(received?.params?.traceId).toBe(input.traceId);
 	});
 	test("separates trace and scope in the cache", () => {
 		const transport = createRouterTransport(() => {});

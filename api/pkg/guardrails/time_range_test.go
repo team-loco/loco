@@ -16,40 +16,58 @@ func TestHistoryQueriesValidateTimestampPresenceAndPrecision(t *testing.T) {
 		validate func(start, end *timestamppb.Timestamp) error
 	}{
 		{name: "logs", validate: func(start, end *timestamppb.Timestamp) error {
-			req := &observabilityv1.QueryLogsRequest{WorkspaceId: testWorkspaceID, StartTime: start, EndTime: end}
+			req := &observabilityv1.QueryLogsRequest{
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
+				Params: &observabilityv1.QueryLogsParams{
+					StartTime: start,
+					EndTime:   end,
+				},
+			}
 			return validated(req, func() error { return ValidateLogsRequest(req) })
 		}},
 		{name: "log buckets", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.QueryLogBucketsRequest{
-				WorkspaceId:     testWorkspaceID,
-				StartTime:       start,
-				EndTime:         end,
-				IntervalSeconds: 60,
-				GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
+				Params: &observabilityv1.QueryLogBucketsParams{
+					StartTime:       start,
+					EndTime:         end,
+					IntervalSeconds: 60,
+					GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				},
 			}
 			return validated(req, func() error { return ValidateLogBucketsRequest(req, cfg) })
 		}},
 		{name: "metrics", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: testWorkspaceID, StartTime: start, EndTime: end,
-				MetricName: "dogfood.time.range", IntervalSeconds: 1, Aggregation: "avg",
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
+				Params: &observabilityv1.QueryMetricsParams{
+					StartTime:       start,
+					EndTime:         end,
+					MetricName:      "dogfood.time.range",
+					IntervalSeconds: 1,
+					Aggregation:     "avg",
+				},
 			}
 			return validated(req, func() error { return ValidateMetricsRequest(req) })
 		}},
 		{name: "traces", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.ListTracesRequest{
-				Scope:     &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-				StartTime: start,
-				EndTime:   end,
+				Params: &observabilityv1.ListTracesParams{
+					StartTime: start,
+					EndTime:   end,
+				},
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 			}
 			return validated(req, func() error { return ValidateListTracesRequest(req) })
 		}},
 		{name: "trace buckets", validate: func(start, end *timestamppb.Timestamp) error {
 			req := &observabilityv1.QueryTraceBucketsRequest{
-				Scope:           &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-				StartTime:       start,
-				EndTime:         end,
-				IntervalSeconds: 1,
+				Params: &observabilityv1.QueryTraceBucketsParams{
+					StartTime:       start,
+					EndTime:         end,
+					IntervalSeconds: 1,
+				},
+				Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 			}
 			return validated(req, func() error { return ValidateTraceBucketsRequest(req, cfg) })
 		}},

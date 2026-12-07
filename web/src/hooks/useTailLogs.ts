@@ -1,11 +1,10 @@
-import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { useState, useEffect, useEffectEvent } from "react";
 import { createClient } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
-import { ObservabilityService, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
+import type { LogEntry } from "@gen/loco/observability/v1/observability_pb";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observability-scope";
+import { observabilityService, scopedRequest, scopeReady } from "./observability-scope";
 
 const MAX_TAIL_ENTRIES = 500;
 
@@ -30,26 +29,15 @@ interface TailState {
 
 const NO_TAIL: Omit<TailState, "key"> = { entries: [], isConnected: false, error: null };
 
-export function tailLogsRequest({
-	workspaceId,
-	installation = false,
-	environmentId,
-	allEnvironments = false,
-	resourceIds,
-	query,
-	sinceMs,
-}: UseTailLogsOptions) {
-	return {
-		...(installation ? {} : { workspaceId, environmentId: allEnvironments ? "" : environmentId, resourceIds }),
-		query,
-		startTime: sinceMs === undefined ? undefined : msToTimestamp(sinceMs),
-	};
+export function tailLogsRequest(options: UseTailLogsOptions) {
+	const { query, sinceMs } = options;
+	return scopedRequest(options, { query, startTime: sinceMs === undefined ? undefined : msToTimestamp(sinceMs) });
 }
 
 export function useTailLogs(options: UseTailLogsOptions) {
 	const { workspaceId, installation, environmentId, allEnvironments = false, sinceMs, enabled = true } = options;
 	const transport = useTransport();
-	const service = installation ? ObservabilityAdminService : ObservabilityService;
+	const service = observabilityService(options);
 	const request = tailLogsRequest(options);
 	const streamKey = JSON.stringify([
 		enabled,

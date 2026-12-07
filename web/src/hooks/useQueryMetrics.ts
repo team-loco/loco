@@ -1,13 +1,12 @@
-import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
-import { MetricGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { MetricGroup } from "@gen/loco/observability/v1/observability_pb";
 import { stepSeconds } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
-import { scopeReady } from "./observability-scope";
+import { observabilityMethod, observabilityService, scopedRequest, scopeReady } from "./observability-scope";
 
 const REFRESH_MS = 60_000;
 
@@ -34,17 +33,12 @@ interface UseQueryMetricsOptions {
 	attributeIn?: { key: string; values: string[] }[];
 	enabled?: boolean;
 }
-export function metricsQueryOptions(
-	transport: Transport,
-	{
-		workspaceId,
-		installation = false,
-		resourceIds,
+export function metricsQueryOptions(transport: Transport, options: UseQueryMetricsOptions) {
+	const {
 		spanMs,
 		endMs,
 		liveEndMs,
 		metricName,
-		environmentId,
 		region = "",
 		aggregation = "avg",
 		attributes = {},
@@ -58,11 +52,9 @@ export function metricsQueryOptions(
 		topGroups = 0,
 		attributeIn = [],
 		enabled = true,
-	}: UseQueryMetricsOptions,
-) {
-	const service = installation ? ObservabilityAdminService : ObservabilityService;
-	const input = {
-		...(installation ? { groupBy, topGroups } : { workspaceId, environmentId, resourceIds, byPod, readableResources }),
+	} = options;
+	const service = observabilityService(options);
+	const params = {
 		metricName,
 		region,
 		aggregation,
@@ -74,37 +66,28 @@ export function metricsQueryOptions(
 		attributeIn,
 		intervalSeconds: stepSeconds(spanMs),
 	};
+	const serviceOnly = options.installation === true ? { groupBy, topGroups } : { byPod, readableResources };
 	return {
 		queryKey: [
-			...(installation
-				? createConnectQueryKey({
-						schema: ObservabilityAdminService.method.queryMetrics,
-						transport,
-						cardinality: "finite",
-						input,
-					})
-				: createConnectQueryKey({
-						schema: ObservabilityService.method.queryMetrics,
-						transport,
-						cardinality: "finite",
-						input,
-					})),
+			...createConnectQueryKey({
+				schema: observabilityMethod(options, "queryMetrics"),
+				transport,
+				cardinality: "finite",
+				input: { ...scopedRequest(options, params), ...serviceOnly },
+			}),
 			spanMs,
 			endMs ?? null,
 		],
 		queryFn: async ({ signal }: { signal: AbortSignal }) => {
 			const end = endMs ?? liveEndMs ?? Date.now();
+			const range = { startTime: msToTimestamp(end - spanMs), endTime: msToTimestamp(end) };
 			const response = await createClient(service, transport).queryMetrics(
-				{
-					...input,
-					startTime: msToTimestamp(end - spanMs),
-					endTime: msToTimestamp(end),
-				},
+				{ ...scopedRequest(options, { ...params, ...range }), ...serviceOnly },
 				{ signal },
 			);
 			return response.series;
 		},
-		enabled: enabled && scopeReady({ workspaceId, environmentId, installation }),
+		enabled: enabled && scopeReady(options),
 		staleTime: REFRESH_MS,
 		refetchInterval: endMs === undefined && liveEndMs === undefined ? REFRESH_MS : (false as const),
 	};

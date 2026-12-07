@@ -45,11 +45,13 @@ test("suggestions lazily load resource counts, explain exclusions, select with k
 	await expect.element(search()).toBeVisible();
 	await expect
 		.poll(() =>
-			api.requests(ObservabilityService, "queryLogBuckets").some((req) => req.groupBy === LogBucketGroup.LEVEL),
+			api.requests(ObservabilityService, "queryLogBuckets").some((req) => req.params!.groupBy === LogBucketGroup.LEVEL),
 		)
 		.toBe(true);
 	expect(
-		api.requests(ObservabilityService, "queryLogBuckets").filter((req) => req.groupBy === LogBucketGroup.RESOURCE),
+		api
+			.requests(ObservabilityService, "queryLogBuckets")
+			.filter((req) => req.params!.groupBy === LogBucketGroup.RESOURCE),
 	).toHaveLength(0);
 	await search().fill("@lev");
 	await expect.element(page.getByRole("option", { name: /^@level/ })).toBeVisible();

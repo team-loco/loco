@@ -51,12 +51,14 @@ func TestGetTraceReturnsAllScopedSpans(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := &observabilityv1.GetTraceRequest{
-				Scope: &observabilityv1.TraceScope{
+				Params: &observabilityv1.GetTraceParams{
+					TraceId: fmt.Sprintf("%032x", 1),
+				},
+				Scope: &observabilityv1.Scope{
 					WorkspaceId:   tc.workspace,
 					EnvironmentId: tc.environment,
 					ResourceIds:   tc.resources,
 				},
-				TraceId: fmt.Sprintf("%032x", 1),
 			}
 			response, err := f.client.GetTrace(t.Context(), req)
 			if err != nil {
@@ -67,7 +69,7 @@ func TestGetTraceReturnsAllScopedSpans(t *testing.T) {
 			}
 			for _, span := range response.GetSpans() {
 				if span.GetWorkspaceId() != tc.workspace || span.GetEnvironmentId() != tc.environment ||
-					span.GetTraceId() != req.GetTraceId() {
+					span.GetTraceId() != req.GetParams().GetTraceId() {
 					t.Fatalf("scope: %v", span)
 				}
 				if len(tc.resources) > 0 && !slices.Contains(tc.resources, span.GetResourceId()) {
@@ -76,7 +78,7 @@ func TestGetTraceReturnsAllScopedSpans(t *testing.T) {
 			}
 		})
 	}
-	list.PageSize = 1
+	list.Params.PageSize = 1
 	summaries, err := f.client.ListTraces(t.Context(), list, TraceFilter{}, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -122,8 +124,10 @@ func TestTraceSpansCarryEventsAndLinks(t *testing.T) {
 	response, err := f.client.GetTrace(
 		t.Context(),
 		&observabilityv1.GetTraceRequest{
-			Scope:   &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-			TraceId: knownTraceID,
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: knownTraceID,
+			},
+			Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 		},
 	)
 	if err != nil {
@@ -181,7 +185,10 @@ func TestGetTraceLookupRetainsRecentSpansOfLongTraces(t *testing.T) {
 		t.Fatal(err)
 	}
 	response, err := f.client.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{
-		Scope: &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID}, TraceId: knownTraceID,
+		Params: &observabilityv1.GetTraceParams{
+			TraceId: knownTraceID,
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -252,8 +259,10 @@ func TestGetTraceReturnsSpansLinkingToIt(t *testing.T) {
 	get := func(environment string) *observabilityv1.GetTraceResponse {
 		t.Helper()
 		response, err := f.client.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{
-			Scope:   &observabilityv1.TraceScope{WorkspaceId: ws, EnvironmentId: environment},
-			TraceId: knownTraceID,
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: knownTraceID,
+			},
+			Scope: &observabilityv1.Scope{WorkspaceId: ws, EnvironmentId: environment},
 		})
 		if err != nil {
 			t.Fatal(err)

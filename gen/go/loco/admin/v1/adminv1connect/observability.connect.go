@@ -8,6 +8,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 	context "context"
 	v1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	v11 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	sync "sync"
 )
 
@@ -103,13 +104,13 @@ var (
 // ObservabilityAdminServiceClient is a client for the loco.admin.v1.ObservabilityAdminService
 // service.
 type ObservabilityAdminServiceClient interface {
-	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error)
-	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error)
+	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v11.QueryLogsResponse, error)
+	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v11.QueryLogBucketsResponse, error)
 	TailLogs(context.Context, *v1.TailLogsRequest) (ObservabilityAdminServiceTailLogsClientStream, error)
-	QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v1.QueryMetricsResponse, error)
-	ListTraces(context.Context, *v1.ListTracesRequest) (*v1.ListTracesResponse, error)
-	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
-	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
+	QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v11.QueryMetricsResponse, error)
+	ListTraces(context.Context, *v1.ListTracesRequest) (*v11.ListTracesResponse, error)
+	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v11.QueryTraceBucketsResponse, error)
+	GetTrace(context.Context, *v1.GetTraceRequest) (*v11.GetTraceResponse, error)
 }
 
 // NewObservabilityAdminServiceClient constructs a client for the
@@ -126,8 +127,8 @@ type ObservabilityAdminServiceTailLogsClientStream struct {
 }
 
 // Receive returns the next response message from the server.
-func (s ObservabilityAdminServiceTailLogsClientStream) Receive() (*v1.TailLogsResponse, error) {
-	var res v1.TailLogsResponse
+func (s ObservabilityAdminServiceTailLogsClientStream) Receive() (*v11.TailLogsResponse, error) {
+	var res v11.TailLogsResponse
 	if err := s.stream.Receive(&res); err != nil {
 		return nil, err
 	}
@@ -143,13 +144,13 @@ func (s ObservabilityAdminServiceTailLogsClientStream) Close() error {
 // ObservabilityAdminServiceHandler is an implementation of the
 // loco.admin.v1.ObservabilityAdminService service.
 type ObservabilityAdminServiceHandler interface {
-	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error)
-	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error)
+	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v11.QueryLogsResponse, error)
+	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v11.QueryLogBucketsResponse, error)
 	TailLogs(context.Context, *v1.TailLogsRequest, ObservabilityAdminServiceTailLogsServerStream) error
-	QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v1.QueryMetricsResponse, error)
-	ListTraces(context.Context, *v1.ListTracesRequest) (*v1.ListTracesResponse, error)
-	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
-	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
+	QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v11.QueryMetricsResponse, error)
+	ListTraces(context.Context, *v1.ListTracesRequest) (*v11.ListTracesResponse, error)
+	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v11.QueryTraceBucketsResponse, error)
+	GetTrace(context.Context, *v1.GetTraceRequest) (*v11.GetTraceResponse, error)
 }
 
 // RegisterObservabilityAdminServiceHandler registers svc as the
@@ -179,18 +180,18 @@ func (s ObservabilityAdminServiceTailLogsServerStream) SendHeaders() error {
 }
 
 // Send sends a response message to the client.
-func (s ObservabilityAdminServiceTailLogsServerStream) Send(res *v1.TailLogsResponse) error {
+func (s ObservabilityAdminServiceTailLogsServerStream) Send(res *v11.TailLogsResponse) error {
 	return s.stream.Send(res)
 }
 
 // UnimplementedObservabilityAdminServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedObservabilityAdminServiceHandler struct{}
 
-func (UnimplementedObservabilityAdminServiceHandler) QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error) {
+func (UnimplementedObservabilityAdminServiceHandler) QueryLogs(context.Context, *v1.QueryLogsRequest) (*v11.QueryLogsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.QueryLogs is not implemented")
 }
 
-func (UnimplementedObservabilityAdminServiceHandler) QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error) {
+func (UnimplementedObservabilityAdminServiceHandler) QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v11.QueryLogBucketsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.QueryLogBuckets is not implemented")
 }
 
@@ -198,19 +199,19 @@ func (UnimplementedObservabilityAdminServiceHandler) TailLogs(context.Context, *
 	return connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.TailLogs is not implemented")
 }
 
-func (UnimplementedObservabilityAdminServiceHandler) QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v1.QueryMetricsResponse, error) {
+func (UnimplementedObservabilityAdminServiceHandler) QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v11.QueryMetricsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.QueryMetrics is not implemented")
 }
 
-func (UnimplementedObservabilityAdminServiceHandler) ListTraces(context.Context, *v1.ListTracesRequest) (*v1.ListTracesResponse, error) {
+func (UnimplementedObservabilityAdminServiceHandler) ListTraces(context.Context, *v1.ListTracesRequest) (*v11.ListTracesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.ListTraces is not implemented")
 }
 
-func (UnimplementedObservabilityAdminServiceHandler) QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error) {
+func (UnimplementedObservabilityAdminServiceHandler) QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v11.QueryTraceBucketsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.QueryTraceBuckets is not implemented")
 }
 
-func (UnimplementedObservabilityAdminServiceHandler) GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error) {
+func (UnimplementedObservabilityAdminServiceHandler) GetTrace(context.Context, *v1.GetTraceRequest) (*v11.GetTraceResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.ObservabilityAdminService.GetTrace is not implemented")
 }
 
@@ -218,16 +219,16 @@ type observabilityAdminServiceClient struct {
 	client *connect.Client
 }
 
-func (c *observabilityAdminServiceClient) QueryLogs(ctx context.Context, req *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error) {
-	var res v1.QueryLogsResponse
+func (c *observabilityAdminServiceClient) QueryLogs(ctx context.Context, req *v1.QueryLogsRequest) (*v11.QueryLogsResponse, error) {
+	var res v11.QueryLogsResponse
 	if err := c.client.CallUnary(ctx, observabilityAdminServiceQueryLogsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *observabilityAdminServiceClient) QueryLogBuckets(ctx context.Context, req *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error) {
-	var res v1.QueryLogBucketsResponse
+func (c *observabilityAdminServiceClient) QueryLogBuckets(ctx context.Context, req *v1.QueryLogBucketsRequest) (*v11.QueryLogBucketsResponse, error) {
+	var res v11.QueryLogBucketsResponse
 	if err := c.client.CallUnary(ctx, observabilityAdminServiceQueryLogBucketsSpec(), req, &res); err != nil {
 		return nil, err
 	}
@@ -242,32 +243,32 @@ func (c *observabilityAdminServiceClient) TailLogs(ctx context.Context, req *v1.
 	return ObservabilityAdminServiceTailLogsClientStream{stream: stream}, nil
 }
 
-func (c *observabilityAdminServiceClient) QueryMetrics(ctx context.Context, req *v1.QueryMetricsRequest) (*v1.QueryMetricsResponse, error) {
-	var res v1.QueryMetricsResponse
+func (c *observabilityAdminServiceClient) QueryMetrics(ctx context.Context, req *v1.QueryMetricsRequest) (*v11.QueryMetricsResponse, error) {
+	var res v11.QueryMetricsResponse
 	if err := c.client.CallUnary(ctx, observabilityAdminServiceQueryMetricsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *observabilityAdminServiceClient) ListTraces(ctx context.Context, req *v1.ListTracesRequest) (*v1.ListTracesResponse, error) {
-	var res v1.ListTracesResponse
+func (c *observabilityAdminServiceClient) ListTraces(ctx context.Context, req *v1.ListTracesRequest) (*v11.ListTracesResponse, error) {
+	var res v11.ListTracesResponse
 	if err := c.client.CallUnary(ctx, observabilityAdminServiceListTracesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *observabilityAdminServiceClient) QueryTraceBuckets(ctx context.Context, req *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error) {
-	var res v1.QueryTraceBucketsResponse
+func (c *observabilityAdminServiceClient) QueryTraceBuckets(ctx context.Context, req *v1.QueryTraceBucketsRequest) (*v11.QueryTraceBucketsResponse, error) {
+	var res v11.QueryTraceBucketsResponse
 	if err := c.client.CallUnary(ctx, observabilityAdminServiceQueryTraceBucketsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *observabilityAdminServiceClient) GetTrace(ctx context.Context, req *v1.GetTraceRequest) (*v1.GetTraceResponse, error) {
-	var res v1.GetTraceResponse
+func (c *observabilityAdminServiceClient) GetTrace(ctx context.Context, req *v1.GetTraceRequest) (*v11.GetTraceResponse, error) {
+	var res v11.GetTraceResponse
 	if err := c.client.CallUnary(ctx, observabilityAdminServiceGetTraceSpec(), req, &res); err != nil {
 		return nil, err
 	}

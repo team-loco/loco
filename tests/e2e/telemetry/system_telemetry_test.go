@@ -64,13 +64,15 @@ func TestAgentMetricsReachTheSystemTenant(t *testing.T) {
 	platform.Eventually(t, telemetryTimeout, "the agent's stream-connected metric", func(ctx context.Context) error {
 		now := time.Now()
 		response, err := p.Admin.ObservabilityAdmin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
-			MetricName:      "loco.agent.sync.connected",
-			Aggregation:     maxAggregation,
-			IntervalSeconds: 60,
-			StartTime:       timestamppb.New(now.Add(-10 * time.Minute)),
-			EndTime:         timestamppb.New(now),
-			Attributes:      map[string]string{"component": "loco-agent"},
-			GroupBy:         observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
+			Params: &observabilityv1.QueryMetricsParams{
+				MetricName:      "loco.agent.sync.connected",
+				Aggregation:     maxAggregation,
+				IntervalSeconds: 60,
+				StartTime:       timestamppb.New(now.Add(-10 * time.Minute)),
+				EndTime:         timestamppb.New(now),
+				Attributes:      map[string]string{"component": "loco-agent"},
+			},
+			GroupBy: observabilityv1.MetricGroup_METRIC_GROUP_CLUSTER,
 		})
 		if err != nil {
 			return err
@@ -121,12 +123,14 @@ func TestSystemReaderReadsTheControllersLogs(t *testing.T) {
 		}
 	})
 
-	query := func(clients *rpc.Clients) (*adminv1.QueryLogsResponse, error) {
+	query := func(clients *rpc.Clients) (*observabilityv1.QueryLogsResponse, error) {
 		return clients.ObservabilityAdmin.QueryLogs(t.Context(), &adminv1.QueryLogsRequest{
-			StartTime: timestamppb.New(time.Now().Add(-time.Hour)),
-			EndTime:   timestamppb.Now(),
-			Query:     "@component:loco-controller @cluster:" + p.ClusterID,
-			PageSize:  1,
+			Params: &observabilityv1.QueryLogsParams{
+				StartTime: timestamppb.New(time.Now().Add(-time.Hour)),
+				EndTime:   timestamppb.Now(),
+				Query:     "@component:loco-controller @cluster:" + p.ClusterID,
+				PageSize:  1,
+			},
 		})
 	}
 	platform.Eventually(
@@ -145,9 +149,11 @@ func TestSystemReaderReadsTheControllersLogs(t *testing.T) {
 		},
 	)
 	_, err = reader.Observability.QueryLogs(t.Context(), &observabilityv1.QueryLogsRequest{
-		WorkspaceId: systemtenant.WorkspaceID,
-		StartTime:   timestamppb.New(time.Now().Add(-time.Hour)),
-		EndTime:     timestamppb.Now(),
+		Scope: &observabilityv1.Scope{WorkspaceId: systemtenant.WorkspaceID},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(time.Now().Add(-time.Hour)),
+			EndTime:   timestamppb.Now(),
+		},
 	})
 	if code := connect.CodeOf(err); code != connect.CodePermissionDenied {
 		t.Fatalf("system tenant ID as a workspace: code %v (%v), want permission_denied", code, err)
@@ -228,14 +234,16 @@ func TestSystemMetricsSelectNodeResourceIdentity(t *testing.T) {
 	if rejected := decoded.PartialSuccess().RejectedDataPoints(); rejected != 0 {
 		t.Fatalf("rejected %d metric points", rejected)
 	}
-	query := func(node string) (*adminv1.QueryMetricsResponse, error) {
+	query := func(node string) (*observabilityv1.QueryMetricsResponse, error) {
 		return p.Admin.ObservabilityAdmin.QueryMetrics(t.Context(), &adminv1.QueryMetricsRequest{
-			MetricName:      name,
-			Aggregation:     "avg",
-			IntervalSeconds: 60,
-			StartTime:       timestamppb.New(timestamp.Add(-time.Minute)),
-			EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
-			Attributes:      map[string]string{"cluster": p.ClusterID, "node": node},
+			Params: &observabilityv1.QueryMetricsParams{
+				MetricName:      name,
+				Aggregation:     "avg",
+				IntervalSeconds: 60,
+				StartTime:       timestamppb.New(timestamp.Add(-time.Minute)),
+				EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
+				Attributes:      map[string]string{"cluster": p.ClusterID, "node": node},
+			},
 		})
 	}
 	platform.Eventually(
@@ -287,8 +295,12 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 		"a controller diagnostic linked to this deployment's reconcile",
 		func(ctx context.Context) error {
 			logs, err := p.Admin.ObservabilityAdmin.QueryLogs(ctx, &adminv1.QueryLogsRequest{
-				StartTime: timestamppb.New(start), EndTime: timestamppb.Now(),
-				Query: "@component:loco-controller @cluster:" + p.ClusterID, PageSize: 1000,
+				Params: &observabilityv1.QueryLogsParams{
+					StartTime: timestamppb.New(start),
+					EndTime:   timestamppb.Now(),
+					Query:     "@component:loco-controller @cluster:" + p.ClusterID,
+					PageSize:  1000,
+				},
 			})
 			if err != nil {
 				return err
@@ -314,7 +326,9 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 					return errors.New("controller diagnostic has no trace/span IDs")
 				}
 				trace, err := p.Admin.ObservabilityAdmin.GetTrace(ctx, &adminv1.GetTraceRequest{
-					TraceId: entry.GetTraceId(),
+					Params: &observabilityv1.GetTraceParams{
+						TraceId: entry.GetTraceId(),
+					},
 				})
 				if err != nil {
 					return err
@@ -391,13 +405,15 @@ func TestSystemMetricsGroupByClusterAndPod(t *testing.T) {
 
 	query := func(ctx context.Context, group observabilityv1.MetricGroup, top int32) (map[string]float64, error) {
 		response, err := p.Admin.ObservabilityAdmin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
-			MetricName:      name,
-			Aggregation:     maxAggregation,
-			IntervalSeconds: 600,
-			StartTime:       timestamppb.New(timestamp.Add(-time.Minute)),
-			EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
-			GroupBy:         group,
-			TopGroups:       top,
+			Params: &observabilityv1.QueryMetricsParams{
+				MetricName:      name,
+				Aggregation:     maxAggregation,
+				IntervalSeconds: 600,
+				StartTime:       timestamppb.New(timestamp.Add(-time.Minute)),
+				EndTime:         timestamppb.New(timestamp.Add(time.Minute)),
+			},
+			GroupBy:   group,
+			TopGroups: top,
 		})
 		if err != nil {
 			return nil, err

@@ -230,8 +230,15 @@ func TestResourceReadersSeeOnlyTheirResourceInTheNamedWorkspace(t *testing.T) {
 	} {
 		t.Run(tc.workspace.String(), func(t *testing.T) {
 			response, err := client.QueryLogs(callerContext(t, resourceReader), &observabilityv1.QueryLogsRequest{
-				WorkspaceId: tc.workspace.String(), ResourceIds: []string{f.resource.String()},
-				StartTime: timestamppb.New(timestamp), EndTime: timestamppb.New(timestamp), PageSize: 2,
+				Scope: &observabilityv1.Scope{
+					WorkspaceId: tc.workspace.String(),
+					ResourceIds: []string{f.resource.String()},
+				},
+				Params: &observabilityv1.QueryLogsParams{
+					StartTime: timestamppb.New(timestamp),
+					EndTime:   timestamppb.New(timestamp),
+					PageSize:  2,
+				},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -274,10 +281,15 @@ func TestGetTraceReadsTheWholeTraceInTheWorkspace(t *testing.T) {
 	}
 	client := f.client(t, ch)
 	ctx := callerContext(t, workspaceReader)
-	scope := &observabilityv1.TraceScope{WorkspaceId: f.workspace.String()}
+	scope := &observabilityv1.Scope{WorkspaceId: f.workspace.String()}
 	trace, err := client.GetTrace(
 		ctx,
-		&observabilityv1.GetTraceRequest{Scope: scope, TraceId: observabilityTestTraceID},
+		&observabilityv1.GetTraceRequest{
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: observabilityTestTraceID,
+			},
+			Scope: scope,
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -286,12 +298,13 @@ func TestGetTraceReadsTheWholeTraceInTheWorkspace(t *testing.T) {
 		t.Fatalf("GetTrace returned %d spans, want the workspace's %d", len(trace.GetSpans()), wholeTraceSpans)
 	}
 	list, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-		Scope:     scope,
-		StartTime: timestamppb.New(now),
-		EndTime:   timestamppb.New(now),
-		PageSize:  1,
-
-		IncludeTotalCount: true,
+		Params: &observabilityv1.ListTracesParams{
+			StartTime:         timestamppb.New(now),
+			EndTime:           timestamppb.New(now),
+			PageSize:          1,
+			IncludeTotalCount: true,
+		},
+		Scope: scope,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -301,10 +314,12 @@ func TestGetTraceReadsTheWholeTraceInTheWorkspace(t *testing.T) {
 		t.Fatalf("ListTraces: %v", list)
 	}
 	buckets, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-		Scope:           scope,
-		StartTime:       timestamppb.New(now),
-		EndTime:         timestamppb.New(now),
-		IntervalSeconds: 60,
+		Params: &observabilityv1.QueryTraceBucketsParams{
+			StartTime:       timestamppb.New(now),
+			EndTime:         timestamppb.New(now),
+			IntervalSeconds: 60,
+		},
+		Scope: scope,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -400,8 +415,14 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 			ctx := callerContext(t, workspaceReader)
 			sorted := slices.Sorted(slices.Values(want))
 			queried, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-				WorkspaceId: f.workspace.String(), StartTime: timestamppb.New(at), EndTime: timestamppb.New(at),
-				PageSize: 100, Query: query, IncludeTotalCount: true,
+				Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+				Params: &observabilityv1.QueryLogsParams{
+					StartTime:         timestamppb.New(at),
+					EndTime:           timestamppb.New(at),
+					PageSize:          100,
+					Query:             query,
+					IncludeTotalCount: true,
+				},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -413,7 +434,11 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 				t.Errorf("QueryLogs bodies = %v, want %v", got, sorted)
 			}
 			stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
-				WorkspaceId: f.workspace.String(), StartTime: timestamppb.New(at), Query: query,
+				Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+				Params: &observabilityv1.TailLogsParams{
+					StartTime: timestamppb.New(at),
+					Query:     query,
+				},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -481,7 +506,7 @@ func TestListTracesAndBucketsApplyEveryQueryAlike(t *testing.T) {
 	cfg := observabilityTestConfig
 	cfg.Limits.MaxLimit = 100
 	client := observabilityTestClient(t, NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers)
-	scope := &observabilityv1.TraceScope{WorkspaceId: f.workspace.String()}
+	scope := &observabilityv1.Scope{WorkspaceId: f.workspace.String()}
 	for query, want := range map[string][]string{
 		"":                                      {traceA, traceB},
 		"@status:error":                         {traceA},
@@ -501,7 +526,13 @@ func TestListTracesAndBucketsApplyEveryQueryAlike(t *testing.T) {
 			t.Parallel()
 			ctx := callerContext(t, workspaceReader)
 			list, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-				Scope: scope, StartTime: timestamppb.New(at), EndTime: timestamppb.New(at), Query: query, PageSize: 100,
+				Params: &observabilityv1.ListTracesParams{
+					StartTime: timestamppb.New(at),
+					EndTime:   timestamppb.New(at),
+					Query:     query,
+					PageSize:  100,
+				},
+				Scope: scope,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -514,8 +545,13 @@ func TestListTracesAndBucketsApplyEveryQueryAlike(t *testing.T) {
 				t.Errorf("ListTraces = %v, want %v", got, want)
 			}
 			buckets, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-				Scope: scope, StartTime: timestamppb.New(at), EndTime: timestamppb.New(at), Query: query,
-				IntervalSeconds: 60,
+				Params: &observabilityv1.QueryTraceBucketsParams{
+					StartTime:       timestamppb.New(at),
+					EndTime:         timestamppb.New(at),
+					Query:           query,
+					IntervalSeconds: 60,
+				},
+				Scope: scope,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -535,22 +571,41 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 	ctx := callerContext(t, workspaceReader)
 	now := timestamppb.Now()
 	_, queryErr := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-		WorkspaceId: f.workspace.String(), StartTime: now, EndTime: now, Query: "@path:/a:b",
+		Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: now,
+			EndTime:   now,
+			Query:     "@path:/a:b",
+		},
 	})
 	stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
-		WorkspaceId: f.workspace.String(), Query: "(@level:error",
+		Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+		Params: &observabilityv1.TailLogsParams{
+			Query: "(@level:error",
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
 	_, tailErr := stream.Receive()
-	scope := &observabilityv1.TraceScope{WorkspaceId: f.workspace.String()}
+	scope := &observabilityv1.Scope{WorkspaceId: f.workspace.String()}
 	_, listErr := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-		Scope: scope, StartTime: now, EndTime: now, Query: "checkout @status:failed",
+		Params: &observabilityv1.ListTracesParams{
+			StartTime: now,
+			EndTime:   now,
+			Query:     "checkout @status:failed",
+		},
+		Scope: scope,
 	})
 	_, bucketsErr := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-		Scope: scope, StartTime: now, EndTime: now, Query: "@duration:>", IntervalSeconds: 60,
+		Params: &observabilityv1.QueryTraceBucketsParams{
+			StartTime:       now,
+			EndTime:         now,
+			Query:           "@duration:>",
+			IntervalSeconds: 60,
+		},
+		Scope: scope,
 	})
 	for rpc, tc := range map[string]struct {
 		err      error
@@ -579,10 +634,12 @@ func TestListTracesRejectsAnInvalidPageToken(t *testing.T) {
 	client := f.client(t, ch)
 	now := timestamppb.Now()
 	_, err := client.ListTraces(callerContext(t, workspaceReader), &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: f.workspace.String()},
-		StartTime: now,
-		EndTime:   now,
-		PageToken: "not a token",
+		Params: &observabilityv1.ListTracesParams{
+			StartTime: now,
+			EndTime:   now,
+			PageToken: "not a token",
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
 	})
 	connectErr, _ := errors.AsType[*connect.Error](err)
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || connectErr.Message() != publicInvalidPageToken {
@@ -616,9 +673,14 @@ func TestListTracesPagesLongOperationNames(t *testing.T) {
 	insert(16)
 	insert(32)
 	req := &observabilityv1.ListTracesRequest{
-		Scope:     &observabilityv1.TraceScope{WorkspaceId: f.workspace.String()},
-		StartTime: timestamppb.New(now), EndTime: timestamppb.New(now), PageSize: 1,
-		OrderBy: observabilityv1.TraceOrder_TRACE_ORDER_OPERATION, IncludeTotalCount: true,
+		Params: &observabilityv1.ListTracesParams{
+			StartTime:         timestamppb.New(now),
+			EndTime:           timestamppb.New(now),
+			PageSize:          1,
+			OrderBy:           observabilityv1.TraceOrder_TRACE_ORDER_OPERATION,
+			IncludeTotalCount: true,
+		},
+		Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
 	}
 	first, err := client.ListTraces(ctx, req)
 	if err != nil {
@@ -628,7 +690,7 @@ func TestListTracesPagesLongOperationNames(t *testing.T) {
 		t.Fatalf("first page: %v", first)
 	}
 	insert(8)
-	req.PageToken = first.GetNextPageToken()
+	req.Params.PageToken = first.GetNextPageToken()
 	second, err := client.ListTraces(ctx, req)
 	if err != nil {
 		t.Fatal(err)

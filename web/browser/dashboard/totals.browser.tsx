@@ -136,12 +136,12 @@ for (const [days, requested, available] of [
 			.element(ranges().getByRole("button", { name: "24h", exact: true }))
 			.toHaveAttribute("aria-pressed", "true");
 		await expect
-			.poll(() => api.requests(ObservabilityService, "queryMetrics").some((r) => r.intervalSeconds === 1440))
+			.poll(() => api.requests(ObservabilityService, "queryMetrics").some((r) => r.params!.intervalSeconds === 1440))
 			.toBe(true);
 		if (days === 7) {
 			await ranges().getByRole("button", { name: "7d", exact: true }).click();
 			await expect
-				.poll(() => api.requests(ObservabilityService, "queryMetrics").some((r) => r.intervalSeconds === 10080))
+				.poll(() => api.requests(ObservabilityService, "queryMetrics").some((r) => r.params!.intervalSeconds === 10080))
 				.toBe(true);
 			expect(new URLSearchParams(router.state.location.search).get("range")).toBe("7d");
 		}

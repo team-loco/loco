@@ -98,7 +98,7 @@ func trafficQuery(
 		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag))
 	where := strings.Join(filters, " AND ")
 	var stages []string
-	top := req.GetTopGroups()
+	top := req.TopGroups
 	kept := "true"
 	if source.histogram && top > 0 {
 		// Groups rank by observations over the range; histograms outside the top fold into no rest series.

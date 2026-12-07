@@ -397,17 +397,18 @@ func TestLogQueriesPreserveInstrumentationScope(t *testing.T) {
 }
 
 func metricsRequest(start, end time.Time) *MetricsQuery {
-	return &MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-		WorkspaceId:     testWorkspaceID,
-		EnvironmentId:   testEnvironmentID,
-		Region:          testRegion,
-		ResourceIds:     []string{testResourceID},
-		StartTime:       timestamppb.New(start),
-		EndTime:         timestamppb.New(end),
-		MetricName:      testMetricName,
-		IntervalSeconds: testIntervalSeconds,
-		Aggregation:     avgAggregation,
-	},
+	return &MetricsQuery{
+		QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+			Region:          testRegion,
+			StartTime:       timestamppb.New(start),
+			EndTime:         timestamppb.New(end),
+			MetricName:      testMetricName,
+			IntervalSeconds: testIntervalSeconds,
+			Aggregation:     avgAggregation,
+		},
+		WorkspaceID:   testWorkspaceID,
+		EnvironmentID: testEnvironmentID,
+		ResourceIDs:   []string{testResourceID},
 	}
 }
 
@@ -420,8 +421,8 @@ func (f *queryFixture) metrics(
 ) map[string][]float64 {
 	t.Helper()
 	request := metricsRequest(f.start, f.end)
-	request.WorkspaceId, request.EnvironmentId, request.Region = workspaceID, environmentID, region
-	request.ResourceIds = resourceIDs
+	request.WorkspaceID, request.EnvironmentID, request.Region = workspaceID, environmentID, region
+	request.ResourceIDs = resourceIDs
 	series, err := f.client.QueryMetrics(t.Context(), request)
 	if err != nil {
 		t.Fatalf("QueryMetrics: %v", err)

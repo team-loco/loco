@@ -44,11 +44,11 @@ func (p *fakeProxy) QueryLogs(
 	info, _ := connect.CallInfoForServerContext(ctx)
 	p.auth = append(p.auth, info.RequestHeader().Get("Authorization"))
 	entries := slices.Clone(p.entries)
-	if req.GetOrder() == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
+	if req.GetParams().GetOrder() == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
 		slices.Reverse(entries)
 	}
 	offset := 0
-	if req.GetPageToken() != "" {
+	if req.GetParams().GetPageToken() != "" {
 		offset = p.pageSize
 	}
 	end := len(entries)
@@ -151,10 +151,13 @@ func TestBackfillFollowsCursorsAndClampsTheRange(t *testing.T) {
 		t.Fatalf("%d queries, want 2 pages", len(proxy.queries))
 	}
 	first := proxy.queries[0]
-	if span := first.GetEndTime().AsTime().Sub(first.GetStartTime().AsTime()); span != MaxRange {
+	if span := first.GetParams().
+		GetEndTime().
+		AsTime().
+		Sub(first.GetParams().GetStartTime().AsTime()); span != MaxRange {
 		t.Fatalf("queried %s, want the range clamped to %s", span, MaxRange)
 	}
-	if first.GetQuery() != `@build:"build-1"` || first.GetWorkspaceId() != "ws" {
+	if first.GetParams().GetQuery() != `@build:"build-1"` || first.GetScope().GetWorkspaceId() != "ws" {
 		t.Fatalf("query = %v, want the build's query and workspace", first)
 	}
 	if proxy.auth[0] != "Bearer token" {
@@ -181,8 +184,8 @@ func TestBackfillLeavesPageSizesToTheAPIAndTrimsTheLastPage(t *testing.T) {
 		t.Fatalf("%d queries, want 2 pages", len(proxy.queries))
 	}
 	for _, query := range proxy.queries {
-		if query.GetPageSize() != 0 {
-			t.Fatalf("page size = %d, want the API's default", query.GetPageSize())
+		if query.GetParams().GetPageSize() != 0 {
+			t.Fatalf("page size = %d, want the API's default", query.GetParams().GetPageSize())
 		}
 	}
 
@@ -246,7 +249,7 @@ func (p *windowProxy) TailLogs(
 	stream observabilityv1connect.ObservabilityServiceTailLogsServerStream,
 ) error {
 	after := p.now.Add(-proxyTailLookback)
-	if start := req.GetStartTime(); start != nil {
+	if start := req.GetParams().GetStartTime(); start != nil {
 		after = start.AsTime()
 	}
 	for _, e := range p.live {

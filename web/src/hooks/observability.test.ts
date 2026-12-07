@@ -42,7 +42,7 @@ describe("regional control-plane queries", () => {
 			await client.query(
 				logsQueryOptions(transport, { ...logOptions, environmentId: "22222222-3333-4444-5555-666666666666" }),
 			);
-			expect(received.map((request) => request.environmentId)).toEqual([
+			expect(received.map((request) => request.scope!.environmentId)).toEqual([
 				workspaceId,
 				"22222222-3333-4444-5555-666666666666",
 			]);
@@ -66,7 +66,7 @@ describe("regional control-plane queries", () => {
 			const options = { ...logOptions, environmentId: "", allEnvironments: true };
 			expect(logsQueryOptions(transport, options).enabled).toBe(true);
 			await client.query(logsQueryOptions(transport, { ...options, environmentId: workspaceId }));
-			expect(received.map((request) => request.environmentId)).toEqual([""]);
+			expect(received.map((request) => request.scope!.environmentId)).toEqual([""]);
 		} finally {
 			client.clear();
 		}
@@ -74,8 +74,8 @@ describe("regional control-plane queries", () => {
 
 	test("tails from a given time and from now by default", () => {
 		const sinceMs = 1_760_000_000_123;
-		expect(tailLogsRequest({ ...logOptions, sinceMs }).startTime).toEqual(msToTimestamp(sinceMs));
-		expect(tailLogsRequest(logOptions).startTime).toBeUndefined();
+		expect(tailLogsRequest({ ...logOptions, sinceMs }).params.startTime).toEqual(msToTimestamp(sinceMs));
+		expect(tailLogsRequest(logOptions).params.startTime).toBeUndefined();
 	});
 
 	test("waits for an environment before enabling dashboard metrics", () => {
@@ -118,8 +118,8 @@ describe("regional control-plane queries", () => {
 				}),
 			);
 			for (const request of received) {
-				expect(request.startTime?.nanos).toBe(789_000_000);
-				expect(request.endTime?.nanos).toBe(789_000_000);
+				expect(request.params?.startTime?.nanos).toBe(789_000_000);
+				expect(request.params?.endTime?.nanos).toBe(789_000_000);
 			}
 			expect(received).toHaveLength(2);
 		} finally {
@@ -135,7 +135,7 @@ describe("regional control-plane queries", () => {
 			router.service(ObservabilityService, {
 				queryLogs(request) {
 					received.push(request);
-					const newer = request.order === LogOrder.OLDEST_FIRST;
+					const newer = request.params!.order === LogOrder.OLDEST_FIRST;
 					return {
 						entries: [{ body: newer ? "after target" : "before target" }],
 						nextPageToken: newer ? "newer-cursor" : "older-cursor",
@@ -154,19 +154,19 @@ describe("regional control-plane queries", () => {
 			const response = await client.query(logsQueryOptions(transport, options));
 			expect(response.entries.map((entry) => entry.body)).toEqual(["before target", "after target"]);
 			expect(received).toHaveLength(2);
-			expect(received[0]?.endTime?.nanos).toBe(122_999_999);
-			expect(received[1]?.startTime?.nanos).toBe(123_000_000);
+			expect(received[0]?.params?.endTime?.nanos).toBe(122_999_999);
+			expect(received[1]?.params?.startTime?.nanos).toBe(123_000_000);
 			expect(response.olderCursor).toBe("older-cursor");
 			expect(response.newerCursor).toBe("newer-cursor");
 			await client.query(logsQueryOptions(transport, { ...options, cursor: response.olderCursor }));
-			expect(received[2]?.order).toBe(LogOrder.NEWEST_FIRST);
-			expect(received[2]?.endTime?.nanos).toBe(122_999_999);
+			expect(received[2]?.params?.order).toBe(LogOrder.NEWEST_FIRST);
+			expect(received[2]?.params?.endTime?.nanos).toBe(122_999_999);
 			await client.query(
 				logsQueryOptions(transport, { ...options, cursor: response.newerCursor, order: LogOrder.OLDEST_FIRST }),
 			);
-			expect(received[3]?.order).toBe(LogOrder.OLDEST_FIRST);
-			expect(received[3]?.startTime?.nanos).toBe(123_000_000);
-			expect(received.every((request) => request.workspaceId === workspaceId)).toBe(true);
+			expect(received[3]?.params?.order).toBe(LogOrder.OLDEST_FIRST);
+			expect(received[3]?.params?.startTime?.nanos).toBe(123_000_000);
+			expect(received.every((request) => request.scope!.workspaceId === workspaceId)).toBe(true);
 		} finally {
 			client.clear();
 		}
@@ -181,7 +181,8 @@ describe("regional control-plane queries", () => {
 				queryLogs(request) {
 					received.push(request);
 					return {
-						entries: request.endTime?.seconds === BigInt(resumed / 1000) ? [{ body: "arrived while paused" }] : [],
+						entries:
+							request.params!.endTime?.seconds === BigInt(resumed / 1000) ? [{ body: "arrived while paused" }] : [],
 						nextPageToken: "latest-older",
 					};
 				},
@@ -206,14 +207,14 @@ describe("regional control-plane queries", () => {
 			);
 			expect(received).toHaveLength(1);
 			const request = received[0];
-			expect(request?.pageToken).toBe("");
-			expect(request?.order).toBe(LogOrder.NEWEST_FIRST);
-			expect(request?.startTime).toEqual(msToTimestamp(resumed - 60 * 60_000));
-			expect(request?.endTime).toEqual(msToTimestamp(resumed));
-			expect(request?.workspaceId).toBe(workspaceId);
-			expect(request?.environmentId).toBe(logOptions.environmentId);
-			expect(request?.resourceIds).toEqual(["recommendation"]);
-			expect(request?.query).toBe(logOptions.query);
+			expect(request?.params?.pageToken).toBe("");
+			expect(request?.params?.order).toBe(LogOrder.NEWEST_FIRST);
+			expect(request?.params?.startTime).toEqual(msToTimestamp(resumed - 60 * 60_000));
+			expect(request?.params?.endTime).toEqual(msToTimestamp(resumed));
+			expect(request?.scope?.workspaceId).toBe(workspaceId);
+			expect(request?.scope?.environmentId).toBe(logOptions.environmentId);
+			expect(request?.scope?.resourceIds).toEqual(["recommendation"]);
+			expect(request?.params?.query).toBe(logOptions.query);
 			expect(response.entries.map((entry) => entry.body)).toEqual(["arrived while paused"]);
 			expect(response.olderCursor).toBe("latest-older");
 			expect(response.newerCursor).toBe("");
@@ -230,7 +231,7 @@ describe("regional control-plane queries", () => {
 			router.service(ObservabilityService, {
 				queryLogs(request) {
 					if (fail) throw new ConnectError("history temporarily unavailable", Code.Unavailable);
-					const latest = request.endTime?.seconds === BigInt(resumed / 1000);
+					const latest = request.params!.endTime?.seconds === BigInt(resumed / 1000);
 					return {
 						entries: [{ body: latest ? "pause gap" : "history", timestamp: msToTimestamp(latest ? resumed : target) }],
 						nextPageToken: "older-history",
@@ -276,10 +277,10 @@ describe("regional control-plane queries", () => {
 		const target = Date.UTC(2026, 9, 16, 6, 8, 29);
 		try {
 			await client.query(logsQueryOptions(transport, { ...logOptions, around: target }));
-			expect(received[0]?.endTime?.seconds).toBe(BigInt(target / 1000 - 1));
-			expect(received[0]?.endTime?.nanos).toBe(999_999_999);
-			expect(received[1]?.startTime?.seconds).toBe(BigInt(target / 1000));
-			expect(received[1]?.startTime?.nanos).toBe(0);
+			expect(received[0]?.params?.endTime?.seconds).toBe(BigInt(target / 1000 - 1));
+			expect(received[0]?.params?.endTime?.nanos).toBe(999_999_999);
+			expect(received[1]?.params?.startTime?.seconds).toBe(BigInt(target / 1000));
+			expect(received[1]?.params?.startTime?.nanos).toBe(0);
 		} finally {
 			client.clear();
 		}
@@ -301,11 +302,11 @@ describe("regional control-plane queries", () => {
 		const response = await client.query(options);
 		await client.query(options);
 		expect(received).toHaveLength(1);
-		expect(received[0]?.resourceIds).toEqual([]);
-		expect(received[0]?.query).toBe(logOptions.query);
+		expect(received[0]?.scope?.resourceIds).toEqual([]);
+		expect(received[0]?.params?.query).toBe(logOptions.query);
 		expect(response.nextPageToken).toBe("opaque/not-a-date");
 		await client.query(logsQueryOptions(transport, { ...logOptions, cursor: response.nextPageToken }));
-		expect(received[1]?.pageToken).toBe("opaque/not-a-date");
+		expect(received[1]?.params?.pageToken).toBe("opaque/not-a-date");
 		client.clear();
 	});
 
@@ -347,8 +348,8 @@ describe("regional control-plane queries", () => {
 		);
 		await client.query(east);
 		await client.query(west);
-		expect(received.map((request) => request.region)).toEqual(["us-va-1", "us-ca-1"]);
-		expect(received.map((request) => request.environmentId)).toEqual([workspaceId, workspaceId]);
+		expect(received.map((request) => request.params!.region)).toEqual(["us-va-1", "us-ca-1"]);
+		expect(received.map((request) => request.scope!.environmentId)).toEqual([workspaceId, workspaceId]);
 		expect(metricsQueryOptions(otherTransport, input).queryKey).not.toEqual(
 			metricsQueryOptions(transport, input).queryKey,
 		);

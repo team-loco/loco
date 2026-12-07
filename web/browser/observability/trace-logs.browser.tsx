@@ -44,8 +44,8 @@ test("trace logs load once, keep nanosecond offsets, link hover and marker selec
 	await expect.element(logs.getByRole("button", { name: "Open log: Trace started" })).toMatchTextContent("+333ns");
 	expect(api.requests(ObservabilityService, "queryLogs")).toHaveLength(1);
 	expect(api.requests(ObservabilityService, "queryLogs")[0]).toMatchObject({
-		query: `@trace:${traceId}`,
-		environmentId: "env-production",
+		scope: { environmentId: "env-production" },
+		params: { query: `@trace:${traceId}` },
 	});
 	const failing = flame().getByRole("button", { name: /^checkout \(payment\) POST \/payments\/authorize,/ });
 	await expect.element(failing).not.toHaveAttribute("data-linked", "true");

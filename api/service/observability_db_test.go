@@ -90,8 +90,8 @@ func scopeWorkspace(scope string) string {
 	return scope
 }
 
-func traceScope(workspace string, resources []string) *observabilityv1.TraceScope {
-	return &observabilityv1.TraceScope{
+func traceScope(workspace string, resources []string) *observabilityv1.Scope {
+	return &observabilityv1.Scope{
 		WorkspaceId: scopeWorkspace(workspace), ResourceIds: resources,
 	}
 }
@@ -108,14 +108,20 @@ func readCalls() map[string]readCall {
 			start, end := window()
 			if workspace == installationScope {
 				_, err := client.admin.QueryLogs(ctx, &adminv1.QueryLogsRequest{
-					StartTime: start, EndTime: end,
+					Params: &observabilityv1.QueryLogsParams{
+						StartTime: start,
+						EndTime:   end,
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				ResourceIds: resources, StartTime: start, EndTime: end,
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace), ResourceIds: resources},
+				Params: &observabilityv1.QueryLogsParams{
+					StartTime: start,
+					EndTime:   end,
+				},
 			})
 			return err
 		},
@@ -131,8 +137,7 @@ func readCalls() map[string]readCall {
 			}
 
 			stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				ResourceIds: resources,
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace), ResourceIds: resources},
 			})
 			if err != nil {
 				return err
@@ -145,16 +150,26 @@ func readCalls() map[string]readCall {
 			start, end := window()
 			if workspace == installationScope {
 				_, err := client.admin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
-					StartTime: start, EndTime: end,
-					MetricName: requestCountMetric, IntervalSeconds: 60, Aggregation: maxAggregation,
+					Params: &observabilityv1.QueryMetricsParams{
+						StartTime:       start,
+						EndTime:         end,
+						MetricName:      requestCountMetric,
+						IntervalSeconds: 60,
+						Aggregation:     maxAggregation,
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				ResourceIds: resources, StartTime: start, EndTime: end,
-				MetricName: requestCountMetric, IntervalSeconds: 60, Aggregation: maxAggregation,
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace), ResourceIds: resources},
+				Params: &observabilityv1.QueryMetricsParams{
+					StartTime:       start,
+					EndTime:         end,
+					MetricName:      requestCountMetric,
+					IntervalSeconds: 60,
+					Aggregation:     maxAggregation,
+				},
 			})
 			return err
 		},
@@ -162,14 +177,20 @@ func readCalls() map[string]readCall {
 			start, end := window()
 			if workspace == installationScope {
 				_, err := client.admin.ListTraces(ctx, &adminv1.ListTracesRequest{
-					StartTime: start, EndTime: end,
+					Params: &observabilityv1.ListTracesParams{
+						StartTime: start,
+						EndTime:   end,
+					},
 				})
 				return err
 			}
 
 			_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-				Scope:     traceScope(workspace, resources),
-				StartTime: start, EndTime: end,
+				Params: &observabilityv1.ListTracesParams{
+					StartTime: start,
+					EndTime:   end,
+				},
+				Scope: traceScope(workspace, resources),
 			})
 			return err
 		},
@@ -177,16 +198,24 @@ func readCalls() map[string]readCall {
 			start, end := window()
 			if workspace == installationScope {
 				_, err := client.admin.QueryLogBuckets(ctx, &adminv1.QueryLogBucketsRequest{
-					StartTime: start, EndTime: end,
-					IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+					Params: &observabilityv1.QueryLogBucketsParams{
+						StartTime:       start,
+						EndTime:         end,
+						IntervalSeconds: 60,
+						GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				ResourceIds: resources, StartTime: start, EndTime: end,
-				IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace), ResourceIds: resources},
+				Params: &observabilityv1.QueryLogBucketsParams{
+					StartTime:       start,
+					EndTime:         end,
+					IntervalSeconds: 60,
+					GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				},
 			})
 			return err
 		},
@@ -199,28 +228,40 @@ func readCalls() map[string]readCall {
 			start, end := window()
 			if workspace == installationScope {
 				_, err := client.admin.QueryTraceBuckets(ctx, &adminv1.QueryTraceBucketsRequest{
-					StartTime: start, EndTime: end, IntervalSeconds: 60,
+					Params: &observabilityv1.QueryTraceBucketsParams{
+						StartTime:       start,
+						EndTime:         end,
+						IntervalSeconds: 60,
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-				Scope:     traceScope(workspace, resources),
-				StartTime: start, EndTime: end, IntervalSeconds: 60,
+				Params: &observabilityv1.QueryTraceBucketsParams{
+					StartTime:       start,
+					EndTime:         end,
+					IntervalSeconds: 60,
+				},
+				Scope: traceScope(workspace, resources),
 			})
 			return err
 		},
 		"GetTrace": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
 			if workspace == installationScope {
 				_, err := client.admin.GetTrace(ctx, &adminv1.GetTraceRequest{
-					TraceId: observabilityTestTraceID,
+					Params: &observabilityv1.GetTraceParams{
+						TraceId: observabilityTestTraceID,
+					},
 				})
 				return err
 			}
 
 			_, err := client.GetTrace(ctx, &observabilityv1.GetTraceRequest{
-				Scope:   traceScope(workspace, resources),
-				TraceId: observabilityTestTraceID,
+				Params: &observabilityv1.GetTraceParams{
+					TraceId: observabilityTestTraceID,
+				},
+				Scope: traceScope(workspace, resources),
 			})
 			return err
 		},
@@ -360,73 +401,112 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 		{"logs", 1, func(ctx context.Context, workspace string, start, end time.Time) error {
 			if workspace == installationScope {
 				_, err := client.admin.QueryLogs(ctx, &adminv1.QueryLogsRequest{
-					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+					Params: &observabilityv1.QueryLogsParams{
+						StartTime: timestamppb.New(start),
+						EndTime:   timestamppb.New(end),
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				StartTime:   timestamppb.New(start), EndTime: timestamppb.New(end),
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace)},
+				Params: &observabilityv1.QueryLogsParams{
+					StartTime: timestamppb.New(start),
+					EndTime:   timestamppb.New(end),
+				},
 			})
 			return err
 		}},
 		{"log buckets", 1, func(ctx context.Context, workspace string, start, end time.Time) error {
 			if workspace == installationScope {
 				_, err := client.admin.QueryLogBuckets(ctx, &adminv1.QueryLogBucketsRequest{
-					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
-					IntervalSeconds: 3600, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+					Params: &observabilityv1.QueryLogBucketsParams{
+						StartTime:       timestamppb.New(start),
+						EndTime:         timestamppb.New(end),
+						IntervalSeconds: 3600,
+						GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				StartTime:   timestamppb.New(start), EndTime: timestamppb.New(end),
-				IntervalSeconds: 3600, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace)},
+				Params: &observabilityv1.QueryLogBucketsParams{
+					StartTime:       timestamppb.New(start),
+					EndTime:         timestamppb.New(end),
+					IntervalSeconds: 3600,
+					GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				},
 			})
 			return err
 		}},
 		{"traces", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
 			if workspace == installationScope {
 				_, err := client.admin.ListTraces(ctx, &adminv1.ListTracesRequest{
-					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+					Params: &observabilityv1.ListTracesParams{
+						StartTime: timestamppb.New(start),
+						EndTime:   timestamppb.New(end),
+					},
 				})
 				return err
 			}
 
 			_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-				Scope: traceScope(workspace, nil), StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				Params: &observabilityv1.ListTracesParams{
+					StartTime: timestamppb.New(start),
+					EndTime:   timestamppb.New(end),
+				},
+				Scope: traceScope(workspace, nil),
 			})
 			return err
 		}},
 		{"trace buckets", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
 			if workspace == installationScope {
 				_, err := client.admin.QueryTraceBuckets(ctx, &adminv1.QueryTraceBucketsRequest{
-					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end), IntervalSeconds: 3600,
+					Params: &observabilityv1.QueryTraceBucketsParams{
+						StartTime:       timestamppb.New(start),
+						EndTime:         timestamppb.New(end),
+						IntervalSeconds: 3600,
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-				Scope:     traceScope(workspace, nil),
-				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end), IntervalSeconds: 3600,
+				Params: &observabilityv1.QueryTraceBucketsParams{
+					StartTime:       timestamppb.New(start),
+					EndTime:         timestamppb.New(end),
+					IntervalSeconds: 3600,
+				},
+				Scope: traceScope(workspace, nil),
 			})
 			return err
 		}},
 		{"metrics", 3, func(ctx context.Context, workspace string, start, end time.Time) error {
 			if workspace == installationScope {
 				_, err := client.admin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
-					StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
-					MetricName: requestCountMetric, IntervalSeconds: 3600, Aggregation: "sum",
+					Params: &observabilityv1.QueryMetricsParams{
+						StartTime:       timestamppb.New(start),
+						EndTime:         timestamppb.New(end),
+						MetricName:      requestCountMetric,
+						IntervalSeconds: 3600,
+						Aggregation:     "sum",
+					},
 				})
 				return err
 			}
 
 			_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-				WorkspaceId: scopeWorkspace(workspace),
-				StartTime:   timestamppb.New(start), EndTime: timestamppb.New(end),
-				MetricName: requestCountMetric, IntervalSeconds: 3600, Aggregation: "sum",
+				Scope: &observabilityv1.Scope{WorkspaceId: scopeWorkspace(workspace)},
+				Params: &observabilityv1.QueryMetricsParams{
+					StartTime:       timestamppb.New(start),
+					EndTime:         timestamppb.New(end),
+					MetricName:      requestCountMetric,
+					IntervalSeconds: 3600,
+					Aggregation:     "sum",
+				},
 			})
 			return err
 		}},

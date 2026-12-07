@@ -3,6 +3,11 @@ version: v2
 lint:
   use:
     - STANDARD
+  ignore_only:
+    # The installation admin service returns the workspace observability responses.
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - proto/loco/admin/v1/observability.proto
+      - proto/loco/observability/v1/observability.proto
 breaking:
   use:
     - FILE

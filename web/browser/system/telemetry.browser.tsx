@@ -111,10 +111,10 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 		.on(ObservabilityAdminService, {
 			queryLogs: (request) => ({
 				entries: logs.filter((entry) => {
-					const isTraceQuery = request.query.includes("@trace:");
+					const isTraceQuery = request.params!.query.includes("@trace:");
 					const matchesComponent =
-						!request.query.includes("@component:") ||
-						request.query.includes(`@component:${entry.resourceAttributes["service.name"]}`);
+						!request.params!.query.includes("@component:") ||
+						request.params!.query.includes(`@component:${entry.resourceAttributes["service.name"]}`);
 					return !isTraceQuery && matchesComponent;
 				}),
 			}),
@@ -126,9 +126,11 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 				];
 				const byCluster = request.groupBy === MetricGroup.CLUSTER;
 				const twoClusters = ["pgxpool.max_connections", "loco.postgres.connections", "loco.postgres.connections.max"];
-				const clusters = twoClusters.includes(request.metricName) ? ["control-plane", clusterId] : ["control-plane"];
+				const clusters = twoClusters.includes(request.params!.metricName)
+					? ["control-plane", clusterId]
+					: ["control-plane"];
 				const pods =
-					request.metricName === "pgxpool.acquired_connections" ? ["loco-api-0", "loco-api-1"] : ["loco-api-0"];
+					request.params!.metricName === "pgxpool.acquired_connections" ? ["loco-api-0", "loco-api-1"] : ["loco-api-0"];
 				return {
 					series: byCluster
 						? clusters.map((id) => ({ labels: { "loco.cluster.id": id }, points }))
@@ -222,18 +224,20 @@ test("system logs filter components and carry the range and filter to applicable
 	const stores = /^loco\.(clickhouse|postgres)\./;
 	const perCluster = new Set(["k8s.deployment.available", "pgxpool.max_connections"]);
 	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
-		expect(request.attributes["component"]).toBe("loco-api");
-		expect(request.metricName).not.toContain("controller");
-		const split = perCluster.has(request.metricName) || stores.test(request.metricName);
+		expect(request.params!.attributes["component"]).toBe("loco-api");
+		expect(request.params!.metricName).not.toContain("controller");
+		const split = perCluster.has(request.params!.metricName) || stores.test(request.params!.metricName);
 		expect(request.groupBy).toBe(split ? MetricGroup.CLUSTER : MetricGroup.POD);
 	}
 	await expect.element(page.getByRole("heading", { name: "Data stores", exact: true })).toBeVisible();
 	const failed = api
 		.requests(ObservabilityAdminService, "queryMetrics")
-		.filter((request) => request.metricName === "rpc.server.call.duration" && request.attributeIn.length > 0);
+		.filter(
+			(request) => request.params!.metricName === "rpc.server.call.duration" && request.params!.attributeIn.length > 0,
+		);
 	expect(failed).toHaveLength(1);
-	expect(failed[0]?.aggregation).toBe("rate");
-	expect(failed[0]?.attributeIn).toMatchObject([
+	expect(failed[0]?.params?.aggregation).toBe("rate");
+	expect(failed[0]?.params?.attributeIn).toMatchObject([
 		{
 			key: "rpc.response.status_code",
 			values: ["UNKNOWN", "DEADLINE_EXCEEDED", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"],
@@ -248,7 +252,9 @@ test("system logs filter components and carry the range and filter to applicable
 		expect(api.requests(ObservabilityAdminService, method).length).toBeGreaterThan(0);
 	}
 	expect(
-		api.requests(ObservabilityAdminService, "queryLogs").some((request) => request.query === "@component:loco-api"),
+		api
+			.requests(ObservabilityAdminService, "queryLogs")
+			.some((request) => request.params!.query === "@component:loco-api"),
 	).toBe(true);
 });
 
@@ -331,7 +337,7 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 			() =>
 				api
 					.requests(ObservabilityAdminService, "queryMetrics")
-					.filter((request) => request.attributes["cluster"] === clusterId).length,
+					.filter((request) => request.params!.attributes["cluster"] === clusterId).length,
 		)
 		.toBeGreaterThan(0);
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`@cluster:${clusterId}`);
@@ -340,7 +346,7 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 const metricsRoute = "/system/metrics?range=6h";
 
 function metricRequests(api: Awaited<ReturnType<typeof setup>>["api"], match: (name: string) => boolean) {
-	return api.requests(ObservabilityAdminService, "queryMetrics").filter((request) => match(request.metricName));
+	return api.requests(ObservabilityAdminService, "queryMetrics").filter((request) => match(request.params!.metricName));
 }
 
 test("clearing a cluster filter restores every metric group", async () => {
@@ -370,16 +376,16 @@ test("each component compares usage with requests and limits for the same pods",
 	await expect.element(page.getByRole("region", { name: "Memory vs limit", exact: true })).toHaveLength(5);
 	const requests = api.requests(ObservabilityAdminService, "queryMetrics");
 	for (const component of ["loco-api", "loco-obs-proxy", "loco-controller", "loco-build-controller", "loco-ui"]) {
-		const componentRequests = requests.filter((request) => request.attributes["component"] === component);
+		const componentRequests = requests.filter((request) => request.params!.attributes["component"] === component);
 		for (const metricName of [
 			"k8s.pod.memory.working_set",
 			"k8s.pod.memory.request.current",
 			"k8s.pod.memory.limit.current",
 		]) {
-			const request = componentRequests.find((item) => item.metricName === metricName);
+			const request = componentRequests.find((item) => item.params!.metricName === metricName);
 			expect(request?.groupBy).toBe(MetricGroup.POD);
-			expect(request?.startTime).toEqual(componentRequests[0]?.startTime);
-			expect(request?.endTime).toEqual(componentRequests[0]?.endTime);
+			expect(request?.params?.startTime).toEqual(componentRequests[0]?.params?.startTime);
+			expect(request?.params?.endTime).toEqual(componentRequests[0]?.params?.endTime);
 		}
 	}
 });
@@ -398,7 +404,7 @@ test("agent metrics are grouped by cluster for the agent component", async () =>
 	await expect.poll(() => metricRequests(api, (name) => name.startsWith("loco.agent.")).length).toBeGreaterThan(0);
 	for (const request of metricRequests(api, (name) => name.startsWith("loco.agent."))) {
 		expect(request.groupBy).toBe(MetricGroup.CLUSTER);
-		expect(request.attributes["component"]).toBe("loco-agent");
+		expect(request.params!.attributes["component"]).toBe("loco-agent");
 	}
 });
 
@@ -422,8 +428,8 @@ test("data stores show ClickHouse and PostgreSQL charts with their requests", as
 		.poll(() => metricRequests(api, (name) => name === "loco.clickhouse.inserts.failed").length)
 		.toBeGreaterThan(0);
 	for (const request of metricRequests(api, (name) => name === "loco.clickhouse.inserts.failed")) {
-		expect(request.aggregation).toBe("rate");
-		expect(request.attributes["component"]).toBe("loco-api");
+		expect(request.params!.aggregation).toBe("rate");
+		expect(request.params!.attributes["component"]).toBe("loco-api");
 	}
 });
 
@@ -442,10 +448,10 @@ test("telemetry pipeline charts group queues by pod and the rest by cluster", as
 	const queues = new Set(["otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"]);
 	const pipelineRequests = () => metricRequests(api, (name) => /^(otelcol_|loco\.ingest\.)/.test(name));
 	await expect
-		.poll(() => pipelineRequests().some((request) => request.metricName === "otelcol_exporter_queue_capacity"))
+		.poll(() => pipelineRequests().some((request) => request.params!.metricName === "otelcol_exporter_queue_capacity"))
 		.toBe(true);
 	for (const request of pipelineRequests())
-		expect(request.groupBy).toBe(queues.has(request.metricName) ? MetricGroup.POD : MetricGroup.CLUSTER);
+		expect(request.groupBy).toBe(queues.has(request.params!.metricName) ? MetricGroup.POD : MetricGroup.CLUSTER);
 });
 
 test("the per-cluster table shows when each cluster last reported and its collector health", async () => {
@@ -491,7 +497,9 @@ test("trace detail, its logs and live tail use installation scope without worksp
 	await expect.element(drawer.getByRole("tab", { name: "Infrastructure", exact: true })).not.toBeInTheDocument();
 	await expect
 		.poll(() =>
-			api.requests(ObservabilityAdminService, "queryLogs").some((request) => request.query === `@trace:${traceId}`),
+			api
+				.requests(ObservabilityAdminService, "queryLogs")
+				.some((request) => request.params!.query === `@trace:${traceId}`),
 		)
 		.toBe(true);
 	for (const method of ["listTraces", "queryTraceBuckets", "getTrace"] as const) {
@@ -537,7 +545,7 @@ test("system metric comparisons retain successful lines during a shared-window r
 	const ends = api
 		.requests(ObservabilityAdminService, "queryMetrics")
 		.slice(count)
-		.map((request) => `${String(request.endTime?.seconds)}/${String(request.endTime?.nanos)}`);
+		.map((request) => `${String(request.params!.endTime?.seconds)}/${String(request.params!.endTime?.nanos)}`);
 	expect(new Set(ends).size).toBe(1);
 	refreshed.release(response);
 });

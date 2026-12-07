@@ -1,8 +1,6 @@
-import { queryTraceBuckets as adminMethod } from "@gen/loco/admin/v1/observability-ObservabilityAdminService_connectquery";
 import { useQuery } from "@connectrpc/connect-query";
-import { queryTraceBuckets } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { msToTimestamp } from "@/lib/time";
-import { scopeReady } from "./observability-scope";
+import { observabilityMethod, scopedRequest, scopeReady } from "./observability-scope";
 import type { TraceScopeOptions } from "./useGetTrace";
 
 interface TraceBucketsOptions extends TraceScopeOptions {
@@ -13,27 +11,15 @@ interface TraceBucketsOptions extends TraceScopeOptions {
 }
 
 export function useTraceBuckets(options: TraceBucketsOptions) {
-	const {
-		enabled = true,
-		start,
-		end,
-		workspaceId,
-		installation = false,
-		environmentId,
-		resourceIds,
-		...filters
-	} = options;
-	return useQuery<
-		typeof queryTraceBuckets.input | typeof adminMethod.input,
-		typeof queryTraceBuckets.output | typeof adminMethod.output
-	>(
-		installation ? adminMethod : queryTraceBuckets,
-		{
-			...filters,
-			...(installation ? {} : { scope: { workspaceId, environmentId, resourceIds } }),
+	const { enabled = true, start, end, query, intervalSeconds } = options;
+	return useQuery(
+		observabilityMethod(options, "queryTraceBuckets"),
+		scopedRequest(options, {
+			query,
+			intervalSeconds,
 			startTime: msToTimestamp(start),
 			endTime: msToTimestamp(end),
-		},
-		{ enabled: enabled && scopeReady({ workspaceId, environmentId, installation }), staleTime: Infinity },
+		}),
+		{ enabled: enabled && scopeReady(options), staleTime: Infinity },
 	);
 }

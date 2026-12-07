@@ -31,37 +31,32 @@ type Limits struct {
 
 // ValidateLogsRequest validates the query parameters for a logs request.
 func ValidateLogsRequest(req *observabilityv1.QueryLogsRequest) error {
-	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
-	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
+	return validateQueryTimeRange(req.GetParams().GetStartTime(), req.GetParams().GetEndTime())
 }
 
 func ValidateLogBucketsRequest(req *observabilityv1.QueryLogBucketsRequest, limits Limits) error {
-	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
-	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime()); err != nil {
-		return err
-	}
-	buckets := clickhouse.BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
-	if buckets > int64(limits.MaxBuckets) {
-		return fmt.Errorf("%w: %d, at most %d", errTooManyBuckets, buckets, limits.MaxBuckets)
-	}
-	return nil
+	params := req.GetParams()
+	return validateBuckets(params.GetStartTime(), params.GetEndTime(), params.GetIntervalSeconds(), limits)
 }
 
 // ValidateMetricsRequest validates the query parameters for a metrics request.
 func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
-	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
-	agg := req.GetAggregation()
-	perSampleTotal := req.GetSumPods() || agg == "rate" || agg == "sum"
-	if perSampleTotal && clickhouse.IsPodLimitMetric(req.GetMetricName()) {
-		return fmt.Errorf("%w: %s", errPodLimitMetric, req.GetMetricName())
+	params := req.GetParams()
+	agg := params.GetAggregation()
+	perSampleTotal := params.GetSumPods() || agg == "rate" || agg == "sum"
+	if perSampleTotal && clickhouse.IsPodLimitMetric(params.GetMetricName()) {
+		return fmt.Errorf("%w: %s", errPodLimitMetric, params.GetMetricName())
 	}
-	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
+	return validateQueryTimeRange(params.GetStartTime(), params.GetEndTime())
 }
 
 func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsRequest, limits Limits) error {
@@ -72,51 +67,50 @@ func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsReque
 	); err != nil {
 		return err
 	}
-	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime()); err != nil {
-		return err
-	}
-	count := clickhouse.BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
-	if count > int64(limits.MaxBuckets) {
-		return fmt.Errorf("%w: %d, at most %d", errTooManyBuckets, count, limits.MaxBuckets)
-	}
-	return nil
+	return validateBuckets(req.GetStartTime(), req.GetEndTime(), req.GetIntervalSeconds(), limits)
 }
 
 // ValidateTailRequest validates a tail logs request.
 func ValidateTailRequest(req *observabilityv1.TailLogsRequest, now time.Time) error {
-	if err := validateCanonicalIDs(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds()); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
-	if req.GetStartTime() == nil {
+	if req.GetParams().GetStartTime() == nil {
 		return nil
 	}
-	start := req.GetStartTime().AsTime()
+	start := req.GetParams().GetStartTime().AsTime()
 	if start.After(now) {
 		return errStartInFuture
 	}
 	return nil
 }
 
-func ValidateTraceScope(scope *observabilityv1.TraceScope) error {
+func ValidateScope(scope *observabilityv1.Scope) error {
 	return validateCanonicalIDs(scope.GetWorkspaceId(), scope.GetEnvironmentId(), scope.GetResourceIds())
 }
 
 func ValidateListTracesRequest(req *observabilityv1.ListTracesRequest) error {
-	if err := ValidateTraceScope(req.GetScope()); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
-	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
+	return validateQueryTimeRange(req.GetParams().GetStartTime(), req.GetParams().GetEndTime())
 }
 
 // ValidateTraceBucketsRequest also bounds the number of buckets the range spans.
 func ValidateTraceBucketsRequest(req *observabilityv1.QueryTraceBucketsRequest, limits Limits) error {
-	if err := ValidateTraceScope(req.GetScope()); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
-	if err := validateQueryTimeRange(req.GetStartTime(), req.GetEndTime()); err != nil {
+	params := req.GetParams()
+	return validateBuckets(params.GetStartTime(), params.GetEndTime(), params.GetIntervalSeconds(), limits)
+}
+
+// validateBuckets checks the range and that it spans at most the bucket limit.
+func validateBuckets(start, end *timestamppb.Timestamp, intervalSeconds int32, limits Limits) error {
+	if err := validateQueryTimeRange(start, end); err != nil {
 		return err
 	}
-	buckets := clickhouse.BucketCount(req.GetStartTime().AsTime(), req.GetEndTime().AsTime(), req.GetIntervalSeconds())
+	buckets := clickhouse.BucketCount(start.AsTime(), end.AsTime(), intervalSeconds)
 	if buckets > int64(limits.MaxBuckets) {
 		return fmt.Errorf("%w: %d, at most %d", errTooManyBuckets, buckets, limits.MaxBuckets)
 	}

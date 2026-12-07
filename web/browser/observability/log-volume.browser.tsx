@@ -33,7 +33,9 @@ test("volume totals, loading, hover, mouse and keyboard selection use the same t
 	const point = { x: (box.width * (target + 0.5)) / count, y: box.height / 2 };
 	await area().hover({ position: point });
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("lines");
-	expect(loaded.api.requests(ObservabilityService, "queryLogBuckets").at(-1)?.groupBy).toBe(LogBucketGroup.LEVEL);
+	expect(loaded.api.requests(ObservabilityService, "queryLogBuckets").at(-1)?.params?.groupBy).toBe(
+		LogBucketGroup.LEVEL,
+	);
 	await area().click({ position: point });
 	await expect
 		.poll(() => new URLSearchParams(loaded.router.state.location.search).get("from"))

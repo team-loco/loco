@@ -24,20 +24,24 @@ const (
 	traceSortText      = "String" //nolint:usestdlibvars // ClickHouse type name, not a Go constant kind.
 )
 
-// traceRequest holds the scope and range ListTracesRequest and QueryTraceBucketsRequest share.
-type traceRequest interface {
-	GetScope() *observabilityv1.TraceScope
+// timeRange is the range ListTracesParams and QueryTraceBucketsParams share.
+type timeRange interface {
 	GetStartTime() *timestamppb.Timestamp
 	GetEndTime() *timestamppb.Timestamp
 }
 
-// buildTraceSummaryQuery summarizes the traces of the request's spans that match filter, binding
-// every value through b.
-func buildTraceSummaryQuery(req traceRequest, filter TraceFilter, b *positionalBinder) string {
+// buildTraceSummaryQuery summarizes the traces of the scope's spans in the range that match filter,
+// binding every value through b.
+func buildTraceSummaryQuery(
+	scope *observabilityv1.Scope,
+	window timeRange,
+	filter TraceFilter,
+	b *positionalBinder,
+) string {
 	spans := func() string {
-		return strings.Join(append(traceScope(req.GetScope(), b),
-			"Timestamp >= fromUnixTimestamp64Nano("+b.num(req.GetStartTime().AsTime().UnixNano())+")",
-			"Timestamp <= fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
+		return strings.Join(append(traceScope(scope, b),
+			"Timestamp >= fromUnixTimestamp64Nano("+b.num(window.GetStartTime().AsTime().UnixNano())+")",
+			"Timestamp <= fromUnixTimestamp64Nano("+b.num(window.GetEndTime().AsTime().UnixNano())+")",
 		), " AND ")
 	}
 	query := "SELECT TraceId, argMin(tuple(SpanName, ServiceName, ResourceId, " +
@@ -74,11 +78,12 @@ func (c *Client) ListTraces(
 	limit int32,
 ) (*observabilityv1.ListTracesResponse, error) {
 	b := &positionalBinder{}
-	query := buildTraceSummaryQuery(req, filter, b)
+	params := req.GetParams()
+	query := buildTraceSummaryQuery(req.GetScope(), params, filter, b)
 	settings := fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	summaryQuery, summaryArgs := query, slices.Clone(b.args)
 	sort, sortType := "toUnixTimestamp64Nano(start_time)", traceSortTimestamp
-	switch req.GetOrderBy() {
+	switch params.GetOrderBy() {
 	case observabilityv1.TraceOrder_TRACE_ORDER_DURATION:
 		sort, sortType = "duration_nanos", traceSortUnsigned
 	case observabilityv1.TraceOrder_TRACE_ORDER_OPERATION:
@@ -98,18 +103,18 @@ func (c *Client) ListTraces(
 	case observabilityv1.TraceOrder_TRACE_ORDER_SPAN_COUNT:
 		sort, sortType = "span_count", traceSortUnsigned
 	}
-	cursor, err := decodeTraceCursor(req, sortType)
+	cursor, err := decodeTraceCursor(params, sortType)
 	if err != nil {
 		return nil, err
 	}
 	direction := " ASC"
-	if req.GetDescending() || req.GetOrderBy() == observabilityv1.TraceOrder_TRACE_ORDER_UNSPECIFIED {
+	if params.GetDescending() || params.GetOrderBy() == observabilityv1.TraceOrder_TRACE_ORDER_UNSPECIFIED {
 		direction = " DESC"
 	}
 	columns := "TraceId, root.1, root.2, root.3, start_time, duration_nanos, status, span_count, root.4, root.5, " +
 		"platform_components, root.6"
 	query = "WITH trace_summaries AS (" + query + ") SELECT *, " + sort + " AS sort_value FROM trace_summaries"
-	if req.GetIncludeTotalCount() {
+	if params.GetIncludeTotalCount() {
 		// Count the whole matching range before seeking past the previous page.
 		query = "SELECT *, count() OVER () AS total_count FROM (" + query + ")"
 		columns += ", total_count"
@@ -155,7 +160,7 @@ func (c *Client) ListTraces(
 			&components,
 			&pathSource,
 		}
-		if req.GetIncludeTotalCount() {
+		if params.GetIncludeTotalCount() {
 			dest = append(dest, &total)
 		}
 		dest = append(dest, &value)
@@ -186,11 +191,11 @@ func (c *Client) ListTraces(
 	response := &observabilityv1.ListTracesResponse{Summaries: summaries}
 	if int32(len(summaries)) > limit {
 		response.Summaries = summaries[:limit]
-		response.NextPageToken = encodeTraceCursor(req, summaries[limit-1].GetTraceId(), lastValue)
+		response.NextPageToken = encodeTraceCursor(params, summaries[limit-1].GetTraceId(), lastValue)
 	}
 	// A page past the end has no rows to carry the total.
 	pastEnd := len(summaries) == 0 && cursor != nil
-	if req.GetIncludeTotalCount() && pastEnd {
+	if params.GetIncludeTotalCount() && pastEnd {
 		err := c.scanRow(ctx, "CountTraces", "SELECT count() FROM ("+summaryQuery+")"+settings, summaryArgs, &total)
 		if err != nil {
 			return nil, fmt.Errorf("count trace summaries: %w", err)
@@ -205,13 +210,13 @@ type traceCursor struct {
 	value string
 }
 
-func encodeTraceCursor(req *observabilityv1.ListTracesRequest, trace, value string) string {
+func encodeTraceCursor(req *observabilityv1.ListTracesParams, trace, value string) string {
 	return base64.RawURLEncoding.EncodeToString(
 		[]byte(fmt.Sprintf("%d:%t:%s:%s", req.GetOrderBy(), req.GetDescending(), trace, value)),
 	)
 }
 
-func decodeTraceCursor(req *observabilityv1.ListTracesRequest, sortType string) (*traceCursor, error) {
+func decodeTraceCursor(req *observabilityv1.ListTracesParams, sortType string) (*traceCursor, error) {
 	if req.GetPageToken() == "" {
 		return nil, nil
 	}

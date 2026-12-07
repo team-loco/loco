@@ -513,7 +513,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.GetTraceResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.GetTraceResponse"
                 }
               }
             }
@@ -574,7 +574,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.ListTracesResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.ListTracesResponse"
                 }
               }
             }
@@ -635,7 +635,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.QueryLogBucketsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.QueryLogBucketsResponse"
                 }
               }
             }
@@ -696,7 +696,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.QueryLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.QueryLogsResponse"
                 }
               }
             }
@@ -757,7 +757,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.QueryMetricsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.QueryMetricsResponse"
                 }
               }
             }
@@ -818,7 +818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.QueryTraceBucketsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.QueryTraceBucketsResponse"
                 }
               }
             }
@@ -949,42 +949,42 @@
             "content": {
               "application/connect+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/connect+proto": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/grpc": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/grpc+proto": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/grpc+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/grpc-web": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/grpc-web+proto": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               },
               "application/grpc-web+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.TailLogsResponse"
+                  "$ref": "#/components/schemas/loco.observability.v1.TailLogsResponse"
                 }
               }
             }
@@ -10863,46 +10863,15 @@
       "loco.admin.v1.GetTraceRequest": {
         "type": "object",
         "properties": {
-          "traceId": {
-            "type": "string",
-            "not": {
-              "type": "string",
-              "enum": [
-                "00000000000000000000000000000000"
-              ]
-            },
-            "title": "trace_id",
-            "pattern": "^[0-9a-f]{32}$"
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.GetTraceParams"
           }
         },
         "title": "GetTraceRequest",
-        "additionalProperties": false
-      },
-      "loco.admin.v1.GetTraceResponse": {
-        "type": "object",
-        "properties": {
-          "spans": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.TraceSpan"
-            },
-            "title": "spans"
-          },
-          "linkedFrom": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.TraceLinkedFrom"
-            },
-            "title": "linked_from",
-            "description": "Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100."
-          },
-          "linkedFromTruncated": {
-            "type": "boolean",
-            "title": "linked_from_truncated",
-            "description": "More spans link to this trace than linked_from holds."
-          }
-        },
-        "title": "GetTraceResponse",
+        "required": [
+          "params"
+        ],
         "additionalProperties": false
       },
       "loco.admin.v1.GrantSystemRoleRequest": {
@@ -11298,76 +11267,15 @@
       "loco.admin.v1.ListTracesRequest": {
         "type": "object",
         "properties": {
-          "startTime": {
-            "title": "start_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "Trace query: free text matched in the root span name, @status, @duration, @trace, @resource\n and span or resource attributes, with AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.\nstring.max_bytes = 4096\n"
-          },
-          "pageSize": {
-            "type": "integer",
-            "title": "page_size",
-            "maximum": 200,
-            "minimum": 0,
-            "format": "int32"
-          },
-          "pageToken": {
-            "type": "string",
-            "title": "page_token",
-            "description": "next_page_token from the previous page of the same query and order; empty for the first page."
-          },
-          "orderBy": {
-            "title": "order_by",
-            "$ref": "#/components/schemas/loco.observability.v1.TraceOrder"
-          },
-          "descending": {
-            "type": "boolean",
-            "title": "descending"
-          },
-          "includeTotalCount": {
-            "type": "boolean",
-            "title": "include_total_count",
-            "description": "Sets total_count in the response."
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.ListTracesParams"
           }
         },
         "title": "ListTracesRequest",
         "required": [
-          "startTime",
-          "endTime"
+          "params"
         ],
-        "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
-      },
-      "loco.admin.v1.ListTracesResponse": {
-        "type": "object",
-        "properties": {
-          "summaries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.TraceSummary"
-            },
-            "title": "summaries"
-          },
-          "totalCount": {
-            "type": "string",
-            "title": "total_count",
-            "format": "int64",
-            "description": "The traces the query matches, ignoring page_token; set when include_total_count is."
-          },
-          "nextPageToken": {
-            "type": "string",
-            "title": "next_page_token",
-            "description": "Empty on the last page."
-          }
-        },
-        "title": "ListTracesResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.ListUsersRequest": {
@@ -11429,205 +11337,41 @@
       "loco.admin.v1.QueryLogBucketsRequest": {
         "type": "object",
         "properties": {
-          "startTime": {
-            "title": "start_time",
-            "description": "Reads Loco's own telemetry instead of a workspace's; needs the system read role.",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "string.max_bytes = 4096\n"
-          },
-          "intervalSeconds": {
-            "type": "integer",
-            "title": "interval_seconds",
-            "minimum": 1,
-            "format": "int32"
-          },
-          "groupBy": {
-            "not": {
-              "enum": [
-                "LOG_BUCKET_GROUP_UNSPECIFIED"
-              ]
-            },
-            "title": "group_by",
-            "$ref": "#/components/schemas/loco.observability.v1.LogBucketGroup"
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryLogBucketsParams"
           }
         },
         "title": "QueryLogBucketsRequest",
         "required": [
-          "startTime",
-          "endTime"
+          "params"
         ],
-        "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
-      },
-      "loco.admin.v1.QueryLogBucketsResponse": {
-        "type": "object",
-        "properties": {
-          "buckets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.LogBucket"
-            },
-            "title": "buckets"
-          }
-        },
-        "title": "QueryLogBucketsResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.QueryLogsRequest": {
         "type": "object",
         "properties": {
-          "startTime": {
-            "title": "start_time",
-            "description": "Start of time range (inclusive).",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "description": "End of time range (inclusive).",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
-          },
-          "pageSize": {
-            "type": "integer",
-            "title": "page_size",
-            "maximum": 10000,
-            "minimum": 0,
-            "format": "int32",
-            "description": "Log lines per page: 0 for the API's default, at most 10,000."
-          },
-          "pageToken": {
-            "type": "string",
-            "title": "page_token",
-            "description": "next_page_token from the previous page of the same query and order; empty for the first page."
-          },
-          "order": {
-            "title": "order",
-            "description": "Ordering of results (newest/oldest first).",
-            "$ref": "#/components/schemas/loco.observability.v1.LogOrder"
-          },
-          "includeTotalCount": {
-            "type": "boolean",
-            "title": "include_total_count",
-            "description": "Sets total_count in the response."
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryLogsParams"
           }
         },
         "title": "QueryLogsRequest",
         "required": [
-          "startTime",
-          "endTime"
+          "params"
         ],
-        "additionalProperties": false,
-        "description": "Workspace ID to query logs from; set this or installation.\n Reads Loco's own telemetry instead of a workspace's; needs the system read role.\n Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
-      },
-      "loco.admin.v1.QueryLogsResponse": {
-        "type": "object",
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.LogEntry"
-            },
-            "title": "entries",
-            "description": "Log entries matching the query."
-          },
-          "nextPageToken": {
-            "type": "string",
-            "title": "next_page_token",
-            "description": "Empty on the last page."
-          },
-          "totalCount": {
-            "type": "string",
-            "title": "total_count",
-            "format": "int64",
-            "description": "The log lines the query matches, ignoring page_token; set when include_total_count is."
-          }
-        },
-        "title": "QueryLogsResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.QueryMetricsRequest": {
         "type": "object",
         "properties": {
-          "startTime": {
-            "title": "start_time",
-            "description": "Start of time range (inclusive).",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "description": "End of time range (inclusive).",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "metricName": {
-            "type": "string",
-            "title": "metric_name",
-            "minLength": 1,
-            "description": "Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them."
-          },
-          "intervalSeconds": {
-            "type": "integer",
-            "title": "interval_seconds",
-            "minimum": 1,
-            "format": "int32",
-            "description": "Aggregation window in seconds (e.g., 60 for 1-minute buckets)."
-          },
-          "aggregation": {
-            "type": "string",
-            "title": "aggregation",
-            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\"). rate is the\n per-second increase of a monotonic sum or of a histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
-          },
-          "region": {
-            "type": "string",
-            "title": "region",
-            "description": "Region to filter by, matching the loco.region attribute each cluster's collectors stamp\n on its telemetry. Empty means every region."
-          },
-          "attributes": {
-            "type": "object",
-            "title": "attributes",
-            "additionalProperties": {
-              "type": "string",
-              "title": "value"
-            }
-          },
-          "combineResources": {
-            "type": "boolean",
-            "title": "combine_resources",
-            "description": "Combines resources before returning rates or calculating histogram percentiles."
-          },
-          "sumPods": {
-            "type": "boolean",
-            "title": "sum_pods",
-            "description": "For gauges, sums the pods' usage in each bucket. Each pod counts by the share of the bucket it\n reported in, so usage is independent of the collection frequency and pods that overlap during\n a rollout are not counted twice."
-          },
-          "byRegion": {
-            "type": "boolean",
-            "title": "by_region",
-            "description": "Keeps regions in separate series, labelled with loco.region."
-          },
-          "regions": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 63
-            },
-            "title": "regions",
-            "description": "Region subset. Empty selects all; mutually exclusive with region."
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryMetricsParams"
           },
           "groupBy": {
             "title": "group_by",
-            "description": "With no resource_ids, reads only resources the caller may read in this workspace.\n Keeps each group of installation metrics in its own series.",
+            "description": "Keeps each group of installation metrics in its own series.",
             "$ref": "#/components/schemas/loco.observability.v1.MetricGroup"
           },
           "topGroups": {
@@ -11637,89 +11381,27 @@
             "minimum": 0,
             "format": "int32",
             "description": "With group_by, keeps the top_groups groups ranked by their aggregate over the whole range and\n every region: the largest first, or the lowest average for min, and for histogram percentiles\n the most observations. Every other group folds into one series per region marked rest, aggregated\n with the same function over the raw values, or summed for rate. Histogram percentiles return\n no rest series. Zero takes the API's default of 20."
-          },
-          "attributeIn": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.AttributeIn"
-            },
-            "title": "attribute_in",
-            "maxItems": 8,
-            "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
           }
         },
         "title": "QueryMetricsRequest",
         "required": [
-          "startTime",
-          "endTime"
+          "params"
         ],
         "additionalProperties": false,
-        "description": "Workspace ID to query metrics from; set this or installation.\n Reads Loco's own telemetry instead of a workspace's; needs the system read role.\n Resource IDs to filter by. Empty means all resources in the workspace.\nmetrics.group_exclusive // group_by excludes by_pod and sum_pods\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\nmetrics.top_groups // top_groups needs group_by\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
-      },
-      "loco.admin.v1.QueryMetricsResponse": {
-        "type": "object",
-        "properties": {
-          "series": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.MetricSeries"
-            },
-            "title": "series",
-            "description": "Metric series, grouped by the requested resource, region and pod dimensions."
-          }
-        },
-        "title": "QueryMetricsResponse",
-        "additionalProperties": false
+        "description": "metrics.group_exclusive // group_by excludes sum_pods\nmetrics.top_groups // top_groups needs group_by\n"
       },
       "loco.admin.v1.QueryTraceBucketsRequest": {
         "type": "object",
         "properties": {
-          "startTime": {
-            "title": "start_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "Trace query, as in ListTracesRequest.\nstring.max_bytes = 4096\n"
-          },
-          "intervalSeconds": {
-            "type": "integer",
-            "title": "interval_seconds",
-            "minimum": 1,
-            "format": "int32",
-            "description": "Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the\n range may span at most the API's bucket limit."
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryTraceBucketsParams"
           }
         },
         "title": "QueryTraceBucketsRequest",
         "required": [
-          "startTime",
-          "endTime"
+          "params"
         ],
-        "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
-      },
-      "loco.admin.v1.QueryTraceBucketsResponse": {
-        "type": "object",
-        "properties": {
-          "buckets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.observability.v1.TraceBucket"
-            },
-            "title": "buckets"
-          },
-          "total": {
-            "title": "total",
-            "description": "Summarizes every trace in the range, without a start_time.",
-            "$ref": "#/components/schemas/loco.observability.v1.TraceBucket"
-          }
-        },
-        "title": "QueryTraceBucketsResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.ResumeOrgRequest": {
@@ -12189,44 +11871,13 @@
       "loco.admin.v1.TailLogsRequest": {
         "type": "object",
         "properties": {
-          "query": {
-            "type": "string",
-            "title": "query",
-            "description": "Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
-          },
-          "startTime": {
-            "title": "start_time",
-            "description": "The earliest log line to send; empty starts shortly before the call.",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.TailLogsParams"
           }
         },
         "title": "TailLogsRequest",
-        "additionalProperties": false,
-        "description": "Workspace ID to tail logs from; set this or installation.\n Reads Loco's own telemetry instead of a workspace's; needs the system read role.\n Resource IDs to filter by. Empty means all resources."
-      },
-      "loco.admin.v1.TailLogsResponse": {
-        "type": "object",
-        "not": {
-          "required": [
-            "entry",
-            "heartbeat"
-          ]
-        },
-        "properties": {
-          "entry": {
-            "title": "entry",
-            "description": "New log entry.",
-            "$ref": "#/components/schemas/loco.observability.v1.LogEntry"
-          },
-          "heartbeat": {
-            "title": "heartbeat",
-            "description": "Heartbeat to indicate stream is still active.",
-            "$ref": "#/components/schemas/loco.observability.v1.Heartbeat"
-          }
-        },
-        "title": "TailLogsResponse",
-        "additionalProperties": false,
-        "description": "At most one of `entry`, `heartbeat` may be set."
+        "additionalProperties": false
       },
       "loco.admin.v1.UnclaimedEmail": {
         "type": "object",
@@ -19105,13 +18756,9 @@
         "additionalProperties": false,
         "description": "AttributeIn matches a data point whose attribute key holds any of values."
       },
-      "loco.observability.v1.GetTraceRequest": {
+      "loco.observability.v1.GetTraceParams": {
         "type": "object",
         "properties": {
-          "scope": {
-            "title": "scope",
-            "$ref": "#/components/schemas/loco.observability.v1.TraceScope"
-          },
           "traceId": {
             "type": "string",
             "not": {
@@ -19124,9 +18771,26 @@
             "pattern": "^[0-9a-f]{32}$"
           }
         },
+        "title": "GetTraceParams",
+        "additionalProperties": false,
+        "description": "GetTraceParams names the trace GetTrace reads, shared by the workspace and installation services."
+      },
+      "loco.observability.v1.GetTraceRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.GetTraceParams"
+          }
+        },
         "title": "GetTraceRequest",
         "required": [
-          "scope"
+          "scope",
+          "params"
         ],
         "additionalProperties": false
       },
@@ -19170,13 +18834,9 @@
         "additionalProperties": false,
         "description": "Heartbeat indicates the stream is still active (no new logs yet)."
       },
-      "loco.observability.v1.ListTracesRequest": {
+      "loco.observability.v1.ListTracesParams": {
         "type": "object",
         "properties": {
-          "scope": {
-            "title": "scope",
-            "$ref": "#/components/schemas/loco.observability.v1.TraceScope"
-          },
           "startTime": {
             "title": "start_time",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -19216,14 +18876,32 @@
             "description": "Sets total_count in the response."
           }
         },
-        "title": "ListTracesRequest",
+        "title": "ListTracesParams",
         "required": [
-          "scope",
           "startTime",
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.observability.v1.ListTracesRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.ListTracesParams"
+          }
+        },
+        "title": "ListTracesRequest",
+        "required": [
+          "scope",
+          "params"
+        ],
+        "additionalProperties": false
       },
       "loco.observability.v1.ListTracesResponse": {
         "type": "object",
@@ -19447,22 +19125,9 @@
         "additionalProperties": false,
         "description": "MetricSeries represents samples for one resource, metric type and sum temporality."
       },
-      "loco.observability.v1.QueryLogBucketsRequest": {
+      "loco.observability.v1.QueryLogBucketsParams": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
-          },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "resource_ids"
-          },
           "startTime": {
             "title": "start_time",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -19490,20 +19155,34 @@
             },
             "title": "group_by",
             "$ref": "#/components/schemas/loco.observability.v1.LogBucketGroup"
-          },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
           }
         },
-        "title": "QueryLogBucketsRequest",
+        "title": "QueryLogBucketsParams",
         "required": [
           "startTime",
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryLogBucketsParams is the query QueryLogBuckets runs, shared by the workspace and\n installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.observability.v1.QueryLogBucketsRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryLogBucketsParams"
+          }
+        },
+        "title": "QueryLogBucketsRequest",
+        "required": [
+          "scope",
+          "params"
+        ],
+        "additionalProperties": false
       },
       "loco.observability.v1.QueryLogBucketsResponse": {
         "type": "object",
@@ -19520,24 +19199,9 @@
         "additionalProperties": false,
         "description": "QueryLogBucketsResponse contains nonempty groups ordered by bucket start and group value."
       },
-      "loco.observability.v1.QueryLogsRequest": {
+      "loco.observability.v1.QueryLogsParams": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "title": "workspace_id",
-            "format": "uuid",
-            "description": "Workspace ID to query logs from;"
-          },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "resource_ids",
-            "description": "Resource IDs to filter by (e.g., deployment IDs). Empty means all resources."
-          },
           "startTime": {
             "title": "start_time",
             "description": "Start of time range (inclusive).",
@@ -19571,24 +19235,39 @@
             "description": "Ordering of results (newest/oldest first).",
             "$ref": "#/components/schemas/loco.observability.v1.LogOrder"
           },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
-          },
           "includeTotalCount": {
             "type": "boolean",
             "title": "include_total_count",
             "description": "Sets total_count in the response."
           }
         },
-        "title": "QueryLogsRequest",
+        "title": "QueryLogsParams",
         "required": [
           "startTime",
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryLogsRequest specifies filters and pagination for querying historical logs.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryLogsParams is the query QueryLogs runs, shared by the workspace and installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.observability.v1.QueryLogsRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryLogsParams"
+          }
+        },
+        "title": "QueryLogsRequest",
+        "required": [
+          "scope",
+          "params"
+        ],
+        "additionalProperties": false,
+        "description": "QueryLogsRequest specifies filters and pagination for querying historical logs."
       },
       "loco.observability.v1.QueryLogsResponse": {
         "type": "object",
@@ -19617,24 +19296,9 @@
         "additionalProperties": false,
         "description": "QueryLogsResponse contains the results of a log query."
       },
-      "loco.observability.v1.QueryMetricsRequest": {
+      "loco.observability.v1.QueryMetricsParams": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "title": "workspace_id",
-            "format": "uuid",
-            "description": "Workspace ID to query metrics from;"
-          },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "resource_ids",
-            "description": "Resource IDs to filter by. Empty means all resources in the workspace."
-          },
           "startTime": {
             "title": "start_time",
             "description": "Start of time range (inclusive).",
@@ -19663,12 +19327,6 @@
             "title": "aggregation",
             "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\"). rate is the\n per-second increase of a monotonic sum or of a histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
           },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid",
-            "description": "Empty environment selects every environment in the workspace."
-          },
           "region": {
             "type": "string",
             "title": "region",
@@ -19681,11 +19339,6 @@
               "type": "string",
               "title": "value"
             }
-          },
-          "byPod": {
-            "type": "boolean",
-            "title": "by_pod",
-            "description": "Returns one series per pod of a single resource, labelled with k8s.pod.name."
           },
           "combineResources": {
             "type": "boolean",
@@ -19711,11 +19364,6 @@
             "title": "regions",
             "description": "Region subset. Empty selects all; mutually exclusive with region."
           },
-          "readableResources": {
-            "type": "boolean",
-            "title": "readable_resources",
-            "description": "With no resource_ids, reads only resources the caller may read in this workspace."
-          },
           "attributeIn": {
             "type": "array",
             "items": {
@@ -19726,13 +19374,43 @@
             "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
           }
         },
-        "title": "QueryMetricsRequest",
+        "title": "QueryMetricsParams",
         "required": [
           "startTime",
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryMetricsParams is the query QueryMetrics runs, shared by the workspace and installation services.\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.observability.v1.QueryMetricsRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryMetricsParams"
+          },
+          "byPod": {
+            "type": "boolean",
+            "title": "by_pod",
+            "description": "Returns one series per pod of a single resource, labelled with k8s.pod.name."
+          },
+          "readableResources": {
+            "type": "boolean",
+            "title": "readable_resources",
+            "description": "With no resource_ids, reads only resources the caller may read in this workspace."
+          }
+        },
+        "title": "QueryMetricsRequest",
+        "required": [
+          "scope",
+          "params"
+        ],
+        "additionalProperties": false,
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",
@@ -19820,13 +19498,9 @@
         "title": "QueryRequestMetricsResponse",
         "additionalProperties": false
       },
-      "loco.observability.v1.QueryTraceBucketsRequest": {
+      "loco.observability.v1.QueryTraceBucketsParams": {
         "type": "object",
         "properties": {
-          "scope": {
-            "title": "scope",
-            "$ref": "#/components/schemas/loco.observability.v1.TraceScope"
-          },
           "startTime": {
             "title": "start_time",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -19838,7 +19512,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Trace query, as in ListTracesRequest.\nstring.max_bytes = 4096\n"
+            "description": "Trace query, as in ListTracesParams.\nstring.max_bytes = 4096\n"
           },
           "intervalSeconds": {
             "type": "integer",
@@ -19848,14 +19522,32 @@
             "description": "Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the\n range may span at most the API's bucket limit."
           }
         },
-        "title": "QueryTraceBucketsRequest",
+        "title": "QueryTraceBucketsParams",
         "required": [
-          "scope",
           "startTime",
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryTraceBucketsParams is the query QueryTraceBuckets runs, shared by the workspace and\n installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+      },
+      "loco.observability.v1.QueryTraceBucketsRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.QueryTraceBucketsParams"
+          }
+        },
+        "title": "QueryTraceBucketsRequest",
+        "required": [
+          "scope",
+          "params"
+        ],
+        "additionalProperties": false
       },
       "loco.observability.v1.QueryTraceBucketsResponse": {
         "type": "object",
@@ -19958,14 +19650,13 @@
         "additionalProperties": false,
         "description": "path is a route template: the URL path without its query string, with segments that look like\n IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id."
       },
-      "loco.observability.v1.TailLogsRequest": {
+      "loco.observability.v1.Scope": {
         "type": "object",
         "properties": {
           "workspaceId": {
             "type": "string",
             "title": "workspace_id",
-            "format": "uuid",
-            "description": "Workspace ID to tail logs from;"
+            "format": "uuid"
           },
           "resourceIds": {
             "type": "array",
@@ -19976,6 +19667,20 @@
             "title": "resource_ids",
             "description": "Resource IDs to filter by. Empty means all resources."
           },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid",
+            "description": "Empty environment selects every environment in the workspace."
+          }
+        },
+        "title": "Scope",
+        "additionalProperties": false,
+        "description": "Scope selects the workspace telemetry a request reads."
+      },
+      "loco.observability.v1.TailLogsParams": {
+        "type": "object",
+        "properties": {
           "query": {
             "type": "string",
             "title": "query",
@@ -19985,14 +19690,28 @@
             "title": "start_time",
             "description": "The earliest log line to send; empty starts shortly before the call.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "TailLogsParams",
+        "additionalProperties": false,
+        "description": "TailLogsParams is the query TailLogs follows, shared by the workspace and installation services."
+      },
+      "loco.observability.v1.TailLogsRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
           },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+          "params": {
+            "title": "params",
+            "$ref": "#/components/schemas/loco.observability.v1.TailLogsParams"
           }
         },
         "title": "TailLogsRequest",
+        "required": [
+          "scope"
+        ],
         "additionalProperties": false,
         "description": "TailLogsRequest specifies filters for tailing live logs."
       },
@@ -20106,31 +19825,6 @@
           "TRACE_ORDER_SPAN_COUNT"
         ],
         "description": "TraceOrder is what ListTraces sorts by. Ties sort by trace ID, ascending."
-      },
-      "loco.observability.v1.TraceScope": {
-        "type": "object",
-        "properties": {
-          "workspaceId": {
-            "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
-          },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "resource_ids"
-          },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
-          }
-        },
-        "title": "TraceScope",
-        "additionalProperties": false
       },
       "loco.observability.v1.TraceSpan": {
         "type": "object",
@@ -25424,7 +25118,7 @@
     },
     {
       "name": "loco.admin.v1.ObservabilityAdminService",
-      "description": "ObservabilityAdminService reads installation data. Every RPC requires system read."
+      "description": "ObservabilityAdminService reads Loco's own telemetry. Every RPC requires system read. Each\n request carries the same params as its ObservabilityService counterpart, without a scope."
     },
     {
       "name": "loco.deployment.v1.DeploymentService",

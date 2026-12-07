@@ -13,51 +13,80 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/observability/v1/observability.proto.
  */
 export const file_loco_observability_v1_observability: GenFile = /*@__PURE__*/
-  fileDesc("Cilsb2NvL29ic2VydmFiaWxpdHkvdjEvb2JzZXJ2YWJpbGl0eS5wcm90bxIVbG9jby5vYnNlcnZhYmlsaXR5LnYxIuQDChZRdWVyeUxvZ0J1Y2tldHNSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESIwoMcmVzb3VyY2VfaWRzGAIgAygJQg26SAqSAQciBXIDsAEBEjYKCnN0YXJ0X3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESFwoFcXVlcnkYBSABKAlCCLpIBXIDKIAgEiEKEGludGVydmFsX3NlY29uZHMYBiABKAVCB7pIBBoCKAESQwoIZ3JvdXBfYnkYByABKA4yJS5sb2NvLm9ic2VydmFiaWxpdHkudjEuTG9nQnVja2V0R3JvdXBCCrpIB4IBBBABIAASIwoOZW52aXJvbm1lbnRfaWQYCCABKAlCC7pICNgBAXIDsAEBOnG6SG4abAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZSJMChdRdWVyeUxvZ0J1Y2tldHNSZXNwb25zZRIxCgdidWNrZXRzGAEgAygLMiAubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxvZ0J1Y2tldCKPAQoJTG9nQnVja2V0Ei4KCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWNvdW50GAIgASgEEi4KBWxldmVsGAMgASgOMh8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxvZ0xldmVsEhMKC3Jlc291cmNlX2lkGAQgASgJIvYDChBRdWVyeUxvZ3NSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESIwoMcmVzb3VyY2VfaWRzGAIgAygJQg26SAqSAQciBXIDsAEBEjYKCnN0YXJ0X3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESFwoFcXVlcnkYBSABKAlCCLpIBXIDKIAgEh0KCXBhZ2Vfc2l6ZRgIIAEoBUIKukgHGgUYkE4oABISCgpwYWdlX3Rva2VuGAkgASgJEi4KBW9yZGVyGAogASgOMh8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxvZ09yZGVyEiMKDmVudmlyb25tZW50X2lkGA0gASgJQgu6SAjYAQFyA7ABARIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIOnG6SG4abAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZSJzChFRdWVyeUxvZ3NSZXNwb25zZRIwCgdlbnRyaWVzGAEgAygLMh8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxvZ0VudHJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoAyLtAwoITG9nRW50cnkSLQoJdGltZXN0YW1wGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgVsZXZlbBgCIAEoDjIfLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dMZXZlbBIMCgRib2R5GAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCHRyYWNlX2lkGAUgASgJEg8KB3NwYW5faWQYBiABKAkSVAoTcmVzb3VyY2VfYXR0cmlidXRlcxgHIAMoCzI3LmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dFbnRyeS5SZXNvdXJjZUF0dHJpYnV0ZXNFbnRyeRJKCg5sb2dfYXR0cmlidXRlcxgIIAMoCzIyLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dFbnRyeS5Mb2dBdHRyaWJ1dGVzRW50cnkSEgoKc2NvcGVfbmFtZRgJIAEoCRIVCg1zY29wZV92ZXJzaW9uGAogASgJGjkKF1Jlc291cmNlQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaNAoSTG9nQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEixAEKD1RhaWxMb2dzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEiMKDHJlc291cmNlX2lkcxgCIAMoCUINukgKkgEHIgVyA7ABARIXCgVxdWVyeRgDIAEoCUIIukgFcgMogCASLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoOZW52aXJvbm1lbnRfaWQYCSABKAlCC7pICNgBAXIDsAEBIoQBChBUYWlsTG9nc1Jlc3BvbnNlEjAKBWVudHJ5GAEgASgLMh8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxvZ0VudHJ5SAASNQoJaGVhcnRiZWF0GAIgASgLMiAubG9jby5vYnNlcnZhYmlsaXR5LnYxLkhlYXJ0YmVhdEgAQgcKBWV2ZW50IjoKCUhlYXJ0YmVhdBItCgl0aW1lc3RhbXAYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIo4LChNRdWVyeU1ldHJpY3NSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESIwoMcmVzb3VyY2VfaWRzGAIgAygJQg26SAqSAQciBXIDsAEBEjYKCnN0YXJ0X3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESHAoLbWV0cmljX25hbWUYBSABKAlCB7pIBHICEAESIQoQaW50ZXJ2YWxfc2Vjb25kcxgGIAEoBUIHukgEGgIoARLAAQoLYWdncmVnYXRpb24YByABKAlCqgG6SKYBugGiAQoYYWdncmVnYXRpb24udmFsaWRfdmFsdWVzEkNhZ2dyZWdhdGlvbiBtdXN0IGJlIG9uZSBvZjogYXZnLCBzdW0sIG1pbiwgbWF4LCBwNTAsIHA5NSwgcDk5LCByYXRlGkF0aGlzIGluIFsnYXZnJywgJ3N1bScsICdtaW4nLCAnbWF4JywgJ3A1MCcsICdwOTUnLCAncDk5JywgJ3JhdGUnXRIjCg5lbnZpcm9ubWVudF9pZBgIIAEoCUILukgI2AEBcgOwAQESDgoGcmVnaW9uGAkgASgJEk4KCmF0dHJpYnV0ZXMYCiADKAsyOi5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlNZXRyaWNzUmVxdWVzdC5BdHRyaWJ1dGVzRW50cnkSDgoGYnlfcG9kGAsgASgIEhkKEWNvbWJpbmVfcmVzb3VyY2VzGA0gASgIEhAKCHN1bV9wb2RzGA4gASgIEhEKCWJ5X3JlZ2lvbhgPIAEoCBIdCgdyZWdpb25zGBAgAygJQgy6SAmSAQYiBHICGD8SGgoScmVhZGFibGVfcmVzb3VyY2VzGBEgASgIEkIKDGF0dHJpYnV0ZV9pbhgUIAMoCzIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5BdHRyaWJ1dGVJbkIIukgFkgECEAgaMQoPQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAE6uAS6SLQEGmYKFW1ldHJpY3MucmVnaW9uX2ZpbHRlchIfc2V0IHJlZ2lvbiBvciByZWdpb25zLCBub3QgYm90aBosdGhpcy5yZWdpb24gPT0gJycgfHwgc2l6ZSh0aGlzLnJlZ2lvbnMpID09IDAagAEKFG1ldHJpY3MucG9kX2dyb3VwaW5nEitieV9wb2QgY2Fubm90IGNvbWJpbmUgcmVzb3VyY2VzIG9yIHN1bSBwb2RzGjshdGhpcy5ieV9wb2QgfHwgKCF0aGlzLmNvbWJpbmVfcmVzb3VyY2VzICYmICF0aGlzLnN1bV9wb2RzKRpoChZtZXRyaWNzLnN1bV9wb2RzX2dhdWdlEiFzdW1fcG9kcyByZXF1aXJlcyBhdmcgYWdncmVnYXRpb24aKyF0aGlzLnN1bV9wb2RzIHx8IHRoaXMuYWdncmVnYXRpb24gPT0gJ2F2ZycabAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZRpvChlieV9wb2QubmVlZHNfb25lX3Jlc291cmNlEiRieV9wb2QgbmVlZHMgZXhhY3RseSBvbmUgcmVzb3VyY2VfaWQaLCF0aGlzLmJ5X3BvZCB8fCBzaXplKHRoaXMucmVzb3VyY2VfaWRzKSA9PSAxIkkKC0F0dHJpYnV0ZUluEhcKA2tleRgBIAEoCUIKukgHcgUQARiAAhIhCgZ2YWx1ZXMYAiADKAlCEbpIDpIBCwgBECAiBXIDGIACIksKFFF1ZXJ5TWV0cmljc1Jlc3BvbnNlEjMKBnNlcmllcxgBIAMoCzIjLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5NZXRyaWNTZXJpZXMi1QEKDE1ldHJpY1NlcmllcxITCgtyZXNvdXJjZV9pZBgBIAEoCRI/CgZsYWJlbHMYAiADKAsyLy5sb2NvLm9ic2VydmFiaWxpdHkudjEuTWV0cmljU2VyaWVzLkxhYmVsc0VudHJ5EjIKBnBvaW50cxgDIAMoCzIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5NZXRyaWNQb2ludBIMCgRyZXN0GAQgASgIGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiSwoLTWV0cmljUG9pbnQSLQoJdGltZXN0YW1wGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV2YWx1ZRgCIAEoASK4AwoaUXVlcnlSZXF1ZXN0TWV0cmljc1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESHQoLcmVzb3VyY2VfaWQYAyABKAlCCLpIBXIDsAEBEjYKCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESIQoQaW50ZXJ2YWxfc2Vjb25kcxgGIAEoBUIHukgEGgIoARIdCgdyZWdpb25zGAcgAygJQgy6SAmSAQYiBHICGD8SFgoEcGF0aBgIIAEoCUIIukgFcgMYgAI6cbpIbhpsChh0aW1lX3JhbmdlLnN0YXJ0X2x0ZV9lbmQSLnN0YXJ0X3RpbWUgbXVzdCBiZSBiZWZvcmUgb3IgZXF1YWwgdG8gZW5kX3RpbWUaIHRoaXMuc3RhcnRfdGltZSA8PSB0aGlzLmVuZF90aW1lIloKG1F1ZXJ5UmVxdWVzdE1ldHJpY3NSZXNwb25zZRI7CgdidWNrZXRzGAEgAygLMioubG9jby5vYnNlcnZhYmlsaXR5LnYxLlJlcXVlc3RNZXRyaWNCdWNrZXQixwEKE1JlcXVlc3RNZXRyaWNCdWNrZXQSLQoJdGltZXN0YW1wGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWdpb24YAiABKAkSDAoEcGF0aBgDIAEoCRIQCghyZXF1ZXN0cxgEIAEoBBIVCg1zZXJ2ZXJfZXJyb3JzGAUgASgEEhIKCnA1MF9taWxsaXMYBiABKAESEgoKcDk1X21pbGxpcxgHIAEoARISCgpwOTlfbWlsbGlzGAggASgBInYKClRyYWNlU2NvcGUSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIjCgxyZXNvdXJjZV9pZHMYAiADKAlCDbpICpIBByIFcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYAyABKAlCC7pICNgBAXIDsAEBIuoDChFMaXN0VHJhY2VzUmVxdWVzdBI4CgVzY29wZRgBIAEoCzIhLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNjb3BlQga6SAPIAQESNgoKc3RhcnRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARI0CghlbmRfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARIXCgVxdWVyeRgEIAEoCUIIukgFcgMogCASHQoJcGFnZV9zaXplGAUgASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YDCABKAkSPQoIb3JkZXJfYnkYCiABKA4yIS5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VPcmRlckIIukgFggECEAESEgoKZGVzY2VuZGluZxgLIAEoCBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA0gASgIOnG6SG4abAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZSJ6ChJMaXN0VHJhY2VzUmVzcG9uc2USNgoJc3VtbWFyaWVzGAEgAygLMiMubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlU3VtbWFyeRITCgt0b3RhbF9jb3VudBgCIAEoBBIXCg9uZXh0X3BhZ2VfdG9rZW4YAyABKAki8QIKGFF1ZXJ5VHJhY2VCdWNrZXRzUmVxdWVzdBI4CgVzY29wZRgBIAEoCzIhLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNjb3BlQga6SAPIAQESNgoKc3RhcnRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARI0CghlbmRfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARIXCgVxdWVyeRgEIAEoCUIIukgFcgMogCASIQoQaW50ZXJ2YWxfc2Vjb25kcxgJIAEoBUIHukgEGgIoATpxukhuGmwKGHRpbWVfcmFuZ2Uuc3RhcnRfbHRlX2VuZBIuc3RhcnRfdGltZSBtdXN0IGJlIGJlZm9yZSBvciBlcXVhbCB0byBlbmRfdGltZRogdGhpcy5zdGFydF90aW1lIDw9IHRoaXMuZW5kX3RpbWUigwEKGVF1ZXJ5VHJhY2VCdWNrZXRzUmVzcG9uc2USMwoHYnVja2V0cxgBIAMoCzIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZUJ1Y2tldBIxCgV0b3RhbBgCIAEoCzIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZUJ1Y2tldCKfAQoLVHJhY2VCdWNrZXQSLgoKc3RhcnRfdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLdHJhY2VfY291bnQYAiABKAQSEwoLZXJyb3JfY291bnQYAyABKAQSGgoScDUwX2R1cmF0aW9uX25hbm9zGAQgASgEEhoKEnA5NV9kdXJhdGlvbl9uYW5vcxgFIAEoBCKWAQoPR2V0VHJhY2VSZXF1ZXN0EjgKBXNjb3BlGAEgASgLMiEubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlU2NvcGVCBrpIA8gBARJJCgh0cmFjZV9pZBgCIAEoCUI3ukg0cjIyDl5bMC05YS1mXXszMn0kWiAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCKfAQoQR2V0VHJhY2VSZXNwb25zZRIvCgVzcGFucxgBIAMoCzIgLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNwYW4SOwoLbGlua2VkX2Zyb20YAiADKAsyJi5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VMaW5rZWRGcm9tEh0KFWxpbmtlZF9mcm9tX3RydW5jYXRlZBgDIAEoCCLNAQoPVHJhY2VMaW5rZWRGcm9tEhYKDnRhcmdldF9zcGFuX2lkGAEgASgJEhAKCHRyYWNlX2lkGAIgASgJEg8KB3NwYW5faWQYAyABKAkSDAoEbmFtZRgEIAEoCRIUCgxzZXJ2aWNlX25hbWUYBSABKAkSLgoKc3RhcnRfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZHVyYXRpb25fbmFub3MYByABKAQSEwoLc3RhdHVzX2NvZGUYCCABKAki1wIKDFRyYWNlU3VtbWFyeRIQCgh0cmFjZV9pZBgBIAEoCRIWCg5yb290X3NwYW5fbmFtZRgCIAEoCRIUCgxzZXJ2aWNlX25hbWUYAyABKAkSEwoLcmVzb3VyY2VfaWQYBCABKAkSLgoKc3RhcnRfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZHVyYXRpb25fbmFub3MYBiABKAQSMgoGc3RhdHVzGAcgASgOMiIubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlU3RhdHVzEhIKCnNwYW5fY291bnQYCCABKAQSGAoQaHR0cF9zdGF0dXNfY29kZRgJIAEoDRIRCglodHRwX3BhdGgYCiABKAkSGwoTcGxhdGZvcm1fY29tcG9uZW50cxgLIAMoCRIYChBodHRwX3BhdGhfc291cmNlGAwgASgJIt8FCglUcmFjZVNwYW4SEAoIdHJhY2VfaWQYASABKAkSDwoHc3Bhbl9pZBgCIAEoCRIWCg5wYXJlbnRfc3Bhbl9pZBgDIAEoCRIMCgRuYW1lGAQgASgJEgwKBGtpbmQYBSABKAkSFAoMc2VydmljZV9uYW1lGAYgASgJEi4KCnN0YXJ0X3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmR1cmF0aW9uX25hbm9zGAggASgEEhMKC3N0YXR1c19jb2RlGAkgASgJEhYKDnN0YXR1c19tZXNzYWdlGAogASgJEhQKDHdvcmtzcGFjZV9pZBgLIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgMIAEoCRITCgtyZXNvdXJjZV9pZBgNIAEoCRJVChNyZXNvdXJjZV9hdHRyaWJ1dGVzGA4gAygLMjgubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlU3Bhbi5SZXNvdXJjZUF0dHJpYnV0ZXNFbnRyeRJNCg9zcGFuX2F0dHJpYnV0ZXMYDyADKAsyNC5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VTcGFuLlNwYW5BdHRyaWJ1dGVzRW50cnkSEgoKc2NvcGVfbmFtZRgQIAEoCRIVCg1zY29wZV92ZXJzaW9uGBEgASgJEjUKBmV2ZW50cxgSIAMoCzIlLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNwYW5FdmVudBIzCgVsaW5rcxgTIAMoCzIkLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNwYW5MaW5rGjkKF1Jlc291cmNlQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaNQoTU3BhbkF0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIssBCg5UcmFjZVNwYW5FdmVudBIMCgRuYW1lGAEgASgJEi0KCXRpbWVzdGFtcBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASSQoKYXR0cmlidXRlcxgDIAMoCzI1LmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNwYW5FdmVudC5BdHRyaWJ1dGVzRW50cnkaMQoPQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEirwEKDVRyYWNlU3BhbkxpbmsSEAoIdHJhY2VfaWQYASABKAkSDwoHc3Bhbl9pZBgCIAEoCRJICgphdHRyaWJ1dGVzGAMgAygLMjQubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlU3BhbkxpbmsuQXR0cmlidXRlc0VudHJ5GjEKD0F0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBKm0KDkxvZ0J1Y2tldEdyb3VwEiAKHExPR19CVUNLRVRfR1JPVVBfVU5TUEVDSUZJRUQQABIaChZMT0dfQlVDS0VUX0dST1VQX0xFVkVMEAESHQoZTE9HX0JVQ0tFVF9HUk9VUF9SRVNPVVJDRRACKncKCExvZ0xldmVsEhkKFUxPR19MRVZFTF9VTlNQRUNJRklFRBAAEhMKD0xPR19MRVZFTF9ERUJVRxABEhIKDkxPR19MRVZFTF9JTkZPEAISEgoOTE9HX0xFVkVMX1dBUk4QAxITCg9MT0dfTEVWRUxfRVJST1IQBCpdCghMb2dPcmRlchIZChVMT0dfT1JERVJfVU5TUEVDSUZJRUQQABIaChZMT0dfT1JERVJfTkVXRVNUX0ZJUlNUEAESGgoWTE9HX09SREVSX09MREVTVF9GSVJTVBACKo4BCgtNZXRyaWNHcm91cBIcChhNRVRSSUNfR1JPVVBfVU5TUEVDSUZJRUQQABIYChRNRVRSSUNfR1JPVVBfQ0xVU1RFUhABEhoKFk1FVFJJQ19HUk9VUF9DT01QT05FTlQQAhIVChFNRVRSSUNfR1JPVVBfTk9ERRADEhQKEE1FVFJJQ19HUk9VUF9QT0QQBCrIAQoKVHJhY2VPcmRlchIbChdUUkFDRV9PUkRFUl9VTlNQRUNJRklFRBAAEhoKFlRSQUNFX09SREVSX1NUQVJUX1RJTUUQARIYChRUUkFDRV9PUkRFUl9EVVJBVElPThACEhkKFVRSQUNFX09SREVSX09QRVJBVElPThADEhgKFFRSQUNFX09SREVSX1JFU09VUkNFEAQSFgoSVFJBQ0VfT1JERVJfU1RBVFVTEAUSGgoWVFJBQ0VfT1JERVJfU1BBTl9DT1VOVBAGKlgKC1RyYWNlU3RhdHVzEhwKGFRSQUNFX1NUQVRVU19VTlNQRUNJRklFRBAAEhMKD1RSQUNFX1NUQVRVU19PSxABEhYKElRSQUNFX1NUQVRVU19FUlJPUhACMuYGChRPYnNlcnZhYmlsaXR5U2VydmljZRJeCglRdWVyeUxvZ3MSJy5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlMb2dzUmVxdWVzdBooLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeUxvZ3NSZXNwb25zZRJwCg9RdWVyeUxvZ0J1Y2tldHMSLS5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlMb2dCdWNrZXRzUmVxdWVzdBouLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeUxvZ0J1Y2tldHNSZXNwb25zZRJdCghUYWlsTG9ncxImLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UYWlsTG9nc1JlcXVlc3QaJy5sb2NvLm9ic2VydmFiaWxpdHkudjEuVGFpbExvZ3NSZXNwb25zZTABEmcKDFF1ZXJ5TWV0cmljcxIqLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeU1ldHJpY3NSZXF1ZXN0GisubG9jby5vYnNlcnZhYmlsaXR5LnYxLlF1ZXJ5TWV0cmljc1Jlc3BvbnNlEnwKE1F1ZXJ5UmVxdWVzdE1ldHJpY3MSMS5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlSZXF1ZXN0TWV0cmljc1JlcXVlc3QaMi5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlSZXF1ZXN0TWV0cmljc1Jlc3BvbnNlEmEKCkxpc3RUcmFjZXMSKC5sb2NvLm9ic2VydmFiaWxpdHkudjEuTGlzdFRyYWNlc1JlcXVlc3QaKS5sb2NvLm9ic2VydmFiaWxpdHkudjEuTGlzdFRyYWNlc1Jlc3BvbnNlEnYKEVF1ZXJ5VHJhY2VCdWNrZXRzEi8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLlF1ZXJ5VHJhY2VCdWNrZXRzUmVxdWVzdBowLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeVRyYWNlQnVja2V0c1Jlc3BvbnNlElsKCEdldFRyYWNlEiYubG9jby5vYnNlcnZhYmlsaXR5LnYxLkdldFRyYWNlUmVxdWVzdBonLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5HZXRUcmFjZVJlc3BvbnNlQkhaRmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vb2JzZXJ2YWJpbGl0eS92MTtvYnNlcnZhYmlsaXR5djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Cilsb2NvL29ic2VydmFiaWxpdHkvdjEvb2JzZXJ2YWJpbGl0eS5wcm90bxIVbG9jby5vYnNlcnZhYmlsaXR5LnYxInEKBVNjb3BlEh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESIwoMcmVzb3VyY2VfaWRzGAIgAygJQg26SAqSAQciBXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAMgASgJQgu6SAjYAQFyA7ABASKTAQoWUXVlcnlMb2dCdWNrZXRzUmVxdWVzdBIzCgVzY29wZRgBIAEoCzIcLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5TY29wZUIGukgDyAEBEkQKBnBhcmFtcxgCIAEoCzIsLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeUxvZ0J1Y2tldHNQYXJhbXNCBrpIA8gBASL5AgoVUXVlcnlMb2dCdWNrZXRzUGFyYW1zEjYKCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESFwoFcXVlcnkYAyABKAlCCLpIBXIDKIAgEiEKEGludGVydmFsX3NlY29uZHMYBCABKAVCB7pIBBoCKAESQwoIZ3JvdXBfYnkYBSABKA4yJS5sb2NvLm9ic2VydmFiaWxpdHkudjEuTG9nQnVja2V0R3JvdXBCCrpIB4IBBBABIAA6cbpIbhpsChh0aW1lX3JhbmdlLnN0YXJ0X2x0ZV9lbmQSLnN0YXJ0X3RpbWUgbXVzdCBiZSBiZWZvcmUgb3IgZXF1YWwgdG8gZW5kX3RpbWUaIHRoaXMuc3RhcnRfdGltZSA8PSB0aGlzLmVuZF90aW1lIkwKF1F1ZXJ5TG9nQnVja2V0c1Jlc3BvbnNlEjEKB2J1Y2tldHMYASADKAsyIC5sb2NvLm9ic2VydmFiaWxpdHkudjEuTG9nQnVja2V0Io8BCglMb2dCdWNrZXQSLgoKc3RhcnRfdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFY291bnQYAiABKAQSLgoFbGV2ZWwYAyABKA4yHy5sb2NvLm9ic2VydmFiaWxpdHkudjEuTG9nTGV2ZWwSEwoLcmVzb3VyY2VfaWQYBCABKAkihwEKEFF1ZXJ5TG9nc1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5sb2NvLm9ic2VydmFiaWxpdHkudjEuU2NvcGVCBrpIA8gBARI+CgZwYXJhbXMYAiABKAsyJi5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlMb2dzUGFyYW1zQga6SAPIAQEiiwMKD1F1ZXJ5TG9nc1BhcmFtcxI2CgpzdGFydF90aW1lGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEjQKCGVuZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEhcKBXF1ZXJ5GAMgASgJQgi6SAVyAyiAIBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGJBOKAASEgoKcGFnZV90b2tlbhgFIAEoCRIuCgVvcmRlchgGIAEoDjIfLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dPcmRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GAcgASgIOnG6SG4abAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZSJzChFRdWVyeUxvZ3NSZXNwb25zZRIwCgdlbnRyaWVzGAEgAygLMh8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxvZ0VudHJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoAyLtAwoITG9nRW50cnkSLQoJdGltZXN0YW1wGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgVsZXZlbBgCIAEoDjIfLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dMZXZlbBIMCgRib2R5GAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEhAKCHRyYWNlX2lkGAUgASgJEg8KB3NwYW5faWQYBiABKAkSVAoTcmVzb3VyY2VfYXR0cmlidXRlcxgHIAMoCzI3LmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dFbnRyeS5SZXNvdXJjZUF0dHJpYnV0ZXNFbnRyeRJKCg5sb2dfYXR0cmlidXRlcxgIIAMoCzIyLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dFbnRyeS5Mb2dBdHRyaWJ1dGVzRW50cnkSEgoKc2NvcGVfbmFtZRgJIAEoCRIVCg1zY29wZV92ZXJzaW9uGAogASgJGjkKF1Jlc291cmNlQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaNAoSTG9nQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEifQoPVGFpbExvZ3NSZXF1ZXN0EjMKBXNjb3BlGAEgASgLMhwubG9jby5vYnNlcnZhYmlsaXR5LnYxLlNjb3BlQga6SAPIAQESNQoGcGFyYW1zGAIgASgLMiUubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRhaWxMb2dzUGFyYW1zIlkKDlRhaWxMb2dzUGFyYW1zEhcKBXF1ZXJ5GAEgASgJQgi6SAVyAyiAIBIuCgpzdGFydF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKEAQoQVGFpbExvZ3NSZXNwb25zZRIwCgVlbnRyeRgBIAEoCzIfLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5Mb2dFbnRyeUgAEjUKCWhlYXJ0YmVhdBgCIAEoCzIgLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5IZWFydGJlYXRIAEIHCgVldmVudCI6CglIZWFydGJlYXQSLQoJdGltZXN0YW1wGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLIAwoTUXVlcnlNZXRyaWNzUmVxdWVzdBIzCgVzY29wZRgBIAEoCzIcLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5TY29wZUIGukgDyAEBEkEKBnBhcmFtcxgCIAEoCzIpLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeU1ldHJpY3NQYXJhbXNCBrpIA8gBARIOCgZieV9wb2QYAyABKAgSGgoScmVhZGFibGVfcmVzb3VyY2VzGAQgASgIOowCukiIAhqOAQoUbWV0cmljcy5wb2RfZ3JvdXBpbmcSK2J5X3BvZCBjYW5ub3QgY29tYmluZSByZXNvdXJjZXMgb3Igc3VtIHBvZHMaSSF0aGlzLmJ5X3BvZCB8fCAoIXRoaXMucGFyYW1zLmNvbWJpbmVfcmVzb3VyY2VzICYmICF0aGlzLnBhcmFtcy5zdW1fcG9kcykadQoZYnlfcG9kLm5lZWRzX29uZV9yZXNvdXJjZRIkYnlfcG9kIG5lZWRzIGV4YWN0bHkgb25lIHJlc291cmNlX2lkGjIhdGhpcy5ieV9wb2QgfHwgc2l6ZSh0aGlzLnNjb3BlLnJlc291cmNlX2lkcykgPT0gMSKCCAoSUXVlcnlNZXRyaWNzUGFyYW1zEjYKCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESHAoLbWV0cmljX25hbWUYAyABKAlCB7pIBHICEAESIQoQaW50ZXJ2YWxfc2Vjb25kcxgEIAEoBUIHukgEGgIoARLAAQoLYWdncmVnYXRpb24YBSABKAlCqgG6SKYBugGiAQoYYWdncmVnYXRpb24udmFsaWRfdmFsdWVzEkNhZ2dyZWdhdGlvbiBtdXN0IGJlIG9uZSBvZjogYXZnLCBzdW0sIG1pbiwgbWF4LCBwNTAsIHA5NSwgcDk5LCByYXRlGkF0aGlzIGluIFsnYXZnJywgJ3N1bScsICdtaW4nLCAnbWF4JywgJ3A1MCcsICdwOTUnLCAncDk5JywgJ3JhdGUnXRIOCgZyZWdpb24YBiABKAkSTQoKYXR0cmlidXRlcxgHIAMoCzI5LmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeU1ldHJpY3NQYXJhbXMuQXR0cmlidXRlc0VudHJ5EhkKEWNvbWJpbmVfcmVzb3VyY2VzGAggASgIEhAKCHN1bV9wb2RzGAkgASgIEhEKCWJ5X3JlZ2lvbhgKIAEoCBIdCgdyZWdpb25zGAsgAygJQgy6SAmSAQYiBHICGD8SQgoMYXR0cmlidXRlX2luGAwgAygLMiIubG9jby5vYnNlcnZhYmlsaXR5LnYxLkF0dHJpYnV0ZUluQgi6SAWSAQIQCBoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ATrEArpIwAIaZgoVbWV0cmljcy5yZWdpb25fZmlsdGVyEh9zZXQgcmVnaW9uIG9yIHJlZ2lvbnMsIG5vdCBib3RoGix0aGlzLnJlZ2lvbiA9PSAnJyB8fCBzaXplKHRoaXMucmVnaW9ucykgPT0gMBpoChZtZXRyaWNzLnN1bV9wb2RzX2dhdWdlEiFzdW1fcG9kcyByZXF1aXJlcyBhdmcgYWdncmVnYXRpb24aKyF0aGlzLnN1bV9wb2RzIHx8IHRoaXMuYWdncmVnYXRpb24gPT0gJ2F2ZycabAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZSJJCgtBdHRyaWJ1dGVJbhIXCgNrZXkYASABKAlCCrpIB3IFEAEYgAISIQoGdmFsdWVzGAIgAygJQhG6SA6SAQsIARAgIgVyAxiAAiJLChRRdWVyeU1ldHJpY3NSZXNwb25zZRIzCgZzZXJpZXMYASADKAsyIy5sb2NvLm9ic2VydmFiaWxpdHkudjEuTWV0cmljU2VyaWVzItUBCgxNZXRyaWNTZXJpZXMSEwoLcmVzb3VyY2VfaWQYASABKAkSPwoGbGFiZWxzGAIgAygLMi8ubG9jby5vYnNlcnZhYmlsaXR5LnYxLk1ldHJpY1Nlcmllcy5MYWJlbHNFbnRyeRIyCgZwb2ludHMYAyADKAsyIi5sb2NvLm9ic2VydmFiaWxpdHkudjEuTWV0cmljUG9pbnQSDAoEcmVzdBgEIAEoCBotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIksKC01ldHJpY1BvaW50Ei0KCXRpbWVzdGFtcBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFdmFsdWUYAiABKAEiuAMKGlF1ZXJ5UmVxdWVzdE1ldHJpY3NSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEh0KC3Jlc291cmNlX2lkGAMgASgJQgi6SAVyA7ABARI2CgpzdGFydF90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEjQKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEiEKEGludGVydmFsX3NlY29uZHMYBiABKAVCB7pIBBoCKAESHQoHcmVnaW9ucxgHIAMoCUIMukgJkgEGIgRyAhg/EhYKBHBhdGgYCCABKAlCCLpIBXIDGIACOnG6SG4abAoYdGltZV9yYW5nZS5zdGFydF9sdGVfZW5kEi5zdGFydF90aW1lIG11c3QgYmUgYmVmb3JlIG9yIGVxdWFsIHRvIGVuZF90aW1lGiB0aGlzLnN0YXJ0X3RpbWUgPD0gdGhpcy5lbmRfdGltZSJaChtRdWVyeVJlcXVlc3RNZXRyaWNzUmVzcG9uc2USOwoHYnVja2V0cxgBIAMoCzIqLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5SZXF1ZXN0TWV0cmljQnVja2V0IscBChNSZXF1ZXN0TWV0cmljQnVja2V0Ei0KCXRpbWVzdGFtcBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcmVnaW9uGAIgASgJEgwKBHBhdGgYAyABKAkSEAoIcmVxdWVzdHMYBCABKAQSFQoNc2VydmVyX2Vycm9ycxgFIAEoBBISCgpwNTBfbWlsbGlzGAYgASgBEhIKCnA5NV9taWxsaXMYByABKAESEgoKcDk5X21pbGxpcxgIIAEoASKJAQoRTGlzdFRyYWNlc1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5sb2NvLm9ic2VydmFiaWxpdHkudjEuU2NvcGVCBrpIA8gBARI/CgZwYXJhbXMYAiABKAsyJy5sb2NvLm9ic2VydmFiaWxpdHkudjEuTGlzdFRyYWNlc1BhcmFtc0IGukgDyAEBIq8DChBMaXN0VHJhY2VzUGFyYW1zEjYKCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESNAoIZW5kX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESFwoFcXVlcnkYAyABKAlCCLpIBXIDKIAgEh0KCXBhZ2Vfc2l6ZRgEIAEoBUIKukgHGgUYyAEoABISCgpwYWdlX3Rva2VuGAUgASgJEj0KCG9yZGVyX2J5GAYgASgOMiEubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlT3JkZXJCCLpIBYIBAhABEhIKCmRlc2NlbmRpbmcYByABKAgSGwoTaW5jbHVkZV90b3RhbF9jb3VudBgIIAEoCDpxukhuGmwKGHRpbWVfcmFuZ2Uuc3RhcnRfbHRlX2VuZBIuc3RhcnRfdGltZSBtdXN0IGJlIGJlZm9yZSBvciBlcXVhbCB0byBlbmRfdGltZRogdGhpcy5zdGFydF90aW1lIDw9IHRoaXMuZW5kX3RpbWUiegoSTGlzdFRyYWNlc1Jlc3BvbnNlEjYKCXN1bW1hcmllcxgBIAMoCzIjLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVN1bW1hcnkSEwoLdG90YWxfY291bnQYAiABKAQSFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIpcBChhRdWVyeVRyYWNlQnVja2V0c1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5sb2NvLm9ic2VydmFiaWxpdHkudjEuU2NvcGVCBrpIA8gBARJGCgZwYXJhbXMYAiABKAsyLi5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlUcmFjZUJ1Y2tldHNQYXJhbXNCBrpIA8gBASK2AgoXUXVlcnlUcmFjZUJ1Y2tldHNQYXJhbXMSNgoKc3RhcnRfdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARI0CghlbmRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARIXCgVxdWVyeRgDIAEoCUIIukgFcgMogCASIQoQaW50ZXJ2YWxfc2Vjb25kcxgEIAEoBUIHukgEGgIoATpxukhuGmwKGHRpbWVfcmFuZ2Uuc3RhcnRfbHRlX2VuZBIuc3RhcnRfdGltZSBtdXN0IGJlIGJlZm9yZSBvciBlcXVhbCB0byBlbmRfdGltZRogdGhpcy5zdGFydF90aW1lIDw9IHRoaXMuZW5kX3RpbWUigwEKGVF1ZXJ5VHJhY2VCdWNrZXRzUmVzcG9uc2USMwoHYnVja2V0cxgBIAMoCzIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZUJ1Y2tldBIxCgV0b3RhbBgCIAEoCzIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZUJ1Y2tldCKfAQoLVHJhY2VCdWNrZXQSLgoKc3RhcnRfdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLdHJhY2VfY291bnQYAiABKAQSEwoLZXJyb3JfY291bnQYAyABKAQSGgoScDUwX2R1cmF0aW9uX25hbm9zGAQgASgEEhoKEnA5NV9kdXJhdGlvbl9uYW5vcxgFIAEoBCKFAQoPR2V0VHJhY2VSZXF1ZXN0EjMKBXNjb3BlGAEgASgLMhwubG9jby5vYnNlcnZhYmlsaXR5LnYxLlNjb3BlQga6SAPIAQESPQoGcGFyYW1zGAIgASgLMiUubG9jby5vYnNlcnZhYmlsaXR5LnYxLkdldFRyYWNlUGFyYW1zQga6SAPIAQEiWwoOR2V0VHJhY2VQYXJhbXMSSQoIdHJhY2VfaWQYASABKAlCN7pINHIyMg5eWzAtOWEtZl17MzJ9JFogMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAinwEKEEdldFRyYWNlUmVzcG9uc2USLwoFc3BhbnMYASADKAsyIC5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VTcGFuEjsKC2xpbmtlZF9mcm9tGAIgAygLMiYubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlTGlua2VkRnJvbRIdChVsaW5rZWRfZnJvbV90cnVuY2F0ZWQYAyABKAgizQEKD1RyYWNlTGlua2VkRnJvbRIWCg50YXJnZXRfc3Bhbl9pZBgBIAEoCRIQCgh0cmFjZV9pZBgCIAEoCRIPCgdzcGFuX2lkGAMgASgJEgwKBG5hbWUYBCABKAkSFAoMc2VydmljZV9uYW1lGAUgASgJEi4KCnN0YXJ0X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmR1cmF0aW9uX25hbm9zGAcgASgEEhMKC3N0YXR1c19jb2RlGAggASgJItcCCgxUcmFjZVN1bW1hcnkSEAoIdHJhY2VfaWQYASABKAkSFgoOcm9vdF9zcGFuX25hbWUYAiABKAkSFAoMc2VydmljZV9uYW1lGAMgASgJEhMKC3Jlc291cmNlX2lkGAQgASgJEi4KCnN0YXJ0X3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmR1cmF0aW9uX25hbm9zGAYgASgEEjIKBnN0YXR1cxgHIAEoDjIiLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVN0YXR1cxISCgpzcGFuX2NvdW50GAggASgEEhgKEGh0dHBfc3RhdHVzX2NvZGUYCSABKA0SEQoJaHR0cF9wYXRoGAogASgJEhsKE3BsYXRmb3JtX2NvbXBvbmVudHMYCyADKAkSGAoQaHR0cF9wYXRoX3NvdXJjZRgMIAEoCSLfBQoJVHJhY2VTcGFuEhAKCHRyYWNlX2lkGAEgASgJEg8KB3NwYW5faWQYAiABKAkSFgoOcGFyZW50X3NwYW5faWQYAyABKAkSDAoEbmFtZRgEIAEoCRIMCgRraW5kGAUgASgJEhQKDHNlcnZpY2VfbmFtZRgGIAEoCRIuCgpzdGFydF90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5kdXJhdGlvbl9uYW5vcxgIIAEoBBITCgtzdGF0dXNfY29kZRgJIAEoCRIWCg5zdGF0dXNfbWVzc2FnZRgKIAEoCRIUCgx3b3Jrc3BhY2VfaWQYCyABKAkSFgoOZW52aXJvbm1lbnRfaWQYDCABKAkSEwoLcmVzb3VyY2VfaWQYDSABKAkSVQoTcmVzb3VyY2VfYXR0cmlidXRlcxgOIAMoCzI4LmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNwYW4uUmVzb3VyY2VBdHRyaWJ1dGVzRW50cnkSTQoPc3Bhbl9hdHRyaWJ1dGVzGA8gAygLMjQubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRyYWNlU3Bhbi5TcGFuQXR0cmlidXRlc0VudHJ5EhIKCnNjb3BlX25hbWUYECABKAkSFQoNc2NvcGVfdmVyc2lvbhgRIAEoCRI1CgZldmVudHMYEiADKAsyJS5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VTcGFuRXZlbnQSMwoFbGlua3MYEyADKAsyJC5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VTcGFuTGluaxo5ChdSZXNvdXJjZUF0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjUKE1NwYW5BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLLAQoOVHJhY2VTcGFuRXZlbnQSDAoEbmFtZRgBIAEoCRItCgl0aW1lc3RhbXAYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEkkKCmF0dHJpYnV0ZXMYAyADKAsyNS5sb2NvLm9ic2VydmFiaWxpdHkudjEuVHJhY2VTcGFuRXZlbnQuQXR0cmlidXRlc0VudHJ5GjEKD0F0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIq8BCg1UcmFjZVNwYW5MaW5rEhAKCHRyYWNlX2lkGAEgASgJEg8KB3NwYW5faWQYAiABKAkSSAoKYXR0cmlidXRlcxgDIAMoCzI0LmxvY28ub2JzZXJ2YWJpbGl0eS52MS5UcmFjZVNwYW5MaW5rLkF0dHJpYnV0ZXNFbnRyeRoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASptCg5Mb2dCdWNrZXRHcm91cBIgChxMT0dfQlVDS0VUX0dST1VQX1VOU1BFQ0lGSUVEEAASGgoWTE9HX0JVQ0tFVF9HUk9VUF9MRVZFTBABEh0KGUxPR19CVUNLRVRfR1JPVVBfUkVTT1VSQ0UQAip3CghMb2dMZXZlbBIZChVMT0dfTEVWRUxfVU5TUEVDSUZJRUQQABITCg9MT0dfTEVWRUxfREVCVUcQARISCg5MT0dfTEVWRUxfSU5GTxACEhIKDkxPR19MRVZFTF9XQVJOEAMSEwoPTE9HX0xFVkVMX0VSUk9SEAQqXQoITG9nT3JkZXISGQoVTE9HX09SREVSX1VOU1BFQ0lGSUVEEAASGgoWTE9HX09SREVSX05FV0VTVF9GSVJTVBABEhoKFkxPR19PUkRFUl9PTERFU1RfRklSU1QQAiqOAQoLTWV0cmljR3JvdXASHAoYTUVUUklDX0dST1VQX1VOU1BFQ0lGSUVEEAASGAoUTUVUUklDX0dST1VQX0NMVVNURVIQARIaChZNRVRSSUNfR1JPVVBfQ09NUE9ORU5UEAISFQoRTUVUUklDX0dST1VQX05PREUQAxIUChBNRVRSSUNfR1JPVVBfUE9EEAQqyAEKClRyYWNlT3JkZXISGwoXVFJBQ0VfT1JERVJfVU5TUEVDSUZJRUQQABIaChZUUkFDRV9PUkRFUl9TVEFSVF9USU1FEAESGAoUVFJBQ0VfT1JERVJfRFVSQVRJT04QAhIZChVUUkFDRV9PUkRFUl9PUEVSQVRJT04QAxIYChRUUkFDRV9PUkRFUl9SRVNPVVJDRRAEEhYKElRSQUNFX09SREVSX1NUQVRVUxAFEhoKFlRSQUNFX09SREVSX1NQQU5fQ09VTlQQBipYCgtUcmFjZVN0YXR1cxIcChhUUkFDRV9TVEFUVVNfVU5TUEVDSUZJRUQQABITCg9UUkFDRV9TVEFUVVNfT0sQARIWChJUUkFDRV9TVEFUVVNfRVJST1IQAjLmBgoUT2JzZXJ2YWJpbGl0eVNlcnZpY2USXgoJUXVlcnlMb2dzEicubG9jby5vYnNlcnZhYmlsaXR5LnYxLlF1ZXJ5TG9nc1JlcXVlc3QaKC5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlMb2dzUmVzcG9uc2UScAoPUXVlcnlMb2dCdWNrZXRzEi0ubG9jby5vYnNlcnZhYmlsaXR5LnYxLlF1ZXJ5TG9nQnVja2V0c1JlcXVlc3QaLi5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlMb2dCdWNrZXRzUmVzcG9uc2USXQoIVGFpbExvZ3MSJi5sb2NvLm9ic2VydmFiaWxpdHkudjEuVGFpbExvZ3NSZXF1ZXN0GicubG9jby5vYnNlcnZhYmlsaXR5LnYxLlRhaWxMb2dzUmVzcG9uc2UwARJnCgxRdWVyeU1ldHJpY3MSKi5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlNZXRyaWNzUmVxdWVzdBorLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeU1ldHJpY3NSZXNwb25zZRJ8ChNRdWVyeVJlcXVlc3RNZXRyaWNzEjEubG9jby5vYnNlcnZhYmlsaXR5LnYxLlF1ZXJ5UmVxdWVzdE1ldHJpY3NSZXF1ZXN0GjIubG9jby5vYnNlcnZhYmlsaXR5LnYxLlF1ZXJ5UmVxdWVzdE1ldHJpY3NSZXNwb25zZRJhCgpMaXN0VHJhY2VzEigubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxpc3RUcmFjZXNSZXF1ZXN0GikubG9jby5vYnNlcnZhYmlsaXR5LnYxLkxpc3RUcmFjZXNSZXNwb25zZRJ2ChFRdWVyeVRyYWNlQnVja2V0cxIvLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5RdWVyeVRyYWNlQnVja2V0c1JlcXVlc3QaMC5sb2NvLm9ic2VydmFiaWxpdHkudjEuUXVlcnlUcmFjZUJ1Y2tldHNSZXNwb25zZRJbCghHZXRUcmFjZRImLmxvY28ub2JzZXJ2YWJpbGl0eS52MS5HZXRUcmFjZVJlcXVlc3QaJy5sb2NvLm9ic2VydmFiaWxpdHkudjEuR2V0VHJhY2VSZXNwb25zZUJIWkZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL29ic2VydmFiaWxpdHkvdjE7b2JzZXJ2YWJpbGl0eXYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
- * @generated from message loco.observability.v1.QueryLogBucketsRequest
+ * Scope selects the workspace telemetry a request reads.
+ *
+ * @generated from message loco.observability.v1.Scope
  */
-export type QueryLogBucketsRequest = Message<"loco.observability.v1.QueryLogBucketsRequest"> & {
+export type Scope = Message<"loco.observability.v1.Scope"> & {
   /**
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
 
   /**
+   * Resource IDs to filter by. Empty means all resources.
+   *
    * @generated from field: repeated string resource_ids = 2;
    */
   resourceIds: string[];
 
   /**
-   * @generated from field: google.protobuf.Timestamp start_time = 3;
-   */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 4;
-   */
-  endTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: string query = 5;
-   */
-  query: string;
-
-  /**
-   * @generated from field: int32 interval_seconds = 6;
-   */
-  intervalSeconds: number;
-
-  /**
-   * @generated from field: loco.observability.v1.LogBucketGroup group_by = 7;
-   */
-  groupBy: LogBucketGroup;
-
-  /**
-   * @generated from field: string environment_id = 8;
+   * Empty environment selects every environment in the workspace.
+   *
+   * @generated from field: string environment_id = 3;
    */
   environmentId: string;
+};
+
+/**
+ * Scope selects the workspace telemetry a request reads.
+ *
+ * @generated from message loco.observability.v1.Scope
+ */
+export type ScopeJson = {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId?: string;
+
+  /**
+   * Resource IDs to filter by. Empty means all resources.
+   *
+   * @generated from field: repeated string resource_ids = 2;
+   */
+  resourceIds?: string[];
+
+  /**
+   * Empty environment selects every environment in the workspace.
+   *
+   * @generated from field: string environment_id = 3;
+   */
+  environmentId?: string;
+};
+
+/**
+ * Describes the message loco.observability.v1.Scope.
+ * Use `create(ScopeSchema)` to create a new message.
+ */
+export const ScopeSchema: GenMessage<Scope, {jsonType: ScopeJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 0);
+
+/**
+ * @generated from message loco.observability.v1.QueryLogBucketsRequest
+ */
+export type QueryLogBucketsRequest = Message<"loco.observability.v1.QueryLogBucketsRequest"> & {
+  /**
+   * @generated from field: loco.observability.v1.Scope scope = 1;
+   */
+  scope?: Scope | undefined;
+
+  /**
+   * @generated from field: loco.observability.v1.QueryLogBucketsParams params = 2;
+   */
+  params?: QueryLogBucketsParams | undefined;
 };
 
 /**
@@ -65,44 +94,14 @@ export type QueryLogBucketsRequest = Message<"loco.observability.v1.QueryLogBuck
  */
 export type QueryLogBucketsRequestJson = {
   /**
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId?: string;
+  scope?: ScopeJson;
 
   /**
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.QueryLogBucketsParams params = 2;
    */
-  resourceIds?: string[];
-
-  /**
-   * @generated from field: google.protobuf.Timestamp start_time = 3;
-   */
-  startTime?: TimestampJson;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 4;
-   */
-  endTime?: TimestampJson;
-
-  /**
-   * @generated from field: string query = 5;
-   */
-  query?: string;
-
-  /**
-   * @generated from field: int32 interval_seconds = 6;
-   */
-  intervalSeconds?: number;
-
-  /**
-   * @generated from field: loco.observability.v1.LogBucketGroup group_by = 7;
-   */
-  groupBy?: LogBucketGroupJson;
-
-  /**
-   * @generated from field: string environment_id = 8;
-   */
-  environmentId?: string;
+  params?: QueryLogBucketsParamsJson;
 };
 
 /**
@@ -110,7 +109,80 @@ export type QueryLogBucketsRequestJson = {
  * Use `create(QueryLogBucketsRequestSchema)` to create a new message.
  */
 export const QueryLogBucketsRequestSchema: GenMessage<QueryLogBucketsRequest, {jsonType: QueryLogBucketsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 0);
+  messageDesc(file_loco_observability_v1_observability, 1);
+
+/**
+ * QueryLogBucketsParams is the query QueryLogBuckets runs, shared by the workspace and
+ * installation services.
+ *
+ * @generated from message loco.observability.v1.QueryLogBucketsParams
+ */
+export type QueryLogBucketsParams = Message<"loco.observability.v1.QueryLogBucketsParams"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string query = 3;
+   */
+  query: string;
+
+  /**
+   * @generated from field: int32 interval_seconds = 4;
+   */
+  intervalSeconds: number;
+
+  /**
+   * @generated from field: loco.observability.v1.LogBucketGroup group_by = 5;
+   */
+  groupBy: LogBucketGroup;
+};
+
+/**
+ * QueryLogBucketsParams is the query QueryLogBuckets runs, shared by the workspace and
+ * installation services.
+ *
+ * @generated from message loco.observability.v1.QueryLogBucketsParams
+ */
+export type QueryLogBucketsParamsJson = {
+  /**
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: TimestampJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: TimestampJson;
+
+  /**
+   * @generated from field: string query = 3;
+   */
+  query?: string;
+
+  /**
+   * @generated from field: int32 interval_seconds = 4;
+   */
+  intervalSeconds?: number;
+
+  /**
+   * @generated from field: loco.observability.v1.LogBucketGroup group_by = 5;
+   */
+  groupBy?: LogBucketGroupJson;
+};
+
+/**
+ * Describes the message loco.observability.v1.QueryLogBucketsParams.
+ * Use `create(QueryLogBucketsParamsSchema)` to create a new message.
+ */
+export const QueryLogBucketsParamsSchema: GenMessage<QueryLogBucketsParams, {jsonType: QueryLogBucketsParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 2);
 
 /**
  * QueryLogBucketsResponse contains nonempty groups ordered by bucket start and group value.
@@ -141,7 +213,7 @@ export type QueryLogBucketsResponseJson = {
  * Use `create(QueryLogBucketsResponseSchema)` to create a new message.
  */
 export const QueryLogBucketsResponseSchema: GenMessage<QueryLogBucketsResponse, {jsonType: QueryLogBucketsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 1);
+  messageDesc(file_loco_observability_v1_observability, 3);
 
 /**
  * @generated from message loco.observability.v1.LogBucket
@@ -198,7 +270,7 @@ export type LogBucketJson = {
  * Use `create(LogBucketSchema)` to create a new message.
  */
 export const LogBucketSchema: GenMessage<LogBucket, {jsonType: LogBucketJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 2);
+  messageDesc(file_loco_observability_v1_observability, 4);
 
 /**
  * QueryLogsRequest specifies filters and pagination for querying historical logs.
@@ -207,73 +279,14 @@ export const LogBucketSchema: GenMessage<LogBucket, {jsonType: LogBucketJson}> =
  */
 export type QueryLogsRequest = Message<"loco.observability.v1.QueryLogsRequest"> & {
   /**
-   * Workspace ID to query logs from;
-   *
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId: string;
+  scope?: Scope | undefined;
 
   /**
-   * Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.
-   *
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.QueryLogsParams params = 2;
    */
-  resourceIds: string[];
-
-  /**
-   * Start of time range (inclusive).
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 3;
-   */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * End of time range (inclusive).
-   *
-   * @generated from field: google.protobuf.Timestamp end_time = 4;
-   */
-  endTime?: Timestamp | undefined;
-
-  /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
-   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-   *
-   * @generated from field: string query = 5;
-   */
-  query: string;
-
-  /**
-   * Log lines per page: 0 for the API's default, at most 10,000.
-   *
-   * @generated from field: int32 page_size = 8;
-   */
-  pageSize: number;
-
-  /**
-   * next_page_token from the previous page of the same query and order; empty for the first page.
-   *
-   * @generated from field: string page_token = 9;
-   */
-  pageToken: string;
-
-  /**
-   * Ordering of results (newest/oldest first).
-   *
-   * @generated from field: loco.observability.v1.LogOrder order = 10;
-   */
-  order: LogOrder;
-
-  /**
-   * @generated from field: string environment_id = 13;
-   */
-  environmentId: string;
-
-  /**
-   * Sets total_count in the response.
-   *
-   * @generated from field: bool include_total_count = 14;
-   */
-  includeTotalCount: boolean;
+  params?: QueryLogsParams | undefined;
 };
 
 /**
@@ -283,73 +296,14 @@ export type QueryLogsRequest = Message<"loco.observability.v1.QueryLogsRequest">
  */
 export type QueryLogsRequestJson = {
   /**
-   * Workspace ID to query logs from;
-   *
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId?: string;
+  scope?: ScopeJson;
 
   /**
-   * Resource IDs to filter by (e.g., deployment IDs). Empty means all resources.
-   *
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.QueryLogsParams params = 2;
    */
-  resourceIds?: string[];
-
-  /**
-   * Start of time range (inclusive).
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 3;
-   */
-  startTime?: TimestampJson;
-
-  /**
-   * End of time range (inclusive).
-   *
-   * @generated from field: google.protobuf.Timestamp end_time = 4;
-   */
-  endTime?: TimestampJson;
-
-  /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
-   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-   *
-   * @generated from field: string query = 5;
-   */
-  query?: string;
-
-  /**
-   * Log lines per page: 0 for the API's default, at most 10,000.
-   *
-   * @generated from field: int32 page_size = 8;
-   */
-  pageSize?: number;
-
-  /**
-   * next_page_token from the previous page of the same query and order; empty for the first page.
-   *
-   * @generated from field: string page_token = 9;
-   */
-  pageToken?: string;
-
-  /**
-   * Ordering of results (newest/oldest first).
-   *
-   * @generated from field: loco.observability.v1.LogOrder order = 10;
-   */
-  order?: LogOrderJson;
-
-  /**
-   * @generated from field: string environment_id = 13;
-   */
-  environmentId?: string;
-
-  /**
-   * Sets total_count in the response.
-   *
-   * @generated from field: bool include_total_count = 14;
-   */
-  includeTotalCount?: boolean;
+  params?: QueryLogsParamsJson;
 };
 
 /**
@@ -357,7 +311,128 @@ export type QueryLogsRequestJson = {
  * Use `create(QueryLogsRequestSchema)` to create a new message.
  */
 export const QueryLogsRequestSchema: GenMessage<QueryLogsRequest, {jsonType: QueryLogsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 3);
+  messageDesc(file_loco_observability_v1_observability, 5);
+
+/**
+ * QueryLogsParams is the query QueryLogs runs, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.QueryLogsParams
+ */
+export type QueryLogsParams = Message<"loco.observability.v1.QueryLogsParams"> & {
+  /**
+   * Start of time range (inclusive).
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * End of time range (inclusive).
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
+   *
+   * @generated from field: string query = 3;
+   */
+  query: string;
+
+  /**
+   * Log lines per page: 0 for the API's default, at most 10,000.
+   *
+   * @generated from field: int32 page_size = 4;
+   */
+  pageSize: number;
+
+  /**
+   * next_page_token from the previous page of the same query and order; empty for the first page.
+   *
+   * @generated from field: string page_token = 5;
+   */
+  pageToken: string;
+
+  /**
+   * Ordering of results (newest/oldest first).
+   *
+   * @generated from field: loco.observability.v1.LogOrder order = 6;
+   */
+  order: LogOrder;
+
+  /**
+   * Sets total_count in the response.
+   *
+   * @generated from field: bool include_total_count = 7;
+   */
+  includeTotalCount: boolean;
+};
+
+/**
+ * QueryLogsParams is the query QueryLogs runs, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.QueryLogsParams
+ */
+export type QueryLogsParamsJson = {
+  /**
+   * Start of time range (inclusive).
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: TimestampJson;
+
+  /**
+   * End of time range (inclusive).
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: TimestampJson;
+
+  /**
+   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
+   *
+   * @generated from field: string query = 3;
+   */
+  query?: string;
+
+  /**
+   * Log lines per page: 0 for the API's default, at most 10,000.
+   *
+   * @generated from field: int32 page_size = 4;
+   */
+  pageSize?: number;
+
+  /**
+   * next_page_token from the previous page of the same query and order; empty for the first page.
+   *
+   * @generated from field: string page_token = 5;
+   */
+  pageToken?: string;
+
+  /**
+   * Ordering of results (newest/oldest first).
+   *
+   * @generated from field: loco.observability.v1.LogOrder order = 6;
+   */
+  order?: LogOrderJson;
+
+  /**
+   * Sets total_count in the response.
+   *
+   * @generated from field: bool include_total_count = 7;
+   */
+  includeTotalCount?: boolean;
+};
+
+/**
+ * Describes the message loco.observability.v1.QueryLogsParams.
+ * Use `create(QueryLogsParamsSchema)` to create a new message.
+ */
+export const QueryLogsParamsSchema: GenMessage<QueryLogsParams, {jsonType: QueryLogsParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 6);
 
 /**
  * QueryLogsResponse contains the results of a log query.
@@ -420,7 +495,7 @@ export type QueryLogsResponseJson = {
  * Use `create(QueryLogsResponseSchema)` to create a new message.
  */
 export const QueryLogsResponseSchema: GenMessage<QueryLogsResponse, {jsonType: QueryLogsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 4);
+  messageDesc(file_loco_observability_v1_observability, 7);
 
 /**
  * LogEntry represents a single log record.
@@ -573,7 +648,7 @@ export type LogEntryJson = {
  * Use `create(LogEntrySchema)` to create a new message.
  */
 export const LogEntrySchema: GenMessage<LogEntry, {jsonType: LogEntryJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 5);
+  messageDesc(file_loco_observability_v1_observability, 8);
 
 /**
  * TailLogsRequest specifies filters for tailing live logs.
@@ -582,38 +657,14 @@ export const LogEntrySchema: GenMessage<LogEntry, {jsonType: LogEntryJson}> = /*
  */
 export type TailLogsRequest = Message<"loco.observability.v1.TailLogsRequest"> & {
   /**
-   * Workspace ID to tail logs from;
-   *
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId: string;
+  scope?: Scope | undefined;
 
   /**
-   * Resource IDs to filter by. Empty means all resources.
-   *
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.TailLogsParams params = 2;
    */
-  resourceIds: string[];
-
-  /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
-   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-   *
-   * @generated from field: string query = 3;
-   */
-  query: string;
-
-  /**
-   * The earliest log line to send; empty starts shortly before the call.
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 6;
-   */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: string environment_id = 9;
-   */
-  environmentId: string;
+  params?: TailLogsParams | undefined;
 };
 
 /**
@@ -623,38 +674,14 @@ export type TailLogsRequest = Message<"loco.observability.v1.TailLogsRequest"> &
  */
 export type TailLogsRequestJson = {
   /**
-   * Workspace ID to tail logs from;
-   *
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId?: string;
+  scope?: ScopeJson;
 
   /**
-   * Resource IDs to filter by. Empty means all resources.
-   *
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.TailLogsParams params = 2;
    */
-  resourceIds?: string[];
-
-  /**
-   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
-   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-   *
-   * @generated from field: string query = 3;
-   */
-  query?: string;
-
-  /**
-   * The earliest log line to send; empty starts shortly before the call.
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 6;
-   */
-  startTime?: TimestampJson;
-
-  /**
-   * @generated from field: string environment_id = 9;
-   */
-  environmentId?: string;
+  params?: TailLogsParamsJson;
 };
 
 /**
@@ -662,7 +689,58 @@ export type TailLogsRequestJson = {
  * Use `create(TailLogsRequestSchema)` to create a new message.
  */
 export const TailLogsRequestSchema: GenMessage<TailLogsRequest, {jsonType: TailLogsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 6);
+  messageDesc(file_loco_observability_v1_observability, 9);
+
+/**
+ * TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.TailLogsParams
+ */
+export type TailLogsParams = Message<"loco.observability.v1.TailLogsParams"> & {
+  /**
+   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
+   *
+   * @generated from field: string query = 1;
+   */
+  query: string;
+
+  /**
+   * The earliest log line to send; empty starts shortly before the call.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 2;
+   */
+  startTime?: Timestamp | undefined;
+};
+
+/**
+ * TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.TailLogsParams
+ */
+export type TailLogsParamsJson = {
+  /**
+   * Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+   * docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
+   *
+   * @generated from field: string query = 1;
+   */
+  query?: string;
+
+  /**
+   * The earliest log line to send; empty starts shortly before the call.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 2;
+   */
+  startTime?: TimestampJson;
+};
+
+/**
+ * Describes the message loco.observability.v1.TailLogsParams.
+ * Use `create(TailLogsParamsSchema)` to create a new message.
+ */
+export const TailLogsParamsSchema: GenMessage<TailLogsParams, {jsonType: TailLogsParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 10);
 
 /**
  * TailLogsResponse is a server-streamed event (log entry or heartbeat).
@@ -720,7 +798,7 @@ export type TailLogsResponseJson = {
  * Use `create(TailLogsResponseSchema)` to create a new message.
  */
 export const TailLogsResponseSchema: GenMessage<TailLogsResponse, {jsonType: TailLogsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 7);
+  messageDesc(file_loco_observability_v1_observability, 11);
 
 /**
  * Heartbeat indicates the stream is still active (no new logs yet).
@@ -755,7 +833,7 @@ export type HeartbeatJson = {
  * Use `create(HeartbeatSchema)` to create a new message.
  */
 export const HeartbeatSchema: GenMessage<Heartbeat, {jsonType: HeartbeatJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 8);
+  messageDesc(file_loco_observability_v1_observability, 12);
 
 /**
  * QueryMetricsRequest specifies a metrics query with aggregation parameters.
@@ -764,126 +842,28 @@ export const HeartbeatSchema: GenMessage<Heartbeat, {jsonType: HeartbeatJson}> =
  */
 export type QueryMetricsRequest = Message<"loco.observability.v1.QueryMetricsRequest"> & {
   /**
-   * Workspace ID to query metrics from;
-   *
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId: string;
+  scope?: Scope | undefined;
 
   /**
-   * Resource IDs to filter by. Empty means all resources in the workspace.
-   *
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.QueryMetricsParams params = 2;
    */
-  resourceIds: string[];
-
-  /**
-   * Start of time range (inclusive).
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 3;
-   */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * End of time range (inclusive).
-   *
-   * @generated from field: google.protobuf.Timestamp end_time = 4;
-   */
-  endTime?: Timestamp | undefined;
-
-  /**
-   * Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
-   *
-   * @generated from field: string metric_name = 5;
-   */
-  metricName: string;
-
-  /**
-   * Aggregation window in seconds (e.g., 60 for 1-minute buckets).
-   *
-   * @generated from field: int32 interval_seconds = 6;
-   */
-  intervalSeconds: number;
-
-  /**
-   * Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
-   * per-second increase of a monotonic sum or of a histogram's observation count.
-   *
-   * @generated from field: string aggregation = 7;
-   */
-  aggregation: string;
-
-  /**
-   * Empty environment selects every environment in the workspace.
-   *
-   * @generated from field: string environment_id = 8;
-   */
-  environmentId: string;
-
-  /**
-   * Region to filter by, matching the loco.region attribute each cluster's collectors stamp
-   * on its telemetry. Empty means every region.
-   *
-   * @generated from field: string region = 9;
-   */
-  region: string;
-
-  /**
-   * @generated from field: map<string, string> attributes = 10;
-   */
-  attributes: { [key: string]: string };
+  params?: QueryMetricsParams | undefined;
 
   /**
    * Returns one series per pod of a single resource, labelled with k8s.pod.name.
    *
-   * @generated from field: bool by_pod = 11;
+   * @generated from field: bool by_pod = 3;
    */
   byPod: boolean;
 
   /**
-   * Combines resources before returning rates or calculating histogram percentiles.
-   *
-   * @generated from field: bool combine_resources = 13;
-   */
-  combineResources: boolean;
-
-  /**
-   * For gauges, sums the pods' usage in each bucket. Each pod counts by the share of the bucket it
-   * reported in, so usage is independent of the collection frequency and pods that overlap during
-   * a rollout are not counted twice.
-   *
-   * @generated from field: bool sum_pods = 14;
-   */
-  sumPods: boolean;
-
-  /**
-   * Keeps regions in separate series, labelled with loco.region.
-   *
-   * @generated from field: bool by_region = 15;
-   */
-  byRegion: boolean;
-
-  /**
-   * Region subset. Empty selects all; mutually exclusive with region.
-   *
-   * @generated from field: repeated string regions = 16;
-   */
-  regions: string[];
-
-  /**
    * With no resource_ids, reads only resources the caller may read in this workspace.
    *
-   * @generated from field: bool readable_resources = 17;
+   * @generated from field: bool readable_resources = 4;
    */
   readableResources: boolean;
-
-  /**
-   * Keeps data points whose attribute holds one of the listed values, as attributes keeps those
-   * holding one value.
-   *
-   * @generated from field: repeated loco.observability.v1.AttributeIn attribute_in = 20;
-   */
-  attributeIn: AttributeIn[];
 };
 
 /**
@@ -893,44 +873,162 @@ export type QueryMetricsRequest = Message<"loco.observability.v1.QueryMetricsReq
  */
 export type QueryMetricsRequestJson = {
   /**
-   * Workspace ID to query metrics from;
-   *
-   * @generated from field: string workspace_id = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  workspaceId?: string;
+  scope?: ScopeJson;
 
   /**
-   * Resource IDs to filter by. Empty means all resources in the workspace.
-   *
-   * @generated from field: repeated string resource_ids = 2;
+   * @generated from field: loco.observability.v1.QueryMetricsParams params = 2;
    */
-  resourceIds?: string[];
+  params?: QueryMetricsParamsJson;
 
+  /**
+   * Returns one series per pod of a single resource, labelled with k8s.pod.name.
+   *
+   * @generated from field: bool by_pod = 3;
+   */
+  byPod?: boolean;
+
+  /**
+   * With no resource_ids, reads only resources the caller may read in this workspace.
+   *
+   * @generated from field: bool readable_resources = 4;
+   */
+  readableResources?: boolean;
+};
+
+/**
+ * Describes the message loco.observability.v1.QueryMetricsRequest.
+ * Use `create(QueryMetricsRequestSchema)` to create a new message.
+ */
+export const QueryMetricsRequestSchema: GenMessage<QueryMetricsRequest, {jsonType: QueryMetricsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 13);
+
+/**
+ * QueryMetricsParams is the query QueryMetrics runs, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.QueryMetricsParams
+ */
+export type QueryMetricsParams = Message<"loco.observability.v1.QueryMetricsParams"> & {
   /**
    * Start of time range (inclusive).
    *
-   * @generated from field: google.protobuf.Timestamp start_time = 3;
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * End of time range (inclusive).
+   *
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
+   *
+   * @generated from field: string metric_name = 3;
+   */
+  metricName: string;
+
+  /**
+   * Aggregation window in seconds (e.g., 60 for 1-minute buckets).
+   *
+   * @generated from field: int32 interval_seconds = 4;
+   */
+  intervalSeconds: number;
+
+  /**
+   * Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
+   * per-second increase of a monotonic sum or of a histogram's observation count.
+   *
+   * @generated from field: string aggregation = 5;
+   */
+  aggregation: string;
+
+  /**
+   * Region to filter by, matching the loco.region attribute each cluster's collectors stamp
+   * on its telemetry. Empty means every region.
+   *
+   * @generated from field: string region = 6;
+   */
+  region: string;
+
+  /**
+   * @generated from field: map<string, string> attributes = 7;
+   */
+  attributes: { [key: string]: string };
+
+  /**
+   * Combines resources before returning rates or calculating histogram percentiles.
+   *
+   * @generated from field: bool combine_resources = 8;
+   */
+  combineResources: boolean;
+
+  /**
+   * For gauges, sums the pods' usage in each bucket. Each pod counts by the share of the bucket it
+   * reported in, so usage is independent of the collection frequency and pods that overlap during
+   * a rollout are not counted twice.
+   *
+   * @generated from field: bool sum_pods = 9;
+   */
+  sumPods: boolean;
+
+  /**
+   * Keeps regions in separate series, labelled with loco.region.
+   *
+   * @generated from field: bool by_region = 10;
+   */
+  byRegion: boolean;
+
+  /**
+   * Region subset. Empty selects all; mutually exclusive with region.
+   *
+   * @generated from field: repeated string regions = 11;
+   */
+  regions: string[];
+
+  /**
+   * Keeps data points whose attribute holds one of the listed values, as attributes keeps those
+   * holding one value.
+   *
+   * @generated from field: repeated loco.observability.v1.AttributeIn attribute_in = 12;
+   */
+  attributeIn: AttributeIn[];
+};
+
+/**
+ * QueryMetricsParams is the query QueryMetrics runs, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.QueryMetricsParams
+ */
+export type QueryMetricsParamsJson = {
+  /**
+   * Start of time range (inclusive).
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
    */
   startTime?: TimestampJson;
 
   /**
    * End of time range (inclusive).
    *
-   * @generated from field: google.protobuf.Timestamp end_time = 4;
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
    */
   endTime?: TimestampJson;
 
   /**
    * Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
    *
-   * @generated from field: string metric_name = 5;
+   * @generated from field: string metric_name = 3;
    */
   metricName?: string;
 
   /**
    * Aggregation window in seconds (e.g., 60 for 1-minute buckets).
    *
-   * @generated from field: int32 interval_seconds = 6;
+   * @generated from field: int32 interval_seconds = 4;
    */
   intervalSeconds?: number;
 
@@ -938,41 +1036,27 @@ export type QueryMetricsRequestJson = {
    * Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
    * per-second increase of a monotonic sum or of a histogram's observation count.
    *
-   * @generated from field: string aggregation = 7;
+   * @generated from field: string aggregation = 5;
    */
   aggregation?: string;
-
-  /**
-   * Empty environment selects every environment in the workspace.
-   *
-   * @generated from field: string environment_id = 8;
-   */
-  environmentId?: string;
 
   /**
    * Region to filter by, matching the loco.region attribute each cluster's collectors stamp
    * on its telemetry. Empty means every region.
    *
-   * @generated from field: string region = 9;
+   * @generated from field: string region = 6;
    */
   region?: string;
 
   /**
-   * @generated from field: map<string, string> attributes = 10;
+   * @generated from field: map<string, string> attributes = 7;
    */
   attributes?: { [key: string]: string };
 
   /**
-   * Returns one series per pod of a single resource, labelled with k8s.pod.name.
-   *
-   * @generated from field: bool by_pod = 11;
-   */
-  byPod?: boolean;
-
-  /**
    * Combines resources before returning rates or calculating histogram percentiles.
    *
-   * @generated from field: bool combine_resources = 13;
+   * @generated from field: bool combine_resources = 8;
    */
   combineResources?: boolean;
 
@@ -981,46 +1065,39 @@ export type QueryMetricsRequestJson = {
    * reported in, so usage is independent of the collection frequency and pods that overlap during
    * a rollout are not counted twice.
    *
-   * @generated from field: bool sum_pods = 14;
+   * @generated from field: bool sum_pods = 9;
    */
   sumPods?: boolean;
 
   /**
    * Keeps regions in separate series, labelled with loco.region.
    *
-   * @generated from field: bool by_region = 15;
+   * @generated from field: bool by_region = 10;
    */
   byRegion?: boolean;
 
   /**
    * Region subset. Empty selects all; mutually exclusive with region.
    *
-   * @generated from field: repeated string regions = 16;
+   * @generated from field: repeated string regions = 11;
    */
   regions?: string[];
-
-  /**
-   * With no resource_ids, reads only resources the caller may read in this workspace.
-   *
-   * @generated from field: bool readable_resources = 17;
-   */
-  readableResources?: boolean;
 
   /**
    * Keeps data points whose attribute holds one of the listed values, as attributes keeps those
    * holding one value.
    *
-   * @generated from field: repeated loco.observability.v1.AttributeIn attribute_in = 20;
+   * @generated from field: repeated loco.observability.v1.AttributeIn attribute_in = 12;
    */
   attributeIn?: AttributeInJson[];
 };
 
 /**
- * Describes the message loco.observability.v1.QueryMetricsRequest.
- * Use `create(QueryMetricsRequestSchema)` to create a new message.
+ * Describes the message loco.observability.v1.QueryMetricsParams.
+ * Use `create(QueryMetricsParamsSchema)` to create a new message.
  */
-export const QueryMetricsRequestSchema: GenMessage<QueryMetricsRequest, {jsonType: QueryMetricsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 9);
+export const QueryMetricsParamsSchema: GenMessage<QueryMetricsParams, {jsonType: QueryMetricsParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 14);
 
 /**
  * AttributeIn matches a data point whose attribute key holds any of values.
@@ -1061,7 +1138,7 @@ export type AttributeInJson = {
  * Use `create(AttributeInSchema)` to create a new message.
  */
 export const AttributeInSchema: GenMessage<AttributeIn, {jsonType: AttributeInJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 10);
+  messageDesc(file_loco_observability_v1_observability, 15);
 
 /**
  * QueryMetricsResponse contains the aggregated metric data.
@@ -1096,7 +1173,7 @@ export type QueryMetricsResponseJson = {
  * Use `create(QueryMetricsResponseSchema)` to create a new message.
  */
 export const QueryMetricsResponseSchema: GenMessage<QueryMetricsResponse, {jsonType: QueryMetricsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 11);
+  messageDesc(file_loco_observability_v1_observability, 16);
 
 /**
  * MetricSeries represents samples for one resource, metric type and sum temporality.
@@ -1175,7 +1252,7 @@ export type MetricSeriesJson = {
  * Use `create(MetricSeriesSchema)` to create a new message.
  */
 export const MetricSeriesSchema: GenMessage<MetricSeries, {jsonType: MetricSeriesJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 12);
+  messageDesc(file_loco_observability_v1_observability, 17);
 
 /**
  * MetricPoint is a single aggregated metric value at a point in time.
@@ -1224,7 +1301,7 @@ export type MetricPointJson = {
  * Use `create(MetricPointSchema)` to create a new message.
  */
 export const MetricPointSchema: GenMessage<MetricPoint, {jsonType: MetricPointJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 13);
+  messageDesc(file_loco_observability_v1_observability, 18);
 
 /**
  * @generated from message loco.observability.v1.QueryRequestMetricsRequest
@@ -1331,7 +1408,7 @@ export type QueryRequestMetricsRequestJson = {
  * Use `create(QueryRequestMetricsRequestSchema)` to create a new message.
  */
 export const QueryRequestMetricsRequestSchema: GenMessage<QueryRequestMetricsRequest, {jsonType: QueryRequestMetricsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 14);
+  messageDesc(file_loco_observability_v1_observability, 19);
 
 /**
  * @generated from message loco.observability.v1.QueryRequestMetricsResponse
@@ -1358,7 +1435,7 @@ export type QueryRequestMetricsResponseJson = {
  * Use `create(QueryRequestMetricsResponseSchema)` to create a new message.
  */
 export const QueryRequestMetricsResponseSchema: GenMessage<QueryRequestMetricsResponse, {jsonType: QueryRequestMetricsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 15);
+  messageDesc(file_loco_observability_v1_observability, 20);
 
 /**
  * path is a route template: the URL path without its query string, with segments that look like
@@ -1461,71 +1538,58 @@ export type RequestMetricBucketJson = {
  * Use `create(RequestMetricBucketSchema)` to create a new message.
  */
 export const RequestMetricBucketSchema: GenMessage<RequestMetricBucket, {jsonType: RequestMetricBucketJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 16);
-
-/**
- * @generated from message loco.observability.v1.TraceScope
- */
-export type TraceScope = Message<"loco.observability.v1.TraceScope"> & {
-  /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: repeated string resource_ids = 2;
-   */
-  resourceIds: string[];
-
-  /**
-   * @generated from field: string environment_id = 3;
-   */
-  environmentId: string;
-};
-
-/**
- * @generated from message loco.observability.v1.TraceScope
- */
-export type TraceScopeJson = {
-  /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId?: string;
-
-  /**
-   * @generated from field: repeated string resource_ids = 2;
-   */
-  resourceIds?: string[];
-
-  /**
-   * @generated from field: string environment_id = 3;
-   */
-  environmentId?: string;
-};
-
-/**
- * Describes the message loco.observability.v1.TraceScope.
- * Use `create(TraceScopeSchema)` to create a new message.
- */
-export const TraceScopeSchema: GenMessage<TraceScope, {jsonType: TraceScopeJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 17);
+  messageDesc(file_loco_observability_v1_observability, 21);
 
 /**
  * @generated from message loco.observability.v1.ListTracesRequest
  */
 export type ListTracesRequest = Message<"loco.observability.v1.ListTracesRequest"> & {
   /**
-   * @generated from field: loco.observability.v1.TraceScope scope = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  scope?: TraceScope | undefined;
+  scope?: Scope | undefined;
 
   /**
-   * @generated from field: google.protobuf.Timestamp start_time = 2;
+   * @generated from field: loco.observability.v1.ListTracesParams params = 2;
+   */
+  params?: ListTracesParams | undefined;
+};
+
+/**
+ * @generated from message loco.observability.v1.ListTracesRequest
+ */
+export type ListTracesRequestJson = {
+  /**
+   * @generated from field: loco.observability.v1.Scope scope = 1;
+   */
+  scope?: ScopeJson;
+
+  /**
+   * @generated from field: loco.observability.v1.ListTracesParams params = 2;
+   */
+  params?: ListTracesParamsJson;
+};
+
+/**
+ * Describes the message loco.observability.v1.ListTracesRequest.
+ * Use `create(ListTracesRequestSchema)` to create a new message.
+ */
+export const ListTracesRequestSchema: GenMessage<ListTracesRequest, {jsonType: ListTracesRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 22);
+
+/**
+ * ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.ListTracesParams
+ */
+export type ListTracesParams = Message<"loco.observability.v1.ListTracesParams"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
    */
   startTime?: Timestamp | undefined;
 
   /**
-   * @generated from field: google.protobuf.Timestamp end_time = 3;
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
    */
   endTime?: Timestamp | undefined;
 
@@ -1534,56 +1598,53 @@ export type ListTracesRequest = Message<"loco.observability.v1.ListTracesRequest
    * and span or resource attributes, with AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
    *
-   * @generated from field: string query = 4;
+   * @generated from field: string query = 3;
    */
   query: string;
 
   /**
-   * @generated from field: int32 page_size = 5;
+   * @generated from field: int32 page_size = 4;
    */
   pageSize: number;
 
   /**
    * next_page_token from the previous page of the same query and order; empty for the first page.
    *
-   * @generated from field: string page_token = 12;
+   * @generated from field: string page_token = 5;
    */
   pageToken: string;
 
   /**
-   * @generated from field: loco.observability.v1.TraceOrder order_by = 10;
+   * @generated from field: loco.observability.v1.TraceOrder order_by = 6;
    */
   orderBy: TraceOrder;
 
   /**
-   * @generated from field: bool descending = 11;
+   * @generated from field: bool descending = 7;
    */
   descending: boolean;
 
   /**
    * Sets total_count in the response.
    *
-   * @generated from field: bool include_total_count = 13;
+   * @generated from field: bool include_total_count = 8;
    */
   includeTotalCount: boolean;
 };
 
 /**
- * @generated from message loco.observability.v1.ListTracesRequest
+ * ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.ListTracesParams
  */
-export type ListTracesRequestJson = {
+export type ListTracesParamsJson = {
   /**
-   * @generated from field: loco.observability.v1.TraceScope scope = 1;
-   */
-  scope?: TraceScopeJson;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp start_time = 2;
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
    */
   startTime?: TimestampJson;
 
   /**
-   * @generated from field: google.protobuf.Timestamp end_time = 3;
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
    */
   endTime?: TimestampJson;
 
@@ -1592,46 +1653,46 @@ export type ListTracesRequestJson = {
    * and span or resource attributes, with AND, OR, - and parentheses.
    * docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
    *
-   * @generated from field: string query = 4;
+   * @generated from field: string query = 3;
    */
   query?: string;
 
   /**
-   * @generated from field: int32 page_size = 5;
+   * @generated from field: int32 page_size = 4;
    */
   pageSize?: number;
 
   /**
    * next_page_token from the previous page of the same query and order; empty for the first page.
    *
-   * @generated from field: string page_token = 12;
+   * @generated from field: string page_token = 5;
    */
   pageToken?: string;
 
   /**
-   * @generated from field: loco.observability.v1.TraceOrder order_by = 10;
+   * @generated from field: loco.observability.v1.TraceOrder order_by = 6;
    */
   orderBy?: TraceOrderJson;
 
   /**
-   * @generated from field: bool descending = 11;
+   * @generated from field: bool descending = 7;
    */
   descending?: boolean;
 
   /**
    * Sets total_count in the response.
    *
-   * @generated from field: bool include_total_count = 13;
+   * @generated from field: bool include_total_count = 8;
    */
   includeTotalCount?: boolean;
 };
 
 /**
- * Describes the message loco.observability.v1.ListTracesRequest.
- * Use `create(ListTracesRequestSchema)` to create a new message.
+ * Describes the message loco.observability.v1.ListTracesParams.
+ * Use `create(ListTracesParamsSchema)` to create a new message.
  */
-export const ListTracesRequestSchema: GenMessage<ListTracesRequest, {jsonType: ListTracesRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 18);
+export const ListTracesParamsSchema: GenMessage<ListTracesParams, {jsonType: ListTracesParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 23);
 
 /**
  * @generated from message loco.observability.v1.ListTracesResponse
@@ -1686,41 +1747,21 @@ export type ListTracesResponseJson = {
  * Use `create(ListTracesResponseSchema)` to create a new message.
  */
 export const ListTracesResponseSchema: GenMessage<ListTracesResponse, {jsonType: ListTracesResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 19);
+  messageDesc(file_loco_observability_v1_observability, 24);
 
 /**
  * @generated from message loco.observability.v1.QueryTraceBucketsRequest
  */
 export type QueryTraceBucketsRequest = Message<"loco.observability.v1.QueryTraceBucketsRequest"> & {
   /**
-   * @generated from field: loco.observability.v1.TraceScope scope = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  scope?: TraceScope | undefined;
+  scope?: Scope | undefined;
 
   /**
-   * @generated from field: google.protobuf.Timestamp start_time = 2;
+   * @generated from field: loco.observability.v1.QueryTraceBucketsParams params = 2;
    */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 3;
-   */
-  endTime?: Timestamp | undefined;
-
-  /**
-   * Trace query, as in ListTracesRequest.
-   *
-   * @generated from field: string query = 4;
-   */
-  query: string;
-
-  /**
-   * Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
-   * range may span at most the API's bucket limit.
-   *
-   * @generated from field: int32 interval_seconds = 9;
-   */
-  intervalSeconds: number;
+  params?: QueryTraceBucketsParams | undefined;
 };
 
 /**
@@ -1728,34 +1769,14 @@ export type QueryTraceBucketsRequest = Message<"loco.observability.v1.QueryTrace
  */
 export type QueryTraceBucketsRequestJson = {
   /**
-   * @generated from field: loco.observability.v1.TraceScope scope = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  scope?: TraceScopeJson;
+  scope?: ScopeJson;
 
   /**
-   * @generated from field: google.protobuf.Timestamp start_time = 2;
+   * @generated from field: loco.observability.v1.QueryTraceBucketsParams params = 2;
    */
-  startTime?: TimestampJson;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 3;
-   */
-  endTime?: TimestampJson;
-
-  /**
-   * Trace query, as in ListTracesRequest.
-   *
-   * @generated from field: string query = 4;
-   */
-  query?: string;
-
-  /**
-   * Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
-   * range may span at most the API's bucket limit.
-   *
-   * @generated from field: int32 interval_seconds = 9;
-   */
-  intervalSeconds?: number;
+  params?: QueryTraceBucketsParamsJson;
 };
 
 /**
@@ -1763,7 +1784,80 @@ export type QueryTraceBucketsRequestJson = {
  * Use `create(QueryTraceBucketsRequestSchema)` to create a new message.
  */
 export const QueryTraceBucketsRequestSchema: GenMessage<QueryTraceBucketsRequest, {jsonType: QueryTraceBucketsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 20);
+  messageDesc(file_loco_observability_v1_observability, 25);
+
+/**
+ * QueryTraceBucketsParams is the query QueryTraceBuckets runs, shared by the workspace and
+ * installation services.
+ *
+ * @generated from message loco.observability.v1.QueryTraceBucketsParams
+ */
+export type QueryTraceBucketsParams = Message<"loco.observability.v1.QueryTraceBucketsParams"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: Timestamp | undefined;
+
+  /**
+   * Trace query, as in ListTracesParams.
+   *
+   * @generated from field: string query = 3;
+   */
+  query: string;
+
+  /**
+   * Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
+   * range may span at most the API's bucket limit.
+   *
+   * @generated from field: int32 interval_seconds = 4;
+   */
+  intervalSeconds: number;
+};
+
+/**
+ * QueryTraceBucketsParams is the query QueryTraceBuckets runs, shared by the workspace and
+ * installation services.
+ *
+ * @generated from message loco.observability.v1.QueryTraceBucketsParams
+ */
+export type QueryTraceBucketsParamsJson = {
+  /**
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: TimestampJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp end_time = 2;
+   */
+  endTime?: TimestampJson;
+
+  /**
+   * Trace query, as in ListTracesParams.
+   *
+   * @generated from field: string query = 3;
+   */
+  query?: string;
+
+  /**
+   * Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
+   * range may span at most the API's bucket limit.
+   *
+   * @generated from field: int32 interval_seconds = 4;
+   */
+  intervalSeconds?: number;
+};
+
+/**
+ * Describes the message loco.observability.v1.QueryTraceBucketsParams.
+ * Use `create(QueryTraceBucketsParamsSchema)` to create a new message.
+ */
+export const QueryTraceBucketsParamsSchema: GenMessage<QueryTraceBucketsParams, {jsonType: QueryTraceBucketsParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 26);
 
 /**
  * QueryTraceBucketsResponse holds every bucket from the one containing start_time to the one
@@ -1810,7 +1904,7 @@ export type QueryTraceBucketsResponseJson = {
  * Use `create(QueryTraceBucketsResponseSchema)` to create a new message.
  */
 export const QueryTraceBucketsResponseSchema: GenMessage<QueryTraceBucketsResponse, {jsonType: QueryTraceBucketsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 21);
+  messageDesc(file_loco_observability_v1_observability, 27);
 
 /**
  * TraceBucket summarizes the traces that start within one bucket. Durations are the
@@ -1883,21 +1977,21 @@ export type TraceBucketJson = {
  * Use `create(TraceBucketSchema)` to create a new message.
  */
 export const TraceBucketSchema: GenMessage<TraceBucket, {jsonType: TraceBucketJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 22);
+  messageDesc(file_loco_observability_v1_observability, 28);
 
 /**
  * @generated from message loco.observability.v1.GetTraceRequest
  */
 export type GetTraceRequest = Message<"loco.observability.v1.GetTraceRequest"> & {
   /**
-   * @generated from field: loco.observability.v1.TraceScope scope = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  scope?: TraceScope | undefined;
+  scope?: Scope | undefined;
 
   /**
-   * @generated from field: string trace_id = 2;
+   * @generated from field: loco.observability.v1.GetTraceParams params = 2;
    */
-  traceId: string;
+  params?: GetTraceParams | undefined;
 };
 
 /**
@@ -1905,14 +1999,14 @@ export type GetTraceRequest = Message<"loco.observability.v1.GetTraceRequest"> &
  */
 export type GetTraceRequestJson = {
   /**
-   * @generated from field: loco.observability.v1.TraceScope scope = 1;
+   * @generated from field: loco.observability.v1.Scope scope = 1;
    */
-  scope?: TraceScopeJson;
+  scope?: ScopeJson;
 
   /**
-   * @generated from field: string trace_id = 2;
+   * @generated from field: loco.observability.v1.GetTraceParams params = 2;
    */
-  traceId?: string;
+  params?: GetTraceParamsJson;
 };
 
 /**
@@ -1920,7 +2014,38 @@ export type GetTraceRequestJson = {
  * Use `create(GetTraceRequestSchema)` to create a new message.
  */
 export const GetTraceRequestSchema: GenMessage<GetTraceRequest, {jsonType: GetTraceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 23);
+  messageDesc(file_loco_observability_v1_observability, 29);
+
+/**
+ * GetTraceParams names the trace GetTrace reads, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.GetTraceParams
+ */
+export type GetTraceParams = Message<"loco.observability.v1.GetTraceParams"> & {
+  /**
+   * @generated from field: string trace_id = 1;
+   */
+  traceId: string;
+};
+
+/**
+ * GetTraceParams names the trace GetTrace reads, shared by the workspace and installation services.
+ *
+ * @generated from message loco.observability.v1.GetTraceParams
+ */
+export type GetTraceParamsJson = {
+  /**
+   * @generated from field: string trace_id = 1;
+   */
+  traceId?: string;
+};
+
+/**
+ * Describes the message loco.observability.v1.GetTraceParams.
+ * Use `create(GetTraceParamsSchema)` to create a new message.
+ */
+export const GetTraceParamsSchema: GenMessage<GetTraceParams, {jsonType: GetTraceParamsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_observability_v1_observability, 30);
 
 /**
  * @generated from message loco.observability.v1.GetTraceResponse
@@ -1975,7 +2100,7 @@ export type GetTraceResponseJson = {
  * Use `create(GetTraceResponseSchema)` to create a new message.
  */
 export const GetTraceResponseSchema: GenMessage<GetTraceResponse, {jsonType: GetTraceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 24);
+  messageDesc(file_loco_observability_v1_observability, 31);
 
 /**
  * TraceLinkedFrom is a span of another trace that links to target_span_id in this trace.
@@ -2076,7 +2201,7 @@ export type TraceLinkedFromJson = {
  * Use `create(TraceLinkedFromSchema)` to create a new message.
  */
 export const TraceLinkedFromSchema: GenMessage<TraceLinkedFrom, {jsonType: TraceLinkedFromJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 25);
+  messageDesc(file_loco_observability_v1_observability, 32);
 
 /**
  * @generated from message loco.observability.v1.TraceSummary
@@ -2225,7 +2350,7 @@ export type TraceSummaryJson = {
  * Use `create(TraceSummarySchema)` to create a new message.
  */
 export const TraceSummarySchema: GenMessage<TraceSummary, {jsonType: TraceSummaryJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 26);
+  messageDesc(file_loco_observability_v1_observability, 33);
 
 /**
  * @generated from message loco.observability.v1.TraceSpan
@@ -2442,7 +2567,7 @@ export type TraceSpanJson = {
  * Use `create(TraceSpanSchema)` to create a new message.
  */
 export const TraceSpanSchema: GenMessage<TraceSpan, {jsonType: TraceSpanJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 27);
+  messageDesc(file_loco_observability_v1_observability, 34);
 
 /**
  * @generated from message loco.observability.v1.TraceSpanEvent
@@ -2489,7 +2614,7 @@ export type TraceSpanEventJson = {
  * Use `create(TraceSpanEventSchema)` to create a new message.
  */
 export const TraceSpanEventSchema: GenMessage<TraceSpanEvent, {jsonType: TraceSpanEventJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 28);
+  messageDesc(file_loco_observability_v1_observability, 35);
 
 /**
  * @generated from message loco.observability.v1.TraceSpanLink
@@ -2536,7 +2661,7 @@ export type TraceSpanLinkJson = {
  * Use `create(TraceSpanLinkSchema)` to create a new message.
  */
 export const TraceSpanLinkSchema: GenMessage<TraceSpanLink, {jsonType: TraceSpanLinkJson}> = /*@__PURE__*/
-  messageDesc(file_loco_observability_v1_observability, 29);
+  messageDesc(file_loco_observability_v1_observability, 36);
 
 /**
  * @generated from enum loco.observability.v1.LogBucketGroup

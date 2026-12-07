@@ -123,12 +123,12 @@ The Data stores section also lists the 20 organizations whose logs, metrics and 
 
 ## Read it through the API
 
-A user with the system read or system admin role reads the system tenant through the observability API, the same calls the dashboard uses for a workspace: logs, log buckets, live tail, metrics, traces, trace buckets and a single trace. A request asks for the installation scope by setting `installation: true` (`scope.installation` for traces) instead of `workspace_id`; it sets exactly one of the two. The system tenant's ID is not a workspace ID. Anyone else, including a workspace or organization admin, gets `permission_denied`. Grant the role with `locoadm admin`.
+A user with the system read or system admin role reads the system tenant through `loco.admin.v1.ObservabilityAdminService`, which has the calls the dashboard uses for a workspace: logs, log buckets, live tail, metrics, traces, trace buckets and a single trace. Each request carries the same `params` as its `loco.observability.v1.ObservabilityService` counterpart and no `scope`, and each call returns the same response. Metrics requests also take `group_by` and `top_groups`. The system tenant's ID is not a workspace ID, so a workspace request that names it gets `permission_denied`. Anyone else, including a workspace or organization admin, gets `permission_denied`. Grant the role with `locoadm admin`.
 
 In the installation scope:
 
 - Queries accept `@component` (the sending component, such as `loco-api` or `loco-controller`), `@cluster` (the worker cluster's ID, or `control-plane`) and `@node` (the Kubernetes node name), next to `@level`, `@region`, `@replica`, text search and the other [query syntax](../reference/log-queries.md). In metrics requests, `attributes` accepts the keys `component`, `cluster` and `node`. The `node` key matches `ResourceAttributes['k8s.node.name']`, together with `cluster` to distinguish equal node names in different clusters.
-- `resource_ids` and `environment_id` belong to workspaces. A request that sets either, or a query that uses `@resource` or `@build`, fails with `invalid_argument`.
+- A query that uses `@resource`, `@build` or `@run` fails with `invalid_argument`; those fields belong to workspaces.
 - Metrics cover what the senders export: the API's runtime, stream, RPC and database pool metrics, the controllers' runtime and controller-runtime metrics, the agent's runtime and sync metrics, and the collectors' platform metrics. The collectors name each Loco pod's kubelet and cluster-state metrics, and the Deployments of the API, proxy, dashboard and controllers and the proxy's HorizontalPodAutoscaler, by component, so `@component` also selects their limits, restarts and replicas.
 - A `rate` over a histogram, such as `rpc.server.call.duration`, counts its observations per second. `attribute_in` keeps data points whose attribute holds any of the listed values, such as the server-fault status codes of an RPC.
 

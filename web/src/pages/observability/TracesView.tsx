@@ -1,4 +1,3 @@
-import { listTraces as listAdminTraces } from "@gen/loco/admin/v1/observability-ObservabilityAdminService_connectquery";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -18,7 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useGetTrace } from "@/hooks/useGetTrace";
 import { useHeldError } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { scopeReady as canRun } from "@/hooks/observability-scope";
+import { observabilityMethod, scopedRequest, scopeReady as canRun } from "@/hooks/observability-scope";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
 import { isUnimplemented } from "@/lib/error-handler";
@@ -119,15 +118,16 @@ function TraceSession({
 		start: bounds.from,
 		end: bounds.to,
 	};
-	const request = {
-		...(installation ? {} : { scope: { workspaceId, environmentId, resourceIds: filters.resourceIds } }),
-		startTime: msToTimestamp(bounds.from),
-		endTime: msToTimestamp(bounds.to),
-		query,
-	};
 	const listed = useTokenPage(
-		installation ? listAdminTraces : listTraces,
-		{ ...request, pageSize: params.size, orderBy, descending: !ascending },
+		observabilityMethod(filters, "listTraces"),
+		scopedRequest(filters, {
+			startTime: msToTimestamp(bounds.from),
+			endTime: msToTimestamp(bounds.to),
+			query,
+			pageSize: params.size,
+			orderBy,
+			descending: !ascending,
+		}),
 		params.page,
 		{ enabled: scopeReady && runnable, staleTime: Infinity },
 		null,

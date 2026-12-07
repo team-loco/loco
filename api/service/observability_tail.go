@@ -46,21 +46,20 @@ func (s *ObservabilityServer) tailLogs(
 	if validationErr := guardrails.ValidateTailRequest(req, started); validationErr != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, validationErr)
 	}
-	query, err := s.logQuery(ctx, req)
+	scope := req.GetScope()
+	query, err := s.logQuery(ctx, scope, req.GetParams().GetQuery())
 	if err != nil {
 		return err
 	}
 	query.Start, query.Limit = started.Add(-defaultTailLookback), tailPageSize
-	if start := req.GetStartTime(); start != nil {
-		query.Start, err = s.keptStart(ctx, req.GetWorkspaceId(), s.platform, logRetention, start.AsTime())
+	if start := req.GetParams().GetStartTime(); start != nil {
+		query.Start, err = s.keptStart(ctx, scope.GetWorkspaceId(), s.platform, logRetention, start.AsTime())
 		if err != nil {
 			return err
 		}
 	}
 	ctx, stop, err := auth.GuardStream(ctx, func(check context.Context) error {
-		return s.authorizeRead(
-			check, req.GetWorkspaceId(), s.platform, req.GetEnvironmentId(), req.GetResourceIds(),
-		)
+		return s.authorizeRead(check, scope)
 	})
 	if err != nil {
 		return err

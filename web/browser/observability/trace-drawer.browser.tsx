@@ -239,7 +239,7 @@ test("span links select within a trace and open another trace with zoom reset", 
 	const linked = page.getByRole("dialog", { name: "Linked product lookup", exact: true });
 	await expect.element(linked).toBeVisible();
 	await expect.poll(() => router.state.location.search).toContain(`span=${linkedSpan}`);
-	expect(api.requests(ObservabilityService, "getTrace").at(-1)?.traceId).toBe(linkedTrace);
+	expect(api.requests(ObservabilityService, "getTrace").at(-1)?.params?.traceId).toBe(linkedTrace);
 	await expect.element(linked.getByRole("button", { name: "Reset zoom", exact: true })).not.toBeInTheDocument();
 	await router.navigate(-1);
 	await drawer().getByRole("button", { name: "2 linked spans", exact: true }).click();
@@ -283,7 +283,7 @@ test("lists the spans of other traces that link to a span and opens one", async 
 	await linkedFrom.getByRole("link").click();
 	await expect.element(page.getByRole("dialog", { name: "Linked product lookup", exact: true })).toBeVisible();
 	await expect.poll(() => router.state.location.search).toContain(`span=${linkedSpan}`);
-	expect(api.requests(ObservabilityService, "getTrace").at(-1)?.traceId).toBe(linkedTrace);
+	expect(api.requests(ObservabilityService, "getTrace").at(-1)?.params?.traceId).toBe(linkedTrace);
 });
 
 test("a span with links both ways lists each kind and the header counts only shown links", async () => {
@@ -324,7 +324,7 @@ for (const [action, query] of [
 			.getByRole("button", { name: `${action} traces with this value: http.response.status_code`, exact: true })
 			.click();
 		await expect.element(drawer()).not.toBeInTheDocument();
-		await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe(query);
+		await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe(query);
 	});
 }
 
@@ -449,7 +449,7 @@ for (const [action, query] of [
 			.getByRole("button", { name: `${action} traces with this value: resource`, exact: true })
 			.click();
 		await expect.element(drawer()).not.toBeInTheDocument();
-		await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.query).toBe(query);
+		await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe(query);
 	});
 }
 

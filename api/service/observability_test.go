@@ -149,9 +149,11 @@ func TestObservabilityIsUnavailableWithoutClickHouse(t *testing.T) {
 	)
 	now := time.Now()
 	_, err := client.QueryLogs(callerContext(t, observabilityTestCaller), &observabilityv1.QueryLogsRequest{
-		WorkspaceId: observabilityTestWorkspace,
-		StartTime:   timestamppb.New(now.Add(-time.Minute)),
-		EndTime:     timestamppb.New(now),
+		Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(now.Add(-time.Minute)),
+			EndTime:   timestamppb.New(now),
+		},
 	})
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("error = %v, want unavailable", err)
@@ -165,10 +167,11 @@ func TestQueriesWithMalformedIDsFailBeforeThePermissionCheck(t *testing.T) {
 	now := time.Now()
 	query := func(workspace string, resources []string) error {
 		_, err := client.QueryLogs(callerContext(t, observabilityTestCaller), &observabilityv1.QueryLogsRequest{
-			WorkspaceId: workspace,
-			ResourceIds: resources,
-			StartTime:   timestamppb.New(now.Add(-time.Minute)),
-			EndTime:     timestamppb.New(now),
+			Scope: &observabilityv1.Scope{WorkspaceId: workspace, ResourceIds: resources},
+			Params: &observabilityv1.QueryLogsParams{
+				StartTime: timestamppb.New(now.Add(-time.Minute)),
+				EndTime:   timestamppb.New(now),
+			},
 		})
 		return err
 	}
@@ -204,19 +207,21 @@ func TestTraceSummaryValidation(t *testing.T) {
 		name   string
 		change func(*observabilityv1.ListTracesRequest)
 	}{
-		{"excessive page size", func(r *observabilityv1.ListTracesRequest) { r.PageSize = 201 }},
+		{"excessive page size", func(r *observabilityv1.ListTracesRequest) { r.Params.PageSize = 201 }},
 		{"invalid order", func(r *observabilityv1.ListTracesRequest) {
-			r.OrderBy = observabilityv1.TraceOrder(99)
+			r.Params.OrderBy = observabilityv1.TraceOrder(99)
 		}},
 		{"long query", func(r *observabilityv1.ListTracesRequest) {
-			r.Query = strings.Repeat("a", logquery.MaxLength+1)
+			r.Params.Query = strings.Repeat("a", logquery.MaxLength+1)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := &observabilityv1.ListTracesRequest{
-				Scope:     &observabilityv1.TraceScope{WorkspaceId: observabilityTestWorkspace},
-				StartTime: timestamppb.New(time.Now().Add(-time.Minute)),
-				EndTime:   timestamppb.Now(),
+				Params: &observabilityv1.ListTracesParams{
+					StartTime: timestamppb.New(time.Now().Add(-time.Minute)),
+					EndTime:   timestamppb.Now(),
+				},
+				Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
 			}
 			tc.change(req)
 			_, err := client.ListTraces(callerContext(t, observabilityTestCaller), req)
@@ -245,10 +250,12 @@ func TestTraceBucketValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := &observabilityv1.QueryTraceBucketsRequest{
-				Scope:           &observabilityv1.TraceScope{WorkspaceId: observabilityTestWorkspace},
-				StartTime:       timestamppb.New(end.Add(-tc.span)),
-				EndTime:         timestamppb.New(end),
-				IntervalSeconds: tc.interval,
+				Params: &observabilityv1.QueryTraceBucketsParams{
+					StartTime:       timestamppb.New(end.Add(-tc.span)),
+					EndTime:         timestamppb.New(end),
+					IntervalSeconds: tc.interval,
+				},
+				Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
 			}
 			_, err := client.QueryTraceBuckets(callerContext(t, observabilityTestCaller), req)
 			if connect.CodeOf(err) != tc.code {
@@ -265,8 +272,10 @@ func TestGetTraceRequiresTraceID(t *testing.T) {
 	malformed := []string{"", "abcd", "00000000000000000000000000000000", strings.ToUpper(observabilityTestTraceID)}
 	for _, id := range malformed {
 		_, err := client.GetTrace(callerContext(t, observabilityTestCaller), &observabilityv1.GetTraceRequest{
-			Scope:   &observabilityv1.TraceScope{WorkspaceId: observabilityTestWorkspace},
-			TraceId: id,
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: id,
+			},
+			Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
 		})
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("trace %q: %v", id, err)
@@ -299,19 +308,25 @@ func TestLogBucketValidation(t *testing.T) {
 		name   string
 		change func(*observabilityv1.QueryLogBucketsRequest)
 	}{
-		{"zero interval", func(r *observabilityv1.QueryLogBucketsRequest) { r.IntervalSeconds = 0 }},
-		{"too many buckets", func(r *observabilityv1.QueryLogBucketsRequest) { r.IntervalSeconds = 1 }},
-		{"unknown group", func(r *observabilityv1.QueryLogBucketsRequest) { r.GroupBy = 99 }},
-		{"unspecified group", func(r *observabilityv1.QueryLogBucketsRequest) { r.GroupBy = 0 }},
+		{"zero interval", func(r *observabilityv1.QueryLogBucketsRequest) { r.Params.IntervalSeconds = 0 }},
+		{"too many buckets", func(r *observabilityv1.QueryLogBucketsRequest) { r.Params.IntervalSeconds = 1 }},
+		{"unknown group", func(r *observabilityv1.QueryLogBucketsRequest) { r.Params.GroupBy = 99 }},
+		{"unspecified group", func(r *observabilityv1.QueryLogBucketsRequest) { r.Params.GroupBy = 0 }},
 		{"uppercase workspace", func(r *observabilityv1.QueryLogBucketsRequest) {
-			r.WorkspaceId = strings.ToUpper(r.GetWorkspaceId())
+			r.Scope.WorkspaceId = strings.ToUpper(r.GetScope().GetWorkspaceId())
 		}},
-		{"invalid query", func(r *observabilityv1.QueryLogBucketsRequest) { r.Query = "(" }},
+		{"invalid query", func(r *observabilityv1.QueryLogBucketsRequest) { r.Params.Query = "(" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := &observabilityv1.QueryLogBucketsRequest{WorkspaceId: observabilityTestWorkspace,
-				StartTime: timestamppb.New(time.Now().Add(-2 * time.Minute)), EndTime: timestamppb.Now(),
-				IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL}
+			req := &observabilityv1.QueryLogBucketsRequest{
+				Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+				Params: &observabilityv1.QueryLogBucketsParams{
+					StartTime:       timestamppb.New(time.Now().Add(-2 * time.Minute)),
+					EndTime:         timestamppb.Now(),
+					IntervalSeconds: 60,
+					GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+				},
+			}
 			tc.change(req)
 			_, err := client.QueryLogBuckets(callerContext(t, observabilityTestCaller), req)
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -329,7 +344,7 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 	upper := strings.ToUpper(observabilityTestWorkspace)
 	end := time.Now().Truncate(time.Minute)
 	start, stop := timestamppb.New(end.Add(-time.Minute)), timestamppb.New(end)
-	upperScope := &observabilityv1.TraceScope{WorkspaceId: upper}
+	upperScope := &observabilityv1.Scope{WorkspaceId: upper}
 	const (
 		lowercaseIDs       = "IDs must be lowercase UUIDs"
 		sumPodsAggregation = "avg"
@@ -341,8 +356,15 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"summed limit utilization": {
 			call: func() error {
 				_, err := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-					WorkspaceId: observabilityTestWorkspace, StartTime: start, EndTime: stop,
-					MetricName: "k8s.pod.cpu.limit.utilization", IntervalSeconds: 60, Aggregation: sumPodsAggregation, SumPods: true,
+					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+					Params: &observabilityv1.QueryMetricsParams{
+						StartTime:       start,
+						EndTime:         stop,
+						MetricName:      "k8s.pod.cpu.limit.utilization",
+						IntervalSeconds: 60,
+						Aggregation:     sumPodsAggregation,
+						SumPods:         true,
+					},
 				})
 				return err
 			},
@@ -351,8 +373,12 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"too many trace buckets": {
 			call: func() error {
 				_, err := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
-					Scope:     &observabilityv1.TraceScope{WorkspaceId: observabilityTestWorkspace},
-					StartTime: start, EndTime: stop, IntervalSeconds: 1,
+					Params: &observabilityv1.QueryTraceBucketsParams{
+						StartTime:       start,
+						EndTime:         stop,
+						IntervalSeconds: 1,
+					},
+					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
 				})
 				return err
 			},
@@ -361,7 +387,11 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"logs with an uppercase workspace": {
 			call: func() error {
 				_, err := client.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-					WorkspaceId: upper, StartTime: start, EndTime: stop,
+					Scope: &observabilityv1.Scope{WorkspaceId: upper},
+					Params: &observabilityv1.QueryLogsParams{
+						StartTime: start,
+						EndTime:   stop,
+					},
 				})
 				return err
 			},
@@ -370,8 +400,13 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"log buckets with an uppercase workspace": {
 			call: func() error {
 				_, err := client.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
-					WorkspaceId: upper, StartTime: start, EndTime: stop, IntervalSeconds: 60,
-					GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+					Scope: &observabilityv1.Scope{WorkspaceId: upper},
+					Params: &observabilityv1.QueryLogBucketsParams{
+						StartTime:       start,
+						EndTime:         stop,
+						IntervalSeconds: 60,
+						GroupBy:         observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_LEVEL,
+					},
 				})
 				return err
 			},
@@ -379,7 +414,9 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		},
 		"tail with an uppercase workspace": {
 			call: func() error {
-				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{WorkspaceId: upper})
+				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
+					Scope: &observabilityv1.Scope{WorkspaceId: upper},
+				})
 				if err != nil {
 					return err
 				}
@@ -401,7 +438,11 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"traces with an uppercase workspace": {
 			call: func() error {
 				_, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-					Scope: upperScope, StartTime: start, EndTime: stop,
+					Params: &observabilityv1.ListTracesParams{
+						StartTime: start,
+						EndTime:   stop,
+					},
+					Scope: upperScope,
 				})
 				return err
 			},
@@ -410,7 +451,10 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"trace with an uppercase workspace": {
 			call: func() error {
 				_, err := client.GetTrace(ctx, &observabilityv1.GetTraceRequest{
-					Scope: upperScope, TraceId: observabilityTestTraceID,
+					Params: &observabilityv1.GetTraceParams{
+						TraceId: observabilityTestTraceID,
+					},
+					Scope: upperScope,
 				})
 				return err
 			},

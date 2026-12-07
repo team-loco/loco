@@ -428,8 +428,10 @@ func TestOTLPIngestIsReadableThroughTheQueryPath(t *testing.T) {
 	traces, err := reader.GetTrace(
 		t.Context(),
 		&observabilityv1.GetTraceRequest{
-			Scope:   &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-			TraceId: testTraceID.String(),
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: testTraceID.String(),
+			},
+			Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 		},
 	)
 	if err != nil {
@@ -442,17 +444,19 @@ func TestOTLPIngestIsReadableThroughTheQueryPath(t *testing.T) {
 
 	series, err := reader.QueryMetrics(
 		t.Context(),
-		&chClient.MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-			WorkspaceId:     testWorkspaceID,
-			EnvironmentId:   testEnvironmentID,
-			Region:          testRegion,
-			ResourceIds:     []string{testResourceID},
-			StartTime:       timestamppb.New(start),
-			EndTime:         timestamppb.New(end),
-			MetricName:      testMetricName,
-			IntervalSeconds: testIntervalSeconds,
-			Aggregation:     avgAggregation,
-		}},
+		&chClient.MetricsQuery{
+			QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+				Region:          testRegion,
+				StartTime:       timestamppb.New(start),
+				EndTime:         timestamppb.New(end),
+				MetricName:      testMetricName,
+				IntervalSeconds: testIntervalSeconds,
+				Aggregation:     avgAggregation,
+			},
+			WorkspaceID:   testWorkspaceID,
+			EnvironmentID: testEnvironmentID,
+			ResourceIDs:   []string{testResourceID},
+		},
 	)
 	if err != nil {
 		t.Fatalf("QueryMetrics: %v", err)
@@ -592,8 +596,10 @@ func TestClusterLevelRowsStayOutOfTenantQueries(t *testing.T) {
 	traceResult, err := reader.GetTrace(
 		t.Context(),
 		&observabilityv1.GetTraceRequest{
-			Scope:   &observabilityv1.TraceScope{WorkspaceId: testWorkspaceID},
-			TraceId: testTraceID.String(),
+			Params: &observabilityv1.GetTraceParams{
+				TraceId: testTraceID.String(),
+			},
+			Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 		},
 	)
 	if err != nil {
@@ -604,17 +610,19 @@ func TestClusterLevelRowsStayOutOfTenantQueries(t *testing.T) {
 	}
 	series, err := reader.QueryMetrics(
 		t.Context(),
-		&chClient.MetricsQuery{QueryMetricsRequest: &observabilityv1.QueryMetricsRequest{
-			WorkspaceId:     testWorkspaceID,
-			EnvironmentId:   testEnvironmentID,
-			Region:          testRegion,
-			ResourceIds:     []string{testResourceID},
-			StartTime:       timestamppb.New(start),
-			EndTime:         timestamppb.New(end),
-			MetricName:      testMetricName,
-			IntervalSeconds: testIntervalSeconds,
-			Aggregation:     sumAggregation,
-		}},
+		&chClient.MetricsQuery{
+			QueryMetricsParams: &observabilityv1.QueryMetricsParams{
+				Region:          testRegion,
+				StartTime:       timestamppb.New(start),
+				EndTime:         timestamppb.New(end),
+				MetricName:      testMetricName,
+				IntervalSeconds: testIntervalSeconds,
+				Aggregation:     sumAggregation,
+			},
+			WorkspaceID:   testWorkspaceID,
+			EnvironmentID: testEnvironmentID,
+			ResourceIDs:   []string{testResourceID},
+		},
 	)
 	if err != nil {
 		t.Fatalf("QueryMetrics: %v", err)

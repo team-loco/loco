@@ -59,9 +59,9 @@ test("historical metric values use the current limits and range controls update 
 		queryMetrics: (request) => {
 			if (request.byPod) return { series: [] };
 			let value = 0.25;
-			if (request.metricName === "k8s.pod.cpu.usage") value = historical ? 0.05 : 0.45;
-			else if (request.metricName.includes("cpu")) value = historical ? 0.5 : 0.9;
-			else if (request.metricName === "k8s.pod.memory.working_set") value = 128 * 1024 * 1024;
+			if (request.params!.metricName === "k8s.pod.cpu.usage") value = historical ? 0.05 : 0.45;
+			else if (request.params!.metricName.includes("cpu")) value = historical ? 0.5 : 0.9;
+			else if (request.params!.metricName === "k8s.pod.memory.working_set") value = 128 * 1024 * 1024;
 			return {
 				series: [
 					{

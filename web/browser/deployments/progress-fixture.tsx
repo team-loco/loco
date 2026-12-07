@@ -207,7 +207,7 @@ export function progressFixture(
 		})
 		.on(ObservabilityService, {
 			queryLogs: (request) => {
-				const older = request.endTime !== undefined && Number(request.endTime.seconds) * 1000 < at;
+				const older = request.params!.endTime !== undefined && Number(request.params!.endTime.seconds) * 1000 < at;
 				return {
 					entries: [
 						{

@@ -23,7 +23,7 @@ function infrastructureApi() {
 			if (mode === "error") throw new ConnectError("Replica metrics unavailable", Code.Internal);
 			if (mode === "empty") return { series: [] };
 			let values = [512, 1024, 256];
-			switch (req.metricName) {
+			switch (req.params!.metricName) {
 				case "k8s.pod.cpu.usage":
 					values = [0.15, 0.46, 0.225];
 					break;
@@ -37,7 +37,7 @@ function infrastructureApi() {
 					values = [0.4, 0.6, 0.5];
 					break;
 				case "k8s.pod.network.io":
-					if (req.attributes["direction"] === "receive") values = [1024, 2048, 512];
+					if (req.params!.attributes["direction"] === "receive") values = [1024, 2048, 512];
 					break;
 			}
 			return {
@@ -155,12 +155,11 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(6);
 	for (const req of api.requests(ObservabilityService, "queryMetrics"))
 		expect(req).toMatchObject({
-			resourceIds: ["res-1"],
-			environmentId: "env-production",
+			scope: { resourceIds: ["res-1"], environmentId: "env-production" },
+			params: { region: "us-ca-1" },
 			byPod: true,
-			region: "us-ca-1",
 		});
-	expect(new Set(api.requests(ObservabilityService, "queryMetrics").map((req) => req.metricName))).toEqual(
+	expect(new Set(api.requests(ObservabilityService, "queryMetrics").map((req) => req.params!.metricName))).toEqual(
 		new Set([
 			"k8s.pod.cpu.usage",
 			"k8s.pod.cpu.limit.utilization",
@@ -171,9 +170,9 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	);
 	const networkRequests = api
 		.requests(ObservabilityService, "queryMetrics")
-		.filter((req) => req.metricName === "k8s.pod.network.io");
-	expect(networkRequests.map((req) => req.attributes["direction"]).toSorted()).toEqual(["receive", "transmit"]);
-	for (const req of networkRequests) expect(req.aggregation).toBe("rate");
+		.filter((req) => req.params!.metricName === "k8s.pod.network.io");
+	expect(networkRequests.map((req) => req.params!.attributes["direction"]).toSorted()).toEqual(["receive", "transmit"]);
+	for (const req of networkRequests) expect(req.params!.aggregation).toBe("rate");
 	await drawer()
 		.getByRole("tab", { name: /^Events/ })
 		.click();
@@ -199,7 +198,7 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 			.some((req) => Number(req.endTime!.seconds - req.startTime!.seconds) >= 1200),
 	).toBe(true);
 	for (const req of api.requests(ObservabilityService, "queryMetrics").slice(6))
-		expect(Number(req.endTime!.seconds - req.startTime!.seconds)).toBeGreaterThanOrEqual(7200);
+		expect(Number(req.params!.endTime!.seconds - req.params!.startTime!.seconds)).toBeGreaterThanOrEqual(7200);
 	await drawer()
 		.getByRole("tab", { name: /^Logs / })
 		.click();
