@@ -97,6 +97,12 @@ func (a *App) InstallURL(state string) string {
 		url.Values{"state": {state}}.Encode()
 }
 
+// AuthorizeURL is GitHub's page where a user authorizes the app; GitHub sends state and a code to the callback URL.
+func (a *App) AuthorizeURL(state string) string {
+	return a.config.WebURL + "/login/oauth/authorize?" +
+		url.Values{"client_id": {a.config.ClientID}, "state": {state}}.Encode()
+}
+
 // AuthorizeInstallation exchanges the OAuth code GitHub sent to the setup URL for the user's
 // token, and returns the installation when that user can access it.
 func (a *App) AuthorizeInstallation(ctx context.Context, code string, installationID int64) (Installation, error) {

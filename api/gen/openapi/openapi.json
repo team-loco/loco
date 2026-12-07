@@ -19608,11 +19608,17 @@
         "properties": {
           "installUrl": {
             "type": "string",
-            "title": "install_url"
+            "title": "install_url",
+            "description": "The host's page that installs the app; it redirects to the setup URL with installation_id and state."
           },
           "expiresAt": {
             "title": "expires_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "authorizeUrl": {
+            "type": "string",
+            "title": "authorize_url",
+            "description": "The host's page where the user authorizes the app after installing it, with the same state; it\n redirects to the callback URL with the code CompleteInstallation needs."
           }
         },
         "title": "StartInstallationResponse",

@@ -48,6 +48,14 @@ func TestInstallURLCarriesTheState(t *testing.T) {
 	if got := parsed.Query().Get("state"); got != "state&value" {
 		t.Fatalf("state = %q", got)
 	}
+	authorize, err := url.Parse(app.AuthorizeURL("state&value"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if authorize.Path != "/login/oauth/authorize" || authorize.Query().Get("client_id") != githubapptest.ClientID ||
+		authorize.Query().Get("state") != "state&value" {
+		t.Fatalf("authorize URL = %s", authorize)
+	}
 }
 
 func TestAuthorizeInstallationNeedsTheUsersAccess(t *testing.T) {

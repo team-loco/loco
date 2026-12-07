@@ -78,8 +78,12 @@ message StartInstallationRequest {
 }
 
 message StartInstallationResponse {
+  // The host's page that installs the app; it redirects to the setup URL with installation_id and state.
   string install_url = 1;
   google.protobuf.Timestamp expires_at = 2;
+  // The host's page where the user authorizes the app after installing it, with the same state; it
+  // redirects to the callback URL with the code CompleteInstallation needs.
+  string authorize_url = 3;
 }
 
 // CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it

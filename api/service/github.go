@@ -104,8 +104,9 @@ func (s *GitHubServer) StartInstallation(
 		return nil, authStoreUnavailable(err)
 	}
 	return &githubv1.StartInstallationResponse{
-		InstallUrl: s.app.InstallURL(state),
-		ExpiresAt:  timestamppb.New(s.now().Add(gitHubInstallTTL)),
+		InstallUrl:   s.app.InstallURL(state),
+		AuthorizeUrl: s.app.AuthorizeURL(state),
+		ExpiresAt:    timestamppb.New(s.now().Add(gitHubInstallTTL)),
 	}, nil
 }
 

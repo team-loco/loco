@@ -347,9 +347,13 @@ func (x *StartInstallationRequest) GetOrgId() string {
 }
 
 type StartInstallationResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InstallUrl    string                 `protobuf:"bytes,1,opt,name=install_url,json=installUrl,proto3" json:"install_url,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The host's page that installs the app; it redirects to the setup URL with installation_id and state.
+	InstallUrl string                 `protobuf:"bytes,1,opt,name=install_url,json=installUrl,proto3" json:"install_url,omitempty"`
+	ExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// The host's page where the user authorizes the app after installing it, with the same state; it
+	// redirects to the callback URL with the code CompleteInstallation needs.
+	AuthorizeUrl  string `protobuf:"bytes,3,opt,name=authorize_url,json=authorizeUrl,proto3" json:"authorize_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -396,6 +400,13 @@ func (x *StartInstallationResponse) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *StartInstallationResponse) GetAuthorizeUrl() string {
+	if x != nil {
+		return x.AuthorizeUrl
+	}
+	return ""
 }
 
 // CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it
@@ -1314,12 +1325,13 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\x0fdockerfile_path\x18\x04 \x01(\tH\x00R\x0edockerfilePath\x88\x01\x01B\x12\n" +
 	"\x10_dockerfile_path\";\n" +
 	"\x18StartInstallationRequest\x12\x1f\n" +
-	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"w\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x9c\x01\n" +
 	"\x19StartInstallationResponse\x12\x1f\n" +
 	"\vinstall_url\x18\x01 \x01(\tR\n" +
 	"installUrl\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x8b\x01\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12#\n" +
+	"\rauthorize_url\x18\x03 \x01(\tR\fauthorizeUrl\"\x8b\x01\n" +
 	"\x1bCompleteInstallationRequest\x12\x1d\n" +
 	"\x05state\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05state\x120\n" +
 	"\x0finstallation_id\x18\x02 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x0einstallationId\x12\x1b\n" +
