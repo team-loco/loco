@@ -184,7 +184,7 @@ type CreateBuildParams struct {
 	SourceType          string     `json:"sourceType"`
 	SourceKey           string     `json:"sourceKey"`
 	SourceSize          int64      `json:"sourceSize"`
-	DockerfilePath      string     `json:"dockerfilePath"`
+	DockerfilePath      *string    `json:"dockerfilePath"`
 	Context             string     `json:"context"`
 	ImageRepository     string     `json:"imageRepository"`
 	RequestedByAuditID  uuid.UUID  `json:"requestedByAuditId"`
@@ -833,7 +833,7 @@ ORDER BY resource_id, finished_at DESC, id DESC
 type ListLatestSucceededBuildsForResourcesRow struct {
 	ID             uuid.UUID `json:"id"`
 	ResourceID     uuid.UUID `json:"resourceId"`
-	DockerfilePath string    `json:"dockerfilePath"`
+	DockerfilePath *string   `json:"dockerfilePath"`
 	Context        string    `json:"context"`
 }
 
@@ -898,7 +898,7 @@ type ListQueuedClusterBuildsRow struct {
 	WorkspaceID     uuid.UUID `json:"workspaceId"`
 	OrgID           uuid.UUID `json:"orgId"`
 	SourceKey       string    `json:"sourceKey"`
-	DockerfilePath  string    `json:"dockerfilePath"`
+	DockerfilePath  *string   `json:"dockerfilePath"`
 	Context         string    `json:"context"`
 	ImageRepository string    `json:"imageRepository"`
 	Platform        string    `json:"platform"`

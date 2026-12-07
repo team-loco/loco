@@ -15,14 +15,19 @@ const (
 	BuildCacheTagPrefix = "buildcache-"
 )
 
-// +kubebuilder:validation:Enum=Fetch;Build;Push
+// +kubebuilder:validation:Enum=Fetch;Prepare;Build;Push
 type BuildStage string
 
+// Prepare runs only for a Railpack build, between Fetch and Build.
 const (
-	BuildStageFetch BuildStage = "Fetch"
-	BuildStageBuild BuildStage = "Build"
-	BuildStagePush  BuildStage = "Push"
+	BuildStageFetch   BuildStage = "Fetch"
+	BuildStagePrepare BuildStage = "Prepare"
+	BuildStageBuild   BuildStage = "Build"
+	BuildStagePush    BuildStage = "Push"
 )
+
+// BuildStages lists every stage in the order a build runs them.
+var BuildStages = []BuildStage{BuildStageFetch, BuildStagePrepare, BuildStageBuild, BuildStagePush}
 
 type BuildSpec struct {
 	// +kubebuilder:validation:Enum=linux/amd64;linux/arm64
@@ -49,10 +54,12 @@ type BuildSpec struct {
 	// +kubebuilder:validation:Pattern=`^https?://`
 	SourceURL string `json:"sourceURL"`
 
+	// DockerfilePath is the Dockerfile relative to Context; empty builds with Railpack.
+	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1024
 	// +kubebuilder:validation:XValidation:rule="!self.startsWith('/') && !self.endsWith('/') && !self.split('/').exists(p, p == '..' || p == '.' || p == '')",message="dockerfilePath must be a relative path inside the build context"
-	DockerfilePath string `json:"dockerfilePath"`
+	DockerfilePath string `json:"dockerfilePath,omitempty"`
 
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1024

@@ -21,6 +21,7 @@ import (
 const (
 	componentBuild        = "build"
 	buildContainerFetch   = "fetch"
+	buildContainerPrepare = "prepare"
 	buildContainerBuild   = "build"
 	buildContainerPush    = "push"
 	buildVolumeWorkspace  = "workspace"
@@ -30,6 +31,8 @@ const (
 	buildVolumePushCreds  = "push-credentials"
 	buildVolumePullCreds  = "pull-credentials"
 	buildVolumeBuildkitd  = "buildkitd-config"
+	buildVolumePlan       = "plan"
+	buildVolumeHome       = "home"
 	buildPushSecret       = "registry-push"
 	buildPullSecret       = "registry-pull"
 	buildWorkspaceDir     = "/workspace"
@@ -38,6 +41,12 @@ const (
 	buildImageDir         = "/out/image"
 	buildCacheOutDir      = "/out/cache"
 	buildkitStateDir      = "/home/user/.local/share/buildkit"
+	buildPlanDir          = "/plan"
+	// Railpack installs mise under /tmp/railpack, so the writable home doubles as /tmp.
+	buildHomeDir          = "/tmp"
+	railpackBinary        = "/railpack"
+	railpackPlanFile      = "railpack-plan.json"
+	railpackInfoFile      = "railpack-info.json"
 	buildPushCredsDir     = "/credentials/push"
 	buildPullCredsDir     = "/credentials/pull"
 	buildDockerConfigFile = "config.json"
@@ -56,6 +65,13 @@ const (
 	builderEnvDownloadTimeout = "DOWNLOAD_TIMEOUT"
 	builderEnvNodeIP          = "NODE_IP"
 )
+
+// buildPlanSize bounds the Railpack plan volume, which holds two small JSON files.
+var buildPlanSize = resource.MustParse("16Mi")
+
+func railpackBuild(build *locov1alpha1.Build) bool {
+	return build.Spec.DockerfilePath == ""
+}
 
 func buildLabels(build *locov1alpha1.Build) map[string]string {
 	return map[string]string{
@@ -152,10 +168,12 @@ func (r *Reconciler) fetchContainer(build *locov1alpha1.Build) corev1.Container 
 	args := []string{
 		"fetch",
 		"--workspace=" + buildWorkspaceDir,
-		"--dockerfile=" + path.Join(build.Spec.Context, build.Spec.DockerfilePath),
 		byteFlag("max-source-bytes", cfg.MaxSourceSize.Value()),
 		byteFlag("max-context-bytes", cfg.MaxContextSize.Value()),
 		"--max-entries=" + strconv.Itoa(cfg.MaxContextFiles),
+	}
+	if !railpackBuild(build) {
+		args = append(args, "--dockerfile="+path.Join(build.Spec.Context, build.Spec.DockerfilePath))
 	}
 	mounts := []corev1.VolumeMount{
 		{Name: buildVolumeWorkspace, MountPath: buildWorkspaceDir},
@@ -200,29 +218,70 @@ func (r *Reconciler) fetchContainer(build *locov1alpha1.Build) corev1.Container 
 	}
 }
 
+// prepareContainer writes the Railpack build plan of the context. It reads the source and holds
+// no registry credentials; it needs the network to download mise.
+func (r *Reconciler) prepareContainer(build *locov1alpha1.Build) corev1.Container {
+	cfg := &r.Config
+	return corev1.Container{
+		Name:            buildContainerPrepare,
+		Image:           cfg.RailpackImage.Reference(),
+		ImagePullPolicy: cfg.RailpackImage.PullPolicy,
+		Command:         []string{railpackBinary},
+		Args: []string{
+			"prepare",
+			path.Join(buildWorkspaceDir, build.Spec.Context),
+			"--plan-out=" + path.Join(buildPlanDir, railpackPlanFile),
+			"--info-out=" + path.Join(buildPlanDir, railpackInfoFile),
+		},
+		Env: []corev1.EnvVar{{Name: "HOME", Value: buildHomeDir}},
+		VolumeMounts: []corev1.VolumeMount{
+			{Name: buildVolumeWorkspace, MountPath: buildWorkspaceDir, ReadOnly: true},
+			{Name: buildVolumePlan, MountPath: buildPlanDir},
+			{Name: buildVolumeHome, MountPath: buildHomeDir},
+		},
+		Resources:                cfg.Resources.Prepare,
+		SecurityContext:          helperSecurityContext(),
+		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
+	}
+}
+
+func (r *Reconciler) frontendArgs(build *locov1alpha1.Build, contextDir string) []string {
+	if railpackBuild(build) {
+		return []string{
+			"--frontend=gateway.v0",
+			"--opt=source=" + r.Config.RailpackImage.Reference(),
+			"--local=context=" + contextDir,
+			"--local=dockerfile=" + buildPlanDir,
+			"--opt=build-arg:cache-key=" + build.Spec.ResourceID,
+		}
+	}
+	return []string{
+		"--frontend=dockerfile.v0",
+		"--local=context=" + contextDir,
+		"--local=dockerfile=" + path.Join(contextDir, path.Dir(build.Spec.DockerfilePath)),
+		"--opt=filename=" + path.Base(build.Spec.DockerfilePath),
+	}
+}
+
 func (r *Reconciler) buildkitContainer(build *locov1alpha1.Build) corev1.Container {
 	cfg := &r.Config
 	contextDir := path.Join(buildWorkspaceDir, build.Spec.Context)
-	dockerfileDir := path.Join(contextDir, path.Dir(build.Spec.DockerfilePath))
-	dockerfileName := path.Base(build.Spec.DockerfilePath)
-	args := []string{
-		"build",
-		"--progress=plain",
-		"--frontend=dockerfile.v0",
-		"--local=context=" + contextDir,
-		"--local=dockerfile=" + dockerfileDir,
-		"--opt=filename=" + dockerfileName,
-		"--opt=platform=" + build.Spec.Platform,
-		"--output=type=oci,tar=false,dest=" + buildImageDir,
-		"--export-cache=type=local,mode=max,dest=" + buildCacheOutDir,
-		"--import-cache=type=local,src=" + buildCacheDir,
-	}
+	args := append([]string{"build", "--progress=plain"}, r.frontendArgs(build, contextDir)...)
+	args = append(args,
+		"--opt=platform="+build.Spec.Platform,
+		"--output=type=oci,tar=false,dest="+buildImageDir,
+		"--export-cache=type=local,mode=max,dest="+buildCacheOutDir,
+		"--import-cache=type=local,src="+buildCacheDir,
+	)
 	flags := buildkitFlags
 	mounts := []corev1.VolumeMount{
 		{Name: buildVolumeWorkspace, MountPath: buildWorkspaceDir, ReadOnly: true},
 		{Name: buildVolumeCache, MountPath: buildCacheDir, ReadOnly: true},
 		{Name: buildVolumeOut, MountPath: buildOutDir},
 		{Name: buildVolumeBuildkit, MountPath: buildkitStateDir},
+	}
+	if railpackBuild(build) {
+		mounts = append(mounts, corev1.VolumeMount{Name: buildVolumePlan, MountPath: buildPlanDir, ReadOnly: true})
 	}
 	if cfg.BuildkitdConfig != "" {
 		flags += " --config=" + path.Join(buildkitdConfigDir, buildkitdConfigFile)
@@ -315,8 +374,15 @@ func (r *Reconciler) buildJob(build *locov1alpha1.Build) (*batchv1.Job, error) {
 	timeout := int64(cfg.Timeout.Seconds())
 	ttl := int32(cfg.TTLAfterFinished.Seconds())
 
-	fetch := r.fetchContainer(build)
-	buildkit := r.buildkitContainer(build)
+	initContainers := []corev1.Container{r.fetchContainer(build)}
+	if railpackBuild(build) {
+		volumes = append(volumes,
+			emptyDirVolume(buildVolumePlan, buildPlanSize),
+			emptyDirVolume(buildVolumeHome, cfg.Storage.Prepare),
+		)
+		initContainers = append(initContainers, r.prepareContainer(build))
+	}
+	initContainers = append(initContainers, r.buildkitContainer(build))
 	push := r.pushContainer(build)
 	podSecurity := &corev1.PodSecurityContext{
 		RunAsNonRoot:   new(true),
@@ -347,7 +413,7 @@ func (r *Reconciler) buildJob(build *locov1alpha1.Build) (*batchv1.Job, error) {
 					AutomountServiceAccountToken: new(false),
 					EnableServiceLinks:           new(false),
 					SecurityContext:              podSecurity,
-					InitContainers:               []corev1.Container{fetch, buildkit},
+					InitContainers:               initContainers,
 					Containers:                   []corev1.Container{push},
 					Volumes:                      volumes,
 					NodeSelector:                 nodeSelector,

@@ -11,28 +11,29 @@ func TestCreateBuildPaths(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name       string
-		dockerfile string
+		dockerfile *string
 		context    string
 		valid      bool
 	}{
-		{name: "default context", dockerfile: testDockerfile, valid: true},
-		{name: "root context", dockerfile: testDockerfile, context: ".", valid: true},
-		{name: "nested", dockerfile: "deploy/Dockerfile", context: "services/api", valid: true},
-		{name: "spaces", dockerfile: "deploy files/Dockerfile", context: "service source", valid: true},
-		{name: "empty dockerfile", context: "."},
-		{name: "absolute dockerfile", dockerfile: "/Dockerfile", context: "."},
-		{name: "parent dockerfile", dockerfile: "../Dockerfile", context: "."},
-		{name: "nested parent dockerfile", dockerfile: "deploy/../Dockerfile", context: "."},
-		{name: "dot dockerfile", dockerfile: ".", context: "."},
-		{name: "dot segment dockerfile", dockerfile: "./Dockerfile", context: "."},
-		{name: "empty segment dockerfile", dockerfile: "deploy//Dockerfile", context: "."},
-		{name: "trailing slash dockerfile", dockerfile: "deploy/", context: "."},
-		{name: "absolute context", dockerfile: testDockerfile, context: "/services"},
-		{name: "parent context", dockerfile: testDockerfile, context: "../services"},
-		{name: "nested parent context", dockerfile: testDockerfile, context: "services/../api"},
-		{name: "dot segment context", dockerfile: testDockerfile, context: "./services"},
-		{name: "empty segment context", dockerfile: testDockerfile, context: "services//api"},
-		{name: "trailing slash context", dockerfile: testDockerfile, context: "services/"},
+		{name: "default context", dockerfile: new(testDockerfile), valid: true},
+		{name: "root context", dockerfile: new(testDockerfile), context: ".", valid: true},
+		{name: "nested", dockerfile: new("deploy/Dockerfile"), context: "services/api", valid: true},
+		{name: "spaces", dockerfile: new("deploy files/Dockerfile"), context: "service source", valid: true},
+		{name: "railpack", context: ".", valid: true},
+		{name: "empty dockerfile", dockerfile: new(""), context: "."},
+		{name: "absolute dockerfile", dockerfile: new("/Dockerfile"), context: "."},
+		{name: "parent dockerfile", dockerfile: new("../Dockerfile"), context: "."},
+		{name: "nested parent dockerfile", dockerfile: new("deploy/../Dockerfile"), context: "."},
+		{name: "dot dockerfile", dockerfile: new("."), context: "."},
+		{name: "dot segment dockerfile", dockerfile: new("./Dockerfile"), context: "."},
+		{name: "empty segment dockerfile", dockerfile: new("deploy//Dockerfile"), context: "."},
+		{name: "trailing slash dockerfile", dockerfile: new("deploy/"), context: "."},
+		{name: "absolute context", dockerfile: new(testDockerfile), context: "/services"},
+		{name: "parent context", dockerfile: new(testDockerfile), context: "../services"},
+		{name: "nested parent context", dockerfile: new(testDockerfile), context: "services/../api"},
+		{name: "dot segment context", dockerfile: new(testDockerfile), context: "./services"},
+		{name: "empty segment context", dockerfile: new(testDockerfile), context: "services//api"},
+		{name: "trailing slash context", dockerfile: new(testDockerfile), context: "services/"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,7 +45,13 @@ func TestCreateBuildPaths(t *testing.T) {
 			}
 			err := protovalidate.Validate(request)
 			if (err == nil) != tc.valid {
-				t.Fatalf("dockerfile=%q context=%q valid=%t: %v", tc.dockerfile, tc.context, tc.valid, err)
+				t.Fatalf(
+					"dockerfile=%q context=%q valid=%t: %v",
+					request.GetDockerfilePath(),
+					tc.context,
+					tc.valid,
+					err,
+				)
 			}
 		})
 	}
@@ -66,7 +73,7 @@ func TestCreateBuildGitCommit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			request := &buildv1.CreateBuildRequest{
 				ResourceId:     "00000000-0000-7000-8000-000000000001",
-				DockerfilePath: testDockerfile,
+				DockerfilePath: new(testDockerfile),
 				SourceSize:     1,
 				GitCommit:      &tc.commit,
 			}

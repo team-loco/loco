@@ -43,8 +43,9 @@ var (
 
 // State is a service as the planner compares it: the file service with the API defaults
 // filled in, or the live service as the environment runs it. Image is the digest-pinned
-// reference of an image service and empty for a service built from source; Dockerfile and
-// Context are set for a service built from source and empty for an image service.
+// reference of an image service and empty for a service built from source; Context is set for
+// a service built from source and empty for an image service, and Dockerfile is set for a
+// source service built from a Dockerfile and empty for one built with Railpack.
 type State struct {
 	Observability observabilityconfig.Config
 	Image         string
@@ -111,14 +112,8 @@ func fileState(service locofile.Service, pinnedImage string, defaults servicedef
 		Deploy:        service.Deploy,
 	}
 	if pinnedImage == "" {
-		state.Dockerfile = locofile.DefaultDockerfile
-		state.Context = locofile.DefaultContext
-		if service.Dockerfile != "" {
-			state.Dockerfile = service.Dockerfile
-		}
-		if service.Context != "" {
-			state.Context = service.Context
-		}
+		state.Dockerfile = service.Dockerfile
+		state.Context = servicedefaults.FirstSet(service.Context, locofile.DefaultContext)
 	}
 	if service.Health != nil {
 		health := fileHealth(*service.Health, defaults)

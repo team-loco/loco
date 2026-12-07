@@ -115,7 +115,7 @@ func TestBuildStatusSpanLinksToTheRequestThatCreatedTheBuild(t *testing.T) {
 	f := newBuildFixture(t)
 	request, span := otel.Tracer(t.Name()).Start(f.ctx, "request")
 	created, err := f.server.CreateBuild(request, &buildv1.CreateBuildRequest{
-		ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 10,
+		ResourceId: f.resourceID.String(), DockerfilePath: new(testDockerfile), SourceSize: 10,
 	})
 	span.End()
 	if err != nil {
@@ -140,7 +140,7 @@ func TestQueuedBuildIsSentWithTheTraceOfTheRequestThatCreatedIt(t *testing.T) {
 	request, span := otel.Tracer(t.Name()).Start(f.ctx, "request")
 	defer span.End()
 	created, err := f.server.CreateBuild(request, &buildv1.CreateBuildRequest{
-		ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 10,
+		ResourceId: f.resourceID.String(), DockerfilePath: new(testDockerfile), SourceSize: 10,
 	})
 	if err != nil {
 		t.Fatalf("create build: %v", err)

@@ -25,7 +25,6 @@ const (
 
 var (
 	ErrDockerfileMissing = errors.New("dockerfile not found in the build context")
-	ErrNoDockerfiles     = errors.New("no dockerfile to pack")
 )
 
 type File struct {
@@ -76,9 +75,6 @@ func write(w io.Writer, dir string, dockerfiles []string) (*Summary, error) {
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve build context %s: %w", dir, err)
-	}
-	if len(dockerfiles) == 0 {
-		return nil, ErrNoDockerfiles
 	}
 	keep := []string{ignoreFileName}
 	for _, dockerfile := range dockerfiles {

@@ -68,6 +68,16 @@ func TestNewConfigFetch(t *testing.T) {
 	}
 }
 
+func TestNewConfigFetchWithoutDockerfileForRailpack(t *testing.T) {
+	cfg, err := newConfig([]string{commandFetch, flagWorkspace}, testEnv(fetchEnv()))
+	if err != nil {
+		t.Fatalf("newConfig: %v", err)
+	}
+	if cfg.Fetch.Dockerfile != "" {
+		t.Errorf("dockerfile = %q, want none", cfg.Fetch.Dockerfile)
+	}
+}
+
 func TestNewConfigPush(t *testing.T) {
 	args := []string{commandPush, flagPlatform, "--image-dir=/out/image", "--termination-log=/dev/termination-log",
 		"--image-ref=" + testImageRef, "--max-image-bytes=500"}
@@ -112,9 +122,6 @@ func TestNewConfigRejectsInvalid(t *testing.T) {
 		"no node ip":       {args: fetchArgs, env: noNodeIP, want: errNoNodeIP},
 		"fetch no workspace": {
 			args: []string{commandFetch, flagDockerfile}, env: fetchEnv(), want: errMissingFlag,
-		},
-		"fetch no dockerfile": {
-			args: []string{commandFetch, flagWorkspace}, env: fetchEnv(), want: errMissingFlag,
 		},
 		"fetch cache ref without dir": {
 			args: []string{commandFetch, flagWorkspace, flagDockerfile, "--cache-ref=" + testCacheRef},

@@ -90,7 +90,7 @@ func TestCreateBuildFailsBeforeUploadWhenNoClusterAcceptsBuilds(t *testing.T) {
 
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:     f.resourceID.String(),
-		DockerfilePath: testDockerfile,
+		DockerfilePath: new(testDockerfile),
 		SourceSize:     10,
 	}
 	_, err := f.server.CreateBuild(f.ctx, req)
@@ -106,7 +106,7 @@ func TestBuildServiceWithoutABucketIsUnavailable(t *testing.T) {
 	server := NewBuildServer(f.pool, f.queries, nil, f.server.config, limits.Defaults())
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:     f.resourceID.String(),
-		DockerfilePath: testDockerfile,
+		DockerfilePath: new(testDockerfile),
 		SourceSize:     10,
 	}
 	_, err := server.CreateBuild(f.ctx, req)
@@ -237,7 +237,7 @@ func TestBuildSelectionRequiresHealthyRecentHeartbeats(t *testing.T) {
 
 			presigned := len(f.bucket.Presigned())
 			_, err = f.server.CreateBuild(f.ctx, &buildv1.CreateBuildRequest{
-				ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 10,
+				ResourceId: f.resourceID.String(), DockerfilePath: new(testDockerfile), SourceSize: 10,
 			})
 			wantBuildsUnavailable(t, err, errNoBuildCluster.Error()+" for "+testPlatform)
 			if len(f.bucket.Presigned()) != presigned {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/team-loco/loco/cmd/internal/ui"
@@ -70,6 +71,10 @@ func runPlan(cmd *cobra.Command, path string) error {
 	}
 	ctx := cmd.Context()
 	t, err := resolveTarget(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug())
 	if err != nil {
 		return err
 	}

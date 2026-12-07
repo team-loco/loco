@@ -58,7 +58,7 @@ func jobFileState(job locofile.Job, pinnedImage string) State {
 		},
 	}
 	if pinnedImage == "" {
-		state.Dockerfile = servicedefaults.FirstSet(job.Dockerfile, locofile.DefaultDockerfile)
+		state.Dockerfile = job.Dockerfile
 		state.Context = servicedefaults.FirstSet(job.Context, locofile.DefaultContext)
 	}
 	for name, region := range job.Regions {

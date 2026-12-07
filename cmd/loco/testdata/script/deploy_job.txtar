@@ -5,7 +5,7 @@ fakeapi resource manual-backup
 fakeapi plan plan.json
 cd repo
 exec loco deploy --yes
-stdout '^Building backup from Dockerfile in backup$'
+stdout '^backup: building with Dockerfile Dockerfile in backup$'
 stdout '^backup runs on schedule "0 3 \* \* \*" in America/New_York\.$'
 stdout '^manual-backup runs only on request\.$'
 ! stdout 'manual-backup runs on schedule'

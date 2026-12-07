@@ -65,11 +65,11 @@ func TestCLIBuildDeploy(t *testing.T) {
 				t.Errorf("loco deploy output lacks %q:\n%s", want, deployed.Stdout)
 			}
 		}
-		w.MustLoco(t, dir, "builds", "logs", listBuilds(t, w, dir)[0].ID)
+		w.MustLoco(t, dir, "builds", "logs", listBuilds(t, w, dir, cliApp)[0].ID)
 	})
 
 	t.Run("build and workload use the worker target", func(t *testing.T) {
-		id := listBuilds(t, w, dir)[0].ID
+		id := listBuilds(t, w, dir, cliApp)[0].ID
 		response, err := p.User.Build.GetBuild(t.Context(), &buildv1.GetBuildRequest{BuildId: id})
 		if err != nil {
 			t.Fatal(err)
@@ -112,7 +112,7 @@ func TestCLIBuildDeploy(t *testing.T) {
 		) {
 			t.Errorf("loco builds list --output json reports no digest:\n%s", out)
 		}
-		build := listBuilds(t, w, dir)[0]
+		build := listBuilds(t, w, dir, cliApp)[0]
 		got := build.GitCommit + " " + build.GitBranch + " " + build.GitCommitMessage
 		if want := git("rev-parse", "HEAD") + " e2e-branch e2e source commit"; got != want {
 			t.Errorf("the build records commit %q, want %q", got, want)
@@ -120,7 +120,7 @@ func TestCLIBuildDeploy(t *testing.T) {
 	})
 
 	t.Run("the deployment runs the build", func(t *testing.T) {
-		build := listBuilds(t, w, dir)[0]
+		build := listBuilds(t, w, dir, cliApp)[0]
 		if !platform.IsDigest(build.ImageDigest) {
 			t.Fatalf("loco builds list reported image digest %q", build.ImageDigest)
 		}
@@ -179,6 +179,34 @@ func TestCLIBuildDeploy(t *testing.T) {
 	})
 }
 
+// TestCLIRailpackDeploy deploys a source directory without a Dockerfile: the CLI picks Railpack, the
+// build pod prepares a Railpack plan, and the deployed app serves its response.
+func TestCLIRailpackDeploy(t *testing.T) {
+	t.Parallel()
+	const app = "e2e-railpack-app"
+	w := p.NewTenant(t)
+	dir := t.TempDir()
+	p.CopyFixture(t, "railpack-app", dir)
+	service := platform.Service(8080, w.Host(app))
+	service.Health = platform.Health("/healthz")
+	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}})
+
+	out := w.MustLoco(t, dir, "deploy", "--yes", "--wait").Stdout
+	if !strings.Contains(out, app+": building with Railpack in .") {
+		t.Errorf("loco deploy did not build with Railpack:\n%s", out)
+	}
+	response := w.MustLoco(t, dir, "builds", "get", listBuilds(t, w, dir, app)[0].ID).Stdout
+	if !regexp.MustCompile(`(?m)^Builder +Railpack$`).MatchString(response) {
+		t.Errorf("loco builds get does not name Railpack:\n%s", response)
+	}
+	id := w.ResourceID(t, app)
+	served, err := p.Kubectl(t.Context(), "-n", w.Namespace, "exec", "deployment/resource-"+id, "--",
+		"node", "-e", `fetch("http://127.0.0.1:8080/").then(r => r.text()).then(t => process.stdout.write(t))`)
+	if err != nil || strings.TrimSpace(served) != "built by railpack" {
+		t.Fatalf("the Railpack app served %q (%v)", served, err)
+	}
+}
+
 type listedBuild struct {
 	ID               string `json:"id"`
 	ImageRepository  string `json:"imageRepository"`
@@ -188,19 +216,19 @@ type listedBuild struct {
 	GitCommitMessage string `json:"gitCommitMessage"`
 }
 
-func listBuilds(t *testing.T, w *platform.Workspace, dir string) []listedBuild {
+func listBuilds(t *testing.T, w *platform.Workspace, dir, app string) []listedBuild {
 	t.Helper()
 	var listed struct {
 		Builds []listedBuild `json:"builds"`
 	}
 	if err := json.Unmarshal(
-		[]byte(w.MustLoco(t, dir, "builds", "list", cliApp, "--output", "json").Stdout),
+		[]byte(w.MustLoco(t, dir, "builds", "list", app, "--output", "json").Stdout),
 		&listed,
 	); err != nil {
 		t.Fatal(err)
 	}
 	if len(listed.Builds) == 0 {
-		t.Fatalf("loco builds list shows no build of %s", cliApp)
+		t.Fatalf("loco builds list shows no build of %s", app)
 	}
 	return listed.Builds
 }

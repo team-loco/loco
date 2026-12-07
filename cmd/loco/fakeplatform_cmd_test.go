@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -100,8 +101,8 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		}
 	case "image-override":
 		checkImageOverride(ts, api, neg, args)
-	case "planned":
-		checkPlanned(ts, api, neg, args)
+	case "planned", "planned-builder":
+		checkPlan(ts, api, neg, args)
 	case "revision-moves":
 		requireArgs(ts, neg, args, 1, "fakeapi revision-moves")
 		api.mu.Lock()
@@ -223,7 +224,7 @@ func seedBuild(api *fakeAPI, name string) {
 		Status:                 buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED,
 		SourceType:             sourceTypeUpload,
 		SourceSize:             2048,
-		DockerfilePath:         fakeDockerfile,
+		DockerfilePath:         new(fakeDockerfile),
 		ImageRepository:        fakeImageRepo,
 		ImageDigest:            &deletingDigest,
 		CreatedAt:              timestamppb.New(earlier.Add(-time.Hour)),
@@ -237,7 +238,7 @@ func seedBuild(api *fakeAPI, name string) {
 		Status:                 buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED,
 		SourceType:             sourceTypeUpload,
 		SourceSize:             2048,
-		DockerfilePath:         fakeDockerfile,
+		DockerfilePath:         new(fakeDockerfile),
 		ImageRepository:        fakeImageRepo,
 		ImageDigest:            &deletedDigest,
 		CreatedAt:              timestamppb.New(earlier),
@@ -252,7 +253,7 @@ func seedBuild(api *fakeAPI, name string) {
 		Status:          buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED,
 		SourceType:      sourceTypeUpload,
 		SourceSize:      2048,
-		DockerfilePath:  fakeDockerfile,
+		DockerfilePath:  new(fakeDockerfile),
 		ImageRepository: fakeImageRepo,
 		ImageDigest:     &digest,
 		CreatedAt:       timestamppb.New(started),
@@ -265,7 +266,7 @@ func seedBuild(api *fakeAPI, name string) {
 		Status:          buildv1.BuildStatus_BUILD_STATUS_RUNNING,
 		SourceType:      sourceTypeUpload,
 		SourceSize:      2048,
-		DockerfilePath:  fakeDockerfile,
+		DockerfilePath:  new(fakeDockerfile),
 		ImageRepository: fakeImageRepo,
 		CreatedAt:       timestamppb.New(finished),
 		StartedAt:       timestamppb.New(finished),
@@ -327,6 +328,49 @@ func checkPlanned(ts *testscript.TestScript, api *fakeAPI, neg bool, args []stri
 	}
 }
 
+// checkPlan checks the file the last plan received, whole or the builder of one service.
+func checkPlan(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	if args[0] == "planned-builder" {
+		checkPlannedBuilder(ts, api, neg, args)
+		return
+	}
+	checkPlanned(ts, api, neg, args)
+}
+
+// railpackBuilder stands for a build or service with no Dockerfile path in the built and planned-builder checks.
+const railpackBuilder = "railpack"
+
+// checkPlannedBuilder checks the Dockerfile path, or railpack for none, that the last planned file gives a
+// source service or job in the production environment.
+func checkPlannedBuilder(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	requireArgs(ts, neg, args, 3, "fakeapi planned-builder <service> <dockerfile|railpack>")
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if len(api.platform.planned) == 0 {
+		ts.Fatalf("fakeapi: Plan was not called")
+	}
+	file, err := locofile.Parse(api.platform.planned[len(api.platform.planned)-1])
+	if err != nil {
+		ts.Fatalf("fakeapi: %v", err)
+	}
+	services, err := locofile.Resolve(file, "production")
+	if err != nil {
+		ts.Fatalf("fakeapi: %v", err)
+	}
+	jobs, err := locofile.ResolveJobs(file, "production")
+	if err != nil {
+		ts.Fatalf("fakeapi: %v", err)
+	}
+	dockerfile := services[args[1]].Dockerfile
+	if job, isJob := jobs[args[1]]; isJob {
+		dockerfile = job.Dockerfile
+	}
+	builder := cmp.Or(dockerfile, railpackBuilder)
+	if builder != args[2] {
+		ts.Fatalf("fakeapi: the planned file builds %s with %s, want %s", args[1], builder, args[2])
+	}
+}
+
 func checkApplied(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	if len(args) != 2 {
 		ts.Fatalf("usage: fakeapi applied <revision>")
@@ -375,7 +419,7 @@ func checkProvisioned(ts *testscript.TestScript, api *fakeAPI, neg bool, args []
 
 func checkBuilt(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	if len(args) != 4 {
-		ts.Fatalf("usage: fakeapi built <service> <dockerfile> <context>")
+		ts.Fatalf("usage: fakeapi built <service> <dockerfile|railpack> <context>")
 	}
 	api.mu.Lock()
 	defer api.mu.Unlock()
@@ -394,12 +438,15 @@ func checkBuilt(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string
 	if !named || build == nil {
 		ts.Fatalf("fakeapi: the last apply named no build for %s: %v", args[1], last.GetBuilds())
 	}
-	if build.GetStatus() == buildv1.BuildStatus_BUILD_STATUS_FAILED ||
-		build.GetStatus() == buildv1.BuildStatus_BUILD_STATUS_CANCELED ||
-		build.GetDockerfilePath() != args[2] ||
-		build.GetContext() != args[3] {
+	builder := railpackBuilder
+	if build.DockerfilePath != nil {
+		builder = build.GetDockerfilePath()
+	}
+	deployable := build.GetStatus() != buildv1.BuildStatus_BUILD_STATUS_FAILED &&
+		build.GetStatus() != buildv1.BuildStatus_BUILD_STATUS_CANCELED
+	if !deployable || builder != args[2] || build.GetContext() != args[3] {
 		ts.Fatalf("fakeapi: %s deployed build %s (%s, %s/%s), want a deployable build of %s/%s",
-			args[1], buildID, build.GetStatus(), build.GetContext(), build.GetDockerfilePath(), args[3], args[2])
+			args[1], buildID, build.GetStatus(), build.GetContext(), builder, args[3], args[2])
 	}
 }
 

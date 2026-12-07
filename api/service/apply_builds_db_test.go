@@ -136,7 +136,7 @@ func TestApplyRefusesBuildsThatCannotDeployTheService(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	file := createSourceWorker(t, f)
-	otherService := f.addSucceededBuild(t, planSvc, testDockerfile, defaultBuildContext)
+	otherService := f.addSucceededBuild(t, planSvc, railpackBuild, defaultBuildContext)
 	running := f.addRunningBuild(t, applyWorker)
 	imageFile := planFileHeader + applyFileWorker
 
@@ -237,7 +237,7 @@ func seedProvisionWorkspace(t *testing.T, f *deployFixture) string {
 	f.prepareApply(t)
 	f.addRunningOwned(t)
 	f.addResource(t, planOld, planPartial)
-	oldBuild := f.addSucceededBuild(t, planOld, testDockerfile, defaultBuildContext)
+	oldBuild := f.addSucceededBuild(t, planOld, railpackBuild, defaultBuildContext)
 	f.runBuild(t, planOld, oldBuild)
 	return planFileHeader + planFileOwned + applyFileSource + provisionFileImage
 }
@@ -375,7 +375,7 @@ func TestApplyReusedSourceBuildMustMatchTarget(t *testing.T) {
 	for _, source := range []string{"named build", "running deployment", "latest successful build"} {
 		t.Run(source, func(t *testing.T) {
 			f := newDeployFixture(t)
-			id := f.addSucceededBuild(t, planSvc, testDockerfile, defaultBuildContext)
+			id := f.addSucceededBuild(t, planSvc, railpackBuild, defaultBuildContext)
 			build, err := f.queries.GetBuildByID(t.Context(), id)
 			if err != nil {
 				t.Fatal(err)

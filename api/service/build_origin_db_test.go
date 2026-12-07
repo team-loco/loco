@@ -20,7 +20,7 @@ func TestBuildOriginSurvivesEnvironmentDeletion(t *testing.T) {
 			f := newBuildFixture(t)
 			origin := f.addStagingEnvironment(t)
 			created, err := f.server.CreateBuild(f.ctx, &buildv1.CreateBuildRequest{
-				ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 100,
+				ResourceId: f.resourceID.String(), DockerfilePath: new(testDockerfile), SourceSize: 100,
 				OriginEnvironmentId: new(origin.String()),
 			})
 			if err != nil {
@@ -110,7 +110,7 @@ func TestCreateBuildValidatesItsOriginBeforeIssuingAnUpload(t *testing.T) {
 				origin, expectedCode = "not-an-environment-id", connect.CodeInvalidArgument
 			}
 			_, err := f.server.CreateBuild(f.ctx, &buildv1.CreateBuildRequest{
-				ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 100,
+				ResourceId: f.resourceID.String(), DockerfilePath: new(testDockerfile), SourceSize: 100,
 				OriginEnvironmentId: &origin,
 			})
 			wantCode(t, err, expectedCode)
@@ -143,7 +143,7 @@ func TestBuildHistoryFiltersOriginBeforePagination(t *testing.T) {
 	var all, stagingBuilds, productionBuilds []string
 	for _, origin := range []*uuid.UUID{&staging, nil, &f.envID, &staging, nil, &f.envID} {
 		request := &buildv1.CreateBuildRequest{
-			ResourceId: f.resourceID.String(), DockerfilePath: testDockerfile, SourceSize: 100,
+			ResourceId: f.resourceID.String(), DockerfilePath: new(testDockerfile), SourceSize: 100,
 		}
 		if origin != nil {
 			request.OriginEnvironmentId = new(origin.String())

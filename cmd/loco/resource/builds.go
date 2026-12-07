@@ -217,6 +217,13 @@ func newBuildsGetCmd() *cobra.Command {
 	return cmd
 }
 
+func buildBuilder(build *buildv1.Build) string {
+	if build.DockerfilePath == nil {
+		return "Railpack"
+	}
+	return "Dockerfile " + build.GetDockerfilePath()
+}
+
 func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	status := build.GetStatus()
@@ -228,7 +235,7 @@ func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 		{"Origin environment", build.GetOriginEnvironmentId()},
 		{"Status", sourcebuild.StatusLabel(status)},
 		{"Message", build.GetMessage()},
-		{"Dockerfile", build.GetDockerfilePath()},
+		{"Builder", buildBuilder(build)},
 		{"Commit", build.GetGitCommit()},
 		{"Branch", build.GetGitBranch()},
 		{"Commit message", build.GetGitCommitMessage()},

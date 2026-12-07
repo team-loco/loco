@@ -44,6 +44,8 @@ builds:
       port: 5000
 ```
 
+A source service without a Dockerfile builds with Railpack, which needs internet access from the build pod: its prepare step downloads mise from the mise releases while Railpack writes the build plan, and BuildKit pulls the Railpack frontend and the builder and runtime images the plan names from `ghcr.io`. The `loco-worker` value `builds.railpackImage` pins the Railpack release by digest. The prepare step runs the `railpack` CLI from that image and BuildKit loads the same digest as the frontend, so both move together.
+
 The control-plane chart generates missing ClickHouse credentials and preserves existing ones. OpenBao supports static, KMS or transit auto-unseal. Keep the seal material, recovery shares and snapshots under separate backup and custody procedures. External ClickHouse and OpenBao remain supported through their chart settings.
 
 The worker chart enables branded application error pages when `env.CONTROL_PLANE_URL` uses HTTPS and the API certificate is trusted by Envoy's system roots. Upgrade the control plane before enabling the worker fallback.

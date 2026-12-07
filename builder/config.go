@@ -82,7 +82,12 @@ func newFetchConfig(args []string, getenv func(string) string) (fetchConfig, err
 	cfg := fetchConfig{}
 	flags := flag.NewFlagSet(commandFetch, flag.ContinueOnError)
 	flags.StringVar(&cfg.Workspace, "workspace", "", "directory to extract the build context into")
-	flags.StringVar(&cfg.Dockerfile, "dockerfile", "", "Dockerfile path relative to the build context")
+	flags.StringVar(
+		&cfg.Dockerfile,
+		"dockerfile",
+		"",
+		"Dockerfile path relative to the source; unset for a Railpack build",
+	)
 	flags.Int64Var(&cfg.Source.MaxBytes, "max-source-bytes", 0, "largest source archive to download")
 	flags.Int64Var(&cfg.Limits.MaxBytes, "max-context-bytes", 0, "largest extracted build context")
 	flags.IntVar(&cfg.Limits.MaxEntries, "max-entries", 0, "most entries in the source archive")
@@ -93,7 +98,7 @@ func newFetchConfig(args []string, getenv func(string) string) (fetchConfig, err
 	if err := flags.Parse(args); err != nil {
 		return fetchConfig{}, fmt.Errorf("parse fetch flags: %w", err)
 	}
-	required := []string{"workspace", "dockerfile"}
+	required := []string{"workspace"}
 	if cfg.CacheRef != "" {
 		required = append(required, "cache-dir")
 	}

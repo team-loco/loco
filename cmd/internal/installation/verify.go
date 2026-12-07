@@ -189,7 +189,7 @@ func verifyApplication(
 		return archiveErr
 	}
 	build, buildErr := clients.Build.CreateBuild(ctx, &buildv1.CreateBuildRequest{
-		ResourceId: resourceID, DockerfilePath: locofile.DefaultDockerfile, SourceSize: int64(len(archive)),
+		ResourceId: resourceID, DockerfilePath: new(locofile.DefaultDockerfile), SourceSize: int64(len(archive)),
 	})
 	if buildErr != nil {
 		return errVerification

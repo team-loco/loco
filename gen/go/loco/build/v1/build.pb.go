@@ -86,15 +86,16 @@ func (BuildStatus) EnumDescriptor() ([]byte, []int) {
 }
 
 type Build struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	ResourceId      string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	ClusterId       *string                `protobuf:"bytes,3,opt,name=cluster_id,json=clusterId,proto3,oneof" json:"cluster_id,omitempty"`
-	Status          BuildStatus            `protobuf:"varint,4,opt,name=status,proto3,enum=loco.build.v1.BuildStatus" json:"status,omitempty"`
-	SourceType      string                 `protobuf:"bytes,5,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"`
-	SourceKey       string                 `protobuf:"bytes,6,opt,name=source_key,json=sourceKey,proto3" json:"source_key,omitempty"`
-	SourceSize      int64                  `protobuf:"varint,7,opt,name=source_size,json=sourceSize,proto3" json:"source_size,omitempty"`
-	DockerfilePath  string                 `protobuf:"bytes,8,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ResourceId string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ClusterId  *string                `protobuf:"bytes,3,opt,name=cluster_id,json=clusterId,proto3,oneof" json:"cluster_id,omitempty"`
+	Status     BuildStatus            `protobuf:"varint,4,opt,name=status,proto3,enum=loco.build.v1.BuildStatus" json:"status,omitempty"`
+	SourceType string                 `protobuf:"bytes,5,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"`
+	SourceKey  string                 `protobuf:"bytes,6,opt,name=source_key,json=sourceKey,proto3" json:"source_key,omitempty"`
+	SourceSize int64                  `protobuf:"varint,7,opt,name=source_size,json=sourceSize,proto3" json:"source_size,omitempty"`
+	// dockerfile_path is the Dockerfile the build used, relative to context; unset for a Railpack build.
+	DockerfilePath  *string                `protobuf:"bytes,8,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
 	ImageRepository string                 `protobuf:"bytes,9,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
 	ImageDigest     *string                `protobuf:"bytes,10,opt,name=image_digest,json=imageDigest,proto3,oneof" json:"image_digest,omitempty"`
 	Message         string                 `protobuf:"bytes,11,opt,name=message,proto3" json:"message,omitempty"`
@@ -204,8 +205,8 @@ func (x *Build) GetSourceSize() int64 {
 }
 
 func (x *Build) GetDockerfilePath() string {
-	if x != nil {
-		return x.DockerfilePath
+	if x != nil && x.DockerfilePath != nil {
+		return *x.DockerfilePath
 	}
 	return ""
 }
@@ -359,10 +360,11 @@ func (*BuildsUnavailable) Descriptor() ([]byte, []int) {
 }
 
 type CreateBuildRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ResourceId     string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	DockerfilePath string                 `protobuf:"bytes,2,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
-	SourceSize     int64                  `protobuf:"varint,3,opt,name=source_size,json=sourceSize,proto3" json:"source_size,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// dockerfile_path is the Dockerfile to build with, relative to context; unset builds with Railpack.
+	DockerfilePath *string `protobuf:"bytes,2,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
+	SourceSize     int64   `protobuf:"varint,3,opt,name=source_size,json=sourceSize,proto3" json:"source_size,omitempty"`
 	// context is the build context directory relative to the uploaded source; "." when empty.
 	Context string `protobuf:"bytes,4,opt,name=context,proto3" json:"context,omitempty"`
 	// The git_* fields carry the same values as on Build; branch is unset on a detached HEAD.
@@ -414,8 +416,8 @@ func (x *CreateBuildRequest) GetResourceId() string {
 }
 
 func (x *CreateBuildRequest) GetDockerfilePath() string {
-	if x != nil {
-		return x.DockerfilePath
+	if x != nil && x.DockerfilePath != nil {
+		return *x.DockerfilePath
 	}
 	return ""
 }
@@ -931,7 +933,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x9e\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xb7\n" +
 	"\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -945,32 +947,34 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
 	"source_key\x18\x06 \x01(\tR\tsourceKey\x12\x1f\n" +
 	"\vsource_size\x18\a \x01(\x03R\n" +
-	"sourceSize\x12'\n" +
-	"\x0fdockerfile_path\x18\b \x01(\tR\x0edockerfilePath\x12)\n" +
+	"sourceSize\x12,\n" +
+	"\x0fdockerfile_path\x18\b \x01(\tH\x01R\x0edockerfilePath\x88\x01\x01\x12)\n" +
 	"\x10image_repository\x18\t \x01(\tR\x0fimageRepository\x12&\n" +
 	"\fimage_digest\x18\n" +
-	" \x01(\tH\x01R\vimageDigest\x88\x01\x01\x12\x18\n" +
+	" \x01(\tH\x02R\vimageDigest\x88\x01\x01\x12\x18\n" +
 	"\amessage\x18\v \x01(\tR\amessage\x129\n" +
 	"\n" +
 	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12>\n" +
 	"\n" +
-	"started_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampH\x02R\tstartedAt\x88\x01\x01\x12@\n" +
-	"\vfinished_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampH\x03R\n" +
+	"started_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampH\x03R\tstartedAt\x88\x01\x01\x12@\n" +
+	"\vfinished_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampH\x04R\n" +
 	"finishedAt\x88\x01\x01\x12I\n" +
-	"\x10image_deleted_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampH\x04R\x0eimageDeletedAt\x88\x01\x01\x12\x18\n" +
+	"\x10image_deleted_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampH\x05R\x0eimageDeletedAt\x88\x01\x01\x12\x18\n" +
 	"\acontext\x18\x11 \x01(\tR\acontext\x12\"\n" +
 	"\n" +
-	"git_commit\x18\x12 \x01(\tH\x05R\tgitCommit\x88\x01\x01\x12\"\n" +
+	"git_commit\x18\x12 \x01(\tH\x06R\tgitCommit\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"git_branch\x18\x13 \x01(\tH\x06R\tgitBranch\x88\x01\x01\x121\n" +
-	"\x12git_commit_message\x18\x14 \x01(\tH\aR\x10gitCommitMessage\x88\x01\x01\x12\x1a\n" +
+	"git_branch\x18\x13 \x01(\tH\aR\tgitBranch\x88\x01\x01\x121\n" +
+	"\x12git_commit_message\x18\x14 \x01(\tH\bR\x10gitCommitMessage\x88\x01\x01\x12\x1a\n" +
 	"\bplatform\x18\x15 \x01(\tR\bplatform\x127\n" +
-	"\x15origin_environment_id\x18\x16 \x01(\tH\bR\x13originEnvironmentId\x88\x01\x01\x12C\n" +
+	"\x15origin_environment_id\x18\x16 \x01(\tH\tR\x13originEnvironmentId\x88\x01\x01\x12C\n" +
 	"\frequested_by\x18\x1a \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\vrequestedBy\x12A\n" +
 	"\vcanceled_by\x18\x1b \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\n" +
 	"canceledBy\x12Z\n" +
-	"\x19image_deletion_started_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampH\tR\x16imageDeletionStartedAt\x88\x01\x01B\r\n" +
-	"\v_cluster_idB\x0f\n" +
+	"\x19image_deletion_started_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampH\n" +
+	"R\x16imageDeletionStartedAt\x88\x01\x01B\r\n" +
+	"\v_cluster_idB\x12\n" +
+	"\x10_dockerfile_pathB\x0f\n" +
 	"\r_image_digestB\r\n" +
 	"\v_started_atB\x0e\n" +
 	"\f_finished_atB\x13\n" +
@@ -980,23 +984,24 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x13_git_commit_messageB\x18\n" +
 	"\x16_origin_environment_idB\x1c\n" +
 	"\x1a_image_deletion_started_at\"\x13\n" +
-	"\x11BuildsUnavailable\"\xbb\a\n" +
+	"\x11BuildsUnavailable\"\xd4\a\n" +
 	"\x12CreateBuildRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
-	"resourceId\x12\x80\x02\n" +
+	"resourceId\x12\x85\x02\n" +
 	"\x0fdockerfile_path\x18\x02 \x01(\tB\xd6\x01\xbaH\xd2\x01\xba\x01\xc7\x01\n" +
-	"\x15build.dockerfile_path\x12@dockerfile_path must be a relative path inside the build context\x1al!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')r\x05\x10\x01\x18\x80\bR\x0edockerfilePath\x12(\n" +
+	"\x15build.dockerfile_path\x12@dockerfile_path must be a relative path inside the build context\x1al!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')r\x05\x10\x01\x18\x80\bH\x00R\x0edockerfilePath\x88\x01\x01\x12(\n" +
 	"\vsource_size\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\n" +
 	"sourceSize\x12\x8d\x02\n" +
 	"\acontext\x18\x04 \x01(\tB\xf2\x01\xbaH\xee\x01\xba\x01\xe5\x01\n" +
 	"\rbuild.context\x12Fcontext must be '.' or a relative directory inside the uploaded source\x1a\x8b\x01this == '' || this == '.' || (!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == ''))r\x03\x18\x80\bR\acontext\x12H\n" +
 	"\n" +
-	"git_commit\x18\x05 \x01(\tB$\xbaH!r\x1f2\x1d^[0-9a-f]{40}([0-9a-f]{24})?$H\x00R\tgitCommit\x88\x01\x01\x12.\n" +
+	"git_commit\x18\x05 \x01(\tB$\xbaH!r\x1f2\x1d^[0-9a-f]{40}([0-9a-f]{24})?$H\x01R\tgitCommit\x88\x01\x01\x12.\n" +
 	"\n" +
 	"git_branch\x18\x06 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\x80\bH\x01R\tgitBranch\x88\x01\x01\x121\n" +
-	"\x12git_commit_message\x18\a \x01(\tH\x02R\x10gitCommitMessage\x88\x01\x01\x12A\n" +
-	"\x15origin_environment_id\x18\b \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x03R\x13originEnvironmentId\x88\x01\x01B\r\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80\bH\x02R\tgitBranch\x88\x01\x01\x121\n" +
+	"\x12git_commit_message\x18\a \x01(\tH\x03R\x10gitCommitMessage\x88\x01\x01\x12A\n" +
+	"\x15origin_environment_id\x18\b \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x04R\x13originEnvironmentId\x88\x01\x01B\x12\n" +
+	"\x10_dockerfile_pathB\r\n" +
 	"\v_git_commitB\r\n" +
 	"\v_git_branchB\x15\n" +
 	"\x13_git_commit_messageB\x18\n" +

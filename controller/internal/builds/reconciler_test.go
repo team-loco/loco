@@ -385,6 +385,118 @@ var _ = Describe("Build reconcile", Ordered, func() {
 		Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhasePending))
 	})
 
+	It("builds without a Dockerfile through a Railpack prepare step that holds no registry credentials", func() {
+		r := testReconciler()
+		build := testBuild("railpack-shape")
+		build.Spec.DockerfilePath = ""
+		build.Spec.Context = "services/api"
+		Expect(k8sClient.Create(ctx, build)).To(Succeed())
+		reconcileBuild(r, build)
+
+		spec := buildJobFor(build).Spec.Template.Spec
+		names := make([]string, 0, len(spec.InitContainers))
+		for _, c := range spec.InitContainers {
+			names = append(names, c.Name)
+		}
+		Expect(names).To(Equal([]string{buildContainerFetch, buildContainerPrepare, buildContainerBuild}))
+		fetch := findContainer(spec.InitContainers, buildContainerFetch)
+		prepare := findContainer(spec.InitContainers, buildContainerPrepare)
+		buildkit := findContainer(spec.InitContainers, buildContainerBuild)
+		Expect(fetch.Args).NotTo(ContainElement(HavePrefix("--dockerfile")))
+
+		railpack := r.Config.RailpackImage.Reference()
+		Expect(railpack).To(ContainSubstring("@sha256:"))
+		Expect(prepare.Image).To(Equal(railpack))
+		Expect(append(prepare.Command, prepare.Args...)).To(Equal([]string{
+			"/railpack", "prepare", "/workspace/services/api",
+			"--plan-out=/plan/railpack-plan.json", "--info-out=/plan/railpack-info.json",
+		}))
+		Expect(prepare.Env).To(ConsistOf(corev1.EnvVar{Name: "HOME", Value: "/tmp"}))
+		Expect(prepare.VolumeMounts).To(ConsistOf(
+			corev1.VolumeMount{Name: buildVolumeWorkspace, MountPath: "/workspace", ReadOnly: true},
+			corev1.VolumeMount{Name: buildVolumePlan, MountPath: "/plan"},
+			corev1.VolumeMount{Name: buildVolumeHome, MountPath: "/tmp"},
+		))
+		Expect(prepare.SecurityContext.ReadOnlyRootFilesystem).To(HaveValue(BeTrue()))
+		Expect(prepare.SecurityContext.AllowPrivilegeEscalation).To(HaveValue(BeFalse()))
+		Expect(prepare.SecurityContext.RunAsUser).To(HaveValue(Equal(buildUser)))
+		Expect(prepare.TerminationMessagePolicy).To(Equal(corev1.TerminationMessageFallbackToLogsOnError))
+
+		Expect(buildkit.Args).To(ContainElements(
+			"--frontend=gateway.v0",
+			"--opt=source="+railpack,
+			"--local=context=/workspace/services/api",
+			"--local=dockerfile=/plan",
+			"--opt=build-arg:cache-key=res-1",
+			"--opt=platform=linux/amd64",
+			"--output=type=oci,tar=false,dest=/out/image",
+			"--export-cache=type=local,mode=max,dest=/out/cache",
+			"--import-cache=type=local,src=/cache",
+		))
+		Expect(buildkit.Args).NotTo(ContainElement(HavePrefix("--opt=filename=")))
+		Expect(buildkit.VolumeMounts).To(ContainElement(
+			corev1.VolumeMount{Name: buildVolumePlan, MountPath: "/plan", ReadOnly: true},
+		))
+		for _, volume := range spec.Volumes {
+			if volume.EmptyDir != nil {
+				Expect(volume.EmptyDir.SizeLimit).NotTo(BeNil(), volume.Name)
+			}
+		}
+	})
+
+	It("fails a Railpack build with the prepare step's own message", func() {
+		r := testReconciler()
+		railpackMessage := "✖ Railpack could not determine how to build the app."
+		for exitCode, name := range map[int32]string{1: "prepare-failure", 75: "prepare-transient"} {
+			build := testBuild(name)
+			build.Spec.DockerfilePath = ""
+			Expect(k8sClient.Create(ctx, build)).To(Succeed())
+			reconcileBuild(r, build)
+			job := buildJobFor(build)
+			createBuildPod(job, corev1.PodStatus{
+				Phase: corev1.PodFailed,
+				InitContainerStatuses: []corev1.ContainerStatus{
+					terminated(buildContainerFetch, 0, ""),
+					terminated(buildContainerPrepare, exitCode, railpackMessage),
+				},
+			})
+			observeBuildJob(r, build, withCondition(job, batchv1.JobFailed, "BackoffLimitExceeded"))
+			Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhaseFailed))
+			Expect(build.Status.Stage).To(Equal(locov1alpha1.BuildStagePrepare))
+			Expect(build.Status.Message).To(Equal(
+				fmt.Sprintf("prepare step failed with exit code %d: %s", exitCode, railpackMessage)))
+		}
+	})
+
+	It("reports Prepare between Fetch and Build and cancels a build whose job is deleted during it", func() {
+		r := testReconciler()
+		build := testBuild("prepare-canceled")
+		build.Spec.DockerfilePath = ""
+		Expect(k8sClient.Create(ctx, build)).To(Succeed())
+		reconcileBuild(r, build)
+		job := buildJobFor(build)
+		running := corev1.ContainerStatus{
+			Name:  buildContainerPrepare,
+			State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: metav1.Now()}},
+		}
+		createBuildPod(job, corev1.PodStatus{
+			Phase:                 corev1.PodPending,
+			InitContainerStatuses: []corev1.ContainerStatus{terminated(buildContainerFetch, 0, ""), running},
+		})
+		reconcileBuild(r, build)
+		Expect(build.Status.Stage).To(Equal(locov1alpha1.BuildStagePrepare))
+
+		background := client.PropagationPolicy(metav1.DeletePropagationBackground)
+		Expect(k8sClient.Delete(ctx, job, background)).To(Succeed())
+		Eventually(func() bool {
+			return apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), &batchv1.Job{}))
+		}).Should(BeTrue())
+		reconcileBuild(r, build)
+		Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhaseCanceled))
+		Expect(build.Status.Message).To(Equal(buildMessageJobDeleted))
+		Expect(build.Status.Stage).To(Equal(locov1alpha1.BuildStagePrepare))
+	})
+
 	It("revokes private egress entries that are removed from the configuration", func() {
 		r := testReconciler()
 		Expect(r.ensureBuildNetworkPolicies(ctx)).To(Succeed())

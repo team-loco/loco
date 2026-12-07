@@ -70,7 +70,7 @@ func startMessage(buildID string) *agentv1.StartBuild {
 		WorkspaceId:     "01a33333-3333-7333-8333-333333333333",
 		ResourceId:      "01a44444-4444-7444-8444-444444444444",
 		SourceUrl:       "https://bucket.test/sources/x.tar.gz?signed",
-		DockerfilePath:  "deploy/Dockerfile",
+		DockerfilePath:  new("deploy/Dockerfile"),
 		Context:         "services/api",
 		ImageRepository: "registry.test/ws-1/app",
 		CacheRef:        "registry.test/ws-1/app@" + testCache,

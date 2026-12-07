@@ -35,7 +35,7 @@ func TestBuildServiceDisabledWithoutConfig(t *testing.T) {
 
 			createReq := &buildv1.CreateBuildRequest{
 				ResourceId:     resourceID,
-				DockerfilePath: testDockerfile,
+				DockerfilePath: new(testDockerfile),
 				SourceSize:     1,
 			}
 			_, createErr := s.CreateBuild(ctx, createReq)

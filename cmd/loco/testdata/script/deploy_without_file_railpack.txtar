@@ -1,0 +1,27 @@
+# without loco.yaml or a Dockerfile, the directory builds with Railpack.
+fakeapi resource app
+fakeapi plan plan.json
+cd app
+exec loco deploy --yes
+stdout '^app: building with Railpack in \.$'
+fakeapi built app railpack .
+fakeapi uploaded package.json
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/package.json --
+{"scripts": {"start": "node server.js"}}
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "app", "needsDeploy": true}
+  ]
+}

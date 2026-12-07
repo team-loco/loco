@@ -2141,14 +2141,15 @@ func (x *Delete) GetResourceId() string {
 }
 
 type StartBuild struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	BuildId         string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
-	WorkspaceId     string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ResourceId      string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	SourceUrl       string                 `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
-	DockerfilePath  string                 `protobuf:"bytes,5,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
-	ImageRepository string                 `protobuf:"bytes,6,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
-	CacheRef        string                 `protobuf:"bytes,7,opt,name=cache_ref,json=cacheRef,proto3" json:"cache_ref,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	BuildId     string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
+	WorkspaceId string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	ResourceId  string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	SourceUrl   string                 `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
+	// dockerfile_path is the Dockerfile relative to context; unset builds with Railpack.
+	DockerfilePath  *string `protobuf:"bytes,5,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
+	ImageRepository string  `protobuf:"bytes,6,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
+	CacheRef        string  `protobuf:"bytes,7,opt,name=cache_ref,json=cacheRef,proto3" json:"cache_ref,omitempty"`
 	// context is the build context directory relative to the uploaded source, "." for its root.
 	Context        string `protobuf:"bytes,8,opt,name=context,proto3" json:"context,omitempty"`
 	OrganizationId string `protobuf:"bytes,9,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -2223,8 +2224,8 @@ func (x *StartBuild) GetSourceUrl() string {
 }
 
 func (x *StartBuild) GetDockerfilePath() string {
-	if x != nil {
-		return x.DockerfilePath
+	if x != nil && x.DockerfilePath != nil {
+		return *x.DockerfilePath
 	}
 	return ""
 }
@@ -2893,7 +2894,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x1f\n" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +
-	"resourceId\"\xc4\x04\n" +
+	"resourceId\"\xdd\x04\n" +
 	"\n" +
 	"StartBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x12+\n" +
@@ -2901,8 +2902,8 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12'\n" +
 	"\n" +
-	"source_url\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x88\x01\x01R\tsourceUrl\x120\n" +
-	"\x0fdockerfile_path\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x0edockerfilePath\x122\n" +
+	"source_url\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x88\x01\x01R\tsourceUrl\x125\n" +
+	"\x0fdockerfile_path\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\x0edockerfilePath\x88\x01\x01\x122\n" +
 	"\x10image_repository\x18\x06 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x0fimageRepository\x12\x1b\n" +
 	"\tcache_ref\x18\a \x01(\tR\bcacheRef\x12!\n" +
 	"\acontext\x18\b \x01(\tB\a\xbaH\x04r\x02\x10\x01R\acontext\x124\n" +
@@ -2911,7 +2912,8 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	" \x01(\tR\x12registryCredential\x12;\n" +
 	"\bplatform\x18\v \x01(\tB\x1f\xbaH\x1cr\x1aR\vlinux/amd64R\vlinux/arm64R\bplatform\x12*\n" +
 	"\vtraceparent\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\vtraceparent\x12\x1a\n" +
-	"\bsequence\x18\r \x01(\x04R\bsequence\"2\n" +
+	"\bsequence\x18\r \x01(\x04R\bsequenceB\x12\n" +
+	"\x10_dockerfile_path\"2\n" +
 	"\vCancelBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xdf\x01\n" +
 	"\tHeartbeat\x128\n" +
@@ -3110,6 +3112,7 @@ func file_loco_agent_v1_agent_proto_init() {
 		(*SyncResponse_JobRunAck)(nil),
 		(*SyncResponse_JobMissedAck)(nil),
 	}
+	file_loco_agent_v1_agent_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

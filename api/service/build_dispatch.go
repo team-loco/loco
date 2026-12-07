@@ -466,11 +466,10 @@ func (s *AgentServer) recordBuildStatus(
 	clusterID, buildID uuid.UUID,
 	status *agentv1.BuildStatus,
 ) error {
-	if stage := status.GetStage(); stage != "" && stage != string(loco.BuildStageFetch) &&
-		stage != string(loco.BuildStageBuild) &&
-		stage != string(loco.BuildStagePush) {
+	stage := status.GetStage()
+	if stage != "" && !slices.Contains(loco.BuildStages, loco.BuildStage(stage)) {
 		slog.WarnContext(ctx, "ignoring invalid build stage", "build_id", buildID, "stage", stage)
-		return nil
+		stage = ""
 	}
 	var stageSince time.Time
 	if status.GetStageSince() != nil {
@@ -491,7 +490,7 @@ func (s *AgentServer) recordBuildStatus(
 		if previous.ClusterID == nil || *previous.ClusterID != clusterID || buildStatusFinished(previous.Status) {
 			return nil
 		}
-		if stage := status.GetStage(); stage != "" && stage != previous.Stage {
+		if stage != "" && stage != previous.Stage {
 			if err := qtx.UpdateBuildStage(ctx, genDb.UpdateBuildStageParams{ID: buildID, Stage: stage}); err != nil {
 				return err
 			}

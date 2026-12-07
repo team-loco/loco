@@ -330,7 +330,8 @@ message StartBuild {
   string workspace_id = 2 [(buf.validate.field).string.uuid = true];
   string resource_id = 3 [(buf.validate.field).string.uuid = true];
   string source_url = 4 [(buf.validate.field).string.uri = true];
-  string dockerfile_path = 5 [(buf.validate.field).string.min_len = 1];
+  // dockerfile_path is the Dockerfile relative to context; unset builds with Railpack.
+  optional string dockerfile_path = 5 [(buf.validate.field).string.min_len = 1];
   string image_repository = 6 [(buf.validate.field).string.min_len = 1];
   string cache_ref = 7;
   // context is the build context directory relative to the uploaded source, "." for its root.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -19,17 +20,19 @@ const (
 )
 
 var (
-	errNoConfig     = errors.New("the build settings are missing; the loco-worker chart sets them")
-	errNoNamespace  = errors.New("namespace is required")
-	errNoImages     = errors.New("builderImage and buildkitImage are required")
-	errNoTimeout    = errors.New("timeout must be positive")
-	errNoDownload   = errors.New("downloadTimeout must be positive")
-	errNoSizeLimits = errors.New(
+	errNoConfig    = errors.New("the build settings are missing; the loco-worker chart sets them")
+	errNoNamespace = errors.New("namespace is required")
+	errNoImages    = errors.New("builderImage, buildkitImage and railpackImage are required")
+	// BuildKit pulls the Railpack frontend by this reference, so only a digest keeps it equal to the prepare step's image.
+	errRailpackDigest = errors.New("railpackImage.tag must pin a digest")
+	errNoTimeout      = errors.New("timeout must be positive")
+	errNoDownload     = errors.New("downloadTimeout must be positive")
+	errNoSizeLimits   = errors.New(
 		"maxSourceSize, maxContextSize, maxContextFiles and maxImageSize must be positive",
 	)
 	errWorkspaceTooSmall = errors.New("storage.workspace must be at least maxContextSize")
 	errOutTooSmall       = errors.New("storage.out must be at least maxImageSize")
-	errNoStorage         = errors.New("storage.cache and storage.buildkit must be positive")
+	errNoStorage         = errors.New("storage.cache, storage.buildkit and storage.prepare must be positive")
 	errEgressPort        = errors.New("port must be between 1 and 65535")
 	errEgressDuplicate   = errors.New("duplicate entry")
 )
@@ -53,9 +56,10 @@ type PrivateEgress struct {
 }
 
 type Resources struct {
-	Fetch corev1.ResourceRequirements `json:"fetch"`
-	Build corev1.ResourceRequirements `json:"build"`
-	Push  corev1.ResourceRequirements `json:"push"`
+	Fetch   corev1.ResourceRequirements `json:"fetch"`
+	Prepare corev1.ResourceRequirements `json:"prepare"`
+	Build   corev1.ResourceRequirements `json:"build"`
+	Push    corev1.ResourceRequirements `json:"push"`
 }
 
 type Storage struct {
@@ -63,6 +67,8 @@ type Storage struct {
 	Cache     resource.Quantity `json:"cache"`
 	Out       resource.Quantity `json:"out"`
 	Buildkit  resource.Quantity `json:"buildkit"`
+	// Prepare is the Railpack step's writable home, where it installs mise.
+	Prepare resource.Quantity `json:"prepare"`
 }
 
 type Config struct {
@@ -70,6 +76,7 @@ type Config struct {
 	PushSecretName          string              `json:"pushSecretName"`
 	BuilderImage            Image               `json:"builderImage"`
 	BuildkitImage           Image               `json:"buildkitImage"`
+	RailpackImage           Image               `json:"railpackImage"`
 	Timeout                 metav1.Duration     `json:"timeout"`
 	TTLAfterFinished        metav1.Duration     `json:"ttlAfterFinished"`
 	DownloadTimeout         metav1.Duration     `json:"downloadTimeout"`
@@ -106,8 +113,13 @@ func (c *Config) validate() error {
 	if c.Namespace == "" {
 		return errNoNamespace
 	}
-	if c.BuilderImage.Repository == "" || c.BuildkitImage.Repository == "" {
-		return errNoImages
+	for _, image := range []Image{c.BuilderImage, c.BuildkitImage, c.RailpackImage} {
+		if image.Repository == "" {
+			return errNoImages
+		}
+	}
+	if !strings.Contains(c.RailpackImage.Tag, "@sha256:") {
+		return errRailpackDigest
 	}
 	if c.Timeout.Duration <= 0 {
 		return errNoTimeout
@@ -133,8 +145,10 @@ func (c *Config) validate() error {
 	if c.Storage.Out.Cmp(c.MaxImageSize) < 0 {
 		return errOutTooSmall
 	}
-	if c.Storage.Cache.Sign() <= 0 || c.Storage.Buildkit.Sign() <= 0 {
-		return errNoStorage
+	for _, size := range []resource.Quantity{c.Storage.Cache, c.Storage.Buildkit, c.Storage.Prepare} {
+		if size.Sign() <= 0 {
+			return errNoStorage
+		}
 	}
 	return c.validatePrivateEgress()
 }

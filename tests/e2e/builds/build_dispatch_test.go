@@ -360,7 +360,7 @@ func (d *dispatch) rejectsPathsOutsideSource(t *testing.T) {
 		{"../Dockerfile", "."}, {"/Dockerfile", "."}, {"Dockerfile", "../services"}, {"Dockerfile", "services//api"},
 	} {
 		build, err := p.User.Build.CreateBuild(t.Context(), &buildv1.CreateBuildRequest{
-			ResourceId: resourceID, DockerfilePath: path.dockerfile, Context: path.context, SourceSize: 1,
+			ResourceId: resourceID, DockerfilePath: &path.dockerfile, Context: path.context, SourceSize: 1,
 		})
 		if err == nil {
 			if _, err = p.User.Build.CancelBuild(

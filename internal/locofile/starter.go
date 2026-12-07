@@ -24,20 +24,18 @@ partial: {{.Name}}
 
 services:
   {{.Name}}:
-    dockerfile: {{.Dockerfile}}
     regions:
       {{.Region}}: { cpu: {{.CPU}}, memory: {{.Memory}}, replicas: { min: {{.MinReplicas}}, max: {{.MaxReplicas}} } }
 `))
 
 type starterValues struct {
 	Starter
-	Version    int
-	Dockerfile string
+	Version int
 }
 
 // Render writes the starter file.
 func (s Starter) Render() ([]byte, error) {
-	values := starterValues{Starter: s, Version: Version, Dockerfile: DefaultDockerfile}
+	values := starterValues{Starter: s, Version: Version}
 	var buf bytes.Buffer
 	if err := starterTemplate.Execute(&buf, values); err != nil {
 		return nil, fmt.Errorf("render starter: %w", err)

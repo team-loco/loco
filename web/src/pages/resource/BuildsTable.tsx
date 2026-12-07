@@ -126,7 +126,7 @@ export function BuildDetail({
 		["Build ID", build.id],
 		["Started by", starterFact],
 		["Origin environment", origin],
-		["Dockerfile", build.dockerfilePath],
+		["Builder", build.dockerfilePath === undefined ? "Railpack" : `Dockerfile ${build.dockerfilePath}`],
 		["Context", build.context === "" ? "." : build.context],
 		["Source", build.sourceType],
 		["Image digest", buildImageDigest(build)],

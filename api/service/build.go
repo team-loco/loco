@@ -174,7 +174,6 @@ func (s *BuildServer) CreateBuild(
 		resource.WorkspaceID,
 		resource.ID,
 	)
-	dockerfilePath := req.GetDockerfilePath()
 	var gitCommitMessage *string
 	if req.GitCommitMessage != nil {
 		gitCommitMessage = new(clip.Runes(req.GetGitCommitMessage(), maxGitCommitMessageRunes))
@@ -192,7 +191,7 @@ func (s *BuildServer) CreateBuild(
 			SourceType:          buildSourceTypeUpload,
 			SourceKey:           sourceKey,
 			SourceSize:          sourceSize,
-			DockerfilePath:      dockerfilePath,
+			DockerfilePath:      req.DockerfilePath,
 			Context:             buildContext,
 			ImageRepository:     repository,
 			Platform:            string(s.config.TargetPlatform),

@@ -340,7 +340,7 @@ func TestApplyImportAppliesChanges(t *testing.T) {
 	f := newDeployFixture(t)
 	f.prepareApply(t)
 	f.setRoutedSpec(t)
-	f.addSucceededBuild(t, planSvc, testDockerfile, defaultBuildContext)
+	f.addSucceededBuild(t, planSvc, railpackBuild, defaultBuildContext)
 	file := planFileHeader + strings.Replace(planFileSvc, "100m", biggerCPU, 1)
 
 	resp := applyOK(t, f, file, applyOptions{confirmImport: true})

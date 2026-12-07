@@ -6,8 +6,8 @@ fakeapi plan plan.json
 cd repo
 exec loco deploy worker api --yes
 stdout '^Packed 6 files from \. \('
-stdout '^Building worker from Dockerfile in worker$'
-stdout '^Building api from build/Dockerfile in api$'
+stdout '^worker: building with Dockerfile Dockerfile in worker$'
+stdout '^api: building with Dockerfile build/Dockerfile in api$'
 stdout '^Created api before building\.$'
 fakeapi uploaded api/build/Dockerfile
 fakeapi uploaded worker/Dockerfile

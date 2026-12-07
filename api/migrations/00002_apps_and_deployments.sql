@@ -815,7 +815,8 @@ CREATE TABLE
         stage TEXT NOT NULL DEFAULT '',
         source_key TEXT NOT NULL UNIQUE,
         source_size BIGINT NOT NULL,
-        dockerfile_path TEXT NOT NULL,
+        -- NULL for a Railpack build
+        dockerfile_path TEXT,
         context TEXT NOT NULL DEFAULT '.',
         git_commit TEXT,
         git_branch TEXT,

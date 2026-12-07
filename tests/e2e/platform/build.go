@@ -67,7 +67,7 @@ func (p *Platform) startBuild(tb testing.TB, resourceID, label string, broken bo
 		tb.Fatal(err)
 	}
 	created, err := p.User.Build.CreateBuild(tb.Context(), &buildv1.CreateBuildRequest{
-		ResourceId: resourceID, DockerfilePath: FixtureDockerfile, SourceSize: info.Size(),
+		ResourceId: resourceID, DockerfilePath: new(FixtureDockerfile), SourceSize: info.Size(),
 	})
 	if err != nil {
 		tb.Fatalf("create build %s: %v", label, err)

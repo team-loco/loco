@@ -295,7 +295,7 @@ func TestApplyImportsAnUnownedServiceOnConfirmation(t *testing.T) {
 	f := newDeployFixture(t)
 	f.prepareApply(t)
 	f.setRoutedSpec(t)
-	f.addSucceededBuild(t, planSvc, testDockerfile, defaultBuildContext)
+	f.addSucceededBuild(t, planSvc, railpackBuild, defaultBuildContext)
 	file := planFileHeader + planFileSvc
 
 	_, err := applyFile(t, f, file, applyOptions{}, f.applyScopes(t))

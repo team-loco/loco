@@ -253,11 +253,14 @@ func (r *Reconciler) completeBuild(
 	return ctrl.Result{}, nil
 }
 
-var buildSteps = []struct {
+type buildStep struct {
 	container string
 	stage     locov1alpha1.BuildStage
-}{
+}
+
+var buildSteps = []buildStep{
 	{buildContainerFetch, locov1alpha1.BuildStageFetch},
+	{buildContainerPrepare, locov1alpha1.BuildStagePrepare},
 	{buildContainerBuild, locov1alpha1.BuildStageBuild},
 	{buildContainerPush, locov1alpha1.BuildStagePush},
 }
@@ -279,7 +282,7 @@ func observeBuildStage(build *locov1alpha1.Build, pod *corev1.Pod) {
 // buildStage returns the earliest step that has not succeeded, or Push once every step has.
 func buildStage(pod *corev1.Pod) (locov1alpha1.BuildStage, metav1.Time) {
 	statuses := allContainerStatuses(pod)
-	steps := buildSteps
+	steps := podSteps(pod)
 	if pod.Status.Phase == corev1.PodSucceeded {
 		steps = buildSteps[len(buildSteps)-1:]
 	}
@@ -302,6 +305,14 @@ func buildStage(pod *corev1.Pod) (locov1alpha1.BuildStage, metav1.Time) {
 		stage = steps[i+1].stage
 	}
 	return stage, metav1.Time{}
+}
+
+// podSteps returns the steps the pod runs; a Dockerfile build has no Prepare step.
+func podSteps(pod *corev1.Pod) []buildStep {
+	containers := slices.Concat(pod.Spec.InitContainers, pod.Spec.Containers)
+	return slices.DeleteFunc(slices.Clone(buildSteps), func(step buildStep) bool {
+		return !slices.ContainsFunc(containers, func(c corev1.Container) bool { return c.Name == step.container })
+	})
 }
 
 func newestBuildPod(ctx context.Context, reader client.Reader, job *batchv1.Job) (*corev1.Pod, error) {
