@@ -1,0 +1,200 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+
+import {
+	BuildService,
+	COMMIT,
+	DeploymentService,
+	GitHubService,
+	githubApi,
+	githubBuild,
+	renderSource,
+	unavailable,
+} from "./github-fixture";
+
+const deployLatest = () => page.getByRole("button", { name: "Deploy latest", exact: true });
+
+test("the saved source shows its repository, branch, folder, builder and last built commit", async () => {
+	const { api } = githubApi({ builds: [githubBuild()] });
+	await renderSource(api);
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("main", { exact: true }).first()).toBeVisible();
+	await expect.element(page.getByText("Dockerfile in the folder, else Railpack")).toBeVisible();
+	await expect.element(page.getByText("0123456", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Fix the login redirect")).toBeVisible();
+});
+
+test("a service without a saved source shows nothing on the overview and an invitation in settings", async () => {
+	const overview = githubApi({ source: undefined });
+	const { container } = await renderSource(overview.api);
+	await expect.poll(() => overview.api.requests(GitHubService, "getSource")).toHaveLength(1);
+	expect(container.textContent).toBe("");
+});
+
+test("a service without a saved source offers to connect one in settings", async () => {
+	const { api } = githubApi({ source: undefined });
+	await renderSource(api, { variant: "settings" });
+	await expect.element(page.getByText("No repository is connected in this environment.")).toBeVisible();
+	await page.getByRole("button", { name: "Connect a repository", exact: true }).click();
+	await expect.element(page.getByRole("dialog", { name: "Connect a repository" })).toBeVisible();
+});
+
+test("Deploy latest disables while its request is in flight and deploys the new build", async () => {
+	const { api } = githubApi({ builds: [githubBuild()] });
+	const held = api.hold<ReturnType<typeof create<typeof CreateGitHubBuildResponseSchema>>>();
+	api.on(BuildService, { createGitHubBuild: async () => await held.response });
+	api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-new" }) });
+	await renderSource(api);
+	await deployLatest().click();
+	await expect.element(deployLatest()).toBeDisabled();
+	await deployLatest()
+		.click({ force: true })
+		.catch(() => undefined);
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
+	held.release(create(CreateGitHubBuildResponseSchema, { build: githubBuild() }));
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [request] = api.requests(DeploymentService, "createDeployment");
+	expect(request).toMatchObject({ resourceId: "res-1", environmentId: "env-1", regions: ["us-ca-1"] });
+	const spec = request?.spec?.spec;
+	expect(spec?.case === "service" && spec.value.build).toMatchObject({ type: "dockerfile", buildId: "build-1" });
+	await expect.element(deployLatest()).toBeEnabled();
+});
+
+test("a deployment that fails after the build keeps the build and retries only the deployment", async () => {
+	const { api } = githubApi();
+	let attempts = 0;
+	api.on(BuildService, {
+		createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+	});
+	api.on(DeploymentService, {
+		createDeployment: () => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("the cluster is full", Code.ResourceExhausted);
+			return { deploymentId: "dep-new" };
+		},
+	});
+	await renderSource(api);
+	await deployLatest().click();
+	const notice = page.getByRole("alert");
+	await expect.element(notice).toMatchTextContent(`Build ${COMMIT.slice(0, 7)} started, but its deployment failed`);
+	await expect.element(notice).toMatchTextContent("The cluster is full.");
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	expect(api.requests(GitHubService, "deleteSource")).toHaveLength(0);
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a build that cannot start says why and offers Deploy latest again", async () => {
+	const { api } = githubApi();
+	api.on(BuildService, {
+		createGitHubBuild: () => {
+			throw new ConnectError("the branch no longer exists", Code.NotFound);
+		},
+	});
+	await renderSource(api);
+	await deployLatest().click();
+	await expect
+		.element(page.getByRole("alert"))
+		.toMatchTextContent("Couldn't start the build: The branch no longer exists.");
+	await expect.element(deployLatest()).toBeEnabled();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("the source form needs a valid folder and Dockerfile path and explains the builder", async () => {
+	const { api } = githubApi();
+	await renderSource(api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await expect
+		.element(dialog)
+		.toMatchTextContent(
+			"Without a Dockerfile path, Loco uses a Dockerfile in the folder if there is one, otherwise Railpack.",
+		);
+	await dialog.getByLabelText("Folder").fill("../outside");
+	await dialog.getByLabelText("Dockerfile path").fill("/abs/Dockerfile");
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(dialog).toMatchTextContent("The folder can't contain empty, . or .. parts");
+	await expect.element(dialog).toMatchTextContent("The Dockerfile path must be relative to the repository");
+	expect(api.requests(GitHubService, "setSource")).toHaveLength(0);
+});
+
+test("saving sends the form with the loaded revision", async () => {
+	const { api } = githubApi();
+	await renderSource(api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByLabelText("Dockerfile path").fill("ci/Dockerfile");
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(api.requests(GitHubService, "setSource")).toMatchObject([
+		{
+			resourceId: "res-1",
+			environmentId: "env-1",
+			revision: 3n,
+			repository: "acme/web",
+			branch: "main",
+			folder: "apps/web",
+			dockerfilePath: "ci/Dockerfile",
+		},
+	]);
+	await expect.element(page.getByText("Dockerfile ci/Dockerfile")).toBeVisible();
+});
+
+test("a revision conflict shows a message and keeps what the user typed", async () => {
+	const { api } = githubApi();
+	api.on(GitHubService, {
+		setSource: () => {
+			throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+		},
+	});
+	await renderSource(api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect
+		.element(dialog)
+		.toMatchTextContent("This service's source changed after you opened it. Your edits are kept");
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue("apps/web");
+	await expect.poll(() => api.requests(GitHubService, "getSource").length).toBeGreaterThan(1);
+});
+
+test("disconnecting asks first and sends the loaded revision", async () => {
+	const { api } = githubApi();
+	await renderSource(api);
+	await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+	const dialog = page.getByRole("alertdialog", { name: "Disconnect the repository?" });
+	expect(api.requests(GitHubService, "deleteSource")).toHaveLength(0);
+	await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+	await expect
+		.poll(() => api.requests(GitHubService, "deleteSource"))
+		.toMatchObject([{ resourceId: "res-1", revision: 3n }]);
+});
+
+test("a server without the app says so when a connection starts", async () => {
+	const { api } = githubApi({ source: undefined, installations: [] });
+	api.on(GitHubService, {
+		startInstallation: () => {
+			throw unavailable();
+		},
+	});
+	await renderSource(api, { variant: "settings" });
+	await page.getByRole("button", { name: "Connect a repository", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Connect a repository" });
+	await dialog.getByRole("button", { name: "Connect GitHub", exact: true }).click();
+	await expect.element(dialog).toMatchTextContent("Deploying from a repository isn't set up on this Loco server.");
+	await expect.element(dialog.getByRole("button", { name: "Connect GitHub", exact: true })).not.toBeInTheDocument();
+});
+
+test("a read-only viewer sees the source without actions", async () => {
+	const { api } = githubApi();
+	await renderSource(api, { canWrite: false });
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(deployLatest()).not.toBeInTheDocument();
+});

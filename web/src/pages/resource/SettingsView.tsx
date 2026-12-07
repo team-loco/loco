@@ -64,8 +64,8 @@ export type SettingsFocus = (typeof SETTINGS_FOCUSES)[number];
 const READ_ONLY_ID = "settings-read-only";
 
 const NAV = [
-	{ id: "set-source", label: "Source" },
 	{ id: "set-image", label: "Image" },
+	{ id: "set-source", label: "Source" },
 	{ id: "set-command", label: "Start command" },
 	{ id: "set-scaling", label: "Scaling" },
 	{ id: "set-size", label: "Size" },
@@ -290,6 +290,7 @@ export function SettingsView({
 					))}
 				</nav>
 				<div ref={sectionsRef} className="flex min-w-0 flex-col">
+					<ImageSection {...props} />
 					{activeOrgId !== null && (
 						<SourceSection
 							variant="settings"
@@ -301,7 +302,6 @@ export function SettingsView({
 							canWrite={canWrite && !managed}
 						/>
 					)}
-					<ImageSection {...props} />
 					<CommandSection {...props} workspaceId={resource.workspaceId} />
 					<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />
 					<SizeSection {...props} sizes={sizes} />
