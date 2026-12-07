@@ -3,8 +3,7 @@ import type { StartInstallationResponse } from "@gen/loco/github/v1/github_pb";
 
 import { getErrorMessage } from "@/lib/error-handler";
 import { isGitHubUnavailable, UNAVAILABLE_TEXT } from "@/lib/github-source";
-
-export const SETUP_PATH = "/github/setup";
+import { removeStorage, writeStorage } from "@/lib/storage";
 
 const STORAGE_KEY = "loco:github-install";
 
@@ -32,8 +31,7 @@ function isPending(value: unknown): value is PendingInstall {
 // The connection spans page loads in one tab, so it lives in session storage.
 export function readPending(): PendingInstall | null {
 	try {
-		const raw = window.sessionStorage.getItem(STORAGE_KEY);
-		const value: unknown = raw === null ? null : JSON.parse(raw);
+		const value: unknown = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) ?? "null");
 		return isPending(value) ? value : null;
 	} catch {
 		return null;
@@ -41,19 +39,11 @@ export function readPending(): PendingInstall | null {
 }
 
 export function writePending(pending: PendingInstall): void {
-	try {
-		window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(pending));
-	} catch {
-		// Without storage the connection cannot finish; the setup page then asks to start again.
-	}
+	writeStorage(STORAGE_KEY, JSON.stringify(pending), "session");
 }
 
 export function clearPending(): void {
-	try {
-		window.sessionStorage.removeItem(STORAGE_KEY);
-	} catch {
-		// Nothing was stored.
-	}
+	removeStorage(STORAGE_KEY, "session");
 }
 
 /** The pending connection for a started installation; the install page comes first unless the app is already installed. */
@@ -97,6 +87,11 @@ export interface SetupFailure {
 	retry: boolean;
 }
 
+export const EXPIRED: SetupFailure = {
+	message: "This connection link expired or was already used. Start the connection again.",
+	retry: true,
+};
+
 /** A failed completion in plain words. */
 export function setupFailure(error: unknown): SetupFailure {
 	if (isGitHubUnavailable(error)) return { message: UNAVAILABLE_TEXT, retry: false };
@@ -111,9 +106,7 @@ export function setupFailure(error: unknown): SetupFailure {
 				retry: true,
 			};
 		}
-		if (error.code === Code.FailedPrecondition) {
-			return { message: "This connection link expired or was already used. Start the connection again.", retry: true };
-		}
+		if (error.code === Code.FailedPrecondition) return EXPIRED;
 	}
 	return { message: getErrorMessage(error, "Couldn't connect the GitHub account"), retry: true };
 }

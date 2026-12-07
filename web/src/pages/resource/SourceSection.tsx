@@ -19,16 +19,15 @@ import {
 	firstSourceError,
 	isRevisionConflict,
 	shortSha,
-	sourceDockerfile,
 	sourceErrors,
-	sourceFolder,
+	sourceFields,
 	sourceToForm,
 	type SourceForm,
 } from "@/lib/github-source";
 import { toast } from "@/lib/toast";
 import { KeyValues } from "@/pages/settings/parts";
 
-import { buildStatusStyle } from "./builds";
+import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
 import { SourceFields } from "./SourceFields";
 import { SettingsBlock } from "./SettingsSections";
 import type { RegionView } from "./model";
@@ -68,7 +67,7 @@ export function SourceSection({
 	const [disconnectError, setDisconnectError] = useState<string | null>(null);
 
 	const source = saved.data?.source;
-	const lastBuild = builds.builds.find((build) => build.sourceType === "github");
+	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
 	const reload = async () => {
 		await saved.refetch();
 	};
@@ -290,15 +289,7 @@ function EditSourceDialog({
 						if (firstSourceError(errors) !== null || save.isPending) return;
 						setMessage(null);
 						save.mutate(
-							{
-								resourceId,
-								environmentId,
-								revision,
-								repository: form.repository.trim(),
-								branch: form.branch.trim(),
-								folder: sourceFolder(form),
-								...(sourceDockerfile(form) === undefined ? {} : { dockerfilePath: sourceDockerfile(form) }),
-							},
+							{ resourceId, environmentId, revision, ...sourceFields(form) },
 							{
 								onSuccess: () => {
 									void onSaved();

@@ -68,7 +68,7 @@ export function SourceFields({
 			</Notice>
 		);
 	}
-	const repositoryOptions = repositories.repositories.map((r) => ({
+	const repositoryOptions = repositories.items.map((r) => ({
 		value: r.fullName,
 		label: r.fullName,
 		detail: r.private ? "private" : "public",
@@ -105,14 +105,14 @@ export function SourceFields({
 					disabled={disabled || account === ""}
 					mono
 					onChange={(repository) => {
-						const picked = repositories.repositories.find((r) => r.fullName === repository);
+						const picked = repositories.items.find((r) => r.fullName === repository);
 						onChange({ installationId: account, repository, branch: picked?.defaultBranch ?? "" });
 					}}
 				/>
 			</Field>
 			<Field label="Branch" error={shownErrors.branch}>
 				<SearchSelect
-					options={branches.branches.map((b) => ({ value: b, label: b }))}
+					options={branches.items.map((b) => ({ value: b, label: b }))}
 					value={value.branch}
 					placeholder={value.repository === "" ? "Choose a repository first" : "Choose a branch"}
 					searchPlaceholder="Search branches"

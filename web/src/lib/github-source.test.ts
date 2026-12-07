@@ -16,7 +16,6 @@ import {
 	folderError,
 	isGitHubUnavailable,
 	isRevisionConflict,
-	sameSource,
 	shortSha,
 	sourceDockerfile,
 	sourceErrors,
@@ -70,13 +69,6 @@ test("a saved source selects the installation whose account owns the repository"
 		dockerfilePath: "Dockerfile.prod",
 	});
 	expect(sourceToForm(source, []).installationId).toBe("");
-});
-
-test("two forms are the same source when their saved values match", () => {
-	expect(sameSource(form, { ...form, folder: "." })).toBe(true);
-	expect(sameSource(form, { ...form, folder: "" })).toBe(true);
-	expect(sameSource(form, { ...form, branch: "dev" })).toBe(false);
-	expect(sameSource(form, { ...form, dockerfilePath: "Dockerfile" })).toBe(false);
 });
 
 test("a commit shows its first seven characters", () => {

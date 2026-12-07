@@ -1,7 +1,7 @@
 import { createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
@@ -14,9 +14,9 @@ import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
 import {
+	BUILD_OUTPUT_TYPE,
 	EMPTY_PROGRESS,
-	sourceDockerfile,
-	sourceFolder,
+	sourceFields,
 	type SourceForm,
 	type SourceProgress,
 } from "@/lib/github-source";
@@ -34,8 +34,6 @@ export interface DeployError {
 	message: string;
 	field: ApiFieldError | null;
 }
-
-const BUILD_OUTPUT_TYPE = "dockerfile";
 
 function sizing(form: NewResourceForm, defaults: DefaultServiceConfig) {
 	const port = form.port.trim() === "" ? undefined : Number(form.port);
@@ -129,9 +127,7 @@ export function useServiceDeploy(
 	const [deployError, setDeployError] = useState<DeployError | null>(
 		resumed?.resourceId === undefined ? null : { message: RESUMED_TEXT, field: null },
 	);
-	const [retryable, setRetryable] = useState(resumed?.resourceId !== undefined);
-	const [sourceLocked, setSourceLocked] = useState(resumed?.sourceSaved === true);
-	const sourceProgressRef = useRef<SourceProgress>({ ...EMPTY_PROGRESS, ...resumed });
+	const [progress, setProgress] = useState<SourceProgress>({ ...EMPTY_PROGRESS, ...resumed });
 
 	const removed = async (resourceId: string) => {
 		try {
@@ -197,8 +193,8 @@ export function useServiceDeploy(
 		form: NewResourceForm,
 		defaults: DefaultServiceConfig,
 		source: SourceForm,
+		done: SourceProgress,
 	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
-		const done = sourceProgressRef.current;
 		const size = sizing(form, defaults);
 		let step = "create the service";
 		try {
@@ -213,16 +209,7 @@ export function useServiceDeploy(
 				step = "save the repository";
 				const github = createClient(GitHubService, transport);
 				const { revision } = await github.getSource({ resourceId, environmentId: env.id });
-				const dockerfilePath = sourceDockerfile(source);
-				await github.setSource({
-					resourceId,
-					environmentId: env.id,
-					revision,
-					repository: source.repository.trim(),
-					branch: source.branch.trim(),
-					folder: sourceFolder(source),
-					...(dockerfilePath === undefined ? {} : { dockerfilePath }),
-				});
+				await github.setSource({ resourceId, environmentId: env.id, revision, ...sourceFields(source) });
 				done.sourceSaved = true;
 			}
 			if (done.buildId === undefined) {
@@ -252,14 +239,17 @@ export function useServiceDeploy(
 	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
 		setDeployError(null);
 		setIsPending(true);
+		const done = { ...progress };
 		const result =
-			form.source === undefined ? await attempt(form, defaults) : await attemptSource(form, defaults, form.source);
+			form.source === undefined
+				? await attempt(form, defaults)
+				: await attemptSource(form, defaults, form.source, done);
 		setRetainedResourceId(result.resourceId);
 		if (form.source !== undefined) {
-			setSourceLocked(sourceProgressRef.current.sourceSaved);
-			onProgress?.({ ...sourceProgressRef.current });
+			const next = result.error === null ? EMPTY_PROGRESS : done;
+			setProgress(next);
+			onProgress?.(next);
 		}
-		setRetryable(form.source !== undefined && result.error !== null && result.resourceId !== undefined);
 		setIsPending(false);
 		setDeployError(result.error);
 		void invalidateDeploys(queryClient, transport, workspaceId, result.resourceId);
@@ -271,9 +261,9 @@ export function useServiceDeploy(
 		isPending,
 		resourceId: retainedResourceId,
 		/** A service from a repository whose deployment failed after it was created; deploying again continues it. */
-		retryable,
+		retryable: progress.resourceId !== undefined,
 		/** The repository is saved for the service; changing the form no longer changes what a retry builds. */
-		sourceLocked,
+		sourceLocked: progress.sourceSaved,
 		deployError,
 		deploy,
 		clearError: () => {

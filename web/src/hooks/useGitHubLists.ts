@@ -5,22 +5,32 @@ import { useEffect } from "react";
 // A list longer than this many pages is cut off; the search box narrows what was loaded.
 const MAX_PAGES = 30;
 
-function useRestOfPages(pages: {
-	hasNextPage: boolean;
-	isFetchingNextPage: boolean;
-	isError: boolean;
-	data: { pages: unknown[] } | undefined;
-	fetchNextPage: () => unknown;
-}) {
+/** Every item of a list the server pages, requested one page after another. */
+function useAllPages<P, T>(
+	pages: {
+		hasNextPage: boolean;
+		isFetchingNextPage: boolean;
+		isLoading: boolean;
+		error: unknown;
+		data: { pages: P[] } | undefined;
+		fetchNextPage: () => unknown;
+	},
+	items: (page: P) => T[],
+) {
 	const loaded = pages.data?.pages.length ?? 0;
-	const more = pages.hasNextPage && !pages.isFetchingNextPage && !pages.isError && loaded < MAX_PAGES;
-	// The list is paged by the server; the rest of it is requested one page after another.
+	const more = pages.hasNextPage && !pages.isFetchingNextPage && pages.error === null && loaded < MAX_PAGES;
 	useEffect(() => {
 		if (more) void pages.fetchNextPage();
 	}, [more, pages]);
+	return {
+		items: pages.data?.pages.flatMap(items) ?? [],
+		loading: pages.isLoading,
+		loadingMore: pages.hasNextPage,
+		error: pages.error,
+	};
 }
 
-/** Every repository an installation can read, loaded page by page. */
+/** Every repository an installation can read. */
 export function useRepositories(workspaceId: string, installationId: string) {
 	const pages = useInfiniteQuery(
 		listRepositories,
@@ -31,16 +41,10 @@ export function useRepositories(workspaceId: string, installationId: string) {
 			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
-	useRestOfPages(pages);
-	return {
-		repositories: pages.data?.pages.flatMap((page) => page.repositories) ?? [],
-		loading: pages.isPending && pages.fetchStatus !== "idle",
-		loadingMore: pages.hasNextPage,
-		error: pages.error,
-	};
+	return useAllPages(pages, (page) => page.repositories);
 }
 
-/** Every branch of a repository, loaded page by page. */
+/** Every branch of a repository. */
 export function useBranches(workspaceId: string, repository: string) {
 	const pages = useInfiniteQuery(
 		listBranches,
@@ -51,11 +55,5 @@ export function useBranches(workspaceId: string, repository: string) {
 			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
-	useRestOfPages(pages);
-	return {
-		branches: pages.data?.pages.flatMap((page) => page.branches) ?? [],
-		loading: pages.isPending && pages.fetchStatus !== "idle",
-		loadingMore: pages.hasNextPage,
-		error: pages.error,
-	};
+	return useAllPages(pages, (page) => page.branches);
 }

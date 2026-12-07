@@ -11,6 +11,7 @@ import { Spinner } from "@/components/design/Spinner";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import {
 	clearPending,
+	EXPIRED,
 	pendingFrom,
 	readPending,
 	setupFailure,
@@ -22,10 +23,6 @@ import { redirectTo } from "@/lib/redirect";
 import { orgSettingsPath } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 
-const EXPIRED: SetupFailure = {
-	message: "This connection link expired or was already used. Start the connection again.",
-	retry: true,
-};
 const INCOMPLETE: SetupFailure = {
 	message:
 		"This page is the end of a GitHub connection, and the link is missing what it needs. Start again from the organization settings.",
@@ -81,14 +78,14 @@ export function GitHubSetup() {
 		);
 	}, [step, pending, failure, installationId, orgId, returnTo, start, complete, navigate]);
 
-	const retry = () => {
-		if (orgId === null) return;
+	// A new connection goes to the install page, or straight to authorize for an installation the host already named.
+	const startOver = (org: string, installed?: string) => {
 		start.mutate(
-			{ orgId },
+			{ orgId: org },
 			{
 				onSuccess: (next) => {
-					writePending(pendingFrom(next, orgId, returnTo));
-					redirectTo(next.installUrl);
+					writePending(pendingFrom(next, org, returnTo, installed));
+					redirectTo(installed === undefined ? next.installUrl : next.authorizeUrl);
 				},
 				onError: (err) => {
 					setRejected(setupFailure(err));
@@ -119,18 +116,7 @@ export function GitHubSetup() {
 									type="button"
 									disabled={start.isPending}
 									onClick={() => {
-										start.mutate(
-											{ orgId },
-											{
-												onSuccess: (next) => {
-													writePending(pendingFrom(next, orgId, returnTo, step.installationId));
-													redirectTo(next.authorizeUrl);
-												},
-												onError: (err) => {
-													setRejected(setupFailure(err));
-												},
-											},
-										);
+										startOver(orgId, step.installationId);
 									}}
 								>
 									Connect
@@ -169,7 +155,13 @@ export function GitHubSetup() {
 				action={
 					<>
 						{failure.retry && orgId !== null && (
-							<Button type="button" disabled={start.isPending} onClick={retry}>
+							<Button
+								type="button"
+								disabled={start.isPending}
+								onClick={() => {
+									startOver(orgId);
+								}}
+							>
 								Try again
 							</Button>
 						)}

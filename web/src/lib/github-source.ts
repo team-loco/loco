@@ -85,13 +85,20 @@ export function sourceDockerfile(form: Pick<SourceForm, "dockerfilePath">): stri
 	return trimmed === "" ? undefined : trimmed;
 }
 
-export function repositoryOwner(repository: string): string {
-	return repository.split("/")[0] ?? "";
+/** The fields of a source as the API saves them. */
+export function sourceFields(form: SourceForm) {
+	const dockerfilePath = sourceDockerfile(form);
+	return {
+		repository: form.repository.trim(),
+		branch: form.branch.trim(),
+		folder: sourceFolder(form),
+		...(dockerfilePath === undefined ? {} : { dockerfilePath }),
+	};
 }
 
 /** The form for a saved source: its account is the installation whose account owns the repository. */
 export function sourceToForm(source: Source, installations: readonly Installation[]): SourceForm {
-	const owner = repositoryOwner(source.repository).toLowerCase();
+	const owner = (source.repository.split("/")[0] ?? "").toLowerCase();
 	const installation = installations.find((i) => i.accountLogin.toLowerCase() === owner);
 	return {
 		installationId: installation === undefined ? "" : installation.id.toString(),
@@ -100,15 +107,6 @@ export function sourceToForm(source: Source, installations: readonly Installatio
 		folder: source.folder,
 		dockerfilePath: source.dockerfilePath ?? "",
 	};
-}
-
-export function sameSource(a: SourceForm, b: SourceForm): boolean {
-	return (
-		a.repository === b.repository &&
-		a.branch === b.branch &&
-		sourceFolder(a) === sourceFolder(b) &&
-		(sourceDockerfile(a) ?? "") === (sourceDockerfile(b) ?? "")
-	);
 }
 
 export function shortSha(commit: string): string {
@@ -141,5 +139,8 @@ export function isRevisionConflict(error: unknown): boolean {
 		!hasDetail(error, InstallationRequiredSchema)
 	);
 }
+
+/** The build output type of a deployment that runs a build. */
+export const BUILD_OUTPUT_TYPE = "dockerfile";
 
 export const UNAVAILABLE_TEXT = "Deploying from a repository isn't set up on this Loco server.";

@@ -2,17 +2,16 @@ import { clone, create } from "@bufbuild/protobuf";
 import { BuildSourceSchema, DeploymentSpecSchema, type DeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { getServiceSpec, specForRegions } from "@/lib/deployment-utils";
+import { BUILD_OUTPUT_TYPE } from "@/lib/github-source";
 
 import type { RegionView } from "./model";
 import { currentSources } from "./redeploy";
-
-export const BUILD_SOURCE_TYPE = "dockerfile";
 
 /** The deployment spec with its image replaced by the output of a build. */
 export function specWithBuild(spec: DeploymentSpec, buildId: string): DeploymentSpec {
 	const next = clone(DeploymentSpecSchema, spec);
 	if (next.spec.case === "service") {
-		next.spec.value.build = create(BuildSourceSchema, { type: BUILD_SOURCE_TYPE, buildId });
+		next.spec.value.build = create(BuildSourceSchema, { type: BUILD_OUTPUT_TYPE, buildId });
 	}
 	return next;
 }
