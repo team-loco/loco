@@ -53,7 +53,6 @@ type GitHubServer struct {
 	// app is nil when the server has no GitHub App.
 	app   *githubapp.App
 	state authStore
-	now   func() time.Time
 }
 
 func NewGitHubServer(db *pgxpool.Pool, queries genDb.Querier, app *githubapp.App) *GitHubServer {
@@ -63,7 +62,6 @@ func NewGitHubServer(db *pgxpool.Pool, queries genDb.Querier, app *githubapp.App
 		authz:   authz.New(queries),
 		app:     app,
 		state:   pgAuthStore{pool: db, queries: queries, maxSignIns: maxAuthStates},
-		now:     time.Now,
 	}
 }
 
@@ -104,7 +102,7 @@ func (s *GitHubServer) StartInstallation(
 	return &githubv1.StartInstallationResponse{
 		InstallUrl:   app.InstallURL(state),
 		AuthorizeUrl: app.AuthorizeURL(state),
-		ExpiresAt:    timestamppb.New(s.now().Add(gitHubInstallTTL)),
+		ExpiresAt:    timestamppb.New(time.Now().Add(gitHubInstallTTL)),
 	}, nil
 }
 

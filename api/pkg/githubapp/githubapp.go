@@ -90,11 +90,10 @@ type Commit struct {
 type App struct {
 	config Config
 	client *http.Client
-	now    func() time.Time
 }
 
 func New(config Config, client *http.Client) *App {
-	return &App{config: config, client: client, now: time.Now}
+	return &App{config: config, client: client}
 }
 
 // InstallURL is GitHub's page that installs the app; GitHub sends state back to the setup URL.
@@ -306,7 +305,7 @@ func (a *App) appToken() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create the GitHub App signer: %w", err)
 	}
-	now := a.now()
+	now := time.Now()
 	token, err := jwt.Signed(signer).Claims(jwt.Claims{
 		Issuer:   strconv.FormatInt(a.config.AppID, 10),
 		IssuedAt: jwt.NewNumericDate(now.Add(-jwtBackdate)),

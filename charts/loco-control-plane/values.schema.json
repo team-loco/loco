@@ -210,9 +210,6 @@
         "github": {
           "type": "object",
           "properties": {
-            "apiUrl": {
-              "type": "string"
-            },
             "appId": {
               "type": [
                 "integer",
@@ -240,9 +237,6 @@
                 }
               },
               "additionalProperties": false
-            },
-            "url": {
-              "type": "string"
             }
           },
           "additionalProperties": false
