@@ -18,12 +18,12 @@ import { useNow } from "@/hooks/useNow";
 import { aroundWindow } from "@/lib/obs-time";
 import { cn, formatShortId } from "@/lib/utils";
 import { auditPath, resourcePath, webhooksPath } from "@/lib/routes";
-import { agoLabel, formatFullTime } from "@/lib/time";
+import { formatFullTime, formatRelative } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { useObs } from "./context";
 import { PlainCode } from "./shared";
-import { eventDataLabel, eventJson, eventValue, producerText, severityStyle, type EventItem } from "./events";
+import { type EventItem, eventDataLabel, eventJson, eventValue, producerText, severityStyle } from "./events";
 import { quoteValue, withToken } from "./query";
 
 export function EventIcon({ item }: { item: EventItem }) {
@@ -198,7 +198,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 			<SheetBody>
 				<div className="flex flex-wrap items-center gap-2 text-[12px] text-fg3">
 					<time dateTime={new Date(item.ts).toISOString()}>{formatFullTime(item.ts, false, pref)}</time>
-					<span>{agoLabel(item.ts, now.getTime())}</span>
+					<span>{formatRelative(item.ts, now.getTime(), { past: true })}</span>
 					{admin && (
 						<Button
 							className="ml-auto"

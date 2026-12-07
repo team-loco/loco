@@ -15,7 +15,7 @@ import { PlusIcon } from "lucide-react";
 
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -28,17 +28,17 @@ import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal, pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { resolveWindow } from "@/lib/obs-time";
 import { newResourcePath } from "@/lib/routes";
-import { agoLabel, msToTimestamp } from "@/lib/time";
+import { formatRelative, msToTimestamp } from "@/lib/time";
 import { ENVIRONMENT_EVENT_TYPES, eventInEnvironment, runtimeEvent } from "@/lib/runtime-events";
 
 import { useObs } from "./context";
 import { EventDetail } from "./EventDetail";
-import { eventItem, producerText, type EventItem, type Severity } from "./events";
+import { type EventItem, type Severity, eventItem, producerText } from "./events";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { EventFilters } from "./EventFilters";
 import { ObsHero, WidenRangeButton } from "./ObsEmpty";
 import { LevelBadge } from "./format";
-import { liveTokens, unquoteValue, type FieldKey, type Level, type Token } from "./query";
+import { type FieldKey, type Level, type Token, liveTokens, unquoteValue } from "./query";
 import { PAGE_SIZES } from "./shared";
 import { LiveButton } from "./Toolbar";
 import { ViewHeader } from "./ViewHeader";
@@ -507,7 +507,7 @@ function eventColumns(nowMs: number): DataColumn<EventItem>[] {
 			meta: { align: "end" },
 			cell: ({ row }) => (
 				<span className="truncate font-mono text-[12px] whitespace-nowrap text-fg3">
-					{agoLabel(row.original.ts, nowMs)}
+					{formatRelative(row.original.ts, nowMs, { past: true })}
 				</span>
 			),
 		},

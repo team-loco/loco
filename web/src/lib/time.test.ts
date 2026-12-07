@@ -1,25 +1,56 @@
 import { expect, test } from "bun:test";
 
-import { agoLabel, daysAgoLabel, formatDateTime, shortDurationLabel } from "./time";
+import { formatDate, formatDateTime, formatDuration, formatRelative } from "./time";
 
-test("agoLabel gives just now, then minutes, hours and days", () => {
+test("formatRelative gives just now, then minutes, hours and days", () => {
 	const now = Date.UTC(2026, 0, 10);
-	expect(agoLabel(now - 10_000, now)).toBe("just now");
-	expect(agoLabel(now - 5 * 60_000, now)).toBe("5m ago");
-	expect(agoLabel(now - 3 * 3_600_000, now)).toBe("3h ago");
-	expect(agoLabel(now - 2 * 86_400_000, now)).toBe("2d ago");
-	expect(agoLabel(now - 26 * 3_600_000, now)).toBe("1d ago");
-	expect(agoLabel(now - 14.9 * 60_000, now)).toBe("14m ago");
+	expect(formatRelative(now - 10_000, now)).toBe("just now");
+	expect(formatRelative(now - 5 * 60_000, now)).toBe("5m ago");
+	expect(formatRelative(now - 3 * 3_600_000, now)).toBe("3h ago");
+	expect(formatRelative(now - 2 * 86_400_000, now)).toBe("2d ago");
+	expect(formatRelative(now - 26 * 3_600_000, now)).toBe("1d ago");
+	expect(formatRelative(now - 14.9 * 60_000, now)).toBe("14m ago");
+	expect(formatRelative(0, now)).toBe("—");
 });
 
-test("daysAgoLabel gives today, yesterday, days and then months", () => {
+test("formatRelative looks ahead", () => {
+	expect(formatRelative(10 * 60_000, 0)).toBe("in 10m");
+	expect(formatRelative(30_000, 0)).toBe("in under a minute");
+	expect(formatRelative(3 * 86_400_000, 0)).toBe("in 3d");
+});
+
+test("formatRelative keeps two units when precise", () => {
+	const now = 1_000_000_000;
+	expect(formatRelative(now + (4 * 60 + 4) * 60_000, now, { precise: true })).toBe("in 4h 4m");
+	expect(formatRelative(now + (28 * 60 + 5) * 60_000, now, { precise: true })).toBe("in 1d 4h");
+	expect(formatRelative(now - (19 * 60 + 55) * 60_000, now, { precise: true })).toBe("19h 55m ago");
+	expect(formatRelative(now + 12 * 60_000, now, { precise: true })).toBe("in 12m");
+});
+
+test("formatRelative stays relative at any age", () => {
+	const now = Date.UTC(2026, 11, 7);
+	expect(formatRelative(now - 29 * 86_400_000, now)).toBe("29d ago");
+	expect(formatRelative(now - 45 * 86_400_000, now)).toBe("45d ago");
+	expect(formatRelative(now + 40 * 86_400_000, now)).toBe("in 40d");
+});
+
+test("formatRelative reads a past event with a slightly future timestamp as just now", () => {
 	const now = Date.UTC(2026, 0, 10);
-	const day = 86_400_000;
-	expect(daysAgoLabel(now - 3_600_000, now)).toBe("today");
-	expect(daysAgoLabel(now - 1.5 * day, now)).toBe("yesterday");
-	expect(daysAgoLabel(now - 5 * day, now)).toBe("5 days ago");
-	expect(daysAgoLabel(now - 45 * day, now)).toBe("a month ago");
-	expect(daysAgoLabel(now - 95 * day, now)).toBe("3 months ago");
+	expect(formatRelative(now + 30_000, now, { past: true })).toBe("just now");
+	expect(formatRelative(now, now)).toBe("just now");
+	expect(formatRelative(now + 90_000, now, { past: true })).toBe("just now");
+});
+
+test("formatRelative keeps a genuine future time under a minute", () => {
+	const now = Date.UTC(2026, 0, 10);
+	expect(formatRelative(now + 30_000, now)).toBe("in under a minute");
+	expect(formatRelative(now + 5 * 60_000, now)).toBe("in 5m");
+});
+
+test("formatDate gives the date, or a dash when there is no time", () => {
+	const utc = { zone: "utc", clock: "24" } as const;
+	expect(formatDate(Date.UTC(2026, 10, 18), utc)).toBe("Nov 18, 2026");
+	expect(formatDate(undefined, utc)).toBe("—");
 });
 
 test("formatDateTime joins the month, day and clock, with seconds on request", () => {
@@ -30,19 +61,30 @@ test("formatDateTime joins the month, day and clock, with seconds on request", (
 	expect(formatDateTime(at, false, true, utc)).toBe("Nov 18, 15:49:07.123");
 });
 
-test("formats short durations with rounded seconds, minutes, hours and days", () => {
+test("formatDuration gives the two largest units", () => {
 	for (const [ms, label] of [
-		[0, "1s"],
+		[0, "0s"],
 		[10_000, "10s"],
-		[29_000, "29s"],
-		[30_000, "1m"],
+		[59_999, "59s"],
+		[60_000, "1m"],
+		[185_000, "3m"],
 		[5 * 60_000, "5m"],
-		[59.5 * 60_000, "1h"],
+		[3_720_000, "1h 2m"],
 		[3 * 3_600_000, "3h"],
-		[23.5 * 3_600_000, "1d"],
+		[(2 * 60 + 5) * 60_000, "2h 5m"],
+		[28 * 3_600_000, "1d 4h"],
 		[2 * 86_400_000, "2d"],
+		[-5, "0s"],
 	] as const)
-		expect(shortDurationLabel(ms)).toBe(label);
+		expect(formatDuration(ms)).toBe(label);
+});
+
+test("formatDuration keeps the seconds of a duration under an hour on request", () => {
+	expect(formatDuration(185_000, { seconds: true })).toBe("3m 5s");
+	expect(formatDuration(108_000, { seconds: true })).toBe("1m 48s");
+	expect(formatDuration(120_000, { seconds: true })).toBe("2m");
+	expect(formatDuration(3_729_000, { seconds: true })).toBe("1h 2m");
+	expect(formatDuration(45_000, { seconds: true })).toBe("45s");
 });
 
 import {

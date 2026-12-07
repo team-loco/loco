@@ -3,13 +3,11 @@ import { useId, useState } from "react";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { isManualJob, TIME_ZONES, describeSchedule } from "@/lib/job";
-import { buildSchedule, parseSchedule, SCHEDULE_PRESETS, type ScheduleParts } from "@/lib/job-schedule";
+import { TIME_ZONES, describeSchedule, isManualJob } from "@/lib/job";
+import { SCHEDULE_PRESETS, type ScheduleParts, buildSchedule, parseSchedule } from "@/lib/job-schedule";
 import type { JobSettings, JobSettingsErrors } from "@/lib/job-form";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, formatRelative } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
-
-import { relativeLabel } from "./runs";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const NON_DIGITS_RE = /\D/g;
@@ -181,7 +179,7 @@ export function JobScheduleEditor({
 					(unchanged ? (
 						nextMs.slice(0, 3).map((ms) => (
 							<span key={ms} className="font-mono text-[12px]">
-								Next: {formatDateTime(ms, false, false, pref)}, {relativeLabel(ms, nowMs)}
+								Next: {formatDateTime(ms, false, false, pref)}, {formatRelative(ms, nowMs)}
 							</span>
 						))
 					) : (

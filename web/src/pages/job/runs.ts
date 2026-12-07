@@ -1,13 +1,13 @@
 import {
 	JobMissedReason,
-	JobRunOutcome,
-	JobRunTrigger,
 	type JobRun,
 	type JobRunAttempt,
+	JobRunOutcome,
+	JobRunTrigger,
 } from "@gen/loco/deployment/v1/job_pb";
 
 import { principalLabel } from "@/lib/deployment-utils";
-import { formatDateTime, formatWeekdayDate, maybeTsMs, shortDurationLabel, type TimePreferences } from "@/lib/time";
+import { type TimePreferences, formatDateTime, formatWeekdayDate, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 
@@ -35,43 +35,9 @@ export function runDurationMs(run: JobRun, nowMs: number): number | undefined {
 	return Math.max(0, (maybeTsMs(run.finishedAt) ?? nowMs) - started);
 }
 
-/** A duration as "42s", "3m 05s" or "1h 02m". */
-export function durationLabel(ms: number): string {
-	const seconds = Math.round(ms / 1000);
-	if (seconds < 60) return `${seconds.toString()}s`;
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes.toString()}m ${(seconds % 60).toString().padStart(2, "0")}s`;
-	return `${Math.floor(minutes / 60).toString()}h ${(minutes % 60).toString().padStart(2, "0")}m`;
-}
-
 /** A time with its weekday: "Tue Dec 1, 02:00". */
 export function weekdayDateTime(ms: number, pref: TimePreferences): string {
 	return `${formatWeekdayDate(ms, pref).split(",")[0] ?? ""} ${formatDateTime(ms, false, false, pref)}`;
-}
-
-/** "in 4h 4m" for a time ahead, "19h 55m ago" for one behind: the two largest units. */
-export function preciseRelativeLabel(ms: number, nowMs: number): string {
-	const diff = ms - nowMs;
-	const minutes = Math.floor(Math.abs(diff) / 60_000);
-	if (minutes < 1) return diff >= 0 ? "in under a minute" : "just now";
-	const days = Math.floor(minutes / 1440);
-	const hours = Math.floor((minutes % 1440) / 60);
-	const rest = minutes % 60;
-	const text =
-		days > 0
-			? `${days.toString()}d ${hours.toString()}h`
-			: hours > 0
-				? `${hours.toString()}h ${rest.toString()}m`
-				: `${rest.toString()}m`;
-	return diff >= 0 ? `in ${text}` : `${text} ago`;
-}
-
-/** "in 5m" for a time ahead, "5m ago" for one behind. */
-export function relativeLabel(ms: number, nowMs: number): string {
-	const diff = ms - nowMs;
-	if (Math.abs(diff) < 60_000) return diff >= 0 ? "in under a minute" : "just now";
-	const short = shortDurationLabel(Math.abs(diff));
-	return diff >= 0 ? `in ${short}` : `${short} ago`;
 }
 
 /** Whether a run still holds its job's single run slot. */

@@ -29,9 +29,10 @@ import { workspacePath } from "@/lib/routes";
 import { userLabel } from "@/lib/user";
 
 import { EnvironmentsSection } from "./EnvironmentsSection";
-import { formatDay, KeyValues, SettingsCard, SettingsSection } from "./parts";
+import { KeyValues, SettingsCard, SettingsSection } from "./parts";
 import { RetentionSection } from "./RetentionSection";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
+import { formatDate, maybeTsMs } from "@/lib/time";
 
 const MAX_NAME = 63;
 const MAX_DESCRIPTION = 256;
@@ -78,7 +79,7 @@ export function WorkspaceTab({
 	const canAdmin = level >= 3;
 	const shownErr = dirty ? nameErr : null;
 	const creator = users.find((u) => u.id === ws.createdBy);
-	const createdDay = formatDay(ws.createdAt, timePref);
+	const createdDay = formatDate(maybeTsMs(ws.createdAt), timePref);
 	const created = creator ? `${createdDay} by ${userLabel(creator)}` : createdDay;
 
 	const nRes = ws.resourceCount;

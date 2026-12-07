@@ -1,14 +1,7 @@
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Fragment, type ReactNode } from "react";
 
 import { Section } from "@/components/design/Page";
-import { formatMonthDayYear, maybeTsMs, type TimePreferences } from "@/lib/time";
 import { cn } from "@/lib/utils";
-
-export function formatDay(ts: Timestamp | undefined, pref: TimePreferences): string {
-	const ms = maybeTsMs(ts);
-	return ms === undefined ? "—" : formatMonthDayYear(ms, pref);
-}
 
 export function SettingsCard({ className, children }: { className?: string; children: ReactNode }) {
 	return <section className={cn("min-w-0 overflow-hidden rounded-card bg-panel", className)}>{children}</section>;

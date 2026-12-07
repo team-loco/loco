@@ -21,11 +21,10 @@ import { Pager } from "@/components/design/Pager";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
-import { tookLabel } from "@/lib/activity-deploys";
 import { deploymentImage, deploymentTrigger } from "@/lib/deployment-utils";
 import { getErrorMessage } from "@/lib/error-handler";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { maybeTsMs } from "@/lib/time";
+import { formatDuration, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
@@ -240,7 +239,7 @@ function rolloutColumns({
 			meta: { align: "end", cellClassName: TIME_CELL },
 			cell: ({ row: { original: rollout } }) => {
 				const tooks = rollout.rows.flatMap((r) => tookMs(r.dep) ?? []);
-				return tooks.length === rollout.rows.length ? tookLabel(Math.max(...tooks)) : "—";
+				return tooks.length === rollout.rows.length ? formatDuration(Math.max(...tooks), { seconds: true }) : "—";
 			},
 		},
 		{

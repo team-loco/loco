@@ -4,7 +4,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
 import { getErrorMessage } from "@/lib/error-handler";
 import { ENVIRONMENT_EVENT_TYPES } from "@/lib/runtime-events";
-import { formatClock, shortDurationLabel } from "@/lib/time";
+import { formatClock, formatDuration } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useObs } from "../context";
 import { EventIcon } from "../EventDetail";
@@ -100,9 +100,9 @@ export function TraceEvents({
 	const window = WINDOWS.find((w) => w.value === minutes)?.label ?? "";
 	const when = (ts: number) =>
 		ts < start
-			? `${shortDurationLabel(start - ts)} before`
+			? `${formatDuration(start - ts)} before`
 			: ts > end
-				? `${shortDurationLabel(ts - end)} after`
+				? `${formatDuration(ts - end)} after`
 				: "During this trace";
 	return (
 		<section aria-label="Trace events" className="flex min-w-0 flex-col gap-1 px-5 pt-3 pb-4">

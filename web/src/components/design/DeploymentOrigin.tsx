@@ -1,9 +1,9 @@
-import { DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { KeyRoundIcon } from "lucide-react";
 import { CellText } from "./DataTable";
 import { DeploymentStatusBadge } from "./StatusBadge";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { agoLabel, formatStarted, readyMs } from "@/lib/time";
+import { formatRelative, formatStarted, readyMs } from "@/lib/time";
 
 import { deploymentActor, deploymentMethod, deploymentRegions } from "@/lib/deployment-utils";
 import { formatShortId } from "@/lib/utils";
@@ -58,7 +58,7 @@ export function DeploymentWhen({ deployment, nowMs }: { deployment: Deployment; 
 	const ready = readyMs(deployment);
 	return (
 		<span title={ready === undefined ? undefined : formatStarted(ready, timePref)}>
-			{ready === undefined ? "—" : agoLabel(ready, nowMs)}
+			{ready === undefined ? "—" : formatRelative(ready, nowMs, { past: true })}
 		</span>
 	);
 }

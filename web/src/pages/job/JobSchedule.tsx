@@ -4,13 +4,13 @@ import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 
 import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
-import { isManualJob, MULTI_REGION_NOTE, describeSchedule } from "@/lib/job";
+import { MULTI_REGION_NOTE, describeSchedule, isManualJob } from "@/lib/job";
 import { runsInSeveralRegions } from "@/lib/job-form";
-import { maybeTsMs } from "@/lib/time";
+import { formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 
 import { OutcomeBadge } from "./OutcomeBadge";
-import { durationLabel, preciseRelativeLabel, runDurationMs, weekdayDateTime } from "./runs";
+import { runDurationMs, weekdayDateTime } from "./runs";
 
 const THEN_COUNT = 2;
 
@@ -121,12 +121,14 @@ export function JobSchedule({
 							<span className="flex items-center gap-2.5">
 								<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
 								{lastDuration !== undefined && (
-									<span className="font-mono text-[13px] text-fg2">{durationLabel(lastDuration)}</span>
+									<span className="font-mono text-[13px] text-fg2">
+										{formatDuration(lastDuration, { seconds: true })}
+									</span>
 								)}
 							</span>
 							{lastEnd !== undefined && (
 								<span className="text-[12.5px] text-fg3">
-									{when(lastEnd)}, {preciseRelativeLabel(lastEnd, nowMs)}
+									{when(lastEnd)}, {formatRelative(lastEnd, nowMs, { precise: true, past: true })}
 								</span>
 							)}
 						</button>
@@ -173,7 +175,7 @@ export function JobSchedule({
 						<>
 							<div className="flex flex-col gap-0.5">
 								<span className="font-mono text-[20px] tracking-[-0.01em]">{when(nextMs)}</span>
-								<span className="text-[12.5px] text-fg3">{preciseRelativeLabel(nextMs, nowMs)}</span>
+								<span className="text-[12.5px] text-fg3">{formatRelative(nextMs, nowMs, { precise: true })}</span>
 							</div>
 							{later.length > 0 && (
 								<div className="mt-1 flex flex-col border-t border-line pt-2.5" data-slot="job-then">
@@ -181,7 +183,7 @@ export function JobSchedule({
 									{later.slice(0, THEN_COUNT).map((t) => (
 										<div key={t} className="flex h-[26px] items-center justify-between gap-2.5 text-[12.5px]">
 											<span className="font-mono">{when(t)}</span>
-											<span className="text-fg3">{preciseRelativeLabel(t, nowMs)}</span>
+											<span className="text-fg3">{formatRelative(t, nowMs, { precise: true })}</span>
 										</div>
 									))}
 								</div>

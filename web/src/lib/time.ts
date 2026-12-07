@@ -18,7 +18,7 @@ export function tsMs(ts: Timestamp | undefined): number {
 	return maybeTsMs(ts) ?? 0;
 }
 
-function pad(n: number, width = 2): string {
+export function pad(n: number, width = 2): string {
 	return n.toString().padStart(width, "0");
 }
 
@@ -151,6 +151,11 @@ export function formatMonthDayYear(ms: number, pref: TimePreferences): string {
 	return formatsFor(pref).monthDayYear.format(ms);
 }
 
+/** A date such as "Nov 18, 2026"; "—" when there is no time. */
+export function formatDate(ms: number | undefined, pref: TimePreferences): string {
+	return ms === undefined || ms === 0 ? "—" : formatMonthDayYear(ms, pref);
+}
+
 export function formatMonthYear(ms: number, pref: TimePreferences): string {
 	return formatsFor(pref).monthYear.format(ms);
 }
@@ -208,34 +213,46 @@ export function formatAxisTime(ms: number, from: number, to: number, pref: TimeP
 	return formatHourMinute(ms, pref);
 }
 
-/** A relative time: "just now", "5m ago", "3h ago", "2d ago". */
-export function agoLabel(ms: number, nowMs: number): string {
+const MINUTE_MS = 60_000;
+
+function suffix(value: number, unit: string): string {
+	return value > 0 ? ` ${value.toString()}${unit}` : "";
+}
+
+/**
+ * A duration as its two largest units: "45s", "3m", "2h 5m", "1d 3h".
+ * `seconds` keeps the seconds of a duration between one minute and one hour: "3m 5s".
+ */
+export function formatDuration(ms: number, { seconds = false }: { seconds?: boolean } = {}): string {
+	const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+	const totalMinutes = Math.floor(totalSeconds / 60);
+	const totalHours = Math.floor(totalMinutes / 60);
+
+	if (totalHours >= 24) return `${Math.floor(totalHours / 24).toString()}d${suffix(totalHours % 24, "h")}`;
+	if (totalHours >= 1) return `${totalHours.toString()}h${suffix(totalMinutes % 60, "m")}`;
+	if (totalMinutes >= 1) return `${totalMinutes.toString()}m${seconds ? suffix(totalSeconds % 60, "s") : ""}`;
+	return `${totalSeconds.toString()}s`;
+}
+
+interface RelativeOptions {
+	/** Keeps two units: "3h 12m ago". */
+	precise?: boolean;
+	/** The time is something that already happened, so a time slightly ahead of now (clock skew) reads as just now. */
+	past?: boolean;
+}
+
+/** A time relative to now: "just now", "5m ago", "3h ago", "2d ago", "in under a minute", "in 5m". */
+export function formatRelative(
+	ms: number,
+	nowMs: number,
+	{ precise = false, past = false }: RelativeOptions = {},
+): string {
 	if (ms === 0) return "—";
-	const mins = Math.floor((nowMs - ms) / 60_000);
-	if (mins < 1) return "just now";
-	if (mins < 60) return `${mins.toString()}m ago`;
-	const hrs = Math.floor(mins / 60);
-	if (hrs < 24) return `${hrs.toString()}h ago`;
-	return `${Math.floor(hrs / 24).toString()}d ago`;
-}
-
-/** A relative day: "today", "yesterday", "5 days ago", "a month ago", "3 months ago". */
-export function daysAgoLabel(ms: number, nowMs: number): string {
-	const days = (nowMs - ms) / 86_400_000;
-	if (days < 1) return "today";
-	if (days < 2) return "yesterday";
-	if (days < 30) return `${Math.round(days).toString()} days ago`;
-	if (days < 60) return "a month ago";
-	return `${Math.round(days / 30).toString()} months ago`;
-}
-
-export function shortDurationLabel(ms: number): string {
-	const mins = Math.max(0, Math.round(ms / 60_000));
-	if (mins < 1) return `${Math.max(1, Math.round(ms / 1000)).toString()}s`;
-	if (mins < 60) return `${mins.toString()}m`;
-	const hrs = Math.round(mins / 60);
-	if (hrs < 24) return `${hrs.toString()}h`;
-	return `${Math.round(hrs / 24).toString()}d`;
+	const diff = past ? Math.min(ms - nowMs, 0) : ms - nowMs;
+	if (Math.abs(diff) < MINUTE_MS) return diff > 0 ? "in under a minute" : "just now";
+	const duration = formatDuration(Math.abs(diff));
+	const text = precise ? duration : (duration.split(" ")[0] ?? duration);
+	return diff > 0 ? `in ${text}` : `${text} ago`;
 }
 
 export function parseClockInput(value: string, pref: TimePreferences): string | null {

@@ -2,15 +2,15 @@ import { listAudit as listAdminAudit } from "@gen/loco/admin/v1/audit-AuditAdmin
 import { createConnectQueryKey, useQuery, useTransport } from "@connectrpc/connect-query";
 import { listAudit } from "@gen/loco/audit/v1/audit-AuditService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
-import { useQueryClient, useQuery as useTanstackQuery } from "@tanstack/react-query";
+import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	BoxIcon,
 	BuildingIcon,
 	CrosshairIcon,
 	GitBranchIcon,
 	HashIcon,
-	PlayIcon,
 	PauseIcon,
+	PlayIcon,
 	ServerIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,7 +23,7 @@ import {
 	parseAsStringLiteral,
 	useQueryStates,
 } from "nuqs";
-import { useLocation, useSearchParams, useParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -43,26 +43,26 @@ import { useAuditSubscription } from "@/hooks/useEventSubscription";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
 import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { useTokenPage } from "@/hooks/useTokenPage";
-import { msParser, type TimeWindow } from "@/lib/obs-time";
+import { type TimeWindow, msParser } from "@/lib/obs-time";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { agoLabel, msToTimestamp } from "@/lib/time";
+import { formatDuration, msToTimestamp } from "@/lib/time";
 import { TimeRangePicker } from "./observability/Toolbar";
 
-import { AUDIT_FILTER_FIXES, auditLink, auditFilterViolations, type DroppedFilter } from "./audit/link";
-import { DroppedFilters, AuditFilterError } from "./audit/AuditFeedback";
+import { AUDIT_FILTER_FIXES, type DroppedFilter, auditFilterViolations, auditLink } from "./audit/link";
+import { AuditFilterError, DroppedFilters } from "./audit/AuditFeedback";
 import { AuditDrawer } from "./audit/AuditDrawer";
 import { ActorFilter, EventFilter } from "./audit/AuditFilters";
 import { AuditTable } from "./audit/AuditTable";
 import {
 	ACTOR_KINDS,
-	actorFilter,
-	auditEvent,
-	auditRow,
 	DEFAULT_RANGE,
-	orgFilterItems,
 	PAGE_SIZES,
 	RANGES,
 	TYPE_ACTORS,
+	actorFilter,
+	auditEvent,
+	auditRow,
+	orgFilterItems,
 } from "./audit/model";
 import { useWorkspaceDetails } from "./audit/useWorkspaceDetails";
 import { AUDIT_EVENT_TYPES, type AuditUser } from "./settings/audit-events";
@@ -502,7 +502,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 						label={
 							first === undefined || last === undefined
 								? ""
-								: `${tokenPageLabel(stack.length, size, rows.length, total)} events, ${agoLabel(first.ms, now).replace(/ ago$/, "")} to ${agoLabel(last.ms, now)}`
+								: `${tokenPageLabel(stack.length, size, rows.length, total)} events, ${formatDuration(now - first.ms)} to ${formatDuration(now - last.ms)} ago`
 						}
 						page={pager.page}
 						total={rows.length}

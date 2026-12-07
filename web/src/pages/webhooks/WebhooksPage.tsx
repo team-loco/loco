@@ -21,7 +21,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import { WebhookActions } from "./WebhookActions";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal } from "@/lib/paging";
@@ -34,10 +34,10 @@ import { limitReason, limitUsage } from "@/lib/limits";
 
 import { NewWebhookDialog } from "./NewWebhookDialog";
 import { WebhookDrawer } from "./WebhookDrawer";
-import { formatDay } from "../settings/parts";
 import { DOCS_URL } from "../splash/links";
-import { DELIVERY_TICKS, eventsSummary, hasPending, refreshDeliveries, tickStrip, type Tick } from "./webhooks";
+import { DELIVERY_TICKS, type Tick, eventsSummary, hasPending, refreshDeliveries, tickStrip } from "./webhooks";
 import { InlineCode } from "@/components/design/InlineCode";
+import { formatDate, maybeTsMs } from "@/lib/time";
 
 const PENDING_REFRESH_MS = 5_000;
 const WEBHOOK_DOCS = `${DOCS_URL}/operations/webhooks/`;
@@ -259,7 +259,7 @@ export function WebhooksPage({
 
 function Created({ webhook }: { webhook: Webhook }) {
 	const timePref = useTimePreferences();
-	return <>{formatDay(webhook.createdAt, timePref)}</>;
+	return <>{formatDate(maybeTsMs(webhook.createdAt), timePref)}</>;
 }
 
 function webhookColumns({

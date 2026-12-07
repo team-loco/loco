@@ -3,7 +3,7 @@ import { CopyIcon, PencilIcon, RocketIcon, ScrollTextIcon, Settings2Icon, Trash2
 import { createContext, use, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
-import { ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
+import { type ResourceReservation, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Skeleton } from "@/components/design/Skeleton";
 import { reservationLabel } from "@/lib/reservation";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -20,21 +20,21 @@ import { type Glyph, StatusGlyph } from "@/components/design/StatusGlyph";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { DRAFT_NOTE } from "@/lib/drafts";
 import { draftSearch, observabilityPath, resourcePath } from "@/lib/routes";
-import { agoLabel, formatMonthDayYear } from "@/lib/time";
+import { formatMonthDayYear, formatRelative } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { DiscardDraftDialog } from "@/pages/resources/DiscardDraftDialog";
 
 import {
-	cellSummary,
+	type DraftRow,
 	ENV_PREFIX,
+	type EnvCell,
+	type ListRow,
+	type ResourceRow,
+	cellSummary,
 	isDraftRow,
 	linkEnvironment,
 	replicasLabel,
 	rowName,
-	type DraftRow,
-	type EnvCell,
-	type ListRow,
-	type ResourceRow,
 } from "./table";
 
 export interface ResourceCellValues {
@@ -72,7 +72,7 @@ function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
 		style.label,
 		rollout?.label ?? "",
 		cell.note,
-		cell.deployedMs === 0 ? "" : `deployed ${agoLabel(cell.deployedMs, nowMs)}`,
+		cell.deployedMs === 0 ? "" : `deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	]
 		.filter((s) => s !== "")
 		.join(", ");

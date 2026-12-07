@@ -1,24 +1,24 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import {
-	DeploymentStatus,
-	PlacementStatus,
 	type Deployment,
 	type DeploymentPlacement,
+	DeploymentStatus,
+	PlacementStatus,
 	type Replica,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { type Resource, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
 import type { Glyph } from "@/components/design/StatusGlyph";
 import type { Alert } from "@/lib/alerts";
 import {
+	deploymentBuild,
 	deploymentProblem,
 	desiredReplicas,
-	deploymentBuild,
 	isInFlight,
 	placementPhase,
 } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
-import { agoLabel, maybeTsMs, readyMs, tsMs } from "@/lib/time";
+import { formatDuration, formatRelative, maybeTsMs, readyMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 export const RECENT_MS = 30 * 60_000;
@@ -119,21 +119,10 @@ export function clockLabel(ms: number): string {
 	return `${Math.floor(seconds / 60).toString()}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
-/** A duration with units, such as "59s", "4m 49s" or "1h 2m". */
-export function tookLabel(ms: number): string {
-	const total = Math.max(0, Math.floor(ms / 1000));
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const seconds = total % 60;
-	if (hours > 0) return minutes > 0 ? `${hours.toString()}h ${minutes.toString()}m` : `${hours.toString()}h`;
-	if (minutes > 0) return seconds > 0 ? `${minutes.toString()}m ${seconds.toString()}s` : `${minutes.toString()}m`;
-	return `${seconds.toString()}s`;
-}
-
 export function finishedLabel(d: Deployment, nowMs: number): string {
 	const created = maybeTsMs(d.createdAt) ?? nowMs;
 	const end = readyMs(d) ?? maybeTsMs(d.completedAt) ?? created;
-	return `took ${tookLabel(end - created)}, ${agoLabel(end, nowMs)}`;
+	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, { past: true })}`;
 }
 
 /** The resource/region keys of the deployments in flight. */

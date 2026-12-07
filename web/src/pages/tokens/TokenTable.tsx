@@ -2,13 +2,13 @@ import { CopyIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Token } from "@gen/loco/token/v1/token_pb";
 
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { LEVEL_LABEL } from "@/hooks/useMyScopes";
-import { agoLabel, maybeTsMs } from "@/lib/time";
+import { formatRelative, maybeTsMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
@@ -50,7 +50,9 @@ export function CreatorCell({ token, creator, now }: { token: Token; creator: Cr
 			<MemberAvatar name={name} email="" avatarUrl={creator?.avatarUrl ?? ""} className="size-[22px] shrink-0" />
 			<span className="flex min-w-0 flex-col gap-px">
 				<span className="truncate text-[13px] text-foreground">{name}</span>
-				{created !== undefined && <span className="font-mono text-[11px] text-fg3">{agoLabel(created, now)}</span>}
+				{created !== undefined && (
+					<span className="font-mono text-[11px] text-fg3">{formatRelative(created, now, { past: true })}</span>
+				)}
 			</span>
 		</span>
 	);

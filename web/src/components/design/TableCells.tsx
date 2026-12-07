@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "./Button";
 import { useCopy } from "@/hooks/useCopy";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { agoLabel, formatFullTime } from "@/lib/time";
+import { formatFullTime, formatRelative } from "@/lib/time";
 
 /** Text with a copy button that shows while the row is hovered or the button has focus. */
 export function CopyCell({ children, copy, label }: { children: ReactNode; copy: string; label: string }) {
@@ -32,7 +32,7 @@ export function TimeAgo({ ms, nowMs }: { ms: number | undefined; nowMs: number }
 	const timePref = useTimePreferences();
 	return (
 		<span title={ms === undefined ? undefined : formatFullTime(ms, false, timePref)}>
-			{ms === undefined ? "—" : agoLabel(ms, nowMs)}
+			{ms === undefined ? "—" : formatRelative(ms, nowMs, { past: true })}
 		</span>
 	);
 }

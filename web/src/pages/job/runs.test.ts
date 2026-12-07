@@ -10,16 +10,13 @@ import {
 } from "@gen/loco/deployment/v1/job_pb";
 
 import {
-	durationLabel,
 	filterOutcomes,
 	logWindow,
-	relativeLabel,
 	runDurationMs,
 	runLogQuery,
 	triggerLabel,
 	attemptDurationMs,
 	attemptOutcome,
-	preciseRelativeLabel,
 	runRegions,
 } from "./runs";
 
@@ -56,22 +53,6 @@ describe("runDurationMs", () => {
 	});
 });
 
-describe("durationLabel", () => {
-	test("reads seconds, minutes and hours", () => {
-		expect(durationLabel(42_000)).toBe("42s");
-		expect(durationLabel(185_000)).toBe("3m 05s");
-		expect(durationLabel(3_720_000)).toBe("1h 02m");
-	});
-});
-
-describe("relativeLabel", () => {
-	test("looks ahead and behind", () => {
-		expect(relativeLabel(10 * 60_000, 0)).toBe("in 10m");
-		expect(relativeLabel(0, 10 * 60_000)).toBe("10m ago");
-		expect(relativeLabel(30_000, 0)).toBe("in under a minute");
-	});
-});
-
 describe("runLogQuery", () => {
 	test("selects the run by its ID", () => {
 		expect(runLogQuery("0199b6c4-5d1e-7f00-8000-000000000a02")).toBe("@run:0199b6c4-5d1e-7f00-8000-000000000a02");
@@ -86,16 +67,6 @@ describe("logWindow", () => {
 	test("ends now for a run still going and starts a minute before now for one not started", () => {
 		expect(logWindow(10 * 60_000, undefined, 15 * 60_000)).toEqual({ from: 9 * 60_000, to: 15 * 60_000 });
 		expect(logWindow(undefined, undefined, 15 * 60_000)).toEqual({ from: 14 * 60_000, to: 15 * 60_000 });
-	});
-});
-
-describe("preciseRelativeLabel", () => {
-	const now = 1_000_000_000;
-	test("names the two largest units", () => {
-		expect(preciseRelativeLabel(now + (4 * 60 + 4) * 60_000, now)).toBe("in 4h 4m");
-		expect(preciseRelativeLabel(now + (28 * 60 + 5) * 60_000, now)).toBe("in 1d 4h");
-		expect(preciseRelativeLabel(now - (19 * 60 + 55) * 60_000, now)).toBe("19h 55m ago");
-		expect(preciseRelativeLabel(now + 12 * 60_000, now)).toBe("in 12m");
 	});
 });
 

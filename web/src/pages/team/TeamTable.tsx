@@ -1,29 +1,29 @@
 import type { Invitation } from "@gen/loco/org/v1/org_pb";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuTrigger,
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
+	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { agoLabel, formatMonthYear, tsMs } from "@/lib/time";
+import { formatMonthYear, formatRelative, tsMs } from "@/lib/time";
 import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "./MemberAvatar";
-import { levelOf, ROLE_HINT, roleLabel, roleOf, untilLabel, type Member, type Role, type TeamRow } from "./model";
+import { type Member, ROLE_HINT, type Role, type TeamRow, levelOf, roleLabel, roleOf, untilLabel } from "./model";
 
 export interface RowActions {
 	meId: string;
@@ -82,7 +82,7 @@ function Person({ row, now, actions }: { row: TeamRow; now: number; actions: Row
 	if (row.kind === "invitation") {
 		const { invitation } = row;
 		const inviter = invitation.invitedBy;
-		const sent = agoLabel(tsMs(invitation.createdAt), now);
+		const sent = formatRelative(tsMs(invitation.createdAt), now, { past: true });
 		return (
 			<span className="flex min-w-0 items-center gap-2.5">
 				<MemberAvatar name="" email={invitation.email} avatarUrl="" className="size-[30px] shrink-0" />
@@ -216,7 +216,13 @@ function Joined({ row, now }: { row: TeamRow; now: number }) {
 	const pref = useTimePreferences();
 	if (row.kind === "invitation") {
 		const expires = tsMs(row.invitation.expiresAt);
-		return <>{expires <= now ? `expired ${agoLabel(expires, now)}` : `expires ${untilLabel(expires, now)}`}</>;
+		return (
+			<>
+				{expires <= now
+					? `expired ${formatRelative(expires, now, { past: true })}`
+					: `expires ${untilLabel(expires, now)}`}
+			</>
+		);
 	}
 	const joined = row.member.member.joinedAt;
 	return joined ? <>{formatMonthYear(tsMs(joined), pref)}</> : <Dash />;
@@ -379,7 +385,9 @@ function teamColumns(now: number, accessLoading: boolean, actions: RowActions): 
 			cell: ({ row: { original: row } }) => {
 				if (row.kind === "invitation") return <Dash />;
 				const last = row.member.member.lastLoginAt;
-				return <span title="Last recorded sign-in">{last ? agoLabel(tsMs(last), now) : <Dash />}</span>;
+				return (
+					<span title="Last recorded sign-in">{last ? formatRelative(tsMs(last), now, { past: true }) : <Dash />}</span>
+				);
 			},
 		},
 		{

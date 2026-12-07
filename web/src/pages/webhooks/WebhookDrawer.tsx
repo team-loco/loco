@@ -4,9 +4,9 @@ import type { Webhook, WebhookDelivery } from "@gen/loco/webhook/v1/webhook_pb";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import {
+	listWebhookDeliveries,
 	listWebhooks,
 	redeliverWebhookDelivery,
-	listWebhookDeliveries,
 } from "@gen/loco/webhook/v1/webhook-WebhookService_connectquery";
 import { useState } from "react";
 
@@ -24,20 +24,19 @@ import { useNow } from "@/hooks/useNow";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { formatTotal, tokenPageLabel, tokenPager } from "@/lib/paging";
-import { formatClock, tsMs } from "@/lib/time";
+import { formatClock, formatDate, maybeTsMs, tsMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { WebhookActions } from "./WebhookActions";
-import { formatDay } from "../settings/parts";
 import {
+	STATUS_FAILED,
+	STATUS_SUCCEEDED,
 	deliveryDetail,
 	deliveryLabel,
 	deliveryTick,
 	deliveryWhen,
-	refreshDeliveries,
 	groupWebhookEvents,
-	STATUS_FAILED,
-	STATUS_SUCCEEDED,
+	refreshDeliveries,
 } from "./webhooks";
 import { withCode } from "@/components/design/InlineCode";
 
@@ -214,7 +213,8 @@ function WebhookDetail({
 					</dd>
 					<dt className="text-fg3">Created</dt>
 					<dd className="m-0">
-						{formatDay(webhook.createdAt, timePref)}, {formatClock(tsMs(webhook.createdAt), false, timePref)}
+						{formatDate(maybeTsMs(webhook.createdAt), timePref)},{" "}
+						{formatClock(tsMs(webhook.createdAt), false, timePref)}
 					</dd>
 					<dt className="text-fg3">ID</dt>
 					<dd className="m-0">
@@ -231,7 +231,8 @@ function WebhookDetail({
 						<>
 							<dt className="text-fg3">Signing</dt>
 							<dd className="m-0">
-								Also signed with the previous secret until {formatDay(webhook.previousSecretExpiresAt, timePref)},{" "}
+								Also signed with the previous secret until{" "}
+								{formatDate(maybeTsMs(webhook.previousSecretExpiresAt), timePref)},{" "}
 								{formatClock(tsMs(webhook.previousSecretExpiresAt), false, timePref)}
 							</dd>
 						</>
@@ -366,7 +367,7 @@ function DeliveryList({
 						<span className="truncate font-mono text-[12px]">{d.eventType}</span>
 						<span
 							className="text-right font-mono text-[11.5px] whitespace-nowrap text-fg3"
-							title={`${formatDay(d.createdAt, timePref)}, ${formatClock(tsMs(d.createdAt), false, timePref)}`}
+							title={`${formatDate(maybeTsMs(d.createdAt), timePref)}, ${formatClock(tsMs(d.createdAt), false, timePref)}`}
 						>
 							{deliveryWhen(d, nowMs)}
 						</span>

@@ -17,7 +17,6 @@ import {
 	rolloutReadyLabel,
 	rollingOutRegions,
 	runningDeployRegions,
-	tookLabel,
 	withoutRunningDeploys,
 } from "./activity-deploys";
 import type { Alert } from "./alerts";
@@ -146,17 +145,6 @@ test("finishedLabel gives the run time and when it ended", () => {
 		completedAt: timestampFromMs(NOW - MIN),
 	});
 	expect(finishedLabel(superseded, NOW)).toBe("took 59s, 6m ago");
-});
-
-test("tookLabel writes units", () => {
-	expect([0, 59_000, 60_000, 289_000, 3_600_000, 3_729_000].map(tookLabel)).toEqual([
-		"0s",
-		"59s",
-		"1m",
-		"4m 49s",
-		"1h",
-		"1h 2m",
-	]);
 });
 
 test("withoutRunningDeploys drops rollout alerts a deploy card covers", () => {

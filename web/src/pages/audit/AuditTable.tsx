@@ -3,13 +3,13 @@ import { CpuIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 
 import { RemoveColumnButton } from "@/components/design/ColumnPicker";
 import { CopyButton } from "@/components/design/CopyButton";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { useLayout } from "@/lib/layout";
-import { agoLabel, formatClock } from "@/lib/time";
+import { formatClock, formatRelative } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
-import { dayLabel, type AuditRow } from "./model";
+import { type AuditRow, dayLabel } from "./model";
 import { Badge } from "@/components/design/Badge";
 import { OperatorTag } from "./OperatorTag";
 
@@ -189,7 +189,7 @@ function auditColumns(
 function AuditTime({ row, nowMs }: { row: AuditRow; nowMs: number }) {
 	const timePref = useTimePreferences();
 	return (
-		<span className="font-mono text-[12px] text-fg2" title={agoLabel(row.ms, nowMs)}>
+		<span className="font-mono text-[12px] text-fg2" title={formatRelative(row.ms, nowMs, { past: true })}>
 			{formatClock(row.ms, false, timePref)}
 		</span>
 	);

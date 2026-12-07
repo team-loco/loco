@@ -6,23 +6,23 @@ import {
 	getDeploymentCancelImpact,
 } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import {
-	DeploymentStatus,
 	type Activity,
 	type Deployment,
+	DeploymentStatus,
 	type FinishedRegion,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
-import { useId, useState, type ReactElement } from "react";
+import { type ReactElement, useId, useState } from "react";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
 import { Checkbox } from "@/components/design/Checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
-import { StatusGlyph, type Glyph } from "@/components/design/StatusGlyph";
+import { type Glyph, StatusGlyph } from "@/components/design/StatusGlyph";
 import { useDeploymentWatch } from "@/hooks/useDeploymentWatch";
 import { useNow } from "@/hooks/useNow";
-import { cancelable, canceledNote, placementReadyLabel, tookLabel } from "@/lib/activity-deploys";
+import { cancelable, canceledNote, placementReadyLabel } from "@/lib/activity-deploys";
 import {
 	deploymentProblem,
 	getServiceSpec,
@@ -35,12 +35,13 @@ import {
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { parseImage } from "@/lib/image";
 import { formatCpu, formatMemory, parseCpuMilli, parseMemMi } from "@/lib/quantity";
-import { maybeTsMs, tsMs } from "@/lib/time";
+import { formatDuration, formatFullTime, maybeTsMs, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
 import { buildTookMs, isBuildFinished } from "./builds";
 import {
+	type RolloutStep,
 	deploymentElapsedMs,
 	laneState,
 	progressDeployments,
@@ -50,13 +51,11 @@ import {
 	servingDeployments,
 	showsCard,
 	triggeredByLabel,
-	type RolloutStep,
 } from "./deployment-progress";
 import { DeploymentEvents } from "./DeploymentEvents";
 import { LogsLink, ProblemBanner, ReplicaGroups } from "./DeploymentRollout";
-import { formatFullTime } from "./format";
-import { depImage, depTag, regionDeployment, tookMs, type RegionView } from "./model";
-import { RolloutFlow, type FlowNode } from "./RolloutFlow";
+import { type RegionView, depImage, depTag, regionDeployment, tookMs } from "./model";
+import { type FlowNode, RolloutFlow } from "./RolloutFlow";
 import { withCode } from "@/components/design/InlineCode";
 
 function regionPhase(m: RolloutMember): DeploymentStatus {
@@ -201,7 +200,7 @@ function ProgressPanel({
 				? "skipped"
 				: buildStep.state === "pending" || buildTook === undefined
 					? ""
-					: tookLabel(buildTook),
+					: formatDuration(buildTook, { seconds: true }),
 		extra: "",
 	};
 	const deployTook = tookMs(deployment);
@@ -215,7 +214,7 @@ function ProgressPanel({
 				key: `rg:${m.region.name}`,
 				label: "Deploy",
 				state,
-				duration: state === "done" && deployTook !== undefined ? tookLabel(deployTook) : "",
+				duration: state === "done" && deployTook !== undefined ? formatDuration(deployTook, { seconds: true }) : "",
 				extra: started ? `${placementReadyLabel(m.deployment, memberPlacement)} ready` : "",
 			},
 		};

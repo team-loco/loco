@@ -1,8 +1,8 @@
-import { DeploymentStatus, type DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
+import { type DeploymentBucket, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { formatCount } from "@/lib/format";
 import { imageTag } from "@/lib/image";
-import { agoLabel, maybeTsMs, tsMs } from "@/lib/time";
+import { formatRelative, maybeTsMs, tsMs } from "@/lib/time";
 
 const EDGE = 0.015;
 const BAD_SHARE = 0.3;
@@ -135,7 +135,7 @@ export function deployMarkers(
 export function markerTip(s: DeploySummary, nowMs: number): string {
 	if (s.only !== undefined) {
 		const verb = s.only.failed ? "failed" : "deployed";
-		return `${s.only.version}, ${s.only.resource}\n${verb} ${agoLabel(s.only.createdMs, nowMs)}`;
+		return `${s.only.version}, ${s.only.resource}\n${verb} ${formatRelative(s.only.createdMs, nowMs, { past: true })}`;
 	}
 	const more = s.moreNames > 0 ? ` +${s.moreNames.toString()}` : "";
 	const failed = s.failed > 0 ? `, ${s.failed.toString()} failed` : "";

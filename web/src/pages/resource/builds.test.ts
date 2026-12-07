@@ -13,7 +13,6 @@ import {
 	buildTookMs,
 	canCancelBuild,
 	emptyBuildLogText,
-	formatBuildDuration,
 } from "./builds";
 
 const BUILD_ID = "0199d1c2-0000-7000-8000-00000000b001";
@@ -42,9 +41,6 @@ describe("builds", () => {
 		});
 		const took = buildTookMs(done);
 		expect(took).toBe(108_000);
-		expect(formatBuildDuration(took ?? 0)).toBe("1m 48s");
-		expect(formatBuildDuration(38_000)).toBe("38s");
-		expect(formatBuildDuration(62 * MINUTE_MS)).toBe("1h 2m");
 		expect(buildTookMs(build(BuildStatus.RUNNING, { startedAt: msToTimestamp(CREATED_MS) }))).toBeUndefined();
 	});
 

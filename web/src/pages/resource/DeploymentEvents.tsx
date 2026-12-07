@@ -15,11 +15,9 @@ import { useEventSubscription } from "@/hooks/useEventSubscription";
 import { getErrorMessage } from "@/lib/error-handler";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { observabilityPath } from "@/lib/routes";
-import { maybeTsMs } from "@/lib/time";
+import { formatFullTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { asSeverity, eventSummary, producerText, severityStyle } from "@/pages/observability/events";
-
-import { formatFullTime } from "./format";
 
 const EVENT_LIMIT = 20;
 const REFRESH_MS = 2_000;

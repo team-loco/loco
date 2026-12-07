@@ -11,7 +11,7 @@ import { Button } from "@/components/design/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { formatMemory } from "@/lib/quantity";
-import { agoLabel, maybeTsMs } from "@/lib/time";
+import { formatRelative, maybeTsMs } from "@/lib/time";
 import { logsAtHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -200,7 +200,9 @@ export function ReplicaCells({
 				{replicas.length === 0 && <span className="text-[12px] text-fg3">No replicas reported</span>}
 				{stale && (
 					<span className="ml-1 text-[12px] text-fg3">
-						{reportedMs === undefined ? "Not reported yet" : `Last reported ${agoLabel(reportedMs, nowMs)}`}
+						{reportedMs === undefined
+							? "Not reported yet"
+							: `Last reported ${formatRelative(reportedMs, nowMs, { past: true })}`}
 					</span>
 				)}
 			</span>

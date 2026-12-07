@@ -1,4 +1,4 @@
-import type { TimePreferences } from "@/lib/time";
+import { type TimePreferences, formatDate, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { deleteOrg, updateOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
@@ -17,11 +17,11 @@ import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { CopyId } from "@/components/design/CopyId";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { DangerZone } from "@/components/design/DangerZone";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
-import { LimitedAction, LimitUsageCount } from "@/components/design/LimitedAction";
+import { LimitUsageCount, LimitedAction } from "@/components/design/LimitedAction";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { SaveBar } from "@/components/design/SaveBar";
@@ -40,7 +40,7 @@ import { settingsPath } from "@/lib/routes";
 import { userLabel } from "@/lib/user";
 
 import { LimitsSection } from "./LimitsSection";
-import { formatDay, KeyValues, SettingsCard, SettingsSection } from "./parts";
+import { KeyValues, SettingsCard, SettingsSection } from "./parts";
 import { InlineCode, InlineCodeList, withCode } from "@/components/design/InlineCode";
 
 const MAX_NAME = 100;
@@ -116,7 +116,7 @@ function workspaceColumns({
 			minSize: 100,
 			meta: { hideOnMobile: true },
 			cell: ({ row: { original: w } }) => (
-				<CellText text={formatDay(w.createdAt, timePref)} className="font-mono text-[12px] text-fg3" />
+				<CellText text={formatDate(maybeTsMs(w.createdAt), timePref)} className="font-mono text-[12px] text-fg3" />
 			),
 		},
 	];
@@ -326,7 +326,7 @@ export function OrgTab({
 		</Button>
 	);
 	const creator = userName(org.createdBy);
-	const createdDay = formatDay(org.createdAt, timePref);
+	const createdDay = formatDate(maybeTsMs(org.createdAt), timePref);
 
 	return (
 		<div className="flex flex-col gap-[22px]">
