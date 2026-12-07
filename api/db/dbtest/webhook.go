@@ -21,10 +21,7 @@ type Webhook struct {
 // SeedInstallWebhooks creates synthetic receivers without recording setup as an audited API action.
 func SeedInstallWebhooks(ctx context.Context, pool *pgxpool.Pool, provider secretkeys.Provider, hooks []Webhook) error {
 	for _, hook := range hooks {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
+		id := uuid.Must(uuid.NewV7())
 		key, sealed, err := webhooks.SealSecretWithNewKey(ctx, provider, id, hook.Secret)
 		if err != nil {
 			return err
