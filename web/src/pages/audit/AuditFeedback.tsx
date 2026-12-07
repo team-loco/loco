@@ -11,8 +11,9 @@ export function DroppedFilters({ filters, onDismiss }: { filters: DroppedFilter[
 	return (
 		<Notice
 			tone="warn"
+			role="status"
 			title="Some filters in this link couldn’t be used and were left out"
-			className="mx-5 mb-3.5"
+			className="mx-5 mb-3.5 w-auto"
 			action={
 				<Button variant="ghost" size="sm" className="shrink-0" onClick={onDismiss}>
 					Dismiss
