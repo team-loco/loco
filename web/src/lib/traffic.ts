@@ -62,12 +62,6 @@ export function latestTraffic(points: TrafficPoint[], resourceId?: string): Traf
 	return result;
 }
 
-export function errorShare(point: TrafficPoint | undefined): number | undefined {
-	if (point?.requests === undefined) return undefined;
-	if (point.requests === 0) return 0;
-	return point.errors === undefined ? undefined : (point.errors / point.requests) * 100;
-}
-
 const SMALLEST_SHOWN = 0.01;
 const MS_PER_SECOND = 1000;
 const AXIS_INTERVALS = 4;

@@ -22,6 +22,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter } from "@/components/de
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { Skeleton } from "@/components/design/Skeleton";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { Textarea } from "@/components/design/Textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { resourcesPath, secretsPath, withEnv } from "@/lib/routes";
@@ -163,8 +164,7 @@ export function EnvironmentsSection({
 	const remove = useMutation(deleteEnvironment);
 	const [editing, setEditing] = useState<Environment | "new" | null>(null);
 	const [deleting, setDeleting] = useState<Environment | null>(null);
-	const [lastDeleted, setLastDeleted] = useState<Environment | null>(null);
-	if (deleting !== null && deleting !== lastDeleted) setLastDeleted(deleting);
+	const lastDeleted = useHeldWhileClosed(deleting, deleting !== null);
 	const secretsQuery = useQuery(listSecrets, { environmentId: deleting?.id ?? "" }, { enabled: deleting !== null });
 
 	const environments = envsQuery.data?.environments ?? [];

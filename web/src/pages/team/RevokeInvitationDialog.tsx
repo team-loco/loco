@@ -1,9 +1,9 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { revokeInvitation } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import type { Invitation } from "@gen/loco/org/v1/org_pb";
-import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { toastConnectError } from "@/lib/error-handler";
 
 export function RevokeInvitationDialog({
@@ -16,8 +16,7 @@ export function RevokeInvitationDialog({
 	onRevoked: (email: string) => void;
 }) {
 	const mutation = useMutation(revokeInvitation);
-	const [shown, setShown] = useState<Invitation | null>(invitation);
-	if (invitation !== null && invitation !== shown) setShown(invitation);
+	const shown = useHeldWhileClosed(invitation, invitation !== null);
 	const email = shown?.email ?? "";
 
 	const confirm = async () => {

@@ -23,7 +23,7 @@ import {
 } from "@/lib/routes";
 import { configuredRegions } from "@/lib/resource-regions";
 
-import { liveTokens, narrow, QUERY_PARSERS, queryStr, queryValues, toQuery, type Token } from "./query";
+import { liveTokens, QUERY_PARSERS, queryStr, queryValues, toQuery, type Token } from "./query";
 import { EVENTS_MAX_MS, toWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 
 const SERIES_COLORS = 8;
@@ -292,14 +292,4 @@ export function useObs(): ObsContextValue {
 export function useObsNow(intervalMs: number): number {
 	const { refreshedAt } = useObs();
 	return Math.max(useNow(intervalMs).getTime(), refreshedAt);
-}
-
-export function filteredResources(view: ObservabilityView, all: ObsResource[], tokens: Token[]): ObsResource[] {
-	const names = narrow(
-		all.map((r) => r.slug),
-		liveTokens(view, tokens, "resource"),
-	);
-	if (names === null) return all;
-	const set = new Set(names);
-	return all.filter((r) => set.has(r.slug));
 }

@@ -12,6 +12,7 @@ import { Pager } from "@/components/design/Pager";
 import { SearchInput } from "@/components/design/SearchInput";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { LEVEL_LABEL } from "@/hooks/useMyScopes";
 import { toastConnectError } from "@/lib/error-handler";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
@@ -47,8 +48,7 @@ export function WorkspaceAccessDrawer({
 	onClose: () => void;
 	onChanged: () => Promise<void>;
 }) {
-	const [shown, setShown] = useState<Member | null>(member);
-	if (member !== null && member !== shown) setShown(member);
+	const shown = useHeldWhileClosed(member, member !== null);
 	const [, setAccessParams] = useQueryStates(ACCESS_PARAMS, { history: "replace" });
 	const user = shown?.member.user;
 	return (

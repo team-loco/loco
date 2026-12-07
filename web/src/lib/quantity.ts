@@ -1,5 +1,5 @@
 export const MILLI_PER_CORE = 1000;
-const MI_PER_GI = 1024;
+export const MI_PER_GI = 1024;
 export const BYTES_PER_MI = 1_048_576;
 const CPU_DECIMALS = 3;
 const GI_DECIMALS = 1;

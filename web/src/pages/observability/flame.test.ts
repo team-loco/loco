@@ -5,12 +5,13 @@ import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
 import {
 	descendantIds,
 	failingSpan,
-	flameLayout,
+	traceLayout,
 	FULL_ZOOM,
 	lineage,
 	selfTime,
 	spanSelfTimes,
 	serviceShares,
+	zoomLayout,
 	zoomTo,
 } from "./flame";
 import { spanStart, summarizeTraces } from "./traces";
@@ -40,7 +41,7 @@ function trace() {
 
 describe("flame graph layout", () => {
 	test("places each span by start offset and duration on the first available row beneath its parent", () => {
-		const { blocks, depth } = flameLayout(trace(), FULL_ZOOM);
+		const { blocks, depth } = zoomLayout(traceLayout(trace()), FULL_ZOOM);
 		expect(depth).toBe(3);
 		const dbBlock = blocks.find((b) => b.span.spanId === "db");
 		expect(dbBlock?.depth).toBe(2);
@@ -49,7 +50,7 @@ describe("flame graph layout", () => {
 	});
 
 	test("zooming keeps only overlapping spans and clips them to the window", () => {
-		const { blocks } = flameLayout(trace(), { a: 0.55, b: 0.75 });
+		const { blocks } = zoomLayout(traceLayout(trace()), { a: 0.55, b: 0.75 });
 		expect(blocks.map((b) => b.span.spanId).toSorted()).toEqual(["api", "root"]);
 		const apiBlock = blocks.find((b) => b.span.spanId === "api");
 		expect(apiBlock?.left).toBe(0);
@@ -102,7 +103,7 @@ function summaryOf(spans: ReturnType<typeof span>[]) {
 
 test("concurrent siblings occupy separate rows beneath their parent", () => {
 	const summary = summaryOf([root, span("a", "root", 100, 400n), span("b", "root", 200, 400n)]);
-	const { blocks, depth } = flameLayout(summary, FULL_ZOOM);
+	const { blocks, depth } = zoomLayout(traceLayout(summary), FULL_ZOOM);
 	expect(blocks.map((b) => [b.span.spanId, b.depth])).toEqual([
 		["root", 0],
 		["a", 1],
@@ -119,7 +120,7 @@ test("a child outliving its parent cannot collide with the next sibling's child"
 		span("b", "root", 400, 300n),
 		span("nested", "b", 450, 100n),
 	]);
-	const { blocks } = flameLayout(summary, FULL_ZOOM);
+	const { blocks } = zoomLayout(traceLayout(summary), FULL_ZOOM);
 	expect(blocks.map((b) => [b.span.spanId, b.depth])).toEqual([
 		["root", 0],
 		["a", 1],
@@ -127,7 +128,7 @@ test("a child outliving its parent cannot collide with the next sibling's child"
 		["b", 1],
 		["nested", 3],
 	]);
-	const zoomed = flameLayout(summary, { a: 0.4, b: 0.6 });
+	const zoomed = zoomLayout(traceLayout(summary), { a: 0.4, b: 0.6 });
 	for (const block of zoomed.blocks) {
 		const original = blocks.find((b) => b.span.spanId === block.span.spanId);
 		if (original === undefined) throw new Error("Missing unzoomed block");
@@ -147,7 +148,7 @@ test("random trace rows contain no overlapping intervals and follow their parent
 			spans.push(
 				span(String(index), spans[random(spans.length)]?.spanId ?? "root", random(1000), BigInt(random(500) + 1)),
 			);
-		const { blocks, depth } = flameLayout(summaryOf(spans), FULL_ZOOM);
+		const { blocks, depth } = zoomLayout(traceLayout(summaryOf(spans)), FULL_ZOOM);
 		const byId = new Map(blocks.map((b) => [b.span.spanId, b]));
 		expect(blocks).toHaveLength(spans.length);
 		expect(depth).toBe(Math.max(...blocks.map((b) => b.depth)) + 1);
@@ -190,7 +191,7 @@ test("ranks distinct resources separately when service names match", () => {
 
 test("zero-duration spans reserve separate clickable rows", () => {
 	const summary = summaryOf([span("one", "", 0, 0n), span("two", "", 0, 0n)]);
-	const layout = flameLayout(summary, FULL_ZOOM);
+	const layout = zoomLayout(traceLayout(summary), FULL_ZOOM);
 	expect(layout.blocks.map((block) => block.depth)).toEqual([0, 1]);
 	expect(layout.depth).toBe(2);
 });

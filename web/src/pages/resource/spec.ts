@@ -219,8 +219,6 @@ interface SpecChange {
 	to: string | null;
 }
 
-export const ABSENT = "—";
-
 function healthLine(dep: Deployment): string | null {
 	const hc = getServiceSpec(dep)?.healthCheck;
 	if (hc === undefined) return null;
@@ -258,10 +256,4 @@ export function specRows(from: Deployment, to: Deployment): SpecRow[] {
 	const keys = [...new Set([...Object.keys(fEnv), ...Object.keys(tEnv)])].toSorted();
 	for (const k of keys) push(`env.${k}`, fEnv[k] ?? null, tEnv[k] ?? null);
 	return out;
-}
-
-export function specChanges(from: Deployment, to: Deployment): SpecChange[] {
-	return specRows(from, to)
-		.filter((row) => !row.same)
-		.map(({ label, from: a, to: b }) => ({ label, from: a, to: b }));
 }
