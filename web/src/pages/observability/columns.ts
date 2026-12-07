@@ -1,4 +1,4 @@
-import { createParser } from "nuqs";
+import { createParser, parseAsArrayOf, parseAsString } from "nuqs";
 
 import { LEVEL_LABEL } from "./format";
 import { CLUSTER_ATTRIBUTE, type LogRow } from "./rows";
@@ -70,16 +70,18 @@ export const MIN_COLUMN_WIDTH = 56;
 export const MAX_COLUMN_WIDTH = 640;
 const TRACE_PREFIX = 12;
 
+const columnList = parseAsArrayOf(parseAsString);
+
 export const columnsParser = createParser<ColumnKey[]>({
 	parse: (raw) => [
 		...new Set(
-			raw.split(",").filter((key) => {
+			(columnList.parse(raw) ?? []).filter((key) => {
 				const attribute = key.startsWith(ATTRIBUTE_PREFIX) && key.length > ATTRIBUTE_PREFIX.length;
 				return Object.hasOwn(LABELS, key) || attribute;
 			}),
 		),
 	],
-	serialize: (columns) => columns.join(","),
+	serialize: (columns) => columnList.serialize(columns),
 	eq: (a, b) => a.join(",") === b.join(","),
 }).withDefault(DEFAULT_COLUMNS);
 

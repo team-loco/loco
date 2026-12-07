@@ -112,7 +112,7 @@ function TraceSession({
 	const firstPageLive = params.live === "1" && params.page.length === 0;
 	const live = firstPageLive && range.kind === "relative";
 	const now = useNow(live ? ARRIVAL_POLL_MS : undefined).getTime();
-	const visibleColumns = [...new Set(params.traceCols)];
+	const visibleColumns = traceColumnKeys(params.traceCols);
 	const attributeKeys = visibleColumns
 		.filter((key) => key.startsWith(ATTRIBUTE_PREFIX))
 		.map((key) => key.slice(ATTRIBUTE_PREFIX.length));
@@ -557,6 +557,19 @@ function keyFits(key: string): boolean {
 	return new TextEncoder().encode(key).length <= MAX_ATTRIBUTE_KEY_BYTES;
 }
 
+/** The URL's trace columns without duplicates or attribute keys the API rejects. */
+function traceColumnKeys(keys: string[]): string[] {
+	let attributes = 0;
+	return [...new Set(keys)].filter((key) => {
+		if (!key.startsWith(ATTRIBUTE_PREFIX)) return true;
+		const name = key.slice(ATTRIBUTE_PREFIX.length);
+		if (name === "" || !keyFits(name)) return false;
+		if (attributes === MAX_ATTRIBUTE_COLUMNS) return false;
+		attributes++;
+		return true;
+	});
+}
+
 /** The time the traces cover, which stays the same while a live window moves past the same traces. */
 function tracesWindow(traces: TraceSummary[]): { from: number; to: number } {
 	const starts = traces.map((trace) => timestampMs(trace.startTime));
@@ -572,7 +585,12 @@ function traceAttributeColumn(id: string, label: string): DataColumn<TraceSummar
 		size: 190,
 		meta: { fit: true, fitMax: 190 },
 		enableSorting: false,
-		cell: ({ row }) => <CellText text={row.original.attributes[key] ?? "—"} className="font-mono" />,
+		cell: ({ row }) => (
+			<CellText
+				text={Object.hasOwn(row.original.attributes, key) ? row.original.attributes[key]! : "—"}
+				className="font-mono"
+			/>
+		),
 	};
 }
 

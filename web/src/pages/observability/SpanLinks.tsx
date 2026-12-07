@@ -70,7 +70,10 @@ export function SpanLinks({
 					<ol className="m-0 flex list-none flex-col gap-3 p-0">
 						{span.links.map((link, index) => {
 							const target = linkedTarget(link.traceId, link.spanId);
-							let title = target === null ? `${link.traceId}, ${link.spanId}` : "Span unavailable";
+							let title =
+								target === null
+									? `${link.traceId || "No trace ID"}, ${link.spanId || "no span ID"}`
+									: "Span unavailable";
 							if (target?.pending === true) title = "Loading linked span…";
 							if (target?.span !== undefined) title = target.span.name || "Unnamed span";
 							return (

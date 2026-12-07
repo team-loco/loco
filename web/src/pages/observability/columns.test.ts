@@ -27,6 +27,8 @@ test("default columns stay out of the URL and custom ones round-trip", () => {
 	const custom = ["level", "replica", "attr:http.method", "source"];
 	expect(load(serialize({ cols: custom })).cols).toEqual(custom);
 	expect(load("?cols=level,constructor,attr:constructor,attr:").cols).toEqual(["level", "attr:constructor"]);
+	const comma = ["level", "attr:a,b"];
+	expect(load(serialize({ cols: comma })).cols).toEqual(comma);
 });
 
 test("attribute columns read log and resource attributes", () => {

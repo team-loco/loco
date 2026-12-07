@@ -739,6 +739,25 @@ test("Live advances trace reads and Pause holds the current window", async () =>
 	}
 });
 
+test("trace columns from the URL drop attribute keys the API rejects", async () => {
+	const { api } = traceApi();
+	const long = `attr:${"k".repeat(257)}`;
+	const extra = Array.from({ length: 33 }, (_, i) => `attr:key${String(i)}`).join(",");
+	await renderTraces(api, `&traceCols=when,attr:,${long},${extra}`);
+	await expect.element(traceRow()).toBeVisible();
+	await expect
+		.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys)
+		.toEqual(Array.from({ length: 32 }, (_, i) => `key${String(i)}`));
+});
+
+test("an attribute column named after an object property shows a dash when absent", async () => {
+	const { api } = traceApi();
+	await renderTraces(api, "&traceCols=when,attr:constructor");
+	await expect.element(page.getByRole("columnheader", { name: "constructor", exact: true })).toBeVisible();
+	await expect.element(traceRow()).toMatchTextContent("—");
+	await expect.element(traceRow()).not.toMatchTextContent(/function/);
+});
+
 test("Live keeps attribute values of the same traces without reading them again", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	try {
