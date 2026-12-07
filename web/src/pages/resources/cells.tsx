@@ -1,6 +1,6 @@
 import { createContext, use } from "react";
 import { Link, useLocation } from "react-router";
-import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
+import type { Deployment, DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
@@ -20,7 +20,7 @@ import { imageVersion } from "@/lib/image";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
-import { formatMonthDayYear, formatRelative } from "@/lib/time";
+import { formatMonthDayYear, formatRelative, readyMs } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
 import { useTimePreferences } from "@/lib/useTimePreferences";
@@ -213,13 +213,14 @@ export function Regions({ row }: { row: ListRow }) {
 	);
 }
 
-function useActiveCell(row: ListRow): EnvCell | undefined {
+/** The newest loaded deployment of the selected environment; a row keeps its deployments newest first. */
+function useLastDeployment(row: ListRow): Deployment | undefined {
 	const { active } = useCells();
-	return active === undefined ? undefined : row.cells.get(active.id);
+	return row.deployments.find((d) => d.environmentId === active?.id);
 }
 
 export function LastDeployCell({ row }: { row: ListRow }) {
-	const last = useActiveCell(row)?.deployment;
+	const last = useLastDeployment(row);
 	if (isDraftRow(row)) return <Mono text={row.image} />;
 	if (last === undefined) return <span className="text-fg4">—</span>;
 	const message = deploymentMessage(last);
@@ -233,8 +234,9 @@ export function LastDeployCell({ row }: { row: ListRow }) {
 
 export function DeployedCell({ row }: { row: ListRow }) {
 	const { nowMs } = useCells();
-	const deployedMs = useActiveCell(row)?.deployedMs ?? 0;
-	return <>{deployedMs === 0 ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
+	const last = useLastDeployment(row);
+	const deployedMs = last === undefined ? undefined : readyMs(last);
+	return <>{deployedMs === undefined ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }
 
 export function TrafficCell({ row }: { row: ListRow }) {

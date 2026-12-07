@@ -1,6 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import {
+	DeploymentSchema,
+	DeploymentService,
+	DeploymentStatus,
+	PlacementStatus,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { expect, test, vi } from "vitest";
@@ -87,6 +93,69 @@ test.each(["dashboard", "resources"] as const)("the %s shows one replica pip row
 	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
 	await expect.element(row).toBeVisible();
 	await expect.poll(() => row.element().querySelectorAll('[data-slot="replica-pips"]').length).toBe(2);
+});
+
+test("last deploy shows the newest deployment when regions run different ones", async () => {
+	const deployment = (id: string, region: string, tag: string, ageMs: number) =>
+		create(DeploymentSchema, {
+			id,
+			resourceId: "res-0",
+			environmentId: "env-1",
+			status: DeploymentStatus.RUNNING,
+			createdAt: timestampFromMs(Date.now() - ageMs),
+			startedAt: timestampFromMs(Date.now() - ageMs),
+			placements: [{ region, live: true, status: PlacementStatus.RUNNING }],
+			spec: {
+				spec: {
+					case: "service",
+					value: {
+						build: { type: "image", image: `registry.example.com/responsive/application:${tag}` },
+						port: 8080,
+						regions: { [region]: { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
+					},
+				},
+			},
+		});
+	const older = deployment("dep-old", "us-ca-1", "v1", 7_200_000);
+	const newer = deployment("dep-new", "us-va-1", "v2", 3_600_000);
+	const twoRegions = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.SERVICE,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.HEALTHY,
+				regions: [
+					{
+						region: "us-ca-1",
+						deploymentId: older.id,
+						servingDeploymentId: older.id,
+						desiredReplicas: 1,
+						readyReplicas: 1,
+					},
+					{
+						region: "us-va-1",
+						deploymentId: newer.id,
+						servingDeploymentId: newer.id,
+						desiredReplicas: 1,
+						readyReplicas: 1,
+					},
+				],
+			},
+		],
+	});
+	const api = dashboardApi()
+		.on(ResourceService, { listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }) })
+		.on(DeploymentService, {
+			getDeployment: (request) => ({ deployment: [older, newer].find((d) => d.id === request.deploymentId) }),
+		});
+	await setup("dashboard", desktop, api);
+	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
+	await expect.element(row.getByText("v2", { exact: true })).toBeVisible();
+	await expect.element(row).toMatchTextContent(/1h ago/);
 });
 
 test("a region only a draft uses is a choice in the region filter", async () => {
