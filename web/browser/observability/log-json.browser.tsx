@@ -128,3 +128,14 @@ for (const body of ["plain text log", "malformed JSON log"])
 		await openLog(body);
 		await expect.element(detail().getByRole("button", { name: "Parsed JSON", exact: true })).toBeDisabled();
 	});
+
+test("plain text log lines keep the Attributes and JSON toggle and its stored view", async () => {
+	localStorage.setItem("loco:log-drawer-view", "json");
+	await setup();
+	await lines().getByRole("row").filter({ hasText: "plain text log" }).click();
+	const view = detail().getByRole("group", { name: "Detail view" });
+	await expect.element(view.getByRole("button", { name: "JSON", exact: true })).toHaveAttribute("aria-pressed", "true");
+	await view.getByRole("button", { name: "Attributes", exact: true }).click();
+	await expect.element(detail().getByRole("textbox", { name: "Filter attributes" })).toBeVisible();
+	expect(localStorage.getItem("loco:log-drawer-view")).toBe("attributes");
+});

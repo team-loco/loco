@@ -114,7 +114,7 @@ export function LogDetail({
 	const { parsedJson: preferParsedJson, setParsedJson } = useLogPreferences();
 	const [view, setView] = useStoredValue("loco:log-drawer-view", "attributes");
 	const [wrapJson, setWrapJson] = useStoredValue("loco:log-drawer-json-wrap", "on");
-	const showJson = view === "json";
+	const showJson = row.json === null && view === "json";
 	const [copied, copy] = useCopy();
 	const style = levelStyle(row.level);
 	const e = row.entry;
@@ -292,17 +292,21 @@ export function LogDetail({
 				)}
 				<div className={cn("flex flex-col gap-2", showJson && "min-h-[160px] flex-1")}>
 					<div className="flex shrink-0 items-center gap-2">
-						<ToggleGroup
-							variant="segmented"
-							aria-label="Detail view"
-							value={[view]}
-							onValueChange={(v: string[]) => {
-								if (v[0] !== undefined) setView(v[0]);
-							}}
-						>
-							<ToggleGroupItem value="attributes">Attributes</ToggleGroupItem>
-							<ToggleGroupItem value="json">JSON</ToggleGroupItem>
-						</ToggleGroup>
+						{row.json === null ? (
+							<ToggleGroup
+								variant="segmented"
+								aria-label="Detail view"
+								value={[view]}
+								onValueChange={(v: string[]) => {
+									if (v[0] !== undefined) setView(v[0]);
+								}}
+							>
+								<ToggleGroupItem value="attributes">Attributes</ToggleGroupItem>
+								<ToggleGroupItem value="json">JSON</ToggleGroupItem>
+							</ToggleGroup>
+						) : (
+							<h3 className="m-0 text-[13px] font-medium">Attributes</h3>
+						)}
 						<span className="flex-1" />
 						{showJson && (
 							<ToggleChip
