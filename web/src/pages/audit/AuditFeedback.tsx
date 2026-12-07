@@ -1,6 +1,6 @@
 import { RotateCcwIcon } from "lucide-react";
 
-import { Banner } from "@/components/design/Banner";
+import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorReceipt } from "@/components/design/ErrorState";
@@ -9,10 +9,10 @@ import { DEFAULT_RANGE } from "./model";
 
 export function DroppedFilters({ filters, onDismiss }: { filters: DroppedFilter[]; onDismiss: () => void }) {
 	return (
-		<Banner
+		<Notice
 			tone="warn"
 			title="Some filters in this link couldn’t be used and were left out"
-			className="mx-5 mt-0 mb-3.5"
+			className="mx-5 mb-3.5"
 			action={
 				<Button variant="ghost" size="sm" className="shrink-0" onClick={onDismiss}>
 					Dismiss
@@ -28,7 +28,7 @@ export function DroppedFilters({ filters, onDismiss }: { filters: DroppedFilter[
 					</li>
 				))}
 			</ul>
-		</Banner>
+		</Notice>
 	);
 }
 

@@ -1,12 +1,11 @@
-import { Banner } from "@/components/design/Banner";
+import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
 import { getErrorMessage } from "@/lib/error-handler";
 
 export function EventStreamNotice({ error, onRetry }: { error: unknown; onRetry: () => void }) {
 	if (error === null) return null;
 	return (
-		<Banner
-			className="mx-0 mt-0"
+		<Notice
 			tone="warn"
 			title="Live updates disconnected"
 			action={
@@ -16,6 +15,6 @@ export function EventStreamNotice({ error, onRetry }: { error: unknown; onRetry:
 			}
 		>
 			{getErrorMessage(error, "Couldn’t receive new events.")} Showing the last loaded events.
-		</Banner>
+		</Notice>
 	);
 }

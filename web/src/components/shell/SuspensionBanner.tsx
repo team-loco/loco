@@ -2,7 +2,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import { getOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import { useParams } from "react-router";
 
-import { Banner } from "@/components/design/Banner";
+import { Notice } from "@/components/design/Notice";
 import { useMyScopes } from "@/hooks/useMyScopes";
 
 import { suspensionReason } from "./suspension";
@@ -22,8 +22,8 @@ export function SuspensionBanner() {
 	const reason = suspensionReason(data?.organization);
 	if (reason === null) return null;
 	return (
-		<Banner title="This organization is suspended.">
+		<Notice tone="bad" title="This organization is suspended." className="mx-[clamp(16px,3vw,28px)] mt-4 w-auto">
 			Its applications are stopped and deployments are refused until it is resumed. Reason: {reason}
-		</Banner>
+		</Notice>
 	);
 }
