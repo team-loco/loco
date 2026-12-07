@@ -195,6 +195,7 @@ func TestAuditCredentialURLs(t *testing.T) {
 		})
 	}
 }
+
 func TestAuditLoginOutput(t *testing.T) {
 	for _, status := range []string{"0", "9"} {
 		t.Run(status, func(t *testing.T) {
@@ -271,4 +272,43 @@ func TestAuditAllowsRenderedCredentialsAndChecksOtherFields(t *testing.T) {
 			}
 		})
 	}
+}
+
+const deviceCodeOutput = "Open http://console.installation.test/device and enter the code ABCD-EFGH\\n"
+
+func fakeLocoadm(t *testing.T, stdout, stderr, tail string) {
+	t.Helper()
+	script := "#!/bin/sh\nprintf '%b' \"$LOGIN_TEST_STDOUT\"\nprintf '%s' \"$LOGIN_TEST_STDERR\" >&2\n" + tail + "\n"
+	fakeCommand(t, locoadmExecutable, script)
+	t.Setenv("LOGIN_TEST_STDOUT", stdout)
+	t.Setenv("LOGIN_TEST_STDERR", stderr)
+}
+
+// fakeCommand writes script as the executable name in a directory that is the whole PATH.
+func fakeCommand(t *testing.T, name, script string) {
+	t.Helper()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// captureOutput runs fn and returns what it wrote to os.Stdout and os.Stderr, in order.
+func captureOutput(t *testing.T, fn func()) string {
+	t.Helper()
+	capture, err := os.CreateTemp(t.TempDir(), "output")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer capture.Close()
+	stdout, stderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = capture, capture
+	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+	fn()
+	output, err := os.ReadFile(capture.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(output)
 }

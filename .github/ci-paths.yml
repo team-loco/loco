@@ -412,8 +412,6 @@ web:
   push: *web
 
 workflows:
-  go:
-    test: [tools/ci-changes]
   pull_request: &workflows
     - "tests/pyproject.toml"
     - "tests/uv.lock"
