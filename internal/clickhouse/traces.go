@@ -55,7 +55,7 @@ func (c *Client) GetTrace(
 		var eventAttributes []map[string]string
 		var linkTraceIDs, linkSpanIDs []string
 		var linkAttributes []map[string]string
-		if err := rows.Scan(
+		if err = rows.Scan(
 			&timestamp,
 			&span.TraceId,
 			&span.SpanId,
@@ -87,10 +87,113 @@ func (c *Client) GetTrace(
 		span.Links = spanLinks(linkTraceIDs, linkSpanIDs, linkAttributes)
 		response.Spans = append(response.Spans, span)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("trace rows iteration: %w", err)
 	}
+	response.LinkedTo, response.LinkedToTruncated, err = c.linkedTo(ctx, req, response.GetSpans())
+	if err != nil {
+		return nil, err
+	}
 	return response, nil
+}
+
+// linkedToLimit caps GetTraceResponse.linked_to, as the proto documents.
+const linkedToLimit = 100
+
+// linkedTo returns the stored spans of other traces that spans link to, looking up the first
+// linkedToLimit such targets, and whether more exist.
+func (c *Client) linkedTo(
+	ctx context.Context,
+	req *observabilityv1.GetTraceRequest,
+	spans []*observabilityv1.TraceSpan,
+) ([]*observabilityv1.TraceLinkTarget, bool, error) {
+	targets, truncated := linkTargets(req.GetParams().GetTraceId(), spans)
+	if len(targets) == 0 {
+		return nil, false, nil
+	}
+	query, args := buildLinkedToQuery(req.GetScope(), targets, c.queryTimeout)
+	rows, err := c.query(ctx, "GetTraceLinkedTo", query, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("clickhouse linked-to query: %w", err)
+	}
+	defer rows.Close()
+	var linkedTo []*observabilityv1.TraceLinkTarget
+	for rows.Next() {
+		span := &observabilityv1.TraceLinkTarget{}
+		var timestamp time.Time
+		if err := rows.Scan(
+			&span.TraceId,
+			&span.SpanId,
+			&span.Name,
+			&span.ServiceName,
+			&timestamp,
+			&span.DurationNanos,
+			&span.StatusCode,
+		); err != nil {
+			return nil, false, fmt.Errorf("scan linked span: %w", err)
+		}
+		span.StartTime = timestamppb.New(timestamp)
+		linkedTo = append(linkedTo, span)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("linked-to rows iteration: %w", err)
+	}
+	return linkedTo, truncated, nil
+}
+
+type spanRef struct{ traceID, spanID string }
+
+// linkTargets returns the distinct link targets in other traces, in span and link order, up to
+// linkedToLimit, and whether more exist.
+func linkTargets(traceID string, spans []*observabilityv1.TraceSpan) ([]spanRef, bool) {
+	var targets []spanRef
+	seen := map[spanRef]bool{}
+	for _, span := range spans {
+		for _, link := range span.GetLinks() {
+			target := spanRef{link.GetTraceId(), link.GetSpanId()}
+			// A link without both IDs names no span.
+			if target.traceID == "" || target.spanID == "" {
+				continue
+			}
+			if target.traceID == traceID || seen[target] {
+				continue
+			}
+			if len(targets) == linkedToLimit {
+				return targets, true
+			}
+			seen[target] = true
+			targets = append(targets, target)
+		}
+	}
+	return targets, false
+}
+
+// buildLinkedToQuery reads the target spans in one query; idx_trace_id selects their granules.
+func buildLinkedToQuery(
+	scope *observabilityv1.Scope,
+	targets []spanRef,
+	timeout time.Duration,
+) (string, []any) {
+	b := &positionalBinder{}
+	where := traceScope(scope, b)
+	placeholders := make([]string, len(targets))
+	for i, target := range targets {
+		placeholders[i] = b.str(target.traceID)
+	}
+	pairs := make([]string, len(targets))
+	for i, target := range targets {
+		pairs[i] = "(" + b.str(target.traceID) + "," + b.str(target.spanID) + ")"
+	}
+	where = append(where,
+		"TraceId IN ("+strings.Join(placeholders, ",")+")",
+		"(TraceId, SpanId) IN ("+strings.Join(pairs, ",")+")",
+	)
+	// DISTINCT folds a span stored more than once into one row.
+	query := "SELECT DISTINCT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
+		"FROM otel_traces WHERE " + strings.Join(where, " AND ") +
+		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC" +
+		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+	return query, b.args
 }
 
 // linkedFromLimit caps GetTraceResponse.linked_from, as the proto documents.

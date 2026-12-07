@@ -23,7 +23,7 @@ import { useObs } from "./context";
 import { useTraceZoom } from "./trace-viewer/useTraceZoom";
 
 import { traceServiceLabel } from "./trace-service";
-import { TRACE_ID_PATTERN, type IncomingLinks, type TraceSummary } from "./traces";
+import { TRACE_ID_PATTERN, type TraceLinks, type TraceSummary } from "./traces";
 
 export function TraceDrawer({
 	onKeyDown,
@@ -35,7 +35,7 @@ export function TraceDrawer({
 	open: boolean;
 	traceId: string;
 	trace: TraceSummary | undefined;
-	incoming: IncomingLinks | undefined;
+	links: TraceLinks | undefined;
 	arriving: boolean;
 	loading: boolean;
 	error: Error | null;
@@ -68,7 +68,7 @@ export function TraceDrawer({
 function TraceView({
 	traceId,
 	trace,
-	incoming,
+	links,
 	arriving,
 	loading,
 	error,
@@ -77,7 +77,7 @@ function TraceView({
 }: {
 	traceId: string;
 	trace: TraceSummary | undefined;
-	incoming: IncomingLinks | undefined;
+	links: TraceLinks | undefined;
 	arriving: boolean;
 	loading: boolean;
 	error: Error | null;
@@ -104,11 +104,13 @@ function TraceView({
 	// The span detail tab belongs to one span; selecting another opens its Attributes.
 	const [spanTab, setSpanTab] = useState({ spanId: "", tab: "Attributes" });
 	// A link to a span the trace lacks, such as an unsampled one, has nowhere to show.
-	const shown: IncomingLinks = {
-		linkedFrom: (incoming?.linkedFrom ?? []).filter((link) =>
+	const shown: TraceLinks = {
+		linkedFrom: (links?.linkedFrom ?? []).filter((link) =>
 			trace?.spans.some((span) => span.spanId === link.targetSpanId),
 		),
-		linkedFromTruncated: incoming?.linkedFromTruncated ?? false,
+		linkedFromTruncated: links?.linkedFromTruncated ?? false,
+		linkedTo: links?.linkedTo ?? [],
+		linkedToTruncated: links?.linkedToTruncated ?? false,
 	};
 	const openLinks = () => {
 		const span = trace?.spans.find(
@@ -130,7 +132,7 @@ function TraceView({
 					pinned={pinned}
 					onHover={setHovered}
 					onPin={setPinned}
-					incoming={shown}
+					links={shown}
 					onLinks={openLinks}
 				/>
 				<SheetBody className="gap-0 p-0 min-[1100px]:overflow-hidden">
@@ -170,7 +172,7 @@ function TraceView({
 					{trace !== undefined && selected !== undefined && (
 						<TraceLogs
 							trace={trace}
-							incoming={shown}
+							links={shown}
 							selected={selected}
 							missing={missing}
 							select={select}

@@ -3,6 +3,7 @@ import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { observabilityMethod, observabilityService, scopedRequest, scopeReady } from "./observability-scope";
 import type { GetTraceResponse } from "@gen/loco/observability/v1/observability_pb";
+import type { TraceLinks } from "@/pages/observability/traces";
 
 export interface TraceScopeOptions {
 	workspaceId: string;
@@ -31,6 +32,8 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 				spans: response.spans,
 				linkedFrom: response.linkedFrom,
 				linkedFromTruncated: response.linkedFromTruncated,
+				linkedTo: response.linkedTo,
+				linkedToTruncated: response.linkedToTruncated,
 			};
 		},
 		enabled: enabled && scopeReady(options) && traceId !== "",
@@ -39,9 +42,7 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 
 export function useGetTrace(
 	options: GetTraceOptions & {
-		refetchInterval: (
-			query: Query<Pick<GetTraceResponse, "spans" | "linkedFrom" | "linkedFromTruncated">>,
-		) => number | false;
+		refetchInterval: (query: Query<TraceLinks & Pick<GetTraceResponse, "spans">>) => number | false;
 	},
 ) {
 	return useQuery({ ...getTraceQueryOptions(useTransport(), options), refetchInterval: options.refetchInterval });

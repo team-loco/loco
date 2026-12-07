@@ -98,8 +98,11 @@ export interface TraceSummary {
 	errors: number;
 }
 
-/** The spans of other traces that link to an open trace, and whether the API capped them. */
-export type IncomingLinks = Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated">;
+/** The spans of other traces that link to or from an open trace, as the API resolved them. */
+export type TraceLinks = Pick<
+	GetTraceResponse,
+	"linkedFrom" | "linkedFromTruncated" | "linkedTo" | "linkedToTruncated"
+>;
 
 export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
 	const groups = new Map<string, TraceSpan[]>();

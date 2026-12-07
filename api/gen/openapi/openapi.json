@@ -18816,6 +18816,19 @@
             "type": "boolean",
             "title": "linked_from_truncated",
             "description": "More spans link to this trace than linked_from holds."
+          },
+          "linkedTo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TraceLinkTarget"
+            },
+            "title": "linked_to",
+            "description": "Spans of other traces in the scope that this trace's spans link to, earliest first. Only the\n first 100 such links, in span order, are looked up. A target outside the scope or no longer\n stored is absent; a target in this trace is in spans."
+          },
+          "linkedToTruncated": {
+            "type": "boolean",
+            "title": "linked_to_truncated",
+            "description": "The trace's spans link to more than 100 spans of other traces, so linked_to may miss some."
           }
         },
         "title": "GetTraceResponse",
@@ -19770,6 +19783,43 @@
         "title": "TraceBucket",
         "additionalProperties": false,
         "description": "TraceBucket summarizes the traces that start within one bucket. Durations are the\n TraceSummary.duration_nanos of those traces."
+      },
+      "loco.observability.v1.TraceLinkTarget": {
+        "type": "object",
+        "properties": {
+          "traceId": {
+            "type": "string",
+            "title": "trace_id"
+          },
+          "spanId": {
+            "type": "string",
+            "title": "span_id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name"
+          },
+          "serviceName": {
+            "type": "string",
+            "title": "service_name"
+          },
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "durationNanos": {
+            "type": "string",
+            "title": "duration_nanos",
+            "format": "int64"
+          },
+          "statusCode": {
+            "type": "string",
+            "title": "status_code"
+          }
+        },
+        "title": "TraceLinkTarget",
+        "additionalProperties": false,
+        "description": "TraceLinkTarget is a span of another trace that a span of this trace links to."
       },
       "loco.observability.v1.TraceLinkedFrom": {
         "type": "object",

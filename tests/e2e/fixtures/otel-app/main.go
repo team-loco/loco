@@ -26,6 +26,7 @@ const (
 	shutdownTimeout          = 10 * time.Second
 	tracerName               = "github.com/team-loco/loco/tests/e2e/fixtures/otel-app"
 	forgedSpanName           = "forged-workspace-span"
+	startSpanName            = "otel-app.start"
 	forgedWorkspaceAttribute = "loco.workspace.id"
 	forgedWorkspaceID        = "forged-workspace"
 	forgedOrgAttribute       = "loco.organization.id"
@@ -37,6 +38,8 @@ type app struct {
 	tracer     trace.Tracer
 	propagator propagation.TextMapPropagator
 	logger     *slog.Logger
+	// start is a stored span every request links to, so the e2e suite can check GetTrace resolves it.
+	start trace.SpanContext
 }
 
 func main() {
@@ -77,10 +80,14 @@ func run(logger *slog.Logger) error {
 	_, forgedSpan := forgedTracer.Start(ctx, forgedSpanName)
 	forgedSpan.End()
 
+	tracer := provider.Tracer(tracerName)
+	_, startSpan := tracer.Start(ctx, startSpanName)
+	startSpan.End()
 	a := &app{
-		tracer:     provider.Tracer(tracerName),
+		tracer:     tracer,
 		propagator: propagation.TraceContext{},
 		logger:     logger,
+		start:      startSpan.SpanContext(),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
@@ -168,6 +175,7 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 		}),
 		Attributes: []attribute.KeyValue{attribute.String("test.link", "retry")},
 	})
+	span.AddLink(trace.Link{SpanContext: a.start})
 
 	w.WriteHeader(http.StatusOK)
 	if _, err := fmt.Fprintln(w, "ok"); err != nil {

@@ -2,7 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
 	ObservabilityService,
+	TraceLinkTargetSchema,
 	TraceLinkedFromSchema,
+	TraceSpanLinkSchema,
 	TraceSpanSchema,
 } from "@gen/loco/observability/v1/observability_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
@@ -222,7 +224,20 @@ test("zooms a span, moves the overview with keys, resets, and traverses the wate
 });
 
 test("span links select within a trace and open another trace with zoom reset", async () => {
-	const { api, spans } = traceApi();
+	const spans = traceSpans();
+	const { api } = traceApi(spans, {
+		linkedTo: [
+			create(TraceLinkTargetSchema, {
+				traceId: linkedTrace,
+				spanId: linkedSpan,
+				name: "Linked product lookup",
+				serviceName: spans[5]!.serviceName,
+				startTime: spans[5]!.startTime,
+				durationNanos: 12_000_000n,
+				statusCode: "Error",
+			}),
+		],
+	});
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
 	const linking = flame().getByRole("button", { name: /^payment Charge · attempt 2,/ });
 	await linking.click();
@@ -230,6 +245,14 @@ test("span links select within a trace and open another trace with zoom reset", 
 	const links = drawer().getByRole("region", { name: "Span links" });
 	await expect.element(links.getByRole("listitem")).toHaveLength(2);
 	await expect.element(links).toMatchTextContent("link.reason");
+	await expect.element(links.getByRole("link").first()).toMatchTextContent(spans[5]!.name);
+	await expect.element(links.getByRole("link").nth(1)).toMatchTextContent("Linked product lookup");
+	const other = links.getByRole("listitem").nth(1);
+	for (const text of [spans[5]!.serviceName, "12ms", "Error"])
+		await expect.element(other.getByText(text, { exact: true })).toBeVisible();
+	expect(api.requests(ObservabilityService, "getTrace").map((request) => request.params?.traceId)).not.toContain(
+		linkedTrace,
+	);
 	await links.getByRole("link").first().click();
 	await expect.poll(() => router.state.location.search).toContain(`span=${spans[5]!.spanId}`);
 	await linking.dblClick();
@@ -247,6 +270,24 @@ test("span links select within a trace and open another trace with zoom reset", 
 	await expect
 		.element(attributes().getByRole("tab", { name: "Links", exact: true }))
 		.toHaveAttribute("aria-selected", "true");
+});
+
+test("links whose targets the API did not resolve show their IDs and the lookup cap", async () => {
+	const spans = traceSpans();
+	spans[11]!.links.push(create(TraceSpanLinkSchema, {}));
+	const { api } = traceApi(spans, { linkedToTruncated: true });
+	await renderTraces(api, `&trace=${traceId}`);
+	await flame()
+		.getByRole("button", { name: /^payment Charge · attempt 2,/ })
+		.click();
+	await attributes().getByRole("tab", { name: "Links", exact: true }).click();
+	const region = drawer().getByRole("region", { name: "Span links" });
+	const links = region.getByRole("listitem");
+	await expect.element(links.nth(1)).toMatchTextContent(`${linkedTrace}, ${linkedSpan}`);
+	await expect.element(links.nth(2)).toMatchTextContent("No trace ID, no span ID");
+	await expect
+		.element(region.getByText("Only the first spans this trace links to show details.", { exact: true }))
+		.toBeVisible();
 });
 
 test("lists the spans of other traces that link to a span and opens one", async () => {
