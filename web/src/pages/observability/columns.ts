@@ -86,9 +86,8 @@ export const columnsParser = createParser<ColumnKey[]>({
 }).withDefault(DEFAULT_COLUMNS);
 
 export function columnLabel(key: ColumnKey): string {
-	const attribute = key.startsWith(ATTRIBUTE_PREFIX);
-	if (!attribute && Object.hasOwn(LABELS, key)) return LABELS[key]!;
-	const name = attribute ? key.slice(ATTRIBUTE_PREFIX.length) : key;
+	if (!key.startsWith(ATTRIBUTE_PREFIX)) return LABELS[key] ?? key;
+	const name = key.slice(ATTRIBUTE_PREFIX.length);
 	const sameLabel = [...Object.values(LABELS), "Time", "Message", "Actions"].some(
 		(label) => label.toLowerCase() === name.toLowerCase(),
 	);
@@ -98,8 +97,7 @@ export function columnLabel(key: ColumnKey): string {
 export type ColumnWidths = Record<ColumnKey, number>;
 
 export function columnWidth(key: ColumnKey, widths: ColumnWidths = {}): number {
-	if (Object.hasOwn(widths, key)) return widths[key]!;
-	return Object.hasOwn(WIDTHS, key) ? WIDTHS[key]! : ATTRIBUTE_WIDTH;
+	return widths[key] ?? WIDTHS[key] ?? ATTRIBUTE_WIDTH;
 }
 
 // The table caps each column at its own maximum; the message column has none.
@@ -159,12 +157,8 @@ export function columnValue(row: LogRow, key: ColumnKey): string {
 			return row.entry.traceId.slice(0, TRACE_PREFIX);
 		default: {
 			const attrs = rowAttributes(row);
-			const names = Object.hasOwn(REQUEST_ATTRIBUTES, key) ? REQUEST_ATTRIBUTES[key]! : [];
-			return (
-				names
-					.map((name) => (Object.hasOwn(attrs, name) ? attrs[name] : undefined))
-					.find((v) => v !== undefined && v !== "") ?? ""
-			);
+			const names = REQUEST_ATTRIBUTES[key] ?? [];
+			return names.map((name) => attrs[name]).find((v) => v !== undefined && v !== "") ?? "";
 		}
 	}
 }

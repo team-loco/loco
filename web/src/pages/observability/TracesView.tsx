@@ -146,12 +146,7 @@ function TraceSession({
 	};
 	const listed = useTokenPage(
 		traceMethod,
-		{
-			...request,
-			pageSize: params.size,
-			orderBy,
-			descending: !ascending,
-		},
+		{ ...request, pageSize: params.size, orderBy, descending: !ascending },
 		params.page,
 		{ enabled: scopeReady && runnable, staleTime: Infinity, placeholderData: keepPreviousData },
 		null,
@@ -283,12 +278,7 @@ function TraceSession({
 		setZoomPrev(null);
 		void setParams({ ...windowValues(zoomPrev), page: null });
 	};
-	const sorting = [
-		{
-			id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME),
-			desc: !ascending,
-		},
-	];
+	const sorting = [{ id: params.sort === "operation" ? "span" : (params.sort ?? START_TIME), desc: !ascending }];
 	const onSorting = (next: { id: string; desc: boolean }) => {
 		const id = next.id === "span" ? "operation" : next.id;
 		void setParams({
@@ -633,13 +623,7 @@ function TraceList({
 	onWidths: (next: ColumnWidths) => void;
 	empty: ReactNode;
 }) {
-	const standard = traceColumns({
-		crossesDay,
-		today,
-		resourceName,
-		resourceHeader,
-		onOpen,
-	});
+	const standard = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
 	const custom = visibleColumns.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
 	const full = custom.length >= MAX_ATTRIBUTE_COLUMNS;
 	const available = [

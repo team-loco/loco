@@ -51,10 +51,7 @@ export function SpanPanel({
 	const timePref = useTimePreferences();
 	const { color, selfTime } = useTraceResources();
 	const { tokens, text, setQuery, installation, resourceById } = useObs();
-	const [, setOpen] = useQueryStates({
-		trace: parseAsString,
-		span: parseAsString,
-	});
+	const [, setOpen] = useQueryStates({ trace: parseAsString, span: parseAsString });
 	// Filtering closes the drawer so the trace list shows the result.
 	const filter = (neg: boolean, key: string, value: string) => {
 		setQuery(withToken(tokens, { neg, key, value: quoteValue(value) }), text);
@@ -91,12 +88,7 @@ export function SpanPanel({
 		mono?: boolean;
 		filter?: DetailFilter | undefined;
 	}[] = [
-		{
-			label: installation ? "Component" : "Resource",
-			value: label(selected),
-			mono: false,
-			filter: resourceFilter,
-		},
+		{ label: installation ? "Component" : "Resource", value: label(selected), mono: false, filter: resourceFilter },
 		{
 			label: "Duration",
 			value: durationLabel(selected.durationNanos),

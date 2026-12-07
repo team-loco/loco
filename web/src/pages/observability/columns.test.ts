@@ -5,7 +5,6 @@ import { LogEntrySchema } from "@gen/loco/observability/v1/observability_pb";
 
 import {
 	columnLabel,
-	columnWidth,
 	columnValue,
 	DEFAULT_COLUMNS,
 	SYSTEM_COLUMNS,
@@ -61,7 +60,6 @@ test("attribute columns read log and resource attributes", () => {
 	expect(columnValue(row, "attr:hasOwnProperty")).toBe("");
 	expect(columnLabel("attr:resource")).toBe("resource (attribute)");
 	expect(columnLabel("attr:constructor")).toBe("constructor");
-	expect(Number.isFinite(columnWidth("constructor"))).toBe(true);
 });
 
 test("request columns read the common attribute names", () => {

@@ -63,31 +63,15 @@ function attributes(row: LogRow): Attribute[] {
 	const list: Attribute[] = [
 		...(row.workload
 			? []
-			: [
-					{
-						key: owner,
-						value: row.resourceName,
-						filter: field(owner, row.resourceName),
-						column: owner,
-					},
-				]),
+			: [{ key: owner, value: row.resourceName, filter: field(owner, row.resourceName), column: owner }]),
 		...(row.installation
 			? [{ key: "cluster", value: cluster, filter: field("cluster", cluster), column: "cluster" }]
 			: []),
 		{ key: "replica", value: row.replica, filter: field("replica", row.pod), column: "replica" },
 		{ key: "region", value: row.region, filter: field("region", row.region), column: "region" },
 		{ key: "level", value: row.level, filter: field("level", row.level), column: "level" },
-		{
-			key: "source",
-			value: e.scopeName,
-			filter: "The OpenTelemetry instrumentation scope",
-			column: "source",
-		},
-		{
-			key: "source version",
-			value: e.scopeVersion,
-			filter: "The OpenTelemetry instrumentation scope version",
-		},
+		{ key: "source", value: e.scopeName, filter: "The OpenTelemetry instrumentation scope", column: "source" },
+		{ key: "source version", value: e.scopeVersion, filter: "The OpenTelemetry instrumentation scope version" },
 	];
 	const extra = new Map<string, Attribute>();
 	for (const [key, value] of Object.entries({ ...e.resourceAttributes, ...e.logAttributes })) {
@@ -100,12 +84,7 @@ function attributes(row: LogRow): Attribute[] {
 			column: ATTRIBUTE_PREFIX + key,
 		});
 	}
-	const trace: Attribute = {
-		key: "trace",
-		value: e.traceId,
-		filter: field("trace", e.traceId),
-		column: "trace",
-	};
+	const trace: Attribute = { key: "trace", value: e.traceId, filter: field("trace", e.traceId), column: "trace" };
 	const template: Attribute[] =
 		row.message === e.body ? [] : [{ key: "template", value: e.body, filter: "Search the message text instead" }];
 	return [...list, ...extra.values(), ...template, trace].filter((a) => a.value !== "");
@@ -253,11 +232,7 @@ export function LogDetail({
 										goTo("metrics", {
 											range: aroundWindow(row.ts, Date.now()),
 											tokens: [
-												{
-													neg: false,
-													key: row.installation ? "component" : "resource",
-													value: row.resourceName,
-												},
+												{ neg: false, key: row.installation ? "component" : "resource", value: row.resourceName },
 											],
 											focusTs: row.ts,
 										});

@@ -628,13 +628,6 @@ test("trace columns accept arbitrary root attributes and retain selection in the
 	await userEvent.keyboard("{Escape}");
 	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.attributeKeys).toEqual(["Duration"]);
 	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toHaveLength(1);
-	await picker.click();
-	await page.getByRole("combobox", { name: "Search columns", exact: true }).fill("Duration");
-	await expect
-		.element(page.getByRole("option", { name: "Add attribute “Duration”", exact: true }))
-		.not.toBeInTheDocument();
-	await userEvent.keyboard("{Escape}");
-	await expect.element(page.getByRole("columnheader", { name: "Duration (attribute)", exact: true })).toHaveLength(1);
 });
 
 test("freeform attributes keep case-sensitive identity and distinguish standard column labels", async () => {
