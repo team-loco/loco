@@ -496,9 +496,6 @@ test("trace detail, its logs and live tail use installation scope without worksp
 	await page.getByRole("option", { name: "service.name", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "service.name", exact: true })).toBeVisible();
-	await expect
-		.poll(() => api.requests(ObservabilityAdminService, "listTraces").at(-1)?.params?.includeAttributeKeys)
-		.toBe(false);
 	expect(api.requests(ObservabilityAdminService, "listTraces").at(-1)?.params).toMatchObject({
 		traceIds: [traceId],
 		attributeKeys: ["service.name"],

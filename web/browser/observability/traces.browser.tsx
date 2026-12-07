@@ -721,7 +721,6 @@ test("trace columns offer root attribute names by namespace and read values for 
 	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
 	await expect.element(traceRow()).toMatchTextContent("acme");
-	await expect.poll(() => columnReads(api).at(-1)?.params?.includeAttributeKeys).toBe(false);
 	expect(columnReads(api).at(-1)?.params?.attributeKeys).toEqual(["tenant.id"]);
 	expect(new URLSearchParams(router.state.location.search).get("traceCols")).toContain("attr:tenant.id");
 	expect(api.requests(ObservabilityService, "listTraces").filter((r) => r.params!.traceIds.length === 0)).toHaveLength(
@@ -852,4 +851,37 @@ test("attribute cells stay empty while their values load, then show them", async
 	await expect.element(traceRow()).not.toMatchTextContent("—");
 	pending.release({ summaries: summaries.map((t) => ({ ...t, attributes: { "tenant.id": "acme" } })) });
 	await expect.element(traceRow()).toMatchTextContent("acme");
+});
+
+test("a Live refresh reads attribute values only for traces new to the list", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	try {
+		const { api, summaries } = traceApi();
+		let listed = summaries;
+		api.on(ObservabilityService, {
+			listTraces: ({ params }) => {
+				if (params!.traceIds.length === 0) return { summaries: listed };
+				const rows = listed.filter((t) => params!.traceIds.includes(t.traceId));
+				return { summaries: rows.map((t) => ({ ...t, attributes: { "tenant.id": `tenant-${t.traceId.slice(-4)}` } })) };
+			},
+		});
+		await renderTraces(api, "&live=1&traceCols=when,attr:tenant.id");
+		await expect.element(traceRow()).toMatchTextContent(`tenant-${summaries[0]!.traceId.slice(-4)}`);
+		const reads = columnReads(api).length;
+		await vi.advanceTimersByTimeAsync(5000);
+		await vi.advanceTimersByTimeAsync(5000);
+		await expect.element(traceRow()).toMatchTextContent(`tenant-${summaries[0]!.traceId.slice(-4)}`);
+		expect(columnReads(api)).toHaveLength(reads);
+
+		const arrived = { ...summaries[1]!, traceId: "e".repeat(32), rootSpanName: "Arrived during Live" };
+		listed = [arrived, ...summaries];
+		await vi.advanceTimersByTimeAsync(5000);
+		await expect
+			.element(page.getByRole("row", { name: "Open trace Arrived during Live", exact: true }))
+			.toMatchTextContent("tenant-eeee");
+		expect(columnReads(api).at(-1)?.params?.traceIds).toEqual([arrived.traceId]);
+		await expect.element(traceRow()).toMatchTextContent(`tenant-${summaries[0]!.traceId.slice(-4)}`);
+	} finally {
+		vi.useRealTimers();
+	}
 });

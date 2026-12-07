@@ -194,30 +194,17 @@ function TraceSession({
 	});
 
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
-	// Attribute columns come from a second read of the listed trace IDs; the list never waits for it.
-	const covered = traces.length > 0 ? tracesWindow(traces) : bounds;
-	const canReadColumns = runnable && traces.length > 0;
 	const wantsColumnData = pickerOpen || attributeKeys.length > 0;
-	const metadata = useQuery(
-		observabilityMethod(filters, "listTraces"),
-		scopedRequest(filters, {
-			startTime: msToTimestamp(covered.from),
-			endTime: msToTimestamp(covered.to),
-			pageSize: traces.length,
-			traceIds: traces.map((trace) => trace.traceId).toSorted(),
-			attributeKeys,
-			includeAttributeKeys: pickerOpen,
-		}),
-		{
-			enabled: canReadColumns && wantsColumnData,
-			staleTime: Infinity,
-			placeholderData: keepPreviousData,
-		},
-	);
-	const columnData = metadata.data?.summaries ?? [];
-	const attributesById = new Map(columnData.map((trace) => [trace.traceId, trace.attributes]));
-	const attributeNames = columnData.flatMap((trace) => trace.availableAttributeKeys);
-	const columnsError = metadata.error === null ? undefined : getErrorMessage(metadata.error, "Could not load columns.");
+	const columns = useTraceColumns({
+		filters,
+		traces,
+		attributeKeys,
+		withNames: pickerOpen,
+		enabled: runnable && wantsColumnData,
+	});
+	const attributeNames = traces.flatMap((trace) => columns.byId.get(trace.traceId)?.names ?? []);
+	const columnsError =
+		columns.read.error === null ? undefined : getErrorMessage(columns.read.error, "Could not load columns.");
 	const attributeColumnsShown = attributeKeys.length > 0 && !pickerOpen;
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
@@ -400,11 +387,11 @@ function TraceSession({
 					onColumns={(traceCols) => {
 						void setParams({ traceCols }, { history: "replace" });
 					}}
-					columnsLoading={pickerOpen && metadata.isFetching && attributeNames.length === 0}
+					columnsLoading={pickerOpen && columns.read.isFetching && attributeNames.length === 0}
 					columnsError={columnsError}
 					attributeNames={attributeNames}
-					attributesById={attributesById}
-					attributesPending={metadata.isFetching}
+					columnValues={columns.byId}
+					pendingIds={columns.pending}
 					onPickerOpen={setPickerOpen}
 					traces={traces}
 					loading={loading}
@@ -567,19 +554,93 @@ function traceColumnKeys(keys: string[]): string[] {
 	});
 }
 
+interface ColumnValues {
+	/** The attribute_keys the values were read for, joined by newlines. */
+	keys: string;
+	attributes: Record<string, string>;
+	/** The root span's attribute names, or null when they were not read. */
+	names: string[] | null;
+}
+
+// Values of traces that left the list stay until this many are kept, oldest dropped first.
+const MAX_STORED_TRACES = 1000;
+
+/**
+ * Root attribute values of the listed traces, from a second ListTraces read of their IDs and the time
+ * they cover. Each trace is read once per set of keys, so a Live refresh reads only traces new to the
+ * list; names are read only while withNames is set. Values read for earlier keys stay until new ones
+ * arrive.
+ */
+function useTraceColumns({
+	filters,
+	traces,
+	attributeKeys,
+	withNames,
+	enabled,
+}: {
+	filters: Parameters<typeof scopedRequest>[0];
+	traces: TraceSummary[];
+	attributeKeys: string[];
+	withNames: boolean;
+	enabled: boolean;
+}) {
+	const keys = attributeKeys.join("\n");
+	const [byId, setById] = useState(() => new Map<string, ColumnValues>());
+	const missing = traces.filter((trace) => needsRead(byId.get(trace.traceId), keys, withNames));
+	const covered = tracesWindow(missing);
+	const read = useQuery(
+		observabilityMethod(filters, "listTraces"),
+		scopedRequest(filters, {
+			startTime: msToTimestamp(covered.from),
+			endTime: msToTimestamp(covered.to),
+			pageSize: missing.length,
+			traceIds: missing.map((trace) => trace.traceId).toSorted(),
+			attributeKeys,
+			includeAttributeKeys: withNames,
+		}),
+		{ enabled: enabled && missing.length > 0, staleTime: Infinity },
+	);
+	// Each response merges into byId once, while rendering, so the next render reads only what is missing.
+	const received = read.data;
+	const [merged, setMerged] = useState(received);
+	if (received !== undefined && received !== merged) {
+		setMerged(received);
+		const next = new Map(byId);
+		for (const trace of received.summaries) {
+			const names = withNames ? trace.availableAttributeKeys : (byId.get(trace.traceId)?.names ?? null);
+			next.delete(trace.traceId);
+			next.set(trace.traceId, { keys, attributes: trace.attributes, names });
+		}
+		for (const id of next.keys()) {
+			if (next.size <= MAX_STORED_TRACES) break;
+			next.delete(id);
+		}
+		setById(next);
+	}
+	const pending = new Set(read.isFetching ? missing.map((trace) => trace.traceId) : []);
+	return { byId, pending, read };
+}
+
+/** Whether a trace has no values for keys yet, or no names while they are wanted. */
+function needsRead(values: ColumnValues | undefined, keys: string, withNames: boolean): boolean {
+	if (values?.keys !== keys) return true;
+	return withNames && values.names === null;
+}
+
 /** The time the traces cover, from the first start to the last end. */
 function tracesWindow(traces: TraceSummary[]): { from: number; to: number } {
+	if (traces.length === 0) return { from: 0, to: 0 };
 	const starts = traces.map((trace) => timestampMs(trace.startTime));
 	const ends = traces.map((trace, i) => starts[i]! + Math.ceil(Number(trace.durationNanos) / 1e6));
 	return { from: Math.min(...starts), to: Math.max(...ends) + 1 };
 }
 
-/** A root span attribute column; a trace whose values are still loading shows an empty cell. */
+/** A root span attribute column; a trace whose value is still loading shows an empty cell. */
 function attributeColumn(
 	id: string,
 	header: string,
-	attributesById: Map<string, Record<string, string>>,
-	pending: boolean,
+	values: Map<string, ColumnValues>,
+	pendingIds: Set<string>,
 ): DataColumn<TraceSummary> {
 	const key = id.slice(ATTRIBUTE_PREFIX.length);
 	return {
@@ -589,10 +650,9 @@ function attributeColumn(
 		meta: { fit: true, fitMax: 190 },
 		enableSorting: false,
 		cell: ({ row }) => {
-			const attributes = attributesById.get(row.original.traceId);
-			if (attributes === undefined && pending) return null;
-			const value = attributes !== undefined && Object.hasOwn(attributes, key) ? attributes[key]! : "—";
-			return <CellText text={value} className="font-mono" />;
+			const attributes = values.get(row.original.traceId)?.attributes ?? {};
+			if (Object.hasOwn(attributes, key)) return <CellText text={attributes[key]!} className="font-mono" />;
+			return pendingIds.has(row.original.traceId) ? null : <CellText text="—" className="font-mono" />;
 		},
 	};
 }
@@ -603,8 +663,8 @@ function TraceList({
 	columnsLoading,
 	columnsError,
 	attributeNames,
-	attributesById,
-	attributesPending,
+	columnValues,
+	pendingIds,
 	onPickerOpen,
 	traces,
 	loading,
@@ -625,8 +685,8 @@ function TraceList({
 	columnsLoading: boolean;
 	columnsError: string | undefined;
 	attributeNames: string[];
-	attributesById: Map<string, Record<string, string>>;
-	attributesPending: boolean;
+	columnValues: Map<string, ColumnValues>;
+	pendingIds: Set<string>;
 	onPickerOpen: (open: boolean) => void;
 	traces: TraceSummary[];
 	loading: boolean;
@@ -652,7 +712,7 @@ function TraceList({
 	const columns = [
 		...standard.filter((column) => column.id === "span" || shown.includes(column.id)),
 		...added.map((id) =>
-			attributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)), attributesById, attributesPending),
+			attributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)), columnValues, pendingIds),
 		),
 	];
 	const table = useDataTable("traces", {
