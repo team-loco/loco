@@ -539,3 +539,150 @@ test("trace names expose their HTTP path source and label gateway traces without
 	await name.click();
 	expect(new URLSearchParams(router.state.location.search).get("trace")).toBe(summaries[0]!.traceId);
 });
+
+const endMs = (r: { params?: { endTime?: { seconds: bigint; nanos: number } | undefined } | undefined }) =>
+	Number(r.params!.endTime!.seconds) * 1000 + r.params!.endTime!.nanos / 1_000_000;
+
+test("Live advances trace reads and Pause holds the current window", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	try {
+		const { api } = traceApi();
+		const { router } = await renderTraces(api);
+		await expect.element(traceRow()).toBeVisible();
+		const list = () => api.requests(ObservabilityService, "listTraces").at(-1)!;
+		const buckets = () => api.requests(ObservabilityService, "queryTraceBuckets").at(-1)!;
+		await page.elementLocator(document.querySelector("[data-time-range-picker]")!).click();
+		await page.getByRole("button", { name: "Live", exact: true }).click();
+		await expect.poll(() => new URLSearchParams(router.state.location.search).get("live")).toBe("1");
+		await userEvent.keyboard("{Escape}");
+		const before = endMs(list());
+		await vi.advanceTimersByTimeAsync(5000);
+		await expect.poll(() => endMs(list())).toBeGreaterThan(before);
+		await expect.poll(() => endMs(buckets())).toBeGreaterThan(before);
+		await expect.element(traceRow()).toBeVisible();
+		await page.elementLocator(document.querySelector("[data-time-range-picker]")!).click();
+		await page.getByRole("button", { name: "Pause", exact: true }).click();
+		await expect.poll(() => new URLSearchParams(router.state.location.search).get("live")).toBeNull();
+		await userEvent.keyboard("{Escape}");
+		const paused = endMs(list());
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(endMs(list())).toBe(paused);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("rows stay on screen while a Live refresh loads", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	try {
+		const { api, summaries } = traceApi();
+		const held = api.hold<{ summaries: typeof summaries }>();
+		let holding = false;
+		api.on(ObservabilityService, {
+			listTraces: async () => (holding ? await held.response : { summaries }),
+		});
+		await renderTraces(api, "&live=1");
+		await expect.element(traceRow()).toBeVisible();
+		const reads = api.requests(ObservabilityService, "listTraces").length;
+		holding = true;
+		await vi.advanceTimersByTimeAsync(5000);
+		await expect.poll(() => api.requests(ObservabilityService, "listTraces").length).toBeGreaterThan(reads);
+		await expect.element(traceRow()).toBeVisible();
+		await expect.element(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
+		await vi.advanceTimersByTimeAsync(15000);
+		expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(reads + 1);
+		holding = false;
+		held.release({ summaries });
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("moving to another results page pauses Live", async () => {
+	const { api, summaries } = traceApi();
+	const all = [
+		...summaries,
+		...Array.from({ length: 30 }, (_, i) => ({
+			...summaries[1]!,
+			traceId: String(i).padStart(32, "f"),
+			rootSpanName: `Paged trace ${i}`,
+		})),
+	];
+	api.on(ObservabilityService, {
+		listTraces: (req) => {
+			const offset = Number(req.params!.pageToken);
+			return {
+				summaries: all.slice(offset, offset + req.params!.pageSize),
+				nextPageToken: offset + req.params!.pageSize < all.length ? String(offset + req.params!.pageSize) : "",
+			};
+		},
+	});
+	const { router } = await renderTraces(api, "&live=1");
+	const next = page.getByRole("button", { name: "Next page", exact: true });
+	await expect.element(next).toBeEnabled();
+	await next.click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("page")).not.toBeNull();
+	expect(new URLSearchParams(router.state.location.search).get("live")).toBeNull();
+});
+
+test("zooming the histogram to an absolute range pauses Live", async () => {
+	const { api } = traceApi();
+	await page.viewport(1280, 800);
+	const { router } = await renderTraces(api, "&live=1");
+	const chart = page.getByRole("img", { name: /^Traces per \d+-second bucket/ });
+	await expect.element(chart).toBeVisible();
+	const box = chart.element().getBoundingClientRect();
+	await userEvent.pointer([
+		{ target: chart, coords: { x: 2, y: 2 }, keys: "[MouseLeft>]" },
+		{ target: chart, coords: { x: box.width * 0.8, y: box.height * 0.8 } },
+		{ keys: "[/MouseLeft]" },
+	]);
+	await expect.poll(() => router.state.location.search).toContain("from=");
+	expect(new URLSearchParams(router.state.location.search).get("live")).toBeNull();
+});
+
+test("turning Live on with an absolute range switches to a relative range of the same length", async () => {
+	const { api } = traceApi();
+	const to = Date.now() - 3_600_000;
+	const { router } = await renderTraces(api, `&from=${to - 1_800_000}&to=${to}`);
+	await expect.element(traceRow()).toBeVisible();
+	await page.elementLocator(document.querySelector("[data-time-range-picker]")!).click();
+	await page.getByRole("button", { name: "Live", exact: true }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("live")).toBe("1");
+	const params = new URLSearchParams(router.state.location.search);
+	expect(params.get("from")).toBeNull();
+	expect(params.get("range")).toBe("30m");
+});
+
+test("Live stays off after Earlier and Later move the window", async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	const { api } = traceApi();
+	const { router } = await renderTraces(api, "&live=1");
+	await expect.element(traceRow()).toBeVisible();
+	const live = () => new URLSearchParams(router.state.location.search).get("live");
+	await page.getByRole("button", { name: "Earlier", exact: true }).click();
+	await expect.poll(() => router.state.location.search).toContain("from=");
+	await expect.poll(live).toBeNull();
+	vi.setSystemTime(Date.now() - 1000);
+	await page.getByRole("button", { name: "Later", exact: true }).click();
+	await expect.poll(() => router.state.location.search).not.toContain("from=");
+	expect(live()).toBeNull();
+});
+
+test("Live stays off after a zoom is reset", async () => {
+	const { api } = traceApi();
+	await page.viewport(1280, 800);
+	const { router } = await renderTraces(api, "&live=1");
+	const chart = page.getByRole("img", { name: /^Traces per \d+-second bucket/ });
+	await expect.element(chart).toBeVisible();
+	const box = chart.element().getBoundingClientRect();
+	await userEvent.pointer([
+		{ target: chart, coords: { x: 2, y: 2 }, keys: "[MouseLeft>]" },
+		{ target: chart, coords: { x: box.width * 0.8, y: box.height * 0.8 } },
+		{ keys: "[/MouseLeft]" },
+	]);
+	await expect.poll(() => router.state.location.search).toContain("from=");
+	await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+	await expect.poll(() => router.state.location.search).not.toContain("from=");
+	expect(new URLSearchParams(router.state.location.search).get("live")).toBeNull();
+});

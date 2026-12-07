@@ -78,6 +78,8 @@ Terms separated by spaces must all match. `AND` says the same explicitly, `OR` m
 
 The dashboard's traces view and the `query` field of `ListTraces` and `QueryTraceBuckets` take the same syntax, with fields of their own. A trace query selects whole traces: a field matches a trace when any of its spans matches it, so `@user.id:42` finds every trace with a span whose `user.id` is `42`, and `-@user.id:42` finds the traces with no such span.
 
+For a relative time range, open the time selector and choose **Live** to refresh the trace list, totals and histogram every five seconds. **Pause** holds the current time window. Moving to another results page or zooming the histogram to an absolute range pauses Live.
+
 Text matches the root span's name, ignoring case: `checkout` matches a trace whose root span is `POST /Checkout`.
 
 | Field | Matches |
