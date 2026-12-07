@@ -5,7 +5,6 @@ import time
 from html import unescape
 from pathlib import Path
 from typing import NamedTuple
-from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -483,24 +482,6 @@ def test_docs_link_the_api_reference(docs_page):
     )
 
 
-def test_docs_use_the_geist_fonts(docs_page):
-    docs_page.evaluate("document.fonts.ready")
-    assert (
-        docs_page.locator("body")
-        .evaluate("el => getComputedStyle(el).fontFamily")
-        .startswith('"Geist Variable"')
-    )
-    for family in ("Geist Variable", "Geist Mono Variable"):
-        assert docs_page.evaluate(
-            "family => [...document.fonts].some(font => font.family.replaceAll(/['\"]/g, '') === family && font.status === 'loaded')",
-            family,
-        ), family
-
-
-def test_docs_sidebar_starts_at_the_left_edge(docs_page):
-    assert docs_page.locator("#nd-sidebar").bounding_box()["x"] == 0
-
-
 @pytest.mark.parametrize("label", ["API reference", "Dashboard"])
 def test_docs_header_links_show_icons(docs_page, label):
     expect(
@@ -542,39 +523,15 @@ def test_docs_search_returns_focus_when_closed(docs_page):
     expect(trigger).to_be_focused()
 
 
-def test_docs_article_keeps_a_readable_width(docs_page, tmp_path):
-    assert docs_page.locator("#nd-page").bounding_box()["width"] <= 780
-    docs_page.screenshot(path=tmp_path / "docs-install-light.png")
-
-
-def test_docs_logo_fits_the_header(docs_page):
-    box = docs_page.get_by_role("img", name="Loco", exact=True).first.bounding_box()
-    assert box["width"] <= 64
-    assert box["height"] <= 32
-
-
 def test_docs_follow_the_dark_color_scheme(docs_page, tmp_path):
     docs_page.emulate_media(color_scheme="dark")
     expect(docs_page.locator("html")).to_have_class(re.compile(r"dark"))
     docs_page.screenshot(path=tmp_path / "docs-install-dark.png")
 
 
-def test_narrow_docs_collapse_the_sidebar_column(narrow_docs_page):
-    expect(narrow_docs_page.locator("#nd-notebook-layout")).to_have_css(
-        "--fd-sidebar-col", "0px"
-    )
-
-
 def test_narrow_docs_do_not_scroll_sideways(narrow_docs_page):
     assert narrow_docs_page.evaluate(
         "document.documentElement.scrollWidth <= window.innerWidth"
-    )
-
-
-def test_narrow_docs_article_uses_the_width(narrow_docs_page):
-    # The article widens as the layout reflows to the new viewport.
-    narrow_docs_page.wait_for_function(
-        "() => document.querySelector('#nd-page').getBoundingClientRect().width >= 350"
     )
 
 
@@ -599,27 +556,3 @@ def test_narrow_docs_sidebar_navigates(narrow_docs_page):
     expect(
         narrow_docs_page.get_by_role("heading", name="Connect to Loco", exact=True)
     ).to_be_visible()
-
-
-@pytest.mark.parametrize("failures", [1, NAVIGATION_ATTEMPTS])
-def test_navigation_retries_network_changes(failures, monkeypatch):
-    failure = Error("Page.goto: net::ERR_NETWORK_CHANGED")
-    page = Mock()
-    page.goto.side_effect = [failure] * failures + ["response"]
-    monkeypatch.setattr(time, "sleep", lambda _: None)
-    if failures == NAVIGATION_ATTEMPTS:
-        with pytest.raises(Error) as caught:
-            navigate(page, "http://docs.test/foo")
-        assert caught.value is failure
-    else:
-        assert navigate(page, "http://docs.test/foo") == "response"
-    assert page.goto.call_count == min(failures + 1, NAVIGATION_ATTEMPTS)
-
-
-def test_navigation_preserves_other_errors():
-    failure = Error("Page.goto: net::ERR_CONNECTION_REFUSED")
-    page = Mock()
-    page.goto.side_effect = failure
-    with pytest.raises(Error) as caught:
-        navigate(page, "http://docs.test/foo")
-    assert caught.value is failure

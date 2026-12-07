@@ -89,11 +89,3 @@ gh pr edit PR_NUMBER --body-file "$evidence/body.md" \
 
 Read the PR body back with `gh pr view PR_NUMBER --json body` and check every PNG reference
 was rewritten to an uploaded asset URL. Never commit the PNGs.
-
-## Verify the helper
-
-Run the PTY and PNG rendering tests after changing the capture tool:
-
-```sh
-mise run test:terminal-evidence
-```

@@ -4,6 +4,7 @@
 *.dll
 *.so
 *.dylib
+/tools/terminal-evidence/terminal-evidence
 
 # Test binary, built with `go test -c`
 *.test

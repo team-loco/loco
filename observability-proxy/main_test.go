@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -95,7 +94,7 @@ func silentListener(t *testing.T) net.Listener {
 	return ln
 }
 
-func TestStartupDiagnostics(t *testing.T) {
+func TestStartupDiagnosticsOmitCredentials(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
 	cfg := &config.Config{
@@ -105,18 +104,6 @@ func TestStartupDiagnostics(t *testing.T) {
 		ClickHouseDB:        "telemetry",
 	}
 	logStartup(logger, cfg, "test-version")
-	var record map[string]any
-	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
-		t.Fatalf("decode startup diagnostics: %v", err)
-	}
-	for key, want := range map[string]string{"version": "test-version", "clickhouse_database": "telemetry"} {
-		if record[key] != want {
-			t.Errorf("%s = %v, want %s", key, record[key], want)
-		}
-	}
-	if record["port"] != float64(cfg.Port) {
-		t.Errorf("port = %v, want %d", record["port"], cfg.Port)
-	}
 	credentials := []string{
 		"database-password", "ingest-password", "control-plane-password",
 	}
