@@ -651,3 +651,36 @@ test("turning Live on with an absolute range switches to a relative range of the
 	expect(params.get("from")).toBeNull();
 	expect(params.get("range")).toBe("30m");
 });
+
+test("Live stays off after Earlier and Later move the window", async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	const { api } = traceApi();
+	const { router } = await renderTraces(api, "&live=1");
+	await expect.element(traceRow()).toBeVisible();
+	const live = () => new URLSearchParams(router.state.location.search).get("live");
+	await page.getByRole("button", { name: "Earlier", exact: true }).click();
+	await expect.poll(() => router.state.location.search).toContain("from=");
+	await expect.poll(live).toBeNull();
+	vi.setSystemTime(Date.now() - 1000);
+	await page.getByRole("button", { name: "Later", exact: true }).click();
+	await expect.poll(() => router.state.location.search).not.toContain("from=");
+	expect(live()).toBeNull();
+});
+
+test("Live stays off after a zoom is reset", async () => {
+	const { api } = traceApi();
+	await page.viewport(1280, 800);
+	const { router } = await renderTraces(api, "&live=1");
+	const chart = page.getByRole("img", { name: /^Traces per \d+-second bucket/ });
+	await expect.element(chart).toBeVisible();
+	const box = chart.element().getBoundingClientRect();
+	await userEvent.pointer([
+		{ target: chart, coords: { x: 2, y: 2 }, keys: "[MouseLeft>]" },
+		{ target: chart, coords: { x: box.width * 0.8, y: box.height * 0.8 } },
+		{ keys: "[/MouseLeft]" },
+	]);
+	await expect.poll(() => router.state.location.search).toContain("from=");
+	await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+	await expect.poll(() => router.state.location.search).not.toContain("from=");
+	expect(new URLSearchParams(router.state.location.search).get("live")).toBeNull();
+});

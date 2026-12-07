@@ -4,7 +4,7 @@ import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observability/v1/observability_pb";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
 import { GlobeIcon, ZoomOutIcon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
@@ -106,7 +106,13 @@ function TraceSession({
 	const resetPage = useCallback(() => {
 		void setParams({ page: null }, { history: "replace" });
 	}, [setParams]);
-	const live = params.live === "1" && params.page.length === 0 && range.kind === "relative";
+	const canFollow = range.kind === "relative" && params.page.length === 0;
+	const live = params.live === "1" && canFollow;
+	const absolute = range.kind === "absolute";
+	// An absolute range, such as the toolbar's Earlier arrow or a zoom gives, ends Live for good.
+	useEffect(() => {
+		if (absolute && params.live !== null) void setParams({ live: null }, { history: "replace" });
+	}, [absolute, params.live, setParams]);
 	const now = useNow(live ? ARRIVAL_POLL_MS : undefined).getTime();
 	const [pausedEnd, setPausedEnd] = useState(Date.now);
 	const frozenEnd = Math.max(pausedEnd, refreshedAt);
@@ -226,7 +232,6 @@ function TraceSession({
 		void setParams({
 			...windowValues({ kind: "absolute", from, to }),
 			page: null,
-			live: null,
 		});
 	};
 	const resetZoom = () => {
