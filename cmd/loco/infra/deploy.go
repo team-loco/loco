@@ -171,18 +171,15 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
+	file, data, err = pinBuilders(dir, file, data, environment)
+	if err != nil {
+		return err
+	}
 	resolved, err := resolveFile(file, filePath, environment)
 	if err != nil {
 		return err
 	}
-	resolved, targets, data, err := deployTargets(
-		cmd,
-		deploySource{dir, file, data},
-		resolved,
-		names,
-		environment,
-		quickDeploy,
-	)
+	resolved, targets, data, err := deployTargets(cmd, file, resolved, data, names, environment, quickDeploy)
 	if err != nil {
 		return err
 	}
@@ -271,24 +268,16 @@ func resolveFile(file *locofile.File, filePath, environment string) (resolvedFil
 	return resolvedFile{services: services, jobs: jobs}, nil
 }
 
-// deploySource is the file a deploy plans and the directory its source is packed from.
-type deploySource struct {
-	dir  string
-	file *locofile.File
-	data []byte
-}
-
 func deployTargets(
 	cmd *cobra.Command,
-	src deploySource,
+	file *locofile.File,
 	resolved resolvedFile,
+	data []byte,
 	names []string,
 	environment string,
 	quickDeploy bool,
 ) (resolvedFile, []buildTarget, []byte, error) {
-	overrideImage := cmd.Flags().Changed("image") && !quickDeploy
-	file, data := src.file, src.data
-	if overrideImage {
+	if cmd.Flags().Changed("image") && !quickDeploy {
 		image, err := cmd.Flags().GetString("image")
 		if err != nil {
 			return resolvedFile{}, nil, nil, fmt.Errorf("read image flag: %w", err)
@@ -301,13 +290,7 @@ func deployTargets(
 		if err != nil {
 			return resolvedFile{}, nil, nil, err
 		}
-	}
-	file, data, err := pinBuilders(src.dir, file, data, environment)
-	if err != nil {
-		return resolvedFile{}, nil, nil, err
-	}
-	resolved, err = resolveFile(file, "the file", environment)
-	if err != nil || overrideImage {
+		resolved, err = resolveFile(file, "the file with --image", environment)
 		return resolved, nil, data, err
 	}
 	targets, err := buildTargets(resolved.sources(), names)
