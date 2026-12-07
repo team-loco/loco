@@ -196,7 +196,7 @@ const (
 	MetricGroup_METRIC_GROUP_COMPONENT MetricGroup = 2
 	// loco.cluster.id and k8s.node.name.
 	MetricGroup_METRIC_GROUP_NODE MetricGroup = 3
-	// loco.cluster.id and k8s.pod.name.
+	// loco.cluster.id and loco.replica.
 	MetricGroup_METRIC_GROUP_POD MetricGroup = 4
 )
 
@@ -1253,7 +1253,7 @@ type QueryMetricsRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Scope  *Scope                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Params *QueryMetricsParams    `protobuf:"bytes,2,opt,name=params,proto3" json:"params,omitempty"`
-	// Returns one series per pod of a single resource, labelled with k8s.pod.name.
+	// Returns one series per pod of a single resource, labelled with loco.replica.
 	ByPod bool `protobuf:"varint,3,opt,name=by_pod,json=byPod,proto3" json:"by_pod,omitempty"`
 	// With no resource_ids, reads only resources the caller may read in this workspace.
 	ReadableResources bool `protobuf:"varint,4,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`

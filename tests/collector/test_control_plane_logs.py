@@ -305,7 +305,7 @@ def test_control_plane_logs_preserve_typed_fields_and_drop_export_feedback(tmp_p
 
 
 @pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])
-def test_platform_logs_name_their_replica_instead_of_the_pod(chart, tmp_path):
+def test_platform_logs_name_their_replica_by_the_whole_pod_name(chart, tmp_path):
     if chart == "loco-worker":
         relay = collector_relays(render_chart(chart, configured()))[
             "node-collector-agent"
@@ -358,8 +358,11 @@ def test_platform_logs_name_their_replica_instead_of_the_pod(chart, tmp_path):
             ],
             1,
         )
-    assert received[0]["loco.replica"] == "7c9f8d6b5-x2k4q", received
-    assert not {"k8s.pod.name", "k8s.deployment.name"} & received[0].keys(), received
+    assert received[0]["loco.replica"] == "api-7c9f8d6b5-x2k4q", received
+    assert "k8s.pod.name" not in received[0], received
+    # Only the worker's collectors extract workload names, which its platform logs drop.
+    if chart == "loco-worker":
+        assert "k8s.deployment.name" not in received[0], received
 
 
 @pytest.mark.parametrize("chart", ["loco-control-plane", "loco-worker"])

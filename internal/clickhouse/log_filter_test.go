@@ -33,7 +33,7 @@ func FuzzLogFilterSQLBindsEveryValue(f *testing.F) {
 }
 
 func TestValidateLogFilterRejectsReservedKeysAndNumbersOnLogFields(t *testing.T) {
-	const reservedWorkspace = "@loco.workspace.id is reserved; use @resource or @region"
+	const reservedWorkspace = "@loco.workspace.id is reserved; use @resource, @region or @build"
 	for query, want := range map[string]string{
 		"@level:error @status:>=500":               "",
 		"a (@loco.workspace.id:w)":                 reservedWorkspace + " at position 4",

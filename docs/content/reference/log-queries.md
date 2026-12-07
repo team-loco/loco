@@ -29,7 +29,7 @@ A word, such as `timeout`, matches lines whose message contains it. A quoted phr
 | `@region` | The region the line was recorded in, ignoring case. |
 | any other key | The log attribute of that name, or the resource attribute when the line has no such log attribute. |
 
-The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved; use `@resource` and `@region` instead.
+The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved; use `@resource`, `@region` and `@build` instead.
 
 When a line's message is a JSON object (on one or multiple lines, or sent as a structured OpenTelemetry body), its fields are also attributes, named by their path: `{"user":{"id":"42"},"roles":["admin"]}` gives `@user.id:42` and `@roles[0]:admin`. Attributes the line already has keep their values. Field extraction requires a complete object with unique field names. Malformed input keeps its body and remains searchable as message text.
 

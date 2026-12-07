@@ -70,7 +70,7 @@ const (
 // comparisons on the log fields and @level values that name no level.
 func ValidateLogFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {
-		if err := rejectReserved(field, "use @resource or @region"); err != nil {
+		if err := rejectReserved(field, "use @resource, @region or @build"); err != nil {
 			return err
 		}
 		if !logFields[field.Key] {

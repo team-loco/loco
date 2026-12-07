@@ -27,7 +27,7 @@ func TestAFullCollectorQueueReachesTheInstallWebhook(t *testing.T) {
 	metrics := pmetric.NewMetrics()
 	resource := metrics.ResourceMetrics().AppendEmpty()
 	resource.Resource().Attributes().PutStr("loco.telemetry.scope", "platform")
-	resource.Resource().Attributes().PutStr("k8s.pod.name", pod)
+	resource.Resource().Attributes().PutStr("loco.replica", pod)
 	list := resource.ScopeMetrics().AppendEmpty().Metrics()
 	for name, value := range map[string]float64{
 		"otelcol_exporter_queue_size":     95,

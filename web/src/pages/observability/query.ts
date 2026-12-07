@@ -137,7 +137,7 @@ const BUILTIN_KEYS = {
 	logs: new Set(["level", "trace", "resource", "replica", "build", "run", "region"]),
 	traces: new Set(["status", "duration", "trace", "resource"]),
 };
-const RESERVED_HINT = { logs: "@resource or @region", traces: "@resource" };
+const RESERVED_HINT = { logs: "@resource, @region or @build", traces: "@resource" };
 
 /** Why an attribute key can't be filtered with @key:value in view, or null when it can. */
 export function queryKeyReason(key: string, view: "logs" | "traces"): string | null {

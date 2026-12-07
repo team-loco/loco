@@ -141,7 +141,7 @@
 {{- else -}}
 {{- $receivers = list "k8s_cluster" "otlp/platform" -}}
 {{- $podUID := index $config.processors "k8s_attributes/pod_uid" -}}
-{{- $_ := set $config.processors $podIdentity (dict "passthrough" false "pod_association" $podUID.pod_association "extract" (dict "metadata" (list "k8s.pod.uid" "k8s.deployment.name" "k8s.statefulset.name" "k8s.daemonset.name" "k8s.job.name") "labels" (list $platformLabel))) -}}
+{{- $_ := set $config.processors $podIdentity (dict "passthrough" false "pod_association" $podUID.pod_association "extract" (dict "metadata" (list "k8s.pod.uid") "labels" (list $platformLabel))) -}}
 {{- $_ := set $config.receivers "otlp/platform" (dict "protocols" (dict "http" (dict "endpoint" (printf "${env:MY_POD_IP}:%v" (include "loco-worker.platformOTLPPort" .root))))) -}}
 {{- $_ := set $config.receivers "prometheus/capacity" (include "loco-worker.capacityScrape" .root | fromYaml) -}}
 {{- $_ := set $config.service.pipelines "metrics/capacity" (dict "receivers" (list "prometheus/capacity") "processors" (list "memory_limiter" "resource/platform")) -}}
