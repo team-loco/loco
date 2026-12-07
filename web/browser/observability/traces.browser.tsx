@@ -839,3 +839,17 @@ test("a failed column read shows its error above the table", async () => {
 	await expect.element(traceRow()).toBeVisible();
 	await expect.element(page.getByRole("alert")).toMatchTextContent(/attribute read failed/i);
 });
+
+test("attribute cells stay empty while their values load, then show them", async () => {
+	const { api, summaries } = traceApi();
+	const pending = api.hold<{ summaries: typeof summaries }>();
+	api.on(ObservabilityService, {
+		listTraces: async ({ params }) => (params!.traceIds.length > 0 ? await pending.response : { summaries }),
+	});
+	await renderTraces(api, "&traceCols=when,attr:tenant.id");
+	await expect.element(traceRow()).toBeVisible();
+	await expect.element(page.getByRole("columnheader", { name: "tenant.id", exact: true })).toBeVisible();
+	await expect.element(traceRow()).not.toMatchTextContent("—");
+	pending.release({ summaries: summaries.map((t) => ({ ...t, attributes: { "tenant.id": "acme" } })) });
+	await expect.element(traceRow()).toMatchTextContent("acme");
+});

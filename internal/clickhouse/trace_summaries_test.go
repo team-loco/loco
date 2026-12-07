@@ -613,17 +613,19 @@ func TestTraceSummarySource(t *testing.T) {
 }
 
 func TestTraceSummaryRootAttributes(t *testing.T) {
-	const shared, empty, deployment, cartRoute = "shared", "empty.value", "deployment.name", "/cart"
+	const shared, empty, blank = "shared", "empty.value", "blank"
+	const deployment, cartRoute = "deployment.name", "/cart"
 	f := newQueryFixture(t)
 	id := fmt.Sprintf("%032x", 1)
+	var rootNames []string
 	for _, span := range []struct {
 		id, parent           string
 		resource, attributes map[string]string
 	}{
 		{
 			id:         summaryRootSpan,
-			resource:   map[string]string{shared: "from-resource", deployment: "blue"},
-			attributes: map[string]string{shared: "span", empty: "", httpRouteAttribute: cartRoute},
+			resource:   map[string]string{shared: "from-resource", deployment: "blue", blank: "from-resource"},
+			attributes: map[string]string{shared: "span", empty: "", blank: "", httpRouteAttribute: cartRoute},
 		},
 		{
 			id: "child-span", parent: summaryRootSpan,
@@ -632,6 +634,12 @@ func TestTraceSummaryRootAttributes(t *testing.T) {
 	} {
 		resource := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
 		maps.Copy(resource, span.resource)
+		if span.parent == "" {
+			rootNames = slices.Sorted(maps.Keys(resource))
+			rootNames = append(rootNames, slices.Collect(maps.Keys(span.attributes))...)
+			slices.Sort(rootNames)
+			rootNames = slices.Compact(rootNames)
+		}
 		if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces "+
 			"(Timestamp, TraceId, SpanId, ParentSpanId, SpanName, ResourceAttributes, SpanAttributes) "+
 			"VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -641,10 +649,12 @@ func TestTraceSummaryRootAttributes(t *testing.T) {
 	}
 	req := &observabilityv1.ListTracesRequest{
 		Params: &observabilityv1.ListTracesParams{
-			StartTime:            timestamppb.New(f.start),
-			EndTime:              timestamppb.New(f.end),
-			TraceIds:             []string{id},
-			AttributeKeys:        []string{shared, empty, httpRouteAttribute, deployment, "child.only", "absent"},
+			StartTime: timestamppb.New(f.start),
+			EndTime:   timestamppb.New(f.end),
+			TraceIds:  []string{id},
+			AttributeKeys: []string{
+				shared, empty, blank, httpRouteAttribute, deployment, "child.only", "absent",
+			},
 			IncludeAttributeKeys: true,
 		},
 		Scope: &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
@@ -653,14 +663,12 @@ func TestTraceSummaryRootAttributes(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("summaries = %v", got)
 	}
-	want := map[string]string{shared: "span", empty: "", httpRouteAttribute: cartRoute, deployment: "blue"}
+	want := map[string]string{shared: "span", empty: "", blank: "", httpRouteAttribute: cartRoute, deployment: "blue"}
 	if !maps.Equal(got[0].GetAttributes(), want) {
 		t.Fatalf("attributes = %v, want %v", got[0].GetAttributes(), want)
 	}
-	names := got[0].GetAvailableAttributeKeys()
-	if !slices.IsSorted(names) || !slices.Contains(names, shared) || !slices.Contains(names, deployment) ||
-		slices.Contains(names, "child.only") || len(names) != len(slices.Compact(slices.Clone(names))) {
-		t.Fatalf("available attribute keys = %v", names)
+	if names := got[0].GetAvailableAttributeKeys(); !slices.Equal(names, rootNames) {
+		t.Fatalf("available attribute keys = %v, want the root span's %v", names, rootNames)
 	}
 
 	req.Params = &observabilityv1.ListTracesParams{
@@ -668,8 +676,11 @@ func TestTraceSummaryRootAttributes(t *testing.T) {
 		EndTime:   req.GetParams().GetEndTime(),
 	}
 	got = queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
-	if len(got) != 1 || len(got[0].GetAttributes()) != 0 || len(got[0].GetAvailableAttributeKeys()) != 0 {
-		t.Fatalf("plain list returned attributes: %v", got)
+	if len(got) != 1 {
+		t.Fatalf("plain list = %v", got)
+	}
+	if len(got[0].GetAttributes()) != 0 || len(got[0].GetAvailableAttributeKeys()) != 0 {
+		t.Fatalf("plain list returned attributes: %v", got[0])
 	}
 }
 

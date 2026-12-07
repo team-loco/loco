@@ -193,33 +193,32 @@ function TraceSession({
 			spansMayArrive(state.data?.spans ?? [], state.dataUpdatedAt) ? ARRIVAL_POLL_MS : false,
 	});
 
-	const listedTraces = scopeReady ? (browse.data?.summaries ?? []) : [];
+	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
 	// Attribute columns come from a second read of the listed trace IDs; the list never waits for it.
-	const covered = listedTraces.length > 0 ? tracesWindow(listedTraces) : bounds;
+	const covered = traces.length > 0 ? tracesWindow(traces) : bounds;
+	const canReadColumns = runnable && traces.length > 0;
+	const wantsColumnData = pickerOpen || attributeKeys.length > 0;
 	const metadata = useQuery(
 		observabilityMethod(filters, "listTraces"),
 		scopedRequest(filters, {
 			startTime: msToTimestamp(covered.from),
 			endTime: msToTimestamp(covered.to),
-			pageSize: listedTraces.length,
-			traceIds: listedTraces.map((trace) => trace.traceId).toSorted(),
+			pageSize: traces.length,
+			traceIds: traces.map((trace) => trace.traceId).toSorted(),
 			attributeKeys,
 			includeAttributeKeys: pickerOpen,
 		}),
 		{
-			enabled: runnable && listedTraces.length > 0 && (pickerOpen || attributeKeys.length > 0),
+			enabled: canReadColumns && wantsColumnData,
 			staleTime: Infinity,
 			placeholderData: keepPreviousData,
 		},
 	);
-	const metadataById = new Map(metadata.data?.summaries.map((trace) => [trace.traceId, trace]));
-	const traces = listedTraces.map((trace) => ({
-		...trace,
-		attributes: metadataById.get(trace.traceId)?.attributes ?? {},
-		availableAttributeKeys: metadataById.get(trace.traceId)?.availableAttributeKeys ?? [],
-	}));
-	const hasNames = traces.some((trace) => trace.availableAttributeKeys.length > 0);
+	const columnData = metadata.data?.summaries ?? [];
+	const attributesById = new Map(columnData.map((trace) => [trace.traceId, trace.attributes]));
+	const attributeNames = columnData.flatMap((trace) => trace.availableAttributeKeys);
 	const columnsError = metadata.error === null ? undefined : getErrorMessage(metadata.error, "Could not load columns.");
+	const attributeColumnsShown = attributeKeys.length > 0 && !pickerOpen;
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
 	const countLabel = (count: bigint | undefined) => (count === undefined ? undefined : formatCount(Number(count)));
@@ -391,7 +390,7 @@ function TraceSession({
 						</ToggleGroupItem>
 					</ToggleGroup>
 				</div>
-				{columnsError !== undefined && attributeKeys.length > 0 && !pickerOpen && (
+				{columnsError !== undefined && attributeColumnsShown && (
 					<p role="alert" className="m-0 px-5 pb-1.5 text-xs text-bad-fg">
 						{columnsError}
 					</p>
@@ -401,8 +400,11 @@ function TraceSession({
 					onColumns={(traceCols) => {
 						void setParams({ traceCols }, { history: "replace" });
 					}}
-					columnsLoading={pickerOpen && metadata.isFetching && !hasNames}
+					columnsLoading={pickerOpen && metadata.isFetching && attributeNames.length === 0}
 					columnsError={columnsError}
+					attributeNames={attributeNames}
+					attributesById={attributesById}
+					attributesPending={metadata.isFetching}
 					onPickerOpen={setPickerOpen}
 					traces={traces}
 					loading={loading}
@@ -572,7 +574,13 @@ function tracesWindow(traces: TraceSummary[]): { from: number; to: number } {
 	return { from: Math.min(...starts), to: Math.max(...ends) + 1 };
 }
 
-function attributeColumn(id: string, header: string): DataColumn<TraceSummary> {
+/** A root span attribute column; a trace whose values are still loading shows an empty cell. */
+function attributeColumn(
+	id: string,
+	header: string,
+	attributesById: Map<string, Record<string, string>>,
+	pending: boolean,
+): DataColumn<TraceSummary> {
 	const key = id.slice(ATTRIBUTE_PREFIX.length);
 	return {
 		id,
@@ -580,12 +588,12 @@ function attributeColumn(id: string, header: string): DataColumn<TraceSummary> {
 		size: 190,
 		meta: { fit: true, fitMax: 190 },
 		enableSorting: false,
-		cell: ({ row }) => (
-			<CellText
-				text={Object.hasOwn(row.original.attributes, key) ? row.original.attributes[key]! : "—"}
-				className="font-mono"
-			/>
-		),
+		cell: ({ row }) => {
+			const attributes = attributesById.get(row.original.traceId);
+			if (attributes === undefined && pending) return null;
+			const value = attributes !== undefined && Object.hasOwn(attributes, key) ? attributes[key]! : "—";
+			return <CellText text={value} className="font-mono" />;
+		},
 	};
 }
 
@@ -594,6 +602,9 @@ function TraceList({
 	onColumns,
 	columnsLoading,
 	columnsError,
+	attributeNames,
+	attributesById,
+	attributesPending,
 	onPickerOpen,
 	traces,
 	loading,
@@ -613,6 +624,9 @@ function TraceList({
 	onColumns: (next: string[]) => void;
 	columnsLoading: boolean;
 	columnsError: string | undefined;
+	attributeNames: string[];
+	attributesById: Map<string, Record<string, string>>;
+	attributesPending: boolean;
 	onPickerOpen: (open: boolean) => void;
 	traces: TraceSummary[];
 	loading: boolean;
@@ -631,13 +645,15 @@ function TraceList({
 	const standard = traceColumns({ crossesDay, today, resourceName, resourceHeader, onOpen });
 	const added = shown.filter((key) => key.startsWith(ATTRIBUTE_PREFIX));
 	const full = added.length >= MAX_ATTRIBUTE_COLUMNS;
-	const found = traces.flatMap((trace) => trace.availableAttributeKeys.filter(keyFits));
+	const found = attributeNames.filter(keyFits);
 	const attributes = [...new Set([...added, ...found.map((key) => ATTRIBUTE_PREFIX + key)])].toSorted();
 	const attributeLabel = (key: string) =>
 		standard.some((column) => String(column.header).toLowerCase() === key.toLowerCase()) ? `${key} (attribute)` : key;
 	const columns = [
 		...standard.filter((column) => column.id === "span" || shown.includes(column.id)),
-		...added.map((id) => attributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)))),
+		...added.map((id) =>
+			attributeColumn(id, attributeLabel(id.slice(ATTRIBUTE_PREFIX.length)), attributesById, attributesPending),
+		),
 	];
 	const table = useDataTable("traces", {
 		columnPicker: {
