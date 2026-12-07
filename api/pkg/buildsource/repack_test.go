@@ -155,6 +155,14 @@ func TestRepackRefusesBadArchives(t *testing.T) {
 		want    error
 	}{
 		{"not gzip", []byte("not an archive"), limits, buildsource.ErrInvalidArchive},
+		{"corrupted checksum", corruptChecksum(tarball(t, entry{name: topA, body: "a"})), limits,
+			buildsource.ErrInvalidArchive},
+		{
+			"missing trailer",
+			trimTrailer(tarball(t, entry{name: topA, body: "a"})),
+			limits,
+			buildsource.ErrInvalidArchive,
+		},
 		{"truncated", tarball(t, entry{name: topA, body: "a"})[:40], limits, buildsource.ErrInvalidArchive},
 		{"empty", tarball(t), limits, buildsource.ErrInvalidArchive},
 		{"parent path", tarball(t, entry{name: "top/"}, entry{name: "top/../escape", body: "x"}), limits,
@@ -212,4 +220,16 @@ func TestRepackRefusesBadArchives(t *testing.T) {
 			}
 		})
 	}
+}
+
+// corruptChecksum flips a bit of the gzip trailer's CRC-32.
+func corruptChecksum(archive []byte) []byte {
+	corrupted := slices.Clone(archive)
+	corrupted[len(corrupted)-8] ^= 1
+	return corrupted
+}
+
+// trimTrailer drops the gzip trailer, as a cut-off download would.
+func trimTrailer(archive []byte) []byte {
+	return archive[:len(archive)-8]
 }

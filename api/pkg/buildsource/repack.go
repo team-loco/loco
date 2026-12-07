@@ -12,6 +12,9 @@ import (
 	"github.com/team-loco/loco/internal/archivepath"
 )
 
+// maxTrailingBytes bounds the padding after the tar end marker, as the builder's extractor does.
+const maxTrailingBytes = 1 << 20
+
 var (
 	// ErrInvalidArchive means the archive is not a gzipped tarball of one top-level folder with safe paths.
 	ErrInvalidArchive = errors.New("invalid source archive")
@@ -43,6 +46,14 @@ func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error)
 	}
 	if err = rp.copy(); err != nil {
 		return false, input.blame(err)
+	}
+	// Reading past the tar end checks the gzip trailer, so a corrupted or truncated download fails.
+	trailing, err := io.CopyN(io.Discard, gz, maxTrailingBytes+1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false, input.blame(fmt.Errorf("%w: %w", ErrInvalidArchive, err))
+	}
+	if trailing > maxTrailingBytes {
+		return false, fmt.Errorf("%w: data after the tar archive", ErrInvalidArchive)
 	}
 	if err = tw.Close(); err != nil {
 		return false, fmt.Errorf("finish source archive: %w", err)
