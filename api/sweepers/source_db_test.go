@@ -62,7 +62,7 @@ func (f *sweepFixture) sweep(t *testing.T) SourceSweepResult {
 
 // upload puts the build's source in the bucket.
 func (f *sweepFixture) upload(id uuid.UUID) {
-	f.bucket.UploadAt(buildsource.Key(id), 0, time.Now())
+	f.bucket.UploadAt(buildsource.Key(id), time.Now())
 }
 
 // queued is a started build whose source is uploaded.
@@ -266,24 +266,24 @@ func TestSweepDeletesOrphanedSources(t *testing.T) {
 
 	activeID := f.queued(t)
 	activeKey := buildsource.Key(activeID)
-	f.bucket.UploadAt(activeKey, 0, old)
+	f.bucket.UploadAt(activeKey, old)
 
 	cascadedID := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
 	cascadedKey := buildsource.Key(cascadedID)
-	f.bucket.UploadAt(cascadedKey, 0, old)
+	f.bucket.UploadAt(cascadedKey, old)
 	if _, err := f.pool.Exec(f.ctx, `DELETE FROM builds WHERE id = $1`, cascadedID); err != nil {
 		t.Fatalf("delete build row: %v", err)
 	}
 
 	recentKey := buildsource.KeyPrefix + "recent.tar.gz"
-	f.bucket.UploadAt(recentKey, 0, recent)
+	f.bucket.UploadAt(recentKey, recent)
 	otherKey := "other/old.tar.gz"
-	f.bucket.UploadAt(otherKey, 0, old)
+	f.bucket.UploadAt(otherKey, old)
 
 	orphanKeys := make([]string, 0, testOrphanCount)
 	for i := range testOrphanCount {
 		key := fmt.Sprintf("%sorphan-%05d.tar.gz", buildsource.KeyPrefix, i)
-		f.bucket.UploadAt(key, 0, old)
+		f.bucket.UploadAt(key, old)
 		orphanKeys = append(orphanKeys, key)
 	}
 

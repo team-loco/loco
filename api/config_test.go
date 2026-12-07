@@ -718,7 +718,7 @@ func TestNewAPIConfigPanicsOnInvalidConfig(t *testing.T) {
 			},
 			errInvalidRegistry,
 		},
-		{"negative invitation ttl", map[string]string{invitationTTLEnv: testNegativeHour}, nil},
+		{"negative invitation ttl", map[string]string{invitationTTLEnv: testNegativeHour}, envconfig.ErrNotPositive},
 		{
 			"zero image resolve timeout",
 			map[string]string{imageResolveEnv: "0s"},

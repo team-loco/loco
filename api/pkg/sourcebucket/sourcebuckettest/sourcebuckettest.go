@@ -13,7 +13,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 )
 
-var ErrDelete = errors.New("fake delete failure")
+var errDelete = errors.New("fake delete failure")
 
 // Bucket keeps objects in memory and records presigns and deletes.
 type Bucket struct {
@@ -63,7 +63,7 @@ func (b *Bucket) ObjectSize(_ context.Context, key string) (int64, error) {
 	return size, nil
 }
 
-// Delete fails with ErrDelete while FailDeletes has failures left for key.
+// Delete fails while FailDeletes has failures left for key.
 func (b *Bucket) Delete(_ context.Context, key string) error {
 	b.mu.Lock()
 	hook := b.OnDelete
@@ -75,7 +75,7 @@ func (b *Bucket) Delete(_ context.Context, key string) error {
 	defer b.mu.Unlock()
 	if b.deleteFails[key] > 0 {
 		b.deleteFails[key]--
-		return ErrDelete
+		return errDelete
 	}
 	b.deleted = append(b.deleted, key)
 	delete(b.objects, key)
@@ -109,13 +109,17 @@ func (b *Bucket) List(
 }
 
 func (b *Bucket) Upload(key string, size int64) {
-	b.UploadAt(key, size, time.Now())
-}
-
-func (b *Bucket) UploadAt(key string, size int64, at time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.objects[key] = size
+	b.modified[key] = time.Now()
+}
+
+// UploadAt stores an empty object last modified at.
+func (b *Bucket) UploadAt(key string, at time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.objects[key] = 0
 	b.modified[key] = at
 }
 
