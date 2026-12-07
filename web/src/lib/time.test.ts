@@ -38,7 +38,7 @@ test("formatRelative reads a past event with a slightly future timestamp as just
 	const now = Date.UTC(2026, 0, 10);
 	expect(formatRelative(now + 30_000, now, { past: true })).toBe("just now");
 	expect(formatRelative(now, now)).toBe("just now");
-	expect(formatRelative(now + 90_000, now, { past: true })).toBe("in 1m");
+	expect(formatRelative(now + 90_000, now, { past: true })).toBe("just now");
 });
 
 test("formatRelative keeps a genuine future time under a minute", () => {

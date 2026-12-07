@@ -248,8 +248,7 @@ export function formatRelative(
 	{ precise = false, past = false }: RelativeOptions = {},
 ): string {
 	if (ms === 0) return "—";
-	const diff = ms - nowMs;
-	if (diff === 0 || (past && diff > 0 && diff < MINUTE_MS)) return "just now";
+	const diff = past ? Math.min(ms - nowMs, 0) : ms - nowMs;
 	if (Math.abs(diff) < MINUTE_MS) return diff > 0 ? "in under a minute" : "just now";
 	const duration = formatDuration(Math.abs(diff));
 	const text = precise ? duration : (duration.split(" ")[0] ?? duration);
