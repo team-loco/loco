@@ -23,8 +23,8 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/buildsource"
 	"github.com/team-loco/loco/api/pkg/githubapp"
-	"github.com/team-loco/loco/api/pkg/githubapp/githubapptest"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
+	"github.com/team-loco/loco/internal/githubtest"
 )
 
 const (
@@ -42,8 +42,8 @@ const (
 
 type gitHubBuildFixture struct {
 	*buildFixture
-	host   *githubapptest.Server
-	repo   *githubapptest.Repo
+	host   *githubtest.Server
+	repo   *githubtest.Repo
 	worker *GitHubSourceWorker
 }
 
@@ -88,17 +88,17 @@ func newGitHubBuildFixture(t *testing.T) *gitHubBuildFixture {
 	f.server.config.SourceMaxContextBytes = 1 << 20
 	f.server.config.SourceMaxContextFiles = 100
 	f.server.config.GitHubDownloadTimeout = githubBuildTimeout
-	host := githubapptest.New(t)
-	repo := &githubapptest.Repo{
+	host := githubtest.New(t)
+	repo := &githubtest.Repo{
 		FullName:      githubBuildRepo,
 		DefaultBranch: githubBuildBranch,
-		Branches: map[string]githubapptest.Commit{
+		Branches: map[string]githubtest.Commit{
 			githubBuildBranch: {SHA: githubBuildSHA, Message: "Ship it\n\nDetails"},
 		},
 		Archives: map[string][]byte{},
 	}
 	host.AddInstallation(githubBuildInstallation, "Acme", repo)
-	app := githubapp.New(host.Config(), http.DefaultClient)
+	app := githubapp.New(fakeConfig(host), http.DefaultClient)
 	jobs, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{})
 	if err != nil {
 		t.Fatal(err)

@@ -1,12 +1,17 @@
-// Package githubapptest serves a fake GitHub with synthetic responses for the endpoints the
-// githubapp client calls. Nothing it returns was recorded from GitHub.
-package githubapptest
+// Package githubtest serves a fake GitHub with synthetic responses for the endpoints the API's
+// GitHub App client calls, for the API's tests and the e2e tests. Nothing it returns was recorded
+// from GitHub.
+package githubtest
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,11 +19,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
-
-	"github.com/team-loco/loco/api/pkg/githubapp"
 )
 
 const (
@@ -80,11 +84,26 @@ type Server struct {
 	OnArchive func()
 }
 
+// New starts a server that the test's cleanup stops.
 func New(t *testing.T) *Server {
 	t.Helper()
+	s, err := Start(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Start serves on addr until Close.
+func Start(ctx context.Context, addr string) (*Server, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		t.Fatalf("generate app key: %v", err)
+		return nil, fmt.Errorf("generate app key: %w", err)
+	}
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	s := &Server{
 		Key:           key,
@@ -93,25 +112,19 @@ func New(t *testing.T) *Server {
 		roles:         map[string]map[string]string{},
 		tokens:        map[string]grant{},
 	}
-	s.Server = httptest.NewServer(s.routes())
-	t.Cleanup(s.Close)
-	return s
-}
-
-// Config is the client configuration that points at this server.
-func (s *Server) Config() githubapp.Config {
-	return githubapp.Config{
-		AppID:        AppID,
-		AppSlug:      AppSlug,
-		PrivateKey:   s.Key,
-		ClientID:     ClientID,
-		ClientSecret: ClientSecret,
-		APIURL:       s.URL,
-		WebURL:       s.URL,
+	s.Server = &httptest.Server{
+		Listener: listener,
+		Config:   &http.Server{Handler: s.routes(), ReadHeaderTimeout: time.Minute},
 	}
+	s.Start()
+	return s, nil
 }
 
-// AddInstallation installs the app on the organization login.
+// PrivateKeyPEM is the app key as GitHub hands it out.
+func (s *Server) PrivateKeyPEM() string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(s.Key)}))
+}
+
 func (s *Server) AddInstallation(id int64, login string, repos ...*Repo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

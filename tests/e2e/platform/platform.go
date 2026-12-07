@@ -5,6 +5,8 @@
 package platform
 
 import (
+	"github.com/team-loco/loco/internal/githubtest"
+
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +35,8 @@ type Features struct {
 	Observability       bool
 	RegistryToken       bool
 	ApplicationFallback bool
+	// FakeGitHub points the API's GitHub App at a fake host the tests seed through GitHub.
+	FakeGitHub bool
 }
 
 const (
@@ -91,6 +95,8 @@ type Platform struct {
 
 	// Webhook receives the events the API delivers to its install webhook.
 	Webhook *WebhookReceiver
+	// GitHub is the fake host the API's GitHub App calls; nil without FakeGitHub.
+	GitHub *githubtest.Server
 
 	DB *pgxpool.Pool
 

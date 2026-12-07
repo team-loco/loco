@@ -1,0 +1,123 @@
+package builds
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
+	"github.com/team-loco/loco/internal/githubtest"
+	"github.com/team-loco/loco/tests/e2e/platform"
+)
+
+// TestGitHubDeploy connects the organization to a fake GitHub installation, then deploys a
+// Railpack app from a repository folder with loco deploy --repo in an empty directory: the API
+// downloads the commit, the worker builds it like an upload, and the app serves.
+func TestGitHubDeploy(t *testing.T) {
+	t.Parallel()
+	const (
+		app        = "e2e-github-app"
+		mainBranch = "main"
+	)
+	w := p.NewTenant(t)
+	owner := "e2e-" + platform.RandomHex(4)
+	sha := platform.RandomHex(20)
+	installationID, err := strconv.ParseInt("1"+platform.RandomHex(6), 16, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	p.CopyFixture(t, "railpack-app", filepath.Join(source, "app"))
+	p.GitHub.AddInstallation(installationID, owner, &githubtest.Repo{
+		FullName: owner + "/web", DefaultBranch: mainBranch,
+		Branches: map[string]githubtest.Commit{mainBranch: {SHA: sha, Message: "e2e repository commit"}},
+		Archives: map[string][]byte{sha: commitArchive(t, source, owner+"-web-"+sha[:7])},
+	})
+	code, login := platform.RandomHex(8), owner+"-admin"
+	p.GitHub.AddCode(code, login)
+	p.GitHub.SetRole(owner, login, "admin")
+
+	started, err := p.User.GitHub.StartInstallation(t.Context(), &githubv1.StartInstallationRequest{OrgId: w.OrgID})
+	if err != nil {
+		t.Fatalf("start installation: %v", err)
+	}
+	installURL, err := url.Parse(started.GetInstallUrl())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.User.GitHub.CompleteInstallation(t.Context(), &githubv1.CompleteInstallationRequest{
+		State: installURL.Query().Get("state"), InstallationId: installationID, Code: code,
+	}); err != nil {
+		t.Fatalf("complete installation: %v", err)
+	}
+
+	empty := t.TempDir()
+	out := w.MustLoco(t, empty, "deploy", "--repo", "https://github.com/"+owner+"/web", "--root", "app",
+		"--name", app, "--port", "8080", "--yes", "--wait").Stdout
+	if want := app + ": building " + owner + "/web main at " + sha[:7] + " in app"; !strings.Contains(out, want) {
+		t.Errorf("loco deploy output lacks %q:\n%s", want, out)
+	}
+	if build := listBuilds(t, w, empty, app)[0]; build.GitCommit != sha || build.GitBranch != mainBranch {
+		t.Errorf("build commit %s on %s, want %s on main", build.GitCommit, build.GitBranch, sha)
+	}
+	id := w.ResourceID(t, app)
+	served, err := p.Kubectl(t.Context(), "-n", w.Namespace, "exec", "deployment/resource-"+id, "--",
+		"node", "-e", `fetch("http://127.0.0.1:8080/").then(r => r.text()).then(t => process.stdout.write(t))`)
+	if err != nil || strings.TrimSpace(served) != "built by railpack" {
+		t.Fatalf("the app built from the repository served %q (%v)", served, err)
+	}
+}
+
+// commitArchive packs dir as a repository host serves a commit: a gzipped tarball of every file
+// under one top-level folder.
+func commitArchive(t *testing.T, dir, top string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	fsys := os.DirFS(dir)
+	err := fs.WalkDir(fsys, ".", func(name string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		hdr, err := tar.FileInfoHeader(info, "")
+		if err != nil {
+			return err
+		}
+		hdr.Name = path.Join(top, name)
+		if entry.IsDir() {
+			hdr.Name += "/"
+		}
+		if err = tw.WriteHeader(hdr); err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return err
+		}
+		_, err = tw.Write(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
