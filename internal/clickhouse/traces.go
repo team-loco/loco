@@ -3,7 +3,6 @@ package clickhouse
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -177,15 +176,9 @@ func buildLinkedToQuery(
 ) (string, []any) {
 	b := &positionalBinder{}
 	where := traceScope(scope, b)
-	traceIDs := make([]string, 0, len(targets))
-	for _, target := range targets {
-		if !slices.Contains(traceIDs, target.traceID) {
-			traceIDs = append(traceIDs, target.traceID)
-		}
-	}
-	placeholders := make([]string, len(traceIDs))
-	for i, traceID := range traceIDs {
-		placeholders[i] = b.str(traceID)
+	placeholders := make([]string, len(targets))
+	for i, target := range targets {
+		placeholders[i] = b.str(target.traceID)
 	}
 	pairs := make([]string, len(targets))
 	for i, target := range targets {
