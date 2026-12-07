@@ -39,7 +39,7 @@ import { formatDuration, formatFullTime, maybeTsMs, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
-import { buildTookMs, isBuildFinished } from "./builds";
+import { buildStageNote, buildTookMs, isBuildFinished } from "./builds";
 import {
 	type RolloutStep,
 	deploymentElapsedMs,
@@ -227,7 +227,7 @@ function ProgressPanel({
 		if (step === undefined || step.state === "pending") return "";
 		if (step.key === "build") {
 			if (step.state === "done") return build?.imageDigest ? build.imageDigest.slice(0, 15) : "Image ready";
-			if (step.state === "active") return "Building the image";
+			if (step.state === "active") return buildStageNote(build?.stage);
 			return step.state === "failed" ? (problem?.message ?? "Build failed") : "";
 		}
 		if (step.state === "failed") return problem?.message ?? "Rollout failed";

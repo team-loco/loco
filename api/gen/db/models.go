@@ -1062,7 +1062,7 @@ type Build struct {
 	Stage                    string      `json:"stage"`
 	SourceKey                string      `json:"sourceKey"`
 	SourceSize               int64       `json:"sourceSize"`
-	DockerfilePath           string      `json:"dockerfilePath"`
+	DockerfilePath           *string     `json:"dockerfilePath"`
 	Context                  string      `json:"context"`
 	GitCommit                *string     `json:"gitCommit"`
 	GitBranch                *string     `json:"gitBranch"`

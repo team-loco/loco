@@ -350,6 +350,56 @@ func TestChangedBuildInputsNeedADeploy(t *testing.T) {
 	}
 }
 
+func TestSwitchingBetweenRailpackAndADockerfileNeedsADeploy(t *testing.T) {
+	railpack := fileService()
+	railpack.Dockerfile = ""
+	railpackLive := liveState()
+	railpackLive.Dockerfile = ""
+	cases := map[string]struct {
+		file   locofile.Service
+		live   State
+		change Change
+	}{
+		"to Railpack": {
+			file: railpack, live: liveState(), change: Change{Path: pathDockerfile, Before: locofile.DefaultDockerfile},
+		},
+		"to a Dockerfile": {
+			file:   fileService(),
+			live:   railpackLive,
+			change: Change{Path: pathDockerfile, After: locofile.DefaultDockerfile},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			live := Service{
+				Name:           webService,
+				Partial:        testPartial,
+				Built:          true,
+				RunningRegions: []string{testRegion},
+				State:          tc.live,
+			}
+			op := onlyOperation(t, compute(t, input(map[string]locofile.Service{webService: tc.file}, live)))
+			if op.Kind != KindUpdate || !op.NeedsDeploy || !reflect.DeepEqual(op.Changes, []Change{tc.change}) {
+				t.Fatalf("operation = %+v, want an update of %v that needs a deploy", op, tc.change)
+			}
+		})
+	}
+}
+
+func TestUnchangedRailpackServicePlansNothing(t *testing.T) {
+	service := fileService()
+	service.Dockerfile = ""
+	state := liveState()
+	state.Dockerfile = ""
+	live := Service{
+		Name: webService, Partial: testPartial, Built: true, RunningRegions: []string{testRegion}, State: state,
+	}
+	plan := compute(t, input(map[string]locofile.Service{webService: service}, live))
+	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
+		t.Fatalf("plan = %+v, want no operations", plan)
+	}
+}
+
 func TestImageServiceIsPinnedToTheDigestAndNeedsNoDeploy(t *testing.T) {
 	service := fileService()
 	service.Dockerfile = ""

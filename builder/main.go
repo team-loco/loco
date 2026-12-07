@@ -68,8 +68,10 @@ func fetch(ctx context.Context, cfg fetchConfig) error {
 	if err := extract.Fetch(ctx, cfg.Source, cfg.Workspace, cfg.Limits); err != nil {
 		return fmt.Errorf("fetch source: %w", err)
 	}
-	if err := extract.CheckDockerfile(cfg.Workspace, cfg.Dockerfile); err != nil {
-		return err
+	if cfg.Dockerfile != "" {
+		if err := extract.CheckDockerfile(cfg.Workspace, cfg.Dockerfile); err != nil {
+			return err
+		}
 	}
 	slog.InfoContext(ctx, "source extracted", "workspace", cfg.Workspace)
 

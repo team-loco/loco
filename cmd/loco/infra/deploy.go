@@ -69,7 +69,7 @@ func BuildDeployCmd() *cobra.Command {
 service using API defaults for the region and resources. Without --port the service
 runs as a worker and takes no traffic. With --port it gets a public hostname under a
 app domain: the directory name turned into a safe service name with a four-letter
-suffix. It uses Dockerfile in that directory for a source build. In a terminal, it
+suffix. It builds the directory's source as described below. In a terminal, it
 asks for the service name. No file is written. Set --name, --region, --domain,
 --dockerfile, or --context to override those choices; --private omits the public
 domain. Use --yes without a terminal. --no-file deploys this way even when the
@@ -81,10 +81,13 @@ If loco.yaml exists, build its source services and apply the file to an environm
 with the builds. The file's services and environments remain the source of truth.
 
 The directory that holds loco.yaml is packed once and uploaded for every build; each
-service builds with its own dockerfile and context. The archive honors the .dockerignore in
-that directory, keeps every Dockerfile it builds, and never contains .git, .env or .env.*
-files. A new source service is created first so it can be built; every other change of the
-plan is applied with the builds. With --wait, Ctrl-C detaches without canceling builds or deployments.
+service builds from its own context. A service with a dockerfile builds with it, and the
+deploy stops when that file is missing. A service without one builds with the Dockerfile at
+the root of its context when there is one, and with Railpack (https://railpack.com)
+otherwise. The archive honors the .dockerignore in that directory, keeps every Dockerfile it
+builds, and never contains .git, .env or .env.* files. A new source service is created
+first so it can be built; every other change of the plan is applied with the builds. With
+--wait, Ctrl-C detaches without canceling builds or deployments.
 Image services are applied without a build. Without service names, every source service the
 file runs in the environment is built. Jobs under jobs: build and deploy the same way;
 name one like a service.
@@ -158,6 +161,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
+	dir := filepath.Dir(filePath)
 	if quickDeploy {
 		file, data, err = buildQuickDeploy(cmd, names, t)
 		if err != nil {
@@ -167,6 +171,10 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
+	file, data, err = pinBuilders(dir, file, data, environment)
+	if err != nil {
+		return err
+	}
 	resolved, err := resolveFile(file, filePath, environment)
 	if err != nil {
 		return err
@@ -184,7 +192,6 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 	var archive *sourcepack.Archive
-	dir := filepath.Dir(filePath)
 	commit, err := gitsource.Read(ctx, dir)
 	if err != nil {
 		return err
@@ -330,7 +337,7 @@ func buildTargets(sources map[string]source, names []string) ([]buildTarget, err
 		}
 		targets = append(targets, buildTarget{
 			name:       name,
-			dockerfile: firstSet(source.dockerfile, locofile.DefaultDockerfile),
+			dockerfile: source.dockerfile,
 			context:    firstSet(source.context, locofile.DefaultContext),
 		})
 	}
@@ -358,9 +365,11 @@ func newTargets(operations []*planv1.PlanOperation, targets []buildTarget) []str
 }
 
 func packTargets(dir string, targets []buildTarget, out io.Writer) (*sourcepack.Archive, error) {
-	dockerfiles := make([]string, 0, len(targets))
+	var dockerfiles []string
 	for _, target := range targets {
-		dockerfiles = append(dockerfiles, path.Join(target.context, target.dockerfile))
+		if target.dockerfile != "" {
+			dockerfiles = append(dockerfiles, path.Join(target.context, target.dockerfile))
+		}
 	}
 	archive, err := sourcepack.Pack(dir, dockerfiles)
 	if err != nil {
@@ -385,7 +394,7 @@ func buildServices(
 		if lookupErr != nil {
 			return nil, lookupErr
 		}
-		fmt.Fprintf(out, "Building %s from %s in %s\n", target.name, target.dockerfile, target.context)
+		fmt.Fprintln(out, builderLine(target))
 		build, buildErr := builder.Start(ctx, sourcebuild.Input{
 			OriginEnvironmentID: t.Environment.GetId(),
 			ResourceID:          res.GetId(),

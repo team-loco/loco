@@ -12798,9 +12798,13 @@
             "format": "uri"
           },
           "dockerfilePath": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "title": "dockerfile_path",
-            "minLength": 1
+            "minLength": 1,
+            "description": "dockerfile_path is the Dockerfile relative to context; unset builds with Railpack."
           },
           "imageRepository": {
             "type": "string",
@@ -13955,8 +13959,12 @@
             "format": "int64"
           },
           "dockerfilePath": {
-            "type": "string",
-            "title": "dockerfile_path"
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "dockerfile_path",
+            "description": "dockerfile_path is the Dockerfile the build used, relative to context; unset for a Railpack build."
           },
           "imageRepository": {
             "type": "string",
@@ -14072,6 +14080,11 @@
             ],
             "title": "image_deletion_started_at",
             "description": "Time image deletion started; the build cannot be deployed."
+          },
+          "stage": {
+            "type": "string",
+            "title": "stage",
+            "description": "stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;\n empty before the build pod starts."
           }
         },
         "title": "Build",
@@ -14127,11 +14140,14 @@
             "format": "uuid"
           },
           "dockerfilePath": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "title": "dockerfile_path",
             "maxLength": 1024,
             "minLength": 1,
-            "description": "build.dockerfile_path // dockerfile_path must be a relative path inside the build context\n"
+            "description": "dockerfile_path is the Dockerfile to build with, relative to context; unset builds with Railpack.\nbuild.dockerfile_path // dockerfile_path must be a relative path inside the build context\n"
           },
           "sourceSize": {
             "type": "string",

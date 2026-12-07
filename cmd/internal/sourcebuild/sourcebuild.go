@@ -51,7 +51,7 @@ func New(clients *rpc.Clients, out io.Writer) *Builder {
 
 // Input names what one build of a service compiles: the service's resource, the archive
 // to upload, the commit it was packed from, and the Dockerfile relative to the context
-// directory of the archive.
+// directory of the archive, empty for a Railpack build.
 type Input struct {
 	ResourceID          string
 	OriginEnvironmentID string
@@ -101,10 +101,14 @@ func (b *Builder) createBuild(ctx context.Context, in Input) (*buildv1.CreateBui
 			gitBranch = &commit.Branch
 		}
 	}
+	var dockerfile *string
+	if in.Dockerfile != "" {
+		dockerfile = &in.Dockerfile
+	}
 	req := &buildv1.CreateBuildRequest{
 		OriginEnvironmentId: new(in.OriginEnvironmentID),
 		ResourceId:          in.ResourceID,
-		DockerfilePath:      in.Dockerfile,
+		DockerfilePath:      dockerfile,
 		SourceSize:          in.Archive.Size,
 		Context:             in.Context,
 		GitCommit:           gitCommit,

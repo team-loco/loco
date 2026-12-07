@@ -1,0 +1,82 @@
+# each source service picks its builder from the local source: a configured dockerfile, else the
+# Dockerfile at the root of its context, else Railpack. The file the API plans carries that choice,
+# and a Railpack build is created without a Dockerfile path.
+fakeapi plan plan.json
+fakeapi resource api
+fakeapi resource worker
+fakeapi resource web
+fakeapi resource site
+cd repo
+exec loco deploy --yes
+stdout '^api: building with Dockerfile build/Dockerfile in api$'
+stdout '^worker: building with Dockerfile Dockerfile in worker$'
+stdout '^web: building with Railpack in web$'
+stdout '^site: building with Railpack in site$'
+fakeapi planned-builder api build/Dockerfile
+fakeapi planned-builder worker Dockerfile
+fakeapi planned-builder web railpack
+fakeapi planned-builder site railpack
+fakeapi built api build/Dockerfile api
+fakeapi built worker Dockerfile worker
+fakeapi built web railpack web
+fakeapi built site railpack site
+fakeapi uploaded web/package.json
+fakeapi uploaded site/index.html
+
+# plan pins the same choice without building.
+exec loco infra plan
+fakeapi planned-builder worker Dockerfile
+fakeapi planned-builder web railpack
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- repo/loco.yaml --
+version: 1
+partial: web
+services:
+  api:
+    dockerfile: build/Dockerfile
+    context: api
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+  worker:
+    context: worker
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+  web:
+    context: web
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+  site:
+    dockerfile: Dockerfile.static
+    context: site
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+    environments:
+      production:
+        dockerfile: null
+-- repo/api/build/Dockerfile --
+FROM scratch
+-- repo/worker/Dockerfile --
+FROM scratch
+-- repo/web/package.json --
+{"scripts": {"start": "node server.js"}}
+-- repo/site/index.html --
+<p>site</p>
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "api", "needsDeploy": true},
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "site", "needsDeploy": true},
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true},
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "worker", "needsDeploy": true}
+  ]
+}

@@ -271,7 +271,6 @@ func TestSchemaConstraints(t *testing.T) {
 		[]any{RestartOnFailure, RestartAlways, RestartNever},
 		schema.Defs["Deploy"].Properties["restart"].Enum,
 	)
-	assert.Equal(t, "Dockerfile", schema.Defs["Service"].Properties["dockerfile"].Default)
 	assert.Equal(t, ".", schema.Defs["Service"].Properties["context"].Default)
 }
 

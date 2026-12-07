@@ -27,7 +27,9 @@ const (
 	planOwned        = "owned"
 	planTheirs       = "theirs"
 	testBuildContext = "services/web"
-	planRoutedSpec   = `{"routing":{"port":8080,"pathPrefix":"/","idleTimeout":45},` +
+	// railpackBuild is the Dockerfile path of a build made with Railpack.
+	railpackBuild  = ""
+	planRoutedSpec = `{"routing":{"port":8080,"pathPrefix":"/","idleTimeout":45},` +
 		`"regions":{"us-ca-1":{"enabled":true,"cpu":"100m",` +
 		`"memory":"64Mi","minReplicas":1,"maxReplicas":1}}}`
 	planFileHeader = "version: 1\npartial: web\nservices:\n"
@@ -148,9 +150,9 @@ func seedPlanWorkspace(t *testing.T, f *deployFixture) {
 	f.setRoutedSpec(t)
 	f.addResource(t, planOld, planPartial)
 	f.addResource(t, planTheirs, planOtherPartial)
-	f.addSucceededBuild(t, planOld, testDockerfile, defaultBuildContext)
-	f.addSucceededBuild(t, planTheirs, testDockerfile, defaultBuildContext)
-	svcBuild := f.addSucceededBuild(t, planSvc, testDockerfile, defaultBuildContext)
+	f.addSucceededBuild(t, planOld, railpackBuild, defaultBuildContext)
+	f.addSucceededBuild(t, planTheirs, railpackBuild, defaultBuildContext)
+	svcBuild := f.addSucceededBuild(t, planSvc, railpackBuild, defaultBuildContext)
 	f.runBuild(t, planSvc, svcBuild)
 	f.addRunningOwned(t)
 }
@@ -221,7 +223,7 @@ func (f *deployFixture) addSucceededBuild(t *testing.T, resourceName, dockerfile
 INSERT INTO builds (platform, resource_id, status, source_type, source_key, source_size, dockerfile_path,
                     context,
                     image_repository, image_digest, requested_by_audit_id, finished_at)
-SELECT 'linux/amd64', r.id, 'succeeded', 'upload', 'src/' || gen_random_uuid(), 1, $3, $4,
+SELECT 'linux/amd64', r.id, 'succeeded', 'upload', 'src/' || gen_random_uuid(), 1, NULLIF($3, ''), $4,
        'registry.loco.test/' || r.slug,
        $2, $5, NOW()
 FROM resources r WHERE r.slug = $1
@@ -263,7 +265,7 @@ SELECT resource_id, $3, $2, id, $5, '{"app_spec":{}}' FROM d`
 func (f *deployFixture) addRunningOwned(t *testing.T) {
 	t.Helper()
 	f.addResource(t, planOwned, planPartial)
-	buildID := f.addSucceededBuild(t, planOwned, testDockerfile, defaultBuildContext)
+	buildID := f.addSucceededBuild(t, planOwned, railpackBuild, defaultBuildContext)
 	f.runBuild(t, planOwned, buildID)
 }
 
@@ -293,6 +295,45 @@ func TestPlanReportsChangedBuildInputs(t *testing.T) {
 	if len(changes) != 2 || changes[0].GetPath() != "context" || changes[0].GetBefore() != testBuildContext ||
 		changes[1].GetPath() != "dockerfile" || changes[1].GetBefore() != "build/Dockerfile" {
 		t.Fatalf("changes = %v, want context and dockerfile", changes)
+	}
+}
+
+func TestPlanComparesTheBuilderOfTheDeployedBuild(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.markClustersHealthy(t)
+	f.setRoutedSpec(t)
+	f.addResource(t, planOwned, planPartial)
+	deployed := f.addSucceededBuild(t, planOwned, railpackBuild, defaultBuildContext)
+	f.runBuild(t, planOwned, deployed)
+	f.addSucceededBuild(t, planOwned, testDockerfile, defaultBuildContext)
+	railpackFile := planFileHeader + planFileOwnedAsLive()
+
+	resp, err := plan(t, f, railpackFile, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(resp.GetOperations()) != 0 || len(resp.GetErrors()) != 0 {
+		t.Fatalf("plan = %v, want nothing for the Railpack service the environment runs", resp)
+	}
+
+	dockerfileFile := strings.Replace(
+		railpackFile,
+		"    port: 8080\n",
+		"    dockerfile: Dockerfile\n    port: 8080\n",
+		1,
+	)
+	resp, err = plan(t, f, dockerfileFile, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	ops := resp.GetOperations()
+	if len(ops) != 1 || !ops[0].GetNeedsDeploy() || len(ops[0].GetChanges()) != 1 {
+		t.Fatalf("operations = %v, want one update that needs a deploy", ops)
+	}
+	change := ops[0].GetChanges()[0]
+	if change.GetPath() != "dockerfile" || change.GetBefore() != "" || change.GetAfter() != testDockerfile {
+		t.Fatalf("change = %v, want dockerfile set to %s", change, testDockerfile)
 	}
 }
 

@@ -83,7 +83,7 @@ func (f *buildFixture) create(t *testing.T, size int64) *buildv1.CreateBuildResp
 	resourceID := f.resourceID.String()
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:     resourceID,
-		DockerfilePath: testDockerfile,
+		DockerfilePath: new(testDockerfile),
 		SourceSize:     size,
 	}
 	resp, err := f.server.CreateBuild(f.ctx, req)
@@ -333,7 +333,7 @@ func TestCreateBuildRejectsOversizedSource(t *testing.T) {
 	resourceID := f.resourceID.String()
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:     resourceID,
-		DockerfilePath: testDockerfile,
+		DockerfilePath: new(testDockerfile),
 		SourceSize:     1025,
 	}
 	_, err := f.server.CreateBuild(f.ctx, req)
@@ -501,7 +501,7 @@ func TestCreateBuildStoresTheContext(t *testing.T) {
 
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:     f.resourceID.String(),
-		DockerfilePath: testDockerfile,
+		DockerfilePath: new(testDockerfile),
 		SourceSize:     1,
 		Context:        "services/web",
 	}
@@ -572,7 +572,7 @@ func TestCreateBuildStoresTheGitCommit(t *testing.T) {
 
 	want := &buildv1.CreateBuildRequest{
 		ResourceId:       f.resourceID.String(),
-		DockerfilePath:   testDockerfile,
+		DockerfilePath:   new(testDockerfile),
 		SourceSize:       1,
 		GitCommit:        new("0123456789abcdef0123456789abcdef01234567"),
 		GitBranch:        new("main"),
@@ -611,7 +611,7 @@ func TestCreateBuildClipsALongCommitMessage(t *testing.T) {
 	subject := strings.Repeat("€", maxGitCommitMessageRunes+1)
 	req := &buildv1.CreateBuildRequest{
 		ResourceId:       f.resourceID.String(),
-		DockerfilePath:   testDockerfile,
+		DockerfilePath:   new(testDockerfile),
 		SourceSize:       1,
 		GitCommit:        new("0123456789abcdef0123456789abcdef01234567"),
 		GitCommitMessage: &subject,

@@ -11,7 +11,7 @@ stdout '^Created web before building\.$'
 ! stdout 'revision is now 8'
 stdout '^Started deployment dep-worker for worker in us-ca-1\.$'
 stdout '^Packed 4 files from \. \('
-stdout '^Building web from build/Dockerfile in api$'
+stdout '^web: building with Dockerfile build/Dockerfile in api$'
 stdout '^Applied\. Environment revision is now 9\.$'
 stdout '^Started deployment dep-web for web in us-ca-1\.$'
 fakeapi uploaded api/build/Dockerfile

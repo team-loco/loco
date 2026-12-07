@@ -434,8 +434,10 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 		if stateErr != nil {
 			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, stateErr)
 		}
-		if built && state.Image == "" && state.Dockerfile == "" {
-			state.Dockerfile = latest.DockerfilePath
+		// A source service's state always has a context, so an empty one means no deployment named its build.
+		sourceUnknown := state.Image == "" && state.Context == ""
+		if built && sourceUnknown {
+			state.Dockerfile = derefString(latest.DockerfilePath)
 			state.Context = latest.Context
 		}
 		live.resources[res.Slug] = res
@@ -583,7 +585,7 @@ func setLiveSource(
 		if err != nil {
 			return err
 		}
-		state.Dockerfile = deployed.DockerfilePath
+		state.Dockerfile = derefString(deployed.DockerfilePath)
 		state.Context = deployed.Context
 	}
 	return nil

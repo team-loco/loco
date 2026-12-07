@@ -176,7 +176,7 @@ func TestBuildMutationsFailWithoutTheirEvents(t *testing.T) {
 	resourceID := f.resourceID.String()
 	createReq := &buildv1.CreateBuildRequest{
 		ResourceId:     resourceID,
-		DockerfilePath: testDockerfile,
+		DockerfilePath: new(testDockerfile),
 		SourceSize:     100,
 	}
 	if _, err := f.server.CreateBuild(f.ctx, createReq); err == nil {

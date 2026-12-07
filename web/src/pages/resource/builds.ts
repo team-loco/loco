@@ -33,6 +33,18 @@ export function buildStatusStyle(status: BuildStatus): BuildStatusStyle {
 	}
 }
 
+const STAGE_NOTES: Record<string, string> = {
+	Fetch: "Fetching source",
+	Prepare: "Preparing",
+	Build: "Building the image",
+	Push: "Pushing the image",
+};
+
+/** What a running build is doing, from the stage the API reports. */
+export function buildStageNote(stage: string | undefined): string {
+	return STAGE_NOTES[stage ?? ""] ?? "Building the image";
+}
+
 export function isBuildFinished(status: BuildStatus): boolean {
 	return status === BuildStatus.SUCCEEDED || status === BuildStatus.FAILED || status === BuildStatus.CANCELED;
 }

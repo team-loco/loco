@@ -6,8 +6,7 @@
       "properties": {
         "dockerfile": {
           "type": "string",
-          "description": "Dockerfile path relative to context. A job without image is built from the uploaded source.",
-          "default": "Dockerfile"
+          "description": "Dockerfile path relative to context. A job without image is built from the uploaded source: with this Dockerfile, else with the Dockerfile at the root of context when there is one, else with Railpack."
         },
         "context": {
           "type": "string",
@@ -118,7 +117,7 @@
             "string",
             "null"
           ],
-          "description": "Dockerfile path relative to context."
+          "description": "Dockerfile path relative to context. null removes the configured path."
         },
         "context": {
           "type": [
@@ -348,7 +347,7 @@
             "string",
             "null"
           ],
-          "description": "Dockerfile path relative to context."
+          "description": "Dockerfile path relative to context. null removes the configured path."
         },
         "context": {
           "type": [
@@ -684,8 +683,7 @@
       "properties": {
         "dockerfile": {
           "type": "string",
-          "description": "Dockerfile path relative to context. A service without image is built from the uploaded source.",
-          "default": "Dockerfile"
+          "description": "Dockerfile path relative to context. A service without image is built from the uploaded source: with this Dockerfile, else with the Dockerfile at the root of context when there is one, else with Railpack."
         },
         "context": {
           "type": "string",

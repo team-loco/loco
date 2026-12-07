@@ -23,7 +23,7 @@ Loco runs as multi-tenant SaaS, as a dedicated installation or self-hosted. See 
 
 ## Features
 
-- Deploy from a `Dockerfile` with `loco deploy`, or deploy a public image with `--image`. See [install](https://docs.loco.build/getting-started/install/) and [connect](https://docs.loco.build/getting-started/connect/).
+- Deploy source with `loco deploy`, from a `Dockerfile` or with [Railpack](https://railpack.com) when there is none, or deploy a public image with `--image`. See [install](https://docs.loco.build/getting-started/install/) and [connect](https://docs.loco.build/getting-started/connect/).
 - Keep services, regions, sizing and domains in a [`loco.yaml`](https://docs.loco.build/deployment/loco-yaml/) and preview changes with `loco infra plan`.
 - Run jobs on a schedule or on request from the same file's `jobs:` section; list their runs, start one now or pause the schedule with `loco resource runs`, `run` and `pause`.
 - Separate staging and production with [environments](https://docs.loco.build/deployment/environments/) that have their own configuration and secrets.
@@ -36,7 +36,7 @@ Loco runs as multi-tenant SaaS, as a dedicated installation or self-hosted. See 
 
 ## Quick start
 
-Install the CLI on Linux or macOS (amd64 or arm64), sign in, and deploy the application in the current directory. The directory needs a `Dockerfile`.
+Install the CLI on Linux or macOS (amd64 or arm64), sign in, and deploy the application in the current directory. Loco builds it from its `Dockerfile`, or with Railpack when it has none.
 
 ```sh
 curl -fsSL https://loco.build/install.sh | sh

@@ -33,9 +33,10 @@ func buildActivity(previous, current genDb.Build, stageSince time.Time) []activi
 	var entries []activityEntry
 	if previous.Stage != current.Stage && current.Stage != "" {
 		message := map[loco.BuildStage]string{
-			loco.BuildStageFetch: "Fetching source",
-			loco.BuildStageBuild: "Building image",
-			loco.BuildStagePush:  "Pushing image",
+			loco.BuildStageFetch:   "Fetching source",
+			loco.BuildStagePrepare: "Preparing",
+			loco.BuildStageBuild:   "Building image",
+			loco.BuildStagePush:    "Pushing image",
 		}[loco.BuildStage(current.Stage)]
 		entries = append(entries, activityEntry{Message: message, Severity: activityInfo, At: stageSince})
 	}

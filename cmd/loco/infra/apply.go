@@ -113,6 +113,10 @@ func runApply(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
+	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug())
+	if err != nil {
+		return err
+	}
 	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}

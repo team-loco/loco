@@ -285,7 +285,7 @@ func TestDeploymentBuildActivity(t *testing.T) {
 	if _, err := conn.Exec(f.ctx, "LISTEN deployment_activity"); err != nil {
 		t.Fatal(err)
 	}
-	stages := []string{"Fetch", "Build", "Push"}
+	stages := []string{"Fetch", "Prepare", "Build", "Push"}
 	stageTimes := make([]time.Time, 0, len(stages))
 	for _, stage := range stages {
 		since := time.Now().Add(-time.Second).Truncate(time.Microsecond)
@@ -298,6 +298,9 @@ func TestDeploymentBuildActivity(t *testing.T) {
 				t.Fatal(err)
 			}
 			status.StageSince = timestamppb.New(since.Add(time.Second))
+		}
+		if got := f.get(t, buildID).GetStage(); got != stage {
+			t.Fatalf("GetBuild stage=%q, want %q", got, stage)
 		}
 	}
 	ctx, cancel := context.WithTimeout(f.ctx, time.Second)
@@ -325,6 +328,7 @@ func TestDeploymentBuildActivity(t *testing.T) {
 	}
 	if want := []string{
 		"Fetching source",
+		"Preparing",
 		"Building image",
 		"Pushing image",
 	}; !slices.Equal(
@@ -332,6 +336,26 @@ func TestDeploymentBuildActivity(t *testing.T) {
 		want,
 	) {
 		t.Fatalf("messages=%v", messages)
+	}
+}
+
+func TestUnknownBuildStageStillSettlesTheBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	id := deployBuild(t, f, buildID)
+	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+	status.Stage, status.Message = "Unpack", "unpack step failed"
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+		t.Fatal(err)
+	}
+	build := f.row(t, buildID)
+	if build.Status != genDb.BuildStatusFailed || build.Message != "unpack step failed" || build.Stage != "" {
+		t.Fatalf("build status=%s message=%q stage=%q, want failed with the message and no stage",
+			build.Status, build.Message, build.Stage)
+	}
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusFailed {
+		t.Fatalf("deployment=%s", got)
 	}
 }
 

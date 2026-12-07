@@ -217,6 +217,21 @@
         "pushSecretName": {
           "type": "string"
         },
+        "railpackImage": {
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "type": "string"
+            },
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "resources": {
           "type": "object",
           "properties": {
@@ -224,6 +239,9 @@
               "type": "object"
             },
             "fetch": {
+              "type": "object"
+            },
+            "prepare": {
               "type": "object"
             },
             "push": {
@@ -254,6 +272,12 @@
               ]
             },
             "out": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "prepare": {
               "type": [
                 "string",
                 "integer"

@@ -34,7 +34,8 @@ message Build {
   string source_type = 5;
   string source_key = 6;
   int64 source_size = 7;
-  string dockerfile_path = 8;
+  // dockerfile_path is the Dockerfile the build used, relative to context; unset for a Railpack build.
+  optional string dockerfile_path = 8;
   string image_repository = 9;
   optional string image_digest = 10;
   string message = 11;
@@ -60,13 +61,17 @@ message Build {
   loco.audit.v1.PrincipalSnapshot canceled_by = 27;
   // Time image deletion started; the build cannot be deployed.
   optional google.protobuf.Timestamp image_deletion_started_at = 28;
+  // stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;
+  // empty before the build pod starts.
+  string stage = 29;
 }
 
 message BuildsUnavailable {}
 
 message CreateBuildRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  string dockerfile_path = 2 [
+  // dockerfile_path is the Dockerfile to build with, relative to context; unset builds with Railpack.
+  optional string dockerfile_path = 2 [
     (buf.validate.field).string = {
       min_len: 1
       max_len: 1024

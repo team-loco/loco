@@ -1,9 +1,10 @@
-# a missing Dockerfile stops the deploy before anything is written.
+# a configured Dockerfile that is missing stops the deploy before anything is written.
 fakeapi build-outcome failed
 fakeapi plan plan.json
 cd app
 ! exec loco deploy --yes
 stderr 'dockerfile not found in the build context'
+! fakeapi called CreateBuild
 ! fakeapi called Apply
 
 # The new service is provisioned, then its building deployment and the image update are applied.
@@ -28,6 +29,7 @@ version: 1
 partial: web
 services:
   web:
+    dockerfile: Dockerfile
     port: 8080
     regions:
       us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }

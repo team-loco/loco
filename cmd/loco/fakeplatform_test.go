@@ -516,7 +516,7 @@ func (s *fakeBuildService) CreateBuild(
 		Status:              buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD,
 		SourceType:          sourceTypeUpload,
 		SourceSize:          size,
-		DockerfilePath:      req.GetDockerfilePath(),
+		DockerfilePath:      req.DockerfilePath,
 		Context:             req.GetContext(),
 		ImageRepository:     fakeImageRepo,
 		CreatedAt:           timestamppb.Now(),

@@ -187,11 +187,14 @@ func TestWriteKeepsEverySelectedDockerfile(t *testing.T) {
 	}
 }
 
-func TestWriteRejectsNoDockerfiles(t *testing.T) {
-	dir := writeTree(t, map[string]string{dockerfile: scratchImage})
-	var buf bytes.Buffer
-	if _, err := write(&buf, dir, nil); !errors.Is(err, ErrNoDockerfiles) {
-		t.Fatalf("err = %v, want ErrNoDockerfiles", err)
+func TestWritePacksARailpackSourceWithoutDockerfiles(t *testing.T) {
+	dir := writeTree(t, map[string]string{"package.json": "{}\n", srcMain: goSource, dockerignore: "src\n"})
+	entries, _ := pack(t, dir)
+	if _, ok := entries["package.json"]; !ok {
+		t.Fatalf("entries = %v, want package.json", entries)
+	}
+	if _, ok := entries[srcMain]; ok {
+		t.Fatalf("entries = %v, want %s left out by .dockerignore", entries, srcMain)
 	}
 }
 
