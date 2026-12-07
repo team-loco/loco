@@ -589,6 +589,8 @@ test("rows stay on screen while a Live refresh loads", async () => {
 		await expect.poll(() => api.requests(ObservabilityService, "listTraces").length).toBeGreaterThan(reads);
 		await expect.element(traceRow()).toBeVisible();
 		await expect.element(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
+		await vi.advanceTimersByTimeAsync(15000);
+		expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(reads + 1);
 		holding = false;
 		held.release({ summaries });
 	} finally {

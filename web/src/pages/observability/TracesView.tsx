@@ -113,7 +113,9 @@ function TraceSession({
 	useEffect(() => {
 		if (absolute && params.live !== null) void setParams({ live: null }, { history: "replace" });
 	}, [absolute, params.live, setParams]);
-	const now = useNow(live ? ARRIVAL_POLL_MS : undefined).getTime();
+	// The window waits for in-flight reads, which a new window would abandon before they finish.
+	const [reading, setReading] = useState(false);
+	const now = useNow(live && !reading ? ARRIVAL_POLL_MS : undefined).getTime();
 	const [pausedEnd, setPausedEnd] = useState(Date.now);
 	const frozenEnd = Math.max(pausedEnd, refreshedAt);
 	const windowEnd = live ? Math.max(now, frozenEnd) : frozenEnd;
@@ -156,6 +158,8 @@ function TraceSession({
 		intervalSeconds: widthSeconds,
 		enabled: scopeReady,
 	});
+	const readingNow = browse.isFetching || overview.isFetching;
+	if (reading !== readingNow) setReading(readingNow);
 	const unfiltered = tokens.filter((t) => t.key !== "status");
 	const statusFree = unfiltered.length === tokens.length;
 	// The tabs count from the histogram without status tokens, which the All tab's overview has already loaded.
