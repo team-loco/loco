@@ -58,6 +58,10 @@ export function ColumnResizeHandle({
 			}}
 			onMouseDown={(event) => {
 				event.preventDefault();
+				event.stopPropagation();
+			}}
+			onTouchStart={(event) => {
+				event.stopPropagation();
 			}}
 			onPointerDown={(event) => {
 				event.stopPropagation();

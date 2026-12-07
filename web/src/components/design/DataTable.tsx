@@ -1,4 +1,5 @@
 import { ColumnPicker, type ColumnPickerProps } from "./ColumnPicker";
+import { columnOrder, parseOrder } from "./column-order";
 import { columnCanHide, defaultColumnVisibility, parseColumnVisibility } from "./column-visibility";
 import {
 	columnOrderingFeature,
@@ -18,7 +19,6 @@ import {
 	type Column,
 	type ColumnDef,
 	type ColumnDefTemplate,
-	type ColumnOrderState,
 	type ColumnSizingState,
 	type Header,
 	type ReactTable,
@@ -28,7 +28,15 @@ import {
 	type Table as TanStackTable,
 	type TableOptions,
 } from "@tanstack/react-table";
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import {
+	closestCenter,
+	DndContext,
+	MouseSensor,
+	TouchSensor,
+	useSensor,
+	useSensors,
+	type CollisionDetection,
+} from "@dnd-kit/core";
 import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -121,19 +129,6 @@ function parseSizing(value: unknown): ColumnSizingState {
 	return Object.fromEntries(
 		Object.entries(value).filter((entry): entry is [string, number] => Number.isFinite(entry[1])),
 	);
-}
-
-function parseOrder(value: unknown): ColumnOrderState {
-	return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
-}
-
-/** The stored order of the column ids; a column it lacks follows the column before it in `ids`. */
-function columnOrder(ids: string[], stored: ColumnOrderState): ColumnOrderState {
-	const order = stored.filter((id) => ids.includes(id));
-	ids.forEach((id, index) => {
-		if (!order.includes(id)) order.splice(index === 0 ? 0 : order.indexOf(ids[index - 1]!) + 1, 0, id);
-	});
-	return order;
 }
 
 /** Renders a column's header or cell template in one component type, so columns rebuilt on each render keep their state, such as an open menu. */
@@ -249,7 +244,8 @@ function gridTracks<T extends RowData>(columns: Column<Features, T>[], sizing: C
 		if (column.columnDef.meta?.pinEnd === true) return index === growIndex ? "minmax(max-content,1fr)" : "max-content";
 		if (index === growIndex) return `minmax(${String(fit ? (column.columnDef.minSize ?? MIN_WIDTH) : size)}px,1fr)`;
 		if (fit) return "max-content";
-		return `${String(size)}px`;
+		// Any column can move first and pin, so the pinned one stops at half the table's width.
+		return index === 0 ? `min(${String(size)}px, 50cqi)` : `${String(size)}px`;
 	});
 	return tracks.join(" ");
 }
@@ -420,7 +416,7 @@ function DataTableHead<T extends RowData>({
 				sorted !== false && "text-foreground",
 				align === "end" && "justify-end",
 				pin !== undefined && PINNED,
-				movable && "cursor-grab touch-none",
+				movable && "cursor-grab",
 				isDragging && "z-2 cursor-grabbing bg-panel2",
 			)}
 			style={{ ...bounds, transform: move, transition }}
@@ -530,8 +526,21 @@ export function DataTable<T extends RowData>({
 	const ids = columns.map((column) => column.id);
 	// Every column moves but the one pinned to the end.
 	const movableIds = columns.filter((column) => column.columnDef.meta?.pinEnd !== true).map((column) => column.id);
-	// A short move first, so a click on the header still sorts it.
-	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+	// A mouse drag starts after a short move, so a click still sorts; a touch drag after a press, so a swipe still scrolls.
+	const sensors = useSensors(
+		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+	);
+	// The pinned first column covers the columns scrolled under it, so they take no drop there.
+	const collision: CollisionDetection = (args) => {
+		const pinned = args.droppableRects.get(ids[0]!);
+		const shown = (id: string | number) => {
+			if (pinned === undefined || id === ids[0]) return true;
+			const rect = args.droppableRects.get(id);
+			return rect === undefined || rect.left + rect.width / 2 >= pinned.right;
+		};
+		return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => shown(c.id)) });
+	};
 	const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
 	const sizing =
 		preview === null ? table.state.columnSizing : { ...table.state.columnSizing, [preview.id]: preview.width };
@@ -550,11 +559,13 @@ export function DataTable<T extends RowData>({
 		>
 			<DndContext
 				sensors={sensors}
-				collisionDetection={closestCenter}
+				collisionDetection={collision}
 				modifiers={[restrictToHorizontalAxis]}
 				onDragEnd={({ active, over }) => {
 					if (over === null || active.id === over.id) return;
-					table.setColumnOrder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+					// The full order, so hidden columns keep their place.
+					const order = table.state.columnOrder;
+					table.setColumnOrder(arrayMove(order, order.indexOf(String(active.id)), order.indexOf(String(over.id))));
 				}}
 			>
 				<table

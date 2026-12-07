@@ -416,6 +416,9 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 	await expect.poll(() => headers().slice(0, 4)).toEqual(["Time", "Level", "Region", "Resource"]);
 	await moveColumn(table, "Time", "Level");
 	await expect.poll(() => headers().slice(0, 2)).toEqual(["Level", "Time"]);
+	table.element().parentElement!.scrollLeft = 100;
+	await moveColumn(table, "Replica", "Level");
+	await expect.poll(() => headers()[0]).toBe("Replica");
 	expect(headers().at(-1)).toBe("Actions");
 	expect(new URLSearchParams(reopened.router.state.location.search).get("sort")).toBeNull();
 	const scroller = table.element().parentElement!;
