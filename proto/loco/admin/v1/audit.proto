@@ -15,8 +15,6 @@ service AuditAdminService {
 }
 
 message ListAuditRequest {
-  reserved 10, 13;
-  reserved "query", "include_facets";
   // Empty lists every organization's records and the installation's, which needs installation admin.
   string org_id = 1 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -79,8 +77,6 @@ message ListAuditRequest {
 }
 
 message ListAuditResponse {
-  reserved 4;
-  reserved "facets";
   // Newest first.
   repeated loco.audit.v1.AuditRecord records = 1;
   // Empty on the last page.
@@ -94,8 +90,6 @@ message ListAuditResponse {
 }
 
 message StreamAuditRequest {
-  reserved 9;
-  reserved "query";
   string cursor = 1 [(buf.validate.field).string.max_len = 64];
   string org_id = 2 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,

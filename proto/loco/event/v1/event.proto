@@ -24,8 +24,6 @@ message Producer {
 
 // Event is what a component observed. It names its producer, never a person.
 message Event {
-  reserved 6, 7, 13, 14, 17, 22;
-  reserved "actor_type", "actor_id", "actor_email", "actor_name", "actor_token_type", "acted_as_operator", "created_at";
   int64 seq = 1;
   string id = 2;
   string type = 3;

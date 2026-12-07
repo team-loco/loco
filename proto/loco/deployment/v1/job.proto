@@ -40,8 +40,6 @@ enum JobMissedReason {
   JOB_MISSED_REASON_CLUSTER_DOWN = 1;
   // The previous run had not finished.
   JOB_MISSED_REASON_STILL_RUNNING = 2;
-  reserved 3;
-  reserved "JOB_MISSED_REASON_PAUSED";
   // Too many finished runs were waiting for the control plane to save them.
   JOB_MISSED_REASON_BACKLOG = 4;
   // A new schedule replaced the one these times belonged to.

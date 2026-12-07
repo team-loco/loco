@@ -966,7 +966,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x19loco/event/v1/event.proto\x12\rloco.event.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\".\n" +
 	"\bProducer\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xfc\x06\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xf8\x05\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
@@ -995,10 +995,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\amessage\x18\x1a \x01(\tR\amessage\x12;\n" +
 	"\voccurred_at\x18\x1b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12>\n" +
-	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiatorJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12J\x04\b\x16\x10\x17R\n" +
-	"actor_typeR\bactor_idR\vactor_emailR\n" +
-	"actor_nameR\x10actor_token_typeR\x11acted_as_operatorR\n" +
-	"created_at\"\x98\x02\n" +
+	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiator\"\x98\x02\n" +
 	"\vEventFilter\x12\x1e\n" +
 	"\x05types\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12(\n" +
 	"\n" +

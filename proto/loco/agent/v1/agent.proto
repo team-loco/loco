@@ -30,8 +30,6 @@ message RegisterRequest {
   string cluster_key = 4 [(buf.validate.field).string.uuid = true];
   Enrollment enrollment = 5;
   repeated string domains = 6 [(buf.validate.field).repeated.items.string.hostname = true];
-  reserved 7;
-  reserved "dns_records";
   // Set by an agent that holds an enrolled key but lost its cluster ID: the Authorization
   // assertion names cluster_key as its issuer, and the response returns the cluster the key
   // is enrolled to.
@@ -54,8 +52,6 @@ message RegisterResponse {
 }
 
 message SyncRequest {
-  reserved 1;
-  reserved "inventory";
   oneof message {
     Inventory inventory_chunk = 6;
     Applied applied = 2;
@@ -70,8 +66,6 @@ message SyncRequest {
 message Inventory {
   repeated InventoryEntry entries = 1;
   repeated InventoryBuild builds = 2;
-  reserved 3;
-  reserved "workspace_ids";
   // Only the final chunk completes the snapshot. A disconnected partial snapshot is discarded.
   bool complete = 4;
   // Last build start processed on this stream before taking the snapshot.
@@ -135,8 +129,6 @@ message PlacementStatus {
   int32 desired_replicas = 9;
   // Every desired replica of the observed revision counted: ready for a service, available for a worker.
   bool available = 10;
-  reserved 11, 18, 19;
-  reserved "failure_policy";
   repeated loco.deployment.v1.Replica replicas = 12;
   ProblemReport problem = 13;
   string deployment_id = 14;
@@ -250,7 +242,6 @@ message StoppedRevision {
   google.protobuf.Timestamp at = 5;
   // Set when the revision never proved itself, so the previous revision serves in its place.
   bool rollout = 6;
-  reserved 8;
 }
 
 message ProblemReport {
@@ -270,8 +261,6 @@ message SyncResponse {
     JobRunAck job_run_ack = 7;
     JobMissedAck job_missed_ack = 8;
   }
-  reserved 5;
-  reserved "delete_workspace";
 }
 
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
@@ -373,8 +362,6 @@ message Heartbeat {
     not_in: [0]
   }];
   repeated string domains = 4 [(buf.validate.field).repeated.items.string.hostname = true];
-  reserved 5, 6;
-  reserved "dns_records", "platform_domain";
 }
 
 // AgentCapacity reports cluster resource capacity.

@@ -2706,7 +2706,7 @@ var File_loco_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\x95\x03\n" +
+	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\x82\x03\n" +
 	"\x0fRegisterRequest\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x128\n" +
 	"\bcapacity\x18\x02 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x12<\n" +
@@ -2719,7 +2719,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"enrollment\x12&\n" +
 	"\adomains\x18\x06 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomains\x12,\n" +
 	"\x12recover_cluster_id\x18\b \x01(\bR\x10recoverClusterId\x12\x16\n" +
-	"\x06region\x18\t \x01(\tR\x06regionJ\x04\b\a\x10\bR\vdns_records\"\\\n" +
+	"\x06region\x18\t \x01(\tR\x06region\"\\\n" +
 	"\n" +
 	"Enrollment\x12&\n" +
 	"\n" +
@@ -2729,7 +2729,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x10RegisterResponse\x12\x1d\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tR\tclusterId\x12H\n" +
-	"\x12heartbeat_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x11heartbeatInterval\"\xd0\x03\n" +
+	"\x12heartbeat_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x11heartbeatInterval\"\xbf\x03\n" +
 	"\vSyncRequest\x12C\n" +
 	"\x0finventory_chunk\x18\x06 \x01(\v2\x18.loco.agent.v1.InventoryH\x00R\x0einventoryChunk\x122\n" +
 	"\aapplied\x18\x02 \x01(\v2\x16.loco.agent.v1.AppliedH\x00R\aapplied\x128\n" +
@@ -2739,12 +2739,12 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\ajob_run\x18\a \x01(\v2\x1b.loco.agent.v1.JobRunReportH\x00R\x06jobRun\x12?\n" +
 	"\n" +
 	"job_missed\x18\b \x01(\v2\x1e.loco.agent.v1.JobMissedReportH\x00R\tjobMissedB\t\n" +
-	"\amessageJ\x04\b\x01\x10\x02R\tinventory\"\xde\x01\n" +
+	"\amessage\"\xc9\x01\n" +
 	"\tInventory\x127\n" +
 	"\aentries\x18\x01 \x03(\v2\x1d.loco.agent.v1.InventoryEntryR\aentries\x125\n" +
 	"\x06builds\x18\x02 \x03(\v2\x1d.loco.agent.v1.InventoryBuildR\x06builds\x12\x1a\n" +
 	"\bcomplete\x18\x04 \x01(\bR\bcomplete\x120\n" +
-	"\x14build_start_sequence\x18\x05 \x01(\x04R\x12buildStartSequenceJ\x04\b\x03\x10\x04R\rworkspace_ids\"\xbc\x01\n" +
+	"\x14build_start_sequence\x18\x05 \x01(\x04R\x12buildStartSequence\"\xbc\x01\n" +
 	"\x0eInventoryEntry\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12,\n" +
@@ -2769,7 +2769,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1a\n" +
-	"\bretrying\x18\x04 \x01(\bR\bretrying\"\xe9\x04\n" +
+	"\bretrying\x18\x04 \x01(\bR\bretrying\"\xc7\x04\n" +
 	"\x0fPlacementStatus\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12+\n" +
 	"\x11observed_revision\x18\x02 \x01(\x03R\x10observedRevision\x12%\n" +
@@ -2785,7 +2785,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"healthy_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\thealthyAt\x128\n" +
 	"\astopped\x18\x11 \x01(\v2\x1e.loco.agent.v1.StoppedRevisionR\astopped\x12\x1a\n" +
 	"\bdeployed\x18\x14 \x01(\bR\bdeployed\x123\n" +
-	"\x03job\x18\x15 \x01(\v2!.loco.agent.v1.JobPlacementStatusR\x03jobJ\x04\b\v\x10\fJ\x04\b\x12\x10\x13J\x04\b\x13\x10\x14R\x0efailure_policy\"P\n" +
+	"\x03job\x18\x15 \x01(\v2!.loco.agent.v1.JobPlacementStatusR\x03job\"P\n" +
 	"\x12JobPlacementStatus\x12:\n" +
 	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\"\xd0\x04\n" +
 	"\fJobRunReport\x12+\n" +
@@ -2824,7 +2824,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fscheduled_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\vscheduledAt\x12G\n" +
 	"\x06reason\x18\x02 \x01(\x0e2#.loco.deployment.v1.JobMissedReasonB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x126\n" +
-	"\x13blocked_by_job_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x10blockedByJobName\"\xc5\x02\n" +
+	"\x13blocked_by_job_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18?R\x10blockedByJobName\"\xbf\x02\n" +
 	"\x0fStoppedRevision\x12-\n" +
 	"\x12placement_revision\x18\x01 \x01(\x03R\x11placementRevision\x121\n" +
 	"\x06reason\x18\a \x01(\x0e2\x19.loco.agent.v1.StopReasonR\x06reason\x12!\n" +
@@ -2832,12 +2832,12 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\brestarts\x18\x03 \x01(\x05R\brestarts\x12E\n" +
 	"\flast_restart\x18\x04 \x01(\v2\".loco.deployment.v1.ReplicaRestartR\vlastRestart\x12*\n" +
 	"\x02at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x18\n" +
-	"\arollout\x18\x06 \x01(\bR\arolloutJ\x04\b\b\x10\t\"\x9e\x01\n" +
+	"\arollout\x18\x06 \x01(\bR\arollout\"\x9e\x01\n" +
 	"\rProblemReport\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12!\n" +
 	"\freplica_name\x18\x02 \x01(\tR\vreplicaName\x12 \n" +
 	"\x06detail\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06detail\x120\n" +
-	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xda\x03\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xc2\x03\n" +
 	"\fSyncResponse\x12,\n" +
 	"\x05apply\x18\x01 \x01(\v2\x14.loco.agent.v1.ApplyH\x00R\x05apply\x12/\n" +
 	"\x06delete\x18\x02 \x01(\v2\x15.loco.agent.v1.DeleteH\x00R\x06delete\x12<\n" +
@@ -2847,7 +2847,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fkeep_workspaces\x18\x06 \x01(\v2\x1d.loco.agent.v1.KeepWorkspacesH\x00R\x0ekeepWorkspaces\x12:\n" +
 	"\vjob_run_ack\x18\a \x01(\v2\x18.loco.agent.v1.JobRunAckH\x00R\tjobRunAck\x12C\n" +
 	"\x0ejob_missed_ack\x18\b \x01(\v2\x1b.loco.agent.v1.JobMissedAckH\x00R\fjobMissedAckB\t\n" +
-	"\amessageJ\x04\b\x05\x10\x06R\x10delete_workspace\"\x90\x02\n" +
+	"\amessage\"\x90\x02\n" +
 	"\x0eKeepWorkspaces\x12M\n" +
 	"\fenvironments\x18\x01 \x03(\v2).loco.agent.v1.KeepWorkspaces.EnvironmentR\fenvironments\x12B\n" +
 	"\x14orphan_placement_ids\x18\x02 \x03(\tB\x10\xbaH\r\x92\x01\n" +
@@ -2903,13 +2903,13 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\vtraceparent\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\vtraceparent\x12\x1a\n" +
 	"\bsequence\x18\r \x01(\x04R\bsequence\"2\n" +
 	"\vCancelBuild\x12#\n" +
-	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\x89\x02\n" +
+	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xdf\x01\n" +
 	"\tHeartbeat\x128\n" +
 	"\bcapacity\x18\x01 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x122\n" +
 	"\x06health\x18\x02 \x01(\v2\x1a.loco.agent.v1.AgentHealthR\x06health\x12<\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x1c.loco.cluster.v1.ClusterRoleB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04role\x12&\n" +
-	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomainsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\vdns_recordsR\x0fplatform_domain\"\xb6\x03\n" +
+	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomains\"\xb6\x03\n" +
 	"\rAgentCapacity\x120\n" +
 	"\x14cpu_millicores_total\x18\x01 \x01(\x03R\x12cpuMillicoresTotal\x128\n" +
 	"\x18cpu_millicores_requested\x18\x02 \x01(\x03R\x16cpuMillicoresRequested\x12,\n" +

@@ -14,9 +14,6 @@ option go_package = "github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev
 
 // ResourceType categorizes the type of resource being deployed.
 enum ResourceType {
-  reserved 3;
-  reserved "RESOURCE_TYPE_FUNCTION";
-
   RESOURCE_TYPE_UNSPECIFIED = 0;
   RESOURCE_TYPE_SERVICE = 1;
   RESOURCE_TYPE_DATABASE = 2;
@@ -145,7 +142,6 @@ message ServiceSpec {
   optional deployment.v1.HealthCheckConfig health_check = 3; // health check defaults
   // Application SDK environment injection defaults to true.
   deployment.v1.ObservabilityConfig observability = 4;
-  reserved 5;
 }
 
 // JobSpec is the desired runtime configuration of a job in one environment.
@@ -190,8 +186,6 @@ message Resource {
   string slug = 3;
   ResourceType type = 4;
   repeated domain.v1.ResourceDomain domains = 5;
-  reserved 6, 7, 15, 17;
-  reserved "spec", "spec_version", "revision", "failure_policy";
   optional string description = 8;
   string created_by = 9;
   google.protobuf.Timestamp created_at = 10;
@@ -253,7 +247,6 @@ message RegionStatus {
   // The replicas the cluster last reported for this region's placement. GetResource fills them;
   // list responses leave them empty.
   repeated deployment.v1.Replica replicas = 9;
-  reserved 11;
   // Set for a job.
   JobRegionStatus job = 15;
 }
@@ -535,8 +528,6 @@ enum RegionAvailability {
 // RegionInfo describes a region served by an environment's eligible clusters.
 message RegionInfo {
   string region = 1;
-  reserved 2;
-  reserved "is_default";
   string health_status = 3;
   RegionAvailability availability = 4;
   // the cluster the health status and availability describe; the region's deploys land on it

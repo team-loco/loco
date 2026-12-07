@@ -4726,7 +4726,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fmax_replicas\x18\x05 \x01(\x05R\vmaxReplicas\x12:\n" +
 	"\ascalers\x18\x06 \x01(\v2\x1b.loco.deployment.v1.ScalersH\x00R\ascalers\x88\x01\x01B\n" +
 	"\n" +
-	"\b_scalers\"\xd3\x04\n" +
+	"\b_scalers\"\xcd\x04\n" +
 	"\vServiceSpec\x129\n" +
 	"\arouting\x18\x01 \x01(\v2\x1f.loco.resource.v1.RoutingConfigR\arouting\x12N\n" +
 	"\aregions\x18\x02 \x03(\v2*.loco.resource.v1.ServiceSpec.RegionsEntryB\b\xbaH\x05\x9a\x01\x02\b\x01R\aregions\x12M\n" +
@@ -4736,7 +4736,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x124\n" +
 	"\x05value\x18\x02 \x01(\v2\x1e.loco.resource.v1.RegionTargetR\x05value:\x028\x01:\xa7\x01\xbaH\xa3\x01\x1a\xa0\x01\n" +
 	"\"service.health_check_requires_port\x12Ghealth_check needs routing.port: the HTTP check probes the service port\x1a1has(this.routing.port) || !has(this.health_check)B\x0f\n" +
-	"\r_health_checkJ\x04\b\x05\x10\x06\"\xe9\x03\n" +
+	"\r_health_check\"\xe9\x03\n" +
 	"\aJobSpec\x12J\n" +
 	"\aregions\x18\x01 \x03(\v2&.loco.resource.v1.JobSpec.RegionsEntryB\b\xbaH\x05\x9a\x01\x02\b\x01R\aregions\x12$\n" +
 	"\bschedule\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\bschedule\x12$\n" +
@@ -4754,7 +4754,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fResourceSpec\x129\n" +
 	"\aservice\x18\x01 \x01(\v2\x1d.loco.resource.v1.ServiceSpecH\x00R\aservice\x12-\n" +
 	"\x03job\x18\x02 \x01(\v2\x19.loco.resource.v1.JobSpecH\x00R\x03jobB\x06\n" +
-	"\x04spec\"\xb3\x05\n" +
+	"\x04spec\"\xed\x04\n" +
 	"\bResource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x12\n" +
@@ -4775,7 +4775,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fenvironments\x18\x12 \x03(\v2%.loco.resource.v1.ResourceEnvironmentR\fenvironmentsB\x0e\n" +
 	"\f_descriptionB\n" +
 	"\n" +
-	"\b_partialJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\x0f\x10\x10J\x04\b\x11\x10\x12R\x04specR\fspec_versionR\brevisionR\x0efailure_policy\"\xf9\x01\n" +
+	"\b_partial\"\xf9\x01\n" +
 	"\x13ResourceEnvironment\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x122\n" +
 	"\x04spec\x18\x02 \x01(\v2\x1e.loco.resource.v1.ResourceSpecR\x04spec\x12!\n" +
@@ -4788,7 +4788,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06status\x18\x03 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x128\n" +
 	"\aregions\x18\x04 \x03(\v2\x1e.loco.resource.v1.RegionStatusR\aregions\x12B\n" +
 	"\fstatus_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\vstatusSince\x88\x01\x01B\x0f\n" +
-	"\r_status_since\"\xd8\x05\n" +
+	"\r_status_since\"\xd2\x05\n" +
 	"\fRegionStatus\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x128\n" +
 	"\x06status\x18\x02 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x12%\n" +
@@ -4808,7 +4808,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\n" +
 	"\b_messageB\x0e\n" +
 	"\f_reported_atB\x0f\n" +
-	"\r_status_sinceJ\x04\b\v\x10\f\"\xe5\x01\n" +
+	"\r_status_since\"\xe5\x01\n" +
 	"\x0fJobRegionStatus\x12?\n" +
 	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tnextRunAt\x88\x01\x01\x12F\n" +
 	"\x11last_finished_run\x18\x02 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x0flastFinishedRun\x129\n" +
@@ -4921,14 +4921,13 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x15DeleteResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\"\x18\n" +
-	"\x16DeleteResourceResponse\"\xe0\x01\n" +
+	"\x16DeleteResourceResponse\"\xce\x01\n" +
 	"\n" +
 	"RegionInfo\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x12#\n" +
 	"\rhealth_status\x18\x03 \x01(\tR\fhealthStatus\x12H\n" +
 	"\favailability\x18\x04 \x01(\x0e2$.loco.resource.v1.RegionAvailabilityR\favailability\x129\n" +
-	"\acluster\x18\x05 \x01(\v2\x1f.loco.resource.v1.RegionClusterR\aclusterJ\x04\b\x02\x10\x03R\n" +
-	"is_default\"K\n" +
+	"\acluster\x18\x05 \x01(\v2\x1f.loco.resource.v1.RegionClusterR\acluster\"K\n" +
 	"\rRegionCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -5106,7 +5105,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05pause\x18\x06 \x01(\v2\x1a.loco.resource.v1.JobPauseR\x05pause\"\x82\x01\n" +
 	"\bJobPause\x12=\n" +
 	"\tpaused_by\x18\x01 \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\bpausedBy\x127\n" +
-	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xe3\x01\n" +
+	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt*\xc5\x01\n" +
 	"\fResourceType\x12\x1d\n" +
 	"\x19RESOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RESOURCE_TYPE_SERVICE\x10\x01\x12\x1a\n" +
@@ -5114,7 +5113,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x13RESOURCE_TYPE_CACHE\x10\x04\x12\x17\n" +
 	"\x13RESOURCE_TYPE_QUEUE\x10\x05\x12\x16\n" +
 	"\x12RESOURCE_TYPE_BLOB\x10\x06\x12\x15\n" +
-	"\x11RESOURCE_TYPE_JOB\x10\a\"\x04\b\x03\x10\x03*\x16RESOURCE_TYPE_FUNCTION*\xe5\x01\n" +
+	"\x11RESOURCE_TYPE_JOB\x10\a*\xe5\x01\n" +
 	"\x0eResourceStatus\x12\x1f\n" +
 	"\x1bRESOURCE_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17RESOURCE_STATUS_HEALTHY\x10\x01\x12\x1d\n" +

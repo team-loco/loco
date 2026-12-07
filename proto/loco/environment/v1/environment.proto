@@ -30,8 +30,6 @@ message Environment {
   // slug is the environment's key: a DNS label, unique in its workspace, that never changes.
   string slug = 3;
   optional string description = 4;
-  reserved 5;
-  reserved "type";
   string created_by = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
@@ -46,8 +44,6 @@ message CreateEnvironmentRequest {
   // The label the dashboard shows: 1 to 63 characters after trimming, unique in the workspace.
   string name = 2;
   optional string description = 3 [(buf.validate.field).string.max_len = 256];
-  reserved 4;
-  reserved "type";
   // A DNS label, unique in the workspace, that never changes. If omitted, it is derived from name.
   optional string slug = 5;
 }
@@ -83,8 +79,6 @@ message UpdateEnvironmentRequest {
   // The label the dashboard shows: 1 to 63 characters after trimming, unique in the workspace.
   optional string name = 2;
   optional string description = 3 [(buf.validate.field).string.max_len = 256];
-  reserved 4;
-  reserved "type";
 }
 
 // UpdateEnvironmentResponse contains the updated environment ID.
