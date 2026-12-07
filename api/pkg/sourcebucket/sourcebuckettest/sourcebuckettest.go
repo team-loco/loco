@@ -25,7 +25,7 @@ type Bucket struct {
 	modified    map[string]time.Time
 	presigned   map[string]int64
 	gets        map[string]time.Duration
-	deleted     []string
+	deletes     map[string]int
 	deleteFails map[string]int
 }
 
@@ -35,6 +35,7 @@ func New() *Bucket {
 		modified:    map[string]time.Time{},
 		presigned:   map[string]int64{},
 		gets:        map[string]time.Duration{},
+		deletes:     map[string]int{},
 		deleteFails: map[string]int{},
 	}
 }
@@ -65,11 +66,8 @@ func (b *Bucket) ObjectSize(_ context.Context, key string) (int64, error) {
 
 // Delete fails while FailDeletes has failures left for key.
 func (b *Bucket) Delete(_ context.Context, key string) error {
-	b.mu.Lock()
-	hook := b.OnDelete
-	b.mu.Unlock()
-	if hook != nil {
-		hook(key)
+	if b.OnDelete != nil {
+		b.OnDelete(key)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -77,7 +75,7 @@ func (b *Bucket) Delete(_ context.Context, key string) error {
 		b.deleteFails[key]--
 		return errDelete
 	}
-	b.deleted = append(b.deleted, key)
+	b.deletes[key]++
 	delete(b.objects, key)
 	delete(b.modified, key)
 	return nil
@@ -141,13 +139,7 @@ func (b *Bucket) Has(key string) bool {
 func (b *Bucket) DeleteCount(key string) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	n := 0
-	for _, deleted := range b.deleted {
-		if deleted == key {
-			n++
-		}
-	}
-	return n
+	return b.deletes[key]
 }
 
 // Presigned returns the size of every upload URL presigned so far, by key.
