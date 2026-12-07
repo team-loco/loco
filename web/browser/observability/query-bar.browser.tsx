@@ -119,3 +119,34 @@ test("wrapped filters keep Clear beside the first row and fit a phone viewport",
 	await page.getByRole("button", { name: "Clear", exact: true }).click();
 	await expect.element(page.getByRole("button", { name: /^Remove context.cause/ })).not.toBeInTheDocument();
 });
+
+test("a long chip value truncates with the full value as its title and does not scroll the page", async () => {
+	await page.viewport(390, 900);
+	const value = "x".repeat(300);
+	await renderControls(controlsApi(), `&view=logs&live=0&q=${encodeURIComponent(`@resource:${value}`)}`);
+	await expect.element(search()).toBeVisible();
+	const chip = document.querySelector('[data-slot="query-token"]')!;
+	expect(chip.querySelector(`[title="${value}"]`)).not.toBeNull();
+	expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+});
+
+test("on a single-line bar Clear is vertically centred on the input", async () => {
+	await page.viewport(1440, 900);
+	await renderControls(controlsApi(), "&view=logs&live=0&q=%40level%3Awarn");
+	await expect.element(search()).toBeVisible();
+	const centre = (r: DOMRect) => r.top + r.height / 2;
+	const clear = page.getByRole("button", { name: "Clear", exact: true }).element().getBoundingClientRect();
+	expect(Math.abs(centre(clear) - centre(search().element().getBoundingClientRect()))).toBeLessThanOrEqual(1);
+});
+
+test("minus then Enter picks the first exclusion key, and Escape then Enter searches for the text", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=logs&live=0");
+	await search().fill("-");
+	await expect.element(page.getByRole("option", { name: /^-@resource/ })).toBeVisible();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(search()).toHaveValue("-@resource:");
+	await search().fill("-");
+	await userEvent.keyboard("{Escape}{Enter}");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("-");
+});

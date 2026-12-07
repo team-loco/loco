@@ -459,7 +459,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 							</span>
 						)}
 					</div>
-					<div className="flex shrink-0 items-center gap-1.5">
+					<div className="flex h-7.5 shrink-0 items-center gap-1.5">
 						{(pinned || appliedRecent !== "") && (
 							<Button
 								variant="ghost"
