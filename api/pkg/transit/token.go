@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/api/pkg/tracing"
-	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/internal/sleep"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -224,7 +224,7 @@ func (t *Client) waitToRefresh(ctx context.Context, delay time.Duration) bool {
 func tracedRefresh(ctx context.Context, refresh func(context.Context) (tokenLease, error)) (tokenLease, error) {
 	ctx, span := tracing.StartRoot(ctx, tokenRefreshSpan)
 	lease, err := refresh(ctx)
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	return lease, err
 }
 

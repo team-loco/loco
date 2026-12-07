@@ -23,8 +23,8 @@ import (
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
-	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/internal/rpcerr"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -56,7 +56,7 @@ func (s *PlanServer) Apply(
 ) (*planv1.ApplyResponse, error) {
 	planCtx, planSpan := tracing.Start(ctx, applyPlanSpan)
 	planned, err := s.loadPlan(planCtx, req.GetFile(), req.GetEnvironmentId(), actions.Apply)
-	otelsetup.EndSpan(planSpan, err)
+	tracespan.End(planSpan, err)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func (s *PlanServer) Apply(
 		for _, op := range operations {
 			opCtx, span := startServiceSpan(ctx, op.Service)
 			opErr := a.apply(opCtx, qtx, op)
-			otelsetup.EndSpan(span, opErr)
+			tracespan.End(span, opErr)
 			if opErr != nil {
 				return opErr
 			}

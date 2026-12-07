@@ -15,7 +15,7 @@ import (
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -43,7 +43,7 @@ func Reconcile(
 	if result.RequeueAfter > 0 {
 		span.SetAttributes(attribute.String(requeueAfterAttr, result.RequeueAfter.String()))
 	}
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	return result, err
 }
 
@@ -60,7 +60,7 @@ func Link(ctx context.Context, traceparent string) {
 func Step(ctx context.Context, name string, fn func(context.Context) error) error {
 	ctx, span := start(ctx, name)
 	err := fn(ctx)
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	return err
 }
 
@@ -73,7 +73,7 @@ func Wait(ctx context.Context, name string, pending error, fn func(context.Conte
 		span.End()
 		return err
 	}
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	return err
 }
 

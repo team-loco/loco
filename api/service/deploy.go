@@ -22,8 +22,8 @@ import (
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/internal/rpcerr"
+	"github.com/team-loco/loco/internal/tracespan"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -127,7 +127,7 @@ func createDeployment(
 		if placementStatus == genDb.PlacementStatusDeploying {
 			_, renderSpan := tracing.Start(ctx, deploymentRenderSpan)
 			payload, renderErr := d.render(spec, deploymentID, target.region)
-			otelsetup.EndSpan(renderSpan, renderErr)
+			tracespan.End(renderSpan, renderErr)
 			if renderErr != nil {
 				return uuid.UUID{}, fmt.Errorf("%w: %w", errDesiredSpec, renderErr)
 			}
@@ -544,7 +544,7 @@ func placeDeployment(
 ) error {
 	_, span := tracing.Start(ctx, deploymentRenderSpan)
 	payload, err := render.payload(withPlainEnv(spec, deployment.PlainEnv), deployment.ID, target.region)
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	if err != nil {
 		return err
 	}

@@ -74,7 +74,7 @@ func newTestCache(t *testing.T) (*DEKCache, *countingProvider, *testClock) {
 
 func wrapForCache(t *testing.T, provider Provider, aad []byte) ([]byte, WrappedKey) {
 	t.Helper()
-	dek := testDEK(t)
+	dek := NewDEK()
 	wrapped, err := provider.Wrap(context.Background(), dek, aad)
 	if err != nil {
 		t.Fatalf("wrap: %v", err)
@@ -182,7 +182,7 @@ func TestDEKCacheIsKeyedByEnvironment(t *testing.T) {
 func TestDEKCacheWrapStoresTheNewKey(t *testing.T) {
 	cache, inner, _ := newTestCache(t)
 	aad := DEKAAD(environmentID)
-	dek := testDEK(t)
+	dek := NewDEK()
 	wrapped, err := cache.Wrap(context.Background(), dek, aad)
 	if err != nil {
 		t.Fatalf("wrap: %v", err)

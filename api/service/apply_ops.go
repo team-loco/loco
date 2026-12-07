@@ -22,7 +22,7 @@ import (
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
-	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -457,7 +457,7 @@ func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
 		regions := slices.Sorted(maps.Keys(desired.Regions))
 		deployCtx, span := startServiceSpan(ctx, service)
 		deployErr := a.deploy(deployCtx, qtx, res, desired, regions)
-		otelsetup.EndSpan(span, deployErr)
+		tracespan.End(span, deployErr)
 		if deployErr != nil {
 			return deployErr
 		}

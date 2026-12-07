@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/team-loco/loco/api/pkg/tracing"
-	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -151,7 +151,7 @@ func (b *Bucket) PresignGet(ctx context.Context, key string, ttl time.Duration) 
 
 func (b *Bucket) Delete(ctx context.Context, key string) (err error) {
 	ctx, span := b.startSpan(ctx, deleteSpan)
-	defer func() { otelsetup.EndSpan(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	bucket := b.bucket
 	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: &bucket,
@@ -165,7 +165,7 @@ func (b *Bucket) Delete(ctx context.Context, key string) (err error) {
 
 func (b *Bucket) List(ctx context.Context, prefix, startAfter string, limit int32) (_ []Object, _ bool, err error) {
 	ctx, span := b.startSpan(ctx, listSpan)
-	defer func() { otelsetup.EndSpan(span, err) }()
+	defer func() { tracespan.End(span, err) }()
 	bucket := b.bucket
 	input := &s3.ListObjectsV2Input{
 		Bucket:  &bucket,
@@ -197,7 +197,7 @@ func (b *Bucket) ObjectSize(ctx context.Context, key string) (_ int64, err error
 		if errors.Is(failure, ErrObjectNotFound) {
 			failure = nil
 		}
-		otelsetup.EndSpan(span, failure)
+		tracespan.End(span, failure)
 	}()
 	bucket := b.bucket
 	out, err := b.client.HeadObject(ctx, &s3.HeadObjectInput{

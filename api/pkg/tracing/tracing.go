@@ -8,7 +8,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 )
 
 const (
@@ -47,7 +47,7 @@ func EndLive(ctx context.Context, span trace.Span, err error) {
 	if ctx.Err() != nil {
 		err = nil
 	}
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 }
 
 func Traceparent(ctx context.Context) string {

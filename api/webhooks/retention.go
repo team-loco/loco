@@ -8,7 +8,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
-	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -39,7 +39,7 @@ func DeleteExpired(ctx context.Context, q genDb.Querier, keep time.Duration) err
 		}
 	}
 	span.SetAttributes(attribute.Int64(deletedAttribute, deleted))
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	if err != nil {
 		return fmt.Errorf("delete expired webhook deliveries: %w", err)
 	}

@@ -14,7 +14,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/buildsource"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 	"github.com/team-loco/loco/api/pkg/tracing"
-	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -81,7 +81,7 @@ func (s *SourceSweeper) Run(ctx context.Context) error {
 		attribute.Int(sourcesDeletedAttr, result.SourcesDeleted),
 		attribute.Int(orphansDeletedAttr, result.OrphansDeleted),
 	)
-	otelsetup.EndSpan(span, err)
+	tracespan.End(span, err)
 	if result.Expired+result.SourcesDeleted+result.OrphansDeleted > 0 {
 		slog.InfoContext(ctx, "source sweep finished",
 			"expired", result.Expired,

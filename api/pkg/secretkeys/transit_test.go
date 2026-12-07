@@ -43,15 +43,9 @@ func newTestProvider(t *testing.T, fake *transittest.Fake) transitProvider {
 	return transitProvider{key: newTestClient(t, fake).EncryptionKey(transittest.Key)}
 }
 
-func testDEK(t *testing.T) []byte {
-	t.Helper()
-	dek := NewDEK()
-	return dek
-}
-
 func TestTransitWrapUnwrapRoundTrip(t *testing.T) {
 	provider := newTestProvider(t, transittest.New(t))
-	dek := testDEK(t)
+	dek := NewDEK()
 	aad := DEKAAD(environmentID)
 	wrapped, err := provider.Wrap(context.Background(), dek, aad)
 	if err != nil {
@@ -71,7 +65,7 @@ func TestTransitWrapUnwrapRoundTrip(t *testing.T) {
 func TestTransitUnwrapWithAnotherEnvironmentsContextFails(t *testing.T) {
 	provider := newTestProvider(t, transittest.New(t))
 	ctx := context.Background()
-	wrapped, err := provider.Wrap(ctx, testDEK(t), DEKAAD(environmentID))
+	wrapped, err := provider.Wrap(ctx, NewDEK(), DEKAAD(environmentID))
 	if err != nil {
 		t.Fatalf("wrap: %v", err)
 	}
@@ -86,7 +80,7 @@ func TestTransitUnwrapRejectsMismatchedWrappedKeys(t *testing.T) {
 	provider := newTestProvider(t, fake)
 	ctx := context.Background()
 	aad := DEKAAD(environmentID)
-	wrapped, err := provider.Wrap(ctx, testDEK(t), aad)
+	wrapped, err := provider.Wrap(ctx, NewDEK(), aad)
 	if err != nil {
 		t.Fatalf("wrap: %v", err)
 	}
@@ -155,7 +149,7 @@ func TestNewCachesTransitUnwraps(t *testing.T) {
 		t.Fatalf("provider = %q, want transit", provider.Name())
 	}
 	aad := DEKAAD(environmentID)
-	wrapped, err := provider.Wrap(context.Background(), testDEK(t), aad)
+	wrapped, err := provider.Wrap(context.Background(), NewDEK(), aad)
 	if err != nil {
 		t.Fatalf("wrap: %v", err)
 	}

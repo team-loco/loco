@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/internal/contextcause"
 	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/tracespan"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -65,7 +66,7 @@ func (s *DeploymentServer) WatchDeployment(
 		}
 		pollCtx, span := tracing.StartLinked(ctx, deploymentWatchPollSpan)
 		deployment, activity, readErr := s.readDeployment(pollCtx, id, cursor)
-		otelsetup.EndSpan(span, readErr)
+		tracespan.End(span, readErr)
 		if readErr != nil {
 			return readErr
 		}
