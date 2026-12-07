@@ -80,9 +80,10 @@ function attributes(row: LogRow): Attribute[] {
 		extra.set(key, { key, value, filter: queryKeyReason(key, "logs") ?? field(key, value), column: key });
 	}
 	const trace: Attribute = { key: "trace", value: e.traceId, filter: field("trace", e.traceId), column: "trace" };
+	const span: Attribute = { key: "span", value: e.spanId, filter: "Logs cannot be searched by span" };
 	const template: Attribute[] =
 		row.message === e.body ? [] : [{ key: "template", value: e.body, filter: "Search the message text instead" }];
-	return [...list, ...extra.values(), ...template, trace].filter((a) => a.value !== "");
+	return [...list, ...extra.values(), ...template, trace, span].filter((a) => a.value !== "");
 }
 
 export function LogDetail({
@@ -114,7 +115,8 @@ export function LogDetail({
 	const { parsedJson: preferParsedJson, setParsedJson } = useLogPreferences();
 	const [view, setView] = useStoredValue("loco:log-drawer-view", "attributes");
 	const [wrapJson, setWrapJson] = useStoredValue("loco:log-drawer-json-wrap", "on");
-	const showJson = row.json === null && view === "json";
+	const structured = row.json !== null;
+	const showJson = !structured && view === "json";
 	const [copied, copy] = useCopy();
 	const style = levelStyle(row.level);
 	const e = row.entry;
@@ -284,15 +286,17 @@ export function LogDetail({
 							onCopy={() => {
 								copy("msg", msgText, "Copied message");
 							}}
-							className={cn(row.json === null && style.body, !msgText.includes("\n") && "min-h-9 py-[9px]")}
+							className={cn(!structured && style.body, !msgText.includes("\n") && "min-h-9 py-[9px]")}
 						>
-							{row.json !== null ? <Code code={msgText} language="json" /> : bodyParts(row.message, words)}
+							{structured ? <Code code={msgText} language="json" /> : bodyParts(row.message, words)}
 						</PlainCode>
 					</section>
 				)}
 				<div className={cn("flex flex-col gap-2", showJson && "min-h-[160px] flex-1")}>
 					<div className="flex shrink-0 items-center gap-2">
-						{row.json === null ? (
+						{structured ? (
+							<h3 className="m-0 text-[12.5px] font-normal text-fg3">Attributes</h3>
+						) : (
 							<ToggleGroup
 								variant="segmented"
 								aria-label="Detail view"
@@ -304,8 +308,6 @@ export function LogDetail({
 								<ToggleGroupItem value="attributes">Attributes</ToggleGroupItem>
 								<ToggleGroupItem value="json">JSON</ToggleGroupItem>
 							</ToggleGroup>
-						) : (
-							<h3 className="m-0 text-[13px] font-medium">Attributes</h3>
 						)}
 						<span className="flex-1" />
 						{showJson && (
