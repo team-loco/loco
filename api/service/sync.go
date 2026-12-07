@@ -959,10 +959,9 @@ func (*AgentServer) applyPlacementReport(
 		}
 	}
 
-	// Older agents report only current-revision rollout context.
+	// A placement the controller has not reconciled yet reports no deployment ID.
 	if status.GetDeploymentId() == "" &&
 		(row.DeploymentID == nil || status.GetObservedRevision() != row.DesiredRevision) {
-		// An unattributed older report cannot retain the previous report's deployment attribution.
 		data, err := json.Marshal(rolloutSnapshot{PlacementID: status.GetPlacementId(),
 			Replicas: status.GetReplicas(), Problem: status.GetProblem(), DesiredReplicas: status.GetDesiredReplicas()})
 		if err != nil {
