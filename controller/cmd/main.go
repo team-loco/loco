@@ -20,7 +20,6 @@ import (
 
 	"github.com/team-loco/loco/controller/internal/tracing"
 	"github.com/team-loco/loco/internal/buildinfo"
-	"github.com/team-loco/loco/internal/kubewatch"
 	"github.com/team-loco/loco/internal/otelsetup"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	// +kubebuilder:scaffold:imports
@@ -112,7 +111,7 @@ func main() {
 		flush()
 		os.Exit(1)
 	}
-	ctx, onWatchError := kubewatch.StopOnDeadWatch(ctrl.SetupSignalHandler())
+	ctx, onWatchError := stopOnDeadWatch(ctrl.SetupSignalHandler())
 	setup.cache.DefaultWatchErrorHandler = onWatchError
 	mgr, err := ctrl.NewManager(restConfig, ctrl.Options{
 		Scheme:                 scheme,

@@ -15,8 +15,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
-
-	"github.com/team-loco/loco/internal/kubewatch"
 )
 
 const (
@@ -51,7 +49,7 @@ func TestADeadWatchStopsTheManager(t *testing.T) {
 			server := httptest.NewServer(fakeAPIServer(t, tc.list, tc.watch))
 			defer server.Close()
 
-			ctx, onWatchError := kubewatch.StopOnDeadWatch(t.Context())
+			ctx, onWatchError := stopOnDeadWatch(t.Context())
 			mgr, err := ctrl.NewManager(&rest.Config{Host: server.URL}, ctrl.Options{
 				Scheme:  clientgoscheme.Scheme,
 				Metrics: metricsserver.Options{BindAddress: metricsServingOff},

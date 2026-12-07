@@ -12,8 +12,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
-
-	"github.com/team-loco/loco/internal/kubewatch"
 )
 
 var errCacheNotSynced = errors.New("cache did not sync")
@@ -26,7 +24,7 @@ type Cache struct {
 
 // StartCache starts a cache of namespaces and returns once it has synced. observe receives every
 // added or updated object of obj's type, forget every deleted one. The cache stops when ctx ends
-// or a watch fails with an error no retry fixes (see kubewatch.StopOnDeadWatch); Wait reports which.
+// or a watch fails with an error no retry fixes (see StopOnDeadWatch); Wait reports which.
 func StartCache[O client.Object](
 	ctx context.Context,
 	cfg *rest.Config,
@@ -40,7 +38,7 @@ func StartCache[O client.Object](
 		return nil, fmt.Errorf("failed to resolve the watched kind: %w", err)
 	}
 	kind := gvk.Kind
-	ctx, onWatchError := kubewatch.StopOnDeadWatch(ctx)
+	ctx, onWatchError := StopOnDeadWatch(ctx)
 	c, err := cache.New(cfg, cache.Options{
 		Scheme:                   scheme,
 		DefaultTransform:         cache.TransformStripManagedFields(),

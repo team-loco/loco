@@ -22,8 +22,8 @@ import (
 	"k8s.io/client-go/tools/cache"
 	podresource "k8s.io/component-helpers/resource"
 
+	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
-	"github.com/team-loco/loco/internal/kubewatch"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 )
@@ -57,7 +57,7 @@ func (i *Inspector) StartCapacity(ctx context.Context, cfg *rest.Config, buildNa
 
 func (i *Inspector) startCapacity(parent context.Context, client kubernetes.Interface, buildNamespace string) error {
 	ctx, stop := context.WithCancelCause(parent)
-	ctx, onWatchError := kubewatch.StopOnDeadWatch(ctx)
+	ctx, onWatchError := kube.StopOnDeadWatch(ctx)
 	w := &capacityWatch{ctx: ctx, stop: stop, done: make(chan struct{}), ready: make(chan struct{}),
 		nodes: newCapacityStore(), pods: newCapacityStore()}
 	w.pods.buildNamespace = buildNamespace
