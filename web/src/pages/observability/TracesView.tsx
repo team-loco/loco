@@ -392,7 +392,7 @@ function TraceSession({
 				open={openId !== ""}
 				traceId={shownId}
 				trace={openTrace}
-				incoming={detail.data}
+				links={detail.data}
 				arriving={spansMayArrive(detailSpans, detail.dataUpdatedAt)}
 				loading={detail.isLoading}
 				error={detail.error}

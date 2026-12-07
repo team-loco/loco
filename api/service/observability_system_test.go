@@ -79,7 +79,8 @@ func seedSystemTelemetry(
 	}
 
 	traces, err := ch.Conn().PrepareBatch(t.Context(), "INSERT INTO otel_traces "+
-		"(Timestamp, TraceId, SpanId, SpanName, Duration, StatusCode, ResourceAttributes)")
+		"(Timestamp, TraceId, SpanId, SpanName, Duration, StatusCode, ResourceAttributes, "+
+		"Links.TraceId, Links.SpanId, Links.TraceState, Links.Attributes)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,17 +89,22 @@ func seedSystemTelemetry(
 		resource[workspaceAttribute] = f.workspace.String()
 		return resource
 	}
+	// The API span links to the controller span and to the workspace trace's span.
+	links := []string{systemTraceController, workspaceTrace}
 	for i, span := range []struct {
 		trace, name, status string
 		resource            map[string]string
+		links               []string
 	}{
-		{workspaceTrace, "workspace trace", spanError, workspaceResource()},
-		{systemTraceAPI, "workspace span", "", workspaceResource()},
-		{systemTraceAPI, "GET /v1/clusters", "", systemResource(apiComponent, systemtenant.ControlPlaneClusterID)},
-		{systemTraceController, "reconcile", spanError, systemResource("loco-controller", systemWorkerCluster)},
+		{workspaceTrace, "workspace trace", spanError, workspaceResource(), nil},
+		{systemTraceAPI, "workspace span", "", workspaceResource(), nil},
+		{systemTraceAPI, "GET /v1/clusters", "", systemResource(apiComponent, systemtenant.ControlPlaneClusterID), links},
+		{systemTraceController, "reconcile", spanError, systemResource("loco-controller", systemWorkerCluster), nil},
 	} {
+		linkSpans := []string{fmt.Sprintf("%016x", 4), fmt.Sprintf("%016x", 1)}[:len(span.links)]
 		if err = traces.Append(
 			at, span.trace, fmt.Sprintf("%016x", i+1), span.name, uint64(time.Millisecond), span.status, span.resource,
+			span.links, linkSpans, make([]string, len(span.links)), make([]map[string]string, len(span.links)),
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -423,7 +429,10 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 		},
 	})
 	if err != nil || len(trace.GetSpans()) != 1 || trace.GetSpans()[0].GetName() != "GET /v1/clusters" {
-		t.Errorf("GetTrace = %v, %v", trace, err)
+		t.Fatalf("GetTrace = %v, %v", trace, err)
+	}
+	if linkedTo := trace.GetLinkedTo(); len(linkedTo) != 1 || linkedTo[0].GetName() != "reconcile" {
+		t.Errorf("GetTrace linked to = %v, want only the controller span", linkedTo)
 	}
 }
 

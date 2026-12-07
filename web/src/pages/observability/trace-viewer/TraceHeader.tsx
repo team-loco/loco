@@ -31,7 +31,7 @@ import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { useTraceResources } from "./TraceColors";
-import { type IncomingLinks, type TraceSummary, durationLabel, spanError } from "../traces";
+import { type TraceLinks, type TraceSummary, durationLabel, spanError } from "../traces";
 import { traceIdentity, traceServiceKey, traceServiceLabel } from "../trace-service";
 import { traceJson } from "./trace-json";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -45,7 +45,7 @@ export function TraceHeader({
 	pinned,
 	onHover,
 	onPin,
-	incoming,
+	links,
 	onLinks,
 }: {
 	trace: TraceSummary | undefined;
@@ -56,7 +56,7 @@ export function TraceHeader({
 	pinned: string | null;
 	onHover: (service: string | null) => void;
 	onPin: (service: string | null) => void;
-	incoming: IncomingLinks;
+	links: TraceLinks;
 	onLinks: () => void;
 }) {
 	const timePref = useTimePreferences();
@@ -106,7 +106,7 @@ export function TraceHeader({
 	const rootIdentity = trace === undefined ? undefined : traceIdentity(trace.root, resource?.slug);
 	const start = trace === undefined ? 0 : Number(trace.start / 1_000_000n);
 	const linkCount =
-		trace === undefined ? 0 : trace.spans.reduce((n, span) => n + span.links.length, incoming.linkedFrom.length);
+		trace === undefined ? 0 : trace.spans.reduce((n, span) => n + span.links.length, links.linkedFrom.length);
 	const download = () => {
 		if (trace === undefined) return;
 		const url = URL.createObjectURL(new Blob([traceJson(trace.spans)], { type: "application/json" }));
@@ -199,7 +199,7 @@ export function TraceHeader({
 								>
 									<LinkIcon />
 									{linkCount}
-									{incoming.linkedFromTruncated && "+"} linked {linkCount === 1 ? "span" : "spans"}
+									{links.linkedFromTruncated && "+"} linked {linkCount === 1 ? "span" : "spans"}
 								</Button>
 							)}
 							{arriving && <span role="status">Spans may still be arriving</span>}

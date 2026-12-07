@@ -20,7 +20,7 @@ import {
 	spanError,
 	spanStart,
 	spanStatus,
-	type IncomingLinks,
+	type TraceLinks,
 	type TraceSummary,
 } from "../traces";
 import { useTraceResources } from "./TraceColors";
@@ -31,7 +31,7 @@ type DetailFilter = { key: string; value: string };
 
 export function SpanPanel({
 	trace,
-	incoming,
+	links,
 	selected,
 	missing,
 	select,
@@ -40,7 +40,7 @@ export function SpanPanel({
 	onTab,
 }: {
 	trace: TraceSummary;
-	incoming: IncomingLinks;
+	links: TraceLinks;
 	selected: TraceSpan;
 	missing: boolean;
 	select: (span: TraceSpan) => void;
@@ -69,7 +69,7 @@ export function SpanPanel({
 	const stack = selected.events.find((event) => event.attributes["exception.stacktrace"])?.attributes[
 		"exception.stacktrace"
 	];
-	const linkedFrom = incoming.linkedFrom.filter((link) => link.targetSpanId === selected.spanId);
+	const linkedFrom = links.linkedFrom.filter((link) => link.targetSpanId === selected.spanId);
 	const hasLinks = selected.links.length > 0 || linkedFrom.length > 0;
 	const tabNames = [...ATTRIBUTE_TABS.slice(0, 1), ...(hasLinks ? ["Links"] : []), ...ATTRIBUTE_TABS.slice(1)];
 	const parent = trace.spans.find((span) => span.spanId === selected.parentSpanId);
@@ -209,7 +209,13 @@ export function SpanPanel({
 						))}
 					</TabsList>
 					<TabsContent value="Links" className="pt-2">
-						<SpanLinks span={selected} linkedFrom={linkedFrom} truncated={incoming.linkedFromTruncated} />
+						<SpanLinks
+							span={selected}
+							spans={trace.spans}
+							linkedTo={links.linkedTo}
+							linkedFrom={linkedFrom}
+							truncated={links.linkedFromTruncated}
+						/>
 					</TabsContent>
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">

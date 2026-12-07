@@ -334,6 +334,51 @@ func tailQuery(workspace, environment string, since time.Time) chClient.LogQuery
 	return chClient.LogQuery{WorkspaceID: workspace, EnvironmentID: environment, Start: since, Limit: tailPageSize}
 }
 
+func TestGetTraceResolvesLinkTargetsInTheWorkspace(t *testing.T) {
+	t.Parallel()
+	ch := newTestClickHouse(t)
+	f := newObservabilityFixture(t)
+	now := time.Now().Add(-time.Minute)
+	ownTrace, otherTrace := strings.Repeat("1", 32), strings.Repeat("2", 32)
+	batch, err := ch.Conn().PrepareBatch(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName, "+
+		"ResourceAttributes, Links.TraceId, Links.SpanId, Links.TraceState, Links.Attributes)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, span := range []struct {
+		trace, name string
+		workspace   uuid.UUID
+		links       []string
+	}{
+		{observabilityTestTraceID, "consume", f.workspace, []string{ownTrace, otherTrace}},
+		{ownTrace, "publish", f.workspace, nil},
+		{otherTrace, "foreign publish", f.otherWorkspace, nil},
+	} {
+		attrs := map[string]string{workspaceAttribute: span.workspace.String(), retentionAttribute: "1"}
+		spanIDs := slices.Repeat([]string{"0000000000000001"}, len(span.links))
+		if appendErr := batch.Append(
+			now, span.trace, "0000000000000001", span.name, attrs,
+			span.links, spanIDs, make([]string, len(span.links)), make([]map[string]string, len(span.links)),
+		); appendErr != nil {
+			t.Fatal(appendErr)
+		}
+	}
+	if sendErr := batch.Send(); sendErr != nil {
+		t.Fatal(sendErr)
+	}
+	trace, err := f.client(t, ch).GetTrace(callerContext(t, workspaceReader), &observabilityv1.GetTraceRequest{
+		Params: &observabilityv1.GetTraceParams{TraceId: observabilityTestTraceID},
+		Scope:  &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkedTo := trace.GetLinkedTo()
+	if len(linkedTo) != 1 || linkedTo[0].GetTraceId() != ownTrace || linkedTo[0].GetName() != "publish" {
+		t.Fatalf("linked to = %v, want only the workspace's target", linkedTo)
+	}
+}
+
 func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 	t.Parallel()
 	ch := newTestClickHouse(t)

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TraceSpan, TraceLinkedFrom } from "@gen/loco/observability/v1/observability_pb";
+import type { TraceLinkTarget, TraceLinkedFrom, TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { Link, useLocation } from "react-router";
 
 import { Badge } from "@/components/design/Badge";
@@ -12,46 +12,61 @@ import { durationLabel, spanError, spanLinkSearch, spanStatus, timestampMs } fro
 
 export function SpanLinks({
 	span,
+	spans,
+	linkedTo,
 	linkedFrom,
 	truncated,
 }: {
 	span: TraceSpan;
+	spans: TraceSpan[];
+	linkedTo: TraceLinkTarget[];
 	linkedFrom: TraceLinkedFrom[];
 	truncated: boolean;
 }) {
 	const { search } = useLocation();
-	const timePref = useTimePreferences();
+	// A link within the trace resolves to one of its spans; the API resolves links to other traces.
+	const target = (traceId: string, spanId: string) =>
+		(traceId === span.traceId ? spans : linkedTo).find(
+			(candidate) => candidate.traceId === traceId && candidate.spanId === spanId,
+		);
 	return (
 		<div className="flex min-w-0 flex-col gap-4">
 			{span.links.length > 0 && (
 				<section aria-label="Span links" className="min-w-0">
 					<h5 className="m-0 pb-1.5 text-[12.5px] font-normal text-fg3">Links to</h5>
 					<ol className="m-0 flex list-none flex-col gap-3 p-0">
-						{span.links.map((link, index) => (
-							<li key={`${index.toString()}:${link.spanId}`} className="min-w-0">
-								<LinkCard
-									target={spanLinkSearch(search, link.traceId, link.spanId)}
-									title={
-										<span className="font-mono text-fg3 [overflow-wrap:anywhere]">
-											{link.traceId === span.traceId ? "This trace" : link.traceId || "No trace ID"},{" "}
-											{link.spanId || "no span ID"}
-										</span>
-									}
-								>
-									<dl className="m-0 mt-2 empty:hidden">
-										{Object.entries(link.attributes).map(([key, value]) => (
-											<div
-												key={key}
-												className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line py-1.5 font-mono text-[12px] last:border-0"
-											>
-												<dt className="break-all text-fg3">{key}</dt>
-												<dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground">{value}</dd>
-											</div>
-										))}
-									</dl>
-								</LinkCard>
-							</li>
-						))}
+						{span.links.map((link, index) => {
+							const resolved = target(link.traceId, link.spanId);
+							return (
+								<li key={`${index.toString()}:${link.spanId}`} className="min-w-0">
+									<LinkCard
+										target={spanLinkSearch(search, link.traceId, link.spanId)}
+										title={
+											resolved === undefined ? (
+												<span className="font-mono text-fg3 [overflow-wrap:anywhere]">
+													{link.traceId || "No trace ID"}, {link.spanId || "no span ID"}
+												</span>
+											) : (
+												<SpanName name={resolved.name} />
+											)
+										}
+									>
+										{resolved !== undefined && <SpanSummary span={resolved} />}
+										<dl className="m-0 mt-2 empty:hidden">
+											{Object.entries(link.attributes).map(([key, value]) => (
+												<div
+													key={key}
+													className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line py-1.5 font-mono text-[12px] last:border-0"
+												>
+													<dt className="break-all text-fg3">{key}</dt>
+													<dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground">{value}</dd>
+												</div>
+											))}
+										</dl>
+									</LinkCard>
+								</li>
+							);
+						})}
 					</ol>
 				</section>
 			)}
@@ -63,18 +78,9 @@ export function SpanLinks({
 							<li key={`${link.traceId}:${link.spanId}`} className="min-w-0">
 								<LinkCard
 									target={spanLinkSearch(search, link.traceId, link.spanId)}
-									title={
-										<span className="min-w-0 font-mono [overflow-wrap:anywhere]">
-											{link.name === "" ? "Unnamed span" : link.name}
-										</span>
-									}
+									title={<SpanName name={link.name} />}
 								>
-									<span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg3">
-										{link.serviceName !== "" && <span>{link.serviceName}</span>}
-										<span className="font-mono">{formatClock(timestampMs(link.startTime), true, timePref)}</span>
-										<span className="font-mono">{durationLabel(link.durationNanos)}</span>
-										<Badge tone={spanError(link) ? "bad" : "muted"}>{spanStatus(link)}</Badge>
-									</span>
+									<SpanSummary span={link} />
 								</LinkCard>
 							</li>
 						))}
@@ -85,6 +91,26 @@ export function SpanLinks({
 				</section>
 			)}
 		</div>
+	);
+}
+
+function SpanName({ name }: { name: string }) {
+	return <span className="min-w-0 font-mono [overflow-wrap:anywhere]">{name === "" ? "Unnamed span" : name}</span>;
+}
+
+function SpanSummary({
+	span,
+}: {
+	span: Pick<TraceLinkTarget, "serviceName" | "startTime" | "durationNanos" | "statusCode">;
+}) {
+	const timePref = useTimePreferences();
+	return (
+		<span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg3">
+			{span.serviceName !== "" && <span>{span.serviceName}</span>}
+			<span className="font-mono">{formatClock(timestampMs(span.startTime), true, timePref)}</span>
+			<span className="font-mono">{durationLabel(span.durationNanos)}</span>
+			<Badge tone={spanError(span) ? "bad" : "muted"}>{spanStatus(span)}</Badge>
+		</span>
 	);
 }
 
