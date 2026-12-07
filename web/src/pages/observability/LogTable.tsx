@@ -14,6 +14,7 @@ import {
 	type ColumnWidths,
 	MAX_COLUMN_WIDTH,
 	MIN_COLUMN_WIDTH,
+	ATTRIBUTE_PREFIX,
 	columnLabel,
 	columnValue,
 	columnWidth,
@@ -125,22 +126,27 @@ export function LogTable({
 		...Object.keys(row.entry.resourceAttributes),
 		...Object.keys(row.entry.logAttributes),
 	]);
-	const choices = [...new Set([...pickable, ...columns, ...attributes])];
+	const choices = [...new Set([...pickable, ...columns, ...attributes.map((key) => ATTRIBUTE_PREFIX + key)])];
 	const table = useDataTable("logs", {
 		columnPicker: {
 			loading,
 			columns,
 			onColumns,
 			onAddColumn: (key) => {
-				if (!columns.includes(key)) onColumns([...columns, key]);
+				const id = ATTRIBUTE_PREFIX + key;
+				if (!columns.includes(id)) onColumns([...columns, id]);
 			},
-			options: choices.map((key) => ({
-				key,
-				attributeKey: key,
-				group: pickable.includes(key) ? "Columns" : attributeGroup(key),
-				label: columnLabel(key),
-				mono: !pickable.includes(key),
-			})),
+			options: choices.map((key) => {
+				const attribute = key.startsWith(ATTRIBUTE_PREFIX);
+				const name = attribute ? key.slice(ATTRIBUTE_PREFIX.length) : undefined;
+				return {
+					key,
+					...(name === undefined ? {} : { attributeKey: name }),
+					group: name === undefined ? "Columns" : attributeGroup(name),
+					label: columnLabel(key),
+					mono: attribute,
+				};
+			}),
 		},
 		columns: logColumns({ columns, dated, words, onColumns }),
 		data: rows,

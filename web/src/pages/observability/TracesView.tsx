@@ -32,7 +32,7 @@ import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/l
 import { formatClock, formatDateTime, formatIsoDate, msToTimestamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import { type ColumnWidths, widthsParser } from "./columns";
+import { type ColumnWidths, widthsParser, ATTRIBUTE_PREFIX } from "./columns";
 import { useObs } from "./context";
 import { NoMatches, ObsHero, WidenRangeButton } from "./ObsEmpty";
 import { type FieldKey, QUERY_PARSERS, queryError, queryStr, sameToken } from "./query";
@@ -50,7 +50,6 @@ const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as con
 const DEFAULT_PAGE_SIZE = 25;
 // Page tokens sit in the obs view's page parameter, which query and range changes clear.
 const DEFAULT_TRACE_COLUMNS = ["when", "resource", "status", "duration", "spans"];
-const ATTRIBUTE_PREFIX = "attr:";
 const TRACES_PARAMS = {
 	live: parseAsStringLiteral(["1"]),
 	traceCols: parseAsArrayOf(parseAsString).withDefault(DEFAULT_TRACE_COLUMNS),

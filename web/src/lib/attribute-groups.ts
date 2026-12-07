@@ -13,7 +13,8 @@ const GROUP_TITLES: Record<string, string> = {
 };
 
 export function attributeGroup(key: string): string {
-	return GROUP_TITLES[key.split(".")[0] ?? ""] ?? "Other";
+	const namespace = key.split(".")[0] ?? "";
+	return Object.hasOwn(GROUP_TITLES, namespace) ? GROUP_TITLES[namespace]! : "Other";
 }
 
 /** Groups attributes by their namespace, in the order each group first appears. */

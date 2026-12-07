@@ -19,7 +19,7 @@ const code = () => detail().getByRole("code").last();
 
 const now = Date.now();
 
-async function setup(route = "/system/logs?live=0") {
+async function setup(route = "/system/logs?live=0", extraAttributes: Record<string, string> = {}) {
 	const entries = (
 		[
 			["handled request", request],
@@ -32,7 +32,13 @@ async function setup(route = "/system/logs?live=0") {
 			level: LogLevel.INFO,
 			body,
 			resourceAttributes: { "service.name": "loco-api" },
-			logAttributes: { request: value, time: "UTC", "attribute:time": "distinct", "table-controls": "safe" },
+			logAttributes: {
+				request: value,
+				time: "UTC",
+				"attribute:time": "distinct",
+				"table-controls": "safe",
+				...extraAttributes,
+			},
 		}),
 	);
 	entries.push(
@@ -130,21 +136,39 @@ for (const body of ["plain text log", "malformed JSON log"])
 	});
 
 test("column search suggests loaded log attributes without colliding with fixed columns", async () => {
-	await setup();
+	await setup(undefined, {
+		resource: "cart-handler",
+		level: "application-level",
+		constructor: "factory",
+		toString: "summary",
+	});
 	await lines().getByRole("row").filter({ hasText: "handled request" }).hover();
 	await page.getByRole("button", { name: "Add a column", exact: true }).click();
 	const search = page.getByRole("combobox", { name: "Search columns", exact: true });
 	await search.fill("req");
 	await expect.element(page.getByRole("option", { name: "request", exact: true })).toBeVisible();
-	for (const key of ["time", "attribute:time", "table-controls"]) {
+	const attributes = [
+		["time", "time (attribute)", "UTC"],
+		["attribute:time", "attribute:time", "distinct"],
+		["table-controls", "table-controls", "safe"],
+		["resource", "resource (attribute)", "cart-handler"],
+		["level", "level (attribute)", "application-level"],
+		["constructor", "constructor", "factory"],
+		["toString", "toString", "summary"],
+	] as const;
+	for (const [key, label] of attributes) {
 		await search.fill(key);
-		await page.getByRole("option", { name: key === "time" ? "time (attribute)" : key, exact: true }).click();
+		await page.getByRole("option", { name: label, exact: true }).click();
 	}
 	await userEvent.keyboard("{Escape}");
 	await expect.element(lines().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
 	await expect.element(lines().getByRole("columnheader", { name: "time (attribute)", exact: true })).toBeVisible();
 	const row = lines().getByRole("row").filter({ hasText: "handled request" });
-	for (const value of ["UTC", "distinct", "safe"]) {
+	for (const [, label, value] of attributes) {
+		const header = lines().getByRole("columnheader", { name: label, exact: true });
+		header.element().scrollIntoView({ block: "nearest", inline: "nearest" });
+		await expect.element(header).toBeVisible();
 		await expect.element(row.getByRole("cell", { name: value, exact: true })).toBeVisible();
 	}
+	await expect.element(lines().getByRole("columnheader", { name: "Level", exact: true })).toBeVisible();
 });

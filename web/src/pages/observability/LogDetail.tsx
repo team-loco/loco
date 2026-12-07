@@ -36,7 +36,7 @@ import { useStoredValue } from "@/lib/storage";
 import { formatFullTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-import type { ColumnKey } from "./columns";
+import { ATTRIBUTE_PREFIX, type ColumnKey } from "./columns";
 import { useObs } from "./context";
 import { bodyParts, LEVEL_LABEL, levelStyle } from "./format";
 import { queryKeyReason, quoteValue, withToken, type Token } from "./query";
@@ -97,7 +97,7 @@ function attributes(row: LogRow): Attribute[] {
 			key,
 			value,
 			filter: queryKeyReason(key, "logs") ?? field(key, value),
-			column: key,
+			column: ATTRIBUTE_PREFIX + key,
 		});
 	}
 	const trace: Attribute = {
@@ -388,7 +388,7 @@ export function LogDetail({
 							{attrs.length === 0 && <div className="py-2 text-sm text-fg3">No attributes match.</div>}
 							{attrs.map((a) => (
 								<AttributeRow
-									key={a.key}
+									key={a.column ?? a.key}
 									attribute={a}
 									copied={copied === `a:${a.key}`}
 									isColumn={a.column !== undefined && columns.includes(a.column)}
