@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, TextWrapIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, TextWrapIcon, XIcon } from "lucide-react";
 
 import { HistogramSlider } from "@/components/design/Slider";
 import { Button } from "@/components/design/Button";
@@ -211,36 +211,6 @@ export function PlainCode({
 				{children}
 			</pre>
 		</div>
-	);
-}
-
-export function JumpButton({
-	icon,
-	label,
-	hint,
-	onClick,
-}: {
-	icon: ReactNode;
-	label: ReactNode;
-	hint?: ReactNode;
-	onClick?: (() => void) | undefined;
-}) {
-	const disabled = onClick === undefined;
-	return (
-		<button
-			type="button"
-			disabled={disabled}
-			onClick={onClick}
-			className={cn(
-				"flex h-8.5 w-full items-center gap-2 rounded-sm border border-line bg-background px-2.5 text-left text-foreground",
-				disabled ? "cursor-not-allowed text-fg4" : "cursor-pointer hover:border-fg4 hover:bg-panel",
-			)}
-		>
-			<span className={cn("flex [&_svg]:size-[15px]", disabled ? "text-fg4" : "text-fg3")}>{icon}</span>
-			<span className="min-w-0 flex-1 truncate">{label}</span>
-			{hint !== undefined && <span className="text-sm whitespace-nowrap text-fg3">{hint}</span>}
-			<ArrowRightIcon className="size-3.5 text-fg4" />
-		</button>
 	);
 }
 

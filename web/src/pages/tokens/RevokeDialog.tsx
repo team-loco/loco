@@ -1,9 +1,9 @@
 import { useMutation } from "@connectrpc/connect-query";
-import { useState } from "react";
 import { revokeToken } from "@gen/loco/token/v1/token-TokenService_connectquery";
 import type { Token } from "@gen/loco/token/v1/token_pb";
 
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { toastConnectError } from "@/lib/error-handler";
 import { formatRelative, maybeTsMs } from "@/lib/time";
 
@@ -21,8 +21,7 @@ export function RevokeDialog({
 	onRevoked: (name: string) => void;
 }) {
 	const mutation = useMutation(revokeToken);
-	const [shown, setShown] = useState<Token | null>(token);
-	if (token !== null && token !== shown) setShown(token);
+	const shown = useHeldWhileClosed(token, token !== null);
 	const used = maybeTsMs(shown?.lastUsedAt);
 
 	const confirm = async () => {

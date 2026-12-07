@@ -5,7 +5,15 @@ import { DeploymentListView, type Deployment } from "@gen/loco/deployment/v1/dep
 
 import { Section } from "@/components/design/Page";
 import { limitSteps, type LimitStep, type Sizing } from "@/lib/limit-history";
-import { BYTES_PER_MI, MILLI_PER_CORE, formatCpu, formatMemory, parseCpuMilli, parseMemMi } from "@/lib/quantity";
+import {
+	BYTES_PER_MI,
+	MI_PER_GI,
+	MILLI_PER_CORE,
+	formatCpu,
+	formatMemory,
+	parseCpuMilli,
+	parseMemMi,
+} from "@/lib/quantity";
 import { msToTimestamp } from "@/lib/time";
 
 import { RANGE_MS, type MetricRange } from "./metric";
@@ -19,8 +27,6 @@ import { InlineCode } from "@/components/design/InlineCode";
 const CPU_METRIC = "k8s.pod.cpu.usage";
 const MEMORY_METRIC = "k8s.pod.memory.working_set";
 const WINDOW_DEPLOYMENTS = 200;
-
-const MI_PER_GI = 1024;
 
 const cpuScale = (): AxisScale => ({ divisor: MILLI_PER_CORE, unit: "vCPU", decimals: 3 });
 const memoryScale = (limit: number): AxisScale =>

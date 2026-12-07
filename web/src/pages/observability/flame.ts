@@ -28,10 +28,6 @@ function fraction(part: bigint, total: bigint): number {
 	return Number((part * FRACTION_SCALE) / total) / Number(FRACTION_SCALE);
 }
 
-export function flameLayout(trace: TraceSummary, zoom: Zoom): { blocks: FlameBlock[]; depth: number } {
-	return zoomLayout(traceLayout(trace), zoom);
-}
-
 export function traceLayout(trace: TraceSummary): { blocks: FlameBlock[]; depth: number } {
 	const blocks: FlameBlock[] = [];
 	const rows: { start: bigint; end: bigint }[][] = [];

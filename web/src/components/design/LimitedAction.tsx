@@ -11,17 +11,6 @@ import "./LimitedAction.css";
 
 export const LIMIT_TONE_TEXT: Record<LimitTone, string> = { warn: "text-warn-fg", bad: "text-bad-fg" };
 
-/** "used / max" in amber or red from 90% of the limit; nothing below it. */
-export function LimitUsageText({ usage, className }: { usage: LimitUsage | null; className?: string }) {
-	const tone = limitTone(usage);
-	if (usage === null || tone === null) return null;
-	return (
-		<span className={cn("font-mono text-[12px] tabular-nums", LIMIT_TONE_TEXT[tone], className)}>
-			{usageLabel(usage)}
-		</span>
-	);
-}
-
 /** "used / max", tinted amber or red from 90% of the limit. */
 export function LimitUsageCount({ usage }: { usage: LimitUsage }) {
 	const tone = limitTone(usage);

@@ -7,7 +7,7 @@ import {
 	type Deployment,
 } from "@gen/loco/deployment/v1/deployment_pb";
 
-import { changedOnly, diffLines, sideBySide, specChanges, specRows, toYaml } from "./spec";
+import { changedOnly, diffLines, sideBySide, specRows, toYaml } from "./spec";
 
 function deployment(image: string, replicas: number, env: Record<string, string>): Deployment {
 	return create(DeploymentSchema, {
@@ -51,43 +51,6 @@ describe("changedOnly", () => {
 			"    w: 4",
 			1,
 		]);
-	});
-});
-
-describe("specChanges", () => {
-	test("lists what differs between two deployments", () => {
-		const from = deployment("ghcr.io/acme/shop:1.4.0", 2, { LOG_LEVEL: "info", OLD: "1" });
-		const to = deployment("ghcr.io/acme/shop:1.5.0", 3, { LOG_LEVEL: "debug" });
-		expect(specChanges(from, to)).toEqual([
-			{ label: "image", from: "shop:1.4.0", to: "shop:1.5.0" },
-			{ label: "replicas", from: "2", to: "3" },
-			{ label: "env.LOG_LEVEL", from: "info", to: "debug" },
-			{ label: "env.OLD", from: "1", to: null },
-		]);
-	});
-
-	test("reports a setting only one side has as null", () => {
-		const from = deployment("ghcr.io/acme/shop:1.4.0", 2, {});
-		const to = deployment("ghcr.io/acme/shop:1.4.0", 2, { NEW: "1" });
-		expect(specChanges(from, to)).toEqual([{ label: "env.NEW", from: null, to: "1" }]);
-	});
-
-	test("lists a changed command and args with each entry quoted", () => {
-		const from = deployment("ghcr.io/acme/shop:1.4.0", 2, {});
-		const to = deployment("ghcr.io/acme/shop:1.4.0", 2, {});
-		const svc = to.spec?.spec.case === "service" ? to.spec.spec.value : undefined;
-		if (svc === undefined) throw new Error("no service spec");
-		svc.command = ["/http-echo"];
-		svc.args = ["-text=a, b"];
-		expect(specChanges(from, to)).toEqual([
-			{ label: "command", from: null, to: '["/http-echo"]' },
-			{ label: "args", from: null, to: '["-text=a, b"]' },
-		]);
-	});
-
-	test("is empty for the same spec", () => {
-		const dep = deployment("ghcr.io/acme/shop:1.4.0", 2, {});
-		expect(specChanges(dep, dep)).toEqual([]);
 	});
 });
 

@@ -4,7 +4,6 @@ import { MetricSeriesSchema } from "@gen/loco/observability/v1/observability_pb"
 import { msToTimestamp } from "./time";
 import {
 	changeLabel,
-	errorShare,
 	formatBytes,
 	formatCompact,
 	latestTraffic,
@@ -38,23 +37,9 @@ describe("gateway traffic", () => {
 			bytes: 1000,
 			latency: 190,
 		});
-		expect(errorShare(latestTraffic(points))).toBe(7.5);
-	});
-	it("treats an unused response class as zero only after its query resolves", () => {
-		const requests = [
-			create(MetricSeriesSchema, {
-				resourceId: "a",
-				points: [{ timestamp: msToTimestamp(60_000), value: 10 }],
-			}),
-		];
-		expect(errorShare(latestTraffic(trafficPoints([requests, undefined])))).toBeUndefined();
-		expect(errorShare(latestTraffic(trafficPoints([requests, []])))).toBe(0);
 	});
 	it("keeps missing samples distinct from recorded zero and avoids summing stale buckets", () => {
 		expect(latestTraffic([])).toBeUndefined();
-		expect(errorShare(undefined)).toBeUndefined();
-		expect(errorShare({ resourceId: "a", time: 0, requests: 0 })).toBe(0);
-		expect(errorShare({ resourceId: "a", time: 0, requests: 10 })).toBeUndefined();
 		expect(
 			latestTraffic([
 				{ resourceId: "a", time: 1, requests: 100 },
