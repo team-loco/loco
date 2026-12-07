@@ -109,6 +109,8 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 		"WEBHOOK_ALLOW_PRIVATE_NETWORKS=true",
 		// One evaluation that finds a condition makes it pending; the next fires it.
 		"LOCO_ALERT_PENDING_FOR=1s",
+		// Job tests can wait for an every-minute tick.
+		"LOCO_JOB_MIN_INTERVAL=60",
 	}
 	if p.RegistryToken {
 		env = append(env,

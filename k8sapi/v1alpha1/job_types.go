@@ -162,8 +162,8 @@ type JobRunRef struct {
 	Trigger JobTrigger `json:"trigger"`
 }
 
-// Manual reports whether the run is one the control plane requested.
-func (ref *JobRunRef) Manual() bool {
+// RequestedManually reports whether the run is one the control plane requested.
+func (ref *JobRunRef) RequestedManually() bool {
 	return ref.Trigger == JobTriggerManual
 }
 

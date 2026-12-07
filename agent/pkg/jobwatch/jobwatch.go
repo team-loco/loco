@@ -244,7 +244,7 @@ func claimPassed(app *locoControllerV1.Placement, job *batchv1.Job) bool {
 	if status == nil {
 		return false
 	}
-	if manual(job) {
+	if manualRun(job) {
 		runID := job.Labels[locoControllerV1.LabelJobRunID]
 		started := slices.Contains(status.StartedManualRuns, runID)
 		return started || !slices.Contains(app.Spec.JobSpec.ManualRuns, runID)
@@ -315,7 +315,7 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 		Outcome:      outcome,
 		Attempts:     attemptReports(attempts),
 	}
-	if manual(job) {
+	if manualRun(job) {
 		report.Trigger = deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL
 	}
 	if job.Status.StartTime != nil {
@@ -332,8 +332,8 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 	return report, nil
 }
 
-// manual reports whether job serves a run the control plane requested.
-func manual(job *batchv1.Job) bool {
+// manualRun reports whether job serves a run the control plane requested.
+func manualRun(job *batchv1.Job) bool {
 	return job.Annotations[locoControllerV1.AnnotationJobTrigger] == string(locoControllerV1.JobTriggerManual)
 }
 

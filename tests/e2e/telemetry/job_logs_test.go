@@ -18,8 +18,8 @@ import (
 const (
 	// jobRunTimeout covers two runs one after the other, each with its pod start and run report.
 	jobRunTimeout = 6 * time.Minute
-	// scheduledRunTimeout covers a tick five minutes away, the Job's pod start and the run report.
-	scheduledRunTimeout = 8 * time.Minute
+	// scheduledRunTimeout covers a tick a minute away, the Job's pod start and the run report.
+	scheduledRunTimeout = 3 * time.Minute
 )
 
 var (
@@ -88,7 +88,7 @@ func TestAScheduledRunsLogsAreReadByItsRun(t *testing.T) {
 	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Jobs: map[string]locofile.Job{app: {
 		Image:    p.PublicImage,
 		Command:  []string{"sh", "-ec", script},
-		Schedule: "*/5 * * * *",
+		Schedule: "* * * * *",
 		Regions:  map[string]locofile.JobRegion{p.Region: {CPU: size.CPU, Memory: size.Memory}},
 	}}})
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")

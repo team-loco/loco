@@ -172,7 +172,7 @@ func (c *jobRun) commit(ctx context.Context) error {
 // pending is whether the claim's Job may not exist yet: its start is not recorded.
 func (c *jobRun) pending(claim *locov1alpha1.JobRunRef) bool {
 	status := c.app.Status.Job
-	if claim.Manual() {
+	if claim.RequestedManually() {
 		return !slices.Contains(status.StartedManualRuns, claim.RunID)
 	}
 	if c.app.Spec.JobSpec.Manual() {
@@ -199,16 +199,16 @@ func (c *jobRun) settle(ctx context.Context) error {
 		}
 		return nil
 	}
-	dropped := claim.Manual() && !slices.Contains(c.app.Spec.JobSpec.ManualRuns, claim.RunID)
+	dropped := claim.RequestedManually() && !slices.Contains(c.app.Spec.JobSpec.ManualRuns, claim.RunID)
 	if !c.pending(claim) || dropped {
 		status.ActiveRun = nil
 		return nil
 	}
-	if claim.Manual() && slices.Contains(c.app.Spec.JobSpec.CancelRunIDs, claim.RunID) {
+	if claim.RequestedManually() && slices.Contains(c.app.Spec.JobSpec.CancelRunIDs, claim.RunID) {
 		status.ActiveRun = nil
 		return c.cancelUnstarted(ctx, claim.RunID)
 	}
-	if !claim.Manual() && c.now.Sub(claim.ScheduledAt.Time) > jobLateStart {
+	if !claim.RequestedManually() && c.now.Sub(claim.ScheduledAt.Time) > jobLateStart {
 		if !c.app.Spec.JobSpec.Suspend {
 			c.miss(locov1alpha1.JobMissedClusterDown, claim.ScheduledAt.Time, claim.ScheduledAt.Time)
 		}
@@ -348,7 +348,7 @@ func (c *jobRun) start(ctx context.Context, claim locov1alpha1.JobRunRef) error 
 
 func (c *jobRun) started(claim *locov1alpha1.JobRunRef) {
 	status := c.app.Status.Job
-	if claim.Manual() {
+	if claim.RequestedManually() {
 		if !slices.Contains(status.StartedManualRuns, claim.RunID) {
 			status.StartedManualRuns = append(status.StartedManualRuns, claim.RunID)
 		}
