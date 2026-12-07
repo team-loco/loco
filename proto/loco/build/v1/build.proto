@@ -61,6 +61,9 @@ message Build {
   loco.audit.v1.PrincipalSnapshot canceled_by = 27;
   // Time image deletion started; the build cannot be deployed.
   optional google.protobuf.Timestamp image_deletion_started_at = 28;
+  // stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;
+  // empty before the build pod starts.
+  string stage = 29;
 }
 
 message BuildsUnavailable {}

@@ -121,8 +121,11 @@ type Build struct {
 	CanceledBy *v1.PrincipalSnapshot `protobuf:"bytes,27,opt,name=canceled_by,json=canceledBy,proto3" json:"canceled_by,omitempty"`
 	// Time image deletion started; the build cannot be deployed.
 	ImageDeletionStartedAt *timestamppb.Timestamp `protobuf:"bytes,28,opt,name=image_deletion_started_at,json=imageDeletionStartedAt,proto3,oneof" json:"image_deletion_started_at,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;
+	// empty before the build pod starts.
+	Stage         string `protobuf:"bytes,29,opt,name=stage,proto3" json:"stage,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Build) Reset() {
@@ -321,6 +324,13 @@ func (x *Build) GetImageDeletionStartedAt() *timestamppb.Timestamp {
 		return x.ImageDeletionStartedAt
 	}
 	return nil
+}
+
+func (x *Build) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
 }
 
 type BuildsUnavailable struct {
@@ -933,7 +943,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xb7\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xcd\n" +
 	"\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -972,7 +982,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\vcanceled_by\x18\x1b \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\n" +
 	"canceledBy\x12Z\n" +
 	"\x19image_deletion_started_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampH\n" +
-	"R\x16imageDeletionStartedAt\x88\x01\x01B\r\n" +
+	"R\x16imageDeletionStartedAt\x88\x01\x01\x12\x14\n" +
+	"\x05stage\x18\x1d \x01(\tR\x05stageB\r\n" +
 	"\v_cluster_idB\x12\n" +
 	"\x10_dockerfile_pathB\x0f\n" +
 	"\r_image_digestB\r\n" +

@@ -14080,6 +14080,11 @@
             ],
             "title": "image_deletion_started_at",
             "description": "Time image deletion started; the build cannot be deployed."
+          },
+          "stage": {
+            "type": "string",
+            "title": "stage",
+            "description": "stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;\n empty before the build pod starts."
           }
         },
         "title": "Build",

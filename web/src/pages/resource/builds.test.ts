@@ -9,6 +9,7 @@ import {
 	buildImageLabel,
 	buildLogSource,
 	buildMessage,
+	buildStageNote,
 	buildStarter,
 	buildTookMs,
 	canCancelBuild,
@@ -25,6 +26,15 @@ function build(status: BuildStatus, fields: MessageInitShape<typeof BuildSchema>
 }
 
 describe("builds", () => {
+	test("names the stage a running build is in", () => {
+		expect(buildStageNote("Fetch")).toBe("Fetching source");
+		expect(buildStageNote("Prepare")).toBe("Preparing");
+		expect(buildStageNote("Build")).toBe("Building the image");
+		expect(buildStageNote("Push")).toBe("Pushing the image");
+		expect(buildStageNote("")).toBe("Building the image");
+		expect(buildStageNote(undefined)).toBe("Building the image");
+	});
+
 	test("allows cancel only before a build finishes", () => {
 		expect(canCancelBuild(BuildStatus.AWAITING_UPLOAD)).toBe(true);
 		expect(canCancelBuild(BuildStatus.QUEUED)).toBe(true);

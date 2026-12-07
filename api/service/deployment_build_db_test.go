@@ -299,6 +299,9 @@ func TestDeploymentBuildActivity(t *testing.T) {
 			}
 			status.StageSince = timestamppb.New(since.Add(time.Second))
 		}
+		if got := f.get(t, buildID).GetStage(); got != stage {
+			t.Fatalf("GetBuild stage=%q, want %q", got, stage)
+		}
 	}
 	ctx, cancel := context.WithTimeout(f.ctx, time.Second)
 	defer cancel()

@@ -742,6 +742,7 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 		SourceSize:             b.SourceSize,
 		DockerfilePath:         b.DockerfilePath,
 		Context:                b.Context,
+		Stage:                  b.Stage,
 		ImageRepository:        b.ImageRepository,
 		ImageDigest:            b.ImageDigest,
 		Message:                b.Message,
