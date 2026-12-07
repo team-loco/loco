@@ -336,7 +336,7 @@ export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuer
 	return [own, ...bounds];
 }
 
-/** The groups the @component terms of a metrics query leave; the collectors' group has no component to name. */
+/** The groups the component terms of a metrics query leave; the collectors' group has no component to name. */
 export function visibleGroups(tokens: Token[]): SystemGroup[] {
 	const components = liveTokens("metrics", tokens, "component");
 	return SYSTEM_GROUPS.filter((g) =>
@@ -351,7 +351,7 @@ export interface SystemScope {
 	byRegion: boolean;
 }
 
-/** The regions the @region terms keep: those named, or every known region, less those excluded; null without a term. */
+/** The regions the region terms keep: those named, or every known region, less those excluded; null without a term. */
 function keptRegions(tokens: Token[], known: string[]): string[] | null {
 	const terms = liveTokens("metrics", tokens, "region");
 	if (terms.length === 0) return null;
@@ -360,7 +360,7 @@ function keptRegions(tokens: Token[], known: string[]): string[] | null {
 	return (named.length > 0 ? named : known).filter((region) => passes([region], excluded));
 }
 
-/** The request each chart sends: one per @cluster value named, in the regions kept; none when every region is excluded. */
+/** The request each chart sends: one per cluster value named, in the regions kept; none when every region is excluded. */
 export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
 	const clusters = new Set(liveTokens("metrics", tokens, "cluster").flatMap((t) => (t.neg ? [] : [t.value])));
 	const regions = keptRegions(tokens, knownRegions);

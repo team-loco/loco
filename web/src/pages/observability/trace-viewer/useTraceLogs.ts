@@ -19,7 +19,7 @@ export function useTraceLogs(trace: TraceSummary) {
 		environmentId,
 		resourceIds: scopedResourceIds ?? [],
 		spanMs: to - from,
-		query: `@trace:${trace.id}`,
+		query: `trace:${trace.id}`,
 		order: LogOrder.OLDEST_FIRST,
 		startTime: msToTimestamp(from),
 		endTime: msToTimestamp(to),

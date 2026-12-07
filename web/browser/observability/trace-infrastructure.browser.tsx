@@ -208,7 +208,7 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 		.click();
 	await degraded.click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("view")).toBe("events");
-	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("@resource:checkout");
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("resource:checkout");
 });
 
 test("infrastructure follows a new pod, explains missing identity, and distinguishes missing metrics from failures", async () => {

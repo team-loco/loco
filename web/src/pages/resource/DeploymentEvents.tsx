@@ -48,7 +48,7 @@ export function DeploymentEvents({ deployment, workspaceId }: { deployment: Depl
 		const item = runtimeEvent(e);
 		return { ...item, time: timeLabel(item.timestamp) };
 	});
-	const allHref = observabilityPath(orgId, workspaceId, "events", { q: `@deployment:${deployment.id}` });
+	const allHref = observabilityPath(orgId, workspaceId, "events", { q: `deployment:${deployment.id}` });
 	return (
 		<section aria-label="Deployment events" className="flex min-w-0 flex-col gap-2">
 			<div className="flex items-center justify-between gap-3">

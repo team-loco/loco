@@ -268,7 +268,7 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     context.close()
     context, page, errors = open_page(browser, user="reader", state=state)
     page.goto(
-        state["ui_url"] + base + "/observability?view=events&live=0&q=@region:us-ca-1"
+        state["ui_url"] + base + "/observability?view=events&live=0&q=region:us-ca-1"
     )
     page.get_by_role("region", name="Events", exact=True).get_by_role(
         "row", name="Degraded in us-ca-1", exact=True

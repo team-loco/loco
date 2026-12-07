@@ -11,7 +11,7 @@ const query = (router: Awaited<ReturnType<typeof renderControls>>["router"]) =>
 	new URLSearchParams(router.state.location.search);
 
 test("level counts and keyboard toggles update the applied query and the selected line's severity", async () => {
-	const { router } = await renderControls(controlsApi(), "&view=logs&live=0&q=@level:warn");
+	const { router } = await renderControls(controlsApi(), "&view=logs&live=0&q=level:warn");
 	const levels = page.getByRole("group", { name: "Log levels" });
 	const warn = levels.getByRole("button", { name: /^Warn/ });
 	await expect.element(warn).toMatchTextContent("2");
@@ -22,11 +22,11 @@ test("level counts and keyboard toggles update the applied query and the selecte
 	const error = levels.getByRole("button", { name: /^Error/ });
 	await error.click();
 	await expect.element(error).toHaveAttribute("aria-pressed", "true");
-	await expect.poll(() => query(router).get("q")).toBe("@level:warn @level:error");
+	await expect.poll(() => query(router).get("q")).toBe("level:warn level:error");
 	warn.element().focus();
 	await userEvent.keyboard(" ");
 	await expect.element(warn).toHaveAttribute("aria-pressed", "false");
-	await expect.poll(() => query(router).get("q")).toBe("@level:error");
+	await expect.poll(() => query(router).get("q")).toBe("level:error");
 });
 
 test("custom columns and 12-hour timestamps are readable, Time resizes, and empty filters differ from no collected logs", async () => {
@@ -92,11 +92,11 @@ test("a line names its replica as recorded and filters by it", async () => {
 	const row = lines().getByRole("row").filter({ hasText: "Checkout request served" });
 	await expect.element(row).toMatchTextContent("5c9d7f456b-m7bpt");
 	await row.click();
-	await expect.element(detail().getByText("@replica", { exact: true })).toBeVisible();
-	await expect.element(detail().getByText("@loco.replica", { exact: true })).not.toBeInTheDocument();
+	await expect.element(detail().getByText("replica", { exact: true })).toBeVisible();
+	await expect.element(detail().getByText("loco.replica", { exact: true })).not.toBeInTheDocument();
 	await detail().getByRole("button", { name: "More for this line", exact: true }).click();
 	await page.getByRole("menuitem", { name: /^Only replica 5c9d7f456b-m7bpt/ }).click();
-	await expect.poll(() => query(router).get("q")).toBe("@replica:5c9d7f456b-m7bpt");
+	await expect.poll(() => query(router).get("q")).toBe("replica:5c9d7f456b-m7bpt");
 });
 
 test("message templates resolve known attributes and retain their original template", async () => {
@@ -163,7 +163,7 @@ test("loaded-log paging restores page and detail, navigates adjacent lines, copi
 	await expect.element(detail()).toMatchTextContent("Paged line 31");
 	await userEvent.keyboard("{ArrowUp}");
 	await expect.element(detail()).toMatchTextContent("Paged line 30");
-	await expect.element(detail()).toMatchTextContent("@resource");
+	await expect.element(detail()).toMatchTextContent("resource");
 	await detail().getByRole("button", { name: "More for this line", exact: true }).click();
 	await expect.element(page.getByRole("menuitem", { name: /^View controls-pilot/ })).toBeVisible();
 	await expect.element(page.getByRole("menuitem", { name: /^View trace/ })).not.toBeInTheDocument();

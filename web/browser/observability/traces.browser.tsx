@@ -83,7 +83,7 @@ test("token paging, sorting, column resize and error filters send the selected v
 	];
 	api.on(ObservabilityService, {
 		listTraces: (req) => {
-			const rows = req.params!.query.includes("@status:error") ? all.slice(0, 1) : all;
+			const rows = req.params!.query.includes("status:error") ? all.slice(0, 1) : all;
 			const offset = Number(req.params!.pageToken);
 			return {
 				summaries: rows.slice(offset, offset + req.params!.pageSize),
@@ -91,7 +91,7 @@ test("token paging, sorting, column resize and error filters send the selected v
 			};
 		},
 		queryTraceBuckets: (req) => ({
-			total: { traceCount: req.params!.query.includes("@status:error") ? 1n : 67n, errorCount: 1n },
+			total: { traceCount: req.params!.query.includes("status:error") ? 1n : 67n, errorCount: 1n },
 		}),
 	});
 	const { router } = await renderTraces(api);
@@ -134,13 +134,13 @@ test("token paging, sorting, column resize and error filters send the selected v
 	const buckets = api.requests(ObservabilityService, "queryTraceBuckets").length;
 	const reads = api.requests(ObservabilityService, "listTraces").length;
 	await page.getByRole("button", { name: /^Errors/ }).click();
-	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe("@status:error");
+	await expect.poll(() => api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe("status:error");
 	await expect.element(page.getByRole("button", { name: /^All\s*67$/ })).toBeVisible();
 	expect(api.requests(ObservabilityService, "queryTraceBuckets")).toHaveLength(buckets + 1);
-	expect(api.requests(ObservabilityService, "queryTraceBuckets").at(-1)?.params?.query).toBe("@status:error");
+	expect(api.requests(ObservabilityService, "queryTraceBuckets").at(-1)?.params?.query).toBe("status:error");
 	expect(api.requests(ObservabilityService, "listTraces")).toHaveLength(reads + 1);
 	await expect.element(page.getByText("1–1 of 1", { exact: true })).toBeVisible();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("@status:error");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("status:error");
 });
 
 test("a rejected old page token recovers to the first page", async () => {
@@ -169,12 +169,12 @@ test("a rejected old page token recovers to the first page", async () => {
 		.not.toBeInTheDocument();
 });
 
-for (const query of ["products", "@duration:>100", "@trace:invalid"]) {
+for (const query of ["products", "duration:>100", "trace:invalid"]) {
 	test(`submits query ${query} without rewriting it`, async () => {
 		const { api } = traceApi();
 		await renderTraces(api, `&q=${encodeURIComponent(query)}`);
 		await expect.element(traceRow()).toBeVisible();
-		if (query === "@duration:>100")
+		if (query === "duration:>100")
 			await expect.element(page.getByRole("button", { name: "Remove duration >100", exact: true })).toBeVisible();
 		expect(api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe(query);
 	});
@@ -219,11 +219,11 @@ test("recent trace searches persist per view and support pinning and individual 
 		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).not.toBeInTheDocument();
 		await search().fill("chec");
 		await expect.element(suggestions.getByRole("option", { name: /^Search root span names for “chec”/ })).toBeVisible();
-		const hint = page.getByText("@duration:>500", { exact: true });
+		const hint = page.getByText("duration:>500", { exact: true });
 		await expect.element(hint).toBeVisible();
 		await expect
 			.element(page.elementLocator(hint.element().parentElement!))
-			.toMatchTextContent(/@duration:>500\s*compare/);
+			.toMatchTextContent(/duration:>500\s*compare/);
 		await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
 		await search().fill("");
 		await userEvent.keyboard("{Escape}");
@@ -498,7 +498,7 @@ test("an unknown resource link is sent to the API without dropping its name", as
 	const { api } = traceApi();
 	await renderTraces(api, "&r=not-a-resource");
 	await expect.element(traceRow()).toBeVisible();
-	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe("@resource:not-a-resource");
+	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe("resource:not-a-resource");
 });
 
 test("trace names expose their HTTP path source and label gateway traces without changing recorded names", async () => {

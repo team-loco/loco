@@ -82,7 +82,7 @@ export function progressFixture(
 							message: "A replica keeps restarting. Check its logs.",
 							detail: details,
 							replicaName: "progress-new-1",
-							logsQuery: "@replica:progress-new-1",
+							logsQuery: "replica:progress-new-1",
 							since: timestampFromMs(at),
 						}
 					: undefined,

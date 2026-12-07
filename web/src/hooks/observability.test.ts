@@ -21,7 +21,7 @@ const logOptions = {
 	environmentId: workspaceId,
 	resourceIds: [],
 	spanMs: HOUR_MS,
-	query: "@region:us-* -@region:us-ca-*",
+	query: "region:us-* -region:us-ca-*",
 };
 
 describe("regional control-plane queries", () => {

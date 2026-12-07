@@ -72,10 +72,10 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	await expect.element(links).toHaveLength(1);
 	let query = new URL(links.first().element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("r")).toBe("progress-ui");
-	expect(query.get("q")).toBe("@replica:progress-new-1");
+	expect(query.get("q")).toBe("replica:progress-new-1");
 	await p.getByRole("button", { name: /^Build\s*,/ }).click();
 	await expect.element(links).toHaveLength(2);
-	await expect.element(links.last()).toHaveAttribute("href", expect.stringContaining("@build"));
+	await expect.element(links.last()).toHaveAttribute("href", expect.stringContaining("q=build"));
 	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
 	await expect
 		.element(p.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
@@ -83,7 +83,7 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	await page.getByRole("button", { name: "1, Failing", exact: true }).click();
 	const replica = page.getByRole("link", { name: "Replica logs", exact: true });
 	query = new URL(replica.element().getAttribute("href")!, location.origin).searchParams;
-	expect(query.get("q")).toBe("@replica:progress-new-1");
+	expect(query.get("q")).toBe("replica:progress-new-1");
 	expect(Math.abs(Number(query.get("at")) - at)).toBeLessThan(1);
 	await userEvent.keyboard("{Escape}");
 });
@@ -95,7 +95,7 @@ test("an old failure with a removed replica shows bounded before/after logs with
 	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
 	const link = page.getByRole("link", { name: "View logs", exact: true });
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
-	expect(query.get("q")).toBe("@replica:progress-new-1");
+	expect(query.get("q")).toBe("replica:progress-new-1");
 	expect(Number(query.get("at"))).toBe(at);
 	expect(Number(query.get("from"))).toBe(at - 300000);
 	expect(Number(query.get("to"))).toBe(at + 300000);
@@ -112,7 +112,7 @@ test("an old failure with a removed replica shows bounded before/after logs with
 	for (const r of requests) {
 		expect(r).toMatchObject({
 			scope: { environmentId: "env-1", resourceIds: ["res-0"] },
-			params: { query: "@replica:progress-new-1" },
+			params: { query: "replica:progress-new-1" },
 		});
 		expect(Number(r.params!.startTime!.seconds) * 1000).toBeGreaterThanOrEqual(Math.floor((at - 300000) / 1000) * 1000);
 		expect(Number(r.params!.endTime!.seconds) * 1000).toBeLessThanOrEqual(at + 300000);

@@ -87,7 +87,7 @@ export function TelemetryPipeline({
 		scope.attributes["cluster"] === undefined ? [] : [scope.attributes["cluster"]],
 	);
 	const regions = scopes.some((scope) => scope.byRegion) ? scopes.flatMap((scope) => scope.regions) : null;
-	/** Whether the page's @cluster and @region terms keep a cluster; the control plane's region is not listed. */
+	/** Whether the page's cluster and region terms keep a cluster; the control plane's region is not listed. */
 	const kept = (id: string) => {
 		if (scopes.length === 0) return false;
 		const inRegion = regions === null || regions.includes(clusterRegions.get(id) ?? "");
@@ -97,7 +97,7 @@ export function TelemetryPipeline({
 		<Section title="Telemetry pipeline" card={false}>
 			<div className="flex flex-col gap-3">
 				<p className="m-0 text-[13px] text-fg3">
-					Ingest charts come from the observability proxy, so @region terms keep them only in the control plane&apos;s
+					Ingest charts come from the observability proxy, so region terms keep them only in the control plane&apos;s
 					region.
 				</p>
 				<TelemetryFreshness keep={kept} nameOf={(id) => clusterName(id, clusterNames)} />

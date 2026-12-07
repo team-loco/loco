@@ -188,7 +188,7 @@ export function buildLogsPath(
 	const from = maybeTsMs(build?.createdAt);
 	const finished = maybeTsMs(build?.finishedAt);
 	return observabilityPath(orgId, workspaceId, "logs", {
-		q: `@build:${buildId}`,
+		q: `build:${buildId}`,
 		...(from === undefined || finished === undefined
 			? { range: DAY_MS }
 			: {

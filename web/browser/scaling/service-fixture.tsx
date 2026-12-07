@@ -133,7 +133,7 @@ export function serviceFixture() {
 									message: "Image could not be pulled",
 									detail: "ImagePullBackOff: manifest unknown",
 									replicaName: "service-new-1",
-									logsQuery: "@replica:service-new-1",
+									logsQuery: "replica:service-new-1",
 								}
 							: undefined,
 						replicas: [

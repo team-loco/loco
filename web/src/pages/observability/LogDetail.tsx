@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils";
 import { ATTRIBUTE_PREFIX, type ColumnKey } from "./columns";
 import { useObs } from "./context";
 import { bodyParts, LEVEL_LABEL, levelStyle } from "./format";
-import { queryKeyReason, quoteValue, withToken, type Token } from "./query";
+import { messagePaths, queryKeyReason, quoteValue, withToken, type Token } from "./query";
 import { CLUSTER_ATTRIBUTE, COMPONENT_ATTRIBUTE, logJson, logMessageText, type LogRow } from "./rows";
 import { parsedLogJson } from "./parsed-log-json";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
@@ -83,11 +83,17 @@ function attributes(row: LogRow): Attribute[] {
 			column: ATTRIBUTE_PREFIX + key,
 		});
 	}
+	const message = messagePaths(row.json).map(([path, value]): Attribute => ({
+		key: path,
+		value,
+		filter: field(path, value),
+		column: path,
+	}));
 	const trace: Attribute = { key: "trace", value: e.traceId, filter: field("trace", e.traceId), column: "trace" };
 	const span: Attribute = { key: "span", value: e.spanId, filter: "Logs cannot be searched by span" };
 	const template: Attribute[] =
 		row.message === e.body ? [] : [{ key: "template", value: e.body, filter: "Search the message text instead" }];
-	return [...list, ...extra.values(), ...template, trace, span].filter((a) => a.value !== "");
+	return [...list, ...extra.values(), ...message, ...template, trace, span].filter((a) => a.value !== "");
 }
 
 export function LogDetail({
@@ -211,7 +217,7 @@ export function LogDetail({
 									}}
 								>
 									<FilterIcon />
-									<ItemText label={`Only replica ${row.replica}`} sub="Add @replica filter" />
+									<ItemText label={`Only replica ${row.replica}`} sub="Add a replica filter" />
 								</DropdownMenuItem>
 							)}
 							<DropdownMenuItem
@@ -404,7 +410,7 @@ function AttributeRow({
 	return (
 		<div className="group/attr grid grid-cols-subgrid col-span-full items-start gap-2.5 border-b border-line py-1.5 last:border-b-0">
 			<span className="font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg3" title={key}>
-				{reason === null ? `@${key}` : key}
+				{key}
 			</span>
 			<span
 				className={cn(

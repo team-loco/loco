@@ -73,7 +73,7 @@ function AttemptLogs({
 		environmentId,
 		resourceIds: [resourceId],
 		spanMs: Math.max(to - from, 1),
-		query: `@run:${run.id} @replica:${replicaOf(attempt.podName, run.jobName)}`,
+		query: `run:${run.id} replica:${replicaOf(attempt.podName, run.jobName)}`,
 		startTime: msToTimestamp(from),
 		endTime: msToTimestamp(to),
 		order: LogOrder.OLDEST_FIRST,

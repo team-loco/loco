@@ -73,6 +73,21 @@ test("request columns read the common attribute names", () => {
 	]);
 });
 
+test("columns read the fields of a JSON message below the line's own attributes", () => {
+	const entry = create(LogEntrySchema, {
+		body: '{"http":{"method":"POST"},"path":"/cart","user":{"id":7},"status":500}',
+		logAttributes: { status: "200" },
+	});
+	const row = toRows([entry], new Map())[0];
+	if (row === undefined) throw new Error("no row");
+	expect(["method", "path", "status", "@user.id"].map((c) => columnValue(row, c))).toEqual([
+		"POST",
+		"/cart",
+		"200",
+		"7",
+	]);
+});
+
 test("column widths round-trip and stay within bounds", () => {
 	const widths = { resource: 200, "http.route": 320 };
 	expect(load(serialize({ widths })).widths).toEqual(widths);

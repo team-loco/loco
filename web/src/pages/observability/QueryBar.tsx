@@ -65,8 +65,7 @@ interface Group {
 	clear?: { label: string; run: () => void };
 }
 
-const VALUE_WORD_RE = /^(-?)@(\w+):(.*)$/;
-const KEY_WORD_RE = /^(-?)@(\w*)$/;
+const VALUE_WORD_RE = /^(-?)(\w+):(.*)$/;
 const MAX_VALUES = 10;
 const MAX_TEXT_VALUES = 3;
 const TEXT_VALUE_KEYS = new Set<FieldKey>(["resource", "component", "cluster", "level", "region"]);
@@ -77,16 +76,17 @@ export type ValueCounts = (key: FieldKey) => [value: string, count: number, labe
 
 function placeholder(view: ObservabilityView, installation: boolean): string {
 	if (installation) {
-		return view === "logs" ? "Search messages, or type @ to filter…" : "Type @component or @cluster to filter";
+		return view === "logs"
+			? "Search messages, or filter as in component:loco-api or @user.id:42…"
+			: "Filter as in component:loco-api or cluster:…";
 	}
 	switch (view) {
 		case "logs":
-			return "Search messages, or type @ to filter by resource, level, replica…";
+			return "Search messages, or filter as in level:error or @user.id:42…";
 		case "metrics":
-			return "Type @resource to filter";
 		case "traces":
 		case "events":
-			return "Type @resource to filter";
+			return "Filter as in resource:web";
 	}
 }
 
@@ -209,12 +209,12 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 
 	const keyItem = (def: FieldDef, neg: boolean): Suggestion => ({
 		key: `f:${def.key}:${String(neg)}`,
-		main: `${neg ? "-" : ""}@${def.key}`,
+		main: `${neg ? "-" : ""}${def.key}`,
 		hint: def.label,
 		apply: () => {
 			const w = text.split(" ");
 			w.pop();
-			setText([...w, `${neg ? "-" : ""}@${def.key}:`].join(" "));
+			setText([...w, `${neg ? "-" : ""}${def.key}:`].join(" "));
 			setOpen(true);
 			focusInput();
 		},
@@ -243,7 +243,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 		return {
 			key: `v:${key}:${v}`,
 			icon,
-			main: `${neg ? "-" : ""}@${key}:${namedCluster ? quoteValue(label) : value}`,
+			main: `${neg ? "-" : ""}${key}:${namedCluster ? quoteValue(label) : value}`,
 			hint,
 			apply: () => {
 				addToken({ neg, key, value });
@@ -255,7 +255,6 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 		cur.trim() === "" && scope !== null ? shownRecent(recent, recentQuery(view, tokens, text), pinnedList) : [];
 	const groups: Group[] = [];
 	const vm = VALUE_WORD_RE.exec(cur);
-	const km = KEY_WORD_RE.exec(cur);
 	const vmDef = fieldDef(vm?.[2] ?? "");
 	if (vm && vmDef !== undefined) {
 		const neg = vm[1] === "-";
@@ -275,13 +274,11 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 		];
 		const items = entries.map(([v, c, written, label]) => valueItem(vmDef.key, v, c, neg, written, label));
 		groups.push({
-			title: `@${vmDef.key} values${sampledKeys?.has(vmDef.key) ? ", counts from loaded lines" : ""}`,
+			title: `${vmDef.key} values${sampledKeys?.has(vmDef.key) ? ", counts from loaded lines" : ""}`,
 			items,
 		});
-	} else if (km || cur === "-") {
-		const neg = cur.startsWith("-");
-		const ks = fields.filter((f) => f.key.startsWith((km?.[2] ?? "").toLowerCase()));
-		groups.push({ title: "Attributes", items: ks.map((f) => keyItem(f, neg)) });
+	} else if (cur === "-") {
+		groups.push({ title: "Attributes", items: fields.map((f) => keyItem(f, true)) });
 	} else if (cur.trim() === "") {
 		if (pinnedList.length > 0) {
 			groups.push({
@@ -345,18 +342,19 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 				],
 			});
 		}
-		const word = cur.toLowerCase();
+		const neg = cur.startsWith("-");
+		const word = (neg ? cur.slice(1) : cur).toLowerCase();
 		const values = fields
-			.filter((f) => TEXT_VALUE_KEYS.has(f.key) && f.views.includes(view))
+			.filter((f) => word !== "" && TEXT_VALUE_KEYS.has(f.key) && f.views.includes(view))
 			.flatMap((f) =>
 				valueCounts(f.key)
 					.filter(([v]) => v.toLowerCase().includes(word))
 					.slice(0, MAX_TEXT_VALUES)
-					.map(([v, c, label]) => valueItem(f.key, v, c, false, quoteValue(v), label)),
+					.map(([v, c, label]) => valueItem(f.key, v, c, neg, quoteValue(v), label)),
 			);
 		if (values.length > 0) groups.push({ title: "Values", items: values });
-		const ks = fields.filter((f) => f.key.startsWith(cur.toLowerCase()));
-		if (ks.length > 0) groups.push({ title: "Attributes", items: ks.map((f) => keyItem(f, false)) });
+		const ks = word === "" ? fields : fields.filter((f) => f.key.startsWith(word));
+		if (ks.length > 0) groups.push({ title: "Attributes", items: ks.map((f) => keyItem(f, neg)) });
 	}
 
 	const curQuery = queryStr(tokens, applied);
@@ -558,10 +556,15 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 						<ComboboxEmpty className="p-2.5 text-fg3">No matches</ComboboxEmpty>
 					</ComboboxList>
 					<div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-line px-2 pt-2 pb-1 text-[11.5px] text-fg3">
-						<Kbd>↑↓</Kbd> move <Kbd>enter</Kbd> add <Kbd>-@</Kbd> exclude
+						<Kbd>↑↓</Kbd> move <Kbd>enter</Kbd> add <Kbd>-</Kbd> exclude
+						{view === "logs" && (
+							<>
+								<Kbd>@user.id:42</Kbd> JSON field
+							</>
+						)}
 						{view === "traces" && (
 							<>
-								<Kbd>@duration:&gt;500</Kbd> compare
+								<Kbd>duration:&gt;500</Kbd> compare
 							</>
 						)}
 					</div>
@@ -641,7 +644,8 @@ function TokenChip({
 				)}
 			>
 				<span className={neg ? "text-bad-fg" : "text-fg3"}>
-					{neg ? "-" : ""}@{token.key}:
+					{neg ? "-" : ""}
+					{token.key}:
 				</span>
 				{levelDot !== null && <span className={cn("size-[7px] rounded-[2px]", levelDot)} />}
 				{color !== undefined && <Dot color={color} />}

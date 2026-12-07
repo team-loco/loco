@@ -323,7 +323,7 @@ export function TraceHeader({
 								}}
 							>
 								<ScrollTextIcon />
-								<MenuLabel sub="Filter logs by @trace">Logs for this trace</MenuLabel>
+								<MenuLabel sub="Filter logs by trace">Logs for this trace</MenuLabel>
 							</DropdownMenuItem>
 							{resource !== undefined && (
 								<DropdownMenuItem

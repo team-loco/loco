@@ -177,13 +177,13 @@ test("a restart's feed shows only its own revision in the region", () => {
 
 test("problem log links carry the API's logs query and keep the page's scope", () => {
 	const replica = create(DeploymentSchema, {
-		placements: [{ problem: { replicaName: "web-1", logsQuery: "@replica:web-1" } }],
+		placements: [{ problem: { replicaName: "web-1", logsQuery: "replica:web-1" } }],
 	});
-	expect(problemLogsHref("/logs?env=prod&r=web", replica)).toBe("/logs?env=prod&r=web&q=%40replica%3Aweb-1");
+	expect(problemLogsHref("/logs?env=prod&r=web", replica)).toBe("/logs?env=prod&r=web&q=replica%3Aweb-1");
 	const build = create(DeploymentSchema, {
-		placements: [{ problem: { reason: "build_failed", logsQuery: "@build:build-1" } }],
+		placements: [{ problem: { reason: "build_failed", logsQuery: "build:build-1" } }],
 	});
-	expect(problemLogsHref("/logs?env=prod", build)).toBe("/logs?env=prod&q=%40build%3Abuild-1");
+	expect(problemLogsHref("/logs?env=prod", build)).toBe("/logs?env=prod&q=build%3Abuild-1");
 	expect(problemLogsHref(undefined, replica)).toBeUndefined();
 	expect(problemLogsHref("/logs", pending)).toBeUndefined();
 	expect(
@@ -310,11 +310,11 @@ test("a headline says the action by kind and the outcome by state", () => {
 test("rollout failure logs stay on the reported failure six hours later", () => {
 	const at = Date.now() - 6 * 60 * 60_000;
 	const deployment = create(DeploymentSchema, {
-		placements: [{ problem: { since: timestampFromMs(at), logsQuery: "@replica:failed" } }],
+		placements: [{ problem: { since: timestampFromMs(at), logsQuery: "replica:failed" } }],
 	});
 	const url = new URL(problemLogsHref("/logs?env=production&r=web", deployment)!, "https://loco.test");
 	expect(url.searchParams.get("at")).toBe(String(at));
 	expect(Number(url.searchParams.get("from"))).toBe(at - 5 * 60_000);
 	expect(Number(url.searchParams.get("to"))).toBe(at + 5 * 60_000);
-	expect(url.searchParams.get("q")).toBe("@replica:failed");
+	expect(url.searchParams.get("q")).toBe("replica:failed");
 });

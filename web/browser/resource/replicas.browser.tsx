@@ -83,7 +83,7 @@ test("replica popovers show identity, state, restarts and usage, close and link 
 	await expect.element(popover()).toMatchTextContent("CPU 0.23/0.5 vCPU");
 	await expect.element(popover()).toMatchTextContent("Mem 154/256 Mi");
 	const href = popover().getByRole("link", { name: "Replica logs", exact: true }).element().getAttribute("href")!;
-	expect(new URL(href, location.origin).searchParams.get("q")).toBe("@replica:7c9f8d6b5-a1");
+	expect(new URL(href, location.origin).searchParams.get("q")).toBe("replica:7c9f8d6b5-a1");
 	await popover().getByRole("button", { name: "Close", exact: true }).click();
 	await expect.element(popover()).not.toBeInTheDocument();
 	await cells(WEST).getByRole("button", { name: /^b2, / }).click();

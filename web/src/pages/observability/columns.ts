@@ -1,6 +1,7 @@
 import { createParser, parseAsArrayOf, parseAsString } from "nuqs";
 
 import { LEVEL_LABEL } from "./format";
+import { messagePaths } from "./query";
 import { CLUSTER_ATTRIBUTE, type LogRow } from "./rows";
 
 export type ColumnKey = string;
@@ -126,10 +127,14 @@ export const widthsParser = createParser<ColumnWidths>({
 	eq: (a, b) => serializeWidths(a) === serializeWidths(b),
 }).withDefault({});
 
+// A column reads the record's own attribute first, then a field of its JSON message, by its @path or by the same dotted name, then a resource attribute.
 function rowAttributes(row: LogRow): Record<string, string> {
+	const message = messagePaths(row.json);
 	return {
 		...row.entry.resourceAttributes,
+		...Object.fromEntries(message.map(([path, value]) => [path.slice(1), value])),
 		...row.entry.logAttributes,
+		...Object.fromEntries(message),
 	};
 }
 

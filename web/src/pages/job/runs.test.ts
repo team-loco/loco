@@ -55,7 +55,7 @@ describe("runDurationMs", () => {
 
 describe("runLogQuery", () => {
 	test("selects the run by its ID", () => {
-		expect(runLogQuery("0199b6c4-5d1e-7f00-8000-000000000a02")).toBe("@run:0199b6c4-5d1e-7f00-8000-000000000a02");
+		expect(runLogQuery("0199b6c4-5d1e-7f00-8000-000000000a02")).toBe("run:0199b6c4-5d1e-7f00-8000-000000000a02");
 	});
 });
 

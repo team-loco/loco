@@ -45,7 +45,7 @@ test("trace logs load once, keep nanosecond offsets, link hover and marker selec
 	expect(api.requests(ObservabilityService, "queryLogs")).toHaveLength(1);
 	expect(api.requests(ObservabilityService, "queryLogs")[0]).toMatchObject({
 		scope: { environmentId: "env-production" },
-		params: { query: `@trace:${traceId}` },
+		params: { query: `trace:${traceId}` },
 	});
 	const failing = flame().getByRole("button", { name: /^checkout \(payment\) POST \/payments\/authorize,/ });
 	await expect.element(failing).not.toHaveAttribute("data-linked", "true");
@@ -176,7 +176,7 @@ for (const action of ["around", "level", "trace-menu", "open-in-logs"] as const)
 		}
 		await expect.poll(() => new URLSearchParams(router.state.location.search).get("view")).toBe("logs");
 		const query = new URLSearchParams(router.state.location.search).get("q");
-		expect(query).toContain(`@trace:${traceId}`);
-		if (action === "level") expect(query).toContain("@level:error");
+		expect(query).toContain(`trace:${traceId}`);
+		if (action === "level") expect(query).toContain("level:error");
 	});
 }

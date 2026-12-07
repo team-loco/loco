@@ -260,7 +260,7 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	);
 	expect(href.pathname).toBe("/org/org-1/wks/ws-1/observability");
 	expect(href.searchParams.get("view")).toBe("logs");
-	expect(href.searchParams.get("q")).toBe("@build:build-1");
+	expect(href.searchParams.get("q")).toBe("build:build-1");
 	expect(href.searchParams.get("at")).toBe(String(failureAt));
 	await expect.element(page.getByText("No events", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
