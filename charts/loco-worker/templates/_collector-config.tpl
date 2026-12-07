@@ -10,20 +10,6 @@
 {{- if eq .name "workloadCollector" -}}
 {{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
 {{- end -}}
-{{/* Every OTLP entry point drops what SDK resource detectors add, right after the client's tenancy. */}}
-{{- if hasKey $config.processors "resource/strip_tenancy" -}}
-{{- $_ := set $config.processors "transform/sdk_resource" (include "loco-worker.sdkResourceTransform" .root | fromYaml) -}}
-{{- range $config.service.pipelines -}}
-{{- $processors := list -}}
-{{- range .processors -}}
-{{- $processors = append $processors . -}}
-{{- if eq . "resource/strip_tenancy" -}}
-{{- $processors = append $processors "transform/sdk_resource" -}}
-{{- end -}}
-{{- end -}}
-{{- $_ := set . "processors" $processors -}}
-{{- end -}}
-{{- end -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
 {{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
@@ -197,16 +183,6 @@
 {{- $statements = append $statements (printf "set(attributes[\"service.name\"], %s) where attributes[\"k8s.deployment.name\"] == %s" ($component | toJson) ($workload | toJson)) -}}
 {{- end -}}
 {{- dict "error_mode" "propagate" "metric_statements" (list (dict "context" "resource" "statements" $statements)) | toYaml -}}
-{{- end -}}
-
-{{/* Deletes the resource attributes of sdkResourceAttributes from every signal. */}}
-{{- define "loco-worker.sdkResourceTransform" -}}
-{{- $statements := list -}}
-{{- range .Values.sdkResourceAttributes -}}
-{{- $statements = append $statements (printf "delete_matching_keys(attributes, %s)" (toJson .)) -}}
-{{- end -}}
-{{- $group := list (dict "context" "resource" "statements" $statements) -}}
-{{- dict "error_mode" "ignore" "log_statements" $group "metric_statements" $group "trace_statements" $group | toYaml -}}
 {{- end -}}
 
 {{/* Marks the records of platformServices.names with loco.platform.component and drops the listed attributes from them. */}}

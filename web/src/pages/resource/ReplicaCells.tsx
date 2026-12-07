@@ -186,17 +186,20 @@ export function ReplicaCells({
 			<span className="font-mono text-[12px] leading-4 whitespace-nowrap text-fg2">{region.name}</span>
 			<span className="text-[12px] leading-4 whitespace-nowrap text-fg3">{`${ready.toString()}/${desired.toString()} ready`}</span>
 			<span className={cn("flex min-w-0 flex-wrap items-center gap-1 pt-0.5", stale && "opacity-60")}>
-				{replicas.map((replica) => (
-					<ReplicaCell
-						key={replica.uid}
-						replica={replica}
-						region={region}
-						cpu={cpuUsage.get(replicaOf(replica.name, resourceWorkload(resourceId)))}
-						memory={memoryUsage.get(replicaOf(replica.name, resourceWorkload(resourceId)))}
-						logsHref={replicaLogsHref(replica.name)}
-						usageHidden={usageHidden}
-					/>
-				))}
+				{replicas.map((replica) => {
+					const name = replicaOf(replica.name, resourceWorkload(resourceId));
+					return (
+						<ReplicaCell
+							key={replica.uid}
+							replica={replica}
+							region={region}
+							cpu={cpuUsage.get(name)}
+							memory={memoryUsage.get(name)}
+							logsHref={replicaLogsHref(replica.name)}
+							usageHidden={usageHidden}
+						/>
+					);
+				})}
 				{replicas.length === 0 && <span className="text-[12px] text-fg3">No replicas reported</span>}
 				{stale && (
 					<span className="ml-1 text-[12px] text-fg3">

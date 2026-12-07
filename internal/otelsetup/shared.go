@@ -14,13 +14,10 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
-// replicaKey names the replica, its pod name, in Loco's own telemetry.
-const replicaKey = attribute.Key("loco.replica")
-
 // replicaAttributes tell one replica or release of a service from another.
 var replicaAttributes = []attribute.Key{
 	semconv.ServiceInstanceIDKey, semconv.ServiceVersionKey, semconv.TelemetrySDKVersionKey,
-	replicaKey, semconv.K8SPodUIDKey,
+	"loco.replica", semconv.K8SPodUIDKey,
 }
 
 // SharedMetrics exports samples of something every replica shares as one series, without replicaAttributes.

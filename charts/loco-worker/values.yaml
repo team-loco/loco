@@ -693,6 +693,23 @@ nodeCollector:
             action: delete
           - key: gateway.envoyproxy.io/owning-gateway-namespace
             action: delete
+      # Every OTLP entry point deletes what SDK resource detectors add, and any k8s. key an app sets
+      # itself, right after the client's tenancy; k8s_attributes then adds the pod's own.
+      transform/sdk_resource: &sdkResource
+        error_mode: ignore
+        log_statements: &sdkResourceStatements
+          - context: resource
+            statements:
+              - delete_matching_keys(attributes, "^host\\.(name|id|arch)$")
+              - delete_matching_keys(attributes, "^process\\.(pid|parent_pid|command|command_line|command_args|owner)$")
+              - delete_matching_keys(attributes, "^process\\.(executable|runtime)\\.")
+              - delete_matching_keys(attributes, "^os\\.")
+              - delete_matching_keys(attributes, "^telemetry\\.(sdk|distro)\\.")
+              - delete_matching_keys(attributes, "^service\\.instance\\.id$")
+              - delete_matching_keys(attributes, "^container\\.id$")
+              - delete_matching_keys(attributes, "^k8s\\.")
+        metric_statements: *sdkResourceStatements
+        trace_statements: *sdkResourceStatements
       transform/log_severity:
         error_mode: silent
         log_statements:
@@ -865,13 +882,13 @@ nodeCollector:
           processors: [memory_limiter, transform/log_severity, k8s_attributes/pod_uid, transform/replica, transform/workload_logs, transform/file_log_attributes, resource/region]
         logs/otlp:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/replica, transform/workload_logs, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/replica, transform/workload_logs, resource/region]
         metrics:
           receivers: [kubeletstats]
           processors: [memory_limiter, k8s_attributes/pod_uid, transform/replica, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/replica, transform/workload_spans, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/replica, transform/workload_spans, resource/region]
 
 # Loco's own services whose records the workload collector stores in a user's workspace, matched by
 # service.name. Their records get loco.platform.component set to that name and lose the attributes
@@ -892,20 +909,6 @@ platformServices:
   # points keep theirs: they tell series apart.
   recordAttributes:
     - ^(node_id|zone|upstream_cluster|upstream_cluster\.name)$
-
-# Resource attribute keys, as regular expressions, that OpenTelemetry SDK resource detectors add. The
-# collectors delete them from the logs, metrics and traces applications send, along with any k8s. key
-# an application sets itself; k8s_attributes then adds the pod's own.
-# @schema uniqueItems: true
-sdkResourceAttributes:
-  - ^host\.(name|id|arch)$
-  - ^process\.(pid|parent_pid|command|command_line|command_args|owner)$
-  - ^process\.(executable|runtime)\.
-  - ^os\.
-  - ^telemetry\.(sdk|distro)\.
-  - ^service\.instance\.id$
-  - ^container\.id$
-  - ^k8s\.
 
 # @schema skipProperties
 workloadCollector:
@@ -1035,6 +1038,7 @@ workloadCollector:
               - *parseRoute
               - *setResource
               - *setNamespace
+      transform/sdk_resource: *sdkResource
       transform/replica: *replica
       transform/workload_logs: *workloadLogs
       transform/workload_spans: *workloadSpans
@@ -1074,13 +1078,13 @@ workloadCollector:
       pipelines:
         logs:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_logs, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_logs, resource/region]
         metrics:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
-          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_spans, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_spans, resource/region]
 
 # @schema skipProperties
 clusterCollector:
