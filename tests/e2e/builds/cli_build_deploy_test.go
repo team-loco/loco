@@ -196,7 +196,7 @@ func TestCLIRailpackDeploy(t *testing.T) {
 		t.Errorf("loco deploy did not build with Railpack:\n%s", out)
 	}
 	response := w.MustLoco(t, dir, "builds", "get", listBuilds(t, w, dir, app)[0].ID).Stdout
-	if !regexp.MustCompile(`(?m)^Builder +Railpack$`).MatchString(response) {
+	if !regexp.MustCompile(`(?m)^Builder: +Railpack$`).MatchString(response) {
 		t.Errorf("loco builds get does not name Railpack:\n%s", response)
 	}
 	id := w.ResourceID(t, app)
