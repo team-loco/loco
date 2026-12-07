@@ -51,5 +51,7 @@ for (const view of ["logs", "metrics", "traces", "activity"] as const)
 			await page.elementLocator(document.querySelector("[data-time-range-picker]")!).click();
 			if (view === "logs")
 				await expect.element(page.getByRole("button", { name: fixed ? "Live" : "Pause", exact: true })).toBeVisible();
+			else if (view === "traces")
+				await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeVisible();
 			else expect(document.querySelectorAll("[data-live-button]")).toHaveLength(0);
 		});

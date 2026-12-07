@@ -1,4 +1,5 @@
 import { useQuery } from "@connectrpc/connect-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { msToTimestamp } from "@/lib/time";
 import { observabilityMethod, scopedRequest, scopeReady } from "./observability-scope";
 import type { TraceScopeOptions } from "./useGetTrace";
@@ -20,6 +21,6 @@ export function useTraceBuckets(options: TraceBucketsOptions) {
 			startTime: msToTimestamp(start),
 			endTime: msToTimestamp(end),
 		}),
-		{ enabled: enabled && scopeReady(options), staleTime: Infinity },
+		{ enabled: enabled && scopeReady(options), staleTime: Infinity, placeholderData: keepPreviousData },
 	);
 }

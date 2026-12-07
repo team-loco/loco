@@ -1,3 +1,5 @@
+import { keepPreviousData } from "@tanstack/react-query";
+import { useNow } from "@/hooks/useNow";
 import { useListNavigation } from "@/hooks/useListNavigation";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { listTraces } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
@@ -18,7 +20,7 @@ import { useGetTrace } from "@/hooks/useGetTrace";
 import { useHeldError } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { observabilityMethod, scopedRequest, scopeReady as canRun } from "@/hooks/observability-scope";
-import { useTokenPage } from "@/hooks/useTokenPage";
+import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
 import { isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
@@ -45,6 +47,7 @@ const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as con
 const DEFAULT_PAGE_SIZE = 25;
 // Page tokens sit in the obs view's page parameter, which query and range changes clear.
 const TRACES_PARAMS = {
+	live: parseAsStringLiteral(["1"]),
 	page: pageTokensParser,
 	size: pagingParsers(PAGE_SIZES, DEFAULT_PAGE_SIZE).size,
 	...WINDOW_PARSERS,
@@ -96,15 +99,19 @@ function TraceSession({
 		tokens,
 		text,
 		setQuery,
+		setRange,
 		refreshedAt,
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
 	const resetPage = useCallback(() => {
 		void setParams({ page: null }, { history: "replace" });
 	}, [setParams]);
-	const [openedAt] = useState(Date.now);
-	const frozenEnd = Math.max(openedAt, refreshedAt);
-	const bounds = resolveWindow(range, frozenEnd);
+	const live = params.live === "1" && params.page.length === 0 && range.kind === "relative";
+	const now = useNow(live ? ARRIVAL_POLL_MS : undefined).getTime();
+	const [pausedEnd, setPausedEnd] = useState(Date.now);
+	const frozenEnd = Math.max(pausedEnd, refreshedAt);
+	const windowEnd = live ? Math.max(now, frozenEnd) : frozenEnd;
+	const bounds = resolveWindow(range, windowEnd);
 	const scopeReady = scopedResourceIds === null || scopedResourceIds.length > 0;
 	const runnable = canRun({ workspaceId, environmentId, installation });
 	const orderBy = params.sort === null ? TraceOrder.START_TIME : TRACE_ORDERS[params.sort];
@@ -129,7 +136,7 @@ function TraceSession({
 			descending: !ascending,
 		}),
 		params.page,
-		{ enabled: scopeReady && runnable, staleTime: Infinity },
+		{ enabled: scopeReady && runnable, staleTime: Infinity, placeholderData: keepPreviousData },
 		null,
 		resetPage,
 	);
@@ -171,9 +178,15 @@ function TraceSession({
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
 	const countLabel = (count: bigint | undefined) => (count === undefined ? undefined : formatCount(Number(count)));
 	const errorsOnly = tokens.some((t) => sameToken(t, ERROR_TOKEN));
-	const pager = tokenPager(params.page, listed.nextPageToken, (page) => {
-		void setParams({ page }, { history: "replace" });
+	const pager = tokenPager(params.page, browse.isFetching ? "" : listed.nextPageToken, (page) => {
+		setPausedEnd(windowEnd);
+		void setParams({ page, live: null }, { history: "replace" });
 	});
+	const shownPage = useShownPage(
+		pager.page,
+		tokenPageLabel(pager.page, params.size, traces.length, total),
+		browse.isPlaceholderData,
+	);
 	const listLoading = browse.isLoading || listed.resetting;
 	const loading = environmentLoading || listLoading || (!scopeReady && resourcesLoading);
 	const detailSpans = uniqueSpans(detail.data?.spans ?? []);
@@ -213,6 +226,7 @@ function TraceSession({
 		void setParams({
 			...windowValues({ kind: "absolute", from, to }),
 			page: null,
+			live: null,
 		});
 	};
 	const resetZoom = () => {
@@ -230,7 +244,24 @@ function TraceSession({
 		});
 	};
 
-	const header = <ViewHeader />;
+	const header = (
+		<ViewHeader
+			live={{
+				on: live,
+				title: live ? "Pause trace updates" : "Refresh traces as they arrive",
+				onToggle: () => {
+					if (live) {
+						setPausedEnd(windowEnd);
+						void setParams({ live: null });
+						return;
+					}
+					setPausedEnd(Date.now());
+					if (range.kind === "absolute") setRange({ kind: "relative", spanMs: range.to - range.from });
+					void setParams({ live: "1", page: null });
+				},
+			}}
+		/>
+	);
 
 	if (error !== null && isUnimplemented(error)) {
 		return (
@@ -320,7 +351,7 @@ function TraceSession({
 					loading={loading}
 					openId={openId}
 					crossesDay={crossesDay}
-					today={formatIsoDate(frozenEnd, timePref)}
+					today={formatIsoDate(windowEnd, timePref)}
 					resourceName={(t) => traceIdentity(t, resourceById.get(t.resourceId)?.slug)}
 					resourceHeader={installation ? "Component" : "Resource"}
 					onOpen={open}
@@ -333,8 +364,8 @@ function TraceSession({
 					empty={rejected === null ? <NoMatches title="No requests match." /> : null}
 				/>
 				<Pager
-					label={tokenPageLabel(pager.page, params.size, traces.length, total)}
-					page={pager.page}
+					label={shownPage.label}
+					page={shownPage.page}
 					loading={loading}
 					total={traces.length}
 					pageSizes={PAGE_SIZES}
@@ -342,9 +373,9 @@ function TraceSession({
 					onPageSize={(size) => {
 						void setParams({ page: null, size }, { history: "replace" });
 					}}
-					onFirst={loading ? null : pager.onFirst}
-					onPrev={loading ? null : pager.onPrev}
-					onNext={loading ? null : pager.onNext}
+					onFirst={browse.isFetching ? null : pager.onFirst}
+					onPrev={browse.isFetching ? null : pager.onPrev}
+					onNext={browse.isFetching ? null : pager.onNext}
 				/>
 			</section>
 			<TraceDrawer
