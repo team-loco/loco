@@ -211,6 +211,7 @@ function TraceSession({
 	);
 	const hasNames = metadata.data?.summaries.some((trace) => trace.availableAttributeKeys.length > 0) === true;
 	const namesLoading = pickerOpen && metadata.isFetching && !hasNames;
+	const columnsFailed = metadata.error !== null && attributeKeys.length > 0;
 	const metadataById = new Map(metadata.data?.summaries.map((trace) => [trace.traceId, trace]));
 	const displayedTraces = traces.map((trace) => ({
 		...trace,
@@ -390,6 +391,11 @@ function TraceSession({
 						</ToggleGroupItem>
 					</ToggleGroup>
 				</div>
+				{columnsFailed && !pickerOpen && (
+					<p role="alert" className="m-0 px-1 text-xs text-bad-fg">
+						{getErrorMessage(metadata.error, "Could not load attribute columns.")}
+					</p>
+				)}
 				<TraceList
 					columnsLoading={namesLoading}
 					columnsError={metadata.error}

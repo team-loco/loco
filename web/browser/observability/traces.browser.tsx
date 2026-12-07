@@ -751,6 +751,18 @@ test("an attribute column named after an object property shows a dash when absen
 	await expect.element(traceRow()).not.toMatchTextContent(/function/);
 });
 
+test("a failed attribute read is shown beside the table", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: (request) => {
+			if (request.scope?.traceIds.length) throw new ConnectError("attribute read failed", Code.Unavailable);
+			return { summaries };
+		},
+	});
+	await renderTraces(api, "&traceCols=when,attr:tenant.id");
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Attribute read failed.");
+});
+
 test("Live keeps attribute values of the same traces without reading them again", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	try {

@@ -237,7 +237,18 @@ for (const view of Object.keys(views) as View[]) {
 				[from, "dragend"],
 			] as const)
 				node.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true }));
-			await expect.poll(() => table.getByRole("columnheader").elements()[0]?.getAttribute("aria-label")).toBe(fromName);
+			const toName = to.getAttribute("aria-label");
+			const labels = () =>
+				table
+					.getByRole("columnheader")
+					.elements()
+					.map((node) => node.getAttribute("aria-label"));
+			await expect.poll(() => labels().indexOf(toName) - labels().indexOf(fromName)).toBe(1);
+		}
+		if (view === "builds") {
+			const details = table.getByRole("columnheader").elements()[0];
+			expect(details?.getAttribute("aria-label")).toBe("Details");
+			expect(details?.getAttribute("draggable")).toBe("false");
 		}
 
 		const firstColumn = table.getByRole("columnheader").elements()[0]?.getAttribute("aria-label");

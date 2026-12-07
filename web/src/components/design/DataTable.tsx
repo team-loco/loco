@@ -64,6 +64,8 @@ export interface DataColumnMeta {
 	primary?: boolean;
 	/** Keeps the column at the right edge while the table scrolls sideways, end-aligned and as wide as its content; the first column always stays at the left. */
 	pinEnd?: boolean;
+	/** Keeps the column first and out of drag ordering. */
+	pinStart?: boolean;
 	/** Hides the column below 768px. */
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
@@ -162,7 +164,8 @@ export function useDataTable<T extends RowData>(
 	}
 	const ids = columns.map((column) => column.id);
 	const ordered = [...order.filter((key) => ids.includes(key)), ...ids.filter((key) => !order.includes(key))];
-	const pinned = columns.filter((column) => column.meta?.pinEnd).map((column) => column.id);
+	const first = columns.filter((column) => column.meta?.pinStart === true).map((column) => column.id);
+	const last = columns.filter((column) => column.meta?.pinEnd === true).map((column) => column.id);
 	const defaults = defaultColumnVisibility(columns);
 	const fixedVisibility = Object.fromEntries(
 		columns.filter((column) => !columnCanHide(column)).map((column) => [column.id, true]),
@@ -186,7 +189,7 @@ export function useDataTable<T extends RowData>(
 				...options.state?.columnVisibility,
 				...fixedVisibility,
 			},
-			columnOrder: [...ordered.filter((key) => !pinned.includes(key)), ...pinned],
+			columnOrder: [...first, ...ordered.filter((key) => !first.includes(key) && !last.includes(key)), ...last],
 			columnSizing: external ? (options.state?.columnSizing ?? {}) : stored,
 		},
 		onColumnOrderChange: options.onColumnOrderChange ?? setOrder,
@@ -331,6 +334,10 @@ interface ColumnDrag {
 }
 
 // Drag attributes for the header of column id; only a movable column drags or accepts a drop.
+function columnMovable(meta: DataColumnMeta | undefined): boolean {
+	return meta?.pinStart !== true && meta?.pinEnd !== true;
+}
+
 function columnMoveProps(
 	id: string,
 	movable: boolean,
@@ -513,7 +520,7 @@ export function DataTable<T extends RowData>({
 	const moveProps = (id: string) =>
 		columnMoveProps(
 			id,
-			columns.find((column) => column.id === id)?.columnDef.meta?.pinEnd !== true,
+			columnMovable(columns.find((column) => column.id === id)?.columnDef.meta),
 			{ fromRef, over, setOver },
 			(from, to) => {
 				const order = table.getAllLeafColumns().map((column) => column.id);
@@ -720,7 +727,7 @@ export function expandColumn<T extends RowData>(
 		size: 40,
 		minSize: 40,
 		enableResizing: false,
-		meta: { label: "Details", fit: true },
+		meta: { label: "Details", fit: true, pinStart: true },
 		cell: ({ row }) => {
 			const expanded = openId === row.id;
 			return (
