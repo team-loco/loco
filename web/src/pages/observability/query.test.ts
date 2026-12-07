@@ -14,6 +14,7 @@ import {
 	queryError,
 	queryKeyReason,
 	messagePaths,
+	insideOpenQuote,
 	queryLevel,
 	withToken,
 	queryStr,
@@ -212,6 +213,12 @@ describe("log queries", () => {
 			{ neg: false, key: "level", value: "error" },
 		]);
 		expect(text).toBe("10:30 user@example.com");
+		expect(parseQuery('"invalid level:error received" path:"/a b" x')).toEqual({
+			tokens: [{ neg: false, key: "path", value: '"/a b"' }],
+			text: '"invalid level:error received" x',
+		});
+		expect(insideOpenQuote('"invalid level:error ', 9)).toBe(true);
+		expect(insideOpenQuote('"done" level:error ', 7)).toBe(false);
 		expect(parseQuery("Error: connection refused failed:")).toEqual({
 			tokens: [],
 			text: "Error: connection refused failed:",
@@ -232,14 +239,18 @@ describe("log queries", () => {
 
 	test("lists the @paths of a JSON message's values", () => {
 		expect(
-			messagePaths({ user: { id: 42, name: "Ada" }, roles: ["admin"], ok: true, x: null, "a.b": 1, "has space": 2 }),
+			messagePaths(
+				'{"user":{"id":9007199254740993,"name":"Ada"},"roles":["admin"],"ok":true,"x":null,"amount":1.50,"a.b":1,"has space":2}',
+			),
 		).toEqual([
-			["@user.id", "42"],
+			["@user.id", "9007199254740993"],
 			["@user.name", "Ada"],
 			["@roles[0]", "admin"],
 			["@ok", "true"],
+			["@amount", "1.5"],
 		]);
-		expect(messagePaths(null)).toEqual([]);
+		expect(messagePaths("plain text")).toEqual([]);
+		expect(messagePaths("{broken")).toEqual([]);
 	});
 
 	test("says why an attribute key can't be filtered", () => {

@@ -129,7 +129,7 @@ export const widthsParser = createParser<ColumnWidths>({
 
 // A column reads the record's own attribute first, then a field of its JSON message, by its @path or by the same dotted name, then a resource attribute.
 function rowAttributes(row: LogRow): Record<string, string> {
-	const message = messagePaths(row.json);
+	const message = messagePaths(row.entry.body);
 	return {
 		...row.entry.resourceAttributes,
 		...Object.fromEntries(message.map(([path, value]) => [path.slice(1), value])),

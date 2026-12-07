@@ -151,14 +151,30 @@ export function queryKeyReason(key: string, view: "logs" | "traces"): string | n
 
 const PATH_NAME_RE = new RegExp(String.raw`^[\p{L}\p{N}_\-/]+$`, "u");
 
-/** The scalar values of a JSON message, each with the @path that reads it, as in @user.id or @roles[0]; members whose name a path can't write are left out. */
-export function messagePaths(json: unknown, path = ""): [path: string, value: string][] {
+const WHOLE_NUMBER_RE = /^-?\d+$/;
+
+/** The scalar values of a JSON message body, each with the @path that reads it, as in @user.id or @roles[0]; members whose name a path can't write are left out. A whole number keeps the digits the body wrote, which JSON.parse rounds past 2^53. */
+export function messagePaths(body: string): [path: string, value: string][] {
+	if (!body.trimStart().startsWith("{")) return [];
+	try {
+		return pathsOf(
+			JSON.parse(body, (_key, value: unknown, context?: { source?: string }) =>
+				typeof value === "number" && WHOLE_NUMBER_RE.test(context?.source ?? "") ? context?.source : value,
+			),
+			"",
+		);
+	} catch {
+		return [];
+	}
+}
+
+function pathsOf(json: unknown, path: string): [path: string, value: string][] {
 	if (Array.isArray(json)) {
-		return path === "" ? [] : json.flatMap((v, i) => messagePaths(v, `${path}[${String(i)}]`));
+		return path === "" ? [] : json.flatMap((v, i) => pathsOf(v, `${path}[${String(i)}]`));
 	}
 	if (json !== null && typeof json === "object") {
 		return Object.entries(json).flatMap(([name, v]) =>
-			PATH_NAME_RE.test(name) ? messagePaths(v, path === "" ? `@${name}` : `${path}.${name}`) : [],
+			PATH_NAME_RE.test(name) ? pathsOf(v, path === "" ? `@${name}` : `${path}.${name}`) : [],
 		);
 	}
 	const scalar = typeof json === "string" || typeof json === "number" || typeof json === "boolean";
@@ -199,11 +215,27 @@ export function queryStr(tokens: Token[], text: string): string {
 export function parseQuery(q: string): { tokens: Token[]; text: string } {
 	if (hasBoolean(q)) return { tokens: [], text: q.replace(/\s+/g, " ").trim() };
 	const tokens: Token[] = [];
-	for (const m of q.matchAll(TOKEN_RE)) {
+	let text = "";
+	let from = 0;
+	// Matching on the masked query keeps field-shaped words inside quoted phrases out of the chips.
+	for (const m of maskPhrases(q).matchAll(TOKEN_RE)) {
+		const end = m.index + m[0].length;
 		const key = m[2] ?? "";
-		tokens.push({ neg: m[1] === "-", key: KEY_ALIASES[key] ?? key, value: m[3] ?? "" });
+		tokens.push({ neg: m[1] === "-", key: KEY_ALIASES[key] ?? key, value: q.slice(end - (m[3]?.length ?? 0), end) });
+		text += q.slice(from, m.index);
+		from = end;
 	}
-	return { tokens, text: q.replace(TOKEN_RE, "").replace(/\s+/g, " ").trim() };
+	return { tokens, text: (text + q.slice(from)).replace(/\s+/g, " ").trim() };
+}
+
+/** Replaces the inside of each quoted phrase with x, keeping every position and the quotes. */
+function maskPhrases(text: string): string {
+	return text.replace(QUOTED_RE, (phrase) => `"${"x".repeat(phrase.length - 2)}"`);
+}
+
+/** Whether position index of text sits inside a quote that is still open. */
+export function insideOpenQuote(text: string, index: number): boolean {
+	return (maskPhrases(text.slice(0, index)).match(/"/g)?.length ?? 0) % 2 === 1;
 }
 
 export interface Query {

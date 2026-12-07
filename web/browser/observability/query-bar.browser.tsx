@@ -150,3 +150,16 @@ test("minus then Enter picks the first exclusion key, and Escape then Enter sear
 	await userEvent.keyboard("{Escape}{Enter}");
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("-");
 });
+
+test("a field-shaped word inside a quoted phrase stays part of the phrase", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=logs&live=0");
+	await search().fill('"invalid level:error ');
+	await expect.element(search()).toHaveValue('"invalid level:error ');
+	expect(document.querySelector('[data-slot="query-token"]')).toBeNull();
+	await search().fill('"invalid level:error received"');
+	await userEvent.keyboard("{Escape}{Enter}");
+	await expect
+		.poll(() => new URLSearchParams(router.state.location.search).get("q"))
+		.toBe('"invalid level:error received"');
+	expect(document.querySelector('[data-slot="query-token"]')).toBeNull();
+});

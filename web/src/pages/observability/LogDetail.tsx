@@ -83,7 +83,7 @@ function attributes(row: LogRow): Attribute[] {
 			column: ATTRIBUTE_PREFIX + key,
 		});
 	}
-	const message = messagePaths(row.json).map(([path, value]): Attribute => ({
+	const message = messagePaths(e.body).map(([path, value]): Attribute => ({
 		key: path,
 		value,
 		filter: field(path, value),

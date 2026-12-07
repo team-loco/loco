@@ -32,6 +32,7 @@ import {
 	addRecent,
 	fieldDef,
 	hasBoolean,
+	insideOpenQuote,
 	parseQuery,
 	pinnedKey,
 	pinnedQueries,
@@ -362,7 +363,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 
 	const onChange = (v: string) => {
 		const m = hasBoolean(v) ? null : COMPLETED_TOKEN_RE.exec(v);
-		if (m) {
+		if (m && !insideOpenQuote(v, m.index)) {
 			const t: Token = { neg: m[2] === "-", key: m[3] ?? "", value: m[4] ?? "" };
 			setTokens([...tokens, t], v.slice(0, v.length - m[0].length + (m[1] ?? "").length));
 			setOpen(true);
