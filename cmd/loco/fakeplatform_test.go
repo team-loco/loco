@@ -684,7 +684,7 @@ type fakeProxyService struct {
 	api *fakeAPI
 }
 
-// fakeLogLines answers a build's @build query with build output and a resource's query with the
+// fakeLogLines answers a build's build query with build output and a resource's query with the
 // service lines containing every free-text term of the query.
 func fakeLogLines(query string, resourceIDs []string) ([]string, error) {
 	expr, err := logquery.Parse(query)

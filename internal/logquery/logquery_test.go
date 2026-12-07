@@ -17,6 +17,8 @@ const (
 
 func TestParse(t *testing.T) {
 	eq := func(key, value string) Field { return Field{Key: key, Value: value} }
+	at := func(value string, path ...Step) Field { return Field{Path: path, Value: value} }
+	key := func(name string) Step { return Step{Key: name} }
 	for _, tc := range []struct {
 		query string
 		want  Expr
@@ -27,22 +29,29 @@ func TestParse(t *testing.T) {
 		{`"payment failed"`, Text{Value: "payment failed"}},
 		{`"say \"hi\" \\ bye"`, Text{Value: `say "hi" \ bye`}},
 		{"café 東京", And{Terms: []Expr{Text{Value: "café"}, Text{Value: "東京"}}}},
-		{"@level:error", eq("level", "error")},
-		{`@path:"/a:b"`, eq("path", "/a:b")},
-		{"@path:/api/v1", eq("path", "/api/v1")},
-		{"@path:/api/*", Field{Key: "path", Match: Prefix, Value: "/api/"}},
-		{`@path:"/api/*"`, eq("path", "/api/*")},
-		{"@http.method:GET", eq("http.method", "GET")},
-		{"@loco.io/build-id:b1", eq("loco.io/build-id", "b1")},
-		{"@roles[0]:admin", eq("roles.0", "admin")},
-		{"@matrix[1][2]:x", eq("matrix.1.2", "x")},
-		{"@User.ID:7", eq("User.ID", "7")},
-		{"@status:>499", Field{Key: statusKey, Match: Greater, Low: 499, High: 499}},
-		{"@status:>=500", Field{Key: statusKey, Match: GreaterOrEqual, Low: 500, High: 500}},
-		{"@ms:<1.5", Field{Key: "ms", Match: Less, Low: 1.5, High: 1.5}},
-		{"@ms:<=-2", Field{Key: "ms", Match: LessOrEqual, Low: -2, High: -2}},
-		{"@status:200..299", Field{Key: statusKey, Match: Between, Low: 200, High: 299}},
-		{"-@level:debug", Not{Term: eq("level", "debug")}},
+		{"level:error", eq("level", "error")},
+		{`path:"/a:b"`, eq("path", "/a:b")},
+		{"path:/api/v1", eq("path", "/api/v1")},
+		{"path:/api/*", Field{Key: "path", Match: Prefix, Value: "/api/"}},
+		{`path:"/api/*"`, eq("path", "/api/*")},
+		{"http.method:GET", eq("http.method", "GET")},
+		{"loco.io/build-id:b1", eq("loco.io/build-id", "b1")},
+		{"_private:x", eq("_private", "x")},
+		{"status:>499", Field{Key: statusKey, Match: Greater, Low: 499, High: 499}},
+		{"status:>=500", Field{Key: statusKey, Match: GreaterOrEqual, Low: 500, High: 500}},
+		{"ms:<1.5", Field{Key: "ms", Match: Less, Low: 1.5, High: 1.5}},
+		{"ms:<=-2", Field{Key: "ms", Match: LessOrEqual, Low: -2, High: -2}},
+		{"status:200..299", Field{Key: statusKey, Match: Between, Low: 200, High: 299}},
+		{"-level:debug", Not{Term: eq("level", "debug")}},
+		{"@level:error", at("error", key("level"))},
+		{"@user.id:42", at("42", key("user"), key("id"))},
+		{"@User.ID:7", at("7", key("User"), key("ID"))},
+		{"@roles[0]:admin", at("admin", key("roles"), Step{Index: 0})},
+		{"@matrix[1][2]:x", at("x", key("matrix"), Step{Index: 1}, Step{Index: 2})},
+		{"@items[3].sku:A-1", at("A-1", key("items"), Step{Index: 3}, key("sku"))},
+		{"@http-request/path:/a*", Field{Path: []Step{key("http-request/path")}, Match: Prefix, Value: "/a"}},
+		{"@ms:100..200", Field{Path: []Step{key("ms")}, Match: Between, Low: 100, High: 200}},
+		{"-@level:debug", Not{Term: at("debug", key("level"))}},
 		{"a b OR c", Or{Terms: []Expr{And{Terms: []Expr{Text{Value: "a"}, Text{Value: "b"}}}, Text{Value: "c"}}}},
 		{"a AND b OR c AND d", Or{Terms: []Expr{
 			And{Terms: []Expr{Text{Value: "a"}, Text{Value: "b"}}},
@@ -55,8 +64,13 @@ func TestParse(t *testing.T) {
 		}}},
 		{"ORDER ANDROID", And{Terms: []Expr{Text{Value: "ORDER"}, Text{Value: "ANDROID"}}}},
 		{"a OR(b)", Or{Terms: []Expr{Text{Value: "a"}, Text{Value: "b"}}}},
-		{"key:value", Text{Value: "key:value"}},
+		{"key:value", eq("key", "value")},
+		{"10:30", Text{Value: "10:30"}},
+		{"http://example.com", eq("http", "//example.com")},
+		{`"http://example.com"`, Text{Value: "http://example.com"}},
+		{"a[0]:b", Text{Value: "a[0]:b"}},
 		{"user@example.com", Text{Value: "user@example.com"}},
+		{"user@example.com:x", Text{Value: "user@example.com:x"}},
 		{"--a", Not{Term: Not{Term: Text{Value: "a"}}}},
 	} {
 		got, err := Parse(tc.query)
@@ -90,21 +104,28 @@ func TestParseRejects(t *testing.T) {
 		{`"bad \n escape"`, 7, `expected \" or \\ after \`},
 		{"@", 2, "expected a key after @"},
 		{"@level", 7, "expected : after @level"},
+		{"@roles[0]", 10, "expected : after @roles[0]"},
 		{"@level:", 8, "expected a value after @level:"},
-		{"@path:/a:b", 7, "quote values that contain :"},
-		{`@path:a"b`, 7, "quote the whole value"},
-		{"@path:*api", 7, starNotAtEnd},
-		{"@path:/a*b", 9, starNotAtEnd},
+		{"level:", 7, "expected a value after level:"},
+		{"level: error", 7, "expected a value after level:"},
+		{"path:/a:b", 6, "quote values that contain :"},
+		{`path:a"b`, 6, "quote the whole value"},
+		{"path:*api", 6, starNotAtEnd},
+		{"path:/a*b", 8, starNotAtEnd},
 		{"@path:*", 7, starNotAtEnd},
-		{"@status:>abc", 10, `expected a number, got "abc"`},
-		{"@status:>", 10, `expected a number, got ""`},
+		{"status:>abc", 9, `expected a number, got "abc"`},
+		{"status:>", 9, `expected a number, got ""`},
 		{"@status:>NaN", 10, "expected a number"},
-		{"@status:1..x", 9, "write a range as 1..9, or quote values that contain .."},
-		{"@status:..5", 9, "write a range as 1..9"},
-		{"@path:../etc", 7, "quote values that contain .."},
-		{"@status:9..1", 9, "range starts above its end"},
+		{"status:1..x", 8, "write a range as 1..9, or quote values that contain .."},
+		{"status:..5", 8, "write a range as 1..9"},
+		{"path:../etc", 6, "quote values that contain .."},
+		{"status:9..1", 8, "range starts above its end"},
 		{"@roles[]:x", 7, "expected [index] with a number"},
+		{"@roles[a]:x", 7, "expected [index] with a number"},
 		{"@[0]:x", 2, "expected a key before ["},
+		{"@user.:x", 7, "expected a key after ."},
+		{"@user..id:x", 7, "expected a key after ."},
+		{"@.id:x", 2, "expected a key after @"},
 		{strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1), maxDepth + 2, "nests deeper than"},
 		{strings.Repeat("-", maxDepth+1) + "a", maxDepth + 2, "nests deeper than"},
 		{strings.Repeat("a ", maxTerms+1), 2*maxTerms + 2, "more than"},
@@ -132,8 +153,10 @@ func TestParseRejects(t *testing.T) {
 
 func TestQuoteRoundTrips(t *testing.T) {
 	for _, value := range []string{"plain", "with space", `say "hi"`, `back\slash`, "/a:b", "-neg", "a*", "1..2", "é 東京"} {
-		got, err := Parse("@k:" + Quote(value) + " " + Quote(value))
-		want := And{Terms: []Expr{Field{Key: "k", Value: value}, Text{Value: value}}}
+		got, err := Parse("k:" + Quote(value) + " @k:" + Quote(value) + " " + Quote(value))
+		want := And{Terms: []Expr{
+			Field{Key: "k", Value: value}, Field{Path: []Step{{Key: "k"}}, Value: value}, Text{Value: value},
+		}}
 		if err != nil || !reflect.DeepEqual(withoutPositions(got), want) {
 			t.Errorf("Quote(%q) parses to %#v, %v", value, got, err)
 		}
@@ -142,8 +165,8 @@ func TestQuoteRoundTrips(t *testing.T) {
 
 func FuzzParse(f *testing.F) {
 	for _, seed := range []string{
-		"", "a b OR c", `@path:"/a:b"`, "-(@level:error OR @level:warn) timeout", "@status:200..299",
-		"@roles[0]:admin", "@ms:>=1.5 @path:/api/*", `"quoted \"phrase\""`, "(((a)))", "a AND -b",
+		"", "a b OR c", `path:"/a:b"`, "-(level:error OR level:warn) timeout", "status:200..299",
+		"@roles[0].name:admin", "@ms:>=1.5 path:/api/*", `"quoted \"phrase\""`, "(((a)))", "a AND -b",
 	} {
 		f.Add(seed)
 	}
@@ -206,7 +229,10 @@ func format(expr Expr) string {
 			LessOrEqual:    "<=" + number(expr.Low),
 			Between:        number(expr.Low) + ".." + number(expr.High),
 		}[expr.Match]
-		return "@" + expr.Key + ":" + value
+		if expr.Path != nil {
+			return "@" + PathString(expr.Path) + ":" + value
+		}
+		return expr.Key + ":" + value
 	}
 	panic("unknown expression")
 }
@@ -235,12 +261,20 @@ func withoutPositions(expr Expr) Expr {
 }
 
 func TestFieldPositionCountsCharacters(t *testing.T) {
-	expr, err := Parse(`é (a OR -@k:v)`)
+	expr, err := Parse(`é (a OR -@k:v) k:v`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	field, ok := expr.(And).Terms[1].(Or).Terms[1].(Not).Term.(Field)
-	if !ok || field.Position != 10 {
-		t.Fatalf("position = %d, want 10", field.Position)
+	and, ok := expr.(And)
+	if !ok {
+		t.Fatalf("Parse = %#v, want an And", expr)
+	}
+	terms := and.Terms
+	path, ok := terms[1].(Or).Terms[1].(Not).Term.(Field)
+	if !ok || path.Position != 10 {
+		t.Fatalf("@k position = %d, want 10", path.Position)
+	}
+	if key, ok := terms[2].(Field); !ok || key.Position != 16 {
+		t.Fatalf("k position = %d, want 16", key.Position)
 	}
 }

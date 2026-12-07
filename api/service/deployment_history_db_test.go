@@ -33,7 +33,7 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 		t.Fatalf("reported failure status = %s", before.GetStatus())
 	}
 	if before.GetProblem().GetDetail() != "startup probe failed" ||
-		before.GetProblem().GetLogsQuery() != "@replica:5c9d7f456b-m7bpt" {
+		before.GetProblem().GetLogsQuery() != "replica:5c9d7f456b-m7bpt" {
 		t.Fatalf("failure diagnostics = %v", before)
 	}
 	if len(before.GetReplicas()) != 1 || !proto.Equal(before.GetReplicas()[0], replica) {

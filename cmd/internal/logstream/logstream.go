@@ -33,7 +33,7 @@ type Filter struct {
 }
 
 func BuildFilter(workspaceID, buildID string) Filter {
-	return Filter{WorkspaceID: workspaceID, Query: "@build:" + logquery.Quote(buildID)}
+	return Filter{WorkspaceID: workspaceID, Query: "build:" + logquery.Quote(buildID)}
 }
 
 type Emit func(entry *observabilityv1.LogEntry) error

@@ -64,8 +64,8 @@ func TestLogLevelAgreesAcrossFilterBucketsAndEntries(t *testing.T) {
 	}
 
 	for query, level := range map[string]observabilityv1.LogLevel{
-		"@level:debug": debug, "@level:info": info, "@level:warn": warn, "@level:error": fail,
-		"@level:Warning": warn, "@level:fatal": fail, "@level:err*": fail,
+		"level:debug": debug, "level:info": info, "level:warn": warn, "level:error": fail,
+		"level:Warning": warn, "level:fatal": fail, "level:err*": fail,
 	} {
 		q := base
 		q.Filter = mustParse(t, marker+" "+query)

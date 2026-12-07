@@ -809,7 +809,7 @@ func (o *observed) traceSummary(t *testing.T) {
 			Params: &observabilityv1.ListTracesParams{
 				StartTime:         timestamppb.New(trafficStarted.Add(-queryWindow)),
 				EndTime:           timestamppb.Now(),
-				Query:             "@trace:" + traceID + " @http.request.method:GET",
+				Query:             "trace:" + traceID + " http.request.method:GET",
 				PageSize:          1,
 				OrderBy:           observabilityv1.TraceOrder_TRACE_ORDER_STATUS,
 				IncludeTotalCount: true,
@@ -837,7 +837,7 @@ func (o *observed) traceBuckets(t *testing.T) {
 			Params: &observabilityv1.QueryTraceBucketsParams{
 				StartTime:       timestamppb.New(trafficStarted.Add(-queryWindow)),
 				EndTime:         timestamppb.Now(),
-				Query:           "@trace:" + traceID,
+				Query:           "trace:" + traceID,
 				IntervalSeconds: 60,
 			},
 			Scope: traceScope(w.ID),
@@ -1032,7 +1032,7 @@ func (o *observed) scopedLogs(t *testing.T) {
 				)
 			}
 			included := o.logsRequest(w.ID, resourceID)
-			included.Params.Query += " @region:" + logquery.Quote(region)
+			included.Params.Query += " region:" + logquery.Quote(region)
 			if logs, err = own.Observability.QueryLogs(ctx, included); err != nil {
 				return err
 			}
@@ -1043,7 +1043,7 @@ func (o *observed) scopedLogs(t *testing.T) {
 				return fmt.Errorf("total_count = %d for %d entries", logs.GetTotalCount(), len(logs.GetEntries()))
 			}
 			excluded := o.logsRequest(w.ID, resourceID)
-			excluded.Params.Query += " -@region:" + logquery.Quote(region)
+			excluded.Params.Query += " -region:" + logquery.Quote(region)
 			if logs, err = own.Observability.QueryLogs(ctx, excluded); err != nil {
 				return err
 			}
@@ -1060,8 +1060,8 @@ func (o *observed) scopedLogs(t *testing.T) {
 
 func (o *observed) attributeLogs(t *testing.T) {
 	excluded := []string{fmt.Sprintf("/?e2e=%s-1", o.marker), fmt.Sprintf("/?e2e=%s-2", o.marker)}
-	query := "(@method:GET OR @method:HEAD) -@path:" + logquery.Quote(excluded[0]) +
-		" -@path:" + logquery.Quote(excluded[1]) + " @response_code:200..299"
+	query := "(method:GET OR method:HEAD) -path:" + logquery.Quote(excluded[0]) +
+		" -path:" + logquery.Quote(excluded[1]) + " response_code:200..299"
 	platform.Eventually(
 		t,
 		telemetryTimeout,

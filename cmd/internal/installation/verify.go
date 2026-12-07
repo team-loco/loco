@@ -229,7 +229,7 @@ func verifyApplication(
 			ResourceIds:   []string{resourceID},
 		},
 		Params: &observabilityv1.QueryLogsParams{
-			Query:     logquery.Quote(marker) + " @region:" + logquery.Quote(region),
+			Query:     logquery.Quote(marker) + " region:" + logquery.Quote(region),
 			StartTime: started,
 		},
 	}

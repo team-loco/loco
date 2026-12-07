@@ -165,7 +165,7 @@ func TestObservabilityProxy(t *testing.T) {
 					ctx,
 					w.ID,
 					"",
-					`{"msg":"`+marker+`","http.request.method":"PATCH"}`,
+					`{"msg":"`+marker+`","method":"PATCH"}`,
 					"Bearer "+token,
 				)
 				if status != http.StatusOK || rejected != 0 {

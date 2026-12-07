@@ -107,7 +107,8 @@ message QueryLogsParams {
   // End of time range (inclusive).
   google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
 
-  // Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+  // Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+  // body, AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
   string query = 3 [(buf.validate.field).string.max_bytes = 4096];
 
@@ -184,7 +185,8 @@ message TailLogsRequest {
 
 // TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.
 message TailLogsParams {
-  // Log query: free text matched in the body, @key:value fields, AND, OR, - and parentheses.
+  // Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
+  // body, AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
   string query = 1 [(buf.validate.field).string.max_bytes = 4096];
   // The earliest log line to send; empty starts shortly before the call.
@@ -393,8 +395,8 @@ message ListTracesRequest {
 message ListTracesParams {
   google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
-  // Trace query: free text matched in the root span name, @status, @duration, @trace, @resource
-  // and span or resource attributes, with AND, OR, - and parentheses.
+  // Trace query: free text matched in the root span name, status, duration, trace, resource
+  // and span or resource attributes as key:value fields, with AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
   string query = 3 [(buf.validate.field).string.max_bytes = 4096];
   int32 page_size = 4 [(buf.validate.field).int32 = {

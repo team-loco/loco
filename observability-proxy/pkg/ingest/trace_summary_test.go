@@ -80,7 +80,7 @@ func TestIngestedTraceSummaryStatus(t *testing.T) {
 	}
 }
 
-// statusFilter is the trace query @status:<name> for an ok or error summary status.
+// statusFilter is the trace query status:<name> for an ok or error summary status.
 func statusFilter(status observabilityv1.TraceStatus) clickhouse.TraceFilter {
 	name := "ok"
 	if status == observabilityv1.TraceStatus_TRACE_STATUS_ERROR {

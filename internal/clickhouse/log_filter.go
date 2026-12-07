@@ -10,7 +10,7 @@ import (
 	"github.com/team-loco/loco/internal/logquery"
 )
 
-// ResourceName is a resource a log query can name with @resource.
+// ResourceName is a resource a log query can name with resource:.
 type ResourceName struct {
 	ID   string
 	Name string
@@ -45,7 +45,8 @@ var levelColumn = func() string {
 }()
 
 // Fields a log query names directly; every other key is a log attribute, falling back to a
-// resource attribute. The web's query bar keeps a copy in web/src/pages/observability/query.ts.
+// resource attribute, and an @path reads the line's JSON message. The web's query bar keeps a copy
+// in web/src/pages/observability/query.ts.
 const (
 	LevelField    = "level"
 	TraceField    = "trace"
@@ -67,10 +68,10 @@ const (
 )
 
 // ValidateLogFilter rejects fields a log query cannot use: the loco. attributes Loco sets, number
-// comparisons on the log fields and @level values that name no level.
+// comparisons on the log fields and level values that name no level.
 func ValidateLogFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {
-		if err := rejectReserved(field, "use @resource, @region or @build"); err != nil {
+		if err := rejectReserved(field, "filter by resource, region or build"); err != nil {
 			return err
 		}
 		if !logFields[field.Key] {
@@ -80,10 +81,10 @@ func ValidateLogFilter(expr logquery.Expr) error {
 			return err
 		}
 		if field.Key == LevelField && len(levelsMatching(field)) == 0 {
-			return fieldError(field, "@level is error, warn, info or debug")
+			return fieldError(field, "level is error, warn, info or debug")
 		}
 		if field.Key == RunField && field.Match != logquery.Equal {
-			return fieldError(field, "@run takes a whole run ID")
+			return fieldError(field, "run takes a whole run ID")
 		}
 		return nil
 	})
@@ -91,14 +92,14 @@ func ValidateLogFilter(expr logquery.Expr) error {
 
 func rejectReserved(field logquery.Field, hint string) error {
 	if strings.HasPrefix(field.Key, reservedAttributePrefix) {
-		return fieldError(field, "@%s is reserved; %s", field.Key, hint)
+		return fieldError(field, "%s is reserved; %s", field.Key, hint)
 	}
 	return nil
 }
 
 func rejectNumbers(field logquery.Field) error {
 	if field.Match != logquery.Equal && field.Match != logquery.Prefix {
-		return fieldError(field, "@%s does not compare numbers", field.Key)
+		return fieldError(field, "%s does not compare numbers", field.Key)
 	}
 	return nil
 }
@@ -149,6 +150,9 @@ func joinFilters(
 }
 
 func fieldSQL(field logquery.Field, names LogNames, b binder) string {
+	if field.Path != nil {
+		return messageSQL(field, b)
+	}
 	switch field.Key {
 	case LevelField:
 		return levelSQL(field)
@@ -225,7 +229,7 @@ func stringMatch(column string, field logquery.Field, b binder) string {
 	return column + " = " + b.str(field.Value)
 }
 
-// levelsMatching returns the levels a @level value names: a level whose severity texts include the
+// levelsMatching returns the levels a level value names: a level whose severity texts include the
 // value, ignoring case, or start with it for a prefix match.
 func levelsMatching(field logquery.Field) []string {
 	value := strings.ToLower(field.Value)

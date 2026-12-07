@@ -1,0 +1,88 @@
+package clickhouse
+
+import (
+	"strings"
+	"unicode"
+
+	"github.com/team-loco/loco/internal/logquery"
+)
+
+// messageSQL matches an @path field against the value at its path in the line's JSON message. A line
+// whose message is not JSON, or lacks the path, reads as an empty string or as no number. The
+// hasAllTokens check on the words the path and value put in the message lets the lower(Body) text
+// index skip granules.
+func messageSQL(field logquery.Field, b binder) string {
+	var match []string
+	if words := messageWords(field); len(words) > 0 {
+		bound := make([]string, len(words))
+		for i, word := range words {
+			bound[i] = b.str(word)
+		}
+		match = append(match, "hasAllTokens(lower(Body), ["+strings.Join(bound, ", ")+"])")
+	}
+	args := []string{"Body"}
+	for _, step := range field.Path {
+		if step.Key == "" {
+			// JSONExtract counts array elements from 1.
+			args = append(args, b.num(int64(step.Index)+1))
+		} else {
+			args = append(args, b.str(step.Key))
+		}
+	}
+	value := "JSONExtractString(" + strings.Join(args, ", ") + ")"
+	switch field.Match {
+	case logquery.Equal:
+		match = append(match, value+" = "+b.str(field.Value))
+	case logquery.Prefix:
+		match = append(match, "startsWith("+value+", "+b.str(field.Value)+")")
+	default:
+		match = append(match, "ifNull("+numberSQL("toFloat64OrNull("+value+")", field, b)+", 0)")
+	}
+	return "(" + strings.Join(match, " AND ") + ")"
+}
+
+// messageWords returns the lowercase words a JSON message holds whenever the field matches it: the
+// words of its path's keys and of an exact or prefix value, without a prefix's last, partial word.
+// Text a JSON encoder may write differently is left out: anything a common encoder escapes, such as
+// non-ASCII letters, quotes, < and &, and a value that could be a number, which JSONExtractString
+// rewrites (1.50 reads as 1.5).
+func messageWords(field logquery.Field) []string {
+	var words []string
+	for _, step := range field.Path {
+		if verbatim(step.Key) {
+			words = append(words, tokens(step.Key)...)
+		}
+	}
+	if field.Match != logquery.Equal && field.Match != logquery.Prefix {
+		return words
+	}
+	if !verbatim(field.Value) || strings.Trim(field.Value, "0123456789.eE+-") == "" {
+		return words
+	}
+	value := tokens(field.Value)
+	if field.Match == logquery.Prefix && isWordRune(rune(field.Value[len(field.Value)-1])) {
+		value = value[:len(value)-1]
+	}
+	return append(words, value...)
+}
+
+// verbatim reports whether JSON encoders write text as it is: ASCII letters and digits and
+// punctuation none of them escape.
+func verbatim(text string) bool {
+	for _, r := range text {
+		if r > unicode.MaxASCII || !isWordRune(r) && !strings.ContainsRune(" -_.,:;/@=#", r) {
+			return false
+		}
+	}
+	return true
+}
+
+// tokens splits text into lowercase words the way the splitByNonAlpha tokenizer of the lower(Body)
+// index does, for the ASCII text verbatim allows.
+func tokens(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !isWordRune(r) })
+}
+
+func isWordRune(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+}

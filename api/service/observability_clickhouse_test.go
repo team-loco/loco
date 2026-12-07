@@ -404,10 +404,10 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 		attributes                               map[string]string
 	}{
 		{web1, "INFO", traceA, "a", "web-1", "us-central-1", f.resource, map[string]string{
-			"method": "GET", "status": "200", "user.id": "42", "roles.0": "admin", "a=b": "c",
+			"method": "GET", "status": "200", "a=b": "c",
 		}},
 		{web2, "DEBUG", traceB, "b", "web-2", "de-he-1", f.resource, map[string]string{
-			"method": "POST", "status": "503", "user.id": "7", "path": "/api/orders", "team": "b-log", "a": "b=c",
+			"method": "POST", "status": "503", "path": "/api/orders", "team": "b-log", "a": "b=c",
 		}},
 		{worker, "ERROR", "", "a", "worker-1", "us-west-2", f.otherResource, map[string]string{}},
 	} {
@@ -427,33 +427,37 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 	client := observabilityTestClient(t, NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers)
 
 	for query, want := range map[string][]string{
-		"":                                  {web1, web2, worker},
-		"@trace:" + strings.ToUpper(traceA): {web1},
-		"-@trace:" + traceA:                 {web2, worker},
-		"@method:GET OR @method:POST":       {web1, web2},
-		"-@method:GET":                      {web2, worker},
-		"@status:>=500":                     {web2},
-		"@status:200..299":                  {web1},
-		"-@status:>=500":                    {web1, worker},
-		"@level:debug":                      {web2},
-		"-@level:info":                      {web2, worker},
-		"@resource:WEB":                     {web1, web2},
-		"-@resource:work*":                  {web1, web2},
-		"@resource:missing":                 {},
-		"@region:US-*":                      {web1, worker},
-		"-@region:us-*":                     {web2},
-		"@replica:web-*":                    {web1, web2},
-		"@user.id:42":                       {web1},
-		"@roles[0]:admin":                   {web1},
-		"@team:a":                           {web1, worker},
-		"@team:b":                           {},
-		"@team:b-log":                       {web2},
-		"@a:b=c":                            {web2},
-		"timeout":                           {worker},
-		`"web post"`:                        {web2},
-		"@path:/api/*":                      {web2},
-		"(@level:error OR @level:debug) -@path:/api/*": {worker},
-		"@level:info OR @level:debug -@method:POST":    {web1},
+		"":                                 {web1, web2, worker},
+		"trace:" + strings.ToUpper(traceA): {web1},
+		"-trace:" + traceA:                 {web2, worker},
+		"method:GET OR method:POST":        {web1, web2},
+		"-method:GET":                      {web2, worker},
+		"status:>=500":                     {web2},
+		"status:200..299":                  {web1},
+		"-status:>=500":                    {web1, worker},
+		"level:debug":                      {web2},
+		"-level:info":                      {web2, worker},
+		"resource:WEB":                     {web1, web2},
+		"-resource:work*":                  {web1, web2},
+		"resource:missing":                 {},
+		"region:US-*":                      {web1, worker},
+		"-region:us-*":                     {web2},
+		"replica:web-*":                    {web1, web2},
+		"@user.id:42":                      {web1},
+		"-@user.id:42":                     {web2, worker},
+		"@user.id:>10":                     {web1},
+		"@roles[0]:admin":                  {web1},
+		"@msg:web*":                        {web1, web2},
+		"user.id:42":                       {},
+		"team:a":                           {web1, worker},
+		"team:b":                           {},
+		"team:b-log":                       {web2},
+		"a:b=c":                            {web2},
+		"timeout":                          {worker},
+		`"web post"`:                       {web2},
+		"path:/api/*":                      {web2},
+		"(level:error OR level:debug) -path:/api/*": {worker},
+		"level:info OR level:debug -method:POST":    {web1},
 	} {
 		t.Run(query, func(t *testing.T) {
 			t.Parallel()
@@ -553,19 +557,19 @@ func TestListTracesAndBucketsApplyEveryQueryAlike(t *testing.T) {
 	client := observabilityTestClient(t, NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers)
 	scope := &observabilityv1.Scope{WorkspaceId: f.workspace.String()}
 	for query, want := range map[string][]string{
-		"":                                      {traceA, traceB},
-		"@status:error":                         {traceA},
-		"-@status:error":                        {traceB},
-		"@duration:>100":                        {traceA},
-		"@duration:10..100":                     {traceB},
-		"@db.system:postgres":                   {traceA},
-		"-@db.system:postgres":                  {traceB},
-		"@user.id:42 OR @user.id:7":             {traceA, traceB},
-		"@resource:WORKER":                      {traceA},
-		"-@resource:worker":                     {traceB},
-		"cart":                                  {traceA},
-		"@trace:" + strings.ToUpper(traceA):     {traceA},
-		"(@status:error OR orders) -@user.id:7": {traceA},
+		"":                                    {traceA, traceB},
+		"status:error":                        {traceA},
+		"-status:error":                       {traceB},
+		"duration:>100":                       {traceA},
+		"duration:10..100":                    {traceB},
+		"db.system:postgres":                  {traceA},
+		"-db.system:postgres":                 {traceB},
+		"user.id:42 OR user.id:7":             {traceA, traceB},
+		"resource:WORKER":                     {traceA},
+		"-resource:worker":                    {traceB},
+		"cart":                                {traceA},
+		"trace:" + strings.ToUpper(traceA):    {traceA},
+		"(status:error OR orders) -user.id:7": {traceA},
 	} {
 		t.Run(query, func(t *testing.T) {
 			t.Parallel()
@@ -620,13 +624,13 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 		Params: &observabilityv1.QueryLogsParams{
 			StartTime: now,
 			EndTime:   now,
-			Query:     "@path:/a:b",
+			Query:     "path:/a:b",
 		},
 	})
 	stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
 		Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
 		Params: &observabilityv1.TailLogsParams{
-			Query: "(@level:error",
+			Query: "(level:error",
 		},
 	})
 	if err != nil {
@@ -639,7 +643,7 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 		Params: &observabilityv1.ListTracesParams{
 			StartTime: now,
 			EndTime:   now,
-			Query:     "checkout @status:failed",
+			Query:     "checkout @user.id:42",
 		},
 		Scope: scope,
 	})
@@ -647,7 +651,7 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 		Params: &observabilityv1.QueryTraceBucketsParams{
 			StartTime:       now,
 			EndTime:         now,
-			Query:           "@duration:>",
+			Query:           "duration:>",
 			IntervalSeconds: 60,
 		},
 		Scope: scope,
@@ -657,10 +661,12 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 		message  string
 		position string
 	}{
-		"QueryLogs":         {queryErr, "quote values that contain :", "7"},
-		"TailLogs":          {tailErr, "unclosed (", "1"},
-		"ListTraces":        {listErr, "@status is ok or error", "10"},
-		"QueryTraceBuckets": {bucketsErr, `expected a number, got ""`, "12"},
+		"QueryLogs": {queryErr, "quote values that contain :", "6"},
+		"TailLogs":  {tailErr, "unclosed (", "1"},
+		"ListTraces": {
+			listErr, "spans have no message; write span attributes as key:value", "10",
+		},
+		"QueryTraceBuckets": {bucketsErr, `expected a number, got ""`, "11"},
 	} {
 		if got, want := querySyntaxDetails(t, tc.err), tc.message+" at "+tc.position; got != want {
 			t.Errorf("%s details = %q, want %q", rpc, got, want)

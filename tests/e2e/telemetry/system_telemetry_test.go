@@ -128,7 +128,7 @@ func TestSystemReaderReadsTheControllersLogs(t *testing.T) {
 			Params: &observabilityv1.QueryLogsParams{
 				StartTime: timestamppb.New(time.Now().Add(-time.Hour)),
 				EndTime:   timestamppb.Now(),
-				Query:     "@component:loco-controller @cluster:" + p.ClusterID,
+				Query:     "component:loco-controller cluster:" + p.ClusterID,
 				PageSize:  1,
 			},
 		})
@@ -298,7 +298,7 @@ func TestControllerLogsLinkToTheirReconcile(t *testing.T) {
 				Params: &observabilityv1.QueryLogsParams{
 					StartTime: timestamppb.New(start),
 					EndTime:   timestamppb.Now(),
-					Query:     "@component:loco-controller @cluster:" + p.ClusterID,
+					Query:     "component:loco-controller cluster:" + p.ClusterID,
 					PageSize:  1000,
 				},
 			})

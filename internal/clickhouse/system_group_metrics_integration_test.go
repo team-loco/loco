@@ -346,7 +346,7 @@ func TestOnlyControlPlaneRowsSplitByTheClusterTheirDataPointsName(t *testing.T) 
 		t.Fatal(err)
 	}
 	if len(series) != 1 || len(series[0].GetPoints()) != 1 || series[0].GetPoints()[0].GetValue() != 4 {
-		t.Fatalf("@cluster:%s series = %v, want only the control plane's point that names it", clusterA, series)
+		t.Fatalf("cluster:%s series = %v, want only the control plane's point that names it", clusterA, series)
 	}
 }
 

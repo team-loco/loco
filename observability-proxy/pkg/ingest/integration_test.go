@@ -301,6 +301,13 @@ func (f *ingestFixture) startedWriter(t *testing.T) *Writer {
 	return writer
 }
 
+const (
+	quotedLogMessage = `said "hello"`
+	quotedLogText    = `say "hello" from C:\app`
+	quotedJSONString = `"hello"`
+	quotedJSONObject = `{"msg":"said \"hello\"","user":{"id":"42"}}`
+)
+
 func TestLogBodiesRoundTripAndRemainSearchable(t *testing.T) {
 	f := newIngestFixture(t)
 	writer := f.startedWriter(t)
@@ -317,7 +324,7 @@ func TestLogBodiesRoundTripAndRemainSearchable(t *testing.T) {
 	}{
 		{
 			name:  "structured",
-			body:  map[string]any{jsonBodyMessageKey: quotedLogMessage, "user": map[string]any{"id": "42"}},
+			body:  map[string]any{"msg": quotedLogMessage, "user": map[string]any{"id": "42"}},
 			want:  quotedJSONObject,
 			query: `@user.id:42 @msg:"said \"hello\""`,
 		},
@@ -354,7 +361,7 @@ func TestLogBodiesRoundTripAndRemainSearchable(t *testing.T) {
 				t.Fatal(err)
 			}
 			postOTLP(t, httpURL+LogsPath, cp.bearer(), payload)
-			filter, err := logquery.Parse("@case:" + tc.name + " " + tc.query)
+			filter, err := logquery.Parse("case:" + tc.name + " " + tc.query)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -373,7 +380,7 @@ func TestLogBodiesRoundTripAndRemainSearchable(t *testing.T) {
 			if entries[0].GetBody() != tc.want {
 				t.Fatalf("body = %q, want %q", entries[0].GetBody(), tc.want)
 			}
-			t.Logf("query: @case:%s %s\nbody: %s\nattributes: %v",
+			t.Logf("query: case:%s %s\nbody: %s\nattributes: %v",
 				tc.name, tc.query, entries[0].GetBody(), entries[0].GetLogAttributes())
 		})
 	}

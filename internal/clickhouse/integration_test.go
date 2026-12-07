@@ -622,11 +622,11 @@ func TestQueryLogsFiltersRecordedRegionsBeforePagination(t *testing.T) {
 			name, filter string
 			resources    []string
 		}{
-			{"case insensitive prefix", "@region:US-*", []string{testResourceID}},
-			{"exclude region", "-@region:" + testWorkerRegion, []string{testResourceID}},
+			{"case insensitive prefix", "region:US-*", []string{testResourceID}},
+			{"exclude region", "-region:" + testWorkerRegion, []string{testResourceID}},
 			{
 				"include OR then exclude",
-				"(@region:" + testUSRegionPattern + " OR @region:de-*) -@region:" + testUSRegionPattern,
+				"(region:" + testUSRegionPattern + " OR region:de-*) -region:" + testUSRegionPattern,
 				[]string{testWorkerResourceID},
 			},
 		}
