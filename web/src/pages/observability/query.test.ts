@@ -212,6 +212,10 @@ describe("log queries", () => {
 			{ neg: false, key: "level", value: "error" },
 		]);
 		expect(text).toBe("10:30 user@example.com");
+		expect(parseQuery("Error: connection refused failed:")).toEqual({
+			tokens: [],
+			text: "Error: connection refused failed:",
+		});
 		expect(queryStr(tokens, text)).toBe("-@user.id:42 @items[1].sku:B-2 level:error 10:30 user@example.com");
 	});
 

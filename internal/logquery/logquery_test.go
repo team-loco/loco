@@ -13,6 +13,7 @@ const (
 	expectedTerm = "expected a term"
 	starNotAtEnd = "* only ends a prefix"
 	statusKey    = "status"
+	badIndex     = "expected [index] with a number"
 )
 
 func TestParse(t *testing.T) {
@@ -66,6 +67,13 @@ func TestParse(t *testing.T) {
 		{"a OR(b)", Or{Terms: []Expr{Text{Value: "a"}, Text{Value: "b"}}}},
 		{"key:value", eq("key", "value")},
 		{"10:30", Text{Value: "10:30"}},
+		{"level:", Text{Value: "level:"}},
+		{"Error: connection refused", And{Terms: []Expr{
+			Text{Value: "Error:"}, Text{Value: "connection"}, Text{Value: "refused"},
+		}}},
+		{"failed: retry", And{Terms: []Expr{Text{Value: "failed:"}, Text{Value: "retry"}}}},
+		{"localhost:8080", eq("localhost", "8080")},
+		{"@roles[2147483647]:x", at("x", key("roles"), Step{Index: 2147483647})},
 		{"http://example.com", eq("http", "//example.com")},
 		{`"http://example.com"`, Text{Value: "http://example.com"}},
 		{"a[0]:b", Text{Value: "a[0]:b"}},
@@ -106,8 +114,6 @@ func TestParseRejects(t *testing.T) {
 		{"@level", 7, "expected : after @level"},
 		{"@roles[0]", 10, "expected : after @roles[0]"},
 		{"@level:", 8, "expected a value after @level:"},
-		{"level:", 7, "expected a value after level:"},
-		{"level: error", 7, "expected a value after level:"},
 		{"path:/a:b", 6, "quote values that contain :"},
 		{`path:a"b`, 6, "quote the whole value"},
 		{"path:*api", 6, starNotAtEnd},
@@ -120,8 +126,10 @@ func TestParseRejects(t *testing.T) {
 		{"status:..5", 8, "write a range as 1..9"},
 		{"path:../etc", 6, "quote values that contain .."},
 		{"status:9..1", 8, "range starts above its end"},
-		{"@roles[]:x", 7, "expected [index] with a number"},
-		{"@roles[a]:x", 7, "expected [index] with a number"},
+		{"@roles[]:x", 7, badIndex},
+		{"@roles[a]:x", 7, badIndex},
+		{"@roles[2147483648]:x", 7, badIndex},
+		{"@a[9223372036854775807]:x", 3, badIndex},
 		{"@[0]:x", 2, "expected a key before ["},
 		{"@user.:x", 7, "expected a key after ."},
 		{"@user..id:x", 7, "expected a key after ."},

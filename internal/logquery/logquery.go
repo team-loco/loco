@@ -261,7 +261,8 @@ func (p *parser) primary() (Expr, error) {
 }
 
 // keyEnd returns where the colon after the key of a key:value field at the current position
-// stands. A key starts with a letter or _ and goes on with letters, digits and _.-/.
+// stands. A key starts with a letter or _ and goes on with letters, digits and _.-/. A word that
+// ends in its colon, as in "Error: connection refused", is text.
 func (p *parser) keyEnd() (int, bool) {
 	first := p.peek()
 	if !unicode.IsLetter(first) && first != '_' {
@@ -271,7 +272,15 @@ func (p *parser) keyEnd() (int, bool) {
 	for end < len(p.src) && isKeyRune(p.src[end]) {
 		end++
 	}
-	return end, end < len(p.src) && p.src[end] == ':'
+	if end == len(p.src) || p.src[end] != ':' {
+		return 0, false
+	}
+	return end, !p.wordEndsAt(end + 1)
+}
+
+// wordEndsAt reports whether the query ends or has a space at i.
+func (p *parser) wordEndsAt(i int) bool {
+	return i == len(p.src) || unicode.IsSpace(p.src[i])
 }
 
 func isKeyRune(r rune) bool {
@@ -333,13 +342,10 @@ func (p *parser) path() ([]Step, error) {
 		path = append(path, Step{Key: key})
 		for !p.end() && p.peek() == '[' {
 			open := p.pos
-			p.pos++
-			digits := p.run(func(r rune) bool { return r >= '0' && r <= '9' })
-			index, err := strconv.Atoi(digits)
-			if err != nil || p.end() || p.peek() != ']' {
+			index, ok := p.index()
+			if !ok {
 				return nil, &SyntaxError{Position: open + 1, Message: "expected [index] with a number"}
 			}
-			p.pos++
 			path = append(path, Step{Index: index})
 		}
 		if p.end() || p.peek() != '.' {
@@ -347,6 +353,20 @@ func (p *parser) path() ([]Step, error) {
 		}
 		p.pos++
 	}
+}
+
+// index reads an [index] step of at most math.MaxInt32, which ClickHouse reads as a positive
+// array position.
+func (p *parser) index() (int, bool) {
+	p.pos++
+	index, err := strconv.Atoi(p.run(func(r rune) bool { return r >= '0' && r <= '9' }))
+	inRange := err == nil && index <= math.MaxInt32
+	closed := !p.end() && p.peek() == ']'
+	if !inRange || !closed {
+		return 0, false
+	}
+	p.pos++
+	return index, true
 }
 
 func (p *parser) comparison(field *Field) error {

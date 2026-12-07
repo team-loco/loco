@@ -49,8 +49,7 @@ func messageSQL(field logquery.Field, b binder) string {
 // and &, and a value that could be a number with a fraction or an exponent, which
 // JSONExtractString rewrites (1.50 reads as 1.5). A whole number keeps its digits.
 func messageWords(field logquery.Field) []string {
-	exact := field.Match == logquery.Equal || field.Match == logquery.Prefix
-	if !exact || !verbatim(field.Value) || fractional(field.Value) {
+	if !canCheckWords(field) {
 		return nil
 	}
 	value := tokens(field.Value)
@@ -69,6 +68,13 @@ func messageWords(field logquery.Field) []string {
 	return append(words, value...)
 }
 
+// canCheckWords reports whether the field's value is exact or a prefix and a JSON encoder writes it
+// as it is.
+func canCheckWords(field logquery.Field) bool {
+	exact := field.Match == logquery.Equal || field.Match == logquery.Prefix
+	return exact && verbatim(field.Value) && !fractional(field.Value)
+}
+
 // fractional reports whether text could be a number with a fraction or an exponent.
 func fractional(text string) bool {
 	return strings.Trim(text, "0123456789.eE+-") == "" && strings.ContainsAny(text, ".eE+")
@@ -78,11 +84,16 @@ func fractional(text string) bool {
 // punctuation none of them escape.
 func verbatim(text string) bool {
 	for _, r := range text {
-		if r > unicode.MaxASCII || !isWordRune(r) && !strings.ContainsRune(" -_.,:;/@=#", r) {
+		written := r <= unicode.MaxASCII && isVerbatimRune(r)
+		if !written {
 			return false
 		}
 	}
 	return true
+}
+
+func isVerbatimRune(r rune) bool {
+	return isWordRune(r) || strings.ContainsRune(" -_.,:;/@=#", r)
 }
 
 // tokens splits text into lowercase words the way the splitByNonAlpha tokenizer of the lower(Body)

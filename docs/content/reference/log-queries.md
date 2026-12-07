@@ -14,7 +14,7 @@ This query matches error lines that are not for `/healthz` and that contain `tim
 
 A word, such as `timeout`, matches lines whose message contains it. A quoted phrase, such as `"payment failed"`, matches the whole phrase. Matching is case-sensitive and finds the text anywhere in the message. Inside quotes, write `\"` for a quote and `\\` for a backslash.
 
-A word that starts with a key and a colon, such as `level:error`, is a [field](#fields); a key starts with a letter or `_` and holds letters, digits and `_.-/`. Text of that shape, such as a URL, needs quotes to stay text: `"http://example.com"`. A word that starts with `@` is a [message field](#message-fields).
+A word that starts with a key and a colon, such as `level:error`, is a [field](#fields); a key starts with a letter or `_` and holds letters, digits and `_.-/`. A word that ends at its colon stays text, so `Error: connection refused` searches for those three words. Other text of that shape, such as a URL or `localhost:8080`, needs quotes to stay text: `"http://example.com"`. A word that starts with `@` is a [message field](#message-fields).
 
 ## Fields
 
