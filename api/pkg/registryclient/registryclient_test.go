@@ -22,6 +22,7 @@ import (
 
 	"github.com/team-loco/loco/api/pkg/registrytest"
 	"github.com/team-loco/loco/api/pkg/registrytoken"
+	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
 )
 
 const (
@@ -249,17 +250,9 @@ func TestConfigValidate(t *testing.T) {
 	}
 }
 
-type keySigner struct {
-	key ed25519.PrivateKey
-}
-
-func (s keySigner) Sign(_ context.Context, _ string, input []byte) ([]byte, error) {
-	return ed25519.Sign(s.key, input), nil
-}
-
 type tokenRegistry struct {
 	*registrytest.Registry
-	signer keySigner
+	signer ingesttest.Signer
 }
 
 func newTokenRegistry(t *testing.T) *tokenRegistry {
@@ -273,7 +266,7 @@ func newTokenRegistry(t *testing.T) *tokenRegistry {
 		t.Fatalf("encode key: %v", err)
 	}
 	reg := registrytest.New(t, publicPEM, testService)
-	return &tokenRegistry{Registry: reg, signer: keySigner{key: private}}
+	return &tokenRegistry{Registry: reg, signer: ingesttest.Signer{ID: testKeyID, Key: private}}
 }
 
 func (r *tokenRegistry) sign(ctx context.Context, access []registrytoken.Access) (string, error) {

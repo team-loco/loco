@@ -132,7 +132,7 @@ WHERE id = $1`, previous, testImageDigest, testCacheDigest); err != nil {
 	case start.GetCacheRef() != wantCache:
 		t.Fatalf("cache ref = %q, want %q", start.GetCacheRef(), wantCache)
 	}
-	if ttl := f.bucket.gets[key]; ttl < time.Hour {
+	if ttl := f.bucket.GetTTL(key); ttl < time.Hour {
 		t.Fatalf("source url valid for %v, want at least an hour", ttl)
 	}
 
@@ -202,7 +202,7 @@ func TestBuildStatusMovesTheBuildThroughItsPhases(t *testing.T) {
 	if cacheDigest == nil || *cacheDigest != testCacheDigest {
 		t.Fatalf("cache digest = %v, want %s", cacheDigest, testCacheDigest)
 	}
-	if !f.bucket.wasDeleted(sourceKeyFor(id)) || !f.sourceDeleted(t, id) {
+	if f.bucket.DeleteCount(sourceKeyFor(id)) == 0 || !f.sourceDeleted(t, id) {
 		t.Fatal("source not deleted after the build finished")
 	}
 
@@ -329,7 +329,7 @@ func TestCancelingASentBuildCancelsItOnTheCluster(t *testing.T) {
 	if _, err := f.cancel(id); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
-	if !f.bucket.wasDeleted(sourceKeyFor(id)) || !f.sourceDeleted(t, id) {
+	if f.bucket.DeleteCount(sourceKeyFor(id)) == 0 || !f.sourceDeleted(t, id) {
 		t.Fatal("source not deleted after the build was canceled")
 	}
 	if err := session.sendPendingNow(f.ctx); err != nil {
@@ -396,7 +396,7 @@ func TestASupersededBuildIsCanceledAndItsReplacementStarted(t *testing.T) {
 	sent.take()
 
 	second := f.queued(t)
-	if !f.bucket.wasDeleted(sourceKeyFor(first)) || !f.sourceDeleted(t, first) {
+	if f.bucket.DeleteCount(sourceKeyFor(first)) == 0 || !f.sourceDeleted(t, first) {
 		t.Fatal("superseded source not deleted")
 	}
 	if err := session.sendPendingNow(f.ctx); err != nil {
@@ -620,7 +620,7 @@ func TestInventoryRecoversBuildsAfterAReconnect(t *testing.T) {
 		lostBuild.FinishedAt == nil {
 		t.Fatalf("lost build %s message %q finished %v", lostBuild.Status, lostBuild.Message, lostBuild.FinishedAt)
 	}
-	if !f.bucket.wasDeleted(sourceKeyFor(lost)) || !f.sourceDeleted(t, lost) {
+	if f.bucket.DeleteCount(sourceKeyFor(lost)) == 0 || !f.sourceDeleted(t, lost) {
 		t.Fatal("lost build source not deleted")
 	}
 	if status := f.row(t, finished).Status; status != genDb.BuildStatusSucceeded {
@@ -741,7 +741,7 @@ func TestTerminalStatusSurvivesAFailedWrite(t *testing.T) {
 		t.Fatal("the build left the active set before its terminal status was stored")
 	}
 
-	if f.bucket.wasDeleted(sourceKeyFor(id)) {
+	if f.bucket.DeleteCount(sourceKeyFor(id)) > 0 {
 		t.Fatal("source deleted before the build outcome committed")
 	}
 	if _, err := f.pool.Exec(

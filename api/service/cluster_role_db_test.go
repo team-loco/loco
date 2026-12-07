@@ -44,7 +44,7 @@ func TestClusterRolesSeparateBuildsAndApplications(t *testing.T) {
 	}
 
 	build := f.create(t, 100)
-	f.bucket.upload("sources/"+build.GetBuildId()+".tar.gz", 100)
+	f.bucket.Upload("sources/"+build.GetBuildId()+".tar.gz", 100)
 	started, err := f.start(build.GetBuildId())
 	if err != nil {
 		t.Fatal(err)

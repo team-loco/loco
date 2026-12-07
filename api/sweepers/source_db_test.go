@@ -1,12 +1,8 @@
 package sweepers
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +13,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/buildsource"
-	"github.com/team-loco/loco/api/pkg/sourcebucket"
+	"github.com/team-loco/loco/api/pkg/sourcebucket/sourcebuckettest"
 	"github.com/team-loco/loco/api/service"
 )
 
@@ -31,8 +27,6 @@ const (
 )
 
 var (
-	errFakeDelete = errors.New("fake delete failure")
-
 	testSourceSweep = SourceSweepConfig{
 		Interval:       10 * time.Minute,
 		UploadGrace:    time.Hour,
@@ -43,99 +37,16 @@ var (
 	}
 )
 
-type fakeBucket struct {
-	mu          sync.Mutex
-	modified    map[string]time.Time
-	deleted     []string
-	deleteFails map[string]int
-	onDelete    func(key string)
-}
-
-func newFakeBucket() *fakeBucket {
-	return &fakeBucket{
-		modified:    map[string]time.Time{},
-		deleteFails: map[string]int{},
-	}
-}
-
-func (b *fakeBucket) Delete(_ context.Context, key string) error {
-	b.mu.Lock()
-	hook := b.onDelete
-	b.mu.Unlock()
-	if hook != nil {
-		hook(key)
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.deleteFails[key] > 0 {
-		b.deleteFails[key]--
-		return errFakeDelete
-	}
-	b.deleted = append(b.deleted, key)
-	delete(b.modified, key)
-	return nil
-}
-
-func (b *fakeBucket) List(
-	_ context.Context,
-	prefix, startAfter string,
-	limit int32,
-) ([]sourcebucket.Object, bool, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	keys := make([]string, 0, len(b.modified))
-	for key := range b.modified {
-		if strings.HasPrefix(key, prefix) && key > startAfter {
-			keys = append(keys, key)
-		}
-	}
-	slices.Sort(keys)
-	more := len(keys) > int(limit)
-	if more {
-		keys = keys[:limit]
-	}
-	objects := make([]sourcebucket.Object, 0, len(keys))
-	for _, key := range keys {
-		objects = append(objects, sourcebucket.Object{Key: key, LastModified: b.modified[key]})
-	}
-	return objects, more, nil
-}
-
-func (b *fakeBucket) uploadAt(key string, at time.Time) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.modified[key] = at
-}
-
-func (b *fakeBucket) has(key string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	_, ok := b.modified[key]
-	return ok
-}
-
-func (b *fakeBucket) deleteCount(key string) int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	n := 0
-	for _, deleted := range b.deleted {
-		if deleted == key {
-			n++
-		}
-	}
-	return n
-}
-
 type sweepFixture struct {
 	*fixture
-	bucket  *fakeBucket
+	bucket  *sourcebuckettest.Bucket
 	sweeper *SourceSweeper
 }
 
 func newSweepFixture(t *testing.T) *sweepFixture {
 	t.Helper()
 	f := newFixture(t)
-	bucket := newFakeBucket()
+	bucket := sourcebuckettest.New()
 	sweeper := NewSourceSweeper(f.pool, f.queries, bucket, testSourceSweep, service.FinishBuildDeployments)
 	return &sweepFixture{fixture: f, bucket: bucket, sweeper: sweeper}
 }
@@ -151,7 +62,7 @@ func (f *sweepFixture) sweep(t *testing.T) SourceSweepResult {
 
 // upload puts the build's source in the bucket.
 func (f *sweepFixture) upload(id uuid.UUID) {
-	f.bucket.uploadAt(buildsource.Key(id), time.Now())
+	f.bucket.UploadAt(buildsource.Key(id), 0, time.Now())
 }
 
 // queued is a started build whose source is uploaded.
@@ -167,9 +78,7 @@ func (f *sweepFixture) canceledWithFailingDeletes(t *testing.T, failures int) uu
 	t.Helper()
 	id := f.insertBuild(t, genDb.BuildStatusCanceled)
 	f.upload(id)
-	f.bucket.mu.Lock()
-	f.bucket.deleteFails[buildsource.Key(id)] = failures
-	f.bucket.mu.Unlock()
+	f.bucket.FailDeletes(buildsource.Key(id), failures)
 	return id
 }
 
@@ -264,13 +173,13 @@ func TestSweepExpiresAbandonedUploads(t *testing.T) {
 		}
 	}
 	uploadedKey := buildsource.Key(uploadedID)
-	if f.bucket.has(uploadedKey) {
+	if f.bucket.Has(uploadedKey) {
 		t.Fatal("the expired build's uploaded source is still in the bucket")
 	}
 
 	wantStatus(t, f.build(t, queuedID), genDb.BuildStatusQueued)
 	queuedKey := buildsource.Key(queuedID)
-	if !f.bucket.has(queuedKey) {
+	if !f.bucket.Has(queuedKey) {
 		t.Fatal("the queued build's source was deleted")
 	}
 	if f.sourceDeleted(t, queuedID) {
@@ -328,7 +237,7 @@ func TestSweepRetriesFailedSourceDeletes(t *testing.T) {
 	if f.sourceDeleted(t, id) {
 		t.Fatal("a failed delete marked the source deleted")
 	}
-	if !f.bucket.has(key) {
+	if !f.bucket.Has(key) {
 		t.Fatal("the source is gone after a failed delete")
 	}
 
@@ -338,12 +247,12 @@ func TestSweepRetriesFailedSourceDeletes(t *testing.T) {
 	if !f.sourceDeleted(t, id) {
 		t.Fatal("the retried delete did not mark the source deleted")
 	}
-	if f.bucket.has(key) {
+	if f.bucket.Has(key) {
 		t.Fatal("the source is still in the bucket after the retry")
 	}
 
 	f.sweep(t)
-	if n := f.bucket.deleteCount(key); n != 1 {
+	if n := f.bucket.DeleteCount(key); n != 1 {
 		t.Fatalf("source deleted %d times, want 1", n)
 	}
 }
@@ -357,24 +266,24 @@ func TestSweepDeletesOrphanedSources(t *testing.T) {
 
 	activeID := f.queued(t)
 	activeKey := buildsource.Key(activeID)
-	f.bucket.uploadAt(activeKey, old)
+	f.bucket.UploadAt(activeKey, 0, old)
 
 	cascadedID := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
 	cascadedKey := buildsource.Key(cascadedID)
-	f.bucket.uploadAt(cascadedKey, old)
+	f.bucket.UploadAt(cascadedKey, 0, old)
 	if _, err := f.pool.Exec(f.ctx, `DELETE FROM builds WHERE id = $1`, cascadedID); err != nil {
 		t.Fatalf("delete build row: %v", err)
 	}
 
 	recentKey := buildsource.KeyPrefix + "recent.tar.gz"
-	f.bucket.uploadAt(recentKey, recent)
+	f.bucket.UploadAt(recentKey, 0, recent)
 	otherKey := "other/old.tar.gz"
-	f.bucket.uploadAt(otherKey, old)
+	f.bucket.UploadAt(otherKey, 0, old)
 
 	orphanKeys := make([]string, 0, testOrphanCount)
 	for i := range testOrphanCount {
 		key := fmt.Sprintf("%sorphan-%05d.tar.gz", buildsource.KeyPrefix, i)
-		f.bucket.uploadAt(key, old)
+		f.bucket.UploadAt(key, 0, old)
 		orphanKeys = append(orphanKeys, key)
 	}
 
@@ -383,16 +292,16 @@ func TestSweepDeletesOrphanedSources(t *testing.T) {
 	if result.OrphansDeleted != wantDeleted {
 		t.Fatalf("deleted %d orphans, want %d", result.OrphansDeleted, wantDeleted)
 	}
-	if f.bucket.has(cascadedKey) {
+	if f.bucket.Has(cascadedKey) {
 		t.Fatal("the source of a deleted build row is still in the bucket")
 	}
 	for _, key := range orphanKeys {
-		if f.bucket.has(key) {
+		if f.bucket.Has(key) {
 			t.Fatalf("orphan %s is still in the bucket", key)
 		}
 	}
 	for _, key := range []string{activeKey, recentKey, otherKey} {
-		if !f.bucket.has(key) {
+		if !f.bucket.Has(key) {
 			t.Fatalf("%s was deleted", key)
 		}
 	}
