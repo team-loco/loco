@@ -42,26 +42,29 @@ func messageSQL(field logquery.Field, b binder) string {
 }
 
 // messageWords returns the lowercase words a JSON message holds whenever the field matches it: the
-// words of its path's keys and of an exact or prefix value, without a prefix's last, partial word.
-// Text a JSON encoder may write differently is left out: anything a common encoder escapes, such as
-// non-ASCII letters, quotes, < and &, and a value that could be a number with a fraction or an
-// exponent, which JSONExtractString rewrites (1.50 reads as 1.5). A whole number keeps its digits.
+// words of an exact or prefix value, without a prefix's last, partial word, and of its path's keys.
+// A field whose value adds no word gets none, since its keys alone appear in nearly every JSON line
+// and the check would cost more than the granules it skips. Text a JSON encoder may write
+// differently is left out: anything a common encoder escapes, such as non-ASCII letters, quotes, <
+// and &, and a value that could be a number with a fraction or an exponent, which
+// JSONExtractString rewrites (1.50 reads as 1.5). A whole number keeps its digits.
 func messageWords(field logquery.Field) []string {
+	exact := field.Match == logquery.Equal || field.Match == logquery.Prefix
+	if !exact || !verbatim(field.Value) || fractional(field.Value) {
+		return nil
+	}
+	value := tokens(field.Value)
+	if field.Match == logquery.Prefix && isWordRune(rune(field.Value[len(field.Value)-1])) {
+		value = value[:len(value)-1]
+	}
+	if len(value) == 0 {
+		return nil
+	}
 	var words []string
 	for _, step := range field.Path {
 		if verbatim(step.Key) {
 			words = append(words, tokens(step.Key)...)
 		}
-	}
-	if field.Match != logquery.Equal && field.Match != logquery.Prefix {
-		return words
-	}
-	if !verbatim(field.Value) || fractional(field.Value) {
-		return words
-	}
-	value := tokens(field.Value)
-	if field.Match == logquery.Prefix && isWordRune(rune(field.Value[len(field.Value)-1])) {
-		value = value[:len(value)-1]
 	}
 	return append(words, value...)
 }
