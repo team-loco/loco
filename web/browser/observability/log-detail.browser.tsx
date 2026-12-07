@@ -96,8 +96,15 @@ test("log details resize by pointer and keyboard, retain JSON/wrap preferences a
 for (const body of ['{"msg":"Structured line","status":200,"cached":true}', ""])
 	test(`log detail represents ${body === "" ? "an empty" : "a structured"} message`, async () => {
 		const api = withLogs([
-			create(LogEntrySchema, { timestamp: stamp(5000), level: LogLevel.INFO, body, resourceId: pilot.id }),
+			create(LogEntrySchema, {
+				timestamp: stamp(5000),
+				level: LogLevel.INFO,
+				body,
+				resourceId: pilot.id,
+				spanId: "00f067aa0ba902b7",
+			}),
 		]);
+		localStorage.setItem("loco:log-drawer-view", "json");
 		await renderControls(api);
 		await page
 			.getByRole("region", { name: "Log lines" })
@@ -105,6 +112,13 @@ for (const body of ['{"msg":"Structured line","status":200,"cached":true}', ""])
 			.filter({ has: page.getByRole("button", { name: "Line actions", exact: true }) })
 			.click();
 		await expect.element(detail()).toBeVisible();
+		if (body !== "") {
+			await expect.element(detail().getByRole("group", { name: "Detail view" })).not.toBeInTheDocument();
+			await expect.element(detail().getByRole("heading", { name: "Attributes", exact: true })).toBeVisible();
+			await expect.element(detail().getByRole("textbox", { name: "Filter attributes" })).toBeVisible();
+			expect(localStorage.getItem("loco:log-drawer-view")).toBe("json");
+			await expect.element(detail().getByText("00f067aa0ba902b7", { exact: true })).toBeVisible();
+		}
 		const message = detail().getByRole("region", { name: "Message", exact: true });
 		if (body === "") await expect.element(message).not.toBeInTheDocument();
 		else {
