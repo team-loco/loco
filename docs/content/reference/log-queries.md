@@ -41,7 +41,7 @@ A value that contains a space, a colon, `..`, a quote or a parenthesis must be q
 
 `@path:value` matches lines whose message is JSON and holds `value` at `path`. Keys are joined by `.` and array elements are counted from 0 in brackets: `{"user":{"id":"42"},"roles":["admin"]}` matches `@user.id:42` and `@roles[0]:admin`. A message sent as a structured OpenTelemetry body is stored as JSON and reads the same way. Path keys are letters, digits, `_`, `-` and `/`; a JSON key that holds a `.` or other characters can't be written as a path.
 
-Strings, numbers and `true` or `false` compare as text, and numbers read in their shortest form, so `1.50` in a message matches `@amount:1.5`. A line whose message is not JSON, or has no value at the path, matches the field's negation, as a line without an attribute does. Prefixes, numbers and ranges below work on message fields too.
+Strings, numbers and `true` or `false` compare as text, and numbers read in their shortest form, so `1.50` in a message matches `@amount:1.5`. A line whose message is not JSON, or has no value at the path, matches the field's negation, as a line without an attribute does. Prefixes, numbers and ranges below work on message fields too. To use the message text index, a message field first looks for the words of its path and value in the raw message, so a message that writes plain ASCII letters or digits as `\u` escapes, such as `\u0041` for `A`, or a whole number with an exponent, such as `4.2e1`, does not match.
 
 ## Prefixes
 

@@ -230,11 +230,27 @@ func format(expr Expr) string {
 			Between:        number(expr.Low) + ".." + number(expr.High),
 		}[expr.Match]
 		if expr.Path != nil {
-			return "@" + PathString(expr.Path) + ":" + value
+			return "@" + pathText(expr.Path) + ":" + value
 		}
 		return expr.Key + ":" + value
 	}
 	panic("unknown expression")
+}
+
+// pathText writes path as a query writes it, as in user.id or roles[0].
+func pathText(path []Step) string {
+	var text strings.Builder
+	for i, step := range path {
+		switch {
+		case step.Key == "":
+			text.WriteString("[" + strconv.Itoa(step.Index) + "]")
+		case i > 0:
+			text.WriteString("." + step.Key)
+		default:
+			text.WriteString(step.Key)
+		}
+	}
+	return text.String()
 }
 
 // withoutPositions clears every Field's position, which formatting moves.

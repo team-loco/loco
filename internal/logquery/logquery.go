@@ -68,22 +68,6 @@ type Step struct {
 	Index int
 }
 
-// PathString writes path as a query writes it, as in user.id or roles[0].
-func PathString(path []Step) string {
-	var text strings.Builder
-	for i, step := range path {
-		switch {
-		case step.Key == "":
-			text.WriteString("[" + strconv.Itoa(step.Index) + "]")
-		case i > 0:
-			text.WriteString("." + step.Key)
-		default:
-			text.WriteString(step.Key)
-		}
-	}
-	return text.String()
-}
-
 func (And) expr()   {}
 func (Or) expr()    {}
 func (Not) expr()   {}
@@ -301,7 +285,7 @@ func (p *parser) pathField() (Expr, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := "@" + PathString(path)
+	name := string(p.src[start:p.pos])
 	if p.end() || p.peek() != ':' {
 		return nil, p.errorf("expected : after %s", name)
 	}
