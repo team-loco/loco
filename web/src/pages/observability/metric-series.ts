@@ -1,6 +1,7 @@
 import type { MetricSeries, RequestMetricBucket } from "@gen/loco/observability/v1/observability_pb";
 import { trafficBucketTotal, type TrafficWindow } from "@/lib/traffic";
 import type { ChartSeries } from "./MetricChart";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 
 export const REGION_LABEL = "loco.region";
 // Derive hue from identity, so filtering or discovering a region never changes another region's color.
@@ -21,7 +22,7 @@ function seriesKey(parts: string[]): string {
 		.replaceAll("=", "");
 }
 export function metricSeriesKey(series: MetricSeries): string {
-	return seriesKey([series.resourceId, series.labels[REGION_LABEL] ?? "", series.labels["k8s.pod.name"] ?? ""]);
+	return seriesKey([series.resourceId, series.labels[REGION_LABEL] ?? "", series.labels[REPLICA_ATTRIBUTE] ?? ""]);
 }
 export function regionalSeries(
 	data: MetricSeries[],
@@ -29,11 +30,11 @@ export function regionalSeries(
 	colors: Map<string, string>,
 	divisor = 1,
 ): ChartSeries[] {
-	const identities = [...new Set(data.map((s) => `${s.resourceId}/${s.labels["k8s.pod.name"] ?? ""}`))].toSorted();
+	const identities = [...new Set(data.map((s) => `${s.resourceId}/${s.labels[REPLICA_ATTRIBUTE] ?? ""}`))].toSorted();
 	return data
 		.map((series) => {
 			const region = series.labels[REGION_LABEL] ?? "";
-			const pod = series.labels["k8s.pod.name"] ?? "";
+			const pod = series.labels[REPLICA_ATTRIBUTE] ?? "";
 			const identity = `${series.resourceId}/${pod}`;
 			const name = [names.get(series.resourceId), pod, region || "Unknown region"].filter(Boolean).join(" · ");
 			return {

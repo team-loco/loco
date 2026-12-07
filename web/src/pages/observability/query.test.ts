@@ -205,7 +205,7 @@ describe("log queries", () => {
 
 	test("says why an attribute key can't be filtered", () => {
 		expect(queryKeyReason("http.status_code", "logs")).toBeNull();
-		expect(queryKeyReason("loco.build.id", "logs")).toBeNull();
+		expect(queryKeyReason("loco.build.id", "logs")).toContain("Loco sets");
 		expect(queryKeyReason("loco.workspace.id", "logs")).toContain("Loco sets");
 		expect(queryKeyReason("level", "logs")).toContain("built-in");
 		expect(queryKeyReason("has space", "logs")).toContain("can't be written");

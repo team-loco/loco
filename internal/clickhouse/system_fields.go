@@ -14,7 +14,7 @@ const (
 	componentAttribute = "service.name"
 	clusterAttribute   = "loco.cluster.id"
 	nodeAttribute      = "k8s.node.name"
-	podAttribute       = "k8s.pod.name"
+	replicaAttribute   = "loco.replica"
 )
 
 // seriesGroup is a resource attribute that splits metric series, and the metric table column holding it; on
@@ -29,7 +29,7 @@ var (
 	componentGroup = seriesGroup{componentAttribute, "ServiceName"}
 	clusterGroup   = seriesGroup{clusterAttribute, "ClusterId"}
 	nodeGroup      = seriesGroup{nodeAttribute, "NodeName"}
-	podGroup       = seriesGroup{podAttribute, "PodName"}
+	podGroup       = seriesGroup{replicaAttribute, "Replica"}
 )
 
 // systemFields maps the names the system scope filters by to the resource attributes of Loco's

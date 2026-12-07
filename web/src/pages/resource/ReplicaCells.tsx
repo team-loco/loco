@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { replicaState } from "./deployment-progress";
 import { shortName } from "./format";
 import type { RegionView } from "./model";
+import { replicaOf, resourceWorkload } from "@/lib/replica";
+
 import { podUsage, regionReady, replicaLimits, restartCount } from "./replicas";
 
 const USAGE_SPAN_MS = 5 * 60_000;
@@ -189,8 +191,8 @@ export function ReplicaCells({
 						key={replica.uid}
 						replica={replica}
 						region={region}
-						cpu={cpuUsage.get(replica.name)}
-						memory={memoryUsage.get(replica.name)}
+						cpu={cpuUsage.get(replicaOf(replica.name, resourceWorkload(resourceId)))}
+						memory={memoryUsage.get(replicaOf(replica.name, resourceWorkload(resourceId)))}
 						logsHref={replicaLogsHref(replica.name)}
 						usageHidden={usageHidden}
 					/>

@@ -856,6 +856,13 @@
       },
       "additionalProperties": false
     },
+    "sdkResourceAttributes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
     "workloadCollector": {
       "type": "object"
     }

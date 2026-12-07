@@ -361,7 +361,7 @@ true
     fieldRef:
       fieldPath: metadata.name
 - name: OTEL_RESOURCE_ATTRIBUTES
-  value: {{ printf "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),loco.region=%s" (required "platformTelemetry.region is required when platform telemetry is enabled" .Values.platformTelemetry.region) | quote }}
+  value: {{ printf "service.instance.id=$(LOCO_POD_UID),loco.replica=$(LOCO_POD_NAME),loco.region=%s" (required "platformTelemetry.region is required when platform telemetry is enabled" .Values.platformTelemetry.region) | quote }}
 {{- end }}
 {{- end -}}
 {{- end -}}

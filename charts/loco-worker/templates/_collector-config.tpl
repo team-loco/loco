@@ -10,6 +10,20 @@
 {{- if eq .name "workloadCollector" -}}
 {{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
 {{- end -}}
+{{/* Every OTLP entry point drops what SDK resource detectors add, right after the client's tenancy. */}}
+{{- if hasKey $config.processors "resource/strip_tenancy" -}}
+{{- $_ := set $config.processors "transform/sdk_resource" (include "loco-worker.sdkResourceTransform" .root | fromYaml) -}}
+{{- range $config.service.pipelines -}}
+{{- $processors := list -}}
+{{- range .processors -}}
+{{- $processors = append $processors . -}}
+{{- if eq . "resource/strip_tenancy" -}}
+{{- $processors = append $processors "transform/sdk_resource" -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set . "processors" $processors -}}
+{{- end -}}
+{{- end -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
 {{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
@@ -113,7 +127,7 @@
 {{- end -}}
 {{- $_ := set $config.service.pipelines.logs "processors" $processors -}}
 {{- if $settings.logs.enabled -}}
-{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/log_replica" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
+{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/replica" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
 {{- end -}}
 {{- $excluded := index $config.receivers "file_log" "exclude" | default list -}}
 {{- range $collectorName := list "nodeCollector" "workloadCollector" "clusterCollector" -}}
@@ -127,7 +141,7 @@
 {{- else -}}
 {{- $receivers = list "k8s_cluster" "otlp/platform" -}}
 {{- $podUID := index $config.processors "k8s_attributes/pod_uid" -}}
-{{- $_ := set $config.processors $podIdentity (dict "passthrough" false "pod_association" $podUID.pod_association "extract" (dict "metadata" (list "k8s.pod.uid") "labels" (list $platformLabel))) -}}
+{{- $_ := set $config.processors $podIdentity (dict "passthrough" false "pod_association" $podUID.pod_association "extract" (dict "metadata" (list "k8s.pod.uid" "k8s.deployment.name" "k8s.statefulset.name" "k8s.daemonset.name" "k8s.job.name") "labels" (list $platformLabel))) -}}
 {{- $_ := set $config.receivers "otlp/platform" (dict "protocols" (dict "http" (dict "endpoint" (printf "${env:MY_POD_IP}:%v" (include "loco-worker.platformOTLPPort" .root))))) -}}
 {{- $_ := set $config.receivers "prometheus/capacity" (include "loco-worker.capacityScrape" .root | fromYaml) -}}
 {{- $_ := set $config.service.pipelines "metrics/capacity" (dict "receivers" (list "prometheus/capacity") "processors" (list "memory_limiter" "resource/platform")) -}}
@@ -140,7 +154,7 @@
 {{- end -}}
 {{- $components := dict .root.Values.controller.name "loco-controller" "loco-build-controller" "loco-build-controller" -}}
 {{- $_ := set $config.processors "transform/platform_component" (include "loco-worker.componentTransform" $components | fromYaml) -}}
-{{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/platform" $podIdentity "transform/platform_component" "resource/platform")) -}}
+{{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/platform" $podIdentity "transform/platform_component" "transform/replica" "resource/platform")) -}}
 {{- if eq $platformExporter $exporterName -}}
 {{/* The platform pipeline stores node, cluster and platform-namespace metrics; the application pipeline keeps the rest. */}}
 {{- $_ := set $config.processors "filter/platform_copies" (dict "error_mode" "propagate" "metric_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] == nil or IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}
@@ -163,7 +177,7 @@
 {{- define "loco-worker.collectorSelfTelemetry" -}}
 {{- $endpoint := "127.0.0.1:8888" -}}
 {{- $_ := set .config.receivers "otlp/self" (dict "protocols" (dict "http" (dict "endpoint" $endpoint))) -}}
-{{- $resource := list (dict "name" "service.name" "value" (include "opentelemetry-collector.fullname" .collector)) (dict "name" "k8s.pod.name" "value" "${env:OTEL_K8S_POD_NAME}") (dict "name" "k8s.node.name" "value" "${env:OTEL_K8S_NODE_NAME}") -}}
+{{- $resource := list (dict "name" "service.name" "value" (include "opentelemetry-collector.fullname" .collector)) (dict "name" "loco.replica" "value" "${env:OTEL_K8S_POD_NAME}") (dict "name" "k8s.node.name" "value" "${env:OTEL_K8S_NODE_NAME}") -}}
 {{- $interval := toString .interval -}}
 {{- $intervalMs := mul (trimSuffix "m" (trimSuffix "s" $interval) | int) (ternary 60000 1000 (hasSuffix "m" $interval)) -}}
 {{- $reader := dict "periodic" (dict "interval" $intervalMs "exporter" (dict "otlp" (dict "protocol" "http/protobuf" "endpoint" (printf "http://%s/v1/metrics" $endpoint)))) -}}
@@ -183,6 +197,16 @@
 {{- $statements = append $statements (printf "set(attributes[\"service.name\"], %s) where attributes[\"k8s.deployment.name\"] == %s" ($component | toJson) ($workload | toJson)) -}}
 {{- end -}}
 {{- dict "error_mode" "propagate" "metric_statements" (list (dict "context" "resource" "statements" $statements)) | toYaml -}}
+{{- end -}}
+
+{{/* Deletes the resource attributes of sdkResourceAttributes from every signal. */}}
+{{- define "loco-worker.sdkResourceTransform" -}}
+{{- $statements := list -}}
+{{- range .Values.sdkResourceAttributes -}}
+{{- $statements = append $statements (printf "delete_matching_keys(attributes, %s)" (toJson .)) -}}
+{{- end -}}
+{{- $group := list (dict "context" "resource" "statements" $statements) -}}
+{{- dict "error_mode" "ignore" "log_statements" $group "metric_statements" $group "trace_statements" $group | toYaml -}}
 {{- end -}}
 
 {{/* Marks the records of platformServices.names with loco.platform.component and drops the listed attributes from them. */}}

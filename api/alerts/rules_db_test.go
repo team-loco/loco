@@ -122,7 +122,7 @@ func store(t *testing.T, e *Evaluator, sum bool, cluster, pod, metric string, at
 		"loco.workspace.id":   systemtenant.WorkspaceID,
 		"loco.retention.days": "1",
 		"loco.cluster.id":     cluster,
-		"k8s.pod.name":        pod,
+		"loco.replica":        pod,
 		"k8s.pod.uid":         cluster + "/" + pod,
 		"k8s.container.name":  "main",
 	}

@@ -124,7 +124,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: OTEL_RESOURCE_ATTRIBUTES
-            value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),k8s.namespace.name=loco-system"
+            value: "service.instance.id=$(LOCO_POD_UID),loco.replica=$(LOCO_POD_NAME),k8s.namespace.name=loco-system"
         template: templates/agent-deployment.yaml
       - equal:
           path: spec.selector
@@ -207,7 +207,7 @@ tests:
         template: templates/builds/deployment.yaml
       - contains: &instance
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),k8s.pod.name=$(LOCO_POD_NAME),k8s.namespace.name=loco-system"}
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(LOCO_POD_UID),loco.replica=$(LOCO_POD_NAME),k8s.namespace.name=loco-system"}
         template: templates/controller/deployment.yaml
       - contains: *instance
         template: templates/builds/deployment.yaml

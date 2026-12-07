@@ -5,6 +5,7 @@ import { trafficValue } from "@/lib/traffic";
 import { maybeTsMs } from "@/lib/time";
 
 import { namedSeries, TOP_GROUPS, type SystemScope } from "./system-metrics";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 
 const PERCENT = 100;
 /** The most groups one query keeps. */
@@ -175,7 +176,7 @@ export function pipelineLines(
 		const [sizes = [], capacities = []] = results;
 		scopes.forEach((scope, index) => {
 			const group = sizes[index] ?? [];
-			const podKey = (series: MetricSeries) => `${clusterKey(series, index)}/${label(series, "k8s.pod.name")}`;
+			const podKey = (series: MetricSeries) => `${clusterKey(series, index)}/${label(series, REPLICA_ATTRIBUTE)}`;
 			const caps = capacities[index] ?? [];
 			const named = new Set(group.filter((s) => !s.rest).map(podKey));
 			const folded = peak(caps.filter((c) => c.rest || !named.has(podKey(c))));

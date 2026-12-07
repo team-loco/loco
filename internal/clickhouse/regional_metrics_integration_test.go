@@ -21,7 +21,7 @@ func TestRegionalUsageWeightsPodsByReportedShareBeforeCombiningResources(t *test
 		podSample{testOtherWorkspaceID, testResourceID, podA, f.start, 1000},
 	)
 	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
-	attrs[regionAttribute], attrs[podAttribute] = testWorkerRegion, podA
+	attrs[regionAttribute], attrs[replicaAttribute] = testWorkerRegion, podA
 	if err := f.conn.Exec(
 		t.Context(),
 		"INSERT INTO otel_metrics_gauge (ResourceAttributes,MetricName,TimeUnix,Value) VALUES (?,?,?,?)",

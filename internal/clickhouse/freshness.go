@@ -139,13 +139,13 @@ func (c *Client) CollectorFreshness(
 	args = append(args, nodeCollector, collectorNames, collectorNames)
 	rows, err := c.query(ctx, "CollectorFreshness",
 		`WITH pods AS (
- SELECT ClusterId, PodName, any(ServiceName) AS Service, argMax(NodeName, TimeUnix) AS Node, max(TimeUnix) AS Newest
+ SELECT ClusterId, Replica, any(ServiceName) AS Service, argMax(NodeName, TimeUnix) AS Node, max(TimeUnix) AS Newest
  FROM otel_metrics_gauge
  WHERE WorkspaceId=? AND MetricName=? AND TimeUnix<=? AND (`+spans+`)
- GROUP BY ClusterId, PodName),
+ GROUP BY ClusterId, Replica),
 collectors AS (
- SELECT ClusterId, Service=? AS OnEachNode, if(OnEachNode, Node, PodName) AS Collector, any(Node) AS OnNode,
- countIf(Newest>=w.StaleBefore) AS Fresh, groupArrayIf(PodName, Newest<w.StaleBefore) AS Quiet,
+ SELECT ClusterId, Service=? AS OnEachNode, if(OnEachNode, Node, Replica) AS Collector, any(Node) AS OnNode,
+ countIf(Newest>=w.StaleBefore) AS Fresh, groupArrayIf(Replica, Newest<w.StaleBefore) AS Quiet,
  OnEachNode AND any(w.Listed) AS NodeListChecked,
  NodeListChecked AND (ClusterId, OnNode) NOT IN (SELECT Cluster, Node FROM collector_nodes) AS Gone
  FROM pods JOIN collector_windows w ON w.Cluster=pods.ClusterId

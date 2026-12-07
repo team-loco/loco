@@ -142,7 +142,7 @@ const RESERVED_HINT = { logs: "@resource or @region", traces: "@resource" };
 /** Why an attribute key can't be filtered with @key:value in view, or null when it can. */
 export function queryKeyReason(key: string, view: "logs" | "traces"): string | null {
 	if (BUILTIN_KEYS[view].has(key)) return `@${key} is a built-in field, not this attribute`;
-	if (key.startsWith("loco.") && key !== BUILD_ID_LABEL) return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
+	if (key.startsWith("loco.")) return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
 	if (!QUERY_KEY_RE.test(key)) return `${key} can't be written as a query key`;
 	return null;
 }

@@ -460,7 +460,7 @@ func sumPodMetricsQuery(req *MetricsQuery, timeout time.Duration) (string, []any
 	if req.GetCombineResources() {
 		resource = "''"
 	}
-	identity := "tuple(ClusterId, ResourceAttributes['k8s.pod.uid'], ResourceAttributes['k8s.pod.name'], " +
+	identity := "tuple(ClusterId, ResourceAttributes['k8s.pod.uid'], Replica, " +
 		"ResourceAttributes['k8s.node.name'], ResourceAttributes['k8s.container.name'], mapSort(Attributes))"
 	if source, ok := podMetricSources[req.GetMetricName()]; ok {
 		identity = "tuple(ClusterId, " + source.identity + ")"

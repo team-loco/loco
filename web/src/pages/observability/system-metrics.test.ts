@@ -84,7 +84,7 @@ test("cluster lines take the cluster's name, the control plane and missing IDs t
 
 test("pod lines name their cluster, and each cluster named keeps its own rest", () => {
 	const scope = (cluster: string): SystemScope => ({ attributes: { cluster }, regions: [], byRegion: false });
-	const pod = (cluster: string, name: string) => series({ "loco.cluster.id": cluster, "k8s.pod.name": name });
+	const pod = (cluster: string, name: string) => series({ "loco.cluster.id": cluster, "loco.replica": name });
 	const lines = lineNames(
 		[
 			{ scope: scope("7f3c"), series: [pod("7f3c", "loco-controller-a"), pod("7f3c", ""), series({}, true)] },

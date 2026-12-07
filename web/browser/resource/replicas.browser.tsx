@@ -56,7 +56,7 @@ function replicasFixture({ fresh = false, count = 2 } = {}) {
 				const sampleCount = region.region === WEST ? 2 : 1;
 				return region.replicas.slice(0, sampleCount).map((replica, index) => ({
 					resourceId: "res-1",
-					labels: { "k8s.pod.name": replica.name },
+					labels: { "loco.replica": replica.name.slice(`resource-${fixture.state.resource.id}-`.length) },
 					points: [{ timestamp: timestampFromMs(now - 30_000), value: values[index]! }],
 				}));
 			});

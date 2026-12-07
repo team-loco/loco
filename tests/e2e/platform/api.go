@@ -182,7 +182,7 @@ func (p *Platform) startAgent(ctx context.Context, apiURL, joinToken, tokenFile 
 		env = append(env,
 			"LOCO_CAPACITY_METRICS_ADDRESS="+p.agentCapacityAddress(),
 			"OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:"+strconv.Itoa(p.ports.platformOTLP),
-			"OTEL_RESOURCE_ATTRIBUTES=k8s.pod.name="+agentPod+",k8s.namespace.name="+locoNamespace,
+			"OTEL_RESOURCE_ATTRIBUTES=loco.replica="+agentPod+",k8s.namespace.name="+locoNamespace,
 			"OTEL_METRIC_EXPORT_INTERVAL="+strconv.Itoa(int(agentMetricInterval.Milliseconds())),
 		)
 	}

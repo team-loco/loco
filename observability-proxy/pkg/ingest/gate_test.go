@@ -376,16 +376,16 @@ func requireClusterStamp(t *testing.T, resource pcommon.Resource) {
 	}
 }
 
-// requireLogClusterStamp checks a workspace's log resource drops the cluster the client sent and a
+// requireWorkspaceClusterRemoved checks a workspace's log or span resource drops the cluster the client sent and a
 // resource outside every workspace carries the token's cluster.
-func requireLogClusterStamp(t *testing.T, resource pcommon.Resource) {
+func requireWorkspaceClusterRemoved(t *testing.T, resource pcommon.Resource) {
 	t.Helper()
 	if workspaceOf(resource) == "" {
 		requireClusterStamp(t, resource)
 		return
 	}
 	if value, ok := resource.Attributes().Get(clusterAttribute); ok {
-		t.Fatalf("workspace log resource has %s = %v, want none", clusterAttribute, value.AsRaw())
+		t.Fatalf("workspace resource has %s = %v, want none", clusterAttribute, value.AsRaw())
 	}
 }
 
@@ -449,7 +449,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 		if record.Body().Str() != strconv.FormatBool(true) {
 			t.Fatalf("stored a record that should be rejected: %v", record.Body().Str())
 		}
-		requireLogClusterStamp(t, resourceLogs.Resource())
+		requireWorkspaceClusterRemoved(t, resourceLogs.Resource())
 	}
 
 	tracesRequest := ptraceotlp.NewExportRequestFromTraces(tenancyTraces(now))
@@ -464,7 +464,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 		t.Fatalf("stored %d spans, want %d", captured.traces[0].SpanCount(), wantAccepted)
 	}
 	for i := range captured.traces[0].ResourceSpans().Len() {
-		requireClusterStamp(t, captured.traces[0].ResourceSpans().At(i).Resource())
+		requireWorkspaceClusterRemoved(t, captured.traces[0].ResourceSpans().At(i).Resource())
 	}
 
 	metricsRequest := pmetricotlp.NewExportRequestFromMetrics(tenancyMetrics(now))

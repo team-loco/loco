@@ -4,11 +4,11 @@ import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 import { readyIn } from "@/lib/activity-deploys";
 import { getServiceSpec, placementIn, regionTarget } from "@/lib/deployment-utils";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 import { maybeTsMs } from "@/lib/time";
 
 import { regionDeployment, type RegionView } from "./model";
 
-export const POD_LABEL = "k8s.pod.name";
 /** Two collection intervals of the worker's kubeletstats receiver. */
 const USAGE_FRESH_MS = 120_000;
 
@@ -28,11 +28,11 @@ export function replicaLimits(region: RegionView, replica: Replica): { cpuMilli:
 	return { cpuMilli: parseCpuMilli(target?.cpu ?? ""), memoryMi: parseMemMi(target?.memory ?? "") };
 }
 
-/** Each pod's newest value from pod-grouped series, leaving out pods without a recent sample. */
+/** Each replica's newest value from pod-grouped series, leaving out replicas without a recent sample. */
 export function podUsage(series: readonly MetricSeries[], nowMs: number): Map<string, number> {
 	const usage = new Map<string, number>();
 	for (const s of series) {
-		const pod = s.labels[POD_LABEL];
+		const pod = s.labels[REPLICA_ATTRIBUTE];
 		if (pod === undefined) continue;
 		let newestMs = nowMs - USAGE_FRESH_MS;
 		for (const point of s.points) {

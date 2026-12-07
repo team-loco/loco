@@ -40,15 +40,9 @@ import { ATTRIBUTE_PREFIX, type ColumnKey } from "./columns";
 import { useObs } from "./context";
 import { bodyParts, LEVEL_LABEL, levelStyle } from "./format";
 import { queryKeyReason, quoteValue, withToken, type Token } from "./query";
-import {
-	CLUSTER_ATTRIBUTE,
-	COMPONENT_ATTRIBUTE,
-	logJson,
-	logMessageText,
-	REPLICA_ATTRIBUTE,
-	type LogRow,
-} from "./rows";
+import { CLUSTER_ATTRIBUTE, COMPONENT_ATTRIBUTE, logJson, logMessageText, type LogRow } from "./rows";
 import { parsedLogJson } from "./parsed-log-json";
+import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 import { CopyButton, PanelNav, PlainCode } from "./shared";
 
 const NUMERIC_RE = /^\d+(\.\d+)?$/;

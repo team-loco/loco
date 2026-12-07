@@ -88,7 +88,7 @@ platformTelemetry:
 
 ## Watch the pipeline
 
-Each collector reads its own metrics every `collectionInterval` and sends them through its own platform pipeline and persistent queue, as `service.name` `node-collector`, `workload-collector` or `cluster-collector` with `k8s.pod.name`. It keeps `otelcol_exporter_queue_size`, `otelcol_exporter_queue_capacity`, `otelcol_exporter_send_failed_*`, `otelcol_receiver_refused_*`, `otelcol_processor_memory_limiter_refused_*` and `otelcol_process_uptime`. Exporters retry until they succeed, so `otelcol_exporter_send_failed_*` counts only records a permanent error dropped. The gateway tracing collector sends its own metrics to the proxy as `gateway-tracing`.
+Each collector reads its own metrics every `collectionInterval` and sends them through its own platform pipeline and persistent queue, as `service.name` `node-collector`, `workload-collector` or `cluster-collector` with `loco.replica` set to its pod name. It keeps `otelcol_exporter_queue_size`, `otelcol_exporter_queue_capacity`, `otelcol_exporter_send_failed_*`, `otelcol_receiver_refused_*`, `otelcol_processor_memory_limiter_refused_*` and `otelcol_process_uptime`. Exporters retry until they succeed, so `otelcol_exporter_send_failed_*` counts only records a permanent error dropped. The gateway tracing collector sends its own metrics to the proxy as `gateway-tracing`.
 
 The observability proxy exports these metrics over OTLP, each naming the sending cluster in the data point's `loco.cluster.id`. A request refused before a token's signature named a cluster, such as one without a valid token, is named `unauthenticated`:
 
@@ -105,7 +105,7 @@ The cluster list opens with a Control plane entry. Its page reads only the telem
 
 ## Watch the data stores
 
-Every minute, one API instance at a time reads the health of PostgreSQL and ClickHouse and exports it as `loco-api` metrics. These samples leave out `k8s.pod.name`, `service.instance.id` and `service.version`, so each metric stays one series whichever instance or release took it.
+Every minute, one API instance at a time reads the health of PostgreSQL and ClickHouse and exports it as `loco-api` metrics. These samples leave out `loco.replica`, `service.instance.id` and `service.version`, so each metric stays one series whichever instance or release took it.
 
 | Metric | What it measures |
 | --- | --- |
