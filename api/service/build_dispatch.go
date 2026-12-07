@@ -468,7 +468,7 @@ func (s *AgentServer) recordBuildStatus(
 ) error {
 	stage := status.GetStage()
 	if stage != "" && !slices.Contains(loco.BuildStages, loco.BuildStage(stage)) {
-		slog.WarnContext(ctx, "ignoring invalid build stage", "build_id", buildID, "stage", stage)
+		slog.DebugContext(ctx, "ignoring invalid build stage", "build_id", buildID, "stage", stage)
 		stage = ""
 	}
 	var stageSince time.Time

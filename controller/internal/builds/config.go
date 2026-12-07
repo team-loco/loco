@@ -23,7 +23,7 @@ var (
 	errNoConfig    = errors.New("the build settings are missing; the loco-worker chart sets them")
 	errNoNamespace = errors.New("namespace is required")
 	errNoImages    = errors.New("builderImage, buildkitImage and railpackImage are required")
-	// BuildKit pulls the Railpack frontend by this reference, so only a digest keeps it equal to the prepare step's image.
+	// The prepare step and BuildKit must load the same Railpack image.
 	errRailpackDigest = errors.New("railpackImage.tag must pin a digest")
 	errNoTimeout      = errors.New("timeout must be positive")
 	errNoDownload     = errors.New("downloadTimeout must be positive")
