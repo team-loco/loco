@@ -24,7 +24,8 @@ import {
 	type TraceSummary,
 } from "../traces";
 import { useTraceResources } from "./TraceColors";
-import { attributeGroups, spanAttributes, ATTRIBUTE_TABS } from "./attributes";
+import { attributeGroups } from "@/lib/attribute-groups";
+import { spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
 type DetailFilter = { key: string; value: string };
 

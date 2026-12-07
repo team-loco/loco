@@ -284,9 +284,9 @@ test("resource columns, creators and pinned controls remain reachable while the 
 	const columns = table.getByRole("button", { name: "Add a column", exact: true });
 	columns.element().focus({ preventScroll: true });
 	await userEvent.keyboard("{Enter}");
-	await expect.element(page.getByRole("menuitemcheckbox", { name: "Created", exact: true })).toBeVisible();
-	for (const item of page.getByRole("menuitemcheckbox").elements())
-		if (item.getAttribute("aria-checked") !== "true") await page.elementLocator(item).click();
+	await expect.element(page.getByRole("option", { name: "Created", exact: true })).toBeVisible();
+	for (const item of page.getByRole("option").elements())
+		if (item.getAttribute("aria-selected") !== "true") await page.elementLocator(item).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(table.getByRole("columnheader", { name: "Image", exact: true })).toBeVisible();
 	const row = table.getByRole("row").filter({ hasText: "api" }).first();
@@ -302,10 +302,10 @@ test("resource columns, creators and pinned controls remain reachable while the 
 	await onTop(columns);
 	await onTop(actions);
 	await columns.click();
-	await expect.element(page.getByRole("menuitemcheckbox", { name: "Image", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "Image", exact: true })).toBeVisible();
 	await expect
-		.element(page.getByRole("menuitemcheckbox", { name: "Est. cost", exact: true }))
-		.toHaveAttribute("aria-checked", "true");
+		.element(page.getByRole("option", { name: "Est. cost", exact: true }))
+		.toHaveAttribute("aria-selected", "true");
 	await userEvent.keyboard("{Escape}");
 	await row.getByRole("cell").nth(4).click();
 	await expect.poll(() => router.state.location.pathname).toBe(`${base}/resource/res-1`);
@@ -526,12 +526,12 @@ for (const view of ["dashboard", "resources"] as const) {
 		const location = router.state.location.pathname;
 		await onTop(picker);
 		await picker.click();
-		await expect.element(page.getByRole("menuitemcheckbox", { name: "Resource", exact: true })).not.toBeInTheDocument();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await expect.element(page.getByRole("option", { name: "Resource", exact: true })).not.toBeInTheDocument();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).not.toBeInTheDocument();
 		await picker.click();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).toBeInTheDocument();
 		expect(router.state.location.pathname).toBe(location);
@@ -563,12 +563,10 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 			tokens: "Token",
 			webhooks: "Endpoint",
 		};
-		await expect
-			.element(page.getByRole("menuitemcheckbox", { name: identity[view], exact: true }))
-			.not.toBeInTheDocument();
-		await expect.element(page.getByRole("menuitemcheckbox", { name: "Actions", exact: true })).not.toBeInTheDocument();
-		await expect.element(page.getByRole("menuitemcheckbox", { name: "", exact: true })).not.toBeInTheDocument();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await expect.element(page.getByRole("option", { name: identity[view], exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("option", { name: "Actions", exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("option", { name: "", exact: true })).not.toBeInTheDocument();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect
 			.element(tableFor(view).getByRole("columnheader", { name: label, exact: true }))
@@ -580,7 +578,7 @@ for (const view of (Object.keys(views) as View[]).filter((candidate) => candidat
 			.element(tableFor(view).getByRole("columnheader", { name: label, exact: true }))
 			.not.toBeInTheDocument();
 		await picker().click();
-		await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(tableFor(view).getByRole("columnheader", { name: label, exact: true })).toBeVisible();
 	});

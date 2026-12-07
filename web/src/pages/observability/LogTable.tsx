@@ -1,3 +1,4 @@
+import { attributeGroup } from "@/lib/attribute-groups";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ReactNode } from "react";
@@ -13,6 +14,7 @@ import {
 	type ColumnWidths,
 	MAX_COLUMN_WIDTH,
 	MIN_COLUMN_WIDTH,
+	ATTRIBUTE_PREFIX,
 	columnLabel,
 	columnValue,
 	columnWidth,
@@ -120,15 +122,31 @@ export function LogTable({
 }) {
 	const { installation } = useObs();
 	const pickable = pickableColumns(installation);
+	const attributes = rows.flatMap((row) => [
+		...Object.keys(row.entry.resourceAttributes),
+		...Object.keys(row.entry.logAttributes),
+	]);
+	const choices = [...new Set([...pickable, ...columns, ...attributes.map((key) => ATTRIBUTE_PREFIX + key)])];
 	const table = useDataTable("logs", {
 		columnPicker: {
+			loading,
 			columns,
 			onColumns,
-			options: [...pickable, ...columns.filter((c) => !pickable.includes(c))].map((key) => ({
-				key,
-				label: columnLabel(key),
-				mono: !pickable.includes(key),
-			})),
+			onAddColumn: (key) => {
+				const id = ATTRIBUTE_PREFIX + key;
+				if (!columns.includes(id)) onColumns([...columns, id]);
+			},
+			options: choices.map((key) => {
+				const attribute = key.startsWith(ATTRIBUTE_PREFIX);
+				const name = attribute ? key.slice(ATTRIBUTE_PREFIX.length) : undefined;
+				return {
+					key,
+					...(name === undefined ? {} : { attributeKey: name }),
+					group: name === undefined ? "Columns" : attributeGroup(name),
+					label: columnLabel(key),
+					mono: attribute,
+				};
+			}),
 		},
 		columns: logColumns({ columns, dated, words, onColumns }),
 		data: rows,

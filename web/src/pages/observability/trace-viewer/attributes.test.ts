@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
-import { attributeGroups, spanAttributes } from "./attributes";
+import { attributeGroups } from "@/lib/attribute-groups";
+import { spanAttributes } from "./attributes";
 
 test("attribute tabs retain custom resource fields and separate infrastructure namespaces", () => {
 	const span = create(TraceSpanSchema, {
@@ -37,6 +38,8 @@ test("attribute groups follow namespaces in first-seen order and collect the res
 			["network.protocol.name", "http"],
 			["http.response.status_code", "504"],
 			["retries", "2"],
+			["constructor", "factory"],
+			["toString.value", "summary"],
 		]),
 	).toEqual([
 		["RPC", [["rpc.system", "grpc"]]],
@@ -52,6 +55,8 @@ test("attribute groups follow namespaces in first-seen order and collect the res
 			[
 				["payment.attempt", "1"],
 				["retries", "2"],
+				["constructor", "factory"],
+				["toString.value", "summary"],
 			],
 		],
 		[

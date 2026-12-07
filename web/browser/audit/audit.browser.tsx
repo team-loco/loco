@@ -107,7 +107,7 @@ test("column removal and restoration retain Event ID order and distinct copyable
 	expect(headers().slice(0, 5)).toEqual(["Time", "Event ID", "Event", "Target", "Actor"]);
 	await page.getByRole("button", { name: "Remove column Event ID", exact: true }).click();
 	await page.getByRole("button", { name: "Add column", exact: true }).click();
-	await page.getByRole("checkbox", { name: "Event ID", exact: true }).click();
+	await page.getByRole("option", { name: "Event ID", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	expect(headers()[1]).toBe("Event ID");
 	const ids = table().getByRole("button", { name: "Copy event ID", exact: true });
@@ -122,7 +122,7 @@ test("column removal and restoration retain Event ID order and distinct copyable
 	}
 	copy.mockRestore();
 	await page.getByRole("button", { name: "Add column", exact: true }).click();
-	await page.getByRole("checkbox", { name: "Request ID", exact: true }).click();
+	await page.getByRole("option", { name: "Request ID", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(table().getByRole("columnheader", { name: /^Request ID/ })).toBeVisible();
 	await page.getByRole("button", { name: "Remove column Request ID", exact: true }).click();

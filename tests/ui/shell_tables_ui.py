@@ -127,7 +127,7 @@ def ordering(page):
     staging = table.get_by_role("columnheader", name="Staging EU West", exact=True)
     expect(staging).to_have_count(0)
     table.get_by_role("button", name="Add a column", exact=True).click()
-    page.get_by_role("menuitemcheckbox", name="Staging EU West", exact=True).click()
+    page.get_by_role("option", name="Staging EU West", exact=True).click()
     page.keyboard.press("Escape")
     expect(staging).to_be_visible()
     expect(table.get_by_role("checkbox")).to_have_count(0)

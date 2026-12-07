@@ -5,6 +5,7 @@ Paths and commands below are relative to `web/`.
 - **Components**: `src/components/ui/` is stock vendored shadcn and is never edited. All Loco
   styling goes in `src/components/design/<Name>.tsx` wrappers layered on with `cn()`, and pages
   import from `design/`.
+- **Tables**: Column searching, visibility, resizing and drag ordering belong in the shared `DataTable` and its column picker. Callers supply schemas, data and domain constraints; they do not opt into or duplicate these interactions. The picker puts search at the top, groups attribute keys by namespace, and offers an unknown key through the same list.
 - **File names**: a file whose main export is a component is PascalCase (`JobChart.tsx`), a
   hook file is `useName.ts`, and every other module is kebab-case (`job-timeline.ts`), `.tsx`
   included. A test file takes its subject's name. Hooks that `src/components/ui/` imports keep the
