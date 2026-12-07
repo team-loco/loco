@@ -159,10 +159,7 @@ func (s *BuildServer) CreateBuild(
 		originEnvironmentID = &originID
 	}
 
-	buildID, err := uuid.NewV7()
-	if err != nil {
-		return nil, fmt.Errorf("generate build id: %w", err)
-	}
+	buildID := uuid.Must(uuid.NewV7())
 	sourceKey := buildsource.Key(buildID)
 
 	issuedAt := s.now()

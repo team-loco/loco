@@ -262,10 +262,7 @@ func TestWorkspaceWebhookAPIHidesInstallWebhooks(t *testing.T) {
 	t.Parallel()
 	f := newWebhookFixture(t)
 	s := NewWebhookServer(f.pool, f.queries, f.provider, false, limits.Defaults())
-	secret, err := webhooksig.NewSecret()
-	if err != nil {
-		t.Fatalf("secret: %v", err)
-	}
+	secret := webhooksig.NewSecret()
 	if syncErr := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []dbtest.Webhook{
 		{URL: installURL, Secret: secret, EventTypes: []string{}},
 	}); syncErr != nil {
@@ -592,10 +589,7 @@ func TestSendTestEventReachesOnlyItsWebhook(t *testing.T) {
 	t.Parallel()
 	f := newWebhookFixture(t)
 	s := NewWebhookServer(f.pool, f.queries, f.provider, false, limits.Defaults())
-	secret, err := webhooksig.NewSecret()
-	if err != nil {
-		t.Fatalf("secret: %v", err)
-	}
+	secret := webhooksig.NewSecret()
 	if syncErr := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []dbtest.Webhook{
 		{URL: installURL, Secret: secret, EventTypes: []string{}},
 	}); syncErr != nil {

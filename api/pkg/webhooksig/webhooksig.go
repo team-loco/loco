@@ -26,12 +26,10 @@ const (
 
 var ErrInvalidSecret = errors.New("webhook secret is malformed")
 
-func NewSecret() (string, error) {
+func NewSecret() string {
 	b := make([]byte, secretBytes)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate webhook secret: %w", err)
-	}
-	return secretPrefix + base64.StdEncoding.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return secretPrefix + base64.StdEncoding.EncodeToString(b)
 }
 
 // Sign returns the Webhook-Signature header value for a message.

@@ -18,12 +18,7 @@ func ResolveRequestID(existing string) string {
 	if existing != "" {
 		return existing
 	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		slog.Warn("failed to generate request ID, using empty string", "error", err)
-		return ""
-	}
-	return id.String()
+	return uuid.Must(uuid.NewV7()).String()
 }
 
 type requestIDKey struct{}

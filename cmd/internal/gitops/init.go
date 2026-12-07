@@ -88,9 +88,7 @@ func Init(options InitOptions) error {
 	}
 
 	seal := make([]byte, 32)
-	if _, err := rand.Read(seal); err != nil {
-		return err
-	}
+	_, _ = rand.Read(seal)
 	for _, secret := range []struct {
 		path, name string
 		data       map[string]string

@@ -46,10 +46,7 @@ func (f *fixture) seedInstall(t *testing.T, hooks ...dbtest.Webhook) {
 
 func newSecret(t *testing.T) string {
 	t.Helper()
-	secret, err := webhooksig.NewSecret()
-	if err != nil {
-		t.Fatalf("secret: %v", err)
-	}
+	secret := webhooksig.NewSecret()
 	return secret
 }
 

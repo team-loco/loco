@@ -45,10 +45,7 @@ func newTestProvider(t *testing.T, fake *transittest.Fake) transitProvider {
 
 func testDEK(t *testing.T) []byte {
 	t.Helper()
-	dek, err := NewDEK()
-	if err != nil {
-		t.Fatalf("dek: %v", err)
-	}
+	dek := NewDEK()
 	return dek
 }
 

@@ -17,10 +17,7 @@ func SealSecretWithNewKey(
 	id uuid.UUID,
 	secret string,
 ) (secretkeys.WrappedKey, []byte, error) {
-	dek, err := secretkeys.NewDEK()
-	if err != nil {
-		return secretkeys.WrappedKey{}, nil, err
-	}
+	dek := secretkeys.NewDEK()
 	defer secretkeys.Zero(dek)
 	key, err := provider.Wrap(ctx, dek, secretkeys.WebhookDEKAAD(id.String()))
 	if err != nil {

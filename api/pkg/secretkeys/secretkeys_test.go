@@ -14,10 +14,7 @@ const (
 )
 
 func TestSealOpenRoundTripWithAAD(t *testing.T) {
-	dek, err := NewDEK()
-	if err != nil {
-		t.Fatalf("dek: %v", err)
-	}
+	dek := NewDEK()
 	aad := SecretAAD(workspaceID, environmentID, "STRIPE_API_KEY", 1)
 	nonce, ciphertext, err := Seal(dek, []byte("sk_live_123"), aad)
 	if err != nil {
@@ -74,10 +71,7 @@ func TestAADLayout(t *testing.T) {
 }
 
 func TestSealUsesAFreshNonceEveryTime(t *testing.T) {
-	dek, err := NewDEK()
-	if err != nil {
-		t.Fatalf("dek: %v", err)
-	}
+	dek := NewDEK()
 	aad := DEKAAD(environmentID)
 	first, _, err := Seal(dek, []byte("v"), aad)
 	if err != nil {
@@ -99,10 +93,7 @@ func TestSealRejectsShortKey(t *testing.T) {
 }
 
 func TestZeroClearsKeyMaterial(t *testing.T) {
-	dek, err := NewDEK()
-	if err != nil {
-		t.Fatalf("dek: %v", err)
-	}
+	dek := NewDEK()
 	Zero(dek)
 	if !bytes.Equal(dek, make([]byte, KeySize)) {
 		t.Fatal("dek still holds key material")

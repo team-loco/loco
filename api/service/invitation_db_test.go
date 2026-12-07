@@ -58,10 +58,7 @@ func TestInvitationEventsCarryEmailDetails(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	secret, secretErr := webhooksig.NewSecret()
-	if secretErr != nil {
-		t.Fatal(secretErr)
-	}
+	secret := webhooksig.NewSecret()
 	if err := dbtest.SeedInstallWebhooks(
 		t.Context(),
 		o.api.pool,

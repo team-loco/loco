@@ -30,10 +30,7 @@ func TestSignPinsWireFormat(t *testing.T) {
 }
 
 func TestSignedRequestVerifies(t *testing.T) {
-	secret, err := webhooksig.NewSecret()
-	if err != nil {
-		t.Fatalf("secret: %v", err)
-	}
+	secret := webhooksig.NewSecret()
 	req, err := webhooksig.NewSignedRequest(
 		t.Context(), "https://hook.test/x", []string{secret}, "msg_1", []byte(fixedBody),
 	)
@@ -56,10 +53,7 @@ func TestSignedRequestVerifies(t *testing.T) {
 }
 
 func TestSignedRequestVerifiesWithEverySecret(t *testing.T) {
-	current, err := webhooksig.NewSecret()
-	if err != nil {
-		t.Fatalf("secret: %v", err)
-	}
+	current := webhooksig.NewSecret()
 	req, err := webhooksig.NewSignedRequest(
 		t.Context(), "https://hook.test/x", []string{current, fixedSecret}, "msg_1", []byte(fixedBody),
 	)
