@@ -42,7 +42,7 @@ export function useTailLogs(options: UseTailLogsOptions) {
 	const streamKey = JSON.stringify([
 		enabled,
 		createConnectQueryKey({ schema: service, transport, cardinality: "finite" }),
-		{ ...request, since: sinceMs ?? null },
+		{ ...request, params: { ...request.params, startTime: undefined }, since: sinceMs ?? null },
 	]);
 	const [tail, setTail] = useState<TailState>({ key: streamKey, ...NO_TAIL });
 	if (tail.key !== streamKey) {

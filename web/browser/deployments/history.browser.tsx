@@ -309,6 +309,18 @@ test("build links filter deployments and historical failures keep bounded logs a
 	expect(api.requests(BuildService, "cancelBuild")).toHaveLength(0);
 });
 
+test("a running build tails logs from its start time when expanded", async () => {
+	const { api, builds } = await renderHistory();
+	const running = builds[1]!;
+	await section().getByRole("tab", { name: "Builds", exact: true }).click();
+	await section()
+		.getByRole("button", { name: `Show build ${running.id.slice(-8)}`, exact: true })
+		.click();
+	await expect
+		.poll(() => api.requests(ObservabilityService, "tailLogs").find((r) => r.params?.query === `@build:${running.id}`))
+		.toMatchObject({ scope: { environmentId: "" }, params: { startTime: running.startedAt } });
+});
+
 test("public networking reports the absence of an application domain", async () => {
 	const fixture = historyFixture();
 	await setup("resource", [1280, 900], fixture.api, "?env=production&tab=settings");
