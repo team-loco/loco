@@ -5,6 +5,7 @@ import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { renderConsole } from "../fixture";
 import { base, setup } from "../dashboard/dashboard-fixture";
 import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	DeploymentService,
 	ListDeploymentsResponseSchema,
@@ -309,16 +310,19 @@ test("build links filter deployments and historical failures keep bounded logs a
 	expect(api.requests(BuildService, "cancelBuild")).toHaveLength(0);
 });
 
-test("a running build tails logs from its start time when expanded", async () => {
-	const { api, builds } = await renderHistory();
-	const running = builds[1]!;
+test("a running build tails logs from its creation time when expanded", async () => {
+	const fixture = historyFixture();
+	const running = fixture.builds[1]!;
+	running.createdAt = timestampFromMs(1_760_000_000_123);
+	running.startedAt = timestampFromMs(1_760_000_001_234);
+	const { api } = await renderHistory(fixture);
 	await section().getByRole("tab", { name: "Builds", exact: true }).click();
 	await section()
 		.getByRole("button", { name: `Show build ${running.id.slice(-8)}`, exact: true })
 		.click();
 	await expect
 		.poll(() => api.requests(ObservabilityService, "tailLogs").find((r) => r.params?.query === `@build:${running.id}`))
-		.toMatchObject({ scope: { environmentId: "" }, params: { startTime: running.startedAt } });
+		.toMatchObject({ scope: { environmentId: "" }, params: { startTime: running.createdAt } });
 });
 
 test("public networking reports the absence of an application domain", async () => {
