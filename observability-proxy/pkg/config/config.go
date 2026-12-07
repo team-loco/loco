@@ -72,7 +72,7 @@ func Load() *Config {
 	cfg := &Config{
 		TracingEnabled:  endpoint != "" || tracesEndpoint != "",
 		MetricsEnabled:  endpoint != "" || metricsEndpoint != "",
-		Port:            requiredIntEnv("PORT"),
+		Port:            envconfig.RequiredInt("PORT"),
 		ControlPlaneURL: requiredStringEnv("CONTROL_PLANE_URL"),
 		ClickHouseDB:    requiredIdentifierEnv("CLICKHOUSE_DB"),
 
@@ -83,9 +83,9 @@ func Load() *Config {
 		MigrationLockRetry:     envconfig.PositiveDuration("MIGRATION_LOCK_RETRY_PERIOD", defaultMigrationLockRetry),
 
 		ClickHouseIngestURL: requiredStringEnv("CLICKHOUSE_INGEST_URL"),
-		OTLPGRPCPort:        requiredIntEnv("OTLP_GRPC_PORT"),
-		OTLPHTTPPort:        requiredIntEnv("OTLP_HTTP_PORT"),
-		OTLPMaxRequestBytes: positiveIntEnv("OTLP_MAX_REQUEST_BYTES", defaultOTLPMaxRequestBytes),
+		OTLPGRPCPort:        envconfig.RequiredInt("OTLP_GRPC_PORT"),
+		OTLPHTTPPort:        envconfig.RequiredInt("OTLP_HTTP_PORT"),
+		OTLPMaxRequestBytes: int(envconfig.PositiveInt64("OTLP_MAX_REQUEST_BYTES", defaultOTLPMaxRequestBytes)),
 		IngestTimeout:       ingestTimeout,
 		IngestDialTimeout:   ingestDialTimeout,
 
@@ -111,7 +111,7 @@ func Load() *Config {
 		IngestRetryAfter: ttlEnv("INGEST_RETRY_AFTER", defaultIngestRetryAfter),
 
 		SystemIngestToken:   envconfig.String("SYSTEM_INGEST_TOKEN", ""),
-		SystemRetentionDays: positiveInt32Env("SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
+		SystemRetentionDays: envconfig.PositiveInt32("SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
 	}
 	if err := cfg.MigrationLock().Validate(); err != nil {
 		panic(fmt.Errorf("migration lock: %w", err))

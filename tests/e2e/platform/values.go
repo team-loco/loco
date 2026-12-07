@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/team-loco/loco/internal/envconfig"
 	"sigs.k8s.io/yaml"
 )
 
@@ -175,7 +176,7 @@ func kindNodeImage(root string) string {
 	if err := ReadYAML(filepath.Join(root, "agent", "pkg", "cluster", "kubernetes.json"), &versions); err != nil {
 		panic(err)
 	}
-	version := envOr("E2E_KUBERNETES_VERSION", "newest")
+	version := envconfig.String("E2E_KUBERNETES_VERSION", "newest")
 	node, ok := versions[version]
 	if !ok {
 		panic("E2E_KUBERNETES_VERSION must be oldest or newest, got " + version)

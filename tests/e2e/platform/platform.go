@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/team-loco/loco/internal/envconfig"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -178,7 +179,7 @@ func (p *Platform) Run(m *testing.M) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	p.runCtx = ctx
-	if envBool("E2E_TEARDOWN_ONLY") {
+	if envconfig.Bool("E2E_TEARDOWN_ONLY", false) {
 		if err := p.teardown(ctx); err != nil {
 			logf("teardown: %v", err)
 			return 1
@@ -230,21 +231,6 @@ func hash(s string) uint32 {
 	h := fnv.New32a()
 	h.Write([]byte(s))
 	return h.Sum32()
-}
-
-func envOr(name, fallback string) string {
-	if value := os.Getenv(name); value != "" {
-		return value
-	}
-	return fallback
-}
-
-func envBool(name string) bool {
-	value, err := strconv.ParseBool(envOr(name, "false"))
-	if err != nil {
-		panic(fmt.Sprintf("%s must be true or false: %v", name, err))
-	}
-	return value
 }
 
 func logf(format string, args ...any) {

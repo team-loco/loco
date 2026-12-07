@@ -33,15 +33,13 @@ import (
 )
 
 var (
-	errAuditRetention          = errors.New("AUDIT_RETENTION must not be shorter than EVENTS_RETENTION")
-	errAPITokenLifetime        = errors.New("LOCO_API_TOKEN_MAX_LIFETIME must be at least one second")
-	errStreamAuthTimeout       = errors.New("LOCO_STREAM_AUTH_TIMEOUT must not exceed LOCO_STREAM_AUTH_INTERVAL")
-	errDatabaseURLMissing      = errors.New("DATABASE_URL is required")
-	errDatabasePoolSize        = errors.New("DATABASE_MIN_CONNS must not exceed DATABASE_MAX_CONNS")
-	errInvalidPublicImageBytes = errors.New("LOCO_PUBLIC_IMAGE_MAX_BYTES is not a positive integer")
-	errInvalidSourceBytes      = errors.New("LOCO_SOURCE_MAX_BYTES is not a positive integer")
-	errClickHouseDatabase      = errors.New("CLICKHOUSE_DB must be a ClickHouse identifier when CLICKHOUSE_URL is set")
-	errClickHouseTimeout       = errors.New("CLICKHOUSE_QUERY_TIMEOUT must be a whole number of seconds")
+	errAuditRetention     = errors.New("AUDIT_RETENTION must not be shorter than EVENTS_RETENTION")
+	errAPITokenLifetime   = errors.New("LOCO_API_TOKEN_MAX_LIFETIME must be at least one second")
+	errStreamAuthTimeout  = errors.New("LOCO_STREAM_AUTH_TIMEOUT must not exceed LOCO_STREAM_AUTH_INTERVAL")
+	errDatabaseURLMissing = errors.New("DATABASE_URL is required")
+	errDatabasePoolSize   = errors.New("DATABASE_MIN_CONNS must not exceed DATABASE_MAX_CONNS")
+	errClickHouseDatabase = errors.New("CLICKHOUSE_DB must be a ClickHouse identifier when CLICKHOUSE_URL is set")
+	errClickHouseTimeout  = errors.New("CLICKHOUSE_QUERY_TIMEOUT must be a whole number of seconds")
 
 	errInvalidServiceDefault  = errors.New("invalid service default")
 	errRegistryAuthPartial    = errors.New("LOCO_REGISTRY_USERNAME and LOCO_REGISTRY_PASSWORD must be set together")
@@ -304,10 +302,8 @@ func newAPIConfig() *APIConfig {
 	databaseListenConfig := newDatabaseListenConfig(database.URL)
 	registryHost := envconfig.String("LOCO_REGISTRY_HOST", "")
 	registryPrefix := envconfig.String("LOCO_REGISTRY_PREFIX", "")
-	sourceMaxBytes := positiveInt64Env("LOCO_SOURCE_MAX_BYTES", defaultSourceMaxBytes, errInvalidSourceBytes)
-	publicImageMaxBytes := positiveInt64Env(
-		"LOCO_PUBLIC_IMAGE_MAX_BYTES", defaultPublicImageMaxBytes, errInvalidPublicImageBytes,
-	)
+	sourceMaxBytes := envconfig.PositiveInt64("LOCO_SOURCE_MAX_BYTES", defaultSourceMaxBytes)
+	publicImageMaxBytes := envconfig.PositiveInt64("LOCO_PUBLIC_IMAGE_MAX_BYTES", defaultPublicImageMaxBytes)
 	sourceBucket := newSourceBucketConfig()
 	serviceDefaults := newServiceDefaults()
 	serviceDefaults.TargetPlatform = targetPlatform
@@ -334,8 +330,8 @@ func newAPIConfig() *APIConfig {
 		panic(fmt.Errorf("%w: timeout %s, interval %s", errStreamAuthTimeout, streamAuth.Timeout, streamAuth.Interval))
 	}
 	streamLimits := interceptor.StreamLimits{
-		PerReplica:   positiveInt32Env("LOCO_MAX_STREAMS", defaultMaxStreams),
-		PerPrincipal: positiveInt32Env("LOCO_MAX_CALLER_STREAMS", defaultMaxCallerStreams),
+		PerReplica:   envconfig.PositiveInt32("LOCO_MAX_STREAMS", defaultMaxStreams),
+		PerPrincipal: envconfig.PositiveInt32("LOCO_MAX_CALLER_STREAMS", defaultMaxCallerStreams),
 	}
 	signupPolicy := newSignupPolicy()
 	minCLIVersion := newMinCLIVersion()
@@ -359,8 +355,8 @@ func newAPIConfig() *APIConfig {
 	}
 	invitations := newInvitationConfig(webURL)
 	secretLimits := service.SecretConfig{
-		MaxValueBytes:     positiveInt32Env("LOCO_SECRETS_MAX_VALUE_BYTES", defaultSecretMaxValueBytes),
-		MaxPlacementBytes: positiveInt32Env("LOCO_SECRETS_MAX_PLACEMENT_BYTES", defaultSecretMaxPlacementBytes),
+		MaxValueBytes:     envconfig.PositiveInt32("LOCO_SECRETS_MAX_VALUE_BYTES", defaultSecretMaxValueBytes),
+		MaxPlacementBytes: envconfig.PositiveInt32("LOCO_SECRETS_MAX_PLACEMENT_BYTES", defaultSecretMaxPlacementBytes),
 		LockTimeout:       envconfig.PositiveDuration("LOCO_SECRETS_LOCK_TIMEOUT", defaultSecretLockTimeout),
 	}
 
@@ -433,7 +429,7 @@ func newAlertsConfig() alerts.Config {
 		Lookback:              envconfig.PositiveDuration("LOCO_ALERT_LOOKBACK", defaultAlertLookback),
 		CollectorQueuePercent: percentEnv("LOCO_ALERT_COLLECTOR_QUEUE_PERCENT", defaultAlertCollectorQueuePercent),
 		PodLimitPercent:       percentEnv("LOCO_ALERT_POD_LIMIT_PERCENT", defaultAlertPodLimitPercent),
-		AgentReconnects:       positiveInt32Env("LOCO_ALERT_AGENT_RECONNECTS", defaultAlertAgentReconnects),
+		AgentReconnects:       envconfig.PositiveInt32("LOCO_ALERT_AGENT_RECONNECTS", defaultAlertAgentReconnects),
 		ClickHouseDiskPercent: percentEnv("LOCO_ALERT_CLICKHOUSE_DISK_PERCENT", defaultAlertClickHouseDiskPercent),
 		PostgresConnectionsPercent: percentEnv(
 			"LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT", defaultAlertPostgresConnectionsPercent,
@@ -449,7 +445,7 @@ func newAlertsConfig() alerts.Config {
 func newCountLimits() *configv1.CountLimits {
 	counts := limits.Defaults()
 	for _, limit := range limits.All {
-		limit.Set(counts, positiveInt32Env(limit.Env, limit.Value(counts)))
+		limit.Set(counts, envconfig.PositiveInt32(limit.Env, limit.Value(counts)))
 	}
 	return counts
 }
@@ -458,7 +454,7 @@ func newClickHouseConfig() ClickHouseConfig {
 	cfg := ClickHouseConfig{
 		URL:          envconfig.String("CLICKHOUSE_URL", ""),
 		Database:     envconfig.String("CLICKHOUSE_DB", ""),
-		MaxConns:     int(positiveInt32Env("CLICKHOUSE_MAX_CONNS", defaultClickHouseMaxConns)),
+		MaxConns:     int(envconfig.PositiveInt32("CLICKHOUSE_MAX_CONNS", defaultClickHouseMaxConns)),
 		QueryTimeout: envconfig.PositiveDuration("CLICKHOUSE_QUERY_TIMEOUT", defaultClickHouseQueryTimeout),
 	}
 	if cfg.URL != "" && !migrations.IsIdentifier(cfg.Database) {
@@ -474,16 +470,22 @@ func newClickHouseConfig() ClickHouseConfig {
 func newObservabilityConfig(countLimits *configv1.CountLimits) service.ObservabilityConfig {
 	return service.ObservabilityConfig{
 		CountLimits:         countLimits,
-		SystemRetentionDays: positiveInt32Env("LOCO_SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
+		SystemRetentionDays: envconfig.PositiveInt32("LOCO_SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
 		RequestMetricsLimits: chClient.RequestMetricsLimits{
-			MaxGroups:      positiveInt32Env("LOCO_REQUEST_METRICS_MAX_GROUPS", defaultRequestMetricsMaxGroups),
-			MaxMemoryBytes: positiveInt32Env("LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES", defaultRequestMetricsMaxMemory),
-			MaxRowsRead:    positiveInt32Env("LOCO_REQUEST_METRICS_MAX_ROWS_READ", defaultRequestMetricsMaxRowsRead),
+			MaxGroups: envconfig.PositiveInt32("LOCO_REQUEST_METRICS_MAX_GROUPS", defaultRequestMetricsMaxGroups),
+			MaxMemoryBytes: envconfig.PositiveInt32(
+				"LOCO_REQUEST_METRICS_MAX_MEMORY_BYTES",
+				defaultRequestMetricsMaxMemory,
+			),
+			MaxRowsRead: envconfig.PositiveInt32(
+				"LOCO_REQUEST_METRICS_MAX_ROWS_READ",
+				defaultRequestMetricsMaxRowsRead,
+			),
 		},
 		Limits: guardrails.Limits{
-			DefaultLimit: positiveInt32Env("LOCO_OBSERVABILITY_DEFAULT_LIMIT", defaultObservabilityLimit),
-			MaxLimit:     positiveInt32Env("LOCO_OBSERVABILITY_MAX_LIMIT", defaultObservabilityMaxLimit),
-			MaxBuckets:   positiveInt32Env("LOCO_OBSERVABILITY_MAX_BUCKETS", defaultObservabilityMaxBuckets),
+			DefaultLimit: envconfig.PositiveInt32("LOCO_OBSERVABILITY_DEFAULT_LIMIT", defaultObservabilityLimit),
+			MaxLimit:     envconfig.PositiveInt32("LOCO_OBSERVABILITY_MAX_LIMIT", defaultObservabilityMaxLimit),
+			MaxBuckets:   envconfig.PositiveInt32("LOCO_OBSERVABILITY_MAX_BUCKETS", defaultObservabilityMaxBuckets),
 		},
 		MaxTailDuration: envconfig.PositiveDuration(
 			"LOCO_OBSERVABILITY_MAX_TAIL_DURATION",
@@ -493,7 +495,7 @@ func newObservabilityConfig(countLimits *configv1.CountLimits) service.Observabi
 }
 
 func newDatabaseConfig() db.Config {
-	maxConns := positiveInt32Env("DATABASE_MAX_CONNS", defaultDatabaseMaxConns)
+	maxConns := envconfig.PositiveInt32("DATABASE_MAX_CONNS", defaultDatabaseMaxConns)
 	cfg := db.Config{
 		URL:              envconfig.String("DATABASE_URL", ""),
 		PoolAddress:      envconfig.String("DATABASE_POOL_ADDRESS", ""),
@@ -667,7 +669,7 @@ func newSourceBucketConfig() sourcebucket.Config {
 }
 
 func applyAttemptsEnv() int32 {
-	attempts := positiveInt32Env("LOCO_APPLY_ATTEMPTS", defaultApplyAttempts)
+	attempts := envconfig.PositiveInt32("LOCO_APPLY_ATTEMPTS", defaultApplyAttempts)
 	if attempts > maxApplyAttempts {
 		panic(fmt.Errorf("LOCO_APPLY_ATTEMPTS %d exceeds %d", attempts, maxApplyAttempts))
 	}
@@ -689,10 +691,10 @@ func newServiceDefaults() servicedefaults.Defaults {
 		HealthTimeout:            envconfig.Int32("LOCO_DEFAULT_HEALTH_TIMEOUT", defaultHealthTimeout),
 		HealthFailThreshold:      envconfig.Int32("LOCO_DEFAULT_HEALTH_FAIL_THRESHOLD", defaultHealthFailThresh),
 		HealthStartupGracePeriod: envconfig.Int32("LOCO_DEFAULT_HEALTH_STARTUP_GRACE_PERIOD", defaultHealthGracePeriod),
-		MaxRestarts:              positiveInt32Env("LOCO_DEFAULT_MAX_RESTARTS", defaultMaxRestarts),
-		DeployTimeout:            positiveInt32Env("LOCO_DEFAULT_DEPLOY_TIMEOUT", defaultDeployTimeout),
-		JobTimeout:               positiveInt32Env("LOCO_DEFAULT_JOB_TIMEOUT", defaultJobTimeout),
-		JobMinInterval:           positiveInt32Env("LOCO_JOB_MIN_INTERVAL", defaultJobMinInterval),
+		MaxRestarts:              envconfig.PositiveInt32("LOCO_DEFAULT_MAX_RESTARTS", defaultMaxRestarts),
+		DeployTimeout:            envconfig.PositiveInt32("LOCO_DEFAULT_DEPLOY_TIMEOUT", defaultDeployTimeout),
+		JobTimeout:               envconfig.PositiveInt32("LOCO_DEFAULT_JOB_TIMEOUT", defaultJobTimeout),
+		JobMinInterval:           envconfig.PositiveInt32("LOCO_JOB_MIN_INTERVAL", defaultJobMinInterval),
 	}
 	if err := defaults.Validate(); err != nil {
 		panic(fmt.Errorf("%w: %w", errInvalidServiceDefault, err))
@@ -789,14 +791,16 @@ func newRegistryTokenAuthConfig(
 
 func newImageSweepConfig(registryHost, registryPrefix string) sweepers.ImageSweepConfig {
 	return sweepers.ImageSweepConfig{
-		RegistryHost:    registryHost,
-		RegistryPrefix:  registryPrefix,
-		Retention:       nonNegativeInt32Env("LOCO_IMAGE_RETENTION", defaultImageRetention),
-		Interval:        envconfig.PositiveDuration("LOCO_IMAGE_SWEEP_INTERVAL", defaultImageSweepInterval),
-		BuildBatch:      positiveInt32Env("LOCO_IMAGE_SWEEP_BUILD_BATCH", defaultImageSweepBuildBatch),
-		RepositoryBatch: int(positiveInt32Env("LOCO_IMAGE_SWEEP_REPOSITORY_BATCH", defaultImageSweepRepositoryBatch)),
-		TagBatch:        int(positiveInt32Env("LOCO_IMAGE_SWEEP_TAG_BATCH", defaultImageSweepTagBatch)),
-		TagMinAge:       envconfig.PositiveDuration("LOCO_IMAGE_SWEEP_TAG_MIN_AGE", defaultImageSweepTagMinAge),
+		RegistryHost:   registryHost,
+		RegistryPrefix: registryPrefix,
+		Retention:      nonNegativeInt32Env("LOCO_IMAGE_RETENTION", defaultImageRetention),
+		Interval:       envconfig.PositiveDuration("LOCO_IMAGE_SWEEP_INTERVAL", defaultImageSweepInterval),
+		BuildBatch:     envconfig.PositiveInt32("LOCO_IMAGE_SWEEP_BUILD_BATCH", defaultImageSweepBuildBatch),
+		RepositoryBatch: int(
+			envconfig.PositiveInt32("LOCO_IMAGE_SWEEP_REPOSITORY_BATCH", defaultImageSweepRepositoryBatch),
+		),
+		TagBatch:  int(envconfig.PositiveInt32("LOCO_IMAGE_SWEEP_TAG_BATCH", defaultImageSweepTagBatch)),
+		TagMinAge: envconfig.PositiveDuration("LOCO_IMAGE_SWEEP_TAG_MIN_AGE", defaultImageSweepTagMinAge),
 	}
 }
 
@@ -805,9 +809,9 @@ func newSourceSweepConfig() sweepers.SourceSweepConfig {
 		Interval:       envconfig.PositiveDuration("LOCO_SOURCE_SWEEP_INTERVAL", defaultSourceSweepInterval),
 		UploadGrace:    envconfig.PositiveDuration("LOCO_SOURCE_SWEEP_UPLOAD_GRACE", defaultSourceUploadGrace),
 		OrphanMinAge:   envconfig.PositiveDuration("LOCO_SOURCE_SWEEP_ORPHAN_MIN_AGE", defaultSourceOrphanMinAge),
-		BuildBatch:     positiveInt32Env("LOCO_SOURCE_SWEEP_BUILD_BATCH", defaultSourceSweepBuildBatch),
-		OrphanPageSize: positiveInt32Env("LOCO_SOURCE_SWEEP_ORPHAN_PAGE_SIZE", defaultSourceOrphanPageSize),
-		OrphanMaxPages: int(positiveInt32Env("LOCO_SOURCE_SWEEP_ORPHAN_MAX_PAGES", defaultSourceOrphanMaxPages)),
+		BuildBatch:     envconfig.PositiveInt32("LOCO_SOURCE_SWEEP_BUILD_BATCH", defaultSourceSweepBuildBatch),
+		OrphanPageSize: envconfig.PositiveInt32("LOCO_SOURCE_SWEEP_ORPHAN_PAGE_SIZE", defaultSourceOrphanPageSize),
+		OrphanMaxPages: int(envconfig.PositiveInt32("LOCO_SOURCE_SWEEP_ORPHAN_MAX_PAGES", defaultSourceOrphanMaxPages)),
 	}
 }
 
@@ -880,7 +884,7 @@ func newAgentConfig(defaults servicedefaults.Defaults) service.AgentConfig {
 		AssertionMaxLifetime: assertionLifetime,
 		JoinTokenTTL:         joinTokenTTL,
 		ApplyAttempts:        applyAttemptsEnv(),
-		ApplyRetryDelay:      positiveInt32Env("LOCO_APPLY_RETRY_DELAY", defaultApplyRetryDelay),
+		ApplyRetryDelay:      envconfig.PositiveInt32("LOCO_APPLY_RETRY_DELAY", defaultApplyRetryDelay),
 		WorkspaceNamespaceGrace: envconfig.PositiveDuration(
 			"LOCO_WORKSPACE_NAMESPACE_GRACE",
 			defaultWorkspaceNamespaceGrace,

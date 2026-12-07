@@ -92,3 +92,47 @@ func TestPositiveDuration(t *testing.T) {
 		t.Errorf("panic = %v, want %v", err, ErrNotPositive)
 	}
 }
+
+func TestPositiveInt32(t *testing.T) {
+	t.Setenv(testEnvName, "")
+	if got := PositiveInt32(testEnvName, testEnvFallback); got != testEnvFallback {
+		t.Errorf("unset = %d, want the fallback", got)
+	}
+	t.Setenv(testEnvName, "0")
+	err := panicValue(t, func() { PositiveInt32(testEnvName, testEnvFallback) })
+	if !errors.Is(err, ErrNotPositive) {
+		t.Errorf("panic = %v, want %v", err, ErrNotPositive)
+	}
+}
+
+func TestPositiveInt64(t *testing.T) {
+	read := func() { PositiveInt64(testEnvName, testEnvFallback) }
+	t.Setenv(testEnvName, "")
+	if got := PositiveInt64(testEnvName, testEnvFallback); got != testEnvFallback {
+		t.Errorf("unset = %d, want the fallback", got)
+	}
+	t.Setenv(testEnvName, "4294967296")
+	if got := PositiveInt64(testEnvName, testEnvFallback); got != 1<<32 {
+		t.Errorf("set = %d, want 4294967296", got)
+	}
+	for value, want := range map[string]error{"0": ErrNotPositive, "-1": ErrNotPositive, "many": ErrInvalidInt} {
+		t.Setenv(testEnvName, value)
+		if err := panicValue(t, read); !errors.Is(err, want) {
+			t.Errorf("%q panic = %v, want %v", value, err, want)
+		}
+	}
+}
+
+func TestRequiredInt(t *testing.T) {
+	read := func() { RequiredInt(testEnvName) }
+	t.Setenv(testEnvName, "8080")
+	if got := RequiredInt(testEnvName); got != 8080 {
+		t.Errorf("set = %d, want 8080", got)
+	}
+	for value, want := range map[string]error{"": ErrMissing, "port": ErrInvalidInt} {
+		t.Setenv(testEnvName, value)
+		if err := panicValue(t, read); !errors.Is(err, want) {
+			t.Errorf("%q panic = %v, want %v", value, err, want)
+		}
+	}
+}

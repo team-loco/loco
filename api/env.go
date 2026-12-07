@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -32,26 +31,6 @@ func listEnv(name string) []string {
 		values[i] = strings.TrimSpace(values[i])
 	}
 	return values
-}
-
-func positiveInt64Env(name string, fallback int64, invalid error) int64 {
-	raw := envconfig.String(name, "")
-	if raw == "" {
-		return fallback
-	}
-	parsed, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || parsed <= 0 {
-		panic(fmt.Errorf("%w: %q", invalid, raw))
-	}
-	return parsed
-}
-
-func positiveInt32Env(name string, fallback int32) int32 {
-	value := envconfig.Int32(name, fallback)
-	if value <= 0 {
-		panic(fmt.Errorf("%s %d %w", name, value, envconfig.ErrNotPositive))
-	}
-	return value
 }
 
 func percentEnv(name string, fallback int32) int32 {

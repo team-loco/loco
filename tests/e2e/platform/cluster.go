@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/team-loco/loco/internal/envconfig"
 	"github.com/team-loco/loco/internal/testres"
 )
 
@@ -55,15 +56,15 @@ func NewCluster(shard string) *Cluster {
 	run := runID + "-" + shard
 	dir := filepath.Join(root, "tests", "e2e", "runs", run)
 	c := &Cluster{
-		Version:         envOr("E2E_VERSION", defaultVersion),
+		Version:         envconfig.String("E2E_VERSION", defaultVersion),
 		shard:           shard,
 		root:            root,
 		run:             run,
 		dir:             dir,
 		kubeconfig:      filepath.Join(dir, "kubeconfig"),
 		cluster:         "loco-e2e-" + run,
-		keep:            envBool("E2E_KEEP"),
-		skipBuild:       envBool("E2E_SKIP_BUILD"),
+		keep:            envconfig.Bool("E2E_KEEP", false),
+		skipBuild:       envconfig.Bool("E2E_SKIP_BUILD", false),
 		dockerHubMirror: os.Getenv("DOCKER_HUB_MIRROR"),
 	}
 	c.kubeContext = "kind-" + c.cluster
@@ -96,7 +97,7 @@ func (c *Cluster) Run(m *testing.M, setup func(ctx context.Context) error) int {
 			return 1
 		}
 	}
-	if envBool("E2E_TEARDOWN_ONLY") {
+	if envconfig.Bool("E2E_TEARDOWN_ONLY", false) {
 		return c.teardown(ctx, 0)
 	}
 	code := c.runTests(ctx, m, setup)
