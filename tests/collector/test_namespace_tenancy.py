@@ -229,6 +229,10 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     signal,
                     attrs,
                 )
+            elif signal == "logs":
+                assert "loco.resource.id" not in attrs[0], signal
+                assert attrs[0]["loco.replica"] == "dependency", attrs
+                assert not [key for key in attrs[0] if key.startswith("k8s.")], attrs
             else:
                 assert "loco.resource.id" not in attrs[0], signal
                 assert (
@@ -246,6 +250,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     "loco.environment.id",
                     "loco.resource.id",
                     "k8s.namespace.name",
+                    "loco.replica",
                 )
             ), (signal, attrs)
     finally:

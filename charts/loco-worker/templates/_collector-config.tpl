@@ -100,9 +100,20 @@
 {{- $_ := set $podMetadata.extract "labels" (append $podMetadata.extract.labels $platformLabel) -}}
 {{- $_ := set $config.processors $podIdentity $podMetadata -}}
 {{- $_ := set $config.processors "filter/workload_logs" (dict "error_mode" "propagate" "log_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] != nil and IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}
-{{- $_ := set $config.service.pipelines.logs "processors" (append $config.service.pipelines.logs.processors "filter/workload_logs") -}}
+{{/* Namespace routing reads k8s.namespace.name before transform/workload_logs deletes it. */}}
+{{- if not (has "transform/workload_logs" $config.service.pipelines.logs.processors) -}}
+{{- fail "nodeCollector's logs pipeline needs transform/workload_logs, which filter/workload_logs runs before" -}}
+{{- end -}}
+{{- $processors := list -}}
+{{- range $config.service.pipelines.logs.processors -}}
+{{- if eq . "transform/workload_logs" -}}
+{{- $processors = append $processors "filter/workload_logs" -}}
+{{- end -}}
+{{- $processors = append $processors . -}}
+{{- end -}}
+{{- $_ := set $config.service.pipelines.logs "processors" $processors -}}
 {{- if $settings.logs.enabled -}}
-{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
+{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/log_replica" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
 {{- end -}}
 {{- $excluded := index $config.receivers "file_log" "exclude" | default list -}}
 {{- range $collectorName := list "nodeCollector" "workloadCollector" "clusterCollector" -}}

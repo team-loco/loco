@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
+import { replicaOf } from "@/lib/replica";
 import { formatClock, formatDateTime, formatDuration, maybeTsMs, msToTimestamp } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 import { shortImageRef } from "@/lib/image";
@@ -72,7 +73,7 @@ function AttemptLogs({
 		environmentId,
 		resourceIds: [resourceId],
 		spanMs: Math.max(to - from, 1),
-		query: `@replica:${attempt.podName}`,
+		query: `@run:${run.id} @replica:${replicaOf(attempt.podName, run.jobName)}`,
 		startTime: msToTimestamp(from),
 		endTime: msToTimestamp(to),
 		order: LogOrder.OLDEST_FIRST,

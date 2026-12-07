@@ -413,7 +413,7 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 	} {
 		attrs := map[string]string{
 			workspaceAttribute: f.workspace.String(), resourceAttribute: row.resource.String(),
-			retentionAttribute: "1", "team": row.team, "k8s.pod.name": row.pod, "loco.region": row.region,
+			retentionAttribute: "1", "team": row.team, "loco.replica": row.pod, "loco.region": row.region,
 		}
 		if appendErr := batch.Append(at, row.severity, row.body, attrs, row.trace, row.attributes); appendErr != nil {
 			t.Fatal(appendErr)

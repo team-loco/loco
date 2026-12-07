@@ -227,11 +227,12 @@ func logFilters(q LogQuery, b binder) []string {
 	if q.Filter != nil {
 		whereParts = append(whereParts, logFilterSQL(q.Filter, q.Names, b))
 	}
-	// container stdout rows of a pod that exported OTLP log rows repeat what its SDK exported; a job
-	// run pod's stdout stays, since its SDK can exit before exporting its last lines.
-	exporters := append(logScope(q, b), "LogIOStream = ''", "PodUid != ''", "RunId = ''")
-	return append(whereParts, "NOT (LogIOStream = 'stdout' AND has((SELECT groupUniqArray(PodUid) "+
-		"FROM otel_logs WHERE "+strings.Join(exporters, " AND ")+"), PodUid))")
+	// container stdout rows of a replica that exported OTLP log rows repeat what its SDK exported; a
+	// job run's stdout stays, since its SDK can exit before exporting its last lines. A replica name
+	// is unique only within its resource.
+	exporters := append(logScope(q, b), "LogIOStream = ''", "Replica != ''", "RunId = ''")
+	return append(whereParts, "NOT (LogIOStream = 'stdout' AND has((SELECT groupUniqArray((ResourceId, Replica)) "+
+		"FROM otel_logs WHERE "+strings.Join(exporters, " AND ")+"), (ResourceId, Replica)))")
 }
 
 // logScope selects the rows of q's workspace, environment and resources from q.Start onward.

@@ -35,7 +35,7 @@ type TraceFilter struct {
 }
 
 // ValidateTraceFilter rejects fields a trace query cannot use: the loco. attributes Loco sets, apart
-// from loco.io/ labels, a @status other than ok or error, a @duration without a number comparison,
+// from the build, a @status other than ok or error, a @duration without a number comparison,
 // and number comparisons on @trace and @resource.
 func ValidateTraceFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {

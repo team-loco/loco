@@ -14,6 +14,7 @@ const (
 	componentAttribute = "service.name"
 	clusterAttribute   = "loco.cluster.id"
 	nodeAttribute      = "k8s.node.name"
+	podAttribute       = "k8s.pod.name"
 )
 
 // seriesGroup is a resource attribute that splits metric series, and the metric table column holding it; on

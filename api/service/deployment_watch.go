@@ -192,7 +192,7 @@ func isTerminalDeploymentStatus(status deploymentv1.DeploymentStatus) bool {
 // cluster's latest report while the placement is live, the last snapshot otherwise.
 func setPlacementRollout(
 	placement *deploymentv1.DeploymentPlacement,
-	buildID string,
+	resourceID, buildID string,
 	data, observed []byte,
 ) error {
 	var snapshot rolloutSnapshot
@@ -210,7 +210,7 @@ func setPlacementRollout(
 			Detail:      report.GetDetail(),
 			ReplicaName: report.GetReplicaName(),
 			Since:       report.GetSince(),
-			LogsQuery:   problemLogsQuery(report, buildID),
+			LogsQuery:   problemLogsQuery(report, resourceID, buildID),
 		}
 	}
 	if placement.GetLive() {
@@ -224,12 +224,12 @@ func setPlacementRollout(
 }
 
 // problemLogsQuery selects the log lines that explain a problem.
-func problemLogsQuery(report *agentv1.ProblemReport, buildID string) string {
+func problemLogsQuery(report *agentv1.ProblemReport, resourceID, buildID string) string {
 	switch {
 	case report.GetReason() == string(loco.ProblemBuildFailed) && buildID != "":
 		return "@build:" + buildID
 	case report.GetReplicaName() != "":
-		return "@replica:" + report.GetReplicaName()
+		return "@replica:" + loco.ReplicaName(resourceID, report.GetReplicaName())
 	default:
 		return ""
 	}

@@ -38,14 +38,14 @@ test("attribute columns read log and resource attributes", () => {
 			constructor: "factory",
 			method: "custom-method",
 		},
-		resourceAttributes: { "k8s.pod.name": "web-7c41e9-x2kd9" },
+		resourceAttributes: { "loco.replica": "7c41e9-x2kd9" },
 		scopeName: "application-sdk",
 	});
 	const row = toRows([entry], new Map())[0];
 	if (row === undefined) throw new Error("no row");
 	row.resourceName = "api";
 	expect(columnValue(row, "attr:http.method")).toBe("GET");
-	expect(columnValue(row, "replica")).toBe("x2kd9");
+	expect(columnValue(row, "replica")).toBe("7c41e9-x2kd9");
 	expect(columnValue(row, "source")).toBe("application-sdk");
 	expect(columnValue(row, "attr:missing")).toBe("");
 	expect(columnValue(row, "resource")).toBe("api");

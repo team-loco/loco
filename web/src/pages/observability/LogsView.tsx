@@ -396,7 +396,7 @@ export function LogsView() {
 			if (key === "component") add(r.resourceName);
 			if (key === "cluster") add(r.entry.resourceAttributes[CLUSTER_ATTRIBUTE] ?? "");
 			if (key === "region") add(r.region);
-			if (key === "replica") add(r.pod);
+			if (key === "replica") add(r.replica);
 			if (key === "build") add(r.build);
 			if (key === "method") add(r.entry.logAttributes["method"] ?? "");
 			if (key === "trace") add(r.entry.traceId);

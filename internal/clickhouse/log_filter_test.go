@@ -35,13 +35,13 @@ func FuzzLogFilterSQLBindsEveryValue(f *testing.F) {
 func TestValidateLogFilterRejectsReservedKeysAndNumbersOnLogFields(t *testing.T) {
 	const reservedWorkspace = "@loco.workspace.id is reserved; use @resource or @region"
 	for query, want := range map[string]string{
-		"@level:error @loco.io/build-id:b @status:>=500": "",
-		"a (@loco.workspace.id:w)":                       reservedWorkspace + " at position 4",
-		"-@level:>1":                                     "@level does not compare numbers at position 2",
-		"@level:custom":                                  "@level is error, warn, info or debug at position 1",
-		"@level:warn* @level:Warning @level:FATAL":       "",
-		"@region:1..2":                                   "@region does not compare numbers at position 1",
-		"@run:0199b6c4*":                                 "@run takes a whole run ID at position 1",
+		"@level:error @loco.build.id:b @status:>=500": "",
+		"a (@loco.workspace.id:w)":                    reservedWorkspace + " at position 4",
+		"-@level:>1":                                  "@level does not compare numbers at position 2",
+		"@level:custom":                               "@level is error, warn, info or debug at position 1",
+		"@level:warn* @level:Warning @level:FATAL":    "",
+		"@region:1..2":                                "@region does not compare numbers at position 1",
+		"@run:0199b6c4*":                              "@run takes a whole run ID at position 1",
 	} {
 		expr, err := logquery.Parse(query)
 		if err != nil {

@@ -62,16 +62,13 @@ var logFields = map[string]bool{
 }
 
 const (
-	podAttribute   = "k8s.pod.name"
-	buildAttribute = "loco.io/build-id"
-
+	// buildAttribute is the one loco. attribute a query may name, as traces have no @build field.
+	buildAttribute          = "loco.build.id"
 	reservedAttributePrefix = "loco."
-	// keep in sync with the loco.io/ keys in k8sapi/labels and k8sapi/v1alpha1
-	kubernetesLabelPrefix = "loco.io/"
 )
 
 // ValidateLogFilter rejects fields a log query cannot use: the loco. attributes Loco sets, apart
-// from loco.io/ labels, number comparisons on the log fields and @level values that name no level.
+// from the build, number comparisons on the log fields and @level values that name no level.
 func ValidateLogFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {
 		if err := rejectReserved(field, "use @resource or @region"); err != nil {
@@ -94,7 +91,7 @@ func ValidateLogFilter(expr logquery.Expr) error {
 }
 
 func rejectReserved(field logquery.Field, hint string) error {
-	if strings.HasPrefix(field.Key, reservedAttributePrefix) && !strings.HasPrefix(field.Key, kubernetesLabelPrefix) {
+	if strings.HasPrefix(field.Key, reservedAttributePrefix) && field.Key != buildAttribute {
 		return fieldError(field, "@%s is reserved; %s", field.Key, hint)
 	}
 	return nil
@@ -168,7 +165,7 @@ func fieldSQL(field logquery.Field, names LogNames, b binder) string {
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("lowerUTF8(ResourceAttributes["+b.str(regionAttribute)+"])", field, b)
 	case ReplicaField:
-		return stringMatch("ResourceAttributes["+b.str(podAttribute)+"]", field, b)
+		return stringMatch("Replica", field, b)
 	case BuildField:
 		return stringMatch("ResourceAttributes["+b.str(buildAttribute)+"]", field, b)
 	}

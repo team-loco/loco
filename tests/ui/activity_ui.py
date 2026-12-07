@@ -53,7 +53,7 @@ def check_scoped_user(browser):
                     "resourceId": rid,
                     "resourceAttributes": {
                         "loco.region": "us-ca-1",
-                        "k8s.pod.name": "checkout-7d9f-x2k4p",
+                        "loco.replica": "7d9f-x2k4p",
                     },
                 }
             ]

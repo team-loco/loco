@@ -17,7 +17,8 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 	}
 	report := currentDeploymentReport(t, f)
 	replica := &deploymentv1.Replica{
-		Uid: "failed-pod", Name: "failed-replica", DeploymentId: first.GetDeploymentId(),
+		Uid: "failed-pod", Name: "resource-" + f.resourceID.String() + "-5c9d7f456b-m7bpt",
+		DeploymentId:      first.GetDeploymentId(),
 		PlacementRevision: report.GetObservedRevision(), State: "Stopped", Detail: "exit code 23",
 	}
 	report.Stopped = deployTimedOut()
@@ -32,7 +33,7 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 		t.Fatalf("reported failure status = %s", before.GetStatus())
 	}
 	if before.GetProblem().GetDetail() != "startup probe failed" ||
-		before.GetProblem().GetLogsQuery() != "@replica:failed-replica" {
+		before.GetProblem().GetLogsQuery() != "@replica:5c9d7f456b-m7bpt" {
 		t.Fatalf("failure diagnostics = %v", before)
 	}
 	if len(before.GetReplicas()) != 1 || !proto.Equal(before.GetReplicas()[0], replica) {
