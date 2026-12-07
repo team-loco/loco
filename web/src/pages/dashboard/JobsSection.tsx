@@ -25,7 +25,9 @@ import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
 import { timelineTicks } from "./job-timeline";
-import { ALL, viewAllSearch } from "./resource-rows";
+import { ALL } from "@/pages/resources/table";
+
+import { viewAllSearch } from "./resource-rows";
 
 const JOB_LIST_POLL_MS = 15_000;
 const MAX_JOBS = 50;

@@ -1,8 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
-import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
-import { listRegions, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
@@ -14,7 +13,6 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useNow } from "@/hooks/useNow";
 import { useOrgLimits } from "@/hooks/useOrgLimits";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
@@ -23,10 +21,8 @@ import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { NewJob } from "@/pages/resources/NewJob";
 import { DraftSheet, NewService } from "@/pages/resources/NewService";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
-import { ResourceTable } from "@/pages/resources/ResourceTable";
-import { draftRows } from "@/pages/resources/table";
+import { ResourcesTable } from "@/pages/resources/ResourcesTable";
 
-const NOW_TICK_MS = 60_000;
 const TOTAL_POLL_MS = 15_000;
 const SKELETON_ROWS = 6;
 const RESOURCES_PARAMS = {
@@ -36,8 +32,7 @@ const RESOURCES_PARAMS = {
 
 export function Resources() {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
-	const { environments, active, isLoading: envsLoading } = useEnvironments();
-	const nowMs = useNow(NOW_TICK_MS).getTime();
+	const { active, isLoading: envsLoading } = useEnvironments();
 	const [params, setParams] = useQueryStates(RESOURCES_PARAMS);
 	const orgId = activeOrgId ?? "";
 	const workspaceId = activeWorkspaceId ?? "";
@@ -56,12 +51,6 @@ export function Resources() {
 		enabled: scoped,
 	});
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
-	const configQuery = useQuery(getConfig, {}, { enabled: drafts.length > 0 });
-	const regionsQuery = useQuery(
-		listRegions,
-		{ environmentId: active?.id ?? "" },
-		{ enabled: drafts.length > 0 && active !== undefined },
-	);
 
 	const data = scoped ? granted : counted;
 	const loading = envsLoading || grants === undefined || data.isPending;
@@ -95,26 +84,7 @@ export function Resources() {
 		if (scoped)
 			return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={granted.data?.resources ?? []} />;
 		if (total === 0) return <EmptyWorkspace wholeWorkspace />;
-		return (
-			<ResourceTable
-				drafts={
-					active === undefined
-						? []
-						: draftRows(
-								drafts,
-								active.id,
-								configQuery.data?.serviceDefaults,
-								regionsQuery.data?.regions ?? [],
-								configQuery.data?.defaultRegion ?? "",
-							)
-				}
-				environments={environments}
-				active={active}
-				orgId={orgId}
-				workspaceId={workspaceId}
-				nowMs={nowMs}
-			/>
-		);
+		return <ResourcesTable orgId={orgId} workspaceId={workspaceId} />;
 	})();
 
 	return (

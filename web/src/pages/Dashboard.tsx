@@ -1,9 +1,10 @@
 import { useQueryState } from "nuqs";
 import { useQuery } from "@connectrpc/connect-query";
-import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { Link } from "react-router";
+import { ArrowRightIcon } from "lucide-react";
+import { Link, useLocation } from "react-router";
 
+import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -13,16 +14,16 @@ import { ResourceAccess } from "@/components/ResourceAccess";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
-import { DRAFT_PARAM, newJobPath, newResourcePath, resourcePath, settingsPath } from "@/lib/routes";
+import { DRAFT_PARAM, newJobPath, newResourcePath, resourcePath, resourcesPath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
 import { JobsSection } from "@/pages/dashboard/JobsSection";
-import { draftItems } from "@/pages/dashboard/resource-rows";
-import { ResourcesTable } from "@/pages/dashboard/ResourcesTable";
+import { ResourcesTable } from "@/pages/resources/ResourcesTable";
+import { tableSearch } from "@/pages/resources/table";
 import { Totals } from "@/pages/dashboard/Totals";
-import { useEnvironmentRegions } from "@/pages/dashboard/useDashboardData";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { DraftSheet } from "@/pages/resources/NewService";
 
@@ -45,7 +46,8 @@ function DashboardSkeleton() {
 export function Dashboard() {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const { active, isLoading: envsLoading } = useEnvironments();
-	const { grants, regions } = useEnvironmentRegions(activeOrgId, activeWorkspaceId, active?.id);
+	const { search } = useLocation();
+	const grants = useMyScopes().resourceGrants(activeOrgId ?? "", activeWorkspaceId ?? "");
 	const nowMs = useNow(NOW_TICK_MS).getTime();
 
 	const orgId = activeOrgId ?? "";
@@ -53,15 +55,15 @@ export function Dashboard() {
 	const scoped = grants !== undefined && grants !== "workspace";
 	const counted = useQuery(
 		listWorkspaceResources,
-		{ workspaceId, environmentId: active?.id ?? "", environmentScoped: true, pageSize: 1, includeTotalCount: true },
+		{ workspaceId, pageSize: 1, includeTotalCount: true },
 		{ enabled: grants === "workspace" && active !== undefined, refetchInterval: TOTAL_POLL_MS },
 	);
 	const granted = usePollingWorkspaceResources(activeOrgId, activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
-	const envTotal = counted.data?.totalCount ?? 0;
+	// The table lists the whole workspace, so the empty state waits on the workspace total.
+	const total = counted.data?.totalCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 	const [draftId] = useQueryState(DRAFT_PARAM);
-	const defaultRegion = useQuery(getConfig, {}).data?.defaultRegion ?? "";
 	const hrefFor = (id: string) => resourcePath(orgId, workspaceId, id, { env: active?.slug ?? null });
 	// Until grants resolve a scoped viewer is indistinguishable from a workspace reader, and the
 	// workspace view queries environment-wide metrics the proxy refuses them.
@@ -113,7 +115,7 @@ export function Dashboard() {
 			{heading}
 			{loading || active === undefined ? (
 				<DashboardSkeleton />
-			) : envTotal === 0 && drafts.length === 0 ? (
+			) : total === 0 && drafts.length === 0 ? (
 				<EmptyWorkspace />
 			) : (
 				<>
@@ -132,18 +134,19 @@ export function Dashboard() {
 						hrefFor={hrefFor}
 						nowMs={nowMs}
 					/>
-					<ResourcesTable
-						key={active.id}
-						total={envTotal}
-						drafts={draftItems(drafts, regions, defaultRegion)}
-						regions={regions}
-						orgId={orgId}
-						workspaceId={workspaceId}
-						environmentId={active.id}
-						envName={active.slug}
-						nowMs={nowMs}
-						hrefFor={hrefFor}
-					/>
+					<div className="flex flex-col gap-3">
+						<ResourcesTable orgId={orgId} workspaceId={workspaceId} title="Resources" />
+						<Button
+							variant="outline"
+							size="sm"
+							className="self-end"
+							nativeButton={false}
+							render={<Link to={`${resourcesPath(orgId, workspaceId)}${tableSearch(search)}`} />}
+						>
+							View all
+							<ArrowRightIcon />
+						</Button>
+					</div>
 					<JobsSection
 						key={active.id}
 						orgId={orgId}

@@ -405,14 +405,10 @@ test("draft table actions and dashboard filters reopen the same locally saved dr
 	await expect.element(row).toBeVisible();
 	await router.navigate(`${base}?env=production`);
 	await expect.element(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
-	const dashboardFilter = page.getByRole("group", { name: "Filter resources by status", exact: true });
+	const dashboardFilter = page.getByRole("group", { name: "Filter by status", exact: true });
 	await dashboardFilter.getByRole("button", { name: /^Draft\b/ }).click();
-	await expect.element(row.getByText("Draft", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("draft", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("Not deployed yet", { exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "Region: All regions", exact: true }).click();
-	await expect.element(page.getByRole("menuitemradio", { name: new RegExp(`^${REGION}\\b`) })).toBeVisible();
-	await expect.element(page.getByRole("menuitemradio", { name: new RegExp(`^${OFFLINE}\\b`) })).not.toBeInTheDocument();
-	await userEvent.keyboard("{Escape}");
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe(null);
 	await expect.element(row.getByRole("button")).toHaveLength(1);
 	await row.getByRole("link", { name: "shop", exact: true }).click();

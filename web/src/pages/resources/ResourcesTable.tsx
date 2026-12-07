@@ -1,16 +1,17 @@
 import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
-import { listResourceAllocations } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { ListResourceAllocationsResponse } from "@gen/loco/resource/v1/resource_pb";
+import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
+import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { listRegions, listResourceAllocations } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { RegionAvailability, type ListResourceAllocationsResponse } from "@gen/loco/resource/v1/resource_pb";
 import { reservationLabel } from "@/lib/reservation";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
 import { useTransport } from "@connectrpc/connect-query";
-import { useQuery } from "@tanstack/react-query";
-import { functionalUpdate } from "@tanstack/react-table";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon, XIcon } from "lucide-react";
+import { functionalUpdate } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { useQueryStates } from "nuqs";
 import { useLocation, useNavigate } from "react-router";
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
@@ -21,52 +22,80 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { FilterMenu } from "@/components/design/FilterMenu";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
+import { useDrafts } from "@/hooks/useDrafts";
+import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { useEnvironments } from "@/hooks/useEnvironment";
+import { useNow } from "@/hooks/useNow";
 import { workspaceMembersOptions } from "@/hooks/complete-members";
-import { typeInput, typeOptions } from "@/pages/dashboard/resource-rows";
 import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { useShownPage } from "@/hooks/useTokenPage";
+import { MARKER_NAMES } from "@/lib/deploy-markers";
+import { HOUR_MS } from "@/lib/obs-time";
 import { tokenPageLabel } from "@/lib/paging";
+import { msToTimestamp } from "@/lib/time";
+import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
 import { userLabel } from "@/lib/user";
 
-import { ResourceCellContext, resourceColumns, rowPath } from "./columns";
+import { ResourceCellContext, rowPath } from "./cells";
+import { resourceColumns } from "./columns";
 import { resourcesOrder, shownDrafts, statusCounts, statusInput, useResourcePage } from "./query";
 import { ResourceSearch, StatusFilter } from "./ResourceFilters";
 import {
 	ALL,
 	buildRows,
 	CLEARED_FILTERS,
+	draftRows,
 	DRAFT,
 	filtersActive,
 	FILTER_URL_KEYS,
-	isDraftRow,
 	PAGE_SIZES,
 	tableParsers,
-	type DraftRow,
+	typeInput,
+	typeOptions,
+	isDraftRow,
 	type ListRow,
 } from "./table";
+
+const NOW_TICK_MS = 60_000;
+const ROW_BUCKETS = 6;
 
 function rowId(row: ListRow): string {
 	return isDraftRow(row) ? row.draft.id : row.resource.id;
 }
 
-export function ResourceTable({
-	drafts,
-	environments,
-	active,
+/** The workspace's resources with their search, filters, sorting, paging and row menus; every page that lists resources renders this table. */
+export function ResourcesTable({
 	orgId,
 	workspaceId,
-	nowMs,
+	title,
 }: {
-	drafts: DraftRow[];
-	environments: Environment[];
-	active: Environment | undefined;
 	orgId: string;
 	workspaceId: string;
-	nowMs: number;
+	/** Heads the table with this title and the number of matching resources; the resources page has its own heading. */
+	title?: string;
 }) {
 	const navigate = useNavigate();
 	const { search: locationSearch } = useLocation();
+	const { environments, active } = useEnvironments();
+	const nowMs = useNow(NOW_TICK_MS).getTime();
+	const { drafts: saved } = useDrafts(orgId, workspaceId, active?.id);
+	const configQuery = useConnectQuery(getConfig, {}, { enabled: saved.length > 0 });
+	const regionsQuery = useConnectQuery(
+		listRegions,
+		{ environmentId: active?.id ?? "" },
+		{ enabled: active !== undefined },
+	);
+	const drafts =
+		active === undefined
+			? []
+			: draftRows(
+					saved,
+					active.id,
+					configQuery.data?.serviceDefaults,
+					regionsQuery.data?.regions ?? [],
+					configQuery.data?.defaultRegion ?? "",
+				);
 	const transport = useTransport();
 	const { workspaceLevel } = useMyScopes();
 	const members = useQuery({
@@ -76,7 +105,7 @@ export function ResourceTable({
 	const creators = new Map(
 		(members.data?.members ?? []).map((m) => [m.userId, userLabel({ name: m.userName, email: m.userEmail })]),
 	);
-	const columns = useMemo(() => resourceColumns(environments), [environments]);
+	const columns = useMemo(() => resourceColumns(environments, active), [environments, active]);
 	const parsers = useMemo(() => tableParsers(columns), [columns]);
 	const [state, setState] = useQueryStates(parsers, {
 		history: "replace",
@@ -127,6 +156,31 @@ export function ResourceTable({
 	);
 	const reservationRows = new Map((reservations.data?.resources ?? []).map((row) => [row.resourceId, row]));
 	const deployments = useCurrentDeployments(resources);
+	const traffic = useQuery({
+		...metricsQueryOptions(transport, {
+			workspaceId,
+			environmentId: active?.id ?? "",
+			resourceIds: [],
+			...TRAFFIC_METRICS[0],
+			spanMs: HOUR_MS,
+		}),
+		enabled: active !== undefined,
+	});
+	const pageIds = resources.map((resource) => resource.id);
+	const deployBuckets = useConnectQuery(
+		queryDeploymentBuckets,
+		{
+			workspaceId,
+			environmentId: active?.id ?? "",
+			resourceIds: pageIds,
+			groupByResource: true,
+			startTime: msToTimestamp(nowMs - HOUR_MS),
+			endTime: msToTimestamp(nowMs),
+			bucketCount: ROW_BUCKETS,
+			maxResourceNames: MARKER_NAMES,
+		},
+		{ enabled: active !== undefined && pageIds.length > 0, placeholderData: keepPreviousData },
+	).data?.buckets;
 	const serverRows = draftsOnly ? [] : buildRows(resources, deployments, environments, active?.id);
 	const draftCount = shownDrafts(drafts, { ...filter, status: DRAFT }).length;
 	const data: ListRow[] = [...serverRows, ...(state.page.length === 0 ? shownDrafts(drafts, filter) : [])];
@@ -155,16 +209,23 @@ export function ResourceTable({
 		},
 	});
 
+	// The environment's online regions and the regions of drafts are choices even before a resource runs there.
+	const regionNames = new Set(
+		(regionsQuery.data?.regions ?? [])
+			.filter((r) => r.availability !== RegionAvailability.OFFLINE)
+			.map((r) => r.region),
+	);
+	for (const draft of drafts) for (const name of draft.regions) regionNames.add(name);
+	for (const r of facets?.regions ?? []) regionNames.add(r.region);
+	if (filter.region !== ALL) regionNames.add(filter.region);
 	const regionOptions = [
 		{ value: ALL, label: "All regions", ...(allRegions === undefined ? {} : { count: allRegions }) },
-		...(facets?.regions ?? []).map((r) => ({
-			value: r.region,
-			label: r.region,
-			count: r.count,
+		...[...regionNames].map((name) => ({
+			value: name,
+			label: name,
+			count: facets?.regions.find((r) => r.region === name)?.count ?? 0,
 		})),
 	];
-	if (!regionOptions.some((o) => o.value === filter.region))
-		regionOptions.push({ value: filter.region, label: filter.region, count: 0 });
 	const hasFilters = filtersActive(filter);
 
 	const filters = (
@@ -198,6 +259,8 @@ export function ResourceTable({
 
 	return (
 		<Section
+			title={title}
+			count={title === undefined ? undefined : matched}
 			filters={filters}
 			search={
 				<ResourceSearch
@@ -233,6 +296,12 @@ export function ResourceTable({
 							reservations: reservationRows,
 							reservationCoverage: reservations.data?.coverage,
 							reservationsLoading: reservations.isLoading,
+							traffic: {
+								points: trafficPoints([traffic.data ?? []]),
+								deploys: Map.groupBy(deployBuckets ?? [], (b) => b.resourceId),
+								loading: traffic.isLoading,
+								failed: traffic.error !== null,
+							},
 						}}
 					>
 						<DataTable

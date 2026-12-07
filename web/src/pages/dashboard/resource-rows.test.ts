@@ -1,29 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { create } from "@bufbuild/protobuf";
-import { RegionInfoSchema } from "@gen/loco/resource/v1/resource_pb";
-
-import { ALL, draftItems, itemIsPublic, type RowFilter, viewAllSearch } from "./resource-rows";
-import { visibleStatusFilters } from "@/pages/resources/table";
-
-import { draft } from "./test-rows";
+import { type RowFilter, viewAllSearch } from "./resource-rows";
+import { ALL, visibleStatusFilters } from "@/pages/resources/table";
 
 const everything: RowFilter = { status: ALL, type: ALL, region: ALL, query: "" };
-
-describe("draftItems", () => {
-	const regions = [create(RegionInfoSchema, { region: "us-va-1" }), create(RegionInfoSchema, { region: "us-ca-1" })];
-	const items = draftItems(
-		[draft("web"), draft("queue", { isPublic: false, regions: ["us-ca-1"] })],
-		regions,
-		"us-va-1",
-	);
-
-	test("place a draft in its regions with nothing running", () => {
-		expect(items.map((i) => [i.draft.name, itemIsPublic(i), i.regions])).toEqual([
-			["web", true, [{ region: "us-va-1", desired: 0, ready: 0 }]],
-			["queue", false, [{ region: "us-ca-1", desired: 0, ready: 0 }]],
-		]);
-	});
-});
 
 describe("viewAllSearch", () => {
 	test("carries the environment and the filters the Resources page reads", () => {
