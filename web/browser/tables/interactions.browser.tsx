@@ -359,6 +359,29 @@ for (const view of [
 		}
 	});
 
+test("the builds table keeps its expand column first", async () => {
+	await setup("builds");
+	const table = tableFor("builds");
+	const labels = () =>
+		table
+			.getByRole("columnheader")
+			.elements()
+			.map((node) => node.getAttribute("aria-label"));
+	await expect.poll(() => labels()[0]).toBe("Details");
+	await moveColumn(table, "Details", "Status");
+	expect(labels()[0]).toBe("Details");
+	await moveColumn(table, "Status", "Details");
+	expect(labels()[0]).toBe("Details");
+});
+
+test("a saved order that moved the expand column still shows it first", async () => {
+	localStorage.setItem("loco-layout", JSON.stringify({ "table.builds.order": ["status", "toggle", "build"] }));
+	await setup("builds");
+	await expect
+		.poll(() => tableFor("builds").getByRole("columnheader").elements()[0]?.getAttribute("aria-label"))
+		.toBe("Details");
+});
+
 test("Limits keeps its history group, has no row navigation and restores the In use column width", async () => {
 	const result = await setup("workspaces");
 	const table = page.getByRole("table", { name: "Limits", exact: true });
