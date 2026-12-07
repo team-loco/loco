@@ -31,6 +31,7 @@ const (
 	apiVersion       = "2022-11-28"
 	maxErrorBodySize = 64 << 10
 	maxBodySize      = 8 << 20
+	maxRedirects     = 10
 
 	accountUser = "User"
 	roleAdmin   = "admin"
@@ -43,6 +44,8 @@ var (
 	ErrNotAdmin = errors.New("only an admin of the GitHub account the app is installed on can connect it")
 	// ErrInvalidRepository means the text names no repository: neither OWNER/REPO nor a github.com URL.
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
+
+	errTooManyRedirects = errors.New("GitHub redirected the download too many times")
 
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -234,6 +237,38 @@ func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch
 		return Commit{}, err
 	}
 	return Commit{SHA: body.Commit.SHA, Message: body.Commit.Commit.Message}, nil
+}
+
+// Archive opens the gzipped tarball of the commit, following GitHub's redirect to its download
+// host. The caller closes it. Only ctx bounds the download.
+func (a *App) Archive(ctx context.Context, installationID int64, fullName, sha string) (io.ReadCloser, error) {
+	token, err := a.installationToken(ctx, installationID)
+	if err != nil {
+		return nil, err
+	}
+	req, err := a.request(ctx, http.MethodGet, token, "/repos/"+fullName+"/tarball/"+url.PathEscape(sha))
+	if err != nil {
+		return nil, err
+	}
+	// The redirect URL carries its own short-lived token; the installation token stays with GitHub's API.
+	downloads := &http.Client{Transport: a.client.Transport, CheckRedirect: dropToken}
+	resp, err := downloads.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("download from GitHub: %w", err)
+	}
+	if resp.StatusCode >= http.StatusBadRequest {
+		defer resp.Body.Close()
+		return nil, responseError(resp)
+	}
+	return resp.Body, nil
+}
+
+func dropToken(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return errTooManyRedirects
+	}
+	req.Header.Del("Authorization")
+	return nil
 }
 
 // ParseRepository reads OWNER/REPO, or a github.com URL of a repository or a page inside one.

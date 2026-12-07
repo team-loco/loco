@@ -84,8 +84,9 @@ const (
 
 // Machine-readable causes of build.failed, recorded as FieldReason.
 const (
-	BuildFailureUploadExpired = "source_upload_expired"
-	BuildFailureBuild         = "build_failed"
+	BuildFailureUploadExpired  = "source_upload_expired"
+	BuildFailureSourceDownload = "source_download_failed"
+	BuildFailureBuild          = "build_failed"
 )
 
 const (

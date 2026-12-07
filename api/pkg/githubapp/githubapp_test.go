@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,6 +18,7 @@ import (
 const (
 	installationID = 7
 	mainBranch     = "main"
+	acmeWeb        = "acme/web"
 )
 
 func newApp(t *testing.T) (*githubapptest.Server, *githubapp.App) {
@@ -114,7 +116,7 @@ func TestSuspendedInstallationFailsWithGitHubsMessage(t *testing.T) {
 	server, app := newApp(t)
 	server.AddInstallation(installationID, "Acme")
 	server.Suspend(installationID)
-	_, err := app.Repository(t.Context(), installationID, "acme/web")
+	_, err := app.Repository(t.Context(), installationID, acmeWeb)
 	status, message := gitHubStatus(t, err)
 	if status != http.StatusForbidden || message != "This installation has been suspended" {
 		t.Fatalf("status %d message %q", status, message)
@@ -155,7 +157,7 @@ func TestRepositoryReturnsGitHubsSpelling(t *testing.T) {
 		&githubapptest.Repo{FullName: "Acme/Web", DefaultBranch: "trunk", Private: true},
 	)
 
-	repo, err := app.Repository(t.Context(), installationID, "acme/web")
+	repo, err := app.Repository(t.Context(), installationID, acmeWeb)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,13 +176,13 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 	server.AddInstallation(
 		installationID,
 		"acme",
-		&githubapptest.Repo{FullName: "acme/web", Branches: map[string]githubapptest.Commit{
+		&githubapptest.Repo{FullName: acmeWeb, Branches: map[string]githubapptest.Commit{
 			mainBranch:    {SHA: "1111111111111111111111111111111111111111", Message: "Ship it\n\nBody"},
 			"feature/new": {SHA: "2222222222222222222222222222222222222222", Message: "Try it"},
 		}},
 	)
 
-	branches, more, err := app.Branches(t.Context(), installationID, "acme/web", 1)
+	branches, more, err := app.Branches(t.Context(), installationID, acmeWeb, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,14 +190,14 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 		t.Fatalf("branches = %v, more %v", branches, more)
 	}
 
-	commit, err := app.Branch(t.Context(), installationID, "acme/web", "feature/new")
+	commit, err := app.Branch(t.Context(), installationID, acmeWeb, "feature/new")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if commit != (githubapp.Commit{SHA: "2222222222222222222222222222222222222222", Message: "Try it"}) {
 		t.Fatalf("commit = %+v", commit)
 	}
-	_, err = app.Branch(t.Context(), installationID, "acme/web", "gone")
+	_, err = app.Branch(t.Context(), installationID, acmeWeb, "gone")
 	if status, message := gitHubStatus(t, err); status != http.StatusNotFound || message != "Branch not found" {
 		t.Fatalf("missing branch: %d %q", status, message)
 	}
@@ -204,7 +206,7 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 func TestParseRepository(t *testing.T) {
 	t.Parallel()
 	for _, input := range []string{
-		"acme/web", " acme/web ", "acme/web.git", "https://github.com/acme/web", "http://github.com/acme/web/",
+		acmeWeb, " acme/web ", "acme/web.git", "https://github.com/acme/web", "http://github.com/acme/web/",
 		"github.com/acme/web.git", "https://www.github.com/acme/web/tree/main/app",
 	} {
 		owner, name, err := githubapp.ParseRepository(input)
@@ -218,5 +220,26 @@ func TestParseRepository(t *testing.T) {
 		if _, _, err := githubapp.ParseRepository(input); !errors.Is(err, githubapp.ErrInvalidRepository) {
 			t.Errorf("ParseRepository(%q) err = %v, want ErrInvalidRepository", input, err)
 		}
+	}
+}
+
+func TestArchiveFollowsTheRedirectWithoutTheToken(t *testing.T) {
+	t.Parallel()
+	server, app := newApp(t)
+	server.AddInstallation(installationID, "acme", &githubapptest.Repo{
+		FullName: acmeWeb, Archives: map[string][]byte{"abc": []byte("synthetic archive")},
+	})
+	body, err := app.Archive(t.Context(), installationID, acmeWeb, "abc")
+	if err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	if err != nil || string(data) != "synthetic archive" {
+		t.Fatalf("archive = %q, %v", data, err)
+	}
+	_, err = app.Archive(t.Context(), installationID, "acme/gone", "abc")
+	if status, _ := gitHubStatus(t, err); status != http.StatusNotFound {
+		t.Fatalf("missing repository status = %d", status)
 	}
 }

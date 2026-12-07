@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/team-loco/loco/api/pkg/buildsource"
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/internal/envconfig"
 )
@@ -18,6 +20,8 @@ const (
 )
 
 var (
+	errGitHubDownloadTimeout = errors.New("LOCO_GITHUB_DOWNLOAD_TIMEOUT must be shorter than the source " +
+		"upload URL lifetime plus LOCO_SOURCE_SWEEP_UPLOAD_GRACE")
 	errGitHubPartial    = errors.New("LOCO_GITHUB_APP_* and LOCO_GITHUB_CLIENT_* must be set together")
 	errGitHubPrivateKey = errors.New("LOCO_GITHUB_APP_PRIVATE_KEY is not a PEM RSA private key")
 )
@@ -48,6 +52,16 @@ func newGitHubConfig() *githubapp.Config {
 		APIURL:       strings.TrimSuffix(envconfig.String("LOCO_GITHUB_API_URL", defaultGitHubAPIURL), "/"),
 		WebURL:       strings.TrimSuffix(envconfig.String("LOCO_GITHUB_URL", defaultGitHubURL), "/"),
 	}
+}
+
+// newGitHubDownloadTimeout bounds one GitHub source download, which must end before the source
+// sweeper fails the build as an expired upload.
+func newGitHubDownloadTimeout(uploadGrace time.Duration) time.Duration {
+	timeout := envconfig.PositiveDuration("LOCO_GITHUB_DOWNLOAD_TIMEOUT", defaultGitHubDownloadTimeout)
+	if timeout >= buildsource.UploadURLTTL+uploadGrace {
+		panic(fmt.Errorf("%w: %s", errGitHubDownloadTimeout, timeout))
+	}
+	return timeout
 }
 
 // parseGitHubKey reads the PKCS #1 key GitHub issues, or the same key as PKCS #8.

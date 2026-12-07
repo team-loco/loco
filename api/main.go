@@ -460,7 +460,21 @@ func newDeps(
 	if otel.stores != nil {
 		periodic.stores = storemetrics.New(queries, clickhouse, otel.stores.Export)
 	}
+	buildConfig := service.BuildConfig{
+		TargetPlatform:        ac.TargetPlatform,
+		ClusterSilentAfter:    clusterSilentAfter,
+		RegistryHost:          ac.RegistryHost,
+		RegistryPrefix:        ac.RegistryPrefix,
+		SourceMaxBytes:        ac.SourceMaxBytes,
+		SourceMaxContextBytes: ac.SourceMaxContextBytes,
+		SourceMaxContextFiles: int(ac.SourceMaxContextFiles),
+		GitHubDownloadTimeout: ac.GitHubDownloadTimeout,
+	}
 	workers := river.NewWorkers()
+	gitHubBuilds := gitHubApp != nil && sourceBucket != nil
+	if gitHubBuilds {
+		river.AddWorker(workers, service.NewGitHubSourceWorker(pool, queries, gitHubApp, sourceBucket, buildConfig))
+	}
 	river.AddWorker(workers, webhooks.NewWorker(
 		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
 	))
@@ -472,6 +486,10 @@ func newDeps(
 		return nil, err
 	}
 
+	build := service.NewBuildServer(pool, queries, sourceBucket, buildConfig, ac.CountLimits)
+	if gitHubBuilds {
+		build.EnableGitHubBuilds(gitHubApp, jobs)
+	}
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,
@@ -533,13 +551,7 @@ func newDeps(
 			ac.CountLimits,
 			deploymentNotifier,
 		),
-		build: service.NewBuildServer(pool, queries, sourceBucket, service.BuildConfig{
-			TargetPlatform:     ac.TargetPlatform,
-			ClusterSilentAfter: clusterSilentAfter,
-			RegistryHost:       ac.RegistryHost,
-			RegistryPrefix:     ac.RegistryPrefix,
-			SourceMaxBytes:     ac.SourceMaxBytes,
-		}, ac.CountLimits),
+		build:  build,
 		domain: service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter),
 		token:  service.NewTokenServer(pool, queries, machine, ac.CountLimits),
 		agent: service.NewAgentServer(

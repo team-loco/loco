@@ -3,6 +3,7 @@ package sourcebucket
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -20,6 +21,10 @@ func TestBucketNamesEachOperationSpan(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 	tracingtest.Operation(t, recorder, deleteSpan, named)
+	if err := bucket.Put(ctx, testKey, strings.NewReader("source"), int64(len("source"))); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+	tracingtest.Operation(t, recorder, putSpan, named)
 	if _, err := bucket.ObjectSize(ctx, testKey); err != nil {
 		t.Fatalf("object size: %v", err)
 	}

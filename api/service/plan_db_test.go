@@ -222,13 +222,13 @@ func (f *deployFixture) addSucceededBuild(t *testing.T, resourceName, dockerfile
 	insert := `
 INSERT INTO builds (platform, resource_id, status, source_type, source_key, source_size, dockerfile_path,
                     context,
-                    image_repository, image_digest, requested_by_audit_id, finished_at)
+                    image_repository, image_digest, requested_by_audit_id, finished_at, origin_environment_id)
 SELECT 'linux/amd64', r.id, 'succeeded', 'upload', 'src/' || gen_random_uuid(), 1, NULLIF($3, ''), $4,
        'registry.loco.test/' || r.slug,
-       $2, $5, NOW()
+       $2, $5, NOW(), $6
 FROM resources r WHERE r.slug = $1
 RETURNING id`
-	args := []any{resourceName, testDigest, dockerfile, buildContext, f.requestedBy}
+	args := []any{resourceName, testDigest, dockerfile, buildContext, f.requestedBy, f.envID}
 	var id uuid.UUID
 	if err := f.pool.QueryRow(context.Background(), insert, args...).Scan(&id); err != nil {
 		t.Fatalf("add build for %s: %v", resourceName, err)

@@ -123,7 +123,9 @@ type Build struct {
 	ImageDeletionStartedAt *timestamppb.Timestamp `protobuf:"bytes,28,opt,name=image_deletion_started_at,json=imageDeletionStartedAt,proto3,oneof" json:"image_deletion_started_at,omitempty"`
 	// stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;
 	// empty before the build pod starts.
-	Stage         string `protobuf:"bytes,29,opt,name=stage,proto3" json:"stage,omitempty"`
+	Stage string `protobuf:"bytes,29,opt,name=stage,proto3" json:"stage,omitempty"`
+	// OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit.
+	GitRepository *string `protobuf:"bytes,30,opt,name=git_repository,json=gitRepository,proto3,oneof" json:"git_repository,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -329,6 +331,13 @@ func (x *Build) GetImageDeletionStartedAt() *timestamppb.Timestamp {
 func (x *Build) GetStage() string {
 	if x != nil {
 		return x.Stage
+	}
+	return ""
+}
+
+func (x *Build) GetGitRepository() string {
+	if x != nil && x.GitRepository != nil {
+		return *x.GitRepository
 	}
 	return ""
 }
@@ -851,6 +860,102 @@ func (x *ListBuildsResponse) GetTotalCount() int32 {
 	return 0
 }
 
+type CreateGitHubBuildRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateGitHubBuildRequest) Reset() {
+	*x = CreateGitHubBuildRequest{}
+	mi := &file_loco_build_v1_build_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateGitHubBuildRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateGitHubBuildRequest) ProtoMessage() {}
+
+func (x *CreateGitHubBuildRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_build_v1_build_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateGitHubBuildRequest.ProtoReflect.Descriptor instead.
+func (*CreateGitHubBuildRequest) Descriptor() ([]byte, []int) {
+	return file_loco_build_v1_build_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *CreateGitHubBuildRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *CreateGitHubBuildRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+type CreateGitHubBuildResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Build         *Build                 `protobuf:"bytes,1,opt,name=build,proto3" json:"build,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateGitHubBuildResponse) Reset() {
+	*x = CreateGitHubBuildResponse{}
+	mi := &file_loco_build_v1_build_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateGitHubBuildResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateGitHubBuildResponse) ProtoMessage() {}
+
+func (x *CreateGitHubBuildResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_build_v1_build_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateGitHubBuildResponse.ProtoReflect.Descriptor instead.
+func (*CreateGitHubBuildResponse) Descriptor() ([]byte, []int) {
+	return file_loco_build_v1_build_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CreateGitHubBuildResponse) GetBuild() *Build {
+	if x != nil {
+		return x.Build
+	}
+	return nil
+}
+
 type CancelBuildRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BuildId       string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
@@ -860,7 +965,7 @@ type CancelBuildRequest struct {
 
 func (x *CancelBuildRequest) Reset() {
 	*x = CancelBuildRequest{}
-	mi := &file_loco_build_v1_build_proto_msgTypes[10]
+	mi := &file_loco_build_v1_build_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +977,7 @@ func (x *CancelBuildRequest) String() string {
 func (*CancelBuildRequest) ProtoMessage() {}
 
 func (x *CancelBuildRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_build_v1_build_proto_msgTypes[10]
+	mi := &file_loco_build_v1_build_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +990,7 @@ func (x *CancelBuildRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelBuildRequest.ProtoReflect.Descriptor instead.
 func (*CancelBuildRequest) Descriptor() ([]byte, []int) {
-	return file_loco_build_v1_build_proto_rawDescGZIP(), []int{10}
+	return file_loco_build_v1_build_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CancelBuildRequest) GetBuildId() string {
@@ -904,7 +1009,7 @@ type CancelBuildResponse struct {
 
 func (x *CancelBuildResponse) Reset() {
 	*x = CancelBuildResponse{}
-	mi := &file_loco_build_v1_build_proto_msgTypes[11]
+	mi := &file_loco_build_v1_build_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +1021,7 @@ func (x *CancelBuildResponse) String() string {
 func (*CancelBuildResponse) ProtoMessage() {}
 
 func (x *CancelBuildResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_build_v1_build_proto_msgTypes[11]
+	mi := &file_loco_build_v1_build_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +1034,7 @@ func (x *CancelBuildResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelBuildResponse.ProtoReflect.Descriptor instead.
 func (*CancelBuildResponse) Descriptor() ([]byte, []int) {
-	return file_loco_build_v1_build_proto_rawDescGZIP(), []int{11}
+	return file_loco_build_v1_build_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CancelBuildResponse) GetBuild() *Build {
@@ -943,8 +1048,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xcd\n" +
-	"\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x8c\v\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -983,7 +1087,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"canceledBy\x12Z\n" +
 	"\x19image_deletion_started_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampH\n" +
 	"R\x16imageDeletionStartedAt\x88\x01\x01\x12\x14\n" +
-	"\x05stage\x18\x1d \x01(\tR\x05stageB\r\n" +
+	"\x05stage\x18\x1d \x01(\tR\x05stage\x12*\n" +
+	"\x0egit_repository\x18\x1e \x01(\tH\vR\rgitRepository\x88\x01\x01B\r\n" +
 	"\v_cluster_idB\x12\n" +
 	"\x10_dockerfile_pathB\x0f\n" +
 	"\r_image_digestB\r\n" +
@@ -994,7 +1099,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\v_git_branchB\x15\n" +
 	"\x13_git_commit_messageB\x18\n" +
 	"\x16_origin_environment_idB\x1c\n" +
-	"\x1a_image_deletion_started_at\"\x13\n" +
+	"\x1a_image_deletion_started_atB\x11\n" +
+	"\x0f_git_repository\"\x13\n" +
 	"\x11BuildsUnavailable\"\xd4\a\n" +
 	"\x12CreateBuildRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
@@ -1044,7 +1150,13 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x06builds\x18\x01 \x03(\v2\x14.loco.build.v1.BuildR\x06builds\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
-	"totalCount\"9\n" +
+	"totalCount\"v\n" +
+	"\x18CreateGitHubBuildRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\x12/\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"G\n" +
+	"\x19CreateGitHubBuildResponse\x12*\n" +
+	"\x05build\x18\x01 \x01(\v2\x14.loco.build.v1.BuildR\x05build\"9\n" +
 	"\x12CancelBuildRequest\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"A\n" +
 	"\x13CancelBuildResponse\x12*\n" +
@@ -1056,7 +1168,7 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x14BUILD_STATUS_RUNNING\x10\x03\x12\x1a\n" +
 	"\x16BUILD_STATUS_SUCCEEDED\x10\x04\x12\x17\n" +
 	"\x13BUILD_STATUS_FAILED\x10\x05\x12\x19\n" +
-	"\x15BUILD_STATUS_CANCELED\x10\x062\xad\x03\n" +
+	"\x15BUILD_STATUS_CANCELED\x10\x062\x95\x04\n" +
 	"\fBuildService\x12T\n" +
 	"\vCreateBuild\x12!.loco.build.v1.CreateBuildRequest\x1a\".loco.build.v1.CreateBuildResponse\x12Q\n" +
 	"\n" +
@@ -1064,7 +1176,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\bGetBuild\x12\x1e.loco.build.v1.GetBuildRequest\x1a\x1f.loco.build.v1.GetBuildResponse\x12Q\n" +
 	"\n" +
 	"ListBuilds\x12 .loco.build.v1.ListBuildsRequest\x1a!.loco.build.v1.ListBuildsResponse\x12T\n" +
-	"\vCancelBuild\x12!.loco.build.v1.CancelBuildRequest\x1a\".loco.build.v1.CancelBuildResponseB8Z6github.com/team-loco/loco/gen/go/loco/build/v1;buildv1b\x06proto3"
+	"\vCancelBuild\x12!.loco.build.v1.CancelBuildRequest\x1a\".loco.build.v1.CancelBuildResponse\x12f\n" +
+	"\x11CreateGitHubBuild\x12'.loco.build.v1.CreateGitHubBuildRequest\x1a(.loco.build.v1.CreateGitHubBuildResponseB8Z6github.com/team-loco/loco/gen/go/loco/build/v1;buildv1b\x06proto3"
 
 var (
 	file_loco_build_v1_build_proto_rawDescOnce sync.Once
@@ -1079,53 +1192,58 @@ func file_loco_build_v1_build_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_build_v1_build_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_build_v1_build_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_loco_build_v1_build_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_loco_build_v1_build_proto_goTypes = []any{
-	(BuildStatus)(0),              // 0: loco.build.v1.BuildStatus
-	(*Build)(nil),                 // 1: loco.build.v1.Build
-	(*BuildsUnavailable)(nil),     // 2: loco.build.v1.BuildsUnavailable
-	(*CreateBuildRequest)(nil),    // 3: loco.build.v1.CreateBuildRequest
-	(*CreateBuildResponse)(nil),   // 4: loco.build.v1.CreateBuildResponse
-	(*StartBuildRequest)(nil),     // 5: loco.build.v1.StartBuildRequest
-	(*StartBuildResponse)(nil),    // 6: loco.build.v1.StartBuildResponse
-	(*GetBuildRequest)(nil),       // 7: loco.build.v1.GetBuildRequest
-	(*GetBuildResponse)(nil),      // 8: loco.build.v1.GetBuildResponse
-	(*ListBuildsRequest)(nil),     // 9: loco.build.v1.ListBuildsRequest
-	(*ListBuildsResponse)(nil),    // 10: loco.build.v1.ListBuildsResponse
-	(*CancelBuildRequest)(nil),    // 11: loco.build.v1.CancelBuildRequest
-	(*CancelBuildResponse)(nil),   // 12: loco.build.v1.CancelBuildResponse
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
-	(*v1.PrincipalSnapshot)(nil),  // 14: loco.audit.v1.PrincipalSnapshot
+	(BuildStatus)(0),                  // 0: loco.build.v1.BuildStatus
+	(*Build)(nil),                     // 1: loco.build.v1.Build
+	(*BuildsUnavailable)(nil),         // 2: loco.build.v1.BuildsUnavailable
+	(*CreateBuildRequest)(nil),        // 3: loco.build.v1.CreateBuildRequest
+	(*CreateBuildResponse)(nil),       // 4: loco.build.v1.CreateBuildResponse
+	(*StartBuildRequest)(nil),         // 5: loco.build.v1.StartBuildRequest
+	(*StartBuildResponse)(nil),        // 6: loco.build.v1.StartBuildResponse
+	(*GetBuildRequest)(nil),           // 7: loco.build.v1.GetBuildRequest
+	(*GetBuildResponse)(nil),          // 8: loco.build.v1.GetBuildResponse
+	(*ListBuildsRequest)(nil),         // 9: loco.build.v1.ListBuildsRequest
+	(*ListBuildsResponse)(nil),        // 10: loco.build.v1.ListBuildsResponse
+	(*CreateGitHubBuildRequest)(nil),  // 11: loco.build.v1.CreateGitHubBuildRequest
+	(*CreateGitHubBuildResponse)(nil), // 12: loco.build.v1.CreateGitHubBuildResponse
+	(*CancelBuildRequest)(nil),        // 13: loco.build.v1.CancelBuildRequest
+	(*CancelBuildResponse)(nil),       // 14: loco.build.v1.CancelBuildResponse
+	(*timestamppb.Timestamp)(nil),     // 15: google.protobuf.Timestamp
+	(*v1.PrincipalSnapshot)(nil),      // 16: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_build_v1_build_proto_depIdxs = []int32{
 	0,  // 0: loco.build.v1.Build.status:type_name -> loco.build.v1.BuildStatus
-	13, // 1: loco.build.v1.Build.created_at:type_name -> google.protobuf.Timestamp
-	13, // 2: loco.build.v1.Build.started_at:type_name -> google.protobuf.Timestamp
-	13, // 3: loco.build.v1.Build.finished_at:type_name -> google.protobuf.Timestamp
-	13, // 4: loco.build.v1.Build.image_deleted_at:type_name -> google.protobuf.Timestamp
-	14, // 5: loco.build.v1.Build.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	14, // 6: loco.build.v1.Build.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	13, // 7: loco.build.v1.Build.image_deletion_started_at:type_name -> google.protobuf.Timestamp
-	13, // 8: loco.build.v1.CreateBuildResponse.upload_expires_at:type_name -> google.protobuf.Timestamp
+	15, // 1: loco.build.v1.Build.created_at:type_name -> google.protobuf.Timestamp
+	15, // 2: loco.build.v1.Build.started_at:type_name -> google.protobuf.Timestamp
+	15, // 3: loco.build.v1.Build.finished_at:type_name -> google.protobuf.Timestamp
+	15, // 4: loco.build.v1.Build.image_deleted_at:type_name -> google.protobuf.Timestamp
+	16, // 5: loco.build.v1.Build.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	16, // 6: loco.build.v1.Build.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	15, // 7: loco.build.v1.Build.image_deletion_started_at:type_name -> google.protobuf.Timestamp
+	15, // 8: loco.build.v1.CreateBuildResponse.upload_expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 9: loco.build.v1.StartBuildResponse.build:type_name -> loco.build.v1.Build
 	1,  // 10: loco.build.v1.GetBuildResponse.build:type_name -> loco.build.v1.Build
 	1,  // 11: loco.build.v1.ListBuildsResponse.builds:type_name -> loco.build.v1.Build
-	1,  // 12: loco.build.v1.CancelBuildResponse.build:type_name -> loco.build.v1.Build
-	3,  // 13: loco.build.v1.BuildService.CreateBuild:input_type -> loco.build.v1.CreateBuildRequest
-	5,  // 14: loco.build.v1.BuildService.StartBuild:input_type -> loco.build.v1.StartBuildRequest
-	7,  // 15: loco.build.v1.BuildService.GetBuild:input_type -> loco.build.v1.GetBuildRequest
-	9,  // 16: loco.build.v1.BuildService.ListBuilds:input_type -> loco.build.v1.ListBuildsRequest
-	11, // 17: loco.build.v1.BuildService.CancelBuild:input_type -> loco.build.v1.CancelBuildRequest
-	4,  // 18: loco.build.v1.BuildService.CreateBuild:output_type -> loco.build.v1.CreateBuildResponse
-	6,  // 19: loco.build.v1.BuildService.StartBuild:output_type -> loco.build.v1.StartBuildResponse
-	8,  // 20: loco.build.v1.BuildService.GetBuild:output_type -> loco.build.v1.GetBuildResponse
-	10, // 21: loco.build.v1.BuildService.ListBuilds:output_type -> loco.build.v1.ListBuildsResponse
-	12, // 22: loco.build.v1.BuildService.CancelBuild:output_type -> loco.build.v1.CancelBuildResponse
-	18, // [18:23] is the sub-list for method output_type
-	13, // [13:18] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	1,  // 12: loco.build.v1.CreateGitHubBuildResponse.build:type_name -> loco.build.v1.Build
+	1,  // 13: loco.build.v1.CancelBuildResponse.build:type_name -> loco.build.v1.Build
+	3,  // 14: loco.build.v1.BuildService.CreateBuild:input_type -> loco.build.v1.CreateBuildRequest
+	5,  // 15: loco.build.v1.BuildService.StartBuild:input_type -> loco.build.v1.StartBuildRequest
+	7,  // 16: loco.build.v1.BuildService.GetBuild:input_type -> loco.build.v1.GetBuildRequest
+	9,  // 17: loco.build.v1.BuildService.ListBuilds:input_type -> loco.build.v1.ListBuildsRequest
+	13, // 18: loco.build.v1.BuildService.CancelBuild:input_type -> loco.build.v1.CancelBuildRequest
+	11, // 19: loco.build.v1.BuildService.CreateGitHubBuild:input_type -> loco.build.v1.CreateGitHubBuildRequest
+	4,  // 20: loco.build.v1.BuildService.CreateBuild:output_type -> loco.build.v1.CreateBuildResponse
+	6,  // 21: loco.build.v1.BuildService.StartBuild:output_type -> loco.build.v1.StartBuildResponse
+	8,  // 22: loco.build.v1.BuildService.GetBuild:output_type -> loco.build.v1.GetBuildResponse
+	10, // 23: loco.build.v1.BuildService.ListBuilds:output_type -> loco.build.v1.ListBuildsResponse
+	14, // 24: loco.build.v1.BuildService.CancelBuild:output_type -> loco.build.v1.CancelBuildResponse
+	12, // 25: loco.build.v1.BuildService.CreateGitHubBuild:output_type -> loco.build.v1.CreateGitHubBuildResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_loco_build_v1_build_proto_init() }
@@ -1142,7 +1260,7 @@ func file_loco_build_v1_build_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_build_v1_build_proto_rawDesc), len(file_loco_build_v1_build_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

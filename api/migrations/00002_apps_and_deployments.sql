@@ -838,7 +838,7 @@ CREATE TABLE
         origin_environment_id UUID,
         cluster_id UUID REFERENCES clusters (id) ON DELETE SET NULL,
         status build_status NOT NULL,
-        source_type TEXT NOT NULL CHECK (source_type IN ('upload')),
+        source_type TEXT NOT NULL CHECK (source_type IN ('upload', 'github')),
         stage TEXT NOT NULL DEFAULT '',
         source_key TEXT NOT NULL UNIQUE,
         source_size BIGINT NOT NULL,
@@ -848,6 +848,8 @@ CREATE TABLE
         git_commit TEXT,
         git_branch TEXT,
         git_commit_message TEXT,
+        -- OWNER/REPO of a build from a saved GitHub source
+        git_repository TEXT,
         image_repository TEXT NOT NULL,
         platform TEXT NOT NULL CHECK (platform IN ('linux/amd64', 'linux/arm64')),
         image_digest TEXT,

@@ -24,6 +24,10 @@ service BuildService {
   rpc GetBuild(GetBuildRequest) returns (GetBuildResponse);
   rpc ListBuilds(ListBuildsRequest) returns (ListBuildsResponse);
   rpc CancelBuild(CancelBuildRequest) returns (CancelBuildResponse);
+  // CreateGitHubBuild builds the service's saved GitHub source in the environment: the commit its
+  // branch points at now. The API downloads the commit and queues the build; until then the build
+  // awaits its source, and a failed download fails it with GitHub's message.
+  rpc CreateGitHubBuild(CreateGitHubBuildRequest) returns (CreateGitHubBuildResponse);
 }
 
 message Build {
@@ -64,6 +68,8 @@ message Build {
   // stage is the step the build runs or last ran: Fetch, Prepare (Railpack builds only), Build or Push;
   // empty before the build pod starts.
   string stage = 29;
+  // OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit.
+  optional string git_repository = 30;
 }
 
 message BuildsUnavailable {}
@@ -146,6 +152,15 @@ message ListBuildsResponse {
   // The builds the filters match, ignoring page_token; set when include_total_count is.
   // Exact up to 10,000; 10,001 means more than 10,000.
   int32 total_count = 3;
+}
+
+message CreateGitHubBuildRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message CreateGitHubBuildResponse {
+  Build build = 1;
 }
 
 message CancelBuildRequest {

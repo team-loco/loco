@@ -70,6 +70,10 @@ var (
 
 const (
 	defaultSourceMaxBytes = 200 * 1024 * 1024
+	// The worker chart's builds.maxContextSize and builds.maxContextFiles defaults, which bound an uploaded source.
+	defaultSourceMaxContextBytes = 1 << 30
+	defaultSourceMaxContextFiles = 200000
+	defaultGitHubDownloadTimeout = 10 * time.Minute
 
 	defaultServiceCPU         = "100m"
 	defaultServiceMemory      = "256Mi"
@@ -260,6 +264,9 @@ type APIConfig struct {
 	PprofAddr             string
 	SourceBucket          sourcebucket.Config
 	SourceMaxBytes        int64
+	SourceMaxContextBytes int64
+	SourceMaxContextFiles int32
+	GitHubDownloadTimeout time.Duration
 	RegistryHost          string
 	RegistryPrefix        string
 	Registry              registryclient.Config
@@ -392,6 +399,9 @@ func newAPIConfig() *APIConfig {
 		PprofAddr:             envconfig.String("PPROF_ADDR", ""),
 		SourceBucket:          sourceBucket,
 		SourceMaxBytes:        sourceMaxBytes,
+		SourceMaxContextBytes: envconfig.PositiveInt64("LOCO_SOURCE_MAX_CONTEXT_BYTES", defaultSourceMaxContextBytes),
+		SourceMaxContextFiles: envconfig.PositiveInt32("LOCO_SOURCE_MAX_CONTEXT_FILES", defaultSourceMaxContextFiles),
+		GitHubDownloadTimeout: newGitHubDownloadTimeout(sourceSweep.UploadGrace),
 		RegistryHost:          registryHost,
 		RegistryPrefix:        registryPrefix,
 		Registry:              registry,

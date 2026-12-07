@@ -88,6 +88,8 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_SOURCE_BUCKET_SECRET_ACCESS_KEY` | empty | Secret access key. Required with a bucket. |
 | `LOCO_SOURCE_BUCKET_FORCE_PATH_STYLE` | `false` | Use path-style bucket URLs. |
 | `LOCO_SOURCE_MAX_BYTES` | `209715200` | Largest source upload in bytes (200 MiB). |
+| `LOCO_SOURCE_MAX_CONTEXT_BYTES` | `1073741824` | Largest extracted size of a source the API downloads from GitHub, in bytes (1 GiB). Keep it at the worker's `builds.maxContextSize`, which bounds uploaded sources. |
+| `LOCO_SOURCE_MAX_CONTEXT_FILES` | `200000` | Most entries in a source the API downloads from GitHub. Keep it at the worker's `builds.maxContextFiles`. |
 | `LOCO_SOURCE_SWEEP_INTERVAL` | `10m` | How often the source sweeper runs. |
 | `LOCO_SOURCE_SWEEP_UPLOAD_GRACE` | `1h` | Time after the upload URL expires before a build still waiting for its source fails. |
 | `LOCO_SOURCE_SWEEP_BUILD_BATCH` | `100` | Builds the source sweeper expires, and finished builds whose source it deletes, per run. |
@@ -116,6 +118,7 @@ Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn Gi
 | `LOCO_GITHUB_CLIENT_SECRET` | empty | The app's OAuth client secret. |
 | `LOCO_GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API, or a GitHub Enterprise Server's. |
 | `LOCO_GITHUB_URL` | `https://github.com` | GitHub's web host, for the install page and the OAuth code exchange. |
+| `LOCO_GITHUB_DOWNLOAD_TIMEOUT` | `10m` | Limit on downloading and storing one GitHub build's commit. It must stay under 15 minutes plus `LOCO_SOURCE_SWEEP_UPLOAD_GRACE`, after which the build fails as an expired upload. |
 
 ## Registry
 

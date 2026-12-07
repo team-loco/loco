@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -33,12 +34,14 @@ const (
 	installationTokenPrefix = "inst-"
 )
 
-// Repo is a repository an installation can access.
+// Repo is a repository an installation can access. Archives maps a commit SHA to the gzipped
+// tarball the host serves for it.
 type Repo struct {
 	FullName      string
 	DefaultBranch string
 	Private       bool
 	Branches      map[string]Commit
+	Archives      map[string][]byte
 }
 
 type Commit struct {
@@ -157,6 +160,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(s.repository))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(s.branches))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(s.branch))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/tarball/{sha}", s.installed(s.tarball))
+	mux.HandleFunc("GET /codeload/{id}/{owner}/{repo}/{sha}", s.codeload)
 	return mux
 }
 
@@ -396,4 +401,41 @@ func (s *Server) branch(w http.ResponseWriter, r *http.Request, _ int64, inst *i
 			"sha": commit.SHA, commitField: map[string]string{messageField: commit.Message},
 		},
 	})
+}
+
+// tarball redirects to a download path that needs no Authorization header, as the host does.
+func (s *Server) tarball(w http.ResponseWriter, r *http.Request, id int64, inst *installation) {
+	s.mu.Lock()
+	repo := inst.find(r)
+	s.mu.Unlock()
+	if repo == nil {
+		notFound(w, "Not Found")
+		return
+	}
+	location := fmt.Sprintf("%s/codeload/%d/%s/%s", s.URL, id, repo.FullName, r.PathValue("sha"))
+	http.Redirect(w, r, location, http.StatusFound)
+}
+
+func (s *Server) codeload(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "" {
+		http.Error(w, "codeload takes no Authorization header", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inst := s.installations[pathID(r)]
+	var archive []byte
+	if inst != nil {
+		if repo := inst.find(r); repo != nil {
+			archive = repo.Archives[r.PathValue("sha")]
+		}
+	}
+	if archive == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-gzip")
+	if _, err := w.Write(archive); err != nil {
+		panic(err)
+	}
 }

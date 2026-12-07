@@ -67,7 +67,8 @@ var declared = map[string][]string{
 		UserCreated, UserUpdated, OrgMemberAdded, InvitationClaimed, SystemRoleClaimed,
 	},
 
-	buildv1connect.BuildServiceCreateBuildProcedure: {BuildRequested},
+	buildv1connect.BuildServiceCreateBuildProcedure:       {BuildRequested},
+	buildv1connect.BuildServiceCreateGitHubBuildProcedure: {BuildRequested},
 
 	githubv1connect.GitHubServiceCompleteInstallationProcedure: {OrgUpdated},
 	githubv1connect.GitHubServiceSetSourceProcedure:            {ResourceUpdated},

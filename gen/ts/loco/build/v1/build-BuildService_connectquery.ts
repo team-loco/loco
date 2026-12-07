@@ -28,3 +28,12 @@ export const listBuilds = BuildService.method.listBuilds;
  * @generated from rpc loco.build.v1.BuildService.CancelBuild
  */
 export const cancelBuild = BuildService.method.cancelBuild;
+
+/**
+ * CreateGitHubBuild builds the service's saved GitHub source in the environment: the commit its
+ * branch points at now. The API downloads the commit and queues the build; until then the build
+ * awaits its source, and a failed download fails it with GitHub's message.
+ *
+ * @generated from rpc loco.build.v1.BuildService.CreateGitHubBuild
+ */
+export const createGitHubBuild = BuildService.method.createGitHubBuild;
