@@ -400,16 +400,24 @@ test("log columns resize, shrink, reorder, scroll and open the clicked line", as
 		.element(table.getByRole("columnheader", { name: "Message", exact: true }))
 		.toHaveAttribute("draggable", "false");
 	const transfer = new DataTransfer();
-	for (const [target, type] of [
-		[region, "dragstart"],
-		[resource, "dragover"],
-		[resource, "drop"],
-		[region, "dragend"],
-	] as const)
+	const fire = (target: typeof region, type: string) =>
 		target.element().dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true }));
+	fire(region, "dragstart");
+	fire(resource, "dragover");
+	await expect.element(resource).toHaveAttribute("data-drop", "start");
+	fire(table.getByRole("columnheader", { name: "Message", exact: true }), "dragover");
+	await expect.element(resource).not.toHaveAttribute("data-drop");
+	fire(resource, "dragover");
+	fire(resource, "drop");
+	fire(region, "dragend");
+	await expect.element(resource).not.toHaveAttribute("data-drop");
 	await expect
 		.poll(() => new URLSearchParams(reopened.router.state.location.search).get("cols"))
 		.toMatch(/^level,region,resource/);
+	fire(region, "dragstart");
+	fire(resource, "dragover");
+	await expect.element(resource).toHaveAttribute("data-drop", "end");
+	fire(region, "dragend");
 	const scroller = table.element().parentElement!;
 	expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
 	await userEvent.wheel(table.getByRole("cell").nth(3), { delta: { x: 300, y: 0 } });

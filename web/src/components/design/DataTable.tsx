@@ -33,12 +33,14 @@ import {
 	useRef,
 	useState,
 	type CSSProperties,
+	type Dispatch,
 	type HTMLAttributes,
 	type KeyboardEvent,
 	type MouseEvent,
 	type ReactElement,
 	type ReactNode,
 	type RefObject,
+	type SetStateAction,
 } from "react";
 
 import { ColumnResizeHandle } from "@/components/design/ColumnResizeHandle";
@@ -324,55 +326,60 @@ function pinOf<T extends RowData>(column: Column<Features, T>, index: number): "
 }
 
 interface ColumnDrag {
-	/** The column being dragged; a ref, so a dragover right after the drag starts already sees it. */
+	/** The column being dragged; a ref, so events dispatched before React re-renders already see it. */
 	fromRef: RefObject<string | null>;
-	/** The dragged column and the column the pointer is over. */
+	/** The dragged column and the movable column the pointer is over. */
 	state: { from: string; over: string | null } | null;
-	setState: (state: { from: string; over: string | null } | null) => void;
+	setState: Dispatch<SetStateAction<{ from: string; over: string | null } | null>>;
 	/** The column's place among the visible columns. */
 	indexOf: (id: string) => number;
 }
 
 // Drag attributes for the header of column id; only a movable column drags or accepts a drop.
-// The drop target shows a line on the edge the dragged column lands on.
+// The drop target's data-drop names the edge the dragged column lands on.
 function columnMoveProps(
 	id: string,
 	movable: boolean,
 	drag: ColumnDrag,
 	onMove: (from: string, to: string) => void,
-): HTMLAttributes<HTMLElement> {
-	const from = drag.state?.from;
-	const target = movable && from !== undefined && from !== id && drag.state?.over === id;
-	const after = target && drag.indexOf(from) < drag.indexOf(id);
+): HTMLAttributes<HTMLElement> & { "data-drop": "start" | "end" | undefined } {
+	const state = drag.state;
+	let edge: "start" | "end" | undefined;
+	if (state?.over === id && state.from !== id) edge = drag.indexOf(state.from) < drag.indexOf(id) ? "end" : "start";
 	const end = () => {
 		drag.fromRef.current = null;
 		drag.setState(null);
 	};
 	return {
 		draggable: movable,
+		"data-drop": edge,
 		className: cn(
 			movable && "cursor-grab",
-			from === id && "opacity-40",
-			target &&
-				(after ? "shadow-[inset_-2px_0_0_var(--color-foreground)]" : "shadow-[inset_2px_0_0_var(--color-foreground)]"),
+			state?.from === id && "opacity-40",
+			"data-[drop=start]:shadow-[inset_2px_0_0_var(--color-foreground)]",
+			"data-[drop=end]:shadow-[inset_-2px_0_0_var(--color-foreground)]",
 		),
 		onDragStart: (event) => {
 			event.dataTransfer.effectAllowed = "move";
 			event.dataTransfer.setData("text/plain", id);
-			const label = event.currentTarget.querySelector("button, span");
+			const label = event.currentTarget.querySelector("[data-slot=column-label]");
 			if (label !== null) {
 				const box = label.getBoundingClientRect();
 				const x = Math.min(Math.max(event.clientX - box.left, 0), box.width);
 				event.dataTransfer.setDragImage(label, x, box.height / 2);
 			}
 			drag.fromRef.current = id;
-			drag.setState({ from: id, over: null });
+			// The fade waits a tick: the browser captures the drag image after this handler returns.
+			setTimeout(() => {
+				if (drag.fromRef.current === id) drag.setState((prev) => prev ?? { from: id, over: null });
+			});
 		},
 		onDragOver: (event) => {
 			const dragged = drag.fromRef.current;
-			if (dragged === null || !movable) return;
-			event.preventDefault();
-			if (drag.state?.over !== id) drag.setState({ from: dragged, over: id });
+			if (dragged === null) return;
+			if (movable) event.preventDefault();
+			const over = movable ? id : null;
+			if (drag.state?.over !== over) drag.setState({ from: dragged, over });
 		},
 		onDrop: (event) => {
 			event.preventDefault();
@@ -437,7 +444,9 @@ function DataTableHead<T extends RowData>({
 					)}
 					onClick={column.getToggleSortingHandler()}
 				>
-					<span className="truncate">{label}</span>
+					<span data-slot="column-label" className="truncate">
+						{label}
+					</span>
 					{/* A zero-width slot: a header needs no more room than its label. */}
 					<span aria-hidden="true" className="relative flex w-0 items-center self-stretch">
 						<Arrow
@@ -450,7 +459,9 @@ function DataTableHead<T extends RowData>({
 					</span>
 				</button>
 			) : (
-				<span className="inline-flex min-w-0 items-center gap-2 truncate">{label}</span>
+				<span data-slot="column-label" className="inline-flex min-w-0 items-center gap-2 truncate">
+					{label}
+				</span>
 			)}
 			{column.getCanResize() && pin !== "end" && (
 				<ColumnResizeHandle
