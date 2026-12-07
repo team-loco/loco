@@ -55,15 +55,16 @@ func TestValidateTraceFilter(t *testing.T) {
 	for query, want := range map[string]string{
 		"checkout status:ERROR duration:>100 duration:1..2 trace:ab* resource:web": "",
 		"http.response.status_code:>=500 level:1..2 region:x":                      "",
-		"a (loco.workspace.id:w)":                                                  "loco.workspace.id is reserved; filter by resource at position 4",
-		"status:failed":                                                            "status is ok or error at position 1",
-		"-status:err*":                                                             "status is ok or error at position 2",
-		"status:>1":                                                                "status is ok or error at position 1",
-		"duration:100":                                                             "duration compares milliseconds, as in >100 or 100..500 at position 1",
-		"duration:1*":                                                              "duration compares milliseconds, as in >100 or 100..500 at position 1",
-		"trace:>1":                                                                 "trace does not compare numbers at position 1",
-		"x OR resource:1..2":                                                       "resource does not compare numbers at position 6",
-		"a -@user.id:42":                                                           "spans have no message; write span attributes as key:value at position 4",
+
+		"a (loco.workspace.id:w)": "loco.workspace.id is reserved; filter by resource at position 4",
+		"status:failed":           "status is ok or error at position 1",
+		"-status:err*":            "status is ok or error at position 2",
+		"status:>1":               "status is ok or error at position 1",
+		"duration:100":            "duration compares milliseconds, as in >100 or 100..500 at position 1",
+		"duration:1*":             "duration compares milliseconds, as in >100 or 100..500 at position 1",
+		"trace:>1":                "trace does not compare numbers at position 1",
+		"x OR resource:1..2":      "resource does not compare numbers at position 6",
+		"a -@user.id:42":          "spans have no message; write span attributes as key:value at position 4",
 	} {
 		err := ValidateTraceFilter(mustParse(t, query))
 		if (want == "" && err != nil) || (want != "" && (err == nil || err.Error() != want)) {
