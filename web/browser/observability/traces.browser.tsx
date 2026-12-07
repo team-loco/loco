@@ -885,3 +885,22 @@ test("a Live refresh reads attribute values only for traces new to the list", as
 		vi.useRealTimers();
 	}
 });
+
+test("switching the environment drops attribute values read in the old one", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: ({ scope, params }) => {
+			if (params!.traceIds.length === 0) return { summaries };
+			const tenant = scope!.environmentId === "env-staging" ? "staging-tenant" : "production-tenant";
+			return { summaries: summaries.map((t) => ({ ...t, attributes: { "tenant.id": tenant } })) };
+		},
+	});
+	await renderTraces(api, "&env=production&traceCols=when,attr:tenant.id");
+	await expect.element(traceRow()).toMatchTextContent("production-tenant");
+	const url = new URL(location.href);
+	url.searchParams.set("env", "staging");
+	history.pushState(null, "", url);
+	window.dispatchEvent(new PopStateEvent("popstate"));
+	await expect.element(traceRow()).toMatchTextContent("staging-tenant");
+	expect(columnReads(api).at(-1)?.scope?.environmentId).toBe("env-staging");
+});

@@ -562,6 +562,8 @@ interface ColumnValues {
 	names: string[] | null;
 }
 
+const NO_COLUMN_VALUES = new Map<string, ColumnValues>();
+
 // Values of traces that left the list stay until this many are kept, oldest dropped first.
 const MAX_STORED_TRACES = 1000;
 
@@ -585,7 +587,10 @@ function useTraceColumns({
 	enabled: boolean;
 }) {
 	const keys = attributeKeys.join("\n");
-	const [byId, setById] = useState(() => new Map<string, ColumnValues>());
+	// A trace's root differs between scopes, so values read in another scope are dropped.
+	const scope = JSON.stringify([filters.installation, filters.workspaceId, filters.environmentId, filters.resourceIds]);
+	const [stored, setStored] = useState(() => ({ scope, byId: NO_COLUMN_VALUES }));
+	const byId = stored.scope === scope ? stored.byId : NO_COLUMN_VALUES;
 	const missing = traces.filter((trace) => needsRead(byId.get(trace.traceId), keys, withNames));
 	const covered = tracesWindow(missing);
 	const read = useQuery(
@@ -615,7 +620,7 @@ function useTraceColumns({
 			if (next.size <= MAX_STORED_TRACES) break;
 			next.delete(id);
 		}
-		setById(next);
+		setStored({ scope, byId: next });
 	}
 	const pending = new Set(read.isFetching ? missing.map((trace) => trace.traceId) : []);
 	return { byId, pending, read };
