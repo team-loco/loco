@@ -84,6 +84,8 @@ export interface DataColumnMeta {
 	primary?: boolean;
 	/** Keeps the column at the right edge while the table scrolls sideways, end-aligned and as wide as its content; the first column always stays at the left. */
 	pinEnd?: boolean;
+	/** Keeps the column where it is: the viewer can't drag it or drop another column on it. */
+	fixed?: boolean;
 	/** Hides the column below 768px. */
 	hideOnMobile?: boolean;
 	/** Names the column when its header is not plain text. */
@@ -518,8 +520,7 @@ export function DataTable<T extends RowData>({
 	const ids = columns.map((column) => column.id);
 	// The column being dragged; only its cells lift.
 	const [dragging, setDragging] = useState<string | null>(null);
-	// Every column moves but the one pinned to the end.
-	const movableIds = columns.filter((column) => column.columnDef.meta?.pinEnd !== true).map((column) => column.id);
+	const movableIds = columns.filter((column) => columnMovable(column.columnDef.meta)).map((column) => column.id);
 	// A mouse drag starts after a short move, so a click still sorts; a touch drag after a press, so a swipe still scrolls.
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -533,7 +534,8 @@ export function DataTable<T extends RowData>({
 			const rect = args.droppableRects.get(id);
 			return rect === undefined || rect.left + rect.width / 2 >= pinned.right;
 		};
-		return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => shown(c.id)) });
+		const targets = args.droppableContainers.filter((c) => movableIds.includes(String(c.id)) && shown(c.id));
+		return closestCenter({ ...args, droppableContainers: targets });
 	};
 	const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
 	const sizing =
@@ -745,6 +747,11 @@ export function DataTable<T extends RowData>({
 	);
 }
 
+/** Every column moves but the fixed ones and the one pinned to the end. */
+function columnMovable(meta: DataColumnMeta | undefined): boolean {
+	return meta?.fixed !== true && meta?.pinEnd !== true;
+}
+
 /** A chevron column that shows or hides the details of row `openId`; `name` completes "Show …" and "Hide …". */
 export function expandColumn<T extends RowData>(
 	openId: string | null,
@@ -756,7 +763,7 @@ export function expandColumn<T extends RowData>(
 		size: 40,
 		minSize: 40,
 		enableResizing: false,
-		meta: { label: "Details", fit: true },
+		meta: { label: "Details", fit: true, fixed: true },
 		cell: ({ row }) => {
 			const expanded = openId === row.id;
 			return (
