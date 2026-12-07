@@ -103,7 +103,6 @@ for (const view of ["logs", "traces"])
 	});
 
 test("wrapped filters keep Clear beside the first row and fit a phone viewport", async () => {
-	await page.viewport(390, 900);
 	await renderControls(
 		controlsApi(),
 		"&view=traces&live=0&q=" +
@@ -111,6 +110,7 @@ test("wrapped filters keep Clear beside the first row and fit a phone viewport",
 				'@status:error -@resource:controls-pilot -@context.cause:"HTTP request ended: context canceled" -@service.name:worker',
 			),
 	);
+	await page.viewport(390, 900);
 	await expect.element(search()).toBeVisible();
 	const first = document.querySelector('[data-slot="query-token"]')!.getBoundingClientRect();
 	const clear = page.getByRole("button", { name: "Clear", exact: true }).element().getBoundingClientRect();
@@ -121,9 +121,9 @@ test("wrapped filters keep Clear beside the first row and fit a phone viewport",
 });
 
 test("a long chip value truncates with the full value as its title and does not scroll the page", async () => {
-	await page.viewport(390, 900);
 	const value = "x".repeat(300);
 	await renderControls(controlsApi(), `&view=logs&live=0&q=${encodeURIComponent(`@resource:${value}`)}`);
+	await page.viewport(390, 900);
 	await expect.element(search()).toBeVisible();
 	const chip = document.querySelector('[data-slot="query-token"]')!;
 	expect(chip.querySelector(`[title="${value}"]`)).not.toBeNull();
@@ -132,7 +132,6 @@ test("a long chip value truncates with the full value as its title and does not 
 });
 
 test("on a single-line bar Clear is vertically centred on the input", async () => {
-	await page.viewport(1440, 900);
 	await renderControls(controlsApi(), "&view=logs&live=0&q=%40level%3Awarn");
 	await expect.element(search()).toBeVisible();
 	const centre = (r: DOMRect) => r.top + r.height / 2;
