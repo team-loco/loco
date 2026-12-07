@@ -1,9 +1,9 @@
 import { RotateCcwIcon } from "lucide-react";
 
-import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorReceipt } from "@/components/design/ErrorState";
+import { Notice } from "@/components/design/Notice";
 import { AUDIT_FILTER_FIXES, auditFilterViolations, type DroppedFilter } from "./link";
 import { DEFAULT_RANGE } from "./model";
 

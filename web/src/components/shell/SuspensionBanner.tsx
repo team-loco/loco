@@ -22,7 +22,12 @@ export function SuspensionBanner() {
 	const reason = suspensionReason(data?.organization);
 	if (reason === null) return null;
 	return (
-		<Notice tone="bad" title="This organization is suspended." className="mx-[clamp(16px,3vw,28px)] mt-4 w-auto">
+		<Notice
+			tone="bad"
+			role="status"
+			title="This organization is suspended."
+			className="mx-[clamp(16px,3vw,28px)] mt-4 w-auto"
+		>
 			Its applications are stopped and deployments are refused until it is resumed. Reason: {reason}
 		</Notice>
 	);
