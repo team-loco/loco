@@ -54,11 +54,11 @@ The plan Railpack writes names more images by tag, and BuildKit resolves those t
 | `ghcr.io/railwayapp/railpack-runtime:mise-2026.12.3` | the base of the final image, unless the app's `railpack.json` sets `deploy.base` |
 | `dunglas/frankenphp:php<version>-trixie` and `composer:latest` | PHP apps |
 
-An app's `railpack.json` can name further images. To list the images one app's plan names, run the pinned `railpack` CLI on its source, with the tag from `builds.railpackImage.tag`:
+An app's `railpack.json` can name further images. To list the images one app's plan names, run the pinned `railpack` CLI on its source, with the tag from your `builds.railpackImage.tag`:
 
 ```sh
 docker run --rm -v "$PWD:/app:ro" -e HOME=/tmp --entrypoint /railpack \
-  ghcr.io/railwayapp/railpack-frontend:v0.46.0@sha256:b2641e852dd1240afe6758370deccf2c79676f19394fbacdc1a4500a61613f7a \
+  ghcr.io/railwayapp/railpack-frontend:<builds.railpackImage.tag> \
   plan /app | jq -r '.. | .image? // empty' | sort -u
 ```
 
