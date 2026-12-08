@@ -13,6 +13,16 @@ func OverrideImage(file *File, name, environment, image string) ([]byte, error) 
 	return withOverrides(file, environment, map[string]map[string]any{name: fields})
 }
 
+// OverrideUploads returns the file with each named service or job building from the uploaded
+// directory in environment, without its repo and branch.
+func OverrideUploads(file *File, environment string, names []string) ([]byte, error) {
+	overrides := make(map[string]map[string]any, len(names))
+	for _, name := range names {
+		overrides[name] = map[string]any{"repo": nil, "branch": nil}
+	}
+	return withOverrides(file, environment, overrides)
+}
+
 // OverrideDockerfiles returns the file with each named service or job building with its
 // Dockerfile, a path relative to its context, in environment.
 func OverrideDockerfiles(file *File, environment string, dockerfiles map[string]string) ([]byte, error) {

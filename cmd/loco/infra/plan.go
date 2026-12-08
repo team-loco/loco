@@ -74,7 +74,7 @@ func runPlan(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug(), false)
+	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug())
 	if err != nil {
 		return err
 	}

@@ -1,7 +1,6 @@
-# --local builds a repo service from this folder as an ordinary upload, pinning the Dockerfile at
-# the root of its context in the planned file as for any upload, and the apply keeps its source.
-fakeapi github-repo Acme/Web main
-fakeapi resource web
+# --local builds a repo service from this folder as an ordinary upload, with the Dockerfile at the
+# root of its context pinned in the planned file as the build uses it, and leaves its saved source alone.
+fakeapi github-saved web Acme/Web main
 fakeapi plan plan.json
 cd app
 exec loco deploy --local --yes
@@ -10,9 +9,8 @@ stdout '^web: building with Dockerfile Dockerfile in app$'
 fakeapi uploaded app/main.go
 fakeapi built web Dockerfile app
 fakeapi planned-builder web Dockerfile
-fakeapi github-source web Acme/Web main app Dockerfile
+fakeapi github-source web Acme/Web main . -
 ! fakeapi called CreateGitHubBuild
-
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

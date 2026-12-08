@@ -260,3 +260,24 @@ func TestOverrideImageDropsTheRepo(t *testing.T) {
 	assert.Empty(t, prod["api"].Repo)
 	assert.Empty(t, prod["api"].Branch)
 }
+
+func TestOverrideUploadsDropsTheRepoAndKeepsTheContext(t *testing.T) {
+	yaml := strings.Replace(
+		minimalFile,
+		"    image: ghcr.io/acme/api:1\n",
+		"    repo: acme/api\n    branch: main\n    context: app\n",
+		1,
+	)
+	file, err := Parse([]byte(yaml))
+	require.NoError(t, err)
+
+	data, err := OverrideUploads(file, "prod", []string{apiService})
+	require.NoError(t, err)
+	overridden, err := Parse(data)
+	require.NoError(t, err)
+	prod, err := Resolve(overridden, "prod")
+	require.NoError(t, err)
+	assert.Empty(t, prod["api"].Repo)
+	assert.Empty(t, prod["api"].Branch)
+	assert.Equal(t, "app", prod["api"].Context)
+}

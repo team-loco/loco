@@ -105,7 +105,7 @@ branch's latest commit, choosing the builder from that commit. Nothing is upload
 other source services of the file still build from the upload. The organization needs the Loco
 GitHub App installed with access to the repository; without it, the command prints the page that
 installs it and changes nothing. --local builds those services from this directory as uploads
-instead, choosing the builder as for any upload, and keeps their saved source.
+instead, choosing the builder as for any upload, and leaves their saved source alone.
 
 --repo deploys one service from a GitHub repository without loco.yaml, from any directory,
 empty included; it takes the flags for a new service and refuses loco.yaml and --image.
@@ -182,16 +182,13 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err = checkRepoFlags(cmd); err != nil {
 		return err
 	}
-	local, err := cmd.Flags().GetBool("local")
-	if err != nil {
-		return fmt.Errorf("error reading local flag: %w", err)
-	}
 	file, data, quickDeploy, err := loadDeployFile(cmd, filePath)
 	if err != nil {
 		return err
 	}
-	if quickDeploy && local {
-		return errLocalWithoutFile
+	local, err := readLocal(cmd, quickDeploy)
+	if err != nil {
+		return err
 	}
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
@@ -210,7 +207,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
-	file, data, err = pinBuilders(dir, file, data, environment, local)
+	file, data, err = deployBuilders(dir, file, data, environment, local)
 	if err != nil {
 		return err
 	}
@@ -226,13 +223,13 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 
-	// A deploy without loco.yaml or --repo builds the directory and leaves a saved repository source alone.
-	keepSavedSources := quickDeploy && !cmd.Flags().Changed("repo")
+	// A deploy without loco.yaml or --repo, or with --local, builds the directory and leaves saved sources alone.
+	keepSavedSources := local || (quickDeploy && !cmd.Flags().Changed("repo"))
 	plan, err := reviewPlan(ctx, t, filePath, data, confirm, keepSavedSources)
 	if err != nil {
 		return err
 	}
-	repoTargets, uploadTargets := splitTargets(targets, local)
+	repoTargets, uploadTargets := splitTargets(targets)
 	commit, archive, err := packSource(ctx, dir, uploadTargets)
 	if err != nil {
 		return err
@@ -295,6 +292,18 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	return waitRunning(ctx, t, os.Stdout, applied.GetDeployments())
 }
 
+// readLocal reads --local, which only a deploy of loco.yaml takes.
+func readLocal(cmd *cobra.Command, quickDeploy bool) (bool, error) {
+	local, err := cmd.Flags().GetBool("local")
+	if err != nil {
+		return false, fmt.Errorf("error reading local flag: %w", err)
+	}
+	if quickDeploy && local {
+		return false, errLocalWithoutFile
+	}
+	return local, nil
+}
+
 // packSource reads the directory's commit and packs the targets' source.
 func packSource(
 	ctx context.Context,
@@ -309,10 +318,10 @@ func packSource(
 	return commit, archive, err
 }
 
-// splitTargets separates the targets the API builds from their repository from the uploaded ones; local uploads all.
-func splitTargets(targets []buildTarget, local bool) (repo, upload []buildTarget) {
+// splitTargets separates the targets the API builds from their repository from the uploaded ones.
+func splitTargets(targets []buildTarget) (repo, upload []buildTarget) {
 	for _, target := range targets {
-		if target.repo == "" || local {
+		if target.repo == "" {
 			upload = append(upload, target)
 		} else {
 			repo = append(repo, target)
