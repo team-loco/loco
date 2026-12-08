@@ -52,6 +52,12 @@ type applier struct {
 	provisioning   bool
 	silentAfter    time.Duration
 	commit         *deploymentv1.SourceCommit
+	// buildCommits are the commits of the requested builds made from a GitHub repository, by service.
+	buildCommits map[string]*deploymentv1.SourceCommit
+	// sources are the file's resolved repositories; nil leaves saved sources alone.
+	sources map[configplan.Source]configplan.SourceResult
+	// keepSavedSources leaves the saved source of each service without a repository alone.
+	keepSavedSources bool
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
 	counts  limits.Effective
@@ -77,6 +83,9 @@ func newApplier(
 }
 
 func (a *applier) apply(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
+	if a.provisioning && op.Kind != configplan.KindCreate {
+		return a.provisionSource(ctx, qtx, op)
+	}
 	switch op.Kind {
 	case configplan.KindCreate:
 		return a.create(ctx, qtx, op)
@@ -129,6 +138,13 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	}); configErr != nil {
 		return fmt.Errorf("create resource environment: %w", configErr)
 	}
+	res, err := qtx.GetResourceByID(ctx, resourceID)
+	if err != nil {
+		return fmt.Errorf("get resource: %w", err)
+	}
+	if sourceErr := a.syncSource(ctx, qtx, res, op.Desired); sourceErr != nil {
+		return sourceErr
+	}
 	if op.Desired.Job == nil {
 		if deployErr := setDeployPolicy(ctx, qtx, resourceID, a.env.ID, op.Desired.Deploy); deployErr != nil {
 			return deployErr
@@ -151,10 +167,6 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	}
 	if op.NeedsDeploy || a.provisioning {
 		return nil
-	}
-	res, err := qtx.GetResourceByID(ctx, resourceID)
-	if err != nil {
-		return fmt.Errorf("get resource: %w", err)
 	}
 	return a.deploy(ctx, qtx, res, op.Desired, regions)
 }
@@ -302,14 +314,18 @@ func (a *applier) deploy(
 	if configErr != nil {
 		return configErr
 	}
+	commit := a.commit
+	if buildCommit, fromGitHub := a.buildCommits[res.Slug]; fromGitHub {
+		commit = buildCommit
+	}
 	requested := uuid.Must(uuid.NewV7())
 	version := newDeployment{
 		params: genDb.CreateDeploymentParams{
 			ResourceID:         res.ID,
 			EnvironmentID:      a.env.ID,
 			RequestedByAuditID: requested,
-			CommitSha:          sourceCommitSHA(a.commit),
-			CommitDirty:        a.commit.GetDirty(),
+			CommitSha:          sourceCommitSHA(commit),
+			CommitDirty:        commit.GetDirty(),
 			Trigger:            a.trigger(),
 		},
 		resolved: a.resolved[res.Slug],

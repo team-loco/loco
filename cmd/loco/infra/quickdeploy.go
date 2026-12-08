@@ -103,13 +103,22 @@ func buildQuickDeploy(cmd *cobra.Command, names []string, t cmdutil.Target) (*lo
 	if err != nil {
 		return nil, nil, err
 	}
-	if cmd.Flags().Changed("repo") {
-		// The saved GitHub source holds the Dockerfile; the API picks the builder after downloading.
-		dockerfile = ""
-	}
 	contextDir, err := cmd.Flags().GetString("context")
 	if err != nil {
 		return nil, nil, err
+	}
+	repo, err := cmd.Flags().GetString("repo")
+	if err != nil {
+		return nil, nil, err
+	}
+	branch, err := cmd.Flags().GetString("branch")
+	if err != nil {
+		return nil, nil, err
+	}
+	if repo != "" {
+		if contextDir, err = cmd.Flags().GetString("root"); err != nil {
+			return nil, nil, err
+		}
 	}
 	image, err := cmd.Flags().GetString("image")
 	if err != nil {
@@ -124,6 +133,8 @@ func buildQuickDeploy(cmd *cobra.Command, names []string, t cmdutil.Target) (*lo
 		Port:       port,
 		Dockerfile: dockerfile,
 		Context:    contextDir,
+		Repo:       repo,
+		Branch:     branch,
 		Image:      image,
 		Regions: map[string]locofile.Region{region: {
 			CPU:      defaults.GetCpu(),

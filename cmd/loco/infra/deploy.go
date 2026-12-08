@@ -29,12 +29,15 @@ var (
 	errEmptyImage       = errors.New("image reference must not be empty")
 	errServiceNotInFile = errors.New("the file does not run the service or job in this environment")
 	errServiceHasImage  = errors.New("the service or job runs a public image and is not built")
+	errLocalWithoutFile = errors.New("only a deploy of loco.yaml takes --local")
 )
 
+// buildTarget is a service or job the deploy builds; repo is set for one the API builds from its repository.
 type buildTarget struct {
 	name       string
 	dockerfile string
 	context    string
+	repo       string
 }
 
 // resolvedFile is what the file runs in one environment.
@@ -43,20 +46,24 @@ type resolvedFile struct {
 	jobs     map[string]locofile.Job
 }
 
-// source is how a service or job gets its image: a public image or a source build.
+// source is how a service or job gets its image: a public image, or a source build from the
+// uploaded directory or from a repository.
 type source struct {
 	image      string
 	dockerfile string
 	context    string
+	repo       string
 }
 
 func (r resolvedFile) sources() map[string]source {
 	sources := make(map[string]source, len(r.services)+len(r.jobs))
 	for name, service := range r.services {
-		sources[name] = source{image: service.Image, dockerfile: service.Dockerfile, context: service.Context}
+		sources[name] = source{
+			image: service.Image, dockerfile: service.Dockerfile, context: service.Context, repo: service.Repo,
+		}
 	}
 	for name, job := range r.jobs {
-		sources[name] = source{image: job.Image, dockerfile: job.Dockerfile, context: job.Context}
+		sources[name] = source{image: job.Image, dockerfile: job.Dockerfile, context: job.Context, repo: job.Repo}
 	}
 	return sources
 }
@@ -92,15 +99,19 @@ Image services are applied without a build. Without service names, every source 
 file runs in the environment is built. Jobs under jobs: build and deploy the same way;
 name one like a service.
 
---repo deploys one service from a GitHub repository instead of the current directory,
-which may be empty; it takes the flags for a new service and refuses loco.yaml and --image.
-The organization needs the Loco GitHub App installed with access to the repository; without
-it, the command prints the page that installs it. --branch (default: the repository's default
-branch), --root (default: its root folder) and --dockerfile, relative to --root, are saved as
-the service's source in the environment, and the API builds the branch's latest commit. Without
---dockerfile it builds with the Dockerfile at the root of --root when the commit has one, and
-with Railpack otherwise. A later local deploy builds the current directory and keeps the
-saved source.
+A service or job with repo builds from a GitHub repository instead: the apply saves its repo,
+branch, context and dockerfile as its source in the environment, and the API builds the
+branch's latest commit, choosing the builder from that commit. Nothing is uploaded for it, and
+other source services of the file still build from the upload. The organization needs the Loco
+GitHub App installed with access to the repository; without it, the command prints the page that
+installs it and changes nothing. --local builds those services from this directory as uploads
+instead, choosing the builder as for any upload, and leaves their saved source alone.
+
+--repo deploys one service from a GitHub repository without loco.yaml, from any directory,
+empty included; it takes the flags for a new service and refuses loco.yaml and --image.
+--branch (default: the repository's default branch), --root (default: its root folder) and
+--dockerfile, relative to --root, become the service's source in the environment. A later
+deploy without --repo builds the current directory and keeps the saved source.
 
 --image deploys a public image without a source build. With loco.yaml, it overrides
 one service's image for this deployment without editing the file. Name exactly one
@@ -125,6 +136,7 @@ Examples:
   loco deploy --repo acme/web --branch main --root app --name web --port 8080 --yes
   loco deploy --env staging --yes
   loco deploy --env staging --yes --wait
+  loco deploy --local --yes
   loco deploy web worker --file deploy/loco.yaml
   loco deploy web --image ghcr.io/acme/web:release --yes`,
 		RunE: runDeploy,
@@ -146,6 +158,7 @@ Examples:
 	cmd.Flags().String("root", "", "Folder inside the repository to build with --repo (defaults to its root)")
 	cmd.MarkFlagsMutuallyExclusive("repo", "image")
 	cmd.MarkFlagsMutuallyExclusive("repo", "context")
+	cmd.Flags().Bool("local", false, "Build the loco.yaml services that have a repo from this directory")
 	cmd.Flags().BoolP("yes", "y", false, "Deploy without asking for confirmation")
 	cmd.Flags().Bool("confirm-destructive", false, confirmDestructiveUsage)
 	cmd.Flags().Bool("confirm-import", false, confirmImportUsage)
@@ -166,11 +179,14 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return fmt.Errorf("error reading file flag: %w", err)
 	}
-	repo, err := readRepoSource(cmd)
-	if err != nil {
+	if err = checkRepoFlags(cmd); err != nil {
 		return err
 	}
 	file, data, quickDeploy, err := loadDeployFile(cmd, filePath)
+	if err != nil {
+		return err
+	}
+	local, err := readLocal(cmd, quickDeploy)
 	if err != nil {
 		return err
 	}
@@ -180,11 +196,6 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	t, err := resolveTarget(ctx, cmd)
 	if err != nil {
 		return err
-	}
-	if repo.enabled() {
-		if repo, err = resolveRepo(ctx, t, repo, os.Stdout); err != nil {
-			return err
-		}
 	}
 	dir := filepath.Dir(filePath)
 	if quickDeploy {
@@ -196,11 +207,9 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
-	if !repo.enabled() {
-		file, data, err = pinBuilders(dir, file, data, environment)
-		if err != nil {
-			return err
-		}
+	file, data, err = deployBuilders(dir, file, data, environment, local)
+	if err != nil {
+		return err
 	}
 	resolved, err := resolveFile(file, filePath, environment)
 	if err != nil {
@@ -214,11 +223,14 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 
-	plan, err := reviewPlan(ctx, t, filePath, data, confirm)
+	// A deploy without loco.yaml or --repo, or with --local, builds the directory and leaves saved sources alone.
+	keepSavedSources := local || (quickDeploy && !cmd.Flags().Changed("repo"))
+	plan, err := reviewPlan(ctx, t, filePath, data, confirm, keepSavedSources)
 	if err != nil {
 		return err
 	}
-	commit, archive, err := packSource(ctx, dir, repo, targets)
+	repoTargets, uploadTargets := splitTargets(targets)
+	commit, archive, err := packSource(ctx, dir, uploadTargets)
 	if err != nil {
 		return err
 	}
@@ -234,7 +246,8 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	}
 
 	revision := plan.GetRevision()
-	if provision := newTargets(plan.GetOperations(), targets); len(provision) > 0 {
+	created := newTargets(plan.GetOperations(), targets)
+	if provision := provisionTargets(plan.GetOperations(), created, repoTargets); len(provision) > 0 {
 		provisioned, applyErr := requestApply(ctx, applyRequest{
 			target:    t,
 			file:      data,
@@ -242,26 +255,30 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 			images:    plan.GetImages(),
 			confirm:   confirm,
 			provision: provision,
+			keepSaved: keepSavedSources,
 		})
 		if applyErr != nil {
 			return applyErr
 		}
-		fmt.Fprintf(os.Stdout, "Created %s before building.\n", strings.Join(provision, ", "))
+		if len(created) > 0 {
+			fmt.Fprintf(os.Stdout, "Created %s before building.\n", strings.Join(created, ", "))
+		}
 		revision = provisioned.GetRevision()
 	}
 
-	builds, commit, err := startBuilds(ctx, t, repo, archive, commit, targets)
+	builds, err := startBuilds(ctx, t, archive, commit, uploadTargets, repoTargets)
 	if err != nil {
 		return err
 	}
 	applied, err := requestApply(ctx, applyRequest{
-		target:   t,
-		file:     data,
-		revision: revision,
-		images:   plan.GetImages(),
-		confirm:  confirm,
-		builds:   builds,
-		commit:   commit,
+		target:    t,
+		file:      data,
+		revision:  revision,
+		images:    plan.GetImages(),
+		confirm:   confirm,
+		builds:    builds,
+		commit:    commit,
+		keepSaved: keepSavedSources,
 	})
 	if err != nil {
 		return err
@@ -275,16 +292,24 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	return waitRunning(ctx, t, os.Stdout, applied.GetDeployments())
 }
 
-// packSource reads the directory's commit and packs the targets' source; a repository deploy packs nothing.
+// readLocal reads --local, which only a deploy of loco.yaml takes.
+func readLocal(cmd *cobra.Command, quickDeploy bool) (bool, error) {
+	local, err := cmd.Flags().GetBool("local")
+	if err != nil {
+		return false, fmt.Errorf("error reading local flag: %w", err)
+	}
+	if quickDeploy && local {
+		return false, errLocalWithoutFile
+	}
+	return local, nil
+}
+
+// packSource reads the directory's commit and packs the targets' source.
 func packSource(
 	ctx context.Context,
 	dir string,
-	repo repoSource,
 	targets []buildTarget,
 ) (gitsource.Commit, *sourcepack.Archive, error) {
-	if repo.enabled() {
-		return gitsource.Commit{}, nil, nil
-	}
 	commit, err := gitsource.Read(ctx, dir)
 	if err != nil || len(targets) == 0 {
 		return commit, nil, err
@@ -293,31 +318,68 @@ func packSource(
 	return commit, archive, err
 }
 
-// startBuilds builds the targets from the uploaded archive, or the one target from its repository,
-// and returns the builds by service and the commit they deploy.
+// splitTargets separates the targets the API builds from their repository from the uploaded ones.
+func splitTargets(targets []buildTarget) (repo, upload []buildTarget) {
+	for _, target := range targets {
+		if target.repo == "" {
+			upload = append(upload, target)
+		} else {
+			repo = append(repo, target)
+		}
+	}
+	return repo, upload
+}
+
+// provisionTargets names the created services and the repository targets whose source the plan changes.
+func provisionTargets(operations []*planv1.PlanOperation, created []string, repoTargets []buildTarget) []string {
+	provision := slices.Clone(created)
+	for _, op := range operations {
+		if !changesSource(op) || slices.Contains(provision, op.GetService()) {
+			continue
+		}
+		if slices.ContainsFunc(repoTargets, func(target buildTarget) bool { return target.name == op.GetService() }) {
+			provision = append(provision, op.GetService())
+		}
+	}
+	return provision
+}
+
+// changesSource mirrors configplan.ChangesSource in the API; update both together.
+func changesSource(op *planv1.PlanOperation) bool {
+	return slices.ContainsFunc(op.GetChanges(), func(change *planv1.FieldChange) bool {
+		switch change.GetPath() {
+		case "repo", "branch", "context", "dockerfile":
+			return true
+		}
+		return false
+	})
+}
+
+// startBuilds builds the upload targets from the archive and the repository targets through the
+// API, and returns the builds by service.
 func startBuilds(
 	ctx context.Context,
 	t cmdutil.Target,
-	repo repoSource,
 	archive *sourcepack.Archive,
 	commit gitsource.Commit,
-	targets []buildTarget,
-) (map[string]string, gitsource.Commit, error) {
-	if repo.enabled() {
-		if len(targets) != 1 {
-			return nil, gitsource.Commit{}, errRepoOneService
-		}
-		build, err := buildFromRepo(ctx, t, targets[0], repo, os.Stdout)
+	uploadTargets, repoTargets []buildTarget,
+) (map[string]string, error) {
+	builds := map[string]string{}
+	if len(uploadTargets) > 0 {
+		uploaded, err := buildServices(ctx, t, archive, commit, uploadTargets, os.Stdout)
 		if err != nil {
-			return nil, gitsource.Commit{}, err
+			return nil, err
 		}
-		return map[string]string{targets[0].name: build.GetId()}, repoCommit(build), nil
+		maps.Copy(builds, uploaded)
 	}
-	if len(targets) == 0 {
-		return nil, commit, nil
+	for _, target := range repoTargets {
+		build, err := buildFromRepo(ctx, t, target, os.Stdout)
+		if err != nil {
+			return nil, err
+		}
+		builds[target.name] = build.GetId()
 	}
-	builds, err := buildServices(ctx, t, archive, commit, targets, os.Stdout)
-	return builds, commit, err
+	return builds, nil
 }
 
 func resolveFile(file *locofile.File, filePath, environment string) (resolvedFile, error) {
@@ -403,6 +465,7 @@ func buildTargets(sources map[string]source, names []string) ([]buildTarget, err
 			name:       name,
 			dockerfile: source.dockerfile,
 			context:    firstSet(source.context, locofile.DefaultContext),
+			repo:       source.repo,
 		})
 	}
 	return targets, nil

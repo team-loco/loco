@@ -56,3 +56,7 @@ WHERE resource_id = sqlc.arg(resource_id)
   AND environment_id = sqlc.arg(environment_id)
   AND revision = sqlc.arg(revision)
 RETURNING revision;
+
+-- name: ListEnvironmentGitHubSources :many
+SELECT * FROM github_sources
+WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[]) AND environment_id = sqlc.arg(environment_id);

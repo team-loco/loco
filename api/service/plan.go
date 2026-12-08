@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/purge"
@@ -61,10 +62,13 @@ type PlanServer struct {
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
 	purges       *purge.Queue
+	// github is nil on a server without the GitHub App.
+	github *githubapp.App
 }
 
 // NewPlanServer creates a PlanServer; secrets supplies the per-placement size limit the plan
-// checks each service's declared secrets against.
+// checks each service's declared secrets against, and github resolves the repositories services
+// build from.
 func NewPlanServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -75,8 +79,10 @@ func NewPlanServer(
 	clusterSilentAfter time.Duration,
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
+	github *githubapp.App,
 ) *PlanServer {
 	return &PlanServer{
+		github:       github,
 		purges:       purges,
 		db:           db,
 		queries:      queries,
@@ -98,6 +104,7 @@ type plannedFile struct {
 	live       liveEnvironment
 	appDomains []string
 	images     map[string]string
+	sources    map[configplan.Source]configplan.SourceResult
 	plan       configplan.Plan
 }
 
@@ -110,6 +117,7 @@ type liveEnvironment struct {
 	domains        map[uuid.UUID][]genDb.ResourceDomain
 	deployments    map[uuid.UUID][]liveDeployment
 	builds         map[uuid.UUID]genDb.ListLatestSucceededBuildsForResourcesRow
+	sources        map[uuid.UUID]genDb.GithubSource
 	elsewhere      map[uuid.UUID]bool
 }
 
@@ -119,7 +127,7 @@ func (s *PlanServer) Plan(
 	ctx context.Context,
 	req *planv1.PlanRequest,
 ) (*planv1.PlanResponse, error) {
-	planned, err := s.loadPlan(ctx, req.GetFile(), req.GetEnvironmentId(), actions.Plan)
+	planned, err := s.loadPlan(ctx, req.GetFile(), req.GetEnvironmentId(), actions.Plan, req.GetKeepSavedSources())
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +144,7 @@ func (s *PlanServer) loadPlan(
 	rawFile []byte,
 	rawEnvironmentID string,
 	action actions.Action,
+	keepSavedSources bool,
 ) (*plannedFile, error) {
 	_, parseSpan := tracing.Start(ctx, planParseSpan)
 	file, err := locofile.Parse(rawFile)
@@ -172,7 +181,11 @@ func (s *PlanServer) loadPlan(
 	if err != nil {
 		return nil, fmt.Errorf("list clusters: %w", err)
 	}
-	live, err := s.liveEnvironment(ctx, env)
+	var kept map[string]bool
+	if keepSavedSources {
+		kept = withoutRepo(services, jobs)
+	}
+	live, err := s.liveEnvironment(ctx, env, kept)
 	if err != nil {
 		return nil, fmt.Errorf("load the environment's services: %w", err)
 	}
@@ -187,6 +200,10 @@ func (s *PlanServer) loadPlan(
 	}
 	targets := regionClusters(clusters)
 
+	sources, err := s.resolveSources(ctx, env.WorkspaceID, services, jobs)
+	if err != nil {
+		return nil, err
+	}
 	images := s.resolveImages(ctx, fileImages(services, jobs))
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, connect.NewError(connect.CodeDeadlineExceeded, publicPlanOutOfTime).WithCause(ctx.Err())
@@ -209,6 +226,7 @@ func (s *PlanServer) loadPlan(
 		Live:             live.services,
 		Defaults:         s.defaults,
 		Images:           images,
+		Sources:          sources,
 		Now:              time.Now(),
 	})
 	tracespan.End(computeSpan, err)
@@ -241,6 +259,7 @@ func (s *PlanServer) loadPlan(
 		live:       live,
 		appDomains: appdomain.Served(targets),
 		images:     pinnedImages(images),
+		sources:    sources,
 		plan:       plan,
 	}, nil
 }
@@ -358,7 +377,12 @@ func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.
 	return configplan.ImageResult{Pinned: pinned.GetImage()}
 }
 
-func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment) (_ liveEnvironment, err error) {
+// liveEnvironment loads what the environment runs; kept names the services whose saved source the plan leaves out.
+func (s *PlanServer) liveEnvironment(
+	ctx context.Context,
+	env genDb.Environment,
+	kept map[string]bool,
+) (_ liveEnvironment, err error) {
 	ctx, span := tracing.Start(ctx, planLoadLiveSpan)
 	defer func() { tracespan.End(span, err) }()
 	resources, err := s.queries.ListWorkspacePlannedResources(ctx, env.WorkspaceID)
@@ -395,6 +419,12 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list resource environments: %w", err)
 	}
+	sources, err := s.queries.ListEnvironmentGitHubSources(ctx, genDb.ListEnvironmentGitHubSourcesParams{
+		ResourceIds: ids, EnvironmentID: env.ID,
+	})
+	if err != nil {
+		return liveEnvironment{}, fmt.Errorf("list GitHub sources: %w", err)
+	}
 
 	live := liveEnvironment{
 		services:       make([]configplan.Service, 0, len(resources)),
@@ -402,6 +432,7 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 		domains:        map[uuid.UUID][]genDb.ResourceDomain{},
 		deployments:    map[uuid.UUID][]liveDeployment{},
 		builds:         map[uuid.UUID]genDb.ListLatestSucceededBuildsForResourcesRow{},
+		sources:        make(map[uuid.UUID]genDb.GithubSource, len(sources)),
 		elsewhere:      make(map[uuid.UUID]bool),
 		configurations: make(map[uuid.UUID]genDb.ResourceEnvironment),
 	}
@@ -420,6 +451,9 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 	}
 	for _, build := range latestBuilds {
 		live.builds[build.ResourceID] = build
+	}
+	for _, source := range sources {
+		live.sources[source.ResourceID] = source
 	}
 
 	for _, res := range resources {
@@ -442,6 +476,15 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 			state.Dockerfile = derefString(latest.DockerfilePath)
 			state.Context = latest.Context
 		}
+		// A saved repository is a source service's configured source; a source saved since its last build needs one.
+		source, saved := live.sources[res.ID]
+		if configured := saved && state.Image == "" && !kept[res.Slug]; configured {
+			state.Repository = source.Repository
+			state.Branch = source.Branch
+			state.Context = source.Folder
+			state.Dockerfile = derefString(source.DockerfilePath)
+			built = built && builtFrom(latest, source)
+		}
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
@@ -454,6 +497,17 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 		})
 	}
 	return live, nil
+}
+
+// builtFrom reports whether a build is of the saved source, or an upload made in its place.
+func builtFrom(build genDb.ListLatestSucceededBuildsForResourcesRow, source genDb.GithubSource) bool {
+	if build.SourceType != buildSourceTypeGitHub {
+		return true
+	}
+	sameBranch := derefString(build.GitRepository) == source.Repository && derefString(build.GitBranch) == source.Branch
+	sameDockerfile := source.DockerfilePath == nil || derefString(build.DockerfilePath) == *source.DockerfilePath
+	sameFolder := build.Context == source.Folder && sameDockerfile
+	return sameBranch && sameFolder
 }
 
 func deploymentRegions(deployments []liveDeployment) []string {
@@ -680,4 +734,20 @@ func planErrorsToProto(planErrors []configplan.Error) []*planv1.PlanError {
 		})
 	}
 	return result
+}
+
+// withoutRepo names the services and jobs of the file that build without a repository or run an image.
+func withoutRepo(services map[string]locofile.Service, jobs map[string]locofile.Job) map[string]bool {
+	names := map[string]bool{}
+	for name, service := range services {
+		if service.Repo == "" {
+			names[name] = true
+		}
+	}
+	for name, job := range jobs {
+		if job.Repo == "" {
+			names[name] = true
+		}
+	}
+	return names
 }

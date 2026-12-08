@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/plan/v1/plan.proto.
  */
 export const file_loco_plan_v1_plan: GenFile = /*@__PURE__*/
-  fileDesc("Chdsb2NvL3BsYW4vdjEvcGxhbi5wcm90bxIMbG9jby5wbGFuLnYxItwDCgxBcHBseVJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDEhsKE2NvbmZpcm1fZGVzdHJ1Y3RpdmUYBCABKAgSFgoOY29uZmlybV9pbXBvcnQYBSABKAgSQAoGaW1hZ2VzGAYgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5JbWFnZXNFbnRyeUIIukgFmgECEGQSTwoGYnVpbGRzGAcgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5CdWlsZHNFbnRyeUIXukgUmgEREGQiBnIEEAEYPyoFcgOwAQESJQoJcHJvdmlzaW9uGAggAygJQhK6SA+SAQwQZBgBIgZyBBABGD8SMAoGY29tbWl0GAkgASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlNvdXJjZUNvbW1pdBotCgtJbWFnZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi0KC0J1aWxkc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiiAEKDUFwcGx5UmVzcG9uc2USEAoIcmV2aXNpb24YASABKAMSLwoKb3BlcmF0aW9ucxgCIAMoCzIbLmxvY28ucGxhbi52MS5QbGFuT3BlcmF0aW9uEjQKC2RlcGxveW1lbnRzGAMgAygLMh8ubG9jby5wbGFuLnYxLlN0YXJ0ZWREZXBsb3ltZW50IkwKEVN0YXJ0ZWREZXBsb3ltZW50Eg8KB3NlcnZpY2UYASABKAkSFQoNZGVwbG95bWVudF9pZBgDIAEoCRIPCgdyZWdpb25zGAQgAygJIuIBCgxBcHBseVJlZnVzYWwSJwoGZXJyb3JzGAEgAygLMhcubG9jby5wbGFuLnYxLlBsYW5FcnJvchIwCgt1bmNvbmZpcm1lZBgCIAMoCzIbLmxvY28ucGxhbi52MS5QbGFuT3BlcmF0aW9uEhAKCHJldmlzaW9uGAMgASgDEjYKBmltYWdlcxgEIAMoCzImLmxvY28ucGxhbi52MS5BcHBseVJlZnVzYWwuSW1hZ2VzRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJKCgtQbGFuUmVxdWVzdBIZCgRmaWxlGAEgASgMQgu6SAh6BhABGICAQBIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQEi4QEKDFBsYW5SZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoAxIvCgpvcGVyYXRpb25zGAIgAygLMhsubG9jby5wbGFuLnYxLlBsYW5PcGVyYXRpb24SJwoGZXJyb3JzGAMgAygLMhcubG9jby5wbGFuLnYxLlBsYW5FcnJvchI2CgZpbWFnZXMYBCADKAsyJi5sb2NvLnBsYW4udjEuUGxhblJlc3BvbnNlLkltYWdlc0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi1AEKDVBsYW5PcGVyYXRpb24SLQoEa2luZBgBIAEoDjIfLmxvY28ucGxhbi52MS5QbGFuT3BlcmF0aW9uS2luZBIPCgdzZXJ2aWNlGAIgASgJEioKB2NoYW5nZXMYAyADKAsyGS5sb2NvLnBsYW4udjEuRmllbGRDaGFuZ2USEwoLZGVzdHJ1Y3RpdmUYBCABKAgSFAoMbmVlZHNfZGVwbG95GAUgASgIEiwKBHR5cGUYBiABKA4yHi5sb2NvLnJlc291cmNlLnYxLlJlc291cmNlVHlwZSI6CgtGaWVsZENoYW5nZRIMCgRwYXRoGAEgASgJEg4KBmJlZm9yZRgCIAEoCRINCgVhZnRlchgDIAEoCSI7CglQbGFuRXJyb3ISDwoHc2VydmljZRgBIAEoCRIMCgRwYXRoGAIgASgJEg8KB21lc3NhZ2UYAyABKAkquAEKEVBsYW5PcGVyYXRpb25LaW5kEiMKH1BMQU5fT1BFUkFUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIeChpQTEFOX09QRVJBVElPTl9LSU5EX0NSRUFURRABEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfVVBEQVRFEAISHgoaUExBTl9PUEVSQVRJT05fS0lORF9ERUxFVEUQAxIeChpQTEFOX09QRVJBVElPTl9LSU5EX0lNUE9SVBAEMo4BCgtQbGFuU2VydmljZRI9CgRQbGFuEhkubG9jby5wbGFuLnYxLlBsYW5SZXF1ZXN0GhoubG9jby5wbGFuLnYxLlBsYW5SZXNwb25zZRJACgVBcHBseRIaLmxvY28ucGxhbi52MS5BcHBseVJlcXVlc3QaGy5sb2NvLnBsYW4udjEuQXBwbHlSZXNwb25zZUI2WjRnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3BsYW4vdjE7cGxhbnYxYgZwcm90bzM", [file_buf_validate_validate, file_loco_deployment_v1_deployment, file_loco_resource_v1_resource]);
+  fileDesc("Chdsb2NvL3BsYW4vdjEvcGxhbi5wcm90bxIMbG9jby5wbGFuLnYxIvgDCgxBcHBseVJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDEhsKE2NvbmZpcm1fZGVzdHJ1Y3RpdmUYBCABKAgSFgoOY29uZmlybV9pbXBvcnQYBSABKAgSQAoGaW1hZ2VzGAYgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5JbWFnZXNFbnRyeUIIukgFmgECEGQSTwoGYnVpbGRzGAcgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5CdWlsZHNFbnRyeUIXukgUmgEREGQiBnIEEAEYPyoFcgOwAQESJQoJcHJvdmlzaW9uGAggAygJQhK6SA+SAQwQZBgBIgZyBBABGD8SMAoGY29tbWl0GAkgASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlNvdXJjZUNvbW1pdBIaChJrZWVwX3NhdmVkX3NvdXJjZXMYCiABKAgaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARotCgtCdWlsZHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIogBCg1BcHBseVJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhI0CgtkZXBsb3ltZW50cxgDIAMoCzIfLmxvY28ucGxhbi52MS5TdGFydGVkRGVwbG95bWVudCJMChFTdGFydGVkRGVwbG95bWVudBIPCgdzZXJ2aWNlGAEgASgJEhUKDWRlcGxveW1lbnRfaWQYAyABKAkSDwoHcmVnaW9ucxgEIAMoCSLiAQoMQXBwbHlSZWZ1c2FsEicKBmVycm9ycxgBIAMoCzIXLmxvY28ucGxhbi52MS5QbGFuRXJyb3ISMAoLdW5jb25maXJtZWQYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhIQCghyZXZpc2lvbhgDIAEoAxI2CgZpbWFnZXMYBCADKAsyJi5sb2NvLnBsYW4udjEuQXBwbHlSZWZ1c2FsLkltYWdlc0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoLUGxhblJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhoKEmtlZXBfc2F2ZWRfc291cmNlcxgDIAEoCCLhAQoMUGxhblJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhInCgZlcnJvcnMYAyADKAsyFy5sb2NvLnBsYW4udjEuUGxhbkVycm9yEjYKBmltYWdlcxgEIAMoCzImLmxvY28ucGxhbi52MS5QbGFuUmVzcG9uc2UuSW1hZ2VzRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLUAQoNUGxhbk9wZXJhdGlvbhItCgRraW5kGAEgASgOMh8ubG9jby5wbGFuLnYxLlBsYW5PcGVyYXRpb25LaW5kEg8KB3NlcnZpY2UYAiABKAkSKgoHY2hhbmdlcxgDIAMoCzIZLmxvY28ucGxhbi52MS5GaWVsZENoYW5nZRITCgtkZXN0cnVjdGl2ZRgEIAEoCBIUCgxuZWVkc19kZXBsb3kYBSABKAgSLAoEdHlwZRgGIAEoDjIeLmxvY28ucmVzb3VyY2UudjEuUmVzb3VyY2VUeXBlIjoKC0ZpZWxkQ2hhbmdlEgwKBHBhdGgYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJIjsKCVBsYW5FcnJvchIPCgdzZXJ2aWNlGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSq4AQoRUGxhbk9wZXJhdGlvbktpbmQSIwofUExBTl9PUEVSQVRJT05fS0lORF9VTlNQRUNJRklFRBAAEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfQ1JFQVRFEAESHgoaUExBTl9PUEVSQVRJT05fS0lORF9VUERBVEUQAhIeChpQTEFOX09QRVJBVElPTl9LSU5EX0RFTEVURRADEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfSU1QT1JUEAQyjgEKC1BsYW5TZXJ2aWNlEj0KBFBsYW4SGS5sb2NvLnBsYW4udjEuUGxhblJlcXVlc3QaGi5sb2NvLnBsYW4udjEuUGxhblJlc3BvbnNlEkAKBUFwcGx5EhoubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdBobLmxvY28ucGxhbi52MS5BcHBseVJlc3BvbnNlQjZaNGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vcGxhbi92MTtwbGFudjFiBnByb3RvMw", [file_buf_validate_validate, file_loco_deployment_v1_deployment, file_loco_resource_v1_resource]);
 
 /**
  * @generated from message loco.plan.v1.ApplyRequest
@@ -76,10 +76,12 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
   builds: { [key: string]: string };
 
   /**
-   * provision names services the plan creates. When it is set, the apply creates only those
-   * services' resources, without deployments, and performs no other operation of the plan, so
-   * a source service can be built before the file is applied. Every plan error still refuses
-   * the apply. A request sets provision or builds, not both.
+   * provision names services the plan creates, and services the file builds from a GitHub
+   * repository. When it is set, the apply creates only the named new services' resources,
+   * without deployments, saves the named services' repository sources as the file sets them,
+   * and performs no other operation of the plan, so a source service can be built before the
+   * file is applied. Every plan error still refuses the apply. A request sets provision or
+   * builds, not both.
    *
    * @generated from field: repeated string provision = 8;
    */
@@ -89,6 +91,13 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
    * @generated from field: loco.deployment.v1.SourceCommit commit = 9;
    */
   commit?: SourceCommit | undefined;
+
+  /**
+   * keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+   *
+   * @generated from field: bool keep_saved_sources = 10;
+   */
+  keepSavedSources: boolean;
 };
 
 /**
@@ -150,10 +159,12 @@ export type ApplyRequestJson = {
   builds?: { [key: string]: string };
 
   /**
-   * provision names services the plan creates. When it is set, the apply creates only those
-   * services' resources, without deployments, and performs no other operation of the plan, so
-   * a source service can be built before the file is applied. Every plan error still refuses
-   * the apply. A request sets provision or builds, not both.
+   * provision names services the plan creates, and services the file builds from a GitHub
+   * repository. When it is set, the apply creates only the named new services' resources,
+   * without deployments, saves the named services' repository sources as the file sets them,
+   * and performs no other operation of the plan, so a source service can be built before the
+   * file is applied. Every plan error still refuses the apply. A request sets provision or
+   * builds, not both.
    *
    * @generated from field: repeated string provision = 8;
    */
@@ -163,6 +174,13 @@ export type ApplyRequestJson = {
    * @generated from field: loco.deployment.v1.SourceCommit commit = 9;
    */
   commit?: SourceCommitJson;
+
+  /**
+   * keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+   *
+   * @generated from field: bool keep_saved_sources = 10;
+   */
+  keepSavedSources?: boolean;
 };
 
 /**
@@ -374,6 +392,13 @@ export type PlanRequest = Message<"loco.plan.v1.PlanRequest"> & {
    * @generated from field: string environment_id = 2;
    */
   environmentId: string;
+
+  /**
+   * keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+   *
+   * @generated from field: bool keep_saved_sources = 3;
+   */
+  keepSavedSources: boolean;
 };
 
 /**
@@ -391,6 +416,13 @@ export type PlanRequestJson = {
    * @generated from field: string environment_id = 2;
    */
   environmentId?: string;
+
+  /**
+   * keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+   *
+   * @generated from field: bool keep_saved_sources = 3;
+   */
+  keepSavedSources?: boolean;
 };
 
 /**

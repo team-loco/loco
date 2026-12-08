@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -392,6 +393,35 @@ func TestGitHubSourceSetGetDeleteWithTheRevisionGuard(t *testing.T) {
 	}
 	if after := f.getSource(t); after.GetSource() != nil || after.GetRevision() != deleted.GetRevision() {
 		t.Fatalf("after delete: %v, want no source at revision %d", after, deleted.GetRevision())
+	}
+}
+
+func TestGitHubSourceRefusesAFileManagedResource(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(
+		t.Context(),
+		`UPDATE resources SET partial = 'web' WHERE id = $1`,
+		f.resourceID,
+	); err != nil {
+		t.Fatalf("give the resource to a partial: %v", err)
+	}
+	revision := f.getSource(t).GetRevision()
+
+	_, err := f.setSource(t, revision, defaultBranch)
+	requireCode(t, err, connect.CodeFailedPrecondition, "set")
+	_, err = f.server.DeleteSource(f.owner(t), &githubv1.DeleteSourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision,
+	})
+	requireCode(t, err, connect.CodeFailedPrecondition, "delete")
+	if !strings.Contains(err.Error(), "loco.yaml") {
+		t.Fatalf("err = %v, want it to name loco.yaml", err)
+	}
+	if got := f.getSource(t); got.GetSource() != nil {
+		t.Fatalf("source = %v, want none", got.GetSource())
 	}
 }
 

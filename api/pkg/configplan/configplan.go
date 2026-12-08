@@ -59,8 +59,8 @@ type ImageResult struct {
 // names that exist in the workspace, Clusters the cluster a deployment to each region lands on,
 // References the environment's secrets and the workspace's resources the variables refer to,
 // SecretSizes the value size in bytes of each secret, MaxSecretBytes the largest total of name
-// and value bytes the secrets of one placement may carry, and Images a resolution for every
-// image reference the services use.
+// and value bytes the secrets of one placement may carry, Images a resolution for every
+// image reference the services use, and Sources a resolution for every repo and branch they build from.
 type Input struct {
 	Partial          string
 	Services         map[string]locofile.Service
@@ -75,6 +75,7 @@ type Input struct {
 	Live             []Service
 	Defaults         servicedefaults.Defaults
 	Images           map[string]ImageResult
+	Sources          map[Source]SourceResult
 	Now              time.Time
 }
 
@@ -289,8 +290,10 @@ func declaredState(name string, in Input) (State, []Error, error) {
 	service, isService := in.Services[name]
 	job := in.Jobs[name]
 	image := job.Image
+	source := Source{Repo: job.Repo, Branch: job.Branch}
 	if isService {
 		image = service.Image
+		source = Source{Repo: service.Repo, Branch: service.Branch}
 	}
 	errs := checkImage(name, image, in)
 	pinned, err := pinnedImage(image, in.Images)
@@ -304,6 +307,7 @@ func declaredState(name string, in Input) (State, []Error, error) {
 		desired = jobFileState(job, pinned)
 		errs = append(errs, validateSchedule(name, desired.Job, in.Defaults.JobMinInterval, in.Now)...)
 	}
+	errs = append(errs, setSource(name, &desired, source, in.Sources)...)
 	return desired, append(errs, ValidateState(name, desired, in.Clusters)...), nil
 }
 
@@ -362,7 +366,7 @@ func needsBuild(current Service, desired State) bool {
 	if !current.Built {
 		return true
 	}
-	return current.State.Dockerfile != desired.Dockerfile || current.State.Context != desired.Context
+	return current.State.buildSource() != desired.buildSource()
 }
 
 func pinnedImage(image string, images map[string]ImageResult) (string, error) {

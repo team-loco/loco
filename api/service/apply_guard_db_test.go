@@ -69,6 +69,7 @@ func TestApplyRefusesAnImageTagThatMovedSinceThePlan(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
+		nil,
 	)
 	readCtx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	planned, err := server.Plan(readCtx, &planv1.PlanRequest{

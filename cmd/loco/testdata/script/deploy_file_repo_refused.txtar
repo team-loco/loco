@@ -1,0 +1,58 @@
+# Flags and fields that conflict with a repository source are refused before any change, and a
+# repository no installation reads prints the install page instead of a plan.
+cd app
+! exec loco deploy --no-file web --local --yes
+stderr '(?i)only a deploy of loco.yaml takes --local'
+! exec loco deploy --repo acme/web --yes
+stderr '(?i)flags for a new service need no loco.yaml'
+! exec loco deploy -f image.yaml --yes
+stderr 'services.web: image cannot be combined with dockerfile, context or repo'
+! exec loco deploy -f branch.yaml --yes
+stderr 'services.web.branch: needs repo'
+! fakeapi called Plan
+
+! exec loco deploy --yes
+stdout 'the organization has not installed the GitHub App on acme\.'
+stdout '^Install the app in your browser: https://github\.test/apps/loco/installations/new\?state=synthetic$'
+stderr '(?i)install the Loco GitHub App with access to the repository, then run the command again'
+! fakeapi called Apply
+! fakeapi called CreateGitHubBuild
+
+! exec loco infra plan
+stdout '^Install the app in your browser: '
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+services:
+  web:
+    repo: acme/web
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+-- app/image.yaml --
+version: 1
+partial: web
+services:
+  web:
+    repo: acme/web
+    image: nginx:1.27
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+-- app/branch.yaml --
+version: 1
+partial: web
+services:
+  web:
+    branch: main
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }

@@ -6,11 +6,10 @@ cd empty
 ! exec loco deploy --repo acme/web --name web --port 8080 --yes
 stdout 'the organization has not installed the GitHub App on acme\.'
 stdout '^Install the app in your browser: https://github\.test/apps/loco/installations/new\?state=synthetic$'
-stderr '(?i)install the Loco GitHub App with access to the repository, then deploy again'
+stderr '(?i)install the Loco GitHub App with access to the repository, then run the command again'
 fakeapi called StartInstallation
-! fakeapi called Plan
 ! fakeapi called Apply
-! fakeapi called SetSource
+! fakeapi called CreateGitHubBuild
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

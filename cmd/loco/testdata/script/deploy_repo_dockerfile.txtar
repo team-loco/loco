@@ -22,6 +22,7 @@ workspace:
 {
   "revision": "7",
   "operations": [
-    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true}
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true,
+     "changes": [{"path": "repo", "after": "Acme/Web"}, {"path": "branch", "after": "release"}]}
   ]
 }

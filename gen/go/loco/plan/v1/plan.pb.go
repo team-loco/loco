@@ -106,14 +106,18 @@ type ApplyRequest struct {
 	// deploys the service from that build's image, whether or not the plan lists an operation
 	// for it.
 	Builds map[string]string `protobuf:"bytes,7,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// provision names services the plan creates. When it is set, the apply creates only those
-	// services' resources, without deployments, and performs no other operation of the plan, so
-	// a source service can be built before the file is applied. Every plan error still refuses
-	// the apply. A request sets provision or builds, not both.
-	Provision     []string         `protobuf:"bytes,8,rep,name=provision,proto3" json:"provision,omitempty"`
-	Commit        *v1.SourceCommit `protobuf:"bytes,9,opt,name=commit,proto3" json:"commit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// provision names services the plan creates, and services the file builds from a GitHub
+	// repository. When it is set, the apply creates only the named new services' resources,
+	// without deployments, saves the named services' repository sources as the file sets them,
+	// and performs no other operation of the plan, so a source service can be built before the
+	// file is applied. Every plan error still refuses the apply. A request sets provision or
+	// builds, not both.
+	Provision []string         `protobuf:"bytes,8,rep,name=provision,proto3" json:"provision,omitempty"`
+	Commit    *v1.SourceCommit `protobuf:"bytes,9,opt,name=commit,proto3" json:"commit,omitempty"`
+	// keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+	KeepSavedSources bool `protobuf:"varint,10,opt,name=keep_saved_sources,json=keepSavedSources,proto3" json:"keep_saved_sources,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ApplyRequest) Reset() {
@@ -207,6 +211,13 @@ func (x *ApplyRequest) GetCommit() *v1.SourceCommit {
 		return x.Commit
 	}
 	return nil
+}
+
+func (x *ApplyRequest) GetKeepSavedSources() bool {
+	if x != nil {
+		return x.KeepSavedSources
+	}
+	return false
 }
 
 type ApplyResponse struct {
@@ -411,8 +422,10 @@ type PlanRequest struct {
 	// file is the loco.yaml document.
 	File          []byte `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
 	EnvironmentId string `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+	KeepSavedSources bool `protobuf:"varint,3,opt,name=keep_saved_sources,json=keepSavedSources,proto3" json:"keep_saved_sources,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PlanRequest) Reset() {
@@ -457,6 +470,13 @@ func (x *PlanRequest) GetEnvironmentId() string {
 		return x.EnvironmentId
 	}
 	return ""
+}
+
+func (x *PlanRequest) GetKeepSavedSources() bool {
+	if x != nil {
+		return x.KeepSavedSources
+	}
+	return false
 }
 
 type PlanResponse struct {
@@ -748,7 +768,7 @@ var File_loco_plan_v1_plan_proto protoreflect.FileDescriptor
 
 const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x17loco/plan/v1/plan.proto\x12\floco.plan.v1\x1a\x1bbuf/validate/validate.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1floco/resource/v1/resource.proto\"\xd9\x04\n" +
+	"\x17loco/plan/v1/plan.proto\x12\floco.plan.v1\x1a\x1bbuf/validate/validate.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1floco/resource/v1/resource.proto\"\x87\x05\n" +
 	"\fApplyRequest\x12\x1f\n" +
 	"\x04file\x18\x01 \x01(\fB\v\xbaH\bz\x06\x10\x01\x18\x80\x80@R\x04file\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x1a\n" +
@@ -758,7 +778,9 @@ const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\x06images\x18\x06 \x03(\v2&.loco.plan.v1.ApplyRequest.ImagesEntryB\b\xbaH\x05\x9a\x01\x02\x10dR\x06images\x12W\n" +
 	"\x06builds\x18\a \x03(\v2&.loco.plan.v1.ApplyRequest.BuildsEntryB\x17\xbaH\x14\x9a\x01\x11\x10d\"\x06r\x04\x10\x01\x18?*\x05r\x03\xb0\x01\x01R\x06builds\x120\n" +
 	"\tprovision\x18\b \x03(\tB\x12\xbaH\x0f\x92\x01\f\x10d\x18\x01\"\x06r\x04\x10\x01\x18?R\tprovision\x128\n" +
-	"\x06commit\x18\t \x01(\v2 .loco.deployment.v1.SourceCommitR\x06commit\x1a9\n" +
+	"\x06commit\x18\t \x01(\v2 .loco.deployment.v1.SourceCommitR\x06commit\x12,\n" +
+	"\x12keep_saved_sources\x18\n" +
+	" \x01(\bR\x10keepSavedSources\x1a9\n" +
 	"\vImagesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a9\n" +
@@ -782,10 +804,11 @@ const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\x06images\x18\x04 \x03(\v2&.loco.plan.v1.ApplyRefusal.ImagesEntryR\x06images\x1a9\n" +
 	"\vImagesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"_\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8d\x01\n" +
 	"\vPlanRequest\x12\x1f\n" +
 	"\x04file\x18\x01 \x01(\fB\v\xbaH\bz\x06\x10\x01\x18\x80\x80@R\x04file\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\x93\x02\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12,\n" +
+	"\x12keep_saved_sources\x18\x03 \x01(\bR\x10keepSavedSources\"\x93\x02\n" +
 	"\fPlanResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12;\n" +
 	"\n" +

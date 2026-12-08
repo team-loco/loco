@@ -81,7 +81,7 @@ func runPlan(cmd *cobra.Command, path string) error {
 	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}
-	plan, err := requestPlan(ctx, t, data)
+	plan, err := requestPlan(ctx, t, data, false)
 	if err != nil {
 		return err
 	}
@@ -108,13 +108,16 @@ func runPlan(cmd *cobra.Command, path string) error {
 	return nil
 }
 
-func requestPlan(ctx context.Context, t cmdutil.Target, file []byte) (*planv1.PlanResponse, error) {
+func requestPlan(ctx context.Context, t cmdutil.Target, file []byte, keepSaved bool) (*planv1.PlanResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, planTimeout)
 	defer cancel()
 
-	req := &planv1.PlanRequest{File: file, EnvironmentId: t.Environment.GetId()}
+	req := &planv1.PlanRequest{File: file, EnvironmentId: t.Environment.GetId(), KeepSavedSources: keepSaved}
 
 	resp, err := t.Clients.Plan.Plan(ctx, req)
+	if refusal := gitHubRefusal(ctx, t, err, os.Stdout); refusal != nil {
+		return nil, refusal
+	}
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
@@ -127,8 +130,9 @@ func reviewPlan(
 	path string,
 	data []byte,
 	confirm confirmations,
+	keepSaved bool,
 ) (*planv1.PlanResponse, error) {
-	plan, err := requestPlan(ctx, t, data)
+	plan, err := requestPlan(ctx, t, data, keepSaved)
 	if err != nil {
 		return nil, err
 	}

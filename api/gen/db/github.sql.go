@@ -144,6 +144,44 @@ func (q *Queries) LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInst
 	return i, err
 }
 
+const listEnvironmentGitHubSources = `-- name: ListEnvironmentGitHubSources :many
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path FROM github_sources
+WHERE resource_id = ANY($1::uuid[]) AND environment_id = $2
+`
+
+type ListEnvironmentGitHubSourcesParams struct {
+	ResourceIds   []uuid.UUID `json:"resourceIds"`
+	EnvironmentID uuid.UUID   `json:"environmentId"`
+}
+
+func (q *Queries) ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentGitHubSources, arg.ResourceIds, arg.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GithubSource
+	for rows.Next() {
+		var i GithubSource
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.InstallationID,
+			&i.Repository,
+			&i.Branch,
+			&i.Folder,
+			&i.DockerfilePath,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGitHubInstallations = `-- name: ListGitHubInstallations :many
 SELECT id, org_id, account_login, created_at FROM github_installations
 WHERE org_id = $1

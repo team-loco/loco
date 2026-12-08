@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
+	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -29,8 +30,10 @@ var (
 	errFakeApplyRefused       = errors.New("fakeapi: apply refused")
 	errFakeBuildNotSucceeded  = errors.New("fakeapi: the build has not succeeded")
 	errFakeProvisionMixed     = errors.New("fakeapi: an apply provisions services or deploys builds, not both")
-	errFakeNotProvisionable   = errors.New("fakeapi: the plan does not create the service")
-	errFakeClusterHeld        = errors.New(
+	errFakeNotProvisionable   = errors.New(
+		"fakeapi: the plan neither creates the service nor builds it from a repository",
+	)
+	errFakeClusterHeld = errors.New(
 		"each environment needs its own cluster, and this cluster already runs the service for another environment",
 	)
 )
@@ -85,6 +88,9 @@ func (s *fakePlanService) Plan(
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.platform.planned = append(f.platform.planned, req.GetFile())
+	if _, err := f.platform.fileSources(req.GetFile()); err != nil {
+		return nil, err
+	}
 	return f.platform.currentPlan(), nil
 }
 
@@ -120,8 +126,15 @@ func (s *fakePlanService) Apply(
 	if !maps.Equal(req.GetImages(), images) {
 		return nil, fakeApplyRefused(&planv1.ApplyRefusal{Images: images})
 	}
+	sources, err := f.platform.fileSources(req.GetFile())
+	if err != nil {
+		return nil, err
+	}
+	if req.GetKeepSavedSources() {
+		maps.DeleteFunc(sources, func(_ string, source *githubv1.SetSourceRequest) bool { return source == nil })
+	}
 	if len(req.GetProvision()) > 0 {
-		return f.provision(req, plan, revision)
+		return f.provision(req, plan, revision, sources)
 	}
 	if f.platform.clusterHeld {
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, errFakeClusterHeld)
@@ -164,6 +177,7 @@ func (s *fakePlanService) Apply(
 			deployments = append(deployments, fakeStartedDeployment(service))
 		}
 	}
+	f.platform.saveSources(sources, slices.Collect(maps.Keys(sources)))
 	f.platform.applies = append(f.platform.applies, req)
 	return &planv1.ApplyResponse{
 		Revision:    revision + 1,
@@ -187,6 +201,7 @@ func (f *fakeAPI) provision(
 	req *planv1.ApplyRequest,
 	plan *planv1.PlanResponse,
 	revision int64,
+	sources map[string]*githubv1.SetSourceRequest,
 ) (*planv1.ApplyResponse, error) {
 	if len(req.GetBuilds()) > 0 {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, errFakeProvisionMixed)
@@ -196,13 +211,16 @@ func (f *fakeAPI) provision(
 		index := slices.IndexFunc(plan.GetOperations(), func(op *planv1.PlanOperation) bool {
 			return op.GetService() == service && op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE
 		})
-		if index < 0 {
+		if index < 0 && sources[service] == nil {
 			refused := &planv1.PlanError{Service: service, Message: errFakeNotProvisionable.Error()}
 			return nil, fakeApplyRefused(&planv1.ApplyRefusal{Errors: []*planv1.PlanError{refused}})
 		}
-		operations = append(operations, plan.GetOperations()[index])
-		f.platform.addResource(service)
+		if index >= 0 {
+			operations = append(operations, plan.GetOperations()[index])
+			f.platform.addResource(service)
+		}
 	}
+	f.platform.saveSources(sources, req.GetProvision())
 	f.platform.applies = append(f.platform.applies, req)
 	return &planv1.ApplyResponse{Revision: revision + 1, Operations: operations}, nil
 }

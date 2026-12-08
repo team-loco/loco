@@ -1,0 +1,46 @@
+# A loco.yaml service with repo builds through the API from the branch's latest commit: the
+# provisioning apply saves its source, nothing is uploaded, and the planned file leaves its
+# builder to the API even though the folder has a Dockerfile.
+fakeapi github-repo Acme/Web main
+fakeapi resource web
+fakeapi plan plan.json
+cd app
+exec loco deploy --yes
+stdout '^web: building Acme/Web main at 3333333 in app$'
+! stdout 'Created'
+! stdout 'Packed'
+fakeapi provisioned 7 web
+fakeapi github-source web Acme/Web main app -
+fakeapi planned-builder web railpack
+fakeapi built web railpack app
+! fakeapi called CreateBuild
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+services:
+  web:
+    repo: acme/web
+    context: app
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+-- app/app/Dockerfile --
+FROM scratch
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true,
+     "changes": [{"path": "repo", "after": "Acme/Web"}, {"path": "branch", "after": "main"}]}
+  ]
+}

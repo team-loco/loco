@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,12 +10,14 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
 	"github.com/rogpeppe/go-internal/testscript"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -25,7 +28,7 @@ const (
 )
 
 // fakeGitHub holds the repositories the organization's installation can read, by lowercased
-// OWNER/REPO, and the sources SetSource saved, by resource ID.
+// OWNER/REPO, and the sources applies saved, by resource ID.
 type fakeGitHub struct {
 	repos   map[string]*githubv1.Repository
 	sources map[string]*githubv1.SetSourceRequest
@@ -52,8 +55,17 @@ func (s *fakeGitHubService) ResolveRepository(
 	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
-	name := strings.TrimPrefix(strings.ToLower(req.GetRepository()), "https://github.com/")
-	repo, ok := s.api.platform.github.repos[name]
+	repo, err := s.api.platform.github.resolve(req.GetRepository())
+	if err != nil {
+		return nil, err
+	}
+	return &githubv1.ResolveRepositoryResponse{Repository: repo}, nil
+}
+
+// resolve finds a repository the installation reads, or fails with an InstallationRequired detail.
+func (g *fakeGitHub) resolve(repository string) (*githubv1.Repository, error) {
+	name := strings.TrimPrefix(strings.ToLower(repository), "https://github.com/")
+	repo, ok := g.repos[name]
 	if !ok {
 		connectErr := rpcerr.New(connect.CodeFailedPrecondition,
 			fmt.Errorf("the organization has not installed the GitHub App on %s", strings.Split(name, "/")[0]))
@@ -63,7 +75,73 @@ func (s *fakeGitHubService) ResolveRepository(
 		}
 		return nil, connectErr.WithDetail(detail)
 	}
-	return &githubv1.ResolveRepositoryResponse{Repository: repo}, nil
+	return repo, nil
+}
+
+// fileSources returns the repository source of every service and job the file runs in the fake
+// environment, nil for one built from uploads, as the API's plan resolves them.
+func (p *fakePlatform) fileSources(data []byte) (map[string]*githubv1.SetSourceRequest, error) {
+	file, err := locofile.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	services, err := locofile.Resolve(file, fakeEnvironmentName)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := locofile.ResolveJobs(file, fakeEnvironmentName)
+	if err != nil {
+		return nil, err
+	}
+	// An image service or job keeps its saved source, so it has no entry.
+	written := map[string][4]string{}
+	for name, service := range services {
+		if service.Image == "" {
+			written[name] = [4]string{service.Repo, service.Branch, service.Context, service.Dockerfile}
+		}
+	}
+	for name, job := range jobs {
+		if job.Image == "" {
+			written[name] = [4]string{job.Repo, job.Branch, job.Context, job.Dockerfile}
+		}
+	}
+	sources := make(map[string]*githubv1.SetSourceRequest, len(written))
+	for name, fields := range written {
+		if fields[0] == "" {
+			sources[name] = nil
+			continue
+		}
+		repo, resolveErr := p.github.resolve(fields[0])
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		source := &githubv1.SetSourceRequest{
+			Repository: repo.GetFullName(), Branch: cmp.Or(fields[1], repo.GetDefaultBranch()),
+			Folder: cmp.Or(fields[2], "."),
+		}
+		if fields[3] != "" {
+			source.DockerfilePath = new(fields[3])
+		}
+		sources[name] = source
+	}
+	return sources, nil
+}
+
+// saveSources saves or deletes the sources of the named services that exist, as an apply does.
+func (p *fakePlatform) saveSources(sources map[string]*githubv1.SetSourceRequest, names []string) {
+	for _, name := range names {
+		id, exists := p.resourceID(name)
+		if !exists {
+			continue
+		}
+		if sources[name] == nil {
+			delete(p.github.sources, id)
+			continue
+		}
+		source := proto.CloneOf(sources[name])
+		source.ResourceId = id
+		p.github.sources[id] = source
+	}
 }
 
 func (s *fakeGitHubService) StartInstallation(
@@ -74,24 +152,6 @@ func (s *fakeGitHubService) StartInstallation(
 		return nil, err
 	}
 	return &githubv1.StartInstallationResponse{InstallUrl: fakeInstallURL}, nil
-}
-
-func (s *fakeGitHubService) SetSource(
-	ctx context.Context,
-	req *githubv1.SetSourceRequest,
-) (*githubv1.SetSourceResponse, error) {
-	if err := s.api.call(ctx, githubv1connect.GitHubServiceSetSourceProcedure); err != nil {
-		return nil, err
-	}
-	s.api.mu.Lock()
-	defer s.api.mu.Unlock()
-	if req.GetFolder() == "" {
-		req.Folder = "."
-	}
-	s.api.platform.github.sources[req.GetResourceId()] = req
-	return &githubv1.SetSourceResponse{Source: &githubv1.Source{
-		Repository: req.GetRepository(), Branch: req.GetBranch(), Folder: req.GetFolder(),
-	}}, nil
 }
 
 func (s *fakeBuildService) CreateGitHubBuild(
@@ -128,7 +188,8 @@ func (s *fakeBuildService) CreateGitHubBuild(
 }
 
 // cmdFakeGitHub handles github-repo, which lets the installation read a repository, github-saved,
-// which saves a source for a service, and github-source, which checks a service's saved source.
+// which saves a source for a service whose repository the installation reads, and github-source,
+// which checks a service's saved source or, negated, that it has none.
 func cmdFakeGitHub(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
 	switch args[0] {
 	case "github-repo":
@@ -142,14 +203,17 @@ func cmdFakeGitHub(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		requireArgs(ts, neg, args, 4, "fakeapi github-saved <service> <OWNER/REPO> <branch>")
 		api.mu.Lock()
 		defer api.mu.Unlock()
+		api.platform.github.repos[strings.ToLower(args[2])] = &githubv1.Repository{
+			FullName: args[2], DefaultBranch: args[3], InstallationId: 1,
+		}
 		api.platform.addResource(args[1])
 		id, _ := api.platform.resourceID(args[1])
 		api.platform.github.sources[id] = &githubv1.SetSourceRequest{
 			ResourceId: id, Repository: args[2], Branch: args[3], Folder: ".",
 		}
 	case "github-source":
-		if len(args) != 6 {
-			ts.Fatalf("usage: fakeapi github-source <service> <OWNER/REPO> <branch> <folder> <dockerfile|->")
+		if (neg && len(args) != 2) || (!neg && len(args) != 6) {
+			ts.Fatalf("usage: [!] fakeapi github-source <service> [<OWNER/REPO> <branch> <folder> <dockerfile|->]")
 		}
 		api.mu.Lock()
 		defer api.mu.Unlock()

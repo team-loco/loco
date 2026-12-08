@@ -12,6 +12,8 @@ type Job struct {
 	Observability *Observability         `json:"observability,omitempty"`
 	Dockerfile    string                 `json:"dockerfile,omitempty"`
 	Context       string                 `json:"context,omitempty"`
+	Repo          string                 `json:"repo,omitempty"`
+	Branch        string                 `json:"branch,omitempty"`
 	Image         string                 `json:"image,omitempty"`
 	Command       []string               `json:"command,omitempty"`
 	Args          []string               `json:"args,omitempty"`
@@ -36,6 +38,8 @@ type JobOverride struct {
 	Enabled       *bool                `json:"enabled,omitempty"`
 	Dockerfile    string               `json:"dockerfile,omitempty"`
 	Context       string               `json:"context,omitempty"`
+	Repo          string               `json:"repo,omitempty"`
+	Branch        string               `json:"branch,omitempty"`
 	Image         string               `json:"image,omitempty"`
 	Command       []string             `json:"command,omitempty"`
 	Args          []string             `json:"args,omitempty"`
@@ -61,9 +65,9 @@ func ResolveJobs(file *File, env string) (map[string]Job, error) {
 
 func validateJob(path string, job Job) []error {
 	errs := validateObservability(path, job.Observability)
-	if imageWithBuild(job.Image, job.Dockerfile, job.Context) {
-		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
-	}
+	errs = append(errs, validateSource(path, source{
+		image: job.Image, dockerfile: job.Dockerfile, context: job.Context, repo: job.Repo, branch: job.Branch,
+	})...)
 	if outOfRange(job.Timeout, 1, MaxJobTimeout) {
 		errs = append(errs, &FieldError{Path: path + ".timeout", Err: ErrJobTimeout})
 	}

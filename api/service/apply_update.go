@@ -41,6 +41,9 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if _, updateErr := qtx.UpsertResourceEnvironment(ctx, specParams); updateErr != nil {
 		return fmt.Errorf("update resource spec: %w", updateErr)
 	}
+	if sourceErr := a.syncSource(ctx, qtx, res, op.Desired); sourceErr != nil {
+		return sourceErr
+	}
 	if op.Desired.Job == nil {
 		if deployErr := setDeployPolicy(ctx, qtx, res.ID, a.env.ID, op.Desired.Deploy); deployErr != nil {
 			return deployErr

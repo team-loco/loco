@@ -897,7 +897,8 @@ func (q *Queries) ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) 
 }
 
 const listLatestSucceededBuildsForResources = `-- name: ListLatestSucceededBuildsForResources :many
-SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds
+SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context, source_type, git_repository, git_branch
+FROM builds
 WHERE resource_id = ANY($1::uuid[])
   AND origin_environment_id = $2
   AND status = 'succeeded'
@@ -915,6 +916,9 @@ type ListLatestSucceededBuildsForResourcesRow struct {
 	ResourceID     uuid.UUID `json:"resourceId"`
 	DockerfilePath *string   `json:"dockerfilePath"`
 	Context        string    `json:"context"`
+	SourceType     string    `json:"sourceType"`
+	GitRepository  *string   `json:"gitRepository"`
+	GitBranch      *string   `json:"gitBranch"`
 }
 
 // The newest succeeded build of each resource that was built for the environment.
@@ -932,6 +936,9 @@ func (q *Queries) ListLatestSucceededBuildsForResources(ctx context.Context, arg
 			&i.ResourceID,
 			&i.DockerfilePath,
 			&i.Context,
+			&i.SourceType,
+			&i.GitRepository,
+			&i.GitBranch,
 		); err != nil {
 			return nil, err
 		}
