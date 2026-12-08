@@ -65,7 +65,9 @@ func ResolveJobs(file *File, env string) (map[string]Job, error) {
 
 func validateJob(path string, job Job) []error {
 	errs := validateObservability(path, job.Observability)
-	errs = append(errs, validateSource(path, job.Image, job.Dockerfile, job.Context, job.Repo, job.Branch)...)
+	errs = append(errs, validateSource(path, source{
+		image: job.Image, dockerfile: job.Dockerfile, context: job.Context, repo: job.Repo, branch: job.Branch,
+	})...)
 	if outOfRange(job.Timeout, 1, MaxJobTimeout) {
 		errs = append(errs, &FieldError{Path: path + ".timeout", Err: ErrJobTimeout})
 	}

@@ -93,12 +93,17 @@ func (p *fakePlatform) fileSources(data []byte) (map[string]*githubv1.SetSourceR
 	if err != nil {
 		return nil, err
 	}
+	// An image service or job keeps its saved source, so it has no entry.
 	written := map[string][4]string{}
 	for name, service := range services {
-		written[name] = [4]string{service.Repo, service.Branch, service.Context, service.Dockerfile}
+		if service.Image == "" {
+			written[name] = [4]string{service.Repo, service.Branch, service.Context, service.Dockerfile}
+		}
 	}
 	for name, job := range jobs {
-		written[name] = [4]string{job.Repo, job.Branch, job.Context, job.Dockerfile}
+		if job.Image == "" {
+			written[name] = [4]string{job.Repo, job.Branch, job.Context, job.Dockerfile}
+		}
 	}
 	sources := make(map[string]*githubv1.SetSourceRequest, len(written))
 	for name, fields := range written {
@@ -149,6 +154,25 @@ func (s *fakeGitHubService) StartInstallation(
 	return &githubv1.StartInstallationResponse{InstallUrl: fakeInstallURL}, nil
 }
 
+func (s *fakeGitHubService) GetSource(
+	ctx context.Context,
+	req *githubv1.GetSourceRequest,
+) (*githubv1.GetSourceResponse, error) {
+	if err := s.api.call(ctx, githubv1connect.GitHubServiceGetSourceProcedure); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	saved, ok := s.api.platform.github.sources[req.GetResourceId()]
+	if !ok {
+		return &githubv1.GetSourceResponse{}, nil
+	}
+	return &githubv1.GetSourceResponse{Source: &githubv1.Source{
+		Repository: saved.GetRepository(), Branch: saved.GetBranch(), Folder: saved.GetFolder(),
+		DockerfilePath: saved.DockerfilePath,
+	}}, nil
+}
+
 func (s *fakeBuildService) CreateGitHubBuild(
 	ctx context.Context,
 	req *buildv1.CreateGitHubBuildRequest,
@@ -183,8 +207,8 @@ func (s *fakeBuildService) CreateGitHubBuild(
 }
 
 // cmdFakeGitHub handles github-repo, which lets the installation read a repository, github-saved,
-// which saves a source for a service, and github-source, which checks a service's saved source
-// or, negated, that it has none.
+// which saves a source for a service whose repository the installation reads, and github-source,
+// which checks a service's saved source or, negated, that it has none.
 func cmdFakeGitHub(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
 	switch args[0] {
 	case "github-repo":
@@ -198,6 +222,9 @@ func cmdFakeGitHub(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		requireArgs(ts, neg, args, 4, "fakeapi github-saved <service> <OWNER/REPO> <branch>")
 		api.mu.Lock()
 		defer api.mu.Unlock()
+		api.platform.github.repos[strings.ToLower(args[2])] = &githubv1.Repository{
+			FullName: args[2], DefaultBranch: args[3], InstallationId: 1,
+		}
 		api.platform.addResource(args[1])
 		id, _ := api.platform.resourceID(args[1])
 		api.platform.github.sources[id] = &githubv1.SetSourceRequest{

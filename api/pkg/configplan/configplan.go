@@ -370,8 +370,7 @@ func needsBuild(current Service, desired State) bool {
 	if !current.Built {
 		return true
 	}
-	return current.State.Dockerfile != desired.Dockerfile || current.State.Context != desired.Context ||
-		current.State.Repository != desired.Repository || current.State.Branch != desired.Branch
+	return current.State.buildSource() != desired.buildSource()
 }
 
 func pinnedImage(image string, images map[string]ImageResult) (string, error) {

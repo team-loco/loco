@@ -67,6 +67,15 @@ type State struct {
 	Job           *Job
 }
 
+// buildSource is what a build of the state is made from.
+type buildSource struct {
+	dockerfile, context, repository, branch string
+}
+
+func (s State) buildSource() buildSource {
+	return buildSource{dockerfile: s.Dockerfile, context: s.Context, repository: s.Repository, branch: s.Branch}
+}
+
 // Health is a service health check with every field set.
 type Health struct {
 	Path               string
@@ -252,6 +261,11 @@ func flatten(state *State) map[string]string {
 func diff(before, after *State) []Change {
 	beforeFields := flatten(before)
 	afterFields := flatten(after)
+	if after != nil && after.Image != "" {
+		// An image service keeps its saved repository for a later source build.
+		delete(beforeFields, pathRepo)
+		delete(beforeFields, pathBranch)
+	}
 	paths := make(map[string]struct{}, len(beforeFields)+len(afterFields))
 	for path := range beforeFields {
 		paths[path] = struct{}{}

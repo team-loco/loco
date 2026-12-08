@@ -54,8 +54,7 @@ type applier struct {
 	commit         *deploymentv1.SourceCommit
 	// buildCommits are the commits of the requested builds made from a GitHub repository, by service.
 	buildCommits map[string]*deploymentv1.SourceCommit
-	// installations are the GitHub installations that read the file's repositories, by repository.
-	// It is nil when no loco.yaml drives the apply, which leaves saved sources alone.
+	// installations read the file's repositories, by repository; nil leaves saved sources alone.
 	installations map[string]int64
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID

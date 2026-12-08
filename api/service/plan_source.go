@@ -88,13 +88,20 @@ func (s *PlanServer) resolveSource(
 
 // sourceFailure makes a public GitHub answer a plan error, and fails the plan on anything else.
 func sourceFailure(err error) (configplan.SourceResult, int64, error) {
-	_, installRequired := rpc.ErrorDetail[*githubv1.InstallationRequired](err)
-	_, unavailable := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err)
-	connectErr, public := errors.AsType[*connect.Error](err)
-	if installRequired || unavailable || !public {
+	if failsPlan(err) {
 		return configplan.SourceResult{}, 0, err
 	}
+	connectErr, _ := errors.AsType[*connect.Error](err)
 	return configplan.SourceResult{Err: errors.New(connectErr.Message())}, 0, nil
+}
+
+// failsPlan reports whether resolving a repository failed for want of the GitHub App, which the
+// CLI turns into the install page, or for a reason the caller may not see.
+func failsPlan(err error) bool {
+	_, installRequired := rpc.ErrorDetail[*githubv1.InstallationRequired](err)
+	_, unavailable := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err)
+	_, public := errors.AsType[*connect.Error](err)
+	return installRequired || unavailable || !public
 }
 
 // fileSources returns, sorted and once each, the repos and branches the services and jobs build from.
@@ -116,14 +123,15 @@ func fileSources(services map[string]locofile.Service, jobs map[string]locofile.
 }
 
 // syncSource saves the desired repository as the resource's source in the environment, or deletes
-// the saved one when the file builds the resource from uploads, and records the change.
+// the saved one when the file builds the resource from uploads, and records the change. An image
+// service keeps its saved source.
 func (a *applier) syncSource(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	desired configplan.State,
 ) error {
-	if a.installations == nil {
+	if a.installations == nil || desired.Image != "" {
 		return nil
 	}
 	key := genDb.GetGitHubSourceParams{ResourceID: res.ID, EnvironmentID: a.env.ID}

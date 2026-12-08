@@ -401,3 +401,23 @@ func TestPlanChecksTheDefaultBranch(t *testing.T) {
 		t.Fatalf("errors = %v, want the empty default branch", errs)
 	}
 }
+
+func TestApplyKeepsTheSourceOfAServiceThatRunsAnImage(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	f.apply(t, planFileHeader+repoFileWorker, nil)
+	imageFile := planFileHeader + strings.Replace(repoFileWorker, "    repo: acme/web\n    context: app\n",
+		"    image: nginx:1.27\n", 1)
+
+	planned, err := f.plan(t, imageFile)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(t, planned); hasChange(op, "repo", acmeRepo, "") {
+		t.Fatalf("operation = %v, want the saved repository left alone", op)
+	}
+	f.apply(t, imageFile, nil)
+	if source, saved := f.source(t); !saved || source.Repository != acmeRepo {
+		t.Fatalf("source = %+v (saved %v), want %s kept", source, saved, acmeRepo)
+	}
+}

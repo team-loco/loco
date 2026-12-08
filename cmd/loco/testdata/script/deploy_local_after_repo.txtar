@@ -1,5 +1,5 @@
-# A deploy without --repo to a service with a saved GitHub source uploads the directory and
-# removes the source, since the service no longer builds from the repository.
+# A local deploy to a service with a saved GitHub source uploads the directory and leaves the
+# source alone.
 fakeapi github-saved web Acme/Web main
 fakeapi plan plan.json
 cd app
@@ -7,7 +7,8 @@ exec loco deploy --name web --port 8080 --yes
 stdout '^web: building with Dockerfile Dockerfile in \.$'
 fakeapi built web Dockerfile .
 fakeapi uploaded main.go
-! fakeapi github-source web
+fakeapi github-source web Acme/Web main . -
+! fakeapi called SetSource
 ! fakeapi called CreateGitHubBuild
 
 -- home/.loco/credentials.json --

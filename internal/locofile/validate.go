@@ -79,9 +79,10 @@ func validate(file *File) error {
 func validateService(path string, service Service) []error {
 	errs := validateDeploy(path, service.Deploy)
 	errs = append(errs, validateObservability(path, service.Observability)...)
-	errs = append(errs, validateSource(
-		path, service.Image, service.Dockerfile, service.Context, service.Repo, service.Branch,
-	)...)
+	errs = append(errs, validateSource(path, source{
+		image: service.Image, dockerfile: service.Dockerfile, context: service.Context,
+		repo: service.Repo, branch: service.Branch,
+	})...)
 	if service.Port == nil {
 		if service.Routing != nil {
 			errs = append(errs, &FieldError{Path: path + ".routing", Err: ErrPortRequired})
@@ -157,13 +158,19 @@ func validateAutoscaling(path string, autoscaling *Autoscaling) []error {
 	return nil
 }
 
-// validateSource checks that an image comes without source build settings and a branch with its repository.
-func validateSource(path, image, dockerfile, context, repo, branch string) []error {
+// source is where a service or job gets its image: a public image or a build.
+type source struct {
+	image, dockerfile, context, repo, branch string
+}
+
+// validateSource checks that an image comes without build settings and a branch with its repository.
+func validateSource(path string, src source) []error {
 	var errs []error
-	if image != "" && (dockerfile != "" || context != "" || repo != "") {
+	hasBuildSettings := src.dockerfile != "" || src.context != "" || src.repo != ""
+	if src.image != "" && hasBuildSettings {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
 	}
-	if branch != "" && repo == "" {
+	if src.branch != "" && src.repo == "" {
 		errs = append(errs, &FieldError{Path: path + ".branch", Err: ErrBranchWithoutRepo})
 	}
 	return errs

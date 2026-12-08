@@ -111,7 +111,7 @@ instead, and keeps their saved source.
 empty included; it takes the flags for a new service and refuses loco.yaml and --image.
 --branch (default: the repository's default branch), --root (default: its root folder) and
 --dockerfile, relative to --root, become the service's source in the environment. A later
-deploy without --repo builds the current directory and removes the saved source.
+deploy without --repo builds the current directory and keeps the saved source.
 
 --image deploys a public image without a source build. With loco.yaml, it overrides
 one service's image for this deployment without editing the file. Name exactly one
@@ -201,8 +201,9 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 	dir := filepath.Dir(filePath)
+	var upload *buildTarget
 	if quickDeploy {
-		file, data, err = buildQuickDeploy(cmd, names, t)
+		file, data, upload, err = buildQuickDeploy(cmd, names, t)
 		if err != nil {
 			return err
 		}
@@ -230,6 +231,11 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
+	if upload != nil {
+		// The quick deploy keeps a saved repository source and builds the directory in its place.
+		upload.repo = targets[0].repo
+		targets, local = []buildTarget{*upload}, true
+	}
 	repoTargets, uploadTargets := splitTargets(dir, targets, local)
 	commit, archive, err := packSource(ctx, dir, uploadTargets)
 	if err != nil {
@@ -248,7 +254,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 
 	revision := plan.GetRevision()
 	created := newTargets(plan.GetOperations(), targets)
-	if provision := provisionTargets(created, repoTargets); len(provision) > 0 {
+	if provision := provisionTargets(plan.GetOperations(), created, repoTargets); len(provision) > 0 {
 		provisioned, applyErr := requestApply(ctx, applyRequest{
 			target:    t,
 			file:      data,
@@ -328,15 +334,30 @@ func splitTargets(dir string, targets []buildTarget, local bool) (repo, upload [
 }
 
 // provisionTargets names the services the provisioning apply creates, and the repository ones
-// whose saved source it brings in line with the file so the API can build them.
-func provisionTargets(created []string, repoTargets []buildTarget) []string {
+// whose saved source the plan changes, which it saves so the API builds the file's source.
+func provisionTargets(operations []*planv1.PlanOperation, created []string, repoTargets []buildTarget) []string {
 	provision := slices.Clone(created)
-	for _, target := range repoTargets {
-		if !slices.Contains(provision, target.name) {
-			provision = append(provision, target.name)
+	for _, op := range operations {
+		if !changesSource(op) || slices.Contains(provision, op.GetService()) {
+			continue
+		}
+		if slices.ContainsFunc(repoTargets, func(target buildTarget) bool { return target.name == op.GetService() }) {
+			provision = append(provision, op.GetService())
 		}
 	}
 	return provision
+}
+
+// changesSource reports whether an operation changes a saved repository source; configplan.ChangesSource
+// in the API owns the same list of paths, update both together.
+func changesSource(op *planv1.PlanOperation) bool {
+	return slices.ContainsFunc(op.GetChanges(), func(change *planv1.FieldChange) bool {
+		switch change.GetPath() {
+		case "repo", "branch", "context", "dockerfile":
+			return true
+		}
+		return false
+	})
 }
 
 // startBuilds builds the upload targets from the archive and the repository targets through the
