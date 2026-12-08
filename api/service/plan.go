@@ -127,7 +127,7 @@ func (s *PlanServer) Plan(
 	ctx context.Context,
 	req *planv1.PlanRequest,
 ) (*planv1.PlanResponse, error) {
-	planned, err := s.loadPlan(ctx, req.GetFile(), req.GetEnvironmentId(), actions.Plan)
+	planned, err := s.loadPlan(ctx, req.GetFile(), req.GetEnvironmentId(), actions.Plan, req.GetKeepSavedSources())
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +144,7 @@ func (s *PlanServer) loadPlan(
 	rawFile []byte,
 	rawEnvironmentID string,
 	action actions.Action,
+	keepSavedSources bool,
 ) (*plannedFile, error) {
 	_, parseSpan := tracing.Start(ctx, planParseSpan)
 	file, err := locofile.Parse(rawFile)
@@ -180,7 +181,11 @@ func (s *PlanServer) loadPlan(
 	if err != nil {
 		return nil, fmt.Errorf("list clusters: %w", err)
 	}
-	live, err := s.liveEnvironment(ctx, env)
+	var kept map[string]bool
+	if keepSavedSources {
+		kept = withoutRepo(services, jobs)
+	}
+	live, err := s.liveEnvironment(ctx, env, kept)
 	if err != nil {
 		return nil, fmt.Errorf("load the environment's services: %w", err)
 	}
@@ -372,7 +377,12 @@ func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.
 	return configplan.ImageResult{Pinned: pinned.GetImage()}
 }
 
-func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment) (_ liveEnvironment, err error) {
+// liveEnvironment loads what the environment runs; kept names the services whose saved source the plan leaves out.
+func (s *PlanServer) liveEnvironment(
+	ctx context.Context,
+	env genDb.Environment,
+	kept map[string]bool,
+) (_ liveEnvironment, err error) {
 	ctx, span := tracing.Start(ctx, planLoadLiveSpan)
 	defer func() { tracespan.End(span, err) }()
 	resources, err := s.queries.ListWorkspacePlannedResources(ctx, env.WorkspaceID)
@@ -466,9 +476,9 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 			state.Dockerfile = derefString(latest.DockerfilePath)
 			state.Context = latest.Context
 		}
-		// A saved repository is the service's source as configured, whatever its last build detected;
-		// a source saved since that build still needs one.
-		if source, saved := live.sources[res.ID]; saved {
+		// A saved repository is a source service's configured source; a source saved since its last build needs one.
+		source, saved := live.sources[res.ID]
+		if configured := saved && state.Image == "" && !kept[res.Slug]; configured {
 			state.Repository = source.Repository
 			state.Branch = source.Branch
 			state.Context = source.Folder
@@ -724,4 +734,20 @@ func planErrorsToProto(planErrors []configplan.Error) []*planv1.PlanError {
 		})
 	}
 	return result
+}
+
+// withoutRepo names the services and jobs of the file that build without a repository or run an image.
+func withoutRepo(services map[string]locofile.Service, jobs map[string]locofile.Job) map[string]bool {
+	names := map[string]bool{}
+	for name, service := range services {
+		if service.Repo == "" {
+			names[name] = true
+		}
+	}
+	for name, job := range jobs {
+		if job.Repo == "" {
+			names[name] = true
+		}
+	}
+	return names
 }

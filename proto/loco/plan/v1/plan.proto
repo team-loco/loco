@@ -73,6 +73,8 @@ message ApplyRequest {
     }
   }];
   loco.deployment.v1.SourceCommit commit = 9;
+  // keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+  bool keep_saved_sources = 10;
 }
 
 message ApplyResponse {
@@ -110,6 +112,8 @@ message PlanRequest {
     max_len: 1048576
   }];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // keep_saved_sources leaves the saved repository source of each service or job without repo alone.
+  bool keep_saved_sources = 3;
 }
 
 message PlanResponse {

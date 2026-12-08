@@ -56,6 +56,8 @@ type applier struct {
 	buildCommits map[string]*deploymentv1.SourceCommit
 	// sources are the file's resolved repositories; nil leaves saved sources alone.
 	sources map[configplan.Source]configplan.SourceResult
+	// keepSavedSources leaves the saved source of each service without a repository alone.
+	keepSavedSources bool
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
 	counts  limits.Effective

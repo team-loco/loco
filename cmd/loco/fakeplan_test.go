@@ -130,6 +130,9 @@ func (s *fakePlanService) Apply(
 	if err != nil {
 		return nil, err
 	}
+	if req.GetKeepSavedSources() {
+		maps.DeleteFunc(sources, func(_ string, source *githubv1.SetSourceRequest) bool { return source == nil })
+	}
 	if len(req.GetProvision()) > 0 {
 		return f.provision(req, plan, revision, sources)
 	}

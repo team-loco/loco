@@ -26,9 +26,7 @@ type Source struct {
 	Branch string
 }
 
-// SourceResult is a Source resolved through the organization's GitHub installation: the
-// repository as GitHub spells it, the branch and the installation that reads it, or why it could
-// not be resolved.
+// SourceResult is a Source resolved through an installation of the organization, or why it was not.
 type SourceResult struct {
 	Repository     string
 	Branch         string
@@ -36,8 +34,7 @@ type SourceResult struct {
 	Err            error
 }
 
-// setSource fills the desired repository and branch of a service or job the file builds from a
-// repository, which the plan resolved before computing.
+// setSource fills the desired repository and branch from the resolution made before Compute.
 func setSource(name string, desired *State, source Source, sources map[Source]SourceResult) []Error {
 	if source.Repo == "" {
 		return nil
@@ -59,8 +56,7 @@ func setSource(name string, desired *State, source Source, sources map[Source]So
 	return errs
 }
 
-// insideRepository reports whether path is relative and names no '.', '..' or empty segment, the
-// rule the API holds a saved source's folder and Dockerfile path to.
+// insideRepository reports whether path is relative with no '.', '..' or empty segment, as SetSource requires.
 func insideRepository(path string) bool {
 	if strings.HasPrefix(path, "/") {
 		return false
@@ -70,8 +66,7 @@ func insideRepository(path string) bool {
 	})
 }
 
-// ChangesSource reports whether an operation changes what a saved repository source holds:
-// the repository, branch, folder or Dockerfile.
+// ChangesSource reports whether an operation changes the repository, branch, folder or Dockerfile.
 func ChangesSource(op Operation) bool {
 	return slices.ContainsFunc(op.Changes, func(change Change) bool {
 		switch change.Path {

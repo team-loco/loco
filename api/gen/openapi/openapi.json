@@ -22213,6 +22213,11 @@
           "commit": {
             "title": "commit",
             "$ref": "#/components/schemas/loco.deployment.v1.SourceCommit"
+          },
+          "keepSavedSources": {
+            "type": "boolean",
+            "title": "keep_saved_sources",
+            "description": "keep_saved_sources leaves the saved repository source of each service or job without repo alone."
           }
         },
         "title": "ApplyRequest",
@@ -22350,6 +22355,11 @@
             "type": "string",
             "title": "environment_id",
             "format": "uuid"
+          },
+          "keepSavedSources": {
+            "type": "boolean",
+            "title": "keep_saved_sources",
+            "description": "keep_saved_sources leaves the saved repository source of each service or job without repo alone."
           }
         },
         "title": "PlanRequest",

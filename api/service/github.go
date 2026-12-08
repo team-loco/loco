@@ -472,8 +472,7 @@ func (s *GitHubServer) workspaceOrg(ctx context.Context, rawWorkspaceID string) 
 	return orgID, nil
 }
 
-// resolveRepository finds the repository through the organization's installation on its owner;
-// app is nil on a server without the GitHub App.
+// resolveRepository finds the repository through the organization's installation on its owner.
 func resolveRepository(
 	ctx context.Context,
 	queries genDb.Querier,

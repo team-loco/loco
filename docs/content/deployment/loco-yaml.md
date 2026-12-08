@@ -274,7 +274,7 @@ services:
 
 `repo` cannot be combined with `image`, and `branch` needs `repo`. With `repo`, `context` is `.` or a relative folder without `.` or `..` segments, and `dockerfile` a relative path inside it. An environment override can change both; `repo: null` with `branch: null` builds that environment from the uploaded directory. The plan resolves each repository and branch through the organization's installation, fails with the page that installs the app when no installation reads the repository, and shows `repo` and `branch` as changes when a service's source is added, changed or removed. The apply saves the repository, branch, folder and Dockerfile as the service's source in the environment, and deletes a saved source, including one set in the dashboard, when the file's service builds from source without `repo`. A service that runs an `image` keeps its saved source. While a `loco.yaml` partial owns a service, its source changes only through the file.
 
-`loco deploy` builds each `repo` service through the API from the branch's latest commit and uploads nothing for it; the other source services of the file still build from the uploaded directory. The API chooses the builder from the commit: the `dockerfile` when set, otherwise the `Dockerfile` at the root of the folder when the commit has one, otherwise Railpack. `--local` builds the `repo` services from the local directory as ordinary uploads instead and keeps their saved source:
+`loco deploy` builds each `repo` service through the API from the branch's latest commit and uploads nothing for it; the other source services of the file still build from the uploaded directory. The API chooses the builder from the commit: the `dockerfile` when set, otherwise the `Dockerfile` at the root of the folder when the commit has one, otherwise Railpack. `--local` builds the `repo` services from the local directory as ordinary uploads instead, choosing the builder from the directory like any upload. The apply keeps their saved source, with the `Dockerfile` it found recorded as the source's Dockerfile path:
 
 ```sh
 loco deploy --local --yes
@@ -286,7 +286,7 @@ Without `loco.yaml`, `--repo` deploys one service from a repository from any dir
 loco deploy --repo acme/web --branch main --root app --name web --port 8080 --yes --wait
 ```
 
-`--branch` defaults to the repository's default branch and `--root`, the folder to build, to its root; `--dockerfile` is relative to `--root`. These become the service's source in the environment. A later deploy of the service without `--repo` builds the current directory and keeps the saved source, as does a deploy with `--image`.
+`--branch` defaults to the repository's default branch and `--root`, the folder to build, to its root; `--dockerfile` is relative to `--root`. These become the service's source in the environment. A later deploy of the service without `--repo` builds the current directory as an upload and leaves the saved source alone without contacting GitHub, as does a deploy with `--image`.
 
 The API downloads the commit, holds it to the same size limits as an upload, and builds it like an uploaded directory. The build and its deployments record the repository, commit, branch and subject line. A failed download fails the build with GitHub's message.
 

@@ -43,6 +43,7 @@ type applyRequest struct {
 	builds    map[string]string
 	provision []string
 	commit    gitsource.Commit
+	keepSaved bool
 }
 
 type confirmations struct {
@@ -113,14 +114,14 @@ func runApply(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug())
+	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug(), false)
 	if err != nil {
 		return err
 	}
 	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}
-	plan, err := reviewPlan(ctx, t, path, data, confirm)
+	plan, err := reviewPlan(ctx, t, path, data, confirm, false)
 	if err != nil {
 		return err
 	}
@@ -184,6 +185,7 @@ func requestApply(ctx context.Context, apply applyRequest) (*planv1.ApplyRespons
 		Builds:             apply.builds,
 		Provision:          apply.provision,
 		Commit:             commit,
+		KeepSavedSources:   apply.keepSaved,
 	}
 
 	resp, err := apply.target.Clients.Plan.Apply(ctx, req)

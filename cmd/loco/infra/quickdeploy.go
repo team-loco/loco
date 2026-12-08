@@ -1,7 +1,6 @@
 package infra
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -17,7 +16,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
-	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"sigs.k8s.io/yaml"
 )
@@ -68,73 +66,66 @@ func changedQuickDeployFlag(cmd *cobra.Command) bool {
 	return false
 }
 
-// buildQuickDeploy returns the file a deploy without loco.yaml applies. A service with a saved
-// repository source that the deploy builds from the directory keeps that source in the file, and
-// upload is then the directory build to run in its place; it is nil otherwise.
-func buildQuickDeploy(
-	cmd *cobra.Command,
-	names []string,
-	t cmdutil.Target,
-) (file *locofile.File, data []byte, upload *buildTarget, err error) {
+func buildQuickDeploy(cmd *cobra.Command, names []string, t cmdutil.Target) (*locofile.File, []byte, error) {
 	name, err := quickServiceName(cmd, names)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	config, err := fetchConfig(cmd)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	defaults := config.GetServiceDefaults()
 	var port *int32
 	if cmd.Flags().Changed("port") {
 		flagPort, portErr := cmd.Flags().GetInt32("port")
 		if portErr != nil {
-			return nil, nil, nil, portErr
+			return nil, nil, portErr
 		}
 		port = &flagPort
 	}
 	region, err := cmd.Flags().GetString("region")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if region == "" {
 		ctx := cmd.Context()
 		region, err = fetchDefaultRegion(ctx, t, config.GetDefaultRegion())
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 	}
 	domain, err := quickDomain(cmd, t, name, region, port != nil)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	dockerfile, err := cmd.Flags().GetString("dockerfile")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	contextDir, err := cmd.Flags().GetString("context")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	repo, err := cmd.Flags().GetString("repo")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	branch, err := cmd.Flags().GetString("branch")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if repo != "" {
 		if contextDir, err = cmd.Flags().GetString("root"); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 	}
 	image, err := cmd.Flags().GetString("image")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if cmd.Flags().Changed("image") && strings.TrimSpace(image) == "" {
-		return nil, nil, nil, errEmptyImage
+		return nil, nil, errEmptyImage
 	}
 	minReplicas := defaults.GetMinReplicas()
 	maxReplicas := defaults.GetMaxReplicas()
@@ -154,61 +145,20 @@ func buildQuickDeploy(
 	if domain != "" {
 		service.Domains = []string{domain}
 	}
-	if repo == "" && image == "" {
-		if upload, err = keepSavedSource(cmd.Context(), t, name, &service); err != nil {
-			return nil, nil, nil, err
-		}
-	}
 	generated := locofile.File{
 		Version:  locofile.Version,
 		Partial:  name,
 		Services: map[string]locofile.Service{name: service},
 	}
-	data, err = yaml.Marshal(generated)
+	data, err := yaml.Marshal(generated)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("render deployment: %w", err)
+		return nil, nil, fmt.Errorf("render deployment: %w", err)
 	}
-	file, err = locofile.Parse(data)
+	file, err := locofile.Parse(data)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("generated deployment: %w", err)
+		return nil, nil, fmt.Errorf("generated deployment: %w", err)
 	}
-	return file, data, upload, nil
-}
-
-// keepSavedSource writes the service's saved repository source in the environment into service, so
-// the apply keeps it, and returns the directory build that replaces the repository build; it
-// returns nil for a service with no saved source.
-func keepSavedSource(
-	ctx context.Context,
-	t cmdutil.Target,
-	name string,
-	service *locofile.Service,
-) (*buildTarget, error) {
-	res, err := t.Service(ctx, name)
-	if connect.CodeOf(err) == connect.CodeNotFound {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	saved, err := t.Clients.GitHub.GetSource(ctx, &githubv1.GetSourceRequest{
-		ResourceId: res.GetId(), EnvironmentId: t.Environment.GetId(),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("read the saved source of %s: %w", name, err)
-	}
-	source := saved.GetSource()
-	if source == nil {
-		return nil, nil
-	}
-	upload := &buildTarget{
-		name: name, dockerfile: service.Dockerfile, context: cmp.Or(service.Context, locofile.DefaultContext),
-	}
-	service.Repo = source.GetRepository()
-	service.Branch = source.GetBranch()
-	service.Context = source.GetFolder()
-	service.Dockerfile = source.GetDockerfilePath()
-	return upload, nil
+	return file, data, nil
 }
 
 func quickServiceName(cmd *cobra.Command, names []string) (string, error) {

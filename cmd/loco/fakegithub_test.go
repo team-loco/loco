@@ -154,25 +154,6 @@ func (s *fakeGitHubService) StartInstallation(
 	return &githubv1.StartInstallationResponse{InstallUrl: fakeInstallURL}, nil
 }
 
-func (s *fakeGitHubService) GetSource(
-	ctx context.Context,
-	req *githubv1.GetSourceRequest,
-) (*githubv1.GetSourceResponse, error) {
-	if err := s.api.call(ctx, githubv1connect.GitHubServiceGetSourceProcedure); err != nil {
-		return nil, err
-	}
-	s.api.mu.Lock()
-	defer s.api.mu.Unlock()
-	saved, ok := s.api.platform.github.sources[req.GetResourceId()]
-	if !ok {
-		return &githubv1.GetSourceResponse{}, nil
-	}
-	return &githubv1.GetSourceResponse{Source: &githubv1.Source{
-		Repository: saved.GetRepository(), Branch: saved.GetBranch(), Folder: saved.GetFolder(),
-		DockerfilePath: saved.DockerfilePath,
-	}}, nil
-}
-
 func (s *fakeBuildService) CreateGitHubBuild(
 	ctx context.Context,
 	req *buildv1.CreateGitHubBuildRequest,

@@ -36,8 +36,7 @@ const (
 	shipIt     = "Ship it"
 )
 
-// repoPlanFixture plans and applies files whose services build from a repository the
-// organization's installation on Acme reads.
+// repoPlanFixture plans and applies files against an organization whose installation reads Acme/Web.
 type repoPlanFixture struct {
 	*deployFixture
 	server *PlanServer
@@ -419,5 +418,35 @@ func TestApplyKeepsTheSourceOfAServiceThatRunsAnImage(t *testing.T) {
 	f.apply(t, imageFile, nil)
 	if source, saved := f.source(t); !saved || source.Repository != acmeRepo {
 		t.Fatalf("source = %+v (saved %v), want %s kept", source, saved, acmeRepo)
+	}
+	if settled, err := f.plan(t, imageFile); err != nil || len(settled.GetOperations()) != 0 {
+		t.Fatalf("plan of the deployed image = %v, %v; want nothing", settled, err)
+	}
+}
+
+func TestQuickDeployKeepsTheSavedSourceWithoutCallingGitHub(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	f.apply(t, planFileHeader+repoFileWorker, nil)
+	offline := &repoPlanFixture{deployFixture: f.deployFixture, server: repoPlanServer(f.deployFixture, nil)}
+	uploadFile := planFileHeader + strings.Replace(repoFileWorker, "    repo: acme/web\n    context: app\n", "", 1)
+
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
+	planned, err := offline.server.Plan(ctx, &planv1.PlanRequest{
+		File: []byte(uploadFile), EnvironmentId: f.envID.String(), KeepSavedSources: true,
+	})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(
+		t,
+		planned,
+	); hasChange(op, "repo", acmeRepo, "") ||
+		hasChange(op, "context", sourceFolder, ".") {
+		t.Fatalf("operation = %v, want the saved source left out", op)
+	}
+	offline.apply(t, uploadFile, &planv1.ApplyRequest{KeepSavedSources: true})
+	if source, saved := f.source(t); !saved || source.Repository != acmeRepo || source.Folder != sourceFolder {
+		t.Fatalf("source = %+v (saved %v), want %s in %s kept", source, saved, acmeRepo, sourceFolder)
 	}
 }

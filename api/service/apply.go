@@ -55,7 +55,9 @@ func (s *PlanServer) Apply(
 	req *planv1.ApplyRequest,
 ) (*planv1.ApplyResponse, error) {
 	planCtx, planSpan := tracing.Start(ctx, applyPlanSpan)
-	planned, err := s.loadPlan(planCtx, req.GetFile(), req.GetEnvironmentId(), actions.Apply)
+	planned, err := s.loadPlan(
+		planCtx, req.GetFile(), req.GetEnvironmentId(), actions.Apply, req.GetKeepSavedSources(),
+	)
 	tracespan.End(planSpan, err)
 	if err != nil {
 		return nil, err
@@ -118,6 +120,7 @@ func (s *PlanServer) Apply(
 		a.builds = builds
 		a.buildCommits = buildCommits
 		a.sources = planned.sources
+		a.keepSavedSources = req.GetKeepSavedSources()
 		a.appDomains = planned.appDomains
 		a.provisioning = len(req.GetProvision()) > 0
 		a.commit = req.GetCommit()
@@ -243,9 +246,7 @@ func (p *plannedFile) touchedResources(operations []configplan.Operation, builds
 	return ids
 }
 
-// selectOperations returns the operations a provisioning apply performs: the creates of the
-// services it names, and the operations that change the saved source of those it names that build
-// from a repository. A named repository service with no source change needs nothing.
+// selectOperations returns the named creates, and the named operations that change a repository source.
 func selectOperations(
 	operations []configplan.Operation,
 	desired map[string]configplan.State,
@@ -301,8 +302,7 @@ func (s *PlanServer) checkDeletes(ctx context.Context, planned *plannedFile, ope
 	return nil
 }
 
-// resolveBuilds pins the requested builds by service, with the commit of each one built from a
-// repository, which its deployments record in place of the request's commit.
+// resolveBuilds pins the requested builds by service, with the commit of each one built from a repository.
 func (s *PlanServer) resolveBuilds(
 	ctx context.Context,
 	planned *plannedFile,

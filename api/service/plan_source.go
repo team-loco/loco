@@ -22,10 +22,7 @@ import (
 
 const planResolveSourcesSpan = "plan.resolve_sources"
 
-// resolveSources resolves every repo and branch the services and jobs build from through the
-// organization's GitHub installations. A repository no installation reads, or a server without the
-// GitHub App, fails the whole plan with the detail the CLI turns into the install page; any other
-// answer from GitHub is a plan error at the service.
+// resolveSources resolves each repo and branch of the file through the organization's GitHub installations.
 func (s *PlanServer) resolveSources(
 	ctx context.Context,
 	workspaceID uuid.UUID,
@@ -82,8 +79,7 @@ func sourceFailure(err error) (configplan.SourceResult, error) {
 	return configplan.SourceResult{Err: errors.New(connectErr.Message())}, nil
 }
 
-// failsPlan reports whether resolving a repository failed for want of the GitHub App, which the
-// CLI turns into the install page, or for a reason the caller may not see.
+// failsPlan reports a missing GitHub App, which the CLI turns into the install page, or a private error.
 func failsPlan(err error) bool {
 	_, installRequired := rpc.ErrorDetail[*githubv1.InstallationRequired](err)
 	_, unavailable := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err)
@@ -109,16 +105,17 @@ func fileSources(services map[string]locofile.Service, jobs map[string]locofile.
 	})
 }
 
-// syncSource saves the desired repository as the resource's source in the environment, or deletes
-// the saved one when the file builds the resource from uploads, and records the change. An image
-// service keeps its saved source.
+// syncSource saves or deletes the resource's source in the environment as the desired state sets it.
 func (a *applier) syncSource(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	desired configplan.State,
 ) error {
-	if a.sources == nil || desired.Image != "" {
+	if a.sources == nil {
+		return nil
+	}
+	if leftAlone := desired.Image != "" || (a.keepSavedSources && desired.Repository == ""); leftAlone {
 		return nil
 	}
 	key := genDb.GetGitHubSourceParams{ResourceID: res.ID, EnvironmentID: a.env.ID}
@@ -139,10 +136,14 @@ func (a *applier) syncSource(
 	if desired.Dockerfile != "" {
 		dockerfile = &desired.Dockerfile
 	}
+	installationID, err := a.installationOf(desired.Repository)
+	if err != nil {
+		return err
+	}
 	saved, err := qtx.UpsertGitHubSource(ctx, genDb.UpsertGitHubSourceParams{
 		ResourceID:     res.ID,
 		EnvironmentID:  a.env.ID,
-		InstallationID: a.installationOf(desired.Repository),
+		InstallationID: installationID,
 		Repository:     desired.Repository,
 		Branch:         desired.Branch,
 		Folder:         desired.Context,
@@ -158,14 +159,14 @@ func (a *applier) syncSource(
 	return recordSourceChange(ctx, qtx, res, key, previous, after)
 }
 
-// installationOf is the installation the plan resolved repository through.
-func (a *applier) installationOf(repository string) int64 {
+// installationOf is the installation the plan resolved the repository through.
+func (a *applier) installationOf(repository string) (int64, error) {
 	for _, result := range a.sources {
 		if result.Repository == repository {
-			return result.InstallationID
+			return result.InstallationID, nil
 		}
 	}
-	panic(fmt.Errorf("%w: %s", configplan.ErrRepoUnresolved, repository))
+	return 0, fmt.Errorf("%w: %s", configplan.ErrRepoUnresolved, repository)
 }
 
 func sameSource(a, b *githubv1.Source) bool {
@@ -173,10 +174,7 @@ func sameSource(a, b *githubv1.Source) bool {
 		a.GetFolder() == b.GetFolder() && a.GetDockerfilePath() == b.GetDockerfilePath()
 }
 
-// provisionSource brings the saved source of an existing service in line with the file without
-// any other change of its operation, so the API can build the repository before the apply deploys it.
-// A service new to the environment has no configuration there to hang the source on, so its whole
-// operation runs; it has no build in the environment, so nothing deploys.
+// provisionSource saves only an existing service's source; one new to the environment gets its whole unbuilt update.
 func (a *applier) provisionSource(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
 	config, configured := a.live.configurations[res.ID]

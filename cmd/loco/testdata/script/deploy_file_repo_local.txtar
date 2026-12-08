@@ -1,5 +1,5 @@
-# --local builds a repo service from this folder as an ordinary upload, with the Dockerfile at
-# the root of its context, and the apply keeps its saved source.
+# --local builds a repo service from this folder as an ordinary upload, pinning the Dockerfile at
+# the root of its context in the planned file as for any upload, and the apply keeps its source.
 fakeapi github-repo Acme/Web main
 fakeapi resource web
 fakeapi plan plan.json
@@ -9,8 +9,8 @@ stdout '^Packed 3 files from \. \('
 stdout '^web: building with Dockerfile Dockerfile in app$'
 fakeapi uploaded app/main.go
 fakeapi built web Dockerfile app
-fakeapi planned-builder web railpack
-fakeapi github-source web Acme/Web main app -
+fakeapi planned-builder web Dockerfile
+fakeapi github-source web Acme/Web main app Dockerfile
 ! fakeapi called CreateGitHubBuild
 
 

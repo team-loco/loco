@@ -105,7 +105,7 @@ branch's latest commit, choosing the builder from that commit. Nothing is upload
 other source services of the file still build from the upload. The organization needs the Loco
 GitHub App installed with access to the repository; without it, the command prints the page that
 installs it and changes nothing. --local builds those services from this directory as uploads
-instead, and keeps their saved source.
+instead, choosing the builder as for any upload, and keeps their saved source.
 
 --repo deploys one service from a GitHub repository without loco.yaml, from any directory,
 empty included; it takes the flags for a new service and refuses loco.yaml and --image.
@@ -201,9 +201,8 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 	dir := filepath.Dir(filePath)
-	var upload *buildTarget
 	if quickDeploy {
-		file, data, upload, err = buildQuickDeploy(cmd, names, t)
+		file, data, err = buildQuickDeploy(cmd, names, t)
 		if err != nil {
 			return err
 		}
@@ -211,7 +210,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		names = nil
 	}
 	environment := t.Environment.GetSlug()
-	file, data, err = pinBuilders(dir, file, data, environment)
+	file, data, err = pinBuilders(dir, file, data, environment, local)
 	if err != nil {
 		return err
 	}
@@ -227,16 +226,13 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 
-	plan, err := reviewPlan(ctx, t, filePath, data, confirm)
+	// A deploy without loco.yaml or --repo builds the directory and leaves a saved repository source alone.
+	keepSavedSources := quickDeploy && !cmd.Flags().Changed("repo")
+	plan, err := reviewPlan(ctx, t, filePath, data, confirm, keepSavedSources)
 	if err != nil {
 		return err
 	}
-	if upload != nil {
-		// The quick deploy keeps a saved repository source and builds the directory in its place.
-		upload.repo = targets[0].repo
-		targets, local = []buildTarget{*upload}, true
-	}
-	repoTargets, uploadTargets := splitTargets(dir, targets, local)
+	repoTargets, uploadTargets := splitTargets(targets, local)
 	commit, archive, err := packSource(ctx, dir, uploadTargets)
 	if err != nil {
 		return err
@@ -262,6 +258,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 			images:    plan.GetImages(),
 			confirm:   confirm,
 			provision: provision,
+			keepSaved: keepSavedSources,
 		})
 		if applyErr != nil {
 			return applyErr
@@ -277,13 +274,14 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		return err
 	}
 	applied, err := requestApply(ctx, applyRequest{
-		target:   t,
-		file:     data,
-		revision: revision,
-		images:   plan.GetImages(),
-		confirm:  confirm,
-		builds:   builds,
-		commit:   commit,
+		target:    t,
+		file:      data,
+		revision:  revision,
+		images:    plan.GetImages(),
+		confirm:   confirm,
+		builds:    builds,
+		commit:    commit,
+		keepSaved: keepSavedSources,
 	})
 	if err != nil {
 		return err
@@ -311,30 +309,19 @@ func packSource(
 	return commit, archive, err
 }
 
-// splitTargets separates the targets the API builds from their repository from those built from
-// dir's upload. With local every target builds from dir, and one with a repository and no
-// dockerfile builds with the Dockerfile at the root of its context when there is one, as
-// pinBuilders settles for the others.
-func splitTargets(dir string, targets []buildTarget, local bool) (repo, upload []buildTarget) {
+// splitTargets separates the targets the API builds from their repository from the uploaded ones; local uploads all.
+func splitTargets(targets []buildTarget, local bool) (repo, upload []buildTarget) {
 	for _, target := range targets {
-		switch {
-		case target.repo == "":
+		if target.repo == "" || local {
 			upload = append(upload, target)
-		case local:
-			if target.dockerfile == "" &&
-				isRegularFile(filepath.Join(dir, target.context, locofile.DefaultDockerfile)) {
-				target.dockerfile = locofile.DefaultDockerfile
-			}
-			upload = append(upload, target)
-		default:
+		} else {
 			repo = append(repo, target)
 		}
 	}
 	return repo, upload
 }
 
-// provisionTargets names the services the provisioning apply creates, and the repository ones
-// whose saved source the plan changes, which it saves so the API builds the file's source.
+// provisionTargets names the created services and the repository targets whose source the plan changes.
 func provisionTargets(operations []*planv1.PlanOperation, created []string, repoTargets []buildTarget) []string {
 	provision := slices.Clone(created)
 	for _, op := range operations {
@@ -348,8 +335,7 @@ func provisionTargets(operations []*planv1.PlanOperation, created []string, repo
 	return provision
 }
 
-// changesSource reports whether an operation changes a saved repository source; configplan.ChangesSource
-// in the API owns the same list of paths, update both together.
+// changesSource mirrors configplan.ChangesSource in the API; update both together.
 func changesSource(op *planv1.PlanOperation) bool {
 	return slices.ContainsFunc(op.GetChanges(), func(change *planv1.FieldChange) bool {
 		switch change.GetPath() {
