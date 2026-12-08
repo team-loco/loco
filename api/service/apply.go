@@ -263,7 +263,9 @@ func selectOperations(
 		if !slices.Contains(provision, op.Service) {
 			continue
 		}
-		if op.Kind == configplan.KindCreate || (op.Kind != configplan.KindDelete && configplan.ChangesSource(op)) {
+		createsService := op.Kind == configplan.KindCreate
+		savesSource := op.Kind != configplan.KindDelete && configplan.ChangesSource(op)
+		if createsService || savesSource {
 			selected = append(selected, op)
 		}
 	}
@@ -300,7 +302,7 @@ func (s *PlanServer) checkDeletes(ctx context.Context, planned *plannedFile, ope
 }
 
 // resolveBuilds pins the requested builds by service, with the commit of each one built from a
-// GitHub repository, which its deployments record in place of the request's commit.
+// repository, which its deployments record in place of the request's commit.
 func (s *PlanServer) resolveBuilds(
 	ctx context.Context,
 	planned *plannedFile,
