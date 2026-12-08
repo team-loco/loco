@@ -171,13 +171,19 @@ func sameSource(a, b *githubv1.Source) bool {
 
 // provisionSource brings the saved source of an existing service in line with the file without
 // any other change of its operation, so the API can build the repository before the apply deploys it.
+// A service new to the environment has no configuration there to hang the source on, so its whole
+// operation runs; it has no build in the environment, so nothing deploys.
 func (a *applier) provisionSource(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
+	config, configured := a.live.configurations[res.ID]
+	if !configured {
+		return a.update(ctx, qtx, op)
+	}
 	if err := a.syncSource(ctx, qtx, res, op.Desired); err != nil {
 		return err
 	}
 	key := genDb.GetGitHubSourceParams{ResourceID: res.ID, EnvironmentID: a.env.ID}
-	if _, err := bumpRevisionIf(ctx, qtx, key, a.live.configurations[res.ID].Revision); err != nil {
+	if _, err := bumpRevisionIf(ctx, qtx, key, config.Revision); err != nil {
 		return err
 	}
 	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)

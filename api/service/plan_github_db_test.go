@@ -333,3 +333,20 @@ func TestApplyRecordsTheCommitOfAGitHubBuild(t *testing.T) {
 		t.Fatalf("commit = %v, want the build's %s", deployment.CommitSha, acmeCommit)
 	}
 }
+
+func TestApplyProvisionSavesTheSourceOfAServiceNewToTheEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	f.apply(t, planFileHeader+strings.Replace(repoFileWorker, "    repo: acme/web\n", "", 1), nil)
+	staging := *f.deployFixture
+	staging.envID = f.addEnvironment(t, "staging")
+	inStaging := &repoPlanFixture{deployFixture: &staging, server: f.server}
+
+	inStaging.apply(t, planFileHeader+repoFileWorker, &planv1.ApplyRequest{Provision: []string{applyWorker}})
+	if source, saved := inStaging.source(t); !saved || source.Repository != acmeRepo {
+		t.Fatalf("staging source = %+v (saved %v), want %s", source, saved, acmeRepo)
+	}
+	if _, saved := f.source(t); saved {
+		t.Fatal("the production service gained a source")
+	}
+}
