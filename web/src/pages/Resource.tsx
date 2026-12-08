@@ -550,6 +550,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							environmentId={sourceEnvironmentId}
 							regions={regions}
 							canWrite={canWrite}
+							managed={resource.partial !== undefined}
 						/>
 					)}
 					<DeploymentsSection

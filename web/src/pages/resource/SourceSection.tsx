@@ -53,12 +53,15 @@ export function SourceSection({
 	variant,
 	regions,
 	canWrite,
+	managed,
 	...scope
 }: SourceScope & {
 	/** The overview shows a saved source only; settings also offers to connect one. */
 	variant: "overview" | "settings";
 	regions: RegionView[];
 	canWrite: boolean;
+	/** A `loco.yaml` owns the source: it is shown read-only and changes only through the file. */
+	managed: boolean;
 }) {
 	const { resourceId, environmentId } = scope;
 	const saved = useQuery(getSource, { resourceId, environmentId }, { enabled: environmentId !== "" });
@@ -81,7 +84,7 @@ export function SourceSection({
 	if (saved.error !== null) {
 		body = <Notice tone="bad">{getErrorMessage(saved.error, "Couldn't load the source")}</Notice>;
 	} else if (source === undefined) {
-		body = <NoSource {...scope} canWrite={canWrite} revision={revision} onSaved={reload} />;
+		body = <NoSource {...scope} canWrite={canWrite} managed={managed} revision={revision} onSaved={reload} />;
 	} else {
 		body = (
 			<SavedSource
@@ -90,6 +93,7 @@ export function SourceSection({
 				revision={revision}
 				regions={regions}
 				canWrite={canWrite}
+				managed={managed}
 				reload={reload}
 			/>
 		);
@@ -108,13 +112,15 @@ export function SourceSection({
 /** A service without a saved source, in settings: connect one unless the server cannot. */
 function NoSource({
 	canWrite,
+	managed,
 	revision,
 	onSaved,
 	...scope
-}: SourceScope & { canWrite: boolean; revision: bigint; onSaved: () => Promise<void> }) {
+}: SourceScope & { canWrite: boolean; managed: boolean; revision: bigint; onSaved: () => Promise<void> }) {
 	const installations = useInstallations(scope.orgId);
 	const [connecting, setConnecting] = useState(false);
 	const unavailable = installations.data?.configured === false;
+	if (managed) return <ManagedSourceLine />;
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			<span className="text-[13px] text-fg3">
@@ -152,11 +158,21 @@ function NoSource({
 	);
 }
 
+function ManagedSourceLine() {
+	return (
+		<span className="text-[13px] text-fg3">
+			Set in <InlineCode>loco.yaml</InlineCode>. Change it in the file and run <InlineCode>loco infra apply</InlineCode>
+			.
+		</span>
+	);
+}
+
 function SavedSource({
 	source,
 	revision,
 	regions,
 	canWrite,
+	managed,
 	reload,
 	...scope
 }: SourceScope & {
@@ -164,6 +180,7 @@ function SavedSource({
 	revision: bigint;
 	regions: RegionView[];
 	canWrite: boolean;
+	managed: boolean;
 	reload: () => Promise<void>;
 }) {
 	const { orgId, workspaceId, resourceId, environmentId } = scope;
@@ -207,6 +224,7 @@ function SavedSource({
 				</Notice>
 			)}
 			{disconnectError !== null && <Notice tone="bad">{disconnectError}</Notice>}
+			{managed && <ManagedSourceLine />}
 			{canWrite && !running && (
 				<span className="text-[12.5px] text-fg3">
 					Deploy this service once to use Deploy latest. It replaces what runs now.
@@ -228,27 +246,31 @@ function SavedSource({
 							{latest.retrying ? "Retry deployment" : "Deploy latest"}
 						</Button>
 					)}
-					<Button
-						type="button"
-						variant="outline"
-						disabled={latest.pending}
-						onClick={() => {
-							setEditing(true);
-						}}
-					>
-						Edit
-					</Button>
-					<Button
-						type="button"
-						variant="destructive-outline"
-						disabled={latest.pending}
-						onClick={() => {
-							setDisconnectError(null);
-							setDisconnecting(true);
-						}}
-					>
-						Disconnect
-					</Button>
+					{!managed && (
+						<>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={latest.pending}
+								onClick={() => {
+									setEditing(true);
+								}}
+							>
+								Edit
+							</Button>
+							<Button
+								type="button"
+								variant="destructive-outline"
+								disabled={latest.pending}
+								onClick={() => {
+									setDisconnectError(null);
+									setDisconnecting(true);
+								}}
+							>
+								Disconnect
+							</Button>
+						</>
+					)}
 				</div>
 			)}
 			{editing && (
