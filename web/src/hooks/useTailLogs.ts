@@ -35,15 +35,14 @@ export function tailLogsRequest(options: UseTailLogsOptions) {
 }
 
 export function useTailLogs(options: UseTailLogsOptions) {
-	const { workspaceId, installation, environmentId, allEnvironments = false, sinceMs, enabled = true } = options;
+	const { workspaceId, installation, environmentId, allEnvironments = false, enabled = true } = options;
 	const transport = useTransport();
 	const service = observabilityService(options);
 	const request = tailLogsRequest(options);
-	const streamKey = JSON.stringify([
-		enabled,
-		createConnectQueryKey({ schema: service, transport, cardinality: "finite" }),
-		{ ...request, since: sinceMs ?? null },
-	]);
+	const streamKey = JSON.stringify(
+		[enabled, createConnectQueryKey({ schema: service, transport, cardinality: "finite" }), request],
+		(_, value: unknown) => (typeof value === "bigint" ? value.toString() : value),
+	);
 	const [tail, setTail] = useState<TailState>({ key: streamKey, ...NO_TAIL });
 	if (tail.key !== streamKey) {
 		setTail({ key: streamKey, ...NO_TAIL });
