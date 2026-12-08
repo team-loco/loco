@@ -26,6 +26,7 @@ test("the saved source shows its repository, branch, folder, builder and last bu
 	await expect.element(page.getByText("Dockerfile in the folder, else Railpack")).toBeVisible();
 	await expect.element(page.getByText("0123456", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Fix the login redirect")).toBeVisible();
+	await expect.element(page.getByText("Set in loco.yaml.", { exact: false })).not.toBeInTheDocument();
 });
 
 test("a service without a saved source shows nothing on the overview and an invitation in settings", async () => {
@@ -285,5 +286,29 @@ test("someone outside the organization makes no request for its accounts", async
 	await expect
 		.element(page.getByRole("dialog", { name: "Edit the source" }))
 		.toMatchTextContent("Only members of the organization can choose a repository.");
+	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
+});
+
+test("a source that loco.yaml manages is read-only and keeps Deploy latest", async () => {
+	for (const variant of ["overview", "settings"] as const) {
+		const { api } = githubApi({ builds: [githubBuild()] });
+		const { unmount } = await renderSource(api, { variant, managed: true });
+		await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+		await expect.element(deployLatest()).toBeVisible();
+		await expect.element(page.getByRole("button", { name: "Edit", exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("button", { name: "Disconnect", exact: true })).not.toBeInTheDocument();
+		// Settings opens with the managed notice, so only the overview shows the line.
+		const line = page.getByText("Set in loco.yaml.", { exact: false });
+		if (variant === "overview") await expect.element(line).toBeVisible();
+		else await expect.element(line).not.toBeInTheDocument();
+		await unmount();
+	}
+});
+
+test("a managed service without a saved source offers no connect button and loads no installations", async () => {
+	const { api } = githubApi({ source: undefined });
+	await renderSource(api, { variant: "settings", managed: true });
+	await expect.element(page.getByText("No repository is connected in this environment.")).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Connect a repository" })).not.toBeInTheDocument();
 	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
 });

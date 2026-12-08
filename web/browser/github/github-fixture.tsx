@@ -112,7 +112,8 @@ export async function renderSource(
 		variant = "overview",
 		canWrite = true,
 		running = true,
-	}: { variant?: "overview" | "settings"; canWrite?: boolean; running?: boolean } = {},
+		managed = false,
+	}: { variant?: "overview" | "settings"; canWrite?: boolean; running?: boolean; managed?: boolean } = {},
 ) {
 	return await renderApp(
 		<SourceSection
@@ -123,6 +124,7 @@ export async function renderSource(
 			environmentId="env-1"
 			regions={runningRegions(running)}
 			canWrite={canWrite}
+			managed={managed}
 		/>,
 		{ api },
 	);

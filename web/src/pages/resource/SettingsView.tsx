@@ -301,7 +301,8 @@ export function SettingsView({
 							resourceId={resource.id}
 							environmentId={environmentId}
 							regions={regions}
-							canWrite={canWrite && !managed}
+							canWrite={canWrite}
+							managed={managed}
 						/>
 					)}
 					<CommandSection {...props} workspaceId={resource.workspaceId} />
