@@ -67,7 +67,12 @@ export function shownDrafts<T extends { draft: Draft }>(
 	return drafts.filter((d) => {
 		const names = regions(d);
 		if (filter.region !== ALL && !names.includes(filter.region)) return false;
-		return q === "" || [d.draft.name, d.draft.image, ...names].some((f) => f.toLowerCase().includes(q));
+		return (
+			q === "" ||
+			[d.draft.name, d.draft.image, d.draft.edits.source?.repository ?? "", ...names].some((f) =>
+				f.toLowerCase().includes(q),
+			)
+		);
 	});
 }
 

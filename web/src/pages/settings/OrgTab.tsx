@@ -39,6 +39,7 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { settingsPath } from "@/lib/routes";
 import { userLabel } from "@/lib/user";
 
+import { GitHubSection } from "./GitHubSection";
 import { LimitsSection } from "./LimitsSection";
 import { KeyValues, SettingsCard, SettingsSection } from "./parts";
 import { InlineCode, InlineCodeList, withCode } from "@/components/design/InlineCode";
@@ -437,6 +438,8 @@ export function OrgTab({
 				memberCount={memberCount}
 				workspace={currentWorkspace}
 			/>
+
+			<GitHubSection orgId={org.id} canWrite={canWrite} />
 
 			<SettingsSection id="organization-danger" title="Danger zone">
 				<DangerZone

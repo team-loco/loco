@@ -17,7 +17,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { NEEDS_ADMIN } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { servedDomains } from "@/lib/new-resource";
-import { isWorker } from "@/lib/resource-regions";
+import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +55,7 @@ import {
 	DeploymentSection,
 } from "./SettingsSections";
 import { sectionInView } from "./SettingsNav";
+import { SourceSection } from "./SourceSection";
 import { VariablesSection } from "./VariablesSection";
 
 export const SETTINGS_FOCUSES = ["settings", "scaling"] as const;
@@ -64,6 +65,7 @@ const READ_ONLY_ID = "settings-read-only";
 
 const NAV = [
 	{ id: "set-image", label: "Image" },
+	{ id: "set-source", label: "Source" },
 	{ id: "set-command", label: "Start command" },
 	{ id: "set-scaling", label: "Scaling" },
 	{ id: "set-size", label: "Size" },
@@ -176,6 +178,8 @@ export function SettingsView({
 	const configQuery = useQuery(getConfig, {});
 	const sizes = sizeOptions(configQuery.data?.sizeLimits);
 	const managed = resource.partial !== undefined;
+	// A source is saved per environment the resource is configured in.
+	const sourceConfigured = resourceConfiguration(resource, environmentId) !== undefined;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const worker = isWorker(
 		resource,
@@ -289,6 +293,17 @@ export function SettingsView({
 				</nav>
 				<div ref={sectionsRef} className="flex min-w-0 flex-col">
 					<ImageSection {...props} />
+					{activeOrgId !== null && sourceConfigured && (
+						<SourceSection
+							variant="settings"
+							orgId={activeOrgId}
+							workspaceId={resource.workspaceId}
+							resourceId={resource.id}
+							environmentId={environmentId}
+							regions={regions}
+							canWrite={canWrite && !managed}
+						/>
+					)}
 					<CommandSection {...props} workspaceId={resource.workspaceId} />
 					<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />
 					<SizeSection {...props} sizes={sizes} />

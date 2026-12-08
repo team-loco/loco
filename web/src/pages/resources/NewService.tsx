@@ -39,6 +39,7 @@ import { SoonTag } from "@/components/design/SoonTag";
 import { AutoscalingSwitch, autoscales, ScalingFields } from "@/components/design/ScalingFields";
 import { Switch } from "@/components/design/Switch";
 import { CommandFields, type CommandValue } from "@/components/design/CommandFields";
+import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Spinner } from "@/components/design/Spinner";
 import { Textarea } from "@/components/design/Textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -51,6 +52,8 @@ import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits } from "@/lib/drafts";
+import { EMPTY_SOURCE, sourceErrors, UNAVAILABLE_TEXT } from "@/lib/github-source";
+import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
@@ -70,6 +73,7 @@ import {
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
+import { SourceFields } from "@/pages/resource/SourceFields";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -80,6 +84,14 @@ const MAX_NAME_LENGTH = 63;
 const NO_NAMES: ReadonlySet<string> = new Set();
 const NETWORK_PUBLIC = "public";
 const NETWORK_INTERNAL = "internal";
+
+type ServiceKind = "image" | "repository";
+function kindOptions(repositoryAvailable: boolean) {
+	return [
+		{ value: "image", label: "Container image" },
+		{ value: "repository", label: "Repository", disabled: !repositoryAvailable },
+	];
+}
 
 const API_FIELD_LABEL: Record<ApiField, string> = {
 	image: "Container image",
@@ -112,11 +124,12 @@ export function NewService({
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
+	const [kind, setKind] = useState<ServiceKind>("image");
 	const [image, setImage] = useState("");
 	const [editedName, setEditedName] = useState<string | null>(null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
-	const name = editedName ?? nameFromImage(image, new Set([...taken.names, ...taken.slugs]));
+	const name = editedName ?? (kind === "image" ? nameFromImage(image, new Set([...taken.names, ...taken.slugs])) : "");
 	return (
 		<Dialog
 			open
@@ -132,6 +145,8 @@ export function NewService({
 				finalFocus={() => !continuedRef.current}
 			>
 				<ImageStep
+					kind={kind}
+					onKind={setKind}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={env}
@@ -145,11 +160,11 @@ export function NewService({
 						const id = crypto.randomUUID();
 						const draft = {
 							id,
-							image: image.trim(),
+							image: kind === "image" ? image.trim() : "",
 							name: name.trim(),
 							slug: slugOf(name),
 							createdMs: Date.now(),
-							edits: {},
+							edits: kind === "image" ? {} : { source: EMPTY_SOURCE },
 						};
 						if (store.create(draft)) {
 							continuedRef.current = true;
@@ -163,6 +178,8 @@ export function NewService({
 }
 
 function ImageStep({
+	kind,
+	onKind,
 	orgId,
 	workspaceId,
 	env,
@@ -174,6 +191,8 @@ function ImageStep({
 	onName,
 	onContinue,
 }: {
+	kind: ServiceKind;
+	onKind: (kind: ServiceKind) => void;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -186,11 +205,16 @@ function ImageStep({
 	onContinue: () => void;
 }) {
 	const scopes = useMyScopes();
+	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
 	const [edited, setEdited] = useState(false);
-	const error = imageError(image);
+	const fromImage = kind === "image";
+	const error = fromImage ? imageError(image) : null;
 	const shown =
 		edited && error !== null && image.trim() !== "" ? "Use registry/repository:tag or an @sha256 digest." : null;
 	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
+
+	// An empty name is only an error once the user has typed in the field, or when a derived name fails.
+	const shownNameErr = fromImage || name !== "" ? nameErr : null;
 
 	const waiting = scopes.isLoading || loading;
 	const ready = !waiting && error === null && nameErr === null;
@@ -226,28 +250,40 @@ function ImageStep({
 			}}
 		>
 			<DialogBody>
-				<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
-					<Input
-						autoFocus
-						value={image}
-						className="h-9 font-mono"
-						placeholder="ghcr.io/acme/web:1.4.2"
-						autoComplete="off"
-						spellCheck={false}
-						aria-invalid={shown !== null}
-						onChange={(e) => {
-							setEdited(true);
-							onImage(e.target.value);
-						}}
-					/>
-				</Field>
-				{error === null && (
-					<Field label="Name" error={nameErr}>
+				<SegmentedChoice
+					label="Source"
+					options={kindOptions(repositoryAvailable)}
+					value={kind}
+					onChange={(next) => {
+						onKind(next === "repository" ? "repository" : "image");
+					}}
+				/>
+				{!repositoryAvailable && <p className="m-0 text-[12.5px] text-fg3">{UNAVAILABLE_TEXT}</p>}
+				{fromImage && (
+					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
 						<Input
+							autoFocus
+							value={image}
+							className="h-9 font-mono"
+							placeholder="ghcr.io/acme/web:1.4.2"
+							autoComplete="off"
+							spellCheck={false}
+							aria-invalid={shown !== null}
+							onChange={(e) => {
+								setEdited(true);
+								onImage(e.target.value);
+							}}
+						/>
+					</Field>
+				)}
+				{error === null && (
+					<Field label="Name" error={shownNameErr}>
+						<Input
+							autoFocus={!fromImage}
 							value={name}
 							className="h-9"
 							autoComplete="off"
-							aria-invalid={nameErr !== null}
+							aria-invalid={shownNameErr !== null}
 							onChange={(e) => {
 								onName(e.target.value);
 							}}
@@ -332,7 +368,13 @@ function DraftPanel({
 		{ refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
 	);
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
-	const deployment = useServiceDeploy(workspaceId, env);
+	const draft = store.drafts.find((d) => d.id === draftId);
+	const deployment = useServiceDeploy(workspaceId, env, {
+		resumed: draft?.progress,
+		onProgress: (progress) => {
+			store.setProgress(draftId, progress);
+		},
+	});
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
 	const [commandOpen, setCommandOpen] = useState(false);
@@ -340,7 +382,6 @@ function DraftPanel({
 	const [saveFailed, setSaveFailed] = useState(false);
 	const [nameText, setNameText] = useState<string | null>(null);
 
-	const draft = store.drafts.find((d) => d.id === draftId);
 	const loadError = configQuery.error ?? regionsQuery.error ?? domainsQuery.error;
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
@@ -358,6 +399,7 @@ function DraftPanel({
 						<SheetTitle className="m-0 flex min-w-0 text-[22px] font-normal tracking-[-0.02em]">
 							<InlineInput
 								aria-label="Name"
+								disabled={deployment.retryable}
 								value={nameText ?? draft.name}
 								size={Math.max(6, (nameText ?? draft.name).length + 1)}
 								maxLength={MAX_NAME_LENGTH}
@@ -388,6 +430,7 @@ function DraftPanel({
 				{draft !== undefined && (
 					<InlineInput
 						aria-label="Description"
+						disabled={deployment.retryable}
 						placeholder="Add a description"
 						value={draft.edits.description ?? ""}
 						autoComplete="off"
@@ -429,6 +472,7 @@ function DraftPanel({
 		}
 		return (
 			<ServiceForm
+				orgId={orgId}
 				env={env}
 				regions={regionsQuery.data.regions}
 				defaultRegion={config.defaultRegion}
@@ -521,6 +565,7 @@ function defaultHealth(defaults: DefaultServiceConfig): HealthForm {
 }
 
 function ServiceForm({
+	orgId,
 	env,
 	draft,
 	defaults,
@@ -540,6 +585,7 @@ function ServiceForm({
 	onDeployed,
 	onDiscard,
 }: {
+	orgId: string;
 	env: Environment;
 	draft: Draft;
 	defaults: DefaultServiceConfig;
@@ -560,7 +606,9 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId } = deployment;
+	const { deployError, deploy, isPending, resourceId, retryable, sourceLocked } = deployment;
+	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
+	const finished = resourceId !== undefined && !retryable;
 	const [scalingOpen, setScalingOpen] = useState(false);
 	const [sizeOpen, setSizeOpen] = useState(false);
 	const [varsOpen, setVarsOpen] = useState(false);
@@ -571,6 +619,7 @@ function ServiceForm({
 	const served = servedDomains(appDomains, selected);
 	const form: NewResourceForm = {
 		image,
+		source: edits.source,
 		name,
 		slug,
 		description: edits.description ?? "",
@@ -590,7 +639,9 @@ function ServiceForm({
 		args: edits.args ?? "",
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, []);
+	// A service from a repository that is waiting for its retry owns the address it reserved.
+	const own = retryable ? [`${form.subdomain}.${form.appDomain}`] : [];
+	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
 	const apiError = (field: ApiField) => (deployError?.field?.field === field ? deployError.field.message : null);
@@ -612,7 +663,7 @@ function ServiceForm({
 				onTry();
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
-				if (blocker !== null || isPending || resourceId !== undefined) return;
+				if (blocker !== null || isPending || finished) return;
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
@@ -633,244 +684,264 @@ function ServiceForm({
 						</Notice>
 					</div>
 				)}
-				<div>
-					<Field
-						label="Container image"
-						error={errors.image ?? apiError("image") ?? imageCheck.error}
-						aside={
-							imageCheck.checking ? (
-								<span role="status" className="text-[12.5px] text-fg3">
-									Checking the image…
-								</span>
-							) : undefined
-						}
-					>
-						<Input
-							autoFocus
-							value={image}
-							className="font-mono"
-							autoComplete="off"
-							spellCheck={false}
-							aria-invalid={(errors.image ?? apiError("image") ?? imageCheck.error) !== null}
-							onChange={(e) => {
-								onImage(e.target.value);
+				{edits.source !== undefined ? (
+					<DrawerSection title="Repository">
+						<SourceFields
+							orgId={orgId}
+							workspaceId={env.workspaceId}
+							value={edits.source}
+							errors={tried ? sourceErrors(edits.source) : undefined}
+							disabled={isPending || sourceLocked}
+							onChange={(patch) => {
+								if (edits.source !== undefined) set({ source: { ...edits.source, ...patch } });
 							}}
 						/>
-					</Field>
-				</div>
-				<DrawerSection title="Regions">
-					{regionNames.length === 0 ? (
-						<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
-					) : (
-						<RegionCards
-							aria-label="Regions"
-							value={selected}
-							onValueChange={(next: string[]) => {
-								if (next.length > 0) set({ regions: next });
-							}}
-						>
-							{regionNames.map((regionName) => {
-								const region = regions.find((info) => info.region === regionName);
-								const last = selected.includes(regionName) && selected.length === 1;
-								return (
-									<RegionCard
-										key={regionName}
-										name={regionName}
-										value={regionName}
-										health={region}
-										configured={selected.includes(regionName)}
-										aria-disabled={last || undefined}
-										title={last ? "A resource needs at least one region" : undefined}
-									/>
-								);
-							})}
-						</RegionCards>
-					)}
-					{shown(errors.regions, "regions") !== null && (
-						<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
-					)}
-				</DrawerSection>
-
-				<DrawerSection
-					title="Networking"
-					actions={
-						<ToggleGroup
-							variant="segmented"
-							aria-label="Networking"
-							value={[form.isPublic ? NETWORK_PUBLIC : NETWORK_INTERNAL]}
-							onValueChange={(v: string[]) => {
-								if (v.length > 0) set({ isPublic: v.includes(NETWORK_PUBLIC) });
-							}}
-						>
-							<ToggleGroupItem value={NETWORK_INTERNAL}>Internal</ToggleGroupItem>
-							<ToggleGroupItem value={NETWORK_PUBLIC}>Public</ToggleGroupItem>
-						</ToggleGroup>
-					}
-				>
-					<span className="-mt-1 text-[12.5px] text-fg3">
-						{form.isPublic ? (
-							"Gets an HTTPS address on an app domain."
-						) : form.port === "" ? (
-							"Without a port, this runs as a worker with no internal address."
-						) : (
-							<>
-								Reachable at <InlineCode>{`http://${slug}`}</InlineCode> inside the workspace in{" "}
-								<InlineCode>{env.name}</InlineCode>.
-							</>
-						)}
-					</span>
-					<div
-						className={cn(
-							"grid grid-cols-1 items-start gap-x-4 gap-y-3",
-							form.isPublic && "sm:grid-cols-[minmax(0,1fr)_110px]",
-						)}
-					>
-						{form.isPublic && (
-							<div className="flex min-w-0 flex-col gap-1.5">
-								<span className="text-[13px] font-medium">Address</span>
-								<AppDomainInput
-									subdomain={form.subdomain}
-									appDomain={form.appDomain}
-									options={appDomains.filter((d) => served.includes(d.domain))}
-									regions={regions}
-									check={check}
-									placeholder={name}
-									onSubdomainChange={(subdomain) => {
-										set({ subdomain });
-									}}
-									onAppDomainChange={(appDomain) => {
-										set({ appDomain });
-									}}
-								/>
-								{subdomainError !== null && <span className="text-[12.5px] text-bad-fg">{subdomainError}</span>}
-							</div>
-						)}
+					</DrawerSection>
+				) : (
+					<div>
 						<Field
-							label="Port"
+							label="Container image"
+							error={errors.image ?? apiError("image") ?? imageCheck.error}
 							aside={
-								<Popover>
-									<PopoverTrigger
-										openOnHover
-										render={
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon-xs"
-												className="size-4"
-												aria-label="About the container port"
-											/>
-										}
-									>
-										<InfoIcon className="size-3.5" />
-									</PopoverTrigger>
-									<PopoverContent side="top" align="start" aria-label="Container port" className="w-64 text-[12.5px]">
-										The port your application listens on inside the container.
-									</PopoverContent>
-								</Popover>
+								imageCheck.checking ? (
+									<span role="status" className="text-[12.5px] text-fg3">
+										Checking the image…
+									</span>
+								) : undefined
 							}
-							error={shown(errors.port, "port") ?? apiError("port")}
-							className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
 						>
 							<Input
-								value={form.port}
-								inputMode="numeric"
+								autoFocus
+								value={image}
 								className="font-mono"
-								aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
+								autoComplete="off"
+								spellCheck={false}
+								aria-invalid={(errors.image ?? apiError("image") ?? imageCheck.error) !== null}
 								onChange={(e) => {
-									set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
+									onImage(e.target.value);
 								}}
 							/>
 						</Field>
 					</div>
-				</DrawerSection>
-
-				<CollapsibleRow
-					title="Scaling"
-					summary={
-						autoscales(form)
-							? `Autoscaling, ${form.replicas.toString()} to ${form.maxReplicas.toString()} replicas per region`
-							: `${form.replicas.toString()} ${form.replicas === 1 ? "replica" : "replicas"} per region`
-					}
-					open={scalingOpen}
-					onOpenChange={setScalingOpen}
+				)}
+				<div
+					inert={retryable}
+					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
 				>
-					<AutoscalingSwitch
-						value={form}
-						replicaRange={sizes.replicas}
-						onChange={set}
-						className="w-full justify-between"
-					/>
-					<ScalingFields
-						value={form}
-						replicaRange={sizes.replicas}
-						onChange={set}
-						error={errors.scaling ?? apiError("replicas")}
-						inDrawer
-					/>
-				</CollapsibleRow>
-
-				<CollapsibleRow
-					title="Size per replica"
-					summary={`${stepLabel(sizes.cpu, form.cpu)}, ${stepLabel(sizes.memory, form.memory)}`}
-					open={sizeOpen}
-					onOpenChange={setSizeOpen}
-				>
-					<span className="flex items-center gap-1.5 text-[12.5px] text-fg3">
-						Cost <SoonTag />
-					</span>
-					<div className="flex flex-col gap-3">
-						<Field label="CPU" aside={<SliderValue text={stepLabel(sizes.cpu, form.cpu)} />} error={apiError("cpu")}>
-							<StepSlider
-								label="CPU"
-								options={sizes.cpu}
-								value={form.cpu}
-								onChange={(cpu) => {
-									set({ cpu });
+					<DrawerSection title="Regions">
+						{regionNames.length === 0 ? (
+							<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
+						) : (
+							<RegionCards
+								aria-label="Regions"
+								value={selected}
+								onValueChange={(next: string[]) => {
+									if (next.length > 0) set({ regions: next });
 								}}
-							/>
-						</Field>
-						<Field
-							label="Memory"
-							aside={<SliderValue text={stepLabel(sizes.memory, form.memory)} />}
-							error={apiError("memory")}
+							>
+								{regionNames.map((regionName) => {
+									const region = regions.find((info) => info.region === regionName);
+									const last = selected.includes(regionName) && selected.length === 1;
+									return (
+										<RegionCard
+											key={regionName}
+											name={regionName}
+											value={regionName}
+											health={region}
+											configured={selected.includes(regionName)}
+											aria-disabled={last || undefined}
+											title={last ? "A resource needs at least one region" : undefined}
+										/>
+									);
+								})}
+							</RegionCards>
+						)}
+						{shown(errors.regions, "regions") !== null && (
+							<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
+						)}
+					</DrawerSection>
+
+					<DrawerSection
+						title="Networking"
+						actions={
+							<ToggleGroup
+								variant="segmented"
+								aria-label="Networking"
+								value={[form.isPublic ? NETWORK_PUBLIC : NETWORK_INTERNAL]}
+								onValueChange={(v: string[]) => {
+									if (v.length > 0) set({ isPublic: v.includes(NETWORK_PUBLIC) });
+								}}
+							>
+								<ToggleGroupItem value={NETWORK_INTERNAL}>Internal</ToggleGroupItem>
+								<ToggleGroupItem value={NETWORK_PUBLIC}>Public</ToggleGroupItem>
+							</ToggleGroup>
+						}
+					>
+						<span className="-mt-1 text-[12.5px] text-fg3">
+							{form.isPublic ? (
+								"Gets an HTTPS address on an app domain."
+							) : form.port === "" ? (
+								"Without a port, this runs as a worker with no internal address."
+							) : (
+								<>
+									Reachable at <InlineCode>{`http://${slug}`}</InlineCode> inside the workspace in{" "}
+									<InlineCode>{env.name}</InlineCode>.
+								</>
+							)}
+						</span>
+						<div
+							className={cn(
+								"grid grid-cols-1 items-start gap-x-4 gap-y-3",
+								form.isPublic && "sm:grid-cols-[minmax(0,1fr)_110px]",
+							)}
 						>
-							<StepSlider
+							{form.isPublic && (
+								<div className="flex min-w-0 flex-col gap-1.5">
+									<span className="text-[13px] font-medium">Address</span>
+									<AppDomainInput
+										subdomain={form.subdomain}
+										appDomain={form.appDomain}
+										options={appDomains.filter((d) => served.includes(d.domain))}
+										regions={regions}
+										check={check}
+										placeholder={name}
+										onSubdomainChange={(subdomain) => {
+											set({ subdomain });
+										}}
+										onAppDomainChange={(appDomain) => {
+											set({ appDomain });
+										}}
+									/>
+									{subdomainError !== null && <span className="text-[12.5px] text-bad-fg">{subdomainError}</span>}
+								</div>
+							)}
+							<Field
+								label="Port"
+								aside={
+									<Popover>
+										<PopoverTrigger
+											openOnHover
+											render={
+												<Button
+													type="button"
+													variant="ghost"
+													size="icon-xs"
+													className="size-4"
+													aria-label="About the container port"
+												/>
+											}
+										>
+											<InfoIcon className="size-3.5" />
+										</PopoverTrigger>
+										<PopoverContent side="top" align="start" aria-label="Container port" className="w-64 text-[12.5px]">
+											The port your application listens on inside the container.
+										</PopoverContent>
+									</Popover>
+								}
+								error={shown(errors.port, "port") ?? apiError("port")}
+								className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
+							>
+								<Input
+									value={form.port}
+									inputMode="numeric"
+									className="font-mono"
+									aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
+									onChange={(e) => {
+										set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
+									}}
+								/>
+							</Field>
+						</div>
+					</DrawerSection>
+
+					<CollapsibleRow
+						title="Scaling"
+						summary={
+							autoscales(form)
+								? `Autoscaling, ${form.replicas.toString()} to ${form.maxReplicas.toString()} replicas per region`
+								: `${form.replicas.toString()} ${form.replicas === 1 ? "replica" : "replicas"} per region`
+						}
+						open={scalingOpen}
+						onOpenChange={setScalingOpen}
+					>
+						<AutoscalingSwitch
+							value={form}
+							replicaRange={sizes.replicas}
+							onChange={set}
+							className="w-full justify-between"
+						/>
+						<ScalingFields
+							value={form}
+							replicaRange={sizes.replicas}
+							onChange={set}
+							error={errors.scaling ?? apiError("replicas")}
+							inDrawer
+						/>
+					</CollapsibleRow>
+
+					<CollapsibleRow
+						title="Size per replica"
+						summary={`${stepLabel(sizes.cpu, form.cpu)}, ${stepLabel(sizes.memory, form.memory)}`}
+						open={sizeOpen}
+						onOpenChange={setSizeOpen}
+					>
+						<span className="flex items-center gap-1.5 text-[12.5px] text-fg3">
+							Cost <SoonTag />
+						</span>
+						<div className="flex flex-col gap-3">
+							<Field label="CPU" aside={<SliderValue text={stepLabel(sizes.cpu, form.cpu)} />} error={apiError("cpu")}>
+								<StepSlider
+									label="CPU"
+									options={sizes.cpu}
+									value={form.cpu}
+									onChange={(cpu) => {
+										set({ cpu });
+									}}
+								/>
+							</Field>
+							<Field
 								label="Memory"
-								options={sizes.memory}
-								value={form.memory}
-								onChange={(memory) => {
-									set({ memory });
-								}}
-							/>
-						</Field>
-					</div>
-				</CollapsibleRow>
+								aside={<SliderValue text={stepLabel(sizes.memory, form.memory)} />}
+								error={apiError("memory")}
+							>
+								<StepSlider
+									label="Memory"
+									options={sizes.memory}
+									value={form.memory}
+									onChange={(memory) => {
+										set({ memory });
+									}}
+								/>
+							</Field>
+						</div>
+					</CollapsibleRow>
 
-				<EnvSection
-					env={env}
-					open={varsOpen}
-					onOpenChange={setVarsOpen}
-					rows={form.vars}
-					onChange={(vars) => {
-						set({ vars });
-					}}
-				/>
+					<EnvSection
+						env={env}
+						open={varsOpen}
+						onOpenChange={setVarsOpen}
+						rows={form.vars}
+						onChange={(vars) => {
+							set({ vars });
+						}}
+					/>
 
-				<CommandSection
-					value={form}
-					open={commandOpen}
-					apiError={apiError}
-					onOpenChange={onCommandOpen}
-					onChange={set}
-				/>
+					<CommandSection
+						value={form}
+						open={commandOpen}
+						apiError={apiError}
+						onOpenChange={onCommandOpen}
+						onChange={set}
+					/>
 
-				<HealthSection
-					health={form.health}
-					apiError={apiError}
-					pathError={errors.healthPath}
-					timeoutError={errors.healthTimeout}
-					onChange={setHealth}
-				/>
+					<HealthSection
+						health={form.health}
+						apiError={apiError}
+						pathError={errors.healthPath}
+						timeoutError={errors.healthTimeout}
+						onChange={setHealth}
+					/>
+				</div>
 			</SheetBody>
 			<SheetFooter className="flex-wrap items-center">
 				<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[12.5px] text-fg3 max-sm:basis-full">
@@ -887,9 +958,9 @@ function ServiceForm({
 						Open resource
 					</Button>
 				)}
-				<Button type="submit" className="max-w-full" disabled={isPending || resourceId !== undefined}>
+				<Button type="submit" className="max-w-full" disabled={isPending || finished}>
 					{isPending && <Spinner aria-hidden />}
-					<span className="truncate">{`Deploy ${name}`}</span>
+					<span className="truncate">{retryable ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>

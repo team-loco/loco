@@ -70,6 +70,7 @@ import { baseline, changeCount, type SettingsDraft } from "@/pages/resource/sett
 import { SETTINGS_FOCUSES, SettingsView } from "@/pages/resource/SettingsView";
 import { SettingsSaveErrorsContext } from "@/pages/resource/SettingsSections";
 import { useSaveSettings } from "@/pages/resource/useSaveSettings";
+import { SourceSection } from "@/pages/resource/SourceSection";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 
 const EVENTS_REFRESH_MS = 30_000;
@@ -222,6 +223,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
+	// A source is saved per environment the resource is configured in.
+	const sourceEnvironmentId = configuration === undefined ? undefined : environmentId;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const regions = buildRegions(resource, deployments, environmentId ?? "", environment, currentDeployments);
 	const deployed = regions.filter(isDeployed);
@@ -537,6 +540,17 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								<InlineCode>{resource.name}</InlineCode>.
 							</EmptyState>
 						</Section>
+					)}
+					{activeOrgId !== null && sourceEnvironmentId !== undefined && (
+						<SourceSection
+							variant="overview"
+							orgId={activeOrgId}
+							workspaceId={resource.workspaceId}
+							resourceId={resource.id}
+							environmentId={sourceEnvironmentId}
+							regions={regions}
+							canWrite={canWrite}
+						/>
 					)}
 					<DeploymentsSection
 						resourceName={resource.name}

@@ -14,10 +14,12 @@ interface BuildStatusStyle {
 	glyph: Glyph;
 }
 
-export function buildStatusStyle(status: BuildStatus): BuildStatusStyle {
+export const GITHUB_SOURCE = "github";
+
+export function buildStatusStyle(status: BuildStatus, sourceType = ""): BuildStatusStyle {
 	switch (status) {
 		case BuildStatus.AWAITING_UPLOAD:
-			return { label: "Awaiting upload", glyph: "draft" };
+			return { label: sourceType === GITHUB_SOURCE ? "Fetching source" : "Awaiting upload", glyph: "draft" };
 		case BuildStatus.QUEUED:
 			return { label: "Queued", glyph: "draft" };
 		case BuildStatus.RUNNING:
@@ -43,6 +45,13 @@ const STAGE_NOTES: Record<string, string> = {
 /** What a running build is doing, from the stage the API reports. */
 export function buildStageNote(stage: string | undefined): string {
 	return STAGE_NOTES[stage ?? ""] ?? "Building the image";
+}
+
+/** What an unfinished build is doing: downloading its repository, or the stage the API reports. */
+export function buildNote(build: Build | undefined): string {
+	if (build?.status === BuildStatus.AWAITING_UPLOAD && build.sourceType === GITHUB_SOURCE)
+		return STAGE_NOTES["Fetch"] ?? "";
+	return buildStageNote(build?.stage);
 }
 
 export function isBuildFinished(status: BuildStatus): boolean {
@@ -81,8 +90,12 @@ export function buildMessage(build: Build): string | undefined {
 	return build.message === "" ? undefined : build.message;
 }
 
-export function emptyBuildLogText(status: BuildStatus): string {
-	if (status === BuildStatus.AWAITING_UPLOAD) return "Waiting for the CLI to upload source.";
+export function emptyBuildLogText(status: BuildStatus, sourceType = ""): string {
+	if (status === BuildStatus.AWAITING_UPLOAD) {
+		return sourceType === GITHUB_SOURCE
+			? "Downloading the source from GitHub."
+			: "Waiting for the CLI to upload source.";
+	}
 	if (!isBuildFinished(status)) return "Waiting for build output.";
 	return "No logs for this build.";
 }

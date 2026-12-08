@@ -30,6 +30,7 @@ import {
 
 const form: NewResourceForm = {
 	image: "ghcr.io/acme/web:1.4.2",
+	source: undefined,
 	name: "Web API",
 	slug: "web",
 	description: "",
@@ -301,4 +302,16 @@ test("saved autoscaling drafts reload and serialize the same targets", () => {
 test("draft validation follows the replica limit returned by the API", () => {
 	expect(validateForm({ ...form, maxReplicas: 4 }, "available", 3).scaling).toBe("Use at most 3 replicas per region");
 	expect(validateForm({ ...form, maxReplicas: 4 }, "available", 4).scaling).toBeNull();
+});
+
+test("a service from a repository needs a repository and no image", () => {
+	const source = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
+	const fromRepository = { ...form, image: "", source };
+	expect(firstError(validateForm(fromRepository, "available", 10))).toBeNull();
+	expect(validateForm({ ...fromRepository, source: { ...source, repository: "" } }, "available", 10).source).toBe(
+		"Choose a repository",
+	);
+	expect(
+		textOf(firstError(validateForm({ ...fromRepository, source: { ...source, folder: "../x" } }, "available", 10))),
+	).toContain("folder");
 });

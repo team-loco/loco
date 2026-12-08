@@ -13,7 +13,7 @@ import {
 
 import { jobSchedule } from "@/lib/job";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
-import { draftRegions, draftSizing, type Draft, type ServiceSizing } from "@/lib/drafts";
+import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { imageName, imageVersion } from "@/lib/image";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
@@ -195,7 +195,7 @@ export function draftRows(
 			deployments: [],
 			replicas: size === undefined ? null : { min: size.replicas, max: size.replicas },
 			address: null,
-			image: imageName(draft.image),
+			image: draftSource(draft),
 			createdMs: draft.createdMs,
 		};
 	});
