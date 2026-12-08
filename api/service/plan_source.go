@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -74,10 +75,8 @@ func (s *PlanServer) resolveSource(
 	if err != nil {
 		return sourceFailure(err)
 	}
-	branch := source.Branch
-	if branch == "" {
-		branch = repo.DefaultBranch
-	} else if _, err = s.github.Branch(ctx, installationID, repo.FullName, branch); err != nil {
+	branch := cmp.Or(source.Branch, repo.DefaultBranch)
+	if _, err = s.github.Branch(ctx, installationID, repo.FullName, branch); err != nil {
 		result, _, failErr := sourceFailure(gitHubCallError(err))
 		if result.Err != nil {
 			result.Err = fmt.Errorf("branch %s: %w", branch, result.Err)

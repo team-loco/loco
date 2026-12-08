@@ -343,7 +343,8 @@ EXISTS (
 
 -- name: ListLatestSucceededBuildsForResources :many
 -- The newest succeeded build of each resource that was built for the environment.
-SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context FROM builds
+SELECT DISTINCT ON (resource_id) id, resource_id, dockerfile_path, context, source_type, git_repository, git_branch
+FROM builds
 WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
   AND origin_environment_id = sqlc.arg(environment_id)
   AND status = 'succeeded'

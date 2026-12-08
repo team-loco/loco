@@ -466,12 +466,14 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 			state.Dockerfile = derefString(latest.DockerfilePath)
 			state.Context = latest.Context
 		}
-		// A saved repository is the service's source as configured, whatever its last build detected.
+		// A saved repository is the service's source as configured, whatever its last build detected;
+		// a source saved since that build still needs one.
 		if source, saved := live.sources[res.ID]; saved {
 			state.Repository = source.Repository
 			state.Branch = source.Branch
 			state.Context = source.Folder
 			state.Dockerfile = derefString(source.DockerfilePath)
+			built = built && builtFrom(latest, source)
 		}
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
@@ -485,6 +487,17 @@ func (s *PlanServer) liveEnvironment(ctx context.Context, env genDb.Environment)
 		})
 	}
 	return live, nil
+}
+
+// builtFrom reports whether a build is of the saved source, or an upload made in its place.
+func builtFrom(build genDb.ListLatestSucceededBuildsForResourcesRow, source genDb.GithubSource) bool {
+	if build.SourceType != buildSourceTypeGitHub {
+		return true
+	}
+	sameBranch := derefString(build.GitRepository) == source.Repository && derefString(build.GitBranch) == source.Branch
+	sameDockerfile := source.DockerfilePath == nil || derefString(build.DockerfilePath) == *source.DockerfilePath
+	sameFolder := build.Context == source.Folder && sameDockerfile
+	return sameBranch && sameFolder
 }
 
 func deploymentRegions(deployments []liveDeployment) []string {

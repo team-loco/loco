@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+
+	"github.com/team-loco/loco/internal/locofile"
 )
 
 const (
@@ -14,6 +17,8 @@ const (
 var (
 	ErrRepoUnresolved  = errors.New("repository could not be resolved")
 	ErrRepoNotResolved = errors.New("no resolution was supplied for the repository")
+	ErrRepoFolder      = errors.New("with repo, context must be '.' or a relative folder inside the repository")
+	ErrRepoDockerfile  = errors.New("with repo, dockerfile must be a relative path inside context")
 )
 
 // Source is a repo and branch as the file writes them; Branch is empty for the repository's default.
@@ -41,7 +46,25 @@ func setSource(name string, desired *State, source Source, sources map[Source]So
 	}
 	desired.Repository = result.Repository
 	desired.Branch = result.Branch
-	return unresolvedSource(name, source, result), nil
+	errs := unresolvedSource(name, source, result)
+	if desired.Context != locofile.DefaultContext && !insideRepository(desired.Context) {
+		errs = append(errs, Error{Service: name, Path: pathContext, Err: ErrRepoFolder})
+	}
+	if desired.Dockerfile != "" && !insideRepository(desired.Dockerfile) {
+		errs = append(errs, Error{Service: name, Path: pathDockerfile, Err: ErrRepoDockerfile})
+	}
+	return errs, nil
+}
+
+// insideRepository reports whether path is relative and names no '.', '..' or empty segment, the
+// rule the API holds a saved source's folder and Dockerfile path to.
+func insideRepository(path string) bool {
+	if strings.HasPrefix(path, "/") {
+		return false
+	}
+	return !slices.ContainsFunc(strings.Split(path, "/"), func(segment string) bool {
+		return segment == "" || segment == "." || segment == ".."
+	})
 }
 
 func unresolvedSource(name string, source Source, result SourceResult) []Error {

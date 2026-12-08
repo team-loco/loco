@@ -99,6 +99,20 @@ func TestUnresolvedRepoIsAnError(t *testing.T) {
 	}
 }
 
+func TestRepoPathsOutsideTheRepositoryAreErrors(t *testing.T) {
+	service := repoService("")
+	service.Context = "./app"
+	service.Dockerfile = "../Dockerfile"
+	plan := compute(t, repoInput(service))
+	paths := make([]string, 0, len(plan.Errors))
+	for _, planErr := range plan.Errors {
+		paths = append(paths, planErr.Path)
+	}
+	if want := []string{pathContext, pathDockerfile}; !reflect.DeepEqual(want, paths) || len(plan.Operations) != 0 {
+		t.Fatalf("plan = %+v, want errors at %v", plan, want)
+	}
+}
+
 func TestRepoWithoutAResolutionBreaksTheContract(t *testing.T) {
 	in := repoInput(repoService(""))
 	in.Sources = nil

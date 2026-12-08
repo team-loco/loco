@@ -41,6 +41,7 @@ const (
 type repoPlanFixture struct {
 	*deployFixture
 	server *PlanServer
+	github *githubtest.Server
 }
 
 func newRepoPlanFixture(t *testing.T) *repoPlanFixture {
@@ -63,6 +64,7 @@ func newRepoPlanFixture(t *testing.T) *repoPlanFixture {
 	return &repoPlanFixture{
 		deployFixture: f,
 		server:        repoPlanServer(f, githubapp.New(fakeConfig(fake), http.DefaultClient)),
+		github:        fake,
 	}
 }
 
@@ -348,5 +350,54 @@ func TestApplyProvisionSavesTheSourceOfAServiceNewToTheEnvironment(t *testing.T)
 	}
 	if _, saved := f.source(t); saved {
 		t.Fatal("the production service gained a source")
+	}
+}
+
+func TestPlanNeedsABuildAfterAnApplySavedANewSource(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
+	f.apply(t, file, nil)
+	buildID := f.addSucceededBuild(t, applyWorker, railpackBuild, sourceFolder)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE builds SET source_type = 'github', git_repository = $2,
+		git_branch = $3, git_commit = $4 WHERE id = $1`, buildID, acmeRepo, defaultBranch, acmeCommit); err != nil {
+		t.Fatalf("mark build as the repository's: %v", err)
+	}
+	f.apply(t, file, &planv1.ApplyRequest{Builds: map[string]string{applyWorker: buildID.String()}})
+	if planned, err := f.plan(t, file); err != nil || len(planned.GetOperations()) != 0 {
+		t.Fatalf("plan after the build = %v, %v; want nothing", planned, err)
+	}
+
+	nextFile := strings.Replace(file, "    repo: acme/web\n", "    repo: acme/web\n    branch: next\n", 1)
+	f.apply(t, nextFile, nil)
+	planned, err := f.plan(t, nextFile)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(t, planned); !op.GetNeedsDeploy() || len(op.GetChanges()) != 0 {
+		t.Fatalf("operation = %v, want the build the saved branch still needs", op)
+	}
+}
+
+func TestPlanChecksTheDefaultBranch(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	f.github.AddInstallation(
+		otherInstallation,
+		"Empty",
+		&githubtest.Repo{FullName: "Empty/web", DefaultBranch: defaultBranch},
+	)
+	if _, err := f.queries.LinkGitHubInstallation(t.Context(), genDb.LinkGitHubInstallationParams{
+		ID: otherInstallation, OrgID: f.tenant.orgID, AccountLogin: "Empty",
+	}); err != nil {
+		t.Fatalf("link installation: %v", err)
+	}
+
+	planned, err := f.plan(t, planFileHeader+strings.Replace(repoFileWorker, "acme/web", "empty/web", 1))
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if errs := planned.GetErrors(); len(errs) != 1 || !strings.Contains(errs[0].GetMessage(), "branch main") {
+		t.Fatalf("errors = %v, want the empty default branch", errs)
 	}
 }
