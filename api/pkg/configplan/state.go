@@ -45,7 +45,9 @@ var (
 // filled in, or the live service as the environment runs it. Image is the digest-pinned
 // reference of an image service and empty for a service built from source; Context is set for
 // a service built from source and empty for an image service, and Dockerfile is set for a
-// source service built from a Dockerfile and empty for one built with Railpack.
+// source service built from a Dockerfile and empty for one built with Railpack. Repository and
+// Branch are set for a source service built from a GitHub repository, whose Context is the
+// folder inside it.
 type State struct {
 	Observability observabilityconfig.Config
 	Image         string
@@ -53,6 +55,8 @@ type State struct {
 	Args          []string
 	Dockerfile    string
 	Context       string
+	Repository    string
+	Branch        string
 	Port          *int32
 	Health        *Health
 	Routing       *Routing
@@ -214,6 +218,10 @@ func flatten(state *State) map[string]string {
 	}
 	if state.Context != "" {
 		fields[pathContext] = state.Context
+	}
+	if state.Repository != "" {
+		fields[pathRepo] = state.Repository
+		fields[pathBranch] = state.Branch
 	}
 	if state.Routing != nil {
 		fields[pathRouting+".pathPrefix"] = state.Routing.PathPrefix

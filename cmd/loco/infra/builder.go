@@ -13,7 +13,8 @@ import (
 // pinBuilders settles how each source service and job of the environment is built and writes
 // that into the file the API plans: one without a configured Dockerfile builds with the
 // Dockerfile at the root of its context when there is one, and with Railpack otherwise. dir is
-// the directory the source is packed from.
+// the directory the source is packed from. One with a repo is left alone: the API picks its
+// builder from the commit it builds.
 func pinBuilders(dir string, file *locofile.File, data []byte, environment string) (*locofile.File, []byte, error) {
 	resolved, err := resolveFile(file, "the file", environment)
 	if err != nil {
@@ -23,7 +24,7 @@ func pinBuilders(dir string, file *locofile.File, data []byte, environment strin
 	detected := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(sources)) {
 		source := sources[name]
-		if source.image != "" || source.dockerfile != "" {
+		if source.image != "" || source.dockerfile != "" || source.repo != "" {
 			continue
 		}
 		context := firstSet(source.context, locofile.DefaultContext)

@@ -1,6 +1,7 @@
 package locofile
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -215,4 +216,47 @@ func TestResolveWithoutParsing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"A": "1"}, prod["api"].Env)
 	assert.Equal(t, "100m", prod["api"].Regions[testRegion].CPU)
+}
+
+func TestResolveRepoOverrides(t *testing.T) {
+	yaml := strings.Replace(
+		minimalFile,
+		"    image: ghcr.io/acme/api:1\n",
+		"    repo: acme/api\n    context: app\n",
+		1,
+	) +
+		`    environments:
+      staging:
+        branch: next
+      dev:
+        repo: null
+`
+	file, err := Parse([]byte(yaml))
+	require.NoError(t, err)
+
+	staging, err := Resolve(file, "staging")
+	require.NoError(t, err)
+	assert.Equal(t, "acme/api", staging["api"].Repo)
+	assert.Equal(t, "next", staging["api"].Branch)
+
+	dev, err := Resolve(file, "dev")
+	require.NoError(t, err)
+	assert.Empty(t, dev["api"].Repo)
+	assert.Equal(t, "app", dev["api"].Context)
+}
+
+func TestOverrideImageDropsTheRepo(t *testing.T) {
+	yaml := strings.Replace(minimalFile, "    image: ghcr.io/acme/api:1\n", "    repo: acme/api\n    branch: main\n", 1)
+	file, err := Parse([]byte(yaml))
+	require.NoError(t, err)
+
+	data, err := OverrideImage(file, "api", "prod", "ghcr.io/acme/api:2")
+	require.NoError(t, err)
+	overridden, err := Parse(data)
+	require.NoError(t, err)
+	prod, err := Resolve(overridden, "prod")
+	require.NoError(t, err)
+	assert.Equal(t, "ghcr.io/acme/api:2", prod["api"].Image)
+	assert.Empty(t, prod["api"].Repo)
+	assert.Empty(t, prod["api"].Branch)
 }

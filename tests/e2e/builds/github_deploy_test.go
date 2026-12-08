@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
@@ -20,11 +21,13 @@ import (
 
 // TestGitHubDeploy connects the organization to a fake GitHub installation, then deploys a
 // Railpack app from a repository folder with loco deploy --repo in an empty directory: the API
-// downloads the commit, the worker builds it like an upload, and the app serves.
+// downloads the commit, the worker builds it like an upload, and the app serves. A loco.yaml
+// service with repo then builds the same folder through the API without an upload.
 func TestGitHubDeploy(t *testing.T) {
 	t.Parallel()
 	const (
 		app        = "e2e-github-app"
+		fileApp    = "e2e-github-file"
 		mainBranch = "main"
 	)
 	w := p.NewTenant(t)
@@ -73,6 +76,26 @@ func TestGitHubDeploy(t *testing.T) {
 		"node", "-e", `fetch("http://127.0.0.1:8080/").then(r => r.text()).then(t => process.stdout.write(t))`)
 	if err != nil || strings.TrimSpace(served) != "built by railpack" {
 		t.Fatalf("the app built from the repository served %q (%v)", served, err)
+	}
+
+	fileDir := t.TempDir()
+	locoFile := fmt.Sprintf(`version: 1
+partial: %[1]s
+services:
+  %[1]s:
+    repo: %[2]s/web
+    context: app
+    port: 8080
+    regions:
+      %[3]s: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+`, fileApp, owner, p.Region)
+	if err = os.WriteFile(filepath.Join(fileDir, "loco.yaml"), []byte(locoFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out = w.MustLoco(t, fileDir, "deploy", "--yes").Stdout
+	if want := fileApp + ": building " + owner + "/web main at " + sha[:7] + " in app"; !strings.Contains(out, want) ||
+		strings.Contains(out, "Packed") {
+		t.Errorf("loco deploy of loco.yaml lacks %q or uploaded the directory:\n%s", want, out)
 	}
 }
 

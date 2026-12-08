@@ -76,10 +76,12 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
   builds: { [key: string]: string };
 
   /**
-   * provision names services the plan creates. When it is set, the apply creates only those
-   * services' resources, without deployments, and performs no other operation of the plan, so
-   * a source service can be built before the file is applied. Every plan error still refuses
-   * the apply. A request sets provision or builds, not both.
+   * provision names services the plan creates, and services the file builds from a GitHub
+   * repository. When it is set, the apply creates only the named new services' resources,
+   * without deployments, saves the named services' repository sources as the file sets them,
+   * and performs no other operation of the plan, so a source service can be built before the
+   * file is applied. Every plan error still refuses the apply. A request sets provision or
+   * builds, not both.
    *
    * @generated from field: repeated string provision = 8;
    */
@@ -150,10 +152,12 @@ export type ApplyRequestJson = {
   builds?: { [key: string]: string };
 
   /**
-   * provision names services the plan creates. When it is set, the apply creates only those
-   * services' resources, without deployments, and performs no other operation of the plan, so
-   * a source service can be built before the file is applied. Every plan error still refuses
-   * the apply. A request sets provision or builds, not both.
+   * provision names services the plan creates, and services the file builds from a GitHub
+   * repository. When it is set, the apply creates only the named new services' resources,
+   * without deployments, saves the named services' repository sources as the file sets them,
+   * and performs no other operation of the plan, so a source service can be built before the
+   * file is applied. Every plan error still refuses the apply. A request sets provision or
+   * builds, not both.
    *
    * @generated from field: repeated string provision = 8;
    */

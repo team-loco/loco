@@ -22,6 +22,8 @@ type Service struct {
 	Observability *Observability      `json:"observability,omitempty"`
 	Dockerfile    string              `json:"dockerfile,omitempty"`
 	Context       string              `json:"context,omitempty"`
+	Repo          string              `json:"repo,omitempty"`
+	Branch        string              `json:"branch,omitempty"`
 	Image         string              `json:"image,omitempty"`
 	Command       []string            `json:"command,omitempty"`
 	Args          []string            `json:"args,omitempty"`
@@ -41,6 +43,8 @@ type Override struct {
 	Enabled       *bool             `json:"enabled,omitempty"`
 	Dockerfile    string            `json:"dockerfile,omitempty"`
 	Context       string            `json:"context,omitempty"`
+	Repo          string            `json:"repo,omitempty"`
+	Branch        string            `json:"branch,omitempty"`
 	Image         string            `json:"image,omitempty"`
 	Command       []string          `json:"command,omitempty"`
 	Args          []string          `json:"args,omitempty"`

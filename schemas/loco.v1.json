@@ -6,16 +6,26 @@
       "properties": {
         "dockerfile": {
           "type": "string",
-          "description": "Dockerfile path relative to context. A job without image is built from the uploaded source: with this Dockerfile, else with the Dockerfile at the root of context when there is one, else with Railpack."
+          "description": "Dockerfile path relative to context. A job without image is built from the uploaded source, or with repo from the repository: with this Dockerfile, else with the Dockerfile at the root of context when there is one, else with Railpack."
         },
         "context": {
           "type": "string",
-          "description": "Build context relative to the file. Not with image.",
+          "description": "Build context: a folder relative to the file, or with repo a folder inside the repository. Not with image.",
           "default": "."
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "GitHub repository the job builds from, OWNER/REPO or a github.com URL. The API builds the branch's latest commit; loco deploy uploads nothing for it unless --local is passed. The organization needs the Loco GitHub App installed with access to it. Not with image."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Branch of repo to build. Defaults to the repository's default branch."
         },
         "image": {
           "type": "string",
-          "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile or context."
+          "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile, context or repo."
         },
         "command": {
           "items": {
@@ -87,6 +97,11 @@
         }
       },
       "required": [],
+      "dependentRequired": {
+        "branch": [
+          "repo"
+        ]
+      },
       "additionalProperties": false,
       "type": "object"
     },
@@ -124,7 +139,23 @@
             "string",
             "null"
           ],
-          "description": "Build context relative to the file."
+          "description": "Build context: a folder relative to the file, or with repo a folder inside the repository."
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "GitHub repository to build from in this environment. null removes it, and the environment builds from the uploaded source."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Branch of repo to build in this environment. null restores the repository's default branch."
         },
         "image": {
           "type": [
@@ -354,7 +385,23 @@
             "string",
             "null"
           ],
-          "description": "Build context relative to the file."
+          "description": "Build context: a folder relative to the file, or with repo a folder inside the repository."
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "GitHub repository to build from in this environment. null removes it, and the environment builds from the uploaded source."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Branch of repo to build in this environment. null restores the repository's default branch."
         },
         "image": {
           "type": [
@@ -683,16 +730,26 @@
       "properties": {
         "dockerfile": {
           "type": "string",
-          "description": "Dockerfile path relative to context. A service without image is built from the uploaded source: with this Dockerfile, else with the Dockerfile at the root of context when there is one, else with Railpack."
+          "description": "Dockerfile path relative to context. A service without image is built from the uploaded source, or with repo from the repository: with this Dockerfile, else with the Dockerfile at the root of context when there is one, else with Railpack."
         },
         "context": {
           "type": "string",
-          "description": "Build context relative to the file. Not with image.",
+          "description": "Build context: a folder relative to the file, or with repo a folder inside the repository. Not with image.",
           "default": "."
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "GitHub repository the service builds from, OWNER/REPO or a github.com URL. The API builds the branch's latest commit; loco deploy uploads nothing for it unless --local is passed. The organization needs the Loco GitHub App installed with access to it. Not with image."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Branch of repo to build. Defaults to the repository's default branch."
         },
         "image": {
           "type": "string",
-          "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile or context."
+          "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile, context or repo."
         },
         "command": {
           "items": {
@@ -772,6 +829,9 @@
         ],
         "routing": [
           "port"
+        ],
+        "branch": [
+          "repo"
         ]
       },
       "additionalProperties": false,

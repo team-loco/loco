@@ -45,7 +45,7 @@ var (
 	)
 	errImagesMoved         = errors.New("an image reference resolves to another digest than the plan showed")
 	errProvisionWithBuilds = errors.New("an apply provisions services or deploys builds, not both")
-	errProvisionNotPlanned = errors.New("the plan does not create the service")
+	errProvisionNotPlanned = errors.New("the plan neither creates the service nor builds it from a repository")
 )
 
 // Apply re-plans the file against the environment and performs the plan's operations in one
@@ -70,7 +70,7 @@ func (s *PlanServer) Apply(
 	if !maps.Equal(planned.images, req.GetImages()) {
 		return nil, applyRefused(errImagesMoved, &planv1.ApplyRefusal{Images: planned.images})
 	}
-	operations, err := selectOperations(plan.Operations, req.GetProvision(), req.GetBuilds())
+	operations, err := selectOperations(plan.Operations, plan.Desired, req.GetProvision(), req.GetBuilds())
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (s *PlanServer) Apply(
 	if deleteErr := s.checkDeletes(ctx, planned, operations); deleteErr != nil {
 		return nil, deleteErr
 	}
-	builds, err := s.resolveBuilds(ctx, planned, req.GetBuilds())
+	builds, buildCommits, err := s.resolveBuilds(ctx, planned, req.GetBuilds())
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +116,8 @@ func (s *PlanServer) Apply(
 		a.desired = plan.Desired
 		a.resolved = plan.Resolved
 		a.builds = builds
+		a.buildCommits = buildCommits
+		a.installations = planned.sources.installations
 		a.appDomains = planned.appDomains
 		a.provisioning = len(req.GetProvision()) > 0
 		a.commit = req.GetCommit()
@@ -241,8 +243,12 @@ func (p *plannedFile) touchedResources(operations []configplan.Operation, builds
 	return ids
 }
 
+// selectOperations returns the operations a provisioning apply performs: the creates of the
+// services it names, and the operations that change the saved source of those it names that build
+// from a repository. A named repository service with no source change needs nothing.
 func selectOperations(
 	operations []configplan.Operation,
+	desired map[string]configplan.State,
 	provision []string,
 	builds map[string]string,
 ) ([]configplan.Operation, error) {
@@ -257,13 +263,16 @@ func selectOperations(
 		if !slices.Contains(provision, op.Service) {
 			continue
 		}
-		if op.Kind == configplan.KindCreate {
+		if op.Kind == configplan.KindCreate || (op.Kind != configplan.KindDelete && configplan.ChangesSource(op)) {
 			selected = append(selected, op)
 		}
 	}
 	var refused []*planv1.PlanError
 	for _, service := range provision {
-		if !slices.ContainsFunc(selected, func(op configplan.Operation) bool { return op.Service == service }) {
+		created := slices.ContainsFunc(selected, func(op configplan.Operation) bool {
+			return op.Service == service && op.Kind == configplan.KindCreate
+		})
+		if !created && desired[service].Repository == "" {
 			refused = append(refused, &planv1.PlanError{Service: service, Message: errProvisionNotPlanned.Error()})
 		}
 	}
@@ -290,35 +299,45 @@ func (s *PlanServer) checkDeletes(ctx context.Context, planned *plannedFile, ope
 	return nil
 }
 
+// resolveBuilds pins the requested builds by service, with the commit of each one built from a
+// GitHub repository, which its deployments record in place of the request's commit.
 func (s *PlanServer) resolveBuilds(
 	ctx context.Context,
 	planned *plannedFile,
 	requested map[string]string,
-) (map[string]*deploymentv1.BuildSource, error) {
+) (map[string]*deploymentv1.BuildSource, map[string]*deploymentv1.SourceCommit, error) {
 	builds := make(map[string]*deploymentv1.BuildSource, len(requested))
+	commits := map[string]*deploymentv1.SourceCommit{}
 	for _, service := range slices.Sorted(maps.Keys(requested)) {
 		desired, inFile := planned.plan.Desired[service]
 		if !inFile {
 			unknown := fmt.Errorf("%w: %s", errBuildServiceUnknown, service)
-			return nil, &invalidInputError{public: publicInvalidRequest, err: unknown}
+			return nil, nil, &invalidInputError{public: publicInvalidRequest, err: unknown}
 		}
 		if desired.Image != "" {
 			hasImage := fmt.Errorf("%w: %s", errBuildServiceHasImage, service)
-			return nil, &invalidInputError{public: publicInvalidRequest, err: hasImage}
+			return nil, nil, &invalidInputError{public: publicInvalidRequest, err: hasImage}
 		}
 		res, created := planned.live.resources[service]
 		if !created {
-			return nil, errBuildServiceNotCreated.Detail("%s", service)
+			return nil, nil, errBuildServiceNotCreated.Detail("%s", service)
 		}
 		buildID := requested[service]
 		src := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID}
 		pinned, err := pinDockerfileBuild(ctx, s.queries, res.ID, src, s.defaults.TargetPlatform)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		builds[service] = pinned
+		build, err := s.queries.GetBuildByID(ctx, uuid.MustParse(pinned.GetBuildId()))
+		if err != nil {
+			return nil, nil, fmt.Errorf("get build %s: %w", pinned.GetBuildId(), err)
+		}
+		if build.SourceType == buildSourceTypeGitHub && build.GitCommit != nil {
+			commits[service] = &deploymentv1.SourceCommit{Sha: *build.GitCommit}
+		}
 	}
-	return builds, nil
+	return builds, commits, nil
 }
 
 func unconfirmedOperations(

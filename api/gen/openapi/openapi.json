@@ -22208,7 +22208,7 @@
             "title": "provision",
             "maxItems": 100,
             "uniqueItems": true,
-            "description": "provision names services the plan creates. When it is set, the apply creates only those\n services' resources, without deployments, and performs no other operation of the plan, so\n a source service can be built before the file is applied. Every plan error still refuses\n the apply. A request sets provision or builds, not both."
+            "description": "provision names services the plan creates, and services the file builds from a GitHub\n repository. When it is set, the apply creates only the named new services' resources,\n without deployments, saves the named services' repository sources as the file sets them,\n and performs no other operation of the plan, so a source service can be built before the\n file is applied. Every plan error still refuses the apply. A request sets provision or\n builds, not both."
           },
           "commit": {
             "title": "commit",

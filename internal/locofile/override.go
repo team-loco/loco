@@ -9,7 +9,7 @@ import (
 // OverrideImage returns the file with the service or job called name running image in
 // environment, in place of a source build.
 func OverrideImage(file *File, name, environment, image string) ([]byte, error) {
-	fields := map[string]any{"image": image, "dockerfile": nil, "context": nil}
+	fields := map[string]any{"image": image, "dockerfile": nil, "context": nil, "repo": nil, "branch": nil}
 	return withOverrides(file, environment, map[string]map[string]any{name: fields})
 }
 

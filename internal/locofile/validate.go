@@ -79,9 +79,9 @@ func validate(file *File) error {
 func validateService(path string, service Service) []error {
 	errs := validateDeploy(path, service.Deploy)
 	errs = append(errs, validateObservability(path, service.Observability)...)
-	if imageWithBuild(service.Image, service.Dockerfile, service.Context) {
-		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
-	}
+	errs = append(errs, validateSource(
+		path, service.Image, service.Dockerfile, service.Context, service.Repo, service.Branch,
+	)...)
 	if service.Port == nil {
 		if service.Routing != nil {
 			errs = append(errs, &FieldError{Path: path + ".routing", Err: ErrPortRequired})
@@ -157,9 +157,16 @@ func validateAutoscaling(path string, autoscaling *Autoscaling) []error {
 	return nil
 }
 
-// imageWithBuild reports whether an image is combined with source build settings.
-func imageWithBuild(image, dockerfile, context string) bool {
-	return image != "" && (dockerfile != "" || context != "")
+// validateSource checks that an image comes without source build settings and a branch with its repository.
+func validateSource(path, image, dockerfile, context, repo, branch string) []error {
+	var errs []error
+	if image != "" && (dockerfile != "" || context != "" || repo != "") {
+		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
+	}
+	if branch != "" && repo == "" {
+		errs = append(errs, &FieldError{Path: path + ".branch", Err: ErrBranchWithoutRepo})
+	}
+	return errs
 }
 
 // outOfRange reports whether a set value lies outside lowest..highest.

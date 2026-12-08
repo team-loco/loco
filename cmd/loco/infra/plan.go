@@ -115,6 +115,9 @@ func requestPlan(ctx context.Context, t cmdutil.Target, file []byte) (*planv1.Pl
 	req := &planv1.PlanRequest{File: file, EnvironmentId: t.Environment.GetId()}
 
 	resp, err := t.Clients.Plan.Plan(ctx, req)
+	if refusal := gitHubRefusal(ctx, t, err, os.Stdout); refusal != nil {
+		return nil, refusal
+	}
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
 	}

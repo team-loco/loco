@@ -1,0 +1,335 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/githubapp"
+	"github.com/team-loco/loco/api/reqctx"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
+	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
+	"github.com/team-loco/loco/internal/githubtest"
+	"github.com/team-loco/loco/internal/rpc"
+)
+
+const (
+	repoFileWorker = `  worker:
+    repo: acme/web
+    context: app
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
+`
+	nextBranch = "next"
+	acmeLogin  = "Acme"
+	shipIt     = "Ship it"
+)
+
+// repoPlanFixture plans and applies files whose services build from a repository the
+// organization's installation on Acme reads.
+type repoPlanFixture struct {
+	*deployFixture
+	server *PlanServer
+}
+
+func newRepoPlanFixture(t *testing.T) *repoPlanFixture {
+	t.Helper()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	fake := githubtest.New(t)
+	fake.AddInstallation(acmeInstallation, "Acme", &githubtest.Repo{
+		FullName: acmeRepo, DefaultBranch: defaultBranch,
+		Branches: map[string]githubtest.Commit{
+			defaultBranch: {SHA: acmeCommit, Message: shipIt},
+			nextBranch:    {SHA: acmeCommit, Message: shipIt},
+		},
+	})
+	if _, err := f.queries.LinkGitHubInstallation(t.Context(), genDb.LinkGitHubInstallationParams{
+		ID: acmeInstallation, OrgID: f.tenant.orgID, AccountLogin: acmeLogin,
+	}); err != nil {
+		t.Fatalf("link installation: %v", err)
+	}
+	return &repoPlanFixture{
+		deployFixture: f,
+		server:        repoPlanServer(f, githubapp.New(fakeConfig(fake), http.DefaultClient)),
+	}
+}
+
+func repoPlanServer(f *deployFixture, app *githubapp.App) *PlanServer {
+	return NewPlanServer(
+		f.pool, f.queries, &fakeResolver{digest: testDigest}, testRegistryHost, testServiceDefaults(),
+		testSecretConfig(), testClusterSilentAfter, limits.Defaults(), mustPurgeQueue(f.pool), app,
+	)
+}
+
+func (f *repoPlanFixture) plan(t *testing.T, file string) (*planv1.PlanResponse, error) {
+	t.Helper()
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
+	return f.server.Plan(ctx, &planv1.PlanRequest{File: []byte(file), EnvironmentId: f.envID.String()})
+}
+
+func (f *repoPlanFixture) apply(t *testing.T, file string, req *planv1.ApplyRequest) *planv1.ApplyResponse {
+	t.Helper()
+	planned, err := f.plan(t, file)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if req == nil {
+		req = &planv1.ApplyRequest{}
+	}
+	req.File = []byte(file)
+	req.EnvironmentId = f.envID.String()
+	req.Revision = planned.GetRevision()
+	req.Images = planned.GetImages()
+	req.ConfirmDestructive = true
+	req.ConfirmImport = true
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{
+		UserID: f.userID, ActorType: genDb.DeploymentActorTypeUser,
+		Method: genDb.DeploymentMethodWeb, Scopes: f.adminScopes(t),
+	})
+	resp, err := f.server.Apply(ctx, req)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	return resp
+}
+
+// source returns the worker's saved source in the environment, or false without one.
+func (f *repoPlanFixture) source(t *testing.T) (genDb.GithubSource, bool) {
+	t.Helper()
+	res, found := f.resourceByName(t, applyWorker)
+	if !found {
+		t.Fatalf("%s does not exist", applyWorker)
+	}
+	source, err := f.queries.GetGitHubSource(t.Context(), genDb.GetGitHubSourceParams{
+		ResourceID: res.ID, EnvironmentID: f.envID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.GithubSource{}, false
+	}
+	if err != nil {
+		t.Fatalf("get source: %v", err)
+	}
+	return source, true
+}
+
+func onlyPlanOperation(t *testing.T, planned *planv1.PlanResponse) *planv1.PlanOperation {
+	t.Helper()
+	if len(planned.GetErrors()) > 0 || len(planned.GetOperations()) != 1 {
+		t.Fatalf("plan = %v, want one operation and no errors", planned)
+	}
+	return planned.GetOperations()[0]
+}
+
+func hasChange(op *planv1.PlanOperation, path, before, after string) bool {
+	return slices.ContainsFunc(op.GetChanges(), func(change *planv1.FieldChange) bool {
+		return change.GetPath() == path && change.GetBefore() == before && change.GetAfter() == after
+	})
+}
+
+func TestApplySavesChangesAndRemovesARepoServiceSource(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
+
+	planned, err := f.plan(t, file)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	created := onlyPlanOperation(t, planned)
+	if created.GetKind() != planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE ||
+		!hasChange(created, "repo", "", acmeRepo) || !hasChange(created, "branch", "", defaultBranch) {
+		t.Fatalf("operation = %v, want a create from %s %s", created, acmeRepo, defaultBranch)
+	}
+	f.apply(t, file, nil)
+	source, saved := f.source(t)
+	if !saved || source.Repository != acmeRepo || source.Branch != defaultBranch || source.Folder != sourceFolder ||
+		source.InstallationID != acmeInstallation || source.DockerfilePath != nil {
+		t.Fatalf("source = %+v (saved %v), want %s %s in %s", source, saved, acmeRepo, defaultBranch, sourceFolder)
+	}
+
+	unchanged, err := f.plan(t, file)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(
+		t,
+		unchanged,
+	); slices.ContainsFunc(
+		op.GetChanges(),
+		func(change *planv1.FieldChange) bool {
+			return change.GetPath() != "enabled"
+		},
+	) {
+		t.Fatalf("operation = %v, want only the start the build allows", op)
+	}
+
+	nextFile := strings.Replace(file, "    repo: acme/web\n", "    repo: acme/web\n    branch: next\n", 1)
+	planned, err = f.plan(t, nextFile)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if changed := onlyPlanOperation(t, planned); !hasChange(changed, "branch", defaultBranch, nextBranch) {
+		t.Fatalf("operation = %v, want the branch changed to %s", changed, nextBranch)
+	}
+	f.apply(t, nextFile, nil)
+	if source, _ = f.source(t); source.Branch != nextBranch {
+		t.Fatalf("branch = %s, want %s", source.Branch, nextBranch)
+	}
+
+	uploadFile := strings.Replace(file, "    repo: acme/web\n", "", 1)
+	planned, err = f.plan(t, uploadFile)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if removed := onlyPlanOperation(t, planned); !hasChange(removed, "repo", acmeRepo, "") ||
+		!hasChange(removed, "branch", nextBranch, "") {
+		t.Fatalf("operation = %v, want the repository removed", removed)
+	}
+	f.apply(t, uploadFile, nil)
+	if _, saved = f.source(t); saved {
+		t.Fatal("the source is still saved after the file dropped repo")
+	}
+}
+
+func TestApplyRemovesADashboardSourceFromAFileManagedService(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + strings.Replace(repoFileWorker, "    repo: acme/web\n", "", 1)
+	f.apply(t, file, nil)
+	res, _ := f.resourceByName(t, applyWorker)
+	if _, err := f.queries.UpsertGitHubSource(t.Context(), genDb.UpsertGitHubSourceParams{
+		ResourceID: res.ID, EnvironmentID: f.envID, InstallationID: acmeInstallation,
+		Repository: acmeRepo, Branch: defaultBranch, Folder: sourceFolder,
+	}); err != nil {
+		t.Fatalf("save source: %v", err)
+	}
+
+	planned, err := f.plan(t, file)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(t, planned); !hasChange(op, "repo", acmeRepo, "") {
+		t.Fatalf("operation = %v, want the saved repository removed", op)
+	}
+	f.apply(t, file, nil)
+	if _, saved := f.source(t); saved {
+		t.Fatal("the dashboard source survived the apply")
+	}
+}
+
+func TestApplyProvisionSavesOnlyTheSourceOfAnExistingService(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	uploadFile := planFileHeader + strings.Replace(repoFileWorker, "    repo: acme/web\n", "", 1)
+	f.apply(t, uploadFile, nil)
+	res, _ := f.resourceByName(t, applyWorker)
+	before := testResourceConfiguration(t, f.queries, res.ID, f.envID)
+
+	file := strings.Replace(planFileHeader+repoFileWorker, "    port: 8080\n", "    port: 9090\n", 1)
+	f.apply(t, file, &planv1.ApplyRequest{Provision: []string{applyWorker}})
+
+	if source, saved := f.source(t); !saved || source.Repository != acmeRepo {
+		t.Fatalf("source = %+v (saved %v), want %s", source, saved, acmeRepo)
+	}
+	after := testResourceConfiguration(t, f.queries, res.ID, f.envID)
+	if string(after.Spec) != string(before.Spec) {
+		t.Fatalf("spec = %s, want the port change left for the deploy (%s)", after.Spec, before.Spec)
+	}
+	planned, err := f.plan(t, file)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(
+		t,
+		planned,
+	); !hasChange(op, "port", "8080", "9090") ||
+		hasChange(op, "repo", "", acmeRepo) {
+		t.Fatalf("operation = %v, want only the port change left", op)
+	}
+}
+
+func TestPlanNeedsAnInstallationThatReadsTheRepository(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + strings.Replace(repoFileWorker, "acme/web", "other/web", 1)
+
+	_, err := f.plan(t, file)
+	requireCode(t, err, connect.CodeFailedPrecondition, "the plan")
+	if _, ok := rpc.ErrorDetail[*githubv1.InstallationRequired](err); !ok {
+		t.Fatalf("err = %v, want an InstallationRequired detail", err)
+	}
+	if f.hasResource(t, applyWorker) {
+		t.Fatal("the plan created the service")
+	}
+
+	_, err = repoPlanServer(f.deployFixture, nil).Plan(
+		reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)}),
+		&planv1.PlanRequest{File: []byte(planFileHeader + repoFileWorker), EnvironmentId: f.envID.String()},
+	)
+	if _, ok := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err); !ok {
+		t.Fatalf("err = %v, want a GitHubUnavailable detail on a server without the app", err)
+	}
+}
+
+func TestPlanReportsAMissingBranchAtTheService(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + strings.Replace(
+		repoFileWorker,
+		"    repo: acme/web\n",
+		"    repo: acme/web\n    branch: gone\n",
+		1,
+	)
+
+	planned, err := f.plan(t, file)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	errs := planned.GetErrors()
+	if len(errs) != 1 || errs[0].GetService() != applyWorker || errs[0].GetPath() != "repo" ||
+		!strings.Contains(errs[0].GetMessage(), "branch gone") {
+		t.Fatalf("errors = %v, want the missing branch at %s.repo", errs, applyWorker)
+	}
+}
+
+func TestApplyRecordsTheCommitOfAGitHubBuild(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
+	f.apply(t, file, nil)
+	buildID := f.addSucceededBuild(t, applyWorker, railpackBuild, sourceFolder)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE builds SET source_type = 'github', git_commit = $2 WHERE id = $1`,
+		buildID, acmeCommit); err != nil {
+		t.Fatalf("mark build as GitHub's: %v", err)
+	}
+
+	resp := f.apply(t, file, &planv1.ApplyRequest{
+		Builds: map[string]string{applyWorker: buildID.String()},
+		Commit: &deploymentv1.SourceCommit{Sha: "2222222222222222222222222222222222222222"},
+	})
+	if len(resp.GetDeployments()) != 1 {
+		t.Fatalf("deployments = %v, want one", resp.GetDeployments())
+	}
+	deployment, err := f.queries.GetDeploymentByID(
+		t.Context(),
+		uuid.MustParse(resp.GetDeployments()[0].GetDeploymentId()),
+	)
+	if err != nil {
+		t.Fatalf("get deployment: %v", err)
+	}
+	if deployment.CommitSha == nil || *deployment.CommitSha != acmeCommit {
+		t.Fatalf("commit = %v, want the build's %s", deployment.CommitSha, acmeCommit)
+	}
+}

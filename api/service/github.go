@@ -43,6 +43,10 @@ var (
 	)
 	errGitHubInstallationNotFound = rpcerr.NewCoded(connect.CodeNotFound, "GitHub installation not found")
 	errGitHubPageToken            = rpcerr.NewCoded(connect.CodeInvalidArgument, "invalid page_token")
+	errManagedGitHubSource        = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"loco.yaml manages this resource, so its repository changes only in the file",
+	)
 )
 
 // GitHubServer connects organizations to the GitHub App and saves the repositories services build from.
@@ -291,7 +295,7 @@ func (s *GitHubServer) ListBranches(
 	if err != nil {
 		return nil, err
 	}
-	installationID, repo, err := s.resolveRepository(ctx, orgID, req.GetRepository())
+	installationID, repo, err := resolveRepository(ctx, s.queries, s.app, orgID, req.GetRepository())
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +314,7 @@ func (s *GitHubServer) ResolveRepository(
 	if err != nil {
 		return nil, err
 	}
-	installationID, repo, err := s.resolveRepository(ctx, orgID, req.GetRepository())
+	installationID, repo, err := resolveRepository(ctx, s.queries, s.app, orgID, req.GetRepository())
 	if err != nil {
 		return nil, err
 	}
@@ -347,15 +351,15 @@ func (s *GitHubServer) SetSource(
 	if err != nil {
 		return nil, err
 	}
-	resource, err := s.queries.GetResourceByID(ctx, key.ResourceID)
+	resource, err := s.unmanagedResource(ctx, key.ResourceID)
 	if err != nil {
-		return nil, fmt.Errorf("get resource: %w", err)
+		return nil, err
 	}
 	orgID, err := s.queries.GetOrganizationIDByWorkspaceID(ctx, resource.WorkspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("get workspace organization: %w", err)
 	}
-	installationID, repo, err := s.resolveRepository(ctx, orgID, req.GetRepository())
+	installationID, repo, err := resolveRepository(ctx, s.queries, s.app, orgID, req.GetRepository())
 	if err != nil {
 		return nil, err
 	}
@@ -407,9 +411,9 @@ func (s *GitHubServer) DeleteSource(
 	if err != nil {
 		return nil, err
 	}
-	resource, err := s.queries.GetResourceByID(ctx, key.ResourceID)
+	resource, err := s.unmanagedResource(ctx, key.ResourceID)
 	if err != nil {
-		return nil, fmt.Errorf("get resource: %w", err)
+		return nil, err
 	}
 	var revision int64
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
@@ -437,6 +441,18 @@ func (s *GitHubServer) DeleteSource(
 	return &githubv1.DeleteSourceResponse{Revision: revision}, nil
 }
 
+// unmanagedResource returns the resource unless a loco.yaml partial owns it, whose file holds its source.
+func (s *GitHubServer) unmanagedResource(ctx context.Context, resourceID uuid.UUID) (genDb.Resource, error) {
+	resource, err := s.queries.GetResourceByID(ctx, resourceID)
+	if err != nil {
+		return genDb.Resource{}, fmt.Errorf("get resource: %w", err)
+	}
+	if resource.Partial != nil {
+		return genDb.Resource{}, errManagedGitHubSource.Detail("partial %s", *resource.Partial)
+	}
+	return resource, nil
+}
+
 // workspaceOrg authorizes reading the workspace's repositories and returns its organization.
 func (s *GitHubServer) workspaceOrg(ctx context.Context, rawWorkspaceID string) (uuid.UUID, error) {
 	workspaceID, err := parseID("workspace_id", rawWorkspaceID)
@@ -456,21 +472,23 @@ func (s *GitHubServer) workspaceOrg(ctx context.Context, rawWorkspaceID string) 
 	return orgID, nil
 }
 
-// resolveRepository finds the repository through the organization's installation on its owner.
-func (s *GitHubServer) resolveRepository(
+// resolveRepository finds the repository through the organization's installation on its owner;
+// app is nil on a server without the GitHub App.
+func resolveRepository(
 	ctx context.Context,
+	queries genDb.Querier,
+	app *githubapp.App,
 	orgID uuid.UUID,
 	text string,
 ) (int64, githubapp.Repository, error) {
-	app, err := s.client()
-	if err != nil {
-		return 0, githubapp.Repository{}, err
+	if app == nil {
+		return 0, githubapp.Repository{}, gitHubUnavailable()
 	}
 	owner, name, err := githubapp.ParseRepository(text)
 	if err != nil {
 		return 0, githubapp.Repository{}, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	installationID, err := s.queries.GetGitHubInstallationForAccount(ctx, genDb.GetGitHubInstallationForAccountParams{
+	installationID, err := queries.GetGitHubInstallationForAccount(ctx, genDb.GetGitHubInstallationForAccountParams{
 		OrgID: orgID, AccountLogin: owner,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

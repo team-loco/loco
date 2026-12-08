@@ -16,7 +16,8 @@ var (
 	ErrInvalidName = errors.New(
 		"must be 1 to 63 lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit",
 	)
-	ErrImageWithBuild         = errors.New("image cannot be combined with dockerfile or context")
+	ErrImageWithBuild         = errors.New("image cannot be combined with dockerfile, context or repo")
+	ErrBranchWithoutRepo      = errors.New("needs repo")
 	ErrPortRequired           = errors.New("needs port; a service without port is a worker and receives no traffic")
 	ErrNoRegions              = errors.New("at least one region is required")
 	ErrRegionIncomplete       = errors.New("cpu, memory, replicas.min and replicas.max are required")

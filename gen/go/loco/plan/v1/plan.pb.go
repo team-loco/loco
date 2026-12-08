@@ -106,10 +106,12 @@ type ApplyRequest struct {
 	// deploys the service from that build's image, whether or not the plan lists an operation
 	// for it.
 	Builds map[string]string `protobuf:"bytes,7,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// provision names services the plan creates. When it is set, the apply creates only those
-	// services' resources, without deployments, and performs no other operation of the plan, so
-	// a source service can be built before the file is applied. Every plan error still refuses
-	// the apply. A request sets provision or builds, not both.
+	// provision names services the plan creates, and services the file builds from a GitHub
+	// repository. When it is set, the apply creates only the named new services' resources,
+	// without deployments, saves the named services' repository sources as the file sets them,
+	// and performs no other operation of the plan, so a source service can be built before the
+	// file is applied. Every plan error still refuses the apply. A request sets provision or
+	// builds, not both.
 	Provision     []string         `protobuf:"bytes,8,rep,name=provision,proto3" json:"provision,omitempty"`
 	Commit        *v1.SourceCommit `protobuf:"bytes,9,opt,name=commit,proto3" json:"commit,omitempty"`
 	unknownFields protoimpl.UnknownFields

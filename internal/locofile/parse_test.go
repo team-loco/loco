@@ -214,6 +214,30 @@ func TestParseRejects(t *testing.T) {
 			path: "services.api",
 		},
 		{
+			name: "repo with image",
+			yaml: strings.Replace(minimalFile, "    image:", "    repo: acme/api\n    image:", 1),
+			err:  ErrImageWithBuild,
+			path: servicePath("api"),
+		},
+		{
+			name: "branch without repo",
+			yaml: strings.Replace(minimalFile, "    image: ghcr.io/acme/api:1\n", "    branch: main\n", 1),
+			err:  ErrBranchWithoutRepo,
+			path: "services.api.branch",
+		},
+		{
+			name: "override removes the repo a branch needs",
+			yaml: strings.Replace(
+				minimalFile,
+				"    image: ghcr.io/acme/api:1\n",
+				"    repo: acme/api\n    branch: main\n",
+				1,
+			) +
+				"    environments:\n      prod:\n        repo: null\n",
+			err:  ErrBranchWithoutRepo,
+			path: "services.api (environment prod).branch",
+		},
+		{
 			name: "routing without port",
 			yaml: strings.Replace(minimalFile, "    image:", "    routing: { pathPrefix: / }\n    image:", 1),
 			err:  ErrPortRequired,

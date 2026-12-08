@@ -35,7 +35,7 @@ Keys under `regions` are region codes such as `us-ca-1`. `loco region list` prin
 
 `port` is the port the service listens on, and nothing fills in a default. A service without `port`, such as `worker` above, is a worker: Loco creates no Kubernetes Service, route or readiness probe for it, so it needs no listener and cannot have `domains`, `routing` or `health`. The plan rejects those fields on a service without `port`. Each new replica of a worker counts as ready once it has run for the worker cluster's `controller.minReadySeconds`; see [health checks](#health-checks).
 
-A service builds from source or runs a public `image`, never both. A source service builds in its `context`, a directory relative to `loco.yaml` that defaults to `.`. With `dockerfile`, a path relative to `context`, it builds from that Dockerfile, and the CLI stops before uploading anything when the file is missing. Without `dockerfile`, it builds from the file named `Dockerfile` at the root of `context` when there is one, and with [Railpack](https://railpack.com) otherwise, which detects the language and writes the build plan itself. The CLI makes this choice from the local source on every `loco deploy` and `loco infra plan`, so adding or deleting that `Dockerfile` shows in the plan as a change to `dockerfile`. A build never falls back from one builder to the other. In an environment override, `dockerfile: null` removes the configured path, and the same rule applies. This service builds from `services/web/deploy/Dockerfile` with `services/web` as the build context:
+A service builds from source or runs a public `image`, never both. A source service builds in its `context`, a directory relative to `loco.yaml` that defaults to `.`, or a folder of a GitHub repository with `repo` (see [Deploy from GitHub](#deploy-from-github)). With `dockerfile`, a path relative to `context`, it builds from that Dockerfile, and the CLI stops before uploading anything when the file is missing. Without `dockerfile`, it builds from the file named `Dockerfile` at the root of `context` when there is one, and with [Railpack](https://railpack.com) otherwise, which detects the language and writes the build plan itself. For a service without `repo`, the CLI makes this choice from the local source on every `loco deploy` and `loco infra plan`, so adding or deleting that `Dockerfile` shows in the plan as a change to `dockerfile`. A build never falls back from one builder to the other. In an environment override, `dockerfile: null` removes the configured path, and the same rule applies. This service builds from `services/web/deploy/Dockerfile` with `services/web` as the build context:
 
 ```yaml
 services:
@@ -168,7 +168,7 @@ jobs:
         paused: true
 ```
 
-A job takes the container fields of a service: `image` or `dockerfile` and `context`, `command`, `args`, `env` and `observability`. It has no `port`, `domains`, `health`, `routing`, `deploy`, `replicas` or `autoscaling`. Each region sets only `cpu` and `memory`, the size of one run, with the same bounds as a service replica.
+A job takes the container fields of a service: `image` or `dockerfile`, `context`, `repo` and `branch`, `command`, `args`, `env` and `observability`. It has no `port`, `domains`, `health`, `routing`, `deploy`, `replicas` or `autoscaling`. Each region sets only `cpu` and `memory`, the size of one run, with the same bounds as a service replica.
 
 - `schedule` is optional. Omit it to run only through Run now, `loco resource run` or the API. A manual Job has no automatic runs or missed ticks. A schedule has five fields (minute, hour, day of month, month, day of week) such as `0 3 * * *`, or one of `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`. The plan rejects a schedule the API cannot read and one whose scheduled times can come less than 5 minutes apart, such as `*/2 * * * *` or `58,1 * * * *`, in the job's time zone. `*/5 * * * *` is the most frequent schedule it accepts. An installation can change the 5-minute minimum with [`LOCO_JOB_MIN_INTERVAL`](../reference/api-environment.md). Run now is not limited by it.
 - `timezone` is the IANA zone the schedule is read in, such as `America/New_York`, and defaults to UTC. In a zone with daylight saving time, a time such as 02:30 is skipped or repeated on the days the clocks change.
@@ -245,21 +245,49 @@ Deploy a prebuilt public image for one service without editing `loco.yaml`:
 loco deploy web --image ghcr.io/acme/web:release --env production --yes
 ```
 
-`--image` accepts a tag or digest reference. Name exactly one service; the name is optional when the selected environment runs only one service. The override replaces that service's image, Dockerfile and build context for the selected environment, including environment-specific build settings. The API resolves and pins the image before confirmation. It stores the applied image in the service's deployment configuration; the local file stays unchanged, so a later deploy uses the file's original build inputs.
+`--image` accepts a tag or digest reference. Name exactly one service; the name is optional when the selected environment runs only one service. The override replaces that service's image, Dockerfile, build context and repository for the selected environment, so the apply removes a saved repository source there, including environment-specific build settings. The API resolves and pins the image before confirmation. It stores the applied image in the service's deployment configuration; the local file stays unchanged, so a later deploy uses the file's original build inputs.
 
 This command skips all source builds and uploads, including builds for other services. It still plans and applies the whole file with the normal import and destructive-operation confirmations. Other services can change, and new source services may still require their initial build. An unknown service, a service disabled in the selected environment, multiple service names or an empty image reference is an error. Image resolution errors stop the deploy before apply.
 
 ### Deploy from GitHub
 
-`--repo` deploys one service from a GitHub repository instead of the current directory, which can be empty. It takes the same flags as a deploy without `loco.yaml` and refuses a `loco.yaml` deploy, `--image` and `--context`:
+A service or job can build from a GitHub repository instead of an uploaded directory. The organization needs the Loco GitHub App installed on the repository's owner with access to it. Only an admin of that GitHub account can connect the installation to the organization.
+
+In `loco.yaml`, `repo` names the repository as `OWNER/REPO` or a `github.com` URL, and `branch` the branch to build, which defaults to the repository's default branch. `context` is the folder inside the repository and `dockerfile` the Dockerfile path relative to it:
+
+```yaml
+services:
+  web:
+    repo: acme/web
+    branch: main
+    context: app
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 250m, memory: 512Mi, replicas: { min: 1, max: 2 } }
+    environments:
+      staging:
+        branch: next
+      preview:
+        repo: null
+```
+
+`repo` cannot be combined with `image`, and `branch` needs `repo`. An environment override can change both; `repo: null` builds that environment from the uploaded directory. The plan resolves each repository and branch through the organization's installation, fails with the page that installs the app when no installation reads the repository, and shows `repo` and `branch` as changes when a service's source is added, changed or removed. The apply saves the repository, branch, folder and Dockerfile as the service's source in the environment, and deletes a saved source, including one set in the dashboard, when the file's service has no `repo`. While a `loco.yaml` partial owns a service, its source changes only through the file.
+
+`loco deploy` builds each `repo` service through the API from the branch's latest commit and uploads nothing for it; the other source services of the file still build from the uploaded directory. The API chooses the builder from the commit: the `dockerfile` when set, otherwise the `Dockerfile` at the root of the folder when the commit has one, otherwise Railpack. `--local` builds the `repo` services from the local directory as ordinary uploads instead and keeps their saved source:
+
+```sh
+loco deploy --local --yes
+```
+
+Without `loco.yaml`, `--repo` deploys one service from a repository from any directory, which can be empty. It takes the same flags as a deploy without `loco.yaml` and refuses a `loco.yaml` deploy, `--image` and `--context`:
 
 ```sh
 loco deploy --repo acme/web --branch main --root app --name web --port 8080 --yes --wait
 ```
 
-`--repo` accepts `OWNER/REPO` or a `github.com` URL. The organization needs the Loco GitHub App installed on the repository's owner with access to it; without that, the command prints the page that installs the app and changes nothing. Only an admin of that GitHub account can connect the installation to the organization. `--branch` defaults to the repository's default branch and `--root`, the folder to build, to its root.
+`--branch` defaults to the repository's default branch and `--root`, the folder to build, to its root; `--dockerfile` is relative to `--root`. These become the service's source in the environment. A later deploy of the service without `--repo` builds the current directory and removes the saved source.
 
-The repository, branch, folder and `--dockerfile`, relative to the folder, are saved as the service's source in the environment, and the API builds the branch's latest commit: it downloads the commit, holds it to the same size limits as an upload, and builds it like an uploaded directory. Without `--dockerfile` it builds with the `Dockerfile` at the root of the folder when the commit has one, and with Railpack otherwise. The build records the repository, commit, branch and subject line. A failed download fails the build with GitHub's message. A later deploy from a local directory builds that directory and keeps the saved source.
+The API downloads the commit, holds it to the same size limits as an upload, and builds it like an uploaded directory. The build and its deployments record the repository, commit, branch and subject line. A failed download fails the build with GitHub's message.
 
 `apply` and `deploy` return once the API records the deployments they start; the cluster rolls them out afterwards. With `--wait` they return once every one of those deployments is deployed, meaning its replicas run the new configuration and have stayed ready for `controller.minReadySeconds`, and print each activity entry as it arrives, including source fetching, image building, image pushing and rollout progress, prefixed with its region, plus a `<region> · <state>` line each time a region's state changes, followed by a success line for each deployment. A dropped stream resumes after the last printed entry. The command exits with the problem message and detail of each failed region when a deployment fails or crashes, or is canceled because its service stopped or was deleted during the rollout, so a script or CI job can stop on a failed rollout:
 

@@ -80,7 +80,7 @@ func planImages(t *testing.T, f *deployFixture, p imagePlan) (*planv1.PlanRespon
 	server := NewPlanServer(
 		f.pool, f.queries, p.resolver, testRegistryHost, testServiceDefaults(),
 		testSecretConfig(), testClusterSilentAfter, p.counts,
-		nil,
+		nil, nil,
 	)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
