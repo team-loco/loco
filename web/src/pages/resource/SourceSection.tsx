@@ -83,8 +83,10 @@ export function SourceSection({
 	let body: ReactNode;
 	if (saved.error !== null) {
 		body = <Notice tone="bad">{getErrorMessage(saved.error, "Couldn't load the source")}</Notice>;
+	} else if (source === undefined && managed) {
+		body = <span className="text-[13px] text-fg3">No repository is connected in this environment.</span>;
 	} else if (source === undefined) {
-		body = <NoSource {...scope} canWrite={canWrite} managed={managed} revision={revision} onSaved={reload} />;
+		body = <NoSource {...scope} canWrite={canWrite} revision={revision} onSaved={reload} />;
 	} else {
 		body = (
 			<SavedSource
@@ -94,6 +96,7 @@ export function SourceSection({
 				regions={regions}
 				canWrite={canWrite}
 				managed={managed}
+				showManagedLine={managed && variant === "overview"}
 				reload={reload}
 			/>
 		);
@@ -112,15 +115,13 @@ export function SourceSection({
 /** A service without a saved source, in settings: connect one unless the server cannot. */
 function NoSource({
 	canWrite,
-	managed,
 	revision,
 	onSaved,
 	...scope
-}: SourceScope & { canWrite: boolean; managed: boolean; revision: bigint; onSaved: () => Promise<void> }) {
+}: SourceScope & { canWrite: boolean; revision: bigint; onSaved: () => Promise<void> }) {
 	const installations = useInstallations(scope.orgId);
 	const [connecting, setConnecting] = useState(false);
 	const unavailable = installations.data?.configured === false;
-	if (managed) return <ManagedSourceLine />;
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			<span className="text-[13px] text-fg3">
@@ -173,6 +174,7 @@ function SavedSource({
 	regions,
 	canWrite,
 	managed,
+	showManagedLine,
 	reload,
 	...scope
 }: SourceScope & {
@@ -181,6 +183,8 @@ function SavedSource({
 	regions: RegionView[];
 	canWrite: boolean;
 	managed: boolean;
+	/** Settings already opens with the managed notice; the overview has none. */
+	showManagedLine: boolean;
 	reload: () => Promise<void>;
 }) {
 	const { orgId, workspaceId, resourceId, environmentId } = scope;
@@ -224,7 +228,7 @@ function SavedSource({
 				</Notice>
 			)}
 			{disconnectError !== null && <Notice tone="bad">{disconnectError}</Notice>}
-			{managed && <ManagedSourceLine />}
+			{showManagedLine && <ManagedSourceLine />}
 			{canWrite && !running && (
 				<span className="text-[12.5px] text-fg3">
 					Deploy this service once to use Deploy latest. It replaces what runs now.
@@ -247,29 +251,29 @@ function SavedSource({
 						</Button>
 					)}
 					{!managed && (
-						<>
-							<Button
-								type="button"
-								variant="outline"
-								disabled={latest.pending}
-								onClick={() => {
-									setEditing(true);
-								}}
-							>
-								Edit
-							</Button>
-							<Button
-								type="button"
-								variant="destructive-outline"
-								disabled={latest.pending}
-								onClick={() => {
-									setDisconnectError(null);
-									setDisconnecting(true);
-								}}
-							>
-								Disconnect
-							</Button>
-						</>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={latest.pending}
+							onClick={() => {
+								setEditing(true);
+							}}
+						>
+							Edit
+						</Button>
+					)}
+					{!managed && (
+						<Button
+							type="button"
+							variant="destructive-outline"
+							disabled={latest.pending}
+							onClick={() => {
+								setDisconnectError(null);
+								setDisconnecting(true);
+							}}
+						>
+							Disconnect
+						</Button>
 					)}
 				</div>
 			)}
