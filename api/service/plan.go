@@ -104,7 +104,7 @@ type plannedFile struct {
 	live       liveEnvironment
 	appDomains []string
 	images     map[string]string
-	sources    resolvedSources
+	sources    map[configplan.Source]configplan.SourceResult
 	plan       configplan.Plan
 }
 
@@ -221,7 +221,7 @@ func (s *PlanServer) loadPlan(
 		Live:             live.services,
 		Defaults:         s.defaults,
 		Images:           images,
-		Sources:          sources.results,
+		Sources:          sources,
 		Now:              time.Now(),
 	})
 	tracespan.End(computeSpan, err)

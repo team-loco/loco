@@ -117,7 +117,7 @@ func (s *PlanServer) Apply(
 		a.resolved = plan.Resolved
 		a.builds = builds
 		a.buildCommits = buildCommits
-		a.installations = planned.sources.installations
+		a.sources = planned.sources
 		a.appDomains = planned.appDomains
 		a.provisioning = len(req.GetProvision()) > 0
 		a.commit = req.GetCommit()

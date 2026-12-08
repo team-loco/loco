@@ -54,8 +54,8 @@ type applier struct {
 	commit         *deploymentv1.SourceCommit
 	// buildCommits are the commits of the requested builds made from a GitHub repository, by service.
 	buildCommits map[string]*deploymentv1.SourceCommit
-	// installations read the file's repositories, by repository; nil leaves saved sources alone.
-	installations map[string]int64
+	// sources are the file's resolved repositories; nil leaves saved sources alone.
+	sources map[configplan.Source]configplan.SourceResult
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
 	counts  limits.Effective

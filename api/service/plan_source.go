@@ -22,13 +22,6 @@ import (
 
 const planResolveSourcesSpan = "plan.resolve_sources"
 
-// resolvedSources are the file's repositories and branches resolved for a plan, and the installation
-// that reads each repository, by the repository as GitHub spells it.
-type resolvedSources struct {
-	results       map[configplan.Source]configplan.SourceResult
-	installations map[string]int64
-}
-
 // resolveSources resolves every repo and branch the services and jobs build from through the
 // organization's GitHub installations. A repository no installation reads, or a server without the
 // GitHub App, fails the whole plan with the detail the CLI turns into the install page; any other
@@ -38,12 +31,9 @@ func (s *PlanServer) resolveSources(
 	workspaceID uuid.UUID,
 	services map[string]locofile.Service,
 	jobs map[string]locofile.Job,
-) (resolvedSources, error) {
+) (map[configplan.Source]configplan.SourceResult, error) {
 	distinct := fileSources(services, jobs)
-	resolved := resolvedSources{
-		results:       make(map[configplan.Source]configplan.SourceResult, len(distinct)),
-		installations: map[string]int64{},
-	}
+	resolved := make(map[configplan.Source]configplan.SourceResult, len(distinct))
 	if len(distinct) == 0 {
 		return resolved, nil
 	}
@@ -51,17 +41,14 @@ func (s *PlanServer) resolveSources(
 	defer span.End()
 	orgID, err := s.queries.GetOrganizationIDByWorkspaceID(ctx, workspaceID)
 	if err != nil {
-		return resolvedSources{}, fmt.Errorf("get workspace organization: %w", err)
+		return nil, fmt.Errorf("get workspace organization: %w", err)
 	}
 	for _, source := range distinct {
-		result, installationID, err := s.resolveSource(ctx, orgID, source)
+		result, err := s.resolveSource(ctx, orgID, source)
 		if err != nil {
-			return resolvedSources{}, err
+			return nil, err
 		}
-		resolved.results[source] = result
-		if result.Err == nil {
-			resolved.installations[result.Repository] = installationID
-		}
+		resolved[source] = result
 	}
 	return resolved, nil
 }
@@ -70,29 +57,29 @@ func (s *PlanServer) resolveSource(
 	ctx context.Context,
 	orgID uuid.UUID,
 	source configplan.Source,
-) (configplan.SourceResult, int64, error) {
+) (configplan.SourceResult, error) {
 	installationID, repo, err := resolveRepository(ctx, s.queries, s.github, orgID, source.Repo)
 	if err != nil {
 		return sourceFailure(err)
 	}
 	branch := cmp.Or(source.Branch, repo.DefaultBranch)
 	if _, err = s.github.Branch(ctx, installationID, repo.FullName, branch); err != nil {
-		result, _, failErr := sourceFailure(gitHubCallError(err))
+		result, failErr := sourceFailure(gitHubCallError(err))
 		if result.Err != nil {
 			result.Err = fmt.Errorf("branch %s: %w", branch, result.Err)
 		}
-		return result, 0, failErr
+		return result, failErr
 	}
-	return configplan.SourceResult{Repository: repo.FullName, Branch: branch}, installationID, nil
+	return configplan.SourceResult{Repository: repo.FullName, Branch: branch, InstallationID: installationID}, nil
 }
 
 // sourceFailure makes a public GitHub answer a plan error, and fails the plan on anything else.
-func sourceFailure(err error) (configplan.SourceResult, int64, error) {
+func sourceFailure(err error) (configplan.SourceResult, error) {
 	if failsPlan(err) {
-		return configplan.SourceResult{}, 0, err
+		return configplan.SourceResult{}, err
 	}
 	connectErr, _ := errors.AsType[*connect.Error](err)
-	return configplan.SourceResult{Err: errors.New(connectErr.Message())}, 0, nil
+	return configplan.SourceResult{Err: errors.New(connectErr.Message())}, nil
 }
 
 // failsPlan reports whether resolving a repository failed for want of the GitHub App, which the
@@ -131,7 +118,7 @@ func (a *applier) syncSource(
 	res genDb.Resource,
 	desired configplan.State,
 ) error {
-	if a.installations == nil || desired.Image != "" {
+	if a.sources == nil || desired.Image != "" {
 		return nil
 	}
 	key := genDb.GetGitHubSourceParams{ResourceID: res.ID, EnvironmentID: a.env.ID}
@@ -155,7 +142,7 @@ func (a *applier) syncSource(
 	saved, err := qtx.UpsertGitHubSource(ctx, genDb.UpsertGitHubSourceParams{
 		ResourceID:     res.ID,
 		EnvironmentID:  a.env.ID,
-		InstallationID: a.installations[desired.Repository],
+		InstallationID: a.installationOf(desired.Repository),
 		Repository:     desired.Repository,
 		Branch:         desired.Branch,
 		Folder:         desired.Context,
@@ -169,6 +156,16 @@ func (a *applier) syncSource(
 		return nil
 	}
 	return recordSourceChange(ctx, qtx, res, key, previous, after)
+}
+
+// installationOf is the installation the plan resolved repository through.
+func (a *applier) installationOf(repository string) int64 {
+	for _, result := range a.sources {
+		if result.Repository == repository {
+			return result.InstallationID
+		}
+	}
+	panic(fmt.Errorf("%w: %s", configplan.ErrRepoUnresolved, repository))
 }
 
 func sameSource(a, b *githubv1.Source) bool {

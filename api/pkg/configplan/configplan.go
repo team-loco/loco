@@ -307,11 +307,7 @@ func declaredState(name string, in Input) (State, []Error, error) {
 		desired = jobFileState(job, pinned)
 		errs = append(errs, validateSchedule(name, desired.Job, in.Defaults.JobMinInterval, in.Now)...)
 	}
-	sourceErrs, err := setSource(name, &desired, source, in.Sources)
-	if err != nil {
-		return State{}, nil, err
-	}
-	errs = append(errs, sourceErrs...)
+	errs = append(errs, setSource(name, &desired, source, in.Sources)...)
 	return desired, append(errs, ValidateState(name, desired, in.Clusters)...), nil
 }
 

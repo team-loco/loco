@@ -113,14 +113,6 @@ func TestRepoPathsOutsideTheRepositoryAreErrors(t *testing.T) {
 	}
 }
 
-func TestRepoWithoutAResolutionBreaksTheContract(t *testing.T) {
-	in := repoInput(repoService(""))
-	in.Sources = nil
-	if _, err := Compute(in); !errors.Is(err, ErrRepoNotResolved) {
-		t.Fatalf("Compute = %v, want %v", err, ErrRepoNotResolved)
-	}
-}
-
 func TestRepoJobIsCreatedWithTheRepository(t *testing.T) {
 	job := fileJob()
 	job.Image = ""
