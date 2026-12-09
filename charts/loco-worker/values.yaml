@@ -226,6 +226,8 @@ envoyProxy:
       response_code: "%RESPONSE_CODE%"
       response_flags: "%RESPONSE_FLAGS%"
       duration: "%DURATION%"
+      # Milliseconds until the first byte of the upstream's response.
+      response_duration: "%RESPONSE_DURATION%"
       bytes_received: "%BYTES_RECEIVED%"
       bytes_sent: "%BYTES_SENT%"
       upstream_cluster: "%UPSTREAM_CLUSTER%"
