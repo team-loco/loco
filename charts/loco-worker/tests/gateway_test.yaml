@@ -247,16 +247,20 @@ tests:
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
 
-  - it: logs each request and its upstream as JSON
+  - it: logs each request with a readable body and structured attributes
     asserts:
       - lengthEqual:
           path: spec.telemetry.accessLog.settings
           count: 1
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
-      - equal:
+      - notExists:
           path: spec.telemetry.accessLog.settings[0].format.type
-          value: JSON
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: EnvoyProxy}
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].format.text
+          value: "%REQ(:METHOD)% %REQ(X-ENVOY-ORIGINAL-PATH?:PATH)% %RESPONSE_CODE% %DURATION%ms"
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
       - isSubset:
