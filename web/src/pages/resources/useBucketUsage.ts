@@ -1,12 +1,11 @@
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 
-import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { BUCKET_METRICS } from "@/lib/bucket";
-import { HOUR_MS } from "@/lib/obs-time";
-import { latestTraffic, trafficPoints, trafficSeries } from "@/lib/traffic";
+import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { BUCKET_METRICS, OUTCOME_ATTRIBUTE, latestGauge } from "@/lib/bucket";
+import { HOUR_MS, stepSeconds } from "@/lib/obs-time";
 
-import { latestGauge, type BucketUsage } from "./bucket-row";
+import { type BucketUsage, latestP95, requestRates } from "./bucket-row";
 
 export interface BucketUsages {
 	usage: ReadonlyMap<string, BucketUsage>;
@@ -14,7 +13,7 @@ export interface BucketUsages {
 	failed: boolean;
 }
 
-/** The usage of the given buckets in one environment, read in one batch per metric. */
+/** The usage of the given buckets in one environment: one metrics batch per metric and one gateway read per bucket. */
 export function useBucketUsage(workspaceId: string, environmentId: string, bucketIds: readonly string[]): BucketUsages {
 	const transport = useTransport();
 	const resourceIds = bucketIds.toSorted();
@@ -25,27 +24,41 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 		spanMs: HOUR_MS,
 		enabled: resourceIds.length > 0,
 	};
-	const [size, objects, requests, latency] = useQueries({
+	const [size, objects, requests] = useQueries({
 		queries: [
-			metricsQueryOptions(transport, { ...common, metricName: BUCKET_METRICS.sizeBytes }),
-			metricsQueryOptions(transport, { ...common, metricName: BUCKET_METRICS.objects }),
-			metricsQueryOptions(transport, { ...common, metricName: BUCKET_METRICS.requests, aggregation: "rate" }),
-			metricsQueryOptions(transport, { ...common, metricName: BUCKET_METRICS.latency, aggregation: "p95" }),
+			metricsQueryOptions(transport, { ...common, metricName: BUCKET_METRICS.sizeBytes, aggregation: "last" }),
+			metricsQueryOptions(transport, { ...common, metricName: BUCKET_METRICS.objects, aggregation: "last" }),
+			metricsQueryOptions(transport, {
+				...common,
+				metricName: BUCKET_METRICS.requests,
+				aggregation: "rate",
+				groupByAttribute: OUTCOME_ATTRIBUTE,
+			}),
 		],
 	});
-	const points = trafficPoints([requests.data, undefined, undefined, latency.data]);
+	const gateway = useQueries({
+		queries: resourceIds.map((resourceId) =>
+			requestMetricsQueryOptions(transport, {
+				workspaceId,
+				environmentId,
+				resourceId,
+				spanMs: HOUR_MS,
+				intervalSeconds: stepSeconds(HOUR_MS),
+			}),
+		),
+	});
 	const usage = new Map(
-		resourceIds.map((id) => [
+		resourceIds.map((id, i) => [
 			id,
 			{
 				sizeBytes: latestGauge(size.data, id),
 				objects: latestGauge(objects.data, id),
-				requests: trafficSeries(points, "requests", id),
-				p95Ms: latestTraffic(points, id)?.latency,
+				requests: requestRates(requests.data, id),
+				p95Ms: latestP95(gateway[i]?.data),
 			},
 		]),
 	);
-	const queries = [size, objects, requests, latency];
+	const queries = [size, objects, requests, ...gateway];
 	return {
 		usage,
 		loading: queries.some((q) => q.isLoading),

@@ -1,6 +1,12 @@
-import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
+import type { MetricSeries, RequestMetricBucket } from "@gen/loco/observability/v1/observability_pb";
 
-import { BUCKET_METRICS } from "@/lib/bucket";
+import {
+	BUCKET_METRICS,
+	OUTCOME_ATTRIBUTE,
+	OUTCOME_CLIENT_ERROR,
+	OUTCOME_SERVER_ERROR,
+	ttfbMillis,
+} from "@/lib/bucket";
 import { DAY_MS, maybeTsMs } from "@/lib/time";
 import { HOUR_MS, MINUTE_MS } from "@/lib/obs-time";
 import { type TrafficWindow, trafficBucketTotal } from "@/lib/traffic";
@@ -16,32 +22,12 @@ export type UsageRange = (typeof USAGE_RANGES)[number]["value"];
 
 export const USAGE_RANGE_VALUES = USAGE_RANGES.map((range) => range.value);
 
-const CODE_CLASS = "envoy.response_code_class";
-
-/** The metrics a bucket's usage charts read; rates are per second and become counts per bar. */
-export const USAGE_QUERIES = [
-	{ field: "requests", metricName: BUCKET_METRICS.requests, aggregation: "rate" },
-	{
-		field: "clientErrors",
-		metricName: BUCKET_METRICS.requestsByClass,
-		aggregation: "rate",
-		attributes: { [CODE_CLASS]: "4" },
-	},
-	{
-		field: "serverErrors",
-		metricName: BUCKET_METRICS.requestsByClass,
-		aggregation: "rate",
-		attributes: { [CODE_CLASS]: "5" },
-	},
-	{ field: "p50", metricName: BUCKET_METRICS.latency, aggregation: "p50" },
-	{ field: "p95", metricName: BUCKET_METRICS.latency, aggregation: "p95" },
-	{ field: "bytesOut", metricName: BUCKET_METRICS.bytesOut, aggregation: "rate" },
-	{ field: "bytesIn", metricName: BUCKET_METRICS.bytesIn, aggregation: "rate" },
-] as const;
-
-export type UsageField = (typeof USAGE_QUERIES)[number]["field"];
-
-export type UsageSeries = Record<UsageField, readonly MetricSeries[] | undefined>;
+/** The request counts of a bucket's usage charts: a rate per second, split by outcome. */
+export const USAGE_REQUESTS_QUERY = {
+	metricName: BUCKET_METRICS.requests,
+	aggregation: "rate",
+	groupByAttribute: OUTCOME_ATTRIBUTE,
+} as const;
 
 /** One step of the range: requests by outcome, latency percentiles and bytes moved. */
 export interface UsageRow {
@@ -81,36 +67,68 @@ function byStep(
 	return steps;
 }
 
-/** One row per step that starts inside the window, so a range holds its whole number of bars; counts and bytes are zero where nothing was served and latency is missing. */
-export function usageRows(series: UsageSeries, stepMs: number, window: TrafficWindow): UsageRow[] {
-	const rate = (field: UsageField) => byStep(series[field], stepMs, "sum");
-	const [requests, clientErrors, serverErrors, bytesOut, bytesIn] = [
-		rate("requests"),
-		rate("clientErrors"),
-		rate("serverErrors"),
-		rate("bytesOut"),
-		rate("bytesIn"),
-	];
-	const p50 = byStep(series.p50, stepMs, "max");
-	const p95 = byStep(series.p95, stepMs, "max");
+/** The request rates by outcome and the gateway's buckets as one row per step that starts inside the window, so a range holds its whole number of bars; counts and bytes are zero where nothing was served and latency is missing. */
+export function usageRows(
+	requests: readonly MetricSeries[] | undefined,
+	traffic: readonly RequestMetricBucket[] | undefined,
+	stepMs: number,
+	window: TrafficWindow,
+): UsageRow[] {
+	const rate = (outcome: string | undefined) =>
+		byStep(
+			(requests ?? []).filter((s) => outcome === undefined || s.labels[OUTCOME_ATTRIBUTE] === outcome),
+			stepMs,
+			"sum",
+		);
+	const [all, clientErrors, serverErrors] = [rate(undefined), rate(OUTCOME_CLIENT_ERROR), rate(OUTCOME_SERVER_ERROR)];
+	const gateway = byGateway(traffic ?? [], stepMs);
 	const total = (rates: Map<number, number>, time: number) =>
 		trafficBucketTotal(rates.get(time) ?? 0, time, stepMs, window);
 	const rows: UsageRow[] = [];
 	for (let time = Math.ceil(window.startMs / stepMs) * stepMs; time < window.endMs; time += stepMs) {
 		const failed4 = total(clientErrors, time);
 		const failed5 = total(serverErrors, time);
+		const step = gateway.get(time);
 		rows.push({
 			time,
-			ok: Math.max(0, total(requests, time) - failed4 - failed5),
+			ok: Math.max(0, total(all, time) - failed4 - failed5),
 			clientErrors: failed4,
 			serverErrors: failed5,
-			p50: p50.get(time),
-			p95: p95.get(time),
-			bytesOut: total(bytesOut, time),
-			bytesIn: total(bytesIn, time),
+			p50: step?.p50,
+			p95: step?.p95,
+			bytesOut: step?.bytesOut ?? 0,
+			bytesIn: step?.bytesIn ?? 0,
 		});
 	}
 	return rows;
+}
+
+interface GatewayStep {
+	p50: number | undefined;
+	p95: number | undefined;
+	bytesOut: number;
+	bytesIn: number;
+}
+
+const higher = (a: number | undefined, b: number | undefined) =>
+	a === undefined || b === undefined ? (a ?? b) : Math.max(a, b);
+
+/** The gateway buckets by step: bytes added up and the slowest time to first byte where regions share a step. */
+function byGateway(buckets: readonly RequestMetricBucket[], stepMs: number): Map<number, GatewayStep> {
+	const steps = new Map<number, GatewayStep>();
+	for (const bucket of buckets) {
+		const time = maybeTsMs(bucket.timestamp);
+		if (time === undefined) continue;
+		const key = snap(time, stepMs);
+		const have = steps.get(key);
+		steps.set(key, {
+			p50: higher(have?.p50, ttfbMillis(bucket.ttfbP50Millis)),
+			p95: higher(have?.p95, ttfbMillis(bucket.ttfbP95Millis)),
+			bytesOut: (have?.bytesOut ?? 0) + Number(bucket.bytesOut),
+			bytesIn: (have?.bytesIn ?? 0) + Number(bucket.bytesIn),
+		});
+	}
+	return steps;
 }
 
 /** Whether any step served a request, moved a byte or measured a latency. */
@@ -143,16 +161,4 @@ export function chartScale(peak: number): { top: number; ticks: number[] } {
 export function formatLatency(ms: number): string {
 	if (ms >= 1000) return `${(ms / 1000).toFixed(ms >= 10_000 ? 0 : 1)}s`;
 	return `${ms >= 10 || ms === 0 ? Math.round(ms).toString() : ms.toFixed(1)}ms`;
-}
-
-/** The newest reading of a gauge; undefined when it has none. */
-export function latestGauge(series: readonly MetricSeries[] | undefined): number | undefined {
-	let latest: { time: number; value: number } | undefined;
-	for (const s of series ?? []) {
-		for (const point of s.points) {
-			const time = maybeTsMs(point.timestamp);
-			if (time !== undefined && (latest === undefined || time >= latest.time)) latest = { time, value: point.value };
-		}
-	}
-	return latest?.value;
 }

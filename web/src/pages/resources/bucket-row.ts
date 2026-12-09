@@ -1,5 +1,6 @@
-import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
+import type { MetricSeries, RequestMetricBucket } from "@gen/loco/observability/v1/observability_pb";
 
+import { ttfbMillis } from "@/lib/bucket";
 import { maybeTsMs } from "@/lib/time";
 import { formatBytes, trafficValue } from "@/lib/traffic";
 
@@ -12,15 +13,27 @@ export interface BucketUsage {
 	p95Ms: number | undefined;
 }
 
-/** The newest value of a gauge for one resource. */
-export function latestGauge(series: readonly MetricSeries[] | undefined, resourceId: string): number | undefined {
-	let latest: { time: number; value: number } | undefined;
+/** A resource's requests per second over time, oldest first, added up across outcomes. */
+export function requestRates(series: readonly MetricSeries[] | undefined, resourceId: string): number[] {
+	const byTime = new Map<number, number>();
 	for (const s of series ?? []) {
 		if (s.resourceId !== resourceId) continue;
 		for (const p of s.points) {
 			const time = maybeTsMs(p.timestamp);
-			if (time !== undefined && (latest === undefined || time >= latest.time)) latest = { time, value: p.value };
+			if (time !== undefined) byTime.set(time, (byTime.get(time) ?? 0) + p.value);
 		}
+	}
+	return [...byTime].toSorted(([a], [b]) => a - b).map(([, value]) => value);
+}
+
+/** The time to first byte p95 of the newest gateway bucket that has one. */
+export function latestP95(buckets: readonly RequestMetricBucket[] | undefined): number | undefined {
+	let latest: { time: number; value: number } | undefined;
+	for (const bucket of buckets ?? []) {
+		const time = maybeTsMs(bucket.timestamp);
+		const value = ttfbMillis(bucket.ttfbP95Millis);
+		if (time !== undefined && value !== undefined && (latest === undefined || time >= latest.time))
+			latest = { time, value };
 	}
 	return latest?.value;
 }

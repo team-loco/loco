@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
+	type MetricSeries,
 	MetricPointSchema,
 	MetricSeriesSchema,
 	ObservabilityService,
@@ -58,21 +59,24 @@ const bucket = bucketResource("bkt-1", "uploads", "uploads.onloco.app");
 
 const everything = [...resources, job, bucket];
 
-function series(id: string, values: number[]) {
-	const now = Date.now();
+function series(id: string, values: number[], labels: Record<string, string> = {}) {
+	const now = Math.floor(Date.now() / 60_000) * 60_000;
 	return create(MetricSeriesSchema, {
 		resourceId: id,
+		labels,
 		points: values.map((value, i) =>
 			create(MetricPointSchema, { timestamp: timestampFromMs(now - (values.length - i) * 60_000), value }),
 		),
 	});
 }
 
-const usage: Record<string, number[]> = {
-	[BUCKET_METRICS.sizeBytes]: [13_000_000_000, 13_300_000_000],
-	[BUCKET_METRICS.objects]: [48_000, 48_210],
-	[BUCKET_METRICS.requests]: [12, 30, 45],
-	[BUCKET_METRICS.latency]: [63],
+const usage: Record<string, MetricSeries[]> = {
+	[BUCKET_METRICS.sizeBytes]: [series("bkt-1", [13_000_000_000, 13_300_000_000])],
+	[BUCKET_METRICS.objects]: [series("bkt-1", [48_000, 48_210])],
+	[BUCKET_METRICS.requests]: [
+		series("bkt-1", [10, 25, 40], { outcome: "2xx" }),
+		series("bkt-1", [2, 5, 5], { outcome: "5xx" }),
+	],
 };
 
 function groupsApi(all: Resource[] = everything) {
@@ -93,11 +97,13 @@ function groupsApi(all: Resource[] = everything) {
 			queryJobActivity: () => ({}),
 		})
 		.on(ObservabilityService, {
-			queryMetrics: (request) => ({
-				series:
-					(request.params?.metricName ?? "") in usage
-						? [series("bkt-1", usage[request.params?.metricName ?? ""] ?? [])]
-						: [],
+			queryMetrics: (request) => ({ series: usage[request.params?.metricName ?? ""] ?? [] }),
+			queryRequestMetrics: () => ({
+				buckets: [
+					{ timestamp: timestampFromMs(Date.now() - 600_000), ttfbP95Millis: 80 },
+					{ timestamp: timestampFromMs(Date.now() - 300_000), ttfbP95Millis: 63 },
+					{ timestamp: timestampFromMs(Date.now()), ttfbP95Millis: Number.NaN },
+				],
 			}),
 		});
 }
@@ -135,8 +141,24 @@ test("a bucket row shows its status, region, request rate, size, objects and lat
 	await expect.element(row.getByText("63ms", { exact: true })).toBeVisible();
 });
 
+test("the bucket row reads the newest gauges, requests by outcome and the gateway's time to first byte", async () => {
+	const { api } = await setup("dashboard", desktop, groupsApi());
+	await expect.element(page.getByText("45/s", { exact: true })).toBeVisible();
+	const params = api.requests(ObservabilityService, "queryMetrics").map((request) => request.params!);
+	const sent = (metricName: string) => params.find((p) => p.metricName === metricName);
+	expect(sent(BUCKET_METRICS.sizeBytes)).toMatchObject({ aggregation: "last" });
+	expect(sent(BUCKET_METRICS.objects)).toMatchObject({ aggregation: "last" });
+	expect(sent(BUCKET_METRICS.requests)).toMatchObject({ aggregation: "rate", groupByAttribute: "outcome" });
+	expect(api.requests(ObservabilityService, "queryRequestMetrics")).toMatchObject([
+		{ resourceId: "bkt-1", combinePaths: true },
+	]);
+});
+
 test("a bucket without metrics shows dashes", async () => {
-	const api = groupsApi().on(ObservabilityService, { queryMetrics: () => ({ series: [] }) });
+	const api = groupsApi().on(ObservabilityService, {
+		queryMetrics: () => ({ series: [] }),
+		queryRequestMetrics: () => ({ buckets: [] }),
+	});
 	await setup("dashboard", desktop, api);
 	const row = page.getByRole("table", { name: "Buckets", exact: true }).getByRole("row").filter({ hasText: "uploads" });
 	await expect.element(row.getByText("—", { exact: true }).first()).toBeVisible();

@@ -8,12 +8,11 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
-import { BUCKET_METRICS } from "@/lib/bucket";
+import { BUCKET_METRICS, latestGauge } from "@/lib/bucket";
 import { formatCount } from "@/lib/format";
 import { HOUR_MS } from "@/lib/obs-time";
 import { formatBytes } from "@/lib/traffic";
 
-import { latestGauge } from "./bucket-metrics";
 import { ObjectBrowser } from "./ObjectBrowser";
 import { folderPath } from "./object-path";
 import type { BucketSectionProps } from "./section-props";
@@ -37,7 +36,7 @@ function useGate(resource: BucketSectionProps["resource"], environmentId: string
 				resourceIds: [resource.id],
 				spanMs: GAUGE_SPAN_MS,
 				metricName,
-				aggregation: "avg",
+				aggregation: "last",
 			}),
 		),
 	});

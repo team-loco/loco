@@ -1,9 +1,21 @@
 import { expect, test } from "bun:test";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create } from "@bufbuild/protobuf";
-import { MetricPointSchema, MetricSeriesSchema } from "@gen/loco/observability/v1/observability_pb";
+import {
+	MetricPointSchema,
+	MetricSeriesSchema,
+	RequestMetricBucketSchema,
+} from "@gen/loco/observability/v1/observability_pb";
 
-import { bucketCellLabels, latencyLabel, latestGauge, objectsLabel, rateLabel, sizeLabel } from "./bucket-row";
+import {
+	bucketCellLabels,
+	latencyLabel,
+	latestP95,
+	objectsLabel,
+	rateLabel,
+	requestRates,
+	sizeLabel,
+} from "./bucket-row";
 
 const usage = { sizeBytes: 13_300_000_000, objects: 48_210, requests: [], p95Ms: 63 };
 
@@ -35,13 +47,26 @@ test("a list cell tags the size and summarises objects and region", () => {
 	expect(bucketCellLabels(undefined, "us-east-1")).toEqual({ tag: "—", summary: "us-east-1" });
 });
 
-test("the latest gauge is the newest point of the resource's series", () => {
-	const point = (ms: number, value: number) => create(MetricPointSchema, { timestamp: timestampFromMs(ms), value });
+const point = (ms: number, value: number) => create(MetricPointSchema, { timestamp: timestampFromMs(ms), value });
+
+test("the request rate of a resource adds its outcomes up by time, oldest first", () => {
 	const series = [
-		create(MetricSeriesSchema, { resourceId: "a", points: [point(1000, 1), point(3000, 3), point(2000, 2)] }),
-		create(MetricSeriesSchema, { resourceId: "b", points: [point(9000, 9)] }),
+		create(MetricSeriesSchema, {
+			resourceId: "a",
+			labels: { outcome: "2xx" },
+			points: [point(2000, 2), point(1000, 1)],
+		}),
+		create(MetricSeriesSchema, { resourceId: "a", labels: { outcome: "5xx" }, points: [point(2000, 0.5)] }),
+		create(MetricSeriesSchema, { resourceId: "b", points: [point(1000, 9)] }),
 	];
-	expect(latestGauge(series, "a")).toBe(3);
-	expect(latestGauge(series, "c")).toBeUndefined();
-	expect(latestGauge(undefined, "a")).toBeUndefined();
+	expect(requestRates(series, "a")).toEqual([1, 2.5]);
+	expect(requestRates(undefined, "a")).toEqual([]);
+});
+
+test("the p95 is the newest first byte time that exists", () => {
+	const bucket = (ms: number, ttfbP95Millis: number) =>
+		create(RequestMetricBucketSchema, { timestamp: timestampFromMs(ms), ttfbP95Millis });
+	expect(latestP95([bucket(1000, 10), bucket(2000, 20), bucket(3000, Number.NaN)])).toBe(20);
+	expect(latestP95([bucket(1000, Number.NaN)])).toBeUndefined();
+	expect(latestP95(undefined)).toBeUndefined();
 });

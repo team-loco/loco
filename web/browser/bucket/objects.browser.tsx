@@ -1,3 +1,4 @@
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -21,6 +22,14 @@ test("the gate shows the count and size and lists nothing until asked", async ()
 	const api = bucketApi(store(), { objects: 48210, sizeBytes: 13_300_000_000 });
 	await renderSections(api);
 	await expect.element(page.getByText("48,210 objects, 13.3 GB")).toBeVisible();
+	const gauges = api
+		.requests(ObservabilityService, "queryMetrics")
+		.map((request) => request.params!)
+		.filter((params) => params.aggregation === "last");
+	expect(gauges.map((params) => [params.metricName, params.aggregation]).toSorted()).toEqual([
+		["rustfs_bucket_usage_objects_total", "last"],
+		["rustfs_bucket_usage_usage_bytes", "last"],
+	]);
 	expect(api.requests(ResourceService, "listBucketObjects")).toHaveLength(0);
 	await page.getByRole("button", { name: "Browse objects" }).click();
 	await expect.element(page.getByRole("row", { name: "Details for readme.txt" })).toBeVisible();

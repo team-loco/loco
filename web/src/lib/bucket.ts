@@ -1,7 +1,9 @@
 import type { BucketSpec } from "@gen/loco/deployment/v1/bucket_pb";
+import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
+import { maybeTsMs } from "@/lib/time";
 
 /** The connection variables a bucket provides, in display order. */
 export const BUCKET_KEYS = [
@@ -16,12 +18,31 @@ export const BUCKET_KEYS = [
 export const BUCKET_METRICS = {
 	sizeBytes: "rustfs_bucket_usage_usage_bytes",
 	objects: "rustfs_bucket_usage_objects_total",
-	requests: "cluster.upstream_rq_completed",
-	requestsByClass: "cluster.upstream_rq_xx",
-	latency: "cluster.upstream_rq_time",
-	bytesOut: "cluster.upstream_cx_rx_bytes_total",
-	bytesIn: "cluster.upstream_cx_tx_bytes_total",
+	requests: "rustfs_s3_http_requests_total",
 } as const;
+
+/** The data point attribute that splits requests by outcome, with the values of its series. */
+export const OUTCOME_ATTRIBUTE = "outcome";
+export const OUTCOME_CLIENT_ERROR = "4xx";
+export const OUTCOME_SERVER_ERROR = "5xx";
+
+/** The newest reading of a gauge read with aggregation `last`, of one resource or of every series; undefined when it has none. */
+export function latestGauge(series: readonly MetricSeries[] | undefined, resourceId?: string): number | undefined {
+	let latest: { time: number; value: number } | undefined;
+	for (const s of series ?? []) {
+		if (resourceId !== undefined && s.resourceId !== resourceId) continue;
+		for (const point of s.points) {
+			const time = maybeTsMs(point.timestamp);
+			if (time !== undefined && (latest === undefined || time >= latest.time)) latest = { time, value: point.value };
+		}
+	}
+	return latest?.value;
+}
+
+/** A time to first byte in milliseconds; undefined when no request got a first byte. */
+export function ttfbMillis(value: number): number | undefined {
+	return Number.isNaN(value) ? undefined : value;
+}
 
 /** The bucket configuration of a resource in an environment. */
 export function configuredBucket(resource: Resource, environmentId: string): BucketSpec | undefined {

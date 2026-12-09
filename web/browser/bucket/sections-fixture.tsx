@@ -83,14 +83,17 @@ export function bucketApi(stored: StoredObject[], gauges?: { objects: number; si
 	});
 	api.on(ObservabilityService, {
 		queryMetrics: (request) => {
-			const value = request.params?.metricName === BUCKET_METRICS.objects ? gauges?.objects : gauges?.sizeBytes;
+			const metric = request.params?.metricName;
+			const value = metric === BUCKET_METRICS.objects ? gauges?.objects : gauges?.sizeBytes;
+			const isGauge = metric === BUCKET_METRICS.objects || metric === BUCKET_METRICS.sizeBytes;
 			return {
 				series:
-					gauges === undefined || value === undefined
+					!isGauge || value === undefined
 						? []
 						: [{ resourceId: bucket.id, points: [{ timestamp: timestampFromMs(Date.now() - 60_000), value }] }],
 			};
 		},
+		queryRequestMetrics: () => ({ buckets: [] }),
 	});
 	return api;
 }

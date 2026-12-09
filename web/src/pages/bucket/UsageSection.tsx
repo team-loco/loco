@@ -8,14 +8,13 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { formatBytes, formatCompact } from "@/lib/traffic";
 
 import {
-	USAGE_QUERIES,
 	USAGE_RANGES,
 	USAGE_RANGE_VALUES,
-	type UsageSeries,
+	USAGE_REQUESTS_QUERY,
 	formatLatency,
 	hasTraffic,
 	usageRows,
@@ -44,23 +43,30 @@ export function UsageSection({ resource, environmentId }: BucketSectionProps) {
 	const [{ range }, setParams] = useQueryStates(RANGE_PARAMS, { history: "replace" });
 	const { spanMs, stepMs } = USAGE_RANGES.find((r) => r.value === range) ?? USAGE_RANGES[1];
 	const transport = useTransport();
-	const results = useQueries({
-		queries: USAGE_QUERIES.map((query) =>
+	const [requests, traffic] = useQueries({
+		queries: [
 			metricsQueryOptions(transport, {
 				workspaceId: resource.workspaceId,
 				environmentId,
 				resourceIds: [resource.id],
 				spanMs,
 				intervalSeconds: stepMs / 1000,
-				...query,
+				...USAGE_REQUESTS_QUERY,
 			}),
-		),
+			requestMetricsQueryOptions(transport, {
+				workspaceId: resource.workspaceId,
+				environmentId,
+				resourceId: resource.id,
+				spanMs,
+				intervalSeconds: stepMs / 1000,
+			}),
+		],
 	});
+	const results = [requests, traffic];
 	const loading = results.some((result) => result.isLoading);
 	const error = results.find((result) => result.error !== null)?.error ?? null;
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));
-	const series = Object.fromEntries(USAGE_QUERIES.map((query, i) => [query.field, results[i]?.data])) as UsageSeries;
-	const rows = usageRows(series, stepMs, { startMs: endMs - spanMs, endMs });
+	const rows = usageRows(requests.data, traffic.data, stepMs, { startMs: endMs - spanMs, endMs });
 	const toggle = (
 		<ToggleGroup
 			variant="segmented"

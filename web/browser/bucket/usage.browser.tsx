@@ -1,5 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { ObservabilityService, type QueryMetricsParams } from "@gen/loco/observability/v1/observability_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -8,41 +9,63 @@ import { maybeTsMs } from "@/lib/time";
 
 import { bucket, bucketApi, renderSections } from "./sections-fixture";
 
-type Field = "requests" | "clientErrors" | "serverErrors" | "p50" | "p95" | "bytesOut" | "bytesIn";
-
-function fieldOf(params: QueryMetricsParams): Field | undefined {
-	const responseClass = params.attributes["envoy.response_code_class"];
-	switch (params.metricName) {
-		case BUCKET_METRICS.requests:
-			return "requests";
-		case BUCKET_METRICS.requestsByClass:
-			return responseClass === "4" ? "clientErrors" : responseClass === "5" ? "serverErrors" : undefined;
-		case BUCKET_METRICS.latency:
-			return params.aggregation === "p50" ? "p50" : "p95";
-		case BUCKET_METRICS.bytesOut:
-			return "bytesOut";
-		case BUCKET_METRICS.bytesIn:
-			return "bytesIn";
-		default:
-			return undefined;
-	}
+interface Readings {
+	requests?: number;
+	clientErrors?: number;
+	serverErrors?: number;
+	p50?: number;
+	p95?: number;
+	bytesOut?: number;
+	bytesIn?: number;
 }
 
-/** Serves one reading per field, three quarters of the way through whatever range is asked for. */
-function usageApi(values: Partial<Record<Field, number>>) {
+/** The page of a time, three quarters of the way through whatever range is asked for. */
+function readingTime(startTime: Timestamp | undefined, endTime: Timestamp | undefined, stepMs: number): number {
+	const startMs = maybeTsMs(startTime)!;
+	const steps = Math.round((maybeTsMs(endTime)! - startMs) / stepMs);
+	return Math.ceil(startMs / stepMs) * stepMs + Math.round(steps * 0.75) * stepMs;
+}
+
+/** Serves one reading per outcome and one gateway bucket, three quarters of the way through whatever range is asked for; requests are the total rate and bytes are per step. */
+function usageApi(values: Readings) {
 	const api = bucketApi([], { objects: 0, sizeBytes: 0 });
+	const { requests, clientErrors = 0, serverErrors = 0 } = values;
+	const outcomes: [string, number][] =
+		requests === undefined
+			? []
+			: [
+					["2xx", requests - clientErrors - serverErrors],
+					["4xx", clientErrors],
+					["5xx", serverErrors],
+				];
 	api.on(ObservabilityService, {
 		queryMetrics: (request) => {
 			const params = request.params!;
-			const field = fieldOf(params);
-			const value = field === undefined ? undefined : values[field];
-			if (value === undefined) return { series: [] };
-			const stepMs = params.intervalSeconds * 1000;
-			const startMs = maybeTsMs(params.startTime)!;
-			const endMs = maybeTsMs(params.endTime)!;
-			const steps = Math.round((endMs - startMs) / stepMs);
-			const time = Math.ceil(startMs / stepMs) * stepMs + Math.round(steps * 0.75) * stepMs;
-			return { series: [{ resourceId: bucket.id, points: [{ timestamp: timestampFromMs(time), value }] }] };
+			if (params.metricName !== BUCKET_METRICS.requests) return { series: [] };
+			const time = readingTime(params.startTime, params.endTime, params.intervalSeconds * 1000);
+			return {
+				series: outcomes.map(([outcome, value]) => ({
+					resourceId: bucket.id,
+					labels: { [params.groupByAttribute]: outcome },
+					points: [{ timestamp: timestampFromMs(time), value }],
+				})),
+			};
+		},
+		queryRequestMetrics: (request) => {
+			const { p50, p95, bytesOut, bytesIn } = values;
+			if ([p50, p95, bytesOut, bytesIn].every((value) => value === undefined)) return { buckets: [] };
+			const time = readingTime(request.startTime, request.endTime, request.intervalSeconds * 1000);
+			return {
+				buckets: [
+					{
+						timestamp: timestampFromMs(time),
+						ttfbP50Millis: p50 ?? Number.NaN,
+						ttfbP95Millis: p95 ?? Number.NaN,
+						bytesOut: BigInt(bytesOut ?? 0),
+						bytesIn: BigInt(bytesIn ?? 0),
+					},
+				],
+			};
 		},
 	});
 	return api;
@@ -51,7 +74,7 @@ function usageApi(values: Partial<Record<Field, number>>) {
 const usageRequests = (api: ReturnType<typeof usageApi>) =>
 	api
 		.requests(ObservabilityService, "queryMetrics")
-		.filter((request) => fieldOf(request.params!) !== undefined || request.params!.metricName.startsWith("cluster."));
+		.filter((request) => request.params!.metricName === BUCKET_METRICS.requests);
 
 const rect = (element: Element) => element.getBoundingClientRect();
 
@@ -74,22 +97,29 @@ test("switching the range asks again with the width of its bars", async () => {
 	expect(new URLSearchParams(location.search).get("range")).toBeNull();
 	const seen = (interval: number) =>
 		usageRequests(api).filter((request) => request.params!.intervalSeconds === interval);
-	expect(seen(7200)).toHaveLength(7);
+	const gateway = (interval: number) =>
+		api.requests(ObservabilityService, "queryRequestMetrics").filter((request) => request.intervalSeconds === interval);
+	expect(seen(7200)).toHaveLength(1);
+	expect(gateway(7200)).toHaveLength(1);
 	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "24h" }).click();
 	await expect.element(page.getByRole("group", { name: "Requests, last 24h" })).toBeVisible();
-	expect(seen(1800)).toHaveLength(7);
+	expect(seen(1800)).toHaveLength(1);
+	expect(gateway(1800)).toHaveLength(1);
 	expect(new URLSearchParams(location.search).get("range")).toBe("24h");
 	await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "30d" }).click();
 	await expect.element(page.getByRole("group", { name: "Requests, last 30d" })).toBeVisible();
-	expect(seen(43200)).toHaveLength(7);
 	const [last] = seen(43200);
 	const span = maybeTsMs(last!.params!.endTime)! - maybeTsMs(last!.params!.startTime)!;
 	expect(span).toBe(30 * 86_400_000);
-	const errors = usageRequests(api).filter((request) => request.params!.metricName === BUCKET_METRICS.requestsByClass);
-	expect(new Set(errors.map((request) => request.params!.attributes["envoy.response_code_class"]))).toEqual(
-		new Set(["4", "5"]),
-	);
-	expect(usageRequests(api)[0]).toMatchObject({ scope: { workspaceId: "ws-1", resourceIds: ["res-bucket"] } });
+	expect(usageRequests(api)[0]).toMatchObject({
+		scope: { workspaceId: "ws-1", resourceIds: ["res-bucket"] },
+		params: { aggregation: "rate", groupByAttribute: "outcome" },
+	});
+	expect(api.requests(ObservabilityService, "queryRequestMetrics")[0]).toMatchObject({
+		workspaceId: "ws-1",
+		resourceId: "res-bucket",
+		combinePaths: true,
+	});
 });
 
 test("request bars stack OK, 4xx and 5xx at the step they happened in", async () => {
@@ -120,7 +150,7 @@ test("request bars stack OK, 4xx and 5xx at the step they happened in", async ()
 });
 
 test("data transfer reads bytes per step, with latency beside it", async () => {
-	const api = usageApi({ requests: 0.1, bytesOut: 1000, bytesIn: 500, p50: 12, p95: 1500 });
+	const api = usageApi({ requests: 0.1, bytesOut: 1_800_000, bytesIn: 900_000, p50: 12, p95: 1500 });
 	await page.viewport(1400, 900);
 	await renderSections(api, { query: "?range=24h" });
 	const transfer = page.getByRole("group", { name: "Data transfer, last 24h" });
