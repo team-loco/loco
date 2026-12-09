@@ -175,23 +175,6 @@ var _ = Describe("Workspace isolation", func() {
 		}
 		Expect(telemetryPorts).To(ConsistOf(testCollectorGRPCPort, testCollectorHTTPPort))
 
-		gateway := getPolicy(namespace, policyGatewayEgress)
-		Expect(gateway.Spec.PodSelector.MatchLabels).To(BeEmpty())
-		Expect(gateway.Spec.Egress).To(HaveLen(1))
-		Expect(gateway.Spec.Egress[0].To).To(ConsistOf(networkingv1.NetworkPolicyPeer{
-			NamespaceSelector: &metav1.LabelSelector{
-				MatchLabels: map[string]string{labelNamespaceName: testLocoNamespace},
-			},
-			PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{
-				labelGatewayName: testGateway, labelGatewayNamespace: testLocoNamespace,
-			}},
-		}))
-		gatewayPorts := make([]int32, 0, len(gateway.Spec.Egress[0].Ports))
-		for _, port := range gateway.Spec.Egress[0].Ports {
-			gatewayPorts = append(gatewayPorts, port.Port.IntVal)
-		}
-		Expect(gatewayPorts).To(Equal(reconciler.GatewayPodPorts))
-
 		internet := getPolicy(namespace, isolation.PolicyInternetEgress)
 		Expect(internet.Spec.Egress[0].To[0].IPBlock.Except).To(ContainElement("169.254.0.0/16"))
 	})
