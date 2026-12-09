@@ -132,7 +132,7 @@ spec:
     accessLog:
       settings:
         - format:
-            type: JSON
+            text: "%REQ(:METHOD)% %REQ(X-ENVOY-ORIGINAL-PATH?:PATH)% %RESPONSE_CODE% %DURATION%ms"
             json:
               {{- toYaml .Values.envoyProxy.accessLog.attributes | nindent 14 }}
           sinks:

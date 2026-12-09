@@ -1093,6 +1093,12 @@ func (o *observed) attributeLogs(t *testing.T) {
 				if attributes["method"] != http.MethodGet || slices.Contains(excluded, attributes["path"]) {
 					return fmt.Errorf("entry outside the query: %v", attributes)
 				}
+				want := fmt.Sprintf(
+					"GET %s %s %sms", attributes["path"], attributes["response_code"], attributes["duration"],
+				)
+				if entry.GetBody() != want {
+					return fmt.Errorf("access log body = %q, want %q", entry.GetBody(), want)
+				}
 				if strings.HasPrefix(attributes["path"], "/?e2e="+o.marker+"-") {
 					marked++
 				}
