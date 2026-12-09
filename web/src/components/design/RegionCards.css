@@ -68,6 +68,19 @@
 .reg-card[aria-pressed="true"] .reg-cb::after {
 	opacity: 1;
 }
+.reg-one .reg-cb {
+	border-radius: 50%;
+}
+.reg-one .reg-cb::after {
+	top: 4px;
+	left: 4px;
+	width: 8px;
+	height: 8px;
+	border: 0;
+	border-radius: 50%;
+	background: var(--btn-fg);
+	transform: none;
+}
 .reg-card[aria-disabled="true"] {
 	cursor: default;
 	opacity: 1;

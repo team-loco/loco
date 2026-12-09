@@ -2,21 +2,39 @@ import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resou
 
 import type { SourceProgress } from "@/lib/github-source";
 import type { NewResourceForm } from "@/lib/new-resource";
+import type { RuleDraft } from "@/lib/bucket-expiry";
 import { imageName } from "@/lib/image";
 import { slug } from "@/lib/slug";
 
 export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">>;
 
-export interface Draft {
+export interface BucketEdits {
+	description?: string;
+	region?: string;
+	rules?: RuleDraft[];
+}
+
+interface DraftBase {
 	id: string;
-	image: string;
 	name: string;
 	slug: string;
 	createdMs: number;
+}
+
+export interface ServiceDraft extends DraftBase {
+	type: "service";
+	image: string;
 	edits: DraftEdits;
 	/** The steps of a deploy from a repository that already ran, so a reload can carry on after them. */
 	progress?: SourceProgress;
 }
+
+export interface BucketDraft extends DraftBase {
+	type: "bucket";
+	edits: BucketEdits;
+}
+
+export type Draft = ServiceDraft | BucketDraft;
 
 const KEY_PREFIX = "loco:drafts:v1";
 
@@ -31,7 +49,7 @@ function isDraft(value: unknown): value is Draft {
 	const d = value as Record<string, unknown>;
 	return (
 		typeof d["id"] === "string" &&
-		typeof d["image"] === "string" &&
+		(d["type"] === "bucket" || (d["type"] === "service" && typeof d["image"] === "string")) &&
 		typeof d["name"] === "string" &&
 		typeof d["slug"] === "string" &&
 		typeof d["createdMs"] === "number" &&
@@ -48,20 +66,32 @@ export function addDraft(drafts: readonly Draft[], draft: Draft): Draft[] {
 	return [...drafts, draft];
 }
 
+function mapDraft(drafts: readonly Draft[], id: string, change: (draft: Draft) => Draft): Draft[] {
+	return drafts.map((d) => (d.id === id ? change(d) : d));
+}
+
 export function editDraft(drafts: readonly Draft[], id: string, edits: DraftEdits): Draft[] {
-	return drafts.map((d) => (d.id === id ? { ...d, edits: { ...d.edits, ...edits } } : d));
+	return mapDraft(drafts, id, (d) => (d.type === "service" ? { ...d, edits: { ...d.edits, ...edits } } : d));
+}
+
+export function editBucketDraft(drafts: readonly Draft[], id: string, edits: BucketEdits): Draft[] {
+	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? { ...d, edits: { ...d.edits, ...edits } } : d));
+}
+
+export function setDraftDescription(drafts: readonly Draft[], id: string, description: string): Draft[] {
+	return mapDraft(drafts, id, (d) => ({ ...d, edits: { ...d.edits, description } }));
 }
 
 export function setDraftImage(drafts: readonly Draft[], id: string, image: string): Draft[] {
-	return drafts.map((d) => (d.id === id ? { ...d, image } : d));
+	return mapDraft(drafts, id, (d) => (d.type === "service" ? { ...d, image } : d));
 }
 
 export function setDraftName(drafts: readonly Draft[], id: string, name: string): Draft[] {
-	return drafts.map((d) => (d.id === id ? { ...d, name, slug: slug(name) } : d));
+	return mapDraft(drafts, id, (d) => ({ ...d, name, slug: slug(name) }));
 }
 
 export function setDraftProgress(drafts: readonly Draft[], id: string, progress: SourceProgress): Draft[] {
-	return drafts.map((d) => (d.id === id ? { ...d, progress } : d));
+	return mapDraft(drafts, id, (d) => (d.type === "service" ? { ...d, progress } : d));
 }
 
 export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
@@ -69,7 +99,16 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 }
 
 export function draftRegions(draft: Draft, regions: readonly RegionInfo[], defaultRegion: string): string[] {
+	if (draft.type === "bucket") {
+		const region = bucketRegion(draft, regions, defaultRegion);
+		return region === "" ? [] : [region];
+	}
 	return draft.edits.regions ?? defaultRegions(regions, defaultRegion);
+}
+
+/** The one region a bucket draft is stored in; empty when none is chosen and none is the obvious default. */
+export function bucketRegion(draft: BucketDraft, regions: readonly RegionInfo[], defaultRegion: string): string {
+	return draft.edits.region ?? defaultRegions(regions, defaultRegion)[0] ?? "";
 }
 
 /** The region a new resource starts in: the default when it has room, else the only available one. */
@@ -81,7 +120,7 @@ export function defaultRegions(regions: readonly RegionInfo[], defaultRegion: st
 	return available.length === 1 ? available.map((r) => r.region) : [];
 }
 
-export function draftIsPublic(draft: Draft): boolean {
+export function draftIsPublic(draft: ServiceDraft): boolean {
 	return draft.edits.isPublic ?? true;
 }
 
@@ -92,7 +131,7 @@ export interface ServiceSizing {
 	cpuTarget: number;
 }
 
-export function draftSizing(draft: Draft, defaults: ServiceSizing) {
+export function serviceSizing(draft: ServiceDraft, defaults: ServiceSizing) {
 	const replicas = draft.edits.replicas ?? defaults.minReplicas;
 	return {
 		cpu: draft.edits.cpu ?? defaults.cpu,
@@ -103,7 +142,18 @@ export function draftSizing(draft: Draft, defaults: ServiceSizing) {
 	};
 }
 
-/** What a draft deploys, for lists: its repository, or its image's name. */
+/** A draft's sizing; a bucket has none. */
+export function draftSizing(draft: Draft, defaults: ServiceSizing) {
+	return draft.type === "service" ? serviceSizing(draft, defaults) : undefined;
+}
+
+/** What a draft deploys, for lists: a bucket, its repository, or its image's name. */
 export function draftSource(draft: Draft): string {
+	if (draft.type === "bucket") return "";
 	return draft.edits.source === undefined ? imageName(draft.image) : draft.edits.source.repository;
+}
+
+/** The words a list search matches a draft on besides its name and regions. */
+export function draftSearchFields(draft: Draft): string[] {
+	return draft.type === "bucket" ? ["bucket"] : [draft.image, draft.edits.source?.repository ?? ""];
 }

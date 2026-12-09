@@ -10,7 +10,7 @@ import { DeploymentSchema, type Deployment } from "@gen/loco/deployment/v1/deplo
 import { EnvironmentSchema } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceSchema, ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import type { Draft } from "@/lib/drafts";
+import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 
 import { resourceColumns } from "./columns";
 
@@ -116,8 +116,8 @@ function deployment(id: string, env: string, image: string, createdMs: number): 
 	});
 }
 
-function draft(name: string, edits: Draft["edits"] = {}): Draft {
-	return { id: `d-${name}`, name, slug: name, image: `ghcr.io/acme/${name}:1.2`, createdMs: 5, edits };
+function draft(name: string, edits: DraftEdits = {}): ServiceDraft {
+	return { type: "service", id: `d-${name}`, name, slug: name, image: `ghcr.io/acme/${name}:1.2`, createdMs: 5, edits };
 }
 
 describe("buildRows", () => {

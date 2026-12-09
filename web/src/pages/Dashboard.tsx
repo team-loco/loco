@@ -17,7 +17,15 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
-import { DRAFT_PARAM, newJobPath, newResourcePath, resourcePath, resourcesPath, settingsPath } from "@/lib/routes";
+import {
+	DRAFT_PARAM,
+	newBucketPath,
+	newJobPath,
+	newResourcePath,
+	resourcePath,
+	resourcesPath,
+	settingsPath,
+} from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
 import { JobsSection } from "@/pages/dashboard/JobsSection";
@@ -124,6 +132,7 @@ export function Dashboard() {
 							<NewResourceMenu
 								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
 								jobHref={newJobPath(orgId, workspaceId, { env: active.slug })}
+								bucketHref={newBucketPath(orgId, workspaceId, { env: active.slug })}
 								disabled={false}
 							/>
 						}

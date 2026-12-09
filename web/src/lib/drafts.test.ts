@@ -4,6 +4,10 @@ import { RegionAvailability, RegionInfoSchema } from "@gen/loco/resource/v1/reso
 
 import {
 	addDraft,
+	bucketRegion,
+	editBucketDraft,
+	draftSearchFields,
+	setDraftDescription,
 	draftIsPublic,
 	draftRegions,
 	draftSource,
@@ -12,11 +16,12 @@ import {
 	editDraft,
 	parseDrafts,
 	removeDraft,
-	type Draft,
+	type BucketDraft,
+	type ServiceDraft,
 } from "./drafts";
 
-function draft(id: string, name = id): Draft {
-	return { id, name, slug: name, image: `ghcr.io/acme/${name}:1`, createdMs: 1, edits: {} };
+function draft(id: string, name = id): ServiceDraft {
+	return { type: "service", id, name, slug: name, image: `ghcr.io/acme/${name}:1`, createdMs: 1, edits: {} };
 }
 
 describe("draftsKey", () => {
@@ -115,5 +120,46 @@ describe("draftSource", () => {
 		const source = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
 		expect(draftSource({ ...draft("a"), image: "", edits: { source } })).toBe("acme/web");
 		expect(draftSource(draft("b", "shop"))).toBe("ghcr.io/acme/shop");
+	});
+});
+
+function bucket(id: string, edits: BucketDraft["edits"] = {}): BucketDraft {
+	return { type: "bucket", id, name: id, slug: id, createdMs: 1, edits };
+}
+
+describe("bucket drafts", () => {
+	const regions = [create(RegionInfoSchema, { region: "us-va-1" }), create(RegionInfoSchema, { region: "us-ca-1" })];
+
+	test("are stored and read back with their rules", () => {
+		const drafts = [bucket("a", { region: "us-ca-1", rules: [{ prefix: "tmp/", days: "7" }] }), draft("b")];
+		expect(parseDrafts(JSON.parse(JSON.stringify(drafts)))).toEqual(drafts);
+	});
+
+	test("a draft without a known type is dropped", () => {
+		const { type: _type, ...untyped } = bucket("a");
+		expect(parseDrafts([untyped, { ...bucket("b"), type: "database" }])).toEqual([]);
+	});
+
+	test("the region is the chosen one, else the default, else none", () => {
+		expect(bucketRegion(bucket("a", { region: "us-ca-1" }), regions, "us-va-1")).toBe("us-ca-1");
+		expect(bucketRegion(bucket("a"), regions, "us-va-1")).toBe("us-va-1");
+		expect(bucketRegion(bucket("a"), regions, "")).toBe("");
+		expect(draftRegions(bucket("a"), regions, "us-va-1")).toEqual(["us-va-1"]);
+		expect(draftRegions(bucket("a"), regions, "")).toEqual([]);
+	});
+
+	test("edits reach only a bucket draft, and a description reaches either kind", () => {
+		const drafts = [bucket("a"), draft("b")];
+		const edited = editBucketDraft(editBucketDraft(drafts, "a", { region: "us-ca-1" }), "b", { region: "us-ca-1" });
+		expect(edited[0]?.edits).toEqual({ region: "us-ca-1" });
+		expect(edited[1]).toEqual(draft("b"));
+		const described = setDraftDescription(setDraftDescription(drafts, "a", "files"), "b", "web");
+		expect(described.map((d) => d.edits.description)).toEqual(["files", "web"]);
+	});
+
+	test("have no sizing and list under the word bucket", () => {
+		expect(draftSizing(bucket("a"), { cpu: "1", memory: "1Gi", minReplicas: 1, cpuTarget: 65 })).toBeUndefined();
+		expect(draftSearchFields(bucket("a"))).toEqual(["bucket"]);
+		expect(draftSource(bucket("a"))).toBe("");
 	});
 });

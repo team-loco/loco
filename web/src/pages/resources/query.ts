@@ -13,7 +13,7 @@ import {
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { resourcesPollMs } from "@/hooks/useWorkspaceDeployments";
 import { tokenPager } from "@/lib/paging";
-import type { Draft } from "@/lib/drafts";
+import { draftSearchFields, type Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
 import { ALL, DRAFT, ENV_PREFIX, NOT_DEPLOYED, STATUS_FILTERS } from "./table";
@@ -64,12 +64,7 @@ export function shownDrafts<T extends { draft: Draft }>(
 	return drafts.filter((d) => {
 		const names = regions(d);
 		if (filter.region !== ALL && !names.includes(filter.region)) return false;
-		return (
-			q === "" ||
-			[d.draft.name, d.draft.image, d.draft.edits.source?.repository ?? "", ...names].some((f) =>
-				f.toLowerCase().includes(q),
-			)
-		);
+		return q === "" || [d.draft.name, ...draftSearchFields(d.draft), ...names].some((f) => f.toLowerCase().includes(q));
 	});
 }
 
