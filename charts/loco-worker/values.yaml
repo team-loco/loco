@@ -349,6 +349,35 @@ controller:
       cpu: "2"
       memory: 256Mi
 
+# Each bucket runs its own RustFS server: one pod with one volume in the bucket's environment.
+# @schema additionalProperties: false
+buckets:
+  # @schema additionalProperties: false
+  image:
+    repository: rustfs/rustfs
+    # @schema required; minLength: 1
+    tag: 1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+
+  # RustFS 1.0.7 measured 80 MiB resident idle and at most 280 MiB (215 MiB heap) through 2,000
+  # small writes, 50 20 MiB writes and a 200 MiB multipart upload under a 512Mi limit.
+  # @schema skipProperties
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+  # StorageClass of each bucket's volume; empty uses the cluster's default class.
+  storageClassName: ""
+
+  # @schema additionalProperties: false
+  route:
+    # Longest a single request may take; 0s lets a large upload or download run while it keeps moving.
+    requestTimeout: 0s
+    # A request that sends and receives nothing for this long ends.
+    streamIdleTimeout: 5m
+
 # @schema additionalProperties: false
 registry:
   # @schema enum: [static, token]
@@ -1023,6 +1052,8 @@ workloadCollector:
               - &parseRoute merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+$$"), "upsert") where cache["cluster"] != nil
               - &setNamespace set(attributes["k8s.namespace.name"], cache["namespace"]) where cache["namespace"] != nil
               - &setResource set(attributes["loco.resource.id"], cache["resource"]) where cache["resource"] != nil
+              # A signed S3 URL is a credential until it expires; only the parameter names stay.
+              - replace_pattern(attributes["http.url"], "(?i)([?&](x-amz-[^=&]*|signature|awsaccesskeyid)=)[^&]*", "$${1}REDACTED")
         log_statements:
           - context: log
             statements: *dropRecordTenancy
@@ -1033,6 +1064,7 @@ workloadCollector:
               - merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+/match/[0-9]+/[^/]+$$"), "upsert") where cache["cluster"] != nil
               - *setResource
               - *setNamespace
+              - replace_pattern(attributes["path"], "(?i)([?&](x-amz-[^=&]*|signature|awsaccesskeyid)=)[^&]*", "$${1}REDACTED")
         metric_statements:
           - context: datapoint
             statements: *dropRecordTenancy

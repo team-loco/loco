@@ -77,6 +77,10 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 	if operator.HealthyAfterSeconds == nil {
 		return reconcilerSetup{}, errHealthyAfterMissing
 	}
+	buckets, err := controller.ParseBucketConfig(operator.RawBucketConfig)
+	if err != nil {
+		return reconcilerSetup{}, fmt.Errorf("bucket configuration: %w", err)
+	}
 	if operator.RegistryTokenMode && operator.PullSecretName != "" {
 		return reconcilerSetup{}, errStaticSecretInTokenMode
 	}
@@ -103,6 +107,7 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 			MinReadySeconds: *operator.MinReadySeconds,
 			DrainSeconds:    *operator.DrainSeconds,
 			HealthyAfter:    time.Duration(*operator.HealthyAfterSeconds) * time.Second,
+			Buckets:         buckets,
 		}
 		return reconciler.SetupWithManager(mgr)
 	}
