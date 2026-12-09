@@ -71,11 +71,14 @@ func createCommand(open func(context.Context, string) error) *cobra.Command {
 	flags.StringVar(&opts.Web, "web", "", "Public dashboard URL")
 	flags.StringVar(&opts.Name, "name", "", "App name, unique on GitHub")
 	flags.StringVar(&opts.Output, "output", "", "New environment file for the app's credentials")
-	flags.StringVar(&opts.Org, "org", "", "GitHub organization that owns the app; your personal account when empty")
+	flags.StringVar(&opts.Org, "org", "", "Organization on GitHub that owns the app; your personal account when empty")
 	flags.BoolVar(&opts.Public, "public", false, "Let other GitHub accounts install the app")
-	flags.StringVar(&opts.GitHubURL, "github-url", defaultGitHubURL, "GitHub's web host, as LOCO_GITHUB_URL")
 	flags.StringVar(
-		&opts.GitHubAPIURL, "github-api-url", defaultGitHubAPIURL, "GitHub's REST API, as LOCO_GITHUB_API_URL",
+		&opts.GitHubURL, "github-url", defaultGitHubURL, "Base URL of GitHub's web pages, as LOCO_GITHUB_URL",
+	)
+	flags.StringVar(
+		&opts.GitHubAPIURL, "github-api-url", defaultGitHubAPIURL,
+		"Base URL of GitHub's REST API, as LOCO_GITHUB_API_URL",
 	)
 	for _, name := range []string{"api", "web", "name", "output"} {
 		if err := command.MarkFlagRequired(name); err != nil {
