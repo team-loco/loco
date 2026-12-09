@@ -15,7 +15,13 @@ export function useTraffic(options: {
 }) {
 	const transport = useTransport();
 	const results = useQueries({
-		queries: TRAFFIC_METRICS.map((metric) => metricsQueryOptions(transport, { ...options, ...metric })),
+		queries: TRAFFIC_METRICS.map((metric) =>
+			metricsQueryOptions(transport, {
+				...options,
+				...metric,
+				aggregation: metric.aggregation === "rate" ? "increase" : metric.aggregation,
+			}),
+		),
 	});
 	return {
 		endMs: options.endMs ?? Math.max(...results.map((result) => result.dataUpdatedAt)),

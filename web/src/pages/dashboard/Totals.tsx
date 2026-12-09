@@ -373,7 +373,7 @@ function TrafficCard({
 	current,
 	prior,
 	stepMs,
-	windows,
+	timeWindow,
 	range,
 	state,
 	names,
@@ -387,7 +387,7 @@ function TrafficCard({
 	current: TrafficPoint[];
 	prior: TrafficPoint[];
 	stepMs: number;
-	windows: { current: TrafficWindow; prior: TrafficWindow };
+	timeWindow: TrafficWindow;
 	range: string;
 	state: "loading" | "error" | "ready";
 	names: ReadonlyMap<string, string> | undefined;
@@ -397,9 +397,9 @@ function TrafficCard({
 	buckets: readonly DeploymentBucket[];
 	nowMs: number;
 }) {
-	const perResource = trafficTotals(current, spec.field, stepMs, windows.current);
+	const perResource = trafficTotals(current, spec.field);
 	const total = sumTotals(perResource);
-	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field, stepMs, windows.prior)));
+	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field)));
 	const shown = state === "error" || total === undefined ? "—" : spec.format(total);
 	const rows = [...perResource.entries()]
 		.filter(([, amount]) => amount > 0)
@@ -467,12 +467,12 @@ function TrafficCard({
 			)}
 			<div className="relative mt-2">
 				<Sparkline
-					values={state === "ready" ? windowSeries(current, spec.field, stepMs, windows.current) : []}
+					values={state === "ready" ? windowSeries(current, spec.field, stepMs, timeWindow) : []}
 					fill={warn ? 0.12 : 0.08}
 					className={cn("h-[38px]", warn ? "text-warn" : "text-foreground")}
 				/>
 				{state === "ready" && (
-					<DeployMarkers markers={deployMarkers(buckets, windows.current.startMs, windows.current.endMs, nowMs)} />
+					<DeployMarkers markers={deployMarkers(buckets, timeWindow.startMs, timeWindow.endMs, nowMs)} />
 				)}
 			</div>
 		</StatCard>
@@ -533,10 +533,7 @@ export function Totals({
 	const traffic = useTraffic(scope);
 	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
 	const prior = useTraffic({ ...scope, endMs: priorEndMs });
-	const windows = {
-		current: { startMs: traffic.endMs - spanMs, endMs: traffic.endMs },
-		prior: { startMs: priorEndMs - spanMs, endMs: priorEndMs },
-	};
+	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
 	const loading = retentionMs === undefined || traffic.isLoading;
 	const state = loading ? "loading" : traffic.error !== null ? "error" : "ready";
 	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
@@ -548,8 +545,8 @@ export function Totals({
 		{
 			workspaceId,
 			environmentId,
-			startTime: msToTimestamp(windows.current.startMs),
-			endTime: msToTimestamp(windows.current.endMs),
+			startTime: msToTimestamp(timeWindow.startMs),
+			endTime: msToTimestamp(timeWindow.endMs),
 			bucketCount: RANGE_BUCKETS[range],
 			maxResourceNames: MARKER_NAMES,
 		},
@@ -614,7 +611,7 @@ export function Totals({
 						current={traffic.points}
 						prior={prior.points}
 						stepMs={stepMs}
-						windows={windows}
+						timeWindow={timeWindow}
 						range={range}
 						state={state}
 						names={names}

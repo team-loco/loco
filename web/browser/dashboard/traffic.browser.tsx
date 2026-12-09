@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { dashboardApi, desktop, resources, setup } from "./dashboard-fixture";
 
-const rates: Record<string, number> = {
+const counts: Record<string, number> = {
 	"cluster.upstream_rq_completed": 10,
 	"cluster.upstream_rq_xx": 1,
 	"cluster.upstream_cx_rx_bytes_total": 1000,
@@ -34,7 +34,7 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 						resourceId,
 						points: [50, 30, 10].map((fraction) => ({
 							timestamp: timestampFromMs(end - ((end - start) * fraction) / 60),
-							value: rates[request.params!.metricName]!,
+							value: counts[request.params!.metricName]!,
 						})),
 					})),
 				};
@@ -56,13 +56,20 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 	const result = await setup("dashboard", desktop, api);
 	const totals = page.getByRole("region", { name: "Totals", exact: true });
 	for (const [label, value] of [
-		["Requests", "129.6K"],
-		["Errors", "13K"],
+		["Requests", "90"],
+		["Errors", "9"],
 	]) {
 		const card = totals.getByRole("group", { name: `${label}: ${value},`, exact: false });
 		await expect.element(card.getByText("0% vs prior 24h", { exact: true })).toBeVisible();
 	}
-	const card = totals.getByRole("group", { name: "Requests: 129.6K,", exact: false });
+	const card = totals.getByRole("group", { name: "Requests: 90,", exact: false });
+	expect(
+		api
+			.requests(ObservabilityService, "queryMetrics")
+			.some(
+				(req) => req.params!.metricName === "cluster.upstream_rq_completed" && req.params!.aggregation === "increase",
+			),
+	).toBe(true);
 	await card.hover();
 	await expect.element(card.getByRole("link", { name: new RegExp(`^${resources[0]!.name}`) })).toBeVisible();
 	const markers = () => card.element().querySelectorAll('[data-slot="deploy-marker"]');
