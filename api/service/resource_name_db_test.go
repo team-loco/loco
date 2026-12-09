@@ -28,6 +28,8 @@ func getResourceByName(
 		limits.Defaults(),
 		nil,
 		nil,
+		nil,
+		BucketConfig{},
 	)
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: scopes})
 	nameKey := &resourcev1.GetResourceSlugKey{WorkspaceId: workspaceID.String(), Slug: name}

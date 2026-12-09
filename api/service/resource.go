@@ -26,6 +26,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/purge"
@@ -66,9 +67,8 @@ var (
 		connect.CodeFailedPrecondition,
 		"loco.yaml names this resource by its slug, so the slug can't change here",
 	)
-	ErrClusterNotFound    = errors.New("cluster not found")
-	errSpecTypeMismatch   = errors.New("the spec does not match the resource type")
-	errBucketsUnsupported = rpcerr.NewCoded(connect.CodeUnimplemented, "buckets are not implemented yet")
+	ErrClusterNotFound  = errors.New("cluster not found")
+	errSpecTypeMismatch = errors.New("the spec does not match the resource type")
 
 	errDomainInUse          = rpcerr.NewCoded(connect.CodeAlreadyExists, "domain already in use")
 	errOnlyServiceResources = rpcerr.NewCoded(
@@ -99,6 +99,8 @@ type ResourceServer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
+	provider           secretkeys.Provider
+	buckets            BucketConfig
 }
 
 // NewResourceServer creates a new ResourceServer instance
@@ -110,6 +112,8 @@ func NewResourceServer(
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
+	provider secretkeys.Provider,
+	buckets BucketConfig,
 ) *ResourceServer {
 	return &ResourceServer{
 		clickhouse:         clickhouse,
@@ -120,6 +124,8 @@ func NewResourceServer(
 		defaults:           defaults,
 		clusterSilentAfter: clusterSilentAfter,
 		counts:             counts,
+		provider:           provider,
+		buckets:            buckets,
 	}
 }
 
@@ -148,6 +154,17 @@ func (s *ResourceServer) CreateResource(
 	resourceType, specJSON, err := s.newResourceSpec(req)
 	if err != nil {
 		return nil, err
+	}
+	var keys bucketKeys
+	if resourceType == genDb.ResourceTypeBucket {
+		env, envErr := resourceConfigurationEnvironment(ctx, s.queries, workspaceID, req.GetEnvironmentId())
+		if envErr != nil {
+			return nil, envErr
+		}
+		if keys, err = s.bucketKeys(ctx, env); err != nil {
+			return nil, err
+		}
+		defer keys.zero()
 	}
 
 	params := genDb.CreateResourceParams{
@@ -195,6 +212,22 @@ func (s *ResourceServer) CreateResource(
 				return domainErr
 			}
 		}
+		if resourceType == genDb.ResourceTypeBucket {
+			resource, getErr := qtx.GetResourceByID(ctx, resourceID)
+			if getErr != nil {
+				return fmt.Errorf("get bucket resource: %w", getErr)
+			}
+			if bucketErr := s.createBucket(
+				ctx,
+				qtx,
+				keys,
+				resource,
+				req.GetSpec().GetBucket(),
+				actionID,
+			); bucketErr != nil {
+				return bucketErr
+			}
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			ID:          actionID,
 			Name:        audit.ResourceCreated,
@@ -215,9 +248,6 @@ func newUpdateResourceParams(
 	resourceID uuid.UUID,
 	req *resourcev1.UpdateResourceRequest,
 ) (genDb.UpdateResourceParams, error) {
-	if req.GetBucketExpiryRules() != nil {
-		return genDb.UpdateResourceParams{}, errBucketsUnsupported
-	}
 	params := genDb.UpdateResourceParams{ID: resourceID, Description: req.Description, Slug: req.Slug}
 	if req.Name != nil {
 		name, ok := label(req.GetName())
@@ -232,13 +262,17 @@ func newUpdateResourceParams(
 	return params, nil
 }
 
-// newResourceSpec checks the configuration a new service or job starts with and encodes it.
+// newResourceSpec checks the configuration a new service, job or bucket starts with and encodes it.
 func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) (genDb.ResourceType, []byte, error) {
 	switch {
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_SERVICE && req.GetSpec().GetService() != nil:
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB && req.GetSpec().GetJob() != nil:
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET && req.GetSpec().GetBucket() != nil:
-		return "", nil, errBucketsUnsupported
+		specJSON, err := protojson.Marshal(req.GetSpec().GetBucket())
+		if err != nil {
+			return "", nil, fmt.Errorf("marshal resource spec: %w", err)
+		}
+		return genDb.ResourceTypeBucket, specJSON, nil
 	default:
 		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
 			WithCause(errSpecTypeMismatch)
@@ -314,7 +348,7 @@ func (s *ResourceServer) createAppDomain(
 
 func resourceConfigurationEnvironment(
 	ctx context.Context,
-	qtx *genDb.Queries,
+	qtx genDb.Querier,
 	workspaceID uuid.UUID,
 	requestedID string,
 ) (genDb.Environment, error) {
@@ -458,6 +492,13 @@ func (s *ResourceServer) UpdateResource(
 			}
 			maps.Copy(changes, jobChanges)
 		}
+		if req.GetBucketExpiryRules() != nil {
+			bucketChanges, updateErr := s.updateBucketRules(ctx, qtx, resource, environmentID, req)
+			if updateErr != nil {
+				return updateErr
+			}
+			maps.Copy(changes, bucketChanges)
+		}
 		if req.GetRegions() != nil {
 			regionChanges, updateErr := s.updateRegions(ctx, qtx, resource, req)
 			if updateErr != nil {
@@ -466,26 +507,11 @@ func (s *ResourceServer) UpdateResource(
 			maps.Copy(changes, regionChanges)
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
-			if resource.Type == genDb.ResourceTypeJob {
-				return errJobFailurePolicy
+			policyChanges, updateErr := updateFailurePolicy(ctx, qtx, resource, environmentID, policy)
+			if updateErr != nil {
+				return updateErr
 			}
-			if resource.Type != genDb.ResourceTypeService {
-				return errOnlyServiceResources
-			}
-			params, policyErr := failurePolicyParams(resourceID, environmentID, policy)
-			if policyErr != nil {
-				return policyErr
-			}
-			before, getErr := qtx.GetResourceEnvironment(ctx, genDb.GetResourceEnvironmentParams{
-				ResourceID: resourceID, EnvironmentID: environmentID,
-			})
-			if getErr != nil {
-				return fmt.Errorf("get resource failure policy: %w", getErr)
-			}
-			if _, updateErr := qtx.SetResourceEnvironmentDeployPolicy(ctx, params); updateErr != nil {
-				return fmt.Errorf("set resource failure policy: %w", updateErr)
-			}
-			maps.Copy(changes, failurePolicyChanges(before, params))
+			maps.Copy(changes, policyChanges)
 		}
 		if metadataChanged {
 			if metadataErr := updateResourceMetadata(ctx, qtx, resource, updateParams); metadataErr != nil {
@@ -531,6 +557,36 @@ func resourceChanges(before genDb.Resource, update genDb.UpdateResourceParams) m
 	return changes
 }
 
+// updateFailurePolicy stores a service's failure policy in the environment.
+func updateFailurePolicy(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resource genDb.Resource,
+	environmentID uuid.UUID,
+	policy *deploymentv1.FailurePolicy,
+) (map[string]audit.Change, error) {
+	if resource.Type == genDb.ResourceTypeJob {
+		return nil, errJobFailurePolicy
+	}
+	if resource.Type != genDb.ResourceTypeService {
+		return nil, errOnlyServiceResources
+	}
+	params, err := failurePolicyParams(resource.ID, environmentID, policy)
+	if err != nil {
+		return nil, err
+	}
+	before, err := qtx.GetResourceEnvironment(ctx, genDb.GetResourceEnvironmentParams{
+		ResourceID: resource.ID, EnvironmentID: environmentID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get resource failure policy: %w", err)
+	}
+	if _, err = qtx.SetResourceEnvironmentDeployPolicy(ctx, params); err != nil {
+		return nil, fmt.Errorf("set resource failure policy: %w", err)
+	}
+	return failurePolicyChanges(before, params), nil
+}
+
 // failurePolicyChanges pairs each failure policy setting with its value before and after.
 func failurePolicyChanges(
 	before genDb.ResourceEnvironment,
@@ -566,7 +622,7 @@ func lockResourceUpdate(
 	req *resourcev1.UpdateResourceRequest,
 	metadataChanged bool,
 ) (uuid.UUID, error) {
-	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil
+	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil || req.GetBucketExpiryRules() != nil
 	if changesPlacements {
 		if err := ensureOrganizationActive(ctx, qtx, resourceID); err != nil {
 			return uuid.Nil, err
@@ -796,6 +852,9 @@ func (s *ResourceServer) ScaleResource(
 		}
 		if currentResource.Type == genDb.ResourceTypeJob {
 			return s.scaleJobDeployments(ctx, qtx, currentResource, env.ID, req)
+		}
+		if currentResource.Type != genDb.ResourceTypeService {
+			return errOnlyServiceResources
 		}
 		return s.scaleCurrentDeployments(ctx, qtx, currentResource, env.ID, req)
 	})
@@ -1247,17 +1306,24 @@ func (s *ResourceServer) ListResourceOutputs(
 		}
 		outputs := []*resourcev1.ResourceOutput{}
 		for _, output := range varref.Outputs(target.slug, target.target) {
-			outputs = append(outputs, &resourcev1.ResourceOutput{Key: output.Key, Value: output.Value, BuiltIn: true})
+			value := output.Value
+			if output.Secret {
+				value = ""
+			}
+			outputs = append(outputs, &resourcev1.ResourceOutput{
+				Key: output.Key, Value: value, BuiltIn: true, Secret: output.Secret,
+			})
 		}
 		resolved := resolvableVariables(references.environment, target.slug, target.target)
 		for _, key := range slices.Sorted(maps.Keys(resolved)) {
 			outputs = append(outputs, &resourcev1.ResourceOutput{Key: key, Value: resolved[key]})
 		}
 		resources = append(resources, &resourcev1.ResourceOutputs{
-			ResourceId:   target.id.String(),
-			ResourceSlug: target.slug,
-			Outputs:      outputs,
-			UsedBy:       slices.Sorted(slices.Values(usedBy[target.slug])),
+			ResourceId:    target.id.String(),
+			ResourceSlug:  target.slug,
+			Outputs:       outputs,
+			UsedBy:        slices.Sorted(slices.Values(usedBy[target.slug])),
+			KeysCreatedAt: optionalTimestamp(target.keysCreatedAt),
 		})
 	}
 	return &resourcev1.ListResourceOutputsResponse{Resources: resources}, nil

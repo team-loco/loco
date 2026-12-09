@@ -92,6 +92,11 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
+	// RevealBucketKeys requires resource:write, as writing what reads the keys does.
+	RevealBucketKeys = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
 	// ReadBucketObjects requires resource:read: listing a bucket and linking to an object.
 	ReadBucketObjects = Action{
 		entityType: db.EntityTypeResource,

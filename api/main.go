@@ -409,6 +409,8 @@ func newDeps(
 		return nil, fmt.Errorf("verify the transit keys: %w", err)
 	}
 	secretKeyProvider := transitKeys.Provider
+	buckets := ac.Buckets
+	buckets.HTTPClient = newOutboundHTTPClient()
 	clusterAuthenticator := service.NewClusterAuthenticator(queries, ac.Agent.AssertionMaxLifetime)
 	registryConfig := service.RegistryConfig{
 		TokenMode:              ac.RegistryAuth.TokenMode(),
@@ -539,6 +541,7 @@ func newDeps(
 		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
 		resource: service.NewResourceServer(
 			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges,
+			secretKeyProvider, buckets,
 		),
 		deployment: service.NewDeploymentServer(
 			pool,

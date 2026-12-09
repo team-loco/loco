@@ -40,11 +40,14 @@ type newDeployment struct {
 	params  genDb.CreateDeploymentParams
 	service *deploymentv1.ServiceDeploymentSpec
 	// job is set in place of service for a job.
-	job      *deploymentv1.JobDeploymentSpec
-	resolved varref.Resolved
-	targets  []placementTarget
-	render   func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
-	restores bool
+	job *deploymentv1.JobDeploymentSpec
+	// bucket is set in place of service for a bucket, which runs on bucketPlatform.
+	bucket         *deploymentv1.BucketSpec
+	bucketPlatform string
+	resolved       varref.Resolved
+	targets        []placementTarget
+	render         func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
+	restores       bool
 }
 
 const deploymentRenderSpan = "deployment.render"
@@ -188,6 +191,9 @@ func createDeployment(
 }
 
 func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
+	if d.bucket != nil {
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Bucket{Bucket: d.bucket}}
+	}
 	if d.job != nil {
 		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: d.job}}
 	}
@@ -195,6 +201,9 @@ func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
 }
 
 func (d newDeployment) specJSON() ([]byte, error) {
+	if d.bucket != nil {
+		return deploymentSpecJSON(d.bucket)
+	}
 	if d.job != nil {
 		return deploymentSpecJSON(d.job)
 	}
@@ -209,6 +218,9 @@ func (d newDeployment) build() *deploymentv1.BuildSource {
 }
 
 func (d newDeployment) platform() string {
+	if d.bucket != nil {
+		return d.bucketPlatform
+	}
 	if d.job != nil {
 		return d.job.GetPlatform()
 	}
@@ -379,6 +391,8 @@ type placementRenderer struct {
 	// jobPaused and jobRuns are a job's pause and, by region, the runs its placements carry.
 	jobPaused bool
 	jobRuns   map[string]jobDesired
+	// bucket is a bucket's name and volume in the environment.
+	bucket genDb.Bucket
 }
 
 // newPlacementRenderer reads what rendering a resource's placements in an environment needs.
@@ -409,11 +423,14 @@ func newPlacementRenderer(
 		environmentName: env.Slug,
 		defaults:        defaults,
 	}
-	if resource.Type == genDb.ResourceTypeJob {
+	switch resource.Type {
+	case genDb.ResourceTypeJob:
 		render.jobPaused, render.jobRuns, err = loadJobDesired(ctx, qtx, resource, env.ID)
-		if err != nil {
-			return placementRenderer{}, err
-		}
+	case genDb.ResourceTypeBucket:
+		render.bucket, err = qtx.GetBucket(ctx, genDb.GetBucketParams{ResourceID: resource.ID, EnvironmentID: env.ID})
+	}
+	if err != nil {
+		return placementRenderer{}, fmt.Errorf("read %s placement inputs: %w", resource.Type, err)
 	}
 	return render, nil
 }
@@ -510,6 +527,16 @@ func (r placementRenderer) placementSpec(
 		jobSpec.CancelRunIDs = desired.cancelRunIDs
 		jobSpec.CancelJobUIDs = desired.cancelJobUIDs
 		appSpec.JobSpec = jobSpec
+
+	case genDb.ResourceTypeBucket:
+		appSpec.Type = locoControllerV1.ResourceTypeBucket
+		appSpec.Disk = ""
+		appSpec.BucketSpec = &locoControllerV1.BucketSpec{
+			BucketName:  r.bucket.BucketName,
+			VolumeSize:  r.bucket.VolumeSize,
+			HostName:    r.hostname,
+			ExpiryRules: bucketExpiryRules(deploymentSpec.GetBucket().GetExpiryRules()),
+		}
 
 	default:
 		return nil, fmt.Errorf("unknown resource type: %s", r.resource.Type)

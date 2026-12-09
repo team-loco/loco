@@ -1052,6 +1052,17 @@ type AuthState struct {
 	ExpiresAt time.Time  `json:"expiresAt"`
 }
 
+type Bucket struct {
+	ResourceID          uuid.UUID  `json:"resourceId"`
+	EnvironmentID       uuid.UUID  `json:"environmentId"`
+	BucketName          string     `json:"bucketName"`
+	VolumeSize          string     `json:"volumeSize"`
+	AccessKeyID         string     `json:"accessKeyId"`
+	KeysCreatedAt       time.Time  `json:"keysCreatedAt"`
+	PreviousAccessKeyID *string    `json:"previousAccessKeyId"`
+	PreviousExpiresAt   *time.Time `json:"previousExpiresAt"`
+}
+
 type Build struct {
 	ID                       uuid.UUID   `json:"id"`
 	ResourceID               uuid.UUID   `json:"resourceId"`
@@ -1537,17 +1548,18 @@ type ResourceRegionInput struct {
 }
 
 type Secret struct {
-	ID               uuid.UUID `json:"id"`
-	EnvironmentID    uuid.UUID `json:"environmentId"`
-	Name             string    `json:"name"`
-	Version          int32     `json:"version"`
-	Nonce            []byte    `json:"nonce"`
-	Ciphertext       []byte    `json:"ciphertext"`
-	FormatVersion    int16     `json:"formatVersion"`
-	CreatedByAuditID uuid.UUID `json:"createdByAuditId"`
-	UpdatedByAuditID uuid.UUID `json:"updatedByAuditId"`
-	CreatedAt        time.Time `json:"createdAt"`
-	UpdatedAt        time.Time `json:"updatedAt"`
+	ID               uuid.UUID  `json:"id"`
+	EnvironmentID    uuid.UUID  `json:"environmentId"`
+	ResourceID       *uuid.UUID `json:"resourceId"`
+	Name             string     `json:"name"`
+	Version          int32      `json:"version"`
+	Nonce            []byte     `json:"nonce"`
+	Ciphertext       []byte     `json:"ciphertext"`
+	FormatVersion    int16      `json:"formatVersion"`
+	CreatedByAuditID uuid.UUID  `json:"createdByAuditId"`
+	UpdatedByAuditID uuid.UUID  `json:"updatedByAuditId"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	UpdatedAt        time.Time  `json:"updatedAt"`
 }
 
 type SessionToken struct {

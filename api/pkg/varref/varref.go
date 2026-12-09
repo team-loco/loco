@@ -26,6 +26,15 @@ const (
 	PublicURL   = "PUBLIC_URL"
 )
 
+// Built-in outputs every bucket provides.
+const (
+	S3Endpoint        = "S3_ENDPOINT"
+	S3Region          = "S3_REGION"
+	S3Bucket          = "S3_BUCKET"
+	S3AccessKeyID     = "S3_ACCESS_KEY_ID"
+	S3SecretAccessKey = "S3_SECRET_ACCESS_KEY"
+)
+
 var (
 	ErrMalformed = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
@@ -108,16 +117,38 @@ type Target struct {
 	PublicHost string
 	// Env is its variables as written.
 	Env map[string]string
+	// Bucket is set for a bucket, which provides its S3 outputs in place of the others.
+	Bucket *Bucket
 }
 
-// Output is one built-in output of a resource.
+// Bucket is what a bucket provides to references.
+type Bucket struct {
+	Name        string
+	Region      string
+	AccessKeyID string
+	// SecretKeyName is the secret that holds its secret access key.
+	SecretKeyName string
+}
+
+// Output is one built-in output of a resource. A secret output's value is a reference to the
+// secret that holds it.
 type Output struct {
-	Key   string
-	Value string
+	Key    string
+	Value  string
+	Secret bool
 }
 
 // Outputs lists the built-in outputs of the resource named name.
 func Outputs(name string, t Target) []Output {
+	if b := t.Bucket; b != nil {
+		return []Output{
+			{Key: S3Endpoint, Value: "https://" + t.PublicHost},
+			{Key: S3Region, Value: b.Region},
+			{Key: S3Bucket, Value: b.Name},
+			{Key: S3AccessKeyID, Value: b.AccessKeyID},
+			{Key: S3SecretAccessKey, Value: Ref{Source: Secrets, Key: b.SecretKeyName}.String(), Secret: true},
+		}
+	}
 	outputs := []Output{{Key: PrivateHost, Value: name}}
 	if t.Port > 0 {
 		port := strconv.Itoa(int(t.Port))

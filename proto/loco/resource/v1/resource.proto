@@ -111,6 +111,9 @@ service ResourceService {
   // old pair stops working once the bucket's cluster applies the new one; resources that refer to
   // the keys get the new pair on their next deploy.
   rpc RotateBucketKeys(RotateBucketKeysRequest) returns (RotateBucketKeysResponse);
+  // RevealBucketKeys returns a bucket's current application keys in one environment, the pair
+  // S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
+  rpc RevealBucketKeys(RevealBucketKeysRequest) returns (RevealBucketKeysResponse);
   // ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
   // objects, each in key order.
   rpc ListBucketObjects(ListBucketObjectsRequest) returns (ListBucketObjectsResponse);
@@ -932,6 +935,17 @@ message RotateBucketKeysRequest {
 }
 
 message RotateBucketKeysResponse {}
+
+// RevealBucketKeysRequest names the bucket and the environment whose keys to return.
+message RevealBucketKeysRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message RevealBucketKeysResponse {
+  string access_key_id = 1;
+  string secret_access_key = 2;
+}
 
 // ListBucketObjectsRequest names the bucket, the environment and the page of one folder to list.
 message ListBucketObjectsRequest {

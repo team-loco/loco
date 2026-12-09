@@ -154,7 +154,17 @@ func (f *resourceStatusFixture) failed(t *testing.T, environmentID, clusterID uu
 }
 
 func (f *resourceStatusFixture) server() *ResourceServer {
-	return NewResourceServer(f.pool, f.queries, testServiceDefaults(), f.silentAfter, limits.Defaults(), nil, nil)
+	return NewResourceServer(
+		f.pool,
+		f.queries,
+		testServiceDefaults(),
+		f.silentAfter,
+		limits.Defaults(),
+		nil,
+		nil,
+		nil,
+		BucketConfig{},
+	)
 }
 
 func (f *resourceStatusFixture) statuses(t *testing.T) []*resourcev1.EnvironmentStatus {

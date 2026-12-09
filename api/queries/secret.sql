@@ -42,14 +42,14 @@ SELECT s.name, s.version,
        s.created_at, s.updated_at
 FROM secrets s
 JOIN audit_log a ON a.id = s.updated_by_audit_id
-WHERE s.environment_id = $1
+WHERE s.environment_id = $1 AND s.resource_id IS NULL
 ORDER BY s.name;
 
 -- name: CountSecrets :one
-SELECT COUNT(*) FROM secrets WHERE environment_id = $1;
+SELECT COUNT(*) FROM secrets WHERE environment_id = $1 AND resource_id IS NULL;
 
 -- name: ListSecretCiphertexts :many
-SELECT name, version, nonce, ciphertext, format_version
+SELECT name, version, nonce, ciphertext, format_version, resource_id
 FROM secrets
 WHERE environment_id = $1 AND name = ANY(sqlc.arg(names)::text[])
 ORDER BY name;
@@ -75,7 +75,7 @@ SET version = EXCLUDED.version,
 
 -- name: DeleteSecrets :many
 DELETE FROM secrets
-WHERE environment_id = $1 AND name = ANY(sqlc.arg(names)::text[])
+WHERE environment_id = $1 AND name = ANY(sqlc.arg(names)::text[]) AND resource_id IS NULL
 RETURNING name;
 
 -- name: ListPlacementSecretEnvs :many
@@ -85,7 +85,7 @@ WHERE environment_id = $1 AND NOT desired_deleted AND secret_env <> '{}'::jsonb
 ORDER BY id;
 
 -- name: ListEnvironmentSecretCiphertexts :many
-SELECT name, version, nonce, ciphertext, format_version
+SELECT name, version, nonce, ciphertext, format_version, resource_id
 FROM secrets
 WHERE environment_id = $1
 ORDER BY name;
@@ -104,11 +104,14 @@ WHERE s.environment_id = sqlc.arg(environment_id)
 
 -- name: ListEnvironmentTargets :many
 -- Every resource of the workspace with what references to it read in the environment: its latest
--- deployment there that was not canceled, and its domain there.
+-- deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
-       dom.domain AS domain
+       dom.domain AS domain,
+       b.bucket_name AS bucket_name,
+       b.access_key_id AS bucket_access_key_id,
+       b.keys_created_at AS bucket_keys_created_at
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -118,5 +121,21 @@ LEFT JOIN LATERAL (
 ) d ON true
 LEFT JOIN resource_domains dom
     ON dom.resource_id = r.id AND dom.environment_id = sqlc.arg(environment_id)
+LEFT JOIN buckets b
+    ON b.resource_id = r.id AND b.environment_id = sqlc.arg(environment_id)
 WHERE r.workspace_id = sqlc.arg(workspace_id)
 ORDER BY r.slug;
+
+-- name: UpsertBucketSecret :execrows
+-- Stores one application key a bucket owns under name; a row someone else owns stays as it is.
+INSERT INTO secrets (environment_id, resource_id, name, version, nonce, ciphertext, format_version,
+                     created_by_audit_id, updated_by_audit_id)
+VALUES (sqlc.arg(environment_id), sqlc.arg(resource_id), sqlc.arg(name), sqlc.arg(version), sqlc.arg(nonce),
+        sqlc.arg(ciphertext), sqlc.arg(format_version), sqlc.arg(audit_id), sqlc.arg(audit_id))
+ON CONFLICT (environment_id, name) DO UPDATE
+SET version = EXCLUDED.version,
+    nonce = EXCLUDED.nonce,
+    ciphertext = EXCLUDED.ciphertext,
+    updated_by_audit_id = EXCLUDED.updated_by_audit_id,
+    updated_at = NOW()
+WHERE secrets.resource_id = EXCLUDED.resource_id;

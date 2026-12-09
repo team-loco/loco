@@ -45,6 +45,7 @@ const (
 	ResourcePaused        = "resource.paused"
 	ResourceResumed       = "resource.resumed"
 	ResourceKeysRotated   = "resource.keys_rotated"
+	ResourceKeysRevealed  = "resource.keys_revealed"
 	JobRunCancelRequested = "job_run.cancel_requested"
 	BucketObjectDeleted   = "bucket_object.deleted"
 	DomainCreated         = "domain.created"
@@ -131,6 +132,7 @@ var Actions = []string{
 	ResourcePaused,
 	ResourceResumed,
 	ResourceKeysRotated,
+	ResourceKeysRevealed,
 	JobRunCancelRequested,
 	BucketObjectDeleted,
 	DomainCreated,

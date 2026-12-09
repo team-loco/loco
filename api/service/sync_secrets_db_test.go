@@ -29,7 +29,7 @@ func (f *deployFixture) storeSecret(t *testing.T, provider secretkeys.Provider, 
 	ctx := context.Background()
 	const version = int32(1)
 	secrets := f.secretServer(provider)
-	_, dek, err := secrets.environmentDEK(ctx, f.envID)
+	_, dek, err := environmentDEK(ctx, secrets.queries, secrets.provider, f.envID)
 	if err != nil {
 		t.Fatalf("environment dek: %v", err)
 	}

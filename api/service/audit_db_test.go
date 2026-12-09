@@ -191,6 +191,8 @@ func TestDeletingAResourceRecordsTheRequestAndTheEvent(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		nil,
+		BucketConfig{},
 	)
 	if _, err := server.DeleteResource(
 		f.owner,
@@ -265,6 +267,8 @@ func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		nil,
+		BucketConfig{},
 	)
 	if _, err := server.UpdateResource(f.owner, &resourcev1.UpdateResourceRequest{
 		ResourceId: resourceID.String(), Description: new("storefront"),

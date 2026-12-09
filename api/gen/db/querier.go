@@ -72,6 +72,7 @@ type Querier interface {
 	// API token queries
 	// -----------------------------------------------------------------------------
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) (CreateAPITokenRow, error)
+	CreateBucket(ctx context.Context, arg CreateBucketParams) error
 	CreateBuild(ctx context.Context, arg CreateBuildParams) (Build, error)
 	CreateBuildRegistryCredential(ctx context.Context, arg CreateBuildRegistryCredentialParams) (int64, error)
 	CreateCluster(ctx context.Context, arg CreateClusterParams) error
@@ -162,6 +163,7 @@ type Querier interface {
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
 	GetAuditUser(ctx context.Context, id uuid.UUID) (GetAuditUserRow, error)
 	GetAuthState(ctx context.Context, key string) ([]byte, error)
+	GetBucket(ctx context.Context, arg GetBucketParams) (Bucket, error)
 	GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 	GetBuildCluster(ctx context.Context, arg GetBuildClusterParams) (uuid.UUID, error)
 	GetBuildEventContext(ctx context.Context, id uuid.UUID) (GetBuildEventContextRow, error)
@@ -307,7 +309,7 @@ type Querier interface {
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
 	// Every resource of the workspace with what references to it read in the environment: its latest
-	// deployment there that was not canceled, and its domain there.
+	// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
@@ -513,6 +515,9 @@ type Querier interface {
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
 	RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmentKeyParams) (int64, error)
 	RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error)
+	// Makes access_key_id the bucket's current key and its current key the previous one, which
+	// works until previous_expires_at.
+	RotateBucketKeys(ctx context.Context, arg RotateBucketKeysParams) (Bucket, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
 	RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error)
 	// Entries sharing a started_at belong to one started sign-in.
@@ -568,6 +573,8 @@ type Querier interface {
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
+	// Stores one application key a bucket owns under name; a row someone else owns stays as it is.
+	UpsertBucketSecret(ctx context.Context, arg UpsertBucketSecretParams) (int64, error)
 	UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error)
 	UpsertJobRunAttempt(ctx context.Context, arg UpsertJobRunAttemptParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)
