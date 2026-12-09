@@ -19,6 +19,8 @@ const (
 	regionAttribute     = "loco.region"
 	sumMetricType       = "sum"
 	minAggregation      = "min"
+	rateAggregation     = "rate"
+	increaseAggregation = "increase"
 	noRecordedValueFlag = 1
 )
 
@@ -50,7 +52,7 @@ func (c *Client) QueryMetrics(
 	ctx context.Context,
 	req *MetricsQuery,
 ) ([]*observabilityv1.MetricSeries, error) {
-	if req.GetAggregation() == "rate" {
+	if agg := req.GetAggregation(); agg == rateAggregation || agg == increaseAggregation {
 		sums, err := c.queryTrafficMetrics(ctx, req, monotonicSums)
 		if err != nil {
 			return nil, err

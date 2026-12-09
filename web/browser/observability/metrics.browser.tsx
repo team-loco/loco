@@ -180,6 +180,28 @@ test("a lone metric sample has a visible dot beside a full series", async () => 
 		.toBe(1);
 });
 
+test("request totals show the recorded count while rates stay per second", async () => {
+	const api = controlsApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params!.metricName !== "cluster.upstream_rq_completed") return { series: [] };
+			const value = req.params!.aggregation === "increase" ? 3 : 0.044;
+			return {
+				series: [
+					{ resourceId: "", labels: { "loco.region": "us-ca-1" }, points: [{ timestamp: stamp(60_000), value }] },
+				],
+			};
+		},
+	});
+	await renderControls(api, "&view=metrics&range=1h");
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	const legend = card.getByRole("listitem");
+	await expect.element(legend.getByText("0.04req/s", { exact: true })).toBeVisible();
+	await card.getByRole("button", { name: "Total", exact: true }).click();
+	await expect.element(legend.getByText("3 requests", { exact: true })).toBeVisible();
+	await expect.element(card.getByText("2.64 requests", { exact: true })).not.toBeInTheDocument();
+	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.params?.aggregation).toBe("increase");
+});
+
 test("a metrics error stays visible while the minute refresh is pending", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	try {

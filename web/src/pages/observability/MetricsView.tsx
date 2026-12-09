@@ -38,14 +38,7 @@ import { ViewHeader } from "./ViewHeader";
 import { type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
 import { MetricActivity } from "./MetricActivity";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
-import {
-	errorPercentSeries,
-	pathLatencySeries,
-	regionalSeries,
-	requestTotalSeries,
-	REGION_LABEL,
-	regionalColors,
-} from "./metric-series";
+import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
 import { quoteValue, unquoteValue, type Token } from "./query";
 
 const REFRESH_MS = 60_000;
@@ -196,6 +189,7 @@ export function MetricsView() {
 		combineResources,
 		enabled,
 	};
+	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
 	const definitions = [
 		{
 			metricName: percent ? "k8s.pod.cpu.limit.utilization" : "k8s.pod.cpu.usage",
@@ -209,7 +203,7 @@ export function MetricsView() {
 			sumPods: !percent && !perPod,
 			byPod: perPod,
 		},
-		TRAFFIC_METRICS[0],
+		{ ...TRAFFIC_METRICS[0], aggregation: totalRequests ? "increase" : "rate" },
 		TRAFFIC_METRICS[1],
 		{ ...TRAFFIC_METRICS[3], aggregation: prefs.percentile },
 		{
@@ -366,12 +360,6 @@ export function MetricsView() {
 			/>
 		);
 	};
-	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
-	// Totals clip against the end the metrics query used when it fetched.
-	const requestWindow = (end: number) => ({ startMs: end - spanMs, endMs: end });
-	const requestSeries = totalRequests
-		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), requestWindow(endMs ?? queries[2]!.dataUpdatedAt))
-		: (series[2] ?? []);
 	const requestUnit = totalRequests ? " requests" : "req/s";
 	const trafficUnit = prefs.traffic === "5xx" ? "%" : requestUnit;
 	const latencySeries = pathMode
@@ -504,7 +492,7 @@ export function MetricsView() {
 									/>
 								)}
 							</div>,
-							prefs.traffic === "5xx" ? errorPercentSeries(series[2] ?? [], series[3] ?? []) : requestSeries,
+							prefs.traffic === "5xx" ? errorPercentSeries(series[2] ?? [], series[3] ?? []) : (series[2] ?? []),
 							prefs.traffic === "5xx" ? [3] : [],
 						)}
 						<MetricCard

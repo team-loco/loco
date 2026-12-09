@@ -2,7 +2,9 @@ package clickhouse
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -102,6 +104,98 @@ func TestGatewayRatesAndLatency(t *testing.T) {
 	}
 	if len(series) != 1 || len(series[0].GetPoints()) != 1 || math.Abs(series[0].GetPoints()[0].GetValue()-190) > 1e-9 {
 		t.Fatalf("p95 = %v, want 190", series)
+	}
+}
+
+func TestIncreaseSumsWholeCounterIncrements(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	type sample struct {
+		at, startAt int
+		value       float64
+		temporality int32
+		pod, region string
+	}
+	insert := func(s sample) {
+		t.Helper()
+		attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		attrs[regionAttribute], attrs["k8s.pod.uid"] = s.region, s.pod
+		err := f.conn.Exec(
+			t.Context(),
+			"INSERT INTO otel_metrics_sum (ResourceAttributes, MetricName, StartTimeUnix, TimeUnix, Value, "+
+				"AggregationTemporality, IsMonotonic) VALUES (?, ?, ?, ?, ?, ?, true)",
+			attrs, counterMetric, start.Add(time.Duration(s.startAt)*time.Second),
+			start.Add(time.Duration(s.at)*time.Second), s.value, s.temporality,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const before, otherRegion = -3600, "us-va-1"
+	query := func(aggregation string, from, to int) map[string][]float64 {
+		t.Helper()
+		req := metricsRequest(start.Add(time.Duration(from)*time.Second), start.Add(time.Duration(to)*time.Second))
+		req.MetricName, req.Aggregation, req.IntervalSeconds = counterMetric, aggregation, 60
+		req.Region, req.ByRegion = "", true
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := map[string][]float64{}
+		for _, s := range series {
+			region := s.GetLabels()[regionAttribute]
+			for _, point := range s.GetPoints() {
+				values[region] = append(values[region], point.GetValue())
+			}
+		}
+		return values
+	}
+	// Three requests between samples 6s before and 44s into the window: a rate counts 44/50 of them.
+	insert(
+		sample{at: -6, startAt: before, value: 100, temporality: cumulativeTemporality, pod: "a", region: testRegion},
+	)
+	insert(
+		sample{at: 44, startAt: before, value: 103, temporality: cumulativeTemporality, pod: "a", region: testRegion},
+	)
+	if got := query(rateAggregation, 0, 60)[testRegion]; len(got) != 1 || math.Abs(got[0]*60-2.64) > 1e-9 {
+		t.Fatalf("rate = %v, want 0.044/s", got)
+	}
+	if got, want := query(increaseAggregation, 0, 60)[testRegion], []float64{3}; !slices.Equal(got, want) {
+		t.Fatalf("increase = %v, want %v", got, want)
+	}
+	for _, s := range []sample{
+		// A lower count resets: the new accumulation counts whole, then continues.
+		{at: 54, startAt: before, value: 2, temporality: cumulativeTemporality, pod: "a", region: testRegion},
+		{at: 70, startAt: before, value: 7, temporality: cumulativeTemporality, pod: "a", region: testRegion},
+		{at: 30, startAt: 20, value: 4, temporality: deltaTemporality, pod: "b", region: testRegion},
+		// A sample on the boundary of two windows counts only in the later one.
+		{at: -30, startAt: before, value: 10, temporality: cumulativeTemporality, pod: "c", region: testRegion},
+		{at: 60, startAt: before, value: 16, temporality: cumulativeTemporality, pod: "c", region: testRegion},
+		// A new start time resets even when the count does not drop.
+		{at: -20, startAt: before, value: 50, temporality: cumulativeTemporality, pod: "d", region: testRegion},
+		{at: 80, startAt: 65, value: 50, temporality: cumulativeTemporality, pod: "d", region: testRegion},
+		// A stream that starts inside the window counts its first sample; one that started before does not.
+		{at: 100, startAt: 70, value: 9, temporality: cumulativeTemporality, pod: "e", region: testRegion},
+		{at: 100, startAt: before, value: 1000, temporality: cumulativeTemporality, pod: "f", region: testRegion},
+		{at: -10, startAt: before, value: 0, temporality: cumulativeTemporality, pod: "g", region: otherRegion},
+		{at: 30, startAt: before, value: 7, temporality: cumulativeTemporality, pod: "g", region: otherRegion},
+	} {
+		insert(s)
+	}
+	first, second, whole := query(increaseAggregation, 0, 60), query(increaseAggregation, 60, 120),
+		query(increaseAggregation, 0, 120)
+	for _, check := range []struct {
+		name string
+		got  map[string][]float64
+		want map[string][]float64
+	}{
+		{"first minute", first, map[string][]float64{testRegion: {3 + 2 + 4}, otherRegion: {7}}},
+		{"second minute", second, map[string][]float64{testRegion: {5 + 6 + 50 + 9}}},
+		{"both minutes", whole, map[string][]float64{testRegion: {3 + 2 + 4, 5 + 6 + 50 + 9}, otherRegion: {7}}},
+	} {
+		if !maps.EqualFunc(check.got, check.want, slices.Equal[[]float64]) {
+			t.Fatalf("%s increase = %v, want %v", check.name, check.got, check.want)
+		}
 	}
 }
 
