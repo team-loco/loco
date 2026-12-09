@@ -128,12 +128,6 @@ func TestParseRejects(t *testing.T) {
 			path: "queues",
 		},
 		{
-			name: "top-level buckets",
-			yaml: minimalFile + "buckets: {}\n",
-			err:  ErrNotSupportedYet,
-			path: "buckets",
-		},
-		{
 			name: "tracing on a service",
 			yaml: strings.Replace(minimalFile, "    image:", "    tracing: { enabled: true }\n    image:", 1),
 			err:  errUnknownKey,
@@ -181,13 +175,13 @@ func TestParseRejects(t *testing.T) {
 			name: "no services key",
 			yaml: "version: 1\npartial: api\n",
 			err:  ErrNothingDeclared,
-			path: "services or jobs",
+			path: "services, jobs or buckets",
 		},
 		{
 			name: "null services",
 			yaml: "version: 1\npartial: api\nservices: null\n",
 			err:  ErrNothingDeclared,
-			path: "services or jobs",
+			path: "services, jobs or buckets",
 		},
 		{
 			name: "service name without a letter or digit",
@@ -377,8 +371,8 @@ func TestParseReportsEveryStructuralError(t *testing.T) {
 }
 
 func TestNotSupportedYetMessage(t *testing.T) {
-	_, err := Parse([]byte(minimalFile + "buckets: {}\n"))
-	require.EqualError(t, err, "buckets: not supported yet")
+	_, err := Parse([]byte(minimalFile + "queues: {}\n"))
+	require.EqualError(t, err, "queues: not supported yet")
 }
 
 func TestParseSyntaxErrorCarriesLine(t *testing.T) {

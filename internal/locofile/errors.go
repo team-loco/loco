@@ -29,8 +29,17 @@ var (
 	ErrMaxRestartsMode        = fmt.Errorf("applies only to restart: %s", RestartOnFailure)
 	ErrDeployTimeout          = fmt.Errorf("must be between %d and %d seconds", MinDeployTimeout, MaxDeployTimeout)
 	ErrTraceSampling          = fmt.Errorf("must be a percent between 0 and %d", MaxTraceSampling)
-	ErrNameTaken              = errors.New("is also a service name; services and jobs share one set of names")
-	ErrJobTimeout             = fmt.Errorf("must be between 1 and %d seconds", MaxJobTimeout)
-	ErrJobRetries             = fmt.Errorf("must be between 0 and %d", MaxJobRetries)
-	ErrJobRegionIncomplete    = errors.New("cpu and memory are required")
+	ErrNameTaken              = errors.New(
+		"is also the name of a service or job; services, jobs and buckets share one set of names",
+	)
+	ErrJobTimeout          = fmt.Errorf("must be between 1 and %d seconds", MaxJobTimeout)
+	ErrJobRetries          = fmt.Errorf("must be between 0 and %d", MaxJobRetries)
+	ErrJobRegionIncomplete = errors.New("cpu and memory are required")
+	ErrBucketRegion        = errors.New("region is required; a bucket stores its objects in one region")
+	ErrBucketExpiryRules   = fmt.Errorf("at most %d rules", MaxBucketExpiryRules)
+	ErrBucketFolder        = errors.New(
+		"must be a folder such as tmp/ or exports/2026/: names ending in /, without a leading /",
+	)
+	ErrBucketExpiryDays     = fmt.Errorf("must be between 1 and %d days", MaxBucketExpiryDays)
+	ErrBucketFolderRepeated = errors.New("another rule covers the same folder")
 )
