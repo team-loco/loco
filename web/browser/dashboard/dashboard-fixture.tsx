@@ -159,10 +159,11 @@ export function dashboardApi() {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: (request) => ({
-				resources: request.type === ResourceType.JOB || request.query !== "" ? [] : resources,
-				totalCount: request.type === ResourceType.JOB ? 0 : 2,
-			}),
+			listWorkspaceResources: (request) => {
+				const matching = resources.filter((r) => request.type === ResourceType.UNSPECIFIED || r.type === request.type);
+				const found = request.query === "" ? matching : [];
+				return { resources: found, totalCount: found.length, facets: request.includeFacets ? {} : undefined };
+			},
 			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
 			getEnvironmentAllocation: () => ({}),
 			getResourceEnv: () => ({}),

@@ -1,9 +1,8 @@
 import { useNavigate } from "react-router";
-import type { ColumnSort } from "@tanstack/react-table";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
-import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
+import { listWorkspaceResources, queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { ResourceType, type JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -22,10 +21,13 @@ import { runDurationMs } from "@/pages/job/runs";
 import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
-import { Regions, useCells } from "./cells";
+import { plainCells, Regions, ResourceCellContext } from "./cells";
 import { GroupHeading } from "./GroupHeading";
 import { RowActions } from "./RowActions";
-import { ENV_PREFIX, regionNames, serverSorting, type ResourceRow } from "./table";
+import { useResourceGroup } from "./query";
+import { buildRows, ENV_PREFIX, GROUP_PAGE_SIZES, regionNames, serverSorting, type ResourceRow } from "./table";
+import { NO_BUCKET_USAGE } from "./useBucketUsage";
+import type { ResourceView } from "./useResourceView";
 
 const DAY_MS = 86_400_000;
 const PAST_BUCKETS = 200;
@@ -247,40 +249,43 @@ function columns(
 	];
 }
 
-/** The jobs of a page of resources, each with its last 24 hours of runs and next 24 hours of schedule on one line. */
-export function JobsGroup({
-	rows,
-	count,
-	environment,
-	sorting,
-	onSort,
-}: {
-	rows: ResourceRow[];
-	count: number | undefined;
-	environment: Environment;
-	sorting: ColumnSort[];
-	onSort: (sort: ColumnSort) => void;
-}) {
-	const { orgId, workspaceId, nowMs } = useCells();
+/** The first jobs matching the view, each with its last 24 hours of runs and next 24 hours of schedule on one line; nothing while there are none. */
+export function JobsGroup({ view, environment }: { view: ResourceView; environment: Environment }) {
+	const { orgId, workspaceId, nowMs, environments } = view.cells;
 	const pref = useTimePreferences();
 	const navigate = useNavigate();
+	const {
+		query: listed,
+		resources,
+		total,
+	} = useResourceGroup(view.listInput(ResourceType.JOB, GROUP_PAGE_SIZES.job), true);
 	const { query: activity } = useJobActivity({
 		environmentId: environment.id,
-		resourceIds: rows.map((row) => row.resource.id),
+		resourceIds: resources.map((resource) => resource.id),
 		windowMs: DAY_MS,
 		bucketCount: PAST_BUCKETS,
 		nowMs,
 	});
 	const activities = new Map((activity.data?.jobs ?? []).map((c) => [c.resourceId, c]));
+	const rows = buildRows(
+		resources,
+		resources.map(() => []),
+		environments,
+		environment.id,
+	);
+	const sorting = [view.state.sort];
 	const table = useDataTable("dashboard-jobs", {
 		columns: columns(environment, activities, nowMs, pref),
 		data: rows,
 		getRowId: (row) => row.resource.id,
-		...serverSorting(sorting, onSort),
+		...serverSorting(sorting, (sort) => void view.setState({ sort, page: null })),
 	});
+	if (listed.error !== null)
+		return <ErrorState error={listed.error} what="the jobs" rpc={listWorkspaceResources} onRetry={listed.refetch} />;
+	if (rows.length === 0) return null;
 	return (
-		<>
-			<GroupHeading kind="job" count={count} />
+		<ResourceCellContext value={plainCells(view.cells, NO_BUCKET_USAGE)}>
+			<GroupHeading kind="job" count={total} orgId={orgId} workspaceId={workspaceId} />
 			{activity.error !== null && (
 				<ErrorState
 					error={activity.error}
@@ -297,6 +302,6 @@ export function JobsGroup({
 					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }));
 				}}
 			/>
-		</>
+		</ResourceCellContext>
 	);
 }

@@ -89,7 +89,7 @@ function groupsApi(all: Resource[] = everything) {
 					count: all.filter((r) => r.type === type).length,
 				}));
 				return {
-					resources: request.pageSize === 1 ? matching.slice(0, 1) : matching,
+					resources: matching.slice(0, request.pageSize),
 					totalCount: matching.length,
 					facets: request.includeFacets ? { types } : undefined,
 				};
@@ -108,20 +108,67 @@ function groupsApi(all: Resource[] = everything) {
 		});
 }
 
-test("the dashboard groups services, jobs and buckets with their counts and lists each job once", async () => {
-	await setup("dashboard", desktop, groupsApi());
-	const headings = page.getByRole("region", { name: "Resources", exact: true }).getByRole("heading", { level: 3 });
+const manyServices = Array.from({ length: 30 }, (_, i) =>
+	create(ResourceSchema, {
+		id: `svc-${String(i)}`,
+		workspaceId: "wks-1",
+		slug: `service-${String(i)}`,
+		name: `service-${String(i).padStart(2, "0")}`,
+		type: ResourceType.SERVICE,
+		environmentStatuses: status("us-ca-1"),
+	}),
+);
+
+const card = () => page.getByRole("region", { name: "Resources", exact: true });
+
+test("each group lists its own page of its own type and takes its count from that query", async () => {
+	const { api } = await setup("dashboard", desktop, groupsApi());
+	const headings = card().getByRole("heading", { level: 3 });
 	await expect.element(headings.nth(0)).toMatchTextContent(/^Services\s*2$/);
 	await expect.element(headings.nth(1)).toMatchTextContent(/^Jobs\s*1$/);
 	await expect.element(headings.nth(2)).toMatchTextContent(/^Buckets\s*1$/);
-	const shown = page.getByRole("region", { name: "Resources", exact: true }).getByText(job.name, { exact: true });
+	const listed = api.requests(ResourceService, "listWorkspaceResources");
+	const groupRequest = (type: ResourceType) => listed.filter((r) => r.type === type);
+	expect(groupRequest(ResourceType.SERVICE)).toMatchObject([{ pageSize: 25, includeTotalCount: true }]);
+	expect(groupRequest(ResourceType.JOB)).toMatchObject([{ pageSize: 10, includeTotalCount: true }]);
+	expect(groupRequest(ResourceType.BUCKET)).toMatchObject([{ pageSize: 10, includeTotalCount: true }]);
+	expect(listed.filter((r) => r.type !== ResourceType.UNSPECIFIED && r.pageSize === 1)).toEqual([]);
+	const shown = card().getByText(job.name, { exact: true });
 	await expect.element(shown).toBeVisible();
 	expect(shown.elements()).toHaveLength(1);
 	await expect.element(page.getByRole("table", { name: "Jobs", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toHaveTextContent(job.name);
 });
 
-test("a group with no row on the page is left out", async () => {
+test("a job and a bucket show when more services exist than one page holds", async () => {
+	await setup("dashboard", desktop, groupsApi([...manyServices, job, bucket]));
+	await expect.element(card().getByRole("heading", { level: 3, name: /^Services\s*30$/ })).toBeVisible();
+	const serviceRows = page.getByRole("table", { name: "Services", exact: true }).getByRole("row");
+	await expect.poll(() => serviceRows.elements().length).toBe(26);
+	await expect.element(page.getByRole("table", { name: "Jobs", exact: true }).getByText(job.name)).toBeVisible();
+	await expect.element(page.getByRole("table", { name: "Buckets", exact: true }).getByText("uploads")).toBeVisible();
+});
+
+test("each group links to the resources page filtered to its type", async () => {
+	const { router } = await setup("dashboard", desktop, groupsApi(), "?env=production&q=a&sort=created.desc&size=50");
+	for (const [name, type] of [
+		["View all services", "service"],
+		["View all jobs", "job"],
+		["View all buckets", "bucket"],
+	] as const) {
+		await page.getByRole("link", { name, exact: true }).click();
+		await expect.poll(() => router.state.location.pathname).toMatch(/\/resources$/);
+		expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({
+			env: "production",
+			q: "a",
+			sort: "created.desc",
+			type,
+		});
+		await router.navigate(`/org/org-1/wks/wks-1?env=production&q=a&sort=created.desc&size=50`);
+	}
+});
+
+test("a group with no rows for the filters is left out", async () => {
 	await setup("dashboard", desktop, groupsApi(resources));
 	await expect.element(page.getByRole("heading", { level: 3, name: /^Services/ })).toBeVisible();
 	await expect.element(page.getByRole("heading", { level: 3, name: /^Jobs/ })).not.toBeInTheDocument();

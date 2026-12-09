@@ -121,10 +121,10 @@ export function tableApi() {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: (request) => ({
-				resources: request.type === ResourceType.JOB ? [] : resources,
-				totalCount: request.type === ResourceType.JOB ? 0 : 2,
-			}),
+			listWorkspaceResources: (request) => {
+				const matching = resources.filter((r) => request.type === ResourceType.UNSPECIFIED || r.type === request.type);
+				return { resources: matching, totalCount: matching.length };
+			},
 			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
 			listOrgResources: () => ({
 				resources: resources.map(({ id, name, slug, workspaceId }) => ({

@@ -4,7 +4,7 @@ import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
-import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { Dashboard } from "@/pages/Dashboard";
@@ -57,10 +57,13 @@ export function shellApi() {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: (req) => ({
-				resources: resources.filter((resource) => resource.name.includes(req.query)),
-				totalCount: resources.filter((resource) => resource.name.includes(req.query)).length,
-			}),
+			listWorkspaceResources: (req) => {
+				const matching = resources.filter(
+					(resource) =>
+						resource.name.includes(req.query) && (req.type === ResourceType.UNSPECIFIED || resource.type === req.type),
+				);
+				return { resources: matching, totalCount: matching.length };
+			},
 			listOrgResources: (req) => ({
 				resources: resources
 					.filter((resource) => resource.name.includes(req.query))

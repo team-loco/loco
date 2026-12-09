@@ -13,6 +13,9 @@ export interface BucketUsages {
 	failed: boolean;
 }
 
+/** The usage of no buckets. */
+export const NO_BUCKET_USAGE: BucketUsages = { usage: new Map(), loading: false, failed: false };
+
 /** The usage of the given buckets in one environment: one metrics batch per metric and one gateway read per bucket. */
 export function useBucketUsage(workspaceId: string, environmentId: string, bucketIds: readonly string[]): BucketUsages {
 	const transport = useTransport();

@@ -6,7 +6,6 @@ import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceS
 import {
 	ResourceOrder,
 	ResourceStatus,
-	type ResourceType,
 	type ListWorkspaceResourcesRequestSchema,
 	type ResourceFacets,
 } from "@gen/loco/resource/v1/resource_pb";
@@ -87,14 +86,26 @@ export function resourcesOrder(sort: Sort<string>, environments: readonly Enviro
 	};
 }
 
-/**
- * A polled page of resources with its total and pager. allRegionsInput is the request the All regions
- * count answers, undefined when the total answers it. A Draft-only list has no next page.
- */
-export function useResourcePage(
+const FACETS_REFRESH_MS = 60_000;
+
+/** The total, facets and All regions count of a set of filters; allRegionsInput is undefined when the total answers the latter. */
+export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: ResourcesInput | undefined) {
+	const counted = useConnectQuery(
+		listWorkspaceResources,
+		{ ...countInput, pageSize: 1, includeTotalCount: true, includeFacets: true },
+		{ placeholderData: keepPreviousData, staleTime: Infinity, refetchInterval: FACETS_REFRESH_MS },
+	);
+	const regionsTotal = useConnectQuery(
+		listWorkspaceResources,
+		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
+	).data?.totalCount;
+	const total = counted.data?.totalCount;
+	return { total, facets: counted.data?.facets, allRegions: allRegionsInput === undefined ? total : regionsTotal };
+}
+
+/** A polled page of resources with its pager. A Draft-only list has no next page. */
+export function useResourceList(
 	input: ResourcesInput,
-	countInput: ResourcesInput,
-	allRegionsInput: ResourcesInput | undefined,
 	tokens: readonly string[],
 	onTokens: (tokens: string[] | null) => void,
 	draftsOnly: boolean,
@@ -104,26 +115,22 @@ export function useResourcePage(
 		input,
 		tokens,
 		{ placeholderData: keepPreviousData, refetchInterval: (q) => resourcesPollMs(q.state.data?.resources) },
-		countInput,
+		null,
 		() => {
 			onTokens(null);
 		},
 	);
-	const regionsTotal = useConnectQuery(
-		listWorkspaceResources,
-		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
-	).data?.totalCount;
 	const pager = tokenPager(tokens, draftsOnly ? "" : listed.nextPageToken, (page) => {
 		if (!listed.query.isPlaceholderData) onTokens(page);
 	});
-	return { listed, pager, allRegions: allRegionsInput === undefined ? listed.total : regionsTotal };
+	return { listed, pager };
 }
 
-/** How many resources of one type the input's filters match, undefined until counted or when not wanted. */
-export function useTypeCount(input: ResourcesInput, type: ResourceType, enabled: boolean): number | undefined {
-	return useConnectQuery(
-		listWorkspaceResources,
-		enabled ? { ...input, type, pageSize: 1, includeTotalCount: true } : skipToken,
-		{ placeholderData: keepPreviousData },
-	).data?.totalCount;
+/** One type's first page of resources with that type's own total, polled like the resources list; nothing while not wanted. */
+export function useResourceGroup(input: ResourcesInput, wanted: boolean) {
+	const query = useConnectQuery(listWorkspaceResources, wanted ? { ...input, includeTotalCount: true } : skipToken, {
+		placeholderData: keepPreviousData,
+		refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
+	});
+	return { query, resources: query.data?.resources ?? [], total: query.data?.totalCount };
 }

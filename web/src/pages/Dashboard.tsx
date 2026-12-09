@@ -28,7 +28,7 @@ import {
 } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
-import { ResourcesTable } from "@/pages/resources/ResourcesTable";
+import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 import { tableSearch } from "@/pages/resources/table";
 import { Totals } from "@/pages/dashboard/Totals";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
@@ -142,11 +142,11 @@ export function Dashboard() {
 						hrefFor={hrefFor}
 						nowMs={nowMs}
 					/>
-					<ResourcesTable
+					<ResourceGroups
 						orgId={orgId}
 						workspaceId={workspaceId}
+						environment={active}
 						title="Resources"
-						grouped
 						actions={
 							<Button
 								variant="outline"

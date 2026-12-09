@@ -20,11 +20,11 @@ import {
 	FILTER_URL_KEYS,
 	cellSummary,
 	draftRows,
-	groupOf,
 	linkEnvironment,
 	replicasLabel,
 	tableParsers,
 	tableSearch,
+	typeSearch,
 	type ListRow,
 } from "./table";
 
@@ -204,13 +204,6 @@ describe("bucket rows", () => {
 		expect(row?.address).toBeNull();
 		expect(row?.replicas).toBeNull();
 	});
-
-	test("rows group by type, with drafts and every other type among the services", () => {
-		const job = create(ResourceSchema, { id: "j", name: "j", type: ResourceType.JOB });
-		const rows = [...buildRows([bucket, job, resource("api")], [[], [], []], envs, undefined)];
-		expect(rows.map(groupOf)).toEqual(["bucket", "job", "service"]);
-		expect(groupOf(draftRows([draft("web")], "e-prod", undefined, [], "")[0]!)).toBe("service");
-	});
 });
 
 describe("sort", () => {
@@ -343,5 +336,10 @@ describe("tableSearch", () => {
 		const search = "?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc&page=x&size=50&cols=a";
 		expect(tableSearch(search)).toBe("?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc");
 		expect(tableSearch("?size=50")).toBe("");
+	});
+
+	test("typeSearch sets the type on the kept search, filters and sort", () => {
+		expect(typeSearch("?env=staging&q=api&type=service&page=x", "job")).toBe("?env=staging&q=api&type=job");
+		expect(typeSearch("", "bucket")).toBe("?type=bucket");
 	});
 });

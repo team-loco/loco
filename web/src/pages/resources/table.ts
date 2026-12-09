@@ -27,6 +27,9 @@ export const ALL = "all";
 export const NOT_DEPLOYED = "not-deployed";
 export const PAGE_SIZES = [25, 50, 100] as const;
 
+/** How many resources each group of the dashboard lists. */
+export const GROUP_PAGE_SIZES = { service: 25, job: 10, bucket: 10 } as const;
+
 export const DRAFT = "draft";
 
 export const STATUS_FILTERS: {
@@ -231,13 +234,6 @@ export function replicasLabel(row: ListRow): string | null {
 
 export const ENV_PREFIX = "env-";
 
-/** The resource types the dashboard lists in a group of their own; every other row sits with the services. */
-export function groupOf(row: ListRow): "service" | "job" | "bucket" {
-	if (isDraftRow(row)) return "service";
-	if (row.resource.type === ResourceType.JOB) return "job";
-	return row.resource.type === ResourceType.BUCKET ? "bucket" : "service";
-}
-
 /** The options a table that sorts on the server takes for its sort state. */
 export function serverSorting(sorting: ColumnSort[], onSort: (sort: ColumnSort) => void) {
 	return {
@@ -304,6 +300,13 @@ export function tableSearch(search: string): string {
 	const kept = new URLSearchParams([...params].filter(([key]) => TABLE_PARAM_KEYS.has(key)));
 	const text = kept.toString();
 	return text === "" ? "" : `?${text}`;
+}
+
+/** The resources page's query string for one type, with the search, filters and sort of the page it links from. */
+export function typeSearch(search: string, type: string): string {
+	const params = new URLSearchParams(tableSearch(search));
+	params.set("type", type);
+	return `?${params.toString()}`;
 }
 
 export interface Filters {

@@ -59,17 +59,17 @@ function deployedMs(row: ListRow): number {
 	return Math.max(0, ...[...row.cells.values()].map((cell) => cell.deployedMs));
 }
 
-/** The columns of the resources table, whose first column heads the services group when `grouped`; the selected environment's status column shows by default, production when none is selected. */
+/** The columns of the resources table, whose first column is headed `nameHeader`; the selected environment's status column shows by default, production when none is selected. */
 export function resourceColumns(
 	environments: Environment[],
 	active: Environment | undefined,
-	grouped = false,
+	nameHeader = "Resource",
 ): DataColumn<ListRow>[] {
 	const shownSlug = active?.slug ?? "production";
 	return [
 		{
 			id: "name",
-			header: grouped ? "Service" : "Resource",
+			header: nameHeader,
 			size: 220,
 			minSize: 160,
 			maxSize: 360,
