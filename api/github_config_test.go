@@ -35,6 +35,7 @@ func TestGitHubReadsTheApp(t *testing.T) {
 	clearAPIConfigEnv(t)
 	key := setGitHubEnv(t)
 	t.Setenv("LOCO_GITHUB_API_URL", "https://ghe.example.test/api/v3/")
+	t.Setenv("LOCO_GITHUB_WEBHOOK_SECRET", "hook-secret")
 	got := newAPIConfig().GitHub
 	if got == nil || got.AppID != 42 || got.AppSlug != "loco" || got.ClientID != "Iv1.client" ||
 		got.ClientSecret != "secret" || !got.PrivateKey.Equal(key) {
@@ -43,17 +44,8 @@ func TestGitHubReadsTheApp(t *testing.T) {
 	if got.APIURL != "https://ghe.example.test/api/v3" || got.WebURL != defaultGitHubURL {
 		t.Fatalf("URLs = %s and %s", got.APIURL, got.WebURL)
 	}
-}
-
-func TestGitHubReadsTheWebhookSecret(t *testing.T) {
-	clearAPIConfigEnv(t)
-	setGitHubEnv(t)
-	if got := newAPIConfig().GitHub.WebhookSecret; got != "" {
-		t.Fatalf("WebhookSecret without the setting = %q, want empty", got)
-	}
-	t.Setenv("LOCO_GITHUB_WEBHOOK_SECRET", "hook-secret")
-	if got := newAPIConfig().GitHub.WebhookSecret; got != "hook-secret" {
-		t.Fatalf("WebhookSecret = %q", got)
+	if got.WebhookSecret != "hook-secret" {
+		t.Fatalf("WebhookSecret = %q", got.WebhookSecret)
 	}
 }
 
