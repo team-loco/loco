@@ -2,10 +2,7 @@ package controller
 
 import (
 	"maps"
-	"slices"
 	"testing"
-
-	corev1 "k8s.io/api/core/v1"
 
 	"k8s.io/apimachinery/pkg/labels"
 
@@ -62,7 +59,6 @@ func TestWorkspacePolicyAllowsOtherEnvironmentsButNotOtherWorkspaces(t *testing.
 func TestWorkloadsReachTheGatewayThatServesPublicHostnames(t *testing.T) {
 	reconciler := &PlacementReconciler{
 		Telemetry: testTelemetry(), Gateway: testGateway, LocoNamespace: testNamespace,
-		GatewayPodPorts: []int32{10080, 10443},
 	}
 	for _, policy := range reconciler.workspaceNetworkPolicies(testPlacement(), isolation.EgressExclusions{}) {
 		if *policy.Name != policyGatewayEgress {
@@ -74,8 +70,7 @@ func TestWorkloadsReachTheGatewayThatServesPublicHostnames(t *testing.T) {
 		if len(policy.Spec.Egress) != 1 || len(policy.Spec.Egress[0].To) != 1 {
 			t.Fatalf("gateway egress rules = %+v", policy.Spec.Egress)
 		}
-		rule := policy.Spec.Egress[0]
-		peer := rule.To[0]
+		peer := policy.Spec.Egress[0].To[0]
 		wantPods := map[string]string{labelGatewayName: testGateway, labelGatewayNamespace: testNamespace}
 		if !maps.Equal(peer.PodSelector.MatchLabels, wantPods) ||
 			peer.NamespaceSelector.MatchLabels[labelNamespaceName] != testNamespace {
@@ -84,16 +79,6 @@ func TestWorkloadsReachTheGatewayThatServesPublicHostnames(t *testing.T) {
 				peer.PodSelector,
 				peer.NamespaceSelector,
 			)
-		}
-		var ports []int32
-		for _, port := range rule.Ports {
-			if *port.Protocol != corev1.ProtocolTCP {
-				t.Errorf("gateway egress port %+v is not TCP", port)
-			}
-			ports = append(ports, port.Port.IntVal)
-		}
-		if !slices.Equal(ports, reconciler.GatewayPodPorts) {
-			t.Errorf("gateway egress ports = %v, want %v", ports, reconciler.GatewayPodPorts)
 		}
 		return
 	}

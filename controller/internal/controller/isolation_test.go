@@ -76,8 +76,7 @@ var _ = Describe("Workspace isolation", func() {
 
 	BeforeEach(func() {
 		reconciler = &PlacementReconciler{
-			Gateway:         testGateway,
-			GatewayPodPorts: []int32{10080, 10443},
+			Gateway: testGateway,
 
 			Client:        k8sClient,
 			APIReader:     k8sClient,
