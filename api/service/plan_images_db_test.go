@@ -80,7 +80,7 @@ func planImages(t *testing.T, f *deployFixture, p imagePlan) (*planv1.PlanRespon
 	server := NewPlanServer(
 		f.pool, f.queries, p.resolver, testRegistryHost, testServiceDefaults(),
 		testSecretConfig(), testClusterSilentAfter, p.counts,
-		nil, nil,
+		nil, nil, nil, BucketConfig{},
 	)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
@@ -138,7 +138,7 @@ func TestPlanRefusesAFileOverTheServiceLimitBeforeResolvingImages(t *testing.T) 
 	if !errors.Is(err, limits.ErrLimitReached) {
 		t.Fatalf("Plan = %v, want %v", err, limits.ErrLimitReached)
 	}
-	if !strings.Contains(err.Error(), "3 services and jobs and the limit is 2") {
+	if !strings.Contains(err.Error(), "3 services, jobs and buckets and the limit is 2") {
 		t.Fatalf("Plan = %v, want the count and the limit", err)
 	}
 	if len(resolver.calls) != 0 {

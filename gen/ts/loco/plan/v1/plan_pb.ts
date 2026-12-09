@@ -39,9 +39,10 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
   revision: bigint;
 
   /**
-   * confirm_destructive approves the plan's destructive operations: deleting a service this file
-   * owns and no longer declares, removing a region where a service is running, and stopping a
-   * running service that the file disables in this environment. Apply refuses a plan with
+   * confirm_destructive approves the plan's destructive operations: deleting a service, job or
+   * bucket this file owns and no longer declares (deleting a bucket deletes its objects),
+   * removing a region where a service is running, and stopping a running service that the file
+   * disables in this environment. Apply refuses a plan with
    * destructive operations unless it is set.
    *
    * @generated from field: bool confirm_destructive = 4;
@@ -122,9 +123,10 @@ export type ApplyRequestJson = {
   revision?: string;
 
   /**
-   * confirm_destructive approves the plan's destructive operations: deleting a service this file
-   * owns and no longer declares, removing a region where a service is running, and stopping a
-   * running service that the file disables in this environment. Apply refuses a plan with
+   * confirm_destructive approves the plan's destructive operations: deleting a service, job or
+   * bucket this file owns and no longer declares (deleting a bucket deletes its objects),
+   * removing a region where a service is running, and stopping a running service that the file
+   * disables in this environment. Apply refuses a plan with
    * destructive operations unless it is set.
    *
    * @generated from field: bool confirm_destructive = 4;
@@ -543,7 +545,8 @@ export type PlanOperation = Message<"loco.plan.v1.PlanOperation"> & {
   needsDeploy: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
+   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
+   * operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */
@@ -584,7 +587,8 @@ export type PlanOperationJson = {
   needsDeploy?: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
+   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
+   * operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */

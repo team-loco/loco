@@ -282,6 +282,10 @@ func flatten(state *State) map[string]string {
 }
 
 func diff(before, after *State) []Change {
+	if before != nil && before.Bucket == nil && after != nil && after.Bucket != nil {
+		// The environment does not hold the bucket yet.
+		before = nil
+	}
 	beforeFields := flatten(before)
 	afterFields := flatten(after)
 	if after != nil && after.Image != "" {

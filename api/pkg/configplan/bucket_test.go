@@ -13,6 +13,8 @@ const (
 	uploadsBucket = "uploads"
 	otherRegion   = "us-va-1"
 	bucketKeyName = "LOCO_BUCKET_KEY"
+	// fileBucketRules is how a plan shows fileBucket's expiry rules.
+	fileBucketRules = "[every object after 365 days, tmp/ after 7 days]"
 )
 
 func fileBucket() locofile.Bucket {
@@ -40,8 +42,8 @@ func TestNewBucketIsACreateOfItsRegionAndRules(t *testing.T) {
 		t.Fatalf("operation = %+v, want a bucket create", op)
 	}
 	want := []Change{
-		{Path: pathExpire, After: "[every object after 365 days, tmp/ after 7 days]"},
-		{Path: pathRegion, After: testRegion},
+		{Path: PathExpire, After: fileBucketRules},
+		{Path: PathRegion, After: testRegion},
 	}
 	if !reflect.DeepEqual(op.Changes, want) {
 		t.Fatalf("changes = %+v, want %+v", op.Changes, want)
@@ -67,8 +69,8 @@ func TestBucketRuleChangeIsAnUpdateThatKeepsTheBucket(t *testing.T) {
 		t.Fatalf("operation = %+v, want a non-destructive update", op)
 	}
 	want := []Change{{
-		Path: pathExpire, Before: "[every object after 30 days]",
-		After: "[every object after 365 days, tmp/ after 7 days]",
+		Path: PathExpire, Before: "[every object after 30 days]",
+		After: fileBucketRules,
 	}}
 	if !reflect.DeepEqual(op.Changes, want) {
 		t.Fatalf("changes = %+v, want %+v", op.Changes, want)
@@ -79,8 +81,8 @@ func TestMovingABucketToAnotherRegionIsAnError(t *testing.T) {
 	in := bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, liveBucket(otherRegion))
 	in.Clusters = append(in.Clusters, testCluster(otherRegion))
 	planErr := onlyError(t, compute(t, in), ErrBucketRegionFixed)
-	if planErr.Path != pathRegion {
-		t.Fatalf("error path = %q, want %q", planErr.Path, pathRegion)
+	if planErr.Path != PathRegion {
+		t.Fatalf("error path = %q, want %q", planErr.Path, PathRegion)
 	}
 }
 
@@ -89,6 +91,14 @@ func TestBucketOfAnotherEnvironmentIsAddedToThisOne(t *testing.T) {
 	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)))
 	if op.Kind != KindUpdate || op.Destructive {
 		t.Fatalf("operation = %+v, want an update that adds the bucket here", op)
+	}
+	want := []Change{
+		enabledChange,
+		{Path: PathExpire, After: fileBucketRules},
+		{Path: PathRegion, After: testRegion},
+	}
+	if !reflect.DeepEqual(op.Changes, want) {
+		t.Fatalf("changes = %+v, want %+v", op.Changes, want)
 	}
 }
 

@@ -89,6 +89,14 @@ func (s *PlanServer) Apply(
 		return nil, err
 	}
 
+	var keys bucketKeys
+	if addsBuckets(operations, planned.live) {
+		if keys, err = s.placer.bucketKeys(ctx, planned.env); err != nil {
+			return nil, err
+		}
+		defer keys.zero()
+	}
+
 	organizationID, err := s.queries.GetOrganizationIDByWorkspaceID(ctx, planned.env.WorkspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("get workspace organization: %w", err)
@@ -123,6 +131,8 @@ func (s *PlanServer) Apply(
 		a.appDomains = planned.appDomains
 		a.provisioning = len(req.GetProvision()) > 0
 		a.commit = req.GetCommit()
+		a.placer = s.placer
+		a.bucketKeys = keys
 		// Operations can change resources every environment shares; deploying builds changes only this one.
 		if len(operations) > 0 {
 			if lockErr := lockWorkspaceEnvironments(ctx, qtx, planned.env.WorkspaceID); lockErr != nil {
@@ -143,13 +153,8 @@ func (s *PlanServer) Apply(
 		); lockErr != nil {
 			return lockErr
 		}
-		for _, op := range operations {
-			opCtx, span := startServiceSpan(ctx, op.Service)
-			opErr := a.apply(opCtx, qtx, op)
-			tracespan.End(span, opErr)
-			if opErr != nil {
-				return opErr
-			}
+		if opsErr := a.applyAll(ctx, qtx, operations, int64(s.secrets.MaxPlacementBytes)); opsErr != nil {
+			return opsErr
 		}
 		if buildErr := a.deployBuilds(ctx, qtx); buildErr != nil {
 			return buildErr
