@@ -70,7 +70,7 @@ func newRepoPlanFixture(t *testing.T) *repoPlanFixture {
 func repoPlanServer(f *deployFixture, app *githubapp.App) *PlanServer {
 	return NewPlanServer(
 		f.pool, f.queries, &fakeResolver{digest: testDigest}, testRegistryHost, testServiceDefaults(),
-		testSecretConfig(), testClusterSilentAfter, limits.Defaults(), mustPurgeQueue(f.pool), app,
+		testSecretConfig(), testClusterSilentAfter, limits.Defaults(), mustPurgeQueue(f.pool), app, nil, BucketConfig{},
 	)
 }
 

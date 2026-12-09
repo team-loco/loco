@@ -150,7 +150,7 @@ func Compute(in Input) (Plan, error) {
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 		case exists && movesBucket(current, desired):
 			moved := ErrBucketRegionFixed.Detail("%s to %s", current.State.Bucket.Region, desired.Bucket.Region)
-			plan.Errors = append(plan.Errors, Error{Service: name, Path: pathRegion, Err: moved})
+			plan.Errors = append(plan.Errors, Error{Service: name, Path: PathRegion, Err: moved})
 		case !exists:
 			plan.Operations = append(plan.Operations, Operation{
 				Kind:        KindCreate,

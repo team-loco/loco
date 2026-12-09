@@ -28,9 +28,10 @@ message ApplyRequest {
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
   // revision is the environment revision the plan was computed against.
   int64 revision = 3;
-  // confirm_destructive approves the plan's destructive operations: deleting a service this file
-  // owns and no longer declares, removing a region where a service is running, and stopping a
-  // running service that the file disables in this environment. Apply refuses a plan with
+  // confirm_destructive approves the plan's destructive operations: deleting a service, job or
+  // bucket this file owns and no longer declares (deleting a bucket deletes its objects),
+  // removing a region where a service is running, and stopping a running service that the file
+  // disables in this environment. Apply refuses a plan with
   // destructive operations unless it is set.
   bool confirm_destructive = 4;
   // confirm_import approves the plan's import operations: existing services in the environment
@@ -149,7 +150,8 @@ message PlanOperation {
   bool destructive = 4;
   // needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs.
   bool needs_deploy = 5;
-  // RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
+  // RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
+  // operation acts on.
   loco.resource.v1.ResourceType type = 6;
 }
 

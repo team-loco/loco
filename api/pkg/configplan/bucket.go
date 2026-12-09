@@ -13,10 +13,11 @@ import (
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
-const (
-	pathRegion = "region"
-	pathExpire = "expire"
-)
+// PathExpire is the plan path of a bucket's expiry rules.
+const PathExpire = "expire"
+
+// PathRegion is the plan path of a bucket's region.
+const PathRegion = "region"
 
 var (
 	ErrBucketRegionFixed = rpcerr.NewCoded(
@@ -48,7 +49,7 @@ func SortedExpiryRules(rules []locofile.BucketExpiryRule) []locofile.BucketExpir
 }
 
 func flattenBucket(bucket *Bucket, fields map[string]string) {
-	fields[pathRegion] = bucket.Region
+	fields[PathRegion] = bucket.Region
 	rules := make([]string, 0, len(bucket.Expire))
 	for _, rule := range bucket.Expire {
 		folder := rule.Folder
@@ -57,7 +58,7 @@ func flattenBucket(bucket *Bucket, fields map[string]string) {
 		}
 		rules = append(rules, fmt.Sprintf("%s after %d days", folder, rule.Days))
 	}
-	fields[pathExpire] = formatList(rules)
+	fields[PathExpire] = formatList(rules)
 }
 
 // movesBucket reports whether the file puts a bucket that exists in the environment in another region.
@@ -70,9 +71,9 @@ func validateBucketRegion(name string, bucket *Bucket, clusters []appdomain.Clus
 	index := slices.IndexFunc(clusters, func(cluster appdomain.Cluster) bool { return cluster.Region == bucket.Region })
 	switch {
 	case index < 0:
-		return []Error{{Service: name, Path: pathRegion, Err: fmt.Errorf("%w: %s", ErrUnknownRegion, bucket.Region)}}
+		return []Error{{Service: name, Path: PathRegion, Err: fmt.Errorf("%w: %s", ErrUnknownRegion, bucket.Region)}}
 	case len(clusters[index].Domains) == 0:
-		return []Error{{Service: name, Path: pathRegion, Err: ErrBucketNoEndpoint.Detail("%s", bucket.Region)}}
+		return []Error{{Service: name, Path: PathRegion, Err: ErrBucketNoEndpoint.Detail("%s", bucket.Region)}}
 	}
 	return nil
 }

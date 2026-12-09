@@ -22,6 +22,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/githubapp"
+	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/purge"
@@ -62,6 +63,7 @@ type PlanServer struct {
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
 	purges       *purge.Queue
+	placer       *bucketPlacer
 	// github is nil on a server without the GitHub App.
 	github *githubapp.App
 }
@@ -80,8 +82,14 @@ func NewPlanServer(
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
 	github *githubapp.App,
+	provider secretkeys.Provider,
+	buckets BucketConfig,
 ) *PlanServer {
 	return &PlanServer{
+		placer: &bucketPlacer{
+			queries: queries, provider: provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
+			counts: counts, volumeSize: buckets.VolumeSize,
+		},
 		github:       github,
 		purges:       purges,
 		db:           db,
@@ -168,6 +176,10 @@ func (s *PlanServer) loadPlan(
 	if err == nil {
 		jobs, err = locofile.ResolveJobs(file, env.Slug)
 	}
+	var buckets map[string]locofile.Bucket
+	if err == nil {
+		buckets, err = locofile.ResolveBuckets(file, env.Slug)
+	}
 	mergeSpan.End()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
@@ -216,6 +228,7 @@ func (s *PlanServer) loadPlan(
 		Partial:          file.Partial,
 		Services:         services,
 		Jobs:             jobs,
+		Buckets:          buckets,
 		Disabled:         disabledKinds(file, env.Slug),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
@@ -332,12 +345,12 @@ func (s *PlanServer) checkServiceCount(file *locofile.File) error {
 	if err != nil {
 		return err
 	}
-	declared := len(file.Services) + len(file.Jobs)
+	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets)
 	if declared <= int(limit) {
 		return nil
 	}
 	return limits.ErrLimitReached.Detail(
-		"the file declares %d services and jobs and the limit is %d; "+
+		"the file declares %d services, jobs and buckets and the limit is %d; "+
 			"split it into partials or ask a Loco administrator to raise %s",
 		declared, limit, limits.ServicesPerFile.Env,
 	)
@@ -540,6 +553,9 @@ func liveState(
 	}
 	if job := resourceSpec.GetJob(); job != nil {
 		return liveJobState(ctx, queries, res, job, deployments)
+	}
+	if bucket := resourceSpec.GetBucket(); bucket != nil {
+		return liveBucketState(bucket), nil
 	}
 	spec := resourceSpec.GetService()
 
