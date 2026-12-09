@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
@@ -22,6 +24,7 @@ import (
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
@@ -30,6 +33,7 @@ import (
 	"github.com/team-loco/loco/controller/internal/managed"
 	"github.com/team-loco/loco/controller/internal/rustfs"
 	"github.com/team-loco/loco/controller/internal/tracing"
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -47,9 +51,12 @@ const (
 	bucketRootSecretBytes = 20
 	// gatewayHTTPSPort is the port of the gateway's HTTPS listeners; buckets never take plain HTTP.
 	gatewayHTTPSPort  = v1Gateway.PortNumber(443)
-	bucketInitRequeue = 5 * time.Second
 	bucketResync      = 10 * time.Minute
+	bucketRetry       = 30 * time.Second
 	bucketHTTPTimeout = 30 * time.Second
+	// A first start formats the volume; give it five minutes before liveness takes over.
+	bucketStartupPeriod   = 5
+	bucketStartupFailures = 60
 
 	bucketRootSecretSpan = "placement.bucket.root_secret"
 	bucketServerSpan     = "placement.bucket.server"
@@ -93,19 +100,27 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		return ctrl.Result{}, fmt.Errorf("ensure bucket server: %w", err)
 	}
 
+	// The pod watch reconciles again when the server becomes ready.
 	ready, err := r.observeBucketPod(ctx, app, now)
 	if err != nil || !ready {
-		return ctrl.Result{RequeueAfter: bucketInitRequeue}, err
+		return ctrl.Result{}, err
 	}
 
-	server := rustfs.New(r.BucketServer(app), app.Spec.Region,
+	server := rustfs.New(r.bucketServer(app), app.Spec.Region,
 		string(root.Data[bucketRootAccessKey]), string(root.Data[bucketRootSecretKey]), bucketHTTP)
 	var expiry time.Time
-	if err := tracing.Step(ctx, bucketBootstrapSpan, func(ctx context.Context) (err error) {
+	err = tracing.Step(ctx, bucketBootstrapSpan, func(ctx context.Context) (err error) {
 		expiry, err = bootstrapBucket(ctx, server, app.Spec.BucketSpec, pairs)
 		return err
-	}); err != nil {
-		return ctrl.Result{}, fmt.Errorf("set up bucket: %w", err)
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "bucket setup failed", "resource", app.Spec.ResourceID, "error", err)
+		setPlacementProblem(app, locov1alpha1.ProblemReconcileFailed, fmt.Sprintf("failed to set up bucket: %v", err))
+		// A server that converged on this revision keeps serving it while a repair fails.
+		if app.Status.Rollout.DeployedRevision == app.Status.ObservedPlacementRevision {
+			markBucketReady(app, wasHealthy, now)
+		}
+		return ctrl.Result{RequeueAfter: bucketRetry}, nil
 	}
 	markBucketReady(app, wasHealthy, now)
 	next := bucketResync
@@ -184,8 +199,12 @@ func randomHex(size int) (string, error) {
 
 // ensureBucketServer applies the StatefulSet, Service, ingress policy, route and route timeouts.
 func (r *PlacementReconciler) ensureBucketServer(ctx context.Context, app *locov1alpha1.Placement) error {
+	claim, err := r.bucketClaim(ctx, app)
+	if err != nil {
+		return err
+	}
 	objects := []runtime.ApplyConfiguration{
-		r.bucketStatefulSet(app),
+		r.bucketStatefulSet(app, claim),
 		bucketService(app),
 		r.bucketIngressPolicy(app),
 		r.bucketRoute(app),
@@ -199,7 +218,38 @@ func (r *PlacementReconciler) ensureBucketServer(ctx context.Context, app *locov
 	return r.applyBackendTrafficPolicy(ctx, r.bucketRouteTimeouts(app))
 }
 
-func (r *PlacementReconciler) bucketStatefulSet(app *locov1alpha1.Placement) *appsv1ac.StatefulSetApplyConfiguration {
+// bucketClaim is the spec of the bucket's volume claim template. A template never changes, so an existing
+// StatefulSet keeps its own; a new one takes the spec's size and the chart's StorageClass.
+func (r *PlacementReconciler) bucketClaim(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+) (*corev1ac.PersistentVolumeClaimSpecApplyConfiguration, error) {
+	size := resource.MustParse(app.Spec.BucketSpec.VolumeSize)
+	class := r.Buckets.StorageClassName
+	current := &appsv1.StatefulSet{}
+	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.PlacementName(app.Spec.ResourceID)}
+	err := r.Get(ctx, key, current)
+	if client.IgnoreNotFound(err) != nil {
+		return nil, fmt.Errorf("get bucket StatefulSet: %w", err)
+	}
+	if templates := current.Spec.VolumeClaimTemplates; err == nil && len(templates) > 0 {
+		size = *templates[0].Spec.Resources.Requests.Storage()
+		class = ptr.Deref(templates[0].Spec.StorageClassName, "")
+	}
+	claim := corev1ac.PersistentVolumeClaimSpec().
+		WithAccessModes(corev1.ReadWriteOnce).
+		WithResources(corev1ac.VolumeResourceRequirements().
+			WithRequests(corev1.ResourceList{corev1.ResourceStorage: size}))
+	if class != "" {
+		claim.WithStorageClassName(class)
+	}
+	return claim, nil
+}
+
+func (r *PlacementReconciler) bucketStatefulSet(
+	app *locov1alpha1.Placement,
+	claimSpec *corev1ac.PersistentVolumeClaimSpecApplyConfiguration,
+) *appsv1ac.StatefulSetApplyConfiguration {
 	name := locov1alpha1.PlacementName(app.Spec.ResourceID)
 	config := r.Buckets
 
@@ -211,6 +261,9 @@ func (r *PlacementReconciler) bucketStatefulSet(app *locov1alpha1.Placement) *ap
 		// An empty log directory sends logs to stdout, where the node collector reads them.
 		{Name: "RUSTFS_OBS_LOG_DIRECTORY", Value: ""},
 		{Name: "RUSTFS_OBS_LOGS_EXPORT_ENABLED", Value: "false"},
+		{Name: "RUSTFS_OBS_LOGGER_LEVEL", Value: config.LogLevel},
+		{Name: "RUSTFS_OBS_METER_INTERVAL", Value: strconv.Itoa(int(config.MetricsIntervalSeconds))},
+		{Name: "RUSTFS_OBS_SAMPLE_RATIO", Value: samplingRatio(config.TraceSamplingPercent)},
 		{Name: "RUSTFS_OBS_ENDPOINT", Value: r.Telemetry.otlpHTTPEndpoint()},
 		{Name: "RUSTFS_OBS_SERVICE_NAME", Value: app.Spec.Slug},
 		{Name: "RUSTFS_OBS_ENVIRONMENT", Value: app.Spec.EnvironmentName},
@@ -236,6 +289,9 @@ func (r *PlacementReconciler) bucketStatefulSet(app *locov1alpha1.Placement) *ap
 		WithEnv(env...).
 		WithEnvFrom(corev1ac.EnvFromSource().WithSecretRef(rootSecret)).
 		WithPorts(port).
+		WithStartupProbe(probe(bucketReadyPath).
+			WithPeriodSeconds(bucketStartupPeriod).
+			WithFailureThreshold(bucketStartupFailures)).
 		WithReadinessProbe(probe(bucketReadyPath)).
 		WithLivenessProbe(probe(bucketLivePath)).
 		WithResources(resources).
@@ -253,6 +309,7 @@ func (r *PlacementReconciler) bucketStatefulSet(app *locov1alpha1.Placement) *ap
 	podLabels := workloadLabels(app)
 	podLabels[labelAppKubernetesName] = name
 	podLabels[managed.LabelComponent] = componentPlacement
+	podLabels[locolabels.LabelResourceType] = resourceTypeBucket
 	template := corev1ac.PodTemplateSpec().
 		WithLabels(podLabels).
 		WithSpec(corev1ac.PodSpec().
@@ -260,13 +317,6 @@ func (r *PlacementReconciler) bucketStatefulSet(app *locov1alpha1.Placement) *ap
 			WithSecurityContext(podSecurity).
 			WithContainers(container))
 
-	storage := corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(app.Spec.BucketSpec.VolumeSize)}
-	claimSpec := corev1ac.PersistentVolumeClaimSpec().
-		WithAccessModes(corev1.ReadWriteOnce).
-		WithResources(corev1ac.VolumeResourceRequirements().WithRequests(storage))
-	if config.StorageClassName != "" {
-		claimSpec.WithStorageClassName(config.StorageClassName)
-	}
 	claim := corev1ac.PersistentVolumeClaim(bucketVolume, "").WithLabels(managedLabels(app)).WithSpec(claimSpec)
 	retention := appsv1ac.StatefulSetPersistentVolumeClaimRetentionPolicy().
 		WithWhenDeleted(appsv1.DeletePersistentVolumeClaimRetentionPolicyType).
@@ -300,16 +350,15 @@ func bucketService(app *locov1alpha1.Placement) *corev1ac.ServiceApplyConfigurat
 			WithPorts(port))
 }
 
-// bucketIngressPolicy admits the Loco namespace, where the gateway serves the bucket's hostname and the
-// controller sets the bucket up; workspace peers reach it through the environment's own policy.
+// bucketIngressPolicy admits the gateway, which serves the bucket's hostname, and the controller, which
+// sets the bucket up; workspace peers reach it through the environment's own policy.
 func (r *PlacementReconciler) bucketIngressPolicy(
 	app *locov1alpha1.Placement,
 ) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	name := locov1alpha1.PlacementName(app.Spec.ResourceID)
-	loco := metav1ac.LabelSelector().WithMatchLabels(map[string]string{labelNamespaceName: r.LocoNamespace})
-	peer := networkingv1ac.NetworkPolicyPeer().WithNamespaceSelector(loco)
+	controllerPeer := namespacedPodPeer(r.LocoNamespace, map[string]string{labelAppKubernetesName: controllerPodName})
 	rule := networkingv1ac.NetworkPolicyIngressRule().
-		WithFrom(peer).
+		WithFrom(r.gatewayPeer(), controllerPeer).
 		WithPorts(tcpPort(intstr.FromString(applicationPortName)))
 	return networkingv1ac.NetworkPolicy(getGatewayPolicyName(app), app.Namespace).
 		WithLabels(managedLabels(app)).

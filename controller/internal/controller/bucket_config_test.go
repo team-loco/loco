@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
@@ -39,13 +40,21 @@ func TestBucketConfigReadsTheChartDefaults(t *testing.T) {
 }
 
 func TestBucketConfigRejectsWhatTheServerCannotRun(t *testing.T) {
+	const valid = `{"image":{"repository":"rustfs/rustfs","tag":"1"},"logLevel":"warn",` +
+		`"metricsIntervalSeconds":60,"traceSamplingPercent":1,` +
+		`"route":{"requestTimeout":"0s","streamIdleTimeout":"5m"}}`
+	if _, err := ParseBucketConfig(valid); err != nil {
+		t.Fatalf("valid configuration rejected: %v", err)
+	}
 	for name, raw := range map[string]string{
-		"missing":      "",
-		"no image tag": `{"image":{"repository":"rustfs/rustfs"},"route":{"requestTimeout":"0s","streamIdleTimeout":"5m"}}`,
-		"bad timeout": `{"image":{"repository":"rustfs/rustfs","tag":"1"},` +
-			`"route":{"requestTimeout":"forever","streamIdleTimeout":"5m"}}`,
-		"unknown field": `{"image":{"repository":"rustfs/rustfs","tag":"1"},"replicas":3,` +
-			`"route":{"requestTimeout":"0s","streamIdleTimeout":"5m"}}`,
+		"missing":          "",
+		"no image tag":     strings.Replace(valid, `,"tag":"1"`, "", 1),
+		"bad timeout":      strings.Replace(valid, `"requestTimeout":"0s"`, `"requestTimeout":"forever"`, 1),
+		"unknown field":    strings.Replace(valid, `"logLevel"`, `"replicas":3,"logLevel"`, 1),
+		"unknown level":    strings.Replace(valid, `"warn"`, `"loud"`, 1),
+		"no metrics cycle": strings.Replace(valid, `:60`, `:0`, 1),
+		"over 100 percent": strings.Replace(valid, `"traceSamplingPercent":1`, `"traceSamplingPercent":101`, 1),
+		"Go-only duration": strings.Replace(valid, `"5m"`, `"1.5h"`, 1),
 	} {
 		if _, err := ParseBucketConfig(raw); err == nil {
 			t.Errorf("%s: accepted", name)

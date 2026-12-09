@@ -55,7 +55,7 @@ var _ = Describe("Environment infrastructure", func() {
 		transport.beforeDeployment = func() error {
 			namespace := testEnvironmentNamespace(first)
 			for _, name := range []string{
-				isolation.PolicyDefaultDeny, policyWorkspaceAccess, isolation.PolicyDNSEgress,
+				isolation.PolicyDefaultDeny, policyWorkspaceAccess, policyWorkspaceEgress, isolation.PolicyDNSEgress,
 				policyTelemetryEgress, policyGatewayEgress, isolation.PolicyInternetEgress,
 			} {
 				policy := &networkingv1.NetworkPolicy{}
@@ -424,6 +424,7 @@ func (t *policyWriteTransport) RoundTrip(req *http.Request) (*http.Response, err
 	switch path.Base(req.URL.Path) {
 	case isolation.PolicyDefaultDeny,
 		policyWorkspaceAccess,
+		policyWorkspaceEgress,
 		isolation.PolicyDNSEgress,
 		policyTelemetryEgress,
 		policyGatewayEgress,

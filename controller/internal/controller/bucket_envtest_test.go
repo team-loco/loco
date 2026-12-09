@@ -87,7 +87,7 @@ func newBucketFixture(name string) *bucketFixture {
 		LocoNamespace: testNamespace, Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(),
 		Gateway: testGateway, Telemetry: testTelemetry(), Clock: clock, HealthyAfter: time.Minute,
 		Buckets:      config,
-		BucketServer: func(*locov1alpha1.Placement) string { return endpoint },
+		bucketServer: func(*locov1alpha1.Placement) string { return endpoint },
 	}
 	f := &bucketFixture{app: app, r: r, fake: fake, clock: clock}
 	DeferCleanup(func() { f.delete() })
@@ -161,7 +161,7 @@ var _ = Describe("Bucket placements", func() {
 		f := newBucketFixture("objects")
 		result, err := f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(Equal(bucketInitRequeue))
+		Expect(result.RequeueAfter).To(BeZero(), "the pod watch reconciles once the server is ready")
 
 		set := &appsv1.StatefulSet{}
 		f.get(f.name(), set)
@@ -179,6 +179,7 @@ var _ = Describe("Bucket placements", func() {
 		Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelEnvironmentID, f.app.Spec.EnvironmentID))
 		Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelWorkspaceID, f.app.Spec.WorkspaceID))
 		Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelOrganizationID, testOrganizationID))
+		Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelResourceType, resourceTypeBucket))
 		pod := template.Spec.SecurityContext
 		Expect(pod.RunAsUser).To(HaveValue(BeEquivalentTo(10001)))
 		Expect(pod.FSGroup).To(HaveValue(BeEquivalentTo(10001)))
@@ -192,12 +193,17 @@ var _ = Describe("Bucket placements", func() {
 		Expect(server.SecurityContext.AllowPrivilegeEscalation).To(HaveValue(BeFalse()))
 		Expect(server.SecurityContext.Capabilities.Drop).To(ConsistOf(corev1.Capability("ALL")))
 		Expect(server.Resources.Limits.Memory().Equal(*f.r.Buckets.Resources.Limits.Memory())).To(BeTrue())
+		Expect(server.StartupProbe.HTTPGet.Path).To(Equal(bucketReadyPath))
+		Expect(server.StartupProbe.PeriodSeconds * server.StartupProbe.FailureThreshold).To(BeNumerically(">=", 300))
 		Expect(server.Env).To(ContainElements(
 			corev1.EnvVar{Name: "RUSTFS_OBS_ENDPOINT", Value: testTelemetry().otlpHTTPEndpoint()},
 			corev1.EnvVar{Name: "RUSTFS_OBS_SERVICE_NAME", Value: f.app.Spec.Slug},
 			corev1.EnvVar{Name: "RUSTFS_OBS_ENVIRONMENT", Value: testEnvironmentName},
 			corev1.EnvVar{Name: "RUSTFS_OBS_LOG_DIRECTORY", Value: ""},
 			corev1.EnvVar{Name: "RUSTFS_CONSOLE_ENABLE", Value: "false"},
+			corev1.EnvVar{Name: "RUSTFS_OBS_LOGGER_LEVEL", Value: f.r.Buckets.LogLevel},
+			corev1.EnvVar{Name: "RUSTFS_OBS_METER_INTERVAL", Value: "60"},
+			corev1.EnvVar{Name: "RUSTFS_OBS_SAMPLE_RATIO", Value: "0.01"},
 		))
 		Expect(server.EnvFrom).To(ConsistOf(corev1.EnvFromSource{
 			SecretRef: &corev1.SecretEnvSource{Name: bucketRootSecretName(f.app)},
@@ -228,9 +234,34 @@ var _ = Describe("Bucket placements", func() {
 		Expect(policy).To(Satisfy(isPlacementController(f.app)))
 		Expect(policy.Spec.PodSelector.MatchLabels).To(Equal(map[string]string{labelApp: f.name()}))
 		Expect(policy.Spec.Ingress).To(HaveLen(1))
-		Expect(policy.Spec.Ingress[0].From).To(ConsistOf(networkingv1.NetworkPolicyPeer{
-			NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{labelNamespaceName: testNamespace}},
-		}))
+		inLoco := &metav1.LabelSelector{MatchLabels: map[string]string{labelNamespaceName: testNamespace}}
+		Expect(policy.Spec.Ingress[0].From).To(ConsistOf(
+			networkingv1.NetworkPolicyPeer{NamespaceSelector: inLoco, PodSelector: &metav1.LabelSelector{
+				MatchLabels: map[string]string{labelGatewayName: testGateway, labelGatewayNamespace: testNamespace},
+			}},
+			networkingv1.NetworkPolicyPeer{NamespaceSelector: inLoco, PodSelector: &metav1.LabelSelector{
+				MatchLabels: map[string]string{labelAppKubernetesName: controllerPodName},
+			}},
+		))
+	})
+
+	It("keeps a bucket's volume as created when the size or the chart's StorageClass changes", func() {
+		f := newBucketFixture("volume")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+
+		f.app.Spec.BucketSpec.VolumeSize = "20Gi"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		f.r.Buckets.StorageClassName = "slow-hdd"
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+
+		set := &appsv1.StatefulSet{}
+		f.get(f.name(), set)
+		claim := set.Spec.VolumeClaimTemplates[0].Spec
+		Expect(claim.Resources.Requests.Storage().Equal(resource.MustParse("10Gi"))).To(BeTrue())
+		Expect(claim.StorageClassName).To(HaveValue(Equal(testBucketStorageClass)))
 	})
 
 	It("routes the bucket's hostname over HTTPS only, untouched, with streaming timeouts", func() {
@@ -294,12 +325,30 @@ var _ = Describe("Bucket placements", func() {
 		Expect(users).To(HaveKey(testCurrentKey))
 
 		f.fake.setFailing(true)
-		_, err = f.reconcile()
-		Expect(err).To(HaveOccurred())
+		result, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(bucketRetry))
 		rollout = f.app.Status.Rollout
-		Expect(rollout.Available).To(BeFalse())
+		Expect(rollout.Available).To(BeTrue(), "a converged bucket keeps serving through a failed repair")
+		Expect(rollout.Healthy).To(BeTrue())
 		Expect(rollout.Problem).NotTo(BeNil())
 		Expect(rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemReconcileFailed))
-		Expect(rollout.Problem.Detail).To(ContainSubstring("set up bucket"))
+		Expect(
+			rollout.Problem.Detail,
+		).To(Equal("failed to set up bucket: create bucket: rustfs answered 500 InternalError"))
+	})
+
+	It("stays unavailable when the first setup fails", func() {
+		f := newBucketFixture("never")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		f.readyPod()
+		f.fake.setFailing(true)
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		rollout := f.app.Status.Rollout
+		Expect(rollout.Available).To(BeFalse())
+		Expect(rollout.DeployedRevision).To(BeZero())
+		Expect(rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemReconcileFailed))
 	})
 })

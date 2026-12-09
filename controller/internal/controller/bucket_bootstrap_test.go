@@ -39,7 +39,8 @@ func TestBootstrapBucketMatchesTheLiveKeysAndExpiryRules(t *testing.T) {
 		testCurrentKey: {secret: "current-secret", policy: bucketPolicy},
 		"previous":     {secret: "previous-secret", policy: bucketPolicy},
 	}
-	if len(users) != len(want) || users[testCurrentKey] != want["current"] || users["previous"] != want["previous"] {
+	if len(users) != len(want) || users[testCurrentKey] != want[testCurrentKey] ||
+		users["previous"] != want["previous"] {
 		t.Errorf("users = %+v, want %+v", users, want)
 	}
 	policy := fake.policies[bucketPolicy]

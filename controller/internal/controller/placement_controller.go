@@ -123,8 +123,8 @@ type PlacementReconciler struct {
 	Clock clock.PassiveClock
 
 	Buckets BucketConfig
-	// BucketServer is where the controller reaches a bucket's server; SetupWithManager defaults it to its Service.
-	BucketServer func(*locov1alpha1.Placement) string
+	// bucketServer is where the controller reaches a bucket's server; SetupWithManager sets it to its Service.
+	bucketServer func(*locov1alpha1.Placement) string
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete
@@ -1038,9 +1038,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Clock == nil {
 		r.Clock = clock.RealClock{}
 	}
-	if r.BucketServer == nil {
-		r.BucketServer = bucketServiceURL
-	}
+	r.bucketServer = bucketServiceURL
 	if err := r.setupEnvironmentController(mgr); err != nil {
 		return err
 	}
