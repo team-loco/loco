@@ -32,6 +32,7 @@ const (
 	labelAppKubernetesName = "app.kubernetes.io/name"
 	policyWorkspaceAccess  = "allow-workspace"
 	policyTelemetryEgress  = "allow-telemetry-egress"
+	policyGatewayEgress    = "allow-gateway-egress"
 )
 
 func environmentNamespaceLabels(app *locov1alpha1.Placement) map[string]string {
@@ -123,6 +124,13 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 		WithPorts(grpcPort, httpPort)
 	telemetryEgress := networkingv1ac.NetworkPolicySpec().WithPolicyTypes(egress).WithEgress(telemetryRule)
 
+	gatewayPorts := make([]*networkingv1ac.NetworkPolicyPortApplyConfiguration, 0, len(r.GatewayPodPorts))
+	for _, port := range r.GatewayPodPorts {
+		gatewayPorts = append(gatewayPorts, tcpPort(intstr.FromInt32(port)))
+	}
+	gatewayRule := networkingv1ac.NetworkPolicyEgressRule().WithTo(r.gatewayPeer()).WithPorts(gatewayPorts...)
+	gatewayEgress := networkingv1ac.NetworkPolicySpec().WithPolicyTypes(egress).WithEgress(gatewayRule)
+
 	internetEgress := isolation.InternetEgressSpec(exclusions)
 
 	return []*networkingv1ac.NetworkPolicyApplyConfiguration{
@@ -130,8 +138,18 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 		isolation.NamespacePolicy(policyWorkspaceAccess, namespace, labels, workspaceAccess),
 		isolation.NamespacePolicy(isolation.PolicyDNSEgress, namespace, labels, dnsEgress),
 		isolation.NamespacePolicy(policyTelemetryEgress, namespace, labels, telemetryEgress),
+		isolation.NamespacePolicy(policyGatewayEgress, namespace, labels, gatewayEgress),
 		isolation.NamespacePolicy(isolation.PolicyInternetEgress, namespace, labels, internetEgress),
 	}
+}
+
+// gatewayPeer is the gateway's proxy pods, which serve every app's public hostname.
+func (r *PlacementReconciler) gatewayPeer() *networkingv1ac.NetworkPolicyPeerApplyConfiguration {
+	gatewayLabels := map[string]string{
+		labelGatewayName:      r.Gateway,
+		labelGatewayNamespace: r.LocoNamespace,
+	}
+	return namespacedPodPeer(r.LocoNamespace, gatewayLabels)
 }
 
 func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
@@ -188,13 +206,8 @@ func (r *PlacementReconciler) gatewayIngressPolicy(
 
 	appLabels := map[string]string{labelApp: name}
 	appSelector := metav1ac.LabelSelector().WithMatchLabels(appLabels)
-	gatewayLabels := map[string]string{
-		labelGatewayName:      r.Gateway,
-		labelGatewayNamespace: r.LocoNamespace,
-	}
-	gatewayPeer := namespacedPodPeer(r.LocoNamespace, gatewayLabels)
 	port := tcpPort(intstr.FromString(applicationPortName))
-	rule := networkingv1ac.NetworkPolicyIngressRule().WithFrom(gatewayPeer).WithPorts(port)
+	rule := networkingv1ac.NetworkPolicyIngressRule().WithFrom(r.gatewayPeer()).WithPorts(port)
 	spec := networkingv1ac.NetworkPolicySpec().
 		WithPodSelector(appSelector).
 		WithPolicyTypes(networkingv1.PolicyTypeIngress).

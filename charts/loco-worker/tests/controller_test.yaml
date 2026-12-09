@@ -109,6 +109,13 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_MIN_READY_SECONDS, value: "25"}
 
+  - it: passes the gateway proxy's listener ports to the Placement controller
+    template: templates/controller/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GATEWAY_POD_PORTS, value: "10080,10443"}
+
   - it: passes the endpoint drain window to the Placement controller
     set:
       controller.drainSeconds: 7

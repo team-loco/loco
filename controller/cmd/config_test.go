@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -58,9 +59,28 @@ func TestOperatorConfigEnablesTracingAndMetricsWithTheirOTLPEndpoints(t *testing
 func TestOperatorConfigReadsTheGatewayAndWorkspacePrefix(t *testing.T) {
 	t.Setenv(envRegistryAuth, locov1alpha1.RegistryAuthStatic)
 	t.Setenv(envGateway, "edge")
+	t.Setenv(envGatewayPodPorts, "10080,10443")
 	operator := newOperatorConfig()
 	if operator.Gateway != "edge" {
 		t.Errorf("gateway = %q", operator.Gateway)
+	}
+	if !slices.Equal(operator.GatewayPodPorts, []int32{10080, 10443}) {
+		t.Errorf("gateway pod ports = %v, want [10080 10443]", operator.GatewayPodPorts)
+	}
+}
+
+func TestOperatorConfigPanicsOnAnInvalidGatewayPodPort(t *testing.T) {
+	for _, value := range []string{"10080,", "https", "0", "70000"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv(envRegistryAuth, locov1alpha1.RegistryAuthStatic)
+			t.Setenv(envGatewayPodPorts, value)
+			defer func() {
+				if recover() == nil {
+					t.Errorf("newOperatorConfig accepted gateway pod ports %q", value)
+				}
+			}()
+			newOperatorConfig()
+		})
 	}
 }
 

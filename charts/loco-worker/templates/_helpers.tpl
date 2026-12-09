@@ -20,6 +20,20 @@
 eg
 {{- end -}}
 
+{{/* Ports of the gateway's HTTP and HTTPS listeners. */}}
+{{- define "loco-worker.gatewayHTTPPort" -}}80{{- end -}}
+{{- define "loco-worker.gatewayHTTPSPort" -}}443{{- end -}}
+
+{{/* The port Envoy Gateway's proxy pods listen on for a listener port: it shifts ports below 1024 by 10000. */}}
+{{- define "loco-worker.gatewayPodPort" -}}
+{{- $port := int . -}}
+{{- if lt $port 1024 }}{{ add $port 10000 }}{{ else }}{{ $port }}{{ end -}}
+{{- end -}}
+
+{{- define "loco-worker.gatewayPodPorts" -}}
+{{- list (include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPPort" .)) (include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPSPort" .)) | join "," -}}
+{{- end -}}
+
 {{- define "loco-worker.gatewayClass" -}}
 eg
 {{- end -}}
