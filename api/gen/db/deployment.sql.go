@@ -548,6 +548,51 @@ func (q *Queries) GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDep
 	return i, err
 }
 
+const getNewestEnvironmentDeployment = `-- name: GetNewestEnvironmentDeployment :one
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
+WHERE resource_id = $1 AND environment_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type GetNewestEnvironmentDeploymentParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+func (q *Queries) GetNewestEnvironmentDeployment(ctx context.Context, arg GetNewestEnvironmentDeploymentParams) (Deployment, error) {
+	row := q.db.QueryRow(ctx, getNewestEnvironmentDeployment, arg.ResourceID, arg.EnvironmentID)
+	var i Deployment
+	err := row.Scan(
+		&i.ID,
+		&i.ResourceID,
+		&i.EnvironmentID,
+		&i.Spec,
+		&i.BuildID,
+		&i.ImageRepository,
+		&i.ImageDigest,
+		&i.ImageTag,
+		&i.SpecVersion,
+		&i.Trigger,
+		&i.SourceDeploymentID,
+		&i.RequestedByAuditID,
+		&i.CanceledByAuditID,
+		&i.CommitSha,
+		&i.CommitDirty,
+		&i.PlainEnv,
+		&i.SecretEnv,
+		&i.ActivitySeq,
+		&i.Traceparent,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.Ready,
+	)
+	return i, err
+}
+
 const listBuildingDeployments = `-- name: ListBuildingDeployments :many
 SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
 WHERE build_id = $1::uuid

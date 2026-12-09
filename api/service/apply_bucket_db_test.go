@@ -10,6 +10,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/purge"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -72,15 +73,28 @@ func TestApplyCreatesABucketBeforeTheServiceThatReadsIt(t *testing.T) {
 		t.Fatalf("bucket spec = %+v, want %s with %v under %s", spec, applyBucket, wantRules, applyAppDomain)
 	}
 
-	started := resp.GetDeployments()
-	if len(started) != 1 || started[0].GetService() != "api" {
-		t.Fatalf("deployments = %v, want one for the service", started)
+	started := map[string]string{}
+	for _, deployment := range resp.GetDeployments() {
+		started[deployment.GetService()] = deployment.GetDeploymentId()
 	}
-	deployment, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(started[0].GetDeploymentId()))
+	bucketDeployment, err := f.queries.GetNewestEnvironmentDeployment(t.Context(),
+		genDb.GetNewestEnvironmentDeploymentParams{ResourceID: bucket.ID, EnvironmentID: f.envID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSecret := secretRef(bucketSecretName(bucket.ID, false))
+	if len(started) != 2 || started[applyBucket] != bucketDeployment.ID.String() || started["api"] == "" {
+		t.Fatalf("deployments = %v, want the service's and the bucket's %s, so --wait waits for both",
+			resp.GetDeployments(), bucketDeployment.ID)
+	}
+	deployment, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(started["api"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := f.queries.GetBucket(t.Context(), genDb.GetBucketParams{ResourceID: bucket.ID, EnvironmentID: f.envID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSecret := secretRef(bucketSecretName(bucket.ID, row.AccessKeyID))
 	if deployment.PlainEnv["S3_ENDPOINT"] != "https://"+spec.HostName ||
 		deployment.PlainEnv["S3_BUCKET"] != applyBucket || deployment.SecretEnv["S3_SECRET"] != wantSecret {
 		t.Fatalf("service env = %v and secret env %v, want the new bucket's endpoint, name and secret key %s",
@@ -154,6 +168,7 @@ func TestApplyDeletesADroppedBucketOnlyOnConfirmation(t *testing.T) {
 	if _, err := applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t)); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
+	bucket, _ := f.resourceByName(t, applyBucket)
 	dropped := planFileHeader + "  api:\n    image: nginx:1.27\n" +
 		"    regions:\n      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }\n"
 
@@ -169,5 +184,18 @@ func TestApplyDeletesADroppedBucketOnlyOnConfirmation(t *testing.T) {
 	}
 	if f.hasResource(t, applyBucket) {
 		t.Fatal("the bucket survived the apply that dropped it")
+	}
+	var retired bool
+	if err = f.pool.QueryRow(t.Context(),
+		`SELECT bool_and(desired_deleted) FROM placements WHERE resource_id = $1`, bucket.ID,
+	).Scan(&retired); err != nil || !retired {
+		t.Fatalf("bucket placements retired = %v (%v), want every placement marked deleted", retired, err)
+	}
+	var purges int
+	if err = f.pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM river_job WHERE kind = $1 AND args->>'resource_id' = $2`,
+		purge.Args{}.Kind(), bucket.ID.String(),
+	).Scan(&purges); err != nil || purges != 1 {
+		t.Fatalf("queued telemetry purges of the bucket = %d (%v), want 1", purges, err)
 	}
 }

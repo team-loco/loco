@@ -13,6 +13,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/tracespan"
 )
@@ -103,6 +104,9 @@ func (a *applier) updateBucket(
 		if err := bumpEnvironmentRevision(ctx, qtx, a.env.ID); err != nil {
 			return err
 		}
+		if err := a.recordBucketStarted(ctx, qtx, res, op.Desired.Bucket.Region); err != nil {
+			return err
+		}
 	}
 	return audit.Record(ctx, qtx, audit.Action{
 		ID:            actionID,
@@ -143,7 +147,30 @@ func (a *applier) addBucket(
 		return err
 	}
 	a.referencesStale = true
-	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
+	if err = bumpEnvironmentRevision(ctx, qtx, a.env.ID); err != nil {
+		return err
+	}
+	return a.recordBucketStarted(ctx, qtx, res, bucket.Region)
+}
+
+// recordBucketStarted lists the deployment the bucket placer just made among the apply's
+// started deployments, so loco deploy --wait waits for the bucket to be ready.
+func (a *applier) recordBucketStarted(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	res genDb.Resource,
+	region string,
+) error {
+	deployment, err := qtx.GetNewestEnvironmentDeployment(ctx, genDb.GetNewestEnvironmentDeploymentParams{
+		ResourceID: res.ID, EnvironmentID: a.env.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("get bucket deployment: %w", err)
+	}
+	a.started = append(a.started, &planv1.StartedDeployment{
+		Service: res.Slug, Regions: []string{region}, DeploymentId: deployment.ID.String(),
+	})
+	return nil
 }
 
 // refreshReferences resolves the file's variables again once the apply has added buckets, whose

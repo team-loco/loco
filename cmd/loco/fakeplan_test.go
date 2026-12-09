@@ -17,7 +17,6 @@ import (
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -163,9 +162,6 @@ func (s *fakePlanService) Apply(
 		}
 		if op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE {
 			f.platform.addResource(op.GetService())
-		}
-		if op.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
-			continue
 		}
 		if op.GetNeedsDeploy() && builds[op.GetService()] == "" {
 			continue

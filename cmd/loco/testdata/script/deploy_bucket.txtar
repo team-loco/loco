@@ -1,15 +1,16 @@
-# loco deploy applies a file with a bucket: the plan names the bucket, the apply starts no
-# deployment for it, and dropping it needs --confirm-destructive and says its objects go too.
+# loco deploy applies a file with a bucket: the plan names the bucket, --wait waits for the
+# bucket's placement as for a service's, and dropping it needs --confirm-destructive and says its
+# objects go too.
 fakeapi plan plan.json
 cd app
 exec loco infra validate
 stdout '^Buckets: uploads$'
 
-exec loco deploy --yes
+exec loco deploy --yes --wait
 stdout '^  \+ uploads  \(bucket\)$'
 stdout '^      region: us-ca-1$'
-stdout '^Started deployment dep-api for api in us-ca-1\.$'
-! stdout 'dep-uploads'
+stdout '^Deployment dep-api for api in us-ca-1 is running\.$'
+stdout '^Deployment dep-uploads for uploads in us-ca-1 is running\.$'
 ! fakeapi called CreateBuild
 fakeapi applied 7
 
