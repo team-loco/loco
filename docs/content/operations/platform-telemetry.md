@@ -95,7 +95,7 @@ The observability proxy exports these metrics over OTLP, each naming the sending
 | Metric | Attributes |
 | --- | --- |
 | `loco.ingest.records`, `loco.ingest.bytes` | `signal`: records and protobuf bytes written |
-| `loco.ingest.rejected_records` | `reason`: records the cluster may not write to their tenant |
+| `loco.ingest.rejected_records` | `reason`: records ingest drops |
 | `loco.ingest.failed_requests` | `reason`: `unauthenticated`, `cluster_revoked`, `token_expired`, `auth_unavailable`, `too_large`, `invalid`, `storage_unavailable` or `unsupported_content_type`; the HTTP 503 answers are `token_expired`, `auth_unavailable` and `storage_unavailable` |
 | `loco.ingest.insert.duration`, `loco.ingest.insert.errors` | `signal`: seconds to write one request's records to ClickHouse, and the writes that failed |
 

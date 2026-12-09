@@ -36,6 +36,7 @@ import (
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
+	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
 	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
@@ -524,6 +525,110 @@ func TestOnlyRecordsOfPlacedWorkspacesReachClickHouse(t *testing.T) {
 	}
 	if len(stored) != 1 || stored[testWorkspaceID] != 1 {
 		t.Fatalf("stored rows by workspace = %v, want one row for %s", stored, testWorkspaceID)
+	}
+}
+
+// deletedWorkspaceBatch exports a deleted workspace's record followed by a newly placed
+// workspace's. In this order the deleted workspace's record passes admission against the cached
+// snapshot before the new workspace's record refetches it.
+type deletedWorkspaceBatch struct {
+	path     string
+	table    string
+	days     uint32
+	request  func(now time.Time) interface{ MarshalProto() ([]byte, error) }
+	rejected func(payload []byte) (int64, error)
+}
+
+func placeOtherWorkspace(resource pcommon.Resource) {
+	resource.Attributes().PutStr(workspaceAttribute, testOtherWorkspaceID)
+	resource.Attributes().Remove(resourceAttribute)
+}
+
+func TestRecordsOfAWorkspaceDeletedBeforeARefetchAreRejected(t *testing.T) {
+	batches := []deletedWorkspaceBatch{
+		{
+			path: LogsPath, table: "otel_logs", days: 30,
+			request: func(now time.Time) interface{ MarshalProto() ([]byte, error) } {
+				logs := testLogs(now)
+				testLogs(now).ResourceLogs().At(0).CopyTo(logs.ResourceLogs().AppendEmpty())
+				placeOtherWorkspace(logs.ResourceLogs().At(1).Resource())
+				return plogotlp.NewExportRequestFromLogs(logs)
+			},
+			rejected: func(payload []byte) (int64, error) {
+				response := plogotlp.NewExportResponse()
+				err := response.UnmarshalProto(payload)
+				return response.PartialSuccess().RejectedLogRecords(), err
+			},
+		},
+		{
+			path: TracesPath, table: "otel_traces", days: 7,
+			request: func(now time.Time) interface{ MarshalProto() ([]byte, error) } {
+				traces := testTraces(now)
+				testTraces(now).ResourceSpans().At(0).CopyTo(traces.ResourceSpans().AppendEmpty())
+				placeOtherWorkspace(traces.ResourceSpans().At(1).Resource())
+				return ptraceotlp.NewExportRequestFromTraces(traces)
+			},
+			rejected: func(payload []byte) (int64, error) {
+				response := ptraceotlp.NewExportResponse()
+				err := response.UnmarshalProto(payload)
+				return response.PartialSuccess().RejectedSpans(), err
+			},
+		},
+		{
+			path: MetricsPath, table: "otel_metrics_gauge", days: 90,
+			request: func(now time.Time) interface{ MarshalProto() ([]byte, error) } {
+				metrics := testMetrics(now)
+				testMetrics(now).ResourceMetrics().At(0).CopyTo(metrics.ResourceMetrics().AppendEmpty())
+				placeOtherWorkspace(metrics.ResourceMetrics().At(1).Resource())
+				return pmetricotlp.NewExportRequestFromMetrics(metrics)
+			},
+			rejected: func(payload []byte) (int64, error) {
+				response := pmetricotlp.NewExportResponse()
+				err := response.UnmarshalProto(payload)
+				return response.PartialSuccess().RejectedDataPoints(), err
+			},
+		},
+	}
+	for _, batch := range batches {
+		t.Run(batch.table, func(t *testing.T) {
+			f := newIngestFixture(t)
+			writer := f.startedWriter(t)
+			cp := newPlacedControlPlane(t)
+			service := newGatedService(writer.Consumers(), cp)
+			httpURL, _ := startServers(t, service)
+			now := time.Now().UTC().Truncate(time.Second)
+			priming, err := ptraceotlp.NewExportRequest().MarshalProto()
+			if err != nil {
+				t.Fatalf("marshal traces: %v", err)
+			}
+			postOTLP(t, httpURL+TracesPath, cp.bearer(), priming)
+
+			cp.Update(func(state *ingesttest.State) {
+				state.Windows = nil
+				delete(state.WorkspaceRetention, testWorkspaceID)
+			})
+			cp.Place(testOtherWorkspaceID, now.Add(-time.Minute), time.Time{})
+			body, err := batch.request(now).MarshalProto()
+			if err != nil {
+				t.Fatalf("marshal %s: %v", batch.table, err)
+			}
+			rejected, err := batch.rejected(postOTLP(t, httpURL+batch.path, cp.bearer(), body))
+			if err != nil || rejected != 1 {
+				t.Fatalf("rejected %d records (decode error %v), want the deleted workspace's one", rejected, err)
+			}
+
+			var workspace string
+			var days uint32
+			var stored uint64
+			query := "SELECT any(WorkspaceId), any(RetentionDays), count() FROM " + f.database + "." + batch.table
+			if err := f.admin.QueryRow(t.Context(), query).Scan(&workspace, &days, &stored); err != nil {
+				t.Fatalf("read the stored rows: %v", err)
+			}
+			if stored != 1 || workspace != testOtherWorkspaceID || days != batch.days {
+				t.Fatalf("stored %d rows, first of %s keeping %d days; want one of %s keeping %d",
+					stored, workspace, days, testOtherWorkspaceID, batch.days)
+			}
+		})
 	}
 }
 

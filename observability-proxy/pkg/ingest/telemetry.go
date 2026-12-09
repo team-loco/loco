@@ -61,7 +61,7 @@ func NewTelemetry(meter metric.Meter) (*Telemetry, error) {
 	t.bytes, errs[1] = meter.Int64Counter(bytesMetric, metric.WithUnit("By"),
 		metric.WithDescription("Protobuf bytes of the records written, by signal and sending cluster."))
 	t.rejected, errs[2] = meter.Int64Counter(rejectedMetric, metric.WithUnit("{record}"),
-		metric.WithDescription("Records dropped because the sending cluster may not write them to their tenant."))
+		metric.WithDescription("Records dropped at ingest, by reason and sending cluster."))
 	t.failed, errs[3] = meter.Int64Counter(failedMetric, metric.WithUnit("{request}"),
 		metric.WithDescription("Export requests refused, by reason."))
 	t.insert, errs[4] = meter.Float64Histogram(insertDuration, metric.WithUnit("s"),
