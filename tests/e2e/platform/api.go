@@ -142,7 +142,8 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 			"LOCO_GITHUB_CLIENT_ID="+githubtest.ClientID,
 			"LOCO_GITHUB_CLIENT_SECRET="+githubtest.ClientSecret,
 			"LOCO_GITHUB_API_URL="+p.GitHub.URL,
-			"LOCO_GITHUB_URL="+p.GitHub.URL)
+			"LOCO_GITHUB_URL="+p.GitHub.URL,
+			"LOCO_GITHUB_WEBHOOK_SECRET="+githubtest.WebhookSecret)
 	}
 	if p.Observability {
 		env = append(env,

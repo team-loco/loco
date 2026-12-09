@@ -33,15 +33,18 @@ SELECT * FROM github_sources
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id);
 
 -- name: UpsertGitHubSource :one
-INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path)
+-- A NULL auto_deploy keeps the saved setting, or turns it on for a new source.
+INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path,
+                            auto_deploy)
 VALUES (sqlc.arg(resource_id), sqlc.arg(environment_id), sqlc.arg(installation_id), sqlc.arg(repository),
-        sqlc.arg(branch), sqlc.arg(folder), sqlc.narg(dockerfile_path))
+        sqlc.arg(branch), sqlc.arg(folder), sqlc.narg(dockerfile_path), COALESCE(sqlc.narg(auto_deploy)::boolean, TRUE))
 ON CONFLICT (resource_id, environment_id) DO UPDATE
 SET installation_id = EXCLUDED.installation_id,
     repository = EXCLUDED.repository,
     branch = EXCLUDED.branch,
     folder = EXCLUDED.folder,
-    dockerfile_path = EXCLUDED.dockerfile_path
+    dockerfile_path = EXCLUDED.dockerfile_path,
+    auto_deploy = COALESCE(sqlc.narg(auto_deploy)::boolean, github_sources.auto_deploy)
 RETURNING *;
 
 -- name: DeleteGitHubSource :execrows
@@ -60,3 +63,21 @@ RETURNING revision;
 -- name: ListEnvironmentGitHubSources :many
 SELECT * FROM github_sources
 WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[]) AND environment_id = sqlc.arg(environment_id);
+
+-- name: ListGitHubPushSources :many
+-- The sources with auto-deploy on that build the branch of the repository through the installation.
+SELECT * FROM github_sources
+WHERE installation_id = sqlc.arg(installation_id)
+  AND lower(repository) = lower(sqlc.arg(repository))
+  AND branch = sqlc.arg(branch)
+  AND auto_deploy
+ORDER BY resource_id, environment_id;
+
+-- name: RecordGitHubDelivery :execrows
+-- Affects no row when the delivery was recorded before.
+INSERT INTO github_deliveries (id) VALUES (sqlc.arg(id))
+ON CONFLICT (id) DO NOTHING;
+
+-- name: DeleteGitHubDeliveriesBefore :execrows
+DELETE FROM github_deliveries
+WHERE created_at < sqlc.arg(cutoff);

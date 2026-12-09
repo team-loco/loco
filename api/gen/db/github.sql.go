@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -32,6 +33,19 @@ func (q *Queries) BumpResourceEnvironmentRevisionIf(ctx context.Context, arg Bum
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err
+}
+
+const deleteGitHubDeliveriesBefore = `-- name: DeleteGitHubDeliveriesBefore :execrows
+DELETE FROM github_deliveries
+WHERE created_at < $1
+`
+
+func (q *Queries) DeleteGitHubDeliveriesBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGitHubDeliveriesBefore, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteGitHubSource = `-- name: DeleteGitHubSource :execrows
@@ -92,7 +106,7 @@ func (q *Queries) GetGitHubInstallationForAccount(ctx context.Context, arg GetGi
 }
 
 const getGitHubSource = `-- name: GetGitHubSource :one
-SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path FROM github_sources
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy FROM github_sources
 WHERE resource_id = $1 AND environment_id = $2
 `
 
@@ -112,6 +126,7 @@ func (q *Queries) GetGitHubSource(ctx context.Context, arg GetGitHubSourceParams
 		&i.Branch,
 		&i.Folder,
 		&i.DockerfilePath,
+		&i.AutoDeploy,
 	)
 	return i, err
 }
@@ -145,7 +160,7 @@ func (q *Queries) LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInst
 }
 
 const listEnvironmentGitHubSources = `-- name: ListEnvironmentGitHubSources :many
-SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path FROM github_sources
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy FROM github_sources
 WHERE resource_id = ANY($1::uuid[]) AND environment_id = $2
 `
 
@@ -171,6 +186,7 @@ func (q *Queries) ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvi
 			&i.Branch,
 			&i.Folder,
 			&i.DockerfilePath,
+			&i.AutoDeploy,
 		); err != nil {
 			return nil, err
 		}
@@ -213,6 +229,65 @@ func (q *Queries) ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) 
 	return items, nil
 }
 
+const listGitHubPushSources = `-- name: ListGitHubPushSources :many
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy FROM github_sources
+WHERE installation_id = $1
+  AND lower(repository) = lower($2)
+  AND branch = $3
+  AND auto_deploy
+ORDER BY resource_id, environment_id
+`
+
+type ListGitHubPushSourcesParams struct {
+	InstallationID int64  `json:"installationId"`
+	Repository     string `json:"repository"`
+	Branch         string `json:"branch"`
+}
+
+// The sources with auto-deploy on that build the branch of the repository through the installation.
+func (q *Queries) ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error) {
+	rows, err := q.db.Query(ctx, listGitHubPushSources, arg.InstallationID, arg.Repository, arg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GithubSource
+	for rows.Next() {
+		var i GithubSource
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.InstallationID,
+			&i.Repository,
+			&i.Branch,
+			&i.Folder,
+			&i.DockerfilePath,
+			&i.AutoDeploy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordGitHubDelivery = `-- name: RecordGitHubDelivery :execrows
+INSERT INTO github_deliveries (id) VALUES ($1)
+ON CONFLICT (id) DO NOTHING
+`
+
+// Affects no row when the delivery was recorded before.
+func (q *Queries) RecordGitHubDelivery(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, recordGitHubDelivery, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const replaceGitHubInstallation = `-- name: ReplaceGitHubInstallation :one
 UPDATE github_installations
 SET id = $1, account_login = $2
@@ -241,16 +316,18 @@ func (q *Queries) ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitH
 }
 
 const upsertGitHubSource = `-- name: UpsertGitHubSource :one
-INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path)
+INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path,
+                            auto_deploy)
 VALUES ($1, $2, $3, $4,
-        $5, $6, $7)
+        $5, $6, $7, COALESCE($8::boolean, TRUE))
 ON CONFLICT (resource_id, environment_id) DO UPDATE
 SET installation_id = EXCLUDED.installation_id,
     repository = EXCLUDED.repository,
     branch = EXCLUDED.branch,
     folder = EXCLUDED.folder,
-    dockerfile_path = EXCLUDED.dockerfile_path
-RETURNING resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path
+    dockerfile_path = EXCLUDED.dockerfile_path,
+    auto_deploy = COALESCE($8::boolean, github_sources.auto_deploy)
+RETURNING resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy
 `
 
 type UpsertGitHubSourceParams struct {
@@ -261,8 +338,10 @@ type UpsertGitHubSourceParams struct {
 	Branch         string    `json:"branch"`
 	Folder         string    `json:"folder"`
 	DockerfilePath *string   `json:"dockerfilePath"`
+	AutoDeploy     *bool     `json:"autoDeploy"`
 }
 
+// A NULL auto_deploy keeps the saved setting, or turns it on for a new source.
 func (q *Queries) UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error) {
 	row := q.db.QueryRow(ctx, upsertGitHubSource,
 		arg.ResourceID,
@@ -272,6 +351,7 @@ func (q *Queries) UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSource
 		arg.Branch,
 		arg.Folder,
 		arg.DockerfilePath,
+		arg.AutoDeploy,
 	)
 	var i GithubSource
 	err := row.Scan(
@@ -282,6 +362,7 @@ func (q *Queries) UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSource
 		&i.Branch,
 		&i.Folder,
 		&i.DockerfilePath,
+		&i.AutoDeploy,
 	)
 	return i, err
 }

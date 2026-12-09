@@ -14320,7 +14320,7 @@
           "name": {
             "type": "string",
             "title": "name",
-            "description": "The user's name or the token's name."
+            "description": "The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login."
           },
           "email": {
             "type": "string",
@@ -14348,7 +14348,7 @@
           "name": {
             "type": "string",
             "title": "name",
-            "description": "The user's name or the token's name."
+            "description": "The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login."
           },
           "email": {
             "type": "string",
@@ -17423,7 +17423,8 @@
           "DEPLOYMENT_TRIGGER_DEPLOY",
           "DEPLOYMENT_TRIGGER_REDEPLOY",
           "DEPLOYMENT_TRIGGER_ROLLBACK",
-          "DEPLOYMENT_TRIGGER_SCALE"
+          "DEPLOYMENT_TRIGGER_SCALE",
+          "DEPLOYMENT_TRIGGER_PUSH"
         ],
         "description": "DeploymentTrigger is what created a deployment."
       },
@@ -19956,6 +19957,14 @@
             "maxLength": 1024,
             "minLength": 1,
             "description": "source.dockerfile_path // dockerfile_path must be a relative path inside the folder\n"
+          },
+          "autoDeploy": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "title": "auto_deploy",
+            "description": "Unset keeps the saved setting; a new source starts with auto-deploy on."
           }
         },
         "title": "SetSourceRequest",
@@ -20001,6 +20010,11 @@
             ],
             "title": "dockerfile_path",
             "description": "The Dockerfile relative to folder; unset builds with the Dockerfile at the folder's root\n when the commit has one, and with Railpack otherwise."
+          },
+          "autoDeploy": {
+            "type": "boolean",
+            "title": "auto_deploy",
+            "description": "Whether a push to the branch builds and deploys the pushed commit to the environment."
           }
         },
         "title": "Source",

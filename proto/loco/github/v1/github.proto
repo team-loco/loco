@@ -72,6 +72,8 @@ message Source {
   // The Dockerfile relative to folder; unset builds with the Dockerfile at the folder's root
   // when the commit has one, and with Railpack otherwise.
   optional string dockerfile_path = 4;
+  // Whether a push to the branch builds and deploys the pushed commit to the environment.
+  bool auto_deploy = 5;
 }
 
 message StartInstallationRequest {
@@ -202,6 +204,8 @@ message SetSourceRequest {
       expression: "!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')"
     }
   ];
+  // Unset keeps the saved setting; a new source starts with auto-deploy on.
+  optional bool auto_deploy = 8;
 }
 
 message SetSourceResponse {

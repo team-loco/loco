@@ -392,6 +392,7 @@ func recordDeploymentCreated(
 	trigger genDb.DeploymentTrigger,
 ) error {
 	created := deploymentCreatedEvent(res, environmentID, deploymentID, regions, trigger)
+	created.Data = withPushData(ctx, created.Data)
 	if err := audit.Record(ctx, qtx, audit.Action{
 		ID:            requested,
 		Name:          audit.DeploymentRequested,

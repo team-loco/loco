@@ -78,29 +78,11 @@ func (s *BuildServer) CreateGitHubBuild(
 		return nil, gitHubCallError(err)
 	}
 
-	buildID := uuid.Must(uuid.NewV7())
-	subject, _, _ := strings.Cut(commit.Message, "\n")
+	var buildID uuid.UUID
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
-		if insertErr := s.insertBuild(ctx, genDb.New(tx), resource, genDb.CreateBuildParams{
-			ID:                  buildID,
-			OriginEnvironmentID: &environmentID,
-			SourceType:          buildSourceTypeGitHub,
-			SourceKey:           buildsource.Key(buildID),
-			DockerfilePath:      source.DockerfilePath,
-			Context:             source.Folder,
-			GitCommit:           &commit.SHA,
-			GitBranch:           &source.Branch,
-			GitCommitMessage:    new(clip.Runes(subject, maxGitCommitMessageRunes)),
-			GitRepository:       &source.Repository,
-		}); insertErr != nil {
-			return insertErr
-		}
-		args := GitHubSourceArgs{BuildID: buildID, InstallationID: source.InstallationID}
-		opts := &river.InsertOpts{Queue: GitHubSourceQueue, MaxAttempts: GitHubSourceAttempts}
-		if _, insertErr := s.jobs.InsertTx(ctx, tx, args, opts); insertErr != nil {
-			return fmt.Errorf("queue the GitHub source download: %w", insertErr)
-		}
-		return nil
+		var insertErr error
+		buildID, insertErr = s.queueGitHubBuild(ctx, tx, s.jobs, resource, source, commit)
+		return insertErr
 	})
 	if err != nil {
 		return nil, err
@@ -114,6 +96,39 @@ func (s *BuildServer) CreateGitHubBuild(
 		return nil, err
 	}
 	return &buildv1.CreateGitHubBuildResponse{Build: built}, nil
+}
+
+// queueGitHubBuild records a build of the commit from the saved source and queues its download in tx.
+func (s buildRecorder) queueGitHubBuild(
+	ctx context.Context,
+	tx pgx.Tx,
+	jobs *river.Client[pgx.Tx],
+	resource genDb.Resource,
+	source genDb.GithubSource,
+	commit githubapp.Commit,
+) (uuid.UUID, error) {
+	buildID := uuid.Must(uuid.NewV7())
+	subject, _, _ := strings.Cut(commit.Message, "\n")
+	if err := s.insertBuild(ctx, genDb.New(tx), resource, genDb.CreateBuildParams{
+		ID:                  buildID,
+		OriginEnvironmentID: &source.EnvironmentID,
+		SourceType:          buildSourceTypeGitHub,
+		SourceKey:           buildsource.Key(buildID),
+		DockerfilePath:      source.DockerfilePath,
+		Context:             source.Folder,
+		GitCommit:           &commit.SHA,
+		GitBranch:           &source.Branch,
+		GitCommitMessage:    new(clip.Runes(subject, maxGitCommitMessageRunes)),
+		GitRepository:       &source.Repository,
+	}); err != nil {
+		return uuid.Nil, err
+	}
+	args := GitHubSourceArgs{BuildID: buildID, InstallationID: source.InstallationID}
+	opts := &river.InsertOpts{Queue: GitHubSourceQueue, MaxAttempts: GitHubSourceAttempts}
+	if _, err := jobs.InsertTx(ctx, tx, args, opts); err != nil {
+		return uuid.Nil, fmt.Errorf("queue the GitHub source download: %w", err)
+	}
+	return buildID, nil
 }
 
 // GitHubSourceArgs names the build whose commit a job downloads, and the installation it reads through.

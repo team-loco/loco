@@ -181,103 +181,98 @@ func deploymentBuild(spec *deploymentv1.DeploymentSpec) *deploymentv1.BuildSourc
 	return spec.GetService().GetBuild()
 }
 
-// createJobDeployment records a version of a job in the environment: a new deploy merges
-// the request with the environment's configuration; a redeploy or rollback copies its source.
-func (s *DeploymentServer) createJobDeployment(
-	ctx context.Context,
-	req *deploymentv1.CreateDeploymentRequest,
-	resource genDb.Resource,
-	env genDb.Environment,
-	trigger genDb.DeploymentTrigger,
-	source *genDb.Deployment,
-) (*deploymentv1.CreateDeploymentResponse, error) {
-	input, err := s.loadJobDeploymentInput(ctx, req, source, resource)
+// deployJob records a version of a job in the environment: a new deploy merges the request with
+// the environment's configuration; a redeploy or rollback copies its source.
+func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d deploymentRequest) (uuid.UUID, error) {
+	req, source, input, env := d.req, d.source, d.input, d.env
+	clusters, err := eligibleClusters(ctx, qtx, s.silentAfter, input.platform)
 	if err != nil {
-		return nil, err
+		return uuid.Nil, fmt.Errorf("get active clusters: %w", err)
 	}
-	clusters, err := eligibleClusters(ctx, s.queries, s.silentAfter, input.platform)
+	_, counts, err := workspaceLimits(ctx, qtx, s.counts, d.resource.WorkspaceID)
 	if err != nil {
-		return nil, fmt.Errorf("get active clusters: %w", err)
-	}
-	_, counts, err := workspaceLimits(ctx, s.queries, s.counts, resource.WorkspaceID)
-	if err != nil {
-		return nil, err
+		return uuid.Nil, err
 	}
 	request := input.spec.GetJob()
-	var deploymentID uuid.UUID
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		locked, lockErr := lockDeploymentInput(ctx, qtx, resource, env.ID, input)
-		if lockErr != nil {
-			return lockErr
-		}
-		regions := req.GetRegions()
-		if source != nil && len(regions) == 0 {
-			regions = slices.Sorted(maps.Keys(request.GetRegions()))
-		}
-		config, configErr := s.jobDeploymentEnvironment(ctx, qtx, locked, env, request, regions)
-		if configErr != nil {
-			return configErr
-		}
-		resourceSpec, specErr := converter.DeserializeResourceSpec(config.Spec, locked.Type)
-		if specErr != nil {
-			return fmt.Errorf("decode resource environment spec: %w", specErr)
-		}
-		if len(regions) == 0 {
-			regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
-		}
-		targets, targetErr := placementTargets(clusters, regions, string(input.platform))
-		if targetErr != nil {
-			return targetErr
-		}
-		merged, mergeErr := jobDeploymentSnapshot(resourceSpec, input.spec, regions, source, s.defaults)
-		if mergeErr != nil {
-			return mergeErr
-		}
-		if settingsErr := recordJobVersionSettings(ctx, qtx, config, merged); settingsErr != nil {
-			return settingsErr
-		}
-		render, renderErr := newPlacementRenderer(ctx, qtx, locked, env.ID, s.defaults)
-		if renderErr != nil {
-			return renderErr
-		}
-		resolved, resolveErr := s.resolveVariables(ctx, qtx, locked, env.ID, varref.Target{}, merged.GetEnv(), source)
-		if resolveErr != nil {
-			return resolveErr
-		}
-		requested := uuid.Must(uuid.NewV7())
-		var createErr error
-		deploymentID, createErr = createDeployment(ctx, qtx, &counts, newDeployment{
-			params: genDb.CreateDeploymentParams{
-				ResourceID:         locked.ID,
-				EnvironmentID:      env.ID,
-				RequestedByAuditID: requested,
-				CommitSha:          sourceCommitSHA(input.commit),
-				CommitDirty:        input.commit.GetDirty(),
-				Trigger:            trigger,
-				SourceDeploymentID: sourceID(source),
-			},
-			job:      merged,
-			resolved: resolved,
-			targets:  targets,
-			render:   render.payload,
-		})
-		if createErr != nil {
-			return createErr
-		}
-		if bumpErr := bumpEnvironmentRevision(ctx, qtx, env.ID); bumpErr != nil {
-			return bumpErr
-		}
-		return recordDeploymentCreated(ctx, qtx, requested, locked, env.ID, deploymentID, regions, trigger)
+	locked, err := lockDeploymentInput(ctx, qtx, d.resource, env.ID, input)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	regions := req.GetRegions()
+	if source != nil && len(regions) == 0 {
+		regions = slices.Sorted(maps.Keys(request.GetRegions()))
+	}
+	config, err := s.jobDeploymentEnvironment(ctx, qtx, locked, env, request, regions)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	resourceSpec, err := converter.DeserializeResourceSpec(config.Spec, locked.Type)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("decode resource environment spec: %w", err)
+	}
+	if len(regions) == 0 {
+		regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
+	}
+	targets, err := placementTargets(clusters, regions, string(input.platform))
+	if err != nil {
+		return uuid.Nil, err
+	}
+	merged, err := jobDeploymentSnapshot(resourceSpec, input.spec, regions, source, s.defaults)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err = recordJobVersionSettings(ctx, qtx, config, merged); err != nil {
+		return uuid.Nil, err
+	}
+	render, err := newPlacementRenderer(ctx, qtx, locked, env.ID, s.defaults)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	resolved, err := s.resolveVariables(ctx, qtx, locked, env.ID, varref.Target{}, merged.GetEnv(), source)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	requested := uuid.Must(uuid.NewV7())
+	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
+		params: genDb.CreateDeploymentParams{
+			ResourceID:         locked.ID,
+			EnvironmentID:      env.ID,
+			RequestedByAuditID: requested,
+			CommitSha:          sourceCommitSHA(input.commit),
+			CommitDirty:        input.commit.GetDirty(),
+			Trigger:            d.trigger,
+			SourceDeploymentID: sourceID(source),
+		},
+		job:      merged,
+		resolved: resolved,
+		targets:  targets,
+		render:   render.payload,
 	})
 	if err != nil {
-		return nil, err
+		return uuid.Nil, err
 	}
-	return &deploymentv1.CreateDeploymentResponse{DeploymentId: deploymentID.String(), Build: request.GetBuild()}, nil
+	if err = bumpEnvironmentRevision(ctx, qtx, env.ID); err != nil {
+		return uuid.Nil, err
+	}
+	if err = recordDeploymentCreated(
+		ctx,
+		qtx,
+		requested,
+		locked,
+		env.ID,
+		deploymentID,
+		regions,
+		d.trigger,
+	); err != nil {
+		return uuid.Nil, err
+	}
+	return deploymentID, nil
 }
 
 // loadJobDeploymentInput reads the version a request deploys and pins its image.
 func (s *DeploymentServer) loadJobDeploymentInput(
 	ctx context.Context,
+	q genDb.Querier,
 	req *deploymentv1.CreateDeploymentRequest,
 	source *genDb.Deployment,
 	resource genDb.Resource,
@@ -305,7 +300,7 @@ func (s *DeploymentServer) loadJobDeploymentInput(
 		return deploymentInput{}, errJobSpecRequired
 	}
 	build, err := pinBuildSource(
-		ctx, s.queries, s.resolver, s.registryHost, resource.ID, input.spec.GetJob().GetBuild(), input.platform,
+		ctx, q, s.resolver, s.registryHost, resource.ID, input.spec.GetJob().GetBuild(), input.platform,
 	)
 	if err != nil {
 		return deploymentInput{}, err

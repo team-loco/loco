@@ -45,6 +45,26 @@ func TestGitHubReadsTheApp(t *testing.T) {
 	}
 }
 
+func TestGitHubReadsTheWebhookSecret(t *testing.T) {
+	clearAPIConfigEnv(t)
+	setGitHubEnv(t)
+	if got := newAPIConfig().GitHub.WebhookSecret; got != "" {
+		t.Fatalf("WebhookSecret without the setting = %q, want empty", got)
+	}
+	t.Setenv("LOCO_GITHUB_WEBHOOK_SECRET", "hook-secret")
+	if got := newAPIConfig().GitHub.WebhookSecret; got != "hook-secret" {
+		t.Fatalf("WebhookSecret = %q", got)
+	}
+}
+
+func TestGitHubWebhookSecretNeedsTheApp(t *testing.T) {
+	clearAPIConfigEnv(t)
+	t.Setenv("LOCO_GITHUB_WEBHOOK_SECRET", "hook-secret")
+	if err := panicValue(t, func() { newAPIConfig() }); !errors.Is(err, errGitHubWebhook) {
+		t.Errorf("panic = %v, want %v", err, errGitHubWebhook)
+	}
+}
+
 func TestGitHubPanicsOnInvalidConfiguration(t *testing.T) {
 	tests := []struct {
 		name  string

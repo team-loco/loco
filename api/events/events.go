@@ -166,6 +166,8 @@ const (
 	FieldScheduledAt   = "scheduledAt"
 	FieldTo            = "to"
 	FieldCount         = "count"
+	FieldGitHubLogin   = "githubLogin"
+	FieldCommit        = "commit"
 )
 
 // Producer is the component that observed an event: an agent, builder or controller with its

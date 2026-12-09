@@ -4,8 +4,10 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -13,16 +15,22 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/githubtest"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
+// pushDeployTimeout bounds a push's build and rollout.
+const pushDeployTimeout = 10 * time.Minute
+
 // TestGitHubDeploy connects the organization to a fake GitHub installation, then deploys a
 // Railpack app from a repository folder with loco deploy --repo in an empty directory: the API
 // downloads the commit, the worker builds it like an upload, and the app serves. A loco.yaml
-// service with repo then builds the same folder through the API without an upload.
+// service with repo then builds the same folder through the API without an upload. A push to the
+// branch then builds the pushed commit and deploys it to both services.
 func TestGitHubDeploy(t *testing.T) {
 	t.Parallel()
 	const (
@@ -33,6 +41,7 @@ func TestGitHubDeploy(t *testing.T) {
 	w := p.NewTenant(t)
 	owner := "e2e-" + platform.RandomHex(4)
 	sha := platform.RandomHex(20)
+	pushed := platform.RandomHex(20)
 	installationID, err := strconv.ParseInt("1"+platform.RandomHex(6), 16, 64)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +51,10 @@ func TestGitHubDeploy(t *testing.T) {
 	p.GitHub.AddInstallation(installationID, owner, &githubtest.Repo{
 		FullName: owner + "/web", DefaultBranch: mainBranch,
 		Branches: map[string]githubtest.Commit{mainBranch: {SHA: sha, Message: "e2e repository commit"}},
-		Archives: map[string][]byte{sha: commitArchive(t, source, owner+"-web-"+sha[:7])},
+		Archives: map[string][]byte{
+			sha:    commitArchive(t, source, owner+"-web-"+sha[:7]),
+			pushed: commitArchive(t, source, owner+"-web-"+pushed[:7]),
+		},
 	})
 	code, login := platform.RandomHex(8), owner+"-admin"
 	p.GitHub.AddCode(code, login)
@@ -96,6 +108,32 @@ services:
 	if want := fileApp + ": building " + owner + "/web main at " + sha[:7] + " in app"; !strings.Contains(out, want) ||
 		strings.Contains(out, "Packed") {
 		t.Errorf("loco deploy of loco.yaml lacks %q or uploaded the directory:\n%s", want, out)
+	}
+
+	status, err := githubtest.Push(t.Context(), p.APIURL, githubtest.PushEvent{
+		InstallationID: installationID, Repository: owner + "/web", Branch: mainBranch, SHA: pushed, Login: login,
+	})
+	if err != nil || status != http.StatusAccepted {
+		t.Fatalf("push delivery answered %d (%v), want %d", status, err, http.StatusAccepted)
+	}
+	for _, name := range []string{app, fileApp} {
+		resourceID := w.ResourceID(t, name)
+		platform.Eventually(t, pushDeployTimeout, name+" runs the pushed commit", func(ctx context.Context) error {
+			listed, listErr := p.User.Deployment.ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
+				ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
+			})
+			if listErr != nil {
+				return listErr
+			}
+			for _, deployment := range listed.GetDeployments() {
+				if deployment.GetTrigger() == deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_PUSH &&
+					deployment.GetCommit().GetSha() == pushed &&
+					deployment.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING {
+					return nil
+				}
+			}
+			return fmt.Errorf("no running push deployment of %s in %v", pushed[:7], listed.GetDeployments())
+		})
 	}
 }
 

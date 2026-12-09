@@ -23,7 +23,7 @@ CREATE TYPE placement_status AS ENUM (
     'superseded'
 );
 
-CREATE TYPE deployment_trigger AS ENUM ('deploy', 'redeploy', 'rollback', 'scale');
+CREATE TYPE deployment_trigger AS ENUM ('deploy', 'redeploy', 'rollback', 'scale', 'push');
 
 -- Resource type enum
 CREATE TYPE resource_type AS ENUM (
@@ -254,11 +254,21 @@ CREATE TABLE github_sources (
     branch TEXT NOT NULL,
     folder TEXT NOT NULL,
     dockerfile_path TEXT,
+    -- Whether a push to the branch builds and deploys it
+    auto_deploy BOOLEAN NOT NULL DEFAULT TRUE,
     PRIMARY KEY (resource_id, environment_id),
     FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_github_sources_installation ON github_sources (installation_id);
+
+-- A GitHub push delivery that queued deploys, kept so a redelivery of it queues nothing.
+CREATE TABLE github_deliveries (
+    id UUID PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+);
+
+CREATE INDEX idx_github_deliveries_created_at ON github_deliveries (created_at);
 
 -- Secret values of one environment, AES-256-GCM ciphertext under the environment's data-encryption key
 CREATE TABLE
@@ -1007,6 +1017,9 @@ DROP TYPE IF EXISTS placement_status;
 DROP TYPE IF EXISTS deployment_method;
 DROP TYPE IF EXISTS deployment_actor_type;
 DROP TABLE IF EXISTS resource_domains;
+DROP TABLE IF EXISTS github_deliveries;
+DROP TABLE IF EXISTS github_sources;
+DROP TABLE IF EXISTS github_installations;
 DROP TABLE IF EXISTS secrets;
 DROP TABLE IF EXISTS resource_environments;
 DROP TABLE IF EXISTS resources;

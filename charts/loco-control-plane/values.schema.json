@@ -234,6 +234,9 @@
                 },
                 "privateKeyKey": {
                   "type": "string"
+                },
+                "webhookSecretKey": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false

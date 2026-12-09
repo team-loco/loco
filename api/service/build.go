@@ -79,12 +79,12 @@ type BuildConfig struct {
 }
 
 type BuildServer struct {
+	buildRecorder
+
 	db      *pgxpool.Pool
 	queries genDb.Querier
 	authz   *authz.Authorizer
 	bucket  SourceBucket
-	config  BuildConfig
-	counts  *configv1.CountLimits
 	now     func() time.Time
 	// github and jobs are nil on a server that does not build GitHub sources.
 	github *githubapp.App
@@ -107,12 +107,12 @@ func NewBuildServer(
 	github GitHubBuilds,
 ) *BuildServer {
 	return &BuildServer{
+		config:  config,
+		counts:  counts,
 		db:      db,
 		queries: queries,
 		authz:   authz.New(queries),
 		bucket:  bucket,
-		config:  config,
-		counts:  counts,
 		now:     time.Now,
 		github:  github.App,
 		jobs:    github.Jobs,
@@ -228,9 +228,15 @@ func (s *BuildServer) buildableResource(ctx context.Context, rawResourceID strin
 	return resource, nil
 }
 
+// buildRecorder records requested builds: the installation's build settings and the organization limits.
+type buildRecorder struct {
+	config BuildConfig
+	counts *configv1.CountLimits
+}
+
 // insertBuild records a requested build of the resource with its image repository, platform and
 // requesting audit record, and prunes the resource's build history.
-func (s *BuildServer) insertBuild(
+func (s buildRecorder) insertBuild(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
@@ -249,10 +255,10 @@ func (s *BuildServer) insertBuild(
 	if err := s.pruneBuildHistory(ctx, qtx, resource); err != nil {
 		return err
 	}
-	data := map[string]any{
+	data := withPushData(ctx, map[string]any{
 		events.FieldResourceID: resource.ID.String(),
 		events.FieldSourceSize: params.SourceSize,
-	}
+	})
 	if err := events.Observe(ctx, qtx, events.Observation{
 		Type:          events.BuildCreated,
 		EnvironmentID: params.OriginEnvironmentID,
@@ -275,7 +281,7 @@ func (s *BuildServer) insertBuild(
 	})
 }
 
-func (s *BuildServer) pruneBuildHistory(ctx context.Context, qtx *genDb.Queries, resource genDb.Resource) error {
+func (s buildRecorder) pruneBuildHistory(ctx context.Context, qtx *genDb.Queries, resource genDb.Resource) error {
 	orgID, err := qtx.GetOrganizationIDByWorkspaceID(ctx, resource.WorkspaceID)
 	if err != nil {
 		return fmt.Errorf("get workspace organization: %w", err)

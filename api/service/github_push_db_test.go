@@ -1,0 +1,405 @@
+package service
+
+import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertest"
+	"github.com/riverqueue/river/rivertype"
+
+	"github.com/team-loco/loco/api/events"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+)
+
+const (
+	pushSecret = "push-secret"
+	pushSHA    = "3333333333333333333333333333333333333333"
+	pushLogin  = "octocat"
+)
+
+type pushFixture struct {
+	*gitHubBuildFixture
+	webhook *GitHubWebhook
+	worker  *GitHubPushWorker
+}
+
+// newPushFixture is a service running in the fixture's environment from an image, whose saved
+// source tracks main of Acme/Web with auto-deploy on.
+func newPushFixture(t *testing.T) *pushFixture {
+	t.Helper()
+	f := newGitHubBuildFixture(t)
+	seedDeployment(t, f.deployFixture, sameRegionSpec)
+	if _, err := deployService(t, f.deployFixture, imageService()); err != nil {
+		t.Fatalf("deploy the running version: %v", err)
+	}
+	f.finishRollouts(t)
+	f.saveSource(t, ".", nil)
+	deployments := NewDeploymentServer(
+		f.pool,
+		f.queries,
+		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd},
+		testRegistryHost,
+		testServiceDefaults(),
+		testClusterSilentAfter,
+		testMaxPlacementBytes,
+		limits.Defaults(),
+		nil,
+	)
+	return &pushFixture{
+		gitHubBuildFixture: f,
+		webhook:            NewGitHubWebhook(f.pool, f.queries, f.server.jobs, pushSecret),
+		worker:             NewGitHubPushWorker(f.pool, f.server.config, limits.Defaults(), deployments),
+	}
+}
+
+func pushPayload(ref string) map[string]any {
+	return map[string]any{
+		"ref":          ref,
+		"after":        pushSHA,
+		"deleted":      false,
+		"head_commit":  map[string]any{"message": "Fix the header\n\nLonger text"},
+		"repository":   map[string]any{"full_name": githubBuildRepo},
+		"installation": map[string]any{"id": githubBuildInstallation},
+		"sender":       map[string]any{"login": pushLogin},
+	}
+}
+
+// deliver posts the payload as GitHub delivers an event, signed with secret, and returns the status.
+func (f *pushFixture) deliver(
+	t *testing.T, event string, delivery uuid.UUID, payload map[string]any, secret string,
+) int {
+	t.Helper()
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, GitHubWebhookPath, bytes.NewReader(body))
+	req.Header.Set("X-Github-Event", event)
+	req.Header.Set("X-Github-Delivery", delivery.String())
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	rec := httptest.NewRecorder()
+	f.webhook.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func (f *pushFixture) push(t *testing.T, payload map[string]any) int {
+	t.Helper()
+	return f.deliver(t, gitHubEventPush, uuid.New(), payload, pushSecret)
+}
+
+// queuedPushes returns the push deploys the webhook queued.
+func (f *pushFixture) queuedPushes(t *testing.T) []GitHubPushArgs {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), "SELECT args FROM river_job WHERE kind = $1 ORDER BY id",
+		GitHubPushArgs{}.Kind())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var queued []GitHubPushArgs
+	for rows.Next() {
+		var raw []byte
+		if err = rows.Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var args GitHubPushArgs
+		if err = json.Unmarshal(raw, &args); err != nil {
+			t.Fatal(err)
+		}
+		queued = append(queued, args)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return queued
+}
+
+// work runs each queued push deploy once, as River runs it.
+func (f *pushFixture) work(t *testing.T) {
+	t.Helper()
+	ctx := rivertest.WorkContext(t.Context(), f.server.jobs)
+	for _, args := range f.queuedPushes(t) {
+		job := &river.Job[GitHubPushArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5}, Args: args}
+		if err := f.worker.Work(ctx, job); err != nil {
+			t.Fatalf("work push: %v", err)
+		}
+	}
+}
+
+func (f *pushFixture) setAutoDeploy(t *testing.T, on bool) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), "UPDATE github_sources SET auto_deploy = $2 WHERE resource_id = $1",
+		f.resourceID, on); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *pushFixture) pushBuilds(t *testing.T) []genDb.Build {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), "SELECT id FROM builds WHERE resource_id = $1 AND source_type = 'github'",
+		f.resourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	builds := make([]genDb.Build, 0, len(ids))
+	for _, id := range ids {
+		build, getErr := f.queries.GetBuildByID(t.Context(), id)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		builds = append(builds, build)
+	}
+	return builds
+}
+
+func (f *pushFixture) pushDeployments(t *testing.T) []genDb.Deployment {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), "SELECT id FROM deployments WHERE resource_id = $1 AND trigger = 'push'",
+		f.resourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		t.Fatal(err)
+	}
+	deployments := make([]genDb.Deployment, 0, len(ids))
+	for _, id := range ids {
+		deployment, getErr := f.queries.GetDeploymentByID(t.Context(), id)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		deployments = append(deployments, deployment)
+	}
+	return deployments
+}
+
+func TestGitHubPushBuildsAndDeploysThePushedCommit(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d, want %d", code, http.StatusAccepted)
+	}
+	if got := f.pushBuilds(t); len(got) != 0 {
+		t.Fatalf("builds before the job ran = %d, want none", len(got))
+	}
+	f.work(t)
+
+	builds := f.pushBuilds(t)
+	if len(builds) != 1 {
+		t.Fatalf("builds = %d, want 1", len(builds))
+	}
+	build := builds[0]
+	got := []string{
+		*build.GitCommit, *build.GitRepository, *build.GitBranch, *build.GitCommitMessage, string(build.Status),
+	}
+	want := []string{
+		pushSHA, githubBuildRepo, githubBuildBranch, "Fix the header", string(genDb.BuildStatusAwaitingUpload),
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("build commit, repository, branch, message and status = %v, want %v", got, want)
+	}
+	var downloads int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = $1 AND args->>'build_id' = $2",
+		GitHubSourceArgs{}.Kind(), build.ID.String()).Scan(&downloads); err != nil || downloads != 1 {
+		t.Fatalf("download jobs for the build = %d, %v; want 1", downloads, err)
+	}
+
+	deployments := f.pushDeployments(t)
+	if len(deployments) != 1 {
+		t.Fatalf("push deployments = %d, want 1", len(deployments))
+	}
+	deployment := deployments[0]
+	if deployment.BuildID == nil || *deployment.BuildID != build.ID || deployment.CommitSha == nil ||
+		*deployment.CommitSha != pushSHA || deployment.EnvironmentID != f.envID {
+		t.Fatalf("deployment = %+v, want build %s at %s", deployment, build.ID, pushSHA)
+	}
+	if got := f.deploymentStatus(t, deployment.ID); got != genDb.DeploymentStatusBuilding {
+		t.Fatalf("deployment status = %s, want building", got)
+	}
+
+	var principalType, principalName string
+	var data []byte
+	if err := f.pool.QueryRow(t.Context(), "SELECT principal_type, principal_name, data FROM audit_log WHERE id = $1",
+		deployment.RequestedByAuditID).Scan(&principalType, &principalName, &data); err != nil {
+		t.Fatal(err)
+	}
+	if principalType != string(genDb.PrincipalTypeSystem) || principalName != pushLogin ||
+		!strings.Contains(string(data), `"githubLogin": "`+pushLogin+`"`) ||
+		!strings.Contains(string(data), `"commit": "`+pushSHA+`"`) ||
+		!strings.Contains(string(data), `"trigger": "push"`) {
+		t.Fatalf("audit record = %s %q %s", principalType, principalName, data)
+	}
+	var eventData []byte
+	if err := f.pool.QueryRow(t.Context(), "SELECT data FROM events WHERE type = $1 AND subject_id = $2",
+		events.DeploymentCreated, deployment.ID).Scan(&eventData); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(eventData), `"githubLogin": "`+pushLogin+`"`) ||
+		!strings.Contains(string(eventData), `"trigger": "push"`) {
+		t.Fatalf("deployment.created data = %s", eventData)
+	}
+}
+
+func TestGitHubPushQueuesEverySourceTrackingTheBranch(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	resource, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveOn := func(name, repository, branch string, autoDeploy bool) uuid.UUID {
+		id := f.tenant.resource(t, resource.WorkspaceID, name, &resourcev1.ServiceSpec{})
+		if _, upsertErr := f.queries.UpsertGitHubSource(t.Context(), genDb.UpsertGitHubSourceParams{
+			ResourceID: id, EnvironmentID: f.envID, InstallationID: githubBuildInstallation,
+			Repository: repository, Branch: branch, Folder: ".", AutoDeploy: &autoDeploy,
+		}); upsertErr != nil {
+			t.Fatal(upsertErr)
+		}
+		return id
+	}
+	api := saveOn("api", "acme/web", githubBuildBranch, true)
+	saveOn("paused", githubBuildRepo, githubBuildBranch, false)
+	saveOn("staging", githubBuildRepo, "staging", true)
+	saveOn("other", "Acme/Other", githubBuildBranch, true)
+
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	queued := f.queuedPushes(t)
+	got := map[uuid.UUID]bool{}
+	for _, args := range queued {
+		got[args.ResourceID] = true
+		if args.Commit != pushSHA || args.Pusher != pushLogin || args.EnvironmentID != f.envID {
+			t.Fatalf("queued = %+v", args)
+		}
+	}
+	if len(queued) != 2 || !got[f.resourceID] || !got[api] {
+		t.Fatalf("queued = %+v, want the service and api", queued)
+	}
+}
+
+func TestGitHubPushDeploysNothingForOtherDeliveries(t *testing.T) {
+	t.Parallel()
+	deleted := pushPayload("refs/heads/main")
+	deleted["deleted"], deleted["head_commit"], deleted["after"] = true, nil, strings.Repeat("0", 40)
+	unlinked := pushPayload("refs/heads/main")
+	unlinked["installation"] = map[string]any{"id": 999}
+	tests := []struct {
+		name    string
+		event   string
+		payload map[string]any
+		secret  string
+		want    int
+	}{
+		{"another branch", gitHubEventPush, pushPayload("refs/heads/feature"), pushSecret, http.StatusNoContent},
+		{"a tag", gitHubEventPush, pushPayload("refs/tags/main"), pushSecret, http.StatusNoContent},
+		{"a deleted branch", gitHubEventPush, deleted, pushSecret, http.StatusNoContent},
+		{"another event", "ping", pushPayload("refs/heads/main"), pushSecret, http.StatusNoContent},
+		{"an unlinked installation", gitHubEventPush, unlinked, pushSecret, http.StatusNoContent},
+		{"a forged signature", gitHubEventPush, pushPayload("refs/heads/main"), "guess", http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPushFixture(t)
+			if code := f.deliver(t, tt.event, uuid.New(), tt.payload, tt.secret); code != tt.want {
+				t.Fatalf("answered %d, want %d", code, tt.want)
+			}
+			if queued := f.queuedPushes(t); len(queued) != 0 {
+				t.Fatalf("queued = %+v, want none", queued)
+			}
+			var deliveries int
+			if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM github_deliveries").
+				Scan(&deliveries); err != nil ||
+				deliveries != 0 {
+				t.Fatalf("recorded deliveries = %d, %v", deliveries, err)
+			}
+		})
+	}
+}
+
+func TestGitHubPushRefusesAnOversizedBody(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	body := bytes.Repeat([]byte(" "), maxWebhookBytes+1)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, GitHubWebhookPath, bytes.NewReader(body))
+	req.Header.Set("X-Github-Event", gitHubEventPush)
+	rec := httptest.NewRecorder()
+	f.webhook.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("answered %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestGitHubPushRedeliveryQueuesOnce(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	delivery := uuid.New()
+	if code := f.deliver(t, gitHubEventPush, delivery, pushPayload("refs/heads/main"), pushSecret); code !=
+		http.StatusAccepted {
+		t.Fatalf("first delivery answered %d", code)
+	}
+	if code := f.deliver(t, gitHubEventPush, delivery, pushPayload("refs/heads/main"), pushSecret); code !=
+		http.StatusNoContent {
+		t.Fatalf("redelivery answered %d, want %d", code, http.StatusNoContent)
+	}
+	f.work(t)
+	if got := len(f.pushDeployments(t)); got != 1 {
+		t.Fatalf("push deployments = %d, want 1", got)
+	}
+}
+
+func TestGitHubPushSkipsASourceThatTurnedAutoDeployOff(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	f.setAutoDeploy(t, false)
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusNoContent {
+		t.Fatalf("push with auto-deploy off answered %d", code)
+	}
+
+	f.setAutoDeploy(t, true)
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.setAutoDeploy(t, false)
+	f.work(t)
+	if builds, deployments := f.pushBuilds(t), f.pushDeployments(t); len(builds) != 0 || len(deployments) != 0 {
+		t.Fatalf("after auto-deploy was turned off: %d builds, %d deployments", len(builds), len(deployments))
+	}
+}
+
+func TestGitHubPushDeploysNothingWhereNothingRuns(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE placements SET desired_deleted = true"); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.work(t)
+	if builds, deployments := f.pushBuilds(t), f.pushDeployments(t); len(builds) != 0 || len(deployments) != 0 {
+		t.Fatalf("with nothing running: %d builds, %d deployments", len(builds), len(deployments))
+	}
+}

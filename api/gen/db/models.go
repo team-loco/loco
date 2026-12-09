@@ -329,6 +329,7 @@ const (
 	DeploymentTriggerRedeploy DeploymentTrigger = "redeploy"
 	DeploymentTriggerRollback DeploymentTrigger = "rollback"
 	DeploymentTriggerScale    DeploymentTrigger = "scale"
+	DeploymentTriggerPush     DeploymentTrigger = "push"
 )
 
 func (e *DeploymentTrigger) Scan(src interface{}) error {
@@ -1278,6 +1279,11 @@ type EventStreamCounter struct {
 	Position  int64 `json:"position"`
 }
 
+type GithubDelivery struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type GithubInstallation struct {
 	ID           int64     `json:"id"`
 	OrgID        uuid.UUID `json:"orgId"`
@@ -1293,6 +1299,7 @@ type GithubSource struct {
 	Branch         string    `json:"branch"`
 	Folder         string    `json:"folder"`
 	DockerfilePath *string   `json:"dockerfilePath"`
+	AutoDeploy     bool      `json:"autoDeploy"`
 }
 
 type Identity struct {

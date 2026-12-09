@@ -147,12 +147,14 @@ api:
     # The app's URL name, as in https://github.com/apps/<appSlug>.
     appSlug: ""
     clientId: ""
-    # The Secret that holds the app's PEM private key and its OAuth client secret.
+    # The Secret that holds the app's PEM private key, its OAuth client secret and its webhook secret.
     # @schema additionalProperties: false
     existingSecret:
       name: ""
       privateKeyKey: private-key
       clientSecretKey: client-secret
+      # The key of the app's webhook secret; push-to-deploy stays off while it is empty.
+      webhookSecretKey: ""
   # @schema additionalProperties: false
   joinToken:
     # @schema type: string; pattern: ^$|^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h)(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))*$; not: {pattern: '^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$'}
