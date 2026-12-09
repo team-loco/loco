@@ -3,18 +3,18 @@ package infra
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/team-loco/loco/cmd/internal/sourcepack"
 	"github.com/team-loco/loco/internal/locofile"
 )
 
 // pinBuilders settles how each source service and job of the environment is built and writes
 // that into the file the API plans: one without a configured Dockerfile builds with the
-// Dockerfile at the root of its context when there is one, and with Railpack otherwise. dir is
-// the directory the source is packed from. One with a repo is left to the API, which picks its
-// builder from the commit it builds.
+// Dockerfile at the root of its context when it is a regular file, and with Railpack otherwise;
+// the builder refuses a symlinked Dockerfile. dir is the directory the source is packed from. One
+// with a repo is left to the API, which picks its builder from the commit it builds.
 func pinBuilders(dir string, file *locofile.File, data []byte, environment string) (*locofile.File, []byte, error) {
 	resolved, err := resolveFile(file, "the file", environment)
 	if err != nil {
@@ -28,7 +28,7 @@ func pinBuilders(dir string, file *locofile.File, data []byte, environment strin
 			continue
 		}
 		context := firstSet(source.context, locofile.DefaultContext)
-		if isRegularFile(filepath.Join(dir, context, locofile.DefaultDockerfile)) {
+		if sourcepack.IsRegularFile(filepath.Join(dir, context, locofile.DefaultDockerfile)) {
 			detected[name] = locofile.DefaultDockerfile
 		}
 	}
@@ -44,11 +44,6 @@ func pinBuilders(dir string, file *locofile.File, data []byte, environment strin
 		return nil, nil, err
 	}
 	return file, data, nil
-}
-
-func isRegularFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
 }
 
 // builderLine names the builder a service's build uses.

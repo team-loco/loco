@@ -237,6 +237,17 @@ func TestWriteRejectsAMissingDockerfile(t *testing.T) {
 	}
 }
 
+func TestWriteRejectsASymlinkedDockerfile(t *testing.T) {
+	dir := writeTree(t, map[string]string{deployDockerfile: scratchImage})
+	if err := os.Symlink(deployDockerfile, filepath.Join(dir, dockerfile)); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := write(&buf, dir, []string{dockerfile}); !errors.Is(err, ErrDockerfileNotRegular) {
+		t.Fatalf("err = %v, want ErrDockerfileNotRegular", err)
+	}
+}
+
 func TestWriteRejectsADockerfileOutsideTheContext(t *testing.T) {
 	dir := writeTree(t, map[string]string{dockerfile: scratchImage})
 	var buf bytes.Buffer

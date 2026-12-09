@@ -24,7 +24,8 @@ const (
 )
 
 var (
-	ErrDockerfileMissing = errors.New("dockerfile not found in the build context")
+	ErrDockerfileMissing    = errors.New("dockerfile not found in the build context")
+	ErrDockerfileNotRegular = errors.New("dockerfile must be a regular file, not a symlink or directory")
 )
 
 type File struct {
@@ -82,9 +83,8 @@ func write(w io.Writer, dir string, dockerfiles []string) (*Summary, error) {
 		if pathErr != nil {
 			return nil, pathErr
 		}
-		dockerfileOnDisk := contextFile(root, cleaned)
-		if !isRegularFile(dockerfileOnDisk) {
-			return nil, fmt.Errorf("%w: %s in %s", ErrDockerfileMissing, cleaned, root)
+		if checkErr := checkDockerfile(contextFile(root, cleaned)); checkErr != nil {
+			return nil, fmt.Errorf("%w: %s in %s", checkErr, cleaned, root)
 		}
 		keep = append(keep, cleaned)
 	}
@@ -286,7 +286,22 @@ func contextFile(root, name string) string {
 	return filepath.Join(root, native)
 }
 
-func isRegularFile(file string) bool {
-	info, err := os.Stat(file)
+// IsRegularFile reports whether file is a regular file; the builder refuses a symlinked Dockerfile.
+func IsRegularFile(file string) bool {
+	info, err := os.Lstat(file)
 	return err == nil && info.Mode().IsRegular()
+}
+
+func checkDockerfile(file string) error {
+	info, err := os.Lstat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrDockerfileMissing
+	}
+	if err != nil {
+		return fmt.Errorf("inspect dockerfile: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return ErrDockerfileNotRegular
+	}
+	return nil
 }

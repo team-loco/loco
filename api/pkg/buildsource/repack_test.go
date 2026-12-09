@@ -129,15 +129,13 @@ func TestRepackStripsTheTopFolderAndFindsTheProbe(t *testing.T) {
 	}
 }
 
-func TestRepackFollowsADockerfileSymlink(t *testing.T) {
+func TestRepackFindsOnlyARegularDockerfile(t *testing.T) {
 	t.Parallel()
 	archive := tarball(t,
 		entry{name: "top/docker/Dockerfile.prod", body: scratchDockerfile},
 		entry{name: "top/Dockerfile", typeflag: tar.TypeSymlink, linkname: "docker/Dockerfile.prod"},
-		entry{name: "top/broken", typeflag: tar.TypeSymlink, linkname: "missing"},
-		entry{name: "top/loop", typeflag: tar.TypeSymlink, linkname: "loop"},
 	)
-	for probe, want := range map[string]bool{"Dockerfile": true, "broken": false, "loop": false} {
+	for probe, want := range map[string]bool{"Dockerfile": false, "docker/Dockerfile.prod": true} {
 		found, err := buildsource.Repack(bytes.NewReader(archive), io.Discard, limits, probe)
 		if err != nil || found != want {
 			t.Errorf("probe %s: found %v, err %v, want %v", probe, found, err, want)

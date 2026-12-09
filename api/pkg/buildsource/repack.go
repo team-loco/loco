@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"strings"
 
 	"github.com/team-loco/loco/internal/archivepath"
@@ -40,8 +39,7 @@ func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error)
 	out := gzip.NewWriter(output)
 	tw := tar.NewWriter(out)
 	rp := repacker{
-		in: tar.NewReader(gz), out: tw, limits: limits, tree: archivepath.NewTree(),
-		files: map[string]bool{}, links: map[string]string{},
+		in: tar.NewReader(gz), out: tw, limits: limits, tree: archivepath.NewTree(), probe: probe,
 	}
 	if err = rp.copy(); err != nil {
 		return false, cause(input, output, err)
@@ -60,7 +58,7 @@ func Repack(r io.Reader, w io.Writer, limits Limits, probe string) (bool, error)
 	if err = out.Close(); err != nil {
 		return false, fmt.Errorf("finish source archive: %w", err)
 	}
-	return rp.regularFile(probe), nil
+	return rp.found, nil
 }
 
 type repacker struct {
@@ -71,24 +69,9 @@ type repacker struct {
 	entries int
 	written int64
 	tree    *archivepath.Tree
-	// files and links record the regular files and symlinks for resolving the probe.
-	files map[string]bool
-	links map[string]string
-}
-
-// regularFile follows name through symlinks, at most one hop per entry, to a regular file.
-func (rp *repacker) regularFile(name string) bool {
-	for range len(rp.links) + 1 {
-		if rp.files[name] {
-			return true
-		}
-		target, isLink := rp.links[name]
-		if !isLink {
-			return false
-		}
-		name = path.Join(path.Dir(name), target)
-	}
-	return false
+	// found reports a regular file at probe; the builder refuses a symlinked Dockerfile.
+	probe string
+	found bool
 }
 
 func (rp *repacker) copy() error {
@@ -134,14 +117,13 @@ func (rp *repacker) entry(hdr *tar.Header) error {
 			return fmt.Errorf("%w: %w", ErrInvalidArchive, err)
 		}
 		out.Linkname = hdr.Linkname
-		rp.links[name] = hdr.Linkname
 	case tar.TypeReg:
 		rp.written += hdr.Size
 		if rp.written > rp.limits.MaxContextBytes {
 			return fmt.Errorf("%w: more than %d bytes extracted", ErrLimitExceeded, rp.limits.MaxContextBytes)
 		}
 		out.Size = hdr.Size
-		rp.files[name] = true
+		rp.found = rp.found || name == rp.probe
 	default:
 		return fmt.Errorf("%w: entry %q has unsupported type %q", ErrInvalidArchive, hdr.Name, hdr.Typeflag)
 	}
