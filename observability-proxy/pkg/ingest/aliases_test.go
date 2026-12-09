@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	methodKey       = "http.request.method"
-	legacyMethodKey = "http.method"
-	shortMethodKey  = "method"
+	methodKey      = "http.request.method"
+	shortMethodKey = "method"
 )
 
 func TestExportedLogsCarryTheHTTPMethodAndStatusCodeUnderShortNames(t *testing.T) {
@@ -28,20 +27,6 @@ func TestExportedLogsCarryTheHTTPMethodAndStatusCodeUnderShortNames(t *testing.T
 			existing: map[string]string{methodKey: http.MethodGet, "http.response.status_code": "200"},
 			want: map[string]string{
 				methodKey: http.MethodGet, "http.response.status_code": "200", shortMethodKey: http.MethodGet, "status_code": "200",
-			},
-		},
-		{
-			name:     "deprecated attributes",
-			existing: map[string]string{legacyMethodKey: http.MethodPost, "http.status_code": "503"},
-			want: map[string]string{
-				legacyMethodKey: http.MethodPost, "http.status_code": "503", shortMethodKey: http.MethodPost, "status_code": "503",
-			},
-		},
-		{
-			name:     "the current name wins over the deprecated one",
-			existing: map[string]string{methodKey: http.MethodPut, legacyMethodKey: http.MethodGet},
-			want: map[string]string{
-				methodKey: http.MethodPut, legacyMethodKey: http.MethodGet, shortMethodKey: http.MethodPut,
 			},
 		},
 		{

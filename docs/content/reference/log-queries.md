@@ -33,7 +33,7 @@ A word that starts with a key and a colon, such as `level:error`, is a [field](#
 
 The built-in fields take precedence over attributes with the same name. Keys starting with `loco.` are reserved; use `resource`, `region` and `build` instead.
 
-A line with an HTTP method or status code attribute also has it under a short name: `method` reads `http.request.method` or `http.method`, and `status_code` reads `http.response.status_code` or `http.status_code`. A line that has its own `method` or `status_code` attribute keeps it.
+A line with an HTTP method or status code attribute also has it under a short name: `method` reads `http.request.method`, and `status_code` reads `http.response.status_code`. Lines that arrive with the older names `http.method` and `http.status_code` are stored under the current names. A line that has its own `method` or `status_code` attribute keeps it.
 
 A value that contains a space, a colon, `..`, a quote or a parenthesis must be quoted: `path:"/a:b"`, `path:"../etc"`. A quoted value matches exactly.
 

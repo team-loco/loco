@@ -434,6 +434,20 @@ tests:
           path: data.relay
           pattern: '\n    metrics:\n(?:      .*\n)*?      - resource/strip_tenancy\n      - transform/sdk_resource\n(?:      .*\n)*?      - transform/replica\n      - resource/region\n'
 
+  - it: renames old HTTP attributes on workload spans and logs
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: workload-collector}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: '(?s)transform/workload_logs:.*context: log\n\s+statements:\n\s+- set\(attributes\["http.request.method"\], attributes\["http.method"\]\)'
+      - matchRegex:
+          path: data.relay
+          pattern: '(?s)transform/workload_spans:.*context: span\n\s+statements:\n\s+- set\(attributes\["http.request.method"\], attributes\["http.method"\]\)'
+      - matchRegex:
+          path: data.relay
+          pattern: 'set\(attributes\["url.path"\], URL\(attributes\["http.url"\]\)\["url.path"\]\)'
+
   - it: trims workload log attributes after namespace routing reads them
     set:
       global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}
