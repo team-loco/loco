@@ -11,7 +11,7 @@ loco resource logs --help
 loco resource events --help
 ```
 
-`loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [jobs](#jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
+`loco resource` also includes `scale`, `restart`, `cancel`, `outputs` and `destroy`, `runs`, `run`, `pause` and `resume` for [jobs](#jobs), and `rotate-keys` for [buckets](buckets.md); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
 `loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query 'level:error -path:/healthz'`.
 

@@ -3,6 +3,7 @@
   "pages": [
     "applications",
     "variables",
+    "buckets",
     "access",
     "audit-log",
     "self-hosting",
