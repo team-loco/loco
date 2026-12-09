@@ -50,6 +50,15 @@ func TestParseBuckets(t *testing.T) {
 	assert.NoError(t, validateAgainstSchema(t, compileSchema(t), bucketFile))
 }
 
+func TestBucketRuleWithAnEmptyFolderCoversEveryObject(t *testing.T) {
+	file := "version: 1\npartial: api\nbuckets:\n  uploads:\n    region: us-ca-1\n" +
+		"    expire: [{ folder: \"\", days: 30 }]\n"
+	parsed, err := Parse([]byte(file))
+	require.NoError(t, err)
+	assert.Equal(t, []BucketExpiryRule{{Days: 30}}, parsed.Buckets["uploads"].Expire)
+	assert.NoError(t, validateAgainstSchema(t, compileSchema(t), file))
+}
+
 func TestParseRejectsBuckets(t *testing.T) {
 	const minimalBucket = "version: 1\npartial: api\nbuckets:\n  uploads:\n    region: us-ca-1\n"
 	tests := []struct {

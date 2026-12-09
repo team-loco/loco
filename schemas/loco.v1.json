@@ -934,8 +934,8 @@
         "folder": {
           "type": "string",
           "maxLength": 1024,
-          "pattern": "^([^/]+/)+$",
-          "description": "Folder whose objects the rule deletes, such as tmp/ or exports/2026/: names ending in /, without a leading /. Without folder the rule covers every object."
+          "pattern": "^(([^/]+/)+)?$",
+          "description": "Folder whose objects the rule deletes, such as tmp/ or exports/2026/: names ending in /, without a leading /. Without folder, or with an empty one, the rule covers every object."
         },
         "days": {
           "type": "integer",
