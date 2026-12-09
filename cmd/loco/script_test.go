@@ -165,7 +165,9 @@ func cmdFakeAPI(ts *testscript.TestScript, neg bool, args []string) {
 	case "org", "workspace":
 		addFakeScope(ts, api, neg, args)
 	default:
-		if !cmdFakeLogin(ts, api, neg, args) && !cmdFakeJob(ts, api, neg, args) && !cmdFakeGitHub(ts, api, neg, args) {
+		handled := cmdFakeLogin(ts, api, neg, args) || cmdFakeJob(ts, api, neg, args) ||
+			cmdFakeBucket(ts, api, neg, args) || cmdFakeGitHub(ts, api, neg, args)
+		if !handled {
 			cmdFakePlatform(ts, api, neg, args)
 		}
 	}

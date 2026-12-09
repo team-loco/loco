@@ -89,8 +89,11 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 	marker := lipgloss.NewStyle().Foreground(style.color).Bold(true).Render(style.marker)
 	line := fmt.Sprintf("  %s %s", marker, op.GetService())
 	var notes []string
-	if op.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB {
+	switch op.GetType() {
+	case resourcev1.ResourceType_RESOURCE_TYPE_JOB:
 		notes = append(notes, "job")
+	case resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
+		notes = append(notes, "bucket")
 	}
 	if op.GetDestructive() {
 		notes = append(notes, "destructive")
@@ -106,6 +109,15 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 	for _, change := range op.GetChanges() {
 		b.WriteString(changeIndent + formatChange(change) + "\n")
 	}
+	if deletesBucket(op) {
+		warning := lipgloss.NewStyle().Foreground(ui.Bad).Render("deletes every object in the bucket")
+		b.WriteString(changeIndent + warning + "\n")
+	}
+}
+
+func deletesBucket(op *planv1.PlanOperation) bool {
+	return op.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET &&
+		op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_DELETE
 }
 
 func formatChange(change *planv1.FieldChange) string {

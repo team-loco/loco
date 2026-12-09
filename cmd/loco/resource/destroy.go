@@ -14,8 +14,10 @@ import (
 func newDestroyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "destroy <name>",
-		Short: "Destroy a service",
-		Long: `Destroy a service and all its resources.
+		Short: "Destroy a service, job or bucket",
+		Long: `Destroy a service, job or bucket in every environment.
+
+Destroying a bucket deletes every object in it; they cannot be recovered.
 
 Examples:
   loco resource destroy myapp
@@ -25,14 +27,6 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			// Ask before any API call.
-			confirmed, err := cmdutil.Confirm(
-				cmd, fmt.Sprintf("Are you sure you want to destroy the service '%s'?", name),
-			)
-			if err != nil || !confirmed {
-				return err
-			}
-
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
 				return err
@@ -41,7 +35,19 @@ Examples:
 			if err != nil {
 				return err
 			}
-			slog.Debug("destroying service", "resource_id", resource.GetId(), "name", name)
+			question := fmt.Sprintf("Are you sure you want to destroy the service '%s'?", name)
+			if cmdutil.IsBucket(resource) {
+				question = fmt.Sprintf(
+					"Destroy the bucket '%s'? This deletes every object in it, in every environment, "+
+						"and they cannot be recovered.",
+					name,
+				)
+			}
+			confirmed, err := cmdutil.Confirm(cmd, question)
+			if err != nil || !confirmed {
+				return err
+			}
+			slog.Debug("destroying resource", "resource_id", resource.GetId(), "name", name)
 
 			deleteReq := &resourcev1.DeleteResourceRequest{
 				ResourceId: resource.GetId(),
@@ -49,10 +55,13 @@ Examples:
 
 			_, err = t.Clients.Resource.DeleteResource(ctx, deleteReq)
 			if err != nil {
-				return fmt.Errorf("failed to destroy service '%s': %w", name, err)
+				return fmt.Errorf("failed to destroy '%s': %w", name, err)
 			}
 
 			successMsg := fmt.Sprintf("\n🎉 Service '%s' destroyed!", name)
+			if cmdutil.IsBucket(resource) {
+				successMsg = fmt.Sprintf("\nBucket '%s' and its objects destroyed.", name)
+			}
 			s := lipgloss.NewStyle().
 				Bold(true).
 				Foreground(ui.Ok).

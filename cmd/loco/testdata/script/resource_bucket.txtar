@@ -1,0 +1,65 @@
+# loco resource shows a bucket, prints its outputs, rotates its keys and destroys it, and the
+# commands for replicas, deployments and runs refuse one.
+fakeapi bucket uploads us-ca-1
+
+exec loco resource status uploads
+stdout 'Bucket Status'
+stdout 'production  Healthy'
+stdout 'Region:   us-ca-1'
+stdout 'Endpoint: https://uploads-1a2b3c4d\.apps\.loco\.test'
+stdout 'Expiry:   tmp/ after 7 days, every object after 365 days'
+
+exec loco resource outputs uploads
+stdout '^S3_ENDPOINT=https://uploads-1a2b3c4d\.apps\.loco\.test$'
+stdout '^S3_BUCKET=uploads$'
+stdout '^S3_ACCESS_KEY_ID=AKFAKEBUCKETKEY00001$'
+stdout '^S3_SECRET_ACCESS_KEY=$'
+stderr '^S3_SECRET_ACCESS_KEY is hidden; pass --reveal to print it\.$'
+! fakeapi bucket-revealed
+
+exec loco resource outputs uploads --reveal
+stdout '^S3_SECRET_ACCESS_KEY=fake-bucket-revealed-value-000000000000$'
+! stderr 'hidden'
+fakeapi bucket-revealed
+
+# RustFS logs carry the bucket's resource id.
+exec loco resource logs uploads
+fakeapi called QueryLogs 'Bearer test-token'
+
+# rotating keys asks first and says how long the old keys work.
+! exec loco resource rotate-keys uploads
+stderr '(?i)pass --yes to confirm without a prompt'
+! fakeapi bucket-rotated
+exec loco resource rotate-keys uploads --yes
+stdout '^Rotated the keys of uploads in production\. The old keys stop working in 24 hours; deploy the services and jobs that use them before then\.$'
+fakeapi bucket-rotated
+
+! exec loco resource scale uploads --replicas 2
+stderr '(?i)uploads is a bucket; Loco runs it and it has no replicas, deployments or runs of its own to act on'
+! exec loco resource restart uploads
+stderr '(?i)uploads is a bucket'
+! exec loco resource cancel uploads
+stderr '(?i)uploads is a bucket'
+! exec loco resource run uploads
+stderr '(?i)uploads is a bucket'
+! exec loco resource pause uploads
+stderr '(?i)uploads is a bucket'
+! exec loco resource runs uploads
+stderr '(?i)uploads is a bucket'
+
+! exec loco resource destroy uploads
+stderr '(?i)pass --yes to confirm without a prompt'
+! fakeapi destroyed uploads
+exec loco resource destroy uploads --yes
+stdout 'Bucket ''uploads'' and its objects destroyed\.'
+fakeapi destroyed uploads
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

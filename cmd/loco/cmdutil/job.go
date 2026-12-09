@@ -20,6 +20,9 @@ func (t Target) Job(ctx context.Context, name string) (*resourcev1.Resource, err
 	if err != nil {
 		return nil, err
 	}
+	if IsBucket(resource) {
+		return nil, fmt.Errorf("%s %w", name, ErrIsBucket)
+	}
 	if !IsJob(resource) {
 		return nil, fmt.Errorf("%s %w", name, ErrNotJob)
 	}
