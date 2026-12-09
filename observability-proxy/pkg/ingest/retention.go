@@ -44,7 +44,8 @@ func newRetentionCache(ttl time.Duration) *retentionCache {
 	}
 }
 
-// lookup returns the retention of every workspace in ids, fetching the missing ones with fetch.
+// lookup returns the retention of each workspace in ids the control plane knows, fetching the
+// missing ones with fetch.
 func (c *retentionCache) lookup(ctx context.Context, ids []string, fetch fetchRetention) (
 	map[string]*ingestv1.Retention, error,
 ) {
@@ -86,11 +87,6 @@ func (c *retentionCache) lookup(ctx context.Context, ids []string, fetch fetchRe
 			return nil, shared.err
 		}
 		maps.Copy(found, shared.days)
-	}
-	for _, id := range ids {
-		if found[id] == nil {
-			return nil, fmt.Errorf("%w: control plane sent no retention for workspace %s", ErrAuthUnavailable, id)
-		}
 	}
 	return found, nil
 }

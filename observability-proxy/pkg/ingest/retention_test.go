@@ -67,31 +67,50 @@ func TestTenancyFilterStampsEachSignalsRetention(t *testing.T) {
 	}
 }
 
-func TestTenancyFilterFailsWithoutAWorkspacesRetention(t *testing.T) {
-	for name, retention := range map[string]*ingestv1.Retention{
-		"missing": nil,
-		"zero":    {LogDays: 0, TraceDays: 1, MetricDays: 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			cp := newPlacedControlPlane(t)
-			cp.Update(func(state *ingesttest.State) {
-				state.WorkspaceRetention[testWorkspaceID] = retention
-				if retention == nil {
-					delete(state.WorkspaceRetention, testWorkspaceID)
-				}
-			})
-			admission, err := cp.gate().Admit(t.Context(), cp.bearer())
-			if err != nil {
-				t.Fatal(err)
-			}
-			filter := newTenancyFilter(t.Context(), admission)
+func TestTenancyFilterFailsOnAZeroRetention(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	cp.Update(func(state *ingesttest.State) {
+		state.WorkspaceRetention[testWorkspaceID] = &ingestv1.Retention{LogDays: 0, TraceDays: 1, MetricDays: 1}
+	})
+	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := newTenancyFilter(t.Context(), admission)
 
-			filter.logs(testLogs(time.Now()))
+	filter.logs(testLogs(time.Now()))
 
-			if !errors.Is(filter.err, ErrAuthUnavailable) {
-				t.Fatalf("filter error = %v, want %v", filter.err, ErrAuthUnavailable)
-			}
-		})
+	if !errors.Is(filter.err, ErrAuthUnavailable) {
+		t.Fatalf("filter error = %v, want %v", filter.err, ErrAuthUnavailable)
+	}
+}
+
+func TestTenancyFilterRejectsOnlyRecordsOfAWorkspaceWithoutRetention(t *testing.T) {
+	now := time.Now()
+	cp := newPlacedControlPlane(t)
+	cp.Place(testOtherWorkspaceID, now.Add(-testPlacedFor), time.Time{})
+	cp.Update(func(state *ingesttest.State) { delete(state.WorkspaceRetention, testWorkspaceID) })
+	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := newTenancyFilter(t.Context(), admission)
+	logs := testLogs(now)
+	kept := logs.ResourceLogs().AppendEmpty()
+	testLogs(now).ResourceLogs().At(0).CopyTo(kept)
+	kept.Resource().Attributes().PutStr(workspaceAttribute, testOtherWorkspaceID)
+	kept.Resource().Attributes().Remove(resourceAttribute)
+
+	filter.logs(logs)
+
+	if filter.err != nil || filter.counts[rejectNoRetention] != 1 || filter.rejected() != 1 {
+		t.Fatalf("filter error %v, rejections %v, want one %s", filter.err, filter.counts, rejectNoRetention)
+	}
+	if logs.ResourceLogs().Len() != 1 || workspaceOf(logs.ResourceLogs().At(0).Resource()) != testOtherWorkspaceID {
+		t.Fatalf("kept %v, want only the other workspace's resource", logs.ResourceLogs())
+	}
+	if days := stampedDays(t, logs.ResourceLogs().At(0).Resource()); days != "30" {
+		t.Fatalf("kept resource keeps %s days, want 30", days)
 	}
 }
 

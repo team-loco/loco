@@ -28,12 +28,17 @@ const (
 	rejectionCountSep      = "="
 )
 
+// rejectFunc reports whether to drop a resource's record at timestamp.
+type rejectFunc func(resource pcommon.Resource, timestamp pcommon.Timestamp) bool
+
 type tenancyFilter struct {
 	ctx       context.Context
 	admission *Admission
 	counts    map[verdict]int64
 	err       error
 	workload  bool
+	// retention holds the retention of each workspace whose records passed admission.
+	retention map[string]*ingestv1.Retention
 }
 
 func newTenancyFilter(ctx context.Context, admission *Admission) *tenancyFilter {
@@ -60,13 +65,40 @@ func (f *tenancyFilter) reject(resource pcommon.Resource, timestamp pcommon.Time
 	return true
 }
 
-// admit reruns pass after a refetch during it, since stamp reads retention from the final snapshot.
-func (f *tenancyFilter) admit(pass func()) {
-	fetchedAt := f.admission.placements.fetchedAt
-	pass()
-	if !f.admission.placements.fetchedAt.Equal(fetchedAt) {
-		pass()
+// unretained rejects a workload record whose retention is unknown, which ClickHouse cannot store.
+func (f *tenancyFilter) unretained(resource pcommon.Resource, _ pcommon.Timestamp) bool {
+	if f.err != nil || f.admission.system(resource) || f.days(resource) != nil {
+		return false
 	}
+	f.counts[rejectNoRetention]++
+	return true
+}
+
+// lookupRetention loads the retention of each workspace the resources name that the snapshot places.
+func (f *tenancyFilter) lookupRetention(resources []pcommon.Resource) {
+	if f.err != nil {
+		return
+	}
+	var placed []string
+	for _, resource := range resources {
+		if f.admission.system(resource) {
+			continue
+		}
+		if workspace := workspaceOf(resource); workspace != "" && f.admission.placed(workspace) {
+			placed = append(placed, workspace)
+		}
+	}
+	gate := f.admission.gate
+	f.retention, f.err = gate.retention.lookup(f.ctx, placed, gate.fetchRetention(f.admission.token))
+}
+
+// days is how long to keep a workload resource's records: its workspace's retention, or the
+// cluster's for a resource outside every workspace.
+func (f *tenancyFilter) days(resource pcommon.Resource) *ingestv1.Retention {
+	if workspace := workspaceOf(resource); workspace != "" {
+		return f.retention[workspace]
+	}
+	return f.admission.placements.retention
 }
 
 func (f *tenancyFilter) rejected() int64 {
@@ -93,39 +125,16 @@ func (f *tenancyFilter) stamp(resources []pcommon.Resource, signalDays func(*ing
 	if f.err != nil {
 		return
 	}
-	var placed []string
-	for _, resource := range resources {
-		if f.admission.system(resource) {
-			continue
-		}
-		if workspace := workspaceOf(resource); workspace != "" && f.admission.placed(workspace) {
-			placed = append(placed, workspace)
-		}
-	}
-	gate := f.admission.gate
-	retention, err := gate.retention.lookup(f.ctx, placed, gate.fetchRetention(f.admission.token))
-	if err != nil {
-		f.err = err
-		return
-	}
 	for _, resource := range resources {
 		attrs := resource.Attributes()
 		attrs.PutStr(clusterAttribute, f.admission.ClusterID)
 		if f.admission.system(resource) {
 			stampSystem(attrs)
-			attrs.PutStr(retentionAttribute, strconv.Itoa(int(gate.cfg.SystemRetentionDays)))
+			attrs.PutStr(retentionAttribute, strconv.Itoa(int(f.admission.gate.cfg.SystemRetentionDays)))
 			continue
 		}
 		f.workload = true
-		days := f.admission.placements.retention
-		if workspace := workspaceOf(resource); workspace != "" {
-			days = retention[workspace]
-		}
-		if days == nil {
-			attrs.Remove(retentionAttribute)
-			continue
-		}
-		attrs.PutStr(retentionAttribute, strconv.Itoa(int(signalDays(days))))
+		attrs.PutStr(retentionAttribute, strconv.Itoa(int(signalDays(f.days(resource)))))
 	}
 }
 
@@ -154,26 +163,29 @@ func resourceOf(resource pcommon.Resource) string {
 
 func (f *tenancyFilter) logs(logs plog.Logs) {
 	all := logs.ResourceLogs()
-	emptied := func(resourceLogs plog.ResourceLogs) bool {
-		resource := resourceLogs.Resource()
-		resourceLogs.ScopeLogs().RemoveIf(func(scopeLogs plog.ScopeLogs) bool {
-			scopeLogs.LogRecords().RemoveIf(func(record plog.LogRecord) bool {
-				timestamp := record.Timestamp()
-				if timestamp == 0 {
-					timestamp = record.ObservedTimestamp()
-				}
-				return f.reject(resource, timestamp)
+	drop := func(reject rejectFunc) []pcommon.Resource {
+		all.RemoveIf(func(resourceLogs plog.ResourceLogs) bool {
+			resource := resourceLogs.Resource()
+			resourceLogs.ScopeLogs().RemoveIf(func(scopeLogs plog.ScopeLogs) bool {
+				scopeLogs.LogRecords().RemoveIf(func(record plog.LogRecord) bool {
+					timestamp := record.Timestamp()
+					if timestamp == 0 {
+						timestamp = record.ObservedTimestamp()
+					}
+					return reject(resource, timestamp)
+				})
+				return scopeLogs.LogRecords().Len() == 0
 			})
-			return scopeLogs.LogRecords().Len() == 0
+			return resourceLogs.ScopeLogs().Len() == 0
 		})
-		return resourceLogs.ScopeLogs().Len() == 0
+		resources := make([]pcommon.Resource, 0, all.Len())
+		for i := range all.Len() {
+			resources = append(resources, all.At(i).Resource())
+		}
+		return resources
 	}
-	f.admit(func() { all.RemoveIf(emptied) })
-	resources := make([]pcommon.Resource, 0, all.Len())
-	for i := range all.Len() {
-		resources = append(resources, all.At(i).Resource())
-	}
-	f.stampWithoutCluster(resources, (*ingestv1.Retention).GetLogDays)
+	f.lookupRetention(drop(f.reject))
+	f.stampWithoutCluster(drop(f.unretained), (*ingestv1.Retention).GetLogDays)
 }
 
 // stampWithoutCluster stamps resources and then removes the cluster from a workspace's, which
@@ -193,67 +205,73 @@ func (f *tenancyFilter) stampWithoutCluster(resources []pcommon.Resource, signal
 
 func (f *tenancyFilter) traces(traces ptrace.Traces) {
 	all := traces.ResourceSpans()
-	emptied := func(resourceSpans ptrace.ResourceSpans) bool {
-		resource := resourceSpans.Resource()
-		resourceSpans.ScopeSpans().RemoveIf(func(scopeSpans ptrace.ScopeSpans) bool {
-			scopeSpans.Spans().RemoveIf(func(span ptrace.Span) bool {
-				return f.reject(resource, span.StartTimestamp())
+	drop := func(reject rejectFunc) []pcommon.Resource {
+		all.RemoveIf(func(resourceSpans ptrace.ResourceSpans) bool {
+			resource := resourceSpans.Resource()
+			resourceSpans.ScopeSpans().RemoveIf(func(scopeSpans ptrace.ScopeSpans) bool {
+				scopeSpans.Spans().RemoveIf(func(span ptrace.Span) bool {
+					return reject(resource, span.StartTimestamp())
+				})
+				return scopeSpans.Spans().Len() == 0
 			})
-			return scopeSpans.Spans().Len() == 0
+			return resourceSpans.ScopeSpans().Len() == 0
 		})
-		return resourceSpans.ScopeSpans().Len() == 0
+		resources := make([]pcommon.Resource, 0, all.Len())
+		for i := range all.Len() {
+			resources = append(resources, all.At(i).Resource())
+		}
+		return resources
 	}
-	f.admit(func() { all.RemoveIf(emptied) })
-	resources := make([]pcommon.Resource, 0, all.Len())
-	for i := range all.Len() {
-		resources = append(resources, all.At(i).Resource())
-	}
-	f.stampWithoutCluster(resources, (*ingestv1.Retention).GetTraceDays)
+	f.lookupRetention(drop(f.reject))
+	f.stampWithoutCluster(drop(f.unretained), (*ingestv1.Retention).GetTraceDays)
 }
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
 	all := metrics.ResourceMetrics()
-	emptied := func(resourceMetrics pmetric.ResourceMetrics) bool {
-		resource := resourceMetrics.Resource()
-		resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
-			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-				return f.metricEmptied(resource, metric)
+	drop := func(reject rejectFunc) []pcommon.Resource {
+		all.RemoveIf(func(resourceMetrics pmetric.ResourceMetrics) bool {
+			resource := resourceMetrics.Resource()
+			resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
+				scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
+					return metricEmptied(resource, metric, reject)
+				})
+				return scopeMetrics.Metrics().Len() == 0
 			})
-			return scopeMetrics.Metrics().Len() == 0
+			return resourceMetrics.ScopeMetrics().Len() == 0
 		})
-		return resourceMetrics.ScopeMetrics().Len() == 0
+		resources := make([]pcommon.Resource, 0, all.Len())
+		for i := range all.Len() {
+			resources = append(resources, all.At(i).Resource())
+		}
+		return resources
 	}
-	f.admit(func() { all.RemoveIf(emptied) })
-	resources := make([]pcommon.Resource, 0, all.Len())
-	for i := range all.Len() {
-		resources = append(resources, all.At(i).Resource())
-	}
-	f.stamp(resources, (*ingestv1.Retention).GetMetricDays)
+	f.lookupRetention(drop(f.reject))
+	f.stamp(drop(f.unretained), (*ingestv1.Retention).GetMetricDays)
 }
 
-func (f *tenancyFilter) metricEmptied(resource pcommon.Resource, metric pmetric.Metric) bool {
+func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject rejectFunc) bool {
 	switch metric.Type() {
 	case pmetric.MetricTypeGauge:
 		points := metric.Gauge().DataPoints()
-		points.RemoveIf(func(point pmetric.NumberDataPoint) bool { return f.reject(resource, point.Timestamp()) })
+		points.RemoveIf(func(point pmetric.NumberDataPoint) bool { return reject(resource, point.Timestamp()) })
 		return points.Len() == 0
 	case pmetric.MetricTypeSum:
 		points := metric.Sum().DataPoints()
-		points.RemoveIf(func(point pmetric.NumberDataPoint) bool { return f.reject(resource, point.Timestamp()) })
+		points.RemoveIf(func(point pmetric.NumberDataPoint) bool { return reject(resource, point.Timestamp()) })
 		return points.Len() == 0
 	case pmetric.MetricTypeHistogram:
 		points := metric.Histogram().DataPoints()
-		points.RemoveIf(func(point pmetric.HistogramDataPoint) bool { return f.reject(resource, point.Timestamp()) })
+		points.RemoveIf(func(point pmetric.HistogramDataPoint) bool { return reject(resource, point.Timestamp()) })
 		return points.Len() == 0
 	case pmetric.MetricTypeExponentialHistogram:
 		points := metric.ExponentialHistogram().DataPoints()
 		points.RemoveIf(func(point pmetric.ExponentialHistogramDataPoint) bool {
-			return f.reject(resource, point.Timestamp())
+			return reject(resource, point.Timestamp())
 		})
 		return points.Len() == 0
 	case pmetric.MetricTypeSummary:
 		points := metric.Summary().DataPoints()
-		points.RemoveIf(func(point pmetric.SummaryDataPoint) bool { return f.reject(resource, point.Timestamp()) })
+		points.RemoveIf(func(point pmetric.SummaryDataPoint) bool { return reject(resource, point.Timestamp()) })
 		return points.Len() == 0
 	case pmetric.MetricTypeEmpty:
 		return false

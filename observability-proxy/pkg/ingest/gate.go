@@ -344,6 +344,7 @@ const (
 	rejectTooLate         verdict = "older_than_max_lateness"
 	rejectPlatformTenant  verdict = "platform_scope_in_workspace"
 	rejectNoResource      verdict = "resource_not_found"
+	rejectNoRetention     verdict = "retention_unknown"
 )
 
 // refresh reloads the cluster's snapshot once it is older than the placement TTL.
