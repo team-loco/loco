@@ -96,7 +96,6 @@ export function MetricCard({
 							<line x1="0" x2="14" y1="2" y2="2" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash} />
 						</svg>
 						<span className="break-all">{s.name}</span>
-						<span className="shrink-0 font-mono text-fg2">{latestValue(s)}</span>
 					</li>
 				))}
 			</ul>

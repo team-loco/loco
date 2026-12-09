@@ -3,14 +3,13 @@ import { Link, useLocation } from "react-router";
 import type { Deployment, DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceStatus, ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText } from "@/components/design/DataTable";
 import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
-import { ROLLOUT_STYLE, resourceStatusStyle } from "@/components/design/StatusBadge";
-import { type Glyph, StatusGlyph } from "@/components/design/StatusGlyph";
+import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deploymentMessage } from "@/hooks/deployment-watch";
 import { deployMarkers } from "@/lib/deploy-markers";
@@ -22,10 +21,9 @@ import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
 import { formatMonthDayYear, formatRelative, readyMs } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
-import { cn } from "@/lib/utils";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
-import { cellSummary, isDraftRow, regionNames, rowName, type DraftRow, type EnvCell, type ListRow } from "./table";
+import { isDraftRow, regionNames, replicasLabel, rowName, type EnvCell, type ListRow } from "./table";
 
 /** The request-rate series behind the traffic column. */
 export interface TrafficCellValues {
@@ -57,103 +55,53 @@ export function useCells(): ResourceCellValues {
 	return ctx;
 }
 
-const SUMMARY_TONE: Partial<Record<Glyph, string>> = {
-	spin: "text-info",
-	warn: "text-warn",
-	err: "text-err",
-};
-
-const MAX_PIPS = 12;
-
-/** One pip per desired replica, filled when ready; a bar once there are too many to count. */
-function ReplicaPips({ desired, ready, degraded }: { desired: number; ready: number; degraded: boolean }) {
-	const fill = degraded ? "bg-warn" : "bg-foreground";
-	if (desired > MAX_PIPS)
-		return (
-			<span
-				data-slot="replica-pips"
-				className="relative block h-1.5 w-[44px] overflow-hidden rounded-[3px] bg-line"
-				aria-hidden="true"
-			>
-				<span
-					className={cn("absolute inset-y-0 left-0 rounded-[3px] opacity-85", fill)}
-					style={{ width: `${(Math.min(1, ready / desired) * 100).toString()}%` }}
-				/>
-			</span>
-		);
-	return (
-		<span data-slot="replica-pips" className="flex shrink-0 gap-0.5" aria-hidden="true">
-			{Array.from({ length: desired }, (_, i) => (
-				<span
-					key={i}
-					className={cn("h-4 w-1.5 shrink-0 rounded-[1.5px]", i >= ready ? "ring-1 ring-line2 ring-inset" : fill)}
-				/>
-			))}
-		</span>
-	);
+/** The selected environment's cell of a row. */
+function useActiveCell(row: ListRow): EnvCell | undefined {
+	const { active } = useCells();
+	if (isDraftRow(row) || active === undefined) return undefined;
+	return row.cells.get(active.id);
 }
 
-export function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
+export function StatusCell({ row }: { row: ListRow }) {
 	const { nowMs } = useCells();
+	const cell = useActiveCell(row);
+	if (isDraftRow(row)) return <StatusBadge glyph="draft" label="Draft" />;
 	if (cell === undefined) return <span className="text-fg4">—</span>;
 	const style = resourceStatusStyle(cell.status);
 	const rollout = cell.rollout === undefined ? undefined : ROLLOUT_STYLE[cell.rollout];
-	const showPips = cell.schedule === undefined && cell.desired > 0;
+	const label = rollout?.short ?? style.label;
 	const tip = [
-		style.label,
-		rollout?.label ?? "",
 		cell.note,
-		cell.deployedMs === 0 ? "" : `deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
-	]
-		.filter((s) => s !== "")
-		.join(", ");
+		cell.deployedMs === 0 ? "" : `Deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
+	].filter((s) => s !== "");
+	const content = <StatusBadge glyph={rollout?.glyph ?? style.glyph} label={label} />;
+	if (tip.length === 0) return content;
 	return (
 		<Tooltip>
 			<TooltipTrigger
-				render={<button type="button" aria-label={`${tip}, ${cellSummary(cell)}`} />}
-				className="flex max-w-full min-w-0 flex-col items-start gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				render={<button type="button" aria-label={`${label}. ${tip.join(". ")}`} />}
+				className="max-w-full min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
-				<span className="flex max-w-full min-w-0 items-center gap-2">
-					<StatusGlyph glyph={style.glyph} />
-					<span className="truncate font-mono text-[12.5px] text-foreground">{cell.tag === "" ? "—" : cell.tag}</span>
-				</span>
-				<span className={cn("truncate font-mono text-[11.5px]", SUMMARY_TONE[style.glyph] ?? "text-fg3")}>
-					{cellSummary(cell)}
-					{rollout !== undefined && (
-						<span className={SUMMARY_TONE[rollout.glyph]}>
-							{", "}
-							{rollout.short.toLowerCase()}
-						</span>
-					)}
-				</span>
-				{showPips &&
-					cell.regionReplicas.map((r) => (
-						<ReplicaPips
-							key={r.region}
-							desired={r.desired}
-							ready={r.ready}
-							degraded={cell.status === ResourceStatus.DEGRADED}
-						/>
-					))}
+				{content}
 			</TooltipTrigger>
-			<TooltipContent>{tip}</TooltipContent>
+			<TooltipContent>
+				{tip.map((line) => (
+					<div key={line}>{line}</div>
+				))}
+			</TooltipContent>
 		</Tooltip>
 	);
 }
 
-export function DraftCellView({ row }: { row: DraftRow }) {
-	const desired = (row.replicas?.min ?? 0) * row.regions.length;
-	return (
-		<span className="flex max-w-full min-w-0 flex-col items-start gap-0.5">
-			<span className="flex max-w-full min-w-0 items-center gap-2">
-				<StatusGlyph glyph="draft" />
-				<span className="truncate font-mono text-[12.5px] text-foreground">draft</span>
-			</span>
-			<span className="max-w-full truncate font-mono text-[11.5px] text-fg3">
-				{cellSummary({ ready: 0, desired, regions: row.regions })}
-			</span>
-		</span>
-	);
+export function VersionCell({ row }: { row: ListRow }) {
+	const cell = useActiveCell(row);
+	return <Mono text={cell === undefined || cell.tag === "" ? null : cell.tag} />;
+}
+
+export function ReplicasCell({ row }: { row: ListRow }) {
+	const cell = useActiveCell(row);
+	if (cell === undefined || cell.schedule !== undefined) return <Mono text={replicasLabel(row)} />;
+	return <Mono text={`${cell.ready.toString()}/${cell.desired.toString()}`} />;
 }
 
 export function rowPath(row: ListRow, orgId: string, workspaceId: string, search: string): string {

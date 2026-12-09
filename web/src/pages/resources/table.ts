@@ -223,8 +223,6 @@ export function replicasLabel(row: ListRow): string | null {
 	return min === max ? min.toString() : `${min.toString()}–${max.toString()}`;
 }
 
-export const ENV_PREFIX = "env-";
-
 export function linkEnvironment(row: ResourceRow, environments: Environment[], active: Environment | undefined) {
 	if (active !== undefined && row.cells.has(active.id)) return active;
 	return environments.find((e) => row.cells.has(e.id)) ?? active;
@@ -301,7 +299,7 @@ export function filtersActive(filter: Filters): boolean {
 
 function defaultSort(columns: readonly TableColumn[]): ColumnSort {
 	return {
-		id: columns.find((c) => c.id.startsWith(ENV_PREFIX) && c.meta?.defaultHidden !== true)?.id ?? "name",
+		id: columns.some((c) => c.id === "status") ? "status" : "name",
 		desc: false,
 	};
 }

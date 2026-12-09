@@ -84,7 +84,7 @@ function Pager({
 				className,
 			)}
 		>
-			<span className="font-mono tabular-nums">{label}</span>
+			<span className="tabular-nums">{label}</span>
 			<span className="flex-1" />
 			{sizes && (
 				<span className="flex items-center gap-2 text-fg3">

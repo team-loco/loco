@@ -1,40 +1,21 @@
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-
 import { type DataColumn } from "@/components/design/DataTable";
 import { SoonTag } from "@/components/design/SoonTag";
 
 import {
 	Created,
 	DeployedCell,
-	DraftCellView,
-	EnvCellView,
 	LastDeployCell,
 	Mono,
 	NameCell,
 	Regions,
+	ReplicasCell,
 	ReservationCell,
+	StatusCell,
 	TrafficCell,
+	VersionCell,
 } from "./cells";
 import { RowActions } from "./RowActions";
-import { ENV_PREFIX, isDraftRow, regionNames, replicasLabel, rowName, type ListRow } from "./table";
-
-function envColumn(environment: Environment, shown: boolean): DataColumn<ListRow> {
-	return {
-		id: `${ENV_PREFIX}${environment.slug}`,
-		header: environment.name.charAt(0).toUpperCase() + environment.name.slice(1),
-		size: 172,
-		minSize: 150,
-		maxSize: 280,
-		meta: { fit: true, defaultHidden: !shown },
-		accessorFn: (row) => row.cells.get(environment.id)?.status,
-		cell: ({ row }) =>
-			isDraftRow(row.original) && row.original.environmentId === environment.id ? (
-				<DraftCellView row={row.original} />
-			) : (
-				<EnvCellView cell={row.original.cells.get(environment.id)} />
-			),
-	};
-}
+import { isDraftRow, regionNames, rowName, type ListRow } from "./table";
 
 function reservedColumn(memory: boolean): DataColumn<ListRow> {
 	return {
@@ -56,10 +37,19 @@ function deployedMs(row: ListRow): number {
 	return Math.max(0, ...[...row.cells.values()].map((cell) => cell.deployedMs));
 }
 
-/** The columns of the resources table; the selected environment's status column shows by default, production when none is selected. */
-export function resourceColumns(environments: Environment[], active: Environment | undefined): DataColumn<ListRow>[] {
-	const shownSlug = active?.slug ?? "production";
+/** The columns of the resources table; status, version and replicas are the selected environment's. */
+export function resourceColumns(): DataColumn<ListRow>[] {
 	return [
+		{
+			id: "status",
+			header: "Status",
+			size: 130,
+			minSize: 96,
+			maxSize: 220,
+			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.size),
+			meta: { fit: true },
+			cell: ({ row }) => <StatusCell row={row.original} />,
+		},
 		{
 			id: "name",
 			header: "Resource",
@@ -67,11 +57,19 @@ export function resourceColumns(environments: Environment[], active: Environment
 			minSize: 160,
 			maxSize: 360,
 			accessorFn: rowName,
-			enableHiding: false,
-			meta: { fit: true },
+			meta: { primary: true, fit: true },
 			cell: ({ row }) => <NameCell row={row.original} />,
 		},
-		...environments.map((environment) => envColumn(environment, environment.slug === shownSlug)),
+		{
+			id: "version",
+			header: "Version",
+			size: 120,
+			minSize: 80,
+			maxSize: 240,
+			enableSorting: false,
+			meta: { fit: true },
+			cell: ({ row }) => <VersionCell row={row.original} />,
+		},
 		{
 			id: "regions",
 			header: "Region",
@@ -79,7 +77,7 @@ export function resourceColumns(environments: Environment[], active: Environment
 			minSize: 80,
 			maxSize: 200,
 			accessorFn: (row) => regionNames(row)[0] ?? "",
-			meta: { fit: true, defaultHidden: true },
+			meta: { fit: true },
 			cell: ({ row }) => <Regions row={row.original} />,
 		},
 		reservedColumn(false),
@@ -93,7 +91,7 @@ export function resourceColumns(environments: Environment[], active: Environment
 			accessorFn: (row) => row.replicas?.min ?? 0,
 			sortDescFirst: true,
 			meta: { fit: true },
-			cell: ({ row }) => <Mono text={replicasLabel(row.original)} />,
+			cell: ({ row }) => <ReplicasCell row={row.original} />,
 		},
 		{
 			id: "traffic",

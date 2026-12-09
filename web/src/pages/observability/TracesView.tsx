@@ -7,13 +7,14 @@ import { listTraces } from "@gen/loco/observability/v1/observability-Observabili
 import { TraceOrder, TraceStatus, type TraceSummary } from "@gen/loco/observability/v1/observability_pb";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { functionalUpdate } from "@tanstack/react-table";
-import { GlobeIcon, ZoomOutIcon } from "lucide-react";
+import { ArrowRightIcon, GlobeIcon, ZoomOutIcon } from "lucide-react";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { ErrorState } from "@/components/design/ErrorState";
+import { StatusBadge } from "@/components/design/StatusBadge";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -48,7 +49,7 @@ import { TRACE_ID_PATTERN, durationLabel, spansMayArrive, summarizeTraces, times
 const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as const;
 const DEFAULT_PAGE_SIZE = 25;
 // Every standard column but the root span, which always shows.
-const STANDARD_COLUMNS = ["when", "resource", "status", "duration", "spans"];
+const STANDARD_COLUMNS = ["when", "status", "resource", "duration", "spans"];
 // Page tokens sit in the obs view's page parameter, which query and range changes clear.
 const TRACES_PARAMS = {
 	live: parseAsStringLiteral(["1"]),
@@ -475,16 +476,37 @@ function traceColumns({
 			cell: ({ row }) => <TraceTime trace={row.original} crossesDay={crossesDay} today={today} />,
 		},
 		{
+			id: "status",
+			accessorFn: (t) => t.status,
+			header: "Status",
+			size: 80,
+			sortDescFirst: true,
+			cell: ({ row }) => {
+				const failed = row.original.status === TraceStatus.ERROR;
+				return <StatusBadge glyph={failed ? "err" : "ok"} label={failed ? "Error" : "OK"} />;
+			},
+		},
+		{
 			id: "resource",
 			accessorFn: (t) => t.resourceId,
 			header: resourceHeader,
-			size: 110,
+			size: 210,
 			minSize: 100,
 			maxSize: 640,
 			sortDescFirst: true,
 			cell: ({ row }) => {
 				const { name, service } = resourceName(row.original);
-				return <CellText text={name} detail={service} className="text-[12.5px]" />;
+				if (service === undefined) return <CellText text={name} className="text-[12.5px]" />;
+				return (
+					<span className="flex min-w-0 items-center gap-1.5">
+						<span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line2 px-1.5 py-0.5 text-[11px] text-fg2">
+							<GlobeIcon aria-hidden className="size-3" />
+							{service === "loco-gateway" ? "Loco gateway" : service}
+						</span>
+						<ArrowRightIcon aria-label="to" className="size-3 shrink-0 text-fg3" />
+						<CellText text={name} className="min-w-0 text-[12.5px]" />
+					</span>
+				);
 			},
 		},
 		{
@@ -495,17 +517,6 @@ function traceColumns({
 			sortDescFirst: true,
 			meta: { grow: true, primary: true },
 			cell: ({ row }) => <TraceOperation trace={row.original} onOpen={onOpen} />,
-		},
-		{
-			id: "status",
-			accessorFn: (t) => t.status,
-			header: "Status",
-			size: 80,
-			sortDescFirst: true,
-			cell: ({ row }) => {
-				const failed = row.original.status === TraceStatus.ERROR;
-				return <span className={cn("font-mono", failed ? "text-bad-fg" : "text-fg3")}>{failed ? "Error" : "OK"}</span>;
-			},
 		},
 		{
 			id: "duration",
@@ -776,6 +787,9 @@ function TraceList({
 
 			empty={empty}
 			activeRowId={openId}
+			rowClassName={(row) =>
+				row.original.status === TraceStatus.ERROR && "[&_td]:text-bad-fg [&_td_:not([data-status-badge])]:text-bad-fg"
+			}
 			onRowClick={(row) => {
 				onOpen(row.id);
 			}}
@@ -785,22 +799,13 @@ function TraceList({
 }
 
 function TraceOperation({ trace, onOpen }: { trace: TraceSummary; onOpen: (id: string) => void }) {
-	const { rootSpanName, httpPath, platformComponents, httpPathSource } = trace;
+	const { rootSpanName, httpPath, httpPathSource } = trace;
 	const name = rootSpanName || "Unnamed span";
 	const expanded = httpPath !== "" && !rootSpanName.includes(httpPath);
 	const label = expanded ? `${name} ${httpPath}` : name;
 	const annotated = expanded && httpPathSource !== "";
 	return (
 		<div className="flex min-w-0 items-center gap-2">
-			{platformComponents.map((component) => (
-				<span
-					key={component}
-					className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line2 px-1.5 py-0.5 text-[11px] text-fg2"
-				>
-					<GlobeIcon aria-hidden className="size-3" />
-					{component === "loco-gateway" ? "Loco gateway" : component}
-				</span>
-			))}
 			{annotated ? (
 				<Tooltip>
 					<TooltipTrigger

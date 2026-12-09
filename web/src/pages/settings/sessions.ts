@@ -22,8 +22,10 @@ const CLI_AGENT = /^(loco|locoadm)\/(\S+) \((\S+) (\S+); ([^()]+)\)$/;
 export interface SessionInfo {
 	/** What the session is: `Chrome on macOS`, `Loco CLI on build-box`. */
 	label: string;
-	/** System and version, such as `macOS arm64, v1.2.3`; empty when unknown. */
-	detail: string;
+	/** Operating system and architecture, such as `macOS arm64`; empty when unknown. */
+	system: string;
+	/** CLI version, such as `v1.2.3`; empty when unknown. */
+	version: string;
 	ipAddress: string;
 }
 
@@ -31,17 +33,18 @@ export function describeSession(session: Pick<Session, "kind" | "userAgent" | "i
 	const { ipAddress } = session;
 	if (session.kind === SessionKind.CLI) {
 		const match = CLI_AGENT.exec(session.userAgent);
-		if (match === null) return { label: "Loco CLI", detail: "", ipAddress };
+		if (match === null) return { label: "Loco CLI", system: "", version: "", ipAddress };
 		const [, product, version = "", os = "", arch = "", host = ""] = match;
 		return {
 			label: `${product === "locoadm" ? "locoadm" : "Loco CLI"} on ${host}`,
-			detail: `${SYSTEMS[os] ?? os} ${arch}, ${version}`,
+			system: `${SYSTEMS[os] ?? os} ${arch}`,
+			version,
 			ipAddress,
 		};
 	}
 	const browser = BROWSERS.find(([pattern]) => pattern.test(session.userAgent))?.[1] ?? "Dashboard";
 	const device = DEVICES.find(([pattern]) => pattern.test(session.userAgent))?.[1];
-	return { label: device === undefined ? browser : `${browser} on ${device}`, detail: "", ipAddress };
+	return { label: device === undefined ? browser : `${browser} on ${device}`, system: "", version: "", ipAddress };
 }
 
 /** A device's sign-in request, read from the User-Agent it sent. */

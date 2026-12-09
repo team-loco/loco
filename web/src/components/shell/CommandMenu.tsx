@@ -20,7 +20,7 @@ import {
 	ScrollTextIcon,
 	SearchIcon,
 	Settings2Icon,
-	UserIcon,
+	UserCogIcon,
 	UserPlusIcon,
 	WaypointsIcon,
 	WebhookIcon,
@@ -60,6 +60,7 @@ import {
 	observabilityPath,
 	orgSettingsPath,
 	resourcePath,
+	settingsPath,
 	switchWorkspacePath,
 	type ObservabilityView,
 } from "@/lib/routes";
@@ -368,14 +369,23 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 	});
 	for (const page of navPages) {
 		if (page.to === undefined) continue;
-		const label = page.name === "Settings" ? "Workspace settings" : page.name;
 		items.push({
-			id: `page-${label.toLowerCase()}`,
+			id: `page-${page.name.toLowerCase()}`,
 			group: "Go to",
-			label,
+			label: page.name,
 			keywords: page.keywords,
 			icon: page.icon,
 			run: go(page.to),
+		});
+	}
+	if (activeOrgId !== null && activeWorkspaceId !== null) {
+		items.push({
+			id: "page-workspace-settings",
+			group: "Go to",
+			label: "Workspace settings",
+			keywords: "workspace environments",
+			icon: <Settings2Icon />,
+			run: go(settingsPath(activeOrgId, activeWorkspaceId, "workspace")),
 		});
 	}
 	if (activeOrgId !== null) {
@@ -400,9 +410,9 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 		{
 			id: "page-account",
 			group: "Go to",
-			label: "Account",
-			keywords: "profile personal settings",
-			icon: <UserIcon />,
+			label: "Account settings",
+			keywords: "profile personal",
+			icon: <UserCogIcon />,
 			run: go(accountSettingsPath(activeOrgId, activeWorkspaceId)),
 		},
 	);

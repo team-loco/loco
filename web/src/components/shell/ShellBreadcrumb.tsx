@@ -41,7 +41,7 @@ import { CreateScopeDialog, type ScopeKind } from "./CreateScopeDialog";
 const SWITCHER_WORKSPACES = 20;
 
 const TRIGGER =
-	"flex h-6.5 min-w-0 items-center gap-[5px] rounded-[5px] px-1.5 -mx-0.5 max-[760px]:gap-0.5 max-[760px]:px-1 font-mono text-[12.5px] whitespace-nowrap text-foreground outline-none transition-colors duration-150 ease-out hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-panel";
+	"flex h-6.5 min-w-0 items-center gap-[5px] rounded-[5px] px-1.5 -mx-0.5 max-[760px]:gap-0.5 max-[760px]:px-1 font-mono text-[12.5px] whitespace-nowrap text-foreground outline-none transition-colors duration-150 ease-out hover:bg-panel focus-visible:bg-panel aria-expanded:bg-panel";
 
 function Slash() {
 	return <BreadcrumbSeparator className="px-0.5 text-fg3 max-[760px]:px-0">/</BreadcrumbSeparator>;
@@ -154,17 +154,33 @@ function WorkspaceSwitcher({
 					<DropdownMenuGroup>
 						<DropdownMenuLabel className="truncate">Workspaces in {org.name}</DropdownMenuLabel>
 						{workspaces.map((w) => (
-							<DropdownMenuItem
+							<DropdownMenuGroup
 								key={w.id}
-								onClick={() => {
-									if (w.id === activeWorkspaceId) return;
-									writeStorage(WORKSPACE_STORAGE_KEY, w.id);
-									void navigate(switchWorkspacePath(pathname, search, org.id, w.id));
-								}}
+								aria-label={w.name}
+								className="group/ws relative flex items-center rounded-lg hover:bg-panel focus-within:bg-panel dark:hover:bg-panel2 dark:focus-within:bg-panel2"
 							>
-								<span className="flex-1 truncate">{w.name}</span>
-								{w.id === activeWorkspaceId && <CheckIcon className="size-3.5" />}
-							</DropdownMenuItem>
+								<DropdownMenuItem
+									className="min-w-0 flex-1 pr-9"
+									onClick={() => {
+										if (w.id === activeWorkspaceId) return;
+										writeStorage(WORKSPACE_STORAGE_KEY, w.id);
+										void navigate(switchWorkspacePath(pathname, search, org.id, w.id));
+									}}
+								>
+									<span className="flex-1 truncate">{w.name}</span>
+									{w.id === activeWorkspaceId && (
+										<CheckIcon className="absolute right-2.5 size-3.5 group-hover/ws:opacity-0 group-focus-within/ws:opacity-0 pointer-coarse:opacity-0" />
+									)}
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									render={<Link to={settingsPath(org.id, w.id, "workspace")} />}
+									aria-label={`Settings for ${w.name}`}
+									title="Workspace settings"
+									className="absolute right-0 px-2.5 text-fg3 opacity-0 group-hover/ws:opacity-100 group-focus-within/ws:opacity-100 pointer-coarse:opacity-100"
+								>
+									<SettingsIcon className="size-3.5" />
+								</DropdownMenuItem>
+							</DropdownMenuGroup>
 						))}
 					</DropdownMenuGroup>
 					{more && (

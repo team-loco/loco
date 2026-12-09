@@ -539,7 +539,9 @@ for (const view of ["dashboard", "resources"] as const) {
 	});
 }
 
-for (const view of (Object.keys(views) as View[]).filter((candidate) => candidate !== "audit")) {
+for (const view of (Object.keys(views) as View[]).filter(
+	(candidate) => candidate !== "audit" && candidate !== "workspaces",
+)) {
 	test(`${view}: the shared column picker keeps a column choice after remount`, async () => {
 		let rendered = await setup(view);
 		let label = views[view].keyboard as string;

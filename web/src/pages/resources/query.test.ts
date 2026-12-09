@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
-import { EnvironmentSchema } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceFacetsSchema, ResourceOrder, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
 import type { Draft } from "@/lib/drafts";
@@ -74,25 +73,13 @@ describe("shownDrafts", () => {
 });
 
 describe("resourcesOrder", () => {
-	const environments = [
-		create(EnvironmentSchema, { id: "e-prod", slug: "production" }),
-		create(EnvironmentSchema, { id: "e-stg", slug: "staging" }),
-	];
-
-	test("an environment's column sorts by its status in that environment", () => {
-		expect(resourcesOrder({ id: "env-staging", desc: true }, environments, "e-prod")).toEqual({
-			orderBy: ResourceOrder.STATUS,
-			descending: true,
-			sortEnvironmentId: "e-stg",
-		});
-	});
-
-	test("name and created read the active environment", () => {
+	test("each column sorts in the active environment", () => {
 		for (const [id, orderBy] of [
+			["status", ResourceOrder.STATUS],
 			["name", ResourceOrder.NAME],
 			["created", ResourceOrder.CREATED],
 		] as const) {
-			expect(resourcesOrder({ id, desc: false }, environments, "e-prod")).toEqual({
+			expect(resourcesOrder({ id, desc: false }, "e-prod")).toEqual({
 				orderBy,
 				descending: false,
 				sortEnvironmentId: "e-prod",

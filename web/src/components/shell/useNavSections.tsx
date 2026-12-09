@@ -10,7 +10,6 @@ import {
 	ShieldCheckIcon,
 	LockKeyholeIcon,
 	ScrollTextIcon,
-	Settings2Icon,
 	UsersIcon,
 	WaypointsIcon,
 	WebhookIcon,
@@ -273,13 +272,6 @@ export function useNavSections(): NavSection[] {
 							},
 						]
 					: []),
-				{
-					name: "Settings",
-					icon: <Settings2Icon />,
-					keywords: "workspace environments",
-					to: wsBase !== null ? withEnv(`${wsBase}/settings`, env) : undefined,
-					active: pathname.endsWith("/settings"),
-				},
 			],
 		},
 		{

@@ -8,7 +8,7 @@ import {
 	LinkIcon,
 	LogOutIcon,
 	ArrowUpRightIcon,
-	UserIcon,
+	UserCogIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -216,12 +216,12 @@ export function AppSidebar() {
 						<MenuSeparator />
 						<MenuGroup>
 							<MenuLink
-								icon={<UserIcon />}
+								icon={<UserCogIcon />}
 								onClick={() => {
 									void navigate(accountSettingsPath(activeOrgId, activeWorkspaceId));
 								}}
 							>
-								Account
+								Account settings
 							</MenuLink>
 							<MenuLink
 								icon={<KeyRoundIcon />}

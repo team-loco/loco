@@ -572,10 +572,29 @@
 }
 
 [data-theme="neobrutal"] {
-	& .reg-card {
-		font-weight: 400;
+	& .reg-cards {
+		overflow: visible;
 		border: 2px solid var(--ink);
 		box-shadow: 3px 3px 0 var(--ink);
+	}
+	& .reg-card {
+		font-weight: 400;
+	}
+	& .reg-card:first-child {
+		border-radius: 8px 8px 0 0;
+	}
+	& .reg-card:last-child {
+		border-radius: 0 0 8px 8px;
+	}
+	& .reg-card:only-child {
+		border-radius: 8px;
+	}
+	& .reg-card + .reg-card {
+		border-top: 2px solid var(--ink);
+	}
+	& .reg-cb,
+	& .reg-card[aria-pressed="true"] .reg-cb {
+		box-shadow: inset 0 0 0 2px var(--ink);
 	}
 	& .reg-card[aria-pressed="true"] {
 		background: var(--btn);
