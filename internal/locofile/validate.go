@@ -35,8 +35,9 @@ func validate(file *File) error {
 	case !IsDNSLabel(file.Partial):
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
-	if file.Services == nil && file.Jobs == nil {
-		errs = append(errs, &FieldError{Path: keyServices + " or " + keyJobs, Err: ErrNothingDeclared})
+	if file.Services == nil && file.Jobs == nil && file.Buckets == nil {
+		path := keyServices + ", " + keyJobs + " or " + keyBuckets
+		errs = append(errs, &FieldError{Path: path, Err: ErrNothingDeclared})
 	}
 
 	for _, name := range sortedKeys(file.Services) {
@@ -61,6 +62,18 @@ func validate(file *File) error {
 		}
 		errs = append(errs, validateJob(path, job)...)
 	}
+	for _, name := range sortedKeys(file.Buckets) {
+		path := entryPath(keyBuckets, name)
+		if !IsDNSLabel(name) {
+			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
+		}
+		_, isService := file.Services[name]
+		_, isJob := file.Jobs[name]
+		if isService || isJob {
+			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
+		}
+		errs = append(errs, validateBucket(path, file.Buckets[name])...)
+	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
@@ -70,6 +83,9 @@ func validate(file *File) error {
 			errs = append(errs, err)
 		}
 		if _, err := ResolveJobs(file, env); err != nil {
+			errs = append(errs, err)
+		}
+		if _, err := ResolveBuckets(file, env); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -196,6 +212,11 @@ func EnvironmentNames(file *File) []string {
 	}
 	for _, job := range file.Jobs {
 		for env := range job.Environments {
+			names[env] = struct{}{}
+		}
+	}
+	for _, bucket := range file.Buckets {
+		for env := range bucket.Environments {
 			names[env] = struct{}{}
 		}
 	}

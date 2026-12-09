@@ -1,0 +1,148 @@
+package locofile
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const bucketFile = `version: 1
+partial: api
+buckets:
+  uploads:
+    region: us-ca-1
+    expire:
+      - folder: tmp/
+        days: 7
+      - days: 365
+    environments:
+      staging:
+        expire:
+          - days: 30
+      qa:
+        region: us-va-1
+        expire: []
+`
+
+func TestParseBuckets(t *testing.T) {
+	file, err := Parse([]byte(bucketFile))
+	require.NoError(t, err)
+
+	production, err := ResolveBuckets(file, testJobProduction)
+	require.NoError(t, err)
+	assert.Equal(t, Bucket{Region: testRegion, Expire: []BucketExpiryRule{
+		{Folder: "tmp/", Days: 7}, {Days: 365},
+	}}, production["uploads"])
+
+	staging, err := ResolveBuckets(file, testJobStaging)
+	require.NoError(t, err)
+	assert.Equal(t, Bucket{Region: testRegion, Expire: []BucketExpiryRule{{Days: 30}}}, staging["uploads"])
+
+	qa, err := ResolveBuckets(file, "qa")
+	require.NoError(t, err)
+	assert.Equal(t, "us-va-1", qa["uploads"].Region)
+	assert.Empty(t, qa["uploads"].Expire)
+
+	assert.Equal(t, []string{"qa", testJobStaging}, EnvironmentNames(file))
+	assert.NoError(t, validateAgainstSchema(t, compileSchema(t), bucketFile))
+}
+
+func TestParseRejectsBuckets(t *testing.T) {
+	const minimalBucket = "version: 1\npartial: api\nbuckets:\n  uploads:\n    region: us-ca-1\n"
+	tests := []struct {
+		name string
+		yaml string
+		err  error
+		path string
+		// parseOnly marks a rule the schema cannot express.
+		parseOnly bool
+	}{
+		{
+			name: "no region",
+			yaml: "version: 1\npartial: api\nbuckets:\n  uploads: {}\n",
+			err:  ErrBucketRegion,
+			path: "buckets.uploads.region",
+		},
+		{
+			name:      "region removed in an environment",
+			yaml:      minimalBucket + "    environments:\n      qa: { region: null }\n",
+			err:       ErrBucketRegion,
+			path:      "buckets.uploads (environment qa).region",
+			parseOnly: true,
+		},
+		{
+			name: "folder with a leading slash",
+			yaml: minimalBucket + "    expire: [{ folder: /tmp/, days: 1 }]\n",
+			err:  ErrBucketFolder,
+			path: "buckets.uploads.expire./tmp/.folder",
+		},
+		{
+			name: "folder without a trailing slash",
+			yaml: minimalBucket + "    expire: [{ folder: tmp, days: 1 }]\n",
+			err:  ErrBucketFolder,
+			path: "buckets.uploads.expire.tmp.folder",
+		},
+		{
+			name: "zero days",
+			yaml: minimalBucket + "    expire: [{ days: 0 }]\n",
+			err:  ErrBucketExpiryDays,
+			path: "buckets.uploads.expire.*.days",
+		},
+		{
+			name:      "two rules for one folder",
+			yaml:      minimalBucket + "    expire: [{ folder: tmp/, days: 1 }, { folder: tmp/, days: 2 }]\n",
+			err:       ErrBucketFolderRepeated,
+			path:      "buckets.uploads.expire.tmp/",
+			parseOnly: true,
+		},
+		{
+			name:      "name a service uses",
+			yaml:      minimalFile + "buckets:\n  api: { region: us-ca-1 }\n",
+			err:       ErrNameTaken,
+			path:      "buckets.api",
+			parseOnly: true,
+		},
+		{
+			name:      "name a job uses",
+			yaml:      jobFile + "buckets:\n  nightly-backup: { region: us-ca-1 }\n",
+			err:       ErrNameTaken,
+			path:      "buckets.nightly-backup",
+			parseOnly: true,
+		},
+		{
+			name: "name is not a DNS label",
+			yaml: strings.Replace(minimalBucket, "  uploads:", "  Uploads:", 1),
+			err:  ErrInvalidName,
+			path: "buckets.Uploads",
+		},
+		{
+			name: "enabled in an environment",
+			yaml: minimalBucket + "    environments:\n      qa: { enabled: false }\n",
+			err:  errUnknownKey,
+		},
+		{
+			name: "unknown key",
+			yaml: minimalBucket + "    versioning: true\n",
+			err:  errUnknownKey,
+		},
+	}
+	schema := compileSchema(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte(tt.yaml))
+			require.Error(t, err)
+			require.ErrorIs(t, err, tt.err)
+			if tt.path != "" {
+				fieldErr, ok := errors.AsType[*FieldError](err)
+				require.True(t, ok, "expected a FieldError, got %T: %v", err, err)
+				assert.Equal(t, tt.path, fieldErr.Path)
+			}
+			if !tt.parseOnly {
+				assert.Error(t, validateAgainstSchema(t, schema, tt.yaml))
+			}
+		})
+	}
+}
