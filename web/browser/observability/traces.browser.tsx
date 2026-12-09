@@ -6,7 +6,7 @@ import { ObservabilityService, TraceOrder } from "@gen/loco/observability/v1/obs
 import { cleanup } from "vitest-browser-react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { gatewayName, renderTraces, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
+import { renderTraces, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
 
@@ -511,7 +511,7 @@ test("trace names expose their HTTP path source and label gateway traces without
 					rootSpanName: "GET",
 					httpPath: "/cart/:id",
 					httpPathSource: "http.route",
-					serviceName: gatewayName,
+					platformComponents: ["loco-gateway"],
 					resourceId: "res-1",
 				},
 				{ ...summaries[1]!, rootSpanName: "checkout", httpPath: "/checkout", httpPathSource: "url.path" },

@@ -42,6 +42,7 @@ export function MetricCard({
 	rpc?: DescMethod;
 }) {
 	const heldError = useHeldError(error, fetching);
+	const multiRegion = new Set(series.map((s) => s.group)).size > 1;
 	const queryTooBroad = heldError instanceof ConnectError && heldError.code === Code.FailedPrecondition;
 	const latestValue = (entry: ChartSeries) => {
 		const point = entry.points.at(-1);
@@ -96,6 +97,9 @@ export function MetricCard({
 							<line x1="0" x2="14" y1="2" y2="2" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash} />
 						</svg>
 						<span className="break-all">{s.name}</span>
+						{multiRegion && s.group !== undefined && (
+							<span className="rounded-sm border border-line2 px-1 font-mono text-[10.5px] text-fg3">{s.group}</span>
+						)}
 					</li>
 				))}
 			</ul>

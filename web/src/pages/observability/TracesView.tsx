@@ -496,15 +496,24 @@ function traceColumns({
 			sortDescFirst: true,
 			cell: ({ row }) => {
 				const { name, service } = resourceName(row.original);
-				if (service === undefined) return <CellText text={name} className="text-[12.5px]" />;
+				const components = row.original.platformComponents;
+				const ownService = service !== undefined && !components.includes(service) ? service : undefined;
 				return (
 					<span className="flex min-w-0 items-center gap-1.5">
-						<span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line2 px-1.5 py-0.5 text-[11px] text-fg2">
-							<GlobeIcon aria-hidden className="size-3" />
-							{service === "loco-gateway" ? "Loco gateway" : service}
-						</span>
-						<ArrowRightIcon aria-label="to" className="size-3 shrink-0 text-fg3" />
+						{components.map((component) => (
+							<span
+								key={component}
+								className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line2 px-1.5 py-0.5 text-[11px] text-fg2"
+							>
+								<GlobeIcon aria-hidden className="size-3" />
+								{component === "loco-gateway" ? "Loco gateway" : component}
+							</span>
+						))}
+						{components.length > 0 && <ArrowRightIcon aria-label="to" className="size-3 shrink-0 text-fg3" />}
 						<CellText text={name} className="min-w-0 text-[12.5px]" />
+						{ownService !== undefined && (
+							<span className="min-w-0 shrink-[3] truncate text-[11.5px] text-fg3">{ownService}</span>
+						)}
 					</span>
 				);
 			},

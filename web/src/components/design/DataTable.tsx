@@ -171,13 +171,16 @@ export function useDataTable<T extends RowData>(
 		});
 	}
 	const defaults = defaultColumnVisibility(columns);
-	const fixedVisibility = Object.fromEntries(
-		columns.filter((column) => !columnCanHide(column)).map((column) => [column.id, true]),
-	);
 	const mobile = useIsMobile();
 	const mobileHidden = mobile
 		? options.columns.filter((c) => c.meta?.hideOnMobile === true).map((c): [string, boolean] => [c.id, false])
 		: [];
+	const hiddenOnMobile = new Set(mobileHidden.map(([key]) => key));
+	const fixedVisibility = Object.fromEntries(
+		columns
+			.filter((column) => !columnCanHide(column) && !hiddenOnMobile.has(column.id))
+			.map((column) => [column.id, true]),
+	);
 	return useTable({
 		...sortOptions,
 		manualPagination: true,
