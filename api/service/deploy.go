@@ -83,6 +83,10 @@ func createDeployment(
 			return uuid.Nil, err
 		}
 		params.BuildID = &build.ID
+		// A repository build's commit is its source; a request's commit describes the caller's checkout.
+		if build.SourceType == buildSourceTypeGitHub {
+			params.CommitSha, params.CommitDirty = build.GitCommit, false
+		}
 		pendingBuild = build
 		if !buildStatusFinished(build.Status) {
 			placementStatus = genDb.PlacementStatusPending

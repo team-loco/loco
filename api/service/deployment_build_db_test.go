@@ -118,6 +118,24 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 	}
 }
 
+func TestDeploymentTakesTheCommitOfARepositoryBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.create(t, 10).GetBuildId()
+	if _, err := f.pool.Exec(f.ctx, `UPDATE builds SET source_type = 'github', git_commit = $2 WHERE id = $1`,
+		buildID, acmeCommit); err != nil {
+		t.Fatalf("mark build as a repository's: %v", err)
+	}
+
+	deployment, err := f.queries.GetDeploymentByID(f.ctx, deployBuild(t, f, buildID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deployment.CommitSha == nil || *deployment.CommitSha != acmeCommit || deployment.CommitDirty {
+		t.Fatalf("commit = %v, dirty %v, want the build's %s", deployment.CommitSha, deployment.CommitDirty, acmeCommit)
+	}
+}
+
 func TestDeploymentBuildPreservesEnvironment(t *testing.T) {
 	t.Parallel()
 	for _, inherit := range []bool{false, true} {

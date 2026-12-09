@@ -52,8 +52,6 @@ type applier struct {
 	provisioning   bool
 	silentAfter    time.Duration
 	commit         *deploymentv1.SourceCommit
-	// buildCommits are the commits of the requested builds made from a GitHub repository, by service.
-	buildCommits map[string]*deploymentv1.SourceCommit
 	// sources are the file's resolved repositories; nil leaves saved sources alone.
 	sources map[configplan.Source]configplan.SourceResult
 	// keepSavedSources leaves the saved source of each service without a repository alone.
@@ -314,18 +312,14 @@ func (a *applier) deploy(
 	if configErr != nil {
 		return configErr
 	}
-	commit := a.commit
-	if buildCommit, fromGitHub := a.buildCommits[res.Slug]; fromGitHub {
-		commit = buildCommit
-	}
 	requested := uuid.Must(uuid.NewV7())
 	version := newDeployment{
 		params: genDb.CreateDeploymentParams{
 			ResourceID:         res.ID,
 			EnvironmentID:      a.env.ID,
 			RequestedByAuditID: requested,
-			CommitSha:          sourceCommitSHA(commit),
-			CommitDirty:        commit.GetDirty(),
+			CommitSha:          sourceCommitSHA(a.commit),
+			CommitDirty:        a.commit.GetDirty(),
 			Trigger:            a.trigger(),
 		},
 		resolved: a.resolved[res.Slug],
