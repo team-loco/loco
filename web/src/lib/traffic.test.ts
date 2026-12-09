@@ -175,6 +175,22 @@ describe("traffic axis", () => {
 });
 
 describe("request event counts", () => {
+	it("keeps a late first request at its actual position in the whole-window sparkline", () => {
+		const minute = 60_000;
+		const window = { startMs: 5_000, endMs: 60 * minute };
+		const buckets = [
+			create(RequestMetricBucketSchema, { resourceId: "web", timestamp: msToTimestamp(55 * minute), requests: 3n }),
+		];
+		const rates = requestMetricSeries(buckets, "requests", minute, window, true);
+		const points = trafficPoints([rates], buckets);
+		const values = trafficSeries(points, "requests", "web");
+		expect(values).toHaveLength(60);
+		expect(values.slice(0, 55)).toEqual(Array<number>(55).fill(0));
+		expect(values[55]).toBe(0.05);
+		expect(values.slice(56)).toEqual([0, 0, 0, 0]);
+		expect(points[0]?.time).toBe(0);
+	});
+
 	it("sums regional request rates and counts for the same resource", () => {
 		const window = { startMs: 0, endMs: 60_000 };
 		const buckets = ["a", "b"].map((region) =>

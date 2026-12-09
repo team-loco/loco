@@ -537,14 +537,16 @@ export function Totals({
 	};
 	const traffic = useTraffic(scope);
 	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
-	const prior = useTraffic({ ...scope, endMs: priorEndMs });
+	const priorRetained = retentionMs !== undefined && priorEndMs - spanMs >= nowMs - retentionMs;
+	const prior = useTraffic({ ...scope, endMs: priorEndMs, enabled: priorRetained });
+	const priorPoints = priorRetained ? prior.points : [];
 	const windows = {
 		current: { startMs: traffic.endMs - spanMs, endMs: traffic.endMs },
 		prior: { startMs: priorEndMs - spanMs, endMs: priorEndMs },
 	};
 	const loading = retentionMs === undefined || traffic.isLoading;
 	const state = loading ? "loading" : traffic.error !== null ? "error" : "ready";
-	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
+	const trafficIds = [...new Set([...traffic.points, ...priorPoints].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
 	const deleted = useDeletedResourceNames(orgId, workspaceId, gone);
@@ -617,7 +619,7 @@ export function Totals({
 						key={spec.label}
 						spec={spec}
 						current={traffic.points}
-						prior={prior.points}
+						prior={priorPoints}
 						stepMs={stepMs}
 						windows={windows}
 						range={range}

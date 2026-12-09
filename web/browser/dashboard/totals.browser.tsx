@@ -1,3 +1,4 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ConfigService, DeploymentMode } from "@gen/loco/config/v1/config_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
@@ -156,6 +157,34 @@ test("traffic ranges respect shorter request-log retention", async () => {
 		api
 			.requests(ObservabilityService, "queryRequestMetrics")
 			.every((request) => Number(request.endTime!.seconds - request.startTime!.seconds) <= 86400),
+	).toBe(true);
+});
+
+test("traffic skips a prior comparison whose window is only partly retained", async () => {
+	const api = apiForDays(30, 10).on(ObservabilityService, {
+		queryRequestMetrics: (request) => ({
+			buckets: [
+				{
+					resourceId: "res-0",
+					requests: 3n,
+					timestamp: timestampFromMs(
+						(Math.floor(Number(request.endTime!.seconds) / request.intervalSeconds) - 1) *
+							request.intervalSeconds *
+							1000,
+					),
+				},
+			],
+		}),
+	});
+	await setup("dashboard", desktop, api, "?env=production&range=7d");
+	const card = page.getByRole("group", { name: "Requests: 3", exact: true });
+	await expect.element(card).toBeVisible();
+	expect(card.element().querySelector('[data-slot="stat-value"]')!.nextElementSibling!.textContent).toBe("");
+	const oldestFullWindow = Date.now() - 8 * 86400_000;
+	expect(
+		api
+			.requests(ObservabilityService, "queryRequestMetrics")
+			.every((request) => Number(request.startTime!.seconds) * 1000 > oldestFullWindow),
 	).toBe(true);
 });
 

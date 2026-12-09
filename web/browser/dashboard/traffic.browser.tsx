@@ -25,16 +25,13 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 		})
 		.on(ObservabilityService, {
 			queryRequestMetrics: (request) => {
-				const end = Number(request.endTime!.seconds) * 1000;
+				const stepMs = request.intervalSeconds * 1000;
+				const end = Math.floor((Number(request.endTime!.seconds) * 1000) / stepMs) * stepMs;
 				return {
 					buckets: [resources[0]!.id, "retired", "unknown"].flatMap((resourceId) =>
-						[50, 30, 10].map((minutes) => ({
+						[3, 2, 1].map((buckets) => ({
 							resourceId,
-							timestamp: timestampFromMs(
-								Math.floor((end - minutes * 60_000) / (request.intervalSeconds * 1000)) *
-									request.intervalSeconds *
-									1000,
-							),
+							timestamp: timestampFromMs(end - buckets * stepMs),
 							requests: 14400n,
 							serverErrors: 1440n,
 						})),

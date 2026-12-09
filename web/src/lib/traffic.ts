@@ -98,7 +98,7 @@ export function requestMetricSeries(
 	}
 	for (const entry of series.values()) {
 		const recorded = new Map(entry.points.map((point) => [maybeTsMs(point.timestamp)!, point.value]));
-		const first = Math.min(...recorded.keys());
+		const first = Math.floor(window.startMs / stepMs) * stepMs;
 		entry.points = [];
 		for (let time = first; time < window.endMs; time += stepMs) {
 			entry.points.push({
