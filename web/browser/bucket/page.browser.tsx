@@ -146,8 +146,7 @@ test("settings save edited and added rules with the bucket's own region and revi
 	expect(request.environmentId).toBe("env-1");
 	expect(request.revision).toBe(3n);
 	expect(request.name).toBeUndefined();
-	expect(request.bucket?.region).toBe(REGION);
-	expect(request.bucket?.expiryRules.map((r) => [r.prefix, r.days])).toEqual([
+	expect(request.bucketExpiryRules?.rules.map((r) => [r.prefix, r.days])).toEqual([
 		["tmp/", 14],
 		["exports/", 30],
 	]);
@@ -160,7 +159,7 @@ test("removing the last rule saves an empty list", async () => {
 	await expect.element(page.getByText("No rules. Objects stay until something deletes them.")).toBeVisible();
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
-	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucket?.expiryRules).toEqual([]);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucketExpiryRules?.rules).toEqual([]);
 });
 
 test("a rule with no days or a folder another rule covers blocks saving", async () => {
@@ -184,7 +183,7 @@ test("renaming saves the name and leaves the bucket configuration alone", async 
 	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	const request = fixture.api.requests(ResourceService, "updateResource")[0]!;
 	expect(request.name).toBe("Media");
-	expect(request.bucket).toBeUndefined();
+	expect(request.bucketExpiryRules).toBeUndefined();
 });
 
 test("the danger zone lists Rotate keys above Delete and the region is read only", async () => {

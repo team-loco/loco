@@ -82,7 +82,7 @@ export function resourcePath(
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }
 
-const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds"];
+const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "browse", "path", "obj"];
 
 /** Where another resource of the same workspace opens while its sibling's page stays: the same sub-path, query and hash, less the parameters that name the old resource's runs and builds. */
 export function switchResourcePath(

@@ -56,8 +56,13 @@ export function bucketFixture({ scope = Scope.ADMIN }: { scope?: Scope } = {}) {
 			if (request.name !== undefined) state.resource.name = request.name;
 			if (request.description !== undefined) state.resource.description = request.description;
 			const config = state.resource.environments[0]!;
-			if (request.bucket !== undefined) {
-				config.spec = { ...config.spec!, spec: { case: "bucket", value: request.bucket } };
+			if (request.bucketExpiryRules !== undefined) {
+				const current = config.spec!.spec;
+				if (current.case !== "bucket") throw new Error("the fixture holds a bucket");
+				config.spec = {
+					...config.spec!,
+					spec: { case: "bucket", value: { ...current.value, expiryRules: request.bucketExpiryRules.rules } },
+				};
 				config.revision += 1n;
 			}
 			return { resourceId: request.resourceId };

@@ -107,7 +107,7 @@ export function BucketSettingsView({
 					? {
 							environmentId,
 							revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
-							bucket: { region, expiryRules: rulesToSpec(form.rules) },
+							bucketExpiryRules: { rules: rulesToSpec(form.rules) },
 						}
 					: {}),
 			});
