@@ -1,6 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { BucketExpiryRuleSchema, type BucketExpiryRule } from "@gen/loco/deployment/v1/bucket_pb";
 
+import { pluralize } from "@/lib/format";
+
 /** An expiry rule as typed: the folder as the user wrote it and the days as text. */
 export interface RuleDraft {
 	prefix: string;
@@ -75,14 +77,10 @@ export function sameRules(a: readonly RuleDraft[], b: readonly RuleDraft[]): boo
 	);
 }
 
-export function dayCount(days: number): string {
-	return `${String(days)} ${days === 1 ? "day" : "days"}`;
-}
-
 /** The facts-strip text: "Off", or each rule as "tmp/ after 7 days". */
 export function describeRules(rules: readonly BucketExpiryRule[]): string {
 	if (rules.length === 0) return "Off";
 	return rules
-		.map((rule) => `${rule.prefix === "" ? "Everything" : rule.prefix} after ${dayCount(rule.days)}`)
+		.map((rule) => `${rule.prefix === "" ? "Everything" : rule.prefix} after ${pluralize(rule.days, "day")}`)
 		.join(", ");
 }

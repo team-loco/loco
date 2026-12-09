@@ -18,7 +18,7 @@ import { ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { Button } from "@/components/design/Button";
-import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
+import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -27,7 +27,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { EmptyState } from "@/components/design/EmptyState";
-import { InlineCode, withCode } from "@/components/design/InlineCode";
+import { withCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page } from "@/components/design/Page";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
@@ -289,18 +289,12 @@ export function BucketPage({
 					}}
 				/>
 			)}
-			<ConfirmDeleteDialog
+			<DeleteResourceDialog
 				open={modal === "delete"}
 				onOpenChange={(open) => {
 					if (!open) setModal(null);
 				}}
-				title={
-					<>
-						Delete <InlineCode>{resource.name}</InlineCode>?
-					</>
-				}
-				text="Deletes the bucket and its objects."
-				target={resource.name}
+				resource={resource}
 				confirmLabel={`Delete ${resource.name}`}
 				pending={del.isPending}
 				onConfirm={() => {

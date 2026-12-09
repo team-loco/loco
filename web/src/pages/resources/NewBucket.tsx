@@ -29,6 +29,16 @@ import { TypeChip } from "./TypeChip";
 const MAX_NAME_LENGTH = 63;
 const NO_RULES: readonly RuleDraft[] = [];
 
+function blockedNotice(canWrite: boolean, hasEnvironment: boolean): { title: string; body: string } | null {
+	if (!canWrite)
+		return {
+			title: "You can't create resources here",
+			body: "Creating a resource needs write access to this workspace.",
+		};
+	if (!hasEnvironment) return { title: "No environments yet", body: "Create an environment before adding a resource." };
+	return null;
+}
+
 export function NewBucket({
 	orgId,
 	workspaceId,
@@ -53,16 +63,8 @@ export function NewBucket({
 	const problem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
 	const shownProblem = name === "" ? null : problem;
 	const ready = !waiting && problem === null;
-	const notice = waiting
-		? null
-		: scopes.workspaceLevel(orgId, workspaceId) < scopeLevel(Scope.WRITE)
-			? {
-					title: "You can't create resources here",
-					body: "Creating a resource needs write access to this workspace.",
-				}
-			: env === undefined
-				? { title: "No environments yet", body: "Create an environment before adding a resource." }
-				: null;
+	const canWrite = scopes.workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.WRITE);
+	const notice = waiting ? null : blockedNotice(canWrite, env !== undefined);
 	return (
 		<Dialog
 			open
