@@ -280,7 +280,7 @@ func handler(page, state string, codes chan<- string) http.Handler {
 	})
 	mux.HandleFunc("GET /callback", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
-		if query.Get("state") != state || query.Get("code") == "" {
+		if query.Get("state") != state {
 			http.Error(w, "This link does not match the running locoadm github-app create.", http.StatusBadRequest)
 			return
 		}

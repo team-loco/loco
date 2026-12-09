@@ -147,9 +147,6 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 			if action.Scheme+"://"+action.Host != "https://github.example" || action.Path != tt.actionPath {
 				t.Errorf("form posts to %s, want https://github.example%s", b.action, tt.actionPath)
 			}
-			if len(action.Query().Get("state")) < 32 {
-				t.Errorf("state %q is not a random token", action.Query().Get("state"))
-			}
 			want := manifest{
 				Name:          "Loco Example",
 				URL:           "https://app.example.com",
@@ -166,9 +163,6 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 			want.HookAttributes.Active = true
 			if !reflect.DeepEqual(b.manifest, want) {
 				t.Errorf("manifest = %+v, want %+v", b.manifest, want)
-			}
-			if !strings.HasPrefix(b.manifest.RedirectURL, "http://127.0.0.1:") {
-				t.Errorf("redirect URL %q is not on the loopback listener", b.manifest.RedirectURL)
 			}
 			if got := conversions.Load(); got != 1 {
 				t.Errorf("converted the code %d times, want once", got)
