@@ -28,6 +28,13 @@ const (
 
 	statusFiring   = "firing"
 	statusResolved = "resolved"
+
+	// ruleTimeout bounds one rule's evaluation, and applyTimeout the transaction that records the outcome. Together
+	// they stay under the one-minute evaluation interval.
+	ruleTimeout  = 20 * time.Second
+	applyTimeout = 20 * time.Second
+	// lookback is how far back the telemetry rules read, and the window the counter rules count growth in.
+	lookback = 5 * time.Minute
 )
 
 // Config holds how long a condition must hold before its alert fires, and each rule's threshold.
@@ -35,11 +42,6 @@ type Config struct {
 	// PendingFor is how long a condition holds before its alert fires, and how long it stays gone before a firing
 	// alert resolves.
 	PendingFor time.Duration
-	// RuleTimeout bounds one rule's evaluation, and ApplyTimeout the transaction that records the outcome.
-	RuleTimeout  time.Duration
-	ApplyTimeout time.Duration
-	// Lookback is how far back the telemetry rules read, and the window the counter rules count growth in.
-	Lookback time.Duration
 	// CollectorQueuePercent is the fill of a collector's export queue, in percent of its capacity, that alerts.
 	CollectorQueuePercent int32
 	// PodLimitPercent is a Loco pod's CPU or memory use, in percent of its limit, that alerts.
@@ -81,16 +83,19 @@ type Evaluator struct {
 	clickhouse *chClient.Client
 	cfg        Config
 	rules      []rule
+	// ruleTimeout is the ruleTimeout constant, shorter in tests of a rule that hangs.
+	ruleTimeout time.Duration
 }
 
 // New evaluates the rules over Postgres and, when clickhouse is not nil, over ClickHouse and the platform
 // telemetry stored in it.
 func New(pool *pgxpool.Pool, clickhouse *chClient.Client, cfg Config) *Evaluator {
 	e := &Evaluator{
-		pool:       pool,
-		queries:    genDb.New(pool),
-		clickhouse: clickhouse,
-		cfg:        cfg,
+		pool:        pool,
+		queries:     genDb.New(pool),
+		clickhouse:  clickhouse,
+		cfg:         cfg,
+		ruleTimeout: ruleTimeout,
 	}
 	e.rules = e.ruleList()
 	return e
@@ -112,7 +117,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 	results := e.evaluate(ctx, evaluation{now: now, clusters: clusters})
 	applyCtx, cancel := contextcause.WithTimeout(
 		context.WithoutCancel(ctx),
-		e.cfg.ApplyTimeout,
+		applyTimeout,
 		"recording alert evaluation",
 	)
 	defer cancel()
@@ -142,7 +147,7 @@ func (e *Evaluator) evaluate(ctx context.Context, ev evaluation) []result {
 	var wg sync.WaitGroup
 	for i, r := range e.rules {
 		wg.Go(func() {
-			ruleCtx, cancel := contextcause.WithTimeout(ctx, e.cfg.RuleTimeout, "alert rule evaluation")
+			ruleCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "alert rule evaluation")
 			defer cancel()
 			samples, err := r.eval(ruleCtx, ev)
 			if err != nil {

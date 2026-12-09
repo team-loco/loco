@@ -21,7 +21,6 @@ const (
 	testPendingFor = 5 * time.Minute
 	testRule       = "QueueBackingUp"
 	testCluster    = "us-ca-1"
-	testLookback   = 5 * time.Minute
 )
 
 var errUnavailable = errors.New("store unavailable")
@@ -63,15 +62,11 @@ func newFixture(t *testing.T) *fixture {
 // evaluator checks rules over the fixture's database, as a new API replica would.
 func (f *fixture) evaluator(rules ...rule) *Evaluator {
 	return &Evaluator{
-		pool:    f.pool,
-		queries: genDb.New(f.pool),
-		cfg: Config{
-			PendingFor:   testPendingFor,
-			RuleTimeout:  time.Second,
-			ApplyTimeout: 10 * time.Second,
-			Lookback:     testLookback,
-		},
-		rules: rules,
+		pool:        f.pool,
+		queries:     genDb.New(f.pool),
+		cfg:         Config{PendingFor: testPendingFor},
+		rules:       rules,
+		ruleTimeout: time.Second,
 	}
 }
 

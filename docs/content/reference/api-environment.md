@@ -18,8 +18,6 @@ The `loco-control-plane` chart sets some of these from typed values and passes t
 | `CORS_ALLOWED_ORIGINS` | empty | Comma-separated browser origins allowed to call the API. The `WEB_URL` origin is always allowed. |
 | `WEB_URL` | empty | Dashboard origin. Required when `AUTH_ISSUERS` configures a dashboard client; invitation links point at it. |
 | `LOCO_TRUSTED_PROXY_HOPS` | `0` | How many proxies in front of the API append the address they received a request from to `X-Forwarded-For`. The API shows the entry that many places from the right as a session's address; `0` uses the connection's address. The chart sets `1` for its gateway. |
-| `LOCO_RPC_TIMEOUT` | `30s` | Deadline of each unary RPC. Streams have none. |
-| `LOCO_SHUTDOWN_DRAIN_TIMEOUT` | `30s` | How long shutdown waits for open requests before closing their connections. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/HTTP endpoint for the API's own traces and Go runtime metrics. Tracing is off while this and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are both empty; metrics are off while this and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` are both empty. A backend that accepts only traces belongs in `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, which leaves metrics off. The OpenTelemetry SDK reads its other `OTEL_*` variables too. |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | empty | OTLP/HTTP endpoint for traces only. |
 | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | empty | OTLP/HTTP endpoint for metrics only. The API exports Go runtime metrics: memory, garbage collection goal, goroutine count and scheduler latency (`go.schedule.duration`). |
@@ -37,8 +35,6 @@ The API's client connection pool connects directly to PostgreSQL unless `DATABAS
 | `DATABASE_MAX_CONNS` | `25` | Largest connection pool size. |
 | `DATABASE_MIN_CONNS` | `20` | Connections the pool keeps open, so a burst of queries from a page load finds them ready. Must not exceed `DATABASE_MAX_CONNS`; unset, it is 20 or `DATABASE_MAX_CONNS`, whichever is smaller. Each API replica holds this many client connections; a transaction pooler shares fewer PostgreSQL backends among them. |
 | `DATABASE_STATEMENT_TIMEOUT` | `15s` | PostgreSQL `statement_timeout` for ordinary queries. When pooling, recycle PgBouncer server connections after changing it; startup refuses a backend with the old timeout. |
-| `LOCO_PLACEMENT_POLL_INTERVAL` | `5s` | How often agent streams recheck placements in case a notification was missed. |
-| `LOCO_ACTIVITY_POLL_INTERVAL` | `30s` | How often deployment watches recheck activity in case a notification was missed. |
 
 ## Sign-in and tokens
 
@@ -54,7 +50,6 @@ The API's client connection pool connects directly to PostgreSQL unless `DATABAS
 | `LOCO_SESSION_REFRESH_TOKEN_LIFETIME` | `168h` | Lifetime of a session refresh token, and so of a session nobody uses. |
 | `LOCO_SESSION_REFRESH_REUSE_GRACE` | `10s` | How long after a session refresh the old refresh token still counts as a concurrent refresh, such as a second browser tab, and keeps the session. Later reuse revokes the session. |
 | `LOCO_TOKEN_LAST_USED_INTERVAL` | `5m` | Least time between two writes of a token's last-used time or a member's last sign-in. |
-| `LOCO_TOKEN_CLEANUP_INTERVAL` | `1m` | How often the API deletes expired session tokens, API tokens, cluster assertions and sign-in state. |
 | `LOCO_STREAM_AUTH_INTERVAL` | `5s` | Time between access rechecks of an open stream. See [open streams](../operations/access.md#open-streams-and-access-changes). |
 | `LOCO_STREAM_AUTH_TIMEOUT` | `2s` | Limit on each stream access recheck; at most `LOCO_STREAM_AUTH_INTERVAL`. |
 | `LOCO_MAX_STREAMS` | `500` | Log tails, event streams and deployment watches one API instance holds open; it refuses more with `ResourceExhausted`. The chart sets it from `api.streams.maxPerReplica`. |
@@ -88,8 +83,6 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_SOURCE_BUCKET_SECRET_ACCESS_KEY` | empty | Secret access key. Required with a bucket. |
 | `LOCO_SOURCE_BUCKET_FORCE_PATH_STYLE` | `false` | Use path-style bucket URLs. |
 | `LOCO_SOURCE_MAX_BYTES` | `209715200` | Largest source upload in bytes (200 MiB). |
-| `LOCO_SOURCE_MAX_CONTEXT_BYTES` | `1073741824` | Largest extracted size of a source the API downloads from GitHub, in bytes (1 GiB). Keep it at the worker's `builds.maxContextSize`, which bounds uploaded sources. |
-| `LOCO_SOURCE_MAX_CONTEXT_FILES` | `200000` | Most entries in a source the API downloads from GitHub. Keep it at the worker's `builds.maxContextFiles`. |
 | `LOCO_SOURCE_SWEEP_INTERVAL` | `10m` | How often the source sweeper runs. |
 | `LOCO_SOURCE_SWEEP_UPLOAD_GRACE` | `1h` | Time after the upload URL expires before a build still waiting for its source fails. |
 | `LOCO_SOURCE_SWEEP_BUILD_BATCH` | `100` | Builds the source sweeper expires, and finished builds whose source it deletes, per run. |
@@ -204,12 +197,9 @@ See [installation alerts](../operations/alerts.md) for the rules these threshold
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `LOCO_ALERT_PENDING_FOR` | `5m` | How long a condition holds before its alert fires, and how long a firing alert's condition stays gone before it resolves. |
-| `LOCO_ALERT_RULE_TIMEOUT` | `20s` | Limit on one rule's evaluation. A rule past it keeps its alerts as they are. |
-| `LOCO_ALERT_APPLY_TIMEOUT` | `20s` | Limit on the transaction that records an evaluation's outcome. The API refuses to start when it and `LOCO_ALERT_RULE_TIMEOUT` add up to a minute or more. |
-| `LOCO_ALERT_LOOKBACK` | `5m` | How far back the telemetry rules read, and the window the counter rules count growth in. |
 | `LOCO_ALERT_COLLECTOR_QUEUE_PERCENT` | `80` | Fill of a collector's export queue, in percent of its capacity, that alerts. |
 | `LOCO_ALERT_POD_LIMIT_PERCENT` | `90` | CPU or memory use of a Loco pod, in percent of its limit, that alerts. |
-| `LOCO_ALERT_AGENT_RECONNECTS` | `3` | Sync stream reconnects of one agent within `LOCO_ALERT_LOOKBACK` that alert. |
+| `LOCO_ALERT_AGENT_RECONNECTS` | `3` | Sync stream reconnects of one agent within the 5-minute lookback that alert. |
 | `LOCO_ALERT_CLICKHOUSE_DISK_PERCENT` | `85` | Share of a ClickHouse disk in use, in percent, that alerts. |
 | `LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT` | `80` | Connections open to the database server, in percent of `max_connections`, that alerts. |
 

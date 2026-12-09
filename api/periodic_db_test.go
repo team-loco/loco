@@ -130,10 +130,9 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	queries := genDb.New(pool)
 	ac := &APIConfig{
-		TokenCleanupInterval: time.Minute,
-		EventsRetention:      time.Hour,
-		AuditRetention:       time.Hour,
-		HeartbeatInterval:    time.Minute,
+		EventsRetention:   time.Hour,
+		AuditRetention:    time.Hour,
+		HeartbeatInterval: time.Minute,
 		SourceSweep: sweepers.SourceSweepConfig{
 			Interval: time.Minute, BuildBatch: 1, OrphanPageSize: 1, OrphanMaxPages: 1,
 		},

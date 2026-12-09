@@ -40,7 +40,6 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := &APIConfig{
-		RPCTimeout:   time.Minute,
 		StreamAuth:   auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		StreamLimits: interceptor.StreamLimits{PerReplica: 1, PerPrincipal: 1},
 	}

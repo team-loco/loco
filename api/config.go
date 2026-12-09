@@ -46,7 +46,6 @@ var (
 	errRegistryAuthPartial    = errors.New("LOCO_REGISTRY_USERNAME and LOCO_REGISTRY_PASSWORD must be set together")
 	errRegistryAuthNoHost     = errors.New("LOCO_REGISTRY_USERNAME is set without LOCO_REGISTRY_HOST")
 	errInvalidRegistry        = errors.New("invalid registry configuration")
-	errAlertTimeouts          = errors.New("alert rule and apply timeouts must add up to under a minute")
 	errInvalidOrgLinks        = errors.New("ORG_LINKS is invalid")
 	errInvalidAuthIssuers     = errors.New("AUTH_ISSUERS is invalid")
 	errInvalidSignupPolicy    = errors.New("AUTH_SIGNUP_MODE is invalid")
@@ -70,9 +69,6 @@ var (
 
 const (
 	defaultSourceMaxBytes = 200 * 1024 * 1024
-	// The worker chart's builds.maxContextSize and builds.maxContextFiles defaults.
-	defaultSourceMaxContextBytes = 1 << 30
-	defaultSourceMaxContextFiles = 200000
 
 	defaultServiceCPU         = "100m"
 	defaultServiceMemory      = "256Mi"
@@ -144,14 +140,9 @@ const (
 	defaultSessionRefreshLifetime     = 7 * 24 * time.Hour
 	defaultSessionRefreshReuseGrace   = 10 * time.Second
 	defaultTokenLastUsedInterval      = 5 * time.Minute
-	defaultTokenCleanupInterval       = time.Minute
 
-	defaultPublicImageMaxBytes   = 1 << 30
-	defaultImageResolveTimeout   = 15 * time.Second
-	defaultRPCTimeout            = 30 * time.Second
-	defaultShutdownDrainTimeout  = 30 * time.Second
-	defaultPlacementPollInterval = 5 * time.Second
-	defaultActivityPollInterval  = 30 * time.Second
+	defaultPublicImageMaxBytes = 1 << 30
+	defaultImageResolveTimeout = 15 * time.Second
 
 	defaultWebhookTimeout = 10 * time.Second
 
@@ -182,9 +173,6 @@ const (
 	defaultRegistryCredentialSweep        = 10 * time.Minute
 
 	defaultAlertPendingFor                 = 5 * time.Minute
-	defaultAlertRuleTimeout                = 20 * time.Second
-	defaultAlertApplyTimeout               = 20 * time.Second
-	defaultAlertLookback                   = 5 * time.Minute
 	defaultAlertCollectorQueuePercent      = 80
 	defaultAlertPodLimitPercent            = 90
 	defaultAlertAgentReconnects            = 3
@@ -236,64 +224,57 @@ func (c RegistryAuthConfig) TokenMode() bool {
 }
 
 type APIConfig struct {
-	TargetPlatform        workloadplatform.Platform
-	ClickHouse            ClickHouseConfig
-	Observability         service.ObservabilityConfig
-	Agent                 service.AgentConfig
-	Ingest                IngestConfig
-	Purge                 PurgeConfig
-	Version               string
-	Env                   string // Environment (e.g., dev, prod)
-	Database              db.Config
-	DatabaseListenConfig  *pgx.ConnConfig
-	PlacementPollInterval time.Duration
-	ActivityPollInterval  time.Duration
-	Tokens                tvm.Config
-	TokenCleanupInterval  time.Duration
-	ImageResolveTimeout   time.Duration
-	PublicImageMaxBytes   int64
-	RPCTimeout            time.Duration
-	ShutdownDrainTimeout  time.Duration
-	LogLevel              slog.Level
-	Port                  string
-	CORSAllowedOrigins    []string // CORS allowed origins (e.g., http://localhost:5173)
-	MinCLIVersion         string
-	DefaultRegion         string
-	DeploymentMode        configv1.DeploymentMode
-	PprofAddr             string
-	SourceBucket          sourcebucket.Config
-	SourceMaxBytes        int64
-	SourceMaxContextBytes int64
-	SourceMaxContextFiles int32
-	RegistryHost          string
-	RegistryPrefix        string
-	Registry              registryclient.Config
-	RegistryAuth          RegistryAuthConfig
-	ImageSweep            sweepers.ImageSweepConfig
-	SourceSweep           sweepers.SourceSweepConfig
-	ServiceDefaults       servicedefaults.Defaults
-	AuthIssuers           []auth.IssuerConfig
-	StreamAuth            auth.StreamConfig
-	StreamLimits          interceptor.StreamLimits
-	SignupPolicy          auth.SignupPolicy
-	WebURL                string
-	TrustedProxyHops      int
-	Invitations           service.InvitationConfig
-	SchemaURL             string
-	EventsRetention       time.Duration
-	AuditRetention        time.Duration
-	WebhooksAllowPrivate  bool
-	Webhooks              webhooks.Config
-	OrgLinks              []service.OrgLink
-	Transit               transit.Config
-	Secrets               secretkeys.Config
-	SecretLimits          service.SecretConfig
-	CountLimits           *configv1.CountLimits
-	HeartbeatInterval     time.Duration
-	SystemRoles           auth.SystemRoles
-	TracingEnabled        bool
-	MetricsEnabled        bool
-	Alerts                alerts.Config
+	TargetPlatform       workloadplatform.Platform
+	ClickHouse           ClickHouseConfig
+	Observability        service.ObservabilityConfig
+	Agent                service.AgentConfig
+	Ingest               IngestConfig
+	Purge                PurgeConfig
+	Version              string
+	Env                  string // Environment (e.g., dev, prod)
+	Database             db.Config
+	DatabaseListenConfig *pgx.ConnConfig
+	Tokens               tvm.Config
+	ImageResolveTimeout  time.Duration
+	PublicImageMaxBytes  int64
+	LogLevel             slog.Level
+	Port                 string
+	CORSAllowedOrigins   []string // CORS allowed origins (e.g., http://localhost:5173)
+	MinCLIVersion        string
+	DefaultRegion        string
+	DeploymentMode       configv1.DeploymentMode
+	PprofAddr            string
+	SourceBucket         sourcebucket.Config
+	SourceMaxBytes       int64
+	RegistryHost         string
+	RegistryPrefix       string
+	Registry             registryclient.Config
+	RegistryAuth         RegistryAuthConfig
+	ImageSweep           sweepers.ImageSweepConfig
+	SourceSweep          sweepers.SourceSweepConfig
+	ServiceDefaults      servicedefaults.Defaults
+	AuthIssuers          []auth.IssuerConfig
+	StreamAuth           auth.StreamConfig
+	StreamLimits         interceptor.StreamLimits
+	SignupPolicy         auth.SignupPolicy
+	WebURL               string
+	TrustedProxyHops     int
+	Invitations          service.InvitationConfig
+	SchemaURL            string
+	EventsRetention      time.Duration
+	AuditRetention       time.Duration
+	WebhooksAllowPrivate bool
+	Webhooks             webhooks.Config
+	OrgLinks             []service.OrgLink
+	Transit              transit.Config
+	Secrets              secretkeys.Config
+	SecretLimits         service.SecretConfig
+	CountLimits          *configv1.CountLimits
+	HeartbeatInterval    time.Duration
+	SystemRoles          auth.SystemRoles
+	TracingEnabled       bool
+	MetricsEnabled       bool
+	Alerts               alerts.Config
 	// GitHub is nil when no GitHub App is configured.
 	GitHub *githubapp.Config
 }
@@ -369,75 +350,65 @@ func newAPIConfig() *APIConfig {
 	}
 
 	return &APIConfig{
-		TargetPlatform:        targetPlatform,
-		Agent:                 agentConfig,
-		Ingest:                ingestConfig,
-		Purge:                 newPurgeConfig(),
-		Version:               buildinfo.Version(version),
-		Env:                   envconfig.String("APP_ENV", ""),
-		TrustedProxyHops:      int(nonNegativeInt32Env("LOCO_TRUSTED_PROXY_HOPS", 0)),
-		Database:              database,
-		DatabaseListenConfig:  databaseListenConfig,
-		PlacementPollInterval: envconfig.PositiveDuration("LOCO_PLACEMENT_POLL_INTERVAL", defaultPlacementPollInterval),
-		ActivityPollInterval:  envconfig.PositiveDuration("LOCO_ACTIVITY_POLL_INTERVAL", defaultActivityPollInterval),
-		Tokens:                newTokenConfig(),
-		TokenCleanupInterval:  envconfig.PositiveDuration("LOCO_TOKEN_CLEANUP_INTERVAL", defaultTokenCleanupInterval),
-		PublicImageMaxBytes:   publicImageMaxBytes,
-		ImageResolveTimeout:   envconfig.PositiveDuration("LOCO_IMAGE_RESOLVE_TIMEOUT", defaultImageResolveTimeout),
-		RPCTimeout:            envconfig.PositiveDuration("LOCO_RPC_TIMEOUT", defaultRPCTimeout),
-		ShutdownDrainTimeout:  envconfig.PositiveDuration("LOCO_SHUTDOWN_DRAIN_TIMEOUT", defaultShutdownDrainTimeout),
-		Port:                  envconfig.String("APP_PORT", ""),
-		ClickHouse:            newClickHouseConfig(),
-		Observability:         newObservabilityConfig(countLimits),
-		LogLevel:              logLevel,
-		CORSAllowedOrigins:    corsOrigins,
-		MinCLIVersion:         minCLIVersion,
-		DefaultRegion:         envconfig.String("LOCO_DEFAULT_REGION", ""),
-		DeploymentMode:        newDeploymentMode(),
-		PprofAddr:             envconfig.String("PPROF_ADDR", ""),
-		SourceBucket:          sourceBucket,
-		SourceMaxBytes:        sourceMaxBytes,
-		SourceMaxContextBytes: envconfig.PositiveInt64("LOCO_SOURCE_MAX_CONTEXT_BYTES", defaultSourceMaxContextBytes),
-		SourceMaxContextFiles: envconfig.PositiveInt32("LOCO_SOURCE_MAX_CONTEXT_FILES", defaultSourceMaxContextFiles),
-		RegistryHost:          registryHost,
-		RegistryPrefix:        registryPrefix,
-		Registry:              registry,
-		RegistryAuth:          registryAuth,
-		ImageSweep:            imageSweep,
-		SourceSweep:           sourceSweep,
-		ServiceDefaults:       serviceDefaults,
-		AuthIssuers:           authIssuers,
-		StreamAuth:            streamAuth,
-		StreamLimits:          streamLimits,
-		SignupPolicy:          signupPolicy,
-		WebURL:                webURL,
-		Invitations:           invitations,
-		SchemaURL:             envconfig.String("LOCO_SCHEMA_URL", defaultSchemaURL),
-		EventsRetention:       eventsRetention,
-		AuditRetention:        auditRetention,
-		WebhooksAllowPrivate:  webhooksAllowPrivate,
-		Webhooks:              newWebhookConfig(),
-		OrgLinks:              orgLinks,
-		Transit:               transitConfig,
-		Secrets:               secrets,
-		SecretLimits:          secretLimits,
-		CountLimits:           countLimits,
-		HeartbeatInterval:     heartbeatInterval,
-		SystemRoles:           systemRoles,
-		TracingEnabled:        tracingEnabled,
-		MetricsEnabled:        newMetricsEnabled(),
-		Alerts:                newAlertsConfig(),
-		GitHub:                newGitHubConfig(),
+		TargetPlatform:       targetPlatform,
+		Agent:                agentConfig,
+		Ingest:               ingestConfig,
+		Purge:                newPurgeConfig(),
+		Version:              buildinfo.Version(version),
+		Env:                  envconfig.String("APP_ENV", ""),
+		TrustedProxyHops:     int(nonNegativeInt32Env("LOCO_TRUSTED_PROXY_HOPS", 0)),
+		Database:             database,
+		DatabaseListenConfig: databaseListenConfig,
+		Tokens:               newTokenConfig(),
+		PublicImageMaxBytes:  publicImageMaxBytes,
+		ImageResolveTimeout:  envconfig.PositiveDuration("LOCO_IMAGE_RESOLVE_TIMEOUT", defaultImageResolveTimeout),
+		Port:                 envconfig.String("APP_PORT", ""),
+		ClickHouse:           newClickHouseConfig(),
+		Observability:        newObservabilityConfig(countLimits),
+		LogLevel:             logLevel,
+		CORSAllowedOrigins:   corsOrigins,
+		MinCLIVersion:        minCLIVersion,
+		DefaultRegion:        envconfig.String("LOCO_DEFAULT_REGION", ""),
+		DeploymentMode:       newDeploymentMode(),
+		PprofAddr:            envconfig.String("PPROF_ADDR", ""),
+		SourceBucket:         sourceBucket,
+		SourceMaxBytes:       sourceMaxBytes,
+		RegistryHost:         registryHost,
+		RegistryPrefix:       registryPrefix,
+		Registry:             registry,
+		RegistryAuth:         registryAuth,
+		ImageSweep:           imageSweep,
+		SourceSweep:          sourceSweep,
+		ServiceDefaults:      serviceDefaults,
+		AuthIssuers:          authIssuers,
+		StreamAuth:           streamAuth,
+		StreamLimits:         streamLimits,
+		SignupPolicy:         signupPolicy,
+		WebURL:               webURL,
+		Invitations:          invitations,
+		SchemaURL:            envconfig.String("LOCO_SCHEMA_URL", defaultSchemaURL),
+		EventsRetention:      eventsRetention,
+		AuditRetention:       auditRetention,
+		WebhooksAllowPrivate: webhooksAllowPrivate,
+		Webhooks:             newWebhookConfig(),
+		OrgLinks:             orgLinks,
+		Transit:              transitConfig,
+		Secrets:              secrets,
+		SecretLimits:         secretLimits,
+		CountLimits:          countLimits,
+		HeartbeatInterval:    heartbeatInterval,
+		SystemRoles:          systemRoles,
+		TracingEnabled:       tracingEnabled,
+		MetricsEnabled:       newMetricsEnabled(),
+		Alerts:               newAlertsConfig(),
+		GitHub:               newGitHubConfig(),
 	}
 }
 
-// newAlertsConfig reads the alert settings; a rule and the transaction after it must fit in one evaluation interval.
+// newAlertsConfig reads the alert settings.
 func newAlertsConfig() alerts.Config {
-	cfg := alerts.Config{
+	return alerts.Config{
 		PendingFor:            envconfig.PositiveDuration("LOCO_ALERT_PENDING_FOR", defaultAlertPendingFor),
-		RuleTimeout:           envconfig.PositiveDuration("LOCO_ALERT_RULE_TIMEOUT", defaultAlertRuleTimeout),
-		ApplyTimeout:          envconfig.PositiveDuration("LOCO_ALERT_APPLY_TIMEOUT", defaultAlertApplyTimeout),
-		Lookback:              envconfig.PositiveDuration("LOCO_ALERT_LOOKBACK", defaultAlertLookback),
 		CollectorQueuePercent: percentEnv("LOCO_ALERT_COLLECTOR_QUEUE_PERCENT", defaultAlertCollectorQueuePercent),
 		PodLimitPercent:       percentEnv("LOCO_ALERT_POD_LIMIT_PERCENT", defaultAlertPodLimitPercent),
 		AgentReconnects:       envconfig.PositiveInt32("LOCO_ALERT_AGENT_RECONNECTS", defaultAlertAgentReconnects),
@@ -446,10 +417,6 @@ func newAlertsConfig() alerts.Config {
 			"LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT", defaultAlertPostgresConnectionsPercent,
 		),
 	}
-	if cfg.RuleTimeout+cfg.ApplyTimeout >= alertsInterval {
-		panic(fmt.Errorf("%w: rule %s plus apply %s", errAlertTimeouts, cfg.RuleTimeout, cfg.ApplyTimeout))
-	}
-	return cfg
 }
 
 // newCountLimits reads each count limit's environment variable over its built-in default.

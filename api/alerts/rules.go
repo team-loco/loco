@@ -131,13 +131,13 @@ func (e *Evaluator) clickhouseDisks(ctx context.Context, _ evaluation) ([]sample
 }
 
 func (e *Evaluator) failedInserts(ctx context.Context, ev evaluation) ([]sample, error) {
-	failed, err := e.clickhouse.FailedInserts(ctx, ev.now.Add(-e.cfg.Lookback))
+	failed, err := e.clickhouse.FailedInserts(ctx, ev.now.Add(-lookback))
 	if err != nil || failed == 0 {
 		return nil, err
 	}
 	return []sample{{
 		value:   float64(failed),
-		summary: fmt.Sprintf("ClickHouse failed %d inserts in the last %s", failed, e.lookback()),
+		summary: fmt.Sprintf("ClickHouse failed %d inserts in the last %s", failed, lookbackMinutes),
 	}}, nil
 }
 
@@ -177,7 +177,7 @@ func (e *Evaluator) telemetryStale(ctx context.Context, ev evaluation) ([]sample
 }
 
 func (e *Evaluator) collectorQueues(ctx context.Context, ev evaluation) ([]sample, error) {
-	queues, err := e.clickhouse.QueuesAbove(ctx, ev.now.Add(-e.cfg.Lookback), share(e.cfg.CollectorQueuePercent))
+	queues, err := e.clickhouse.QueuesAbove(ctx, ev.now.Add(-lookback), share(e.cfg.CollectorQueuePercent))
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (e *Evaluator) podLimits(ctx context.Context, ev evaluation) ([]sample, err
 		pods, err := e.clickhouse.PodLimitsAbove(
 			ctx,
 			resource,
-			ev.now.Add(-e.cfg.Lookback),
+			ev.now.Add(-lookback),
 			share(e.cfg.PodLimitPercent),
 		)
 		if err != nil {
@@ -254,7 +254,7 @@ func (e *Evaluator) counterRules() []rule {
 		rules[i] = rule{name: c.name, severity: severityWarning, telemetry: true,
 			eval: func(ctx context.Context, ev evaluation) ([]sample, error) {
 				grown, err := e.clickhouse.IncreasesAbove(
-					ctx, c.metrics, ev.now.Add(-e.cfg.Lookback), ev.now, e.cfg.Lookback, float64(c.least),
+					ctx, c.metrics, ev.now.Add(-lookback), ev.now, lookback, float64(c.least),
 				)
 				if err != nil {
 					return nil, err
@@ -264,7 +264,7 @@ func (e *Evaluator) counterRules() []rule {
 					samples[j] = sample{
 						labels:  map[string]string{labelCluster: g.Cluster},
 						value:   g.Value,
-						summary: fmt.Sprintf(c.summary, ev.clusters.name(g.Cluster), g.Value, e.lookback()),
+						summary: fmt.Sprintf(c.summary, ev.clusters.name(g.Cluster), g.Value, lookbackMinutes),
 					}
 				}
 				return samples, nil
@@ -273,10 +273,8 @@ func (e *Evaluator) counterRules() []rule {
 	return rules
 }
 
-// lookback names the lookback in minutes, as the summaries say it.
-func (e *Evaluator) lookback() string {
-	return fmt.Sprintf("%.0f minutes", e.cfg.Lookback.Minutes())
-}
+// lookbackMinutes names the lookback in minutes, as the summaries say it.
+var lookbackMinutes = fmt.Sprintf("%.0f minutes", lookback.Minutes())
 
 // share turns a percentage threshold into the share of 1 the queries compare.
 func share(threshold int32) float64 {
