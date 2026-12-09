@@ -9,7 +9,8 @@ import {
 
 import type { BadgeTone } from "@/components/design/Badge";
 import { currentReplica } from "@/lib/activity-deploys";
-import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight, shortSha } from "@/lib/deployment-utils";
+import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
+import { shortSha } from "@/lib/github-source";
 import { logsAtHref } from "@/lib/routes";
 import { formatDuration, maybeTsMs, tsMs } from "@/lib/time";
 
@@ -287,7 +288,7 @@ export function triggeredByLabel(deployment: Deployment): string {
 	const who = deploymentActor(deployment);
 	if (deployment.trigger === DeploymentTrigger.PUSH) {
 		const sha = shortSha(deployment.commit?.sha ?? "");
-		return sha === "" ? `Pushed by ${who}` : `Pushed by ${who} (${sha})`;
+		return `Pushed${who === "" ? "" : ` by ${who}`}${sha === "" ? "" : ` (${sha})`}`;
 	}
 	const method = deploymentMethod(deployment);
 	return method === "" ? `Triggered by ${who}` : `Triggered by ${who} via ${VIA[method] ?? method}`;

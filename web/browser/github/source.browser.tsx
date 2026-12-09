@@ -50,13 +50,22 @@ test("turning auto-deploy off saves only that change and keeps it off", async ()
 	await expect.element(autoDeploy()).not.toBeChecked();
 	await expect.poll(() => api.requests(GitHubService, "getSource")).toHaveLength(2);
 	expect(api.requests(GitHubService, "setSource")).toMatchObject([
-		{ revision: 3n, repository: "acme/web", branch: "main", folder: ".", autoDeploy: false },
+		{
+			revision: 3n,
+			repository: "acme/web",
+			branch: "main",
+			folder: ".",
+			autoDeploy: false,
+		},
 	]);
 	expect(api.requests(GitHubService, "setSource")[0]?.dockerfilePath).toBeUndefined();
 	await expect.element(autoDeploy()).not.toBeChecked();
 	await autoDeploy().click();
 	await expect.poll(() => api.requests(GitHubService, "setSource")).toHaveLength(2);
-	expect(api.requests(GitHubService, "setSource")[1]).toMatchObject({ revision: 4n, autoDeploy: true });
+	expect(api.requests(GitHubService, "setSource")[1]).toMatchObject({
+		revision: 4n,
+		autoDeploy: true,
+	});
 	await expect.element(autoDeploy()).toBeChecked();
 });
 
@@ -71,6 +80,34 @@ test("a failed auto-deploy save shows the error and restores the switch", async 
 	await autoDeploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("The database is down.");
 	await expect.element(autoDeploy()).toBeChecked();
+});
+
+test("a revision conflict on the auto-deploy switch shows the notice, reloads and shows the saved value", async () => {
+	const { api, state } = githubApi();
+	api.on(GitHubService, {
+		setSource: () => {
+			state.source = create(SourceSchema, { ...SAVED, autoDeploy: false });
+			state.revision = 9n;
+			throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+		},
+	});
+	await renderSource(api);
+	await autoDeploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("The source changed after you opened it.");
+	await expect.poll(() => api.requests(GitHubService, "getSource").length).toBeGreaterThan(1);
+	await expect.element(autoDeploy()).not.toBeChecked();
+});
+
+test("Edit and Disconnect wait while the auto-deploy save is in flight", async () => {
+	const { api } = githubApi();
+	const held = api.hold<{ source: typeof SAVED; revision: bigint }>();
+	api.on(GitHubService, { setSource: async () => await held.response });
+	await renderSource(api);
+	await autoDeploy().click();
+	await expect.element(page.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
+	await expect.element(page.getByRole("button", { name: "Disconnect", exact: true })).toBeDisabled();
+	held.release({ source: SAVED, revision: 4n });
+	await expect.element(page.getByRole("button", { name: "Edit", exact: true })).toBeEnabled();
 });
 
 test("a service without a saved source shows nothing on the overview and an invitation in settings", async () => {
@@ -94,7 +131,9 @@ test("Deploy latest disables while its request is in flight and deploys the new 
 	const { api } = githubApi({ builds: [githubBuild()] });
 	const held = api.hold<ReturnType<typeof create<typeof CreateGitHubBuildResponseSchema>>>();
 	api.on(BuildService, { createGitHubBuild: async () => await held.response });
-	api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-new" }) });
+	api.on(DeploymentService, {
+		createDeployment: () => ({ deploymentId: "dep-new" }),
+	});
 	await renderSource(api);
 	await deployLatest().click();
 	await expect.element(deployLatest()).toBeDisabled();
@@ -105,9 +144,16 @@ test("Deploy latest disables while its request is in flight and deploys the new 
 	held.release(create(CreateGitHubBuildResponseSchema, { build: githubBuild() }));
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	const [request] = api.requests(DeploymentService, "createDeployment");
-	expect(request).toMatchObject({ resourceId: "res-1", environmentId: "env-1", regions: ["us-ca-1"] });
+	expect(request).toMatchObject({
+		resourceId: "res-1",
+		environmentId: "env-1",
+		regions: ["us-ca-1"],
+	});
 	const spec = request?.spec?.spec;
-	expect(spec?.case === "service" && spec.value.build).toMatchObject({ type: "dockerfile", buildId: "build-1" });
+	expect(spec?.case === "service" && spec.value.build).toMatchObject({
+		type: "dockerfile",
+		buildId: "build-1",
+	});
 	await expect.element(deployLatest()).toBeEnabled();
 });
 
@@ -217,7 +263,9 @@ test("disconnecting asks first and sends the loaded revision", async () => {
 	const { api } = githubApi();
 	await renderSource(api);
 	await page.getByRole("button", { name: "Disconnect", exact: true }).click();
-	const dialog = page.getByRole("alertdialog", { name: "Disconnect the repository?" });
+	const dialog = page.getByRole("alertdialog", {
+		name: "Disconnect the repository?",
+	});
 	expect(api.requests(GitHubService, "deleteSource")).toHaveLength(0);
 	await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
 	await expect
@@ -245,13 +293,18 @@ test("a read-only viewer sees the source without actions", async () => {
 	await renderSource(api, { canWrite: false });
 	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
 	await expect.element(deployLatest()).not.toBeInTheDocument();
+	await expect.element(autoDeploy()).toBeDisabled();
 });
 
 test("a service with nothing running hides Deploy latest and says why", async () => {
 	const { api } = githubApi();
 	await renderSource(api, { running: false });
 	await expect
-		.element(page.getByText("Deploy this service once to use Deploy latest.", { exact: false }))
+		.element(
+			page.getByText("Deploy this service once to use Deploy latest.", {
+				exact: false,
+			}),
+		)
 		.toBeVisible();
 	await expect.element(deployLatest()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
@@ -259,7 +312,11 @@ test("a service with nothing running hides Deploy latest and says why", async ()
 });
 
 test("a server without the app disables connecting a repository up front", async () => {
-	const { api } = githubApi({ source: undefined, configured: false, installations: [] });
+	const { api } = githubApi({
+		source: undefined,
+		configured: false,
+		installations: [],
+	});
 	await renderSource(api, { variant: "settings" });
 	await expect.element(page.getByText("Deploying from a repository isn't set up on this Loco server.")).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Connect a repository", exact: true })).not.toBeInTheDocument();
@@ -276,7 +333,11 @@ test("the next Save after a conflict sends the reloaded revision", async () => {
 				throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
 			}
 			return {
-				source: { repository: request.repository, branch: request.branch, folder: request.folder },
+				source: {
+					repository: request.repository,
+					branch: request.branch,
+					folder: request.folder,
+				},
 				revision: 10n,
 			};
 		},
@@ -296,7 +357,9 @@ test("the next Save after a conflict sends the reloaded revision", async () => {
 
 test("a saved edit forgets a build kept for a retry", async () => {
 	const { api } = githubApi();
-	api.on(BuildService, { createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }) });
+	api.on(BuildService, {
+		createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+	});
 	api.on(DeploymentService, {
 		createDeployment: () => {
 			throw new ConnectError("the cluster is full", Code.ResourceExhausted);
@@ -314,7 +377,11 @@ test("a saved edit forgets a build kept for a retry", async () => {
 });
 
 test("without write access to the organization nobody is offered a connection", async () => {
-	const { api } = githubApi({ source: undefined, installations: [], orgScope: Scope.READ });
+	const { api } = githubApi({
+		source: undefined,
+		installations: [],
+		orgScope: Scope.READ,
+	});
 	await renderSource(api, { variant: "settings" });
 	await page.getByRole("button", { name: "Connect a repository", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Connect a repository" });
@@ -339,6 +406,7 @@ test("a source that loco.yaml manages is read-only and keeps Deploy latest", asy
 		const { unmount } = await renderSource(api, { variant, managed: true });
 		await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
 		await expect.element(deployLatest()).toBeVisible();
+		await expect.element(autoDeploy()).toBeDisabled();
 		await expect.element(page.getByRole("button", { name: "Edit", exact: true })).not.toBeInTheDocument();
 		await expect.element(page.getByRole("button", { name: "Disconnect", exact: true })).not.toBeInTheDocument();
 		// Settings opens with the managed notice, so only the overview shows the line.

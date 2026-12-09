@@ -12,6 +12,7 @@ import {
 	type ServiceDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
 
+import { shortSha } from "@/lib/github-source";
 import { imageTag } from "@/lib/image";
 
 export function getServiceSpec(deployment: Deployment): ServiceDeploymentSpec | undefined {
@@ -146,10 +147,6 @@ export function credentialLabel(credentialType: string | undefined): string {
 
 export function deploymentMethod(d: Deployment): string {
 	return credentialLabel(d.requestedBy?.credentialType);
-}
-
-export function shortSha(sha: string): string {
-	return sha.slice(0, 7);
 }
 
 /** What the deployment runs: its commit, or its image tag. */
