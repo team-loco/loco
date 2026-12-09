@@ -312,9 +312,6 @@ func (s *DeploymentServer) CreateDeployment(
 	if resource.Type == genDb.ResourceTypeJob {
 		return s.createJobDeployment(ctx, req, resource, env, trigger, source)
 	}
-	if resource.Type == genDb.ResourceTypeBucket {
-		return nil, errBucketsUnsupported
-	}
 
 	input, err := s.loadDeploymentInput(ctx, req, source, resource)
 	if err != nil {
