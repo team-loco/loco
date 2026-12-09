@@ -15,6 +15,8 @@ interface UseQueryMetricsOptions {
 	installation?: boolean;
 	resourceIds: string[];
 	spanMs: number;
+	/** Bucket width in seconds; defaults to a step that gives about 60 points over the span. */
+	intervalSeconds?: number;
 	endMs?: number | undefined;
 	liveEndMs?: number;
 	metricName: string;
@@ -64,7 +66,7 @@ export function metricsQueryOptions(transport: Transport, options: UseQueryMetri
 		byRegion,
 		regions,
 		attributeIn,
-		intervalSeconds: stepSeconds(spanMs),
+		intervalSeconds: options.intervalSeconds ?? stepSeconds(spanMs),
 	};
 	const serviceOnly = options.installation === true ? { groupBy, topGroups } : { byPod, readableResources };
 	return {

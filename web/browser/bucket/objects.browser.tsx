@@ -1,0 +1,162 @@
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+
+import { bucketApi, object, renderSections, type StoredObject } from "./sections-fixture";
+
+const store = (): StoredObject[] => [
+	object("readme.txt", 12),
+	object("photos/cat.png", 1_234_567),
+	object("photos/dog.png", 2000),
+	object("photos/2026/trip.jpg", 5000),
+	object("docs/a.pdf", 300),
+];
+
+const param = (name: string) => new URLSearchParams(location.search).get(name);
+
+const requestedPrefixes = (api: ReturnType<typeof bucketApi>) =>
+	api.requests(ResourceService, "listBucketObjects").map((request) => request.prefix);
+
+test("the gate shows the count and size and lists nothing until asked", async () => {
+	const api = bucketApi(store(), { objects: 48210, sizeBytes: 13_300_000_000 });
+	await renderSections(api);
+	await expect.element(page.getByText("48,210 objects, 13.3 GB")).toBeVisible();
+	expect(api.requests(ResourceService, "listBucketObjects")).toHaveLength(0);
+	await page.getByRole("button", { name: "Browse objects" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for readme.txt" })).toBeVisible();
+	expect(requestedPrefixes(api)).toEqual([""]);
+	expect(api.requests(ResourceService, "listBucketObjects")[0]).toMatchObject({ pageSize: 50, environmentId: "env-1" });
+	expect(param("browse")).toBe("1");
+});
+
+test("a gate without usage data says so instead of showing zeros", async () => {
+	await renderSections(bucketApi(store()));
+	await expect.element(page.getByText("Object counts aren't available yet")).toBeVisible();
+});
+
+test("folders list first and open on a click, and crumbs lead back", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api);
+	await page.getByRole("button", { name: "Browse objects" }).click();
+	const rows = page.getByRole("row");
+	await expect.element(page.getByRole("row", { name: "Open folder docs/" })).toBeVisible();
+	expect(rows.nth(1).element().getAttribute("aria-label")).toBe("Open folder docs/");
+	await page.getByRole("row", { name: "Open folder photos/" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for cat.png" })).toBeVisible();
+	expect(requestedPrefixes(api).at(-1)).toBe("photos/");
+	expect(param("path")).toBe("photos/");
+	await page.getByRole("row", { name: "Open folder 2026/" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for trip.jpg" })).toBeVisible();
+	const folder = page.getByRole("navigation", { name: "Folder" });
+	await expect.element(folder.getByRole("button", { name: "2026" })).toHaveAttribute("aria-current", "page");
+	await folder.getByRole("button", { name: "photos" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for cat.png" })).toBeVisible();
+	await folder.getByRole("button", { name: "uploads" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for readme.txt" })).toBeVisible();
+	expect(requestedPrefixes(api).at(-1)).toBe("");
+});
+
+test("the filter sends the folder plus what was typed as the prefix", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { query: "?browse=1&path=photos%2F" });
+	await expect.element(page.getByRole("row", { name: "Details for dog.png" })).toBeVisible();
+	await userEvent.fill(page.getByLabelText("Filter this folder"), "ca");
+	await expect.poll(() => requestedPrefixes(api).at(-1)).toBe("photos/ca");
+	await expect.element(page.getByRole("row", { name: "Details for cat.png" })).toBeVisible();
+	await expect.element(page.getByRole("row", { name: "Details for dog.png" })).not.toBeInTheDocument();
+	await userEvent.fill(page.getByLabelText("Filter this folder"), "zz");
+	await expect.element(page.getByText("Nothing in this folder starts with “zz”.")).toBeVisible();
+});
+
+test("Load the next 50 asks for the next page and adds its rows", async () => {
+	const many = Array.from({ length: 120 }, (_, i) => object(`bulk/file-${String(i).padStart(3, "0")}.txt`));
+	const api = bucketApi(many, { objects: 120, sizeBytes: 120_000 });
+	await renderSections(api, { query: "?browse=1&path=bulk%2F" });
+	await expect.element(page.getByRole("row", { name: "Details for file-049.txt" })).toBeVisible();
+	expect(page.getByRole("row", { name: /^Details for/ }).elements()).toHaveLength(50);
+	await page.getByRole("button", { name: "Load the next 50" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for file-099.txt" })).toBeVisible();
+	expect(page.getByRole("row", { name: /^Details for/ }).elements()).toHaveLength(100);
+	const [first, second] = api.requests(ResourceService, "listBucketObjects");
+	expect(first?.pageToken).toBe("");
+	expect(second).toMatchObject({ prefix: "bulk/", pageToken: "50" });
+	await page.getByRole("button", { name: "Load the next 50" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for file-119.txt" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Load the next 50" })).not.toBeInTheDocument();
+});
+
+test("an object opens a drawer with its key, size and time and steps to its neighbours", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { query: "?browse=1&path=photos%2F" });
+	await page.getByRole("row", { name: "Details for cat.png" }).click();
+	const drawer = page.getByRole("dialog");
+	await expect.element(drawer.getByText("photos/cat.png")).toBeVisible();
+	await expect.element(drawer.getByText("1.2 MB (1,234,567 bytes)")).toBeVisible();
+	await expect.element(drawer.getByText("Last modified")).toBeVisible();
+	await expect.element(drawer.getByText("3h ago", { exact: false })).toBeVisible();
+	await expect.element(drawer.getByText("Content type")).not.toBeInTheDocument();
+	await expect.element(drawer.getByText("ETag")).not.toBeInTheDocument();
+	expect(param("obj")).toBe("photos/cat.png");
+	await expect.element(drawer.getByRole("button", { name: "Previous object" })).toBeDisabled();
+	await drawer.getByRole("button", { name: "Next object" }).click();
+	await expect.element(drawer.getByText("2.0 KB (2,000 bytes)")).toBeVisible();
+	await expect.element(drawer.getByRole("button", { name: "Next object" })).toBeDisabled();
+});
+
+test("Download and Copy link ask the API for a link that works for an hour", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	const open = vi.spyOn(window, "open").mockReturnValue(null);
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
+	const drawer = page.getByRole("dialog");
+	await drawer.getByRole("button", { name: "Download" }).click();
+	await expect.poll(() => open.mock.calls.length).toBe(1);
+	expect(open.mock.calls[0]?.[0]).toBe("https://s3.test/readme.txt?signature=abc");
+	await drawer.getByRole("button", { name: "Copy link" }).click();
+	await expect.poll(() => copy.mock.calls.length).toBe(1);
+	expect(copy).toHaveBeenCalledWith("https://s3.test/readme.txt?signature=abc");
+	await expect.element(page.getByText("Copied a link that works for one hour")).toBeVisible();
+	expect(api.requests(ResourceService, "getBucketObjectURL")).toEqual([
+		expect.objectContaining({ resourceId: "res-bucket", environmentId: "env-1", key: "readme.txt" }),
+		expect.objectContaining({ key: "readme.txt" }),
+	]);
+});
+
+test("deleting an object asks first, then removes its row", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { query: "?browse=1&path=photos%2F" });
+	await page.getByRole("row", { name: "Details for dog.png" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Delete object" }).click();
+	expect(api.requests(ResourceService, "deleteBucketObject")).toHaveLength(0);
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete object" }).click();
+	await expect.element(page.getByRole("row", { name: "Details for dog.png" })).not.toBeInTheDocument();
+	expect(api.requests(ResourceService, "deleteBucketObject")).toEqual([
+		expect.objectContaining({ resourceId: "res-bucket", environmentId: "env-1", key: "photos/dog.png" }),
+	]);
+	await expect.element(page.getByRole("row", { name: "Details for cat.png" })).toBeVisible();
+	expect(param("obj")).toBeNull();
+});
+
+test("cancelling the confirmation keeps the object", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
+	await page.getByRole("dialog").getByRole("button", { name: "Delete object" }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+	expect(api.requests(ResourceService, "deleteBucketObject")).toHaveLength(0);
+});
+
+test("an empty bucket says there are no objects", async () => {
+	const api = bucketApi([], { objects: 0, sizeBytes: 0 });
+	await renderSections(api);
+	await expect.element(page.getByText("No objects yet")).toBeVisible();
+	await page.getByRole("button", { name: "Browse objects" }).click();
+	await expect.element(page.getByText("Write from a resource that references the bucket's variables.")).toBeVisible();
+	expect(page.getByRole("row", { name: /^Details for/ }).elements()).toHaveLength(0);
+});
+
+test("without write access Browse objects stays off", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { canWrite: false, query: "?browse=1" });
+	await expect.element(page.getByRole("button", { name: "Browse objects" })).toBeDisabled();
+	expect(api.requests(ResourceService, "listBucketObjects")).toHaveLength(0);
+});
