@@ -120,6 +120,10 @@ mise exec -- uv run --script "$E" <command>
    An optional `match` object narrows an entry to requests whose JSON body has those field
    values, such as `{"metricName": "k8s.pod.cpu.usage"}`. The first listed entry that
    matches a request answers it, so list narrower entries before broader ones for the same URL.
+   Matching compares top-level fields exactly. A partial nested object such as
+   `{"params": {"metricName": "..."}}` does not match a `params` object that also has a time range
+   and interval. Supply the complete nested value, or use a shot-specific response without
+   `match` when every request to that method can use the same synthetic data.
    A spec-level `"respond"` list beside `shots` applies to every shot, after the shot's own entries.
    A shot's `path` and the strings in its `respond` JSON take placeholders, filled in when the shot
    runs: `{org:acme}`, `{workspace:acme/shared}`, `{resource:acme/shared/web}` and
