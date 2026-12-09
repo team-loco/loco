@@ -16,6 +16,7 @@ import (
 	"time"
 
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
+	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 	"github.com/team-loco/loco/internal/bearer"
@@ -119,6 +120,32 @@ func ApproveCLILogin(ctx context.Context, clients *rpc.Clients) (*authv1.Exchang
 		return nil, err
 	}
 	return &authv1.ExchangeCLICodeRequest{Code: approved.GetCode(), CodeVerifier: verifier}, nil
+}
+
+// SignIn signs a fixture human in through the identity provider and the API's CLI login and
+// returns its web clients and CLI tokens.
+func (p *Platform) SignIn(tb testing.TB, email string) (*rpc.Clients, *authv1.CLITokens) {
+	tb.Helper()
+	web := p.Clients(p.ProviderToken(tb, email))
+	code, err := ApproveCLILogin(tb.Context(), web)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	exchanged, err := p.Clients("").Auth.ExchangeCLICode(tb.Context(), code)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return web, exchanged.GetTokens()
+}
+
+// Invite invites email to the organization as admin.
+func Invite(tb testing.TB, admin *rpc.Clients, orgID, email string) {
+	tb.Helper()
+	if _, err := admin.Org.InviteOrgMember(tb.Context(), &orgv1.InviteOrgMemberRequest{
+		OrgId: orgID, Email: email,
+	}); err != nil {
+		tb.Fatal(err)
+	}
 }
 
 func (p *Platform) providerLogin(ctx context.Context, email string) (string, error) {

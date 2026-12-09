@@ -1,4 +1,4 @@
-package apps
+package jobs
 
 import (
 	"context"
@@ -235,8 +235,11 @@ func TestPausingAJobRecordsNoMissedRuns(t *testing.T) {
 		activity.GetLastFinishedRun() == nil || len(activity.GetNextRuns()) == 0 {
 		t.Fatalf("activity after resuming = %v, want both runs counted, the last run and the next times", activity)
 	}
-	stranger := inviteLifecycleUser(t, p.User, p.NewTenant(t).OrgID, "job-activity-stranger@test.local")
-	if hidden := queryJobActivity(t, stranger.session, w, resourceID); len(hidden.GetJobs()) != 0 {
+	const strangerEmail = "job-activity-stranger@test.local"
+	platform.Invite(t, p.User, p.NewTenant(t).OrgID, strangerEmail)
+	_, strangerTokens := p.SignIn(t, strangerEmail)
+	stranger := p.Clients(strangerTokens.GetAccessToken())
+	if hidden := queryJobActivity(t, stranger, w, resourceID); len(hidden.GetJobs()) != 0 {
 		t.Fatalf("activity for a user outside the workspace = %v, want none", hidden)
 	}
 }

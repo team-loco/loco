@@ -28,30 +28,18 @@ type lifecycleUser struct {
 
 func signInLifecycleUser(t *testing.T, email string) lifecycleUser {
 	t.Helper()
-	web := p.Clients(p.ProviderToken(t, email))
-	code, err := platform.ApproveCLILogin(t.Context(), web)
-	if err != nil {
-		t.Fatal(err)
-	}
-	exchanged, err := p.Clients("").Auth.ExchangeCLICode(t.Context(), code)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := p.Clients(exchanged.GetTokens().GetAccessToken())
+	web, tokens := p.SignIn(t, email)
+	session := p.Clients(tokens.GetAccessToken())
 	me, err := session.User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return lifecycleUser{id: me.GetUser().GetId(), web: web, session: session, tokens: exchanged.GetTokens()}
+	return lifecycleUser{id: me.GetUser().GetId(), web: web, session: session, tokens: tokens}
 }
 
 func inviteLifecycleUser(t *testing.T, admin *rpc.Clients, orgID, email string) lifecycleUser {
 	t.Helper()
-	if _, err := admin.Org.InviteOrgMember(t.Context(), &orgv1.InviteOrgMemberRequest{
-		OrgId: orgID, Email: email,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	platform.Invite(t, admin, orgID, email)
 	return signInLifecycleUser(t, email)
 }
 

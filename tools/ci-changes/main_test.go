@@ -150,7 +150,7 @@ func TestAffectedE2EShards(t *testing.T) {
 		appsTest = "tests/e2e/apps/a_test.go"
 	)
 	workflows, _ := repository(t)
-	all := []string{apps, "builds", "telemetry"}
+	all := []string{apps, "builds", "jobs", "telemetry"}
 	for _, tc := range []struct {
 		files, want []string
 	}{
