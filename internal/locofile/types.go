@@ -24,6 +24,7 @@ type Service struct {
 	Context       string              `json:"context,omitempty"`
 	Repo          string              `json:"repo,omitempty"`
 	Branch        string              `json:"branch,omitempty"`
+	AutoDeploy    *bool               `json:"autoDeploy,omitempty"`
 	Image         string              `json:"image,omitempty"`
 	Command       []string            `json:"command,omitempty"`
 	Args          []string            `json:"args,omitempty"`
@@ -45,6 +46,7 @@ type Override struct {
 	Context       string            `json:"context,omitempty"`
 	Repo          string            `json:"repo,omitempty"`
 	Branch        string            `json:"branch,omitempty"`
+	AutoDeploy    *bool             `json:"autoDeploy,omitempty"`
 	Image         string            `json:"image,omitempty"`
 	Command       []string          `json:"command,omitempty"`
 	Args          []string          `json:"args,omitempty"`

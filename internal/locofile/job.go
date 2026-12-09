@@ -14,6 +14,7 @@ type Job struct {
 	Context       string                 `json:"context,omitempty"`
 	Repo          string                 `json:"repo,omitempty"`
 	Branch        string                 `json:"branch,omitempty"`
+	AutoDeploy    *bool                  `json:"autoDeploy,omitempty"`
 	Image         string                 `json:"image,omitempty"`
 	Command       []string               `json:"command,omitempty"`
 	Args          []string               `json:"args,omitempty"`
@@ -40,6 +41,7 @@ type JobOverride struct {
 	Context       string               `json:"context,omitempty"`
 	Repo          string               `json:"repo,omitempty"`
 	Branch        string               `json:"branch,omitempty"`
+	AutoDeploy    *bool                `json:"autoDeploy,omitempty"`
 	Image         string               `json:"image,omitempty"`
 	Command       []string             `json:"command,omitempty"`
 	Args          []string             `json:"args,omitempty"`
@@ -67,6 +69,7 @@ func validateJob(path string, job Job) []error {
 	errs := validateObservability(path, job.Observability)
 	errs = append(errs, validateSource(path, source{
 		image: job.Image, dockerfile: job.Dockerfile, context: job.Context, repo: job.Repo, branch: job.Branch,
+		autoDeploy: job.AutoDeploy,
 	})...)
 	if outOfRange(job.Timeout, 1, MaxJobTimeout) {
 		errs = append(errs, &FieldError{Path: path + ".timeout", Err: ErrJobTimeout})

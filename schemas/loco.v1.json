@@ -23,6 +23,10 @@
           "minLength": 1,
           "description": "Branch of repo to build. Defaults to the repository's default branch."
         },
+        "autoDeploy": {
+          "type": "boolean",
+          "description": "false stops a push to the branch from building and deploying it. Defaults to true."
+        },
         "image": {
           "type": "string",
           "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile, context or repo."
@@ -100,6 +104,9 @@
       "dependentRequired": {
         "branch": [
           "repo"
+        ],
+        "autoDeploy": [
+          "repo"
         ]
       },
       "additionalProperties": false,
@@ -156,6 +163,13 @@
           ],
           "minLength": 1,
           "description": "Branch of repo to build in this environment. null restores the repository's default branch."
+        },
+        "autoDeploy": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "false stops a push to the branch from deploying this environment; null restores the service's setting."
         },
         "image": {
           "type": [
@@ -402,6 +416,13 @@
           ],
           "minLength": 1,
           "description": "Branch of repo to build in this environment. null restores the repository's default branch."
+        },
+        "autoDeploy": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "false stops a push to the branch from deploying this environment; null restores the service's setting."
         },
         "image": {
           "type": [
@@ -747,6 +768,10 @@
           "minLength": 1,
           "description": "Branch of repo to build. Defaults to the repository's default branch."
         },
+        "autoDeploy": {
+          "type": "boolean",
+          "description": "false stops a push to the branch from building and deploying it. Defaults to true."
+        },
         "image": {
           "type": "string",
           "description": "Public image reference. A tag is resolved to a digest at plan time. Not with dockerfile, context or repo."
@@ -831,6 +856,9 @@
           "port"
         ],
         "branch": [
+          "repo"
+        ],
+        "autoDeploy": [
           "repo"
         ]
       },

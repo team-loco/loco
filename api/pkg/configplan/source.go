@@ -12,6 +12,8 @@ import (
 const (
 	pathRepo   = "repo"
 	pathBranch = "branch"
+	// PathAutoDeploy is the plan path of whether a push to the branch deploys it.
+	PathAutoDeploy = "autoDeploy"
 )
 
 var (
@@ -34,11 +36,15 @@ type SourceResult struct {
 	Err            error
 }
 
-// setSource fills the desired repository and branch from the resolution made before Compute.
-func setSource(name string, desired *State, source Source, sources map[Source]SourceResult) []Error {
+// setSource fills the desired repository and branch from the resolution made before Compute, and
+// auto-deploy as the file sets it, on when unset.
+func setSource(
+	name string, desired *State, source Source, autoDeploy *bool, sources map[Source]SourceResult,
+) []Error {
 	if source.Repo == "" {
 		return nil
 	}
+	desired.AutoDeploy = autoDeploy == nil || *autoDeploy
 	result := sources[source]
 	if result.Err != nil {
 		unresolved := fmt.Errorf("%w: %s: %w", ErrRepoUnresolved, source.Repo, result.Err)

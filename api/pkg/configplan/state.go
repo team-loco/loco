@@ -47,7 +47,7 @@ var (
 // a service built from source and empty for an image service, and Dockerfile is set for a
 // source service built from a Dockerfile and empty for one built with Railpack. Repository and
 // Branch are set for a source service built from a GitHub repository, whose Context is the
-// folder inside it.
+// folder inside it, and AutoDeploy then says whether a push to the branch deploys it.
 type State struct {
 	Observability observabilityconfig.Config
 	Image         string
@@ -57,6 +57,7 @@ type State struct {
 	Context       string
 	Repository    string
 	Branch        string
+	AutoDeploy    bool
 	Port          *int32
 	Health        *Health
 	Routing       *Routing
@@ -231,6 +232,7 @@ func flatten(state *State) map[string]string {
 	if state.Repository != "" {
 		fields[pathRepo] = state.Repository
 		fields[pathBranch] = state.Branch
+		fields[PathAutoDeploy] = strconv.FormatBool(state.AutoDeploy)
 	}
 	if state.Routing != nil {
 		fields[pathRouting+".pathPrefix"] = state.Routing.PathPrefix
@@ -265,6 +267,7 @@ func diff(before, after *State) []Change {
 		// An image service keeps its saved repository for a later source build.
 		delete(beforeFields, pathRepo)
 		delete(beforeFields, pathBranch)
+		delete(beforeFields, PathAutoDeploy)
 	}
 	paths := make(map[string]struct{}, len(beforeFields)+len(afterFields))
 	for path := range beforeFields {

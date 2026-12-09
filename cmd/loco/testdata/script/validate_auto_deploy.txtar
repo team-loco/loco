@@ -1,0 +1,45 @@
+# autoDeploy turns push-to-deploy on or off for a repo service, also per environment, and needs repo.
+exec loco infra validate
+stdout 'loco.yaml is valid'
+
+! exec loco infra validate upload.yaml
+stderr 'Invalid upload.yaml:'
+stderr 'services.web.autoDeploy: needs repo'
+! stdout .
+
+! exec loco infra validate text.yaml
+stderr 'services.web.autoDeploy'
+! stdout .
+
+-- loco.yaml --
+version: 1
+partial: web
+services:
+  web:
+    repo: acme/web
+    autoDeploy: false
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+    environments:
+      staging:
+        autoDeploy: true
+-- upload.yaml --
+version: 1
+partial: web
+services:
+  web:
+    autoDeploy: false
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+-- text.yaml --
+version: 1
+partial: web
+services:
+  web:
+    repo: acme/web
+    autoDeploy: "no"
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }

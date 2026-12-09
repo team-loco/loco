@@ -228,6 +228,7 @@ func TestResolveRepoOverrides(t *testing.T) {
 		`    environments:
       staging:
         branch: next
+        autoDeploy: false
       dev:
         repo: null
 `
@@ -238,6 +239,8 @@ func TestResolveRepoOverrides(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "acme/api", staging["api"].Repo)
 	assert.Equal(t, "next", staging["api"].Branch)
+	require.NotNil(t, staging["api"].AutoDeploy)
+	assert.False(t, *staging["api"].AutoDeploy)
 
 	dev, err := Resolve(file, "dev")
 	require.NoError(t, err)
@@ -246,7 +249,12 @@ func TestResolveRepoOverrides(t *testing.T) {
 }
 
 func TestOverrideImageDropsTheRepo(t *testing.T) {
-	yaml := strings.Replace(minimalFile, "    image: ghcr.io/acme/api:1\n", "    repo: acme/api\n    branch: main\n", 1)
+	yaml := strings.Replace(
+		minimalFile,
+		"    image: ghcr.io/acme/api:1\n",
+		"    repo: acme/api\n    branch: main\n    autoDeploy: false\n",
+		1,
+	)
 	file, err := Parse([]byte(yaml))
 	require.NoError(t, err)
 
@@ -259,13 +267,14 @@ func TestOverrideImageDropsTheRepo(t *testing.T) {
 	assert.Equal(t, "ghcr.io/acme/api:2", prod["api"].Image)
 	assert.Empty(t, prod["api"].Repo)
 	assert.Empty(t, prod["api"].Branch)
+	assert.Nil(t, prod["api"].AutoDeploy)
 }
 
 func TestOverrideUploadsDropsTheRepoAndKeepsTheContext(t *testing.T) {
 	yaml := strings.Replace(
 		minimalFile,
 		"    image: ghcr.io/acme/api:1\n",
-		"    repo: acme/api\n    branch: main\n    context: app\n",
+		"    repo: acme/api\n    branch: main\n    autoDeploy: false\n    context: app\n",
 		1,
 	)
 	file, err := Parse([]byte(yaml))
@@ -279,5 +288,6 @@ func TestOverrideUploadsDropsTheRepoAndKeepsTheContext(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, prod["api"].Repo)
 	assert.Empty(t, prod["api"].Branch)
+	assert.Nil(t, prod["api"].AutoDeploy)
 	assert.Equal(t, "app", prod["api"].Context)
 }

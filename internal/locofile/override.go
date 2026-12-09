@@ -9,16 +9,23 @@ import (
 // OverrideImage returns the file with the service or job called name running image in
 // environment, in place of a source build.
 func OverrideImage(file *File, name, environment, image string) ([]byte, error) {
-	fields := map[string]any{"image": image, "dockerfile": nil, "context": nil, "repo": nil, "branch": nil}
+	fields := map[string]any{
+		"image":      image,
+		"dockerfile": nil,
+		"context":    nil,
+		"repo":       nil,
+		"branch":     nil,
+		"autoDeploy": nil,
+	}
 	return withOverrides(file, environment, map[string]map[string]any{name: fields})
 }
 
 // OverrideUploads returns the file with each named service or job building from the uploaded
-// directory in environment, without its repo and branch.
+// directory in environment, without its repo, branch and autoDeploy.
 func OverrideUploads(file *File, environment string, names []string) ([]byte, error) {
 	overrides := make(map[string]map[string]any, len(names))
 	for _, name := range names {
-		overrides[name] = map[string]any{"repo": nil, "branch": nil}
+		overrides[name] = map[string]any{"repo": nil, "branch": nil, "autoDeploy": nil}
 	}
 	return withOverrides(file, environment, overrides)
 }

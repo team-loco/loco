@@ -481,6 +481,7 @@ func (s *PlanServer) liveEnvironment(
 		if configured := saved && state.Image == "" && !kept[res.Slug]; configured {
 			state.Repository = source.Repository
 			state.Branch = source.Branch
+			state.AutoDeploy = source.AutoDeploy
 			state.Context = source.Folder
 			state.Dockerfile = derefString(source.DockerfilePath)
 			built = built && builtFrom(latest, source)

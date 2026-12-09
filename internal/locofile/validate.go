@@ -81,7 +81,7 @@ func validateService(path string, service Service) []error {
 	errs = append(errs, validateObservability(path, service.Observability)...)
 	errs = append(errs, validateSource(path, source{
 		image: service.Image, dockerfile: service.Dockerfile, context: service.Context,
-		repo: service.Repo, branch: service.Branch,
+		repo: service.Repo, branch: service.Branch, autoDeploy: service.AutoDeploy,
 	})...)
 	if service.Port == nil {
 		if service.Routing != nil {
@@ -161,9 +161,10 @@ func validateAutoscaling(path string, autoscaling *Autoscaling) []error {
 // source is where a service or job gets its image: a public image or a build.
 type source struct {
 	image, dockerfile, context, repo, branch string
+	autoDeploy                               *bool
 }
 
-// validateSource checks that an image comes without build settings and a branch with its repository.
+// validateSource checks that an image comes without build settings, and a branch and autoDeploy with their repository.
 func validateSource(path string, src source) []error {
 	var errs []error
 	hasBuildSettings := src.dockerfile != "" || src.context != "" || src.repo != ""
@@ -171,7 +172,10 @@ func validateSource(path string, src source) []error {
 		errs = append(errs, &FieldError{Path: path, Err: ErrImageWithBuild})
 	}
 	if src.branch != "" && src.repo == "" {
-		errs = append(errs, &FieldError{Path: path + ".branch", Err: ErrBranchWithoutRepo})
+		errs = append(errs, &FieldError{Path: path + ".branch", Err: ErrNeedsRepo})
+	}
+	if src.autoDeploy != nil && src.repo == "" {
+		errs = append(errs, &FieldError{Path: path + ".autoDeploy", Err: ErrNeedsRepo})
 	}
 	return errs
 }

@@ -291,9 +291,11 @@ func declaredState(name string, in Input) (State, []Error, error) {
 	job := in.Jobs[name]
 	image := job.Image
 	source := Source{Repo: job.Repo, Branch: job.Branch}
+	autoDeploy := job.AutoDeploy
 	if isService {
 		image = service.Image
 		source = Source{Repo: service.Repo, Branch: service.Branch}
+		autoDeploy = service.AutoDeploy
 	}
 	errs := checkImage(name, image, in)
 	pinned, err := pinnedImage(image, in.Images)
@@ -307,7 +309,7 @@ func declaredState(name string, in Input) (State, []Error, error) {
 		desired = jobFileState(job, pinned)
 		errs = append(errs, validateSchedule(name, desired.Job, in.Defaults.JobMinInterval, in.Now)...)
 	}
-	errs = append(errs, setSource(name, &desired, source, in.Sources)...)
+	errs = append(errs, setSource(name, &desired, source, autoDeploy, in.Sources)...)
 	return desired, append(errs, ValidateState(name, desired, in.Clusters)...), nil
 }
 
