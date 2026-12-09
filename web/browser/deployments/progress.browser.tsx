@@ -9,7 +9,9 @@ import {
 	DeploymentStatus,
 	DeploymentTrigger,
 	PlacementStatus,
+	SourceCommitSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
+import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -35,6 +37,17 @@ test("building shows its saved spec and copyable ID before replicas can expand",
 	await p.getByRole("button", { name: "Spec", exact: true }).click();
 	await expect.element(p.getByText("0.1 vCPU, 128 Mi", { exact: true })).toBeVisible();
 	await expect.element(p.getByText("/health every 10s", { exact: true })).toBeVisible();
+});
+
+test("a deployment a push started names the pusher and the commit", async () => {
+	const f = progressFixture(DeploymentStatus.BUILDING);
+	f.current.trigger = DeploymentTrigger.PUSH;
+	f.current.requestedBy = create(PrincipalSnapshotSchema, { type: "system", name: "octocat", credentialType: "none" });
+	f.current.commit = create(SourceCommitSchema, { sha: "0123456789abcdef0123456789abcdef01234567" });
+	await renderProgress(f);
+	await expect
+		.element(panel("Building").getByRole("group", { name: "Rollout", exact: true }))
+		.toMatchTextContent("Pushed by octocat (0123456)");
 });
 
 test("deploy replicas expose starting, serving and draining state with a live countdown", async () => {

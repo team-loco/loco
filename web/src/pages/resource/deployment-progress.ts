@@ -10,6 +10,7 @@ import {
 import type { BadgeTone } from "@/components/design/Badge";
 import { currentReplica } from "@/lib/activity-deploys";
 import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
+import { shortSha } from "@/lib/github-source";
 import { logsAtHref } from "@/lib/routes";
 import { formatDuration, maybeTsMs, tsMs } from "@/lib/time";
 
@@ -213,8 +214,9 @@ function rolloutVerbs(deployment: Deployment): [string, string, string] {
 			return ["Rolling back", "Rolled back", "Rollback"];
 		case DeploymentTrigger.REDEPLOY:
 			return ["Restarting", "Restarted", "Restart"];
-		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.PUSH:
+			return ["Deploying push", "Deployed push", "Push"];
+		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.SCALE:
 		case DeploymentTrigger.UNSPECIFIED:
 			return ["Deploying", "Deployed", "Deploy"];
@@ -281,9 +283,13 @@ export function laneState(placement: DeploymentStatus, deploy: StepState, failin
 
 const VIA: Record<string, string> = { Dashboard: "dashboard", "API token": "API", CLI: "CLI" };
 
-/** Who started a deployment and how, such as "Triggered by Jamie Lee via CLI". */
+/** Who started a deployment and how, such as "Triggered by Jamie Lee via CLI" or "Pushed by jamie-lee (3e8a51d)". */
 export function triggeredByLabel(deployment: Deployment): string {
 	const who = deploymentActor(deployment);
+	if (deployment.trigger === DeploymentTrigger.PUSH) {
+		const sha = shortSha(deployment.commit?.sha ?? "");
+		return `Pushed${who === "" ? "" : ` by ${who}`}${sha === "" ? "" : ` (${sha})`}`;
+	}
 	const method = deploymentMethod(deployment);
 	return method === "" ? `Triggered by ${who}` : `Triggered by ${who} via ${VIA[method] ?? method}`;
 }

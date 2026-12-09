@@ -12,6 +12,7 @@ import {
 	type ServiceDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
 
+import { shortSha } from "@/lib/github-source";
 import { imageTag } from "@/lib/image";
 
 export function getServiceSpec(deployment: Deployment): ServiceDeploymentSpec | undefined {
@@ -148,10 +149,6 @@ export function deploymentMethod(d: Deployment): string {
 	return credentialLabel(d.requestedBy?.credentialType);
 }
 
-export function shortSha(sha: string): string {
-	return sha.slice(0, 7);
-}
-
 /** What the deployment runs: its commit, or its image tag. */
 export function deploymentRef(d: Deployment): string {
 	const sha = d.commit?.sha ?? "";
@@ -167,8 +164,9 @@ export function deploymentTrigger(d: Deployment): string {
 			return "Redeploy";
 		case DeploymentTrigger.SCALE:
 			return "Settings change";
-		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.PUSH:
+			return "Push";
+		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.UNSPECIFIED:
 			return "Deploy";
 	}
@@ -183,8 +181,9 @@ export function deploymentHeadline(d: Deployment, ref = deploymentRef(d)): strin
 			return `Redeploy of ${ref}`;
 		case DeploymentTrigger.SCALE:
 			return "Settings change";
-		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.PUSH:
+			return `Push ${ref}`;
+		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.UNSPECIFIED:
 			return `Deploy ${ref}`;
 	}

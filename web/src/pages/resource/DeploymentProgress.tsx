@@ -30,8 +30,8 @@ import {
 	placementIn,
 	placementPhase,
 	regionTarget,
-	shortSha,
 } from "@/lib/deployment-utils";
+import { shortSha } from "@/lib/github-source";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { parseImage } from "@/lib/image";
 import { formatCpu, formatMemory, parseCpuMilli, parseMemMi } from "@/lib/quantity";

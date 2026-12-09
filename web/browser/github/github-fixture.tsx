@@ -24,6 +24,7 @@ export const SAVED: Source = create(SourceSchema, {
 	repository: "acme/web",
 	branch: "main",
 	folder: ".",
+	autoDeploy: true,
 });
 
 export function unavailable() {
@@ -66,6 +67,7 @@ export function githubApi(
 				branch: request.branch,
 				folder: request.folder,
 				dockerfilePath: request.dockerfilePath,
+				autoDeploy: request.autoDeploy ?? state.source?.autoDeploy ?? true,
 			});
 			state.revision += 1n;
 			return { source: state.source, revision: state.revision };

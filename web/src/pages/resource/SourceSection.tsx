@@ -11,6 +11,7 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Spinner } from "@/components/design/Spinner";
 import { StatusBadge } from "@/components/design/StatusBadge";
+import { Switch } from "@/components/design/Switch";
 import type { Source } from "@gen/loco/github/v1/github_pb";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -40,6 +41,11 @@ import { useDeployLatest } from "./useDeployLatest";
 const RECENT_BUILDS = 10;
 const CONFLICT_TEXT =
 	"This service's source changed after you opened it. Your edits are kept; save again to replace the current source.";
+const RELOADED_TEXT = "The source changed after you opened it. It is reloaded; try again.";
+
+function sourceFailure(err: unknown, fallback: string): string {
+	return isRevisionConflict(err) ? RELOADED_TEXT : getErrorMessage(err, fallback);
+}
 
 interface SourceScope {
 	orgId: string;
@@ -195,9 +201,25 @@ function SavedSource({
 	const [editing, setEditing] = useState(false);
 	const [disconnecting, setDisconnecting] = useState(false);
 	const [disconnectError, setDisconnectError] = useState<string | null>(null);
+	const saveAutoDeploy = useMutation(setSource, { onSuccess: reload });
+	const [autoDeployError, setAutoDeployError] = useState<string | null>(null);
 	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
 	// Deploy latest replaces what runs now, so it needs something running.
 	const running = currentSources(regions).length > 0;
+	const locked = !canWrite || managed;
+	const saving = saveAutoDeploy.isPending;
+	const setAutoDeploy = (autoDeploy: boolean) => {
+		setAutoDeployError(null);
+		saveAutoDeploy.mutate(
+			{ resourceId, environmentId, revision, ...sourceFields(sourceToForm(source, [])), autoDeploy },
+			{
+				onError: (err) => {
+					setAutoDeployError(sourceFailure(err, "Couldn't save the auto-deploy setting"));
+					if (isRevisionConflict(err)) void reload();
+				},
+			},
+		);
+	};
 	return (
 		<div className="flex flex-col gap-4">
 			<KeyValues
@@ -222,6 +244,23 @@ function SavedSource({
 					],
 				]}
 			/>
+			<div className="flex items-center justify-between gap-4">
+				<span className="flex flex-col gap-0.5">
+					<span className="text-[13.5px] font-medium">Auto-deploy</span>
+					<span className="text-[12.5px] text-fg3">
+						{withCode`Deploy every push to ${source.branch} to this environment.`}
+					</span>
+				</span>
+				<Switch
+					checked={(saving ? saveAutoDeploy.variables.autoDeploy : undefined) ?? source.autoDeploy}
+					disabled={locked || saving}
+					aria-label="Auto-deploy"
+					onCheckedChange={(checked: boolean) => {
+						setAutoDeploy(checked);
+					}}
+				/>
+			</div>
+			{autoDeployError !== null && <Notice tone="bad">{autoDeployError}</Notice>}
 			{latest.failure !== null && (
 				<Notice tone="bad" title="Deploy latest didn't finish">
 					{latest.failure}
@@ -250,11 +289,11 @@ function SavedSource({
 							{latest.retrying ? "Retry deployment" : "Deploy latest"}
 						</Button>
 					)}
-					{!managed && (
+					{!locked && (
 						<Button
 							type="button"
 							variant="outline"
-							disabled={latest.pending}
+							disabled={latest.pending || saving}
 							onClick={() => {
 								setEditing(true);
 							}}
@@ -262,11 +301,11 @@ function SavedSource({
 							Edit
 						</Button>
 					)}
-					{!managed && (
+					{!locked && (
 						<Button
 							type="button"
 							variant="destructive-outline"
-							disabled={latest.pending}
+							disabled={latest.pending || saving}
 							onClick={() => {
 								setDisconnectError(null);
 								setDisconnecting(true);
@@ -290,6 +329,7 @@ function SavedSource({
 					onSaved={async () => {
 						// A build kept for a retry belongs to the source as it was.
 						latest.reset();
+						setAutoDeployError(null);
 						await reload();
 						setEditing(false);
 					}}
@@ -316,11 +356,7 @@ function SavedSource({
 							},
 							onError: (err) => {
 								setDisconnecting(false);
-								setDisconnectError(
-									isRevisionConflict(err)
-										? "The source changed after you opened it. It is reloaded; try again."
-										: getErrorMessage(err, "Couldn't disconnect the repository"),
-								);
+								setDisconnectError(sourceFailure(err, "Couldn't disconnect the repository"));
 								void reload();
 							},
 						},
