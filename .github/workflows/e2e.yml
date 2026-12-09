@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.shards || '["apps","builds","telemetry"]') }}
+        shard: ${{ fromJSON(inputs.shards || '["apps","builds","jobs","telemetry"]') }}
 
     env:
       MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,github:pressly/goose

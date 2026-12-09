@@ -1,4 +1,4 @@
-package apps
+package jobs
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpc"
@@ -235,10 +236,29 @@ func TestPausingAJobRecordsNoMissedRuns(t *testing.T) {
 		activity.GetLastFinishedRun() == nil || len(activity.GetNextRuns()) == 0 {
 		t.Fatalf("activity after resuming = %v, want both runs counted, the last run and the next times", activity)
 	}
-	stranger := inviteLifecycleUser(t, p.User, p.NewTenant(t).OrgID, "job-activity-stranger@test.local")
-	if hidden := queryJobActivity(t, stranger.session, w, resourceID); len(hidden.GetJobs()) != 0 {
+	stranger := invitedSession(t, p.NewTenant(t).OrgID, "job-activity-stranger@test.local")
+	if hidden := queryJobActivity(t, stranger, w, resourceID); len(hidden.GetJobs()) != 0 {
 		t.Fatalf("activity for a user outside the workspace = %v, want none", hidden)
 	}
+}
+
+// invitedSession invites email to the organization and returns the clients of its CLI session.
+func invitedSession(t *testing.T, orgID, email string) *rpc.Clients {
+	t.Helper()
+	if _, err := p.User.Org.InviteOrgMember(t.Context(), &orgv1.InviteOrgMemberRequest{
+		OrgId: orgID, Email: email,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, err := platform.ApproveCLILogin(t.Context(), p.Clients(p.ProviderToken(t, email)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchanged, err := p.Clients("").Auth.ExchangeCLICode(t.Context(), code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Clients(exchanged.GetTokens().GetAccessToken())
 }
 
 // jobActivity is the job's activity over the last day, in 24 buckets.
