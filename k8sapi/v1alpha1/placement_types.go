@@ -78,7 +78,7 @@ type PlacementSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="placementId is immutable"
 	PlacementID string `json:"placementId"`
-	// Type is the resource type: SERVICE or JOB.
+	// Type is the resource type: SERVICE, JOB or BUCKET.
 	Type           string `json:"type"`
 	ResourceID     string `json:"resourceId,omitempty"` // UUIDv7 as string
 	Slug           string `json:"slug,omitempty"`
@@ -93,12 +93,18 @@ type PlacementSpec struct {
 	DeploymentID    string `json:"deploymentId,omitempty"`    // UUIDv7 as string
 	// RestartedAt is when the resource was last restarted; a new value replaces its replicas.
 	RestartedAt string `json:"restartedAt,omitempty"`
-	// Disk is the local disk, writable layer and logs, each container requests and is evicted past.
-	// +kubebuilder:validation:MinLength=1
-	Disk string `json:"disk"`
+	// Disk is the local disk, writable layer and logs, each container of a service or job requests
+	// and is evicted past. A bucket stores its objects on its volume instead.
+	// +optional
+	Disk string `json:"disk,omitempty"`
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
 	JobSpec     *JobSpec     `json:"jobSpec,omitempty"`
+	BucketSpec  *BucketSpec  `json:"bucketSpec,omitempty"`
+
+	// EnvSecretRef names the staged Secret holding the placement's secret values; without it the
+	// placement has none.
+	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
 
 // Container returns the container of the spec Type names, or nil when that spec is missing.
@@ -200,8 +206,7 @@ type ContainerSpec struct {
 	// +kubebuilder:validation:MaxItems=100
 	Args []string `json:"args,omitempty"`
 
-	Env          map[string]string `json:"env,omitempty"`
-	EnvSecretRef *EnvSecretRef     `json:"envSecretRef,omitempty"`
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // ServiceDeploymentSpec is a service's container and the port it listens on.
@@ -218,8 +223,8 @@ type ServiceDeploymentSpec struct {
 	HealthCheck *HealthCheckSpec `json:"healthCheck,omitempty"`
 }
 
-// EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
-// and the placement revision whose values it must carry.
+// EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+// placement revision whose values it must carry.
 type EnvSecretRef struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1

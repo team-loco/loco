@@ -10,6 +10,10 @@ const value = (name: string) => page.getByLabelText(`Value of ${name}`, { exact:
 
 test("variables validate new rows, choose resource references and reconcile saves, later edits and removals", async () => {
 	const fixture = settingsFixture();
+	const deployedEnv = (index: number) => {
+		const spec = fixture.api.requests(DeploymentService, "createDeployment")[index]?.spec?.spec;
+		return spec?.case === "service" ? spec.value.env : undefined;
+	};
 	const initialEnv = { LOG_LEVEL: "info", SESSION_KEY: "${{ secrets.SESSION_KEY }}" };
 	for (const deployment of fixture.state.deployments) {
 		if (deployment.spec?.spec.case !== "service") throw new Error("Missing service");
@@ -92,7 +96,7 @@ test("variables validate new rows, choose resource references and reconcile save
 		case: "service",
 		value: { env },
 	});
-	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec.value?.env).toEqual(env);
+	expect(deployedEnv(0)).toEqual(env);
 	await expect.element(variables().getByText("new", { exact: true })).not.toBeInTheDocument();
 	await field("Command").fill("/serve");
 	await saveAndWait();
@@ -100,7 +104,7 @@ test("variables validate new rows, choose resource references and reconcile save
 		case: "service",
 		value: { env, command: ["/serve"] },
 	});
-	expect(fixture.api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec.value?.env).toEqual(env);
+	expect(deployedEnv(1)).toEqual(env);
 	await value("LOG_LEVEL").fill("debug");
 	for (const name of ["FEATURE_FLAGS", "SESSION_KEY", "SPLIT_URL"])
 		await variables()
@@ -115,7 +119,7 @@ test("variables validate new rows, choose resource references and reconcile save
 		value: { env: { LOG_LEVEL: "debug" } },
 	});
 	await expect.element(value("FEATURE_FLAGS")).not.toBeInTheDocument();
-	expect(fixture.api.requests(DeploymentService, "createDeployment")[2]?.spec?.spec.value?.env).toEqual({
+	expect(deployedEnv(2)).toEqual({
 		LOG_LEVEL: "debug",
 	});
 	await variables().getByRole("button", { name: "Remove LOG_LEVEL", exact: true }).click();

@@ -84,12 +84,12 @@ test("new resources offer service and job while unavailable types explain Soon",
 	await renderShell(`${base}/resources?env=production`, shellApi());
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu").getByRole("menuitem");
-	const labels = ["New service", "New job", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/, /Blob storage\s*Soon/];
+	const labels = ["New service", "New job", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/, /Bucket\s*Soon/];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
 	await expect.element(items.nth(0)).not.toHaveAttribute("aria-disabled", "true");
 	await expect.element(items.nth(1)).not.toHaveAttribute("aria-disabled", "true");
-	for (const label of ["Database", "Cache", "Queue", "Blob storage"])
+	for (const label of ["Database", "Cache", "Queue", "Bucket"])
 		await expect.element(page.getByRole("menuitem", { name: new RegExp(`^${label}`) })).toBeDisabled();
 	await userEvent.keyboard("{Escape}");
 });

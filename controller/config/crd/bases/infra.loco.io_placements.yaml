@@ -39,13 +39,81 @@ spec:
           spec:
             description: spec defines the desired state of Placement
             properties:
+              bucketSpec:
+                description: |-
+                  BucketSpec is one S3 bucket served from its own volume at HostName, path-style. The
+                  application keys arrive in the placement's env Secret.
+                properties:
+                  bucketName:
+                    description: BucketName is the bucket's name in S3 requests.
+                    pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                    type: string
+                  expiryRules:
+                    description: |-
+                      ExpiryRules delete objects a number of days after they were written. Where rules overlap,
+                      the one with fewer days wins.
+                    items:
+                      description: BucketExpiryRule deletes the objects under Prefix
+                        Days after they were written.
+                      properties:
+                        days:
+                          format: int32
+                          maximum: 9999
+                          minimum: 1
+                          type: integer
+                        prefix:
+                          description: Prefix is a folder such as "tmp/" or "exports/2026/";
+                            empty covers every object.
+                          maxLength: 1024
+                          pattern: ^([^/]+/)*$
+                          type: string
+                      required:
+                      - days
+                      - prefix
+                      type: object
+                    maxItems: 100
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - prefix
+                    x-kubernetes-list-type: map
+                  hostName:
+                    description: HostName is the public hostname the bucket's S3 endpoint
+                      is served at.
+                    minLength: 1
+                    type: string
+                  volumeSize:
+                    description: VolumeSize is the size of the volume that holds the
+                      objects.
+                    minLength: 1
+                    type: string
+                required:
+                - bucketName
+                - hostName
+                - volumeSize
+                type: object
               deploymentId:
                 type: string
               disk:
-                description: Disk is the local disk, writable layer and logs, each
-                  container requests and is evicted past.
-                minLength: 1
+                description: |-
+                  Disk is the local disk, writable layer and logs, each container of a service or job requests
+                  and is evicted past. A bucket stores its objects on its volume instead.
                 type: string
+              envSecretRef:
+                description: |-
+                  EnvSecretRef names the staged Secret holding the placement's secret values; without it the
+                  placement has none.
+                properties:
+                  name:
+                    minLength: 1
+                    type: string
+                  revision:
+                    format: int64
+                    minimum: 1
+                    type: integer
+                required:
+                - name
+                - revision
+                type: object
               environmentId:
                 minLength: 1
                 type: string
@@ -99,22 +167,6 @@ spec:
                       env:
                         additionalProperties:
                           type: string
-                        type: object
-                      envSecretRef:
-                        description: |-
-                          EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
-                          and the placement revision whose values it must carry.
-                        properties:
-                          name:
-                            minLength: 1
-                            type: string
-                          revision:
-                            format: int64
-                            minimum: 1
-                            type: integer
-                        required:
-                        - name
-                        - revision
                         type: object
                       image:
                         minLength: 1
@@ -251,22 +303,6 @@ spec:
                       env:
                         additionalProperties:
                           type: string
-                        type: object
-                      envSecretRef:
-                        description: |-
-                          EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
-                          and the placement revision whose values it must carry.
-                        properties:
-                          name:
-                            minLength: 1
-                            type: string
-                          revision:
-                            format: int64
-                            minimum: 1
-                            type: integer
-                        required:
-                        - name
-                        - revision
                         type: object
                       healthCheck:
                         description: HealthCheckSpec describes readiness/liveness
@@ -421,12 +457,11 @@ spec:
               slug:
                 type: string
               type:
-                description: 'Type is the resource type: SERVICE or JOB.'
+                description: 'Type is the resource type: SERVICE, JOB or BUCKET.'
                 type: string
               workspaceId:
                 type: string
             required:
-            - disk
             - environmentId
             - placementId
             - region

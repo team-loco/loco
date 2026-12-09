@@ -156,10 +156,9 @@ func TestInventoryListsAllPages(t *testing.T) {
 					if i == 0 || i == 1000 {
 						application.Spec.Type = locoControllerV1.ResourceTypeService
 						application.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
-							Deployment: &locoControllerV1.ServiceDeploymentSpec{
-								EnvSecretRef: &locoControllerV1.EnvSecretRef{Name: "missing", Revision: 1},
-							},
+							Deployment: &locoControllerV1.ServiceDeploymentSpec{},
 						}
+						application.Spec.EnvSecretRef = &locoControllerV1.EnvSecretRef{Name: "missing", Revision: 1}
 					}
 					items = append(items, *application)
 				}

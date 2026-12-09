@@ -30,7 +30,6 @@ const (
 var (
 	ErrInvalidPayload    = errors.New("invalid payload")
 	ErrStaleRevision     = errors.New("revision is older than the one applied")
-	errNoContainer       = errors.New("env secret needs a container spec")
 	ErrPlacementDeleting = errors.New("placement cleanup is still in progress")
 	errNoEnvironmentID   = errors.New("placement has no environment id")
 	errNoWorkspaceID     = errors.New("placement has no workspace id")
@@ -111,8 +110,12 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 			ErrInvalidPayload, errEnvSecretRevision, placement.EnvSecret.Revision, placement.Revision)
 	}
 	placement.EnvironmentID = payload.AppSpec.EnvironmentID
-	if err := setEnvSecretRef(payload.AppSpec, placement); err != nil {
-		return err
+	payload.AppSpec.EnvSecretRef = nil
+	if placement.EnvSecret != nil {
+		payload.AppSpec.EnvSecretRef = &locoControllerV1.EnvSecretRef{
+			Name:     locoControllerV1.StagedEnvSecretName(placement.ID),
+			Revision: placement.EnvSecret.Revision,
+		}
 	}
 	if err := a.ensurePullSecret(ctx, payload.AppSpec); err != nil {
 		return err
@@ -265,24 +268,6 @@ func (a *Applier) applyPlacement(
 		"placement_id", placement.ID,
 		"revision", placement.Revision,
 	)
-	return nil
-}
-
-func setEnvSecretRef(spec *locoControllerV1.PlacementSpec, placement Placement) error {
-	container := spec.Container()
-	if placement.EnvSecret == nil {
-		if container != nil {
-			container.EnvSecretRef = nil
-		}
-		return nil
-	}
-	if container == nil {
-		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoContainer)
-	}
-	container.EnvSecretRef = &locoControllerV1.EnvSecretRef{
-		Name:     locoControllerV1.StagedEnvSecretName(placement.ID),
-		Revision: placement.EnvSecret.Revision,
-	}
 	return nil
 }
 

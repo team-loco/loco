@@ -70,8 +70,9 @@ Audit actions:
 | Invitations | `invitation.created`, `invitation.resent`, `invitation.claimed`, `invitation.revoked` |
 | Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.removed` |
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |
-| Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred`, `resource.run_triggered`, `resource.paused`, `resource.resumed` |
+| Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred`, `resource.run_triggered`, `resource.paused`, `resource.resumed`, `resource.keys_rotated` |
 | Job runs | `job_run.cancel_requested` |
+| Bucket objects | `bucket_object.deleted` |
 | Domains | `domain.created`, `domain.updated`, `domain.deleted` |
 | Secrets | `secret.set`, `secret.deleted`, `secret_key.rewrapped` |
 | Tokens | `token.created`, `token.revoked` |

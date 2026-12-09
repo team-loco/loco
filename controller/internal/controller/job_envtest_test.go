@@ -808,12 +808,12 @@ var _ = Describe("Job placements", func() {
 			secret.Labels[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(revision, 10)
 			secrets = append(secrets, secret)
 		}
-		f.app.Spec.JobSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: secrets[0].Name, Revision: 1}
+		f.app.Spec.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: secrets[0].Name, Revision: 1}
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, secrets[0])).To(Succeed())
 		snapshot := f.app.DeepCopy()
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
-		f.app.Spec.JobSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: secrets[1].Name, Revision: 2}
+		f.app.Spec.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: secrets[1].Name, Revision: 2}
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, secrets[1])).To(Succeed())
 		Expect(f.r.pruneJobEnvSecrets(ctx, snapshot, nil)).To(Succeed())
@@ -834,7 +834,7 @@ var _ = Describe("Job placements", func() {
 		}
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "1"
 		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
-		f.app.Spec.JobSpec.Container.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: staged.Name, Revision: 1}
+		f.app.Spec.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: staged.Name, Revision: 1}
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 		f.reconcile()
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
@@ -846,8 +846,8 @@ var _ = Describe("Job placements", func() {
 		staged.Labels[locov1alpha1.KeyPlacementRevision] = "2"
 		staged.Data[testEnvSecretKey] = []byte("two")
 		Expect(k8sClient.Update(ctx, staged)).To(Succeed())
-		f.app.Spec.JobSpec.Container.EnvSecretRef.Name = staged.Name
-		f.app.Spec.JobSpec.Container.EnvSecretRef.Revision = 2
+		f.app.Spec.EnvSecretRef.Name = staged.Name
+		f.app.Spec.EnvSecretRef.Revision = 2
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 		f.reconcile()

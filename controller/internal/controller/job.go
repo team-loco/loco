@@ -732,7 +732,7 @@ func (r *PlacementReconciler) pruneJobEnvSecrets(
 ) error {
 	used := map[string]bool{}
 	if app.DeletionTimestamp.IsZero() {
-		if ref := app.Spec.Container().EnvSecretRef; ref != nil {
+		if ref := app.Spec.EnvSecretRef; ref != nil {
 			used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
 		}
 	}

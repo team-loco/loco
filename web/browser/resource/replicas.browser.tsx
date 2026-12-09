@@ -18,7 +18,9 @@ function replicasFixture({ fresh = false, count = 2 } = {}) {
 		placement.startedAt = deployment.createdAt;
 		placement.status = PlacementStatus.RUNNING;
 		placement.desiredReplicas = count;
-		const spec = deployment.spec!.spec.value!;
+		const { spec: oneof } = deployment.spec!;
+		if (oneof.case !== "service") throw new Error("the fixture deploys a service");
+		const spec = oneof.value;
 		spec.regions[placement.region] = {
 			...spec.regions[placement.region]!,
 			cpu: "500m",

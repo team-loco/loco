@@ -5,6 +5,7 @@ package loco.deployment.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
+import "loco/deployment/v1/bucket.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
 
@@ -234,6 +235,7 @@ message DeploymentSpec {
   oneof spec {
     ServiceDeploymentSpec service = 1;
     JobDeploymentSpec job = 2;
+    BucketSpec bucket = 3;
   }
 }
 

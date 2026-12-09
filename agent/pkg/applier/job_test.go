@@ -50,12 +50,12 @@ func TestAJobPlacementCarriesItsRunRequestsAndKeepsItsEnvSecret(t *testing.T) {
 		!slices.Equal(spec.CancelJobUIDs, []string{"job-a"}) {
 		t.Fatalf("job spec = %+v, want both run requests and the cancel", spec)
 	}
-	if ref := spec.Container.EnvSecretRef; ref == nil || ref.Revision != 2 {
+	if ref := app.Spec.EnvSecretRef; ref == nil || ref.Revision != 2 {
 		t.Fatalf("envSecretRef = %+v, want revision 2", ref)
 	}
 	if err = a.client.Get(
 		ctx,
-		client.ObjectKey{Namespace: testAgentNamespace, Name: spec.Container.EnvSecretRef.Name},
+		client.ObjectKey{Namespace: testAgentNamespace, Name: app.Spec.EnvSecretRef.Name},
 		&corev1.Secret{},
 	); err != nil {
 		t.Fatalf("get the env Secret a job Placement references: %v", err)

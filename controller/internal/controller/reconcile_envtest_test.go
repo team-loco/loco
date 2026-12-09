@@ -75,6 +75,7 @@ var _ = Describe("Placement reconcile", func() {
 				Slug:          convergeName,
 				WorkspaceID:   "ws",
 				EnvironmentID: "env-ws",
+				EnvSecretRef:  &locov1alpha1.EnvSecretRef{Name: "env-converge", Revision: 2},
 				ServiceSpec: &locov1alpha1.ServiceSpec{
 					Deployment: &locov1alpha1.ServiceDeploymentSpec{
 						Platform:      testPlatform,
@@ -82,7 +83,6 @@ var _ = Describe("Placement reconcile", func() {
 						Observability: locov1alpha1.ObservabilityConfig{InjectOtel: true},
 						Port:          new(int32(8080)),
 						Env:           map[string]string{"B": "2", "A": "1", "C": "3"},
-						EnvSecretRef:  &locov1alpha1.EnvSecretRef{Name: "env-converge", Revision: 2},
 					},
 					Resources:            testResources(),
 					RestartPolicy:        testRestartPolicy,
@@ -207,7 +207,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(k8sClient.Create(ctx, staged)).To(Succeed())
 		// The old reference cannot satisfy the newly requested revision.
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 3
+		app.Spec.EnvSecretRef.Revision = 3
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		result, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -218,7 +218,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(dep.Spec.Template.Annotations).To(HaveKeyWithValue(locolabels.AnnotationEnvSecretChecksum, checksum))
 
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Name = staged.Name
+		app.Spec.EnvSecretRef.Name = staged.Name
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -252,7 +252,7 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(sa.ImagePullSecrets).To(BeEmpty())
 
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef = nil
+		app.Spec.EnvSecretRef = nil
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())

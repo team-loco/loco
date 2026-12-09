@@ -66,8 +66,9 @@ var (
 		connect.CodeFailedPrecondition,
 		"loco.yaml names this resource by its slug, so the slug can't change here",
 	)
-	ErrClusterNotFound  = errors.New("cluster not found")
-	errSpecTypeMismatch = errors.New("the spec does not match the resource type")
+	ErrClusterNotFound    = errors.New("cluster not found")
+	errSpecTypeMismatch   = errors.New("the spec does not match the resource type")
+	errBucketsUnsupported = rpcerr.NewCoded(connect.CodeUnimplemented, "buckets are not implemented yet")
 
 	errDomainInUse          = rpcerr.NewCoded(connect.CodeAlreadyExists, "domain already in use")
 	errOnlyServiceResources = rpcerr.NewCoded(
@@ -209,11 +210,35 @@ func (s *ResourceServer) CreateResource(
 	return &resourcev1.CreateResourceResponse{ResourceId: resourceID.String()}, nil
 }
 
+// newUpdateResourceParams checks the identity fields an update sets.
+func newUpdateResourceParams(
+	resourceID uuid.UUID,
+	req *resourcev1.UpdateResourceRequest,
+) (genDb.UpdateResourceParams, error) {
+	if req.GetBucketExpiryRules() != nil {
+		return genDb.UpdateResourceParams{}, errBucketsUnsupported
+	}
+	params := genDb.UpdateResourceParams{ID: resourceID, Description: req.Description, Slug: req.Slug}
+	if req.Name != nil {
+		name, ok := label(req.GetName())
+		if !ok {
+			return genDb.UpdateResourceParams{}, errInvalidResourceName
+		}
+		params.Name = &name
+	}
+	if req.Slug != nil && !validResourceSlug(req.GetSlug()) {
+		return genDb.UpdateResourceParams{}, errInvalidResourceSlug
+	}
+	return params, nil
+}
+
 // newResourceSpec checks the configuration a new service or job starts with and encodes it.
 func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) (genDb.ResourceType, []byte, error) {
 	switch {
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_SERVICE && req.GetSpec().GetService() != nil:
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB && req.GetSpec().GetJob() != nil:
+	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET && req.GetSpec().GetBucket() != nil:
+		return "", nil, errBucketsUnsupported
 	default:
 		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
 			WithCause(errSpecTypeMismatch)
@@ -404,17 +429,9 @@ func (s *ResourceServer) UpdateResource(
 	if err = authorize(ctx, s.authz, actions.UpdateResource, resourceID); err != nil {
 		return nil, err
 	}
-
-	updateParams := genDb.UpdateResourceParams{ID: resourceID, Description: req.Description, Slug: req.Slug}
-	if req.Name != nil {
-		name, ok := label(req.GetName())
-		if !ok {
-			return nil, errInvalidResourceName
-		}
-		updateParams.Name = &name
-	}
-	if req.Slug != nil && !validResourceSlug(req.GetSlug()) {
-		return nil, errInvalidResourceSlug
+	updateParams, err := newUpdateResourceParams(resourceID, req)
+	if err != nil {
+		return nil, err
 	}
 
 	metadataChanged := req.Name != nil || req.Description != nil || req.Slug != nil

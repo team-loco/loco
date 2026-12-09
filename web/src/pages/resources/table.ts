@@ -243,7 +243,7 @@ export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[
 	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
 	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
 	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },
-	{ value: "blob", type: ResourceType.BLOB, label: "Blob storage" },
+	{ value: "bucket", type: ResourceType.BUCKET, label: "Bucket" },
 ];
 
 export const FILTER_PARSERS = {
