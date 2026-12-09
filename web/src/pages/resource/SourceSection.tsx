@@ -11,6 +11,7 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Spinner } from "@/components/design/Spinner";
 import { StatusBadge } from "@/components/design/StatusBadge";
+import { Switch } from "@/components/design/Switch";
 import type { Source } from "@gen/loco/github/v1/github_pb";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -195,9 +196,38 @@ function SavedSource({
 	const [editing, setEditing] = useState(false);
 	const [disconnecting, setDisconnecting] = useState(false);
 	const [disconnectError, setDisconnectError] = useState<string | null>(null);
+	const save = useMutation(setSource);
+	const [autoDeployDraft, setAutoDeployDraft] = useState<boolean | null>(null);
+	const [autoDeployError, setAutoDeployError] = useState<string | null>(null);
 	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
 	// Deploy latest replaces what runs now, so it needs something running.
 	const running = currentSources(regions).length > 0;
+	const setAutoDeploy = async (autoDeploy: boolean) => {
+		setAutoDeployError(null);
+		setAutoDeployDraft(autoDeploy);
+		try {
+			await save.mutateAsync({
+				resourceId,
+				environmentId,
+				revision,
+				repository: source.repository,
+				branch: source.branch,
+				folder: source.folder,
+				...(source.dockerfilePath === undefined ? {} : { dockerfilePath: source.dockerfilePath }),
+				autoDeploy,
+			});
+			await reload();
+		} catch (err) {
+			setAutoDeployError(
+				isRevisionConflict(err)
+					? "The source changed after you opened it. It is reloaded; try again."
+					: getErrorMessage(err, "Couldn't save the auto-deploy setting"),
+			);
+			if (isRevisionConflict(err)) await reload();
+		} finally {
+			setAutoDeployDraft(null);
+		}
+	};
 	return (
 		<div className="flex flex-col gap-4">
 			<KeyValues
@@ -222,6 +252,23 @@ function SavedSource({
 					],
 				]}
 			/>
+			<div className="flex items-center justify-between gap-4">
+				<span className="flex flex-col gap-0.5">
+					<span className="text-[13.5px] font-medium">Auto-deploy</span>
+					<span className="text-[12.5px] text-fg3">
+						{withCode`Deploy every push to ${source.branch} to this environment.`}
+					</span>
+				</span>
+				<Switch
+					checked={autoDeployDraft ?? source.autoDeploy}
+					disabled={!canWrite || managed || autoDeployDraft !== null}
+					aria-label="Auto-deploy"
+					onCheckedChange={(checked: boolean) => {
+						void setAutoDeploy(checked);
+					}}
+				/>
+			</div>
+			{autoDeployError !== null && <Notice tone="bad">{autoDeployError}</Notice>}
 			{latest.failure !== null && (
 				<Notice tone="bad" title="Deploy latest didn't finish">
 					{latest.failure}

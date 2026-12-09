@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { SourceSchema } from "@gen/loco/github/v1/github_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, test } from "vitest";
@@ -13,6 +14,7 @@ import {
 	githubApi,
 	githubBuild,
 	renderSource,
+	SAVED,
 	unavailable,
 } from "./github-fixture";
 
@@ -27,6 +29,48 @@ test("the saved source shows its repository, branch, folder, builder and last bu
 	await expect.element(page.getByText("0123456", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Fix the login redirect")).toBeVisible();
 	await expect.element(page.getByText("Set in loco.yaml.", { exact: false })).not.toBeInTheDocument();
+});
+
+const autoDeploy = () => page.getByRole("switch", { name: "Auto-deploy", exact: true });
+
+test("the auto-deploy switch shows the saved value", async () => {
+	await renderSource(githubApi().api);
+	await expect.element(autoDeploy()).toBeChecked();
+});
+
+test("the auto-deploy switch is off when the saved source has it off", async () => {
+	await renderSource(githubApi({ source: create(SourceSchema, { ...SAVED, autoDeploy: false }) }).api);
+	await expect.element(autoDeploy()).not.toBeChecked();
+});
+
+test("turning auto-deploy off saves only that change and keeps it off", async () => {
+	const { api } = githubApi();
+	await renderSource(api);
+	await autoDeploy().click();
+	await expect.element(autoDeploy()).not.toBeChecked();
+	await expect.poll(() => api.requests(GitHubService, "getSource")).toHaveLength(2);
+	expect(api.requests(GitHubService, "setSource")).toMatchObject([
+		{ revision: 3n, repository: "acme/web", branch: "main", folder: ".", autoDeploy: false },
+	]);
+	expect(api.requests(GitHubService, "setSource")[0]?.dockerfilePath).toBeUndefined();
+	await expect.element(autoDeploy()).not.toBeChecked();
+	await autoDeploy().click();
+	await expect.poll(() => api.requests(GitHubService, "setSource")).toHaveLength(2);
+	expect(api.requests(GitHubService, "setSource")[1]).toMatchObject({ revision: 4n, autoDeploy: true });
+	await expect.element(autoDeploy()).toBeChecked();
+});
+
+test("a failed auto-deploy save shows the error and restores the switch", async () => {
+	const { api } = githubApi();
+	api.on(GitHubService, {
+		setSource: () => {
+			throw new ConnectError("the database is down", Code.Unavailable);
+		},
+	});
+	await renderSource(api);
+	await autoDeploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("The database is down.");
+	await expect.element(autoDeploy()).toBeChecked();
 });
 
 test("a service without a saved source shows nothing on the overview and an invitation in settings", async () => {

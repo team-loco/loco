@@ -167,8 +167,9 @@ export function deploymentTrigger(d: Deployment): string {
 			return "Redeploy";
 		case DeploymentTrigger.SCALE:
 			return "Settings change";
-		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.PUSH:
+			return "Push";
+		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.UNSPECIFIED:
 			return "Deploy";
 	}
@@ -183,8 +184,9 @@ export function deploymentHeadline(d: Deployment, ref = deploymentRef(d)): strin
 			return `Redeploy of ${ref}`;
 		case DeploymentTrigger.SCALE:
 			return "Settings change";
-		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.PUSH:
+			return `Push ${ref}`;
+		case DeploymentTrigger.DEPLOY:
 		case DeploymentTrigger.UNSPECIFIED:
 			return `Deploy ${ref}`;
 	}
