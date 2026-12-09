@@ -18,6 +18,8 @@ var (
 	errWorkspaceIDMissing   = errors.New("workspaceId must be set")
 	errTypeMissing          = errors.New("type must be set")
 	errTypeSpec             = errors.New("a placement carries the spec of its type and no other")
+	errEnvSecretNameMissing = errors.New("envSecretRef.name must be set")
+	errEnvSecretRevision    = errors.New("envSecretRef.revision must be positive")
 	errBucketNameInvalid    = errors.New(
 		"bucketName must be 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit",
 	)
@@ -122,8 +124,10 @@ func (spec *PlacementSpec) Validate() error {
 		return errTypeMissing
 	}
 
-	if err := ValidateDisk(spec.Disk); err != nil {
-		return err
+	if spec.EnvSecretRef != nil {
+		if err := validateEnvSecretRef(spec.EnvSecretRef); err != nil {
+			return err
+		}
 	}
 
 	if err := spec.validateTypeSpec(); err != nil {
@@ -131,11 +135,19 @@ func (spec *PlacementSpec) Validate() error {
 	}
 	switch spec.Type {
 	case ResourceTypeService:
+		if err := ValidateDisk(spec.Disk); err != nil {
+			return err
+		}
 		return validateServiceSpec(spec.ServiceSpec)
 	case ResourceTypeJob:
+		if err := ValidateDisk(spec.Disk); err != nil {
+			return err
+		}
 		return spec.JobSpec.Validate()
-	default:
+	case ResourceTypeBucket:
 		return spec.BucketSpec.Validate()
+	default:
+		return fmt.Errorf("unknown resource type: %s", spec.Type)
 	}
 }
 
@@ -150,19 +162,14 @@ func (spec *PlacementSpec) validateTypeSpec() error {
 		{ResourceTypeJob, "jobSpec", spec.JobSpec != nil},
 		{ResourceTypeBucket, "bucketSpec", spec.BucketSpec != nil},
 	}
-	known := false
 	for _, typeSpec := range specs {
 		own := typeSpec.resourceType == spec.Type
-		known = known || own
 		if own && !typeSpec.set {
 			return fmt.Errorf("%w: %s type needs %s", errTypeSpec, spec.Type, typeSpec.field)
 		}
 		if !own && typeSpec.set {
 			return fmt.Errorf("%w: %s type sets %s", errTypeSpec, spec.Type, typeSpec.field)
 		}
-	}
-	if !known {
-		return fmt.Errorf("unknown resource type: %s", spec.Type)
 	}
 	return nil
 }
@@ -411,6 +418,16 @@ func ValidateEnv(env map[string]string) error {
 				name,
 			)
 		}
+	}
+	return nil
+}
+
+func validateEnvSecretRef(ref *EnvSecretRef) error {
+	if ref.Name == "" {
+		return errEnvSecretNameMissing
+	}
+	if ref.Revision < 1 {
+		return errEnvSecretRevision
 	}
 	return nil
 }

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,12 +37,6 @@ func expiryRule(prefix string, days int32) *deploymentv1.BucketExpiryRule {
 
 func TestWireValidatesBucketCreation(t *testing.T) {
 	t.Parallel()
-	withDomain := wireBucket()
-	withDomain.Domain = &domainv1.DomainInput{
-		DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
-		Subdomain:    new("uploads"),
-		AppDomain:    new("example.com"),
-	}
 	serviceSpec := wireBucket()
 	serviceSpec.Spec = &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{
 		Service: &resourcev1.ServiceSpec{Regions: map[string]*resourcev1.RegionTarget{testRegion: {Enabled: true}}},
@@ -60,7 +56,6 @@ func TestWireValidatesBucketCreation(t *testing.T) {
 		"no rules":                 {wireBucket(), true},
 		"rules":                    {wireBucket(expiryRule("", 365), expiryRule("tmp/", 7), expiryRule("a/b/", 30)), true},
 		"most days":                {wireBucket(expiryRule("", 9999)), true},
-		"with a domain":            {withDomain, false},
 		"service spec":             {serviceSpec, false},
 		"bucket spec on a job":     {bucketAsJob, false},
 		"no region":                {noRegion, false},
@@ -79,6 +74,27 @@ func TestWireValidatesBucketCreation(t *testing.T) {
 				t.Fatalf("validate = %v, want valid %v", err, tc.valid)
 			}
 		})
+	}
+}
+
+func TestWireRefusesADomainForABucket(t *testing.T) {
+	t.Parallel()
+	req := wireBucket()
+	req.Domain = &domainv1.DomainInput{
+		DomainSource: domainv1.DomainSource_DOMAIN_SOURCE_APP,
+		Subdomain:    new("uploads"),
+		AppDomain:    new("example.com"),
+	}
+	var invalid *protovalidate.ValidationError
+	if err := protovalidate.Validate(req); !errors.As(err, &invalid) {
+		t.Fatalf("validate = %v, want a validation error", err)
+	}
+	rules := make([]string, 0, len(invalid.Violations))
+	for _, violation := range invalid.Violations {
+		rules = append(rules, violation.Proto.GetRuleId())
+	}
+	if !slices.Contains(rules, "create_resource.domain_only_on_service") {
+		t.Fatalf("violated rules = %v, want create_resource.domain_only_on_service", rules)
 	}
 }
 

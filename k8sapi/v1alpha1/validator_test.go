@@ -87,7 +87,7 @@ func validBucket() *BucketSpec {
 func TestBucketPlacementValidate(t *testing.T) {
 	spec := PlacementSpec{
 		ResourceID: "bucket-resource", WorkspaceID: "bucket-workspace", EnvironmentID: "environment",
-		Type: ResourceTypeBucket, Disk: testDisk, BucketSpec: validBucket(),
+		Type: ResourceTypeBucket, BucketSpec: validBucket(),
 	}
 	if err := spec.Validate(); err != nil {
 		t.Fatalf("valid bucket rejected: %v", err)
@@ -119,6 +119,30 @@ func TestBucketPlacementValidate(t *testing.T) {
 			change(&candidate)
 			if err := candidate.Validate(); err == nil {
 				t.Errorf("%s accepted", name)
+			}
+		})
+	}
+}
+
+func TestPlacementValidatesEnvSecretRef(t *testing.T) {
+	spec := PlacementSpec{
+		ResourceID: "secret-resource", WorkspaceID: "secret-workspace", EnvironmentID: "secret-environment",
+		Type: ResourceTypeJob, Disk: testDisk, JobSpec: validJob(),
+		EnvSecretRef: &EnvSecretRef{Name: "env-p1", Revision: 3},
+	}
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("valid envSecretRef rejected: %v", err)
+	}
+	invalid := map[string]EnvSecretRef{
+		"empty name":    {Revision: 3},
+		"zero revision": {Name: "env-p1"},
+	}
+	for name, ref := range invalid {
+		t.Run(name, func(t *testing.T) {
+			candidate := spec
+			candidate.EnvSecretRef = &ref
+			if err := candidate.Validate(); err == nil {
+				t.Errorf("%+v accepted", ref)
 			}
 		})
 	}

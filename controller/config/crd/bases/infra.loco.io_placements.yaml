@@ -94,9 +94,9 @@ spec:
               deploymentId:
                 type: string
               disk:
-                description: Disk is the local disk, writable layer and logs, each
-                  container requests and is evicted past.
-                minLength: 1
+                description: |-
+                  Disk is the local disk, writable layer and logs, each container of a service or job requests
+                  and is evicted past. A bucket stores its objects on its volume instead.
                 type: string
               envSecretRef:
                 description: |-
@@ -462,7 +462,6 @@ spec:
               workspaceId:
                 type: string
             required:
-            - disk
             - environmentId
             - placementId
             - region
