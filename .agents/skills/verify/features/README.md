@@ -5,7 +5,7 @@ This directory is the maintained source for verifying what a Loco user sees in t
 ## Baseline preconditions
 
 - An instance started by this run with `tests/ui/evidence.py up`, and nobody else's.
-- The doctor (`scripts/doctor.py --state "$state"`) exits 0.
+- The doctor commands in `SKILL.md` all succeed.
 - The scenario is `tests/ui/fixtures/deployment-history/scenario.json` unless a feature file names another.
 
 ## Driving conventions

@@ -30,13 +30,15 @@ Instances are isolated by design. Each run has its own ports, database and lease
 
 ## Doctor
 
-Run this before driving, and again whenever anything looks wrong. It only reads.
+Run this before driving, and again whenever anything looks wrong. It only reads. All three lines must succeed:
 
 ```sh
-mise exec -- uv run --frozen --project tests python .agents/skills/verify/scripts/doctor.py --state "$state"
+test "$(jq -r .commit "$state")" = "$(git rev-parse HEAD)"   # instance runs this commit
+curl -fsS -o /dev/null "$(jq -r .api_url "$state")/readyz"  # API ready
+curl -fsS -o /dev/null "$(jq -r .ui_url "$state")"          # UI serving
 ```
 
-It checks five things: the lease directory exists, the instance's commit equals `HEAD`, the API's `/readyz` returns 200, the UI returns 200, and the state lists users. Exit 0 means the instance is safe to drive. A `build` failure means you committed after `up`. Run `down` and `up` again.
+A commit mismatch means you committed after `up`. Run `down` and `up` again. A missing state file means the lease expired or someone ran `down`. Run `up` again.
 
 ## Drive
 
@@ -49,7 +51,7 @@ PYTHONPATH=tests/ui mise exec -- uv run --frozen --project tests python <journey
 - `open_page(browser, user="owner", state=state)` gives a signed-in context and page. `user=None` gives a signed-out one. It also returns an `errors` list of page errors; assert it is empty at the end.
 - `expect_rpc(page, "<Method>", lambda body: ...)` waits for the RPC response whose request body matches.
 - `sql(state, "SELECT ...")` reads the run's database.
-- `session(out)` saves a trace, screenshots and the UI log into `out` when the journey raises.
+- `load_state(args, "after", None)` reads `--state` and registers the UI log. With it, `session(out)` saves a trace, screenshots and the UI log into `out` when the journey raises. Read the state through it, never with `json.load`.
 - Seed helpers: `evidence.seed_resources`, `evidence.seed_cluster`, and `seed_settings_resource` in `tests/ui/settings_fixture.py`.
 - Prefer `get_by_role` and accessible names. The existing suites in `tests/ui/*_ui.py` give working selectors for most pages.
 

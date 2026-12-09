@@ -1,12 +1,11 @@
 """Renames a seeded service from its settings tab and proves the stored name, the reloaded page and the CLI agree."""
 
 import argparse
-import json
 import os
 import subprocess
 from pathlib import Path
 
-from harness import expect_rpc, open_page, session, sql
+from harness import expect_rpc, load_state, open_page, session, sql
 from playwright.sync_api import expect
 from settings_fixture import seed_settings_resource
 
@@ -14,7 +13,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--state", required=True)
 parser.add_argument("--out", required=True)
 args = parser.parse_args()
-state = json.loads(Path(args.state).read_text())
+state = load_state(args, "after", None)
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 

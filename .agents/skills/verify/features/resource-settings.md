@@ -20,7 +20,7 @@ A service's settings page lets its team rename it, change its image, start comma
 
 Preconditions:
 
-- An instance runs on `tests/ui/fixtures/deployment-history/scenario.json`, and doctor exits 0.
+- An instance runs on `tests/ui/fixtures/deployment-history/scenario.json`, and the doctor commands succeed.
 - `seed_settings_resource(state, "<prefix>")` from `tests/ui/settings_fixture.py` seeds a running service in `acme/shared` and returns its slug, its ID and its settings URL.
 
 - **Open settings.** `page.goto(base + "?env=production&tab=settings")`. The `textbox` named `Name` inside `#set-general` holds the slug.
