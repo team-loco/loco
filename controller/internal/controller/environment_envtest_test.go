@@ -56,7 +56,7 @@ var _ = Describe("Environment infrastructure", func() {
 			namespace := testEnvironmentNamespace(first)
 			for _, name := range []string{
 				isolation.PolicyDefaultDeny, policyWorkspaceAccess, isolation.PolicyDNSEgress,
-				policyTelemetryEgress, isolation.PolicyInternetEgress,
+				policyTelemetryEgress, policyGatewayEgress, isolation.PolicyInternetEgress,
 			} {
 				policy := &networkingv1.NetworkPolicy{}
 				if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, policy); err != nil {
@@ -426,6 +426,7 @@ func (t *policyWriteTransport) RoundTrip(req *http.Request) (*http.Response, err
 		policyWorkspaceAccess,
 		isolation.PolicyDNSEgress,
 		policyTelemetryEgress,
+		policyGatewayEgress,
 		isolation.PolicyInternetEgress:
 		shared = true
 	}

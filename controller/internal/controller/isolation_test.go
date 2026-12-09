@@ -76,7 +76,8 @@ var _ = Describe("Workspace isolation", func() {
 
 	BeforeEach(func() {
 		reconciler = &PlacementReconciler{
-			Gateway: testGateway,
+			Gateway:         testGateway,
+			GatewayPodPorts: []int32{10080, 10443},
 
 			Client:        k8sClient,
 			APIReader:     k8sClient,
@@ -126,11 +127,12 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, first)).To(Succeed())
 
 		versions := policyResourceVersions(namespace)
-		Expect(versions).To(HaveLen(5))
+		Expect(versions).To(HaveLen(6))
 		Expect(versions).To(HaveKey(isolation.PolicyDefaultDeny))
 		Expect(versions).To(HaveKey(policyWorkspaceAccess))
 		Expect(versions).To(HaveKey(isolation.PolicyDNSEgress))
 		Expect(versions).To(HaveKey(policyTelemetryEgress))
+		Expect(versions).To(HaveKey(policyGatewayEgress))
 		Expect(versions).To(HaveKey(isolation.PolicyInternetEgress))
 
 		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, second)).To(Succeed())
