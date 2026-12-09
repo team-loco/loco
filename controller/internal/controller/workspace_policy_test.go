@@ -70,6 +70,9 @@ func TestWorkloadsReachTheGatewayThatServesPublicHostnames(t *testing.T) {
 		if len(policy.Spec.Egress) != 1 || len(policy.Spec.Egress[0].To) != 1 {
 			t.Fatalf("gateway egress rules = %+v", policy.Spec.Egress)
 		}
+		if ports := policy.Spec.Egress[0].Ports; len(ports) != 0 {
+			t.Errorf("gateway egress ports = %+v, want every port the proxy pods admit", ports)
+		}
 		peer := policy.Spec.Egress[0].To[0]
 		wantPods := map[string]string{labelGatewayName: testGateway, labelGatewayNamespace: testNamespace}
 		if !maps.Equal(peer.PodSelector.MatchLabels, wantPods) ||
