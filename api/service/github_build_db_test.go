@@ -83,6 +83,8 @@ func newGitHubBuildFixture(t *testing.T) *gitHubBuildFixture {
 	t.Helper()
 	f := newBuildFixture(t)
 	f.server.config.SourceMaxBytes = 1 << 20
+	f.server.config.SourceMaxContextBytes = 1 << 20
+	f.server.config.SourceMaxContextFiles = 100
 	host := githubtest.New(t)
 	repo := &githubtest.Repo{
 		FullName:      githubBuildRepo,

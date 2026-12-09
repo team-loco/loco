@@ -472,11 +472,13 @@ func newDeps(
 		periodic.stores = storemetrics.New(queries, clickhouse, otel.stores.Export)
 	}
 	buildConfig := service.BuildConfig{
-		TargetPlatform:     ac.TargetPlatform,
-		ClusterSilentAfter: clusterSilentAfter,
-		RegistryHost:       ac.RegistryHost,
-		RegistryPrefix:     ac.RegistryPrefix,
-		SourceMaxBytes:     ac.SourceMaxBytes,
+		TargetPlatform:        ac.TargetPlatform,
+		ClusterSilentAfter:    clusterSilentAfter,
+		RegistryHost:          ac.RegistryHost,
+		RegistryPrefix:        ac.RegistryPrefix,
+		SourceMaxBytes:        ac.SourceMaxBytes,
+		SourceMaxContextBytes: ac.SourceMaxContextBytes,
+		SourceMaxContextFiles: int(ac.SourceMaxContextFiles),
 	}
 	workers := river.NewWorkers()
 	gitHubBuilds := gitHubApp != nil && sourceBucket != nil

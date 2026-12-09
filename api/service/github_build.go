@@ -37,10 +37,6 @@ const (
 	GitHubSourceAttempts = 3
 	// gitHubDownloadTimeout bounds one attempt; three with River's backoff end well inside the sweeper's expiry.
 	gitHubDownloadTimeout = 10 * time.Minute
-	// sourceMaxContextBytes and sourceMaxContextFiles bound a downloaded source's extracted size and entries, as
-	// the worker chart's builds.maxContextSize and builds.maxContextFiles defaults bound an uploaded one.
-	sourceMaxContextBytes = 1 << 30
-	sourceMaxContextFiles = 200000
 
 	// Failed builds show these messages, since the underlying errors can name internal hosts.
 	sourceUndownloaded     = "could not download the source from GitHub; build again"
@@ -220,8 +216,8 @@ func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, insta
 	}()
 	limits := buildsource.Limits{
 		MaxArchiveBytes: w.config.SourceMaxBytes,
-		MaxContextBytes: sourceMaxContextBytes,
-		MaxEntries:      sourceMaxContextFiles,
+		MaxContextBytes: w.config.SourceMaxContextBytes,
+		MaxEntries:      w.config.SourceMaxContextFiles,
 	}
 	hasDockerfile, err := buildsource.Repack(
 		archive,

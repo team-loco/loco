@@ -73,6 +73,9 @@ type BuildConfig struct {
 	RegistryHost       string
 	RegistryPrefix     string
 	SourceMaxBytes     int64
+	// SourceMaxContextBytes and SourceMaxContextFiles bound a downloaded source's extracted size and entries.
+	SourceMaxContextBytes int64
+	SourceMaxContextFiles int
 }
 
 type BuildServer struct {
