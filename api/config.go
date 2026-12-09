@@ -46,7 +46,6 @@ var (
 	errRegistryAuthPartial    = errors.New("LOCO_REGISTRY_USERNAME and LOCO_REGISTRY_PASSWORD must be set together")
 	errRegistryAuthNoHost     = errors.New("LOCO_REGISTRY_USERNAME is set without LOCO_REGISTRY_HOST")
 	errInvalidRegistry        = errors.New("invalid registry configuration")
-	errAlertTimeouts          = errors.New("alert rule and apply timeouts must add up to under a minute")
 	errInvalidOrgLinks        = errors.New("ORG_LINKS is invalid")
 	errInvalidAuthIssuers     = errors.New("AUTH_ISSUERS is invalid")
 	errInvalidSignupPolicy    = errors.New("AUTH_SIGNUP_MODE is invalid")
@@ -144,14 +143,9 @@ const (
 	defaultSessionRefreshLifetime     = 7 * 24 * time.Hour
 	defaultSessionRefreshReuseGrace   = 10 * time.Second
 	defaultTokenLastUsedInterval      = 5 * time.Minute
-	defaultTokenCleanupInterval       = time.Minute
 
-	defaultPublicImageMaxBytes   = 1 << 30
-	defaultImageResolveTimeout   = 15 * time.Second
-	defaultRPCTimeout            = 30 * time.Second
-	defaultShutdownDrainTimeout  = 30 * time.Second
-	defaultPlacementPollInterval = 5 * time.Second
-	defaultActivityPollInterval  = 30 * time.Second
+	defaultPublicImageMaxBytes = 1 << 30
+	defaultImageResolveTimeout = 15 * time.Second
 
 	defaultWebhookTimeout = 10 * time.Second
 
@@ -182,9 +176,6 @@ const (
 	defaultRegistryCredentialSweep        = 10 * time.Minute
 
 	defaultAlertPendingFor                 = 5 * time.Minute
-	defaultAlertRuleTimeout                = 20 * time.Second
-	defaultAlertApplyTimeout               = 20 * time.Second
-	defaultAlertLookback                   = 5 * time.Minute
 	defaultAlertCollectorQueuePercent      = 80
 	defaultAlertPodLimitPercent            = 90
 	defaultAlertAgentReconnects            = 3
@@ -246,14 +237,9 @@ type APIConfig struct {
 	Env                   string // Environment (e.g., dev, prod)
 	Database              db.Config
 	DatabaseListenConfig  *pgx.ConnConfig
-	PlacementPollInterval time.Duration
-	ActivityPollInterval  time.Duration
 	Tokens                tvm.Config
-	TokenCleanupInterval  time.Duration
 	ImageResolveTimeout   time.Duration
 	PublicImageMaxBytes   int64
-	RPCTimeout            time.Duration
-	ShutdownDrainTimeout  time.Duration
 	LogLevel              slog.Level
 	Port                  string
 	CORSAllowedOrigins    []string // CORS allowed origins (e.g., http://localhost:5173)
@@ -378,14 +364,9 @@ func newAPIConfig() *APIConfig {
 		TrustedProxyHops:      int(nonNegativeInt32Env("LOCO_TRUSTED_PROXY_HOPS", 0)),
 		Database:              database,
 		DatabaseListenConfig:  databaseListenConfig,
-		PlacementPollInterval: envconfig.PositiveDuration("LOCO_PLACEMENT_POLL_INTERVAL", defaultPlacementPollInterval),
-		ActivityPollInterval:  envconfig.PositiveDuration("LOCO_ACTIVITY_POLL_INTERVAL", defaultActivityPollInterval),
 		Tokens:                newTokenConfig(),
-		TokenCleanupInterval:  envconfig.PositiveDuration("LOCO_TOKEN_CLEANUP_INTERVAL", defaultTokenCleanupInterval),
 		PublicImageMaxBytes:   publicImageMaxBytes,
 		ImageResolveTimeout:   envconfig.PositiveDuration("LOCO_IMAGE_RESOLVE_TIMEOUT", defaultImageResolveTimeout),
-		RPCTimeout:            envconfig.PositiveDuration("LOCO_RPC_TIMEOUT", defaultRPCTimeout),
-		ShutdownDrainTimeout:  envconfig.PositiveDuration("LOCO_SHUTDOWN_DRAIN_TIMEOUT", defaultShutdownDrainTimeout),
 		Port:                  envconfig.String("APP_PORT", ""),
 		ClickHouse:            newClickHouseConfig(),
 		Observability:         newObservabilityConfig(countLimits),
@@ -431,13 +412,10 @@ func newAPIConfig() *APIConfig {
 	}
 }
 
-// newAlertsConfig reads the alert settings; a rule and the transaction after it must fit in one evaluation interval.
+// newAlertsConfig reads the alert settings.
 func newAlertsConfig() alerts.Config {
-	cfg := alerts.Config{
+	return alerts.Config{
 		PendingFor:            envconfig.PositiveDuration("LOCO_ALERT_PENDING_FOR", defaultAlertPendingFor),
-		RuleTimeout:           envconfig.PositiveDuration("LOCO_ALERT_RULE_TIMEOUT", defaultAlertRuleTimeout),
-		ApplyTimeout:          envconfig.PositiveDuration("LOCO_ALERT_APPLY_TIMEOUT", defaultAlertApplyTimeout),
-		Lookback:              envconfig.PositiveDuration("LOCO_ALERT_LOOKBACK", defaultAlertLookback),
 		CollectorQueuePercent: percentEnv("LOCO_ALERT_COLLECTOR_QUEUE_PERCENT", defaultAlertCollectorQueuePercent),
 		PodLimitPercent:       percentEnv("LOCO_ALERT_POD_LIMIT_PERCENT", defaultAlertPodLimitPercent),
 		AgentReconnects:       envconfig.PositiveInt32("LOCO_ALERT_AGENT_RECONNECTS", defaultAlertAgentReconnects),
@@ -446,10 +424,6 @@ func newAlertsConfig() alerts.Config {
 			"LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT", defaultAlertPostgresConnectionsPercent,
 		),
 	}
-	if cfg.RuleTimeout+cfg.ApplyTimeout >= alertsInterval {
-		panic(fmt.Errorf("%w: rule %s plus apply %s", errAlertTimeouts, cfg.RuleTimeout, cfg.ApplyTimeout))
-	}
-	return cfg
 }
 
 // newCountLimits reads each count limit's environment variable over its built-in default.

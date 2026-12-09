@@ -129,8 +129,9 @@ For optional static UI audits, configure `sourceRoots` for the relevant frontend
   have no default tag for Loco images.
 - **One source per value.** Don't repeat a chart value as a Go default or a script constant.
 - **Read configuration once at startup** into a config struct, like `newAPIConfig()` in
-  `api/config.go`, with the typed env readers in `internal/envconfig` (shared) and `api/env.go` (API-only); no `os.Getenv` elsewhere. Invalid configuration panics. Tunable limits,
-  timeouts and defaults are config fields, not literals in the code.
+  `api/config.go`, with the typed env readers in `internal/envconfig` (shared) and `api/env.go` (API-only); no `os.Getenv` elsewhere. Invalid configuration panics. Limits, timeouts
+  and defaults an operator sets are config fields; internal tuning no install sets is a named
+  constant beside the code that uses it.
 
 ## Code Style
 

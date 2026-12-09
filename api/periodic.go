@@ -32,6 +32,8 @@ const (
 	storeMetricsInterval = time.Minute
 	// alertsInterval is how often one replica evaluates the installation alerts.
 	alertsInterval = time.Minute
+	// tokenCleanupInterval is how often expired tokens, cluster assertions and sign-in state are deleted.
+	tokenCleanupInterval = time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -64,7 +66,7 @@ type housekeeping struct {
 func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
 	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
 	jobs := []*river.PeriodicJob{
-		every[tokenCleanupArgs](workers, ac.TokenCleanupInterval, func(ctx context.Context) error {
+		every[tokenCleanupArgs](workers, tokenCleanupInterval, func(ctx context.Context) error {
 			return h.machine.Cleanup(ctx, tokenRetention)
 		}),
 		every[eventsRetentionArgs](workers, retentionInterval, func(ctx context.Context) error {

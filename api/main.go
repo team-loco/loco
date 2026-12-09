@@ -80,7 +80,18 @@ import (
 	"github.com/team-loco/loco/internal/ingesttoken"
 )
 
-const envProduction = "PRODUCTION"
+const (
+	envProduction = "PRODUCTION"
+
+	// rpcTimeout is the deadline of each unary RPC; streams have none.
+	rpcTimeout = 30 * time.Second
+	// shutdownDrainTimeout is how long shutdown waits for open requests and running jobs.
+	shutdownDrainTimeout = 30 * time.Second
+	// placementPollInterval and activityPollInterval are how often agent streams recheck placements, and
+	// deployment watches activity, in case a notification was missed.
+	placementPollInterval = 5 * time.Second
+	activityPollInterval  = 30 * time.Second
+)
 
 var version string
 
@@ -277,7 +288,7 @@ func run() (err error) {
 	case <-ctx.Done():
 	}
 	slog.InfoContext(ctx, "shutdown signal received", "signal", context.Cause(ctx))
-	shutdownErr := shutdown(server, pprofServer, ac.ShutdownDrainTimeout)
+	shutdownErr := shutdown(server, pprofServer)
 	return errors.Join(shutdownErr, <-served)
 }
 
@@ -344,12 +355,12 @@ func newDeps(
 		return nil, fmt.Errorf("sync configured system roles: %w", err)
 	}
 
-	placementNotifier := pgnotify.New(ac.DatabaseListenConfig, "placements", ac.PlacementPollInterval)
+	placementNotifier := pgnotify.New(ac.DatabaseListenConfig, "placements", placementPollInterval)
 	if err := placementNotifier.Connect(ctx); err != nil {
 		return nil, fmt.Errorf("start placement listener: %w", err)
 	}
 
-	deploymentNotifier := pgnotify.New(ac.DatabaseListenConfig, "deployment_activity", ac.ActivityPollInterval)
+	deploymentNotifier := pgnotify.New(ac.DatabaseListenConfig, "deployment_activity", activityPollInterval)
 	if err := deploymentNotifier.Connect(ctx); err != nil {
 		return nil, fmt.Errorf("start deployment listener: %w", err)
 	}
@@ -479,7 +490,7 @@ func newDeps(
 	))
 	schedules := periodic.schedule(workers, ac)
 	jobs, purges, err := newJobs(
-		ac.Purge, ac.ShutdownDrainTimeout, pool, sessionPool, transitKeys.Ingest, otel, workers, schedules,
+		ac.Purge, shutdownDrainTimeout, pool, sessionPool, transitKeys.Ingest, otel, workers, schedules,
 	)
 	if err != nil {
 		return nil, err
@@ -600,7 +611,7 @@ func newRPCServers(
 	d *deps,
 	meters metric.MeterProvider,
 ) (base, authenticated *connect.Server, err error) {
-	deadlineInterceptor := interceptor.NewDeadlineInterceptor(ctx, ac.RPCTimeout)
+	deadlineInterceptor := interceptor.NewDeadlineInterceptor(ctx, rpcTimeout)
 	errorInterceptor := interceptor.NewErrorInterceptor()
 	streamTracing, err := newStreamingTracingInterceptor()
 	if err != nil {
@@ -713,11 +724,11 @@ func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {
 	}
 }
 
-// shutdown closes the pprof server, then drains server for up to drainTimeout before closing the
+// shutdown closes the pprof server, then drains server for up to shutdownDrainTimeout before closing the
 // connections still open.
-func shutdown(server, pprofServer *http.Server, drainTimeout time.Duration) error {
+func shutdown(server, pprofServer *http.Server) error {
 	ctx := context.Background()
-	drainCtx, cancel := contextcause.WithTimeout(ctx, drainTimeout, "API request draining")
+	drainCtx, cancel := contextcause.WithTimeout(ctx, shutdownDrainTimeout, "API request draining")
 	defer cancel()
 
 	if pprofServer != nil {
