@@ -1,0 +1,99 @@
+import type { ConnectError } from "@connectrpc/connect";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";
+import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { ListResourceOutputsResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
+
+import { Button } from "@/components/design/Button";
+import { ErrorState } from "@/components/design/ErrorState";
+import { Section } from "@/components/design/Page";
+import { Skeleton } from "@/components/design/Skeleton";
+import { maskSecret } from "@/components/design/SecretValue";
+import { useCopy } from "@/hooks/useCopy";
+import { useEnvironments } from "@/hooks/useEnvironment";
+import { BUCKET_KEYS, locoYamlSnippet } from "@/lib/bucket";
+import { ConnectionVariables } from "@/pages/resource/VariablesSection";
+
+import { SECRET_MASK } from "./bucket-page";
+import { useSecretKey } from "./bucket-secret";
+
+const COPIED_MS = 1600;
+const YAML_KEY = "yaml";
+
+function SecretKey({ resourceId, environmentId }: { resourceId: string; environmentId: string }) {
+	const { value, pending, toggle } = useSecretKey(resourceId, environmentId);
+	const label = value === undefined ? "Show value" : "Hide value";
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<span data-secret-value="">{maskSecret(value ?? SECRET_MASK, value !== undefined)}</span>
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				aria-label={label}
+				aria-pressed={value !== undefined}
+				disabled={pending}
+				onClick={toggle}
+			>
+				{value === undefined ? <EyeIcon /> : <EyeOffIcon />}
+			</Button>
+		</span>
+	);
+}
+
+/** The variables a bucket provides and the loco.yaml block that reads them. */
+export function Connection({
+	resource,
+	environmentId,
+	query,
+}: {
+	resource: Resource;
+	environmentId: string;
+	query: UseQueryResult<ListResourceOutputsResponse, ConnectError>;
+}) {
+	const [copied, copy] = useCopy(COPIED_MS);
+	const { environments } = useEnvironments();
+	const envName = environments.find((env) => env.id === environmentId)?.name ?? "this environment";
+	const mine = query.data?.resources.find((r) => r.resourceId === resource.id);
+	const outputs = BUCKET_KEYS.flatMap((key) => mine?.outputs.find((o) => o.key === key) ?? []);
+	return (
+		<Section
+			id="connection"
+			title="Connection"
+			card={false}
+			actions={
+				<Button
+					variant="ghost"
+					size="sm"
+					title="The env block for a service, with every variable as a reference"
+					onClick={() => {
+						copy(YAML_KEY, locoYamlSnippet(resource.slug));
+					}}
+				>
+					{copied === YAML_KEY && <CheckIcon />}
+					{copied === YAML_KEY ? "Copied" : "Copy as loco.yaml"}
+				</Button>
+			}
+		>
+			<p className="m-0 -mt-1.5 text-[12.5px] text-fg3">
+				Other resources in {envName} can use these to reach this bucket.
+			</p>
+			{query.error !== null && (
+				<ErrorState
+					error={query.error}
+					what="the connection variables"
+					rpc={listResourceOutputs}
+					onRetry={query.refetch}
+				/>
+			)}
+			{query.isPending && <Skeleton className="h-40 w-full rounded-card" />}
+			{mine !== undefined && (
+				<ConnectionVariables
+					resourceSlug={resource.slug}
+					outputs={outputs}
+					showHeading={false}
+					secretValue={<SecretKey resourceId={resource.id} environmentId={environmentId} />}
+				/>
+			)}
+		</Section>
+	);
+}

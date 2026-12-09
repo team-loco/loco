@@ -262,34 +262,44 @@ function UseIn({
 	);
 }
 
-function ConnectionVariables({
+const NO_NAMES: string[] = [];
+const NO_TARGETS: { slug: string; href: string }[] = [];
+
+export function ConnectionVariables({
 	resourceSlug,
 	outputs,
-	usedBy,
-	targets,
+	usedBy = NO_NAMES,
+	targets = NO_TARGETS,
+	showHeading = true,
+	secretValue,
 }: {
 	resourceSlug: string;
-	outputs: { key: string; value: string }[];
-	usedBy: string[];
+	outputs: { key: string; value: string; secret?: boolean }[];
+	usedBy?: string[];
 	/** The resources a connection variable can be added to; none hides Use in. */
-	targets: { slug: string; href: string }[];
+	targets?: { slug: string; href: string }[];
+	showHeading?: boolean;
+	/** What a secret output shows in place of its value. */
+	secretValue?: ReactNode;
 }) {
 	const [copied, copy] = useCopy();
 	return (
 		<div className="mt-3 flex flex-col gap-2">
-			<div className="flex items-baseline justify-between gap-3">
-				<span className="flex flex-col gap-0.5">
-					<span className="text-[13.5px] font-medium">Connection variables</span>
-					<span className="text-[12.5px] text-fg3">
-						Other resources in this environment can use these to reach <InlineCode>{resourceSlug}</InlineCode>.
+			{showHeading && (
+				<div className="flex items-baseline justify-between gap-3">
+					<span className="flex flex-col gap-0.5">
+						<span className="text-[13.5px] font-medium">Connection variables</span>
+						<span className="text-[12.5px] text-fg3">
+							Other resources in this environment can use these to reach <InlineCode>{resourceSlug}</InlineCode>.
+						</span>
 					</span>
-				</span>
-				{usedBy.length > 0 && (
-					<span className="text-[12.5px] text-fg3">
-						Used by <InlineCodeList names={usedBy} />
-					</span>
-				)}
-			</div>
+					{usedBy.length > 0 && (
+						<span className="text-[12.5px] text-fg3">
+							Used by <InlineCodeList names={usedBy} />
+						</span>
+					)}
+				</div>
+			)}
 			<div className={BOX}>
 				{outputs.map((output) => {
 					const ref = referenceOf(resourceSlug, output.key);
@@ -300,7 +310,7 @@ function ConnectionVariables({
 						>
 							<span className="font-mono font-medium">{output.key}</span>
 							<span className="col-span-full row-start-2 font-mono break-all text-fg2 md:col-span-1 md:row-start-auto">
-								{output.value}
+								{output.secret === true && secretValue !== undefined ? secretValue : output.value}
 							</span>
 							<span className="flex items-center gap-0.5">
 								<Button
