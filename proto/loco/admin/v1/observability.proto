@@ -51,6 +51,11 @@ message QueryMetricsRequest {
     expression: "this.group_by == 0 || !this.params.sum_pods"
   };
   option (buf.validate.message).cel = {
+    id: "metrics.group_or_attribute"
+    message: "group_by and params.group_by_attribute exclude each other"
+    expression: "this.group_by == 0 || this.params.group_by_attribute == ''"
+  };
+  option (buf.validate.message).cel = {
     id: "metrics.top_groups"
     message: "top_groups needs group_by"
     expression: "this.top_groups == 0 || this.group_by != 0"

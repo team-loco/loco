@@ -249,7 +249,8 @@ func (s *ObservabilityServer) queryMetrics(
 	query.QueryMetricsParams = proto.CloneOf(params)
 	query.StartTime = timestamppb.New(start)
 	query.WorkspaceID = queryWorkspace(scope.GetWorkspaceId(), s.platform)
-	if query.GroupBy != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED && query.TopGroups == 0 {
+	byAttribute := params.GetGroupByAttribute() != ""
+	if (query.GroupBy != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED || byAttribute) && query.TopGroups == 0 {
 		query.TopGroups = defaultTopGroups
 	}
 	series, err := s.clickhouse.QueryMetrics(ctx, &query)
