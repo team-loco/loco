@@ -57,6 +57,7 @@ export function resourceColumns(): DataColumn<ListRow>[] {
 			minSize: 160,
 			maxSize: 360,
 			accessorFn: rowName,
+			enableHiding: false,
 			meta: { primary: true, fit: true },
 			cell: ({ row }) => <NameCell row={row.original} />,
 		},

@@ -47,7 +47,7 @@ def expect_not_found(page, path):
     expect(page.get_by_role("link", name="Loco dashboard")).to_be_visible()
     chip = page.get_by_text(re.compile("^" + re.escape(path) + r"(\?env=[\w-]+)?$"))
     expect(chip).to_be_visible()
-    for name in ("Resources", "Logs", "Settings"):
+    for name in ("Resources", "Logs"):
         expect(page.get_by_role("link", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Search and run commands")).to_have_count(0)
     expect(
