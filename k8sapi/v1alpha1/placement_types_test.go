@@ -38,6 +38,30 @@ func TestContainerFollowsType(t *testing.T) {
 	}
 }
 
+func TestEnvSecretRefFollowsType(t *testing.T) {
+	ref := &EnvSecretRef{Name: "env-placement", Revision: 2}
+	specs := map[string]PlacementSpec{
+		"service": {Type: ResourceTypeService, ServiceSpec: &ServiceSpec{Deployment: &ServiceDeploymentSpec{}}},
+		"job":     {Type: ResourceTypeJob, JobSpec: &JobSpec{}},
+		"bucket":  {Type: ResourceTypeBucket, BucketSpec: &BucketSpec{}, JobSpec: &JobSpec{}},
+	}
+	for name, spec := range specs {
+		if !spec.SetEnvSecretRef(ref) {
+			t.Fatalf("%s: SetEnvSecretRef reported a missing spec", name)
+		}
+		if got := spec.EnvSecretRef(); got != ref {
+			t.Errorf("%s: EnvSecretRef() = %+v, want %+v", name, got, ref)
+		}
+	}
+	if got := specs["bucket"].JobSpec.Container.EnvSecretRef; got != nil {
+		t.Errorf("a bucket's reference reached its stray job spec: %+v", got)
+	}
+	missing := PlacementSpec{Type: ResourceTypeBucket}
+	if missing.SetEnvSecretRef(ref) || missing.EnvSecretRef() != nil {
+		t.Error("a bucket without a bucket spec took a reference")
+	}
+}
+
 func TestZeroScalarFieldsAreOmittedUnderJSONV2(t *testing.T) {
 	spec := ServiceSpec{
 		Deployment: &ServiceDeploymentSpec{

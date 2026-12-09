@@ -83,6 +83,18 @@ const (
 	// ResourceServiceQueryJobActivityProcedure is the procedure name of the ResourceService's
 	// QueryJobActivity RPC.
 	ResourceServiceQueryJobActivityProcedure = "/loco.resource.v1.ResourceService/QueryJobActivity"
+	// ResourceServiceRotateBucketKeysProcedure is the procedure name of the ResourceService's
+	// RotateBucketKeys RPC.
+	ResourceServiceRotateBucketKeysProcedure = "/loco.resource.v1.ResourceService/RotateBucketKeys"
+	// ResourceServiceListBucketObjectsProcedure is the procedure name of the ResourceService's
+	// ListBucketObjects RPC.
+	ResourceServiceListBucketObjectsProcedure = "/loco.resource.v1.ResourceService/ListBucketObjects"
+	// ResourceServiceGetBucketObjectURLProcedure is the procedure name of the ResourceService's
+	// GetBucketObjectURL RPC.
+	ResourceServiceGetBucketObjectURLProcedure = "/loco.resource.v1.ResourceService/GetBucketObjectURL"
+	// ResourceServiceDeleteBucketObjectProcedure is the procedure name of the ResourceService's
+	// DeleteBucketObject RPC.
+	ResourceServiceDeleteBucketObjectProcedure = "/loco.resource.v1.ResourceService/DeleteBucketObject"
 )
 
 var (
@@ -226,6 +238,34 @@ var (
 			Procedure:  ResourceServiceQueryJobActivityProcedure,
 		}
 	})
+	resourceServiceRotateBucketKeysSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("RotateBucketKeys"),
+			Procedure:  ResourceServiceRotateBucketKeysProcedure,
+		}
+	})
+	resourceServiceListBucketObjectsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListBucketObjects"),
+			Procedure:  ResourceServiceListBucketObjectsProcedure,
+		}
+	})
+	resourceServiceGetBucketObjectURLSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("GetBucketObjectURL"),
+			Procedure:  ResourceServiceGetBucketObjectURLProcedure,
+		}
+	})
+	resourceServiceDeleteBucketObjectSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("DeleteBucketObject"),
+			Procedure:  ResourceServiceDeleteBucketObjectProcedure,
+		}
+	})
 )
 
 // ResourceServiceClient is a client for the loco.resource.v1.ResourceService service.
@@ -286,6 +326,19 @@ type ResourceServiceClient interface {
 	// environment per equal bucket of a window, with the window's statistics, its last finished run,
 	// its next scheduled times and its pause.
 	QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error)
+	// Bucket operations
+	// RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
+	// old pair stops working once the bucket's cluster applies the new one; resources that refer to
+	// the keys get the new pair on their next deploy.
+	RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error)
+	// ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
+	// objects, each in key order.
+	ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error)
+	// GetBucketObjectURL returns a link that downloads one object without credentials until it
+	// expires an hour later.
+	GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error)
+	// DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
+	DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -352,6 +405,19 @@ type ResourceServiceHandler interface {
 	// environment per equal bucket of a window, with the window's statistics, its last finished run,
 	// its next scheduled times and its pause.
 	QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error)
+	// Bucket operations
+	// RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
+	// old pair stops working once the bucket's cluster applies the new one; resources that refer to
+	// the keys get the new pair on their next deploy.
+	RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error)
+	// ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
+	// objects, each in key order.
+	ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error)
+	// GetBucketObjectURL returns a link that downloads one object without credentials until it
+	// expires an hour later.
+	GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error)
+	// DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
+	DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -379,6 +445,10 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceCancelJobRunSpec(), Handler: adapter.cancelJobRun},
 		connect.Method{Spec: resourceServiceSetJobPausedSpec(), Handler: adapter.setJobPaused},
 		connect.Method{Spec: resourceServiceQueryJobActivitySpec(), Handler: adapter.queryJobActivity},
+		connect.Method{Spec: resourceServiceRotateBucketKeysSpec(), Handler: adapter.rotateBucketKeys},
+		connect.Method{Spec: resourceServiceListBucketObjectsSpec(), Handler: adapter.listBucketObjects},
+		connect.Method{Spec: resourceServiceGetBucketObjectURLSpec(), Handler: adapter.getBucketObjectURL},
+		connect.Method{Spec: resourceServiceDeleteBucketObjectSpec(), Handler: adapter.deleteBucketObject},
 	)
 }
 
@@ -463,6 +533,22 @@ func (UnimplementedResourceServiceHandler) SetJobPaused(context.Context, *v1.Set
 
 func (UnimplementedResourceServiceHandler) QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.QueryJobActivity is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.RotateBucketKeys is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListBucketObjects is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.GetBucketObjectURL is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.DeleteBucketObject is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -624,6 +710,38 @@ func (c *resourceServiceClient) SetJobPaused(ctx context.Context, req *v1.SetJob
 func (c *resourceServiceClient) QueryJobActivity(ctx context.Context, req *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error) {
 	var res v1.QueryJobActivityResponse
 	if err := c.client.CallUnary(ctx, resourceServiceQueryJobActivitySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) RotateBucketKeys(ctx context.Context, req *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error) {
+	var res v1.RotateBucketKeysResponse
+	if err := c.client.CallUnary(ctx, resourceServiceRotateBucketKeysSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) ListBucketObjects(ctx context.Context, req *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error) {
+	var res v1.ListBucketObjectsResponse
+	if err := c.client.CallUnary(ctx, resourceServiceListBucketObjectsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) GetBucketObjectURL(ctx context.Context, req *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error) {
+	var res v1.GetBucketObjectURLResponse
+	if err := c.client.CallUnary(ctx, resourceServiceGetBucketObjectURLSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) DeleteBucketObject(ctx context.Context, req *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error) {
+	var res v1.DeleteBucketObjectResponse
+	if err := c.client.CallUnary(ctx, resourceServiceDeleteBucketObjectSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -865,6 +983,54 @@ func (h resourceServiceHandler) queryJobActivity(ctx context.Context, _ connect.
 		return err
 	}
 	res, err := h.svc.QueryJobActivity(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) rotateBucketKeys(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RotateBucketKeysRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RotateBucketKeys(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) listBucketObjects(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListBucketObjectsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListBucketObjects(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) getBucketObjectURL(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBucketObjectURLRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBucketObjectURL(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) deleteBucketObject(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteBucketObjectRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteBucketObject(ctx, &req)
 	if err != nil {
 		return err
 	}

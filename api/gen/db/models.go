@@ -770,7 +770,7 @@ const (
 	ResourceTypeDatabase ResourceType = "database"
 	ResourceTypeCache    ResourceType = "cache"
 	ResourceTypeQueue    ResourceType = "queue"
-	ResourceTypeBlob     ResourceType = "blob"
+	ResourceTypeBucket   ResourceType = "bucket"
 	ResourceTypeJob      ResourceType = "job"
 )
 

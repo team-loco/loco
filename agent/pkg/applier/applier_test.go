@@ -86,7 +86,7 @@ func (a *Applier) envSecret(t *testing.T) (*corev1.Secret, error) {
 	if err != nil {
 		return nil, err
 	}
-	ref := app.Spec.Container().EnvSecretRef
+	ref := app.Spec.EnvSecretRef()
 	if ref == nil {
 		return nil, apierrors.NewNotFound(corev1.Resource("secrets"), "")
 	}
@@ -181,6 +181,36 @@ func (a *Applier) live(t *testing.T) (*locoControllerV1.Placement, error) {
 	key := client.ObjectKey{Namespace: testNamespace, Name: locoControllerV1.PlacementName(testResourceID)}
 	err := a.client.Get(context.Background(), key, app)
 	return app, err
+}
+
+func TestApplyPlacementStagesABucketsKeys(t *testing.T) {
+	a := newTestApplier(t)
+	keys := placement(t, "p1", 1)
+	keys.Application = marshalPayload(t, &locoControllerV1.PlacementSpec{
+		Type:          locoControllerV1.ResourceTypeBucket,
+		ResourceID:    testResourceID,
+		EnvironmentID: testEnvironmentID,
+		BucketSpec:    &locoControllerV1.BucketSpec{BucketName: "uploads"},
+	})
+	keys.EnvSecret = &EnvSecret{Revision: 1, Data: map[string][]byte{"S3_SECRET_ACCESS_KEY": []byte("secret")}}
+
+	if err := a.ApplyPlacement(context.Background(), keys); err != nil {
+		t.Fatalf("apply bucket with keys: %v", err)
+	}
+	app, err := a.live(t)
+	if err != nil {
+		t.Fatalf("get Placement: %v", err)
+	}
+	if ref := app.Spec.BucketSpec.EnvSecretRef; ref == nil || ref.Name != "env-p1" || ref.Revision != 1 {
+		t.Fatalf("bucket envSecretRef = %+v, want env-p1 at revision 1", ref)
+	}
+	secret, err := a.envSecret(t)
+	if err != nil {
+		t.Fatalf("get env Secret: %v", err)
+	}
+	if string(secret.Data["S3_SECRET_ACCESS_KEY"]) != "secret" {
+		t.Fatalf("env Secret data = %v, want the bucket's keys", secret.Data)
+	}
 }
 
 func TestApplyPlacementRecordsRevisionAndRejectsOlderOnes(t *testing.T) {

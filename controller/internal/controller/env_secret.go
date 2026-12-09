@@ -14,7 +14,7 @@ import (
 
 func (r *PlacementReconciler) pruneServiceEnvSecrets(ctx context.Context, app *locov1alpha1.Placement) error {
 	used := map[string]bool{}
-	if ref := app.Spec.Container().EnvSecretRef; ref != nil {
+	if ref := app.Spec.EnvSecretRef(); ref != nil {
 		used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
 	}
 	keep := func(spec corev1.PodSpec) {
@@ -56,7 +56,7 @@ func (r *PlacementReconciler) serviceEnvSecretName(
 	app *locov1alpha1.Placement,
 	data map[string][]byte,
 ) (string, error) {
-	revision := app.Spec.Container().EnvSecretRef.Revision
+	revision := app.Spec.EnvSecretRef().Revision
 	name := locov1alpha1.PlacementEnvSecretName(&app.Spec, revision)
 	var secrets corev1.SecretList
 	if err := r.APIReader.List(

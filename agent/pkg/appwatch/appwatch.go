@@ -113,11 +113,9 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 				continue
 			}
 			placement := inventoryPlacement{id: placementID, revision: revision}
-			if container := app.Spec.Container(); container != nil {
-				if ref := container.EnvSecretRef; ref != nil {
-					placement.envSecretName = ref.Name
-					placement.envSecretRevision = ref.Revision
-				}
+			if ref := app.Spec.EnvSecretRef(); ref != nil {
+				placement.envSecretName = ref.Name
+				placement.envSecretRevision = ref.Revision
 			}
 			placements = append(placements, placement)
 		}

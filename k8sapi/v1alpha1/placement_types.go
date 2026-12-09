@@ -78,7 +78,7 @@ type PlacementSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="placementId is immutable"
 	PlacementID string `json:"placementId"`
-	// Type is the resource type: SERVICE or JOB.
+	// Type is the resource type: SERVICE, JOB or BUCKET.
 	Type           string `json:"type"`
 	ResourceID     string `json:"resourceId,omitempty"` // UUIDv7 as string
 	Slug           string `json:"slug,omitempty"`
@@ -99,6 +99,7 @@ type PlacementSpec struct {
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
 	JobSpec     *JobSpec     `json:"jobSpec,omitempty"`
+	BucketSpec  *BucketSpec  `json:"bucketSpec,omitempty"`
 }
 
 // Container returns the container of the spec Type names, or nil when that spec is missing.
@@ -116,6 +117,37 @@ func (spec *PlacementSpec) Container() *ContainerSpec {
 		return &spec.JobSpec.Container
 	}
 	return nil
+}
+
+// EnvSecretRef returns the env Secret reference of the spec Type names, or nil.
+func (spec *PlacementSpec) EnvSecretRef() *EnvSecretRef {
+	if spec.Type == ResourceTypeBucket {
+		if spec.BucketSpec == nil {
+			return nil
+		}
+		return spec.BucketSpec.EnvSecretRef
+	}
+	if container := spec.Container(); container != nil {
+		return container.EnvSecretRef
+	}
+	return nil
+}
+
+// SetEnvSecretRef points the spec Type names at ref; it reports false when that spec is missing.
+func (spec *PlacementSpec) SetEnvSecretRef(ref *EnvSecretRef) bool {
+	if spec.Type == ResourceTypeBucket {
+		if spec.BucketSpec == nil {
+			return false
+		}
+		spec.BucketSpec.EnvSecretRef = ref
+		return true
+	}
+	container := spec.Container()
+	if container == nil {
+		return false
+	}
+	container.EnvSecretRef = ref
+	return true
 }
 
 // ServiceSpec contains service-specific deployment and resource configuration

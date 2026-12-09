@@ -39,6 +39,76 @@ spec:
           spec:
             description: spec defines the desired state of Placement
             properties:
+              bucketSpec:
+                description: |-
+                  BucketSpec is one S3 bucket served from its own volume at HostName, path-style. The
+                  application keys arrive in the env Secret EnvSecretRef names.
+                properties:
+                  bucketName:
+                    description: BucketName is the bucket's name in S3 requests.
+                    maxLength: 63
+                    minLength: 3
+                    pattern: ^[a-z0-9][a-z0-9-]*[a-z0-9]$
+                    type: string
+                  envSecretRef:
+                    description: |-
+                      EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
+                      and the placement revision whose values it must carry.
+                    properties:
+                      name:
+                        minLength: 1
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - name
+                    - revision
+                    type: object
+                  expiryRules:
+                    description: |-
+                      ExpiryRules delete objects a number of days after they were written. Where rules overlap,
+                      the one with fewer days wins.
+                    items:
+                      description: BucketExpiryRule deletes the objects under Prefix
+                        Days after they were written.
+                      properties:
+                        days:
+                          format: int32
+                          maximum: 9999
+                          minimum: 1
+                          type: integer
+                        prefix:
+                          description: Prefix is a folder such as "tmp/" or "exports/2026/";
+                            empty covers every object.
+                          maxLength: 1024
+                          pattern: ^([^/]+/)*$
+                          type: string
+                      required:
+                      - days
+                      - prefix
+                      type: object
+                    maxItems: 100
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - prefix
+                    x-kubernetes-list-type: map
+                  hostName:
+                    description: HostName is the public hostname the bucket's S3 endpoint
+                      is served at.
+                    minLength: 1
+                    type: string
+                  volumeSize:
+                    description: VolumeSize is the size of the volume that holds the
+                      objects.
+                    minLength: 1
+                    type: string
+                required:
+                - bucketName
+                - hostName
+                - volumeSize
+                type: object
               deploymentId:
                 type: string
               disk:
@@ -421,7 +491,7 @@ spec:
               slug:
                 type: string
               type:
-                description: 'Type is the resource type: SERVICE or JOB.'
+                description: 'Type is the resource type: SERVICE, JOB or BUCKET.'
                 type: string
               workspaceId:
                 type: string

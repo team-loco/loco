@@ -8169,6 +8169,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/DeleteBucketObject": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "DeleteBucketObject",
+        "description": "DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.",
+        "operationId": "loco.resource.v1.ResourceService.DeleteBucketObject",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.DeleteBucketObjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.DeleteBucketObjectResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/DeleteResource": {
       "post": {
         "tags": [
@@ -8224,6 +8286,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.DeleteResourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/GetBucketObjectURL": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "GetBucketObjectURL",
+        "description": "GetBucketObjectURL returns a link that downloads one object without credentials until it\n expires an hour later.",
+        "operationId": "loco.resource.v1.ResourceService.GetBucketObjectURL",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.GetBucketObjectURLRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.GetBucketObjectURLResponse"
                 }
               }
             }
@@ -8472,6 +8596,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.GetResourceEnvResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/ListBucketObjects": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "ListBucketObjects",
+        "description": "ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its\n objects, each in key order.",
+        "operationId": "loco.resource.v1.ResourceService.ListBucketObjects",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.ListBucketObjectsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.ListBucketObjectsResponse"
                 }
               }
             }
@@ -8967,6 +9153,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.RestartResourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/RotateBucketKeys": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "RotateBucketKeys",
+        "description": "Bucket operations\n RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The\n old pair stops working once the bucket's cluster applies the new one; resources that refer to\n the keys get the new pair on their next deploy.",
+        "operationId": "loco.resource.v1.ResourceService.RotateBucketKeys",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.RotateBucketKeysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.RotateBucketKeysResponse"
                 }
               }
             }
@@ -16594,6 +16842,51 @@
         "title": "Activity",
         "additionalProperties": false
       },
+      "loco.deployment.v1.BucketExpiryRule": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "title": "prefix",
+            "maxLength": 1024,
+            "description": "A folder: names separated and ended by \"/\", without a leading \"/\", such as \"tmp/\" or\n \"exports/2026/\". Empty covers every object.\nbucket.expiry_rule.prefix_folder // prefix must be a folder such as tmp/ or exports/2026/, or empty for every object\n"
+          },
+          "days": {
+            "type": "integer",
+            "title": "days",
+            "maximum": 9999,
+            "minimum": 1,
+            "format": "int32"
+          }
+        },
+        "title": "BucketExpiryRule",
+        "additionalProperties": false,
+        "description": "BucketExpiryRule deletes the objects under prefix a number of days after they were written."
+      },
+      "loco.deployment.v1.BucketSpec": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": "string",
+            "title": "region",
+            "maxLength": 63,
+            "minLength": 1,
+            "description": "The one region the bucket stores its objects in, fixed once the bucket exists."
+          },
+          "expiryRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.BucketExpiryRule"
+            },
+            "title": "expiry_rules",
+            "maxItems": 100,
+            "description": "At most one rule per prefix. Where rules overlap, the one with fewer days wins.\nbucket.expiry_rules.unique_prefix // two expiry rules cover the same folder\n"
+          }
+        },
+        "title": "BucketSpec",
+        "additionalProperties": false,
+        "description": "BucketSpec is a bucket's configuration in one environment: its desired configuration and the\n snapshot each of its deployments records. Its S3 endpoint is the resource's domain in the\n environment, which the API assigns."
+      },
       "loco.deployment.v1.BuildSource": {
         "type": "object",
         "properties": {
@@ -17052,9 +17345,25 @@
       "loco.deployment.v1.DeploymentSpec": {
         "type": "object",
         "not": {
-          "required": [
-            "service",
-            "job"
+          "anyOf": [
+            {
+              "required": [
+                "service",
+                "job"
+              ]
+            },
+            {
+              "required": [
+                "service",
+                "bucket"
+              ]
+            },
+            {
+              "required": [
+                "job",
+                "bucket"
+              ]
+            }
           ]
         },
         "properties": {
@@ -17065,11 +17374,15 @@
           "job": {
             "title": "job",
             "$ref": "#/components/schemas/loco.deployment.v1.JobDeploymentSpec"
+          },
+          "bucket": {
+            "title": "bucket",
+            "$ref": "#/components/schemas/loco.deployment.v1.BucketSpec"
           }
         },
         "title": "DeploymentSpec",
         "additionalProperties": false,
-        "description": "DeploymentSpec is the immutable runtime snapshot for a deployment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job` may be set."
+        "description": "DeploymentSpec is the immutable runtime snapshot for a deployment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job`, `bucket` may be set."
       },
       "loco.deployment.v1.DeploymentStatus": {
         "type": "string",
@@ -22462,6 +22775,28 @@
         "title": "IssuePullCredentialResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.BucketObject": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "key",
+            "description": "The full key, such as \"photos/2026/cat.png\"."
+          },
+          "sizeBytes": {
+            "type": "string",
+            "title": "size_bytes",
+            "format": "int64"
+          },
+          "lastModified": {
+            "title": "last_modified",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "BucketObject",
+        "additionalProperties": false,
+        "description": "BucketObject is one object in a bucket."
+      },
       "loco.resource.v1.CancelJobRunRequest": {
         "type": "object",
         "properties": {
@@ -22502,6 +22837,7 @@
             "title": "type",
             "enum": [
               "RESOURCE_TYPE_SERVICE",
+              "RESOURCE_TYPE_BUCKET",
               "RESOURCE_TYPE_JOB"
             ],
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
@@ -22549,7 +22885,7 @@
           "spec"
         ],
         "additionalProperties": false,
-        "description": "CreateResourceRequest is the request to create a new resource.\ncreate_resource.domain_requires_port // domain needs spec.service.routing.port: a service without a port receives no traffic\ncreate_resource.no_domain_on_job // jobs take no domain: they receive no traffic\ncreate_resource.spec_matches_type // spec must match type: service for SERVICE, job for JOB\n"
+        "description": "CreateResourceRequest is the request to create a new resource.\ncreate_resource.domain_only_on_service // only services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint\ncreate_resource.domain_requires_port // domain needs spec.service.routing.port: a service without a port receives no traffic\ncreate_resource.spec_matches_type // spec must match type: service for SERVICE, job for JOB, bucket for BUCKET\n"
       },
       "loco.resource.v1.CreateResourceResponse": {
         "type": "object",
@@ -22562,6 +22898,35 @@
         "title": "CreateResourceResponse",
         "additionalProperties": false,
         "description": "CreateResourceResponse is the response containing the created resource ID."
+      },
+      "loco.resource.v1.DeleteBucketObjectRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "maxLength": 1024,
+            "minLength": 1
+          }
+        },
+        "title": "DeleteBucketObjectRequest",
+        "additionalProperties": false,
+        "description": "DeleteBucketObjectRequest names the object to delete."
+      },
+      "loco.resource.v1.DeleteBucketObjectResponse": {
+        "type": "object",
+        "title": "DeleteBucketObjectResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.DeleteResourceRequest": {
         "type": "object",
@@ -22620,6 +22985,45 @@
         "title": "EnvironmentStatus",
         "additionalProperties": false,
         "description": "EnvironmentStatus is a resource's status in one environment it has an active deployment in."
+      },
+      "loco.resource.v1.GetBucketObjectURLRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "maxLength": 1024,
+            "minLength": 1
+          }
+        },
+        "title": "GetBucketObjectURLRequest",
+        "additionalProperties": false,
+        "description": "GetBucketObjectURLRequest names the object to make a download link for."
+      },
+      "loco.resource.v1.GetBucketObjectURLResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "url"
+          },
+          "expiresAt": {
+            "title": "expires_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "GetBucketObjectURLResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.GetEnvironmentAllocationRequest": {
         "type": "object",
@@ -22929,6 +23333,72 @@
         "title": "JobSpec",
         "additionalProperties": false,
         "description": "JobSpec is the desired runtime configuration of a job in one environment."
+      },
+      "loco.resource.v1.ListBucketObjectsRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "prefix": {
+            "type": "string",
+            "title": "prefix",
+            "maxLength": 1024,
+            "description": "The folder, ending in \"/\" and empty for the top of the bucket, optionally followed by the\n start of the names to list in it: \"photos/\" lists photos/, \"photos/ca\" lists the entries of\n photos/ whose names start with \"ca\".\nlist_bucket_objects.prefix_relative // prefix must not start with /\n"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 50,
+            "minimum": 0,
+            "format": "int32",
+            "description": "0 lists 50."
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 1024,
+            "description": "next_page_token from the previous page of the same prefix; empty for the first page."
+          }
+        },
+        "title": "ListBucketObjectsRequest",
+        "additionalProperties": false,
+        "description": "ListBucketObjectsRequest names the bucket, the environment and the page of one folder to list."
+      },
+      "loco.resource.v1.ListBucketObjectsResponse": {
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "folders",
+            "description": "The full prefix of each subfolder, ending in \"/\", such as \"photos/2026/\"."
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.resource.v1.BucketObject"
+            },
+            "title": "objects"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "empty on the last page"
+          }
+        },
+        "title": "ListBucketObjectsResponse",
+        "additionalProperties": false,
+        "description": "ListBucketObjectsResponse is one page of a folder. A page holds at most page_size entries,\n folders and objects together."
       },
       "loco.resource.v1.ListJobRunsRequest": {
         "type": "object",
@@ -23876,7 +24346,12 @@
           "builtIn": {
             "type": "boolean",
             "title": "built_in",
-            "description": "built_in is true for the outputs Loco provides: PRIVATE_HOST, PORT, PRIVATE_URL and\n PUBLIC_URL. The others are the resource's variables."
+            "description": "built_in is true for the outputs Loco provides: PRIVATE_HOST, PORT, PRIVATE_URL and\n PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and\n S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables."
+          },
+          "secret": {
+            "type": "boolean",
+            "title": "secret",
+            "description": "secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its\n value is never returned: value stays empty."
           }
         },
         "title": "ResourceOutput",
@@ -23909,6 +24384,18 @@
             },
             "title": "used_by",
             "description": "used_by holds the slugs of the resources whose latest deployment refers to this resource."
+          },
+          "keysCreatedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "keys_created_at",
+            "description": "For a bucket, when its application keys in the environment were made: at creation or by the\n last RotateBucketKeys."
           }
         },
         "title": "ResourceOutputs",
@@ -23960,9 +24447,25 @@
       "loco.resource.v1.ResourceSpec": {
         "type": "object",
         "not": {
-          "required": [
-            "service",
-            "job"
+          "anyOf": [
+            {
+              "required": [
+                "service",
+                "job"
+              ]
+            },
+            {
+              "required": [
+                "service",
+                "bucket"
+              ]
+            },
+            {
+              "required": [
+                "job",
+                "bucket"
+              ]
+            }
           ]
         },
         "properties": {
@@ -23973,11 +24476,15 @@
           "job": {
             "title": "job",
             "$ref": "#/components/schemas/loco.resource.v1.JobSpec"
+          },
+          "bucket": {
+            "title": "bucket",
+            "$ref": "#/components/schemas/loco.deployment.v1.BucketSpec"
           }
         },
         "title": "ResourceSpec",
         "additionalProperties": false,
-        "description": "ResourceSpec defines the desired runtime configuration in one environment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job` may be set."
+        "description": "ResourceSpec defines the desired runtime configuration in one environment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job`, `bucket` may be set."
       },
       "loco.resource.v1.ResourceStatus": {
         "type": "string",
@@ -24018,7 +24525,7 @@
           "RESOURCE_TYPE_DATABASE",
           "RESOURCE_TYPE_CACHE",
           "RESOURCE_TYPE_QUEUE",
-          "RESOURCE_TYPE_BLOB",
+          "RESOURCE_TYPE_BUCKET",
           "RESOURCE_TYPE_JOB"
         ],
         "description": "ResourceType categorizes the type of resource being deployed."
@@ -24070,6 +24577,29 @@
         "title": "RestartResourceResponse",
         "additionalProperties": false,
         "description": "RestartResourceResponse is the response after scheduling a rolling restart."
+      },
+      "loco.resource.v1.RotateBucketKeysRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "RotateBucketKeysRequest",
+        "additionalProperties": false,
+        "description": "RotateBucketKeysRequest names the bucket and the environment whose keys to replace."
+      },
+      "loco.resource.v1.RotateBucketKeysResponse": {
+        "type": "object",
+        "title": "RotateBucketKeysResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.RoutingConfig": {
         "type": "object",
@@ -24367,11 +24897,23 @@
             ],
             "title": "job",
             "description": "job replaces a job's settings in this environment, checked against revision like\n regions. A region it leaves out or disables stops running the job; a region it adds gets the\n job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect\n at once as a new version of each live one."
+          },
+          "bucket": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.deployment.v1.BucketSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "bucket",
+            "description": "bucket replaces a bucket's expiry rules in this environment, checked against revision like\n regions. Its region must be the bucket's region: a bucket never moves."
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.configuration_requires_environment // regions, failure_policy and job require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_alone // a bucket's region and expiry rules are part of bucket\nupdate_resource.configuration_requires_environment // regions, failure_policy, job and bucket require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

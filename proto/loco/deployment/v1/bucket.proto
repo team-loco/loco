@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package loco.deployment.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
+
+// BucketSpec is a bucket's configuration in one environment: its desired configuration and the
+// snapshot each of its deployments records. Its S3 endpoint is the resource's domain in the
+// environment, which the API assigns.
+message BucketSpec {
+  // The one region the bucket stores its objects in, fixed once the bucket exists.
+  string region = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 63
+  }];
+  // At most one rule per prefix. Where rules overlap, the one with fewer days wins.
+  repeated BucketExpiryRule expiry_rules = 2 [
+    (buf.validate.field).repeated.max_items = 100,
+    (buf.validate.field).cel = {
+      id: "bucket.expiry_rules.unique_prefix"
+      message: "two expiry rules cover the same folder"
+      expression: "this.map(rule, rule.prefix).unique()"
+    }
+  ];
+}
+
+// BucketExpiryRule deletes the objects under prefix a number of days after they were written.
+message BucketExpiryRule {
+  // A folder: names separated and ended by "/", without a leading "/", such as "tmp/" or
+  // "exports/2026/". Empty covers every object.
+  string prefix = 1 [
+    (buf.validate.field).string.max_len = 1024,
+    (buf.validate.field).cel = {
+      id: "bucket.expiry_rule.prefix_folder"
+      message: "prefix must be a folder such as tmp/ or exports/2026/, or empty for every object"
+      expression: "this == '' || this.matches('^([^/]+/)+$')"
+    }
+  ];
+  int32 days = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 9999
+  }];
+}

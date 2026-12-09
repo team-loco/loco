@@ -71,6 +71,62 @@ func TestJobApplicationValidate(t *testing.T) {
 	}
 }
 
+func validBucket() *BucketSpec {
+	return &BucketSpec{
+		BucketName: "uploads",
+		VolumeSize: "10Gi",
+		HostName:   "b-uploads.onloco.app",
+		ExpiryRules: []BucketExpiryRule{
+			{Prefix: "", Days: 365},
+			{Prefix: "tmp/", Days: 7},
+			{Prefix: "exports/2026/", Days: 30},
+		},
+	}
+}
+
+func TestBucketPlacementValidate(t *testing.T) {
+	spec := PlacementSpec{
+		ResourceID: "bucket-resource", WorkspaceID: "bucket-workspace", EnvironmentID: "environment",
+		Type: ResourceTypeBucket, Disk: testDisk, BucketSpec: validBucket(),
+	}
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("valid bucket rejected: %v", err)
+	}
+	invalid := map[string]func(*PlacementSpec){
+		"no bucket spec":         func(s *PlacementSpec) { s.BucketSpec = nil },
+		"job spec too":           func(s *PlacementSpec) { s.JobSpec = validJob() },
+		"bucket spec on job":     func(s *PlacementSpec) { s.Type = ResourceTypeJob; s.JobSpec = validJob() },
+		"short name":             func(s *PlacementSpec) { s.BucketSpec.BucketName = "db" },
+		"long name":              func(s *PlacementSpec) { s.BucketSpec.BucketName = strings.Repeat("a", 64) },
+		"uppercase name":         func(s *PlacementSpec) { s.BucketSpec.BucketName = "Uploads" },
+		"name ends with hyphen":  func(s *PlacementSpec) { s.BucketSpec.BucketName = "uploads-" },
+		"dotted name":            func(s *PlacementSpec) { s.BucketSpec.BucketName = "my.uploads" },
+		"no volume size":         func(s *PlacementSpec) { s.BucketSpec.VolumeSize = "" },
+		"zero volume size":       func(s *PlacementSpec) { s.BucketSpec.VolumeSize = "0" },
+		"no hostname":            func(s *PlacementSpec) { s.BucketSpec.HostName = "" },
+		"zero days":              func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 0 },
+		"too many days":          func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 10000 },
+		"prefix without slash":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp" },
+		"prefix leading slash":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "/tmp/" },
+		"prefix empty segment":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp//" },
+		"duplicate prefix":       func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[2].Prefix = "tmp/" },
+		"duplicate every object": func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "" },
+		"env secret no revision": func(s *PlacementSpec) {
+			s.BucketSpec.EnvSecretRef = &EnvSecretRef{Name: "env-placement"}
+		},
+	}
+	for name, change := range invalid {
+		t.Run(name, func(t *testing.T) {
+			candidate := spec
+			candidate.BucketSpec = validBucket()
+			change(&candidate)
+			if err := candidate.Validate(); err == nil {
+				t.Errorf("%s accepted", name)
+			}
+		})
+	}
+}
+
 func TestResourcesSpecValidate(t *testing.T) {
 	at := func(cpuMillis int64, memory int64, maxReplicas int32) ResourcesSpec {
 		return ResourcesSpec{
@@ -294,7 +350,7 @@ func TestApplicationRequiresEnvironmentIdentity(t *testing.T) {
 }
 
 func TestApplicationAcceptsOnlyTheServiceType(t *testing.T) {
-	for _, kind := range []string{"DATABASE", "CACHE", "QUEUE", "BLOB"} {
+	for _, kind := range []string{"DATABASE", "CACHE", "QUEUE"} {
 		spec := PlacementSpec{
 			ResourceID: "resource", WorkspaceID: "workspace", EnvironmentID: "environment", Type: kind,
 			Disk: testDisk,

@@ -6,6 +6,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 import "loco/capacity/v1/capacity.proto";
+import "loco/deployment/v1/bucket.proto";
 import "loco/deployment/v1/deployment.proto";
 import "loco/deployment/v1/job.proto";
 import "loco/domain/v1/domain.proto";
@@ -19,7 +20,8 @@ enum ResourceType {
   RESOURCE_TYPE_DATABASE = 2;
   RESOURCE_TYPE_CACHE = 4;
   RESOURCE_TYPE_QUEUE = 5;
-  RESOURCE_TYPE_BLOB = 6;
+  // S3-compatible object storage in one region.
+  RESOURCE_TYPE_BUCKET = 6;
   // A job that runs to completion, on request or on an optional schedule.
   RESOURCE_TYPE_JOB = 7;
 }
@@ -103,6 +105,20 @@ service ResourceService {
   // environment per equal bucket of a window, with the window's statistics, its last finished run,
   // its next scheduled times and its pause.
   rpc QueryJobActivity(QueryJobActivityRequest) returns (QueryJobActivityResponse);
+
+  // Bucket operations
+  // RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
+  // old pair stops working once the bucket's cluster applies the new one; resources that refer to
+  // the keys get the new pair on their next deploy.
+  rpc RotateBucketKeys(RotateBucketKeysRequest) returns (RotateBucketKeysResponse);
+  // ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
+  // objects, each in key order.
+  rpc ListBucketObjects(ListBucketObjectsRequest) returns (ListBucketObjectsResponse);
+  // GetBucketObjectURL returns a link that downloads one object without credentials until it
+  // expires an hour later.
+  rpc GetBucketObjectURL(GetBucketObjectURLRequest) returns (GetBucketObjectURLResponse);
+  // DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
+  rpc DeleteBucketObject(DeleteBucketObjectRequest) returns (DeleteBucketObjectResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -175,6 +191,7 @@ message ResourceSpec {
   oneof spec {
     ServiceSpec service = 1;
     JobSpec job = 2;
+    deployment.v1.BucketSpec bucket = 3;
   }
 }
 
@@ -269,17 +286,17 @@ message CreateResourceRequest {
   option (buf.validate.message).cel = {
     id: "create_resource.domain_requires_port"
     message: "domain needs spec.service.routing.port: a service without a port receives no traffic"
-    expression: "!has(this.domain) || this.type == 7 || has(this.spec.service.routing.port)"
+    expression: "!has(this.domain) || this.type != 1 || has(this.spec.service.routing.port)"
   };
   option (buf.validate.message).cel = {
-    id: "create_resource.no_domain_on_job"
-    message: "jobs take no domain: they receive no traffic"
-    expression: "!has(this.domain) || this.type != 7"
+    id: "create_resource.domain_only_on_service"
+    message: "only services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint"
+    expression: "!has(this.domain) || this.type == 1"
   };
   option (buf.validate.message).cel = {
     id: "create_resource.spec_matches_type"
-    message: "spec must match type: service for SERVICE, job for JOB"
-    expression: "this.type == 1 ? has(this.spec.service) : has(this.spec.job)"
+    message: "spec must match type: service for SERVICE, job for JOB, bucket for BUCKET"
+    expression: "this.type == 1 ? has(this.spec.service) : this.type == 7 ? has(this.spec.job) : has(this.spec.bucket)"
   };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
@@ -288,6 +305,7 @@ message CreateResourceRequest {
   ResourceType type = 3 [(buf.validate.field).enum = {
     in: [
       1,
+      6,
       7
     ]
   }];
@@ -463,13 +481,18 @@ message ResourceTypeCount {
 message UpdateResourceRequest {
   option (buf.validate.message).cel = {
     id: "update_resource.configuration_requires_environment"
-    message: "regions, failure_policy and job require environment_id"
-    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''"
+    message: "regions, failure_policy, job and bucket require environment_id"
+    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.bucket)) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.job_without_regions"
     message: "a job's regions are part of job"
     expression: "!has(this.job) || !has(this.regions)"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_resource.bucket_alone"
+    message: "a bucket's region and expiry rules are part of bucket"
+    expression: "!has(this.bucket) || (!has(this.regions) && !has(this.job) && !has(this.failure_policy))"
   };
 
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
@@ -494,6 +517,9 @@ message UpdateResourceRequest {
   // job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect
   // at once as a new version of each live one.
   optional JobSpec job = 9;
+  // bucket replaces a bucket's expiry rules in this environment, checked against revision like
+  // regions. Its region must be the bucket's region: a bucket never moves.
+  optional deployment.v1.BucketSpec bucket = 10;
 }
 
 // RegionTargets is one environment's desired region map, keyed by region name.
@@ -645,8 +671,12 @@ message ResourceOutput {
   // secrets stay as ${{ secrets.NAME }}.
   string value = 2;
   // built_in is true for the outputs Loco provides: PRIVATE_HOST, PORT, PRIVATE_URL and
-  // PUBLIC_URL. The others are the resource's variables.
+  // PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and
+  // S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
   bool built_in = 3;
+  // secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its
+  // value is never returned: value stays empty.
+  bool secret = 4;
 }
 
 // ResourceOutputs is what one resource provides in the environment, read from its latest
@@ -658,6 +688,9 @@ message ResourceOutputs {
   repeated ResourceOutput outputs = 3;
   // used_by holds the slugs of the resources whose latest deployment refers to this resource.
   repeated string used_by = 4;
+  // For a bucket, when its application keys in the environment were made: at creation or by the
+  // last RotateBucketKeys.
+  optional google.protobuf.Timestamp keys_created_at = 5;
 }
 
 // ListResourceOutputsResponse lists every resource of the workspace by slug.
@@ -876,3 +909,81 @@ message JobPause {
   loco.audit.v1.PrincipalSnapshot paused_by = 1;
   google.protobuf.Timestamp paused_at = 2;
 }
+
+// --- Bucket operations ---
+
+// RotateBucketKeysRequest names the bucket and the environment whose keys to replace.
+message RotateBucketKeysRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message RotateBucketKeysResponse {}
+
+// ListBucketObjectsRequest names the bucket, the environment and the page of one folder to list.
+message ListBucketObjectsRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // The folder, ending in "/" and empty for the top of the bucket, optionally followed by the
+  // start of the names to list in it: "photos/" lists photos/, "photos/ca" lists the entries of
+  // photos/ whose names start with "ca".
+  string prefix = 3 [
+    (buf.validate.field).string.max_len = 1024,
+    (buf.validate.field).cel = {
+      id: "list_bucket_objects.prefix_relative"
+      message: "prefix must not start with /"
+      expression: "!this.startsWith('/')"
+    }
+  ];
+  // 0 lists 50.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 50
+  }];
+  // next_page_token from the previous page of the same prefix; empty for the first page.
+  string page_token = 5 [(buf.validate.field).string.max_len = 1024];
+}
+
+// ListBucketObjectsResponse is one page of a folder. A page holds at most page_size entries,
+// folders and objects together.
+message ListBucketObjectsResponse {
+  // The full prefix of each subfolder, ending in "/", such as "photos/2026/".
+  repeated string folders = 1;
+  repeated BucketObject objects = 2;
+  string next_page_token = 3; // empty on the last page
+}
+
+// BucketObject is one object in a bucket.
+message BucketObject {
+  // The full key, such as "photos/2026/cat.png".
+  string key = 1;
+  int64 size_bytes = 2;
+  google.protobuf.Timestamp last_modified = 3;
+}
+
+// GetBucketObjectURLRequest names the object to make a download link for.
+message GetBucketObjectURLRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  string key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+}
+
+message GetBucketObjectURLResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// DeleteBucketObjectRequest names the object to delete.
+message DeleteBucketObjectRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  string key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+}
+
+message DeleteBucketObjectResponse {}

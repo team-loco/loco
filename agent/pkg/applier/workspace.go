@@ -105,8 +105,8 @@ func (a *Applier) pruneStagedEnvSecrets(
 ) error {
 	referenced := map[string]bool{}
 	for _, placement := range placements {
-		if container := placement.Spec.Container(); container != nil && container.EnvSecretRef != nil {
-			referenced[container.EnvSecretRef.Name] = true
+		if ref := placement.Spec.EnvSecretRef(); ref != nil {
+			referenced[ref.Name] = true
 		}
 	}
 	for i := range secrets {

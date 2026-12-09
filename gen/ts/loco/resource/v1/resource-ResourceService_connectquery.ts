@@ -158,3 +158,36 @@ export const setJobPaused = ResourceService.method.setJobPaused;
  * @generated from rpc loco.resource.v1.ResourceService.QueryJobActivity
  */
 export const queryJobActivity = ResourceService.method.queryJobActivity;
+
+/**
+ * Bucket operations
+ * RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
+ * old pair stops working once the bucket's cluster applies the new one; resources that refer to
+ * the keys get the new pair on their next deploy.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.RotateBucketKeys
+ */
+export const rotateBucketKeys = ResourceService.method.rotateBucketKeys;
+
+/**
+ * ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
+ * objects, each in key order.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.ListBucketObjects
+ */
+export const listBucketObjects = ResourceService.method.listBucketObjects;
+
+/**
+ * GetBucketObjectURL returns a link that downloads one object without credentials until it
+ * expires an hour later.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.GetBucketObjectURL
+ */
+export const getBucketObjectURL = ResourceService.method.getBucketObjectURL;
+
+/**
+ * DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.DeleteBucketObject
+ */
+export const deleteBucketObject = ResourceService.method.deleteBucketObject;

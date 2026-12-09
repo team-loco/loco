@@ -30,7 +30,7 @@ const (
 var (
 	ErrInvalidPayload    = errors.New("invalid payload")
 	ErrStaleRevision     = errors.New("revision is older than the one applied")
-	errNoContainer       = errors.New("env secret needs a container spec")
+	errNoTypeSpec        = errors.New("env secret needs the spec of the placement's type")
 	ErrPlacementDeleting = errors.New("placement cleanup is still in progress")
 	errNoEnvironmentID   = errors.New("placement has no environment id")
 	errNoWorkspaceID     = errors.New("placement has no workspace id")
@@ -269,19 +269,16 @@ func (a *Applier) applyPlacement(
 }
 
 func setEnvSecretRef(spec *locoControllerV1.PlacementSpec, placement Placement) error {
-	container := spec.Container()
 	if placement.EnvSecret == nil {
-		if container != nil {
-			container.EnvSecretRef = nil
-		}
+		spec.SetEnvSecretRef(nil)
 		return nil
 	}
-	if container == nil {
-		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoContainer)
-	}
-	container.EnvSecretRef = &locoControllerV1.EnvSecretRef{
+	ref := &locoControllerV1.EnvSecretRef{
 		Name:     locoControllerV1.StagedEnvSecretName(placement.ID),
 		Revision: placement.EnvSecret.Revision,
+	}
+	if !spec.SetEnvSecretRef(ref) {
+		return fmt.Errorf("%w: %w", ErrInvalidPayload, errNoTypeSpec)
 	}
 	return nil
 }

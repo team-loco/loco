@@ -87,6 +87,21 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
+	// RotateBucketKeys requires resource:write.
+	RotateBucketKeys = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
+	// ReadBucketObjects requires resource:read: listing a bucket and linking to an object.
+	ReadBucketObjects = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeRead,
+	}
+	// DeleteBucketObject requires resource:write.
+	DeleteBucketObject = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
 	// DeleteResource requires resource:admin.
 	DeleteResource = Action{
 		entityType: db.EntityTypeResource,
