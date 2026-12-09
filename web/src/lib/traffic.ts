@@ -1,6 +1,7 @@
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 import { maybeTsMs } from "@/lib/time";
 
+/** Requests, 5xx errors and bytes as per-second rates, then p95 latency. */
 export const TRAFFIC_METRICS = [
 	{ metricName: "cluster.upstream_rq_completed", aggregation: "rate" },
 	{
@@ -11,6 +12,12 @@ export const TRAFFIC_METRICS = [
 	{ metricName: "cluster.upstream_cx_rx_bytes_total", aggregation: "rate" },
 	{ metricName: "cluster.upstream_rq_time", aggregation: "p95" },
 ] as const;
+
+/** The same requests, 5xx errors and bytes as whole counts per bucket. */
+export const TRAFFIC_COUNT_METRICS = TRAFFIC_METRICS.slice(0, 3).map((metric) => ({
+	...metric,
+	aggregation: "increase",
+}));
 
 export interface TrafficPoint {
 	resourceId: string;
@@ -135,31 +142,12 @@ export interface TrafficWindow {
 	endMs: number;
 }
 
-/** Integrates a bucket's per-second rate over its overlap with the query window. */
-function trafficBucketTotal(rate: number, time: number, stepMs: number, window: TrafficWindow): number {
-	const widthMs = Math.max(0, Math.min(time + stepMs, window.endMs) - Math.max(time, window.startMs));
-	return (rate * widthMs) / 1000;
-}
-
-/**
- * Totals a per-second rate over buckets `stepMs` wide, per resource. The server divides each
- * bucket's count by the part of the bucket inside the query window, so each rate is
- * integrated over that same part.
- */
-export function trafficTotals(
-	points: TrafficPoint[],
-	field: TrafficField,
-	stepMs: number,
-	window: TrafficWindow,
-): Map<string, number> {
+/** Sums each resource's per-bucket counts. */
+export function trafficTotals(points: TrafficPoint[], field: TrafficField): Map<string, number> {
 	const totals = new Map<string, number>();
 	for (const point of points) {
-		const rate = point[field];
-		if (rate === undefined) continue;
-		totals.set(
-			point.resourceId,
-			(totals.get(point.resourceId) ?? 0) + trafficBucketTotal(rate, point.time, stepMs, window),
-		);
+		const count = point[field];
+		if (count !== undefined) totals.set(point.resourceId, (totals.get(point.resourceId) ?? 0) + count);
 	}
 	return totals;
 }
@@ -172,9 +160,9 @@ export function sumTotals(totals: Map<string, number>): number | undefined {
 export function trafficSeries(points: TrafficPoint[], field: TrafficField, resourceId?: string): number[] {
 	const buckets = new Map<number, number>();
 	for (const point of points) {
-		const rate = point[field];
-		if (rate === undefined || (resourceId !== undefined && point.resourceId !== resourceId)) continue;
-		buckets.set(point.time, (buckets.get(point.time) ?? 0) + rate);
+		const value = point[field];
+		if (value === undefined || (resourceId !== undefined && point.resourceId !== resourceId)) continue;
+		buckets.set(point.time, (buckets.get(point.time) ?? 0) + value);
 	}
 	return [...buckets.entries()].toSorted((a, b) => a[0] - b[0]).map(([, value]) => value);
 }
@@ -188,8 +176,8 @@ export function windowSeries(
 ): number[] {
 	const buckets = new Map<number, number>();
 	for (const point of points) {
-		const rate = point[field];
-		if (rate !== undefined) buckets.set(point.time, (buckets.get(point.time) ?? 0) + rate);
+		const value = point[field];
+		if (value !== undefined) buckets.set(point.time, (buckets.get(point.time) ?? 0) + value);
 	}
 	const values: number[] = [];
 	for (let t = Math.floor(window.startMs / stepMs) * stepMs; t < window.endMs; t += stepMs)
@@ -209,7 +197,7 @@ export function changeLabel(current: number | undefined, prior: number | undefin
 const compact = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" });
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** Formats a request or error count, which is whole even when it comes from integrated rates. */
+/** Formats a request or error count as a whole number. */
 export function formatCompact(value: number): string {
 	return compact.format(Math.round(value));
 }
