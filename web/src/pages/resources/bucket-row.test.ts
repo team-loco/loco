@@ -64,9 +64,10 @@ test("the request rate of a resource adds its outcomes up by time, oldest first"
 });
 
 test("the p95 is the newest first byte time that exists", () => {
-	const bucket = (ms: number, ttfbP95Millis: number) =>
-		create(RequestMetricBucketSchema, { timestamp: timestampFromMs(ms), ttfbP95Millis });
-	expect(latestP95([bucket(1000, 10), bucket(2000, 20), bucket(3000, Number.NaN)])).toBe(20);
-	expect(latestP95([bucket(1000, Number.NaN)])).toBeUndefined();
-	expect(latestP95(undefined)).toBeUndefined();
+	const bucket = (ms: number, ttfbP95Millis: number, resourceId = "b1") =>
+		create(RequestMetricBucketSchema, { resourceId, timestamp: timestampFromMs(ms), ttfbP95Millis });
+	expect(latestP95([bucket(1000, 10), bucket(2000, 20), bucket(3000, Number.NaN)], "b1")).toBe(20);
+	expect(latestP95([bucket(1000, Number.NaN)], "b1")).toBeUndefined();
+	expect(latestP95(undefined, "b1")).toBeUndefined();
+	expect(latestP95([bucket(1000, 10, "b2")], "b1")).toBeUndefined();
 });

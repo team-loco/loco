@@ -1,5 +1,5 @@
 import { useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { BUCKET_METRICS, OUTCOME_ATTRIBUTE, latestGauge } from "@/lib/bucket";
@@ -16,7 +16,7 @@ export interface BucketUsages {
 /** The usage of no buckets. */
 export const NO_BUCKET_USAGE: BucketUsages = { usage: new Map(), loading: false, failed: false };
 
-/** The usage of the given buckets in one environment: one metrics batch per metric and one gateway read per bucket. */
+/** The usage of the given buckets in one environment: one metrics batch per metric and one gateway read. */
 export function useBucketUsage(workspaceId: string, environmentId: string, bucketIds: readonly string[]): BucketUsages {
 	const transport = useTransport();
 	const resourceIds = bucketIds.toSorted();
@@ -39,29 +39,27 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 			}),
 		],
 	});
-	const gateway = useQueries({
-		queries: resourceIds.map((resourceId) =>
-			requestMetricsQueryOptions(transport, {
-				workspaceId,
-				environmentId,
-				resourceId,
-				spanMs: HOUR_MS,
-				intervalSeconds: stepSeconds(HOUR_MS),
-			}),
-		),
-	});
+	const gateway = useQuery(
+		requestMetricsQueryOptions(transport, {
+			workspaceId,
+			environmentId,
+			resourceIds,
+			spanMs: HOUR_MS,
+			intervalSeconds: stepSeconds(HOUR_MS),
+		}),
+	);
 	const usage = new Map(
-		resourceIds.map((id, i) => [
+		resourceIds.map((id) => [
 			id,
 			{
 				sizeBytes: latestGauge(size.data, id),
 				objects: latestGauge(objects.data, id),
 				requests: requestRates(requests.data, id),
-				p95Ms: latestP95(gateway[i]?.data),
+				p95Ms: latestP95(gateway.data, id),
 			},
 		]),
 	);
-	const queries = [size, objects, requests, ...gateway];
+	const queries = [size, objects, requests, gateway];
 	return {
 		usage,
 		loading: queries.some((q) => q.isLoading),

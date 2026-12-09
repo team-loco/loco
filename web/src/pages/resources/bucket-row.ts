@@ -26,10 +26,11 @@ export function requestRates(series: readonly MetricSeries[] | undefined, resour
 	return [...byTime].toSorted(([a], [b]) => a - b).map(([, value]) => value);
 }
 
-/** The time to first byte p95 of the newest gateway bucket that has one. */
-export function latestP95(buckets: readonly RequestMetricBucket[] | undefined): number | undefined {
+/** The time to first byte p95 of the newest gateway bucket of the resource that has one. */
+export function latestP95(buckets: readonly RequestMetricBucket[] | undefined, resourceId: string): number | undefined {
 	let latest: { time: number; value: number } | undefined;
 	for (const bucket of buckets ?? []) {
+		if (bucket.resourceId !== resourceId) continue;
 		const time = maybeTsMs(bucket.timestamp);
 		const value = ttfbMillis(bucket.ttfbP95Millis);
 		if (time !== undefined && value !== undefined && (latest === undefined || time >= latest.time))

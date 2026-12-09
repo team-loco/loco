@@ -102,22 +102,23 @@ export function metricsQueryOptions(transport: Transport, options: UseQueryMetri
 interface RequestMetricsOptions {
 	workspaceId: string;
 	environmentId: string;
-	resourceId: string;
+	resourceIds: readonly string[];
 	spanMs: number;
 	intervalSeconds: number;
 	enabled?: boolean;
 }
 
-/** The gateway access log's request buckets of one resource over the last `spanMs`, every path merged. */
+/** The gateway access log's request buckets of the resources over the last `spanMs`, every path merged, one set per resource and region. */
 export function requestMetricsQueryOptions(transport: Transport, options: RequestMetricsOptions) {
-	const { workspaceId, environmentId, resourceId, spanMs, intervalSeconds, enabled = true } = options;
+	const { workspaceId, environmentId, spanMs, intervalSeconds, enabled = true } = options;
+	const resourceIds = [...options.resourceIds];
 	return {
 		queryKey: [
 			...createConnectQueryKey({
 				schema: ObservabilityService.method.queryRequestMetrics,
 				transport,
 				cardinality: "finite",
-				input: { workspaceId, environmentId, resourceId, intervalSeconds, combinePaths: true },
+				input: { workspaceId, environmentId, resourceIds, intervalSeconds, combinePaths: true },
 			}),
 			spanMs,
 		],
@@ -127,7 +128,7 @@ export function requestMetricsQueryOptions(transport: Transport, options: Reques
 				{
 					workspaceId,
 					environmentId,
-					resourceId,
+					resourceIds,
 					startTime: msToTimestamp(end - spanMs),
 					endTime: msToTimestamp(end),
 					intervalSeconds,
@@ -137,7 +138,7 @@ export function requestMetricsQueryOptions(transport: Transport, options: Reques
 			);
 			return response.buckets;
 		},
-		enabled: enabled && workspaceId !== "" && environmentId !== "" && resourceId !== "",
+		enabled: enabled && workspaceId !== "" && environmentId !== "" && resourceIds.length > 0,
 		staleTime: REFRESH_MS,
 		refetchInterval: REFRESH_MS,
 	};

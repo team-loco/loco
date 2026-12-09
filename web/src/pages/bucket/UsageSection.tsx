@@ -56,7 +56,7 @@ export function UsageSection({ resource, environmentId }: BucketSectionProps) {
 			requestMetricsQueryOptions(transport, {
 				workspaceId: resource.workspaceId,
 				environmentId,
-				resourceId: resource.id,
+				resourceIds: [resource.id],
 				spanMs,
 				intervalSeconds: stepMs / 1000,
 			}),

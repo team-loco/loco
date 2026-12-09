@@ -100,9 +100,9 @@ function groupsApi(all: Resource[] = everything) {
 			queryMetrics: (request) => ({ series: usage[request.params?.metricName ?? ""] ?? [] }),
 			queryRequestMetrics: () => ({
 				buckets: [
-					{ timestamp: timestampFromMs(Date.now() - 600_000), ttfbP95Millis: 80 },
-					{ timestamp: timestampFromMs(Date.now() - 300_000), ttfbP95Millis: 63 },
-					{ timestamp: timestampFromMs(Date.now()), ttfbP95Millis: Number.NaN },
+					{ resourceId: "bkt-1", timestamp: timestampFromMs(Date.now() - 600_000), ttfbP95Millis: 80 },
+					{ resourceId: "bkt-1", timestamp: timestampFromMs(Date.now() - 300_000), ttfbP95Millis: 63 },
+					{ resourceId: "bkt-1", timestamp: timestampFromMs(Date.now()), ttfbP95Millis: Number.NaN },
 				],
 			}),
 		});
@@ -197,7 +197,18 @@ test("the bucket row reads the newest gauges, requests by outcome and the gatewa
 	expect(sent(BUCKET_METRICS.objects)).toMatchObject({ aggregation: "last" });
 	expect(sent(BUCKET_METRICS.requests)).toMatchObject({ aggregation: "rate", groupByAttribute: "outcome" });
 	expect(api.requests(ObservabilityService, "queryRequestMetrics")).toMatchObject([
-		{ resourceId: "bkt-1", combinePaths: true },
+		{ resourceIds: ["bkt-1"], combinePaths: true },
+	]);
+});
+
+test("the gateway time to first byte of every bucket on the page comes from one request", async () => {
+	const second = bucketResource("bkt-2", "backups", "backups.onloco.app");
+	const { api } = await setup("dashboard", desktop, groupsApi([...everything, second]));
+	await expect.element(page.getByText("backups", { exact: true })).toBeVisible();
+	await expect.poll(() => api.requests(ObservabilityService, "queryRequestMetrics")).toHaveLength(1);
+	expect(api.requests(ObservabilityService, "queryRequestMetrics")[0]!.resourceIds.toSorted()).toEqual([
+		"bkt-1",
+		"bkt-2",
 	]);
 });
 

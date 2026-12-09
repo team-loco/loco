@@ -117,7 +117,7 @@ test("switching the range asks again with the width of its bars", async () => {
 	});
 	expect(api.requests(ObservabilityService, "queryRequestMetrics")[0]).toMatchObject({
 		workspaceId: "ws-1",
-		resourceId: "res-bucket",
+		resourceIds: ["res-bucket"],
 		combinePaths: true,
 	});
 });
