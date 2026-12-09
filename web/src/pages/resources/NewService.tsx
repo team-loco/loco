@@ -51,7 +51,7 @@ import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
-import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits } from "@/lib/drafts";
+import { draftIsPublic, draftRegions, serviceSizing, type DraftEdits, type ServiceDraft } from "@/lib/drafts";
 import { EMPTY_SOURCE, sourceErrors, UNAVAILABLE_TEXT } from "@/lib/github-source";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -74,8 +74,11 @@ import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
 import { SourceFields } from "@/pages/resource/SourceFields";
+import { BucketForm } from "./NewBucket";
+import { TypeChip } from "./TypeChip";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
-import { InlineCode } from "@/components/design/InlineCode";
+import { DrawerSection, FooterError } from "./DrawerSection";
+import { InlineCode, withCode } from "@/components/design/InlineCode";
 
 const SKELETON_ROWS = 6;
 const REGION_POLL_MS = 15_000;
@@ -158,7 +161,8 @@ export function NewService({
 					onName={setEditedName}
 					onContinue={() => {
 						const id = crypto.randomUUID();
-						const draft = {
+						const draft: ServiceDraft = {
+							type: "service",
 							id,
 							image: kind === "image" ? image.trim() : "",
 							name: name.trim(),
@@ -370,7 +374,7 @@ function DraftPanel({
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const draft = store.drafts.find((d) => d.id === draftId);
 	const deployment = useServiceDeploy(workspaceId, env, {
-		resumed: draft?.progress,
+		resumed: draft?.type === "service" ? draft.progress : undefined,
 		onProgress: (progress) => {
 			store.setProgress(draftId, progress);
 		},
@@ -393,6 +397,7 @@ function DraftPanel({
 		<SheetHeader>
 			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
 				<div className="flex min-w-0 items-center gap-2.5">
+					{draft !== undefined && <TypeChip type={draft.type} />}
 					{draft === undefined ? (
 						<SheetTitle className="truncate text-[22px] font-normal tracking-[-0.02em]">Draft</SheetTitle>
 					) : (
@@ -438,7 +443,7 @@ function DraftPanel({
 						className="-mt-0.5 -ml-1 h-[22px] w-full rounded-[4px] px-1 text-[13.5px] text-fg2 placeholder:text-fg4 focus:text-foreground"
 						onChange={(e) => {
 							deployment.clearError();
-							persist(store.edit(draft.id, { description: e.target.value }));
+							persist(store.setDescription(draft.id, e.target.value));
 						}}
 					/>
 				)}
@@ -468,6 +473,29 @@ function DraftPanel({
 				<SheetBody>
 					<EmptyState title="Draft not found" />
 				</SheetBody>
+			);
+		}
+		if (draft.type === "bucket") {
+			return (
+				<BucketForm
+					workspaceId={workspaceId}
+					env={env}
+					draft={draft}
+					regions={regionsQuery.data.regions}
+					defaultRegion={config.defaultRegion}
+					holder={taken.holder(draft)}
+					onEdit={(edits) => {
+						persist(store.editBucket(draft.id, edits));
+					}}
+					onCreated={(resourceId) => {
+						store.discard(draft.id);
+						toast.success(withCode`Created ${draft.name}`);
+						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+					}}
+					onDiscard={() => {
+						setDiscarding(true);
+					}}
+				/>
 			);
 		}
 		return (
@@ -532,26 +560,6 @@ function DraftPanel({
 	);
 }
 
-export function DrawerSection({
-	title,
-	actions,
-	children,
-}: {
-	title: ReactNode;
-	actions?: ReactNode;
-	children?: ReactNode;
-}) {
-	return (
-		<section className="flex flex-col gap-3">
-			<div className="flex min-h-[30px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
-				<h3 className="m-0 text-[14px] font-medium tracking-[-0.01em]">{title}</h3>
-				{actions}
-			</div>
-			{children}
-		</section>
-	);
-}
-
 function defaultHealth(defaults: DefaultServiceConfig): HealthForm {
 	const hc = defaults.healthCheck;
 	const num = (n: number | undefined) => (n === undefined || n === 0 ? "" : n.toString());
@@ -587,7 +595,7 @@ function ServiceForm({
 }: {
 	orgId: string;
 	env: Environment;
-	draft: Draft;
+	draft: ServiceDraft;
 	defaults: DefaultServiceConfig;
 	sizes: SizeOptions;
 	regions: RegionInfo[];
@@ -615,7 +623,7 @@ function ServiceForm({
 
 	const selected = draftRegions(draft, regions, defaultRegion);
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
-	const size = draftSizing(draft, defaults);
+	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
 	const form: NewResourceForm = {
 		image,
@@ -948,7 +956,9 @@ function ServiceForm({
 					<span>
 						To <InlineCode>{env.slug}</InlineCode>
 					</span>
-					<FooterError blocker={resourceId === undefined && tried ? footerBlocker : null} deployError={deployError} />
+					<FooterError
+						message={(resourceId === undefined && tried ? footerBlocker : null) ?? deployErrorText(deployError)}
+					/>
 				</span>
 				<Button type="button" variant="destructive-outline" disabled={isPending} onClick={onDiscard}>
 					Discard draft
@@ -971,16 +981,6 @@ function deployErrorText(error: DeployError | null): string | null {
 	if (error === null) return null;
 	if (error.field === null) return error.message;
 	return error.field.field === "image" ? null : `${API_FIELD_LABEL[error.field.field]}: ${error.field.message}`;
-}
-
-function FooterError({ blocker, deployError }: { blocker: ReactNode; deployError: DeployError | null }) {
-	const message = blocker ?? deployErrorText(deployError);
-	if (message === null) return null;
-	return (
-		<span role="alert" className="text-bad-fg">
-			{message}
-		</span>
-	);
 }
 
 /** The variables of a new or existing resource, with paste and add; heading and description are the caller's. */

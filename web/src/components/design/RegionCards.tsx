@@ -11,8 +11,20 @@ const unavailableNotes: Partial<Record<RegionAvailability, string>> = {
 	[RegionAvailability.FULL]: "Full",
 };
 
-export function RegionCards({ className, ...props }: ComponentProps<typeof ToggleGroup>) {
-	return <ToggleGroup multiple variant="outline" className={cn("reg-cards w-full", className)} {...props} />;
+/** Cards that pick regions; `single` makes them a radio choice of one. */
+export function RegionCards({
+	className,
+	single = false,
+	...props
+}: Omit<ComponentProps<typeof ToggleGroup>, "multiple"> & { single?: boolean }) {
+	return (
+		<ToggleGroup
+			multiple={!single}
+			variant="outline"
+			className={cn("reg-cards w-full", single && "reg-one", className)}
+			{...props}
+		/>
+	);
 }
 
 export function RegionCard({

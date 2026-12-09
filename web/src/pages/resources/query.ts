@@ -13,7 +13,7 @@ import {
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { resourcesPollMs } from "@/hooks/useWorkspaceDeployments";
 import { tokenPager } from "@/lib/paging";
-import type { Draft } from "@/lib/drafts";
+import { draftSearchFields, type Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
 import { ALL, DRAFT, ENV_PREFIX, NOT_DEPLOYED, STATUS_FILTERS } from "./table";
@@ -64,12 +64,7 @@ export function shownDrafts<T extends { draft: Draft }>(
 	return drafts.filter((d) => {
 		const names = regions(d);
 		if (filter.region !== ALL && !names.includes(filter.region)) return false;
-		return (
-			q === "" ||
-			[d.draft.name, d.draft.image, d.draft.edits.source?.repository ?? "", ...names].some((f) =>
-				f.toLowerCase().includes(q),
-			)
-		);
+		return q === "" || [d.draft.name, ...draftSearchFields(d.draft), ...names].some((f) => f.toLowerCase().includes(q));
 	});
 }
 
@@ -91,14 +86,26 @@ export function resourcesOrder(sort: Sort<string>, environments: readonly Enviro
 	};
 }
 
-/**
- * A polled page of resources with its total and pager. allRegionsInput is the request the All regions
- * count answers, undefined when the total answers it. A Draft-only list has no next page.
- */
-export function useResourcePage(
+const FACETS_REFRESH_MS = 60_000;
+
+/** The total, facets and All regions count of a set of filters; allRegionsInput is undefined when the total answers the latter. */
+export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: ResourcesInput | undefined) {
+	const counted = useConnectQuery(
+		listWorkspaceResources,
+		{ ...countInput, pageSize: 1, includeTotalCount: true, includeFacets: true },
+		{ placeholderData: keepPreviousData, staleTime: Infinity, refetchInterval: FACETS_REFRESH_MS },
+	);
+	const regionsTotal = useConnectQuery(
+		listWorkspaceResources,
+		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
+	).data?.totalCount;
+	const total = counted.data?.totalCount;
+	return { total, facets: counted.data?.facets, allRegions: allRegionsInput === undefined ? total : regionsTotal };
+}
+
+/** A polled page of resources with its pager. A Draft-only list has no next page. */
+export function useResourceList(
 	input: ResourcesInput,
-	countInput: ResourcesInput,
-	allRegionsInput: ResourcesInput | undefined,
 	tokens: readonly string[],
 	onTokens: (tokens: string[] | null) => void,
 	draftsOnly: boolean,
@@ -108,17 +115,24 @@ export function useResourcePage(
 		input,
 		tokens,
 		{ placeholderData: keepPreviousData, refetchInterval: (q) => resourcesPollMs(q.state.data?.resources) },
-		countInput,
+		null,
 		() => {
 			onTokens(null);
 		},
 	);
-	const regionsTotal = useConnectQuery(
-		listWorkspaceResources,
-		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
-	).data?.totalCount;
 	const pager = tokenPager(tokens, draftsOnly ? "" : listed.nextPageToken, (page) => {
 		if (!listed.query.isPlaceholderData) onTokens(page);
 	});
-	return { listed, pager, allRegions: allRegionsInput === undefined ? listed.total : regionsTotal };
+	return { listed, pager };
+}
+
+/** One type's first page of resources with that type's own total, polled like the resources list; nothing while not wanted. */
+export type ResourceGroup = ReturnType<typeof useResourceGroup>;
+
+export function useResourceGroup(input: ResourcesInput, wanted: boolean) {
+	const query = useConnectQuery(listWorkspaceResources, wanted ? { ...input, includeTotalCount: true } : skipToken, {
+		placeholderData: keepPreviousData,
+		refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
+	});
+	return { query, resources: query.data?.resources ?? [], total: query.data?.totalCount };
 }

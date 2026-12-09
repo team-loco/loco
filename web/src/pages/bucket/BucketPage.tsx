@@ -1,0 +1,306 @@
+import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	ArchiveIcon,
+	ArrowLeftIcon,
+	EllipsisIcon,
+	KeyRoundIcon,
+	CopyIcon,
+	PlugIcon,
+	Settings2Icon,
+	Trash2Icon,
+} from "lucide-react";
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { deleteResource, listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { Scope } from "@gen/loco/token/v1/token_pb";
+
+import { Button } from "@/components/design/Button";
+import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/design/DropdownMenu";
+import { EmptyState } from "@/components/design/EmptyState";
+import { withCode } from "@/components/design/InlineCode";
+import { Notice } from "@/components/design/Notice";
+import { Page } from "@/components/design/Page";
+import { ResourceStatusBadge } from "@/components/design/StatusBadge";
+import { ToggleChip } from "@/components/design/ToggleChip";
+import { useOrgWorkspace } from "@/context/ContextProvider";
+import { useCopy } from "@/hooks/useCopy";
+import { useEnvironments } from "@/hooks/useEnvironment";
+import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useNow } from "@/hooks/useNow";
+import { useWidth } from "@/hooks/useWidth";
+import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { configuredBucket } from "@/lib/bucket";
+import { describeRules } from "@/lib/bucket-expiry";
+import { toastConnectError } from "@/lib/error-handler";
+import { environmentDomain, environmentStatus } from "@/lib/resource-status";
+import { resourcesPath, withEnv } from "@/lib/routes";
+import { maybeTsMs } from "@/lib/time";
+import { toast } from "@/lib/toast";
+import { useTimePreferences } from "@/lib/useTimePreferences";
+import { Switcher } from "@/pages/resource/ResourceHeader";
+
+import { BucketSettingsView } from "./BucketSettings";
+import { dayLabel, failureMessage, s3Endpoint } from "./bucket-page";
+import { Connection } from "./Connection";
+import { FactsStrip } from "./FactsStrip";
+import { ObjectsSection } from "./ObjectsSection";
+import { RotateKeysDialog } from "./RotateKeysDialog";
+import { UsageSection } from "./UsageSection";
+
+const CLOCK_TICK_MS = 60_000;
+const ENDPOINT_KEY = "endpoint";
+
+type Modal = "rotate" | "delete";
+
+/** The page of a bucket: its objects, usage and connection variables in one environment. */
+export function BucketPage({
+	resource,
+	environmentId,
+	refresh,
+}: {
+	resource: Resource;
+	environmentId: string | undefined;
+	refresh: () => Promise<void>;
+}) {
+	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
+	const navigate = useNavigate();
+	const transport = useTransport();
+	const queryClient = useQueryClient();
+	const nowMs = useNow(CLOCK_TICK_MS).getTime();
+	const pref = useTimePreferences();
+	const [titleWidth, measureTitle] = useWidth();
+	const { resourceLevel } = useMyScopes();
+	const [{ env, tab }, setParams] = useQueryStates({
+		env: parseAsString,
+		tab: parseAsStringLiteral(["overview", "settings"] as const).withDefault("overview"),
+	});
+	const [modal, setModal] = useState<Modal | null>(null);
+	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
+	if (tab === "settings" && !settingsOpened) setSettingsOpened(true);
+	const [, copy] = useCopy();
+	const envId = environmentId ?? "";
+	const { environments } = useEnvironments();
+	const envName = environments.find((e) => e.id === environmentId)?.name;
+	const del = useMutation(deleteResource, {
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
+		},
+	});
+	const resourcesQuery = useTanstackQuery({
+		...workspaceResourcesOptions(transport, activeWorkspaceId ?? "", "workspace"),
+		enabled: activeWorkspaceId !== null,
+		refetchOnMount: false,
+	});
+	const outputsQuery = useQuery(
+		listResourceOutputs,
+		{ environmentId: envId },
+		{ enabled: environmentId !== undefined },
+	);
+	const mine = outputsQuery.data?.resources.find((r) => r.resourceId === resource.id);
+
+	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
+	const level = hasWs ? resourceLevel(activeOrgId, activeWorkspaceId, resource.id) : 0;
+	const canWrite = level >= scopeLevel(Scope.WRITE);
+	const canDelete = level >= scopeLevel(Scope.ADMIN);
+	const status = environmentStatus(resource, environmentId);
+	const failure = failureMessage(status);
+	const bucket = configuredBucket(resource, envId);
+	const endpoint = s3Endpoint(mine?.outputs ?? [], environmentDomain(resource, environmentId));
+	const switcher = hasWs
+		? (resourcesQuery.data?.resources ?? []).map((r) => ({
+				id: r.id,
+				name: r.name,
+				description: r.description ?? "",
+				status: environmentStatus(r, environmentId)?.status,
+			}))
+		: [];
+
+	const handleDelete = async () => {
+		try {
+			await del.mutateAsync({ resourceId: resource.id });
+			toast.success(withCode`Deleted ${resource.name}`);
+			setModal(null);
+			if (hasWs) void navigate(withEnv(resourcesPath(activeOrgId, activeWorkspaceId), env));
+		} catch (err) {
+			toastConnectError(err, "Failed to delete resource");
+		}
+	};
+	const showConnection = () => {
+		void setParams({ tab: null }, { history: "push" }).then(() => {
+			requestAnimationFrame(() => document.getElementById("connection")?.scrollIntoView());
+		});
+	};
+
+	return (
+		<Page className="gap-5">
+			<div className="flex flex-wrap items-start justify-between gap-4">
+				<div className="flex min-w-0 grow basis-64 flex-col gap-2">
+					<div className="flex flex-wrap items-center gap-3">
+						<div className="flex items-center gap-1">
+							<h1
+								ref={measureTitle}
+								className="m-0 text-[28px] leading-[1.15] font-normal tracking-[-0.03em] break-all"
+							>
+								{resource.name}
+							</h1>
+							<Switcher items={switcher} currentId={resource.id} offset={titleWidth + 4} />
+						</div>
+						<span
+							data-slot="bucket-type"
+							className="inline-flex h-6 items-center gap-[5px] rounded-[5px] px-2 text-[12.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)] [&_svg]:size-3.5 [&_svg]:text-fg3"
+						>
+							<ArchiveIcon />
+							Bucket
+						</span>
+						{status?.status !== ResourceStatus.HEALTHY && <ResourceStatusBadge status={status?.status} />}
+					</div>
+					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
+				</div>
+				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+					<Button variant="ghost" size="sm" onClick={showConnection}>
+						<PlugIcon />
+						Connection details
+					</Button>
+					<ToggleChip
+						variant="button"
+						className="h-7.5 px-2.5 text-[12.5px]"
+						pressed={tab === "settings"}
+						onPressedChange={(pressed) => {
+							void setParams({ tab: pressed ? "settings" : null }, { history: "push" });
+						}}
+					>
+						<Settings2Icon />
+						Resource settings
+					</ToggleChip>
+					<DropdownMenu>
+						<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
+							<EllipsisIcon />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
+							<DropdownMenuItem
+								disabled={endpoint === null}
+								onClick={() => {
+									if (endpoint !== null) copy(ENDPOINT_KEY, endpoint, withCode`Copied ${endpoint}`);
+								}}
+							>
+								<CopyIcon className="text-fg3" />
+								Copy S3 endpoint
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								disabled={!canWrite || environmentId === undefined}
+								title={canWrite ? undefined : NEEDS_WRITE}
+								onClick={() => {
+									setModal("rotate");
+								}}
+							>
+								<KeyRoundIcon className="text-fg3" />
+								Rotate keys
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								variant="destructive"
+								disabled={!canDelete}
+								title={canDelete ? undefined : NEEDS_ADMIN}
+								onClick={() => {
+									setModal("delete");
+								}}
+							>
+								<Trash2Icon />
+								Delete resource
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				</div>
+			</div>
+
+			{tab === "settings" && (
+				<div className="flex items-center gap-3 border-b border-line pb-3.5">
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							void setParams({ tab: null }, { history: "push" });
+						}}
+					>
+						<ArrowLeftIcon />
+						Overview
+					</Button>
+					<span className="text-[13px] text-fg3">
+						Settings for {resource.name}
+						{envName === undefined ? "" : ` in ${envName}`}
+					</span>
+				</div>
+			)}
+			{tab === "settings" && environmentId === undefined && (
+				<EmptyState title="No environment">Choose an environment to edit this bucket's settings.</EmptyState>
+			)}
+			{environmentId !== undefined && settingsOpened && (
+				<div hidden={tab !== "settings"}>
+					<BucketSettingsView
+						resource={resource}
+						environmentId={environmentId}
+						keysCreatedAtMs={maybeTsMs(mine?.keysCreatedAt)}
+						nowMs={nowMs}
+						canWrite={canWrite}
+						canDelete={canDelete}
+						onRotate={() => {
+							setModal("rotate");
+						}}
+						onDelete={() => {
+							setModal("delete");
+						}}
+						onSaved={refresh}
+					/>
+				</div>
+			)}
+			{tab !== "settings" && environmentId === undefined && (
+				<EmptyState title="No environment">Choose an environment to see this bucket.</EmptyState>
+			)}
+			{tab !== "settings" && environmentId !== undefined && (
+				<>
+					{failure !== null && <Notice tone="bad">{failure}</Notice>}
+					<FactsStrip
+						region={bucket?.region ?? ""}
+						expire={describeRules(bucket?.expiryRules ?? [])}
+						created={dayLabel(maybeTsMs(resource.createdAt), nowMs, pref)}
+					/>
+					<ObjectsSection resource={resource} environmentId={environmentId} canWrite={canWrite} canDelete={canDelete} />
+					<UsageSection resource={resource} environmentId={environmentId} canWrite={canWrite} canDelete={canDelete} />
+					<Connection resource={resource} environmentId={environmentId} query={outputsQuery} />
+				</>
+			)}
+			{environmentId !== undefined && (
+				<RotateKeysDialog
+					resource={resource}
+					environmentId={environmentId}
+					open={modal === "rotate"}
+					onClose={() => {
+						setModal(null);
+					}}
+				/>
+			)}
+			<DeleteResourceDialog
+				open={modal === "delete"}
+				onOpenChange={(open) => {
+					if (!open) setModal(null);
+				}}
+				resource={resource}
+				confirmLabel={`Delete ${resource.name}`}
+				pending={del.isPending}
+				onConfirm={() => {
+					void handleDelete();
+				}}
+			/>
+		</Page>
+	);
+}

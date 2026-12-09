@@ -17,11 +17,18 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
-import { DRAFT_PARAM, newJobPath, newResourcePath, resourcePath, resourcesPath, settingsPath } from "@/lib/routes";
+import {
+	DRAFT_PARAM,
+	newBucketPath,
+	newJobPath,
+	newResourcePath,
+	resourcePath,
+	resourcesPath,
+	settingsPath,
+} from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
-import { JobsSection } from "@/pages/dashboard/JobsSection";
-import { ResourcesTable } from "@/pages/resources/ResourcesTable";
+import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 import { tableSearch } from "@/pages/resources/table";
 import { Totals } from "@/pages/dashboard/Totals";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
@@ -124,6 +131,7 @@ export function Dashboard() {
 							<NewResourceMenu
 								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
 								jobHref={newJobPath(orgId, workspaceId, { env: active.slug })}
+								bucketHref={newBucketPath(orgId, workspaceId, { env: active.slug })}
 								disabled={false}
 							/>
 						}
@@ -134,26 +142,22 @@ export function Dashboard() {
 						hrefFor={hrefFor}
 						nowMs={nowMs}
 					/>
-					<div className="flex flex-col gap-3">
-						<ResourcesTable orgId={orgId} workspaceId={workspaceId} title="Resources" />
-						<Button
-							variant="outline"
-							size="sm"
-							className="self-end"
-							nativeButton={false}
-							render={<Link to={`${resourcesPath(orgId, workspaceId)}${tableSearch(search)}`} />}
-						>
-							View all
-							<ArrowRightIcon />
-						</Button>
-					</div>
-					<JobsSection
-						key={active.id}
+					<ResourceGroups
 						orgId={orgId}
 						workspaceId={workspaceId}
-						environmentId={active.id}
-						envName={active.slug}
-						nowMs={nowMs}
+						environment={active}
+						title="Resources"
+						actions={
+							<Button
+								variant="outline"
+								size="sm"
+								nativeButton={false}
+								render={<Link to={`${resourcesPath(orgId, workspaceId)}${tableSearch(search)}`} />}
+							>
+								View all
+								<ArrowRightIcon />
+							</Button>
+						}
 					/>
 					<RecentDeployments
 						orgId={orgId}

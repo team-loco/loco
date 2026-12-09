@@ -109,6 +109,7 @@ evidence.seed_resources(
     ],
 )
 draft = {
+    "type": "service",
     "id": str(uuid.uuid4()),
     "name": "badge-draft",
     "slug": "badge-draft",

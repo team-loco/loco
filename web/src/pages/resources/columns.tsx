@@ -31,7 +31,10 @@ function envColumn(environment: Environment, shown: boolean): DataColumn<ListRow
 			isDraftRow(row.original) && row.original.environmentId === environment.id ? (
 				<DraftCellView row={row.original} />
 			) : (
-				<EnvCellView cell={row.original.cells.get(environment.id)} />
+				<EnvCellView
+					cell={row.original.cells.get(environment.id)}
+					resourceId={isDraftRow(row.original) ? "" : row.original.resource.id}
+				/>
 			),
 	};
 }
@@ -56,13 +59,17 @@ function deployedMs(row: ListRow): number {
 	return Math.max(0, ...[...row.cells.values()].map((cell) => cell.deployedMs));
 }
 
-/** The columns of the resources table; the selected environment's status column shows by default, production when none is selected. */
-export function resourceColumns(environments: Environment[], active: Environment | undefined): DataColumn<ListRow>[] {
+/** The columns of the resources table, whose first column is headed `nameHeader`; the selected environment's status column shows by default, production when none is selected. */
+export function resourceColumns(
+	environments: Environment[],
+	active: Environment | undefined,
+	nameHeader = "Resource",
+): DataColumn<ListRow>[] {
 	const shownSlug = active?.slug ?? "production";
 	return [
 		{
 			id: "name",
-			header: "Resource",
+			header: nameHeader,
 			size: 220,
 			minSize: 160,
 			maxSize: 360,

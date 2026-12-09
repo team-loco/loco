@@ -8,7 +8,7 @@ import {
 	type LogEntry,
 } from "@gen/loco/observability/v1/observability_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
-import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { page } from "vitest/browser";
 import { renderTraces, traceApi } from "./trace-fixture";
 
@@ -18,6 +18,7 @@ export const resources = ["controls-pilot", "controls-alpha", "controls-zeta"].m
 		workspaceId: "ws-1",
 		name,
 		slug: name,
+		type: ResourceType.SERVICE,
 		domains: i === 0 ? [{ domain: "pilot.apps.example.test", environmentId: "env-production" }] : [],
 		environmentStatuses: [
 			{

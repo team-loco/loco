@@ -1,4 +1,4 @@
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -22,6 +22,10 @@ export function DeleteResourceDialog({
 	asQuestion?: boolean;
 }) {
 	const running = resource.environmentStatuses.length > 0 ? "It is running. " : "";
+	const text =
+		resource.type === ResourceType.BUCKET
+			? "Deletes the bucket and its objects."
+			: `${running}Deleting it stops its compute right away and releases its domains in every environment. Its logs, metrics and traces may stay queryable for a while. This can't be undone.`;
 	return (
 		<ConfirmDeleteDialog
 			open={open}
@@ -32,7 +36,7 @@ export function DeleteResourceDialog({
 					{asQuestion ? "?" : ""}
 				</>
 			}
-			text={`${running}Deleting it stops its compute right away and releases its domains in every environment. Its logs, metrics and traces may stay queryable for a while. This can't be undone.`}
+			text={text}
 			target={resource.name}
 			confirmLabel={confirmLabel}
 			pending={pending}

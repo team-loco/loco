@@ -3,13 +3,21 @@ import { describe, expect, test } from "bun:test";
 import { EnvironmentSchema } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceFacetsSchema, ResourceOrder, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
-import type { Draft } from "@/lib/drafts";
+import type { ServiceDraft } from "@/lib/drafts";
 
 import { resourcesOrder, shownDrafts, statusCounts, statusInput } from "./query";
 import { ALL, DRAFT, NOT_DEPLOYED } from "./table";
 
-function draft(name: string): Draft {
-	return { id: `d-${name}`, name, slug: name, image: `ghcr.io/acme/${name}:1`, createdMs: 1, edits: {} };
+function draft(name: string): ServiceDraft {
+	return {
+		type: "service",
+		id: `d-${name}`,
+		name,
+		slug: name,
+		image: `ghcr.io/acme/${name}:1`,
+		createdMs: 1,
+		edits: {},
+	};
 }
 
 describe("statusInput", () => {

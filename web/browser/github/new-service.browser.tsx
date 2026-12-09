@@ -7,7 +7,7 @@ import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
-import type { Draft } from "@/lib/drafts";
+import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 import { EMPTY_SOURCE } from "@/lib/github-source";
 import { draft as makeDraft, key, renderService, serviceFixture } from "../scaling/service-fixture";
 import { githubBuild } from "./github-fixture";
@@ -36,7 +36,7 @@ function fixture() {
 	return base;
 }
 
-function repositoryDraft(edits: Draft["edits"] = {}): Draft {
+function repositoryDraft(edits: DraftEdits = {}): ServiceDraft {
 	return { ...makeDraft(), image: "", edits: { source: EMPTY_SOURCE, isPublic: false, port: "8080", ...edits } };
 }
 
@@ -172,7 +172,7 @@ test("each step of a repository deploy is kept as soon as it is done", async () 
 	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
 	await deploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
-	const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[];
+	const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
 	expect(stored[0]?.progress).toEqual({ resourceId: "res-1", sourceSaved: false });
 	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
 });
@@ -201,7 +201,7 @@ test("a service deleted since an earlier attempt is created again", async () => 
 	const { api } = await renderService(service, draft);
 	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("no longer exists");
-	expect((JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[])[0]?.progress).toEqual({
+	expect((JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[])[0]?.progress).toEqual({
 		resourceId: undefined,
 		sourceSaved: false,
 		buildId: undefined,

@@ -29,7 +29,7 @@ import { Resources } from "@/pages/Resources";
 import { FakeApi, renderConsole } from "../fixture";
 
 export const desktop = [1280, 900] as const;
-export const resourcesTable = () => page.getByRole("table", { name: "Resources", exact: true });
+export const resourcesTable = () => page.getByRole("table", { name: /^(Resources|Services)$/ });
 
 export const longName = "responsive-resource-with-a-deliberately-long-name";
 export const lastName = "responsive-second-resource";
@@ -97,7 +97,7 @@ const records = resources.map((resource, i) =>
 );
 export const base = "/org/org-1/wks/wks-1";
 export const views = {
-	dashboard: { ui: <Dashboard />, route: base, path: "/org/:orgId/wks/:workspaceId", table: "Resources" },
+	dashboard: { ui: <Dashboard />, route: base, path: "/org/:orgId/wks/:workspaceId", table: "Services" },
 	resources: {
 		ui: <Resources />,
 		route: `${base}/resources`,
@@ -159,10 +159,11 @@ export function dashboardApi() {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: (request) => ({
-				resources: request.type === ResourceType.JOB || request.query !== "" ? [] : resources,
-				totalCount: request.type === ResourceType.JOB ? 0 : 2,
-			}),
+			listWorkspaceResources: (request) => {
+				const matching = resources.filter((r) => request.type === ResourceType.UNSPECIFIED || r.type === request.type);
+				const found = request.query === "" ? matching : [];
+				return { resources: found, totalCount: found.length, facets: request.includeFacets ? {} : undefined };
+			},
 			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
 			getEnvironmentAllocation: () => ({}),
 			getResourceEnv: () => ({}),

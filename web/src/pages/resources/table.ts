@@ -1,5 +1,5 @@
 import { columnVisibilityParser, type VisibilityColumn } from "@/components/design/column-visibility";
-import type { ColumnSort } from "@tanstack/react-table";
+import { functionalUpdate, type ColumnSort, type Updater } from "@tanstack/react-table";
 import { parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
 import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -11,6 +11,7 @@ import {
 	type ResourceFacets,
 } from "@gen/loco/resource/v1/resource_pb";
 
+import { configuredBucket } from "@/lib/bucket";
 import { jobSchedule } from "@/lib/job";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
@@ -25,6 +26,9 @@ import { readyMs, tsMs } from "@/lib/time";
 export const ALL = "all";
 export const NOT_DEPLOYED = "not-deployed";
 export const PAGE_SIZES = [25, 50, 100] as const;
+
+/** How many resources each group of the dashboard lists. */
+export const GROUP_PAGE_SIZES = { service: 25, job: 10, bucket: 10 } as const;
 
 export const DRAFT = "draft";
 
@@ -63,6 +67,8 @@ export interface EnvCell {
 	deployment: Deployment | undefined;
 	/** The schedule in words for a job, "—" before it has one; undefined for a service. */
 	schedule: string | undefined;
+	/** The region a bucket is stored in; undefined for other types. */
+	bucketRegion: string | undefined;
 }
 
 export interface ResourceRow {
@@ -104,13 +110,15 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 	const active =
 		deployments.find((d) => d.id === activeId) ?? deployments.find((d) => d.environmentId === environment.id);
 	const image = active === undefined ? "" : deploymentImage(active);
+	const bucketRegion =
+		resource.type === ResourceType.BUCKET ? configuredBucket(resource, environment.id)?.region : undefined;
 	return {
 		status: status.status,
 		rollout: rolloutState(status.regions),
 		tag: image === "" ? "" : imageVersion(image),
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
-		regions: status.regions.map((r) => r.region),
+		regions: bucketRegion === undefined ? status.regions.map((r) => r.region) : [bucketRegion],
 		regionReplicas: status.regions.map((r) => ({
 			region: r.region,
 			ready: r.readyReplicas,
@@ -121,6 +129,7 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
 		deployment: active,
 		schedule: resource.type === ResourceType.JOB ? jobSchedule(resource, environment.id, active) || "—" : undefined,
+		bucketRegion,
 	};
 }
 
@@ -171,7 +180,7 @@ export function buildRows(
 			cells,
 			deployments: mine,
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
-			address: environmentDomain(resource, activeEnvironmentId),
+			address: resource.type === ResourceType.BUCKET ? null : environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : imageName(deploymentImage(latest)),
 			createdMs: tsMs(resource.createdAt),
 		};
@@ -224,6 +233,18 @@ export function replicasLabel(row: ListRow): string | null {
 }
 
 export const ENV_PREFIX = "env-";
+
+/** The options a table that sorts on the server takes for its sort state. */
+export function serverSorting(sorting: ColumnSort[], onSort: (sort: ColumnSort) => void) {
+	return {
+		manualSorting: true,
+		state: { sorting },
+		onSortingChange: (updater: Updater<ColumnSort[]>) => {
+			const next = functionalUpdate(updater, sorting)[0];
+			if (next !== undefined) onSort(next);
+		},
+	} as const;
+}
 
 export function linkEnvironment(row: ResourceRow, environments: Environment[], active: Environment | undefined) {
 	if (active !== undefined && row.cells.has(active.id)) return active;
@@ -279,6 +300,13 @@ export function tableSearch(search: string): string {
 	const kept = new URLSearchParams([...params].filter(([key]) => TABLE_PARAM_KEYS.has(key)));
 	const text = kept.toString();
 	return text === "" ? "" : `?${text}`;
+}
+
+/** The resources page's query string for one type, with the search, filters and sort of the page it links from. */
+export function typeSearch(search: string, type: string): string {
+	const params = new URLSearchParams(tableSearch(search));
+	params.set("type", type);
+	return `?${params.toString()}`;
 }
 
 export interface Filters {

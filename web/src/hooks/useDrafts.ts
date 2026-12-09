@@ -5,13 +5,16 @@ import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
 import {
 	addDraft,
 	draftsKey,
+	editBucketDraft,
 	editDraft,
 	parseDrafts,
 	removeDraft,
+	setDraftDescription,
 	setDraftImage,
 	setDraftName,
 	setDraftProgress,
 	type Draft,
+	type BucketEdits,
 	type DraftEdits,
 } from "@/lib/drafts";
 import { useStoredJSON } from "@/lib/storage";
@@ -30,6 +33,8 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		drafts,
 		create: (draft: Draft) => change((all) => addDraft(all, draft)),
 		edit: (id: string, edits: DraftEdits) => change((all) => editDraft(all, id, edits)),
+		editBucket: (id: string, edits: BucketEdits) => change((all) => editBucketDraft(all, id, edits)),
+		setDescription: (id: string, description: string) => change((all) => setDraftDescription(all, id, description)),
 		setImage: (id: string, image: string) => change((all) => setDraftImage(all, id, image)),
 		setName: (id: string, name: string) => change((all) => setDraftName(all, id, name)),
 		setProgress: (id: string, progress: SourceProgress) => change((all) => setDraftProgress(all, id, progress)),

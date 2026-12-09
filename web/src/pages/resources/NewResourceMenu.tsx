@@ -1,7 +1,7 @@
 import {
 	ArchiveIcon,
 	ChevronDownIcon,
-	ClockIcon,
+	CirclePlayIcon,
 	DatabaseIcon,
 	ListOrderedIcon,
 	PlusIcon,
@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
 import {
@@ -19,30 +18,29 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { TYPE_FILTERS } from "@/pages/resources/table";
 
-const ICONS: Record<number, ReactNode> = {
-	[ResourceType.SERVICE]: <ServerIcon />,
-	[ResourceType.DATABASE]: <DatabaseIcon />,
-	[ResourceType.CACHE]: <ZapIcon />,
-	[ResourceType.QUEUE]: <ListOrderedIcon />,
-	[ResourceType.BUCKET]: <ArchiveIcon />,
-	[ResourceType.JOB]: <ClockIcon />,
-};
+const SOON: { label: string; icon: ReactNode }[] = [
+	{ label: "Database", icon: <DatabaseIcon /> },
+	{ label: "Cache", icon: <ZapIcon /> },
+	{ label: "Queue", icon: <ListOrderedIcon /> },
+];
 
 export function NewResourceMenu({
 	serviceHref,
 	jobHref,
+	bucketHref,
 	disabled,
 }: {
 	serviceHref: string;
 	jobHref: string;
+	bucketHref: string;
 	disabled: boolean;
 }) {
-	const links: Partial<Record<ResourceType, { href: string; label: string }>> = {
-		[ResourceType.SERVICE]: { href: serviceHref, label: "New service" },
-		[ResourceType.JOB]: { href: jobHref, label: "New job" },
-	};
+	const links = [
+		{ href: serviceHref, label: "New service", icon: <ServerIcon /> },
+		{ href: jobHref, label: "New job", icon: <CirclePlayIcon /> },
+		{ href: bucketHref, label: "New bucket", icon: <ArchiveIcon /> },
+	];
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger disabled={disabled} render={<Button />}>
@@ -50,22 +48,20 @@ export function NewResourceMenu({
 				New resource
 				<ChevronDownIcon className="opacity-70" />
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-[230px]">
-				{TYPE_FILTERS.map((t) => {
-					const link = links[t.type];
-					return link !== undefined ? (
-						<DropdownMenuItem key={t.value} render={<Link to={link.href} />}>
-							<span className="flex text-fg3">{ICONS[t.type]}</span>
-							{link.label}
-						</DropdownMenuItem>
-					) : (
-						<DropdownMenuItem key={t.value} disabled className="data-disabled:opacity-100">
-							<span className="flex text-fg3">{ICONS[t.type]}</span>
-							<span className="flex-1 text-fg3">{t.label}</span>
-							<span className="text-[11.5px] text-fg3">Soon</span>
-						</DropdownMenuItem>
-					);
-				})}
+			<DropdownMenuContent align="end" aria-label="Resource types" className="w-[230px]">
+				{links.map((link) => (
+					<DropdownMenuItem key={link.label} render={<Link to={link.href} />}>
+						<span className="flex text-fg3">{link.icon}</span>
+						{link.label}
+					</DropdownMenuItem>
+				))}
+				{SOON.map((type) => (
+					<DropdownMenuItem key={type.label} disabled className="data-disabled:opacity-100">
+						<span className="flex text-fg3">{type.icon}</span>
+						<span className="flex-1 text-fg3">{type.label}</span>
+						<span className="text-[11.5px] text-fg3">Soon</span>
+					</DropdownMenuItem>
+				))}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

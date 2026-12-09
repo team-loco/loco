@@ -8,9 +8,9 @@ import { describe, expect, test } from "bun:test";
 import { createLoader, createSerializer } from "nuqs";
 import { DeploymentSchema, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentSchema } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceSchema, ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceStatus, ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import type { Draft } from "@/lib/drafts";
+import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 
 import { resourceColumns } from "./columns";
 
@@ -24,6 +24,7 @@ import {
 	replicasLabel,
 	tableParsers,
 	tableSearch,
+	typeSearch,
 	type ListRow,
 } from "./table";
 
@@ -116,8 +117,8 @@ function deployment(id: string, env: string, image: string, createdMs: number): 
 	});
 }
 
-function draft(name: string, edits: Draft["edits"] = {}): Draft {
-	return { id: `d-${name}`, name, slug: name, image: `ghcr.io/acme/${name}:1.2`, createdMs: 5, edits };
+function draft(name: string, edits: DraftEdits = {}): ServiceDraft {
+	return { type: "service", id: `d-${name}`, name, slug: name, image: `ghcr.io/acme/${name}:1.2`, createdMs: 5, edits };
 }
 
 describe("buildRows", () => {
@@ -183,6 +184,25 @@ describe("buildRows", () => {
 		const cell = row?.cells.get("e-prod");
 		if (cell === undefined) throw new Error("no production cell");
 		expect(cellSummary(cell)).toBe("no region");
+	});
+});
+
+describe("bucket rows", () => {
+	const bucket = create(ResourceSchema, {
+		id: "uploads",
+		name: "uploads",
+		type: ResourceType.BUCKET,
+		domains: [{ domain: "uploads.onloco.app", environmentId: "e-prod" }],
+		environments: [{ environmentId: "e-prod", spec: { spec: { case: "bucket", value: { region: "us-east-1" } } } }],
+		environmentStatuses: [{ environmentId: "e-prod", status: ResourceStatus.HEALTHY, regions: [{ region: "x" }] }],
+	});
+
+	test("a bucket's cell carries its configured region and its row has no address", () => {
+		const [row] = buildRows([bucket], [[]], envs, "e-prod");
+		expect(row?.cells.get("e-prod")?.bucketRegion).toBe("us-east-1");
+		expect(row?.cells.get("e-prod")?.regions).toEqual(["us-east-1"]);
+		expect(row?.address).toBeNull();
+		expect(row?.replicas).toBeNull();
 	});
 });
 
@@ -316,5 +336,10 @@ describe("tableSearch", () => {
 		const search = "?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc&page=x&size=50&cols=a";
 		expect(tableSearch(search)).toBe("?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc");
 		expect(tableSearch("?size=50")).toBe("");
+	});
+
+	test("typeSearch sets the type on the kept search, filters and sort", () => {
+		expect(typeSearch("?env=staging&q=api&type=service&page=x", "job")).toBe("?env=staging&q=api&type=job");
+		expect(typeSearch("", "bucket")).toBe("?type=bucket");
 	});
 });

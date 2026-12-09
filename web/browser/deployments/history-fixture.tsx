@@ -148,7 +148,10 @@ export function historyFixture() {
 	const api = dashboardApi()
 		.on(ResourceService, {
 			getResource: () => ({ resource }),
-			listWorkspaceResources: () => ({ resources: [resource], totalCount: 1 }),
+			listWorkspaceResources: (request) => {
+				const matching = request.type === ResourceType.UNSPECIFIED || request.type === resource.type ? [resource] : [];
+				return { resources: matching, totalCount: matching.length };
+			},
 		})
 		.on(EnvironmentService, {
 			listEnvironments: () => ({

@@ -277,6 +277,7 @@ test("form scaling sends fixed replicas or CPU autoscaling", () => {
 test("saved autoscaling drafts reload and serialize the same targets", () => {
 	const saved = [
 		{
+			type: "service",
 			id: "saved",
 			name: "web",
 			slug: "web",

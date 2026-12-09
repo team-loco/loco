@@ -25,6 +25,8 @@ import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@
 import { cn } from "@/lib/utils";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
+import { bucketCellLabels, objectsLabel, sizeLabel } from "./bucket-row";
+import type { BucketUsages } from "./useBucketUsage";
 import { cellSummary, isDraftRow, regionNames, rowName, type DraftRow, type EnvCell, type ListRow } from "./table";
 
 /** The request-rate series behind the traffic column. */
@@ -47,6 +49,22 @@ export interface ResourceCellValues {
 	reservationCoverage: AllocationCoverage | undefined;
 	reservationsLoading: boolean;
 	traffic: TrafficCellValues;
+	buckets: BucketUsages;
+}
+
+/** The cell values of rows that show no reservations or traffic, such as jobs and buckets. */
+export function plainCells(
+	base: Pick<ResourceCellValues, "orgId" | "workspaceId" | "environments" | "active" | "nowMs" | "creators">,
+	buckets: BucketUsages,
+): ResourceCellValues {
+	return {
+		...base,
+		reservations: new Map(),
+		reservationCoverage: undefined,
+		reservationsLoading: false,
+		traffic: { points: [], deploys: new Map(), loading: false, failed: false },
+		buckets,
+	};
 }
 
 export const ResourceCellContext = createContext<ResourceCellValues | null>(null);
@@ -93,16 +111,24 @@ function ReplicaPips({ desired, ready, degraded }: { desired: number; ready: num
 	);
 }
 
-export function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
-	const { nowMs } = useCells();
+export function EnvCellView({ cell, resourceId }: { cell: EnvCell | undefined; resourceId: string }) {
+	const { nowMs, buckets } = useCells();
 	if (cell === undefined) return <span className="text-fg4">—</span>;
 	const style = resourceStatusStyle(cell.status);
+	const usage = cell.bucketRegion === undefined ? undefined : buckets.usage.get(resourceId);
+	const bucket = cell.bucketRegion === undefined ? undefined : bucketCellLabels(usage, cell.bucketRegion);
+	const summary = bucket?.summary ?? cellSummary(cell);
 	const rollout = cell.rollout === undefined ? undefined : ROLLOUT_STYLE[cell.rollout];
-	const showPips = cell.schedule === undefined && cell.desired > 0;
+	const showPips = cell.schedule === undefined && cell.bucketRegion === undefined && cell.desired > 0;
+	const stored =
+		usage?.sizeBytes === undefined || usage.objects === undefined
+			? ""
+			: `${sizeLabel(usage)} in ${objectsLabel(usage)}`;
 	const tip = [
 		style.label,
 		rollout?.label ?? "",
 		cell.note,
+		stored,
 		cell.deployedMs === 0 ? "" : `deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	]
 		.filter((s) => s !== "")
@@ -110,15 +136,17 @@ export function EnvCellView({ cell }: { cell: EnvCell | undefined }) {
 	return (
 		<Tooltip>
 			<TooltipTrigger
-				render={<button type="button" aria-label={`${tip}, ${cellSummary(cell)}`} />}
+				render={<button type="button" aria-label={`${tip}, ${summary}`} />}
 				className="flex max-w-full min-w-0 flex-col items-start gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
 				<span className="flex max-w-full min-w-0 items-center gap-2">
 					<StatusGlyph glyph={style.glyph} />
-					<span className="truncate font-mono text-[12.5px] text-foreground">{cell.tag === "" ? "—" : cell.tag}</span>
+					<span className="truncate font-mono text-[12.5px] text-foreground">
+						{(bucket?.tag ?? cell.tag) === "" ? "—" : (bucket?.tag ?? cell.tag)}
+					</span>
 				</span>
 				<span className={cn("truncate font-mono text-[11.5px]", SUMMARY_TONE[style.glyph] ?? "text-fg3")}>
-					{cellSummary(cell)}
+					{summary}
 					{rollout !== undefined && (
 						<span className={SUMMARY_TONE[rollout.glyph]}>
 							{", "}
@@ -160,10 +188,16 @@ export function rowPath(row: ListRow, orgId: string, workspaceId: string, search
 	return isDraftRow(row) ? draftSearch(search, row.draft.id) : resourcePath(orgId, workspaceId, row.resource.id);
 }
 
+const TYPE_TAG: Partial<Record<ResourceType, string>> = {
+	[ResourceType.JOB]: "Job",
+	[ResourceType.BUCKET]: "Bucket",
+};
+
 export function NameCell({ row }: { row: ListRow }) {
 	const { orgId, workspaceId } = useCells();
 	const { search } = useLocation();
 	const draft = isDraftRow(row);
+	const tag = draft ? undefined : TYPE_TAG[row.resource.type];
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
 			<div className="flex min-w-0 items-center gap-2">
@@ -172,12 +206,12 @@ export function NameCell({ row }: { row: ListRow }) {
 					render={<Link to={rowPath(row, orgId, workspaceId, search)} />}
 					className="text-[14.5px] font-medium text-foreground"
 				/>
-				{!draft && row.resource.type === ResourceType.JOB && (
+				{tag !== undefined && (
 					<span
-						data-slot="job-tag"
+						data-slot="type-tag"
 						className="inline-flex h-[18px] shrink-0 items-center rounded-[4px] px-1.5 text-[11.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)]"
 					>
-						Job
+						{tag}
 					</span>
 				)}
 			</div>
@@ -193,7 +227,7 @@ export function Mono({ text }: { text: string | null }) {
 
 export function ReservationCell({ row, memory }: { row: ListRow; memory: boolean }) {
 	const { reservations, reservationCoverage, reservationsLoading } = useCells();
-	if (isDraftRow(row)) return <Mono text={null} />;
+	if (isDraftRow(row) || row.resource.type === ResourceType.BUCKET) return <Mono text={null} />;
 	if (reservationsLoading) return <Skeleton className="h-3 w-20" />;
 	const reservation = reservations.get(row.resource.id);
 	if (reservation === undefined) return <Mono text="Not reported" />;

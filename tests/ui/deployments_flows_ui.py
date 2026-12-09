@@ -1129,6 +1129,7 @@ def service(browser):
 
     def seeded_draft(name, image):
         return {
+            "type": "service",
             "id": str(uuid.uuid4()),
             "name": name,
             "slug": name,

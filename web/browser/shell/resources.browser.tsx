@@ -47,8 +47,8 @@ test("dashboard: name sorting sends descending order", async () => {
 	const api = shellApi();
 	await renderShell(`${base}?env=production`, api);
 	const name = page
-		.getByRole("table", { name: "Resources", exact: true })
-		.getByRole("button", { name: "Resource", exact: true });
+		.getByRole("table", { name: "Services", exact: true })
+		.getByRole("button", { name: "Service", exact: true });
 	await expect.element(name).toBeVisible();
 	name.element().focus();
 	await userEvent.keyboard("{Enter}{Enter}");
@@ -80,17 +80,17 @@ test("resources: the default Created column sends descending creation order", as
 	expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
 });
 
-test("new resources offer service and job while unavailable types explain Soon", async () => {
+test("new resources offer service, job and bucket while unavailable types explain Soon", async () => {
 	await renderShell(`${base}/resources?env=production`, shellApi());
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu").getByRole("menuitem");
-	const labels = ["New service", "New job", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/, /Bucket\s*Soon/];
+	const labels = ["New service", "New job", "New bucket", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
-	await expect.element(items.nth(0)).not.toHaveAttribute("aria-disabled", "true");
-	await expect.element(items.nth(1)).not.toHaveAttribute("aria-disabled", "true");
-	for (const label of ["Database", "Cache", "Queue", "Bucket"])
+	for (const index of [0, 1, 2]) await expect.element(items.nth(index)).not.toHaveAttribute("aria-disabled", "true");
+	for (const label of ["Database", "Cache", "Queue"])
 		await expect.element(page.getByRole("menuitem", { name: new RegExp(`^${label}`) })).toBeDisabled();
+	await expect.element(page.getByRole("menuitem", { name: /Blob/ })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 });
 

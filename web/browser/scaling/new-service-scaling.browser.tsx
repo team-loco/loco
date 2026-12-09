@@ -7,7 +7,7 @@ import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { type Draft } from "@/lib/drafts";
+import { type ServiceDraft } from "@/lib/drafts";
 import { DraftSheet } from "@/pages/resources/NewService";
 import { renderApp } from "../fixture";
 import {
@@ -32,7 +32,7 @@ import {
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 const drawer = () => page.getByRole("dialog", { name: "shop", exact: true });
 const deploy = () => page.getByRole("button", { name: "Deploy shop", exact: true });
-const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[];
+const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
 async function expand(name: string) {
 	const button = page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
 	await button.click();
@@ -49,7 +49,7 @@ test("the draft keeps an increase made right before autoscaling and deploys with
 	await page.getByRole("button", { name: "Increase replicas", exact: true }).click();
 	await page.getByRole("switch", { name: "Autoscaling", exact: true }).click();
 	await expect.element(page.getByText("Autoscaling, 2 to 3 replicas per region")).toBeVisible();
-	const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[];
+	const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
 	expect(stored[0]?.edits).toMatchObject({ replicas: 2, maxReplicas: 3 });
 
 	await page.getByRole("button", { name: "Deploy shop" }).click();
