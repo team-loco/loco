@@ -385,7 +385,7 @@ with session(out) as browser:
             ).to_be_visible()
             expect(page).to_have_url(re.compile(r"[?&]env=staging"))
             page.get_by_title("Switch workspace", exact=True).click()
-            page.get_by_role("menuitem", name="sibling", exact=False).click()
+            page.get_by_role("menuitem", name="sibling", exact=True).click()
             page.keyboard.press("Escape")
             page.wait_for_url("**/wks/" + activity["siblingId"] + "**")
             assert not [request for request in recorded if request["status"] >= 400], (

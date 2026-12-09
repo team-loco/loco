@@ -248,7 +248,7 @@ test("the not-found page preserves its path, omits shell navigation and restores
 		name: "Go to dashboard",
 		exact: true,
 	});
-	for (const name of ["Resources", "Logs", "Settings"])
+	for (const name of ["Resources", "Logs"])
 		await expect.element(page.getByRole("link", { name, exact: true })).not.toBeInTheDocument();
 	await expect.element(search()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: /^Command palette/ })).not.toBeInTheDocument();

@@ -71,29 +71,35 @@ test("View all opens the resources page with the table's search, filters and sor
 	});
 });
 
-test.each(["dashboard", "resources"] as const)("the %s shows one replica pip row per region", async (view) => {
-	const twoRegions = create(ResourceSchema, {
-		id: "res-0",
-		workspaceId: "wks-1",
-		slug: longName,
-		name: longName,
-		type: ResourceType.SERVICE,
-		environmentStatuses: [
-			{
-				environmentId: "env-1",
-				status: ResourceStatus.HEALTHY,
-				regions: ["us-ca-1", "us-va-1"].map((region) => ({ region, desiredReplicas: 2, readyReplicas: 2 })),
-			},
-		],
-	});
-	const api = dashboardApi().on(ResourceService, {
-		listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }),
-	});
-	await setup(view, desktop, api);
-	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
-	await expect.element(row).toBeVisible();
-	await expect.poll(() => row.element().querySelectorAll('[data-slot="replica-pips"]').length).toBe(2);
-});
+test.each(["dashboard", "resources"] as const)(
+	"the %s replicas column totals ready and desired replicas across regions",
+	async (view) => {
+		const twoRegions = create(ResourceSchema, {
+			id: "res-0",
+			workspaceId: "wks-1",
+			slug: longName,
+			name: longName,
+			type: ResourceType.SERVICE,
+			environmentStatuses: [
+				{
+					environmentId: "env-1",
+					status: ResourceStatus.HEALTHY,
+					regions: [
+						{ region: "us-ca-1", desiredReplicas: 2, readyReplicas: 2 },
+						{ region: "us-va-1", desiredReplicas: 2, readyReplicas: 1 },
+					],
+				},
+			],
+		});
+		const api = dashboardApi().on(ResourceService, {
+			listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }),
+		});
+		await setup(view, desktop, api);
+		const row = resourcesTable().getByRole("row").filter({ hasText: longName });
+		await expect.element(row).toBeVisible();
+		await expect.element(row).toMatchTextContent("3/4");
+	},
+);
 
 test("last deploy shows the newest deployment when regions run different ones", async () => {
 	const deployment = (id: string, region: string, tag: string, ageMs: number) =>
@@ -177,19 +183,45 @@ test("a region only a draft uses is a choice in the region filter", async () => 
 	await expect.element(page.getByRole("menuitemradio", { name: /^us-draft-1\b/ })).toBeVisible();
 });
 
-test("the table shows the selected environment's status column", async () => {
-	const api = dashboardApi().on(EnvironmentService, {
-		listEnvironments: () => ({
-			environments: [
-				{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
-				{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
-			],
-		}),
+test("the status, version and replicas columns follow the selected environment", async () => {
+	const staged = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.SERVICE,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.HEALTHY,
+				regions: [{ region: "us-ca-1", desiredReplicas: 1, readyReplicas: 1 }],
+			},
+			{
+				environmentId: "env-2",
+				status: ResourceStatus.DEGRADED,
+				regions: [{ region: "us-ca-1", desiredReplicas: 3, readyReplicas: 1 }],
+			},
+		],
 	});
+	const api = dashboardApi()
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [
+					{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
+					{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
+				],
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: () => ({ resources: [staged], totalCount: 1 }),
+		});
 	await setup("dashboard", desktop, api, "?env=staging");
 	const table = resourcesTable();
-	await expect.element(table.getByRole("columnheader", { name: "Staging", exact: true })).toBeVisible();
-	await expect.element(table.getByRole("columnheader", { name: "Production", exact: true })).not.toBeInTheDocument();
+	for (const name of ["Status", "Version", "Replicas"])
+		await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();
+	const row = table.getByRole("row").filter({ hasText: longName });
+	await expect.element(row).toMatchTextContent("Degraded");
+	await expect.element(row).toMatchTextContent("1/3");
 });
 
 test("a saved draft opens from its dashboard row menu", async () => {

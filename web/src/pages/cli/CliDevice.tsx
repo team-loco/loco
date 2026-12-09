@@ -24,11 +24,12 @@ function DeviceDetails({ userCode }: { userCode: string }) {
 	const code = userCode.replace(/[^a-z0-9]/gi, "");
 	const device = useQuery(getDeviceLogin, { userCode }, { enabled: code.length === USER_CODE_LENGTH, retry: false });
 	if (device.data === undefined) return null;
-	const { label, detail } = describeDevice(device.data.userAgent, device.data.ipAddress);
+	const { label, system, version } = describeDevice(device.data.userAgent, device.data.ipAddress);
 	const requested = maybeTsMs(device.data.requestedAt);
 	const rows = [
 		["Device", label],
-		["System", detail],
+		["System", system],
+		["Version", version],
 		["IP address", device.data.ipAddress],
 		[
 			"Requested",

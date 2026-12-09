@@ -156,6 +156,15 @@ export function ActiveSessions() {
 	);
 }
 
+function SessionChip({ term, value }: { term: string; value: string }) {
+	if (value === "") return null;
+	return (
+		<Badge size="sm" title={term} aria-label={`${term} ${value}`} className="font-mono font-normal text-fg2">
+			{value}
+		</Badge>
+	);
+}
+
 function sessionIcon(session: Session) {
 	if (session.kind === SessionKind.CLI) return TerminalIcon;
 	if (/iPhone|Android/.test(session.userAgent)) return SmartphoneIcon;
@@ -176,7 +185,7 @@ function sessionColumns(
 			enableHiding: false,
 			meta: { grow: true, fit: true, fitMax: 480 },
 			cell: ({ row: { original: session } }) => {
-				const { label, detail, ipAddress } = describeSession(session);
+				const { label, system, version, ipAddress } = describeSession(session);
 				const Icon = sessionIcon(session);
 				return (
 					<div className="flex min-w-0 items-center gap-3">
@@ -190,8 +199,12 @@ function sessionColumns(
 									</Badge>
 								)}
 							</div>
-							{(detail !== "" || ipAddress !== "") && (
-								<CellText text={[detail, ipAddress].filter(Boolean).join(", ")} className="text-[12.5px] text-fg3" />
+							{(system !== "" || ipAddress !== "") && (
+								<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+									<SessionChip term="System" value={system} />
+									<SessionChip term="Version" value={version} />
+									<SessionChip term="IP address" value={ipAddress} />
+								</div>
 							)}
 						</div>
 					</div>

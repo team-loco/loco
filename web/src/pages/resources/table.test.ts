@@ -18,7 +18,6 @@ import {
 	ALL,
 	buildRows,
 	FILTER_URL_KEYS,
-	cellSummary,
 	draftRows,
 	linkEnvironment,
 	replicasLabel,
@@ -48,7 +47,7 @@ function withTable<R>(rows: ListRow[], sorting: ColumnSort, read: (table: DataTa
 const prod = create(EnvironmentSchema, { id: "e-prod", slug: "production" });
 const staging = create(EnvironmentSchema, { id: "e-stg", slug: "staging" });
 const envs = [prod, staging];
-const columns = resourceColumns(envs, undefined);
+const columns = resourceColumns();
 
 interface RegionSeed {
 	region: string;
@@ -143,7 +142,6 @@ describe("buildRows", () => {
 		expect(cell.tag).toBe("v2");
 		expect(cell.deployedMs).toBe(2500);
 		expect(cell.note).toBe("Back-off restarting");
-		expect(cellSummary(cell)).toBe("2/3, us-va-1 +1");
 		expect(row?.cells.has("e-stg")).toBe(false);
 		expect(row?.image).toBe("ghcr.io/acme/api");
 		expect(row === undefined ? null : replicasLabel(row)).toBe("1–3");
@@ -172,18 +170,6 @@ describe("buildRows", () => {
 		const [inStaging] = buildRows([api], [[scaled]], envs, "e-stg");
 		expect(inStaging === undefined ? null : replicasLabel(inStaging)).toBe("1–3");
 	});
-
-	test("an environment with no reported regions says no region", () => {
-		const [row] = buildRows(
-			[resource("api", [{ env: "e-prod", status: ResourceStatus.HEALTHY, regions: [] }])],
-			[[]],
-			envs,
-			undefined,
-		);
-		const cell = row?.cells.get("e-prod");
-		if (cell === undefined) throw new Error("no production cell");
-		expect(cellSummary(cell)).toBe("no region");
-	});
 });
 
 describe("sort", () => {
@@ -197,9 +183,8 @@ describe("sort", () => {
 				.map((column) => [column.id, column.getFirstSortDir()]),
 		);
 		expect(Object.fromEntries(first)).toEqual({
+			status: "asc",
 			name: "asc",
-			"env-production": "asc",
-			"env-staging": "asc",
 			regions: "asc",
 			replicas: "desc",
 			deploy: "desc",
@@ -242,9 +227,9 @@ describe("linkEnvironment", () => {
 
 describe("URL state", () => {
 	const shown = {
-		"env-production": true,
-		"env-staging": false,
-		regions: false,
+		status: true,
+		version: true,
+		regions: true,
 		"reserved-cpu": true,
 		"reserved-memory": true,
 		replicas: true,
@@ -262,7 +247,7 @@ describe("URL state", () => {
 
 	test("defaults leave the URL alone and keep unrelated params", () => {
 		const state = load("?env=staging");
-		expect(state.sort).toEqual({ id: "env-production", desc: false });
+		expect(state.sort).toEqual({ id: "status", desc: false });
 		expect(state.cols).toEqual(shown);
 		expect(serialize("?env=staging", state)).toBe("?env=staging");
 	});
@@ -276,11 +261,11 @@ describe("URL state", () => {
 			sort: { id: "created", desc: true },
 			page: ["t1", "t2"],
 			size: 50 as const,
-			cols: { ...shown, "env-production": false, "env-staging": true, cost: false, image: true },
+			cols: { ...shown, version: false, cost: false, image: true },
 		};
 		const written = serialize(state);
 		expect(new URLSearchParams(written).get("cols")).toBe(
-			"env-staging,reserved-cpu,reserved-memory,replicas,traffic,last,deploy,image,created",
+			"status,regions,reserved-cpu,reserved-memory,replicas,traffic,last,deploy,image,created",
 		);
 		expect(load(written)).toEqual(state);
 	});
@@ -288,7 +273,7 @@ describe("URL state", () => {
 	test("ignores values the table cannot show", () => {
 		const state = load("?status=bogus&sort=image.asc&size=7&cols=nope,size");
 		expect(state.status).toBe(ALL);
-		expect(state.sort.id).toBe("env-production");
+		expect(state.sort.id).toBe("status");
 		expect(state.size).toBe(25);
 		expect(state.page).toEqual([]);
 		expect(Object.entries(state.cols).filter(([, on]) => on)).toEqual([]);
@@ -297,17 +282,6 @@ describe("URL state", () => {
 	test("an empty column list hides every optional column", () => {
 		const { cols } = load("?cols=");
 		expect(Object.values(cols).some((on) => on)).toBe(false);
-	});
-});
-
-describe("selected environment", () => {
-	const load = createLoader(tableParsers(resourceColumns(envs, staging)), { urlKeys: FILTER_URL_KEYS });
-
-	test("its status column shows and sorts by default", () => {
-		const state = load("?env=staging");
-		expect(state.sort).toEqual({ id: "env-staging", desc: false });
-		expect(state.cols["env-staging"]).toBe(true);
-		expect(state.cols["env-production"]).toBe(false);
 	});
 });
 

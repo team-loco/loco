@@ -45,7 +45,8 @@ test("literal Unicode paths remain separate across regions and percentiles", () 
 	const series = pathLatencySeries(buckets, "p95");
 	expect(series.map((s) => s.points[0]?.v)).toEqual([50, 90]);
 	expect(new Set(series.map((s) => s.key)).size).toBe(2);
-	expect(series[0]?.name).toBe("/café/123 · a");
+	expect(series[0]?.name).toBe("/café/123");
+	expect(series[0]?.group).toBe("a");
 });
 
 test("path colors distinguish paths while line styles distinguish regions", () => {

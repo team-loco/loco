@@ -54,8 +54,6 @@ export interface EnvCell {
 	ready: number;
 	desired: number;
 	regions: string[];
-	/** The replicas of each region, in region order. */
-	regionReplicas: { region: string; ready: number; desired: number }[];
 	note: string;
 	deployedMs: number;
 	spec: ServiceDeploymentSpec | JobDeploymentSpec | undefined;
@@ -111,11 +109,6 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
 		regions: status.regions.map((r) => r.region),
-		regionReplicas: status.regions.map((r) => ({
-			region: r.region,
-			ready: r.readyReplicas,
-			desired: r.desiredReplicas,
-		})),
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
@@ -201,16 +194,6 @@ export function draftRows(
 	});
 }
 
-export function cellSummary(
-	cell: Pick<EnvCell, "ready" | "desired" | "regions"> & { schedule?: string | undefined },
-): string {
-	if (cell.regions.length === 0) return "no region";
-	const [first = "", ...rest] = cell.regions;
-	const more = rest.length > 0 ? ` +${rest.length.toString()}` : "";
-	const lead = cell.schedule ?? `${cell.ready.toString()}/${cell.desired.toString()}`;
-	return `${lead}, ${first}${more}`;
-}
-
 /** The regions a row runs in, across its environments; a draft's chosen regions. */
 export function regionNames(row: ListRow): string[] {
 	if (isDraftRow(row)) return row.regions;
@@ -222,8 +205,6 @@ export function replicasLabel(row: ListRow): string | null {
 	const { min, max } = row.replicas;
 	return min === max ? min.toString() : `${min.toString()}–${max.toString()}`;
 }
-
-export const ENV_PREFIX = "env-";
 
 export function linkEnvironment(row: ResourceRow, environments: Environment[], active: Environment | undefined) {
 	if (active !== undefined && row.cells.has(active.id)) return active;
@@ -301,7 +282,7 @@ export function filtersActive(filter: Filters): boolean {
 
 function defaultSort(columns: readonly TableColumn[]): ColumnSort {
 	return {
-		id: columns.find((c) => c.id.startsWith(ENV_PREFIX) && c.meta?.defaultHidden !== true)?.id ?? "name",
+		id: columns.some((c) => c.id === "status") ? "status" : "name",
 		desc: false,
 	};
 }

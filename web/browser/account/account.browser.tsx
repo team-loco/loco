@@ -190,7 +190,7 @@ test("active sessions retry reads, label devices and allow retrying a failed inl
 		.getByRole("row")
 		.filter({ has: page.getByRole("cell") })
 		.filter({ hasText: "Loco CLI on build-box" });
-	await expect.element(cli).toMatchTextContent("macOS arm64, v1.2.3, 203.0.113.9");
+	await expect.element(cli).toMatchTextContent("macOS arm64v1.2.3203.0.113.9");
 	await expect.element(cli.getByText("1h ago", { exact: true })).toBeVisible();
 	await expect.element(sessions.getByRole("columnheader", { name: "Signed in" })).toBeVisible();
 	const signOut = cli.getByRole("button", { name: "Sign out Loco CLI on build-box session" });

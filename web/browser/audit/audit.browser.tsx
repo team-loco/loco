@@ -69,7 +69,7 @@ test("pager labels times and keyboard resizing changes the Time column", async (
 test("drawer wraps and copies JSON, navigates records and closes its menu before the drawer", async () => {
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	const { router } = await setup();
-	await row("Created a resource").first().click();
+	await row("resource.created").first().click();
 	await expect.element(drawer().getByRole("heading", { name: "Created a resource", exact: true })).toBeVisible();
 	await expect.element(drawer().getByText("Time", { exact: true })).toBeVisible();
 	const raw = drawer().element().querySelector("pre")!;
@@ -131,7 +131,7 @@ test("column removal and restoration retain Event ID order and distinct copyable
 
 test("denied records expose repeat count and credentials, and changed fields retain masked values", async () => {
 	await setup();
-	const denied = row("Removed a webhook");
+	const denied = row("webhook.deleted");
 	await expect.element(denied).toMatchTextContent("Denied ×11");
 	await expect.element(denied).toMatchTextContent("via CLI");
 	await denied.click();
@@ -142,7 +142,7 @@ test("denied records expose repeat count and credentials, and changed fields ret
 		.toHaveTextContent("Denied ×11 needs workspace admin");
 	await expect.element(drawer().getByRole("button", { name: /^Changes \(/ })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
-	const scaled = row("Scaled a resource");
+	const scaled = row("resource.scaled");
 	await expect.element(scaled).toMatchTextContent("via the dashboard");
 	expect(scaled.element().querySelector('[data-slot="outcome"]')).toBeNull();
 	await scaled.click();
@@ -174,10 +174,10 @@ test("custom and preset ranges send bounds, hide stale rows while pending and di
 	await range.getByRole("tab", { name: "Relative", exact: true }).click();
 	await expect.element(range.getByRole("group", { name: "Presets" }).getByRole("button")).toHaveLength(4);
 	await range.getByRole("button", { name: /Past 30 days/ }).click();
-	await expect.element(table().getByRole("row").filter({ hasText: "Created a resource" })).not.toBeInTheDocument();
+	await expect.element(table().getByRole("row").filter({ hasText: "resource.created" })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: "Older events", exact: true })).toBeDisabled();
 	held.release({ records });
-	await expect.element(row("Created a resource")).toHaveLength(2);
+	await expect.element(row("resource.created")).toHaveLength(2);
 	expect(new URLSearchParams(router.state.location.search).get("range")).toBe("30d");
 	expect(new URLSearchParams(router.state.location.search).has("from")).toBe(false);
 	await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeEnabled();
@@ -199,7 +199,7 @@ test("event options retain Access ordering and send the chosen types as actions"
 
 test("the actor filter sends a principal ID, or a type for Loco's own records", async () => {
 	const { api } = await setup();
-	await expect.element(row("Created a resource")).toHaveLength(2);
+	await expect.element(row("resource.created")).toHaveLength(2);
 	await page.getByRole("button", { name: "Actor", exact: true }).click();
 	await page.getByRole("option", { name: /^Loco System/ }).click();
 	await expect
@@ -363,11 +363,11 @@ test("a refused audit stream preserves history and reconnects explicitly", async
 	await setup(api, "?live=1");
 	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
 	await expect.element(notice).toMatchTextContent("HTTP 403");
-	await expect.element(row("Created a resource")).toHaveLength(2);
+	await expect.element(row("resource.created")).toHaveLength(2);
 	const count = api.requests(AuditService, "streamAudit").length;
 	refused = false;
 	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
 	await expect.poll(() => api.requests(AuditService, "streamAudit").length).toBeGreaterThan(count);
 	await expect.element(notice).not.toBeInTheDocument();
-	await expect.element(row("Created a resource")).toHaveLength(2);
+	await expect.element(row("resource.created")).toHaveLength(2);
 });

@@ -27,6 +27,8 @@ import { formatAxisTime, formatDateTime, timeAxis } from "@/lib/time";
 export interface ChartSeries {
 	key: string;
 	name: string;
+	/** Heading the tooltip lists this series under, such as its region. */
+	group?: string;
 	color: string;
 	dashed: boolean;
 	dash?: string;
@@ -167,24 +169,29 @@ function MetricTooltip({
 				<span>{formatDateTime(t, true, false, timePref)}</span>
 				<span>{unit ?? "% of limit"}</span>
 			</div>
-			{shown.map(({ s, v }) => (
-				<div
-					key={s.key}
-					data-tooltip-row
-					className={cn("flex items-start gap-2 py-0.5", highlight === s.key && "font-medium")}
-				>
-					<span className="mt-1 size-2 shrink-0 rounded-[2px]" style={{ background: s.color }} />
-					<span className="min-w-0 flex-1 text-fg2 [overflow-wrap:anywhere]">{s.name}</span>
-					{unit === undefined ? (
-						<>
-							<span className="shrink-0 font-mono tabular-nums">
-								{fmt((v / PERCENT) * (limitAt(s.limits, t) ?? 0))}
-							</span>
-							<span className="w-12 shrink-0 text-right font-mono text-fg3 tabular-nums">{formatPercent(v)}</span>
-						</>
-					) : (
-						<span className="shrink-0 font-mono tabular-nums">{fmt(v)}</span>
-					)}
+			{[...Map.groupBy(shown, ({ s }) => s.group ?? "")].map(([group, rows], i) => (
+				<div key={group} className={cn(i > 0 && "mt-1.5")}>
+					{group !== "" && <div className="pt-0.5 pb-0.5 font-mono text-[11px] text-fg3">{group}</div>}
+					{rows.map(({ s, v }) => (
+						<div
+							key={s.key}
+							data-tooltip-row
+							className={cn("flex items-start gap-2 py-0.5", highlight === s.key && "font-medium")}
+						>
+							<span className="mt-1 size-2 shrink-0 rounded-[2px]" style={{ background: s.color }} />
+							<span className="min-w-0 flex-1 text-fg2 [overflow-wrap:anywhere]">{s.name}</span>
+							{unit === undefined ? (
+								<>
+									<span className="shrink-0 font-mono tabular-nums">
+										{fmt((v / PERCENT) * (limitAt(s.limits, t) ?? 0))}
+									</span>
+									<span className="w-12 shrink-0 text-right font-mono text-fg3 tabular-nums">{formatPercent(v)}</span>
+								</>
+							) : (
+								<span className="shrink-0 font-mono tabular-nums">{fmt(v)}</span>
+							)}
+						</div>
+					))}
 				</div>
 			))}
 			{more > 0 && <div className="mt-1.5 h-5 text-fg3">+{more} more</div>}

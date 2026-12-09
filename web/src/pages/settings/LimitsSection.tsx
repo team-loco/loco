@@ -65,6 +65,7 @@ const COLUMNS: DataColumn<Row>[] = [
 	},
 	{
 		id: "per",
+		enableHiding: false,
 		header: "Counted per",
 		size: 200,
 		minSize: 100,
@@ -73,6 +74,7 @@ const COLUMNS: DataColumn<Row>[] = [
 	},
 	{
 		id: "used",
+		enableHiding: false,
 		header: "In use",
 		size: 110,
 		minSize: 72,
@@ -81,6 +83,7 @@ const COLUMNS: DataColumn<Row>[] = [
 	},
 	{
 		id: "limit",
+		enableHiding: false,
 		header: "Limit",
 		size: 160,
 		minSize: 100,

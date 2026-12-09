@@ -60,11 +60,14 @@ test("activity restores focus and shell navigation keeps workspace links, curren
 	await drawer.getByRole("button", { name: "Close workspace activity", exact: true }).click();
 	await expect.element(drawer).not.toBeInTheDocument();
 	await expect.element(activity).toHaveFocus();
-	for (const name of ["Resources", "Dashboard", "Settings"]) {
+	for (const name of ["Resources", "Dashboard"]) {
 		const link = sidebar().getByRole("link", { name, exact: true });
 		await link.click();
 		await expect.element(link).toHaveAttribute("aria-current", "page");
 	}
+	await page.getByTitle("Switch workspace", { exact: true }).click();
+	await page.getByRole("menuitem", { name: "Settings for shared", exact: true }).click();
+	expect(router.state.location.pathname).toBe(`${base}/settings`);
 	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
 	await expect
 		.poll(() => {
@@ -92,11 +95,7 @@ test("activity restores focus and shell navigation keeps workspace links, curren
 	resourcesLink.element().focus();
 	await userEvent.keyboard("{Enter}");
 	await expect.element(resourcesLink).toHaveAttribute("aria-current", "page");
-	const settings = sidebar().getByRole("link", { name: "Settings", exact: true });
-	settings.element().focus();
-	await userEvent.keyboard("{Enter}");
-	await expect.element(settings).toHaveAttribute("aria-current", "page");
-	expect(router.state.location.pathname).toBe(`${base}/settings`);
+	expect(router.state.location.pathname).toBe(`${base}/resources`);
 	await activity.hover();
 	await activity.click();
 	await userEvent.keyboard("{Escape}");

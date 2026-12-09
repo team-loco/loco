@@ -168,11 +168,13 @@ with session(out) as browser:
     expect(page.get_by_role("table", name="Audit events")).not_to_contain_text("ledger")
     events = page.get_by_role("table", name="Audit events")
     expect(
-        events.locator("tbody tr[data-interactive]").filter(has_text="Invited someone")
+        events.locator("tbody tr[data-interactive]").filter(
+            has_text="invitation.created"
+        )
     ).to_contain_text("newhire@acme.test")
     expect(
         events.locator("tbody tr[data-interactive]")
-        .filter(has_text="Deleted a resource")
+        .filter(has_text="resource.delete_requested")
         .first
     ).to_contain_text("retired")
 
@@ -200,9 +202,7 @@ with session(out) as browser:
         "loco.workspace.v1.WorkspaceService/UpdateWorkspace",
         {"workspaceId": shared, "description": "live audit update"},
     )
-    expect(rows.first).to_contain_text(
-        "Changed the workspace description", timeout=15000
-    )
+    expect(rows.first).to_contain_text("workspace.updated", timeout=15000)
     # Synthetic earlier created_at models a transaction begun before the page mounted.
     sql(
         state,
@@ -268,7 +268,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     token_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
-        .filter(has_text="Added a webhook")
+        .filter(has_text="webhook.created")
     )
     expect(token_row).to_contain_text("deploy-bot")
     expect(token_row).to_contain_text("Workspace token")
@@ -287,7 +287,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     created_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
-        .filter(has_text="Deleted a resource")
+        .filter(has_text="resource.delete_requested")
         .first
     )
     expect(created_row).to_contain_text("shared")

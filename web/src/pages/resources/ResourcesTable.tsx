@@ -105,7 +105,7 @@ export function ResourcesTable({
 	const creators = new Map(
 		(members.data?.members ?? []).map((m) => [m.userId, userLabel({ name: m.userName, email: m.userEmail })]),
 	);
-	const columns = useMemo(() => resourceColumns(environments, active), [environments, active]);
+	const columns = useMemo(() => resourceColumns(), []);
 	const parsers = useMemo(() => tableParsers(columns), [columns]);
 	const [state, setState] = useQueryStates(parsers, {
 		history: "replace",
@@ -126,7 +126,7 @@ export function ResourcesTable({
 	};
 
 	// The counts ignore the status filter, as the region counts do.
-	const order = resourcesOrder(state.sort, environments, active?.id);
+	const order = resourcesOrder(state.sort, active?.id);
 	const counted = {
 		workspaceId,
 		query: filter.query.trim(),

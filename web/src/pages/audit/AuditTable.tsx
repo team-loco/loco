@@ -27,18 +27,13 @@ function ActorBadge({ row }: { row: AuditRow }) {
 }
 
 function TextCell({ text }: { text: string }) {
-	return (
-		<CellText
-			text={text === "" ? "—" : text}
-			className={cn("font-mono text-[12px]", text === "" ? "text-fg3" : "text-fg2")}
-		/>
-	);
+	return <CellText text={text === "" ? "—" : text} className={text === "" ? "text-fg3" : "text-fg2"} />;
 }
 
 function IdCell({ id, label }: { id: string; label: string }) {
 	if (id === "") return <TextCell text="" />;
 	return (
-		<span className="flex min-w-0 items-center gap-1 font-mono text-[12px] text-fg2">
+		<span className="flex min-w-0 items-center gap-1 text-fg2">
 			<CellText text={formatShortId(id)} />
 			<CopyButton text={id} name={`Copy ${label}`} toastText={`Copied ${label}`} />
 		</span>
@@ -126,8 +121,7 @@ function auditColumns(
 			meta: { grow: true },
 			cell: ({ row: { original: row } }) => (
 				<span className="flex min-w-0 items-baseline gap-2">
-					<span className="min-w-0 truncate font-mono text-[12.5px]">{row.event.type}</span>
-					<span className="min-w-0 truncate text-fg3">({row.label})</span>
+					<span className="min-w-0 truncate">{row.event.type}</span>
 					{row.outcome !== null && (
 						<Badge
 							tone={row.outcome.tone}
@@ -174,10 +168,7 @@ function auditColumns(
 						minSize: 90,
 						maxSize: 640,
 						cell: ({ row: { original: row } }) => (
-							<CellText
-								text={row.org}
-								className={row.event.orgId === "" ? "text-fg3" : "font-mono text-[12px] text-fg2"}
-							/>
+							<CellText text={row.org} className={row.event.orgId === "" ? "text-fg3" : "text-fg2"} />
 						),
 					} satisfies DataColumn<AuditRow>,
 				]
@@ -189,7 +180,7 @@ function auditColumns(
 function AuditTime({ row, nowMs }: { row: AuditRow; nowMs: number }) {
 	const timePref = useTimePreferences();
 	return (
-		<span className="font-mono text-[12px] text-fg2" title={formatRelative(row.ms, nowMs, { past: true })}>
+		<span className="text-fg2" title={formatRelative(row.ms, nowMs, { past: true })}>
 			{formatClock(row.ms, false, timePref)}
 		</span>
 	);

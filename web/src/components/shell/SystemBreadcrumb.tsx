@@ -38,7 +38,7 @@ function Crumb({ to, children }: { to?: string; children: string }) {
 			) : (
 				<Link
 					to={to}
-					className={`${CRUMB} text-fg3 outline-none transition-colors hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring/50`}
+					className={`${CRUMB} text-fg3 outline-none transition-colors hover:bg-panel focus-visible:bg-panel`}
 				>
 					{children}
 				</Link>

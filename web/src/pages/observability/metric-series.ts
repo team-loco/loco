@@ -75,7 +75,8 @@ export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p
 			const row = rows[0]!;
 			return {
 				key,
-				name: `${row.path} · ${row.region || "Unknown region"}`,
+				name: row.path,
+				group: row.region || "Unknown region",
 				color: colors.get(row.path)!,
 				dashed: false,
 				dash: STYLES[regions.indexOf(row.region) % STYLES.length] ?? "",
@@ -92,5 +93,5 @@ export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p
 				),
 			};
 		})
-		.toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+		.toSorted((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }

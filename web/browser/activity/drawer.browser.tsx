@@ -91,7 +91,7 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	await expect.element(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
 	await page.getByRole("button", { name: /Owner$/ }).click();
-	await expect.element(page.getByRole("menuitem", { name: "Account", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("menuitem", { name: "Account settings", exact: true })).toBeVisible();
 	await userEvent.keyboard("{Escape}");
 	expect(api.requests(DeploymentService, "listDeployments")).toHaveLength(0);
 	await page.getByRole("button", { name: /^Workspace activity,/ }).click();

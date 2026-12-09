@@ -156,7 +156,7 @@ export function WorkspaceTable({
 	const sorting = sort === undefined ? [] : [{ id: sort.id, desc: sort.desc }];
 	const table = useDataTable("org-workspaces", {
 		data: rows,
-		columns,
+		columns: columns.map((column) => ({ ...column, enableHiding: false })),
 		getRowId: (workspace) => workspace.id,
 		manualSorting: true,
 		state: { sorting },

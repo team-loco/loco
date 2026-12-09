@@ -419,7 +419,7 @@ test("dates identify older traces and every row keeps its status and span count"
 		await expect.element(rows.nth(6)).toMatchTextContent(/^[A-Z][a-z]{2} \d+, \d\d:\d\d/);
 		await expect.element(rows.first()).not.toMatchTextContent(/^[A-Z][a-z]{2} \d+, /);
 		for (const row of rows.elements()) {
-			expect(row.textContent).toMatch(/(OK|Error)\d/);
+			expect(row.textContent).toMatch(/:\d\d(OK|Error).*\d$/);
 		}
 	} finally {
 		vi.useRealTimers();
@@ -512,6 +512,7 @@ test("trace names expose their HTTP path source and label gateway traces without
 					httpPath: "/cart/:id",
 					httpPathSource: "http.route",
 					platformComponents: ["loco-gateway"],
+					resourceId: "res-1",
 				},
 				{ ...summaries[1]!, rootSpanName: "checkout", httpPath: "/checkout", httpPathSource: "url.path" },
 				{ ...summaries[2]!, rootSpanName: "GET", httpPath: "/unknown", httpPathSource: "" },
@@ -523,6 +524,7 @@ test("trace names expose their HTTP path source and label gateway traces without
 	await expect.element(unknown.getByText("GET /unknown", { exact: true })).toBeVisible();
 	const gateway = page.getByRole("row", { name: "Open trace GET", exact: true }).filter({ hasText: "/cart/:id" });
 	await expect.element(gateway.getByText("Loco gateway", { exact: true })).toBeVisible();
+	await expect.element(gateway.getByText("checkout", { exact: true })).toBeVisible();
 	await gateway.getByText("GET /cart/:id", { exact: true }).hover();
 	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from http.route. The span is called GET.");
 	const app = page.getByRole("row", { name: "Open trace checkout", exact: true });

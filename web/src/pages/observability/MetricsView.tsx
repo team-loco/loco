@@ -473,12 +473,6 @@ export function MetricsView() {
 							trafficUnit,
 							(v) => trafficValue(v, trafficUnit),
 							<div className="flex flex-wrap gap-2">
-								<Choice
-									label="Traffic metric"
-									value={prefs.traffic}
-									choices={["Requests", "5xx"]}
-									onChange={(traffic) => void setPrefs({ traffic: traffic as typeof prefs.traffic })}
-								/>
 								{prefs.traffic === "Requests" && (
 									<Choice
 										label="Request display"
@@ -491,6 +485,12 @@ export function MetricsView() {
 										}
 									/>
 								)}
+								<Choice
+									label="Traffic metric"
+									value={prefs.traffic}
+									choices={["Requests", "5xx"]}
+									onChange={(traffic) => void setPrefs({ traffic: traffic as typeof prefs.traffic })}
+								/>
 							</div>,
 							prefs.traffic === "5xx" ? errorPercentSeries(series[2] ?? [], series[3] ?? []) : (series[2] ?? []),
 							prefs.traffic === "5xx" ? [3] : [],

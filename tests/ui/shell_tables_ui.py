@@ -111,7 +111,7 @@ def resources_table(page):
 
 
 def ordering(page):
-    # The default sort is the first environment's column: its status, read on the server.
+    # The default sort is the status column, read on the server for the selected environment.
     with expect_rpc(
         page,
         "ListWorkspaceResources",
@@ -124,15 +124,15 @@ def ordering(page):
     ):
         page.goto(base + "/resources?env=production")
     table = resources_table(page)
-    staging = table.get_by_role("columnheader", name="Staging EU West", exact=True)
-    expect(staging).to_have_count(0)
+    image = table.get_by_role("columnheader", name="Image", exact=True)
+    expect(image).to_have_count(0)
     table.get_by_role("button", name="Add a column", exact=True).click()
-    page.get_by_role("option", name="Staging EU West", exact=True).click()
+    page.get_by_role("option", name="Image", exact=True).click()
     page.keyboard.press("Escape")
-    expect(staging).to_be_visible()
+    expect(image).to_be_visible()
     expect(table.get_by_role("checkbox")).to_have_count(0)
     expect(
-        table.get_by_role("columnheader", name="Production", exact=True)
+        table.get_by_role("columnheader", name="Status", exact=True)
     ).to_have_attribute("aria-sort", "ascending")
 
 

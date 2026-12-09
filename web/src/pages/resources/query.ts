@@ -1,7 +1,6 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { skipToken, useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	ResourceOrder,
@@ -16,7 +15,7 @@ import { tokenPager } from "@/lib/paging";
 import type { Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
-import { ALL, DRAFT, ENV_PREFIX, NOT_DEPLOYED, STATUS_FILTERS } from "./table";
+import { ALL, DRAFT, NOT_DEPLOYED, STATUS_FILTERS } from "./table";
 
 export type ResourcesInput = MessageInitShape<typeof ListWorkspaceResourcesRequestSchema>;
 
@@ -79,15 +78,15 @@ const ORDERS: Record<string, ResourceOrder> = {
 	regions: ResourceOrder.REGION,
 	replicas: ResourceOrder.REPLICAS,
 	deploy: ResourceOrder.DEPLOYED,
+	status: ResourceOrder.STATUS,
 };
 
-/** An environment column sorts by that environment's status. */
-export function resourcesOrder(sort: Sort<string>, environments: readonly Environment[], activeId: string | undefined) {
-	const environment = environments.find((e) => `${ENV_PREFIX}${e.slug}` === sort.id);
+/** Status sorts by the selected environment's status. */
+export function resourcesOrder(sort: Sort<string>, activeId: string | undefined) {
 	return {
-		orderBy: environment === undefined ? (ORDERS[sort.id] ?? ResourceOrder.NAME) : ResourceOrder.STATUS,
+		orderBy: ORDERS[sort.id] ?? ResourceOrder.NAME,
 		descending: sort.desc,
-		sortEnvironmentId: environment?.id ?? activeId ?? "",
+		sortEnvironmentId: activeId ?? "",
 	};
 }
 
