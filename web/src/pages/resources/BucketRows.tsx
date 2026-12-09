@@ -1,6 +1,6 @@
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Link, useNavigate } from "react-router";
 
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -14,8 +14,8 @@ import { latencyLabel, objectsLabel, rateLabel, sizeLabel } from "./bucket-row";
 import { plainCells, Regions, ResourceCellContext, useCells } from "./cells";
 import { GroupHeading } from "./GroupHeading";
 import { RowActions } from "./RowActions";
-import { useResourceGroup } from "./query";
-import { buildRows, ENV_PREFIX, GROUP_PAGE_SIZES, regionNames, serverSorting, type ResourceRow } from "./table";
+import type { ResourceGroup } from "./query";
+import { buildRows, ENV_PREFIX, regionNames, serverSorting, type ResourceRow } from "./table";
 import { useBucketUsage } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -132,14 +132,18 @@ function columns(environment: Environment): DataColumn<ResourceRow>[] {
 }
 
 /** The first buckets matching the view with their status, region, request rate, size and latency; nothing while there are none. */
-export function BucketsGroup({ view, environment }: { view: ResourceView; environment: Environment }) {
+export function BucketsGroup({
+	view,
+	environment,
+	group,
+}: {
+	view: ResourceView;
+	environment: Environment;
+	group: ResourceGroup;
+}) {
 	const { orgId, workspaceId, environments } = view.cells;
 	const navigate = useNavigate();
-	const {
-		query: listed,
-		resources,
-		total,
-	} = useResourceGroup(view.listInput(ResourceType.BUCKET, GROUP_PAGE_SIZES.bucket), true);
+	const { query: listed, resources, total } = group;
 	const rows = buildRows(
 		resources,
 		resources.map(() => []),
@@ -160,13 +164,15 @@ export function BucketsGroup({ view, environment }: { view: ResourceView; enviro
 	});
 	if (listed.error !== null)
 		return <ErrorState error={listed.error} what="the buckets" rpc={listWorkspaceResources} onRetry={listed.refetch} />;
-	if (rows.length === 0) return null;
+	const loading = listed.isPending;
+	if (!loading && rows.length === 0) return null;
 	return (
 		<ResourceCellContext value={plainCells(view.cells, usage)}>
-			<GroupHeading kind="bucket" count={total} orgId={orgId} workspaceId={workspaceId} />
+			<GroupHeading kind="bucket" count={loading ? undefined : total} orgId={orgId} workspaceId={workspaceId} />
 			<DataTable
 				table={table}
 				label="Buckets"
+				loading={loading}
 				rowAction="navigate"
 				onRowClick={(row) => {
 					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }));

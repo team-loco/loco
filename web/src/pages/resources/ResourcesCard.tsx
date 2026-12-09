@@ -12,13 +12,16 @@ import type { ResourceView } from "./useResourceView";
 export function ResourcesCard({
 	view,
 	title,
+	count,
 	actions,
 	types,
 	children,
 }: {
 	view: ResourceView;
-	/** Heads the card with this title and the number of matching resources. */
+	/** Heads the card with this title and `count`. */
 	title?: string;
+	/** The number beside the title; none while it is unknown. */
+	count?: number | undefined;
 	/** Controls in the title's row. */
 	actions?: ReactNode;
 	/** The type filter's options. */
@@ -57,7 +60,7 @@ export function ResourcesCard({
 	return (
 		<Section
 			title={title}
-			count={title === undefined ? undefined : view.matched}
+			count={count}
 			actions={actions}
 			filters={filters}
 			search={

@@ -17,6 +17,7 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { BUCKET_METRICS } from "@/lib/bucket";
+import { draftsKey } from "@/lib/drafts";
 
 import { dashboardApi, desktop, longName, resources, resourcesTable, setup } from "./dashboard-fixture";
 
@@ -284,4 +285,47 @@ test("the resources page tags a bucket and shows its size, objects and region in
 	await expect.element(row.getByText("13.3 GB", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("48,210 objects, us-east-1", { exact: true })).toBeVisible();
 	await expect.element(resourcesTable().getByRole("row").filter({ hasText: longName })).toBeVisible();
+});
+
+function saveDraft() {
+	localStorage.setItem(
+		draftsKey("org-1", "wks-1", "env-1"),
+		JSON.stringify([
+			{
+				id: "draft-1",
+				name: "draft-api",
+				slug: "draft-api",
+				type: "service",
+				image: "example.invalid/draft:1",
+				createdMs: Date.now(),
+				edits: {},
+			},
+		]),
+	);
+}
+
+test("an environment with only a draft shows the draft and no empty state", async () => {
+	saveDraft();
+	await setup("dashboard", desktop, groupsApi([]));
+	await expect.element(page.getByRole("table", { name: "Services", exact: true }).getByText("draft-api")).toBeVisible();
+	await expect.element(card().getByRole("heading", { level: 3, name: /^Services\s*1$/ })).toBeVisible();
+	await expect.element(page.getByText("No resources match")).not.toBeInTheDocument();
+});
+
+test("a filter that only a draft matches shows the draft and counts it in the title", async () => {
+	saveDraft();
+	await setup("dashboard", desktop, dashboardApi(), "?env=production&q=draft");
+	await expect.element(page.getByRole("table", { name: "Services", exact: true }).getByText("draft-api")).toBeVisible();
+	await expect.element(page.getByText("No resources match")).not.toBeInTheDocument();
+});
+
+test("a type without a dashboard group shows the empty state", async () => {
+	await setup("dashboard", desktop, groupsApi(), "?env=production&type=database");
+	await expect.element(page.getByText("No resources match")).toBeVisible();
+	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
+});
+
+test("the card title counts the rows its groups show", async () => {
+	await setup("dashboard", desktop, groupsApi());
+	await expect.element(card()).toMatchTextContent(/^Resources\s*4/);
 });

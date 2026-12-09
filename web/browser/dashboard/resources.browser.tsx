@@ -295,3 +295,10 @@ test("an empty environment omits its label and keeps the creation environment an
 	expect(new URL(createLink.getAttribute("href") ?? "", location.origin).searchParams.get("env")).toBe("staging");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
 });
+
+test("a link with a page token from before the tables paged by token opens the first page", async () => {
+	const { router } = await setup("dashboard", desktop, dashboardApi(), "?env=production&page=2");
+	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).has("page")).toBe(false);
+	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+});

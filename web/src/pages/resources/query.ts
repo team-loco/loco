@@ -127,6 +127,8 @@ export function useResourceList(
 }
 
 /** One type's first page of resources with that type's own total, polled like the resources list; nothing while not wanted. */
+export type ResourceGroup = ReturnType<typeof useResourceGroup>;
+
 export function useResourceGroup(input: ResourcesInput, wanted: boolean) {
 	const query = useConnectQuery(listWorkspaceResources, wanted ? { ...input, includeTotalCount: true } : skipToken, {
 		placeholderData: keepPreviousData,

@@ -2,7 +2,7 @@ import { useNavigate } from "react-router";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listWorkspaceResources, queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceType, type JobActivity } from "@gen/loco/resource/v1/resource_pb";
+import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -24,8 +24,8 @@ import { useJobActivity } from "@/pages/job/useJobActivity";
 import { plainCells, Regions, ResourceCellContext } from "./cells";
 import { GroupHeading } from "./GroupHeading";
 import { RowActions } from "./RowActions";
-import { useResourceGroup } from "./query";
-import { buildRows, ENV_PREFIX, GROUP_PAGE_SIZES, regionNames, serverSorting, type ResourceRow } from "./table";
+import type { ResourceGroup } from "./query";
+import { buildRows, ENV_PREFIX, regionNames, serverSorting, type ResourceRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -250,15 +250,19 @@ function columns(
 }
 
 /** The first jobs matching the view, each with its last 24 hours of runs and next 24 hours of schedule on one line; nothing while there are none. */
-export function JobsGroup({ view, environment }: { view: ResourceView; environment: Environment }) {
+export function JobsGroup({
+	view,
+	environment,
+	group,
+}: {
+	view: ResourceView;
+	environment: Environment;
+	group: ResourceGroup;
+}) {
 	const { orgId, workspaceId, nowMs, environments } = view.cells;
 	const pref = useTimePreferences();
 	const navigate = useNavigate();
-	const {
-		query: listed,
-		resources,
-		total,
-	} = useResourceGroup(view.listInput(ResourceType.JOB, GROUP_PAGE_SIZES.job), true);
+	const { query: listed, resources, total } = group;
 	const { query: activity } = useJobActivity({
 		environmentId: environment.id,
 		resourceIds: resources.map((resource) => resource.id),
@@ -282,10 +286,11 @@ export function JobsGroup({ view, environment }: { view: ResourceView; environme
 	});
 	if (listed.error !== null)
 		return <ErrorState error={listed.error} what="the jobs" rpc={listWorkspaceResources} onRetry={listed.refetch} />;
-	if (rows.length === 0) return null;
+	const loading = listed.isPending;
+	if (!loading && rows.length === 0) return null;
 	return (
 		<ResourceCellContext value={plainCells(view.cells, NO_BUCKET_USAGE)}>
-			<GroupHeading kind="job" count={total} orgId={orgId} workspaceId={workspaceId} />
+			<GroupHeading kind="job" count={loading ? undefined : total} orgId={orgId} workspaceId={workspaceId} />
 			{activity.error !== null && (
 				<ErrorState
 					error={activity.error}
@@ -297,6 +302,7 @@ export function JobsGroup({ view, environment }: { view: ResourceView; environme
 			<DataTable
 				table={table}
 				label="Jobs"
+				loading={loading}
 				rowAction="navigate"
 				onRowClick={(row) => {
 					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }));
