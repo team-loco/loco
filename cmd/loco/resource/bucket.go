@@ -9,7 +9,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
-	"github.com/team-loco/loco/cmd/internal/ui"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -166,14 +165,7 @@ func writeOutputs(stdout, stderr io.Writer, outputs []*resourcev1.ResourceOutput
 
 // renderBucketStatus prints a bucket's state, region, endpoint and expiry rules in each environment.
 func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Resource) error {
-	title := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).MarginBottom(1).Render("Bucket Status")
-	label := lipgloss.NewStyle().Foreground(ui.Fg3).Width(18).Render("Bucket:")
-	block := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Line2).
-		Padding(1, 2).Margin(1, 2).Render(label + " " + lipgloss.NewStyle().Foreground(ui.Fg).Bold(true).Render(name))
-	if _, err := lipgloss.Fprintln(stdout, title); err != nil {
-		return err
-	}
-	if _, err := lipgloss.Fprintln(stdout, block); err != nil {
+	if err := renderStatusHeader(stdout, "Bucket", name); err != nil {
 		return err
 	}
 	statuses := resource.GetEnvironmentStatuses()

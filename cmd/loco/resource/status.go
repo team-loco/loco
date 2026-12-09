@@ -87,33 +87,7 @@ Examples:
 }
 
 func renderStatusView(stdout io.Writer, name string, resource *resourcev1.Resource) error {
-	titleStyle := lipgloss.NewStyle().
-		Foreground(ui.Accent).
-		Bold(true).
-		MarginBottom(1)
-
-	labelStyle := lipgloss.NewStyle().
-		Foreground(ui.Fg3).
-		Width(18)
-
-	valueStyle := lipgloss.NewStyle().
-		Foreground(ui.Fg).
-		Bold(true)
-
-	blockStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ui.Line2).
-		Padding(1, 2).
-		Margin(1, 2)
-
-	content := labelStyle.Render("Service:") + " " + valueStyle.Render(name)
-
-	title := titleStyle.Render("Service Status")
-	if _, err := lipgloss.Fprintln(stdout, title); err != nil {
-		return err
-	}
-	block := blockStyle.Render(content)
-	if _, err := lipgloss.Fprintln(stdout, block); err != nil {
+	if err := renderStatusHeader(stdout, "Service", name); err != nil {
 		return err
 	}
 
@@ -130,6 +104,20 @@ func renderStatusView(stdout io.Writer, name string, resource *resourcev1.Resour
 		}
 	}
 	return nil
+}
+
+// renderStatusHeader prints the "<kind> Status" title and the box that names the resource.
+func renderStatusHeader(stdout io.Writer, kind, name string) error {
+	title := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).MarginBottom(1).Render(kind + " Status")
+	if _, err := lipgloss.Fprintln(stdout, title); err != nil {
+		return err
+	}
+	label := lipgloss.NewStyle().Foreground(ui.Fg3).Width(18).Render(kind + ":")
+	value := lipgloss.NewStyle().Foreground(ui.Fg).Bold(true).Render(name)
+	block := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Line2).
+		Padding(1, 2).Margin(1, 2).Render(label + " " + value)
+	_, err := lipgloss.Fprintln(stdout, block)
+	return err
 }
 
 func renderEnvironmentStatus(
