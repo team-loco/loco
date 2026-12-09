@@ -214,6 +214,7 @@ function rolloutVerbs(deployment: Deployment): [string, string, string] {
 		case DeploymentTrigger.REDEPLOY:
 			return ["Restarting", "Restarted", "Restart"];
 		case DeploymentTrigger.DEPLOY:
+		case DeploymentTrigger.PUSH:
 		case DeploymentTrigger.SCALE:
 		case DeploymentTrigger.UNSPECIFIED:
 			return ["Deploying", "Deployed", "Deploy"];

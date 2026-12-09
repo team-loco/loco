@@ -86,6 +86,7 @@ const (
 const (
 	BuildFailureUploadExpired  = "source_upload_expired"
 	BuildFailureSourceDownload = "source_download_failed"
+	BuildFailurePushRefused    = "push_refused"
 	BuildFailureBuild          = "build_failed"
 )
 
@@ -166,6 +167,8 @@ const (
 	FieldScheduledAt   = "scheduledAt"
 	FieldTo            = "to"
 	FieldCount         = "count"
+	FieldGitHubLogin   = "githubLogin"
+	FieldCommit        = "commit"
 )
 
 // Producer is the component that observed an event: an agent, builder or controller with its

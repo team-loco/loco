@@ -58,8 +58,33 @@ type Action struct {
 
 var errNoPrincipal = errors.New("an audit record needs the request's principal")
 
-// Record writes a succeeded action by the request's principal, in the caller's transaction.
+// Push is a push to GitHub the system acts on: the pusher's GitHub login and the pushed commit.
+type Push struct {
+	Login  string
+	Commit string
+}
+
+type pushKey struct{}
+
+// WithPush makes Record write the actions under ctx as the system's, acting on push.
+func WithPush(ctx context.Context, push Push) context.Context {
+	return context.WithValue(ctx, pushKey{}, push)
+}
+
+// PushFrom returns the push WithPush set on ctx.
+func PushFrom(ctx context.Context) (Push, bool) {
+	push, ok := ctx.Value(pushKey{}).(Push)
+	return push, ok
+}
+
+// Record writes a succeeded action by the request's principal, or by the system for a push
+// WithPush set, in the caller's transaction.
 func Record(ctx context.Context, q genDb.Querier, a Action) error {
+	if push, ok := PushFrom(ctx); ok {
+		return write(ctx, q, principal{
+			kind: genDb.PrincipalTypeSystem, credential: genDb.CredentialTypeNone, name: push.Login,
+		}, a)
+	}
 	p, ok := reqctx.PrincipalFrom(ctx)
 	if !ok {
 		return errNoPrincipal
@@ -116,6 +141,8 @@ type principal struct {
 	credentialID *uuid.UUID
 	// tokenOwner is the entity that owns an API token principal.
 	tokenOwner genDb.Entity
+	// name is the GitHub login of the pusher the system acts for.
+	name string
 }
 
 func write(ctx context.Context, q genDb.Querier, who principal, a Action) error {
@@ -204,6 +231,7 @@ func recordParams(
 // snapshot copies the principal's name and email, or the token's name, into params. A principal
 // whose row the request itself removed, such as a user deleting their account, keeps its ID only.
 func snapshot(ctx context.Context, q genDb.Querier, who principal, params *genDb.InsertAuditRecordParams) error {
+	params.PrincipalName = who.name
 	switch who.kind {
 	case genDb.PrincipalTypeUser:
 		params.PrincipalID = &who.id

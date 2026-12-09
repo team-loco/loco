@@ -371,6 +371,7 @@ func TestGitHubSourceSetGetDeleteWithTheRevisionGuard(t *testing.T) {
 		Branch:         defaultBranch,
 		Folder:         sourceFolder,
 		DockerfilePath: new("deploy/Dockerfile"),
+		AutoDeploy:     true,
 	}
 	got := f.getSource(t)
 	if got.GetRevision() != set.GetRevision() || got.GetRevision() <= initial.GetRevision() ||
@@ -393,6 +394,36 @@ func TestGitHubSourceSetGetDeleteWithTheRevisionGuard(t *testing.T) {
 	}
 	if after := f.getSource(t); after.GetSource() != nil || after.GetRevision() != deleted.GetRevision() {
 		t.Fatalf("after delete: %v, want no source at revision %d", after, deleted.GetRevision())
+	}
+}
+
+func TestGitHubSourceKeepsAutoDeployUnlessSet(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	set := func(revision int64, autoDeploy *bool) *githubv1.SetSourceResponse {
+		t.Helper()
+		got, err := f.server.SetSource(f.owner(t), &githubv1.SetSourceRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision,
+			Repository: acmeRepo, Branch: defaultBranch, AutoDeploy: autoDeploy,
+		})
+		if err != nil {
+			t.Fatalf("set source: %v", err)
+		}
+		return got
+	}
+	created := set(f.getSource(t).GetRevision(), nil)
+	if !created.GetSource().GetAutoDeploy() {
+		t.Fatal("a new source has auto-deploy off, want on")
+	}
+	off := set(created.GetRevision(), new(false))
+	if off.GetSource().GetAutoDeploy() || f.getSource(t).GetSource().GetAutoDeploy() {
+		t.Fatal("auto-deploy still on after setting it off")
+	}
+	if kept := set(off.GetRevision(), nil); kept.GetSource().GetAutoDeploy() {
+		t.Fatal("a set without auto_deploy turned it back on")
 	}
 }
 

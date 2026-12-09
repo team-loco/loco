@@ -32,6 +32,7 @@ const (
 	ClientSecret = "synthetic-secret"
 
 	messageField       = "message"
+	loginField         = "login"
 	permissionMetadata = "metadata"
 	permissionContents = "contents"
 	commitField        = "commit"
@@ -255,7 +256,7 @@ func (s *Server) user(next func(http.ResponseWriter, *http.Request, string)) htt
 }
 
 func (*Server) userAccount(w http.ResponseWriter, _ *http.Request, login string) {
-	writeJSON(w, http.StatusOK, map[string]string{"login": login})
+	writeJSON(w, http.StatusOK, map[string]string{loginField: login})
 }
 
 func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string) {

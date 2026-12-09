@@ -20,6 +20,7 @@ const (
 var (
 	errGitHubPartial    = errors.New("LOCO_GITHUB_APP_* and LOCO_GITHUB_CLIENT_* must be set together")
 	errGitHubPrivateKey = errors.New("LOCO_GITHUB_APP_PRIVATE_KEY is not a PEM RSA private key")
+	errGitHubWebhook    = errors.New("LOCO_GITHUB_WEBHOOK_SECRET needs the LOCO_GITHUB_APP_* settings")
 )
 
 // newGitHubConfig reads the GitHub App; nil turns GitHub features off.
@@ -33,20 +34,25 @@ func newGitHubConfig() *githubapp.Config {
 			values[name] = value
 		}
 	}
+	webhookSecret := envconfig.String("LOCO_GITHUB_WEBHOOK_SECRET", "")
 	if len(values) == 0 {
+		if webhookSecret != "" {
+			panic(errGitHubWebhook)
+		}
 		return nil
 	}
 	if len(values) != 5 {
 		panic(errGitHubPartial)
 	}
 	return &githubapp.Config{
-		AppID:        envconfig.PositiveInt64("LOCO_GITHUB_APP_ID", 0),
-		AppSlug:      values["LOCO_GITHUB_APP_SLUG"],
-		PrivateKey:   parseGitHubKey(values["LOCO_GITHUB_APP_PRIVATE_KEY"]),
-		ClientID:     values["LOCO_GITHUB_CLIENT_ID"],
-		ClientSecret: values["LOCO_GITHUB_CLIENT_SECRET"],
-		APIURL:       strings.TrimSuffix(envconfig.String("LOCO_GITHUB_API_URL", defaultGitHubAPIURL), "/"),
-		WebURL:       strings.TrimSuffix(envconfig.String("LOCO_GITHUB_URL", defaultGitHubURL), "/"),
+		AppID:         envconfig.PositiveInt64("LOCO_GITHUB_APP_ID", 0),
+		AppSlug:       values["LOCO_GITHUB_APP_SLUG"],
+		PrivateKey:    parseGitHubKey(values["LOCO_GITHUB_APP_PRIVATE_KEY"]),
+		ClientID:      values["LOCO_GITHUB_CLIENT_ID"],
+		ClientSecret:  values["LOCO_GITHUB_CLIENT_SECRET"],
+		APIURL:        strings.TrimSuffix(envconfig.String("LOCO_GITHUB_API_URL", defaultGitHubAPIURL), "/"),
+		WebURL:        strings.TrimSuffix(envconfig.String("LOCO_GITHUB_URL", defaultGitHubURL), "/"),
+		WebhookSecret: webhookSecret,
 	}
 }
 

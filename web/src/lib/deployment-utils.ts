@@ -168,6 +168,7 @@ export function deploymentTrigger(d: Deployment): string {
 		case DeploymentTrigger.SCALE:
 			return "Settings change";
 		case DeploymentTrigger.DEPLOY:
+		case DeploymentTrigger.PUSH:
 		case DeploymentTrigger.UNSPECIFIED:
 			return "Deploy";
 	}
@@ -183,6 +184,7 @@ export function deploymentHeadline(d: Deployment, ref = deploymentRef(d)): strin
 		case DeploymentTrigger.SCALE:
 			return "Settings change";
 		case DeploymentTrigger.DEPLOY:
+		case DeploymentTrigger.PUSH:
 		case DeploymentTrigger.UNSPECIFIED:
 			return `Deploy ${ref}`;
 	}

@@ -391,6 +391,7 @@ func (s *GitHubServer) SetSource(
 			Branch:         req.GetBranch(),
 			Folder:         folder,
 			DockerfilePath: req.DockerfilePath,
+			AutoDeploy:     req.AutoDeploy,
 		})
 		if txErr != nil {
 			return fmt.Errorf("save GitHub source: %w", txErr)
@@ -649,5 +650,6 @@ func repositoryProto(repo githubapp.Repository, installationID int64) *githubv1.
 func sourceProto(row genDb.GithubSource) *githubv1.Source {
 	return &githubv1.Source{
 		Repository: row.Repository, Branch: row.Branch, Folder: row.Folder, DockerfilePath: row.DockerfilePath,
+		AutoDeploy: row.AutoDeploy,
 	}
 }

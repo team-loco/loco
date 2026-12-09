@@ -169,6 +169,8 @@ const (
 	DeploymentTrigger_DEPLOYMENT_TRIGGER_REDEPLOY    DeploymentTrigger = 2
 	DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK    DeploymentTrigger = 3
 	DeploymentTrigger_DEPLOYMENT_TRIGGER_SCALE       DeploymentTrigger = 4
+	// A push to the GitHub branch the resource's saved source tracks.
+	DeploymentTrigger_DEPLOYMENT_TRIGGER_PUSH DeploymentTrigger = 5
 )
 
 // Enum value maps for DeploymentTrigger.
@@ -179,6 +181,7 @@ var (
 		2: "DEPLOYMENT_TRIGGER_REDEPLOY",
 		3: "DEPLOYMENT_TRIGGER_ROLLBACK",
 		4: "DEPLOYMENT_TRIGGER_SCALE",
+		5: "DEPLOYMENT_TRIGGER_PUSH",
 	}
 	DeploymentTrigger_value = map[string]int32{
 		"DEPLOYMENT_TRIGGER_UNSPECIFIED": 0,
@@ -186,6 +189,7 @@ var (
 		"DEPLOYMENT_TRIGGER_REDEPLOY":    2,
 		"DEPLOYMENT_TRIGGER_ROLLBACK":    3,
 		"DEPLOYMENT_TRIGGER_SCALE":       4,
+		"DEPLOYMENT_TRIGGER_PUSH":        5,
 	}
 )
 
@@ -3765,13 +3769,14 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x18PLACEMENT_STATUS_CRASHED\x10\x05\x12\x1b\n" +
 	"\x17PLACEMENT_STATUS_FAILED\x10\x06\x12\x1d\n" +
 	"\x19PLACEMENT_STATUS_CANCELED\x10\a\x12\x1f\n" +
-	"\x1bPLACEMENT_STATUS_SUPERSEDED\x10\b*\xb6\x01\n" +
+	"\x1bPLACEMENT_STATUS_SUPERSEDED\x10\b*\xd3\x01\n" +
 	"\x11DeploymentTrigger\x12\"\n" +
 	"\x1eDEPLOYMENT_TRIGGER_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DEPLOYMENT_TRIGGER_DEPLOY\x10\x01\x12\x1f\n" +
 	"\x1bDEPLOYMENT_TRIGGER_REDEPLOY\x10\x02\x12\x1f\n" +
 	"\x1bDEPLOYMENT_TRIGGER_ROLLBACK\x10\x03\x12\x1c\n" +
-	"\x18DEPLOYMENT_TRIGGER_SCALE\x10\x04*{\n" +
+	"\x18DEPLOYMENT_TRIGGER_SCALE\x10\x04\x12\x1b\n" +
+	"\x17DEPLOYMENT_TRIGGER_PUSH\x10\x05*{\n" +
 	"\x12DeploymentListView\x12$\n" +
 	" DEPLOYMENT_LIST_VIEW_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cDEPLOYMENT_LIST_VIEW_SUMMARY\x10\x01\x12\x1d\n" +

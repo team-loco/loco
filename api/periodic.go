@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/service"
 	"github.com/team-loco/loco/api/storemetrics"
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/tvm"
@@ -77,6 +79,13 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 		}),
 		every[webhookRetentionArgs](workers, retentionInterval, func(ctx context.Context) error {
 			return webhooks.DeleteExpired(ctx, h.queries, webhooks.DeliveryRetention)
+		}),
+		every[gitHubDeliveryRetentionArgs](workers, retentionInterval, func(ctx context.Context) error {
+			cutoff := time.Now().Add(-service.GitHubDeliveryRetention)
+			if _, err := h.queries.DeleteGitHubDeliveriesBefore(ctx, cutoff); err != nil {
+				return fmt.Errorf("delete expired GitHub deliveries: %w", err)
+			}
+			return nil
 		}),
 		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
 		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
@@ -150,6 +159,10 @@ func (auditRetentionArgs) Kind() string { return "audit_retention" }
 type webhookRetentionArgs struct{}
 
 func (webhookRetentionArgs) Kind() string { return "webhook_delivery_retention" }
+
+type gitHubDeliveryRetentionArgs struct{}
+
+func (gitHubDeliveryRetentionArgs) Kind() string { return "github_delivery_retention" }
 
 type placementWindowSweepArgs struct{}
 

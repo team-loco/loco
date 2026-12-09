@@ -328,6 +328,8 @@ type deps struct {
 	secret        *service.SecretServer
 	observability *service.ObservabilityServer
 	github        *service.GitHubServer
+	// gitHubWebhook is nil unless push-to-deploy is configured.
+	gitHubWebhook http.Handler
 	// registryKey is nil unless registry auth runs in token mode.
 	registryKey http.HandlerFunc
 	ready       http.HandlerFunc
@@ -480,10 +482,27 @@ func newDeps(
 		SourceMaxContextBytes: ac.SourceMaxContextBytes,
 		SourceMaxContextFiles: int(ac.SourceMaxContextFiles),
 	}
+	deployment := service.NewDeploymentServer(
+		pool,
+		queries,
+		imageResolver,
+		ac.RegistryHost,
+		ac.ServiceDefaults,
+		clusterSilentAfter,
+		ac.SecretLimits.MaxPlacementBytes,
+		ac.CountLimits,
+		deploymentNotifier,
+	)
 	workers := river.NewWorkers()
 	gitHubBuilds := gitHubApp != nil && sourceBucket != nil
 	if gitHubBuilds {
 		river.AddWorker(workers, service.NewGitHubSourceWorker(pool, queries, gitHubApp, sourceBucket, buildConfig))
+	}
+	buildsEnabled := sourceBucket != nil && ac.RegistryHost != ""
+	webhookConfigured := ac.GitHub != nil && ac.GitHub.WebhookSecret != ""
+	pushDeploys := buildsEnabled && webhookConfigured
+	if pushDeploys {
+		river.AddWorker(workers, service.NewGitHubPushWorker(pool, buildConfig, ac.CountLimits, deployment))
 	}
 	river.AddWorker(workers, webhooks.NewWorker(
 		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
@@ -501,6 +520,10 @@ func newDeps(
 		builds = service.GitHubBuilds{App: gitHubApp, Jobs: jobs}
 	}
 	build := service.NewBuildServer(pool, queries, sourceBucket, buildConfig, ac.CountLimits, builds)
+	var gitHubWebhook http.Handler
+	if pushDeploys {
+		gitHubWebhook = service.NewGitHubWebhook(pool, queries, jobs, ac.GitHub.WebhookSecret)
+	}
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,
@@ -551,20 +574,10 @@ func newDeps(
 		resource: service.NewResourceServer(
 			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges,
 		),
-		deployment: service.NewDeploymentServer(
-			pool,
-			queries,
-			imageResolver,
-			ac.RegistryHost,
-			ac.ServiceDefaults,
-			clusterSilentAfter,
-			ac.SecretLimits.MaxPlacementBytes,
-			ac.CountLimits,
-			deploymentNotifier,
-		),
-		build:  build,
-		domain: service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter),
-		token:  service.NewTokenServer(pool, queries, machine, ac.CountLimits),
+		deployment: deployment,
+		build:      build,
+		domain:     service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter),
+		token:      service.NewTokenServer(pool, queries, machine, ac.CountLimits),
 		agent: service.NewAgentServer(
 			pool,
 			queries,
@@ -600,6 +613,7 @@ func newDeps(
 		),
 		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
 		github:        service.NewGitHubServer(pool, queries, gitHubApp),
+		gitHubWebhook: gitHubWebhook,
 		registryKey:   registryKeyHandler,
 		ready:         newReadyHandler(pool, transitKeys.Ingest),
 	}, nil
@@ -684,6 +698,9 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 		service.NewObservabilityAdminServer(d.observability),
 	)
 
+	if d.gitHubWebhook != nil {
+		mux.Handle("POST "+service.GitHubWebhookPath, d.gitHubWebhook)
+	}
 	mux.HandleFunc("GET "+ingesttoken.JWKSPath, d.ingest.JWKS)
 	if d.registryKey != nil {
 		mux.HandleFunc("GET "+registrytoken.KeyPath, d.registryKey)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -152,11 +153,16 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 		images:   sweepers.NewImageSweeper(pool, queries, emptyRegistry{}, ac.ImageSweep),
 		registry: sweepers.NewRegistrySweeper(pool),
 	}
+	expired, kept := uuid.New(), uuid.New()
+	if _, err := pool.Exec(t.Context(), `INSERT INTO github_deliveries (id, created_at)
+		VALUES ($1, NOW() - INTERVAL '8 days'), ($2, NOW() - INTERVAL '6 days')`, expired, kept); err != nil {
+		t.Fatal(err)
+	}
 	workers := river.NewWorkers()
 	startJobs(t, pool, workers, periodic.schedule(workers, ac))
 
 	want := []string{
-		"audit_retention", "cluster_silence_sweep", "events_retention", "image_sweep",
+		"audit_retention", "cluster_silence_sweep", "events_retention", "github_delivery_retention", "image_sweep",
 		"placement_window_sweep", "registry_credential_sweep", "source_sweep", "token_cleanup",
 		"webhook_delivery_retention",
 	}
@@ -169,6 +175,14 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 			t.Fatal(err)
 		}
 		if slices.Equal(completed, want) {
+			var remaining []uuid.UUID
+			if err := pool.QueryRow(t.Context(), "SELECT coalesce(array_agg(id), '{}') FROM github_deliveries").
+				Scan(&remaining); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(remaining, []uuid.UUID{kept}) {
+				t.Fatalf("GitHub deliveries after retention = %v, want only %s", remaining, kept)
+			}
 			return
 		}
 		if time.Now().After(deadline) {

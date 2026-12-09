@@ -42,6 +42,8 @@ enum DeploymentTrigger {
   DEPLOYMENT_TRIGGER_REDEPLOY = 2;
   DEPLOYMENT_TRIGGER_ROLLBACK = 3;
   DEPLOYMENT_TRIGGER_SCALE = 4;
+  // A push to the GitHub branch the resource's saved source tracks.
+  DEPLOYMENT_TRIGGER_PUSH = 5;
 }
 
 // DeploymentService manages resource deployments.

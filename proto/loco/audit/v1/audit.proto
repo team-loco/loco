@@ -21,7 +21,7 @@ message Principal {
   string type = 1;
   // Empty for system.
   string id = 2;
-  // The user's name or the token's name.
+  // The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
   string name = 3;
   // The user's email; empty for a token or system.
   string email = 4;
@@ -34,7 +34,7 @@ message PrincipalSnapshot {
   string type = 1;
   // Empty for system.
   string id = 2;
-  // The user's name or the token's name.
+  // The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
   string name = 3;
   // The user's email; empty for a token or system.
   string email = 4;

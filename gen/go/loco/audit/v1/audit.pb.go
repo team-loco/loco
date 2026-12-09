@@ -31,7 +31,7 @@ type Principal struct {
 	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	// Empty for system.
 	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// The user's name or the token's name.
+	// The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// The user's email; empty for a token or system.
 	Email         string `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
@@ -105,7 +105,7 @@ type PrincipalSnapshot struct {
 	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	// Empty for system.
 	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// The user's name or the token's name.
+	// The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// The user's email; empty for a token or system.
 	Email string `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`

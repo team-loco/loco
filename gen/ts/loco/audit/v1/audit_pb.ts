@@ -36,7 +36,7 @@ export type Principal = Message<"loco.audit.v1.Principal"> & {
   id: string;
 
   /**
-   * The user's name or the token's name.
+   * The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
    *
    * @generated from field: string name = 3;
    */
@@ -71,7 +71,7 @@ export type PrincipalJson = {
   id?: string;
 
   /**
-   * The user's name or the token's name.
+   * The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
    *
    * @generated from field: string name = 3;
    */
@@ -114,7 +114,7 @@ export type PrincipalSnapshot = Message<"loco.audit.v1.PrincipalSnapshot"> & {
   id: string;
 
   /**
-   * The user's name or the token's name.
+   * The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
    *
    * @generated from field: string name = 3;
    */
@@ -172,7 +172,7 @@ export type PrincipalSnapshotJson = {
   id?: string;
 
   /**
-   * The user's name or the token's name.
+   * The user's name, the token's name, or for system acting on a GitHub push, the pusher's GitHub login.
    *
    * @generated from field: string name = 3;
    */

@@ -240,8 +240,10 @@ type Source struct {
 	// The Dockerfile relative to folder; unset builds with the Dockerfile at the folder's root
 	// when the commit has one, and with Railpack otherwise.
 	DockerfilePath *string `protobuf:"bytes,4,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Whether a push to the branch builds and deploys the pushed commit to the environment.
+	AutoDeploy    bool `protobuf:"varint,5,opt,name=auto_deploy,json=autoDeploy,proto3" json:"auto_deploy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Source) Reset() {
@@ -300,6 +302,13 @@ func (x *Source) GetDockerfilePath() string {
 		return *x.DockerfilePath
 	}
 	return ""
+}
+
+func (x *Source) GetAutoDeploy() bool {
+	if x != nil {
+		return x.AutoDeploy
+	}
+	return false
 }
 
 type StartInstallationRequest struct {
@@ -1067,8 +1076,10 @@ type SetSourceRequest struct {
 	// "." or empty for the repository root.
 	Folder         string  `protobuf:"bytes,6,opt,name=folder,proto3" json:"folder,omitempty"`
 	DockerfilePath *string `protobuf:"bytes,7,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Unset keeps the saved setting; a new source starts with auto-deploy on.
+	AutoDeploy    *bool `protobuf:"varint,8,opt,name=auto_deploy,json=autoDeploy,proto3,oneof" json:"auto_deploy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SetSourceRequest) Reset() {
@@ -1148,6 +1159,13 @@ func (x *SetSourceRequest) GetDockerfilePath() string {
 		return *x.DockerfilePath
 	}
 	return ""
+}
+
+func (x *SetSourceRequest) GetAutoDeploy() bool {
+	if x != nil && x.AutoDeploy != nil {
+		return *x.AutoDeploy
+	}
+	return false
 }
 
 type SetSourceResponse struct {
@@ -1324,14 +1342,16 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\tfull_name\x18\x01 \x01(\tR\bfullName\x12%\n" +
 	"\x0edefault_branch\x18\x02 \x01(\tR\rdefaultBranch\x12\x18\n" +
 	"\aprivate\x18\x03 \x01(\bR\aprivate\x12'\n" +
-	"\x0finstallation_id\x18\x04 \x01(\x03R\x0einstallationId\"\x9a\x01\n" +
+	"\x0finstallation_id\x18\x04 \x01(\x03R\x0einstallationId\"\xbb\x01\n" +
 	"\x06Source\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
 	"repository\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x16\n" +
 	"\x06folder\x18\x03 \x01(\tR\x06folder\x12,\n" +
-	"\x0fdockerfile_path\x18\x04 \x01(\tH\x00R\x0edockerfilePath\x88\x01\x01B\x12\n" +
+	"\x0fdockerfile_path\x18\x04 \x01(\tH\x00R\x0edockerfilePath\x88\x01\x01\x12\x1f\n" +
+	"\vauto_deploy\x18\x05 \x01(\bR\n" +
+	"autoDeployB\x12\n" +
 	"\x10_dockerfile_path\";\n" +
 	"\x18StartInstallationRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x9c\x01\n" +
@@ -1390,7 +1410,7 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"_\n" +
 	"\x11GetSourceResponse\x12.\n" +
 	"\x06source\x18\x01 \x01(\v2\x16.loco.github.v1.SourceR\x06source\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x03R\brevision\"\xf8\x05\n" +
+	"\brevision\x18\x02 \x01(\x03R\brevision\"\xae\x06\n" +
 	"\x10SetSourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
@@ -1405,8 +1425,11 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\x06folder\x18\x06 \x01(\tB\xec\x01\xbaH\xe8\x01\xba\x01\xdf\x01\n" +
 	"\rsource.folder\x12@folder must be '.' or a relative directory inside the repository\x1a\x8b\x01this == '' || this == '.' || (!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == ''))r\x03\x18\x80\bR\x06folder\x12\xff\x01\n" +
 	"\x0fdockerfile_path\x18\a \x01(\tB\xd0\x01\xbaH\xcc\x01\xba\x01\xc1\x01\n" +
-	"\x16source.dockerfile_path\x129dockerfile_path must be a relative path inside the folder\x1al!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')r\x05\x10\x01\x18\x80\bH\x00R\x0edockerfilePath\x88\x01\x01B\x12\n" +
-	"\x10_dockerfile_path\"_\n" +
+	"\x16source.dockerfile_path\x129dockerfile_path must be a relative path inside the folder\x1al!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')r\x05\x10\x01\x18\x80\bH\x00R\x0edockerfilePath\x88\x01\x01\x12$\n" +
+	"\vauto_deploy\x18\b \x01(\bH\x01R\n" +
+	"autoDeploy\x88\x01\x01B\x12\n" +
+	"\x10_dockerfile_pathB\x0e\n" +
+	"\f_auto_deploy\"_\n" +
 	"\x11SetSourceResponse\x12.\n" +
 	"\x06source\x18\x01 \x01(\v2\x16.loco.github.v1.SourceR\x06source\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\"\x8d\x01\n" +

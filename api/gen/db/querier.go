@@ -118,6 +118,7 @@ type Querier interface {
 	// session is fully dead once the refresh token expires (access expiry alone is not enough)
 	DeleteExpiredSessionTokens(ctx context.Context) error
 	DeleteExpiredUsedRefreshTokens(ctx context.Context) error
+	DeleteGitHubDeliveriesBefore(ctx context.Context, cutoff time.Time) (int64, error)
 	DeleteGitHubSource(ctx context.Context, arg DeleteGitHubSourceParams) (int64, error)
 	DeleteOrg(ctx context.Context, id uuid.UUID) error
 	DeleteResource(ctx context.Context, id uuid.UUID) error
@@ -313,6 +314,8 @@ type Querier interface {
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) ([]GithubInstallation, error)
+	// The sources with auto-deploy on that build the branch of the repository through the installation.
+	ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error)
 	ListInstallWebhooks(ctx context.Context) ([]Webhook, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
 	// The jobs among resource_ids configured in the environment that the caller can read, with the
@@ -488,6 +491,8 @@ type Querier interface {
 	// any silence mark.
 	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
 	RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) (RecordDeploymentTimesRow, error)
+	// Affects no row when the delivery was recorded before.
+	RecordGitHubDelivery(ctx context.Context, id uuid.UUID) (int64, error)
 	RecordRegionFinish(ctx context.Context, arg RecordRegionFinishParams) error
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
 	RegionExists(ctx context.Context, code string) (bool, error)
@@ -568,6 +573,7 @@ type Querier interface {
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
+	// A NULL auto_deploy keeps the saved setting, or turns it on for a new source.
 	UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error)
 	UpsertJobRunAttempt(ctx context.Context, arg UpsertJobRunAttemptParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)

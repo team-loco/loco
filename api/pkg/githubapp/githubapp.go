@@ -65,6 +65,8 @@ type Config struct {
 	ClientSecret string
 	APIURL       string
 	WebURL       string
+	// WebhookSecret signs the app's webhook deliveries; empty turns push-to-deploy off.
+	WebhookSecret string
 }
 
 // Error is a request GitHub answered with an error status, and the message it gave.

@@ -376,6 +376,32 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_GITHUB_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: loco-github, key: client-secret}}}
 
+  - it: reads the GitHub webhook secret from the GitHub Secret
+    set:
+      api.github.appId: 12
+      api.github.appSlug: loco
+      api.github.clientId: Iv1.client
+      api.github.existingSecret.name: loco-github
+      api.github.existingSecret.webhookSecretKey: webhook-secret
+    template: templates/api-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_WEBHOOK_SECRET, valueFrom: {secretKeyRef: {name: loco-github, key: webhook-secret}}}
+
+  - it: leaves push-to-deploy off without a webhook secret key
+    set:
+      api.github.appId: 12
+      api.github.appSlug: loco
+      api.github.clientId: Iv1.client
+      api.github.existingSecret.name: loco-github
+    template: templates/api-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_GITHUB_WEBHOOK_SECRET}
+          any: true
+
   - it: requires the GitHub Secret with an app
     set:
       api.github.appId: 12
