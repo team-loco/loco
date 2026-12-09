@@ -271,7 +271,7 @@ async function onTop(locator: ReturnType<typeof page.getByRole>) {
 test("resource columns, creators and pinned controls remain reachable while the table scrolls and its row navigates", async () => {
 	const { router } = await setup("resources");
 	const table = tableFor("resources");
-	await expect.element(table.getByRole("columnheader", { name: "Production", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("columnheader", { name: "Status", exact: true })).toBeVisible();
 	await expect.element(table.getByRole("checkbox")).not.toBeInTheDocument();
 	const long = table.getByRole("link", { name: longName, exact: true });
 	if (long.element().scrollWidth > long.element().clientWidth) {

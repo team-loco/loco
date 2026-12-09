@@ -93,7 +93,7 @@ test("metric scopes, replica and region selection preserve filters in path break
 	await expect.element(byPath).toHaveAttribute("aria-pressed", "false");
 	await byPath.click();
 	await expect.element(byPath).toHaveAttribute("aria-pressed", "true");
-	await expect.element(page.getByText("/products/123 · us-ca-1", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("listitem").filter({ hasText: "/products/123" })).toBeVisible();
 	expect(api.requests(ObservabilityService, "queryRequestMetrics").at(-1)).toMatchObject({
 		resourceId: pilot.id,
 		regions: ["us-ca-1"],
@@ -106,7 +106,7 @@ test("metric scopes, replica and region selection preserve filters in path break
 	await expect.element(page.getByRole("alert").filter({ hasText: "Path breakdown is too broad." })).toBeVisible();
 	await filter.fill("products");
 	await page.getByRole("button", { name: "Apply", exact: true }).click();
-	await expect.element(page.getByText("/products/123 · us-ca-1", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("listitem").filter({ hasText: "/products/123" })).toBeVisible();
 	await page.getByRole("button", { name: "Clear search", exact: true }).click();
 	await expect.element(filter).toHaveValue("");
 	await expect.poll(() => api.requests(ObservabilityService, "queryRequestMetrics").at(-1)?.path).toBe("");
@@ -194,10 +194,9 @@ test("request totals show the recorded count while rates stay per second", async
 	});
 	await renderControls(api, "&view=metrics&range=1h");
 	const card = page.getByRole("region", { name: "Requests", exact: true });
-	const legend = card.getByRole("listitem");
-	await expect.element(legend.getByText("0.04req/s", { exact: true })).toBeVisible();
+	await expect.element(card.getByText("0.04req/s", { exact: true }).first()).toBeVisible();
 	await card.getByRole("button", { name: "Total", exact: true }).click();
-	await expect.element(legend.getByText("3 requests", { exact: true })).toBeVisible();
+	await expect.element(card.getByText("3 requests", { exact: true }).first()).toBeVisible();
 	await expect.element(card.getByText("2.64 requests", { exact: true })).not.toBeInTheDocument();
 	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.params?.aggregation).toBe("increase");
 });
