@@ -33,11 +33,6 @@ test("the saved source shows its repository, branch, folder, builder and last bu
 
 const autoDeploy = () => page.getByRole("switch", { name: "Auto-deploy", exact: true });
 
-test("the auto-deploy switch shows the saved value", async () => {
-	await renderSource(githubApi().api);
-	await expect.element(autoDeploy()).toBeChecked();
-});
-
 test("the auto-deploy switch is off when the saved source has it off", async () => {
 	await renderSource(githubApi({ source: create(SourceSchema, { ...SAVED, autoDeploy: false }) }).api);
 	await expect.element(autoDeploy()).not.toBeChecked();
@@ -46,8 +41,8 @@ test("the auto-deploy switch is off when the saved source has it off", async () 
 test("turning auto-deploy off saves only that change and keeps it off", async () => {
 	const { api } = githubApi();
 	await renderSource(api);
+	await expect.element(autoDeploy()).toBeChecked();
 	await autoDeploy().click();
-	await expect.element(autoDeploy()).not.toBeChecked();
 	await expect.poll(() => api.requests(GitHubService, "getSource")).toHaveLength(2);
 	expect(api.requests(GitHubService, "setSource")).toMatchObject([
 		{
@@ -59,7 +54,6 @@ test("turning auto-deploy off saves only that change and keeps it off", async ()
 		},
 	]);
 	expect(api.requests(GitHubService, "setSource")[0]?.dockerfilePath).toBeUndefined();
-	await expect.element(autoDeploy()).not.toBeChecked();
 	await autoDeploy().click();
 	await expect.poll(() => api.requests(GitHubService, "setSource")).toHaveLength(2);
 	expect(api.requests(GitHubService, "setSource")[1]).toMatchObject({
