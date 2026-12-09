@@ -4889,6 +4889,111 @@ func (*RotateBucketKeysResponse) Descriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{67}
 }
 
+// RevealBucketKeysRequest names the bucket and the environment whose keys to return.
+type RevealBucketKeysRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevealBucketKeysRequest) Reset() {
+	*x = RevealBucketKeysRequest{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevealBucketKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevealBucketKeysRequest) ProtoMessage() {}
+
+func (x *RevealBucketKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevealBucketKeysRequest.ProtoReflect.Descriptor instead.
+func (*RevealBucketKeysRequest) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *RevealBucketKeysRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *RevealBucketKeysRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+type RevealBucketKeysResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	AccessKeyId     string                 `protobuf:"bytes,1,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
+	SecretAccessKey string                 `protobuf:"bytes,2,opt,name=secret_access_key,json=secretAccessKey,proto3" json:"secret_access_key,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RevealBucketKeysResponse) Reset() {
+	*x = RevealBucketKeysResponse{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevealBucketKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevealBucketKeysResponse) ProtoMessage() {}
+
+func (x *RevealBucketKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevealBucketKeysResponse.ProtoReflect.Descriptor instead.
+func (*RevealBucketKeysResponse) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *RevealBucketKeysResponse) GetAccessKeyId() string {
+	if x != nil {
+		return x.AccessKeyId
+	}
+	return ""
+}
+
+func (x *RevealBucketKeysResponse) GetSecretAccessKey() string {
+	if x != nil {
+		return x.SecretAccessKey
+	}
+	return ""
+}
+
 // ListBucketObjectsRequest names the bucket, the environment and the page of one folder to list.
 type ListBucketObjectsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -4908,7 +5013,7 @@ type ListBucketObjectsRequest struct {
 
 func (x *ListBucketObjectsRequest) Reset() {
 	*x = ListBucketObjectsRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[68]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4920,7 +5025,7 @@ func (x *ListBucketObjectsRequest) String() string {
 func (*ListBucketObjectsRequest) ProtoMessage() {}
 
 func (x *ListBucketObjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[68]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4933,7 +5038,7 @@ func (x *ListBucketObjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBucketObjectsRequest.ProtoReflect.Descriptor instead.
 func (*ListBucketObjectsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{68}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListBucketObjectsRequest) GetResourceId() string {
@@ -4985,7 +5090,7 @@ type ListBucketObjectsResponse struct {
 
 func (x *ListBucketObjectsResponse) Reset() {
 	*x = ListBucketObjectsResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[69]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4997,7 +5102,7 @@ func (x *ListBucketObjectsResponse) String() string {
 func (*ListBucketObjectsResponse) ProtoMessage() {}
 
 func (x *ListBucketObjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[69]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5010,7 +5115,7 @@ func (x *ListBucketObjectsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBucketObjectsResponse.ProtoReflect.Descriptor instead.
 func (*ListBucketObjectsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{69}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ListBucketObjectsResponse) GetFolders() []string {
@@ -5047,7 +5152,7 @@ type BucketObject struct {
 
 func (x *BucketObject) Reset() {
 	*x = BucketObject{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[70]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5059,7 +5164,7 @@ func (x *BucketObject) String() string {
 func (*BucketObject) ProtoMessage() {}
 
 func (x *BucketObject) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[70]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5072,7 +5177,7 @@ func (x *BucketObject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BucketObject.ProtoReflect.Descriptor instead.
 func (*BucketObject) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{70}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *BucketObject) GetKey() string {
@@ -5108,7 +5213,7 @@ type GetBucketObjectURLRequest struct {
 
 func (x *GetBucketObjectURLRequest) Reset() {
 	*x = GetBucketObjectURLRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[71]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5120,7 +5225,7 @@ func (x *GetBucketObjectURLRequest) String() string {
 func (*GetBucketObjectURLRequest) ProtoMessage() {}
 
 func (x *GetBucketObjectURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[71]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5133,7 +5238,7 @@ func (x *GetBucketObjectURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBucketObjectURLRequest.ProtoReflect.Descriptor instead.
 func (*GetBucketObjectURLRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{71}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *GetBucketObjectURLRequest) GetResourceId() string {
@@ -5167,7 +5272,7 @@ type GetBucketObjectURLResponse struct {
 
 func (x *GetBucketObjectURLResponse) Reset() {
 	*x = GetBucketObjectURLResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[72]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5179,7 +5284,7 @@ func (x *GetBucketObjectURLResponse) String() string {
 func (*GetBucketObjectURLResponse) ProtoMessage() {}
 
 func (x *GetBucketObjectURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[72]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5192,7 +5297,7 @@ func (x *GetBucketObjectURLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBucketObjectURLResponse.ProtoReflect.Descriptor instead.
 func (*GetBucketObjectURLResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{72}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *GetBucketObjectURLResponse) GetUrl() string {
@@ -5221,7 +5326,7 @@ type DeleteBucketObjectRequest struct {
 
 func (x *DeleteBucketObjectRequest) Reset() {
 	*x = DeleteBucketObjectRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[73]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5233,7 +5338,7 @@ func (x *DeleteBucketObjectRequest) String() string {
 func (*DeleteBucketObjectRequest) ProtoMessage() {}
 
 func (x *DeleteBucketObjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[73]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5246,7 +5351,7 @@ func (x *DeleteBucketObjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteBucketObjectRequest.ProtoReflect.Descriptor instead.
 func (*DeleteBucketObjectRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{73}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *DeleteBucketObjectRequest) GetResourceId() string {
@@ -5278,7 +5383,7 @@ type DeleteBucketObjectResponse struct {
 
 func (x *DeleteBucketObjectResponse) Reset() {
 	*x = DeleteBucketObjectResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[74]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5290,7 +5395,7 @@ func (x *DeleteBucketObjectResponse) String() string {
 func (*DeleteBucketObjectResponse) ProtoMessage() {}
 
 func (x *DeleteBucketObjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[74]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5303,7 +5408,7 @@ func (x *DeleteBucketObjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteBucketObjectResponse.ProtoReflect.Descriptor instead.
 func (*DeleteBucketObjectResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{74}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{76}
 }
 
 var File_loco_resource_v1_resource_proto protoreflect.FileDescriptor
@@ -5720,7 +5825,14 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\x1a\n" +
-	"\x18RotateBucketKeysResponse\"\xc6\x02\n" +
+	"\x18RotateBucketKeysResponse\"u\n" +
+	"\x17RevealBucketKeysRequest\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\x12/\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"j\n" +
+	"\x18RevealBucketKeysResponse\x12\"\n" +
+	"\raccess_key_id\x18\x01 \x01(\tR\vaccessKeyId\x12*\n" +
+	"\x11secret_access_key\x18\x02 \x01(\tR\x0fsecretAccessKey\"\xc6\x02\n" +
 	"\x18ListBucketObjectsRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
@@ -5785,7 +5897,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x1fREGION_AVAILABILITY_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dREGION_AVAILABILITY_AVAILABLE\x10\x01\x12\x1f\n" +
 	"\x1bREGION_AVAILABILITY_OFFLINE\x10\x02\x12\x1c\n" +
-	"\x18REGION_AVAILABILITY_FULL\x10\x032\xe7\x13\n" +
+	"\x18REGION_AVAILABILITY_FULL\x10\x032\xd2\x14\n" +
 	"\x0fResourceService\x12~\n" +
 	"\x17ListResourceAllocations\x120.loco.resource.v1.ListResourceAllocationsRequest\x1a1.loco.resource.v1.ListResourceAllocationsResponse\x12c\n" +
 	"\x0eCreateResource\x12'.loco.resource.v1.CreateResourceRequest\x1a(.loco.resource.v1.CreateResourceResponse\x12Z\n" +
@@ -5807,7 +5919,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fCancelJobRun\x12%.loco.resource.v1.CancelJobRunRequest\x1a&.loco.resource.v1.CancelJobRunResponse\x12]\n" +
 	"\fSetJobPaused\x12%.loco.resource.v1.SetJobPausedRequest\x1a&.loco.resource.v1.SetJobPausedResponse\x12i\n" +
 	"\x10QueryJobActivity\x12).loco.resource.v1.QueryJobActivityRequest\x1a*.loco.resource.v1.QueryJobActivityResponse\x12i\n" +
-	"\x10RotateBucketKeys\x12).loco.resource.v1.RotateBucketKeysRequest\x1a*.loco.resource.v1.RotateBucketKeysResponse\x12l\n" +
+	"\x10RotateBucketKeys\x12).loco.resource.v1.RotateBucketKeysRequest\x1a*.loco.resource.v1.RotateBucketKeysResponse\x12i\n" +
+	"\x10RevealBucketKeys\x12).loco.resource.v1.RevealBucketKeysRequest\x1a*.loco.resource.v1.RevealBucketKeysResponse\x12l\n" +
 	"\x11ListBucketObjects\x12*.loco.resource.v1.ListBucketObjectsRequest\x1a+.loco.resource.v1.ListBucketObjectsResponse\x12o\n" +
 	"\x12GetBucketObjectURL\x12+.loco.resource.v1.GetBucketObjectURLRequest\x1a,.loco.resource.v1.GetBucketObjectURLResponse\x12o\n" +
 	"\x12DeleteBucketObject\x12+.loco.resource.v1.DeleteBucketObjectRequest\x1a,.loco.resource.v1.DeleteBucketObjectResponseB>Z<github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1b\x06proto3"
@@ -5825,7 +5938,7 @@ func file_loco_resource_v1_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_resource_v1_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_loco_resource_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
+var file_loco_resource_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
 var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(ResourceType)(0),                        // 0: loco.resource.v1.ResourceType
 	(ResourceStatus)(0),                      // 1: loco.resource.v1.ResourceStatus
@@ -5899,68 +6012,70 @@ var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(*JobPause)(nil),                         // 69: loco.resource.v1.JobPause
 	(*RotateBucketKeysRequest)(nil),          // 70: loco.resource.v1.RotateBucketKeysRequest
 	(*RotateBucketKeysResponse)(nil),         // 71: loco.resource.v1.RotateBucketKeysResponse
-	(*ListBucketObjectsRequest)(nil),         // 72: loco.resource.v1.ListBucketObjectsRequest
-	(*ListBucketObjectsResponse)(nil),        // 73: loco.resource.v1.ListBucketObjectsResponse
-	(*BucketObject)(nil),                     // 74: loco.resource.v1.BucketObject
-	(*GetBucketObjectURLRequest)(nil),        // 75: loco.resource.v1.GetBucketObjectURLRequest
-	(*GetBucketObjectURLResponse)(nil),       // 76: loco.resource.v1.GetBucketObjectURLResponse
-	(*DeleteBucketObjectRequest)(nil),        // 77: loco.resource.v1.DeleteBucketObjectRequest
-	(*DeleteBucketObjectResponse)(nil),       // 78: loco.resource.v1.DeleteBucketObjectResponse
-	nil,                                      // 79: loco.resource.v1.ServiceSpec.RegionsEntry
-	nil,                                      // 80: loco.resource.v1.JobSpec.RegionsEntry
-	nil,                                      // 81: loco.resource.v1.RegionTargets.TargetsEntry
-	nil,                                      // 82: loco.resource.v1.GetResourceEnvResponse.EnvEntry
-	(*v1.Scalers)(nil),                       // 83: loco.deployment.v1.Scalers
-	(*v1.HealthCheckConfig)(nil),             // 84: loco.deployment.v1.HealthCheckConfig
-	(*v1.ObservabilityConfig)(nil),           // 85: loco.deployment.v1.ObservabilityConfig
-	(*v1.BucketSpec)(nil),                    // 86: loco.deployment.v1.BucketSpec
-	(*v11.ResourceDomain)(nil),               // 87: loco.domain.v1.ResourceDomain
-	(*timestamppb.Timestamp)(nil),            // 88: google.protobuf.Timestamp
-	(*v1.FailurePolicy)(nil),                 // 89: loco.deployment.v1.FailurePolicy
-	(v1.PlacementStatus)(0),                  // 90: loco.deployment.v1.PlacementStatus
-	(*v1.Replica)(nil),                       // 91: loco.deployment.v1.Replica
-	(*v1.JobRun)(nil),                        // 92: loco.deployment.v1.JobRun
-	(*v11.DomainInput)(nil),                  // 93: loco.domain.v1.DomainInput
-	(*v1.BucketExpiryRule)(nil),              // 94: loco.deployment.v1.BucketExpiryRule
-	(*v12.AllocationCoverage)(nil),           // 95: loco.capacity.v1.AllocationCoverage
-	(v1.JobRunOutcome)(0),                    // 96: loco.deployment.v1.JobRunOutcome
-	(*v1.JobRunBucket)(nil),                  // 97: loco.deployment.v1.JobRunBucket
-	(*v1.JobRunStats)(nil),                   // 98: loco.deployment.v1.JobRunStats
-	(*v13.PrincipalSnapshot)(nil),            // 99: loco.audit.v1.PrincipalSnapshot
+	(*RevealBucketKeysRequest)(nil),          // 72: loco.resource.v1.RevealBucketKeysRequest
+	(*RevealBucketKeysResponse)(nil),         // 73: loco.resource.v1.RevealBucketKeysResponse
+	(*ListBucketObjectsRequest)(nil),         // 74: loco.resource.v1.ListBucketObjectsRequest
+	(*ListBucketObjectsResponse)(nil),        // 75: loco.resource.v1.ListBucketObjectsResponse
+	(*BucketObject)(nil),                     // 76: loco.resource.v1.BucketObject
+	(*GetBucketObjectURLRequest)(nil),        // 77: loco.resource.v1.GetBucketObjectURLRequest
+	(*GetBucketObjectURLResponse)(nil),       // 78: loco.resource.v1.GetBucketObjectURLResponse
+	(*DeleteBucketObjectRequest)(nil),        // 79: loco.resource.v1.DeleteBucketObjectRequest
+	(*DeleteBucketObjectResponse)(nil),       // 80: loco.resource.v1.DeleteBucketObjectResponse
+	nil,                                      // 81: loco.resource.v1.ServiceSpec.RegionsEntry
+	nil,                                      // 82: loco.resource.v1.JobSpec.RegionsEntry
+	nil,                                      // 83: loco.resource.v1.RegionTargets.TargetsEntry
+	nil,                                      // 84: loco.resource.v1.GetResourceEnvResponse.EnvEntry
+	(*v1.Scalers)(nil),                       // 85: loco.deployment.v1.Scalers
+	(*v1.HealthCheckConfig)(nil),             // 86: loco.deployment.v1.HealthCheckConfig
+	(*v1.ObservabilityConfig)(nil),           // 87: loco.deployment.v1.ObservabilityConfig
+	(*v1.BucketSpec)(nil),                    // 88: loco.deployment.v1.BucketSpec
+	(*v11.ResourceDomain)(nil),               // 89: loco.domain.v1.ResourceDomain
+	(*timestamppb.Timestamp)(nil),            // 90: google.protobuf.Timestamp
+	(*v1.FailurePolicy)(nil),                 // 91: loco.deployment.v1.FailurePolicy
+	(v1.PlacementStatus)(0),                  // 92: loco.deployment.v1.PlacementStatus
+	(*v1.Replica)(nil),                       // 93: loco.deployment.v1.Replica
+	(*v1.JobRun)(nil),                        // 94: loco.deployment.v1.JobRun
+	(*v11.DomainInput)(nil),                  // 95: loco.domain.v1.DomainInput
+	(*v1.BucketExpiryRule)(nil),              // 96: loco.deployment.v1.BucketExpiryRule
+	(*v12.AllocationCoverage)(nil),           // 97: loco.capacity.v1.AllocationCoverage
+	(v1.JobRunOutcome)(0),                    // 98: loco.deployment.v1.JobRunOutcome
+	(*v1.JobRunBucket)(nil),                  // 99: loco.deployment.v1.JobRunBucket
+	(*v1.JobRunStats)(nil),                   // 100: loco.deployment.v1.JobRunStats
+	(*v13.PrincipalSnapshot)(nil),            // 101: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_resource_v1_resource_proto_depIdxs = []int32{
-	83,  // 0: loco.resource.v1.RegionTarget.scalers:type_name -> loco.deployment.v1.Scalers
+	85,  // 0: loco.resource.v1.RegionTarget.scalers:type_name -> loco.deployment.v1.Scalers
 	4,   // 1: loco.resource.v1.ServiceSpec.routing:type_name -> loco.resource.v1.RoutingConfig
-	79,  // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
-	84,  // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	85,  // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	80,  // 5: loco.resource.v1.JobSpec.regions:type_name -> loco.resource.v1.JobSpec.RegionsEntry
-	85,  // 6: loco.resource.v1.JobSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	81,  // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
+	86,  // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	87,  // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	82,  // 5: loco.resource.v1.JobSpec.regions:type_name -> loco.resource.v1.JobSpec.RegionsEntry
+	87,  // 6: loco.resource.v1.JobSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
 	6,   // 7: loco.resource.v1.ResourceSpec.service:type_name -> loco.resource.v1.ServiceSpec
 	7,   // 8: loco.resource.v1.ResourceSpec.job:type_name -> loco.resource.v1.JobSpec
-	86,  // 9: loco.resource.v1.ResourceSpec.bucket:type_name -> loco.deployment.v1.BucketSpec
+	88,  // 9: loco.resource.v1.ResourceSpec.bucket:type_name -> loco.deployment.v1.BucketSpec
 	0,   // 10: loco.resource.v1.Resource.type:type_name -> loco.resource.v1.ResourceType
-	87,  // 11: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
-	88,  // 12: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
-	88,  // 13: loco.resource.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
+	89,  // 11: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
+	90,  // 12: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
+	90,  // 13: loco.resource.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
 	11,  // 14: loco.resource.v1.Resource.environment_statuses:type_name -> loco.resource.v1.EnvironmentStatus
 	10,  // 15: loco.resource.v1.Resource.environments:type_name -> loco.resource.v1.ResourceEnvironment
 	8,   // 16: loco.resource.v1.ResourceEnvironment.spec:type_name -> loco.resource.v1.ResourceSpec
-	89,  // 17: loco.resource.v1.ResourceEnvironment.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	91,  // 17: loco.resource.v1.ResourceEnvironment.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
 	1,   // 18: loco.resource.v1.EnvironmentStatus.status:type_name -> loco.resource.v1.ResourceStatus
 	12,  // 19: loco.resource.v1.EnvironmentStatus.regions:type_name -> loco.resource.v1.RegionStatus
-	88,  // 20: loco.resource.v1.EnvironmentStatus.status_since:type_name -> google.protobuf.Timestamp
+	90,  // 20: loco.resource.v1.EnvironmentStatus.status_since:type_name -> google.protobuf.Timestamp
 	1,   // 21: loco.resource.v1.RegionStatus.status:type_name -> loco.resource.v1.ResourceStatus
-	90,  // 22: loco.resource.v1.RegionStatus.placement_status:type_name -> loco.deployment.v1.PlacementStatus
-	88,  // 23: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
-	88,  // 24: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
-	91,  // 25: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
+	92,  // 22: loco.resource.v1.RegionStatus.placement_status:type_name -> loco.deployment.v1.PlacementStatus
+	90,  // 23: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
+	90,  // 24: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
+	93,  // 25: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
 	13,  // 26: loco.resource.v1.RegionStatus.job:type_name -> loco.resource.v1.JobRegionStatus
-	88,  // 27: loco.resource.v1.JobRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	92,  // 28: loco.resource.v1.JobRegionStatus.last_finished_run:type_name -> loco.deployment.v1.JobRun
-	92,  // 29: loco.resource.v1.JobRegionStatus.active_run:type_name -> loco.deployment.v1.JobRun
+	90,  // 27: loco.resource.v1.JobRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	94,  // 28: loco.resource.v1.JobRegionStatus.last_finished_run:type_name -> loco.deployment.v1.JobRun
+	94,  // 29: loco.resource.v1.JobRegionStatus.active_run:type_name -> loco.deployment.v1.JobRun
 	0,   // 30: loco.resource.v1.CreateResourceRequest.type:type_name -> loco.resource.v1.ResourceType
-	93,  // 31: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
+	95,  // 31: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
 	8,   // 32: loco.resource.v1.CreateResourceRequest.spec:type_name -> loco.resource.v1.ResourceSpec
 	16,  // 33: loco.resource.v1.GetResourceRequest.slug_key:type_name -> loco.resource.v1.GetResourceSlugKey
 	9,   // 34: loco.resource.v1.GetResourceResponse.resource:type_name -> loco.resource.v1.Resource
@@ -5975,41 +6090,41 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	1,   // 43: loco.resource.v1.ResourceStatusCount.status:type_name -> loco.resource.v1.ResourceStatus
 	0,   // 44: loco.resource.v1.ResourceTypeCount.type:type_name -> loco.resource.v1.ResourceType
 	27,  // 45: loco.resource.v1.UpdateResourceRequest.regions:type_name -> loco.resource.v1.RegionTargets
-	89,  // 46: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	91,  // 46: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
 	7,   // 47: loco.resource.v1.UpdateResourceRequest.job:type_name -> loco.resource.v1.JobSpec
 	26,  // 48: loco.resource.v1.UpdateResourceRequest.bucket_expiry_rules:type_name -> loco.resource.v1.BucketExpiryRules
-	94,  // 49: loco.resource.v1.BucketExpiryRules.rules:type_name -> loco.deployment.v1.BucketExpiryRule
-	81,  // 50: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
+	96,  // 49: loco.resource.v1.BucketExpiryRules.rules:type_name -> loco.deployment.v1.BucketExpiryRule
+	83,  // 50: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
 	3,   // 51: loco.resource.v1.RegionInfo.availability:type_name -> loco.resource.v1.RegionAvailability
 	32,  // 52: loco.resource.v1.RegionInfo.cluster:type_name -> loco.resource.v1.RegionCluster
 	35,  // 53: loco.resource.v1.ListOrgResourcesResponse.resources:type_name -> loco.resource.v1.OrgResource
 	0,   // 54: loco.resource.v1.OrgResource.type:type_name -> loco.resource.v1.ResourceType
 	38,  // 55: loco.resource.v1.GetEnvironmentAllocationResponse.resources:type_name -> loco.resource.v1.ResourceAllocation
 	31,  // 56: loco.resource.v1.ListRegionsResponse.regions:type_name -> loco.resource.v1.RegionInfo
-	82,  // 57: loco.resource.v1.GetResourceEnvResponse.env:type_name -> loco.resource.v1.GetResourceEnvResponse.EnvEntry
+	84,  // 57: loco.resource.v1.GetResourceEnvResponse.env:type_name -> loco.resource.v1.GetResourceEnvResponse.EnvEntry
 	44,  // 58: loco.resource.v1.ResourceOutputs.outputs:type_name -> loco.resource.v1.ResourceOutput
-	88,  // 59: loco.resource.v1.ResourceOutputs.keys_created_at:type_name -> google.protobuf.Timestamp
+	90,  // 59: loco.resource.v1.ResourceOutputs.keys_created_at:type_name -> google.protobuf.Timestamp
 	45,  // 60: loco.resource.v1.ListResourceOutputsResponse.resources:type_name -> loco.resource.v1.ResourceOutputs
 	54,  // 61: loco.resource.v1.ListResourceAllocationsResponse.resources:type_name -> loco.resource.v1.ResourceReservation
-	95,  // 62: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
-	96,  // 63: loco.resource.v1.ListJobRunsRequest.outcomes:type_name -> loco.deployment.v1.JobRunOutcome
-	92,  // 64: loco.resource.v1.ListJobRunsResponse.runs:type_name -> loco.deployment.v1.JobRun
-	92,  // 65: loco.resource.v1.GetJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
-	92,  // 66: loco.resource.v1.TriggerJobRunResponse.runs:type_name -> loco.deployment.v1.JobRun
-	92,  // 67: loco.resource.v1.CancelJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
-	88,  // 68: loco.resource.v1.QueryJobActivityRequest.start_time:type_name -> google.protobuf.Timestamp
-	88,  // 69: loco.resource.v1.QueryJobActivityRequest.end_time:type_name -> google.protobuf.Timestamp
+	97,  // 62: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
+	98,  // 63: loco.resource.v1.ListJobRunsRequest.outcomes:type_name -> loco.deployment.v1.JobRunOutcome
+	94,  // 64: loco.resource.v1.ListJobRunsResponse.runs:type_name -> loco.deployment.v1.JobRun
+	94,  // 65: loco.resource.v1.GetJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
+	94,  // 66: loco.resource.v1.TriggerJobRunResponse.runs:type_name -> loco.deployment.v1.JobRun
+	94,  // 67: loco.resource.v1.CancelJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
+	90,  // 68: loco.resource.v1.QueryJobActivityRequest.start_time:type_name -> google.protobuf.Timestamp
+	90,  // 69: loco.resource.v1.QueryJobActivityRequest.end_time:type_name -> google.protobuf.Timestamp
 	68,  // 70: loco.resource.v1.QueryJobActivityResponse.jobs:type_name -> loco.resource.v1.JobActivity
-	97,  // 71: loco.resource.v1.JobActivity.buckets:type_name -> loco.deployment.v1.JobRunBucket
-	98,  // 72: loco.resource.v1.JobActivity.stats:type_name -> loco.deployment.v1.JobRunStats
-	92,  // 73: loco.resource.v1.JobActivity.last_finished_run:type_name -> loco.deployment.v1.JobRun
-	88,  // 74: loco.resource.v1.JobActivity.next_runs:type_name -> google.protobuf.Timestamp
+	99,  // 71: loco.resource.v1.JobActivity.buckets:type_name -> loco.deployment.v1.JobRunBucket
+	100, // 72: loco.resource.v1.JobActivity.stats:type_name -> loco.deployment.v1.JobRunStats
+	94,  // 73: loco.resource.v1.JobActivity.last_finished_run:type_name -> loco.deployment.v1.JobRun
+	90,  // 74: loco.resource.v1.JobActivity.next_runs:type_name -> google.protobuf.Timestamp
 	69,  // 75: loco.resource.v1.JobActivity.pause:type_name -> loco.resource.v1.JobPause
-	99,  // 76: loco.resource.v1.JobPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	88,  // 77: loco.resource.v1.JobPause.paused_at:type_name -> google.protobuf.Timestamp
-	74,  // 78: loco.resource.v1.ListBucketObjectsResponse.objects:type_name -> loco.resource.v1.BucketObject
-	88,  // 79: loco.resource.v1.BucketObject.last_modified:type_name -> google.protobuf.Timestamp
-	88,  // 80: loco.resource.v1.GetBucketObjectURLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	101, // 76: loco.resource.v1.JobPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	90,  // 77: loco.resource.v1.JobPause.paused_at:type_name -> google.protobuf.Timestamp
+	76,  // 78: loco.resource.v1.ListBucketObjectsResponse.objects:type_name -> loco.resource.v1.BucketObject
+	90,  // 79: loco.resource.v1.BucketObject.last_modified:type_name -> google.protobuf.Timestamp
+	90,  // 80: loco.resource.v1.GetBucketObjectURLResponse.expires_at:type_name -> google.protobuf.Timestamp
 	5,   // 81: loco.resource.v1.ServiceSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
 	5,   // 82: loco.resource.v1.JobSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
 	5,   // 83: loco.resource.v1.RegionTargets.TargetsEntry.value:type_name -> loco.resource.v1.RegionTarget
@@ -6034,35 +6149,37 @@ var file_loco_resource_v1_resource_proto_depIdxs = []int32{
 	64,  // 102: loco.resource.v1.ResourceService.SetJobPaused:input_type -> loco.resource.v1.SetJobPausedRequest
 	66,  // 103: loco.resource.v1.ResourceService.QueryJobActivity:input_type -> loco.resource.v1.QueryJobActivityRequest
 	70,  // 104: loco.resource.v1.ResourceService.RotateBucketKeys:input_type -> loco.resource.v1.RotateBucketKeysRequest
-	72,  // 105: loco.resource.v1.ResourceService.ListBucketObjects:input_type -> loco.resource.v1.ListBucketObjectsRequest
-	75,  // 106: loco.resource.v1.ResourceService.GetBucketObjectURL:input_type -> loco.resource.v1.GetBucketObjectURLRequest
-	77,  // 107: loco.resource.v1.ResourceService.DeleteBucketObject:input_type -> loco.resource.v1.DeleteBucketObjectRequest
-	55,  // 108: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
-	15,  // 109: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
-	18,  // 110: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
-	28,  // 111: loco.resource.v1.ResourceService.UpdateResource:output_type -> loco.resource.v1.UpdateResourceResponse
-	30,  // 112: loco.resource.v1.ResourceService.DeleteResource:output_type -> loco.resource.v1.DeleteResourceResponse
-	20,  // 113: loco.resource.v1.ResourceService.ListWorkspaceResources:output_type -> loco.resource.v1.ListWorkspaceResourcesResponse
-	34,  // 114: loco.resource.v1.ResourceService.ListOrgResources:output_type -> loco.resource.v1.ListOrgResourcesResponse
-	37,  // 115: loco.resource.v1.ResourceService.GetEnvironmentAllocation:output_type -> loco.resource.v1.GetEnvironmentAllocationResponse
-	40,  // 116: loco.resource.v1.ResourceService.ListRegions:output_type -> loco.resource.v1.ListRegionsResponse
-	42,  // 117: loco.resource.v1.ResourceService.GetResourceEnv:output_type -> loco.resource.v1.GetResourceEnvResponse
-	46,  // 118: loco.resource.v1.ResourceService.ListResourceOutputs:output_type -> loco.resource.v1.ListResourceOutputsResponse
-	48,  // 119: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
-	52,  // 120: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
-	50,  // 121: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
-	57,  // 122: loco.resource.v1.ResourceService.ListJobRuns:output_type -> loco.resource.v1.ListJobRunsResponse
-	59,  // 123: loco.resource.v1.ResourceService.GetJobRun:output_type -> loco.resource.v1.GetJobRunResponse
-	61,  // 124: loco.resource.v1.ResourceService.TriggerJobRun:output_type -> loco.resource.v1.TriggerJobRunResponse
-	63,  // 125: loco.resource.v1.ResourceService.CancelJobRun:output_type -> loco.resource.v1.CancelJobRunResponse
-	65,  // 126: loco.resource.v1.ResourceService.SetJobPaused:output_type -> loco.resource.v1.SetJobPausedResponse
-	67,  // 127: loco.resource.v1.ResourceService.QueryJobActivity:output_type -> loco.resource.v1.QueryJobActivityResponse
-	71,  // 128: loco.resource.v1.ResourceService.RotateBucketKeys:output_type -> loco.resource.v1.RotateBucketKeysResponse
-	73,  // 129: loco.resource.v1.ResourceService.ListBucketObjects:output_type -> loco.resource.v1.ListBucketObjectsResponse
-	76,  // 130: loco.resource.v1.ResourceService.GetBucketObjectURL:output_type -> loco.resource.v1.GetBucketObjectURLResponse
-	78,  // 131: loco.resource.v1.ResourceService.DeleteBucketObject:output_type -> loco.resource.v1.DeleteBucketObjectResponse
-	108, // [108:132] is the sub-list for method output_type
-	84,  // [84:108] is the sub-list for method input_type
+	72,  // 105: loco.resource.v1.ResourceService.RevealBucketKeys:input_type -> loco.resource.v1.RevealBucketKeysRequest
+	74,  // 106: loco.resource.v1.ResourceService.ListBucketObjects:input_type -> loco.resource.v1.ListBucketObjectsRequest
+	77,  // 107: loco.resource.v1.ResourceService.GetBucketObjectURL:input_type -> loco.resource.v1.GetBucketObjectURLRequest
+	79,  // 108: loco.resource.v1.ResourceService.DeleteBucketObject:input_type -> loco.resource.v1.DeleteBucketObjectRequest
+	55,  // 109: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
+	15,  // 110: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
+	18,  // 111: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
+	28,  // 112: loco.resource.v1.ResourceService.UpdateResource:output_type -> loco.resource.v1.UpdateResourceResponse
+	30,  // 113: loco.resource.v1.ResourceService.DeleteResource:output_type -> loco.resource.v1.DeleteResourceResponse
+	20,  // 114: loco.resource.v1.ResourceService.ListWorkspaceResources:output_type -> loco.resource.v1.ListWorkspaceResourcesResponse
+	34,  // 115: loco.resource.v1.ResourceService.ListOrgResources:output_type -> loco.resource.v1.ListOrgResourcesResponse
+	37,  // 116: loco.resource.v1.ResourceService.GetEnvironmentAllocation:output_type -> loco.resource.v1.GetEnvironmentAllocationResponse
+	40,  // 117: loco.resource.v1.ResourceService.ListRegions:output_type -> loco.resource.v1.ListRegionsResponse
+	42,  // 118: loco.resource.v1.ResourceService.GetResourceEnv:output_type -> loco.resource.v1.GetResourceEnvResponse
+	46,  // 119: loco.resource.v1.ResourceService.ListResourceOutputs:output_type -> loco.resource.v1.ListResourceOutputsResponse
+	48,  // 120: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
+	52,  // 121: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
+	50,  // 122: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
+	57,  // 123: loco.resource.v1.ResourceService.ListJobRuns:output_type -> loco.resource.v1.ListJobRunsResponse
+	59,  // 124: loco.resource.v1.ResourceService.GetJobRun:output_type -> loco.resource.v1.GetJobRunResponse
+	61,  // 125: loco.resource.v1.ResourceService.TriggerJobRun:output_type -> loco.resource.v1.TriggerJobRunResponse
+	63,  // 126: loco.resource.v1.ResourceService.CancelJobRun:output_type -> loco.resource.v1.CancelJobRunResponse
+	65,  // 127: loco.resource.v1.ResourceService.SetJobPaused:output_type -> loco.resource.v1.SetJobPausedResponse
+	67,  // 128: loco.resource.v1.ResourceService.QueryJobActivity:output_type -> loco.resource.v1.QueryJobActivityResponse
+	71,  // 129: loco.resource.v1.ResourceService.RotateBucketKeys:output_type -> loco.resource.v1.RotateBucketKeysResponse
+	73,  // 130: loco.resource.v1.ResourceService.RevealBucketKeys:output_type -> loco.resource.v1.RevealBucketKeysResponse
+	75,  // 131: loco.resource.v1.ResourceService.ListBucketObjects:output_type -> loco.resource.v1.ListBucketObjectsResponse
+	78,  // 132: loco.resource.v1.ResourceService.GetBucketObjectURL:output_type -> loco.resource.v1.GetBucketObjectURLResponse
+	80,  // 133: loco.resource.v1.ResourceService.DeleteBucketObject:output_type -> loco.resource.v1.DeleteBucketObjectResponse
+	109, // [109:134] is the sub-list for method output_type
+	84,  // [84:109] is the sub-list for method input_type
 	84,  // [84:84] is the sub-list for extension type_name
 	84,  // [84:84] is the sub-list for extension extendee
 	0,   // [0:84] is the sub-list for field type_name
@@ -6102,7 +6219,7 @@ func file_loco_resource_v1_resource_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_resource_v1_resource_proto_rawDesc), len(file_loco_resource_v1_resource_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   79,
+			NumMessages:   81,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

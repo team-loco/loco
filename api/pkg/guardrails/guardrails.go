@@ -63,7 +63,7 @@ func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsReque
 	if err := validateCanonicalIDs(
 		req.GetWorkspaceId(),
 		req.GetEnvironmentId(),
-		[]string{req.GetResourceId()},
+		req.GetResourceIds(),
 	); err != nil {
 		return err
 	}

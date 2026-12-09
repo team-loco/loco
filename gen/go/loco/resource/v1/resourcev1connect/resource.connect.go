@@ -86,6 +86,9 @@ const (
 	// ResourceServiceRotateBucketKeysProcedure is the procedure name of the ResourceService's
 	// RotateBucketKeys RPC.
 	ResourceServiceRotateBucketKeysProcedure = "/loco.resource.v1.ResourceService/RotateBucketKeys"
+	// ResourceServiceRevealBucketKeysProcedure is the procedure name of the ResourceService's
+	// RevealBucketKeys RPC.
+	ResourceServiceRevealBucketKeysProcedure = "/loco.resource.v1.ResourceService/RevealBucketKeys"
 	// ResourceServiceListBucketObjectsProcedure is the procedure name of the ResourceService's
 	// ListBucketObjects RPC.
 	ResourceServiceListBucketObjectsProcedure = "/loco.resource.v1.ResourceService/ListBucketObjects"
@@ -245,6 +248,13 @@ var (
 			Procedure:  ResourceServiceRotateBucketKeysProcedure,
 		}
 	})
+	resourceServiceRevealBucketKeysSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("RevealBucketKeys"),
+			Procedure:  ResourceServiceRevealBucketKeysProcedure,
+		}
+	})
 	resourceServiceListBucketObjectsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -331,6 +341,9 @@ type ResourceServiceClient interface {
 	// old pair stops working once the bucket's cluster applies the new one; resources that refer to
 	// the keys get the new pair on their next deploy.
 	RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error)
+	// RevealBucketKeys returns a bucket's current application keys in one environment, the pair
+	// S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
+	RevealBucketKeys(context.Context, *v1.RevealBucketKeysRequest) (*v1.RevealBucketKeysResponse, error)
 	// ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
 	// objects, each in key order.
 	ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error)
@@ -410,6 +423,9 @@ type ResourceServiceHandler interface {
 	// old pair stops working once the bucket's cluster applies the new one; resources that refer to
 	// the keys get the new pair on their next deploy.
 	RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error)
+	// RevealBucketKeys returns a bucket's current application keys in one environment, the pair
+	// S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
+	RevealBucketKeys(context.Context, *v1.RevealBucketKeysRequest) (*v1.RevealBucketKeysResponse, error)
 	// ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
 	// objects, each in key order.
 	ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error)
@@ -446,6 +462,7 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceSetJobPausedSpec(), Handler: adapter.setJobPaused},
 		connect.Method{Spec: resourceServiceQueryJobActivitySpec(), Handler: adapter.queryJobActivity},
 		connect.Method{Spec: resourceServiceRotateBucketKeysSpec(), Handler: adapter.rotateBucketKeys},
+		connect.Method{Spec: resourceServiceRevealBucketKeysSpec(), Handler: adapter.revealBucketKeys},
 		connect.Method{Spec: resourceServiceListBucketObjectsSpec(), Handler: adapter.listBucketObjects},
 		connect.Method{Spec: resourceServiceGetBucketObjectURLSpec(), Handler: adapter.getBucketObjectURL},
 		connect.Method{Spec: resourceServiceDeleteBucketObjectSpec(), Handler: adapter.deleteBucketObject},
@@ -537,6 +554,10 @@ func (UnimplementedResourceServiceHandler) QueryJobActivity(context.Context, *v1
 
 func (UnimplementedResourceServiceHandler) RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.RotateBucketKeys is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) RevealBucketKeys(context.Context, *v1.RevealBucketKeysRequest) (*v1.RevealBucketKeysResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.RevealBucketKeys is not implemented")
 }
 
 func (UnimplementedResourceServiceHandler) ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error) {
@@ -718,6 +739,14 @@ func (c *resourceServiceClient) QueryJobActivity(ctx context.Context, req *v1.Qu
 func (c *resourceServiceClient) RotateBucketKeys(ctx context.Context, req *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error) {
 	var res v1.RotateBucketKeysResponse
 	if err := c.client.CallUnary(ctx, resourceServiceRotateBucketKeysSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) RevealBucketKeys(ctx context.Context, req *v1.RevealBucketKeysRequest) (*v1.RevealBucketKeysResponse, error) {
+	var res v1.RevealBucketKeysResponse
+	if err := c.client.CallUnary(ctx, resourceServiceRevealBucketKeysSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -995,6 +1024,18 @@ func (h resourceServiceHandler) rotateBucketKeys(ctx context.Context, _ connect.
 		return err
 	}
 	res, err := h.svc.RotateBucketKeys(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) revealBucketKeys(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RevealBucketKeysRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RevealBucketKeys(ctx, &req)
 	if err != nil {
 		return err
 	}

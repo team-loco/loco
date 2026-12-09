@@ -13,7 +13,7 @@ import (
 )
 
 const countSecrets = `-- name: CountSecrets :one
-SELECT COUNT(*) FROM secrets WHERE environment_id = $1
+SELECT COUNT(*) FROM secrets WHERE environment_id = $1 AND resource_id IS NULL
 `
 
 func (q *Queries) CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error) {
@@ -23,9 +23,33 @@ func (q *Queries) CountSecrets(ctx context.Context, environmentID uuid.UUID) (in
 	return count, err
 }
 
+const deleteBucketSecretsExcept = `-- name: DeleteBucketSecretsExcept :exec
+DELETE FROM secrets s
+WHERE s.environment_id = $1 AND s.resource_id = $2
+  AND s.name <> ALL($3::text[])
+  AND NOT EXISTS (
+      SELECT 1 FROM placements p
+      WHERE p.environment_id = s.environment_id AND NOT p.desired_deleted
+        AND strpos(p.secret_env::text, 'secrets.' || s.name || ' }}') > 0
+  )
+`
+
+type DeleteBucketSecretsExceptParams struct {
+	EnvironmentID uuid.UUID  `json:"environmentId"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
+	Keep          []string   `json:"keep"`
+}
+
+// Deletes the keys a bucket owns in the environment except the names in keep and those a live
+// placement's secret_env still reads, so its next sync still renders.
+func (q *Queries) DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error {
+	_, err := q.db.Exec(ctx, deleteBucketSecretsExcept, arg.EnvironmentID, arg.ResourceID, arg.Keep)
+	return err
+}
+
 const deleteSecrets = `-- name: DeleteSecrets :many
 DELETE FROM secrets
-WHERE environment_id = $1 AND name = ANY($2::text[])
+WHERE environment_id = $1 AND name = ANY($2::text[]) AND resource_id IS NULL
 RETURNING name
 `
 
@@ -142,18 +166,19 @@ func (q *Queries) ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, er
 }
 
 const listEnvironmentSecretCiphertexts = `-- name: ListEnvironmentSecretCiphertexts :many
-SELECT name, version, nonce, ciphertext, format_version
+SELECT name, version, nonce, ciphertext, format_version, resource_id
 FROM secrets
 WHERE environment_id = $1
 ORDER BY name
 `
 
 type ListEnvironmentSecretCiphertextsRow struct {
-	Name          string `json:"name"`
-	Version       int32  `json:"version"`
-	Nonce         []byte `json:"nonce"`
-	Ciphertext    []byte `json:"ciphertext"`
-	FormatVersion int16  `json:"formatVersion"`
+	Name          string     `json:"name"`
+	Version       int32      `json:"version"`
+	Nonce         []byte     `json:"nonce"`
+	Ciphertext    []byte     `json:"ciphertext"`
+	FormatVersion int16      `json:"formatVersion"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
 }
 
 func (q *Queries) ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error) {
@@ -171,6 +196,7 @@ func (q *Queries) ListEnvironmentSecretCiphertexts(ctx context.Context, environm
 			&i.Nonce,
 			&i.Ciphertext,
 			&i.FormatVersion,
+			&i.ResourceID,
 		); err != nil {
 			return nil, err
 		}
@@ -186,7 +212,10 @@ const listEnvironmentTargets = `-- name: ListEnvironmentTargets :many
 SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
-       dom.domain AS domain
+       dom.domain AS domain,
+       b.bucket_name AS bucket_name,
+       b.access_key_id AS bucket_access_key_id,
+       b.keys_created_at AS bucket_keys_created_at
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -196,6 +225,8 @@ LEFT JOIN LATERAL (
 ) d ON true
 LEFT JOIN resource_domains dom
     ON dom.resource_id = r.id AND dom.environment_id = $1
+LEFT JOIN buckets b
+    ON b.resource_id = r.id AND b.environment_id = $1
 WHERE r.workspace_id = $2
 ORDER BY r.slug
 `
@@ -206,16 +237,19 @@ type ListEnvironmentTargetsParams struct {
 }
 
 type ListEnvironmentTargetsRow struct {
-	ID             uuid.UUID         `json:"id"`
-	Slug           string            `json:"slug"`
-	Type           ResourceType      `json:"type"`
-	DeploymentSpec []byte            `json:"deploymentSpec"`
-	SecretEnv      map[string]string `json:"secretEnv"`
-	Domain         *string           `json:"domain"`
+	ID                  uuid.UUID         `json:"id"`
+	Slug                string            `json:"slug"`
+	Type                ResourceType      `json:"type"`
+	DeploymentSpec      []byte            `json:"deploymentSpec"`
+	SecretEnv           map[string]string `json:"secretEnv"`
+	Domain              *string           `json:"domain"`
+	BucketName          *string           `json:"bucketName"`
+	BucketAccessKeyID   *string           `json:"bucketAccessKeyId"`
+	BucketKeysCreatedAt *time.Time        `json:"bucketKeysCreatedAt"`
 }
 
 // Every resource of the workspace with what references to it read in the environment: its latest
-// deployment there that was not canceled, and its domain there.
+// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentTargets, arg.EnvironmentID, arg.WorkspaceID)
 	if err != nil {
@@ -232,6 +266,9 @@ func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmen
 			&i.DeploymentSpec,
 			&i.SecretEnv,
 			&i.Domain,
+			&i.BucketName,
+			&i.BucketAccessKeyID,
+			&i.BucketKeysCreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -276,7 +313,7 @@ func (q *Queries) ListPlacementSecretEnvs(ctx context.Context, environmentID uui
 }
 
 const listSecretCiphertexts = `-- name: ListSecretCiphertexts :many
-SELECT name, version, nonce, ciphertext, format_version
+SELECT name, version, nonce, ciphertext, format_version, resource_id
 FROM secrets
 WHERE environment_id = $1 AND name = ANY($2::text[])
 ORDER BY name
@@ -288,11 +325,12 @@ type ListSecretCiphertextsParams struct {
 }
 
 type ListSecretCiphertextsRow struct {
-	Name          string `json:"name"`
-	Version       int32  `json:"version"`
-	Nonce         []byte `json:"nonce"`
-	Ciphertext    []byte `json:"ciphertext"`
-	FormatVersion int16  `json:"formatVersion"`
+	Name          string     `json:"name"`
+	Version       int32      `json:"version"`
+	Nonce         []byte     `json:"nonce"`
+	Ciphertext    []byte     `json:"ciphertext"`
+	FormatVersion int16      `json:"formatVersion"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
 }
 
 func (q *Queries) ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphertextsParams) ([]ListSecretCiphertextsRow, error) {
@@ -310,6 +348,7 @@ func (q *Queries) ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphe
 			&i.Nonce,
 			&i.Ciphertext,
 			&i.FormatVersion,
+			&i.ResourceID,
 		); err != nil {
 			return nil, err
 		}
@@ -360,7 +399,7 @@ SELECT s.name, s.version,
        s.created_at, s.updated_at
 FROM secrets s
 JOIN audit_log a ON a.id = s.updated_by_audit_id
-WHERE s.environment_id = $1
+WHERE s.environment_id = $1 AND s.resource_id IS NULL
 ORDER BY s.name
 `
 
@@ -501,6 +540,49 @@ SELECT set_config('lock_timeout', $1::text, true)
 func (q *Queries) SetLockTimeout(ctx context.Context, timeout string) error {
 	_, err := q.db.Exec(ctx, setLockTimeout, timeout)
 	return err
+}
+
+const upsertBucketSecret = `-- name: UpsertBucketSecret :execrows
+INSERT INTO secrets (environment_id, resource_id, name, version, nonce, ciphertext, format_version,
+                     created_by_audit_id, updated_by_audit_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, $8)
+ON CONFLICT (environment_id, name) DO UPDATE
+SET version = EXCLUDED.version,
+    nonce = EXCLUDED.nonce,
+    ciphertext = EXCLUDED.ciphertext,
+    updated_by_audit_id = EXCLUDED.updated_by_audit_id,
+    updated_at = NOW()
+WHERE secrets.resource_id = EXCLUDED.resource_id
+`
+
+type UpsertBucketSecretParams struct {
+	EnvironmentID uuid.UUID  `json:"environmentId"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
+	Name          string     `json:"name"`
+	Version       int32      `json:"version"`
+	Nonce         []byte     `json:"nonce"`
+	Ciphertext    []byte     `json:"ciphertext"`
+	FormatVersion int16      `json:"formatVersion"`
+	AuditID       uuid.UUID  `json:"auditId"`
+}
+
+// Stores one application key a bucket owns under name; a row someone else owns stays as it is.
+func (q *Queries) UpsertBucketSecret(ctx context.Context, arg UpsertBucketSecretParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertBucketSecret,
+		arg.EnvironmentID,
+		arg.ResourceID,
+		arg.Name,
+		arg.Version,
+		arg.Nonce,
+		arg.Ciphertext,
+		arg.FormatVersion,
+		arg.AuditID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertSecrets = `-- name: UpsertSecrets :exec

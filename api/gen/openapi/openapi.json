@@ -9160,6 +9160,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/RevealBucketKeys": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "RevealBucketKeys",
+        "description": "RevealBucketKeys returns a bucket's current application keys in one environment, the pair\n S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.",
+        "operationId": "loco.resource.v1.ResourceService.RevealBucketKeys",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.RevealBucketKeysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.RevealBucketKeysResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/RotateBucketKeys": {
       "post": {
         "tags": [
@@ -12256,7 +12318,7 @@
           "params"
         ],
         "additionalProperties": false,
-        "description": "metrics.group_exclusive // group_by excludes sum_pods\nmetrics.top_groups // top_groups needs group_by\n"
+        "description": "metrics.group_exclusive // group_by excludes sum_pods\nmetrics.group_or_attribute // group_by and params.group_by_attribute exclude each other\nmetrics.top_groups // top_groups needs group_by\n"
       },
       "loco.admin.v1.QueryTraceBucketsRequest": {
         "type": "object",
@@ -20807,7 +20869,7 @@
           "aggregation": {
             "type": "string",
             "title": "aggregation",
-            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\"). rate is the\n per-second increase of a monotonic sum or of a histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
+            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"last\", \"rate\"). last is\n the newest sample in each bucket. rate is the per-second increase of a monotonic sum or of a\n histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, last, rate\n"
           },
           "region": {
             "type": "string",
@@ -20854,6 +20916,13 @@
             "title": "attribute_in",
             "maxItems": 8,
             "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
+          },
+          "groupByAttribute": {
+            "type": "string",
+            "title": "group_by_attribute",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.]*$",
+            "description": "Keeps each value of this data point attribute in its own series, labelled with it; the 20\n largest values over the range are kept and the rest fold into one series marked rest."
           }
         },
         "title": "QueryMetricsParams",
@@ -20892,7 +20961,7 @@
           "params"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.pod_or_attribute // by_pod and params.group_by_attribute exclude each other\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",
@@ -20923,10 +20992,16 @@
             "title": "environment_id",
             "format": "uuid"
           },
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "minItems": 1,
+            "description": "Each resource keeps its own buckets in the response."
           },
           "startTime": {
             "title": "start_time",
@@ -20956,6 +21031,11 @@
             "title": "path",
             "maxLength": 256,
             "description": "Case-sensitive substring of the path, without its query string, or of its route template.\n Empty matches all paths."
+          },
+          "combinePaths": {
+            "type": "boolean",
+            "title": "combine_paths",
+            "description": "Merges every path into one bucket per region and interval, whose path is empty."
           }
         },
         "title": "QueryRequestMetricsRequest",
@@ -21054,6 +21134,10 @@
       "loco.observability.v1.RequestMetricBucket": {
         "type": "object",
         "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
           "timestamp": {
             "title": "timestamp",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -21126,6 +21210,52 @@
               }
             ],
             "title": "p99_millis"
+          },
+          "bytesIn": {
+            "type": "string",
+            "title": "bytes_in",
+            "format": "int64",
+            "description": "Request and response body bytes."
+          },
+          "bytesOut": {
+            "type": "string",
+            "title": "bytes_out",
+            "format": "int64"
+          },
+          "ttfbP50Millis": {
+            "oneOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "title": "ttfb_p50_millis",
+            "description": "Time to the first byte of the upstream's response; NaN when no request got one."
+          },
+          "ttfbP95Millis": {
+            "oneOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "title": "ttfb_p95_millis"
           }
         },
         "title": "RequestMetricBucket",
@@ -24594,6 +24724,39 @@
         "title": "RestartResourceResponse",
         "additionalProperties": false,
         "description": "RestartResourceResponse is the response after scheduling a rolling restart."
+      },
+      "loco.resource.v1.RevealBucketKeysRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "RevealBucketKeysRequest",
+        "additionalProperties": false,
+        "description": "RevealBucketKeysRequest names the bucket and the environment whose keys to return."
+      },
+      "loco.resource.v1.RevealBucketKeysResponse": {
+        "type": "object",
+        "properties": {
+          "accessKeyId": {
+            "type": "string",
+            "title": "access_key_id"
+          },
+          "secretAccessKey": {
+            "type": "string",
+            "title": "secret_access_key"
+          }
+        },
+        "title": "RevealBucketKeysResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.RotateBucketKeysRequest": {
         "type": "object",

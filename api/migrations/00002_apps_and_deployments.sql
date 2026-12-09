@@ -265,6 +265,8 @@ CREATE TABLE
     secrets (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
         environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
+        -- the bucket whose application key the row holds; NULL for a secret people set
+        resource_id UUID,
         name TEXT NOT NULL CHECK (name ~ '^[A-Za-z_][A-Za-z0-9_]*$'),
         version INT NOT NULL DEFAULT 1 CHECK (version > 0),
         nonce BYTEA NOT NULL,
@@ -274,8 +276,28 @@ CREATE TABLE
         updated_by_audit_id UUID NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
-        UNIQUE (environment_id, name)
+        UNIQUE (environment_id, name),
+        FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE
     );
+
+CREATE INDEX idx_secrets_resource ON secrets (resource_id, environment_id);
+
+-- A bucket in one environment: its name in S3 requests and its application keys, whose secret
+-- halves are secrets rows the bucket owns. The previous pair works until previous_expires_at.
+CREATE TABLE buckets (
+    resource_id UUID NOT NULL,
+    environment_id UUID NOT NULL,
+    bucket_name TEXT NOT NULL,
+    -- a Kubernetes quantity, fixed at creation as the volume can't shrink
+    volume_size TEXT NOT NULL,
+    access_key_id TEXT NOT NULL,
+    keys_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+    previous_access_key_id TEXT,
+    previous_expires_at TIMESTAMPTZ,
+    PRIMARY KEY (resource_id, environment_id),
+    FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE,
+    CHECK ((previous_access_key_id IS NULL) = (previous_expires_at IS NULL))
+);
 
 CREATE TABLE
     resource_domains (
@@ -544,7 +566,7 @@ WITH inputs AS (
     ORDER BY deployment_id, region, priority DESC
 )
 SELECT i.deployment_id, i.cluster_id, i.region,
-       CASE WHEN resource.type = 'job' THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,
+       CASE WHEN resource.type IN ('job', 'bucket') THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,
        i.status::placement_status AS status,
        i.deployed, i.placed_at, i.started_at, i.completed_at, i.replacement AS superseded_by,
        concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag,'')), NULLIF(d.image_digest,''))::text AS image,
@@ -613,7 +635,7 @@ WHERE EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id 
 -- placement's deployment, or a newer one still waiting for its build.
 CREATE VIEW live_regions AS
 SELECT d.id AS deployment_id, p.resource_id, p.environment_id, p.cluster_id, p.region,
-       CASE WHEN r.type = 'job' THEN 1 ELSE (d.spec->'regions'->p.region->>'minReplicas')::int END::int AS desired_replicas,
+       CASE WHEN r.type IN ('job', 'bucket') THEN 1 ELSE (d.spec->'regions'->p.region->>'minReplicas')::int END::int AS desired_replicas,
        CASE WHEN p.pending_deployment_id IS NOT NULL THEN 'pending'::placement_status ELSE p.status END::placement_status AS status
 FROM placements p
 JOIN deployment_requests d ON d.id = COALESCE(p.pending_deployment_id,p.deployment_id)
@@ -1007,6 +1029,7 @@ DROP TYPE IF EXISTS placement_status;
 DROP TYPE IF EXISTS deployment_method;
 DROP TYPE IF EXISTS deployment_actor_type;
 DROP TABLE IF EXISTS resource_domains;
+DROP TABLE IF EXISTS buckets;
 DROP TABLE IF EXISTS secrets;
 DROP TABLE IF EXISTS resource_environments;
 DROP TABLE IF EXISTS resources;

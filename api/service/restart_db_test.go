@@ -26,6 +26,7 @@ func restartResource(t *testing.T, f *deployFixture, environmentID uuid.UUID, re
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: scope},

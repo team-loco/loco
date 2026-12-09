@@ -1,0 +1,147 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/authz/actions"
+	"github.com/team-loco/loco/api/events"
+	"github.com/team-loco/loco/api/pkg/bucketobjects"
+	"github.com/team-loco/loco/api/pkg/converter"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+)
+
+// defaultObjectPage is the page size ListBucketObjects lists when the request sets none.
+const defaultObjectPage = 50
+
+// Public messages of failed object requests; the S3 cause stays private.
+const (
+	publicBucketNotReady = "the bucket is not ready yet; try again in a minute"
+	publicObjectNotFound = "object not found"
+)
+
+// ListBucketObjects lists one folder of a bucket in one environment.
+func (s *ResourceServer) ListBucketObjects(
+	ctx context.Context,
+	req *resourcev1.ListBucketObjectsRequest,
+) (*resourcev1.ListBucketObjectsResponse, error) {
+	client, _, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.ReadBucketObjects)
+	if err != nil {
+		return nil, err
+	}
+	size := req.GetPageSize()
+	if size == 0 {
+		size = defaultObjectPage
+	}
+	page, err := client.List(ctx, req.GetPrefix(), req.GetPageToken(), size)
+	if err != nil {
+		return nil, objectError(err)
+	}
+	response := &resourcev1.ListBucketObjectsResponse{Folders: page.Folders, NextPageToken: page.NextToken}
+	for _, object := range page.Objects {
+		response.Objects = append(response.Objects, &resourcev1.BucketObject{
+			Key: object.Key, SizeBytes: object.Size, LastModified: timestamppb.New(object.LastModified),
+		})
+	}
+	return response, nil
+}
+
+// GetBucketObjectURL returns a link that downloads one object until it expires.
+func (s *ResourceServer) GetBucketObjectURL(
+	ctx context.Context,
+	req *resourcev1.GetBucketObjectURLRequest,
+) (*resourcev1.GetBucketObjectURLResponse, error) {
+	client, _, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.ReadBucketObjects)
+	if err != nil {
+		return nil, err
+	}
+	expires := time.Now().Add(s.buckets.LinkTTL)
+	link, err := client.Link(ctx, req.GetKey(), s.buckets.LinkTTL)
+	if err != nil {
+		return nil, objectError(err)
+	}
+	return &resourcev1.GetBucketObjectURLResponse{Url: link, ExpiresAt: timestamppb.New(expires)}, nil
+}
+
+// DeleteBucketObject deletes one object of a bucket in one environment.
+func (s *ResourceServer) DeleteBucketObject(
+	ctx context.Context,
+	req *resourcev1.DeleteBucketObjectRequest,
+) (*resourcev1.DeleteBucketObjectResponse, error) {
+	client, target, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.DeleteBucketObject)
+	if err != nil {
+		return nil, err
+	}
+	if err = client.Delete(ctx, req.GetKey()); err != nil {
+		return nil, objectError(err)
+	}
+	err = audit.Record(ctx, s.queries, audit.Action{
+		Name:          audit.BucketObjectDeleted,
+		EnvironmentID: new(target.env.ID),
+		ResourceID:    new(target.resource.ID),
+		Target: audit.Target{
+			Type: events.SubjectResource,
+			ID:   new(target.resource.ID),
+			Name: target.resource.Name,
+		},
+		Data: map[string]any{fieldObjectKey: req.GetKey()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &resourcev1.DeleteBucketObjectResponse{}, nil
+}
+
+// fieldObjectKey names the deleted object in bucket_object.deleted.
+const fieldObjectKey = "key"
+
+// bucketObjects authorizes action on the bucket and returns a client for its endpoint with its
+// current keys.
+func (s *ResourceServer) bucketObjects(
+	ctx context.Context,
+	rawResourceID, rawEnvironmentID string,
+	action actions.Action,
+) (*bucketobjects.Client, bucketTarget, error) {
+	target, err := s.bucketTarget(ctx, rawResourceID, rawEnvironmentID, action)
+	if err != nil {
+		return nil, bucketTarget{}, err
+	}
+	host, err := environmentHostname(ctx, s.queries, target.resource.ID, target.env.ID)
+	if err != nil {
+		return nil, bucketTarget{}, err
+	}
+	config, err := resourceEnvironment(ctx, s.queries, target.resource.ID, target.env.ID)
+	if err != nil {
+		return nil, bucketTarget{}, err
+	}
+	spec, err := converter.DeserializeResourceSpec(config.Spec, target.resource.Type)
+	if err != nil {
+		return nil, bucketTarget{}, fmt.Errorf("decode bucket configuration: %w", err)
+	}
+	credentials, err := s.bucketCredentials(ctx, target)
+	if err != nil {
+		return nil, bucketTarget{}, err
+	}
+	client := bucketobjects.New(s.buckets.HTTPClient, bucketobjects.Bucket{
+		Endpoint: "https://" + host, Region: spec.GetBucket().GetRegion(), Name: target.bucket.BucketName,
+		AccessKeyID: credentials.accessKeyID, SecretAccessKey: credentials.secretAccessKey,
+	})
+	return client, target, nil
+}
+
+// objectError keeps the S3 cause private and tells the caller what it means.
+func objectError(err error) error {
+	switch {
+	case errors.Is(err, bucketobjects.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, publicObjectNotFound).WithCause(err)
+	case errors.Is(err, bucketobjects.ErrNotReady):
+		return connect.NewError(connect.CodeUnavailable, publicBucketNotReady).WithCause(err)
+	}
+	return fmt.Errorf("bucket request: %w", err)
+}

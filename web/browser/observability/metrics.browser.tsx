@@ -95,7 +95,7 @@ test("metric scopes, replica and region selection preserve filters in path break
 	await expect.element(byPath).toHaveAttribute("aria-pressed", "true");
 	await expect.element(page.getByText("/products/123 · us-ca-1", { exact: true })).toBeVisible();
 	expect(api.requests(ObservabilityService, "queryRequestMetrics").at(-1)).toMatchObject({
-		resourceId: pilot.id,
+		resourceIds: [pilot.id],
 		regions: ["us-ca-1"],
 	});
 	const filter = page.getByRole("combobox", { name: "Filter paths", exact: true });

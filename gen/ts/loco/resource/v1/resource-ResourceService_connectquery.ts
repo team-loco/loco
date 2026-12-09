@@ -170,6 +170,14 @@ export const queryJobActivity = ResourceService.method.queryJobActivity;
 export const rotateBucketKeys = ResourceService.method.rotateBucketKeys;
 
 /**
+ * RevealBucketKeys returns a bucket's current application keys in one environment, the pair
+ * S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.RevealBucketKeys
+ */
+export const revealBucketKeys = ResourceService.method.revealBucketKeys;
+
+/**
  * ListBucketObjects lists one folder of a bucket in one environment: its subfolders, then its
  * objects, each in key order.
  *

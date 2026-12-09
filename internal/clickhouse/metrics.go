@@ -22,8 +22,8 @@ const (
 	noRecordedValueFlag = 1
 )
 
-// aggregationFunctions maps the aggregations the QueryMetricsParams proto rule allows to their
-// ClickHouse functions; update both together.
+// aggregationFunctions maps the aggregations the QueryMetricsParams proto rule allows, but rate,
+// to their ClickHouse functions; update both together.
 var aggregationFunctions = map[string]string{
 	"avg":          "avg",
 	"sum":          "sum",
@@ -32,6 +32,14 @@ var aggregationFunctions = map[string]string{
 	"p50":          "quantile(0.5)",
 	"p95":          "quantile(0.95)",
 	"p99":          "quantile(0.99)",
+}
+
+// aggregate is the ClickHouse expression of the request's aggregation over Value.
+func aggregate(req *MetricsQuery) string {
+	if req.GetAggregation() == "last" {
+		return "argMax(Value, TimeUnix)"
+	}
+	return aggregationFunctions[req.GetAggregation()] + "(Value)"
 }
 
 // MetricsQuery is one metrics read: the RPC params, the workspace it reads, and how its series split.
@@ -156,7 +164,7 @@ func (c *Client) QueryMetrics(
 }
 
 func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, []any) {
-	aggFunc := aggregationFunctions[req.GetAggregation()]
+	aggFunc := aggregate(req)
 	interval := req.GetIntervalSeconds()
 
 	podLimit, isPodLimit := podLimitMetrics[req.GetMetricName()]
@@ -226,7 +234,7 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 	}
 	query := fmt.Sprintf(
 		"SELECT %s AS GroupResource, SeriesGroup, false AS Rest, Region, "+
-			"toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, %s(Value) AS agg_value, "+
+			"toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, %s AS agg_value, "+
 			"MetricType, AggregationTemporality, IsMonotonic FROM (%s) "+
 			"GROUP BY GroupResource, SeriesGroup, Region, bucket, MetricType, AggregationTemporality, IsMonotonic "+
 			"ORDER BY GroupResource, SeriesGroup, Region, bucket SETTINGS max_execution_time = %d",
@@ -246,15 +254,15 @@ func topGroupsQuery(
 	resource, source, rankingSource string,
 	queryTimeout time.Duration,
 ) string {
-	aggFunc := aggregationFunctions[req.GetAggregation()]
-	rank := aggregationFunctions[req.GetAggregation()] + "(Value) DESC"
+	aggFunc := aggregate(req)
+	rank := aggFunc + " DESC"
 	if req.GetAggregation() == minAggregation {
 		// A group that stayed low for most of the range outranks one that dipped once.
 		rank = "avg(Value) ASC"
 	}
 	return fmt.Sprintf(
 		`SELECT %[1]s AS GroupResource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest, Region,
- toStartOfInterval(TimeUnix, INTERVAL %[2]d SECOND) AS bucket, %[3]s(Value) AS agg_value,
+ toStartOfInterval(TimeUnix, INTERVAL %[2]d SECOND) AS bucket, %[3]s AS agg_value,
  MetricType, AggregationTemporality, IsMonotonic
  FROM (SELECT *, SeriesGroup IN (SELECT SeriesGroup FROM (%[8]s) GROUP BY SeriesGroup
  ORDER BY %[5]s, SeriesGroup LIMIT %[6]d) AS Kept FROM (%[4]s))
@@ -406,6 +414,10 @@ func newGroupKey(values []string) groupKey {
 func seriesGroups(req *MetricsQuery) []seriesGroup {
 	if req.ByPod {
 		return []seriesGroup{podGroup}
+	}
+	// The proto pattern limits the key to letters, digits, dots and underscores.
+	if key := req.GetGroupByAttribute(); key != "" {
+		return []seriesGroup{{attribute: key, column: "Attributes['" + key + "']"}}
 	}
 	return metricGroups[req.GroupBy]
 }

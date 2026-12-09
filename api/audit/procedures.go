@@ -109,7 +109,8 @@ var declared = map[string][]string{
 
 	planv1connect.PlanServiceApplyProcedure: applyActions,
 
-	resourcev1connect.ResourceServiceCreateResourceProcedure: {ResourceCreated},
+	// A bucket is placed as it is created.
+	resourcev1connect.ResourceServiceCreateResourceProcedure: {ResourceCreated, DeploymentRequested},
 	// Changing regions applies the resource's configuration as Apply does.
 	resourcev1connect.ResourceServiceUpdateResourceProcedure:     applyActions,
 	resourcev1connect.ResourceServiceDeleteResourceProcedure:     {ResourceDeleted},
@@ -119,7 +120,8 @@ var declared = map[string][]string{
 	resourcev1connect.ResourceServiceTriggerJobRunProcedure:      {ResourceRunTriggered},
 	resourcev1connect.ResourceServiceCancelJobRunProcedure:       {JobRunCancelRequested},
 	resourcev1connect.ResourceServiceSetJobPausedProcedure:       {ResourcePaused, ResourceResumed},
-	resourcev1connect.ResourceServiceRotateBucketKeysProcedure:   {ResourceKeysRotated},
+	resourcev1connect.ResourceServiceRotateBucketKeysProcedure:   {ResourceKeysRotated, DeploymentRequested},
+	resourcev1connect.ResourceServiceRevealBucketKeysProcedure:   {ResourceKeysRevealed},
 	resourcev1connect.ResourceServiceDeleteBucketObjectProcedure: {BucketObjectDeleted},
 
 	secretv1connect.SecretServiceSetSecretsProcedure:                {SecretSet},

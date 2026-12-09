@@ -243,6 +243,11 @@ message QueryMetricsRequest {
     expression: "!this.by_pod || (!this.params.combine_resources && !this.params.sum_pods)"
   };
   option (buf.validate.message).cel = {
+    id: "metrics.pod_or_attribute"
+    message: "by_pod and params.group_by_attribute exclude each other"
+    expression: "!this.by_pod || this.params.group_by_attribute == ''"
+  };
+  option (buf.validate.message).cel = {
     id: "by_pod.needs_one_resource"
     message: "by_pod needs exactly one resource_id"
     expression: "!this.by_pod || size(this.scope.resource_ids) == 1"
@@ -262,12 +267,13 @@ message QueryMetricsParams {
   // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
   int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
 
-  // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
-  // per-second increase of a monotonic sum or of a histogram's observation count.
+  // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "last", "rate"). last is
+  // the newest sample in each bucket. rate is the per-second increase of a monotonic sum or of a
+  // histogram's observation count.
   string aggregation = 5 [(buf.validate.field).cel = {
     id: "aggregation.valid_values"
-    message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate"
-    expression: "this in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate']"
+    message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, last, rate"
+    expression: "this in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'last', 'rate']"
   }];
 
   // Region to filter by, matching the loco.region attribute each cluster's collectors stamp
@@ -289,6 +295,12 @@ message QueryMetricsParams {
   // Keeps data points whose attribute holds one of the listed values, as attributes keeps those
   // holding one value.
   repeated AttributeIn attribute_in = 12 [(buf.validate.field).repeated.max_items = 8];
+  // Keeps each value of this data point attribute in its own series, labelled with it; the 20
+  // largest values over the range are kept and the rest fold into one series marked rest.
+  string group_by_attribute = 13 [(buf.validate.field).string = {
+    max_len: 128
+    pattern: "^[A-Za-z0-9_.]*$"
+  }];
 
   option (buf.validate.message).cel = {
     id: "metrics.region_filter"
@@ -352,7 +364,16 @@ message MetricPoint {
 message QueryRequestMetricsRequest {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
-  string resource_id = 3 [(buf.validate.field).string.uuid = true];
+  reserved 3;
+  reserved "resource_id";
+  // Each resource keeps its own buckets in the response.
+  repeated string resource_ids = 10 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    items: {
+      string: {uuid: true}
+    }
+  }];
   google.protobuf.Timestamp start_time = 4 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 5 [(buf.validate.field).required = true];
   int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
@@ -361,6 +382,8 @@ message QueryRequestMetricsRequest {
   // Case-sensitive substring of the path, without its query string, or of its route template.
   // Empty matches all paths.
   string path = 8 [(buf.validate.field).string.max_len = 256];
+  // Merges every path into one bucket per region and interval, whose path is empty.
+  bool combine_paths = 9;
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -376,6 +399,7 @@ message QueryRequestMetricsResponse {
 // path is a route template: the URL path without its query string, with segments that look like
 // IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
 message RequestMetricBucket {
+  string resource_id = 13;
   google.protobuf.Timestamp timestamp = 1;
   string region = 2;
   string path = 3;
@@ -384,6 +408,12 @@ message RequestMetricBucket {
   double p50_millis = 6;
   double p95_millis = 7;
   double p99_millis = 8;
+  // Request and response body bytes.
+  uint64 bytes_in = 9;
+  uint64 bytes_out = 10;
+  // Time to the first byte of the upstream's response; NaN when no request got one.
+  double ttfb_p50_millis = 11;
+  double ttfb_p95_millis = 12;
 }
 
 message ListTracesRequest {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
@@ -29,6 +30,8 @@ type environmentTarget struct {
 	target       varref.Target
 	secretEnv    map[string]string
 	resourceType genDb.ResourceType
+	// keysCreatedAt is when a bucket's keys were made.
+	keysCreatedAt *time.Time
 }
 
 // listEnvironmentTargets reads every resource of the workspace with its latest deployment in the
@@ -47,6 +50,9 @@ func listEnvironmentTargets(
 	}
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
+		if row.Type == genDb.ResourceTypeBucket && row.BucketName == nil {
+			continue
+		}
 		target := varref.Target{}
 		if row.Domain != nil {
 			target.PublicHost = *row.Domain
@@ -58,10 +64,18 @@ func listEnvironmentTargets(
 			}
 			target.Port = spec.GetService().GetPort()
 			target.Env = deploymentEnv(spec)
+			if row.BucketName != nil {
+				target.Bucket = &varref.Bucket{
+					Name:          *row.BucketName,
+					Region:        spec.GetBucket().GetRegion(),
+					AccessKeyID:   *row.BucketAccessKeyID,
+					SecretKeyName: bucketSecretName(row.ID, *row.BucketAccessKeyID),
+				}
+			}
 		}
 		targets = append(targets, environmentTarget{
 			id: row.ID, slug: row.Slug, target: target, secretEnv: row.SecretEnv,
-			resourceType: row.Type,
+			resourceType: row.Type, keysCreatedAt: row.BucketKeysCreatedAt,
 		})
 	}
 	return targets, nil

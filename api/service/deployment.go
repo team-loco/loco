@@ -312,6 +312,9 @@ func (s *DeploymentServer) CreateDeployment(
 	if resource.Type == genDb.ResourceTypeJob {
 		return s.createJobDeployment(ctx, req, resource, env, trigger, source)
 	}
+	if resource.Type == genDb.ResourceTypeBucket {
+		return nil, errBucketDeploy
+	}
 
 	input, err := s.loadDeploymentInput(ctx, req, source, resource)
 	if err != nil {
@@ -831,6 +834,9 @@ func (s *DeploymentServer) DeleteDeployment(
 	resource, err := s.queries.GetResourceByID(ctx, deployment.ResourceID)
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
+	}
+	if resource.Type == genDb.ResourceTypeBucket {
+		return nil, errBucketDeploy
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {

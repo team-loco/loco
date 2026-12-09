@@ -260,6 +260,7 @@ func deploymentActorClients(
 			limits.Defaults(),
 			nil,
 			nil,
+			BucketConfig{},
 		),
 	)
 	mux := http.NewServeMux()
