@@ -10,6 +10,8 @@ const (
 	LabelWorkspaceID    = "loco.io/workspace-id"
 	LabelResourceID     = "loco.io/resource-id"
 	LabelEnvironmentID  = "loco.io/environment-id"
+	// LabelResourceType marks the pods of resource types the environment's egress policies do not cover.
+	LabelResourceType = "loco.io/resource-type"
 	// keep in sync with the namespace selectors in charts/loco-worker/templates
 	LabelLocoApp                = "loco.io/app"
 	AnnotationEnvSecretChecksum = "loco.io/env-secret-checksum" //nolint:gosec

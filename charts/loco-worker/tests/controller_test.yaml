@@ -127,6 +127,35 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_HEALTHY_AFTER_SECONDS, value: "120"}
 
+  - it: passes the bucket servers' settings to the Placement controller
+    set:
+      buckets.storageClassName: fast-ssd
+      buckets.route.streamIdleTimeout: 10m
+    template: templates/controller/deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "LOCO_BUCKET_CONFIG")].value
+          pattern: '"storageClassName":"fast-ssd"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "LOCO_BUCKET_CONFIG")].value
+          pattern: '"streamIdleTimeout":"10m"'
+
+  - it: refuses a route timeout the Gateway API cannot read
+    set:
+      buckets.route.requestTimeout: 1 hour
+    asserts:
+      - failedTemplate:
+          errorPattern: "/buckets/route/requestTimeout'"
+        template: templates/controller/deployment.yaml
+
+  - it: requires a bucket server image tag
+    set:
+      buckets.image.tag: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "/buckets/image/tag'"
+        template: templates/controller/deployment.yaml
+
   - it: refuses a zero endpoint drain window
     set:
       controller.drainSeconds: 0
