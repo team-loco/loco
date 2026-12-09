@@ -7,6 +7,8 @@
   prHourlyLimit: 0,
   rebaseWhen: "conflicted",
   platformCommit: "enabled",
+  // Matches the RENOVATE_TOKEN owner, who authors the API commits; any other author marks a branch as edited.
+  gitAuthor: "Nikhil Kumar <96546721+nikumar1206@users.noreply.github.com>",
   ignorePaths: ["examples/**", "**/node_modules/**", "gen/ts/node_modules/**"],
   dockerfile: {
     ignorePaths: ["**/node_modules/**", "gen/ts/node_modules/**"],
