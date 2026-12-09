@@ -169,7 +169,7 @@
             "boolean",
             "null"
           ],
-          "description": "false stops a push to the branch from deploying this environment; null restores the service's setting."
+          "description": "false stops a push to the branch from deploying this environment; null restores the default, true."
         },
         "image": {
           "type": [
@@ -422,7 +422,7 @@
             "boolean",
             "null"
           ],
-          "description": "false stops a push to the branch from deploying this environment; null restores the service's setting."
+          "description": "false stops a push to the branch from deploying this environment; null restores the default, true."
         },
         "image": {
           "type": [
