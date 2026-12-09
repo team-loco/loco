@@ -243,8 +243,8 @@ func TestWriteRejectsASymlinkedDockerfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	if _, err := write(&buf, dir, []string{dockerfile}); !errors.Is(err, ErrDockerfileMissing) {
-		t.Fatalf("err = %v, want ErrDockerfileMissing", err)
+	if _, err := write(&buf, dir, []string{dockerfile}); !errors.Is(err, ErrDockerfileNotRegular) {
+		t.Fatalf("err = %v, want ErrDockerfileNotRegular", err)
 	}
 }
 

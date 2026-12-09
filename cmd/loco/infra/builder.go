@@ -3,10 +3,10 @@ package infra
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/team-loco/loco/cmd/internal/sourcepack"
 	"github.com/team-loco/loco/internal/locofile"
 )
 
@@ -28,7 +28,7 @@ func pinBuilders(dir string, file *locofile.File, data []byte, environment strin
 			continue
 		}
 		context := firstSet(source.context, locofile.DefaultContext)
-		if isRegularFile(filepath.Join(dir, context, locofile.DefaultDockerfile)) {
+		if sourcepack.IsRegularFile(filepath.Join(dir, context, locofile.DefaultDockerfile)) {
 			detected[name] = locofile.DefaultDockerfile
 		}
 	}
@@ -44,11 +44,6 @@ func pinBuilders(dir string, file *locofile.File, data []byte, environment strin
 		return nil, nil, err
 	}
 	return file, data, nil
-}
-
-func isRegularFile(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.Mode().IsRegular()
 }
 
 // builderLine names the builder a service's build uses.
