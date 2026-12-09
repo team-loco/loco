@@ -8,6 +8,7 @@ import (
 	"github.com/team-loco/loco/cmd/locoadm/admin"
 	"github.com/team-loco/loco/cmd/locoadm/audit"
 	"github.com/team-loco/loco/cmd/locoadm/cluster"
+	"github.com/team-loco/loco/cmd/locoadm/githubapp"
 	"github.com/team-loco/loco/cmd/locoadm/initialize"
 	"github.com/team-loco/loco/cmd/locoadm/login"
 	"github.com/team-loco/loco/cmd/locoadm/org"
@@ -31,6 +32,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(org.BuildOrgCmd())
 	root.AddCommand(audit.BuildAuditCmd())
 	root.AddCommand(recovery.Command(), verify.Command())
+	root.AddCommand(githubapp.BuildGitHubAppCmd())
 	groupcmd.RejectUnknown(root)
 	return root
 }

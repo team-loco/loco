@@ -42,7 +42,7 @@ api:
     maxTtl: 168h
 ```
 
-`api.github` turns on deploying from GitHub through a GitHub App. Set `appId`, `appSlug` and `clientId`, and name the Secret that holds the app's PEM private key and its OAuth client secret in `existingSecret` (keys `private-key` and `client-secret` by default). On GitHub, set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`, and give the app the **Members** organization permission (read), which checks that the user connecting it is an admin of the account.
+`api.github` turns on deploying from GitHub through a GitHub App. Set `appId`, `appSlug` and `clientId`, and name the Secret that holds the app's PEM private key and its OAuth client secret in `existingSecret` (keys `private-key` and `client-secret` by default). `locoadm github-app create` creates the app, writes its credentials to an environment file and prints these values; see [API environment](../../docs/content/reference/api-environment.md#github). For an app created by hand, on GitHub set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`, and give the app the **Members** organization permission (read), which checks that the user connecting it is an admin of the account.
 
 ```yaml
 api:
@@ -55,7 +55,7 @@ api:
       webhookSecretKey: webhook-secret
 ```
 
-`existingSecret.webhookSecretKey` turns on push-to-deploy: it names the Secret key that holds the app's webhook secret, which the chart passes to the API as `LOCO_GITHUB_WEBHOOK_SECRET`. On GitHub, set the app's webhook URL to `<API URL>/github/webhook`, set its content type to `application/json` and its webhook secret to the same value, and subscribe the app to the **Push** event. [API environment](../../docs/content/reference/api-environment.md#github) describes what a push deploys.
+`existingSecret.webhookSecretKey` turns on push-to-deploy: it names the Secret key that holds the app's webhook secret, which the chart passes to the API as `LOCO_GITHUB_WEBHOOK_SECRET`. For an app created by hand, on GitHub set the app's webhook URL to `<API URL>/github/webhook`, set its content type to `application/json` and its webhook secret to the same value, and subscribe the app to the **Push** event. [API environment](../../docs/content/reference/api-environment.md#github) describes what a push deploys.
 
 Set other nonsecret API options through `api.env`; [API environment](../../docs/content/reference/api-environment.md) lists every variable the API reads. The chart supplies `APP_PORT` and, while `obsProxy.enabled` is true, `CLICKHOUSE_URL`, `CLICKHOUSE_DB` and `LOCO_OBS_PROXY_URL`, the proxy's Service on `obsProxy.ingest.port`; `api.env` cannot override them.
 

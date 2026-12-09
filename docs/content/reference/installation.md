@@ -33,6 +33,8 @@ locoadm init --output ./fleet \
   --api-env-file ./api.env
 ```
 
+To deploy from GitHub, run `locoadm github-app create` first and add the lines of the file it writes to `./api.env`; see [GitHub](api-environment.md#github).
+
 `--domain` is the app domain services are named under. `--region` is the worker's region code. It also becomes the control plane's `platformTelemetry.region`, which [platform telemetry](../operations/platform-telemetry.md) requires; platform telemetry is on by default. For a control plane and worker on one cluster, add `--single-cluster --name local`. Bootstrap Flux against `clusters/local/`; the combined base selects `./all` and supplies both releases’ values. Each release runs its own collectors; see [platform telemetry](../operations/platform-telemetry.md#configure-it).
 
 `init` generates a static OpenBao seal key and writes it and the API environment as plaintext Secret files with mode `0600`. Encrypt these files before committing, or deliver the named Secrets through External Secrets. Core has no SOPS dependency; the generated README documents operator-managed encryption and Flux decryption. Join tokens are applied directly to worker clusters. Review the generated values and supply storage, database, OIDC, registry and DNS credentials, and the [certificate solvers](#configure-certificate-solvers), before reconciliation. Chart defaults define shared settings; each cluster overrides them in `values/`.
