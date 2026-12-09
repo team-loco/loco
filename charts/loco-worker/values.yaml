@@ -771,6 +771,18 @@ nodeCollector:
           - context: resource
             statements:
               - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|pod|replicaset|statefulset)\\..+)$")
+          - context: log
+            statements: &currentHttpNames
+              # HTTP attributes take their current OpenTelemetry names; Envoy and older SDKs send the old ones.
+              - set(attributes["http.request.method"], attributes["http.method"]) where attributes["http.request.method"] == nil and attributes["http.method"] != nil
+              - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.response.status_code"] == nil and attributes["http.status_code"] != nil
+              - set(attributes["url.full"], attributes["http.url"]) where attributes["url.full"] == nil and attributes["http.url"] != nil
+              - set(attributes["url.path"], URL(attributes["http.url"])["url.path"]) where attributes["url.path"] == nil and attributes["http.url"] != nil
+              - set(attributes["url.path"], URL(attributes["http.target"])["url.path"]) where attributes["url.path"] == nil and attributes["http.target"] != nil
+              - delete_key(attributes, "http.method") where attributes["http.request.method"] != nil
+              - delete_key(attributes, "http.status_code") where attributes["http.response.status_code"] != nil
+              - delete_key(attributes, "http.url") where attributes["url.full"] != nil
+              - delete_key(attributes, "http.target") where attributes["url.path"] != nil
       # Workload spans keep the loco. attributes and k8s.pod.start_time, which the trace view's
       # infrastructure panel reads; an app's own SDK attributes stay.
       transform/workload_spans: &workloadSpans
@@ -779,6 +791,8 @@ nodeCollector:
           - context: resource
             statements:
               - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|replicaset|statefulset)\\..+|k8s\\.pod\\.uid|loco\\.build\\.id)$")
+          - context: span
+            statements: *currentHttpNames
       # Container log records keep only their stream; multiline joining reads the file path first.
       transform/file_log_attributes:
         error_mode: ignore
@@ -1023,8 +1037,6 @@ workloadCollector:
               - &parseRoute merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+$$"), "upsert") where cache["cluster"] != nil
               - &setNamespace set(attributes["k8s.namespace.name"], cache["namespace"]) where cache["namespace"] != nil
               - &setResource set(attributes["loco.resource.id"], cache["resource"]) where cache["resource"] != nil
-              # Envoy names the request URL http.url; trace summaries read the path from url.path.
-              - set(attributes["url.path"], URL(attributes["http.url"])["url.path"]) where attributes["url.path"] == nil and attributes["http.url"] != nil
         log_statements:
           - context: log
             statements: *dropRecordTenancy

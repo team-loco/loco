@@ -105,7 +105,7 @@ test("shows the HTTP response when an upstream error has no status message", () 
 	const upstream = create(TraceSpanSchema, {
 		kind: "Client",
 		statusCode: "Error",
-		spanAttributes: { "http.status_code": "401" },
+		spanAttributes: { "http.response.status_code": "401" },
 	});
 	expect(spanDiagnostics(upstream)).toEqual(["Upstream service responded with HTTP status code 401."]);
 	expect(spanDiagnostics(create(TraceSpanSchema, { spanAttributes: { "http.response.status_code": "503" } }))).toEqual([

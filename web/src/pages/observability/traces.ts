@@ -62,7 +62,7 @@ export function spanDiagnostics(span: TraceSpan): string[] {
 		.filter((event) => event.name === "exception")
 		.map((event) => event.attributes["exception.message"] ?? "");
 	messages.push(span.statusMessage, span.spanAttributes["context.cause"] ?? "");
-	const status = span.spanAttributes["http.response.status_code"] ?? span.spanAttributes["http.status_code"];
+	const status = span.spanAttributes["http.response.status_code"];
 	if (status !== undefined && Number(status) >= 400) {
 		const upstream = span.kind.toLowerCase() === "client";
 		messages.push(`${upstream ? "Upstream service responded" : "Request completed"} with HTTP status code ${status}.`);

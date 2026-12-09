@@ -540,7 +540,7 @@ for (const canceled of [false, true])
 		failed.statusMessage = canceled ? "context canceled\ncontext canceled" : "";
 		failed.spanAttributes = canceled
 			? { "context.cause": "HTTP request ended: context canceled" }
-			: { "http.status_code": "401" };
+			: { "http.response.status_code": "401" };
 		failed.events = [];
 		await renderTraces(api, `&trace=${traceId}&span=${failed.spanId}`);
 		const message = canceled

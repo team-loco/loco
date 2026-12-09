@@ -51,8 +51,7 @@ func buildTraceSummaryQuery(
 		), " AND ")
 	}
 	query := "SELECT TraceId, argMin(tuple(SpanName, ServiceName, ResourceId, " +
-		"toUInt32OrZero(coalesce(nullIf(SpanAttributes[" + b.str("http.response.status_code") + "], " +
-		b.str("") + "), SpanAttributes[" + b.str("http.status_code") + "])), " +
+		"toUInt32OrZero(SpanAttributes[" + b.str("http.response.status_code") + "]), " +
 		"coalesce(nullIf(SpanAttributes[" + b.str(httpRouteAttribute) + "], " + b.str("") +
 		"), SpanAttributes[" + b.str(urlPathAttribute) + "]), " +
 		"multiIf(SpanAttributes[" + b.str(httpRouteAttribute) + "] != " + b.str("") + ", " + b.str(httpRouteAttribute) +
