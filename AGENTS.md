@@ -171,7 +171,7 @@ Read [charts/AGENTS.md](charts/AGENTS.md) before chart work.
 
 ## loco.yaml
 
-- **Types and validation**: `internal/locofile` (`types.go`, `job.go` for `jobs:`,
+- **Types and validation**: `internal/locofile` (`types.go`, `job.go` for `jobs:`, `bucket.go` for `buckets:`,
   `validate.go`, `merge.go` for environment overrides). `schemas/loco.v1.json` is the JSON Schema editors load;
   `TestSchemaMatchesTypes` reflects over the types and fails when the schema drifts.
   `TestSchemaSizeBoundsMatchResourceValidation` in `api/pkg/configplan` fails when the schema's
