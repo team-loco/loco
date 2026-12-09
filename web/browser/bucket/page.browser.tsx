@@ -7,10 +7,6 @@ import { page } from "vitest/browser";
 import { locoYamlSnippet } from "@/lib/bucket";
 import { bucketFixture, ENDPOINT, KEY_ID, REGION, renderBucket } from "./bucket-fixture";
 
-vi.mock("@/pages/bucket/fetch-secret-key", () => ({
-	fetchSecretKey: vi.fn(async () => await Promise.resolve("s3cr3t-value")),
-}));
-
 const more = () => page.getByRole("button", { name: "More actions", exact: true });
 
 function spyClipboard() {
@@ -53,9 +49,11 @@ test("connection rows list the five variables, mask the secret key and copy refe
 
 test("the eye shows and hides the secret key without changing what copy copies", async () => {
 	const copy = spyClipboard();
-	await renderBucket(bucketFixture());
+	const fixture = bucketFixture();
+	await renderBucket(fixture);
 	await page.getByRole("button", { name: "Show value", exact: true }).click();
 	await expect.element(page.getByText("s3cr3t-value", { exact: true })).toBeVisible();
+	expect(fixture.api.requests(ResourceService, "revealBucketKeys")).toHaveLength(1);
 	await page.getByRole("button", { name: "Copy ${{ uploads.S3_SECRET_ACCESS_KEY }}" }).click();
 	expect(copy).toHaveBeenLastCalledWith("${{ uploads.S3_SECRET_ACCESS_KEY }}");
 	await page.getByRole("button", { name: "Hide value", exact: true }).click();

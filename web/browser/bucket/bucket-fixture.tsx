@@ -68,6 +68,7 @@ export function bucketFixture({ scope = Scope.ADMIN }: { scope?: Scope } = {}) {
 			return { resourceId: request.resourceId };
 		},
 		rotateBucketKeys: () => ({}),
+		revealBucketKeys: () => ({ accessKeyId: KEY_ID, secretAccessKey: "s3cr3t-value" }),
 		deleteResource: () => ({}),
 	});
 	if (scope !== Scope.ADMIN)
