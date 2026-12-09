@@ -1,13 +1,12 @@
-import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
-import { maybeTsMs } from "@/lib/time";
+import { create } from "@bufbuild/protobuf";
+import {
+	MetricSeriesSchema,
+	type RequestMetricBucket,
+	type MetricSeries,
+} from "@gen/loco/observability/v1/observability_pb";
+import { maybeTsMs, msToTimestamp } from "@/lib/time";
 
 export const TRAFFIC_METRICS = [
-	{ metricName: "cluster.upstream_rq_completed", aggregation: "rate" },
-	{
-		metricName: "cluster.upstream_rq_xx",
-		aggregation: "rate",
-		attributes: { "envoy.response_code_class": "5" },
-	},
 	{ metricName: "cluster.upstream_cx_rx_bytes_total", aggregation: "rate" },
 	{ metricName: "cluster.upstream_rq_time", aggregation: "p95" },
 ] as const;
@@ -16,6 +15,8 @@ export interface TrafficPoint {
 	resourceId: string;
 	time: number;
 	requests?: number;
+	requestCount?: number;
+	errorCount?: number;
 	errors?: number;
 	bytes?: number;
 	latency?: number;
@@ -23,7 +24,10 @@ export interface TrafficPoint {
 
 const TRAFFIC_FIELDS = ["requests", "errors", "bytes", "latency"] as const;
 
-export function trafficPoints(metrics: (MetricSeries[] | undefined)[]): TrafficPoint[] {
+export function trafficPoints(
+	metrics: (MetricSeries[] | undefined)[],
+	requests?: RequestMetricBucket[],
+): TrafficPoint[] {
 	const points = new Map<string, TrafficPoint>();
 	metrics.forEach((series, index) => {
 		const field = TRAFFIC_FIELDS[index];
@@ -34,7 +38,8 @@ export function trafficPoints(metrics: (MetricSeries[] | undefined)[]): TrafficP
 				if (time === undefined) continue;
 				const key = `${s.resourceId}/${String(time)}`;
 				const point = points.get(key) ?? { resourceId: s.resourceId, time };
-				point[field] = p.value;
+				if (field === "requests" || field === "errors") point[field] = (point[field] ?? 0) + p.value;
+				else point[field] = p.value;
 				points.set(key, point);
 			}
 		}
@@ -44,7 +49,66 @@ export function trafficPoints(metrics: (MetricSeries[] | undefined)[]): TrafficP
 			if (point.requests !== undefined && point.errors === undefined) point.errors = 0;
 		}
 	}
+	if (requests !== undefined) {
+		for (const point of points.values()) {
+			point.requestCount = 0;
+			point.errorCount = 0;
+			point.requests ??= 0;
+			point.errors ??= 0;
+		}
+		for (const bucket of requests) {
+			const time = maybeTsMs(bucket.timestamp);
+			if (time === undefined) continue;
+			const point = points.get(`${bucket.resourceId}/${String(time)}`);
+			if (point === undefined) continue;
+			point.requestCount = (point.requestCount ?? 0) + Number(bucket.requests);
+			point.errorCount = (point.errorCount ?? 0) + Number(bucket.serverErrors);
+		}
+	}
 	return [...points.values()].toSorted((a, b) => a.time - b.time);
+}
+
+/** Counts come from gateway request events; rates divide those same counts by the queried bucket width. */
+export function requestMetricSeries(
+	buckets: RequestMetricBucket[],
+	field: "requests" | "serverErrors",
+	stepMs: number,
+	window: TrafficWindow,
+	rate: boolean,
+): MetricSeries[] {
+	const series = new Map<string, MetricSeries>();
+	for (const bucket of buckets) {
+		const time = maybeTsMs(bucket.timestamp);
+		if (time === undefined) continue;
+		const key = `${bucket.resourceId}/${bucket.region}`;
+		const entry =
+			series.get(key) ??
+			create(MetricSeriesSchema, {
+				resourceId: bucket.resourceId,
+				labels: { "loco.region": bucket.region },
+			});
+		let value = Number(bucket[field]);
+		if (rate) {
+			const width = Math.min(time + stepMs, window.endMs) - Math.max(time, window.startMs);
+			if (width <= 0) continue;
+			value /= width / 1000;
+		}
+		entry.points.push({ $typeName: "loco.observability.v1.MetricPoint", timestamp: bucket.timestamp, value });
+		series.set(key, entry);
+	}
+	for (const entry of series.values()) {
+		const recorded = new Map(entry.points.map((point) => [maybeTsMs(point.timestamp)!, point.value]));
+		const first = Math.min(...recorded.keys());
+		entry.points = [];
+		for (let time = first; time < window.endMs; time += stepMs) {
+			entry.points.push({
+				$typeName: "loco.observability.v1.MetricPoint",
+				timestamp: msToTimestamp(time),
+				value: recorded.get(time) ?? 0,
+			});
+		}
+	}
+	return [...series.values()];
 }
 
 export function latestTraffic(points: TrafficPoint[], resourceId?: string): TrafficPoint | undefined {
@@ -142,9 +206,8 @@ export function trafficBucketTotal(rate: number, time: number, stepMs: number, w
 }
 
 /**
- * Totals a per-second rate over buckets `stepMs` wide, per resource. The server divides each
- * bucket's count by the part of the bucket inside the query window, so each rate is
- * integrated over that same part.
+ * Sums recorded request counts per resource. Bandwidth still integrates its sampled rate
+ * over the query window.
  */
 export function trafficTotals(
 	points: TrafficPoint[],
@@ -154,12 +217,13 @@ export function trafficTotals(
 ): Map<string, number> {
 	const totals = new Map<string, number>();
 	for (const point of points) {
-		const rate = point[field];
-		if (rate === undefined) continue;
-		totals.set(
-			point.resourceId,
-			(totals.get(point.resourceId) ?? 0) + trafficBucketTotal(rate, point.time, stepMs, window),
-		);
+		let amount: number | undefined;
+		if (field === "bytes") {
+			if (point.bytes !== undefined) amount = trafficBucketTotal(point.bytes, point.time, stepMs, window);
+		} else {
+			amount = field === "requests" ? point.requestCount : point.errorCount;
+		}
+		if (amount !== undefined) totals.set(point.resourceId, (totals.get(point.resourceId) ?? 0) + amount);
 	}
 	return totals;
 }
@@ -209,7 +273,7 @@ export function changeLabel(current: number | undefined, prior: number | undefin
 const compact = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" });
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** Formats a request or error count, which is whole even when it comes from integrated rates. */
+/** Formats a whole request or error count. */
 export function formatCompact(value: number): string {
 	return compact.format(Math.round(value));
 }

@@ -60,11 +60,7 @@ func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 }
 
 func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsRequest, limits Limits) error {
-	if err := validateCanonicalIDs(
-		req.GetWorkspaceId(),
-		req.GetEnvironmentId(),
-		[]string{req.GetResourceId()},
-	); err != nil {
+	if err := ValidateScope(req.GetScope()); err != nil {
 		return err
 	}
 	return validateBuckets(req.GetStartTime(), req.GetEndTime(), req.GetIntervalSeconds(), limits)

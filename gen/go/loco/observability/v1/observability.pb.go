@@ -1699,10 +1699,9 @@ func (x *MetricPoint) GetValue() float64 {
 }
 
 type QueryRequestMetricsRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId     string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	EnvironmentId   string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	ResourceId      string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *Scope                 `protobuf:"bytes,9,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Request timestamps in [start_time, end_time).
 	StartTime       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	IntervalSeconds int32                  `protobuf:"varint,6,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
@@ -1710,9 +1709,15 @@ type QueryRequestMetricsRequest struct {
 	Regions []string `protobuf:"bytes,7,rep,name=regions,proto3" json:"regions,omitempty"`
 	// Case-sensitive substring of the path, without its query string, or of its route template.
 	// Empty matches all paths.
-	Path          string `protobuf:"bytes,8,opt,name=path,proto3" json:"path,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Path string `protobuf:"bytes,8,opt,name=path,proto3" json:"path,omitempty"`
+	// Split route templates within each resource, region and time bucket.
+	GroupByPath bool `protobuf:"varint,10,opt,name=group_by_path,json=groupByPath,proto3" json:"group_by_path,omitempty"`
+	// Sum resources within each region and time bucket.
+	CombineResources bool `protobuf:"varint,11,opt,name=combine_resources,json=combineResources,proto3" json:"combine_resources,omitempty"`
+	// With no resource_ids, reads only resources the caller may read in this workspace.
+	ReadableResources bool `protobuf:"varint,12,opt,name=readable_resources,json=readableResources,proto3" json:"readable_resources,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *QueryRequestMetricsRequest) Reset() {
@@ -1745,25 +1750,11 @@ func (*QueryRequestMetricsRequest) Descriptor() ([]byte, []int) {
 	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *QueryRequestMetricsRequest) GetWorkspaceId() string {
+func (x *QueryRequestMetricsRequest) GetScope() *Scope {
 	if x != nil {
-		return x.WorkspaceId
+		return x.Scope
 	}
-	return ""
-}
-
-func (x *QueryRequestMetricsRequest) GetEnvironmentId() string {
-	if x != nil {
-		return x.EnvironmentId
-	}
-	return ""
-}
-
-func (x *QueryRequestMetricsRequest) GetResourceId() string {
-	if x != nil {
-		return x.ResourceId
-	}
-	return ""
+	return nil
 }
 
 func (x *QueryRequestMetricsRequest) GetStartTime() *timestamppb.Timestamp {
@@ -1799,6 +1790,27 @@ func (x *QueryRequestMetricsRequest) GetPath() string {
 		return x.Path
 	}
 	return ""
+}
+
+func (x *QueryRequestMetricsRequest) GetGroupByPath() bool {
+	if x != nil {
+		return x.GroupByPath
+	}
+	return false
+}
+
+func (x *QueryRequestMetricsRequest) GetCombineResources() bool {
+	if x != nil {
+		return x.CombineResources
+	}
+	return false
+}
+
+func (x *QueryRequestMetricsRequest) GetReadableResources() bool {
+	if x != nil {
+		return x.ReadableResources
+	}
+	return false
 }
 
 type QueryRequestMetricsResponse struct {
@@ -1857,6 +1869,7 @@ type RequestMetricBucket struct {
 	P50Millis     float64                `protobuf:"fixed64,6,opt,name=p50_millis,json=p50Millis,proto3" json:"p50_millis,omitempty"`
 	P95Millis     float64                `protobuf:"fixed64,7,opt,name=p95_millis,json=p95Millis,proto3" json:"p95_millis,omitempty"`
 	P99Millis     float64                `protobuf:"fixed64,8,opt,name=p99_millis,json=p99Millis,proto3" json:"p99_millis,omitempty"`
+	ResourceId    string                 `protobuf:"bytes,9,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1945,6 +1958,13 @@ func (x *RequestMetricBucket) GetP99Millis() float64 {
 		return x.P99Millis
 	}
 	return 0
+}
+
+func (x *RequestMetricBucket) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
 }
 
 type ListTracesRequest struct {
@@ -3424,21 +3444,22 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"]\n" +
 	"\vMetricPoint\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value\"\x94\x04\n" +
-	"\x1aQueryRequestMetricsRequest\x12+\n" +
-	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12)\n" +
-	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
-	"resourceId\x12A\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"\xd9\x04\n" +
+	"\x1aQueryRequestMetricsRequest\x12:\n" +
+	"\x05scope\x18\t \x01(\v2\x1c.loco.observability.v1.ScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12A\n" +
 	"\n" +
 	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
 	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x122\n" +
 	"\x10interval_seconds\x18\x06 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x0fintervalSeconds\x12&\n" +
 	"\aregions\x18\a \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02\x18?R\aregions\x12\x1c\n" +
-	"\x04path\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x04path:q\xbaHn\x1al\n" +
-	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"c\n" +
+	"\x04path\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x04path\x12\"\n" +
+	"\rgroup_by_path\x18\n" +
+	" \x01(\bR\vgroupByPath\x12+\n" +
+	"\x11combine_resources\x18\v \x01(\bR\x10combineResources\x12-\n" +
+	"\x12readable_resources\x18\f \x01(\bR\x11readableResources:q\xbaHn\x1al\n" +
+	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_timeJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"c\n" +
 	"\x1bQueryRequestMetricsResponse\x12D\n" +
-	"\abuckets\x18\x01 \x03(\v2*.loco.observability.v1.RequestMetricBucketR\abuckets\"\x99\x02\n" +
+	"\abuckets\x18\x01 \x03(\v2*.loco.observability.v1.RequestMetricBucketR\abuckets\"\xba\x02\n" +
 	"\x13RequestMetricBucket\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x12\n" +
@@ -3450,7 +3471,9 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"p95_millis\x18\a \x01(\x01R\tp95Millis\x12\x1d\n" +
 	"\n" +
-	"p99_millis\x18\b \x01(\x01R\tp99Millis\"\x98\x01\n" +
+	"p99_millis\x18\b \x01(\x01R\tp99Millis\x12\x1f\n" +
+	"\vresource_id\x18\t \x01(\tR\n" +
+	"resourceId\"\x98\x01\n" +
 	"\x11ListTracesRequest\x12:\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1c.loco.observability.v1.ScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12G\n" +
 	"\x06params\x18\x02 \x01(\v2'.loco.observability.v1.ListTracesParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\"\xee\x06\n" +
@@ -3756,62 +3779,63 @@ var file_loco_observability_v1_observability_proto_depIdxs = []int32{
 	47, // 31: loco.observability.v1.MetricSeries.labels:type_name -> loco.observability.v1.MetricSeries.LabelsEntry
 	24, // 32: loco.observability.v1.MetricSeries.points:type_name -> loco.observability.v1.MetricPoint
 	53, // 33: loco.observability.v1.MetricPoint.timestamp:type_name -> google.protobuf.Timestamp
-	53, // 34: loco.observability.v1.QueryRequestMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
-	53, // 35: loco.observability.v1.QueryRequestMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
-	27, // 36: loco.observability.v1.QueryRequestMetricsResponse.buckets:type_name -> loco.observability.v1.RequestMetricBucket
-	53, // 37: loco.observability.v1.RequestMetricBucket.timestamp:type_name -> google.protobuf.Timestamp
-	6,  // 38: loco.observability.v1.ListTracesRequest.scope:type_name -> loco.observability.v1.Scope
-	29, // 39: loco.observability.v1.ListTracesRequest.params:type_name -> loco.observability.v1.ListTracesParams
-	53, // 40: loco.observability.v1.ListTracesParams.start_time:type_name -> google.protobuf.Timestamp
-	53, // 41: loco.observability.v1.ListTracesParams.end_time:type_name -> google.protobuf.Timestamp
-	4,  // 42: loco.observability.v1.ListTracesParams.order_by:type_name -> loco.observability.v1.TraceOrder
-	40, // 43: loco.observability.v1.ListTracesResponse.summaries:type_name -> loco.observability.v1.TraceSummary
-	6,  // 44: loco.observability.v1.QueryTraceBucketsRequest.scope:type_name -> loco.observability.v1.Scope
-	32, // 45: loco.observability.v1.QueryTraceBucketsRequest.params:type_name -> loco.observability.v1.QueryTraceBucketsParams
-	53, // 46: loco.observability.v1.QueryTraceBucketsParams.start_time:type_name -> google.protobuf.Timestamp
-	53, // 47: loco.observability.v1.QueryTraceBucketsParams.end_time:type_name -> google.protobuf.Timestamp
-	34, // 48: loco.observability.v1.QueryTraceBucketsResponse.buckets:type_name -> loco.observability.v1.TraceBucket
-	34, // 49: loco.observability.v1.QueryTraceBucketsResponse.total:type_name -> loco.observability.v1.TraceBucket
-	53, // 50: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
-	6,  // 51: loco.observability.v1.GetTraceRequest.scope:type_name -> loco.observability.v1.Scope
-	36, // 52: loco.observability.v1.GetTraceRequest.params:type_name -> loco.observability.v1.GetTraceParams
-	41, // 53: loco.observability.v1.GetTraceResponse.spans:type_name -> loco.observability.v1.TraceSpan
-	38, // 54: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceLinkedFrom
-	39, // 55: loco.observability.v1.GetTraceResponse.linked_to:type_name -> loco.observability.v1.TraceLinkTarget
-	53, // 56: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
-	53, // 57: loco.observability.v1.TraceLinkTarget.start_time:type_name -> google.protobuf.Timestamp
-	53, // 58: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
-	5,  // 59: loco.observability.v1.TraceSummary.status:type_name -> loco.observability.v1.TraceStatus
-	48, // 60: loco.observability.v1.TraceSummary.attributes:type_name -> loco.observability.v1.TraceSummary.AttributesEntry
-	53, // 61: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp
-	49, // 62: loco.observability.v1.TraceSpan.resource_attributes:type_name -> loco.observability.v1.TraceSpan.ResourceAttributesEntry
-	50, // 63: loco.observability.v1.TraceSpan.span_attributes:type_name -> loco.observability.v1.TraceSpan.SpanAttributesEntry
-	42, // 64: loco.observability.v1.TraceSpan.events:type_name -> loco.observability.v1.TraceSpanEvent
-	43, // 65: loco.observability.v1.TraceSpan.links:type_name -> loco.observability.v1.TraceSpanLink
-	53, // 66: loco.observability.v1.TraceSpanEvent.timestamp:type_name -> google.protobuf.Timestamp
-	51, // 67: loco.observability.v1.TraceSpanEvent.attributes:type_name -> loco.observability.v1.TraceSpanEvent.AttributesEntry
-	52, // 68: loco.observability.v1.TraceSpanLink.attributes:type_name -> loco.observability.v1.TraceSpanLink.AttributesEntry
-	11, // 69: loco.observability.v1.ObservabilityService.QueryLogs:input_type -> loco.observability.v1.QueryLogsRequest
-	7,  // 70: loco.observability.v1.ObservabilityService.QueryLogBuckets:input_type -> loco.observability.v1.QueryLogBucketsRequest
-	15, // 71: loco.observability.v1.ObservabilityService.TailLogs:input_type -> loco.observability.v1.TailLogsRequest
-	19, // 72: loco.observability.v1.ObservabilityService.QueryMetrics:input_type -> loco.observability.v1.QueryMetricsRequest
-	25, // 73: loco.observability.v1.ObservabilityService.QueryRequestMetrics:input_type -> loco.observability.v1.QueryRequestMetricsRequest
-	28, // 74: loco.observability.v1.ObservabilityService.ListTraces:input_type -> loco.observability.v1.ListTracesRequest
-	31, // 75: loco.observability.v1.ObservabilityService.QueryTraceBuckets:input_type -> loco.observability.v1.QueryTraceBucketsRequest
-	35, // 76: loco.observability.v1.ObservabilityService.GetTrace:input_type -> loco.observability.v1.GetTraceRequest
-	13, // 77: loco.observability.v1.ObservabilityService.QueryLogs:output_type -> loco.observability.v1.QueryLogsResponse
-	9,  // 78: loco.observability.v1.ObservabilityService.QueryLogBuckets:output_type -> loco.observability.v1.QueryLogBucketsResponse
-	17, // 79: loco.observability.v1.ObservabilityService.TailLogs:output_type -> loco.observability.v1.TailLogsResponse
-	22, // 80: loco.observability.v1.ObservabilityService.QueryMetrics:output_type -> loco.observability.v1.QueryMetricsResponse
-	26, // 81: loco.observability.v1.ObservabilityService.QueryRequestMetrics:output_type -> loco.observability.v1.QueryRequestMetricsResponse
-	30, // 82: loco.observability.v1.ObservabilityService.ListTraces:output_type -> loco.observability.v1.ListTracesResponse
-	33, // 83: loco.observability.v1.ObservabilityService.QueryTraceBuckets:output_type -> loco.observability.v1.QueryTraceBucketsResponse
-	37, // 84: loco.observability.v1.ObservabilityService.GetTrace:output_type -> loco.observability.v1.GetTraceResponse
-	77, // [77:85] is the sub-list for method output_type
-	69, // [69:77] is the sub-list for method input_type
-	69, // [69:69] is the sub-list for extension type_name
-	69, // [69:69] is the sub-list for extension extendee
-	0,  // [0:69] is the sub-list for field type_name
+	6,  // 34: loco.observability.v1.QueryRequestMetricsRequest.scope:type_name -> loco.observability.v1.Scope
+	53, // 35: loco.observability.v1.QueryRequestMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
+	53, // 36: loco.observability.v1.QueryRequestMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
+	27, // 37: loco.observability.v1.QueryRequestMetricsResponse.buckets:type_name -> loco.observability.v1.RequestMetricBucket
+	53, // 38: loco.observability.v1.RequestMetricBucket.timestamp:type_name -> google.protobuf.Timestamp
+	6,  // 39: loco.observability.v1.ListTracesRequest.scope:type_name -> loco.observability.v1.Scope
+	29, // 40: loco.observability.v1.ListTracesRequest.params:type_name -> loco.observability.v1.ListTracesParams
+	53, // 41: loco.observability.v1.ListTracesParams.start_time:type_name -> google.protobuf.Timestamp
+	53, // 42: loco.observability.v1.ListTracesParams.end_time:type_name -> google.protobuf.Timestamp
+	4,  // 43: loco.observability.v1.ListTracesParams.order_by:type_name -> loco.observability.v1.TraceOrder
+	40, // 44: loco.observability.v1.ListTracesResponse.summaries:type_name -> loco.observability.v1.TraceSummary
+	6,  // 45: loco.observability.v1.QueryTraceBucketsRequest.scope:type_name -> loco.observability.v1.Scope
+	32, // 46: loco.observability.v1.QueryTraceBucketsRequest.params:type_name -> loco.observability.v1.QueryTraceBucketsParams
+	53, // 47: loco.observability.v1.QueryTraceBucketsParams.start_time:type_name -> google.protobuf.Timestamp
+	53, // 48: loco.observability.v1.QueryTraceBucketsParams.end_time:type_name -> google.protobuf.Timestamp
+	34, // 49: loco.observability.v1.QueryTraceBucketsResponse.buckets:type_name -> loco.observability.v1.TraceBucket
+	34, // 50: loco.observability.v1.QueryTraceBucketsResponse.total:type_name -> loco.observability.v1.TraceBucket
+	53, // 51: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
+	6,  // 52: loco.observability.v1.GetTraceRequest.scope:type_name -> loco.observability.v1.Scope
+	36, // 53: loco.observability.v1.GetTraceRequest.params:type_name -> loco.observability.v1.GetTraceParams
+	41, // 54: loco.observability.v1.GetTraceResponse.spans:type_name -> loco.observability.v1.TraceSpan
+	38, // 55: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceLinkedFrom
+	39, // 56: loco.observability.v1.GetTraceResponse.linked_to:type_name -> loco.observability.v1.TraceLinkTarget
+	53, // 57: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
+	53, // 58: loco.observability.v1.TraceLinkTarget.start_time:type_name -> google.protobuf.Timestamp
+	53, // 59: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
+	5,  // 60: loco.observability.v1.TraceSummary.status:type_name -> loco.observability.v1.TraceStatus
+	48, // 61: loco.observability.v1.TraceSummary.attributes:type_name -> loco.observability.v1.TraceSummary.AttributesEntry
+	53, // 62: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp
+	49, // 63: loco.observability.v1.TraceSpan.resource_attributes:type_name -> loco.observability.v1.TraceSpan.ResourceAttributesEntry
+	50, // 64: loco.observability.v1.TraceSpan.span_attributes:type_name -> loco.observability.v1.TraceSpan.SpanAttributesEntry
+	42, // 65: loco.observability.v1.TraceSpan.events:type_name -> loco.observability.v1.TraceSpanEvent
+	43, // 66: loco.observability.v1.TraceSpan.links:type_name -> loco.observability.v1.TraceSpanLink
+	53, // 67: loco.observability.v1.TraceSpanEvent.timestamp:type_name -> google.protobuf.Timestamp
+	51, // 68: loco.observability.v1.TraceSpanEvent.attributes:type_name -> loco.observability.v1.TraceSpanEvent.AttributesEntry
+	52, // 69: loco.observability.v1.TraceSpanLink.attributes:type_name -> loco.observability.v1.TraceSpanLink.AttributesEntry
+	11, // 70: loco.observability.v1.ObservabilityService.QueryLogs:input_type -> loco.observability.v1.QueryLogsRequest
+	7,  // 71: loco.observability.v1.ObservabilityService.QueryLogBuckets:input_type -> loco.observability.v1.QueryLogBucketsRequest
+	15, // 72: loco.observability.v1.ObservabilityService.TailLogs:input_type -> loco.observability.v1.TailLogsRequest
+	19, // 73: loco.observability.v1.ObservabilityService.QueryMetrics:input_type -> loco.observability.v1.QueryMetricsRequest
+	25, // 74: loco.observability.v1.ObservabilityService.QueryRequestMetrics:input_type -> loco.observability.v1.QueryRequestMetricsRequest
+	28, // 75: loco.observability.v1.ObservabilityService.ListTraces:input_type -> loco.observability.v1.ListTracesRequest
+	31, // 76: loco.observability.v1.ObservabilityService.QueryTraceBuckets:input_type -> loco.observability.v1.QueryTraceBucketsRequest
+	35, // 77: loco.observability.v1.ObservabilityService.GetTrace:input_type -> loco.observability.v1.GetTraceRequest
+	13, // 78: loco.observability.v1.ObservabilityService.QueryLogs:output_type -> loco.observability.v1.QueryLogsResponse
+	9,  // 79: loco.observability.v1.ObservabilityService.QueryLogBuckets:output_type -> loco.observability.v1.QueryLogBucketsResponse
+	17, // 80: loco.observability.v1.ObservabilityService.TailLogs:output_type -> loco.observability.v1.TailLogsResponse
+	22, // 81: loco.observability.v1.ObservabilityService.QueryMetrics:output_type -> loco.observability.v1.QueryMetricsResponse
+	26, // 82: loco.observability.v1.ObservabilityService.QueryRequestMetrics:output_type -> loco.observability.v1.QueryRequestMetricsResponse
+	30, // 83: loco.observability.v1.ObservabilityService.ListTraces:output_type -> loco.observability.v1.ListTracesResponse
+	33, // 84: loco.observability.v1.ObservabilityService.QueryTraceBuckets:output_type -> loco.observability.v1.QueryTraceBucketsResponse
+	37, // 85: loco.observability.v1.ObservabilityService.GetTrace:output_type -> loco.observability.v1.GetTraceResponse
+	78, // [78:86] is the sub-list for method output_type
+	70, // [70:78] is the sub-list for method input_type
+	70, // [70:70] is the sub-list for extension type_name
+	70, // [70:70] is the sub-list for extension extendee
+	0,  // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_loco_observability_v1_observability_proto_init() }

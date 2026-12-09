@@ -8,8 +8,6 @@ import { page, userEvent } from "vitest/browser";
 import { dashboardApi, desktop, resources, setup } from "./dashboard-fixture";
 
 const rates: Record<string, number> = {
-	"cluster.upstream_rq_completed": 10,
-	"cluster.upstream_rq_xx": 1,
 	"cluster.upstream_cx_rx_bytes_total": 1000,
 	"cluster.upstream_rq_time": 190,
 };
@@ -26,6 +24,23 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 			}),
 		})
 		.on(ObservabilityService, {
+			queryRequestMetrics: (request) => {
+				const end = Number(request.endTime!.seconds) * 1000;
+				return {
+					buckets: [resources[0]!.id, "retired", "unknown"].flatMap((resourceId) =>
+						[50, 30, 10].map((minutes) => ({
+							resourceId,
+							timestamp: timestampFromMs(
+								Math.floor((end - minutes * 60_000) / (request.intervalSeconds * 1000)) *
+									request.intervalSeconds *
+									1000,
+							),
+							requests: 14400n,
+							serverErrors: 1440n,
+						})),
+					),
+				};
+			},
 			queryMetrics: (request) => {
 				const end = Number(request.params!.endTime!.seconds) * 1000 + request.params!.endTime!.nanos / 1_000_000;
 				const start = Number(request.params!.startTime!.seconds) * 1000 + request.params!.startTime!.nanos / 1_000_000;

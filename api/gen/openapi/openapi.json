@@ -20927,23 +20927,13 @@
       "loco.observability.v1.QueryRequestMetricsRequest": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
-          },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
-          },
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
           },
           "startTime": {
             "title": "start_time",
+            "description": "Request timestamps in [start_time, end_time).",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
           "endTime": {
@@ -20970,10 +20960,26 @@
             "title": "path",
             "maxLength": 256,
             "description": "Case-sensitive substring of the path, without its query string, or of its route template.\n Empty matches all paths."
+          },
+          "groupByPath": {
+            "type": "boolean",
+            "title": "group_by_path",
+            "description": "Split route templates within each resource, region and time bucket."
+          },
+          "combineResources": {
+            "type": "boolean",
+            "title": "combine_resources",
+            "description": "Sum resources within each region and time bucket."
+          },
+          "readableResources": {
+            "type": "boolean",
+            "title": "readable_resources",
+            "description": "With no resource_ids, reads only resources the caller may read in this workspace."
           }
         },
         "title": "QueryRequestMetricsRequest",
         "required": [
+          "scope",
           "startTime",
           "endTime"
         ],
@@ -21140,6 +21146,10 @@
               }
             ],
             "title": "p99_millis"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
           }
         },
         "title": "RequestMetricBucket",

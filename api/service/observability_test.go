@@ -428,8 +428,13 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 		"request metrics with an uppercase workspace": {
 			call: func() error {
 				_, err := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
-					WorkspaceId: upper, EnvironmentId: observabilityTestWorkspace, ResourceId: observabilityTestWorkspace,
-					StartTime: start, EndTime: stop, IntervalSeconds: 60,
+					Scope: &observabilityv1.Scope{
+						WorkspaceId:   upper,
+						EnvironmentId: observabilityTestWorkspace,
+						ResourceIds:   []string{observabilityTestWorkspace},
+					},
+					GroupByPath: true,
+					StartTime:   start, EndTime: stop, IntervalSeconds: 60,
 				})
 				return err
 			},

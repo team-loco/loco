@@ -1,13 +1,7 @@
 import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { MetricSeriesSchema, RequestMetricBucketSchema } from "@gen/loco/observability/v1/observability_pb";
-import {
-	regionalColors,
-	regionalSeries,
-	errorPercentSeries,
-	pathLatencySeries,
-	requestTotalSeries,
-} from "./metric-series";
+import { regionalColors, regionalSeries, errorPercentSeries, pathLatencySeries } from "./metric-series";
 
 const regions = ["us-ca-1", "us-va-1", "eu-de-1", "ap-sg-1"];
 test("regions keep distinct colors when the selection or discovery order changes", () => {
@@ -70,32 +64,4 @@ test("path colors distinguish paths while line styles distinguish regions", () =
 	expect(series[1]?.color).toBe(series[2]?.color);
 	expect(series[1]?.dash).not.toBe(series[2]?.dash);
 	expect(pathLatencySeries(buckets.toReversed(), "p95")).toEqual(series);
-});
-
-test("request totals clip both window edges across resources, regions and missing samples", () => {
-	const rates = regionalSeries(
-		[
-			create(MetricSeriesSchema, {
-				resourceId: "web",
-				labels: { "loco.region": "a" },
-				points: [
-					{ timestamp: { seconds: 60n }, value: 2 },
-					{ timestamp: { seconds: 180n }, value: 0.5 },
-				],
-			}),
-			create(MetricSeriesSchema, {
-				resourceId: "api",
-				labels: { "loco.region": "b" },
-				points: [{ timestamp: { seconds: 60n }, value: 0 }],
-			}),
-		],
-		new Map(),
-		regionalColors(["a", "b"]),
-	);
-	const totals = requestTotalSeries(rates, 30, { startMs: 70_000, endMs: 190_000 });
-	expect(totals[0]?.points).toEqual([
-		{ t: 60_000, v: 40 },
-		{ t: 180_000, v: 5 },
-	]);
-	expect(totals[1]?.points).toEqual([{ t: 60_000, v: 0 }]);
 });

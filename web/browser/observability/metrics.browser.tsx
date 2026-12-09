@@ -1,5 +1,7 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -88,14 +90,15 @@ test("metric scopes, replica and region selection preserve filters in path break
 	await page.getByRole("button", { name: "us-ca-1", exact: true }).click();
 	await expect.element(page.getByRole("option", { name: "eu-de-1", exact: true })).toBeVisible();
 	await userEvent.keyboard("{Escape}");
-	expect(api.requests(ObservabilityService, "queryRequestMetrics")).toHaveLength(0);
+	expect(api.requests(ObservabilityService, "queryRequestMetrics").some((req) => req.groupByPath)).toBe(false);
 	const byPath = page.getByRole("button", { name: "By path", exact: true });
 	await expect.element(byPath).toHaveAttribute("aria-pressed", "false");
 	await byPath.click();
 	await expect.element(byPath).toHaveAttribute("aria-pressed", "true");
 	await expect.element(page.getByText("/products/123 · us-ca-1", { exact: true })).toBeVisible();
 	expect(api.requests(ObservabilityService, "queryRequestMetrics").at(-1)).toMatchObject({
-		resourceId: pilot.id,
+		scope: { resourceIds: [pilot.id] },
+		groupByPath: true,
 		regions: ["us-ca-1"],
 	});
 	const filter = page.getByRole("combobox", { name: "Filter paths", exact: true });
@@ -180,13 +183,62 @@ test("a lone metric sample has a visible dot beside a full series", async () => 
 		.toBe(1);
 });
 
+test("request totals use event counts while rates divide the same bucket counts by time", async () => {
+	const end = Math.floor(Date.now() / 60_000) * 60_000;
+	const timestamp = timestampFromMs(end - 60_000);
+	const api = controlsApi().on(ObservabilityService, {
+		queryMetrics: () => ({ series: [{ resourceId: pilot.id, points: [{ timestamp, value: 0.044 }] }] }),
+		queryRequestMetrics: () => ({
+			buckets: [{ resourceId: pilot.id, region: "us-ca-1", timestamp, requests: 3n, serverErrors: 1n }],
+		}),
+	});
+	await renderControls(api, `&view=metrics&from=${String(end - 3_600_000)}&to=${String(end)}`);
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await card.getByRole("button", { name: "Total", exact: true }).click();
+	const value = () => card.element().querySelector(":scope > div.font-mono")?.textContent;
+	await expect.poll(value).toBe("3 requests");
+	await card.getByRole("button", { name: "Rate", exact: true }).click();
+	await expect.poll(value).toBe("0.05req/s");
+	expect(
+		api
+			.requests(ObservabilityService, "queryMetrics")
+			.some((req) => req.params!.metricName === "cluster.upstream_rq_completed"),
+	).toBe(false);
+	await card.getByRole("button", { name: "5xx", exact: true }).click();
+	await expect
+		.element(
+			page.getByRole("region", { name: "Server errors", exact: true }).getByText("33.33%", { exact: true }).first(),
+		)
+		.toBeVisible();
+});
+
+test("workspace metrics cap the requested window to shorter request-log retention", async () => {
+	const api = controlsApi().on(WorkspaceService, {
+		getWorkspace: () => ({
+			workspace: { id: "ws-1", effectiveRetention: { logDays: 1, metricDays: 30, traceDays: 1 } },
+		}),
+	});
+	await renderControls(api, "&view=metrics&range=7d");
+	await expect.poll(() => api.requests(ObservabilityService, "queryRequestMetrics").length).toBeGreaterThan(0);
+	expect(
+		api
+			.requests(ObservabilityService, "queryRequestMetrics")
+			.every((request) => Number(request.endTime!.seconds - request.startTime!.seconds) === 86400),
+	).toBe(true);
+});
+
 test("a metrics error stays visible while the minute refresh is pending", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	try {
 		const api = controlsApi();
 		const held = api.hold<{ series: [] }>();
+		const heldRequests = api.hold<{ buckets: [] }>();
 		let pending = false;
 		api.on(ObservabilityService, {
+			queryRequestMetrics: async () => {
+				if (pending) return await heldRequests.response;
+				throw new ConnectError("boom", Code.Internal);
+			},
 			queryMetrics: async () => {
 				if (pending) return await held.response;
 				throw new ConnectError("boom", Code.Internal);

@@ -361,9 +361,12 @@ func TestRequestMetricsAuthorizesTheNamedResource(t *testing.T) {
 			_, err := client.QueryRequestMetrics(
 				callerContext(t, tc.caller),
 				&observabilityv1.QueryRequestMetricsRequest{
-					WorkspaceId:     tc.workspace,
-					ResourceId:      tc.resource,
-					EnvironmentId:   testEnvironmentIDForRequestMetrics,
+					Scope: &observabilityv1.Scope{
+						WorkspaceId:   tc.workspace,
+						EnvironmentId: testEnvironmentIDForRequestMetrics,
+						ResourceIds:   []string{tc.resource},
+					},
+					GroupByPath:     true,
 					StartTime:       timestamppb.New(end.Add(-time.Minute)),
 					EndTime:         timestamppb.New(end),
 					IntervalSeconds: 60,
@@ -510,11 +513,17 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 			})
 			return err
 		}},
-		{"request metrics", 3, func(ctx context.Context, _ string, start, end time.Time) error {
+		{"request metrics", 1, func(ctx context.Context, _ string, start, end time.Time) error {
 			_, err := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
-				WorkspaceId: f.workspace.String(), ResourceId: f.resource.String(),
-				EnvironmentId: testEnvironmentIDForRequestMetrics, IntervalSeconds: 3600,
-				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+				Scope: &observabilityv1.Scope{
+					WorkspaceId:   f.workspace.String(),
+					EnvironmentId: testEnvironmentIDForRequestMetrics,
+					ResourceIds:   []string{f.resource.String()},
+				},
+				GroupByPath:     true,
+				IntervalSeconds: 3600,
+				StartTime:       timestamppb.New(start),
+				EndTime:         timestamppb.New(end),
 			})
 			return err
 		}},

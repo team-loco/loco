@@ -350,9 +350,9 @@ message MetricPoint {
 }
 
 message QueryRequestMetricsRequest {
-  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-  string environment_id = 2 [(buf.validate.field).string.uuid = true];
-  string resource_id = 3 [(buf.validate.field).string.uuid = true];
+  reserved 1, 2, 3;
+  Scope scope = 9 [(buf.validate.field).required = true];
+  // Request timestamps in [start_time, end_time).
   google.protobuf.Timestamp start_time = 4 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 5 [(buf.validate.field).required = true];
   int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
@@ -361,6 +361,12 @@ message QueryRequestMetricsRequest {
   // Case-sensitive substring of the path, without its query string, or of its route template.
   // Empty matches all paths.
   string path = 8 [(buf.validate.field).string.max_len = 256];
+  // Split route templates within each resource, region and time bucket.
+  bool group_by_path = 10;
+  // Sum resources within each region and time bucket.
+  bool combine_resources = 11;
+  // With no resource_ids, reads only resources the caller may read in this workspace.
+  bool readable_resources = 12;
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -384,6 +390,7 @@ message RequestMetricBucket {
   double p50_millis = 6;
   double p95_millis = 7;
   double p99_millis = 8;
+  string resource_id = 9;
 }
 
 message ListTracesRequest {

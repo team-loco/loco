@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "bun:test";
-import { MetricSeriesSchema } from "@gen/loco/observability/v1/observability_pb";
+import { MetricSeriesSchema, RequestMetricBucketSchema } from "@gen/loco/observability/v1/observability_pb";
 import { msToTimestamp } from "./time";
 import {
 	changeLabel,
@@ -10,6 +10,7 @@ import {
 	sumTotals,
 	trafficAxis,
 	trafficPoints,
+	requestMetricSeries,
 	trafficSeries,
 	trafficTotals,
 	trafficValue,
@@ -69,11 +70,11 @@ describe("gateway traffic", () => {
 
 describe("traffic over a range", () => {
 	const points = [
-		{ resourceId: "a", time: 0, requests: 2, errors: 1, bytes: 1000 },
-		{ resourceId: "b", time: 0, requests: 1 },
-		{ resourceId: "a", time: 60_000, requests: 4, errors: 0, bytes: 3000 },
+		{ resourceId: "a", time: 0, requests: 2, requestCount: 120, errors: 1, errorCount: 60, bytes: 1000 },
+		{ resourceId: "b", time: 0, requests: 1, requestCount: 60 },
+		{ resourceId: "a", time: 60_000, requests: 4, requestCount: 240, errors: 0, errorCount: 0, bytes: 3000 },
 	];
-	it("turns per-second rates into totals per resource", () => {
+	it("sums recorded counts per resource", () => {
 		const totals = trafficTotals(points, "requests", 60_000, { startMs: 0, endMs: 120_000 });
 		expect(totals).toEqual(
 			new Map([
@@ -85,20 +86,20 @@ describe("traffic over a range", () => {
 		expect(sumTotals(trafficTotals(points, "bytes", 0, { startMs: 0, endMs: 120_000 }))).toBe(0);
 		expect(sumTotals(trafficTotals([], "bytes", 60_000, { startMs: 0, endMs: 120_000 }))).toBeUndefined();
 	});
-	it("totals a partial last bucket over the time it covers", () => {
+	it("integrates bandwidth in a partial last bucket over the time it covers", () => {
 		const stepMs = 1440_000;
 		const startMs = 10 * stepMs;
 		const endMs = startMs + 911_000;
-		const partial = [{ resourceId: "a", time: startMs, requests: 50 / 911 }];
-		expect(sumTotals(trafficTotals(partial, "requests", stepMs, { startMs: startMs - 5 * stepMs, endMs }))).toBeCloseTo(
+		const partial = [{ resourceId: "a", time: startMs, bytes: 50 / 911 }];
+		expect(sumTotals(trafficTotals(partial, "bytes", stepMs, { startMs: startMs - 5 * stepMs, endMs }))).toBeCloseTo(
 			50,
 		);
 	});
-	it("totals a first bucket that starts before the window over the time inside it", () => {
+	it("integrates bandwidth in a first bucket that starts before the window over the time inside it", () => {
 		const stepMs = 1440_000;
 		const startMs = 10 * stepMs + 500_000;
-		const clipped = [{ resourceId: "a", time: 10 * stepMs, requests: 30 / 940 }];
-		expect(sumTotals(trafficTotals(clipped, "requests", stepMs, { startMs, endMs: startMs + 3 * stepMs }))).toBeCloseTo(
+		const clipped = [{ resourceId: "a", time: 10 * stepMs, bytes: 30 / 940 }];
+		expect(sumTotals(trafficTotals(clipped, "bytes", stepMs, { startMs, endMs: startMs + 3 * stepMs }))).toBeCloseTo(
 			30,
 		);
 	});
@@ -170,5 +171,75 @@ describe("traffic axis", () => {
 			"600 ms",
 			"800 ms",
 		]);
+	});
+});
+
+describe("request event counts", () => {
+	it("sums regional request rates and counts for the same resource", () => {
+		const window = { startMs: 0, endMs: 60_000 };
+		const buckets = ["a", "b"].map((region) =>
+			create(RequestMetricBucketSchema, {
+				resourceId: "web",
+				region,
+				timestamp: msToTimestamp(0),
+				requests: 3n,
+				serverErrors: 1n,
+			}),
+		);
+		const metrics = (["requests", "serverErrors"] as const).map((field) =>
+			requestMetricSeries(buckets, field, 60_000, window, true),
+		);
+		const points = trafficPoints(metrics, buckets);
+		expect(latestTraffic(points, "web")?.requests).toBe(0.1);
+		expect(sumTotals(trafficTotals(points, "requests", 60_000, window))).toBe(6);
+		expect(sumTotals(trafficTotals(points, "errors", 60_000, window))).toBe(2);
+	});
+
+	it("shows zero after the last request and sums observed counts without integrating idle buckets", () => {
+		const window = { startMs: 0, endMs: 180_000 };
+		const buckets = [
+			create(RequestMetricBucketSchema, { resourceId: "web", region: "a", timestamp: msToTimestamp(0), requests: 3n }),
+		];
+		const requests = requestMetricSeries(buckets, "requests", 60_000, window, true);
+		expect(requests[0]?.points.map((point) => point.value)).toEqual([0.05, 0, 0]);
+		const points = trafficPoints([requests], buckets);
+		expect(latestTraffic(points, "web")?.requests).toBe(0);
+		expect(sumTotals(trafficTotals(points, "requests", 60_000, window))).toBe(3);
+		const bytes = create(MetricSeriesSchema, {
+			resourceId: "idle",
+			points: [{ timestamp: msToTimestamp(120_000), value: 0 }],
+		});
+		const idle = trafficPoints([undefined, undefined, [bytes]], []);
+		expect(latestTraffic(idle, "idle")?.requests).toBe(0);
+		expect(sumTotals(trafficTotals(idle, "requests", 60_000, window))).toBe(0);
+		expect(sumTotals(trafficTotals(trafficPoints([], []), "requests", 60_000, window))).toBeUndefined();
+	});
+
+	it("keeps counts whole at both partial window edges and derives rates from those counts", () => {
+		const window = { startMs: 7_000, endMs: 113_000 };
+		const buckets = [
+			create(RequestMetricBucketSchema, {
+				resourceId: "web",
+				region: "a",
+				timestamp: msToTimestamp(0),
+				requests: 3n,
+				serverErrors: 1n,
+			}),
+			create(RequestMetricBucketSchema, {
+				resourceId: "web",
+				region: "a",
+				timestamp: msToTimestamp(60_000),
+				requests: 2n,
+				serverErrors: 0n,
+			}),
+		];
+		const counts = requestMetricSeries(buckets, "requests", 60_000, window, false);
+		expect(counts[0]?.points.map((point) => point.value)).toEqual([3, 2]);
+		const requests = requestMetricSeries(buckets, "requests", 60_000, window, true);
+		const errors = requestMetricSeries(buckets, "serverErrors", 60_000, window, true);
+		expect(requests[0]?.points.map((point) => point.value)).toEqual([3 / 53, 2 / 53]);
+		const points = trafficPoints([requests, errors], buckets);
+		expect(sumTotals(trafficTotals(points, "requests", 60_000, window))).toBe(5);
+		expect(sumTotals(trafficTotals(points, "errors", 60_000, window))).toBe(1);
 	});
 });

@@ -23,13 +23,14 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { requestMetricsQueryOptions } from "@/hooks/useRequestMetrics";
 import { useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
 import { deploySummaries, markerTip, summaryLabel } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
-import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
+import { TRAFFIC_METRICS, trafficValue, requestMetricSeries } from "@/lib/traffic";
 import { getErrorMessage } from "@/lib/error-handler";
 import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 import { useObs, useObsNow } from "./context";
@@ -38,14 +39,7 @@ import { ViewHeader } from "./ViewHeader";
 import { type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
 import { MetricActivity } from "./MetricActivity";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
-import {
-	errorPercentSeries,
-	pathLatencySeries,
-	regionalSeries,
-	requestTotalSeries,
-	REGION_LABEL,
-	regionalColors,
-} from "./metric-series";
+import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
 import { quoteValue, unquoteValue, type Token } from "./query";
 
 const REFRESH_MS = 60_000;
@@ -209,9 +203,7 @@ export function MetricsView() {
 			sumPods: !percent && !perPod,
 			byPod: perPod,
 		},
-		TRAFFIC_METRICS[0],
-		TRAFFIC_METRICS[1],
-		{ ...TRAFFIC_METRICS[3], aggregation: prefs.percentile },
+		{ ...TRAFFIC_METRICS[1], aggregation: prefs.percentile },
 		{
 			metricName: "k8s.pod.network.io",
 			aggregation: "rate",
@@ -223,24 +215,34 @@ export function MetricsView() {
 			attributes: { direction: "transmit" },
 		},
 	];
-	const queries = useQueries({
+	const metricQueries = useQueries({
 		queries: definitions.map((def, index) =>
 			metricsQueryOptions(transport, {
 				...common,
 				...def,
-				enabled: enabled && (visibility[index] ?? false),
+				enabled: enabled && (visibility[index < 2 ? index : index + 2] ?? false),
 				combineResources: perPod && index < 2 ? false : combineResources,
 			}),
 		),
 	});
 
+	const requestQuery = useQuery(requestMetricsQueryOptions(transport, { ...common, enabled: enabled && showTraffic }));
+	const requestData = requestQuery.data;
+	const requestMetrics = (["requests", "serverErrors"] as const).map((field) => ({
+		...requestQuery,
+		data:
+			requestData === undefined
+				? undefined
+				: requestMetricSeries(requestData.buckets, field, stepSeconds(spanMs) * 1000, requestData, true),
+	}));
+	const queries = [...metricQueries.slice(0, 2), ...requestMetrics, ...metricQueries.slice(2)];
+
 	const pathQuery = useQuery({
 		...createQueryOptions(
 			queryRequestMetrics,
 			{
-				workspaceId,
-				environmentId,
-				resourceId: selected[0]?.id ?? "",
+				scope: { workspaceId, environmentId, resourceIds: [selected[0]?.id ?? ""] },
+				groupByPath: true,
 				startTime: msToTimestamp(from),
 				endTime: msToTimestamp(to),
 				intervalSeconds: stepSeconds(spanMs),
@@ -351,6 +353,7 @@ export function MetricsView() {
 		return (
 			<MetricCard
 				title={title}
+				rpc={index === 2 ? queryRequestMetrics : queryMetrics}
 				series={override ?? series[index] ?? []}
 				loading={pageLoading || results.some((query) => query.isLoading)}
 				fetching={results.some((query) => query.isFetching)}
@@ -367,23 +370,26 @@ export function MetricsView() {
 		);
 	};
 	const totalRequests = prefs.traffic === "Requests" && prefs.requests === "Total";
-	// Totals clip against the end the metrics query used when it fetched.
-	const requestWindow = (end: number) => ({ startMs: end - spanMs, endMs: end });
-	const requestSeries = totalRequests
-		? requestTotalSeries(series[2] ?? [], stepSeconds(spanMs), requestWindow(endMs ?? queries[2]!.dataUpdatedAt))
-		: (series[2] ?? []);
+	let requestSeries = series[2] ?? [];
+	if (totalRequests && requestData !== undefined) {
+		requestSeries = regionalSeries(
+			requestMetricSeries(requestData.buckets, "requests", stepSeconds(spanMs) * 1000, requestData, false),
+			names,
+			colors,
+		);
+	}
 	const requestUnit = totalRequests ? " requests" : "req/s";
 	const trafficUnit = prefs.traffic === "5xx" ? "%" : requestUnit;
 	const latencySeries = pathMode
 		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile)
 		: (series[4] ?? []);
 	const latencyQuery = pathMode ? pathQuery : queries[4]!;
-	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
-	const allMetricsFailed = metricQueries.length > 0 && metricQueries.every((query) => query.isError);
-	const metricsFetching = metricQueries.some((query) => query.isFetching);
-	const metricsRecovered = metricQueries.some((query) => query.isSuccess);
+	const visibleQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
+	const allMetricsFailed = visibleQueries.length > 0 && visibleQueries.every((query) => query.isError);
+	const metricsFetching = visibleQueries.some((query) => query.isFetching);
+	const metricsRecovered = visibleQueries.some((query) => query.isSuccess);
 	const metricsError = useHeldError(
-		allMetricsFailed ? metricQueries[0]!.error : null,
+		allMetricsFailed ? visibleQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
 	);
 	let selectionError: ReactNode;

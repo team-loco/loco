@@ -106,9 +106,12 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	insert(testWorkspaceID, testEnvironmentID, testWorkerResourceID, testRegion, "/users/123", "1000", "500", true)
 	insert(testWorkspaceID, testEnvironmentID, testResourceID, testRegion, "/users/123", "1000", "500", false)
 	req := &observabilityv1.QueryRequestMetricsRequest{
-		WorkspaceId:     testWorkspaceID,
-		EnvironmentId:   testEnvironmentID,
-		ResourceId:      testResourceID,
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   testWorkspaceID,
+			EnvironmentId: testEnvironmentID,
+			ResourceIds:   []string{testResourceID},
+		},
+		GroupByPath:     true,
 		StartTime:       timestamppb.New(f.start),
 		EndTime:         timestamppb.New(f.end),
 		IntervalSeconds: 60,
@@ -267,8 +270,15 @@ func TestRequestMetricsDeadlineKeepsBudgetAndCallerCancellationDistinct(t *testi
 	f := newQueryFixture(t)
 	f.client.queryTimeout = time.Nanosecond
 	req := &observabilityv1.QueryRequestMetricsRequest{
-		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID, ResourceId: testResourceID,
-		StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IntervalSeconds: 60,
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   testWorkspaceID,
+			EnvironmentId: testEnvironmentID,
+			ResourceIds:   []string{testResourceID},
+		},
+		GroupByPath:     true,
+		StartTime:       timestamppb.New(f.start),
+		EndTime:         timestamppb.New(f.end),
+		IntervalSeconds: 60,
 	}
 	limits := RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000}
 	if _, err := f.client.QueryRequestMetrics(t.Context(), req, limits); !errors.Is(err, ErrRequestMetricsTooBroad) {
@@ -279,4 +289,66 @@ func TestRequestMetricsDeadlineKeepsBudgetAndCallerCancellationDistinct(t *testi
 	if _, err := f.client.QueryRequestMetrics(ctx, req, limits); !errors.Is(err, context.Canceled) {
 		t.Fatalf("caller cancellation=%v", err)
 	}
+}
+
+func TestRequestMetricsCountsEventsWithoutInterpolatingBuckets(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	insert := func(at time.Time, resource, region, status, duration string) {
+		t.Helper()
+		attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, resource)
+		attrs[regionAttribute], attrs[platformComponentAttribute] = region, "loco-gateway"
+		if err := f.conn.Exec(t.Context(),
+			"INSERT INTO otel_logs (Timestamp, ResourceAttributes, LogAttributes) VALUES (?, ?, ?)",
+			at, attrs, map[string]string{"path": "/", "response_code": status, "duration": duration}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(start.Add(6*time.Second), testResourceID, testRegion, "200", "10")
+	insert(start.Add(8*time.Second), testResourceID, testRegion, "200", "10")
+	insert(start.Add(31*time.Second), testResourceID, testRegion, "503", "")
+	insert(start.Add(59*time.Second), testResourceID, testRegion, "200", "12")
+	insert(start.Add(65*time.Second), testResourceID, testRegion, "200", "7")
+	insert(start.Add(90*time.Second), testResourceID, testRegion, "500", "invalid")
+	insert(start.Add(113*time.Second), testResourceID, testRegion, "200", "11")
+	insert(start.Add(20*time.Second), testWorkerResourceID, testRegion, "200", "4")
+	insert(start.Add(20*time.Second), testResourceID, testWorkerRegion, "200", "8")
+	req := &observabilityv1.QueryRequestMetricsRequest{
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   testWorkspaceID,
+			EnvironmentId: testEnvironmentID,
+			ResourceIds:   []string{testResourceID},
+		},
+		StartTime:       timestamppb.New(start.Add(7 * time.Second)),
+		EndTime:         timestamppb.New(start.Add(113 * time.Second)),
+		IntervalSeconds: 60,
+		Regions:         []string{testRegion},
+	}
+	limits := RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000}
+	check := func(want []uint64) {
+		t.Helper()
+		got, err := f.client.QueryRequestMetrics(t.Context(), req, limits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.GetBuckets()) != len(want) {
+			t.Fatalf("buckets=%v, want counts=%v", got, want)
+		}
+		for i, bucket := range got.GetBuckets() {
+			if bucket.GetRequests() != want[i] || bucket.GetServerErrors() != 1 || bucket.GetPath() != "" {
+				t.Fatalf("bucket=%v, want count=%d and one server error", bucket, want[i])
+			}
+		}
+		t.Logf(
+			"Synthetic gateway events; query=[%s,%s), combine_resources=%t => %v",
+			req.GetStartTime().AsTime(),
+			req.GetEndTime().AsTime(),
+			req.GetCombineResources(),
+			got,
+		)
+	}
+	check([]uint64{3, 2})
+	req.Scope.ResourceIds = nil
+	req.CombineResources = true
+	check([]uint64{4, 2})
 }

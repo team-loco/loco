@@ -42,9 +42,12 @@ func TestPathBreakdownLimitReturnsAnActionableError(t *testing.T) {
 		}
 	}
 	request := &observabilityv1.QueryRequestMetricsRequest{
-		WorkspaceId:     f.workspace.String(),
-		ResourceId:      f.resource.String(),
-		EnvironmentId:   testEnvironmentIDForRequestMetrics,
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   f.workspace.String(),
+			EnvironmentId: testEnvironmentIDForRequestMetrics,
+			ResourceIds:   []string{f.resource.String()},
+		},
+		GroupByPath:     true,
 		StartTime:       timestamppb.New(start),
 		EndTime:         timestamppb.New(start.Add(time.Minute)),
 		IntervalSeconds: 60,
@@ -113,6 +116,12 @@ func TestReadableMetricScopeIncludesOnlyGrantedResources(t *testing.T) {
 				"VALUES (?,?,?,?)", attrs, "test.usage", at, sample.value); err != nil {
 			t.Fatal(err)
 		}
+		attrs["loco.platform.component"] = "loco-gateway"
+		if err := store.Conn().
+			Exec(t.Context(), "INSERT INTO otel_logs (Timestamp, ResourceAttributes, LogAttributes) VALUES (?, ?, ?)",
+				at, attrs, map[string]string{"response_code": "200"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	req := &observabilityv1.QueryMetricsRequest{
 		Scope: &observabilityv1.Scope{
@@ -159,6 +168,37 @@ func TestReadableMetricScopeIncludesOnlyGrantedResources(t *testing.T) {
 	) != connect.CodePermissionDenied {
 		t.Fatalf("stranger error=%v", err)
 	}
+	countRequest := &observabilityv1.QueryRequestMetricsRequest{
+		Scope: req.GetScope(), StartTime: req.GetParams().GetStartTime(), EndTime: req.GetParams().GetEndTime(),
+		IntervalSeconds: 60, ReadableResources: true,
+	}
+	for caller, want := range map[string]int{resourceReader: 1, workspaceReader: 2} {
+		counts, err := client.QueryRequestMetrics(callerContext(t, caller), countRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(counts.GetBuckets()) != want {
+			t.Fatalf("%s request counts=%v, want %d resources", caller, counts, want)
+		}
+		for _, bucket := range counts.GetBuckets() {
+			if bucket.GetRequests() != 1 {
+				t.Fatalf("request count=%v", bucket)
+			}
+			if caller == resourceReader && bucket.GetResourceId() != f.resource.String() {
+				t.Fatalf("ungranted resource=%v", bucket)
+			}
+		}
+		t.Logf("Synthetic access logs; QueryRequestMetrics(readable_resources=true, caller=%s) => %v", caller, counts)
+	}
+	if _, err := client.QueryRequestMetrics(
+		callerContext(t, stranger),
+		countRequest,
+	); connect.CodeOf(
+		err,
+	) != connect.CodePermissionDenied {
+		t.Fatalf("stranger request count error=%v", err)
+	}
+
 	req.Scope.WorkspaceId = systemtenant.WorkspaceID
 	for _, caller := range []string{systemAdmin, systemReader} {
 		if _, err := client.QueryMetrics(

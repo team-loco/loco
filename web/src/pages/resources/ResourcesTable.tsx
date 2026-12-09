@@ -23,7 +23,8 @@ import { FilterMenu } from "@/components/design/FilterMenu";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { useDrafts } from "@/hooks/useDrafts";
-import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
+import { requestMetricsQueryOptions } from "@/hooks/useRequestMetrics";
+import { stepSeconds } from "@/lib/obs-time";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { workspaceMembersOptions } from "@/hooks/complete-members";
@@ -34,7 +35,7 @@ import { MARKER_NAMES } from "@/lib/deploy-markers";
 import { HOUR_MS } from "@/lib/obs-time";
 import { tokenPageLabel } from "@/lib/paging";
 import { msToTimestamp } from "@/lib/time";
-import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
+import { requestMetricSeries, trafficPoints } from "@/lib/traffic";
 import { userLabel } from "@/lib/user";
 
 import { ResourceCellContext, rowPath } from "./cells";
@@ -157,11 +158,10 @@ export function ResourcesTable({
 	const reservationRows = new Map((reservations.data?.resources ?? []).map((row) => [row.resourceId, row]));
 	const deployments = useCurrentDeployments(resources);
 	const traffic = useQuery({
-		...metricsQueryOptions(transport, {
+		...requestMetricsQueryOptions(transport, {
 			workspaceId,
 			environmentId: active?.id ?? "",
 			resourceIds: [],
-			...TRAFFIC_METRICS[0],
 			spanMs: HOUR_MS,
 		}),
 		enabled: active !== undefined,
@@ -297,7 +297,17 @@ export function ResourcesTable({
 							reservationCoverage: reservations.data?.coverage,
 							reservationsLoading: reservations.isLoading,
 							traffic: {
-								points: trafficPoints([traffic.data ?? []]),
+								points: trafficPoints([
+									traffic.data === undefined
+										? undefined
+										: requestMetricSeries(
+												traffic.data.buckets,
+												"requests",
+												stepSeconds(HOUR_MS) * 1000,
+												traffic.data,
+												true,
+											),
+								]),
 								deploys: Map.groupBy(deployBuckets ?? [], (b) => b.resourceId),
 								loading: traffic.isLoading,
 								failed: traffic.error !== null,

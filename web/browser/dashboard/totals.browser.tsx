@@ -26,7 +26,7 @@ const allocation = {
 		memoryBytes: 1024n ** 3n,
 	})),
 };
-function apiForDays(metricDays = 30) {
+function apiForDays(metricDays = 30, logDays = metricDays) {
 	return dashboardApi()
 		.on(WorkspaceService, {
 			getWorkspace: () => ({
@@ -34,7 +34,7 @@ function apiForDays(metricDays = 30) {
 					id: "wks-1",
 					orgId: "org-1",
 					name: "shared",
-					effectiveRetention: { metricDays },
+					effectiveRetention: { metricDays, logDays },
 				},
 			}),
 		})
@@ -147,6 +147,17 @@ for (const [days, requested, available] of [
 		}
 	});
 }
+
+test("traffic ranges respect shorter request-log retention", async () => {
+	const { api } = await setup("dashboard", desktop, apiForDays(30, 1), "?env=production&range=30d");
+	await expect.poll(rangeLabels).toEqual(["24h"]);
+	await expect.poll(() => api.requests(ObservabilityService, "queryRequestMetrics").length).toBeGreaterThan(0);
+	expect(
+		api
+			.requests(ObservabilityService, "queryRequestMetrics")
+			.every((request) => Number(request.endTime!.seconds - request.startTime!.seconds) <= 86400),
+	).toBe(true);
+});
 
 test("Spend waits for hosted configuration", async () => {
 	const api = apiForDays();

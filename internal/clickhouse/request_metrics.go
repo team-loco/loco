@@ -83,6 +83,7 @@ func (c *Client) QueryRequestMetrics(
 			&at,
 			&bucket.Region,
 			&bucket.Path,
+			&bucket.ResourceId,
 			&bucket.Requests,
 			&bucket.ServerErrors,
 			&quantiles,
@@ -105,13 +106,30 @@ func requestMetricsQuery(
 	timeout int,
 ) (string, []any) {
 	b := &positionalBinder{}
-	filters := []string{
-		"WorkspaceId = " + b.str(req.GetWorkspaceId()),
-		"ResourceId = " + b.str(req.GetResourceId()),
-		"EnvironmentId = " + b.str(req.GetEnvironmentId()),
-		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
-		"Timestamp <= fromUnixTimestamp64Nano(" + b.num(req.GetEndTime().AsTime().UnixNano()) + ")",
-		"ResourceAttributes['" + platformComponentAttribute + "'] != ''",
+	scope := req.GetScope()
+	filters := logScope(LogQuery{
+		WorkspaceID:   scope.GetWorkspaceId(),
+		EnvironmentID: scope.GetEnvironmentId(),
+		ResourceIDs:   scope.GetResourceIds(),
+		Start:         req.GetStartTime().AsTime(),
+	}, b)
+	filters = append(filters,
+		"Timestamp < fromUnixTimestamp64Nano("+b.num(req.GetEndTime().AsTime().UnixNano())+")",
+		"ResourceAttributes['"+platformComponentAttribute+"'] != ''",
+	)
+	resource, path, quantiles := resourceColumn, "''", "[0., 0., 0.]"
+	if req.GetCombineResources() {
+		resource = "''"
+	}
+	if req.GetGroupByPath() {
+		path = routeTemplate
+		quantiles = "quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration']))"
+		filters = append(
+			filters,
+			"startsWith(LogAttributes['path'], '/')",
+			"isFinite(toFloat64OrNull(LogAttributes['duration']))",
+			"toFloat64OrNull(LogAttributes['duration']) >= 0",
+		)
 	}
 	if len(req.GetRegions()) > 0 {
 		regions := make([]string, 0, len(req.GetRegions()))
@@ -127,16 +145,16 @@ func requestMetricsQuery(
 	}
 	query := fmt.Sprintf(
 		`SELECT toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
- ResourceAttributes['loco.region'] AS region, `+routeTemplate+` AS path,
+ ResourceAttributes['loco.region'] AS region, %s AS path, %s AS resource,
  count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
- quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration']))
- FROM otel_logs WHERE %s AND startsWith(LogAttributes['path'], '/')
- AND isFinite(toFloat64OrNull(LogAttributes['duration'])) AND toFloat64OrNull(LogAttributes['duration']) >= 0
- GROUP BY bucket, region, path ORDER BY bucket, region, path
+ %s
+ FROM otel_logs WHERE %s
+ GROUP BY bucket, region, path, resource ORDER BY bucket, region, path, resource
  SETTINGS max_execution_time = %d, max_rows_to_group_by = %d,
  max_memory_usage = %d, max_rows_to_read = %d, max_result_rows = %d,
  result_overflow_mode = 'throw', timeout_before_checking_execution_speed = 0, group_by_overflow_mode = 'throw'`,
 		req.GetIntervalSeconds(),
+		path, resource, quantiles,
 		strings.Join(filters, " AND "),
 		timeout,
 		limits.MaxGroups,

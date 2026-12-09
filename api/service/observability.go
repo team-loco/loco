@@ -216,27 +216,12 @@ func (s *ObservabilityServer) queryMetrics(
 		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
 	scope, params := req.GetScope(), req.GetParams()
-	if !s.platform && scope.GetWorkspaceId() == systemtenant.WorkspaceID {
-		return nil, connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).
-			WithCause(authz.ErrEntityNotFound)
-	}
-	query := split
-	query.EnvironmentID, query.ResourceIDs = scope.GetEnvironmentId(), slices.Clone(scope.GetResourceIds())
-	if req.GetReadableResources() && len(scope.GetResourceIds()) == 0 {
-		if s.clickhouse == nil {
-			return nil, rpcerr.New(connect.CodeUnavailable, errObservabilityUnavailable)
-		}
-		workspace := uuid.MustParse(scope.GetWorkspaceId())
-		ids, err := readableWorkspaceResources(ctx, s.authz, s.queries, workspace)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range ids {
-			query.ResourceIDs = append(query.ResourceIDs, id.String())
-		}
-	} else if err := s.authorizeRead(ctx, scope); err != nil {
+	resources, err := s.metricResources(ctx, scope, req.GetReadableResources())
+	if err != nil {
 		return nil, err
 	}
+	query := split
+	query.EnvironmentID, query.ResourceIDs = scope.GetEnvironmentId(), resources
 	start, err := s.keptStart(
 		ctx, scope.GetWorkspaceId(), s.platform, metricRetention, params.GetStartTime().AsTime(),
 	)
@@ -266,27 +251,58 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if err := guardrails.ValidateRequestMetricsRequest(req, s.cfg.Limits); err != nil {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	if err := s.authorizeRead(ctx, &observabilityv1.Scope{
-		WorkspaceId:   req.GetWorkspaceId(),
-		EnvironmentId: req.GetEnvironmentId(),
-		ResourceIds:   []string{req.GetResourceId()},
-	}); err != nil {
+	scope := req.GetScope()
+	resources, err := s.metricResources(ctx, scope, req.GetReadableResources())
+	if err != nil {
 		return nil, err
 	}
-	start, err := s.keptStart(ctx, req.GetWorkspaceId(), false, metricRetention, req.GetStartTime().AsTime())
+	start, err := s.keptStart(ctx, scope.GetWorkspaceId(), false, logRetention, req.GetStartTime().AsTime())
 	if err != nil {
 		return nil, err
 	}
 	if start.After(req.GetEndTime().AsTime()) {
 		return &observabilityv1.QueryRequestMetricsResponse{}, nil
 	}
+	req = proto.CloneOf(req)
+	req.Scope.ResourceIds = resources
 	req.StartTime = timestamppb.New(start)
 	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, publicPathBreakdownTooBroad).
+		message := "Request metrics query is too broad. Shorten the time range or select fewer resources."
+		if req.GetGroupByPath() {
+			message = publicPathBreakdownTooBroad
+		}
+		return nil, connect.NewError(connect.CodeFailedPrecondition, message).
 			WithCause(err)
 	}
 	return response, err
+}
+
+// metricResources authorizes explicit resources or resolves the caller's readable workspace resources.
+func (s *ObservabilityServer) metricResources(
+	ctx context.Context,
+	scope *observabilityv1.Scope,
+	readable bool,
+) ([]string, error) {
+	if !s.platform && scope.GetWorkspaceId() == systemtenant.WorkspaceID {
+		return nil, connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).
+			WithCause(authz.ErrEntityNotFound)
+	}
+	resources := slices.Clone(scope.GetResourceIds())
+	if !readable || len(resources) > 0 {
+		return resources, s.authorizeRead(ctx, scope)
+	}
+	if s.clickhouse == nil {
+		return nil, rpcerr.New(connect.CodeUnavailable, errObservabilityUnavailable)
+	}
+	ids, err := readableWorkspaceResources(ctx, s.authz, s.queries, uuid.MustParse(scope.GetWorkspaceId()))
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		resources = append(resources, id.String())
+	}
+	return resources, nil
 }
 
 func (s *ObservabilityServer) ListTraces(
