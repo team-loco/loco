@@ -81,27 +81,17 @@ func TestQueryMetricsSplitsCounterRatesByAnAttribute(t *testing.T) {
 
 func TestRequestMetricsCombinePathsAndReportBytesAndTimeToFirstByte(t *testing.T) {
 	f := newQueryFixture(t)
-	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
-	attrs[regionAttribute] = testRegion
-	attrs[platformComponentAttribute] = "loco-gateway"
 	for _, record := range []struct{ path, in, out, firstByte string }{
 		{"/media/a.png", "0", "500", "4"},
 		{"/media/b/c.txt", "100", "20", "8"},
 		{"/media?list-type=2", "0", "30", "-"},
 	} {
-		logs := map[string]string{
-			"path": record.path, "bytes_received": record.in, "bytes_sent": record.out,
-			"response_duration": record.firstByte, "duration": "10", "response_code": "200",
-		}
-		if err := f.conn.Exec(t.Context(),
-			"INSERT INTO otel_logs (Timestamp,ResourceAttributes,LogAttributes) VALUES (?,?,?)",
-			f.start, attrs, logs,
-		); err != nil {
-			t.Fatal(err)
-		}
+		f.insertGatewayLog(t, testResourceID, record.path, map[string]string{
+			"bytes_received": record.in, "bytes_sent": record.out, "response_duration": record.firstByte,
+		})
 	}
 	got, err := f.client.QueryRequestMetrics(t.Context(), &observabilityv1.QueryRequestMetricsRequest{
-		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID, ResourceId: testResourceID,
+		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID, ResourceIds: []string{testResourceID},
 		StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IntervalSeconds: 3600,
 		CombinePaths: true,
 	}, RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000})
@@ -119,5 +109,44 @@ func TestRequestMetricsCombinePathsAndReportBytesAndTimeToFirstByte(t *testing.T
 	if bucket.GetTtfbP50Millis() < 4 || bucket.GetTtfbP95Millis() > 8 {
 		t.Fatalf("time to first byte p50 %v p95 %v, want within the 4 and 8 recorded",
 			bucket.GetTtfbP50Millis(), bucket.GetTtfbP95Millis())
+	}
+}
+
+func TestRequestMetricsKeepEachRequestedResourceApart(t *testing.T) {
+	f := newQueryFixture(t)
+	for resource, firstByte := range map[string]string{testResourceID: "5", testWorkerResourceID: "50"} {
+		f.insertGatewayLog(t, resource, "/media/a.png", map[string]string{"response_duration": firstByte})
+	}
+	got, err := f.client.QueryRequestMetrics(t.Context(), &observabilityv1.QueryRequestMetricsRequest{
+		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID,
+		ResourceIds: []string{testResourceID, testWorkerResourceID},
+		StartTime:   timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IntervalSeconds: 3600,
+		CombinePaths: true,
+	}, RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstByte := map[string]float64{}
+	for _, bucket := range got.GetBuckets() {
+		firstByte[bucket.GetResourceId()] = bucket.GetTtfbP95Millis()
+	}
+	if len(got.GetBuckets()) != 2 || firstByte[testResourceID] != 5 || firstByte[testWorkerResourceID] != 50 {
+		t.Fatalf("buckets = %v, want one per resource with its own time to first byte", got.GetBuckets())
+	}
+}
+
+// insertGatewayLog records one gateway access log line of a 200 response to path for resource,
+// with fields besides.
+func (f *queryFixture) insertGatewayLog(t *testing.T, resource, path string, fields map[string]string) {
+	t.Helper()
+	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, resource)
+	attrs[regionAttribute] = testRegion
+	attrs[platformComponentAttribute] = "loco-gateway"
+	fields["path"], fields[DurationField], fields["response_code"] = path, "10", "200"
+	if err := f.conn.Exec(t.Context(),
+		"INSERT INTO otel_logs (Timestamp,ResourceAttributes,LogAttributes) VALUES (?,?,?)",
+		f.start, attrs, fields,
+	); err != nil {
+		t.Fatal(err)
 	}
 }

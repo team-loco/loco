@@ -270,7 +270,7 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if err := s.authorizeRead(ctx, &observabilityv1.Scope{
 		WorkspaceId:   req.GetWorkspaceId(),
 		EnvironmentId: req.GetEnvironmentId(),
-		ResourceIds:   []string{req.GetResourceId()},
+		ResourceIds:   req.GetResourceIds(),
 	}); err != nil {
 		return nil, err
 	}

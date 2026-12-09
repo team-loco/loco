@@ -105,7 +105,8 @@ type Querier interface {
 	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error
 	DeleteAlert(ctx context.Context, fingerprint string) error
 	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int32, error)
-	// Deletes the keys a bucket owns in the environment except the names in keep.
+	// Deletes the keys a bucket owns in the environment except the names in keep and those a live
+	// placement's secret_env still reads, so its next sync still renders.
 	DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error
 	DeleteClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) error
 	DeleteClusterRegistryCredentials(ctx context.Context, clusterID uuid.UUID) error

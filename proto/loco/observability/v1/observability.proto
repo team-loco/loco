@@ -364,7 +364,16 @@ message MetricPoint {
 message QueryRequestMetricsRequest {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
-  string resource_id = 3 [(buf.validate.field).string.uuid = true];
+  reserved 3;
+  reserved "resource_id";
+  // Each resource keeps its own buckets in the response.
+  repeated string resource_ids = 10 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    items: {
+      string: {uuid: true}
+    }
+  }];
   google.protobuf.Timestamp start_time = 4 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 5 [(buf.validate.field).required = true];
   int32 interval_seconds = 6 [(buf.validate.field).int32.gte = 1];
@@ -390,6 +399,7 @@ message QueryRequestMetricsResponse {
 // path is a route template: the URL path without its query string, with segments that look like
 // IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
 message RequestMetricBucket {
+  string resource_id = 13;
   google.protobuf.Timestamp timestamp = 1;
   string region = 2;
   string path = 3;

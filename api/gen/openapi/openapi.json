@@ -20992,10 +20992,16 @@
             "title": "environment_id",
             "format": "uuid"
           },
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "minItems": 1,
+            "description": "Each resource keeps its own buckets in the response."
           },
           "startTime": {
             "title": "start_time",
@@ -21128,6 +21134,10 @@
       "loco.observability.v1.RequestMetricBucket": {
         "type": "object",
         "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
           "timestamp": {
             "title": "timestamp",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"

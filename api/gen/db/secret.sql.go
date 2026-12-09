@@ -24,9 +24,14 @@ func (q *Queries) CountSecrets(ctx context.Context, environmentID uuid.UUID) (in
 }
 
 const deleteBucketSecretsExcept = `-- name: DeleteBucketSecretsExcept :exec
-DELETE FROM secrets
-WHERE environment_id = $1 AND resource_id = $2
-  AND name <> ALL($3::text[])
+DELETE FROM secrets s
+WHERE s.environment_id = $1 AND s.resource_id = $2
+  AND s.name <> ALL($3::text[])
+  AND NOT EXISTS (
+      SELECT 1 FROM placements p
+      WHERE p.environment_id = s.environment_id AND NOT p.desired_deleted
+        AND strpos(p.secret_env::text, 'secrets.' || s.name || ' }}') > 0
+  )
 `
 
 type DeleteBucketSecretsExceptParams struct {
@@ -35,7 +40,8 @@ type DeleteBucketSecretsExceptParams struct {
 	Keep          []string   `json:"keep"`
 }
 
-// Deletes the keys a bucket owns in the environment except the names in keep.
+// Deletes the keys a bucket owns in the environment except the names in keep and those a live
+// placement's secret_env still reads, so its next sync still renders.
 func (q *Queries) DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error {
 	_, err := q.db.Exec(ctx, deleteBucketSecretsExcept, arg.EnvironmentID, arg.ResourceID, arg.Keep)
 	return err

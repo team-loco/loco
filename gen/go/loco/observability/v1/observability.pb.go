@@ -1710,10 +1710,11 @@ func (x *MetricPoint) GetValue() float64 {
 }
 
 type QueryRequestMetricsRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId     string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	EnvironmentId   string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	ResourceId      string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// Each resource keeps its own buckets in the response.
+	ResourceIds     []string               `protobuf:"bytes,10,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	StartTime       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	IntervalSeconds int32                  `protobuf:"varint,6,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
@@ -1772,11 +1773,11 @@ func (x *QueryRequestMetricsRequest) GetEnvironmentId() string {
 	return ""
 }
 
-func (x *QueryRequestMetricsRequest) GetResourceId() string {
+func (x *QueryRequestMetricsRequest) GetResourceIds() []string {
 	if x != nil {
-		return x.ResourceId
+		return x.ResourceIds
 	}
-	return ""
+	return nil
 }
 
 func (x *QueryRequestMetricsRequest) GetStartTime() *timestamppb.Timestamp {
@@ -1869,6 +1870,7 @@ func (x *QueryRequestMetricsResponse) GetBuckets() []*RequestMetricBucket {
 // IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
 type RequestMetricBucket struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId   string                 `protobuf:"bytes,13,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	Timestamp    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Region       string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
 	Path         string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
@@ -1915,6 +1917,13 @@ func (x *RequestMetricBucket) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RequestMetricBucket.ProtoReflect.Descriptor instead.
 func (*RequestMetricBucket) Descriptor() ([]byte, []int) {
 	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *RequestMetricBucket) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
 }
 
 func (x *RequestMetricBucket) GetTimestamp() *timestamppb.Timestamp {
@@ -3480,12 +3489,12 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"]\n" +
 	"\vMetricPoint\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value\"\xb9\x04\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"\xd7\x04\n" +
 	"\x1aQueryRequestMetricsRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12)\n" +
-	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
-	"resourceId\x12A\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x124\n" +
+	"\fresource_ids\x18\n" +
+	" \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12A\n" +
 	"\n" +
 	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
 	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x122\n" +
@@ -3493,10 +3502,12 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\aregions\x18\a \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02\x18?R\aregions\x12\x1c\n" +
 	"\x04path\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x04path\x12#\n" +
 	"\rcombine_paths\x18\t \x01(\bR\fcombinePaths:q\xbaHn\x1al\n" +
-	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"c\n" +
+	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_timeJ\x04\b\x03\x10\x04R\vresource_id\"c\n" +
 	"\x1bQueryRequestMetricsResponse\x12D\n" +
-	"\abuckets\x18\x01 \x03(\v2*.loco.observability.v1.RequestMetricBucketR\abuckets\"\xa1\x03\n" +
-	"\x13RequestMetricBucket\x128\n" +
+	"\abuckets\x18\x01 \x03(\v2*.loco.observability.v1.RequestMetricBucketR\abuckets\"\xc2\x03\n" +
+	"\x13RequestMetricBucket\x12\x1f\n" +
+	"\vresource_id\x18\r \x01(\tR\n" +
+	"resourceId\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x1a\n" +

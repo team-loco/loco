@@ -1162,7 +1162,7 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 			}
 			response, err := o.own.Observability.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
 				WorkspaceId:   o.w.ID,
-				ResourceId:    unreadyID,
+				ResourceIds:   []string{unreadyID},
 				EnvironmentId: o.tenant.EnvironmentID,
 				StartTime: timestamppb.New(
 					o.trafficStarted,
@@ -1533,7 +1533,7 @@ func (o *observed) requestMetrics(t *testing.T) {
 	}
 	request := &observabilityv1.QueryRequestMetricsRequest{
 		WorkspaceId:     o.w.ID,
-		ResourceId:      o.resourceID,
+		ResourceIds:     []string{o.resourceID},
 		EnvironmentId:   o.tenant.EnvironmentID,
 		StartTime:       timestamppb.New(o.trafficStarted),
 		EndTime:         timestamppb.Now(),

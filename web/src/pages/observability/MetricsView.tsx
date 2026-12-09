@@ -240,7 +240,7 @@ export function MetricsView() {
 			{
 				workspaceId,
 				environmentId,
-				resourceId: selected[0]?.id ?? "",
+				resourceIds: selected[0] ? [selected[0].id] : [],
 				startTime: msToTimestamp(from),
 				endTime: msToTimestamp(to),
 				intervalSeconds: stepSeconds(spanMs),

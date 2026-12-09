@@ -29,6 +29,7 @@ import (
 )
 
 const (
+	consumerSecretVar   = "S3_SECRET"
 	testObjectKey       = "photos/cat.png"
 	testBucketSlug      = "media"
 	testBucketAppDomain = "apps.test"
@@ -357,8 +358,8 @@ func TestBucketOutputsKeepTheSecretKeyOutOfPlainValues(t *testing.T) {
 	}
 
 	created, err := b.deployVariables(t, b.bucketID, map[string]string{
-		"S3_KEY":    ref(testBucketSlug, varref.S3AccessKeyID),
-		"S3_SECRET": ref(testBucketSlug, varref.S3SecretAccessKey),
+		"S3_KEY":          ref(testBucketSlug, varref.S3AccessKeyID),
+		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
 	})
 	if err != nil {
 		t.Fatalf("deploy a consumer: %v", err)
@@ -367,12 +368,12 @@ func TestBucketOutputsKeepTheSecretKeyOutOfPlainValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deployment.PlainEnv["S3_KEY"] != keys.GetAccessKeyId() || deployment.PlainEnv["S3_SECRET"] != "" ||
+	if deployment.PlainEnv["S3_KEY"] != keys.GetAccessKeyId() || deployment.PlainEnv[consumerSecretVar] != "" ||
 		strings.Contains(string(deployment.Spec), keys.GetSecretAccessKey()) {
 		t.Fatalf("consumer plain env = %v, want only the access key id", deployment.PlainEnv)
 	}
 	apply := sentTo(t, b.sendPending(t, b.agent), b.resourceID)
-	if got := string(apply.GetEnvSecret().GetData()["S3_SECRET"]); got != keys.GetSecretAccessKey() {
+	if got := string(apply.GetEnvSecret().GetData()[consumerSecretVar]); got != keys.GetSecretAccessKey() {
 		t.Fatalf("consumer env secret S3_SECRET = %q, want the bucket's secret key", got)
 	}
 }
@@ -584,8 +585,8 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 	b := newBucketFixture(t)
 	first := b.reveal(t)
 	if _, err := b.deployVariables(t, b.bucketID, map[string]string{
-		"S3_KEY":    ref(testBucketSlug, varref.S3AccessKeyID),
-		"S3_SECRET": ref(testBucketSlug, varref.S3SecretAccessKey),
+		"S3_KEY":          ref(testBucketSlug, varref.S3AccessKeyID),
+		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
 	}); err != nil {
 		t.Fatalf("deploy a consumer: %v", err)
 	}
@@ -604,7 +605,7 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 		t.Fatalf("restart the consumer: %v", err)
 	}
 	apply := sentTo(t, b.sendPending(t, b.agent), b.resourceID)
-	if got := string(apply.GetEnvSecret().GetData()["S3_SECRET"]); got != first.GetSecretAccessKey() {
+	if got := string(apply.GetEnvSecret().GetData()[consumerSecretVar]); got != first.GetSecretAccessKey() {
 		t.Fatalf(
 			"consumer secret after a rotation = %q, want the secret of its access key %s",
 			got,
@@ -613,13 +614,27 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 	}
 
 	rotate()
+	if err := restartResource(t, b.deployFixture, b.envID, "", genDb.ScopeWrite); err != nil {
+		t.Fatalf("restart the consumer: %v", err)
+	}
+	apply = sentTo(t, b.sendPending(t, b.agent), b.resourceID)
+	if got := string(apply.GetEnvSecret().GetData()[consumerSecretVar]); got != first.GetSecretAccessKey() {
+		t.Fatalf("consumer secret after a second rotation = %q, want its own pair's secret", got)
+	}
+
+	if _, err := b.deployVariables(t, b.bucketID, map[string]string{
+		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
+	}); err != nil {
+		t.Fatalf("redeploy the consumer: %v", err)
+	}
+	rotate()
 	var rows int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM secrets WHERE resource_id = $1 AND name = $2`,
 		b.bucketID, bucketSecretName(b.bucketID, first.GetAccessKeyId())).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
 	if rows != 0 {
-		t.Fatal("the dropped pair's secret key outlived a second rotation")
+		t.Fatal("the first pair's secret key outlived the last placement that read it")
 	}
 }
 

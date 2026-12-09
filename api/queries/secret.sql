@@ -141,7 +141,13 @@ SET version = EXCLUDED.version,
 WHERE secrets.resource_id = EXCLUDED.resource_id;
 
 -- name: DeleteBucketSecretsExcept :exec
--- Deletes the keys a bucket owns in the environment except the names in keep.
-DELETE FROM secrets
-WHERE environment_id = sqlc.arg(environment_id) AND resource_id = sqlc.arg(resource_id)
-  AND name <> ALL(sqlc.arg(keep)::text[]);
+-- Deletes the keys a bucket owns in the environment except the names in keep and those a live
+-- placement's secret_env still reads, so its next sync still renders.
+DELETE FROM secrets s
+WHERE s.environment_id = sqlc.arg(environment_id) AND s.resource_id = sqlc.arg(resource_id)
+  AND s.name <> ALL(sqlc.arg(keep)::text[])
+  AND NOT EXISTS (
+      SELECT 1 FROM placements p
+      WHERE p.environment_id = s.environment_id AND NOT p.desired_deleted
+        AND strpos(p.secret_env::text, 'secrets.' || s.name || ' }}') > 0
+  );

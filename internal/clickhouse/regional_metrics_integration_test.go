@@ -108,7 +108,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	req := &observabilityv1.QueryRequestMetricsRequest{
 		WorkspaceId:     testWorkspaceID,
 		EnvironmentId:   testEnvironmentID,
-		ResourceId:      testResourceID,
+		ResourceIds:     []string{testResourceID},
 		StartTime:       timestamppb.New(f.start),
 		EndTime:         timestamppb.New(f.end),
 		IntervalSeconds: 60,
@@ -267,7 +267,7 @@ func TestRequestMetricsDeadlineKeepsBudgetAndCallerCancellationDistinct(t *testi
 	f := newQueryFixture(t)
 	f.client.queryTimeout = time.Nanosecond
 	req := &observabilityv1.QueryRequestMetricsRequest{
-		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID, ResourceId: testResourceID,
+		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID, ResourceIds: []string{testResourceID},
 		StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IntervalSeconds: 60,
 	}
 	limits := RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000}
