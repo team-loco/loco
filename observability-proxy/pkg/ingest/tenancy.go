@@ -60,6 +60,15 @@ func (f *tenancyFilter) reject(resource pcommon.Resource, timestamp pcommon.Time
 	return true
 }
 
+// admit reruns pass after a refetch during it, since stamp reads retention from the final snapshot.
+func (f *tenancyFilter) admit(pass func()) {
+	fetchedAt := f.admission.placements.fetchedAt
+	pass()
+	if !f.admission.placements.fetchedAt.Equal(fetchedAt) {
+		pass()
+	}
+}
+
 func (f *tenancyFilter) rejected() int64 {
 	var total int64
 	for _, count := range f.counts {
@@ -145,7 +154,7 @@ func resourceOf(resource pcommon.Resource) string {
 
 func (f *tenancyFilter) logs(logs plog.Logs) {
 	all := logs.ResourceLogs()
-	all.RemoveIf(func(resourceLogs plog.ResourceLogs) bool {
+	emptied := func(resourceLogs plog.ResourceLogs) bool {
 		resource := resourceLogs.Resource()
 		resourceLogs.ScopeLogs().RemoveIf(func(scopeLogs plog.ScopeLogs) bool {
 			scopeLogs.LogRecords().RemoveIf(func(record plog.LogRecord) bool {
@@ -158,7 +167,8 @@ func (f *tenancyFilter) logs(logs plog.Logs) {
 			return scopeLogs.LogRecords().Len() == 0
 		})
 		return resourceLogs.ScopeLogs().Len() == 0
-	})
+	}
+	f.admit(func() { all.RemoveIf(emptied) })
 	resources := make([]pcommon.Resource, 0, all.Len())
 	for i := range all.Len() {
 		resources = append(resources, all.At(i).Resource())
@@ -183,7 +193,7 @@ func (f *tenancyFilter) stampWithoutCluster(resources []pcommon.Resource, signal
 
 func (f *tenancyFilter) traces(traces ptrace.Traces) {
 	all := traces.ResourceSpans()
-	all.RemoveIf(func(resourceSpans ptrace.ResourceSpans) bool {
+	emptied := func(resourceSpans ptrace.ResourceSpans) bool {
 		resource := resourceSpans.Resource()
 		resourceSpans.ScopeSpans().RemoveIf(func(scopeSpans ptrace.ScopeSpans) bool {
 			scopeSpans.Spans().RemoveIf(func(span ptrace.Span) bool {
@@ -192,7 +202,8 @@ func (f *tenancyFilter) traces(traces ptrace.Traces) {
 			return scopeSpans.Spans().Len() == 0
 		})
 		return resourceSpans.ScopeSpans().Len() == 0
-	})
+	}
+	f.admit(func() { all.RemoveIf(emptied) })
 	resources := make([]pcommon.Resource, 0, all.Len())
 	for i := range all.Len() {
 		resources = append(resources, all.At(i).Resource())
@@ -202,7 +213,7 @@ func (f *tenancyFilter) traces(traces ptrace.Traces) {
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
 	all := metrics.ResourceMetrics()
-	all.RemoveIf(func(resourceMetrics pmetric.ResourceMetrics) bool {
+	emptied := func(resourceMetrics pmetric.ResourceMetrics) bool {
 		resource := resourceMetrics.Resource()
 		resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
 			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
@@ -211,7 +222,8 @@ func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
 			return scopeMetrics.Metrics().Len() == 0
 		})
 		return resourceMetrics.ScopeMetrics().Len() == 0
-	})
+	}
+	f.admit(func() { all.RemoveIf(emptied) })
 	resources := make([]pcommon.Resource, 0, all.Len())
 	for i := range all.Len() {
 		resources = append(resources, all.At(i).Resource())

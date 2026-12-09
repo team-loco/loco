@@ -36,6 +36,7 @@ import (
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
+	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
 	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
@@ -524,6 +525,53 @@ func TestOnlyRecordsOfPlacedWorkspacesReachClickHouse(t *testing.T) {
 	}
 	if len(stored) != 1 || stored[testWorkspaceID] != 1 {
 		t.Fatalf("stored rows by workspace = %v, want one row for %s", stored, testWorkspaceID)
+	}
+}
+
+// TestRecordsOfAWorkspaceDeletedBeforeARefetchAreRejected sends a deleted workspace's records,
+// which the cached snapshot still places, ahead of a new workspace's records that refetch it.
+func TestRecordsOfAWorkspaceDeletedBeforeARefetchAreRejected(t *testing.T) {
+	f := newIngestFixture(t)
+	writer := f.startedWriter(t)
+	cp := newPlacedControlPlane(t)
+	service := newGatedService(writer.Consumers(), cp)
+	httpURL, _ := startServers(t, service)
+	now := time.Now().UTC().Truncate(time.Second)
+	priming, err := plogotlp.NewExportRequestFromLogs(testLogs(now)).MarshalProto()
+	if err != nil {
+		t.Fatalf("marshal logs: %v", err)
+	}
+	postOTLP(t, httpURL+LogsPath, cp.bearer(), priming)
+
+	cp.Update(func(state *ingesttest.State) {
+		state.Windows = nil
+		delete(state.WorkspaceRetention, testWorkspaceID)
+	})
+	cp.Place(testOtherWorkspaceID, now.Add(-time.Minute), time.Time{})
+	logs := testLogs(now)
+	placed := logs.ResourceLogs().AppendEmpty()
+	testLogs(now).ResourceLogs().At(0).CopyTo(placed)
+	placed.Resource().Attributes().PutStr(workspaceAttribute, testOtherWorkspaceID)
+	placed.Resource().Attributes().Remove(resourceAttribute)
+	body, err := plogotlp.NewExportRequestFromLogs(logs).MarshalProto()
+	if err != nil {
+		t.Fatalf("marshal logs: %v", err)
+	}
+	response := plogotlp.NewExportResponse()
+	if err := response.UnmarshalProto(postOTLP(t, httpURL+LogsPath, cp.bearer(), body)); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if response.PartialSuccess().RejectedLogRecords() != 1 {
+		t.Fatalf("partial success = %v, want the deleted workspace's record rejected", response.PartialSuccess())
+	}
+
+	var stored uint64
+	query := "SELECT count() FROM " + f.database + ".otel_logs WHERE WorkspaceId = ? AND RetentionDays = 30"
+	if err := f.admin.QueryRow(t.Context(), query, testOtherWorkspaceID).Scan(&stored); err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	if stored != 1 {
+		t.Fatalf("stored %d rows of the placed workspace, want 1", stored)
 	}
 }
 
