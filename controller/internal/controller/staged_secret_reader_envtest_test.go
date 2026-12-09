@@ -38,7 +38,7 @@ var _ = Describe("Staged environment secret reads", func() {
 		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, namespace))).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, namespace)).To(Succeed()) })
 		app.Spec.PlacementID = testStagedPlacementID
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
+		app.Spec.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
 		filtered, err := cache.New(cfg, CacheOptions(testNamespace, "registry-filtered-reader", false))
 		Expect(err).NotTo(HaveOccurred())
 		cacheCtx, stop := context.WithCancel(ctx)
@@ -74,7 +74,7 @@ var _ = Describe("Staged environment secret reads", func() {
 		stage.Labels[locov1alpha1.KeyPlacementRevision] = "2"
 		stage.Data["VALUE"] = []byte("rotated")
 		Expect(k8sClient.Update(ctx, stage)).To(Succeed())
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 2
+		app.Spec.EnvSecretRef.Revision = 2
 		mount, err = r.ensureEnvSecret(ctx, app)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(mount.Checksum).NotTo(Equal(first))

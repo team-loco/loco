@@ -84,18 +84,12 @@ func TestWireValidatesBucketCreation(t *testing.T) {
 
 func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 	t.Parallel()
-	bucket := &deploymentv1.BucketSpec{
-		Region:      testRegion,
-		ExpiryRules: []*deploymentv1.BucketExpiryRule{expiryRule("tmp/", 7)},
-	}
-	update := func(change func(*resourcev1.UpdateResourceRequest)) *resourcev1.UpdateResourceRequest {
-		req := &resourcev1.UpdateResourceRequest{
-			ResourceId:    wireResourceID,
-			EnvironmentId: wireEnvironmentID,
-			Bucket:        bucket,
+	update := func(environmentID string, rules ...*deploymentv1.BucketExpiryRule) *resourcev1.UpdateResourceRequest {
+		return &resourcev1.UpdateResourceRequest{
+			ResourceId:        wireResourceID,
+			EnvironmentId:     environmentID,
+			BucketExpiryRules: &resourcev1.BucketExpiryRules{Rules: rules},
 		}
-		change(req)
-		return req
 	}
 	link := &resourcev1.GetBucketObjectURLRequest{
 		ResourceId:    wireResourceID,
@@ -113,24 +107,21 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 		message proto.Message
 		valid   bool
 	}{
-		"update bucket": {update(func(*resourcev1.UpdateResourceRequest) {}), true},
-		"update without environment": {
-			update(func(r *resourcev1.UpdateResourceRequest) { r.EnvironmentId = "" }), false,
+		"update rules":               {update(wireEnvironmentID, expiryRule("tmp/", 7)), true},
+		"remove every rule":          {update(wireEnvironmentID), true},
+		"update without environment": {update("", expiryRule("tmp/", 7)), false},
+		"update a duplicate prefix": {
+			update(wireEnvironmentID, expiryRule("tmp/", 7), expiryRule("tmp/", 30)), false,
 		},
-		"update bucket and regions": {
-			update(func(r *resourcev1.UpdateResourceRequest) { r.Regions = &resourcev1.RegionTargets{} }), false,
-		},
-		"update bucket and job": {
-			update(func(r *resourcev1.UpdateResourceRequest) { r.Job = &resourcev1.JobSpec{} }), false,
-		},
-		"list the top":                  {list("", 0), true},
-		"list a folder by name start":   {list("photos/ca", 50), true},
-		"list from a leading slash":     {list("/photos/", 0), false},
-		"list more than a page":         {list("", 51), false},
-		"link to an object":             {link, true},
-		"link without a key":            {keyless, false},
-		"delete without a key":          {deleteKeyless, false},
-		"rotate without an environment": {&resourcev1.RotateBucketKeysRequest{ResourceId: wireResourceID}, false},
+		"update a prefix that is not a folder": {update(wireEnvironmentID, expiryRule("tmp", 7)), false},
+		"list the top":                         {list("", 0), true},
+		"list a folder by name start":          {list("photos/ca", 50), true},
+		"list from a leading slash":            {list("/photos/", 0), false},
+		"list more than a page":                {list("", 51), false},
+		"link to an object":                    {link, true},
+		"link without a key":                   {keyless, false},
+		"delete without a key":                 {deleteKeyless, false},
+		"rotate without an environment":        {&resourcev1.RotateBucketKeysRequest{ResourceId: wireResourceID}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := protovalidate.Validate(tc.message)

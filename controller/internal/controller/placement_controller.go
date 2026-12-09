@@ -517,7 +517,7 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 ) (envSecretMount, error) {
-	ref := app.Spec.EnvSecretRef()
+	ref := app.Spec.EnvSecretRef
 	if ref == nil {
 		return envSecretMount{}, nil
 	}

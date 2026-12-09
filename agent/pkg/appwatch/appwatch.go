@@ -113,7 +113,7 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 				continue
 			}
 			placement := inventoryPlacement{id: placementID, revision: revision}
-			if ref := app.Spec.EnvSecretRef(); ref != nil {
+			if ref := app.Spec.EnvSecretRef; ref != nil {
 				placement.envSecretName = ref.Name
 				placement.envSecretRevision = ref.Revision
 			}

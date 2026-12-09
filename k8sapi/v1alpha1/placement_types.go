@@ -100,6 +100,10 @@ type PlacementSpec struct {
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
 	JobSpec     *JobSpec     `json:"jobSpec,omitempty"`
 	BucketSpec  *BucketSpec  `json:"bucketSpec,omitempty"`
+
+	// EnvSecretRef names the staged Secret holding the placement's secret values; without it the
+	// placement has none.
+	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
 
 // Container returns the container of the spec Type names, or nil when that spec is missing.
@@ -117,37 +121,6 @@ func (spec *PlacementSpec) Container() *ContainerSpec {
 		return &spec.JobSpec.Container
 	}
 	return nil
-}
-
-// EnvSecretRef returns the env Secret reference of the spec Type names, or nil.
-func (spec *PlacementSpec) EnvSecretRef() *EnvSecretRef {
-	if spec.Type == ResourceTypeBucket {
-		if spec.BucketSpec == nil {
-			return nil
-		}
-		return spec.BucketSpec.EnvSecretRef
-	}
-	if container := spec.Container(); container != nil {
-		return container.EnvSecretRef
-	}
-	return nil
-}
-
-// SetEnvSecretRef points the spec Type names at ref; it reports false when that spec is missing.
-func (spec *PlacementSpec) SetEnvSecretRef(ref *EnvSecretRef) bool {
-	if spec.Type == ResourceTypeBucket {
-		if spec.BucketSpec == nil {
-			return false
-		}
-		spec.BucketSpec.EnvSecretRef = ref
-		return true
-	}
-	container := spec.Container()
-	if container == nil {
-		return false
-	}
-	container.EnvSecretRef = ref
-	return true
 }
 
 // ServiceSpec contains service-specific deployment and resource configuration
@@ -232,8 +205,7 @@ type ContainerSpec struct {
 	// +kubebuilder:validation:MaxItems=100
 	Args []string `json:"args,omitempty"`
 
-	Env          map[string]string `json:"env,omitempty"`
-	EnvSecretRef *EnvSecretRef     `json:"envSecretRef,omitempty"`
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // ServiceDeploymentSpec is a service's container and the port it listens on.
@@ -250,8 +222,8 @@ type ServiceDeploymentSpec struct {
 	HealthCheck *HealthCheckSpec `json:"healthCheck,omitempty"`
 }
 
-// EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
-// and the placement revision whose values it must carry.
+// EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+// placement revision whose values it must carry.
 type EnvSecretRef struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1

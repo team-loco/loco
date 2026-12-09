@@ -22775,6 +22775,23 @@
         "title": "IssuePullCredentialResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.BucketExpiryRules": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.BucketExpiryRule"
+            },
+            "title": "rules",
+            "maxItems": 100,
+            "description": "At most one rule per prefix.\nbucket.expiry_rules.unique_prefix // two expiry rules cover the same folder\n"
+          }
+        },
+        "title": "BucketExpiryRules",
+        "additionalProperties": false,
+        "description": "BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule."
+      },
       "loco.resource.v1.BucketObject": {
         "type": "object",
         "properties": {
@@ -24898,22 +24915,22 @@
             "title": "job",
             "description": "job replaces a job's settings in this environment, checked against revision like\n regions. A region it leaves out or disables stops running the job; a region it adds gets the\n job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect\n at once as a new version of each live one."
           },
-          "bucket": {
+          "bucketExpiryRules": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/loco.deployment.v1.BucketSpec"
+                "$ref": "#/components/schemas/loco.resource.v1.BucketExpiryRules"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "bucket",
-            "description": "bucket replaces a bucket's expiry rules in this environment, checked against revision like\n regions. Its region must be the bucket's region: a bucket never moves."
+            "title": "bucket_expiry_rules",
+            "description": "bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against\n revision like regions. A bucket's region never changes."
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_alone // a bucket's region and expiry rules are part of bucket\nupdate_resource.configuration_requires_environment // regions, failure_policy, job and bucket require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_expiry_rules_require_environment // bucket_expiry_rules require environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy and job require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

@@ -86,7 +86,7 @@ func (a *Applier) envSecret(t *testing.T) (*corev1.Secret, error) {
 	if err != nil {
 		return nil, err
 	}
-	ref := app.Spec.EnvSecretRef()
+	ref := app.Spec.EnvSecretRef
 	if ref == nil {
 		return nil, apierrors.NewNotFound(corev1.Resource("secrets"), "")
 	}
@@ -125,7 +125,7 @@ func TestApplyPlacementStagesItsEnvSecretInTheAgentNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
 	}
-	ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef
+	ref := app.Spec.EnvSecretRef
 	if ref == nil || ref.Name != "env-p1" || ref.Revision != 2 {
 		t.Fatalf("envSecretRef = %+v, want env-p1 at revision 2", ref)
 	}
@@ -159,8 +159,8 @@ func TestApplyPlacementStagesItsEnvSecretInTheAgentNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
 	}
-	if app.Spec.ServiceSpec.Deployment.EnvSecretRef != nil {
-		t.Fatalf("envSecretRef = %+v after a placement without secrets", app.Spec.ServiceSpec.Deployment.EnvSecretRef)
+	if app.Spec.EnvSecretRef != nil {
+		t.Fatalf("envSecretRef = %+v after a placement without secrets", app.Spec.EnvSecretRef)
 	}
 }
 
@@ -201,7 +201,7 @@ func TestApplyPlacementStagesABucketsKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
 	}
-	if ref := app.Spec.BucketSpec.EnvSecretRef; ref == nil || ref.Name != "env-p1" || ref.Revision != 1 {
+	if ref := app.Spec.EnvSecretRef; ref == nil || ref.Name != "env-p1" || ref.Revision != 1 {
 		t.Fatalf("bucket envSecretRef = %+v, want env-p1 at revision 1", ref)
 	}
 	secret, err := a.envSecret(t)

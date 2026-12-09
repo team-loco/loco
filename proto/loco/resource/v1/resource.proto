@@ -286,7 +286,7 @@ message CreateResourceRequest {
   option (buf.validate.message).cel = {
     id: "create_resource.domain_requires_port"
     message: "domain needs spec.service.routing.port: a service without a port receives no traffic"
-    expression: "!has(this.domain) || this.type != 1 || has(this.spec.service.routing.port)"
+    expression: "!has(this.domain) || has(this.spec.service.routing.port)"
   };
   option (buf.validate.message).cel = {
     id: "create_resource.domain_only_on_service"
@@ -296,7 +296,7 @@ message CreateResourceRequest {
   option (buf.validate.message).cel = {
     id: "create_resource.spec_matches_type"
     message: "spec must match type: service for SERVICE, job for JOB, bucket for BUCKET"
-    expression: "this.type == 1 ? has(this.spec.service) : this.type == 7 ? has(this.spec.job) : has(this.spec.bucket)"
+    expression: "(this.type == 1 && has(this.spec.service)) || (this.type == 7 && has(this.spec.job)) || (this.type == 6 && has(this.spec.bucket))"
   };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
@@ -481,18 +481,18 @@ message ResourceTypeCount {
 message UpdateResourceRequest {
   option (buf.validate.message).cel = {
     id: "update_resource.configuration_requires_environment"
-    message: "regions, failure_policy, job and bucket require environment_id"
-    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.bucket)) || this.environment_id != ''"
+    message: "regions, failure_policy and job require environment_id"
+    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_resource.bucket_expiry_rules_require_environment"
+    message: "bucket_expiry_rules require environment_id"
+    expression: "!has(this.bucket_expiry_rules) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.job_without_regions"
     message: "a job's regions are part of job"
     expression: "!has(this.job) || !has(this.regions)"
-  };
-  option (buf.validate.message).cel = {
-    id: "update_resource.bucket_alone"
-    message: "a bucket's region and expiry rules are part of bucket"
-    expression: "!has(this.bucket) || (!has(this.regions) && !has(this.job) && !has(this.failure_policy))"
   };
 
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
@@ -517,9 +517,22 @@ message UpdateResourceRequest {
   // job on the next deploy; a changed schedule, time zone, timeout, retries or size takes effect
   // at once as a new version of each live one.
   optional JobSpec job = 9;
-  // bucket replaces a bucket's expiry rules in this environment, checked against revision like
-  // regions. Its region must be the bucket's region: a bucket never moves.
-  optional deployment.v1.BucketSpec bucket = 10;
+  // bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against
+  // revision like regions. A bucket's region never changes.
+  optional BucketExpiryRules bucket_expiry_rules = 10;
+}
+
+// BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.
+message BucketExpiryRules {
+  // At most one rule per prefix.
+  repeated deployment.v1.BucketExpiryRule rules = 1 [
+    (buf.validate.field).repeated.max_items = 100,
+    (buf.validate.field).cel = {
+      id: "bucket.expiry_rules.unique_prefix"
+      message: "two expiry rules cover the same folder"
+      expression: "this.map(rule, rule.prefix).unique()"
+    }
+  ];
 }
 
 // RegionTargets is one environment's desired region map, keyed by region name.

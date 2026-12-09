@@ -111,9 +111,6 @@ func TestBucketPlacementValidate(t *testing.T) {
 		"prefix empty segment":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp//" },
 		"duplicate prefix":       func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[2].Prefix = "tmp/" },
 		"duplicate every object": func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "" },
-		"env secret no revision": func(s *PlacementSpec) {
-			s.BucketSpec.EnvSecretRef = &EnvSecretRef{Name: "env-placement"}
-		},
 	}
 	for name, change := range invalid {
 		t.Run(name, func(t *testing.T) {
@@ -179,31 +176,6 @@ func TestResourcesSpecValidate(t *testing.T) {
 			change(&resources)
 			if err := resources.Validate(); err == nil {
 				t.Errorf("%+v accepted", resources)
-			}
-		})
-	}
-}
-
-func TestServiceDeploymentSpecValidatesEnvSecretRef(t *testing.T) {
-	valid := ServiceDeploymentSpec{
-		Platform:     testPlatform,
-		Image:        "ghcr.io/team-loco/app:v1",
-		Port:         new(int32(8080)),
-		EnvSecretRef: &EnvSecretRef{Name: "env-p1", Revision: 3},
-	}
-	if err := validateServiceDeploymentSpec(&valid); err != nil {
-		t.Fatalf("valid envSecretRef rejected: %v", err)
-	}
-	invalid := map[string]EnvSecretRef{
-		"empty name":    {Revision: 3},
-		"zero revision": {Name: "env-p1"},
-	}
-	for name, ref := range invalid {
-		t.Run(name, func(t *testing.T) {
-			spec := valid
-			spec.EnvSecretRef = &ref
-			if err := validateServiceDeploymentSpec(&spec); err == nil {
-				t.Errorf("%+v accepted", ref)
 			}
 		})
 	}

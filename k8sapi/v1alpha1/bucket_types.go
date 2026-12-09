@@ -4,13 +4,11 @@ package v1alpha1
 const ResourceTypeBucket = "BUCKET"
 
 // BucketSpec is one S3 bucket served from its own volume at HostName, path-style. The
-// application keys arrive in the env Secret EnvSecretRef names.
+// application keys arrive in the placement's env Secret.
 type BucketSpec struct {
 	// BucketName is the bucket's name in S3 requests.
 	// +required
-	// +kubebuilder:validation:MinLength=3
-	// +kubebuilder:validation:MaxLength=63
-	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]*[a-z0-9]$`
+	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`
 	BucketName string `json:"bucketName"`
 
 	// VolumeSize is the size of the volume that holds the objects.
@@ -30,8 +28,6 @@ type BucketSpec struct {
 	// +listType=map
 	// +listMapKey=prefix
 	ExpiryRules []BucketExpiryRule `json:"expiryRules,omitempty"`
-
-	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
 
 // BucketExpiryRule deletes the objects under Prefix Days after they were written.
