@@ -111,7 +111,7 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page).to_have_url(re.compile(r"[?&]event="))
     drawer = page.get_by_role("dialog")
     expect(
-        drawer.get_by_role("heading", name="org.suspended", exact=True)
+        drawer.get_by_role("heading", name="Suspended the organization", exact=True)
     ).to_be_visible()
     expect(drawer.locator('[data-slot="operator-tag"]')).to_have_text("Loco admin")
     organization = drawer.locator("dt", has_text=re.compile("^Organization$"))
@@ -122,7 +122,7 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page).to_have_url(event_url)
     expect(
         page.get_by_role("dialog").get_by_role(
-            "heading", name="org.suspended", exact=True
+            "heading", name="Suspended the organization", exact=True
         )
     ).to_be_visible()
 

@@ -202,9 +202,7 @@ with session(out) as browser:
         "loco.workspace.v1.WorkspaceService/UpdateWorkspace",
         {"workspaceId": shared, "description": "live audit update"},
     )
-    expect(rows.first).to_contain_text(
-        "Changed the workspace description", timeout=15000
-    )
+    expect(rows.first).to_contain_text("workspace.updated", timeout=15000)
     # Synthetic earlier created_at models a transaction begun before the page mounted.
     sql(
         state,

@@ -231,8 +231,12 @@ def dashboard(page):
         f"UPDATE placements SET ready_replicas=48 FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug='dashboard-0';",
     )
     page.reload()
-    ready = page.get_by_label(re.compile(r"48/48, us-ca-1$"))
-    expect(ready).to_be_visible()
+    ready = (
+        page.get_by_role("region", name="Resources", exact=True)
+        .get_by_role("row")
+        .filter(has=page.get_by_role("link", name="dashboard-0", exact=True))
+    )
+    expect(ready).to_contain_text("48/48")
 
 
 def dashboard_counts(page):
