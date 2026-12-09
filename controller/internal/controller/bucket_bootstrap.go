@@ -33,6 +33,7 @@ func bootstrapBucket(
 		return time.Time{}, fmt.Errorf("list users: %w", err)
 	}
 	var expiry time.Time
+	live := make(map[string]bool, len(pairs))
 	for _, pair := range pairs {
 		if err := server.PutUser(ctx, pair.AccessKeyID, pair.SecretAccessKey); err != nil {
 			return time.Time{}, fmt.Errorf("add application keys: %w", err)
@@ -40,12 +41,15 @@ func bootstrapBucket(
 		if err := server.AttachPolicy(ctx, bucketPolicy, pair.AccessKeyID); err != nil {
 			return time.Time{}, fmt.Errorf("grant application keys: %w", err)
 		}
-		delete(users, pair.AccessKeyID)
+		live[pair.AccessKeyID] = true
 		if !pair.ExpiresAt.IsZero() && (expiry.IsZero() || pair.ExpiresAt.Before(expiry)) {
 			expiry = pair.ExpiresAt
 		}
 	}
-	for accessKey := range users {
+	for _, accessKey := range users {
+		if live[accessKey] {
+			continue
+		}
 		err := server.RemoveUser(ctx, accessKey)
 		if refused, ok := errors.AsType[*rustfs.Error](err); ok && refused.Status == http.StatusNotFound {
 			continue
@@ -54,11 +58,7 @@ func bootstrapBucket(
 			return time.Time{}, fmt.Errorf("revoke old application keys: %w", err)
 		}
 	}
-	rules := make([]rustfs.ExpiryRule, 0, len(spec.ExpiryRules))
-	for _, rule := range spec.ExpiryRules {
-		rules = append(rules, rustfs.ExpiryRule{Prefix: rule.Prefix, Days: rule.Days})
-	}
-	if err := server.SetLifecycle(ctx, spec.BucketName, rules); err != nil {
+	if err := server.SetLifecycle(ctx, spec.BucketName, spec.ExpiryRules); err != nil {
 		return time.Time{}, fmt.Errorf("set expiry rules: %w", err)
 	}
 	return expiry, nil

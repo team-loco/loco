@@ -13,13 +13,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -79,14 +83,8 @@ func (c *Client) CreateBucket(ctx context.Context, bucket string) error {
 	return err
 }
 
-// ExpiryRule expires the objects under Prefix, every object when it is empty, Days after they were written.
-type ExpiryRule struct {
-	Prefix string
-	Days   int32
-}
-
 // SetLifecycle makes the bucket's lifecycle configuration expire exactly rules; no rules removes it.
-func (c *Client) SetLifecycle(ctx context.Context, bucket string, rules []ExpiryRule) error {
+func (c *Client) SetLifecycle(ctx context.Context, bucket string, rules []locov1alpha1.BucketExpiryRule) error {
 	target := "/" + bucket + "?lifecycle"
 	if len(rules) == 0 {
 		_, err := c.do(ctx, http.MethodDelete, target, nil, "")
@@ -160,22 +158,17 @@ type policyStatement struct {
 	Resource []string `json:"Resource"`
 }
 
-// User is a user the server holds and the policy attached to it.
-type User struct {
-	PolicyName string `json:"policyName"`
-}
-
-// ListUsers returns every user but root, by access key.
-func (c *Client) ListUsers(ctx context.Context) (map[string]User, error) {
+// ListUsers returns the access key of every user but root.
+func (c *Client) ListUsers(ctx context.Context) ([]string, error) {
 	body, err := c.do(ctx, http.MethodGet, adminPrefix+"/list-users", nil, "")
 	if err != nil {
 		return nil, err
 	}
-	users := map[string]User{}
+	var users map[string]json.RawMessage
 	if err := json.Unmarshal(body, &users); err != nil {
 		return nil, fmt.Errorf("decode users: %w", err)
 	}
-	return users, nil
+	return slices.Collect(maps.Keys(users)), nil
 }
 
 // PutUser creates the user or replaces its secret key; its attached policy stays.
