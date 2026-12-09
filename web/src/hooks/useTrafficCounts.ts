@@ -2,9 +2,10 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
+import { TRAFFIC_COUNT_METRICS, trafficPoints } from "@/lib/traffic";
 
-export function useTraffic(options: {
+/** Per-bucket request, error and byte counts for the scope. */
+export function useTrafficCounts(options: {
 	workspaceId: string;
 	environmentId: string;
 	resourceIds: string[];
@@ -15,13 +16,7 @@ export function useTraffic(options: {
 }) {
 	const transport = useTransport();
 	const results = useQueries({
-		queries: TRAFFIC_METRICS.map((metric) =>
-			metricsQueryOptions(transport, {
-				...options,
-				...metric,
-				aggregation: metric.aggregation === "rate" ? "increase" : metric.aggregation,
-			}),
-		),
+		queries: TRAFFIC_COUNT_METRICS.map((metric) => metricsQueryOptions(transport, { ...options, ...metric })),
 	});
 	return {
 		endMs: options.endMs ?? Math.max(...results.map((result) => result.dataUpdatedAt)),

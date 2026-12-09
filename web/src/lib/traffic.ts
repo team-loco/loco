@@ -1,6 +1,7 @@
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 import { maybeTsMs } from "@/lib/time";
 
+/** Requests, 5xx errors and bytes as per-second rates, then p95 latency. */
 export const TRAFFIC_METRICS = [
 	{ metricName: "cluster.upstream_rq_completed", aggregation: "rate" },
 	{
@@ -11,6 +12,12 @@ export const TRAFFIC_METRICS = [
 	{ metricName: "cluster.upstream_cx_rx_bytes_total", aggregation: "rate" },
 	{ metricName: "cluster.upstream_rq_time", aggregation: "p95" },
 ] as const;
+
+/** The same requests, 5xx errors and bytes as whole counts per bucket. */
+export const TRAFFIC_COUNT_METRICS = TRAFFIC_METRICS.slice(0, 3).map((metric) => ({
+	...metric,
+	aggregation: "increase",
+}));
 
 export interface TrafficPoint {
 	resourceId: string;
@@ -153,9 +160,9 @@ export function sumTotals(totals: Map<string, number>): number | undefined {
 export function trafficSeries(points: TrafficPoint[], field: TrafficField, resourceId?: string): number[] {
 	const buckets = new Map<number, number>();
 	for (const point of points) {
-		const rate = point[field];
-		if (rate === undefined || (resourceId !== undefined && point.resourceId !== resourceId)) continue;
-		buckets.set(point.time, (buckets.get(point.time) ?? 0) + rate);
+		const value = point[field];
+		if (value === undefined || (resourceId !== undefined && point.resourceId !== resourceId)) continue;
+		buckets.set(point.time, (buckets.get(point.time) ?? 0) + value);
 	}
 	return [...buckets.entries()].toSorted((a, b) => a[0] - b[0]).map(([, value]) => value);
 }
@@ -169,8 +176,8 @@ export function windowSeries(
 ): number[] {
 	const buckets = new Map<number, number>();
 	for (const point of points) {
-		const rate = point[field];
-		if (rate !== undefined) buckets.set(point.time, (buckets.get(point.time) ?? 0) + rate);
+		const value = point[field];
+		if (value !== undefined) buckets.set(point.time, (buckets.get(point.time) ?? 0) + value);
 	}
 	const values: number[] = [];
 	for (let t = Math.floor(window.startMs / stepMs) * stepMs; t < window.endMs; t += stepMs)

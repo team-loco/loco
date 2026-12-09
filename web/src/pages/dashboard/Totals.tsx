@@ -8,7 +8,7 @@ import {
 	listWorkspaceResources,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { GetEnvironmentAllocationResponse } from "@gen/loco/resource/v1/resource_pb";
-import { useTraffic } from "@/hooks/useTraffic";
+import { useTrafficCounts } from "@/hooks/useTrafficCounts";
 import {
 	changeLabel,
 	formatBytes,
@@ -530,9 +530,9 @@ export function Totals({
 		spanMs,
 		enabled: retentionMs !== undefined,
 	};
-	const traffic = useTraffic(scope);
+	const traffic = useTrafficCounts(scope);
 	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
-	const prior = useTraffic({ ...scope, endMs: priorEndMs });
+	const prior = useTrafficCounts({ ...scope, endMs: priorEndMs });
 	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
 	const loading = retentionMs === undefined || traffic.isLoading;
 	const state = loading ? "loading" : traffic.error !== null ? "error" : "ready";
