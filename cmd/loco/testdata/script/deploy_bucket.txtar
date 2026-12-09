@@ -1,0 +1,65 @@
+# loco deploy applies a file with a bucket: the plan names the bucket, the apply starts no
+# deployment for it, and dropping it needs --confirm-destructive and says its objects go too.
+fakeapi plan plan.json
+cd app
+exec loco infra validate
+stdout '^Buckets: uploads$'
+
+exec loco deploy --yes
+stdout '^  \+ uploads  \(bucket\)$'
+stdout '^      region: us-ca-1$'
+stdout '^Started deployment dep-api for api in us-ca-1\.$'
+! stdout 'dep-uploads'
+! fakeapi called CreateBuild
+fakeapi applied 7
+
+cd ..
+fakeapi plan delete.json
+cd app
+! exec loco deploy --yes
+stdout '^  - uploads  \(bucket, destructive\)$'
+stdout '^      deletes every object in the bucket$'
+stderr '  uploads is destructive and needs --confirm-destructive'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+services:
+  api:
+    image: ghcr.io/acme/api:1
+    env:
+      S3_ENDPOINT: ${{ uploads.S3_ENDPOINT }}
+      S3_SECRET_ACCESS_KEY: ${{ uploads.S3_SECRET_ACCESS_KEY }}
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+buckets:
+  uploads:
+    region: us-ca-1
+    expire:
+      - folder: tmp/
+        days: 7
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_CREATE", "service": "api", "changes": [{"path": "image", "after": "ghcr.io/acme/api:1"}]},
+    {"kind": "PLAN_OPERATION_KIND_CREATE", "service": "uploads", "type": "RESOURCE_TYPE_BUCKET",
+     "changes": [{"path": "expire", "after": "[tmp/ after 7 days]"}, {"path": "region", "after": "us-ca-1"}]}
+  ]
+}
+-- delete.json --
+{
+  "revision": "8",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_DELETE", "service": "uploads", "type": "RESOURCE_TYPE_BUCKET", "destructive": true}
+  ]
+}
