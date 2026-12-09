@@ -37,6 +37,8 @@ type Features struct {
 	ApplicationFallback bool
 	// FakeGitHub points the API's GitHub App at a fake host the tests seed through GitHub.
 	FakeGitHub bool
+	// Buckets makes bucket endpoints under the app domain reachable from pods and the API.
+	Buckets bool
 }
 
 const (
@@ -115,6 +117,8 @@ type Platform struct {
 	buildEgress     []egressRule
 	buildkitdConfig string
 	agentEnv        []corev1.EnvVar
+	// appsProxy tunnels the API's requests to app domain hosts to the gateway.
+	appsProxy string
 }
 
 type ports struct {
