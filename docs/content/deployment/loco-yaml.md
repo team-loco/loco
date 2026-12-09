@@ -286,7 +286,7 @@ services:
         autoDeploy: true
 ```
 
-The plan shows `autoDeploy` beside `repo` and `branch`; changing only `autoDeploy` saves the setting without a build or a deployment.
+The plan shows `autoDeploy` beside `repo` and `branch`; changing only `autoDeploy` saves the setting without a build or a deployment. The file owns the setting of a service it manages: a file without `autoDeploy` means on, so an apply turns auto-deploy back on where it was turned off another way.
 
 `loco deploy` builds each `repo` service through the API from the branch's latest commit and uploads nothing for it; the other source services of the file still build from the uploaded directory. The API chooses the builder from the commit: the `dockerfile` when set, otherwise the `Dockerfile` at the root of the folder when the commit has one as a regular file, otherwise Railpack. `--local` builds the `repo` services from the local directory as ordinary uploads instead, choosing the builder from the directory like any upload. Their saved source stays as it is, and the deploy makes no call to GitHub for them:
 
