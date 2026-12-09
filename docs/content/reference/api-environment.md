@@ -102,7 +102,20 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 
 ## GitHub
 
-Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. Set both the app's setup URL and its callback URL to `<dashboard URL>/github/setup`: after an install, the dashboard has the user authorize the app. Only an admin of the account the app is installed on can connect it, so the app needs the **Members** organization permission (read) to check that user's role.
+Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. `locoadm github-app create` creates the GitHub App with the settings below and writes these variables and `LOCO_GITHUB_WEBHOOK_SECRET` to a new environment file:
+
+```sh
+locoadm github-app create --api https://api.example.com --web https://app.example.com \
+  --name "Example Loco" --org example-org --output ./github.env
+```
+
+It opens a page in your browser that sends GitHub the app's settings; create the app there and GitHub returns to the command, which writes the file with mode `0600` and prints the app's install URL and the matching [`api.github` chart values](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md). Add the file's lines to the API environment file, such as the one `locoadm init --api-env-file` reads. Without `--org` your personal account owns the app; `--public` lets other GitHub accounts install it. `--github-url` and `--github-api-url` take the same values as `LOCO_GITHUB_URL` and `LOCO_GITHUB_API_URL` for GitHub Enterprise Server. The command refuses an output path that exists and prints no secret.
+
+To create the app by hand instead, give it these settings:
+
+- Setup URL and callback URL: `<dashboard URL>/github/setup`, with **Request user authorization (OAuth) during installation** off. After an install, the dashboard has the user authorize the app.
+- Permissions: **Contents** (read) and **Metadata** (read) on repositories, and **Members** (read) on organizations. Only an admin of the account the app is installed on can connect it, and **Members** lets the API check that user's role.
+- Webhook and the **Push** event, as [push-to-deploy](#push-to-deploy) describes.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
@@ -117,7 +130,7 @@ Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn Gi
 
 ### Push-to-deploy
 
-With `LOCO_GITHUB_WEBHOOK_SECRET` set, the API receives the app's webhook deliveries at `POST /github/webhook`; without it that path answers 404, and the rest of the GitHub integration works as before. Push-to-deploy also needs builds: a source bucket and `LOCO_REGISTRY_HOST`. On GitHub, open the app's settings and:
+With `LOCO_GITHUB_WEBHOOK_SECRET` set, the API receives the app's webhook deliveries at `POST /github/webhook`; without it that path answers 404, and the rest of the GitHub integration works as before. Push-to-deploy also needs builds: a source bucket and `LOCO_REGISTRY_HOST`. `locoadm github-app create` sets up the app's webhook. For an app created by hand, open its settings on GitHub and:
 
 1. Turn **Webhook** on and set the webhook URL to `<API URL>/github/webhook`, where the API URL is the address the CLI uses (`https://<dashboard host>/api/github/webhook` when the dashboard and the API share a hostname).
 2. Set the content type to `application/json` and the webhook secret to the value of `LOCO_GITHUB_WEBHOOK_SECRET`.
