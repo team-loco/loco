@@ -89,7 +89,6 @@ const (
 var (
 	errEnvSecretPending   = errors.New("the staging env secret does not hold the referenced revision")
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
-	errBucketUnsupported  = errors.New("this controller does not run bucket Placements")
 )
 
 // PlacementReconciler reconciles a Placement object
@@ -119,6 +118,10 @@ type PlacementReconciler struct {
 	HealthyAfter time.Duration
 	// Clock is the time job schedules run against; SetupWithManager defaults it to the real clock.
 	Clock clock.PassiveClock
+
+	Buckets BucketConfig
+	// BucketServer is where the controller reaches a bucket's server; SetupWithManager defaults it to its Service.
+	BucketServer func(*locov1alpha1.Placement) string
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete
@@ -130,6 +133,7 @@ type PlacementReconciler struct {
 // +kubebuilder:rbac:groups=autoscaling,resources=horizontalpodautoscalers,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;create;list;watch;patch;update;delete
 // +kubebuilder:rbac:groups=apps,resources=replicasets,verbs=list;watch;patch
+// +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;create;list;watch;patch;update;delete
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=get;list;watch
 // +kubebuilder:rbac:groups=core,resources=pods,verbs=get;list;watch
@@ -197,14 +201,6 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, reconcile.TerminalError(joined)
 	}
 
-	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
-		original := app.DeepCopy()
-		observePlacementRevision(app)
-		setPlacementProblem(app, locov1alpha1.ProblemConfigError, errBucketUnsupported.Error())
-		statusErr := r.patchStatus(ctx, app, original)
-		return ctrl.Result{}, reconcile.TerminalError(errors.Join(errBucketUnsupported, statusErr))
-	}
-
 	if err := tracing.Step(ctx, finalizerSpan, func(ctx context.Context) error {
 		return r.ensureFinalizer(ctx, app)
 	}); err != nil {
@@ -237,6 +233,9 @@ func (r *PlacementReconciler) reconcileWorkload(
 	app *locov1alpha1.Placement,
 	original *locov1alpha1.Placement,
 ) (ctrl.Result, error) {
+	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
+		return r.reconcileBucket(ctx, app)
+	}
 	envSecret, wait, err := r.preparePods(ctx, app)
 	if err != nil || !wait.IsZero() {
 		return wait, err
@@ -521,20 +520,9 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	if ref == nil {
 		return envSecretMount{}, nil
 	}
-	var staged corev1.Secret
-	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: ref.Name}
-	if err := r.APIReader.Get(ctx, key, &staged); err != nil {
-		if apierrors.IsNotFound(err) {
-			return envSecretMount{}, errEnvSecretPending
-		}
-		return envSecretMount{}, fmt.Errorf("get staged env Secret %s: %w", key, err)
-	}
-	if staged.Labels[locov1alpha1.KeyPlacementID] != app.Spec.PlacementID {
-		return envSecretMount{}, fmt.Errorf("%w: %s", errEnvSecretPlacement, key)
-	}
-	revision, ok := locov1alpha1.EnvSecretRevision(staged.Labels)
-	if !ok || revision != ref.Revision {
-		return envSecretMount{}, errEnvSecretPending
+	staged, err := r.stagedEnvSecret(ctx, app)
+	if err != nil {
+		return envSecretMount{}, err
 	}
 	name := locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)
 	if app.Spec.ServiceSpec != nil {
@@ -564,6 +552,30 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	}
 	names := slices.Sorted(maps.Keys(staged.Data))
 	return envSecretMount{Mounted: true, Name: name, Checksum: envChecksum(staged.Data, names), Names: names}, nil
+}
+
+// stagedEnvSecret reads the env Secret the agent staged for the referenced revision.
+func (r *PlacementReconciler) stagedEnvSecret(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+) (*corev1.Secret, error) {
+	ref := app.Spec.EnvSecretRef
+	staged := &corev1.Secret{}
+	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: ref.Name}
+	if err := r.APIReader.Get(ctx, key, staged); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, errEnvSecretPending
+		}
+		return nil, fmt.Errorf("get staged env Secret %s: %w", key, err)
+	}
+	if staged.Labels[locov1alpha1.KeyPlacementID] != app.Spec.PlacementID {
+		return nil, fmt.Errorf("%w: %s", errEnvSecretPlacement, key)
+	}
+	revision, ok := locov1alpha1.EnvSecretRevision(staged.Labels)
+	if !ok || revision != ref.Revision {
+		return nil, errEnvSecretPending
+	}
+	return staged, nil
 }
 
 // envChecksum digests the secret values, so the pod template changes exactly when they do.
@@ -1023,6 +1035,9 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Clock == nil {
 		r.Clock = clock.RealClock{}
 	}
+	if r.BucketServer == nil {
+		r.BucketServer = bucketServiceURL
+	}
 	if err := r.setupEnvironmentController(mgr); err != nil {
 		return err
 	}
@@ -1051,6 +1066,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
 		For(&locov1alpha1.Placement{}, placementPredicates).
 		Watches(&appsv1.Deployment{}, placementHandler).
+		Watches(&appsv1.StatefulSet{}, placementHandler).
 		Watches(&batchv1.Job{}, placementHandler).
 		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
 		Watches(&autoscalingv2.HorizontalPodAutoscaler{}, placementHandler, placementPredicates).
