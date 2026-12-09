@@ -1,0 +1,149 @@
+package configplan
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/internal/locofile"
+)
+
+const (
+	uploadsBucket = "uploads"
+	otherRegion   = "us-va-1"
+	bucketKeyName = "LOCO_BUCKET_KEY"
+)
+
+func fileBucket() locofile.Bucket {
+	return locofile.Bucket{Region: testRegion, Expire: []locofile.BucketExpiryRule{
+		{Days: 365}, {Folder: "tmp/", Days: 7},
+	}}
+}
+
+func liveBucket(region string, rules ...locofile.BucketExpiryRule) Service {
+	return Service{
+		Name: uploadsBucket, Type: TypeBucket, Partial: testPartial, RunningRegions: []string{region},
+		State: State{Bucket: &Bucket{Region: region, Expire: rules}},
+	}
+}
+
+func bucketInput(buckets map[string]locofile.Bucket, live ...Service) Input {
+	in := input(nil, live...)
+	in.Buckets = buckets
+	return in
+}
+
+func TestNewBucketIsACreateOfItsRegionAndRules(t *testing.T) {
+	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()})))
+	if op.Kind != KindCreate || op.Type != TypeBucket || op.NeedsDeploy || op.Destructive {
+		t.Fatalf("operation = %+v, want a bucket create", op)
+	}
+	want := []Change{
+		{Path: pathExpire, After: "[every object after 365 days, tmp/ after 7 days]"},
+		{Path: pathRegion, After: testRegion},
+	}
+	if !reflect.DeepEqual(op.Changes, want) {
+		t.Fatalf("changes = %+v, want %+v", op.Changes, want)
+	}
+}
+
+func TestBucketMatchingTheFileIsNoOperation(t *testing.T) {
+	live := liveBucket(
+		testRegion,
+		locofile.BucketExpiryRule{Days: 365},
+		locofile.BucketExpiryRule{Folder: "tmp/", Days: 7},
+	)
+	plan := compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live))
+	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
+		t.Fatalf("plan = %+v, want nothing to do", plan)
+	}
+}
+
+func TestBucketRuleChangeIsAnUpdateThatKeepsTheBucket(t *testing.T) {
+	live := liveBucket(testRegion, locofile.BucketExpiryRule{Days: 30})
+	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)))
+	if op.Kind != KindUpdate || op.Destructive {
+		t.Fatalf("operation = %+v, want a non-destructive update", op)
+	}
+	want := []Change{{
+		Path: pathExpire, Before: "[every object after 30 days]",
+		After: "[every object after 365 days, tmp/ after 7 days]",
+	}}
+	if !reflect.DeepEqual(op.Changes, want) {
+		t.Fatalf("changes = %+v, want %+v", op.Changes, want)
+	}
+}
+
+func TestMovingABucketToAnotherRegionIsAnError(t *testing.T) {
+	in := bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, liveBucket(otherRegion))
+	in.Clusters = append(in.Clusters, testCluster(otherRegion))
+	planErr := onlyError(t, compute(t, in), ErrBucketRegionFixed)
+	if planErr.Path != pathRegion {
+		t.Fatalf("error path = %q, want %q", planErr.Path, pathRegion)
+	}
+}
+
+func TestBucketOfAnotherEnvironmentIsAddedToThisOne(t *testing.T) {
+	live := Service{Name: uploadsBucket, Type: TypeBucket, Partial: testPartial, Elsewhere: true}
+	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)))
+	if op.Kind != KindUpdate || op.Destructive {
+		t.Fatalf("operation = %+v, want an update that adds the bucket here", op)
+	}
+}
+
+func TestDroppedBucketIsADestructiveDelete(t *testing.T) {
+	op := onlyOperation(t, compute(t, bucketInput(nil, liveBucket(testRegion))))
+	if op.Kind != KindDelete || !op.Destructive || op.Type != TypeBucket {
+		t.Fatalf("operation = %+v, want a destructive bucket delete", op)
+	}
+}
+
+func TestBucketNameAServiceUsesIsAKindChange(t *testing.T) {
+	live := Service{Name: uploadsBucket, Partial: testPartial, RunningRegions: []string{testRegion}, State: liveState()}
+	onlyError(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)), ErrKindChanged)
+}
+
+func TestBucketRegionNeedsAClusterWithAnAppDomain(t *testing.T) {
+	in := bucketInput(map[string]locofile.Bucket{uploadsBucket: {Region: otherRegion}})
+	onlyError(t, compute(t, in), ErrUnknownRegion)
+
+	in.Clusters = append(in.Clusters, appdomain.Cluster{Name: "bare", Region: otherRegion})
+	onlyError(t, compute(t, in), ErrBucketNoEndpoint)
+}
+
+func TestReferencesToABucketResolve(t *testing.T) {
+	web := fileService()
+	web.Env = map[string]string{
+		"S3_BUCKET": "${{ uploads.S3_BUCKET }}",
+		"S3_KEY":    "${{ uploads.S3_SECRET_ACCESS_KEY }}",
+	}
+	in := bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()})
+	in.Services = map[string]locofile.Service{webService: web}
+
+	plan := compute(t, in)
+	if len(plan.Errors) != 0 {
+		t.Fatalf("errors = %v, want the new bucket's outputs to resolve", plan.Errors)
+	}
+	if got := plan.Resolved[webService].Plain["S3_BUCKET"]; got != uploadsBucket {
+		t.Fatalf("S3_BUCKET = %q, want %q", got, uploadsBucket)
+	}
+	if _, secret := plan.Resolved[webService].Secret["S3_KEY"]; !secret {
+		t.Fatalf("resolved = %+v, want S3_KEY among the secret variables", plan.Resolved[webService])
+	}
+
+	existing := varref.Target{PublicHost: "uploads-1a2b.example.com", Bucket: &varref.Bucket{
+		Name: uploadsBucket, Region: testRegion, AccessKeyID: "AKID", SecretKeyName: bucketKeyName,
+	}}
+	resolved, errs := ResolveReferences(
+		varref.Environment{Resources: map[string]varref.Target{uploadsBucket: existing}},
+		nil, testMaxSecretBytes, plan.Desired,
+	)
+	if len(errs) != 0 || resolved[webService].Secret["S3_KEY"] != "${{ secrets."+bucketKeyName+" }}" {
+		t.Fatalf("resolved = %+v, %v, want the existing bucket's secret key reference", resolved, errs)
+	}
+
+	web.Env = map[string]string{"S3_PORT": "${{ uploads.PORT }}"}
+	in.Services = map[string]locofile.Service{webService: web}
+	onlyError(t, compute(t, in), varref.ErrUnknownOutput)
+}

@@ -65,6 +65,24 @@ type State struct {
 	Regions       map[string]Region
 	Deploy        *locofile.Deploy
 	Job           *Job
+	Bucket        *Bucket
+}
+
+// Type is the kind of resource the state describes.
+func (s State) Type() ResourceType {
+	switch {
+	case s.Job != nil:
+		return TypeJob
+	case s.Bucket != nil:
+		return TypeBucket
+	default:
+		return TypeService
+	}
+}
+
+// builds reports whether the state runs an image Loco builds from source.
+func (s State) builds() bool {
+	return s.Image == "" && s.Bucket == nil
 }
 
 // buildSource is what a build of the state is made from.
@@ -188,6 +206,11 @@ func fileRegion(region locofile.Region) Region {
 func flatten(state *State) map[string]string {
 	if state == nil {
 		return map[string]string{}
+	}
+	if state.Bucket != nil {
+		fields := map[string]string{}
+		flattenBucket(state.Bucket, fields)
+		return fields
 	}
 	fields := map[string]string{
 		pathInjectOtel:    strconv.FormatBool(state.Observability.InjectOtel),
