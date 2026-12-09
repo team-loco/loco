@@ -287,6 +287,6 @@ func contextFile(root, name string) string {
 }
 
 func isRegularFile(file string) bool {
-	info, err := os.Stat(file)
+	info, err := os.Lstat(file)
 	return err == nil && info.Mode().IsRegular()
 }

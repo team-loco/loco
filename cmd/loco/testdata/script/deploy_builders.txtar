@@ -1,25 +1,31 @@
 # each source service picks its builder from the local source: a configured dockerfile, else the
-# Dockerfile at the root of its context, else Railpack. The file the API plans carries that choice,
+# regular Dockerfile at the root of its context, else Railpack. A symlinked Dockerfile is not one, as
+# the builder refuses it. The file the API plans carries that choice,
 # and a Railpack build is created without a Dockerfile path.
 fakeapi plan plan.json
 fakeapi resource api
 fakeapi resource worker
 fakeapi resource web
 fakeapi resource site
+fakeapi resource linked
+symlink repo/linked/Dockerfile -> ../docker/Dockerfile.prod
 cd repo
 exec loco deploy --yes
 stdout '^api: building with Dockerfile build/Dockerfile in api$'
 stdout '^worker: building with Dockerfile Dockerfile in worker$'
 stdout '^web: building with Railpack in web$'
 stdout '^site: building with Railpack in site$'
+stdout '^linked: building with Railpack in linked$'
 fakeapi planned-builder api build/Dockerfile
 fakeapi planned-builder worker Dockerfile
 fakeapi planned-builder web railpack
 fakeapi planned-builder site railpack
+fakeapi planned-builder linked railpack
 fakeapi built api build/Dockerfile api
 fakeapi built worker Dockerfile worker
 fakeapi built web railpack web
 fakeapi built site railpack site
+fakeapi built linked railpack linked
 fakeapi uploaded web/package.json
 fakeapi uploaded site/index.html
 
@@ -62,6 +68,10 @@ services:
     environments:
       production:
         dockerfile: null
+  linked:
+    context: linked
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
 -- repo/api/build/Dockerfile --
 FROM scratch
 -- repo/worker/Dockerfile --
@@ -70,11 +80,16 @@ FROM scratch
 {"scripts": {"start": "node server.js"}}
 -- repo/site/index.html --
 <p>site</p>
+-- repo/linked/index.html --
+<p>linked</p>
+-- repo/docker/Dockerfile.prod --
+FROM scratch
 -- plan.json --
 {
   "revision": "7",
   "operations": [
     {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "api", "needsDeploy": true},
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "linked", "needsDeploy": true},
     {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "site", "needsDeploy": true},
     {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "web", "needsDeploy": true},
     {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "worker", "needsDeploy": true}
