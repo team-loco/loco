@@ -370,14 +370,31 @@ buckets:
     limits:
       memory: 512Mi
 
-  # StorageClass of each bucket's volume; empty uses the cluster's default class.
+  # StorageClass of each new bucket's volume; empty uses the cluster's default class. A bucket keeps
+  # the class it was created with. Deleting a bucket deletes its volume's data only when the class's
+  # reclaim policy is Delete.
   storageClassName: ""
+
+  # RustFS's log level. Successful requests log nothing at warn or info; every denied request logs
+  # one ERROR and one WARN record.
+  # @schema enum: [error, warn, info, debug]
+  logLevel: warn
+
+  # Seconds between RustFS's metric exports; the workload collector keeps only the metrics Loco reads.
+  # @schema type: integer; minimum: 1
+  metricsIntervalSeconds: 60
+
+  # Percent of requests RustFS traces.
+  # @schema type: integer; minimum: 0; maximum: 100
+  traceSamplingPercent: 1
 
   # @schema additionalProperties: false
   route:
     # Longest a single request may take; 0s lets a large upload or download run while it keeps moving.
+    # @schema pattern: ^([0-9]{1,5}(h|m|s|ms)){1,4}$
     requestTimeout: 0s
     # A request that sends and receives nothing for this long ends.
+    # @schema pattern: ^([0-9]{1,5}(h|m|s|ms)){1,4}$
     streamIdleTimeout: 5m
 
 # @schema additionalProperties: false
@@ -1077,6 +1094,11 @@ workloadCollector:
               - *parseRoute
               - *setResource
               - *setNamespace
+      # A bucket's RustFS server exports over 500 metrics; keep the request outcomes and usage gauges Loco reads.
+      filter/bucket_metrics:
+        error_mode: propagate
+        metric_conditions:
+          - resource.attributes["rustfs.node"] != nil and not IsMatch(metric.name, "^rustfs_(s3_http_requests_total|bucket_usage_objects_total|bucket_usage_usage_bytes)$$")
       transform/sdk_resource: *sdkResource
       transform/replica: *replica
       transform/workload_logs: *workloadLogs
@@ -1120,7 +1142,7 @@ workloadCollector:
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_logs, resource/region]
         metrics:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, resource/region]
+          processors: [memory_limiter, filter/bucket_metrics, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_spans, resource/region]

@@ -13,6 +13,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -31,7 +32,12 @@ const (
 	labelGatewayNamespace  = "gateway.envoyproxy.io/owning-gateway-namespace"
 	labelAppKubernetesName = "app.kubernetes.io/name"
 	policyWorkspaceAccess  = "allow-workspace"
-	policyTelemetryEgress  = "allow-telemetry-egress"
+	policyWorkspaceEgress  = "allow-workspace-egress"
+	// controllerPodName is the app.kubernetes.io/name of the worker chart's controller pods.
+	controllerPodName = "loco-controller"
+	// resourceTypeBucket is the LabelResourceType of bucket servers, which reach only DNS and telemetry.
+	resourceTypeBucket    = "bucket"
+	policyTelemetryEgress = "allow-telemetry-egress"
 )
 
 func environmentNamespaceLabels(app *locov1alpha1.Placement) map[string]string {
@@ -108,8 +114,10 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 	workspaceIngress := networkingv1ac.NetworkPolicyIngressRule().WithFrom(workspaceIngressPeer)
 	workspaceEgress := networkingv1ac.NetworkPolicyEgressRule().WithTo(workspaceEgressPeer)
 	workspaceAccess := networkingv1ac.NetworkPolicySpec().
-		WithPolicyTypes(ingress, egress).
-		WithIngress(workspaceIngress).
+		WithPolicyTypes(ingress).
+		WithIngress(workspaceIngress)
+	workspaceEgressAccess := networkingv1ac.NetworkPolicySpec().
+		WithPolicyTypes(egress).
 		WithEgress(workspaceEgress)
 
 	dnsEgress := isolation.DNSEgressSpec()
@@ -128,10 +136,31 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 	return []*networkingv1ac.NetworkPolicyApplyConfiguration{
 		isolation.NamespacePolicy(isolation.PolicyDefaultDeny, namespace, labels, denyAll),
 		isolation.NamespacePolicy(policyWorkspaceAccess, namespace, labels, workspaceAccess),
+		exceptBuckets(isolation.NamespacePolicy(policyWorkspaceEgress, namespace, labels, workspaceEgressAccess)),
 		isolation.NamespacePolicy(isolation.PolicyDNSEgress, namespace, labels, dnsEgress),
 		isolation.NamespacePolicy(policyTelemetryEgress, namespace, labels, telemetryEgress),
-		isolation.NamespacePolicy(isolation.PolicyInternetEgress, namespace, labels, internetEgress),
+		exceptBuckets(isolation.NamespacePolicy(isolation.PolicyInternetEgress, namespace, labels, internetEgress)),
 	}
+}
+
+// exceptBuckets narrows an environment policy to every pod but the bucket servers.
+func exceptBuckets(
+	policy *networkingv1ac.NetworkPolicyApplyConfiguration,
+) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	notBucket := metav1ac.LabelSelectorRequirement().
+		WithKey(locolabels.LabelResourceType).
+		WithOperator(metav1.LabelSelectorOpNotIn).
+		WithValues(resourceTypeBucket)
+	policy.Spec.WithPodSelector(metav1ac.LabelSelector().WithMatchExpressions(notBucket))
+	return policy
+}
+
+func (r *PlacementReconciler) gatewayPeer() *networkingv1ac.NetworkPolicyPeerApplyConfiguration {
+	gatewayLabels := map[string]string{
+		labelGatewayName:      r.Gateway,
+		labelGatewayNamespace: r.LocoNamespace,
+	}
+	return namespacedPodPeer(r.LocoNamespace, gatewayLabels)
 }
 
 func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
@@ -188,13 +217,8 @@ func (r *PlacementReconciler) gatewayIngressPolicy(
 
 	appLabels := map[string]string{labelApp: name}
 	appSelector := metav1ac.LabelSelector().WithMatchLabels(appLabels)
-	gatewayLabels := map[string]string{
-		labelGatewayName:      r.Gateway,
-		labelGatewayNamespace: r.LocoNamespace,
-	}
-	gatewayPeer := namespacedPodPeer(r.LocoNamespace, gatewayLabels)
 	port := tcpPort(intstr.FromString(applicationPortName))
-	rule := networkingv1ac.NetworkPolicyIngressRule().WithFrom(gatewayPeer).WithPorts(port)
+	rule := networkingv1ac.NetworkPolicyIngressRule().WithFrom(r.gatewayPeer()).WithPorts(port)
 	spec := networkingv1ac.NetworkPolicySpec().
 		WithPodSelector(appSelector).
 		WithPolicyTypes(networkingv1.PolicyTypeIngress).
