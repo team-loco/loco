@@ -84,7 +84,7 @@ func createDeployment(
 		}
 		params.BuildID = &build.ID
 		// A repository build's commit is its source; a request's commit describes the caller's checkout.
-		if build.SourceType == buildSourceTypeGitHub {
+		if build.SourceType == buildSourceTypeGitHub && build.GitCommit != nil {
 			params.CommitSha, params.CommitDirty = build.GitCommit, false
 		}
 		pendingBuild = build
