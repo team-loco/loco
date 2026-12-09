@@ -49,7 +49,7 @@ const (
 var (
 	errBucketNotReady = errors.New("the bucket is not ready")
 	errBucketRemains  = errors.New("the bucket's objects remain")
-	errNoClientPod    = errors.New("no running pod of the client service")
+	errNoServicePod   = errors.New("no running pod of the service")
 	errOldKeys        = errors.New("the client still holds the old keys")
 	errNotForbidden   = errors.New("want 403")
 	errSignatureInLog = errors.New("a log entry holds the signed URL's signature")
@@ -161,16 +161,19 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 
 	t.Run("only the bucket's environment reaches its server", func(t *testing.T) {
 		server := fmt.Sprintf("http://%s.%s.svc/health", v1alpha1.PlacementName(bucketID), w.Namespace)
-		if !p.Reaches(t, platform.ProbePod{Namespace: w.Namespace, Name: "e2e-bucket-peer"}, server) {
+		if !reachesServer(t, w.Namespace, runningPod(t, w.Namespace, clientID), server) {
 			t.Error("a pod of the bucket's environment cannot reach its server")
 		}
-		if p.Reaches(t, platform.ProbePod{Namespace: other.Namespace, Name: "e2e-bucket-stranger"}, server) {
+		stranger := runningPod(t, other.Namespace, other.ResourceID(t, "other"))
+		if reachesServer(t, other.Namespace, stranger, server) {
 			t.Error("a pod of another workspace reaches the bucket's server")
 		}
 		open := "e2e-bucket-open-" + platform.RandomHex(4)
 		p.MustKubectl(t, "create", "namespace", open)
 		p.DeleteOnCleanup(t, "namespace", open)
-		if p.Reaches(t, platform.ProbePod{Namespace: open, Name: "e2e-bucket-open"}, server) {
+		p.StartPod(t, platform.ProbePod{Namespace: open, Name: "e2e-bucket-open", Image: p.WorkerImage})
+		p.MustKubectl(t, "-n", open, "wait", "--for=condition=Ready", "pod/e2e-bucket-open", "--timeout=2m")
+		if reachesServer(t, open, "e2e-bucket-open", server) {
 			t.Error("a pod of a namespace without policies reaches the bucket's server")
 		}
 	})
@@ -197,7 +200,8 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		runClient(t, w, clientID, rotated["S3_ACCESS_KEY_ID"])
 	})
 
-	t.Run("deleting the bucket removes its server and volume", func(t *testing.T) {
+	t.Run("deleting the bucket removes it and everything named after it", func(t *testing.T) {
+		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
 		platform.WriteLocoFile(t, dir, bucketFile(t, "3", false))
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
 		platform.Eventually(t, bucketReadyTimeout, "the bucket and its objects to be deleted",
@@ -212,6 +216,10 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 				}
 				if strings.Contains(objects, bucketID) {
 					return fmt.Errorf("%w:\n%s", errBucketRemains, objects)
+				}
+				if _, err := keys.ListObjectsV2(ctx,
+					&s3.ListObjectsV2Input{Bucket: aws.String(outputs["S3_BUCKET"])}); err == nil {
+					return fmt.Errorf("%w: its endpoint still lists objects", errBucketRemains)
 				}
 				return nil
 			})
@@ -382,7 +390,7 @@ func bucketOutputs(t *testing.T, w *platform.Workspace, dir string) map[string]s
 func runClient(t *testing.T, w *platform.Workspace, clientID, accessKey string) {
 	t.Helper()
 	platform.Eventually(t, bucketReadyTimeout, "the client service to use the bucket", func(ctx context.Context) error {
-		pod, err := clientPod(ctx, w, clientID)
+		pod, err := servicePod(ctx, w.Namespace, clientID)
 		if err != nil {
 			return err
 		}
@@ -404,10 +412,37 @@ func runClient(t *testing.T, w *platform.Workspace, clientID, accessKey string) 
 	})
 }
 
-// clientPod names a running pod of the client service that is not shutting down.
-func clientPod(ctx context.Context, w *platform.Workspace, clientID string) (string, error) {
-	pods, err := p.Kubectl(ctx, "-n", w.Namespace, "get", "pods",
-		"-l", locolabels.LabelResourceID+"="+clientID, "--field-selector=status.phase=Running",
+// runningPod names a running pod of a service, failing the test without one.
+func runningPod(t *testing.T, namespace, serviceID string) string {
+	t.Helper()
+	var pod string
+	platform.Eventually(t, bucketReadyTimeout, "a running pod of "+serviceID, func(ctx context.Context) (err error) {
+		pod, err = servicePod(ctx, namespace, serviceID)
+		return err
+	})
+	return pod
+}
+
+// reachesServer reports whether server answers a request from pod, and fails the test when the
+// request fails for any reason but a timeout.
+func reachesServer(t *testing.T, namespace, pod, server string) bool {
+	t.Helper()
+	out, err := p.Kubectl(t.Context(), "-n", namespace, "exec", pod, "--",
+		"curl", "-sS", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", server)
+	switch {
+	case err == nil:
+		return true
+	case strings.Contains(err.Error(), "curl: (28)"):
+		return false
+	}
+	t.Fatalf("request %s from %s/%s: %v\n%s", server, namespace, pod, err, out)
+	return false
+}
+
+// servicePod names a running pod of a service that is not shutting down.
+func servicePod(ctx context.Context, namespace, serviceID string) (string, error) {
+	pods, err := p.Kubectl(ctx, "-n", namespace, "get", "pods",
+		"-l", locolabels.LabelResourceID+"="+serviceID, "--field-selector=status.phase=Running",
 		"-o", `jsonpath={range .items[*]}{.metadata.name} {.metadata.deletionTimestamp}{"\n"}{end}`)
 	if err != nil {
 		return "", err
@@ -417,7 +452,7 @@ func clientPod(ctx context.Context, w *platform.Workspace, clientID string) (str
 			return fields[0], nil
 		}
 	}
-	return "", errNoClientPod
+	return "", errNoServicePod
 }
 
 // s3Client reaches the bucket's endpoint through the gateway with a key pair.
