@@ -25,6 +25,7 @@ import (
 
 const (
 	syntheticCode          = "synthetic-code"
+	enterpriseURL          = "https://github.example"
 	syntheticClientSecret  = "synthetic-client-secret"
 	syntheticWebhookSecret = "synthetic-webhook-secret"
 	//nolint:gosec // Synthetic text in PEM armour, not a key.
@@ -133,7 +134,7 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 			args := append([]string{
 				"--api", "https://api.example.com/", "--web", "https://app.example.com",
 				"--name", "Loco Example", "--public", "--output", output,
-				"--github-url", "https://github.example", "--github-api-url", github.URL,
+				"--github-url", enterpriseURL, "--github-api-url", github.URL,
 			}, tt.org...)
 			stdout, err := run(t, b.open, args...)
 			if err != nil {
@@ -144,7 +145,7 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if action.Scheme+"://"+action.Host != "https://github.example" || action.Path != tt.actionPath {
+			if action.Scheme+"://"+action.Host != enterpriseURL || action.Path != tt.actionPath {
 				t.Errorf("form posts to %s, want https://github.example%s", b.action, tt.actionPath)
 			}
 			want := manifest{
@@ -191,6 +192,8 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 				"LOCO_GITHUB_CLIENT_ID":       "Iv1.synthetic",
 				"LOCO_GITHUB_CLIENT_SECRET":   syntheticClientSecret,
 				"LOCO_GITHUB_WEBHOOK_SECRET":  syntheticWebhookSecret,
+				"LOCO_GITHUB_URL":             enterpriseURL,
+				"LOCO_GITHUB_API_URL":         github.URL,
 			}
 			if !maps.Equal(env, wantEnv) {
 				t.Errorf("env file = %v, want %v", env, wantEnv)

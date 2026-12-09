@@ -109,7 +109,7 @@ locoadm github-app create --api https://api.example.com --web https://app.exampl
   --name "Example Loco" --org example-org --output ./github.env
 ```
 
-It opens a page in your browser that sends GitHub the app's settings; create the app there and GitHub returns to the command, which writes the file with mode `0600` and prints the app's install URL and the matching [`api.github` chart values](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md). Add the file's lines to the API environment file, such as the one `locoadm init --api-env-file` reads. Without `--org` your personal account owns the app; `--public` lets other GitHub accounts install it. `--github-url` and `--github-api-url` take the same values as `LOCO_GITHUB_URL` and `LOCO_GITHUB_API_URL` for GitHub Enterprise Server. The command refuses an output path that exists and prints no secret.
+It opens a page in your browser that sends GitHub the app's settings; create the app there and GitHub returns to the command, which writes the file with mode `0600` and prints the app's install URL and the matching [`api.github` chart values](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md). Add the file's lines to the API environment file, such as the one `locoadm init --api-env-file` reads. Without `--org` your personal account owns the app; `--public` lets other GitHub accounts install it. `--github-url` and `--github-api-url` take the same values as `LOCO_GITHUB_URL` and `LOCO_GITHUB_API_URL` for GitHub Enterprise Server, and the file sets those variables too when they differ from the defaults. The command refuses an output path that exists and prints no secret.
 
 To create the app by hand instead, give it these settings:
 

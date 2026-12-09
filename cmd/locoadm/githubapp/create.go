@@ -176,7 +176,7 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(file, app.envFile())
+	_, err = io.WriteString(file, app.envFile(opts))
 	if err = errors.Join(err, file.Close()); err != nil {
 		const unsaved = "save the credentials of %s: %w; GitHub returns them once, so delete the app there and rerun"
 		return fmt.Errorf(unsaved, app.HTMLURL, err)
@@ -335,18 +335,26 @@ func convert(ctx context.Context, apiURL, code string) (app, error) {
 	return created, nil
 }
 
-// envFile writes the app's settings in the .env format locoadm init --api-env-file reads.
-func (a app) envFile() string {
+// envFile writes the app's settings in the .env format locoadm init --api-env-file reads, with the
+// GitHub hosts when they are not the API's defaults.
+func (a app) envFile(opts options) string {
 	quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
-	var out strings.Builder
-	for _, entry := range [][2]string{
+	entries := [][2]string{
 		{"LOCO_GITHUB_APP_ID", strconv.FormatInt(a.ID, 10)},
 		{"LOCO_GITHUB_APP_SLUG", a.Slug},
 		{"LOCO_GITHUB_APP_PRIVATE_KEY", a.PEM},
 		{"LOCO_GITHUB_CLIENT_ID", a.ClientID},
 		{"LOCO_GITHUB_CLIENT_SECRET", a.ClientSecret},
 		{"LOCO_GITHUB_WEBHOOK_SECRET", a.WebhookSecret},
-	} {
+	}
+	if opts.GitHubURL != defaultGitHubURL {
+		entries = append(entries, [2]string{"LOCO_GITHUB_URL", opts.GitHubURL})
+	}
+	if opts.GitHubAPIURL != defaultGitHubAPIURL {
+		entries = append(entries, [2]string{"LOCO_GITHUB_API_URL", opts.GitHubAPIURL})
+	}
+	var out strings.Builder
+	for _, entry := range entries {
 		fmt.Fprintf(&out, "%s=\"%s\"\n", entry[0], quote.Replace(entry[1]))
 	}
 	return out.String()
