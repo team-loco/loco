@@ -20,7 +20,7 @@ A small FastAPI service that stores files in a Loco bucket and sends traces, met
 | `GET /files/{key}` | Downloads a file. |
 | `DELETE /files/{key}` | Deletes a file. |
 | `GET /link/{key}?expires=300` | Returns a presigned download link that works without credentials until it expires. |
-| `POST /load?count=50&size=4096` | Puts, gets and deletes `count` objects, so the bucket's Usage charts have data. |
+| `POST /load?count=50&size=4096` | Puts, gets and deletes `count` objects (at most 100), so the bucket's Usage charts have data. |
 | `GET /healthz` | Health check. |
 
 ## Deploy
@@ -39,7 +39,7 @@ echo hello > hello.txt
 curl -F file=@hello.txt $H/files
 curl -F file=@hello.txt -F tmp=true $H/files
 curl "$H/files"
-curl -X POST "$H/load?count=200"
+curl -X POST "$H/load?count=100"
 ```
 
 ## What to look at in the console

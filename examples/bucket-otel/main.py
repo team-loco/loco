@@ -1,13 +1,14 @@
 import logging
 import os
 import uuid
-from typing import Annotated, NoReturn
+from pathlib import PurePosixPath
+from typing import Annotated
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
 from opentelemetry import metrics, trace
 from opentelemetry._logs import set_logger_provider
 from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
@@ -77,7 +78,10 @@ def healthz():
 @app.post("/files")
 def upload(file: Annotated[UploadFile, File()], tmp: Annotated[bool, Form()] = False):
     """Uploads a file. With tmp=true it lands under tmp/, where the bucket's expiry rule applies."""
-    key = ("tmp/" if tmp else "") + (file.filename or uuid.uuid4().hex)
+    name = PurePosixPath((file.filename or "").replace("\\", "/")).name
+    if name in ("", ".", ".."):
+        name = uuid.uuid4().hex
+    key = ("tmp/" if tmp else "") + name
     s3.put_object(Bucket=BucketName, Key=key, Body=file.file)
     size = s3.head_object(Bucket=BucketName, Key=key)["ContentLength"]
     uploads.add(1, {"folder": "tmp" if tmp else "root"})
@@ -111,20 +115,27 @@ def list_files(
     }
 
 
-def _raise_missing(e: ClientError, key: str) -> NoReturn:
-    if e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
-        raise HTTPException(404, f"{key} not found") from e
-    raise e
+@app.exception_handler(ClientError)
+def s3_error(_: Request, e: ClientError):
+    code = e.response["Error"]["Code"]
+    if code in ("404", "NoSuchKey", "NotFound"):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    log.error("S3 error %s", code)
+    return JSONResponse({"error": f"S3 error {code}"}, status_code=502)
+
+
+def _stream(body):
+    try:
+        yield from body.iter_chunks(1 << 20)
+    finally:
+        body.close()
 
 
 @app.get("/files/{key:path}")
 def download(key: str):
-    try:
-        obj = s3.get_object(Bucket=BucketName, Key=key)
-    except ClientError as e:
-        _raise_missing(e, key)
+    obj = s3.get_object(Bucket=BucketName, Key=key)
     return StreamingResponse(
-        obj["Body"].iter_chunks(1 << 20),
+        _stream(obj["Body"]),
         media_type=obj.get("ContentType", "application/octet-stream"),
         headers={"Content-Length": str(obj["ContentLength"])},
     )
@@ -140,10 +151,7 @@ def delete(key: str):
 @app.get("/link/{key:path}")
 def link(key: str, expires: int = Query(300, ge=1, le=3600)):
     """Presigned download link that works without credentials until it expires."""
-    try:
-        s3.head_object(Bucket=BucketName, Key=key)
-    except ClientError as e:
-        _raise_missing(e, key)
+    s3.head_object(Bucket=BucketName, Key=key)
     url = s3.generate_presigned_url(
         "get_object", Params={"Bucket": BucketName, "Key": key}, ExpiresIn=expires
     )
@@ -152,19 +160,21 @@ def link(key: str, expires: int = Query(300, ge=1, le=3600)):
 
 @app.post("/load")
 def load(
-    count: int = Query(50, ge=1, le=500), size: int = Query(4096, ge=1, le=1 << 20)
+    count: int = Query(50, ge=1, le=100), size: int = Query(4096, ge=1, le=1 << 20)
 ):
     """Puts, gets and deletes count objects of size bytes under load/."""
     prefix = f"load/{uuid.uuid4().hex}/"
     body = os.urandom(size)
     keys = [f"{prefix}{i}" for i in range(count)]
-    for k in keys:
-        s3.put_object(Bucket=BucketName, Key=k, Body=body)
-        uploads.add(1, {"folder": "load"})
-        upload_size.record(size)
-    for k in keys:
-        s3.get_object(Bucket=BucketName, Key=k)["Body"].read()
-    for k in keys:
-        s3.delete_object(Bucket=BucketName, Key=k)
+    try:
+        for k in keys:
+            s3.put_object(Bucket=BucketName, Key=k, Body=body)
+            uploads.add(1, {"folder": "load"})
+            upload_size.record(size)
+        for k in keys:
+            s3.get_object(Bucket=BucketName, Key=k)["Body"].read()
+    finally:
+        for k in keys:
+            s3.delete_object(Bucket=BucketName, Key=k)
     log.info("load finished: %d puts, gets and deletes of %d bytes", count, size)
     return {"puts": count, "gets": count, "deletes": count, "bytes_each": size}
