@@ -84,7 +84,7 @@ func (s *PlanServer) Apply(
 	if deleteErr := s.checkDeletes(ctx, planned, operations); deleteErr != nil {
 		return nil, deleteErr
 	}
-	builds, buildCommits, err := s.resolveBuilds(ctx, planned, req.GetBuilds())
+	builds, err := s.resolveBuilds(ctx, planned, req.GetBuilds())
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,6 @@ func (s *PlanServer) Apply(
 		a.desired = plan.Desired
 		a.resolved = plan.Resolved
 		a.builds = builds
-		a.buildCommits = buildCommits
 		a.sources = planned.sources
 		a.keepSavedSources = req.GetKeepSavedSources()
 		a.appDomains = planned.appDomains
@@ -302,44 +301,36 @@ func (s *PlanServer) checkDeletes(ctx context.Context, planned *plannedFile, ope
 	return nil
 }
 
-// resolveBuilds pins the requested builds by service, with the commit of each one built from a repository.
+// resolveBuilds pins the requested builds by service.
 func (s *PlanServer) resolveBuilds(
 	ctx context.Context,
 	planned *plannedFile,
 	requested map[string]string,
-) (map[string]*deploymentv1.BuildSource, map[string]*deploymentv1.SourceCommit, error) {
+) (map[string]*deploymentv1.BuildSource, error) {
 	builds := make(map[string]*deploymentv1.BuildSource, len(requested))
-	commits := map[string]*deploymentv1.SourceCommit{}
 	for _, service := range slices.Sorted(maps.Keys(requested)) {
 		desired, inFile := planned.plan.Desired[service]
 		if !inFile {
 			unknown := fmt.Errorf("%w: %s", errBuildServiceUnknown, service)
-			return nil, nil, &invalidInputError{public: publicInvalidRequest, err: unknown}
+			return nil, &invalidInputError{public: publicInvalidRequest, err: unknown}
 		}
 		if desired.Image != "" {
 			hasImage := fmt.Errorf("%w: %s", errBuildServiceHasImage, service)
-			return nil, nil, &invalidInputError{public: publicInvalidRequest, err: hasImage}
+			return nil, &invalidInputError{public: publicInvalidRequest, err: hasImage}
 		}
 		res, created := planned.live.resources[service]
 		if !created {
-			return nil, nil, errBuildServiceNotCreated.Detail("%s", service)
+			return nil, errBuildServiceNotCreated.Detail("%s", service)
 		}
 		buildID := requested[service]
 		src := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID}
 		pinned, err := pinDockerfileBuild(ctx, s.queries, res.ID, src, s.defaults.TargetPlatform)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		builds[service] = pinned
-		build, err := s.queries.GetBuildByID(ctx, uuid.MustParse(pinned.GetBuildId()))
-		if err != nil {
-			return nil, nil, fmt.Errorf("get build %s: %w", pinned.GetBuildId(), err)
-		}
-		if build.SourceType == buildSourceTypeGitHub && build.GitCommit != nil {
-			commits[service] = &deploymentv1.SourceCommit{Sha: *build.GitCommit}
-		}
 	}
-	return builds, commits, nil
+	return builds, nil
 }
 
 func unconfirmedOperations(
