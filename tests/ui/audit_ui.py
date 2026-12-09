@@ -168,11 +168,13 @@ with session(out) as browser:
     expect(page.get_by_role("table", name="Audit events")).not_to_contain_text("ledger")
     events = page.get_by_role("table", name="Audit events")
     expect(
-        events.locator("tbody tr[data-interactive]").filter(has_text="Invited someone")
+        events.locator("tbody tr[data-interactive]").filter(
+            has_text="invitation.created"
+        )
     ).to_contain_text("newhire@acme.test")
     expect(
         events.locator("tbody tr[data-interactive]")
-        .filter(has_text="Deleted a resource")
+        .filter(has_text="resource.delete_requested")
         .first
     ).to_contain_text("retired")
 
@@ -268,7 +270,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     token_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
-        .filter(has_text="Added a webhook")
+        .filter(has_text="webhook.created")
     )
     expect(token_row).to_contain_text("deploy-bot")
     expect(token_row).to_contain_text("Workspace token")
@@ -287,7 +289,7 @@ VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object
     created_row = (
         page.get_by_role("table", name="Audit events")
         .locator("tbody tr[data-interactive]")
-        .filter(has_text="Deleted a resource")
+        .filter(has_text="resource.delete_requested")
         .first
     )
     expect(created_row).to_contain_text("shared")

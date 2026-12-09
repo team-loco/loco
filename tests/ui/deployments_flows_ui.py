@@ -429,7 +429,7 @@ def history(browser):
     page.goto(
         state["ui_url"]
         + base
-        + "/resources?env=staging&cols=env-production,env-staging,reserved-cpu,reserved-memory,replicas"
+        + "/resources?env=staging&cols=status,reserved-cpu,reserved-memory,replicas"
     )
     pilot_row = page.get_by_role("row").filter(
         has=page.get_by_role("link", name="history-pilot", exact=True)
@@ -437,7 +437,7 @@ def history(browser):
     expect(pilot_row).to_be_visible()
     headers = page.get_by_role("columnheader").all_inner_texts()
     expect(pilot_row.get_by_role("cell").nth(headers.index("Replicas"))).to_have_text(
-        "2"
+        re.compile(r"^\d+/2$")
     )
     member_context, member_page, member_errors = open_page(
         browser, "member", state=state

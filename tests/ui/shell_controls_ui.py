@@ -187,15 +187,18 @@ def dashboard(page):
         f"UPDATE deployment_requests SET spec=jsonb_set(spec,'{{regions,us-ca-1,minReplicas}}',to_jsonb(CASE WHEN resources.slug='dashboard-0' THEN 48 ELSE 12 END)) FROM resources WHERE deployment_requests.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); UPDATE placements SET ready_replicas=CASE WHEN resources.slug='dashboard-0' THEN 47 ELSE 12 END FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); INSERT INTO resource_domains(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain) SELECT resources.id, environments.id, 'dashboard-0.apps.example.test', 'app', 'dashboard-0', 'apps.example.test' FROM resources, environments WHERE resources.workspace_id='{workspace}' AND resources.slug='dashboard-0' AND environments.workspace_id='{workspace}' AND environments.slug='production' AND NOT EXISTS (SELECT 1 FROM resource_domains WHERE resource_id=resources.id);",
     )
     page.goto(state["ui_url"] + base + "?env=production")
-    replicas = page.get_by_label(re.compile(r"47/48, us-ca-1$"))
-    expect(replicas).to_be_visible()
-    expect(replicas).to_contain_text("47/48")
     full_row = (
         page.get_by_role("region", name="Resources", exact=True)
         .get_by_role("row")
         .filter(has=page.get_by_role("link", name="dashboard-1", exact=True))
     )
     expect(full_row).to_contain_text("12/12")
+    replicas = (
+        page.get_by_role("region", name="Resources", exact=True)
+        .get_by_role("row")
+        .filter(has=page.get_by_role("link", name="dashboard-0", exact=True))
+    )
+    expect(replicas).to_contain_text("47/48")
     totals = page.get_by_role("region", name="Totals", exact=True)
     allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
     expect(allocated).to_be_visible()

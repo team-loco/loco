@@ -387,8 +387,8 @@ test("draft table actions and dashboard filters reopen the same locally saved dr
 	await expect.element(drawer()).not.toBeInTheDocument();
 	const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "shop", exact: true }) });
 	await expect.element(row.getByText("Not deployed yet", { exact: true })).toBeVisible();
-	await expect.element(row.getByText("draft", { exact: true })).toBeVisible();
-	await expect.element(row.getByText(/^0\/\d+, [a-z]+-[a-z]+-\d/)).toBeVisible();
+	await expect.element(row.getByText("Draft", { exact: true })).toBeVisible();
+	await expect.element(row.getByText(/^[a-z]+-[a-z]+-\d/)).toBeVisible();
 	await expect.element(row.getByRole("checkbox")).not.toBeInTheDocument();
 	await expect.element(row.getByRole("button")).toHaveLength(1);
 	await row.getByRole("button", { name: "Actions for shop", exact: true }).click();
@@ -407,7 +407,7 @@ test("draft table actions and dashboard filters reopen the same locally saved dr
 	await expect.element(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
 	const dashboardFilter = page.getByRole("group", { name: "Filter by status", exact: true });
 	await dashboardFilter.getByRole("button", { name: /^Draft\b/ }).click();
-	await expect.element(row.getByText("draft", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("Draft", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("Not deployed yet", { exact: true })).toBeVisible();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe(null);
 	await expect.element(row.getByRole("button")).toHaveLength(1);

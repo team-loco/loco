@@ -170,9 +170,9 @@ def check_resource_page(page):
 
 def check_resources_table(page, path):
     page.goto(base + path)
-    expect(row_of(page, "badge-update-failed")).to_contain_text("update failed")
-    expect(row_of(page, "badge-updating")).to_contain_text("updating")
-    expect(row_of(page, "badge-healthy")).not_to_contain_text("update")
+    expect(row_of(page, "badge-update-failed")).to_contain_text("Update failed")
+    expect(row_of(page, "badge-updating")).to_contain_text("Updating")
+    expect(row_of(page, "badge-healthy")).not_to_contain_text("Update")
 
 
 def check_activity(page):

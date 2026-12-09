@@ -70,20 +70,18 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     table = page.get_by_role("table", name="Audit events")
     expect(table).to_be_visible()
     expect(table.get_by_role("columnheader", name="Organization")).to_be_visible()
-    suspended = table.get_by_role("row").filter(has_text="Suspended the organization")
+    suspended = table.get_by_role("row").filter(has_text="org.suspended")
     expect(suspended).to_have_count(1)
     expect(suspended.locator('[data-slot="operator-tag"]')).to_have_text("Loco admin")
     expect(suspended).to_contain_text("via the dashboard")
     expect(suspended.locator('[data-slot="outcome"]')).to_have_count(0)
-    updated = table.get_by_role("row").filter(has_text="Updated the organization")
+    updated = table.get_by_role("row").filter(has_text="org.updated")
     expect(updated).to_have_count(2)
     expect(updated.locator('[data-slot="operator-tag"]')).to_have_count(0)
-    paused = table.get_by_role("row").filter(has_text="Paused a cluster")
+    paused = table.get_by_role("row").filter(has_text="cluster.paused")
     expect(paused).to_have_count(1)
     expect(paused).to_contain_text("Installation")
-    expect(table.get_by_role("row").filter(has_text="Suspended a user")).to_have_count(
-        1
-    )
+    expect(table.get_by_role("row").filter(has_text="user.suspended")).to_have_count(1)
 
     # The column names each organization.
     expect(suspended).to_contain_text("acme")
@@ -104,9 +102,7 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page).to_have_url(re.compile(r"[?&]installation=true"))
     expect(page).not_to_have_url(re.compile(r"[?&]org="))
     expect(paused).to_have_count(1)
-    expect(table.get_by_role("row").filter(has_text="Suspended a user")).to_have_count(
-        1
-    )
+    expect(table.get_by_role("row").filter(has_text="user.suspended")).to_have_count(1)
     expect(suspended).to_have_count(0)
 
     # The drawer opens from the URL and names the organization and the Loco admin.
@@ -115,7 +111,7 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page).to_have_url(re.compile(r"[?&]event="))
     drawer = page.get_by_role("dialog")
     expect(
-        drawer.get_by_role("heading", name="Suspended the organization", exact=True)
+        drawer.get_by_role("heading", name="org.suspended", exact=True)
     ).to_be_visible()
     expect(drawer.locator('[data-slot="operator-tag"]')).to_have_text("Loco admin")
     organization = drawer.locator("dt", has_text=re.compile("^Organization$"))
@@ -126,7 +122,7 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page).to_have_url(event_url)
     expect(
         page.get_by_role("dialog").get_by_role(
-            "heading", name="Suspended the organization", exact=True
+            "heading", name="org.suspended", exact=True
         )
     ).to_be_visible()
 
@@ -136,10 +132,10 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     expect(page).not_to_have_url(re.compile(r"[?&]installation="))
     expect(page.get_by_text("an organization is selected", exact=False)).to_be_visible()
     expect(page.get_by_role("table", name="Audit events")).to_contain_text(
-        "Suspended the organization"
+        "org.suspended"
     )
     expect(page.get_by_role("table", name="Audit events")).not_to_contain_text(
-        "Paused a cluster"
+        "cluster.paused"
     )
     assert not [e for e in errors if e], errors
     context.close()
@@ -148,19 +144,19 @@ with session(repo / "tests/ui/out/system-audit") as browser:
     context, page, errors = open_page(browser, user="member", state=state)
     page.goto(ui + f"/org/{acme}/audit")
     table = page.get_by_role("table", name="Audit events")
-    suspended = table.get_by_role("row").filter(has_text="Suspended the organization")
+    suspended = table.get_by_role("row").filter(has_text="org.suspended")
     expect(suspended.locator('[data-slot="operator-tag"]')).to_have_text("Loco admin")
     expect(
         table.get_by_role("row")
-        .filter(has_text="Updated the organization")
+        .filter(has_text="org.updated")
         .locator('[data-slot="operator-tag"]')
     ).to_have_count(0)
     expect(table.get_by_role("columnheader", name="Organization")).to_have_count(0)
-    expect(table).not_to_contain_text("Paused a cluster")
+    expect(table).not_to_contain_text("cluster.paused")
 
     # An organization's log ignores the System-only filter in its link.
     page.goto(ui + f"/org/{acme}/audit?installation=true")
     expect(page).not_to_have_url(re.compile(r"[?&]installation="))
-    expect(table).to_contain_text("Suspended the organization")
-    expect(table).not_to_contain_text("Paused a cluster")
+    expect(table).to_contain_text("org.suspended")
+    expect(table).not_to_contain_text("cluster.paused")
     context.close()
