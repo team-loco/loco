@@ -107,9 +107,6 @@ type PlacementReconciler struct {
 	PullSecretName    string
 	RegistryTokenMode bool
 	Gateway           string
-	// GatewayPodPorts are the ports the gateway's proxy pods serve its listeners on, where traffic to an
-	// app's public hostname lands after the gateway Service's address is translated.
-	GatewayPodPorts []int32
 
 	Telemetry TelemetryConfig
 	// MinReadySeconds is how long a new replica must stay ready before the rollout

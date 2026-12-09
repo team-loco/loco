@@ -44,8 +44,6 @@ spec:
                       value: {{ index .Values "workloadCollector" "ports" "otlp-http" "servicePort" | quote }}
                     - name: LOCO_GATEWAY
                       value: {{ include "loco-worker.gateway" . | quote }}
-                    - name: LOCO_GATEWAY_POD_PORTS
-                      value: {{ include "loco-worker.gatewayPodPorts" . | quote }}
                     - name: LOCO_MIN_READY_SECONDS
                       value: {{ .Values.controller.minReadySeconds | quote }}
                     - name: LOCO_DRAIN_SECONDS

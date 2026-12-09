@@ -23,7 +23,6 @@ const (
 
 var (
 	errGatewayMissing          = errors.New("the placement reconciler requires " + envGateway)
-	errGatewayPortsMissing     = errors.New("the placement reconciler requires " + envGatewayPodPorts)
 	errMinReadySecondsMissing  = errors.New("the placement reconciler requires " + envMinReadySeconds)
 	errDrainSecondsMissing     = errors.New("the placement reconciler requires " + envDrainSeconds)
 	errHealthyAfterMissing     = errors.New("the placement reconciler requires " + envHealthyAfterSeconds)
@@ -65,9 +64,6 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 	if operator.Gateway == "" {
 		return reconcilerSetup{}, errGatewayMissing
 	}
-	if len(operator.GatewayPodPorts) == 0 {
-		return reconcilerSetup{}, errGatewayPortsMissing
-	}
 	if operator.MinReadySeconds == nil {
 		return reconcilerSetup{}, errMinReadySecondsMissing
 	}
@@ -97,7 +93,6 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 			PullSecretName:    operator.PullSecretName,
 			RegistryTokenMode: operator.RegistryTokenMode,
 			Gateway:           operator.Gateway,
-			GatewayPodPorts:   operator.GatewayPodPorts,
 
 			Telemetry:       operator.Telemetry,
 			MinReadySeconds: *operator.MinReadySeconds,

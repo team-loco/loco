@@ -28,10 +28,9 @@ const (
 
 func testPlacementConfig() operatorConfig {
 	return operatorConfig{
-		LocoNamespace:   testLocoNamespace,
-		PullSecretName:  testPullSecretName,
-		Gateway:         testGateway,
-		GatewayPodPorts: []int32{10080, 10443},
+		LocoNamespace:  testLocoNamespace,
+		PullSecretName: testPullSecretName,
+		Gateway:        testGateway,
 
 		Telemetry:           testTelemetry(),
 		MinReadySeconds:     new(int32(10)),
@@ -135,11 +134,6 @@ func TestPlacementReconcilerRequiresItsSettings(t *testing.T) {
 	withoutGateway.Gateway = ""
 	if _, err := selectReconciler(reconcilerPlacement, withoutGateway); !errors.Is(err, errGatewayMissing) {
 		t.Errorf("without a gateway: err = %v, want %v", err, errGatewayMissing)
-	}
-	withoutGatewayPorts := testPlacementConfig()
-	withoutGatewayPorts.GatewayPodPorts = nil
-	if _, err := selectReconciler(reconcilerPlacement, withoutGatewayPorts); !errors.Is(err, errGatewayPortsMissing) {
-		t.Errorf("without gateway pod ports: err = %v, want %v", err, errGatewayPortsMissing)
 	}
 	withoutDrain := testPlacementConfig()
 	withoutDrain.DrainSeconds = nil

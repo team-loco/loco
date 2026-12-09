@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/team-loco/loco/controller/internal/builds"
 	"github.com/team-loco/loco/controller/internal/controller"
@@ -22,7 +20,6 @@ const (
 	envRegistryPullSecretName = "REGISTRY_PULL_SECRET_NAME" //nolint:gosec
 	envRegistryAuth           = "LOCO_REGISTRY_AUTH"
 	envGateway                = "LOCO_GATEWAY"
-	envGatewayPodPorts        = "LOCO_GATEWAY_POD_PORTS"
 	envMinReadySeconds        = "LOCO_MIN_READY_SECONDS"
 	envDrainSeconds           = "LOCO_DRAIN_SECONDS"
 	envHealthyAfterSeconds    = "LOCO_HEALTHY_AFTER_SECONDS"
@@ -43,8 +40,6 @@ type operatorConfig struct {
 	PullSecretName    string
 	RegistryTokenMode bool
 	Gateway           string
-	// GatewayPodPorts are the ports the gateway's proxy pods serve its listeners on.
-	GatewayPodPorts []int32
 
 	RawBuildConfig string
 	Telemetry      controller.TelemetryConfig
@@ -74,7 +69,6 @@ func newOperatorConfig() operatorConfig {
 		PullSecretName:    os.Getenv(envRegistryPullSecretName),
 		RegistryTokenMode: registryTokenMode(),
 		Gateway:           os.Getenv(envGateway),
-		GatewayPodPorts:   portsEnv(envGatewayPodPorts),
 
 		RawBuildConfig:      os.Getenv(builds.EnvConfig),
 		Telemetry:           telemetry,
@@ -108,26 +102,6 @@ func portEnv(name string) int32 {
 		panic(fmt.Errorf("%s: %w", name, err))
 	}
 	return int32(port)
-}
-
-func portsEnv(name string) []int32 {
-	raw := os.Getenv(name)
-	if raw == "" {
-		return nil
-	}
-	fields := strings.Split(raw, ",")
-	ports := make([]int32, 0, len(fields))
-	for _, field := range fields {
-		port, err := strconv.ParseUint(strings.TrimSpace(field), decimalBase, portBits)
-		if err != nil || port == 0 {
-			panic(fmt.Errorf("%s: %q is not a port", name, field))
-		}
-		if slices.Contains(ports, int32(port)) {
-			panic(fmt.Errorf("%s: port %d is listed twice", name, port))
-		}
-		ports = append(ports, int32(port))
-	}
-	return ports
 }
 
 func registryTokenMode() bool {

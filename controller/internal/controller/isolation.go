@@ -124,11 +124,7 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 		WithPorts(grpcPort, httpPort)
 	telemetryEgress := networkingv1ac.NetworkPolicySpec().WithPolicyTypes(egress).WithEgress(telemetryRule)
 
-	gatewayPorts := make([]*networkingv1ac.NetworkPolicyPortApplyConfiguration, 0, len(r.GatewayPodPorts))
-	for _, port := range r.GatewayPodPorts {
-		gatewayPorts = append(gatewayPorts, tcpPort(intstr.FromInt32(port)))
-	}
-	gatewayRule := networkingv1ac.NetworkPolicyEgressRule().WithTo(r.gatewayPeer()).WithPorts(gatewayPorts...)
+	gatewayRule := networkingv1ac.NetworkPolicyEgressRule().WithTo(r.gatewayPeer())
 	gatewayEgress := networkingv1ac.NetworkPolicySpec().WithPolicyTypes(egress).WithEgress(gatewayRule)
 
 	internetEgress := isolation.InternetEgressSpec(exclusions)
