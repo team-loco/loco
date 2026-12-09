@@ -53,6 +53,10 @@ var (
 		"the secret values a placement reads exceed the size limit",
 	)
 	ErrUnknownSecretFormat = errors.New("secret has a format version this binary does not know")
+	errSecretOwned         = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the name holds a bucket's key; rotate the bucket's keys to change it",
+	)
 
 	ErrNewDEKNeedsEnvironment = errors.New("a new data key requires an environment id")
 	ErrNoEnvironmentKey       = errors.New("environment has no secrets key")
@@ -199,7 +203,7 @@ func (s *SecretServer) setSecretsOnce(
 	names []string,
 	values map[string]string,
 ) (*secretv1.SetSecretsResponse, error) {
-	key, dek, err := s.environmentDEK(ctx, target.env.ID)
+	key, dek, err := environmentDEK(ctx, s.queries, s.provider, target.env.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -222,6 +226,9 @@ func (s *SecretServer) setSecretsOnce(
 		}
 		current := make(map[string]genDb.ListSecretCiphertextsRow, len(existing))
 		for _, row := range existing {
+			if row.ResourceID != nil {
+				return errSecretOwned.Detail("%s", row.Name)
+			}
 			current[row.Name] = row
 		}
 
@@ -786,14 +793,18 @@ func reencryptSecrets(
 	return nil
 }
 
-func (s *SecretServer) environmentDEK(
+// environmentDEK returns the environment's key row and its unwrapped data key, creating both
+// for an environment that has none.
+func environmentDEK(
 	ctx context.Context,
+	queries genDb.Querier,
+	provider secretkeys.Provider,
 	environmentID uuid.UUID,
 ) (genDb.EnvironmentKey, []byte, error) {
 	aad := secretkeys.DEKAAD(environmentID.String())
-	key, err := s.queries.GetEnvironmentKey(ctx, environmentID)
+	key, err := queries.GetEnvironmentKey(ctx, environmentID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		key, err = s.createEnvironmentKey(ctx, environmentID, aad)
+		key, err = createEnvironmentKey(ctx, queries, provider, environmentID, aad)
 	}
 	if err != nil {
 		return genDb.EnvironmentKey{}, nil, err
@@ -806,7 +817,7 @@ func (s *SecretServer) environmentDEK(
 			key.FormatVersion,
 		)
 	}
-	dek, err := unwrapEnvironmentKey(ctx, s.provider, key)
+	dek, err := unwrapEnvironmentKey(ctx, provider, key)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to unwrap environment key", "environmentId", environmentID, "error", err)
 		return genDb.EnvironmentKey{}, nil, keyProviderUnavailable(err)
@@ -820,19 +831,21 @@ func unwrapEnvironmentKey(ctx context.Context, provider secretkeys.Provider, key
 	return provider.Unwrap(ctx, wrapped, aad)
 }
 
-func (s *SecretServer) createEnvironmentKey(
+func createEnvironmentKey(
 	ctx context.Context,
+	queries genDb.Querier,
+	provider secretkeys.Provider,
 	environmentID uuid.UUID,
 	aad []byte,
 ) (genDb.EnvironmentKey, error) {
 	dek := secretkeys.NewDEK()
 	defer secretkeys.Zero(dek)
-	wrapped, err := s.provider.Wrap(ctx, dek, aad)
+	wrapped, err := provider.Wrap(ctx, dek, aad)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to wrap a data key", "environmentId", environmentID, "error", err)
 		return genDb.EnvironmentKey{}, keyProviderUnavailable(err)
 	}
-	key, err := s.queries.InsertEnvironmentKey(ctx, genDb.InsertEnvironmentKeyParams{
+	key, err := queries.InsertEnvironmentKey(ctx, genDb.InsertEnvironmentKeyParams{
 		EnvironmentID: environmentID,
 		Provider:      wrapped.Provider,
 		KekID:         wrapped.KeyID,
@@ -840,7 +853,7 @@ func (s *SecretServer) createEnvironmentKey(
 		FormatVersion: secretFormatVersion,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		key, err = s.queries.GetEnvironmentKey(ctx, environmentID)
+		key, err = queries.GetEnvironmentKey(ctx, environmentID)
 	}
 	if err != nil {
 		return genDb.EnvironmentKey{}, fmt.Errorf("store environment %s key: %w", environmentID, err)

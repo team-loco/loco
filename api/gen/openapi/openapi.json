@@ -9160,6 +9160,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/RevealBucketKeys": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "RevealBucketKeys",
+        "description": "RevealBucketKeys returns a bucket's current application keys in one environment, the pair\n S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.",
+        "operationId": "loco.resource.v1.ResourceService.RevealBucketKeys",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.RevealBucketKeysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.RevealBucketKeysResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/RotateBucketKeys": {
       "post": {
         "tags": [
@@ -24594,6 +24656,39 @@
         "title": "RestartResourceResponse",
         "additionalProperties": false,
         "description": "RestartResourceResponse is the response after scheduling a rolling restart."
+      },
+      "loco.resource.v1.RevealBucketKeysRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "RevealBucketKeysRequest",
+        "additionalProperties": false,
+        "description": "RevealBucketKeysRequest names the bucket and the environment whose keys to return."
+      },
+      "loco.resource.v1.RevealBucketKeysResponse": {
+        "type": "object",
+        "properties": {
+          "accessKeyId": {
+            "type": "string",
+            "title": "access_key_id"
+          },
+          "secretAccessKey": {
+            "type": "string",
+            "title": "secret_access_key"
+          }
+        },
+        "title": "RevealBucketKeysResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.RotateBucketKeysRequest": {
         "type": "object",

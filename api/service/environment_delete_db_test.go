@@ -86,6 +86,8 @@ func TestDeletingTheLastConfiguredEnvironmentKeepsTheResourceDiscoverable(t *tes
 		limits.Defaults(),
 		nil,
 		nil,
+		nil,
+		BucketConfig{},
 	)
 	listed, err := resources.ListWorkspaceResources(ctx, &resourcev1.ListWorkspaceResourcesRequest{
 		WorkspaceId: workspaceID.String(), EnvironmentId: staging.String(), EnvironmentScoped: true,

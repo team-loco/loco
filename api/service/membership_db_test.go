@@ -98,7 +98,17 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 	adminv1connect.RegisterUserAdminServiceHandler(server, users)
 	adminv1connect.RegisterSystemRoleServiceHandler(server, NewSystemRoleServer(pool, queries))
 	tokenv1connect.RegisterTokenServiceHandler(server, NewTokenServer(pool, queries, machine, limits.Defaults()))
-	resources := NewResourceServer(pool, queries, testServiceDefaults(), time.Minute, limits.Defaults(), nil, nil)
+	resources := NewResourceServer(
+		pool,
+		queries,
+		testServiceDefaults(),
+		time.Minute,
+		limits.Defaults(),
+		nil,
+		nil,
+		nil,
+		BucketConfig{},
+	)
 	resourcev1connect.RegisterResourceServiceHandler(server, resources)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)

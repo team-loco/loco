@@ -1,0 +1,580 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+
+	"github.com/team-loco/loco/api/audit"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/secretkeys"
+	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/api/reqctx"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+const (
+	testObjectKey       = "photos/cat.png"
+	testBucketSlug      = "media"
+	testBucketAppDomain = "apps.test"
+	testBucketVolume    = "5Gi"
+)
+
+// bucketFixture is a bucket created through the API in the deploy fixture's workspace.
+type bucketFixture struct {
+	*deployFixture
+	provider  secretkeys.Provider
+	resources *ResourceServer
+	agent     *AgentServer
+	bucketID  uuid.UUID
+}
+
+func newBucketFixture(t *testing.T) *bucketFixture {
+	t.Helper()
+	f := newDeployFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE clusters SET domains = ARRAY[$1]`, testBucketAppDomain); err != nil {
+		t.Fatal(err)
+	}
+	provider := newTestKeyProvider(t, "k1")
+	b := &bucketFixture{
+		deployFixture: f,
+		provider:      provider,
+		resources: NewResourceServer(
+			f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil,
+			provider, BucketConfig{VolumeSize: testBucketVolume, LinkTTL: time.Hour},
+		),
+		agent: NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig()),
+	}
+	created, err := b.resources.CreateResource(b.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
+		WorkspaceId: f.workspaceID(t).
+			String(),
+		Name:          testBucketSlug,
+		Type:          resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+		EnvironmentId: f.envID.String(),
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
+			Region:      testRegion,
+			ExpiryRules: []*deploymentv1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("create bucket: %v", err)
+	}
+	b.bucketID = uuid.MustParse(created.GetResourceId())
+	return b
+}
+
+// as is a caller holding scope on the fixture's workspace.
+func (b *bucketFixture) as(t *testing.T, scope genDb.Scope) context.Context {
+	t.Helper()
+	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: b.userID,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeWorkspace, EntityID: b.workspaceID(t), Scope: genDb.ScopeRead},
+			{EntityType: genDb.EntityTypeWorkspace, EntityID: b.workspaceID(t), Scope: scope},
+		},
+		ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
+	})
+}
+
+func (b *bucketFixture) bucketPlacement(t *testing.T) genDb.Placement {
+	t.Helper()
+	placement, err := b.queries.GetResourceEnvironmentPlacement(
+		t.Context(),
+		genDb.GetResourceEnvironmentPlacementParams{
+			ResourceID: b.bucketID, EnvironmentID: b.envID, ClusterID: b.clusterID,
+		},
+	)
+	if err != nil {
+		t.Fatalf("bucket placement: %v", err)
+	}
+	return placement
+}
+
+// sentTo returns the Apply the agent sync sends for resource, failing when there is none.
+func sentTo(t *testing.T, sent []*agentv1.SyncResponse, resource uuid.UUID) *agentv1.Apply {
+	t.Helper()
+	for _, message := range sent {
+		if message.GetApply().GetResourceId() == resource.String() {
+			return message.GetApply()
+		}
+	}
+	t.Fatalf("no Apply for %s in %v", resource, sent)
+	return nil
+}
+
+func (b *bucketFixture) reveal(t *testing.T) *resourcev1.RevealBucketKeysResponse {
+	t.Helper()
+	keys, err := b.resources.RevealBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RevealBucketKeysRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
+	})
+	if err != nil {
+		t.Fatalf("reveal keys: %v", err)
+	}
+	return keys
+}
+
+func TestCreateBucketPlacesItWithItsKeysAndEndpoint(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+
+	placement := b.bucketPlacement(t)
+	var payload locoControllerV1.PlacementPayload
+	if err := json.Unmarshal(placement.DesiredSpec, &payload); err != nil {
+		t.Fatal(err)
+	}
+	host, err := b.queries.GetResourceEnvironmentDomain(t.Context(), genDb.GetResourceEnvironmentDomainParams{
+		ResourceID: b.bucketID, EnvironmentID: b.envID,
+	})
+	if err != nil {
+		t.Fatalf("bucket domain: %v", err)
+	}
+	want := locoControllerV1.BucketSpec{
+		BucketName: testBucketSlug, VolumeSize: testBucketVolume, HostName: host,
+		ExpiryRules: []locoControllerV1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
+	}
+	if payload.AppSpec.Type != locoControllerV1.ResourceTypeBucket ||
+		!reflect.DeepEqual(payload.AppSpec.BucketSpec, &want) {
+		t.Fatalf("placement %s spec = %+v, want %+v", payload.AppSpec.Type, payload.AppSpec.BucketSpec, want)
+	}
+	if !strings.HasPrefix(host, testBucketSlug+"-") || !strings.HasSuffix(host, "."+testBucketAppDomain) {
+		t.Fatalf("endpoint host = %s, want %s-<suffix>.%s", host, testBucketSlug, testBucketAppDomain)
+	}
+
+	keys := b.reveal(t)
+	apply := sentTo(t, b.sendPending(t, b.agent), b.bucketID)
+	data := apply.GetEnvSecret().GetData()
+	if string(data[locoControllerV1.BucketAccessKeyID]) != keys.GetAccessKeyId() ||
+		string(data[locoControllerV1.BucketSecretAccessKey]) != keys.GetSecretAccessKey() ||
+		len(keys.GetSecretAccessKey()) != 40 || len(data) != 2 {
+		t.Fatalf("env secret = %v, want exactly the bucket's keys %v", data, keys)
+	}
+	if strings.Contains(string(apply.GetApplication()), keys.GetSecretAccessKey()) {
+		t.Fatal("the Application payload carries the secret key")
+	}
+}
+
+func TestCreateBucketInARegionWithoutAClusterFails(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	_, err := b.resources.CreateResource(b.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
+		WorkspaceId: b.workspaceID(t).String(), Name: "elsewhere", Type: resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+		EnvironmentId: b.envID.String(),
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
+			Region: "eu-de-1",
+		}}},
+	})
+	if !errors.Is(err, errNoActiveCluster) {
+		t.Fatalf("create in a region without a cluster: %v, want %v", err, errNoActiveCluster)
+	}
+}
+
+func TestBucketSecretKeysAreHiddenFromTheSecretsPage(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	secrets := NewSecretServer(b.pool, b.queries, b.provider, testSecretConfig(), limits.Defaults())
+	ctx := b.as(t, genDb.ScopeWrite)
+	listed, err := secrets.ListSecrets(ctx, &secretv1.ListSecretsRequest{EnvironmentId: b.envID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.GetSecrets()) != 0 {
+		t.Fatalf("secrets page lists %v, want none", listed.GetSecrets())
+	}
+	name := bucketSecretName(b.bucketID, false)
+	_, err = secrets.SetSecrets(ctx, &secretv1.SetSecretsRequest{
+		EnvironmentId: b.envID.String(), Values: map[string]string{name: "mine"},
+	})
+	if !errors.Is(err, errSecretOwned) {
+		t.Fatalf("set the bucket's key: %v, want %v", err, errSecretOwned)
+	}
+	_, err = secrets.DeleteSecrets(ctx, &secretv1.DeleteSecretsRequest{
+		EnvironmentId: b.envID.String(), Names: []string{name},
+	})
+	if !errors.Is(err, ErrSecretNotFound) && !errors.Is(err, ErrSecretInUse) {
+		t.Fatalf("delete the bucket's key: %v, want a refusal", err)
+	}
+	if keys := b.reveal(t); len(keys.GetSecretAccessKey()) != 40 {
+		t.Fatalf("bucket key after the refused edits = %q", keys.GetSecretAccessKey())
+	}
+}
+
+func TestUpdateBucketExpiryRulesPlacesItAgainAndKeepsItsRegion(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	before := b.bucketPlacement(t)
+	config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
+		ResourceID: b.bucketID, EnvironmentID: b.envID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := func(revision int64) error {
+		t.Helper()
+		_, updateErr := b.resources.UpdateResource(b.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Revision: revision,
+			BucketExpiryRules: &resourcev1.BucketExpiryRules{Rules: []*deploymentv1.BucketExpiryRule{
+				{Prefix: "", Days: 30}, {Prefix: "logs/", Days: 2},
+			}},
+		})
+		return updateErr
+	}
+	if err = update(config.Revision - 1); !errors.Is(err, errResourceRevisionMoved) {
+		t.Fatalf("update from an old revision: %v, want %v", err, errResourceRevisionMoved)
+	}
+	if err = update(config.Revision); err != nil {
+		t.Fatalf("update rules: %v", err)
+	}
+	after := b.bucketPlacement(t)
+	var payload locoControllerV1.PlacementPayload
+	if err = json.Unmarshal(after.DesiredSpec, &payload); err != nil {
+		t.Fatal(err)
+	}
+	want := []locoControllerV1.BucketExpiryRule{{Prefix: "", Days: 30}, {Prefix: "logs/", Days: 2}}
+	if after.DesiredRevision <= before.DesiredRevision || !slices.Equal(payload.AppSpec.BucketSpec.ExpiryRules, want) {
+		t.Fatalf("placement revision %d -> %d with rules %v, want a new revision with %v",
+			before.DesiredRevision, after.DesiredRevision, payload.AppSpec.BucketSpec.ExpiryRules, want)
+	}
+
+	_, err = b.resources.UpdateResource(b.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Revision: config.Revision + 1,
+		Regions: &resourcev1.RegionTargets{Targets: map[string]*resourcev1.RegionTarget{"eu-de-1": {Enabled: true}}},
+	})
+	if !errors.Is(err, errOnlyServiceResources) {
+		t.Fatalf("move the bucket: %v, want %v", err, errOnlyServiceResources)
+	}
+	if moved := b.bucketPlacement(t); moved.DesiredRevision != after.DesiredRevision || moved.Region != testRegion {
+		t.Fatalf("placement after the refused move = %s revision %d", moved.Region, moved.DesiredRevision)
+	}
+}
+
+func TestRotateBucketKeysKeepsThePreviousPairForADay(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	first := b.reveal(t)
+	b.sendPending(t, b.agent)
+	rotate := func() {
+		t.Helper()
+		if _, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
+			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
+		}); err != nil {
+			t.Fatalf("rotate: %v", err)
+		}
+	}
+
+	rotate()
+	second := b.reveal(t)
+	data := sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
+	expires, err := time.Parse(time.RFC3339, string(data[locoControllerV1.BucketPreviousKeysExpireAt]))
+	if err != nil || time.Until(expires) < 23*time.Hour || time.Until(expires) > 25*time.Hour {
+		t.Fatalf(
+			"previous keys expire at %q (%v), want in a day",
+			data[locoControllerV1.BucketPreviousKeysExpireAt],
+			err,
+		)
+	}
+	if second.GetAccessKeyId() == first.GetAccessKeyId() ||
+		string(data[locoControllerV1.BucketAccessKeyID]) != second.GetAccessKeyId() ||
+		string(data[locoControllerV1.BucketSecretAccessKey]) != second.GetSecretAccessKey() ||
+		string(data[locoControllerV1.BucketPreviousAccessKeyID]) != first.GetAccessKeyId() ||
+		string(data[locoControllerV1.BucketPreviousSecretAccessKey]) != first.GetSecretAccessKey() {
+		t.Fatalf("env secret after a rotation = %v, want %v then %v", data, second, first)
+	}
+
+	rotate()
+	third := b.reveal(t)
+	data = sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
+	if string(data[locoControllerV1.BucketAccessKeyID]) != third.GetAccessKeyId() ||
+		string(data[locoControllerV1.BucketPreviousAccessKeyID]) != second.GetAccessKeyId() ||
+		string(data[locoControllerV1.BucketPreviousSecretAccessKey]) != second.GetSecretAccessKey() {
+		t.Fatalf("env secret after a second rotation = %v, want %v then %v and no %v", data, third, second, first)
+	}
+}
+
+func TestRevealBucketKeysNeedsWriteAndIsAudited(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	request := &resourcev1.RevealBucketKeysRequest{ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String()}
+	if _, err := b.resources.RevealBucketKeys(b.as(t, genDb.ScopeRead), request); connect.CodeOf(err) !=
+		connect.CodePermissionDenied {
+		t.Fatalf("reveal as a reader: %v, want PermissionDenied", err)
+	}
+	b.reveal(t)
+	var revealed int
+	if err := b.pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM audit_log WHERE action = $1 AND resource_id = $2`, audit.ResourceKeysRevealed, b.bucketID,
+	).Scan(&revealed); err != nil {
+		t.Fatal(err)
+	}
+	if revealed != 1 {
+		t.Fatalf("%d %s records, want 1", revealed, audit.ResourceKeysRevealed)
+	}
+}
+
+func TestBucketOutputsKeepTheSecretKeyOutOfPlainValues(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	keys := b.reveal(t)
+
+	listed, err := b.resources.ListResourceOutputs(b.as(t, genDb.ScopeRead), &resourcev1.ListResourceOutputsRequest{
+		EnvironmentId: b.envID.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outputs *resourcev1.ResourceOutputs
+	for _, resource := range listed.GetResources() {
+		if resource.GetResourceSlug() == testBucketSlug {
+			outputs = resource
+		}
+	}
+	values := map[string]string{}
+	for _, output := range outputs.GetOutputs() {
+		values[output.GetKey()] = output.GetValue()
+		if output.GetSecret() != (output.GetKey() == varref.S3SecretAccessKey) {
+			t.Fatalf("output %s secret = %v", output.GetKey(), output.GetSecret())
+		}
+	}
+	if values[varref.S3Bucket] != testBucketSlug || values[varref.S3Region] != testRegion ||
+		values[varref.S3AccessKeyID] != keys.GetAccessKeyId() || values[varref.S3SecretAccessKey] != "" ||
+		!strings.HasPrefix(values[varref.S3Endpoint], "https://"+testBucketSlug+"-") ||
+		outputs.GetKeysCreatedAt() == nil {
+		t.Fatalf("bucket outputs = %v (keys made %v)", values, outputs.GetKeysCreatedAt())
+	}
+
+	created, err := b.deployVariables(t, b.bucketID, map[string]string{
+		"S3_KEY":    ref(testBucketSlug, varref.S3AccessKeyID),
+		"S3_SECRET": ref(testBucketSlug, varref.S3SecretAccessKey),
+	})
+	if err != nil {
+		t.Fatalf("deploy a consumer: %v", err)
+	}
+	deployment, err := b.queries.GetDeploymentByID(t.Context(), uuid.MustParse(created.GetDeploymentId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deployment.PlainEnv["S3_KEY"] != keys.GetAccessKeyId() || deployment.PlainEnv["S3_SECRET"] != "" ||
+		strings.Contains(string(deployment.Spec), keys.GetSecretAccessKey()) {
+		t.Fatalf("consumer plain env = %v, want only the access key id", deployment.PlainEnv)
+	}
+	apply := sentTo(t, b.sendPending(t, b.agent), b.resourceID)
+	if got := string(apply.GetEnvSecret().GetData()["S3_SECRET"]); got != keys.GetSecretAccessKey() {
+		t.Fatalf("consumer env secret S3_SECRET = %q, want the bucket's secret key", got)
+	}
+}
+
+func TestDeleteBucketRemovesItsPlacementKeysAndEndpoint(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	if _, err := b.resources.DeleteResource(b.as(t, genDb.ScopeAdmin), &resourcev1.DeleteResourceRequest{
+		ResourceId: b.bucketID.String(),
+	}); err != nil {
+		t.Fatalf("delete bucket: %v", err)
+	}
+	var deleted bool
+	if err := b.pool.QueryRow(t.Context(),
+		`SELECT desired_deleted FROM placements WHERE resource_id = $1`, b.bucketID).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	var keys, domains int
+	if err := b.pool.QueryRow(t.Context(), `
+SELECT (SELECT count(*) FROM secrets WHERE resource_id = $1),
+       (SELECT count(*) FROM resource_domains WHERE resource_id = $1)`,
+		b.bucketID).Scan(&keys, &domains); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted || keys != 0 || domains != 0 {
+		t.Fatalf("after delete: placement deleted %v, %d keys, %d domains", deleted, keys, domains)
+	}
+}
+
+func TestBucketStatusFollowsItsPlacement(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	status := func() resourcev1.ResourceStatus {
+		t.Helper()
+		statuses, err := b.resources.environmentStatuses(t.Context(), []uuid.UUID{b.bucketID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return statuses[b.bucketID][0].GetStatus()
+	}
+	if got := status(); got != resourcev1.ResourceStatus_RESOURCE_STATUS_DEPLOYING {
+		t.Fatalf("new bucket status = %s, want DEPLOYING", got)
+	}
+	if _, err := b.pool.Exec(t.Context(),
+		`UPDATE placements SET ready_replicas = 1, status = 'running' WHERE resource_id = $1`, b.bucketID); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(); got != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY {
+		t.Fatalf("ready bucket status = %s, want HEALTHY", got)
+	}
+}
+
+func TestBucketsCountTowardTheWorkspaceResourceLimit(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	var count int32
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM resources WHERE workspace_id = $1`,
+		b.workspaceID(t)).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	counts := limits.Defaults()
+	limits.ResourcesPerWorkspace.Set(counts, count)
+	b.resources.counts = counts
+	_, err := b.resources.CreateResource(b.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
+		WorkspaceId: b.workspaceID(t).String(), Name: "another", Type: resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+		EnvironmentId: b.envID.String(),
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
+			Region: testRegion,
+		}}},
+	})
+	if !errors.Is(err, limits.ErrLimitReached) {
+		t.Fatalf("create past the limit: %v, want %v", err, limits.ErrLimitReached)
+	}
+}
+
+// stubS3 answers path-style S3 requests for the fixture's bucket, recording the access key id
+// each request signs with; ready false answers as a bucket its cluster has not created yet.
+type stubS3 struct {
+	ready   bool
+	objects map[string]string
+	keyIDs  []string
+}
+
+func (s *stubS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if credential := r.Header.Get("Authorization"); credential != "" {
+		_, after, _ := strings.Cut(credential, "Credential=")
+		keyID, _, _ := strings.Cut(after, "/")
+		s.keyIDs = append(s.keyIDs, keyID)
+	}
+	if !s.ready {
+		w.WriteHeader(http.StatusNotFound)
+		writeStub(w, `<Error><Code>NoSuchBucket</Code><Message>no bucket</Message></Error>`)
+		return
+	}
+	key := strings.TrimPrefix(r.URL.Path, "/"+testBucketSlug+"/")
+	switch {
+	case r.Method == http.MethodGet && r.URL.Query().Get("list-type") == "2":
+		writeStub(w, `<ListBucketResult><Name>media</Name><Prefix>photos/</Prefix><KeyCount>3</KeyCount>`+
+			`<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>`+
+			`<CommonPrefixes><Prefix>photos/2026/</Prefix></CommonPrefixes>`+
+			`<Contents><Key>photos/</Key><Size>0</Size><LastModified>2026-12-01T00:00:00Z</LastModified></Contents>`+
+			`<Contents><Key>photos/cat.png</Key><Size>42</Size><LastModified>2026-12-01T00:00:00Z</LastModified></Contents>`+
+			`</ListBucketResult>`)
+	case r.Method == http.MethodHead:
+		if _, ok := s.objects[key]; !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	case r.Method == http.MethodDelete:
+		delete(s.objects, key)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func writeStub(w http.ResponseWriter, body string) {
+	if _, err := w.Write([]byte(body)); err != nil {
+		panic(err)
+	}
+}
+
+// serveObjects points the bucket's endpoint at stub.
+func (b *bucketFixture) serveObjects(t *testing.T, stub *stubS3) {
+	t.Helper()
+	server := httptest.NewTLSServer(stub)
+	t.Cleanup(server.Close)
+	b.resources.buckets.HTTPClient = server.Client()
+	if _, err := b.pool.Exec(t.Context(), `UPDATE resource_domains SET domain = $1 WHERE resource_id = $2`,
+		strings.TrimPrefix(server.URL, "https://"), b.bucketID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	stub := &stubS3{objects: map[string]string{testObjectKey: "meow"}}
+	b.serveObjects(t, stub)
+	ctx := b.as(t, genDb.ScopeWrite)
+	list := &resourcev1.ListBucketObjectsRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Prefix: "photos/",
+	}
+
+	_, err := b.resources.ListBucketObjects(ctx, list)
+	if connect.CodeOf(err) != connect.CodeUnavailable || strings.Contains(err.Error(), "NoSuchBucket") {
+		t.Fatalf("list before the bucket exists: %v, want Unavailable without the S3 cause", err)
+	}
+
+	stub.ready = true
+	page, err := b.resources.ListBucketObjects(ctx, list)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if !slices.Equal(page.GetFolders(), []string{"photos/2026/"}) || len(page.GetObjects()) != 1 ||
+		page.GetObjects()[0].GetKey() != testObjectKey || page.GetObjects()[0].GetSizeBytes() != 42 ||
+		page.GetNextPageToken() != "next" {
+		t.Fatalf("page = %v", page)
+	}
+
+	link, err := b.resources.GetBucketObjectURL(ctx, &resourcev1.GetBucketObjectURLRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: testObjectKey,
+	})
+	keys := b.reveal(t)
+	if err != nil || !strings.Contains(link.GetUrl(), "X-Amz-Signature=") ||
+		strings.Contains(link.GetUrl(), keys.GetSecretAccessKey()) ||
+		time.Until(link.GetExpiresAt().AsTime()) < 59*time.Minute {
+		t.Fatalf("link = %v, %v", link, err)
+	}
+	_, err = b.resources.GetBucketObjectURL(ctx, &resourcev1.GetBucketObjectURLRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: "photos/dog.png",
+	})
+	if connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("link to a missing object: %v, want NotFound", err)
+	}
+
+	if _, err = b.resources.DeleteBucketObject(ctx, &resourcev1.DeleteBucketObjectRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: testObjectKey,
+	}); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, held := stub.objects[testObjectKey]; held {
+		t.Fatal("the object survived its delete")
+	}
+	if len(stub.keyIDs) < 4 {
+		t.Fatalf("stub saw %d signed requests, want every request signed", len(stub.keyIDs))
+	}
+	for _, keyID := range stub.keyIDs {
+		if keyID != keys.GetAccessKeyId() {
+			t.Fatalf("a request signed with %q, want the bucket's key %q", keyID, keys.GetAccessKeyId())
+		}
+	}
+}
+
+func TestDeleteBucketObjectNeedsWrite(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	_, err := b.resources.DeleteBucketObject(b.as(t, genDb.ScopeRead), &resourcev1.DeleteBucketObjectRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: "a",
+	})
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("delete as a reader: %v, want PermissionDenied", err)
+	}
+}

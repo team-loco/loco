@@ -77,6 +77,13 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_APPLY_RETRY_DELAY` | `300` | Seconds between those sends. |
 | `LOCO_WORKSPACE_NAMESPACE_GRACE` | `24h` | How long an environment keeps its namespace after its last placement leaves a cluster. The agent deletes the namespace once its Applications finish cleanup. Deleted environments are excluded immediately. |
 
+## Buckets
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `LOCO_BUCKET_VOLUME_SIZE` | `10Gi` | Volume a new bucket stores its objects on, as a Kubernetes quantity. A bucket keeps the size it was created with. |
+| `LOCO_BUCKET_LINK_TTL` | `1h` | How long a download link the console makes for a bucket object works. |
+
 ## Builds and images
 
 | Variable | Default | Effect |

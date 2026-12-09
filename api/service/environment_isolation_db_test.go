@@ -266,6 +266,8 @@ func TestDeletionWaitsForAnotherEnvironmentsPlacement(t *testing.T) {
 			resourceServer := NewResourceServer(
 				f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil,
 				nil,
+				nil,
+				BucketConfig{},
 			)
 			admin := reqctx.WithPrincipal(ctx, reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
 			var deleteErr error

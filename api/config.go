@@ -31,6 +31,7 @@ import (
 	"github.com/team-loco/loco/internal/workloadplatform"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"golang.org/x/mod/semver"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 var (
@@ -73,6 +74,9 @@ const (
 	// The worker chart's builds.maxContextSize and builds.maxContextFiles defaults.
 	defaultSourceMaxContextBytes = 1 << 30
 	defaultSourceMaxContextFiles = 200000
+
+	defaultBucketVolumeSize = "10Gi"
+	defaultBucketLinkTTL    = time.Hour
 
 	defaultServiceCPU         = "100m"
 	defaultServiceMemory      = "256Mi"
@@ -262,6 +266,8 @@ type APIConfig struct {
 	DeploymentMode        configv1.DeploymentMode
 	PprofAddr             string
 	SourceBucket          sourcebucket.Config
+	// Buckets holds what buckets are created with; main adds the client that reaches them.
+	Buckets               service.BucketConfig
 	SourceMaxBytes        int64
 	SourceMaxContextBytes int64
 	SourceMaxContextFiles int32
@@ -396,6 +402,7 @@ func newAPIConfig() *APIConfig {
 		DeploymentMode:        newDeploymentMode(),
 		PprofAddr:             envconfig.String("PPROF_ADDR", ""),
 		SourceBucket:          sourceBucket,
+		Buckets:               newBucketConfig(),
 		SourceMaxBytes:        sourceMaxBytes,
 		SourceMaxContextBytes: envconfig.PositiveInt64("LOCO_SOURCE_MAX_CONTEXT_BYTES", defaultSourceMaxContextBytes),
 		SourceMaxContextFiles: envconfig.PositiveInt32("LOCO_SOURCE_MAX_CONTEXT_FILES", defaultSourceMaxContextFiles),
@@ -685,6 +692,17 @@ func applyAttemptsEnv() int32 {
 		panic(fmt.Errorf("LOCO_APPLY_ATTEMPTS %d exceeds %d", attempts, maxApplyAttempts))
 	}
 	return attempts
+}
+
+func newBucketConfig() service.BucketConfig {
+	volumeSize := envconfig.String("LOCO_BUCKET_VOLUME_SIZE", defaultBucketVolumeSize)
+	if quantity, err := resource.ParseQuantity(volumeSize); err != nil || quantity.Sign() <= 0 {
+		panic(fmt.Errorf("LOCO_BUCKET_VOLUME_SIZE %q is not a positive quantity", volumeSize))
+	}
+	return service.BucketConfig{
+		VolumeSize: volumeSize,
+		LinkTTL:    envconfig.PositiveDuration("LOCO_BUCKET_LINK_TTL", defaultBucketLinkTTL),
+	}
 }
 
 func newServiceDefaults() servicedefaults.Defaults {

@@ -58,6 +58,8 @@ func updateResourceRegions(
 		limits.Defaults(),
 		nil,
 		nil,
+		nil,
+		BucketConfig{},
 	)
 	ctx := reqctx.WithPrincipal(
 		t.Context(),
@@ -443,6 +445,8 @@ func TestRegionUpdatesRetainDeploymentPlatformAfterTargetChanges(t *testing.T) {
 				limits.Defaults(),
 				nil,
 				nil,
+				nil,
+				BucketConfig{},
 			)
 			ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 				ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
