@@ -12318,7 +12318,7 @@
           "params"
         ],
         "additionalProperties": false,
-        "description": "metrics.group_exclusive // group_by excludes sum_pods\nmetrics.top_groups // top_groups needs group_by\n"
+        "description": "metrics.group_exclusive // group_by excludes sum_pods\nmetrics.group_or_attribute // group_by and params.group_by_attribute exclude each other\nmetrics.top_groups // top_groups needs group_by\n"
       },
       "loco.admin.v1.QueryTraceBucketsRequest": {
         "type": "object",
@@ -20869,7 +20869,7 @@
           "aggregation": {
             "type": "string",
             "title": "aggregation",
-            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\"). rate is the\n per-second increase of a monotonic sum or of a histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\n"
+            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"last\", \"rate\"). last is\n the newest sample in each bucket. rate is the per-second increase of a monotonic sum or of a\n histogram's observation count.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, last, rate\n"
           },
           "region": {
             "type": "string",
@@ -20916,6 +20916,13 @@
             "title": "attribute_in",
             "maxItems": 8,
             "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
+          },
+          "groupByAttribute": {
+            "type": "string",
+            "title": "group_by_attribute",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.]*$",
+            "description": "Keeps each value of this data point attribute in its own series, labelled with it; the 20\n largest values over the range are kept and the rest fold into one series marked rest."
           }
         },
         "title": "QueryMetricsParams",
@@ -20954,7 +20961,7 @@
           "params"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\nmetrics.pod_or_attribute // by_pod and params.group_by_attribute exclude each other\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",
@@ -21018,6 +21025,11 @@
             "title": "path",
             "maxLength": 256,
             "description": "Case-sensitive substring of the path, without its query string, or of its route template.\n Empty matches all paths."
+          },
+          "combinePaths": {
+            "type": "boolean",
+            "title": "combine_paths",
+            "description": "Merges every path into one bucket per region and interval, whose path is empty."
           }
         },
         "title": "QueryRequestMetricsRequest",
@@ -21188,6 +21200,52 @@
               }
             ],
             "title": "p99_millis"
+          },
+          "bytesIn": {
+            "type": "string",
+            "title": "bytes_in",
+            "format": "int64",
+            "description": "Request and response body bytes."
+          },
+          "bytesOut": {
+            "type": "string",
+            "title": "bytes_out",
+            "format": "int64"
+          },
+          "ttfbP50Millis": {
+            "oneOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "title": "ttfb_p50_millis",
+            "description": "Time to the first byte of the upstream's response; NaN when no request got one."
+          },
+          "ttfbP95Millis": {
+            "oneOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "title": "ttfb_p95_millis"
           }
         },
         "title": "RequestMetricBucket",

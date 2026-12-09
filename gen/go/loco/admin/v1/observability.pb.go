@@ -363,13 +363,14 @@ const file_loco_admin_v1_observability_proto_rawDesc = "" +
 	"\x16QueryLogBucketsRequest\x12L\n" +
 	"\x06params\x18\x01 \x01(\v2,.loco.observability.v1.QueryLogBucketsParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\"P\n" +
 	"\x0fTailLogsRequest\x12=\n" +
-	"\x06params\x18\x01 \x01(\v2%.loco.observability.v1.TailLogsParamsR\x06params\"\x9b\x03\n" +
+	"\x06params\x18\x01 \x01(\v2%.loco.observability.v1.TailLogsParamsR\x06params\"\xb1\x04\n" +
 	"\x13QueryMetricsRequest\x12I\n" +
 	"\x06params\x18\x01 \x01(\v2).loco.observability.v1.QueryMetricsParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\x12G\n" +
 	"\bgroup_by\x18\x02 \x01(\x0e2\".loco.observability.v1.MetricGroupB\b\xbaH\x05\x82\x01\x02\x10\x01R\agroupBy\x12(\n" +
 	"\n" +
-	"top_groups\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\ttopGroups:\xc5\x01\xbaH\xc1\x01\x1ab\n" +
-	"\x17metrics.group_exclusive\x12\x1agroup_by excludes sum_pods\x1a+this.group_by == 0 || !this.params.sum_pods\x1a[\n" +
+	"top_groups\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\ttopGroups:\xdb\x02\xbaH\xd7\x02\x1ab\n" +
+	"\x17metrics.group_exclusive\x12\x1agroup_by excludes sum_pods\x1a+this.group_by == 0 || !this.params.sum_pods\x1a\x93\x01\n" +
+	"\x1ametrics.group_or_attribute\x129group_by and params.group_by_attribute exclude each other\x1a:this.group_by == 0 || this.params.group_by_attribute == ''\x1a[\n" +
 	"\x12metrics.top_groups\x12\x19top_groups needs group_by\x1a*this.top_groups == 0 || this.group_by != 0\"\\\n" +
 	"\x11ListTracesRequest\x12G\n" +
 	"\x06params\x18\x01 \x01(\v2'.loco.observability.v1.ListTracesParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\"j\n" +
