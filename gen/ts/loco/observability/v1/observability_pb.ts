@@ -945,7 +945,8 @@ export type QueryMetricsParams = Message<"loco.observability.v1.QueryMetricsPara
   /**
    * Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
    * the per-second increase of a monotonic sum or of a histogram's observation count. increase is the
-   * same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it.
+   * same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it;
+   * it reads samples before end_time, so back-to-back ranges count each increment once.
    *
    * @generated from field: string aggregation = 5;
    */
@@ -1040,7 +1041,8 @@ export type QueryMetricsParamsJson = {
   /**
    * Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
    * the per-second increase of a monotonic sum or of a histogram's observation count. increase is the
-   * same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it.
+   * same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it;
+   * it reads samples before end_time, so back-to-back ranges count each increment once.
    *
    * @generated from field: string aggregation = 5;
    */

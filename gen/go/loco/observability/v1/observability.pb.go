@@ -1334,7 +1334,8 @@ type QueryMetricsParams struct {
 	IntervalSeconds int32 `protobuf:"varint,4,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
 	// Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
 	// the per-second increase of a monotonic sum or of a histogram's observation count. increase is the
-	// same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it.
+	// same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it;
+	// it reads samples before end_time, so back-to-back ranges count each increment once.
 	Aggregation string `protobuf:"bytes,5,opt,name=aggregation,proto3" json:"aggregation,omitempty"`
 	// Region to filter by, matching the loco.region attribute each cluster's collectors stamp
 	// on its telemetry. Empty means every region.

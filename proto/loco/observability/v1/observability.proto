@@ -264,7 +264,8 @@ message QueryMetricsParams {
 
   // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
   // the per-second increase of a monotonic sum or of a histogram's observation count. increase is the
-  // same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it.
+  // same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it;
+  // it reads samples before end_time, so back-to-back ranges count each increment once.
   string aggregation = 5 [(buf.validate.field).cel = {
     id: "aggregation.valid_values"
     message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate, increase"

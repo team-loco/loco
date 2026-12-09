@@ -194,10 +194,11 @@ test("request totals show the recorded count while rates stay per second", async
 	});
 	await renderControls(api, "&view=metrics&range=1h");
 	const card = page.getByRole("region", { name: "Requests", exact: true });
-	const headline = () => card.element().querySelector(":scope > div.font-mono")?.textContent;
-	await expect.poll(headline).toBe("0.04req/s");
+	const legend = card.getByRole("listitem");
+	await expect.element(legend.getByText("0.04req/s", { exact: true })).toBeVisible();
 	await card.getByRole("button", { name: "Total", exact: true }).click();
-	await expect.poll(headline).toBe("3 requests");
+	await expect.element(legend.getByText("3 requests", { exact: true })).toBeVisible();
+	await expect.element(card.getByText("2.64 requests", { exact: true })).not.toBeInTheDocument();
 	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.params?.aggregation).toBe("increase");
 });
 
