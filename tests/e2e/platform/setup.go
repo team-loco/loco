@@ -95,6 +95,9 @@ func (p *Platform) up(ctx context.Context) error {
 	if err := p.resetClusterState(ctx); err != nil {
 		return err
 	}
+	if err := p.reachBuckets(ctx); err != nil {
+		return err
+	}
 	logf("Starting the API, signing in and enrolling the cluster")
 	p.Webhook = startWebhookReceiver()
 	if err := p.StartAPI(ctx); err != nil {
@@ -119,10 +122,8 @@ func (p *Platform) up(ctx context.Context) error {
 			return err
 		}
 	}
-	if p.Observability || p.ApplicationFallback {
-		if err := p.forwardGateway(ctx); err != nil {
-			return err
-		}
+	if err := p.forwardGateway(ctx); err != nil {
+		return err
 	}
 	if err := p.startObsProxy(ctx); err != nil {
 		return err
@@ -583,8 +584,12 @@ func (p *Platform) resetClusterState(ctx context.Context) error {
 	return err
 }
 
-// forwardGateway forwards the Envoy proxy Service to the host for requests from the tests.
+// forwardGateway forwards the Envoy proxy Service to the host for requests from the tests, in the
+// shards that send them.
 func (p *Platform) forwardGateway(ctx context.Context) error {
+	if !p.Observability && !p.ApplicationFallback && !p.Buckets {
+		return nil
+	}
 	service, err := p.Kubectl(ctx, "-n", locoNamespace, "get", "services", "-l", gatewaySelector, "-o", "name")
 	if err != nil {
 		return err
