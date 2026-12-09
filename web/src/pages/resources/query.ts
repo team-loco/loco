@@ -6,6 +6,7 @@ import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceS
 import {
 	ResourceOrder,
 	ResourceStatus,
+	type ResourceType,
 	type ListWorkspaceResourcesRequestSchema,
 	type ResourceFacets,
 } from "@gen/loco/resource/v1/resource_pb";
@@ -116,4 +117,13 @@ export function useResourcePage(
 		if (!listed.query.isPlaceholderData) onTokens(page);
 	});
 	return { listed, pager, allRegions: allRegionsInput === undefined ? listed.total : regionsTotal };
+}
+
+/** How many resources of one type the input's filters match, undefined until counted or when not wanted. */
+export function useTypeCount(input: ResourcesInput, type: ResourceType, enabled: boolean): number | undefined {
+	return useConnectQuery(
+		listWorkspaceResources,
+		enabled ? { ...input, type, pageSize: 1, includeTotalCount: true } : skipToken,
+		{ placeholderData: keepPreviousData },
+	).data?.totalCount;
 }

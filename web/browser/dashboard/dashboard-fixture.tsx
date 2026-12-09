@@ -29,7 +29,7 @@ import { Resources } from "@/pages/Resources";
 import { FakeApi, renderConsole } from "../fixture";
 
 export const desktop = [1280, 900] as const;
-export const resourcesTable = () => page.getByRole("table", { name: "Resources", exact: true });
+export const resourcesTable = () => page.getByRole("table", { name: /^(Resources|Services)$/ });
 
 export const longName = "responsive-resource-with-a-deliberately-long-name";
 export const lastName = "responsive-second-resource";
@@ -97,7 +97,7 @@ const records = resources.map((resource, i) =>
 );
 export const base = "/org/org-1/wks/wks-1";
 export const views = {
-	dashboard: { ui: <Dashboard />, route: base, path: "/org/:orgId/wks/:workspaceId", table: "Resources" },
+	dashboard: { ui: <Dashboard />, route: base, path: "/org/:orgId/wks/:workspaceId", table: "Services" },
 	resources: {
 		ui: <Resources />,
 		route: `${base}/resources`,

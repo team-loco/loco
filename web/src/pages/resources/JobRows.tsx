@@ -1,36 +1,32 @@
-import { useQuery } from "@connectrpc/connect-query";
-import { keepPreviousData } from "@tanstack/react-query";
-import { ArrowRightIcon } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import type { ColumnSort } from "@tanstack/react-table";
+import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
-import { listWorkspaceResources, queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { type JobActivity, type Resource, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
-import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Section } from "@/components/design/Page";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
-import { resourcePath, resourcesPath } from "@/lib/routes";
+import { resourcePath } from "@/lib/routes";
 import { formatDateTime, formatDuration, formatHourMinute, formatRelative, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
+import { timelineTicks } from "@/pages/dashboard/job-timeline";
 import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/job/chart";
 import { runDurationMs } from "@/pages/job/runs";
 import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
-import { timelineTicks } from "./job-timeline";
-import { ALL } from "@/pages/resources/table";
+import { Regions, useCells } from "./cells";
+import { GroupHeading } from "./GroupHeading";
+import { RowActions } from "./RowActions";
+import { ENV_PREFIX, regionNames, serverSorting, type ResourceRow } from "./table";
 
-import { viewAllSearch } from "./resource-rows";
-
-const JOB_LIST_POLL_MS = 15_000;
-const MAX_JOBS = 50;
 const DAY_MS = 86_400_000;
 const PAST_BUCKETS = 200;
 
@@ -117,25 +113,27 @@ function nextCell(
 }
 
 function columns(
-	environmentId: string,
+	environment: Environment,
 	activities: ReadonlyMap<string, JobActivity>,
 	nowMs: number,
 	pref: ReturnType<typeof useTimePreferences>,
-): DataColumn<Resource>[] {
-	const pausedOf = (resource: Resource) => {
+): DataColumn<ResourceRow>[] {
+	const environmentId = environment.id;
+	const pausedOf = ({ resource }: ResourceRow) => {
 		const job = configuredJob(resource, environmentId);
 		return job?.paused === true && !isManualJob(job.schedule);
 	};
-	const lastOf = (resource: Resource) =>
+	const lastOf = ({ resource }: ResourceRow) =>
 		activities.get(resource.id)?.lastFinishedRun ?? jobSnapshot(environmentStatus(resource, environmentId)).last;
 	return [
 		{
-			id: "status",
+			id: `${ENV_PREFIX}${environment.slug}`,
 			header: "Status",
 			size: 120,
-			meta: { fit: true },
+			accessorFn: (row) => row.cells.get(environmentId)?.status,
+			meta: { fit: true, label: "Status" },
 			cell: ({ row }) => {
-				const snap = jobSnapshot(environmentStatus(row.original, environmentId));
+				const snap = jobSnapshot(environmentStatus(row.original.resource, environmentId));
 				return (
 					<StatusBadge
 						{...JOB_STATE_STYLE[
@@ -143,7 +141,7 @@ function columns(
 								pausedOf(row.original),
 								snap.actives,
 								lastOf(row.original),
-								configuredJob(row.original, environmentId)?.schedule ?? "",
+								configuredJob(row.original.resource, environmentId)?.schedule ?? "",
 							)
 						]}
 					/>
@@ -154,14 +152,16 @@ function columns(
 			id: "name",
 			header: "Job",
 			size: 230,
+			accessorFn: (row) => row.resource.name,
 			meta: { primary: true },
 			cell: ({ row }) => {
-				const config = configuredJob(row.original, environmentId);
+				const { resource } = row.original;
+				const config = configuredJob(resource, environmentId);
 				const schedule = config?.schedule ?? "";
 				const tz = (config?.timeZone ?? "") || "UTC";
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText text={row.original.name} className="text-[14.5px] font-medium text-foreground" />
+						<CellText text={resource.name} className="text-[14.5px] font-medium text-foreground" />
 						<CellText
 							text={isManualJob(schedule) ? "" : `${describeSchedule(schedule)}, ${tz}`}
 							className="text-[12px] text-fg3"
@@ -169,6 +169,14 @@ function columns(
 					</div>
 				);
 			},
+		},
+		{
+			id: "regions",
+			header: "Region",
+			size: 110,
+			accessorFn: (row) => regionNames(row)[0] ?? "",
+			meta: { fit: true },
+			cell: ({ row }) => <Regions row={row.original} />,
 		},
 		{
 			id: "timeline",
@@ -180,15 +188,17 @@ function columns(
 				</span>
 			),
 			size: 300,
+			enableSorting: false,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) => (
-				<Timeline activity={activities.get(row.original.id)} paused={pausedOf(row.original)} nowMs={nowMs} />
+				<Timeline activity={activities.get(row.original.resource.id)} paused={pausedOf(row.original)} nowMs={nowMs} />
 			),
 		},
 		{
 			id: "last",
 			header: "Last run",
 			size: 170,
+			enableSorting: false,
 			meta: { fit: true },
 			cell: ({ row }) => {
 				const last = lastOf(row.original);
@@ -216,9 +226,10 @@ function columns(
 			id: "next",
 			header: "Next run",
 			size: 150,
+			enableSorting: false,
 			meta: { fit: true },
 			cell: ({ row }) => {
-				const { text, sub } = nextCell(activities.get(row.original.id), pausedOf(row.original), nowMs, pref);
+				const { text, sub } = nextCell(activities.get(row.original.resource.id), pausedOf(row.original), nowMs, pref);
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<CellText text={text} className="font-mono text-[12.5px]" />
@@ -227,91 +238,65 @@ function columns(
 				);
 			},
 		},
+		{
+			id: "actions",
+			cell: ({ row }) => <RowActions row={row.original} />,
+			enableHiding: false,
+			meta: { pinEnd: true },
+		},
 	];
 }
 
-/** The jobs of an environment, each with its last 24 hours of runs and next 24 hours of schedule on one line. */
-export function JobsSection({
-	orgId,
-	workspaceId,
-	environmentId,
-	envName,
-	nowMs,
+/** The jobs of a page of resources, each with its last 24 hours of runs and next 24 hours of schedule on one line. */
+export function JobsGroup({
+	rows,
+	count,
+	environment,
+	sorting,
+	onSort,
 }: {
-	orgId: string;
-	workspaceId: string;
-	environmentId: string;
-	envName: string;
-	nowMs: number;
+	rows: ResourceRow[];
+	count: number | undefined;
+	environment: Environment;
+	sorting: ColumnSort[];
+	onSort: (sort: ColumnSort) => void;
 }) {
+	const { orgId, workspaceId, nowMs } = useCells();
 	const pref = useTimePreferences();
 	const navigate = useNavigate();
-	const listed = useQuery(
-		listWorkspaceResources,
-		{
-			workspaceId,
-			environmentId,
-			environmentScoped: true,
-			type: ResourceType.JOB,
-			pageSize: MAX_JOBS,
-			includeTotalCount: true,
-		},
-		{ placeholderData: keepPreviousData, refetchInterval: JOB_LIST_POLL_MS },
-	);
-	const jobs = listed.data?.resources ?? [];
 	const { query: activity } = useJobActivity({
-		environmentId,
-		resourceIds: jobs.map((c) => c.id),
+		environmentId: environment.id,
+		resourceIds: rows.map((row) => row.resource.id),
 		windowMs: DAY_MS,
 		bucketCount: PAST_BUCKETS,
 		nowMs,
 	});
 	const activities = new Map((activity.data?.jobs ?? []).map((c) => [c.resourceId, c]));
 	const table = useDataTable("dashboard-jobs", {
-		columns: columns(environmentId, activities, nowMs, pref),
-		data: jobs,
-		getRowId: (resource) => resource.id,
+		columns: columns(environment, activities, nowMs, pref),
+		data: rows,
+		getRowId: (row) => row.resource.id,
+		...serverSorting(sorting, onSort),
 	});
-	if (listed.error !== null)
-		return (
-			<Section title="Jobs">
-				<ErrorState error={listed.error} what="the jobs" rpc={listWorkspaceResources} onRetry={listed.refetch} />
-			</Section>
-		);
-	if (jobs.length === 0) return null;
-	const failure = activity.error;
 	return (
-		<Section
-			title="Jobs"
-			count={listed.data?.totalCount ?? jobs.length}
-			actions={
-				<Button
-					variant="outline"
-					size="sm"
-					nativeButton={false}
-					render={
-						<Link
-							to={`${resourcesPath(orgId, workspaceId)}${viewAllSearch(envName, { query: "", status: ALL, region: ALL, type: "job" })}`}
-						/>
-					}
-				>
-					View all
-					<ArrowRightIcon />
-				</Button>
-			}
-		>
-			{failure !== null && (
-				<ErrorState error={failure} what="job activity" rpc={queryJobActivity} onRetry={activity.refetch} />
+		<>
+			<GroupHeading kind="job" count={count} />
+			{activity.error !== null && (
+				<ErrorState
+					error={activity.error}
+					what="job activity"
+					rpc={queryJobActivity}
+					onRetry={async () => await activity.refetch()}
+				/>
 			)}
 			<DataTable
 				table={table}
 				label="Jobs"
-				loading={listed.isPending}
 				rowAction="navigate"
 				onRowClick={(row) => {
-					void navigate(resourcePath(orgId, workspaceId, row.original.id, { env: envName }));
+					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }));
 				}}
 			/>
-		</Section>
+		</>
 	);
 }

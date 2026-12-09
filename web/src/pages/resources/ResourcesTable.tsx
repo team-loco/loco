@@ -2,13 +2,18 @@ import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { listRegions, listResourceAllocations } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { RegionAvailability, type ListResourceAllocationsResponse } from "@gen/loco/resource/v1/resource_pb";
+import {
+	RegionAvailability,
+	ResourceType,
+	type ListResourceAllocationsResponse,
+} from "@gen/loco/resource/v1/resource_pb";
 import { reservationLabel } from "@/lib/reservation";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
 import { useTransport } from "@connectrpc/connect-query";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon, XIcon } from "lucide-react";
-import { functionalUpdate } from "@tanstack/react-table";
+import type { ReactNode } from "react";
+import { functionalUpdate, type ColumnSort } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { useQueryStates } from "nuqs";
 import { useLocation, useNavigate } from "react-router";
@@ -37,9 +42,13 @@ import { msToTimestamp } from "@/lib/time";
 import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
 import { userLabel } from "@/lib/user";
 
+import { BucketsGroup } from "./BucketRows";
 import { ResourceCellContext, rowPath } from "./cells";
 import { resourceColumns } from "./columns";
-import { resourcesOrder, shownDrafts, statusCounts, statusInput, useResourcePage } from "./query";
+import { GroupHeading } from "./GroupHeading";
+import { JobsGroup } from "./JobRows";
+import { resourcesOrder, shownDrafts, statusCounts, statusInput, useResourcePage, useTypeCount } from "./query";
+import { useBucketUsage } from "./useBucketUsage";
 import { ResourceSearch, StatusFilter } from "./ResourceFilters";
 import {
 	ALL,
@@ -49,6 +58,7 @@ import {
 	DRAFT,
 	filtersActive,
 	FILTER_URL_KEYS,
+	groupOf,
 	PAGE_SIZES,
 	tableParsers,
 	typeInput,
@@ -69,11 +79,17 @@ export function ResourcesTable({
 	orgId,
 	workspaceId,
 	title,
+	actions,
+	grouped = false,
 }: {
 	orgId: string;
 	workspaceId: string;
 	/** Heads the table with this title and the number of matching resources; the resources page has its own heading. */
 	title?: string;
+	/** Controls in the title's row. */
+	actions?: ReactNode;
+	/** Lists services, jobs and buckets as groups, each with its own columns, instead of one table. */
+	grouped?: boolean;
 }) {
 	const navigate = useNavigate();
 	const { search: locationSearch } = useLocation();
@@ -105,7 +121,7 @@ export function ResourcesTable({
 	const creators = new Map(
 		(members.data?.members ?? []).map((m) => [m.userId, userLabel({ name: m.userName, email: m.userEmail })]),
 	);
-	const columns = useMemo(() => resourceColumns(environments, active), [environments, active]);
+	const columns = useMemo(() => resourceColumns(environments, active, grouped), [environments, active, grouped]);
 	const parsers = useMemo(() => tableParsers(columns), [columns]);
 	const [state, setState] = useQueryStates(parsers, {
 		history: "replace",
@@ -184,6 +200,28 @@ export function ResourcesTable({
 	const serverRows = draftsOnly ? [] : buildRows(resources, deployments, environments, active?.id);
 	const draftCount = shownDrafts(drafts, { ...filter, status: DRAFT }).length;
 	const data: ListRow[] = [...serverRows, ...(state.page.length === 0 ? shownDrafts(drafts, filter) : [])];
+	const groupEnv = grouped ? active : undefined;
+	const serviceRows = data.filter((row) => groupOf(row) === "service");
+	const jobRows = serverRows.filter((row) => groupOf(row) === "job");
+	const bucketRows = serverRows.filter((row) => groupOf(row) === "bucket");
+	const typeCountInput = { ...counted, ...statusInput(filter.status) };
+	const jobCount = useTypeCount(typeCountInput, ResourceType.JOB, groupEnv !== undefined && jobRows.length > 0);
+	const bucketCount = useTypeCount(
+		typeCountInput,
+		ResourceType.BUCKET,
+		groupEnv !== undefined && bucketRows.length > 0,
+	);
+	const serviceTotal = useTypeCount(
+		typeCountInput,
+		ResourceType.SERVICE,
+		groupEnv !== undefined && serviceRows.length > 0,
+	);
+	const serviceCount = serviceTotal === undefined ? undefined : serviceTotal + serviceRows.filter(isDraftRow).length;
+	const buckets = useBucketUsage(
+		workspaceId,
+		active?.id ?? "",
+		bucketRows.map((row) => row.resource.id),
+	);
 	const facets = listed.counts?.facets;
 	const counts = statusCounts(listed.total, facets, draftCount);
 	const matched = facets === undefined && !draftsOnly ? undefined : (counts.get(filter.status) ?? 0);
@@ -196,7 +234,7 @@ export function ResourcesTable({
 	const sorting = [state.sort];
 	const table = useDataTable("resources", {
 		columns,
-		data,
+		data: groupEnv === undefined ? data : serviceRows,
 		getRowId: rowId,
 		state: { sorting, columnVisibility: state.cols },
 		manualSorting: true,
@@ -227,6 +265,10 @@ export function ResourcesTable({
 		})),
 	];
 	const hasFilters = filtersActive(filter);
+	const onSort = (sort: ColumnSort) => {
+		void setState({ sort, page: null });
+	};
+	const showServices = groupEnv === undefined || serviceRows.length > 0 || data.length === 0;
 
 	const filters = (
 		<>
@@ -261,6 +303,7 @@ export function ResourcesTable({
 		<Section
 			title={title}
 			count={title === undefined ? undefined : matched}
+			actions={actions}
 			filters={filters}
 			search={
 				<ResourceSearch
@@ -302,31 +345,47 @@ export function ResourcesTable({
 								loading: traffic.isLoading,
 								failed: traffic.error !== null,
 							},
+							buckets,
 						}}
 					>
-						<DataTable
-							table={table}
-							label="Resources"
-							loading={listed.query.isPending || listed.resetting}
-							onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, locationSearch))}
-							rowAction="navigate"
-							className="[--row-h:62px]"
-							empty={
-								<EmptyState
-									icon={<SearchXIcon />}
-									title="No resources match"
-									query={filter.query.trim()}
-									action={
-										hasFilters && (
-											<Button variant="outline" onClick={clearFilters}>
-												<XIcon />
-												Clear filters
-											</Button>
-										)
-									}
-								/>
-							}
-						/>
+						{groupEnv !== undefined && serviceRows.length > 0 && <GroupHeading kind="service" count={serviceCount} />}
+						{showServices && (
+							<DataTable
+								table={table}
+								label={groupEnv !== undefined && serviceRows.length > 0 ? "Services" : "Resources"}
+								loading={listed.query.isPending || listed.resetting}
+								onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, locationSearch))}
+								rowAction="navigate"
+								className="[--row-h:62px]"
+								empty={
+									<EmptyState
+										icon={<SearchXIcon />}
+										title="No resources match"
+										query={filter.query.trim()}
+										action={
+											hasFilters && (
+												<Button variant="outline" onClick={clearFilters}>
+													<XIcon />
+													Clear filters
+												</Button>
+											)
+										}
+									/>
+								}
+							/>
+						)}
+						{groupEnv !== undefined && jobRows.length > 0 && (
+							<JobsGroup rows={jobRows} count={jobCount} environment={groupEnv} sorting={sorting} onSort={onSort} />
+						)}
+						{groupEnv !== undefined && bucketRows.length > 0 && (
+							<BucketsGroup
+								rows={bucketRows}
+								count={bucketCount}
+								environment={groupEnv}
+								sorting={sorting}
+								onSort={onSort}
+							/>
+						)}
 					</ResourceCellContext>
 					<Pager
 						{...pager}

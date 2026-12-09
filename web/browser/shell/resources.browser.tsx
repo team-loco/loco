@@ -47,8 +47,8 @@ test("dashboard: name sorting sends descending order", async () => {
 	const api = shellApi();
 	await renderShell(`${base}?env=production`, api);
 	const name = page
-		.getByRole("table", { name: "Resources", exact: true })
-		.getByRole("button", { name: "Resource", exact: true });
+		.getByRole("table", { name: "Services", exact: true })
+		.getByRole("button", { name: "Service", exact: true });
 	await expect.element(name).toBeVisible();
 	name.element().focus();
 	await userEvent.keyboard("{Enter}{Enter}");

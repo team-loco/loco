@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { createLoader, createSerializer } from "nuqs";
 import { DeploymentSchema, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentSchema } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceSchema, ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceStatus, ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 
@@ -20,6 +20,7 @@ import {
 	FILTER_URL_KEYS,
 	cellSummary,
 	draftRows,
+	groupOf,
 	linkEnvironment,
 	replicasLabel,
 	tableParsers,
@@ -183,6 +184,32 @@ describe("buildRows", () => {
 		const cell = row?.cells.get("e-prod");
 		if (cell === undefined) throw new Error("no production cell");
 		expect(cellSummary(cell)).toBe("no region");
+	});
+});
+
+describe("bucket rows", () => {
+	const bucket = create(ResourceSchema, {
+		id: "uploads",
+		name: "uploads",
+		type: ResourceType.BUCKET,
+		domains: [{ domain: "uploads.onloco.app", environmentId: "e-prod" }],
+		environments: [{ environmentId: "e-prod", spec: { spec: { case: "bucket", value: { region: "us-east-1" } } } }],
+		environmentStatuses: [{ environmentId: "e-prod", status: ResourceStatus.HEALTHY, regions: [{ region: "x" }] }],
+	});
+
+	test("a bucket's cell carries its configured region and its row has no address", () => {
+		const [row] = buildRows([bucket], [[]], envs, "e-prod");
+		expect(row?.cells.get("e-prod")?.bucketRegion).toBe("us-east-1");
+		expect(row?.cells.get("e-prod")?.regions).toEqual(["us-east-1"]);
+		expect(row?.address).toBeNull();
+		expect(row?.replicas).toBeNull();
+	});
+
+	test("rows group by type, with drafts and every other type among the services", () => {
+		const job = create(ResourceSchema, { id: "j", name: "j", type: ResourceType.JOB });
+		const rows = [...buildRows([bucket, job, resource("api")], [[], [], []], envs, undefined)];
+		expect(rows.map(groupOf)).toEqual(["bucket", "job", "service"]);
+		expect(groupOf(draftRows([draft("web")], "e-prod", undefined, [], "")[0]!)).toBe("service");
 	});
 });
 

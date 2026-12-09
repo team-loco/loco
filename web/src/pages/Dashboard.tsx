@@ -28,7 +28,6 @@ import {
 } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
-import { JobsSection } from "@/pages/dashboard/JobsSection";
 import { ResourcesTable } from "@/pages/resources/ResourcesTable";
 import { tableSearch } from "@/pages/resources/table";
 import { Totals } from "@/pages/dashboard/Totals";
@@ -143,26 +142,22 @@ export function Dashboard() {
 						hrefFor={hrefFor}
 						nowMs={nowMs}
 					/>
-					<div className="flex flex-col gap-3">
-						<ResourcesTable orgId={orgId} workspaceId={workspaceId} title="Resources" />
-						<Button
-							variant="outline"
-							size="sm"
-							className="self-end"
-							nativeButton={false}
-							render={<Link to={`${resourcesPath(orgId, workspaceId)}${tableSearch(search)}`} />}
-						>
-							View all
-							<ArrowRightIcon />
-						</Button>
-					</div>
-					<JobsSection
-						key={active.id}
+					<ResourcesTable
 						orgId={orgId}
 						workspaceId={workspaceId}
-						environmentId={active.id}
-						envName={active.slug}
-						nowMs={nowMs}
+						title="Resources"
+						grouped
+						actions={
+							<Button
+								variant="outline"
+								size="sm"
+								nativeButton={false}
+								render={<Link to={`${resourcesPath(orgId, workspaceId)}${tableSearch(search)}`} />}
+							>
+								View all
+								<ArrowRightIcon />
+							</Button>
+						}
 					/>
 					<RecentDeployments
 						orgId={orgId}
