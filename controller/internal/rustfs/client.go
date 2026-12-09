@@ -16,6 +16,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -36,12 +37,16 @@ const (
 	typeJSON        = "application/json"
 	typeXML         = "application/xml"
 	userEnabled     = "enabled"
+	unknownCode     = "unknown"
 	policyVersion   = "2012-10-17"
 	statementAllow  = "Allow"
 	ruleEnabled     = "Enabled"
 	ruleIDFormat    = "expire-%d"
 	bucketARNFormat = "arn:aws:s3:::%s"
 )
+
+// errorCode is the shape of an S3 error code; anything else in a response is never repeated.
+var errorCode = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
 
 // Client signs every request with one key pair, the server's root credentials.
 type Client struct {
@@ -240,8 +245,11 @@ func responseError(status int, body []byte) *Error {
 	var s3 struct {
 		Code string `xml:"Code"`
 	}
-	if xml.Unmarshal(body, &s3) != nil {
+	if xml.Unmarshal(body, &s3) != nil || s3.Code == "" {
 		return &Error{Status: status}
+	}
+	if !errorCode.MatchString(s3.Code) {
+		return &Error{Status: status, Code: unknownCode}
 	}
 	return &Error{Status: status, Code: s3.Code}
 }

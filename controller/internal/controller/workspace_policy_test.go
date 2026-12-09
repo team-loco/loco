@@ -83,7 +83,7 @@ func TestBucketServersReachOnlyDNSAndTelemetry(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !selector.Matches(service) {
-			t.Errorf("%s no longer applies to service pods", *policy.Name)
+			t.Errorf("%s must apply to service pods", *policy.Name)
 		}
 		egress[*policy.Name] = selector.Matches(bucket)
 	}
