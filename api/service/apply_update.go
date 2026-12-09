@@ -26,6 +26,9 @@ const (
 
 func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
+	if op.Desired.Bucket != nil {
+		return a.updateBucket(ctx, qtx, res, op)
+	}
 	if stopsService(op) {
 		return a.stop(ctx, qtx, res, op)
 	}

@@ -648,7 +648,7 @@ func (q *Queries) ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Re
 const listWorkspacePlannedResources = `-- name: ListWorkspacePlannedResources :many
 SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
 FROM resources r
-WHERE r.workspace_id = $1 AND r.type IN ('service', 'job')
+WHERE r.workspace_id = $1 AND r.type IN ('service', 'job', 'bucket')
 ORDER BY r.slug ASC
 `
 

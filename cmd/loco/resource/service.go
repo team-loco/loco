@@ -24,6 +24,8 @@ func BuildResourceCmd() *cobra.Command {
 		newRunNowCmd(),
 		newPauseCmd(true),
 		newPauseCmd(false),
+		newRotateKeysCmd(),
+		newOutputsCmd(),
 	)
 
 	return cmd

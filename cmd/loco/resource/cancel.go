@@ -50,6 +50,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if cmdutil.IsBucket(resource) {
+				return fmt.Errorf("%s %w", args[0], cmdutil.ErrIsBucket)
+			}
 			listed, err := target.Clients.Deployment.ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
 				ResourceId: resource.GetId(), EnvironmentId: target.Environment.GetId(),
 			})

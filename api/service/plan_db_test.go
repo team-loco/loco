@@ -108,6 +108,7 @@ func newPlanServer(f *deployFixture) *PlanServer {
 		limits.Defaults(),
 		mustPurgeQueue(f.pool),
 		nil,
+		BucketConfig{VolumeSize: testBucketVolume, Provider: testKeys("k1")},
 	)
 }
 

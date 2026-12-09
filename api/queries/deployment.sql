@@ -110,6 +110,12 @@ ORDER BY d.resource_id, dp.cluster_id, dp.placed_at DESC;
 -- name: GetDeploymentByID :one
 SELECT * FROM deployments WHERE id = $1;
 
+-- name: GetNewestEnvironmentDeployment :one
+SELECT * FROM deployments
+WHERE resource_id = $1 AND environment_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: ListDeploymentPlacements :many
 SELECT * FROM deployment_regions WHERE deployment_id = $1 ORDER BY region, cluster_id;
 

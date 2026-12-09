@@ -181,6 +181,47 @@ Each region a job lists keeps its own schedule. A job in two regions runs twice 
 
 Services and jobs share one set of names: a key under `jobs:` cannot also be a key under `services:`. Environment overrides, `enabled: false`, partials, `${{ secrets.NAME }}` references and `loco deploy` work for jobs as for services. A job provides no outputs to `${{ … }}` references. A deploy is done once each region's cluster accepts the new version; the next scheduled run uses it, and a run already going finishes on its own version. [Job operations](../operations/applications.md#jobs) lists the commands that show and control runs.
 
+## Buckets
+
+A bucket stores files, called objects, that programs read and write with the S3 protocol. Declare buckets under `buckets:`, beside `services:` and `jobs:`:
+
+```yaml
+buckets:
+  uploads:
+    region: us-ca-1
+    expire:
+      - folder: tmp/
+        days: 7
+      - days: 365
+    environments:
+      staging:
+        expire:
+          - days: 30
+services:
+  api:
+    image: ghcr.io/acme/api:1
+    env:
+      S3_ENDPOINT: ${{ uploads.S3_ENDPOINT }}
+      S3_REGION: ${{ uploads.S3_REGION }}
+      S3_BUCKET: ${{ uploads.S3_BUCKET }}
+      S3_ACCESS_KEY_ID: ${{ uploads.S3_ACCESS_KEY_ID }}
+      S3_SECRET_ACCESS_KEY: ${{ uploads.S3_SECRET_ACCESS_KEY }}
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `region` | yes | The region that stores the bucket's objects. Its cluster must serve an app domain, which gives the bucket its endpoint. Once the bucket exists in an environment its region is fixed: a plan that changes it is an error, since the objects would stay behind. |
+| `expire` | no | Expiry rules, at most 100. Each deletes objects `days` days (1 to 9999) after they were written. `folder` limits a rule to the objects under a folder such as `tmp/` or `exports/2026/`: names ending in `/`, without a leading `/`. A rule without `folder` covers every object. Two rules cannot name the same folder; where rules overlap, the one with fewer days wins. |
+| `environments.<name>` | no | `region` or `expire` for one environment. Each replaces the bucket's whole value, so `expire: []` removes every rule there. |
+
+A bucket has no `enabled`: every environment the file is applied to gets it. Loco picks the endpoint, the S3 bucket name and the keys; [Buckets](../operations/buckets.md) describes them and their limits.
+
+A new bucket is a create in the plan, a change of its rules an update, and a bucket the file no longer declares a delete. Deleting a bucket deletes every object in it, so the plan says so and the apply needs `--confirm-destructive`. Renaming a bucket deletes it and creates an empty one. A service or job that refers to a bucket the same apply creates deploys with the new bucket's values.
+
+Services, jobs and buckets share one set of names: a key under `buckets:` cannot also be a key under `services:` or `jobs:`. A bucket provides the outputs `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. `S3_SECRET_ACCESS_KEY` reaches the container as a secret; the plan and the deployment record keep a reference to it, never the value.
+
 ## Environment overrides
 
 `environments.<name>` changes a service for one environment. Objects merge key by key, lists and scalars replace the whole value, and `null` removes a key. `enabled: false` leaves the service out of that environment.
@@ -214,7 +255,7 @@ Commands pick the environment with `--env` or `LOCO_ENV`; a workspace with one e
 The `partial` key names the slice of the workspace that the file owns. A service belongs to one partial, so several repositories can each manage their own services in one workspace.
 
 - A service in the file that belongs to another partial is a plan error.
-- A service or job in the partial that the file no longer lists is deleted. `services: {}` deletes every service of the partial. A file needs a `services` or a `jobs` key; a file without `jobs` declares no jobs, and one without `services` declares no services.
+- A service, job or bucket in the partial that the file no longer lists is deleted. `services: {}` deletes every service of the partial. A file needs a `services`, `jobs` or `buckets` key; a file without one of them declares none of that kind.
 - A running service that belongs to no partial and appears in the file is imported into the partial.
 
 Move a service to another partial, so that the file declaring that partial owns it from then on:
@@ -364,6 +405,8 @@ A reference can sit inside a longer value, such as `postgres://app:${{ secrets.D
 | `PORT` | its `port`; only a service with `port` provides it |
 | `PRIVATE_URL` | `http://<slug>:<port>`; only a service with `port` provides it |
 | `PUBLIC_URL` | `https://` followed by the hostname in its `domains`; only a service with a domain provides it |
+
+A [bucket](#buckets) provides its S3 outputs in place of these.
 
 A reference names a service by its slug, the key it has under `services`. Any other key names one of that service's variables, such as `${{ api.LOG_LEVEL }}`, which can itself refer to secrets or other services. A reference to a service of the same file resolves against the file, and a reference to any other service against that service's latest deployment in the environment. A secret value reaches the container only; the plan and the deployment record keep the reference. The slug `secrets` is reserved for references to secrets. There is no escape for `${{`: every `${{ … }}` in a value is a reference. Deploying from the dashboard or `CreateDeployment` needs read access to each service a variable refers to directly, not to the services those refer to in turn, and read access to the workspace when a variable reads a secret.
 

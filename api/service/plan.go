@@ -62,6 +62,7 @@ type PlanServer struct {
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
 	purges       *purge.Queue
+	placer       *bucketPlacer
 	// github is nil on a server without the GitHub App.
 	github *githubapp.App
 }
@@ -80,8 +81,13 @@ func NewPlanServer(
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
 	github *githubapp.App,
+	buckets BucketConfig,
 ) *PlanServer {
 	return &PlanServer{
+		placer: &bucketPlacer{
+			queries: queries, provider: buckets.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
+			counts: counts, volumeSize: buckets.VolumeSize,
+		},
 		github:       github,
 		purges:       purges,
 		db:           db,
@@ -168,6 +174,10 @@ func (s *PlanServer) loadPlan(
 	if err == nil {
 		jobs, err = locofile.ResolveJobs(file, env.Slug)
 	}
+	var buckets map[string]locofile.Bucket
+	if err == nil {
+		buckets, err = locofile.ResolveBuckets(file, env.Slug)
+	}
 	mergeSpan.End()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
@@ -216,6 +226,7 @@ func (s *PlanServer) loadPlan(
 		Partial:          file.Partial,
 		Services:         services,
 		Jobs:             jobs,
+		Buckets:          buckets,
 		Disabled:         disabledKinds(file, env.Slug),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
@@ -288,12 +299,15 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 	return errs
 }
 
-// disabledKinds maps each name the file turns off in env to whether it is a job.
-func disabledKinds(file *locofile.File, env string) map[string]bool {
-	disabled := map[string]bool{}
+// disabledKinds maps each name the file turns off in env to its resource type.
+func disabledKinds(file *locofile.File, env string) map[string]configplan.ResourceType {
+	disabled := map[string]configplan.ResourceType{}
 	for _, name := range locofile.Disabled(file, env) {
-		_, isJob := file.Jobs[name]
-		disabled[name] = isJob
+		if _, isJob := file.Jobs[name]; isJob {
+			disabled[name] = configplan.TypeJob
+		} else {
+			disabled[name] = configplan.TypeService
+		}
 	}
 	return disabled
 }
@@ -329,12 +343,12 @@ func (s *PlanServer) checkServiceCount(file *locofile.File) error {
 	if err != nil {
 		return err
 	}
-	declared := len(file.Services) + len(file.Jobs)
+	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets)
 	if declared <= int(limit) {
 		return nil
 	}
 	return limits.ErrLimitReached.Detail(
-		"the file declares %d services and jobs and the limit is %d; "+
+		"the file declares %d services, jobs and buckets and the limit is %d; "+
 			"split it into partials or ask a Loco administrator to raise %s",
 		declared, limit, limits.ServicesPerFile.Env,
 	)
@@ -488,7 +502,7 @@ func (s *PlanServer) liveEnvironment(
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
-			Job:            res.Type == genDb.ResourceTypeJob,
+			Type:           planResourceType(res.Type),
 			Partial:        derefString(res.Partial),
 			Built:          built,
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
@@ -537,6 +551,9 @@ func liveState(
 	}
 	if job := resourceSpec.GetJob(); job != nil {
 		return liveJobState(ctx, queries, res, job, deployments)
+	}
+	if bucket := resourceSpec.GetBucket(); bucket != nil {
+		return liveBucketState(bucket), nil
 	}
 	spec := resourceSpec.GetService()
 
@@ -703,10 +720,25 @@ func planOperationsToProto(operations []configplan.Operation) []*planv1.PlanOper
 }
 
 func operationType(op configplan.Operation) resourcev1.ResourceType {
-	if op.Job {
+	switch op.Type {
+	case configplan.TypeJob:
 		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
+	case configplan.TypeBucket:
+		return resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
+	default:
+		return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 	}
-	return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+}
+
+func planResourceType(resourceType genDb.ResourceType) configplan.ResourceType {
+	switch resourceType {
+	case genDb.ResourceTypeJob:
+		return configplan.TypeJob
+	case genDb.ResourceTypeBucket:
+		return configplan.TypeBucket
+	default:
+		return configplan.TypeService
+	}
 }
 
 func planKindToProto(kind configplan.Kind) planv1.PlanOperationKind {

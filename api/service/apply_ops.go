@@ -59,6 +59,11 @@ type applier struct {
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
 	counts  limits.Effective
+	placer  *bucketPlacer
+	// bucketKeys is the environment's data key, unwrapped when the operations add buckets.
+	bucketKeys bucketKeys
+	// referencesStale is set once an operation adds a bucket, whose outputs resolved lacks.
+	referencesStale bool
 }
 
 // newApplier returns an applier for one environment with the organization's limits; the caller
@@ -99,6 +104,9 @@ func (a *applier) apply(ctx context.Context, qtx *genDb.Queries, op configplan.O
 }
 
 func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
+	if op.Desired.Bucket != nil {
+		return a.createBucket(ctx, qtx, op)
+	}
 	principal, err := principalFrom(ctx)
 	if err != nil {
 		return err

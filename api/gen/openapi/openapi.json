@@ -22613,7 +22613,7 @@
           "confirmDestructive": {
             "type": "boolean",
             "title": "confirm_destructive",
-            "description": "confirm_destructive approves the plan's destructive operations: deleting a service this file\n owns and no longer declares, removing a region where a service is running, and stopping a\n running service that the file disables in this environment. Apply refuses a plan with\n destructive operations unless it is set."
+            "description": "confirm_destructive approves the plan's destructive operations: deleting a service, job or\n bucket this file owns and no longer declares (deleting a bucket deletes its objects),\n removing a region where a service is running, and stopping a running service that the file\n disables in this environment. Apply refuses a plan with\n destructive operations unless it is set."
           },
           "confirmImport": {
             "type": "boolean",
@@ -22767,7 +22767,7 @@
           },
           "type": {
             "title": "type",
-            "description": "RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.",
+            "description": "RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the\n operation acts on.",
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
           }
         },

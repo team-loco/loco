@@ -203,6 +203,7 @@ type Querier interface {
 	// A build of the resource from the same origin environment requested after the given one, other
 	// than a failed or canceled one.
 	GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error)
+	GetNewestEnvironmentDeployment(ctx context.Context, arg GetNewestEnvironmentDeploymentParams) (Deployment, error)
 	GetOrgByID(ctx context.Context, id uuid.UUID) (Organization, error)
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)

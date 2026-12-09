@@ -874,6 +874,81 @@
           "description": "Override the percent of traces kept; null removes this setting from the resolved configuration."
         }
       }
+    },
+    "Bucket": {
+      "properties": {
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Region the bucket stores its objects in. Fixed once the bucket exists: a plan that changes it is an error."
+        },
+        "expire": {
+          "items": {
+            "$ref": "#/$defs/BucketExpiryRule"
+          },
+          "type": "array",
+          "maxItems": 100,
+          "description": "Expiry rules, at most one per folder. Where rules overlap, the one with fewer days wins. Loco deletes expired objects in the background, so they can stay readable for a while after they expire."
+        },
+        "environments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BucketOverride"
+          },
+          "type": "object",
+          "description": "Per-environment overrides keyed by environment name. A null field removes it; region and expire replace the bucket's whole."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "region"
+      ]
+    },
+    "BucketOverride": {
+      "properties": {
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Region of the bucket in this environment, fixed once the bucket exists there."
+        },
+        "expire": {
+          "items": {
+            "$ref": "#/$defs/BucketExpiryRule"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 100,
+          "description": "Replaces the bucket's expiry rules in this environment. [] removes every rule."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "BucketExpiryRule": {
+      "properties": {
+        "folder": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^(([^/]+/)+)?$",
+          "description": "Folder whose objects the rule deletes, such as tmp/ or exports/2026/: names ending in /, without a leading /. Without folder, or with an empty one, the rule covers every object."
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999,
+          "description": "Days after an object is written that the rule deletes it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "days"
+      ]
     }
   },
   "properties": {
@@ -912,6 +987,17 @@
       },
       "type": "object",
       "description": "Jobs keyed by name, a DNS label no service uses. The name is the identity: renaming is a delete and a create. A file without jobs runs none."
+    },
+    "buckets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Bucket"
+      },
+      "propertyNames": {
+        "maxLength": 63,
+        "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
+      },
+      "type": "object",
+      "description": "S3-compatible buckets keyed by name, a DNS label no service or job uses. Services and jobs reach one through its outputs, such as ${{ uploads.S3_ENDPOINT }}. The name is the identity: renaming deletes the bucket and its objects and creates an empty one."
     }
   },
   "additionalProperties": false,
@@ -930,8 +1016,13 @@
       "required": [
         "jobs"
       ]
+    },
+    {
+      "required": [
+        "buckets"
+      ]
     }
   ],
   "title": "loco.yaml",
-  "description": "Services and jobs a Loco workspace runs, with per-environment overrides."
+  "description": "Services, jobs and buckets a Loco workspace runs, with per-environment overrides."
 }

@@ -119,6 +119,7 @@ type fakePlatform struct {
 	orgs       []*orgv1.Organization
 	workspaces []*workspacev1.Workspace
 	job        fakeJob
+	bucket     fakeBucket
 	github     fakeGitHub
 }
 
