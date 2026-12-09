@@ -99,8 +99,8 @@ type ResourceServer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
-	provider           secretkeys.Provider
 	buckets            BucketConfig
+	placer             *bucketPlacer
 }
 
 // NewResourceServer creates a new ResourceServer instance
@@ -124,8 +124,11 @@ func NewResourceServer(
 		defaults:           defaults,
 		clusterSilentAfter: clusterSilentAfter,
 		counts:             counts,
-		provider:           provider,
 		buckets:            buckets,
+		placer: &bucketPlacer{
+			queries: queries, provider: provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
+			counts: counts, volumeSize: buckets.VolumeSize,
+		},
 	}
 }
 
@@ -161,7 +164,7 @@ func (s *ResourceServer) CreateResource(
 		if envErr != nil {
 			return nil, envErr
 		}
-		if keys, err = s.bucketKeys(ctx, env); err != nil {
+		if keys, err = s.placer.bucketKeys(ctx, env); err != nil {
 			return nil, err
 		}
 		defer keys.zero()
@@ -217,7 +220,7 @@ func (s *ResourceServer) CreateResource(
 			if getErr != nil {
 				return fmt.Errorf("get bucket resource: %w", getErr)
 			}
-			if bucketErr := s.createBucket(
+			if bucketErr := s.placer.createBucket(
 				ctx,
 				qtx,
 				keys,

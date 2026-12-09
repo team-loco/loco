@@ -21,7 +21,9 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
+	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -64,6 +66,17 @@ type BucketConfig struct {
 	LinkTTL time.Duration
 	// HTTPClient carries the API's requests to buckets' S3 endpoints.
 	HTTPClient *http.Client
+}
+
+// bucketPlacer creates buckets and places them, for the RPCs and loco.yaml apply alike.
+type bucketPlacer struct {
+	queries            genDb.Querier
+	provider           secretkeys.Provider
+	defaults           servicedefaults.Defaults
+	clusterSilentAfter time.Duration
+	counts             *configv1.CountLimits
+	// volumeSize is the volume a new bucket gets.
+	volumeSize string
 }
 
 // bucketName is the S3 name of the bucket a slug names: a slug is already lowercase letters,
@@ -135,8 +148,8 @@ type bucketKeys struct {
 	dek []byte
 }
 
-func (s *ResourceServer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
-	key, dek, err := environmentDEK(ctx, s.queries, s.provider, env.ID)
+func (p *bucketPlacer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
+	key, dek, err := environmentDEK(ctx, p.queries, p.provider, env.ID)
 	if err != nil {
 		return bucketKeys{}, err
 	}
@@ -212,7 +225,7 @@ func (k bucketKeys) open(ctx context.Context, q genDb.Querier, name string) ([]b
 
 // createBucket makes a new bucket's keys, its endpoint under its region's cluster and its
 // placement there, inside the transaction that creates the resource.
-func (s *ResourceServer) createBucket(
+func (p *bucketPlacer) createBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	keys bucketKeys,
@@ -220,7 +233,7 @@ func (s *ResourceServer) createBucket(
 	spec *deploymentv1.BucketSpec,
 	auditID uuid.UUID,
 ) error {
-	clusters, err := eligibleClusters(ctx, qtx, s.clusterSilentAfter, s.defaults.TargetPlatform)
+	clusters, err := eligibleClusters(ctx, qtx, p.clusterSilentAfter, p.defaults.TargetPlatform)
 	if err != nil {
 		return err
 	}
@@ -250,11 +263,11 @@ func (s *ResourceServer) createBucket(
 	}
 	if err = qtx.CreateBucket(ctx, genDb.CreateBucketParams{
 		ResourceID: resource.ID, EnvironmentID: keys.env.ID, BucketName: name,
-		VolumeSize: s.buckets.VolumeSize, AccessKeyID: accessKeyID,
+		VolumeSize: p.volumeSize, AccessKeyID: accessKeyID,
 	}); err != nil {
 		return fmt.Errorf("insert bucket: %w", err)
 	}
-	return s.placeBucket(
+	return p.placeBucket(
 		ctx,
 		qtx,
 		resource,
@@ -265,7 +278,7 @@ func (s *ResourceServer) createBucket(
 
 // placeBucket records a deployment of the bucket's configuration in the environment and places
 // it on target, so its cluster applies the current expiry rules and keys.
-func (s *ResourceServer) placeBucket(
+func (p *bucketPlacer) placeBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
@@ -280,11 +293,11 @@ func (s *ResourceServer) placeBucket(
 	if err != nil {
 		return fmt.Errorf("decode bucket configuration: %w", err)
 	}
-	render, err := newPlacementRenderer(ctx, qtx, resource, environmentID, s.defaults)
+	render, err := newPlacementRenderer(ctx, qtx, resource, environmentID, p.defaults)
 	if err != nil {
 		return err
 	}
-	_, counts, err := workspaceLimits(ctx, qtx, s.counts, resource.WorkspaceID)
+	_, counts, err := workspaceLimits(ctx, qtx, p.counts, resource.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -295,7 +308,7 @@ func (s *ResourceServer) placeBucket(
 			Trigger: genDb.DeploymentTriggerDeploy,
 		},
 		bucket:         spec.GetBucket(),
-		bucketPlatform: string(s.defaults.TargetPlatform),
+		bucketPlatform: string(p.defaults.TargetPlatform),
 		resolved: varref.Resolved{
 			Plain: map[string]string{}, Secret: bucketSecretEnv(resource.ID, render.bucket, time.Now()),
 		},
@@ -312,7 +325,7 @@ func (s *ResourceServer) placeBucket(
 }
 
 // replaceBucket places a bucket again on the cluster that holds its volume.
-func (s *ResourceServer) replaceBucket(
+func (p *bucketPlacer) replaceBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
@@ -328,10 +341,11 @@ func (s *ResourceServer) replaceBucket(
 		return errBucketUnplaced
 	}
 	target := placementTarget{region: placements[0].Region, clusterID: placements[0].ClusterID}
-	return s.placeBucket(ctx, qtx, resource, environmentID, target)
+	return p.placeBucket(ctx, qtx, resource, environmentID, target)
 }
 
-// updateBucketRules replaces a bucket's expiry rules in the environment and places it again.
+// updateBucketRules checks an UpdateResource of a bucket's expiry rules against the
+// environment's revision and applies it.
 func (s *ResourceServer) updateBucketRules(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -349,13 +363,29 @@ func (s *ResourceServer) updateBucketRules(
 	if config.Revision != req.GetRevision() {
 		return nil, errResourceRevisionMoved
 	}
+	return s.placer.setBucketExpiryRules(ctx, qtx, resource, environmentID, req.GetBucketExpiryRules().GetRules())
+}
+
+// setBucketExpiryRules replaces a bucket's expiry rules in the environment and places it again
+// on the cluster that holds its volume.
+func (p *bucketPlacer) setBucketExpiryRules(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resource genDb.Resource,
+	environmentID uuid.UUID,
+	rules []*deploymentv1.BucketExpiryRule,
+) (map[string]audit.Change, error) {
+	config, err := resourceEnvironment(ctx, qtx, resource.ID, environmentID)
+	if err != nil {
+		return nil, err
+	}
 	stored, err := converter.DeserializeResourceSpec(config.Spec, resource.Type)
 	if err != nil {
 		return nil, fmt.Errorf("decode bucket configuration: %w", err)
 	}
 	bucket := stored.GetBucket()
 	before := bucket.GetExpiryRules()
-	bucket.ExpiryRules = req.GetBucketExpiryRules().GetRules()
+	bucket.ExpiryRules = rules
 	specJSON, err := deploymentSpecJSON(bucket)
 	if err != nil {
 		return nil, err
@@ -366,7 +396,7 @@ func (s *ResourceServer) updateBucketRules(
 	}); err != nil {
 		return nil, fmt.Errorf("store bucket configuration: %w", err)
 	}
-	if err = s.replaceBucket(ctx, qtx, resource, environmentID); err != nil {
+	if err = p.replaceBucket(ctx, qtx, resource, environmentID); err != nil {
 		return nil, err
 	}
 	return map[string]audit.Change{fieldExpiryRules: {Before: before, After: bucket.GetExpiryRules()}}, nil
@@ -385,7 +415,7 @@ func (s *ResourceServer) RotateBucketKeys(
 	if err != nil {
 		return nil, err
 	}
-	keys, err := s.bucketKeys(ctx, target.env)
+	keys, err := s.placer.bucketKeys(ctx, target.env)
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +452,7 @@ func (s *ResourceServer) RotateBucketKeys(
 		}); rotateErr != nil {
 			return fmt.Errorf("rotate bucket keys: %w", rotateErr)
 		}
-		if placeErr := s.replaceBucket(ctx, qtx, resource, env.ID); placeErr != nil {
+		if placeErr := s.placer.replaceBucket(ctx, qtx, resource, env.ID); placeErr != nil {
 			return placeErr
 		}
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, env.ID); bumpErr != nil {
@@ -531,7 +561,7 @@ type bucketCredentials struct {
 }
 
 func (s *ResourceServer) bucketCredentials(ctx context.Context, target bucketTarget) (bucketCredentials, error) {
-	keys, err := s.bucketKeys(ctx, target.env)
+	keys, err := s.placer.bucketKeys(ctx, target.env)
 	if err != nil {
 		return bucketCredentials{}, err
 	}
