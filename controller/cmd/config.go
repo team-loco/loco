@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -120,6 +121,9 @@ func portsEnv(name string) []int32 {
 		port, err := strconv.ParseUint(strings.TrimSpace(field), decimalBase, portBits)
 		if err != nil || port == 0 {
 			panic(fmt.Errorf("%s: %q is not a port", name, field))
+		}
+		if slices.Contains(ports, int32(port)) {
+			panic(fmt.Errorf("%s: port %d is listed twice", name, port))
 		}
 		ports = append(ports, int32(port))
 	}

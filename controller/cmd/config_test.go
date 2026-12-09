@@ -70,7 +70,7 @@ func TestOperatorConfigReadsTheGatewayAndWorkspacePrefix(t *testing.T) {
 }
 
 func TestOperatorConfigPanicsOnAnInvalidGatewayPodPort(t *testing.T) {
-	for _, value := range []string{"10080,", "https", "0", "70000"} {
+	for _, value := range []string{"10080,", "https", "0", "70000", "10443,10443"} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv(envRegistryAuth, locov1alpha1.RegistryAuthStatic)
 			t.Setenv(envGatewayPodPorts, value)
