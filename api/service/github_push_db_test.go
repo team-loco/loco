@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
@@ -40,9 +41,21 @@ type pushFixture struct {
 // source tracks main of Acme/Web with auto-deploy on.
 func newPushFixture(t *testing.T) *pushFixture {
 	t.Helper()
-	f := newGitHubBuildFixture(t)
+	return pushFixtureRunning(t, newGitHubBuildFixture(t), imageService(), nil)
+}
+
+// pushFixtureRunning is newPushFixture on f with the service running the spec, deployed by a caller with extra scopes.
+func pushFixtureRunning(
+	t *testing.T, f *gitHubBuildFixture, running *deploymentv1.ServiceDeploymentSpec, extra []genDb.EntityScope,
+) *pushFixture {
+	t.Helper()
 	seedDeployment(t, f.deployFixture, sameRegionSpec)
-	if _, err := deployService(t, f.deployFixture, imageService()); err != nil {
+	if _, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId:    f.resourceID.String(),
+		Regions:       []string{testRegion},
+		EnvironmentId: f.envID.String(),
+		Spec:          &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: running}},
+	}, extra...); err != nil {
 		t.Fatalf("deploy the running version: %v", err)
 	}
 	f.finishRollouts(t)
@@ -102,26 +115,28 @@ func (f *pushFixture) push(t *testing.T, payload map[string]any) int {
 	return f.deliver(t, gitHubEventPush, uuid.New(), payload, pushSecret)
 }
 
-// queuedPushes returns the push deploys the webhook queued.
-func (f *pushFixture) queuedPushes(t *testing.T) []GitHubPushArgs {
+// queuedJobs returns the push deploys the webhook queued.
+func (f *pushFixture) queuedJobs(t *testing.T) []*river.Job[GitHubPushArgs] {
 	t.Helper()
-	rows, err := f.pool.Query(t.Context(), "SELECT args FROM river_job WHERE kind = $1 ORDER BY id",
+	rows, err := f.pool.Query(t.Context(), "SELECT id, args FROM river_job WHERE kind = $1 ORDER BY id",
 		GitHubPushArgs{}.Kind())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	var queued []GitHubPushArgs
+	var queued []*river.Job[GitHubPushArgs]
 	for rows.Next() {
+		job := &river.Job[GitHubPushArgs]{JobRow: &rivertype.JobRow{
+			Attempt: 1, MaxAttempts: gitHubPushAttempts, State: rivertype.JobStateRunning,
+		}}
 		var raw []byte
-		if err = rows.Scan(&raw); err != nil {
+		if err = rows.Scan(&job.ID, &raw); err != nil {
 			t.Fatal(err)
 		}
-		var args GitHubPushArgs
-		if err = json.Unmarshal(raw, &args); err != nil {
+		if err = json.Unmarshal(raw, &job.Args); err != nil {
 			t.Fatal(err)
 		}
-		queued = append(queued, args)
+		queued = append(queued, job)
 	}
 	if err = rows.Err(); err != nil {
 		t.Fatal(err)
@@ -129,13 +144,31 @@ func (f *pushFixture) queuedPushes(t *testing.T) []GitHubPushArgs {
 	return queued
 }
 
-// work runs each queued push deploy once, as River runs it.
+func (f *pushFixture) queuedPushes(t *testing.T) []GitHubPushArgs {
+	t.Helper()
+	jobs := f.queuedJobs(t)
+	args := make([]GitHubPushArgs, 0, len(jobs))
+	for _, job := range jobs {
+		args = append(args, job.Args)
+	}
+	return args
+}
+
+// run runs a queued push deploy as River does: the job row is running while it works.
+func (f *pushFixture) run(t *testing.T, job *river.Job[GitHubPushArgs]) error {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), "UPDATE river_job SET state = 'running', attempt = 1 WHERE id = $1",
+		job.ID); err != nil {
+		t.Fatal(err)
+	}
+	return f.worker.Work(rivertest.WorkContext(t.Context(), f.server.jobs), job)
+}
+
+// work runs each queued push deploy once.
 func (f *pushFixture) work(t *testing.T) {
 	t.Helper()
-	ctx := rivertest.WorkContext(t.Context(), f.server.jobs)
-	for _, args := range f.queuedPushes(t) {
-		job := &river.Job[GitHubPushArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5}, Args: args}
-		if err := f.worker.Work(ctx, job); err != nil {
+	for _, job := range f.queuedJobs(t) {
+		if err := f.run(t, job); err != nil {
 			t.Fatalf("work push: %v", err)
 		}
 	}
@@ -401,5 +434,49 @@ func TestGitHubPushDeploysNothingWhereNothingRuns(t *testing.T) {
 	f.work(t)
 	if builds, deployments := f.pushBuilds(t), f.pushDeployments(t); len(builds) != 0 || len(deployments) != 0 {
 		t.Fatalf("with nothing running: %d builds, %d deployments", len(builds), len(deployments))
+	}
+}
+
+func TestGitHubPushDeploysAServiceThatReadsASecret(t *testing.T) {
+	t.Parallel()
+	running := imageService()
+	running.Env = secretEnvOf([]string{databaseURLName})
+	base := newGitHubBuildFixture(t)
+	base.storeSecret(t, newTestKeyProvider(t, "k1"), databaseURLName, databaseURLValue)
+	f := pushFixtureRunning(t, base, running, base.workspaceReadScopes(t))
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.work(t)
+	deployments := f.pushDeployments(t)
+	if len(deployments) != 1 {
+		t.Fatalf("push deployments = %d, want 1", len(deployments))
+	}
+	if _, read := deployments[0].SecretEnv[databaseURLName]; !read {
+		t.Fatalf("secret env = %v, want %s", deployments[0].SecretEnv, databaseURLName)
+	}
+}
+
+func TestGitHubPushCompletesItsJobWithTheDeploy(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	jobs := f.queuedJobs(t)
+	if len(jobs) != 1 {
+		t.Fatalf("queued = %d, want 1", len(jobs))
+	}
+	if err := f.run(t, jobs[0]); err != nil {
+		t.Fatalf("work push: %v", err)
+	}
+	// No River client runs here, so only the deploy's own transaction can have completed the job.
+	var state string
+	if err := f.pool.QueryRow(t.Context(), "SELECT state FROM river_job WHERE id = $1", jobs[0].ID).
+		Scan(&state); err != nil || state != string(rivertype.JobStateCompleted) {
+		t.Fatalf("job state after the deploy = %q, %v; want completed", state, err)
+	}
+	if got := len(f.pushDeployments(t)); got != 1 {
+		t.Fatalf("push deployments = %d, want 1", got)
 	}
 }

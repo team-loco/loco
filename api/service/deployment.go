@@ -434,6 +434,7 @@ func (s *DeploymentServer) deployService(
 		varref.Target{Port: mergedServiceSpec.GetPort(), PublicHost: render.hostname},
 		mergedServiceSpec.GetEnv(),
 		source,
+		d.trigger,
 	)
 	if err != nil {
 		return uuid.Nil, err

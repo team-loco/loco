@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
@@ -178,7 +179,14 @@ func NewGitHubPushWorker(
 func (w *GitHubPushWorker) Work(ctx context.Context, job *river.Job[GitHubPushArgs]) error {
 	args := job.Args
 	ctx = audit.WithPush(ctx, audit.Push{Login: args.Pusher, Commit: args.Commit})
-	err := inTx(ctx, w.db, func(tx pgx.Tx) error { return w.deploy(ctx, tx, args) })
+	// Completing the job in the deploy's transaction keeps a rescued run from deploying the push again.
+	err := inTx(ctx, w.db, func(tx pgx.Tx) error {
+		if err := w.deploy(ctx, tx, args); err != nil {
+			return err
+		}
+		_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
+		return err
+	})
 	if _, refused := errors.AsType[*connect.Error](err); refused {
 		// A refusal, such as no build cluster or a region without a cluster, fails every retry too.
 		slog.WarnContext(ctx, "push deploy refused",

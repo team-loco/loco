@@ -228,7 +228,9 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err != nil {
 		return uuid.Nil, err
 	}
-	resolved, err := s.resolveVariables(ctx, qtx, locked, env.ID, varref.Target{}, merged.GetEnv(), source)
+	resolved, err := s.resolveVariables(
+		ctx, qtx, locked, env.ID, varref.Target{}, merged.GetEnv(), source, d.trigger,
+	)
 	if err != nil {
 		return uuid.Nil, err
 	}
