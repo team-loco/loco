@@ -127,6 +127,26 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_HEALTHY_AFTER_SECONDS, value: "120"}
 
+  - it: passes the bucket servers' settings to the Placement controller
+    set:
+      buckets.storageClassName: fast-ssd
+      buckets.route.streamIdleTimeout: 10m
+    template: templates/controller/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOCO_BUCKET_CONFIG
+            value: '{"image":{"repository":"rustfs/rustfs","tag":"1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"},"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}},"route":{"requestTimeout":"0s","streamIdleTimeout":"10m"},"storageClassName":"fast-ssd"}'
+
+  - it: requires a bucket server image tag
+    set:
+      buckets.image.tag: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "/buckets/image/tag'"
+        template: templates/controller/deployment.yaml
+
   - it: refuses a zero endpoint drain window
     set:
       controller.drainSeconds: 0
