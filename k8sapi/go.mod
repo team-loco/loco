@@ -1,6 +1,6 @@
 module github.com/team-loco/loco/k8sapi
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/netresearch/go-cron v0.19.0

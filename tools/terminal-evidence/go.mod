@@ -1,6 +1,6 @@
 module github.com/team-loco/loco/tools/terminal-evidence
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
