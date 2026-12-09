@@ -1,6 +1,6 @@
 module github.com/team-loco/loco/cmd
 
-go 1.27.4
+go 1.27.5
 
 require (
 	buf.build/go/protovalidate v1.4.0

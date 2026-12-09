@@ -1,6 +1,6 @@
 module github.com/team-loco/loco/controller
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/envoyproxy/gateway v1.10.0
