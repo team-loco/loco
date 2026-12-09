@@ -1023,6 +1023,9 @@ workloadCollector:
               - &parseRoute merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+$$"), "upsert") where cache["cluster"] != nil
               - &setNamespace set(attributes["k8s.namespace.name"], cache["namespace"]) where cache["namespace"] != nil
               - &setResource set(attributes["loco.resource.id"], cache["resource"]) where cache["resource"] != nil
+              # Envoy names the request URL http.url; trace summaries read the path from url.path.
+              - merge_maps(cache, URL(attributes["http.url"]), "upsert") where attributes["http.url"] != nil
+              - set(attributes["url.path"], cache["url.path"]) where attributes["url.path"] == nil and cache["url.path"] != nil
         log_statements:
           - context: log
             statements: *dropRecordTenancy
