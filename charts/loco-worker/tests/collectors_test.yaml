@@ -211,6 +211,13 @@ tests:
           path: spec.template.spec.volumes
           content: {name: log-checkpoint-permissions, hostPath: {path: /var/lib/otelcol, type: DirectoryOrCreate}}
 
+  - it: mounts the node collector's log checkpoint directory
+    template: charts/nodeCollector/templates/daemonset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: varlibotelcol, mountPath: /var/lib/otelcol}
+
   - it: lets the state permissions init container only chown
     template: charts/nodeCollector/templates/daemonset.yaml
     asserts:

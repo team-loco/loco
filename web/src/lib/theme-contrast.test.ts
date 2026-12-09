@@ -194,27 +194,21 @@ describe("colour theme contrast", () => {
 				expect(shifted).toEqual([]);
 			});
 
-			test(`${id} ${dark ? "dark" : "light"} keeps the debug level colour at ${minimumLevelContrast}:1 on the page, panel and shell`, () => {
-				const values = tokens(id, dark);
-				const failing = surfaces
-					.map((surface) => ({
-						pair: `--lv-debug on ${surface}`,
-						ratio: Math.round(contrast(resolve("--lv-debug", values), resolve(surface, values)) * 100) / 100,
-					}))
-					.filter(({ ratio }) => ratio < minimumLevelContrast);
-				expect(failing).toEqual([]);
-			});
-
-			test(`${id} ${dark ? "dark" : "light"} keeps the breadcrumb separator at ${minimumLevelContrast}:1 on the page, panel and shell`, () => {
-				const values = tokens(id, dark);
-				const failing = surfaces
-					.map((surface) => ({
-						pair: `--fg3 on ${surface}`,
-						ratio: Math.round(contrast(resolve("--fg3", values), resolve(surface, values)) * 100) / 100,
-					}))
-					.filter(({ ratio }) => ratio < minimumLevelContrast);
-				expect(failing).toEqual([]);
-			});
+			for (const [token, label] of [
+				["--lv-debug", "debug level colour"],
+				["--fg3", "breadcrumb separator"],
+			] as const) {
+				test(`${id} ${dark ? "dark" : "light"} keeps the ${label} at ${minimumLevelContrast}:1 on the page, panel and shell`, () => {
+					const values = tokens(id, dark);
+					const failing = surfaces
+						.map((surface) => ({
+							pair: `${token} on ${surface}`,
+							ratio: Math.round(contrast(resolve(token, values), resolve(surface, values)) * 100) / 100,
+						}))
+						.filter(({ ratio }) => ratio < minimumLevelContrast);
+					expect(failing).toEqual([]);
+				});
+			}
 		}
 	}
 
