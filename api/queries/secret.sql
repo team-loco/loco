@@ -139,3 +139,9 @@ SET version = EXCLUDED.version,
     updated_by_audit_id = EXCLUDED.updated_by_audit_id,
     updated_at = NOW()
 WHERE secrets.resource_id = EXCLUDED.resource_id;
+
+-- name: DeleteBucketSecretsExcept :exec
+-- Deletes the keys a bucket owns in the environment except the names in keep.
+DELETE FROM secrets
+WHERE environment_id = sqlc.arg(environment_id) AND resource_id = sqlc.arg(resource_id)
+  AND name <> ALL(sqlc.arg(keep)::text[]);

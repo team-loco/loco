@@ -195,7 +195,7 @@ func TestBucketSecretKeysAreHiddenFromTheSecretsPage(t *testing.T) {
 	if len(listed.GetSecrets()) != 0 {
 		t.Fatalf("secrets page lists %v, want none", listed.GetSecrets())
 	}
-	name := bucketSecretName(b.bucketID, false)
+	name := bucketSecretName(b.bucketID, b.reveal(t).GetAccessKeyId())
 	_, err = secrets.SetSecrets(ctx, &secretv1.SetSecretsRequest{
 		EnvironmentId: b.envID.String(), Values: map[string]string{name: "mine"},
 	})
@@ -576,5 +576,72 @@ func TestDeleteBucketObjectNeedsWrite(t *testing.T) {
 	})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("delete as a reader: %v, want PermissionDenied", err)
+	}
+}
+
+func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	first := b.reveal(t)
+	if _, err := b.deployVariables(t, b.bucketID, map[string]string{
+		"S3_KEY":    ref(testBucketSlug, varref.S3AccessKeyID),
+		"S3_SECRET": ref(testBucketSlug, varref.S3SecretAccessKey),
+	}); err != nil {
+		t.Fatalf("deploy a consumer: %v", err)
+	}
+	b.sendPending(t, b.agent)
+	rotate := func() {
+		t.Helper()
+		if _, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
+			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
+		}); err != nil {
+			t.Fatalf("rotate: %v", err)
+		}
+	}
+
+	rotate()
+	if err := restartResource(t, b.deployFixture, b.envID, "", genDb.ScopeWrite); err != nil {
+		t.Fatalf("restart the consumer: %v", err)
+	}
+	apply := sentTo(t, b.sendPending(t, b.agent), b.resourceID)
+	if got := string(apply.GetEnvSecret().GetData()["S3_SECRET"]); got != first.GetSecretAccessKey() {
+		t.Fatalf(
+			"consumer secret after a rotation = %q, want the secret of its access key %s",
+			got,
+			first.GetAccessKeyId(),
+		)
+	}
+
+	rotate()
+	var rows int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM secrets WHERE resource_id = $1 AND name = $2`,
+		b.bucketID, bucketSecretName(b.bucketID, first.GetAccessKeyId())).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatal("the dropped pair's secret key outlived a second rotation")
+	}
+}
+
+func TestABucketDeploymentCannotBeDeletedOrCanceled(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	deploymentID := *b.bucketPlacement(t).DeploymentID
+	deployments := NewDeploymentServer(
+		b.pool, b.queries, nil, "", testServiceDefaults(), testClusterSilentAfter, 0, limits.Defaults(), nil,
+	)
+	ctx := b.as(t, genDb.ScopeWrite)
+	if _, err := deployments.DeleteDeployment(ctx, &deploymentv1.DeleteDeploymentRequest{
+		DeploymentId: deploymentID.String(),
+	}); !errors.Is(err, errBucketDeploy) {
+		t.Fatalf("delete the bucket's deployment: %v, want %v", err, errBucketDeploy)
+	}
+	if _, err := deployments.CancelDeployment(ctx, &deploymentv1.CancelDeploymentRequest{
+		DeploymentId: deploymentID.String(),
+	}); !errors.Is(err, errBucketDeploy) {
+		t.Fatalf("cancel the bucket's deployment: %v, want %v", err, errBucketDeploy)
+	}
+	if b.bucketPlacement(t).DesiredDeleted {
+		t.Fatal("the bucket's placement was removed")
 	}
 }

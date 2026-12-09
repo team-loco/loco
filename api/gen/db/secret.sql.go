@@ -23,6 +23,24 @@ func (q *Queries) CountSecrets(ctx context.Context, environmentID uuid.UUID) (in
 	return count, err
 }
 
+const deleteBucketSecretsExcept = `-- name: DeleteBucketSecretsExcept :exec
+DELETE FROM secrets
+WHERE environment_id = $1 AND resource_id = $2
+  AND name <> ALL($3::text[])
+`
+
+type DeleteBucketSecretsExceptParams struct {
+	EnvironmentID uuid.UUID  `json:"environmentId"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
+	Keep          []string   `json:"keep"`
+}
+
+// Deletes the keys a bucket owns in the environment except the names in keep.
+func (q *Queries) DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error {
+	_, err := q.db.Exec(ctx, deleteBucketSecretsExcept, arg.EnvironmentID, arg.ResourceID, arg.Keep)
+	return err
+}
+
 const deleteSecrets = `-- name: DeleteSecrets :many
 DELETE FROM secrets
 WHERE environment_id = $1 AND name = ANY($2::text[]) AND resource_id IS NULL

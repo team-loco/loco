@@ -66,8 +66,10 @@ func listEnvironmentTargets(
 			target.Env = deploymentEnv(spec)
 			if row.BucketName != nil {
 				target.Bucket = &varref.Bucket{
-					Name: *row.BucketName, Region: spec.GetBucket().GetRegion(),
-					AccessKeyID: *row.BucketAccessKeyID, SecretKeyName: bucketSecretName(row.ID, false),
+					Name:          *row.BucketName,
+					Region:        spec.GetBucket().GetRegion(),
+					AccessKeyID:   *row.BucketAccessKeyID,
+					SecretKeyName: bucketSecretName(row.ID, *row.BucketAccessKeyID),
 				}
 			}
 		}

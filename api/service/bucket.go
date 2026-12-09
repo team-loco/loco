@@ -100,13 +100,10 @@ func bucketHostLabel(name string) string {
 	return name + tag
 }
 
-// bucketSecretName is the secrets row that holds a bucket's current or previous secret key.
-func bucketSecretName(resourceID uuid.UUID, previous bool) string {
-	name := "LOCO_BUCKET_" + hex.EncodeToString(resourceID[:])
-	if previous {
-		return name + "_PREVIOUS_SECRET_ACCESS_KEY"
-	}
-	return name + "_SECRET_ACCESS_KEY"
+// bucketSecretName is the secrets row that holds the secret key paired with accessKeyID, so a
+// deployment that resolved an access key id keeps reading that pair's secret key.
+func bucketSecretName(resourceID uuid.UUID, accessKeyID string) string {
+	return "LOCO_BUCKET_" + hex.EncodeToString(resourceID[:]) + "_" + accessKeyID
 }
 
 // newBucketKeys returns a new access key id of 20 characters and a secret key of 40.
@@ -119,11 +116,13 @@ func newBucketKeys() (string, []byte) {
 func bucketSecretEnv(resourceID uuid.UUID, bucket genDb.Bucket, now time.Time) map[string]string {
 	env := map[string]string{
 		locoControllerV1.BucketAccessKeyID:     bucket.AccessKeyID,
-		locoControllerV1.BucketSecretAccessKey: secretRef(bucketSecretName(resourceID, false)),
+		locoControllerV1.BucketSecretAccessKey: secretRef(bucketSecretName(resourceID, bucket.AccessKeyID)),
 	}
 	if bucket.PreviousExpiresAt != nil && bucket.PreviousExpiresAt.After(now) {
 		env[locoControllerV1.BucketPreviousAccessKeyID] = *bucket.PreviousAccessKeyID
-		env[locoControllerV1.BucketPreviousSecretAccessKey] = secretRef(bucketSecretName(resourceID, true))
+		env[locoControllerV1.BucketPreviousSecretAccessKey] = secretRef(
+			bucketSecretName(resourceID, *bucket.PreviousAccessKeyID),
+		)
 		env[locoControllerV1.BucketPreviousKeysExpireAt] = bucket.PreviousExpiresAt.UTC().Format(time.RFC3339)
 	}
 	return env
@@ -258,7 +257,14 @@ func (p *bucketPlacer) createBucket(
 	}
 	accessKeyID, secret := newBucketKeys()
 	defer secretkeys.Zero(secret)
-	if err = keys.store(ctx, qtx, resource.ID, bucketSecretName(resource.ID, false), secret, auditID); err != nil {
+	if err = keys.store(
+		ctx,
+		qtx,
+		resource.ID,
+		bucketSecretName(resource.ID, accessKeyID),
+		secret,
+		auditID,
+	); err != nil {
 		return err
 	}
 	if err = qtx.CreateBucket(ctx, genDb.CreateBucketParams{
@@ -424,33 +430,32 @@ func (s *ResourceServer) RotateBucketKeys(
 	defer secretkeys.Zero(secret)
 	resource, env := target.resource, target.env
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if lockErr := lockResource(ctx, qtx, resource.ID); lockErr != nil {
+		if _, lockErr := lockEnvironment(ctx, qtx, env.ID); lockErr != nil {
 			return lockErr
 		}
-		if _, lockErr := lockEnvironment(ctx, qtx, env.ID); lockErr != nil {
+		if lockErr := lockResource(ctx, qtx, resource.ID); lockErr != nil {
 			return lockErr
 		}
 		if lockErr := keys.lock(ctx, qtx); lockErr != nil {
 			return lockErr
 		}
-		current, openErr := keys.open(ctx, qtx, bucketSecretName(resource.ID, false))
-		if openErr != nil {
-			return openErr
-		}
-		defer secretkeys.Zero(current)
 		actionID := uuid.Must(uuid.NewV7())
-		previousName, currentName := bucketSecretName(resource.ID, true), bucketSecretName(resource.ID, false)
-		if storeErr := keys.store(ctx, qtx, resource.ID, previousName, current, actionID); storeErr != nil {
-			return storeErr
-		}
-		if storeErr := keys.store(ctx, qtx, resource.ID, currentName, secret, actionID); storeErr != nil {
+		newName := bucketSecretName(resource.ID, accessKeyID)
+		if storeErr := keys.store(ctx, qtx, resource.ID, newName, secret, actionID); storeErr != nil {
 			return storeErr
 		}
 		expires := time.Now().Add(bucketKeyGrace)
-		if _, rotateErr := qtx.RotateBucketKeys(ctx, genDb.RotateBucketKeysParams{
+		rotated, rotateErr := qtx.RotateBucketKeys(ctx, genDb.RotateBucketKeysParams{
 			ResourceID: resource.ID, EnvironmentID: env.ID, AccessKeyID: accessKeyID, PreviousExpiresAt: &expires,
-		}); rotateErr != nil {
+		})
+		if rotateErr != nil {
 			return fmt.Errorf("rotate bucket keys: %w", rotateErr)
+		}
+		if deleteErr := qtx.DeleteBucketSecretsExcept(ctx, genDb.DeleteBucketSecretsExceptParams{
+			EnvironmentID: env.ID, ResourceID: &resource.ID,
+			Keep: []string{newName, bucketSecretName(resource.ID, *rotated.PreviousAccessKeyID)},
+		}); deleteErr != nil {
+			return fmt.Errorf("delete dropped bucket keys: %w", deleteErr)
 		}
 		if placeErr := s.placer.replaceBucket(ctx, qtx, resource, env.ID); placeErr != nil {
 			return placeErr
@@ -566,7 +571,7 @@ func (s *ResourceServer) bucketCredentials(ctx context.Context, target bucketTar
 		return bucketCredentials{}, err
 	}
 	defer keys.zero()
-	secret, err := keys.open(ctx, s.queries, bucketSecretName(target.resource.ID, false))
+	secret, err := keys.open(ctx, s.queries, bucketSecretName(target.resource.ID, target.bucket.AccessKeyID))
 	if err != nil {
 		return bucketCredentials{}, err
 	}

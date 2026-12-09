@@ -835,6 +835,9 @@ func (s *DeploymentServer) DeleteDeployment(
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
 	}
+	if resource.Type == genDb.ResourceTypeBucket {
+		return nil, errBucketDeploy
+	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		if _, lockErr := lockEnvironment(ctx, qtx, deployment.EnvironmentID); lockErr != nil {
