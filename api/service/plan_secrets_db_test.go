@@ -118,7 +118,7 @@ func TestPlanRefusesSecretsOverThePlacementLimit(t *testing.T) {
 	secretConfig := testSecretConfig()
 	secretConfig.MaxPlacementBytes = testMaxValue
 	server := NewPlanServer(f.pool, f.queries, &fakeResolver{digest: testDigest}, testRegistryHost,
-		testServiceDefaults(), secretConfig, testClusterSilentAfter, limits.Defaults(), nil, nil, nil, BucketConfig{})
+		testServiceDefaults(), secretConfig, testClusterSilentAfter, limits.Defaults(), nil, nil, BucketConfig{})
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	resp, err := server.Plan(ctx, &planv1.PlanRequest{
 		File: []byte(file), EnvironmentId: f.envID.String(),

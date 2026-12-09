@@ -585,7 +585,6 @@ func newDeps(
 			ac.CountLimits,
 			purges,
 			gitHubApp,
-			secretKeyProvider,
 			buckets,
 		),
 		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits),

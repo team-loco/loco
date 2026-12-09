@@ -22,7 +22,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/githubapp"
-	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/purge"
@@ -82,12 +81,11 @@ func NewPlanServer(
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
 	github *githubapp.App,
-	provider secretkeys.Provider,
 	buckets BucketConfig,
 ) *PlanServer {
 	return &PlanServer{
 		placer: &bucketPlacer{
-			queries: queries, provider: provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
+			queries: queries, provider: buckets.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
 			counts: counts, volumeSize: buckets.VolumeSize,
 		},
 		github:       github,
