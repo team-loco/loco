@@ -35,7 +35,6 @@ func createKeyedResource(t *testing.T, f *deployFixture, name string, slug *stri
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	workspaceID := f.workspaceID(t)
@@ -64,7 +63,6 @@ func updateKeys(t *testing.T, f *deployFixture, req *resourcev1.UpdateResourceRe
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
-		nil,
 		nil,
 		nil,
 		BucketConfig{},
@@ -145,7 +143,6 @@ func TestCreateResourceChecksTheRegionSizeItWillDeployWith(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
-		nil,
 		nil,
 		nil,
 		BucketConfig{},

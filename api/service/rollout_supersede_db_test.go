@@ -305,7 +305,6 @@ func TestAFailedRolloutLeavesTheServiceOpenToChanges(t *testing.T) {
 			server := NewResourceServer(
 				f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil,
 				nil,
-				nil,
 				BucketConfig{},
 			)
 			_, err := server.UpdateResource(f.rolloutContext(t), &resourcev1.UpdateResourceRequest{

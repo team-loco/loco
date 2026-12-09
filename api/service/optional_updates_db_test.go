@@ -90,7 +90,6 @@ func TestOptionalResourceDescriptionPersistsWithoutName(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	for _, description := range []string{optionalChanged, ""} {
@@ -290,7 +289,6 @@ func TestOptionalNameOnlyUpdatesPreserveDescriptionsAndOmittedRequests(t *testin
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
-		nil,
 		nil,
 		nil,
 		BucketConfig{},

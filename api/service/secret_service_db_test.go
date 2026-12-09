@@ -981,7 +981,6 @@ func TestSecretsOfAnEnvironmentInAnotherWorkspaceAreNotFound(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	_, err = resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{EnvironmentId: other})

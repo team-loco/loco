@@ -66,6 +66,8 @@ type BucketConfig struct {
 	LinkTTL time.Duration
 	// HTTPClient carries the API's requests to buckets' S3 endpoints.
 	HTTPClient *http.Client
+	// Provider unwraps the environment keys that seal buckets' secret keys.
+	Provider secretkeys.Provider
 }
 
 // bucketPlacer creates buckets and places them, for the RPCs and loco.yaml apply alike.

@@ -83,7 +83,6 @@ func (f *deployFixture) addResource(t *testing.T, name, partial string) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	request := &resourcev1.TransferPartialRequest{ResourceId: id.String(), Partial: partial}

@@ -411,6 +411,7 @@ func newDeps(
 	secretKeyProvider := transitKeys.Provider
 	buckets := ac.Buckets
 	buckets.HTTPClient = newOutboundHTTPClient()
+	buckets.Provider = secretKeyProvider
 	clusterAuthenticator := service.NewClusterAuthenticator(queries, ac.Agent.AssertionMaxLifetime)
 	registryConfig := service.RegistryConfig{
 		TokenMode:              ac.RegistryAuth.TokenMode(),
@@ -540,8 +541,7 @@ func newDeps(
 		org:       service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits, purges),
 		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
 		resource: service.NewResourceServer(
-			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges,
-			secretKeyProvider, buckets,
+			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges, buckets,
 		),
 		deployment: service.NewDeploymentServer(
 			pool,

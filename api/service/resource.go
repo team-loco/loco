@@ -26,7 +26,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/pkg/converter"
-	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/purge"
@@ -112,7 +111,6 @@ func NewResourceServer(
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
-	provider secretkeys.Provider,
 	buckets BucketConfig,
 ) *ResourceServer {
 	return &ResourceServer{
@@ -126,7 +124,7 @@ func NewResourceServer(
 		counts:             counts,
 		buckets:            buckets,
 		placer: &bucketPlacer{
-			queries: queries, provider: provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
+			queries: queries, provider: buckets.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
 			counts: counts, volumeSize: buckets.VolumeSize,
 		},
 	}

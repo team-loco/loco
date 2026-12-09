@@ -191,7 +191,6 @@ func TestDeletingAResourceRecordsTheRequestAndTheEvent(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	if _, err := server.DeleteResource(
@@ -265,7 +264,6 @@ func TestAuditKeepsADeletedResourcesHistoryUnderItsScope(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
-		nil,
 		nil,
 		nil,
 		BucketConfig{},

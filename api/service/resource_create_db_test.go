@@ -45,7 +45,6 @@ func testCreateResourceDomain(t *testing.T, platform, staging bool) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	scopes := []genDb.EntityScope{

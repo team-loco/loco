@@ -23,7 +23,6 @@ func TestCreateResourceReturnsTheCredentialActor(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	for _, credential := range []genDb.DeploymentActorType{

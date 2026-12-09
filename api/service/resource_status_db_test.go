@@ -162,7 +162,6 @@ func (f *resourceStatusFixture) server() *ResourceServer {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 }

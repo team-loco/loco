@@ -57,7 +57,7 @@ func newBucketFixture(t *testing.T) *bucketFixture {
 		provider:      provider,
 		resources: NewResourceServer(
 			f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil,
-			provider, BucketConfig{VolumeSize: testBucketVolume, LinkTTL: time.Hour},
+			BucketConfig{VolumeSize: testBucketVolume, LinkTTL: time.Hour, Provider: provider},
 		),
 		agent: NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig()),
 	}

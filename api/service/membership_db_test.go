@@ -106,7 +106,6 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	resourcev1connect.RegisterResourceServiceHandler(server, resources)

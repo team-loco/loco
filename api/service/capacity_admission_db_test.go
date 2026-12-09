@@ -232,7 +232,6 @@ func TestAScaleToAZeroSizeIsRefusedAsInvalid(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{

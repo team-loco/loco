@@ -71,7 +71,6 @@ func (f *deployFixture) scaleWorker(t *testing.T, req *resourcev1.ScaleResourceR
 		limits.Defaults(),
 		nil,
 		nil,
-		nil,
 		BucketConfig{},
 	)
 	if _, err := server.ScaleResource(ctx, req); err != nil {
