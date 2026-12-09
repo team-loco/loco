@@ -47,7 +47,7 @@ curl -X POST "$H/load?count=100"
 - Bucket page, Objects: `hello.txt` in the root and a `tmp/` folder.
 - Bucket page, Usage: request counts jump after `/load`. Object count and stored size follow within a few minutes.
 - The `bucket-otel` service, Traces: open a `POST /files` trace and see the `S3.PutObject` and `S3.HeadObject` child spans.
-- The `bucket-otel` service, Metrics: `bucket_otel.uploads` and `bucket_otel.upload.size`.
+- The service's Metrics view shows CPU, memory and request metrics. `bucket_otel.uploads` and `bucket_otel.upload.size` reach Loco's telemetry store with the other metrics but have no chart in the console.
 - The `bucket-otel` service, Logs: `uploaded ...` and `load finished ...` lines.
 
 ## Check signed links and expiry
