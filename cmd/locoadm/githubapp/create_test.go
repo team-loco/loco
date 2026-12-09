@@ -252,3 +252,23 @@ func TestCreateLeavesNoFileWhenTheConversionFails(t *testing.T) {
 		t.Errorf("env file left behind: %v", statErr)
 	}
 }
+
+func TestCreateRejectsANameGitHubRefusesBeforeTheOutputFile(t *testing.T) {
+	for _, name := range []string{"", strings.Repeat("n", maxNameLength+1)} {
+		output := filepath.Join(t.TempDir(), "github.env")
+		opened := false
+		_, err := run(t, func(context.Context, string) error {
+			opened = true
+			return nil
+		}, "--api", "https://api.example.com", "--web", "https://app.example.com", "--name", name, "--output", output)
+		if !errors.Is(err, errName) {
+			t.Errorf("--name %q: err = %v, want errName", name, err)
+		}
+		if opened {
+			t.Errorf("--name %q opened the browser", name)
+		}
+		if _, statErr := os.Stat(output); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Errorf("--name %q created the env file: %v", name, statErr)
+		}
+	}
+}

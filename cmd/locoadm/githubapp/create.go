@@ -35,6 +35,10 @@ const (
 	apiVersion       = "2022-11-28"
 	maxErrorBodySize = 64 << 10
 	accessRead       = "read"
+	shutdownTimeout  = 5 * time.Second
+	convertTimeout   = 30 * time.Second
+	// GitHub's longest app name.
+	maxNameLength = 34
 )
 
 // The permissions api/pkg/githubapp uses: metadata lists repositories, contents reads branches,
@@ -42,7 +46,10 @@ const (
 // an organization's installation.
 var permissions = map[string]string{"contents": accessRead, "metadata": accessRead, "members": accessRead}
 
-var errTimedOut = errors.New("timed out waiting for GitHub to create the app")
+var (
+	errTimedOut = errors.New("timed out waiting for GitHub to create the app")
+	errName     = fmt.Errorf("set --name to the app's name, at most %d characters", maxNameLength)
+)
 
 type options struct {
 	API, Web, Org, Name, Output, GitHubURL, GitHubAPIURL string
@@ -101,16 +108,23 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 		}
 		*flag.value = strings.TrimRight(*flag.value, "/")
 	}
+	if opts.Name == "" || len([]rune(opts.Name)) > maxNameLength {
+		return errName
+	}
 	// Created first, so a path in use fails before GitHub has an app whose credentials have nowhere to go.
 	file, err := os.OpenFile(opts.Output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
-	written := false
+	saved := false
 	defer func() {
-		if !written {
-			err = errors.Join(err, file.Close(), os.Remove(opts.Output))
+		if saved {
+			return
 		}
+		if closeErr := file.Close(); !errors.Is(closeErr, os.ErrClosed) {
+			err = errors.Join(err, closeErr)
+		}
+		err = errors.Join(err, os.Remove(opts.Output))
 	}()
 
 	var lc net.ListenConfig
@@ -132,7 +146,9 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 		}
 	}()
 	defer func() {
-		if shutdownErr := srv.Shutdown(context.WithoutCancel(ctx)); shutdownErr != nil {
+		shutdownCtx, cancelShutdown := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer cancelShutdown()
+		if shutdownErr := srv.Shutdown(shutdownCtx); shutdownErr != nil {
 			slog.Debug("manifest server shutdown", "error", shutdownErr)
 		}
 	}()
@@ -160,13 +176,12 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 	if err != nil {
 		return err
 	}
-	if _, err = io.WriteString(file, app.envFile()); err != nil {
-		return err
+	_, err = io.WriteString(file, app.envFile())
+	if err = errors.Join(err, file.Close()); err != nil {
+		const unsaved = "save the credentials of %s: %w; GitHub returns them once, so delete the app there and rerun"
+		return fmt.Errorf(unsaved, app.HTMLURL, err)
 	}
-	written = true
-	if err = file.Close(); err != nil {
-		return err
-	}
+	saved = true
 	_, err = fmt.Fprintf(
 		out, summary, app.HTMLURL, opts.GitHubURL, app.Slug, opts.Output, app.ID, app.Slug, app.ClientID,
 	)
@@ -301,7 +316,7 @@ func convert(ctx context.Context, apiURL, code string) (app, error) {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-Github-Api-Version", apiVersion)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := (&http.Client{Timeout: convertTimeout}).Do(req)
 	if err != nil {
 		return app{}, fmt.Errorf("convert the manifest code: %w", err)
 	}
@@ -316,10 +331,6 @@ func convert(ctx context.Context, apiURL, code string) (app, error) {
 	var created app
 	if err = json.NewDecoder(resp.Body).Decode(&created); err != nil {
 		return app{}, fmt.Errorf("decode the manifest conversion: %w", err)
-	}
-	if created.ID == 0 || created.Slug == "" || created.ClientID == "" || created.ClientSecret == "" ||
-		created.PEM == "" || created.WebhookSecret == "" {
-		return app{}, errors.New("GitHub's manifest conversion left out a credential")
 	}
 	return created, nil
 }
