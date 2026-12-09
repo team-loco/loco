@@ -2,6 +2,9 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +90,18 @@ func TestBootstrapBucketReportsWhatTheServerRefused(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "create bucket") ||
 		!strings.Contains(err.Error(), "InternalError") {
 		t.Fatalf("error = %v, want the refused step and the server's code", err)
+	}
+}
+
+func TestRefusedRequestsReportOnlyAShortErrorCode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprint(w, "<Error><Code>Access denied for uploads/secret.txt?X-Amz-Signature=abc</Code></Error>")
+	}))
+	t.Cleanup(server.Close)
+	client := rustfs.New(server.URL, testRegion, fakeRootAccessKey, fakeRootSecretKey, bucketHTTP)
+	err := client.CreateBucket(context.Background(), testBucketName)
+	if err == nil || err.Error() != "rustfs answered 403 unknown" {
+		t.Fatalf("error = %v, want only the status and an unknown code", err)
 	}
 }
