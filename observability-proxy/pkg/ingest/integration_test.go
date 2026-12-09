@@ -561,6 +561,20 @@ func TestRecordsOfAWorkspaceDeletedBeforeARefetchAreRejected(t *testing.T) {
 			},
 		},
 		{
+			path: TracesPath, table: "otel_traces", days: 7,
+			request: func(now time.Time) interface{ MarshalProto() ([]byte, error) } {
+				traces := testTraces(now)
+				testTraces(now).ResourceSpans().At(0).CopyTo(traces.ResourceSpans().AppendEmpty())
+				placeOtherWorkspace(traces.ResourceSpans().At(1).Resource())
+				return ptraceotlp.NewExportRequestFromTraces(traces)
+			},
+			rejected: func(payload []byte) (int64, error) {
+				response := ptraceotlp.NewExportResponse()
+				err := response.UnmarshalProto(payload)
+				return response.PartialSuccess().RejectedSpans(), err
+			},
+		},
+		{
 			path: MetricsPath, table: "otel_metrics_gauge", days: 90,
 			request: func(now time.Time) interface{ MarshalProto() ([]byte, error) } {
 				metrics := testMetrics(now)
@@ -583,7 +597,7 @@ func TestRecordsOfAWorkspaceDeletedBeforeARefetchAreRejected(t *testing.T) {
 			service := newGatedService(writer.Consumers(), cp)
 			httpURL, _ := startServers(t, service)
 			now := time.Now().UTC().Truncate(time.Second)
-			priming, err := ptraceotlp.NewExportRequestFromTraces(testTraces(now)).MarshalProto()
+			priming, err := ptraceotlp.NewExportRequest().MarshalProto()
 			if err != nil {
 				t.Fatalf("marshal traces: %v", err)
 			}

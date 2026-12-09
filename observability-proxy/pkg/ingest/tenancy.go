@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -23,7 +24,7 @@ const (
 	resourceAttribute      = "loco.resource.id"
 	clusterAttribute       = "loco.cluster.id"
 	retentionAttribute     = "loco.retention.days"
-	rejectionMessagePrefix = "rejected records this cluster may not write: "
+	rejectionMessagePrefix = "rejected records: "
 	rejectionSeparator     = ", "
 	rejectionCountSep      = "="
 )
@@ -161,31 +162,48 @@ func resourceOf(resource pcommon.Resource) string {
 	return value.Str()
 }
 
-func (f *tenancyFilter) logs(logs plog.Logs) {
-	all := logs.ResourceLogs()
-	drop := func(reject rejectFunc) []pcommon.Resource {
-		all.RemoveIf(func(resourceLogs plog.ResourceLogs) bool {
-			resource := resourceLogs.Resource()
-			resourceLogs.ScopeLogs().RemoveIf(func(scopeLogs plog.ScopeLogs) bool {
-				scopeLogs.LogRecords().RemoveIf(func(record plog.LogRecord) bool {
-					timestamp := record.Timestamp()
-					if timestamp == 0 {
-						timestamp = record.ObservedTimestamp()
-					}
-					return reject(resource, timestamp)
-				})
-				return scopeLogs.LogRecords().Len() == 0
-			})
-			return resourceLogs.ScopeLogs().Len() == 0
-		})
-		resources := make([]pcommon.Resource, 0, all.Len())
-		for i := range all.Len() {
-			resources = append(resources, all.At(i).Resource())
-		}
-		return resources
+// resourceSlice is one signal's records grouped by resource, such as plog.ResourceLogsSlice.
+type resourceSlice[E interface{ Resource() pcommon.Resource }] interface {
+	RemoveIf(func(E) bool)
+	All() iter.Seq2[int, E]
+}
+
+// admit drops the records f rejects and then those whose retention is unknown, removing each
+// resource emptied drops every record of, and returns the resources left.
+func admit[E interface{ Resource() pcommon.Resource }](
+	f *tenancyFilter, all resourceSlice[E], emptied func(E, rejectFunc) bool,
+) []pcommon.Resource {
+	all.RemoveIf(func(element E) bool { return emptied(element, f.reject) })
+	f.lookupRetention(resourcesOf(all))
+	all.RemoveIf(func(element E) bool { return emptied(element, f.unretained) })
+	return resourcesOf(all)
+}
+
+func resourcesOf[E interface{ Resource() pcommon.Resource }](all resourceSlice[E]) []pcommon.Resource {
+	var resources []pcommon.Resource
+	for _, element := range all.All() {
+		resources = append(resources, element.Resource())
 	}
-	f.lookupRetention(drop(f.reject))
-	f.stampWithoutCluster(drop(f.unretained), (*ingestv1.Retention).GetLogDays)
+	return resources
+}
+
+func (f *tenancyFilter) logs(logs plog.Logs) {
+	f.stampWithoutCluster(admit(f, logs.ResourceLogs(), logsEmptied), (*ingestv1.Retention).GetLogDays)
+}
+
+func logsEmptied(resourceLogs plog.ResourceLogs, reject rejectFunc) bool {
+	resource := resourceLogs.Resource()
+	resourceLogs.ScopeLogs().RemoveIf(func(scopeLogs plog.ScopeLogs) bool {
+		scopeLogs.LogRecords().RemoveIf(func(record plog.LogRecord) bool {
+			timestamp := record.Timestamp()
+			if timestamp == 0 {
+				timestamp = record.ObservedTimestamp()
+			}
+			return reject(resource, timestamp)
+		})
+		return scopeLogs.LogRecords().Len() == 0
+	})
+	return resourceLogs.ScopeLogs().Len() == 0
 }
 
 // stampWithoutCluster stamps resources and then removes the cluster from a workspace's, which
@@ -204,49 +222,33 @@ func (f *tenancyFilter) stampWithoutCluster(resources []pcommon.Resource, signal
 }
 
 func (f *tenancyFilter) traces(traces ptrace.Traces) {
-	all := traces.ResourceSpans()
-	drop := func(reject rejectFunc) []pcommon.Resource {
-		all.RemoveIf(func(resourceSpans ptrace.ResourceSpans) bool {
-			resource := resourceSpans.Resource()
-			resourceSpans.ScopeSpans().RemoveIf(func(scopeSpans ptrace.ScopeSpans) bool {
-				scopeSpans.Spans().RemoveIf(func(span ptrace.Span) bool {
-					return reject(resource, span.StartTimestamp())
-				})
-				return scopeSpans.Spans().Len() == 0
-			})
-			return resourceSpans.ScopeSpans().Len() == 0
+	f.stampWithoutCluster(admit(f, traces.ResourceSpans(), spansEmptied), (*ingestv1.Retention).GetTraceDays)
+}
+
+func spansEmptied(resourceSpans ptrace.ResourceSpans, reject rejectFunc) bool {
+	resource := resourceSpans.Resource()
+	resourceSpans.ScopeSpans().RemoveIf(func(scopeSpans ptrace.ScopeSpans) bool {
+		scopeSpans.Spans().RemoveIf(func(span ptrace.Span) bool {
+			return reject(resource, span.StartTimestamp())
 		})
-		resources := make([]pcommon.Resource, 0, all.Len())
-		for i := range all.Len() {
-			resources = append(resources, all.At(i).Resource())
-		}
-		return resources
-	}
-	f.lookupRetention(drop(f.reject))
-	f.stampWithoutCluster(drop(f.unretained), (*ingestv1.Retention).GetTraceDays)
+		return scopeSpans.Spans().Len() == 0
+	})
+	return resourceSpans.ScopeSpans().Len() == 0
 }
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
-	all := metrics.ResourceMetrics()
-	drop := func(reject rejectFunc) []pcommon.Resource {
-		all.RemoveIf(func(resourceMetrics pmetric.ResourceMetrics) bool {
-			resource := resourceMetrics.Resource()
-			resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
-				scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-					return metricEmptied(resource, metric, reject)
-				})
-				return scopeMetrics.Metrics().Len() == 0
-			})
-			return resourceMetrics.ScopeMetrics().Len() == 0
+	f.stamp(admit(f, metrics.ResourceMetrics(), metricsEmptied), (*ingestv1.Retention).GetMetricDays)
+}
+
+func metricsEmptied(resourceMetrics pmetric.ResourceMetrics, reject rejectFunc) bool {
+	resource := resourceMetrics.Resource()
+	resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
+		scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
+			return metricEmptied(resource, metric, reject)
 		})
-		resources := make([]pcommon.Resource, 0, all.Len())
-		for i := range all.Len() {
-			resources = append(resources, all.At(i).Resource())
-		}
-		return resources
-	}
-	f.lookupRetention(drop(f.reject))
-	f.stamp(drop(f.unretained), (*ingestv1.Retention).GetMetricDays)
+		return scopeMetrics.Metrics().Len() == 0
+	})
+	return resourceMetrics.ScopeMetrics().Len() == 0
 }
 
 func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject rejectFunc) bool {

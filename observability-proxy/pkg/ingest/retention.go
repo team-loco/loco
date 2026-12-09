@@ -105,7 +105,8 @@ func (c *retentionCache) store(ids []string, fetched *retentionFetch) {
 	close(fetched.done)
 }
 
-// fetchRetention asks the control plane for the effective retention of ids with token.
+// fetchRetention asks the control plane for the effective retention of ids with token, leaving out
+// a retention of 0 days, which ClickHouse would expire at once.
 func (g *Gate) fetchRetention(token string) fetchRetention {
 	return func(ctx context.Context, ids []string) (map[string]*ingestv1.Retention, error) {
 		callCtx, info := connect.NewClientContext(ctx)
@@ -117,11 +118,10 @@ func (g *Gate) fetchRetention(token string) fetchRetention {
 		if err != nil {
 			return nil, fmt.Errorf("%w: get retention: %w", ErrAuthUnavailable, err)
 		}
-		for _, retention := range resp.GetRetention() {
-			if err = checkRetention(retention); err != nil {
-				return nil, err
-			}
-		}
-		return resp.GetRetention(), nil
+		days := resp.GetRetention()
+		maps.DeleteFunc(days, func(_ string, retention *ingestv1.Retention) bool {
+			return checkRetention(retention) != nil
+		})
+		return days, nil
 	}
 }

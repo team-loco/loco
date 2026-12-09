@@ -67,29 +67,28 @@ func TestTenancyFilterStampsEachSignalsRetention(t *testing.T) {
 	}
 }
 
-func TestTenancyFilterFailsOnAZeroRetention(t *testing.T) {
-	cp := newPlacedControlPlane(t)
-	cp.Update(func(state *ingesttest.State) {
-		state.WorkspaceRetention[testWorkspaceID] = &ingestv1.Retention{LogDays: 0, TraceDays: 1, MetricDays: 1}
-	})
-	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
-	if err != nil {
-		t.Fatal(err)
-	}
-	filter := newTenancyFilter(t.Context(), admission)
-
-	filter.logs(testLogs(time.Now()))
-
-	if !errors.Is(filter.err, ErrAuthUnavailable) {
-		t.Fatalf("filter error = %v, want %v", filter.err, ErrAuthUnavailable)
+func TestTenancyFilterRejectsOnlyRecordsOfAWorkspaceWithoutRetention(t *testing.T) {
+	for name, retention := range map[string]*ingestv1.Retention{
+		"missing": nil,
+		"zero":    {LogDays: 0, TraceDays: 1, MetricDays: 1},
+	} {
+		t.Run(name, func(t *testing.T) { requireOnlyUnretainedRejected(t, retention) })
 	}
 }
 
-func TestTenancyFilterRejectsOnlyRecordsOfAWorkspaceWithoutRetention(t *testing.T) {
+// requireOnlyUnretainedRejected filters one record of a workspace the control plane gives
+// retention, nil for none, and one of a workspace with a valid retention.
+func requireOnlyUnretainedRejected(t *testing.T, retention *ingestv1.Retention) {
+	t.Helper()
 	now := time.Now()
 	cp := newPlacedControlPlane(t)
 	cp.Place(testOtherWorkspaceID, now.Add(-testPlacedFor), time.Time{})
-	cp.Update(func(state *ingesttest.State) { delete(state.WorkspaceRetention, testWorkspaceID) })
+	cp.Update(func(state *ingesttest.State) {
+		state.WorkspaceRetention[testWorkspaceID] = retention
+		if retention == nil {
+			delete(state.WorkspaceRetention, testWorkspaceID)
+		}
+	})
 	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
 	if err != nil {
 		t.Fatal(err)
