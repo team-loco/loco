@@ -16,6 +16,8 @@ const statusPairs = [
 	["--warn", "--color-warn-fg"],
 	["--err", "--color-bad-fg"],
 ] as const;
+const surfaces = ["--bg", "--panel", "--shell"] as const;
+const minimumLevelContrast = 3;
 const textTokens = ["--fg", "--fg2", "--fg3"];
 const surfaceTokens = ["--bg", "--panel", "--panel2", "--raise", "--shell"];
 const pairs = [
@@ -191,6 +193,37 @@ describe("colour theme contrast", () => {
 					.filter(({ shift }) => shift > maximumHueShift);
 				expect(shifted).toEqual([]);
 			});
+
+			test(`${id} ${dark ? "dark" : "light"} keeps the debug level colour at ${minimumLevelContrast}:1 on the page, panel and shell`, () => {
+				const values = tokens(id, dark);
+				const failing = surfaces
+					.map((surface) => ({
+						pair: `--lv-debug on ${surface}`,
+						ratio: Math.round(contrast(resolve("--lv-debug", values), resolve(surface, values)) * 100) / 100,
+					}))
+					.filter(({ ratio }) => ratio < minimumLevelContrast);
+				expect(failing).toEqual([]);
+			});
+
+			test(`${id} ${dark ? "dark" : "light"} keeps the breadcrumb separator at ${minimumLevelContrast}:1 on the page, panel and shell`, () => {
+				const values = tokens(id, dark);
+				const failing = surfaces
+					.map((surface) => ({
+						pair: `--fg3 on ${surface}`,
+						ratio: Math.round(contrast(resolve("--fg3", values), resolve(surface, values)) * 100) / 100,
+					}))
+					.filter(({ ratio }) => ratio < minimumLevelContrast);
+				expect(failing).toEqual([]);
+			});
 		}
+	}
+
+	for (const dark of [false, true]) {
+		test(`catppuccin ${dark ? "dark" : "light"} keeps its active nav icon at ${minimumLevelContrast}:1 on the active fill`, () => {
+			const values = tokens("catppuccin", dark);
+			expect(contrast(resolve("--btn", values), resolve("--shell-active", values))).toBeGreaterThanOrEqual(
+				minimumLevelContrast,
+			);
+		});
 	}
 });

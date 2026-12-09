@@ -107,12 +107,6 @@ export const ROLLOUT_STYLE: Record<Rollout, StatusStyle & { short: string }> = {
 	failed: { label: "Update failed, previous version still serving", short: "Update failed", glyph: "err" },
 };
 
-export function RolloutBadge({ rollout, compact = false }: { rollout: Rollout | undefined; compact?: boolean }) {
-	if (rollout === undefined) return null;
-	const { label, short, glyph } = ROLLOUT_STYLE[rollout];
-	return <StatusBadge glyph={glyph} label={compact ? short : label} />;
-}
-
 const SUPERSEDED: StatusStyle = { label: "Completed", glyph: "done" };
 
 export function DeploymentStatusBadge({

@@ -1,12 +1,10 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { createClient } from "@connectrpc/connect";
-import { createConnectQueryKey, skipToken, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery as useConnectQuery } from "@connectrpc/connect-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	ResourceOrder,
-	ResourceService,
 	ResourceStatus,
 	type ListWorkspaceResourcesRequestSchema,
 	type ResourceFacets,
@@ -14,7 +12,6 @@ import {
 
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { resourcesPollMs } from "@/hooks/useWorkspaceDeployments";
-import { collectPages } from "@/lib/collect-pages";
 import { tokenPager } from "@/lib/paging";
 import type { Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
@@ -92,35 +89,6 @@ export function resourcesOrder(sort: Sort<string>, environments: readonly Enviro
 		descending: sort.desc,
 		sortEnvironmentId: environment?.id ?? activeId ?? "",
 	};
-}
-
-const IDS_PAGE_SIZE = 200;
-const IDS_POLL_MS = 15_000;
-
-/** The IDs of every resource input matches, following page tokens only past the first page. */
-export function useMatchingResourceIds(input: ResourcesInput, enabled: boolean) {
-	const transport = useTransport();
-	const request = { ...input, pageSize: IDS_PAGE_SIZE, pageToken: "" };
-	const key = createConnectQueryKey({
-		schema: listWorkspaceResources,
-		input: request,
-		transport,
-		cardinality: "finite",
-	});
-	return useQuery({
-		queryKey: [...key, "ids"],
-		enabled,
-		placeholderData: keepPreviousData,
-		refetchInterval: IDS_POLL_MS,
-		queryFn: async ({ signal }) => {
-			const client = createClient(ResourceService, transport);
-			const ids = await collectPages(async (pageToken) => {
-				const page = await client.listWorkspaceResources({ ...request, pageToken }, { signal });
-				return { items: page.resources.map((r) => r.id), nextPageToken: page.nextPageToken };
-			});
-			return new Set(ids);
-		},
-	});
 }
 
 /**
