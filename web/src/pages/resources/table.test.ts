@@ -18,7 +18,6 @@ import {
 	ALL,
 	buildRows,
 	FILTER_URL_KEYS,
-	cellSummary,
 	draftRows,
 	linkEnvironment,
 	replicasLabel,
@@ -143,7 +142,6 @@ describe("buildRows", () => {
 		expect(cell.tag).toBe("v2");
 		expect(cell.deployedMs).toBe(2500);
 		expect(cell.note).toBe("Back-off restarting");
-		expect(cellSummary(cell)).toBe("2/3, us-va-1 +1");
 		expect(row?.cells.has("e-stg")).toBe(false);
 		expect(row?.image).toBe("ghcr.io/acme/api");
 		expect(row === undefined ? null : replicasLabel(row)).toBe("1–3");
@@ -171,18 +169,6 @@ describe("buildRows", () => {
 		expect(inProd === undefined ? null : replicasLabel(inProd)).toBe("2");
 		const [inStaging] = buildRows([api], [[scaled]], envs, "e-stg");
 		expect(inStaging === undefined ? null : replicasLabel(inStaging)).toBe("1–3");
-	});
-
-	test("an environment with no reported regions says no region", () => {
-		const [row] = buildRows(
-			[resource("api", [{ env: "e-prod", status: ResourceStatus.HEALTHY, regions: [] }])],
-			[[]],
-			envs,
-			undefined,
-		);
-		const cell = row?.cells.get("e-prod");
-		if (cell === undefined) throw new Error("no production cell");
-		expect(cellSummary(cell)).toBe("no region");
 	});
 });
 

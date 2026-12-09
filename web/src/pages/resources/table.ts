@@ -54,8 +54,6 @@ export interface EnvCell {
 	ready: number;
 	desired: number;
 	regions: string[];
-	/** The replicas of each region, in region order. */
-	regionReplicas: { region: string; ready: number; desired: number }[];
 	note: string;
 	deployedMs: number;
 	spec: ServiceDeploymentSpec | JobDeploymentSpec | undefined;
@@ -111,11 +109,6 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
 		regions: status.regions.map((r) => r.region),
-		regionReplicas: status.regions.map((r) => ({
-			region: r.region,
-			ready: r.readyReplicas,
-			desired: r.desiredReplicas,
-		})),
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
@@ -199,16 +192,6 @@ export function draftRows(
 			createdMs: draft.createdMs,
 		};
 	});
-}
-
-export function cellSummary(
-	cell: Pick<EnvCell, "ready" | "desired" | "regions"> & { schedule?: string | undefined },
-): string {
-	if (cell.regions.length === 0) return "no region";
-	const [first = "", ...rest] = cell.regions;
-	const more = rest.length > 0 ? ` +${rest.length.toString()}` : "";
-	const lead = cell.schedule ?? `${cell.ready.toString()}/${cell.desired.toString()}`;
-	return `${lead}, ${first}${more}`;
 }
 
 /** The regions a row runs in, across its environments; a draft's chosen regions. */
