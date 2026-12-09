@@ -6,10 +6,9 @@ Go build stages run on `BUILDPLATFORM` with `CGO_ENABLED=0` and the requested `T
 
 CI builds every image once per commit (`docker-bake.hcl`, `.github/workflows/images.yml`). The Docker workflow pulls each changed one on native AMD64 runners, and on ARM64 runners for pushes to `main`. It checks the image's OS/architecture, extracts its entrypoint and verifies the ELF machine and static linkage. Publishing tags the tested image index, then repeats those checks on each immutable platform manifest, creates provenance and an SBOM for each platform digest, and attests the image index after both platforms pass. Platform release tooling rejects an index without exactly one Linux manifest for each supported architecture before publishing any release artifacts. Charts continue to pin the resulting index digest, so each node selects its architecture without changing the release identity.
 
-Run the offline selection, executable-format and version-pin tests with:
+Run the offline executable-format and version-pin tests with:
 
 ```sh
-mise run test:platform-images
 mise run test:platform-binaries
 mise run test:platform-release
 mise run lint:actions

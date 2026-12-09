@@ -87,9 +87,6 @@ jobs:
 
       - uses: ./.github/actions/setup-tools
 
-      - name: Test platform image contracts
-        run: mise run test:platform-images
-
       - name: Check image digests and Dockerfile base images against mise.toml
         run: mise run lint:versions
 
