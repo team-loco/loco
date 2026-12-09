@@ -96,6 +96,66 @@
       },
       "additionalProperties": false
     },
+    "buckets": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": [
+            "tag"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "logLevel": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warn",
+            "info",
+            "debug"
+          ]
+        },
+        "metricsIntervalSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "type": "object"
+        },
+        "route": {
+          "type": "object",
+          "properties": {
+            "requestTimeout": {
+              "type": "string",
+              "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
+            },
+            "streamIdleTimeout": {
+              "type": "string",
+              "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "storageClassName": {
+          "type": "string"
+        },
+        "traceSamplingPercent": {
+          "type": "integer",
+          "maximum": 100,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "builds": {
       "type": "object",
       "properties": {
@@ -503,6 +563,9 @@
                   "type": "string"
                 },
                 "response_code": {
+                  "type": "string"
+                },
+                "response_duration": {
                   "type": "string"
                 },
                 "response_flags": {

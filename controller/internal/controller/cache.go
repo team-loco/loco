@@ -75,6 +75,7 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 			&corev1.ServiceAccount{}:                 managedObjects,
 			&networkingv1.NetworkPolicy{}:            managedObjects,
 			&appsv1.Deployment{}:                     managedObjects,
+			&appsv1.StatefulSet{}:                    managedObjects,
 			&batchv1.Job{}:                           runJobs,
 			&appsv1.ReplicaSet{}:                     placementPods,
 			&autoscalingv2.HorizontalPodAutoscaler{}: managedObjects,

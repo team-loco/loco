@@ -23,19 +23,25 @@ const kindHTTPRoute = "HTTPRoute"
 
 // ensureTraceSampling applies the gateway policy that samples the app route's new traces at the app's rate.
 func (r *PlacementReconciler) ensureTraceSampling(ctx context.Context, app *locov1alpha1.Placement) error {
-	policy := traceSamplingPolicy(app, app.Namespace)
+	err := r.applyBackendTrafficPolicy(ctx, traceSamplingPolicy(app, app.Namespace))
+	if meta.IsNoMatchError(err) {
+		slog.WarnContext(ctx, "gateway trace sampling skipped: the BackendTrafficPolicy API is not installed")
+		return nil
+	}
+	return err
+}
+
+func (r *PlacementReconciler) applyBackendTrafficPolicy(
+	ctx context.Context,
+	policy *egv1a1.BackendTrafficPolicy,
+) error {
 	object, err := runtime.DefaultUnstructuredConverter.ToUnstructured(policy)
 	if err != nil {
 		return fmt.Errorf("convert BackendTrafficPolicy: %w", err)
 	}
 	delete(object, "status")
 	apply := client.ApplyConfigurationFromUnstructured(&unstructured.Unstructured{Object: object})
-	err = r.Apply(ctx, apply, managed.ApplyOptions()...)
-	if meta.IsNoMatchError(err) {
-		slog.WarnContext(ctx, "gateway trace sampling skipped: the BackendTrafficPolicy API is not installed")
-		return nil
-	}
-	if err != nil {
+	if err := r.Apply(ctx, apply, managed.ApplyOptions()...); err != nil {
 		return fmt.Errorf("apply BackendTrafficPolicy %s/%s: %w", policy.Namespace, policy.Name, err)
 	}
 	return nil

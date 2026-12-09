@@ -46,8 +46,9 @@ type operatorConfig struct {
 	// GatewayPodPorts are the ports the gateway's proxy pods serve its listeners on.
 	GatewayPodPorts []int32
 
-	RawBuildConfig string
-	Telemetry      controller.TelemetryConfig
+	RawBuildConfig  string
+	RawBucketConfig string
+	Telemetry       controller.TelemetryConfig
 	// Tracing exports the controller's own traces over OTLP.
 	Tracing bool
 	// Metrics exports the controller's own metrics over OTLP.
@@ -77,6 +78,7 @@ func newOperatorConfig() operatorConfig {
 		GatewayPodPorts:   portsEnv(envGatewayPodPorts),
 
 		RawBuildConfig:      os.Getenv(builds.EnvConfig),
+		RawBucketConfig:     os.Getenv(controller.EnvBucketConfig),
 		Telemetry:           telemetry,
 		Tracing:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != "",
 		Metrics:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPMetricsEndpoint) != "",

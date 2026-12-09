@@ -37,6 +37,9 @@ func testPlacementConfig() operatorConfig {
 		MinReadySeconds:     new(int32(10)),
 		DrainSeconds:        new(int32(7)),
 		HealthyAfterSeconds: new(int32(300)),
+		RawBucketConfig: `{"image":{"repository":"rustfs/rustfs","tag":"1.0.7"},"logLevel":"warn",` +
+			`"metricsIntervalSeconds":60,` +
+			`"route":{"requestTimeout":"0s","streamIdleTimeout":"5m"}}`,
 	}
 }
 
