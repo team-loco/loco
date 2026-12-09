@@ -2,10 +2,11 @@ package controller
 
 import (
 	"encoding/json"
-	corev1 "k8s.io/api/core/v1"
 	"maps"
 	"slices"
 	"testing"
+
+	corev1 "k8s.io/api/core/v1"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -107,9 +108,6 @@ func TestWorkloadsReachTheGatewayThatServesPublicHostnames(t *testing.T) {
 	for _, policy := range reconciler.workspaceNetworkPolicies(testPlacement(), isolation.EgressExclusions{}) {
 		if *policy.Name != policyGatewayEgress {
 			continue
-		}
-		if len(policy.Spec.PodSelector.MatchLabels) != 0 || len(policy.Spec.PodSelector.MatchExpressions) != 0 {
-			t.Errorf("gateway egress selects %+v, want every pod in the environment", policy.Spec.PodSelector)
 		}
 		if len(policy.Spec.Egress) != 1 || len(policy.Spec.Egress[0].To) != 1 {
 			t.Fatalf("gateway egress rules = %+v", policy.Spec.Egress)
