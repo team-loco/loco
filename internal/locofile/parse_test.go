@@ -222,8 +222,14 @@ func TestParseRejects(t *testing.T) {
 		{
 			name: "branch without repo",
 			yaml: strings.Replace(minimalFile, "    image: ghcr.io/acme/api:1\n", "    branch: main\n", 1),
-			err:  ErrBranchWithoutRepo,
+			err:  ErrNeedsRepo,
 			path: "services.api.branch",
+		},
+		{
+			name: "autoDeploy without repo",
+			yaml: strings.Replace(minimalFile, "    image: ghcr.io/acme/api:1\n", "    autoDeploy: false\n", 1),
+			err:  ErrNeedsRepo,
+			path: "services.api.autoDeploy",
 		},
 		{
 			name: "override removes the repo a branch needs",
@@ -234,7 +240,7 @@ func TestParseRejects(t *testing.T) {
 				1,
 			) +
 				"    environments:\n      prod:\n        repo: null\n",
-			err:  ErrBranchWithoutRepo,
+			err:  ErrNeedsRepo,
 			path: "services.api (environment prod).branch",
 		},
 		{

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/team-loco/loco/internal/locofile"
@@ -33,11 +34,12 @@ func repoInput(service locofile.Service, live ...Service) Input {
 	return in
 }
 
-func builtRepoService(branch string) Service {
+func builtRepoService() Service {
 	state := liveState()
 	state.Dockerfile = ""
 	state.Repository = testRepository
-	state.Branch = branch
+	state.Branch = testBranch
+	state.AutoDeploy = true
 	return Service{
 		Name:           webService,
 		Partial:        testPartial,
@@ -55,7 +57,11 @@ func TestRepoServiceIsCreatedWithTheResolvedRepositoryAndBranch(t *testing.T) {
 	if op.Desired.Repository != testRepository || op.Desired.Branch != testBranch || op.Desired.Dockerfile != "" {
 		t.Fatalf("desired = %+v, want %s on the default branch without a Dockerfile", op.Desired, testRepository)
 	}
-	for _, want := range []Change{{Path: pathRepo, After: testRepository}, {Path: pathBranch, After: testBranch}} {
+	for _, want := range []Change{
+		{Path: pathRepo, After: testRepository},
+		{Path: pathBranch, After: testBranch},
+		{Path: PathAutoDeploy, After: strconv.FormatBool(true)},
+	} {
 		if !slices.Contains(op.Changes, want) {
 			t.Fatalf("changes = %v, want %v", op.Changes, want)
 		}
@@ -63,7 +69,7 @@ func TestRepoServiceIsCreatedWithTheResolvedRepositoryAndBranch(t *testing.T) {
 }
 
 func TestChangedBranchIsAnUpdateThatNeedsADeploy(t *testing.T) {
-	op := onlyOperation(t, compute(t, repoInput(repoService(testNextBranch), builtRepoService(testBranch))))
+	op := onlyOperation(t, compute(t, repoInput(repoService(testNextBranch), builtRepoService())))
 	want := []Change{{Path: pathBranch, Before: testBranch, After: testNextBranch}}
 	if op.Kind != KindUpdate || !op.NeedsDeploy || !reflect.DeepEqual(want, op.Changes) {
 		t.Fatalf("operation = %+v, want an update of the branch that needs a deploy", op)
@@ -71,7 +77,7 @@ func TestChangedBranchIsAnUpdateThatNeedsADeploy(t *testing.T) {
 }
 
 func TestUnchangedRepoServicePlansNothing(t *testing.T) {
-	plan := compute(t, repoInput(repoService(""), builtRepoService(testBranch)))
+	plan := compute(t, repoInput(repoService(""), builtRepoService()))
 	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
 		t.Fatalf("plan = %+v, want nothing", plan)
 	}
@@ -80,13 +86,24 @@ func TestUnchangedRepoServicePlansNothing(t *testing.T) {
 func TestDroppedRepoShowsTheSourceRemoved(t *testing.T) {
 	service := repoService("")
 	service.Repo = ""
-	op := onlyOperation(t, compute(t, repoInput(service, builtRepoService(testBranch))))
+	op := onlyOperation(t, compute(t, repoInput(service, builtRepoService())))
 	want := []Change{
+		{Path: PathAutoDeploy, Before: strconv.FormatBool(true)},
 		{Path: pathBranch, Before: testBranch},
 		{Path: pathRepo, Before: testRepository},
 	}
 	if op.Kind != KindUpdate || !reflect.DeepEqual(want, op.Changes) {
 		t.Fatalf("operation = %+v, want the repository and branch removed", op)
+	}
+}
+
+func TestAutoDeployOffIsAnUpdateThatNeedsNoDeploy(t *testing.T) {
+	service := repoService("")
+	service.AutoDeploy = new(false)
+	op := onlyOperation(t, compute(t, repoInput(service, builtRepoService())))
+	want := []Change{{Path: PathAutoDeploy, Before: strconv.FormatBool(true), After: strconv.FormatBool(false)}}
+	if op.Kind != KindUpdate || op.NeedsDeploy || !reflect.DeepEqual(want, op.Changes) || op.Desired.AutoDeploy {
+		t.Fatalf("operation = %+v, want an update turning auto-deploy off without a deploy", op)
 	}
 }
 

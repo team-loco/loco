@@ -18,6 +18,7 @@ import (
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpc"
+	"google.golang.org/protobuf/proto"
 )
 
 const planResolveSourcesSpan = "plan.resolve_sources"
@@ -148,12 +149,13 @@ func (a *applier) syncSource(
 		Branch:         desired.Branch,
 		Folder:         desired.Context,
 		DockerfilePath: dockerfile,
+		AutoDeploy:     &desired.AutoDeploy,
 	})
 	if err != nil {
 		return fmt.Errorf("save GitHub source: %w", err)
 	}
 	after := sourceProto(saved)
-	if previous != nil && sameSource(previous, after) {
+	if proto.Equal(previous, after) {
 		return nil
 	}
 	return recordSourceChange(ctx, qtx, res, key, previous, after)
@@ -167,11 +169,6 @@ func (a *applier) installationOf(repository string) (int64, error) {
 		}
 	}
 	return 0, fmt.Errorf("%w: %s", configplan.ErrRepoUnresolved, repository)
-}
-
-func sameSource(a, b *githubv1.Source) bool {
-	return a.GetRepository() == b.GetRepository() && a.GetBranch() == b.GetBranch() &&
-		a.GetFolder() == b.GetFolder() && a.GetDockerfilePath() == b.GetDockerfilePath()
 }
 
 // provisionSource saves only an existing service's source; one new to the environment gets its whole unbuilt update.

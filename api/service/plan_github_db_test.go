@@ -450,3 +450,45 @@ func TestQuickDeployKeepsTheSavedSourceWithoutCallingGitHub(t *testing.T) {
 		t.Fatalf("source = %+v (saved %v), want %s in %s kept", source, saved, acmeRepo, sourceFolder)
 	}
 }
+
+func TestApplyTurnsAutoDeployOffWithoutRedeploying(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
+	f.apply(t, file, nil)
+	buildID := f.addSucceededBuild(t, applyWorker, railpackBuild, sourceFolder)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE builds SET source_type = 'github', git_repository = $2,
+		git_branch = $3, git_commit = $4 WHERE id = $1`, buildID, acmeRepo, defaultBranch, acmeCommit); err != nil {
+		t.Fatalf("mark build as the repository's: %v", err)
+	}
+	f.apply(t, file, &planv1.ApplyRequest{Builds: map[string]string{applyWorker: buildID.String()}})
+	if source, _ := f.source(t); !source.AutoDeploy {
+		t.Fatal("a source the file saved without autoDeploy has auto-deploy off, want on")
+	}
+	deployments := f.deploymentCount(t, applyWorker)
+
+	offFile := strings.Replace(file, "    repo: acme/web\n", "    repo: acme/web\n    autoDeploy: false\n", 1)
+	planned, err := f.plan(t, offFile)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	op := onlyPlanOperation(t, planned)
+	if len(op.GetChanges()) != 1 || !hasChange(op, "autoDeploy", "true", "false") || op.GetNeedsDeploy() {
+		t.Fatalf("operation = %v, want only auto-deploy turned off, without a build", op)
+	}
+	f.apply(t, offFile, nil)
+	if source, _ := f.source(t); source.AutoDeploy {
+		t.Fatal("auto-deploy is still on after the file turned it off")
+	}
+	if got := f.deploymentCount(t, applyWorker); got != deployments {
+		t.Fatalf("deployments = %d after turning auto-deploy off, want %d", got, deployments)
+	}
+	if again, err := f.plan(t, offFile); err != nil || len(again.GetOperations()) != 0 {
+		t.Fatalf("plan after the apply = %v, %v; want nothing", again, err)
+	}
+
+	productionOff := file + "    environments:\n      " + statusProduction + ":\n        autoDeploy: false\n"
+	if again, err := f.plan(t, productionOff); err != nil || len(again.GetOperations())+len(again.GetErrors()) != 0 {
+		t.Fatalf("plan with the same setting as an override = %v, %v; want nothing", again, err)
+	}
+}

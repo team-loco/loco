@@ -204,7 +204,7 @@ func affectedRegions(live []liveDeployment, changes []configplan.Change, regions
 	global := false
 	changed := map[string]bool{}
 	for _, change := range changes {
-		if strings.HasPrefix(change.Path, deployPathPrefix) || change.Path == configplan.PathPaused {
+		if redeploysNothing(change.Path) {
 			continue
 		}
 		rest, isRegion := strings.CutPrefix(change.Path, regionsPathPrefix)
@@ -222,6 +222,15 @@ func affectedRegions(live []liveDeployment, changes []configplan.Change, regions
 		}
 	}
 	return affected
+}
+
+// redeploysNothing reports whether a change at path leaves the running deployments as they are.
+func redeploysNothing(path string) bool {
+	switch path {
+	case configplan.PathPaused, configplan.PathAutoDeploy:
+		return true
+	}
+	return strings.HasPrefix(path, deployPathPrefix)
 }
 
 // syncDomains makes a resource's domains in the environment the desired list.

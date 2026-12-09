@@ -168,7 +168,7 @@ jobs:
         paused: true
 ```
 
-A job takes the container fields of a service: `image` or `dockerfile`, `context`, `repo` and `branch`, `command`, `args`, `env` and `observability`. It has no `port`, `domains`, `health`, `routing`, `deploy`, `replicas` or `autoscaling`. Each region sets only `cpu` and `memory`, the size of one run, with the same bounds as a service replica.
+A job takes the container fields of a service: `image` or `dockerfile`, `context`, `repo`, `branch` and `autoDeploy`, `command`, `args`, `env` and `observability`. It has no `port`, `domains`, `health`, `routing`, `deploy`, `replicas` or `autoscaling`. Each region sets only `cpu` and `memory`, the size of one run, with the same bounds as a service replica.
 
 - `schedule` is optional. Omit it to run only through Run now, `loco resource run` or the API. A manual Job has no automatic runs or missed ticks. A schedule has five fields (minute, hour, day of month, month, day of week) such as `0 3 * * *`, or one of `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`. The plan rejects a schedule the API cannot read and one whose scheduled times can come less than 5 minutes apart, such as `*/2 * * * *` or `58,1 * * * *`, in the job's time zone. `*/5 * * * *` is the most frequent schedule it accepts. An installation can change the 5-minute minimum with [`LOCO_JOB_MIN_INTERVAL`](../reference/api-environment.md). Run now is not limited by it.
 - `timezone` is the IANA zone the schedule is read in, such as `America/New_York`, and defaults to UTC. In a zone with daylight saving time, a time such as 02:30 is skipped or repeated on the days the clocks change.
@@ -274,7 +274,19 @@ services:
 
 `repo` cannot be combined with `image`, and `branch` needs `repo`. With `repo`, `context` is `.` or a relative folder without `.` or `..` segments, and `dockerfile` a relative path inside it. An environment override can change both; `repo: null` with `branch: null` builds that environment from the uploaded directory. The plan resolves each repository and branch through the organization's installation, fails with the page that installs the app when no installation reads the repository, and shows `repo` and `branch` as changes when a service's source is added, changed or removed. The apply saves the repository, branch, folder and Dockerfile as the service's source in the environment, and deletes a saved source, including one set in the dashboard, when the file's service builds from source without `repo`. A service that runs an `image` keeps its saved source. While a `loco.yaml` partial owns a service, its source changes only through the file.
 
-When the installation runs push-to-deploy (see [API environment](../reference/api-environment.md#push-to-deploy)), a push to the branch builds and deploys the pushed commit to the environments whose source tracks it, as long as the service runs there.
+When the installation runs push-to-deploy (see [API environment](../reference/api-environment.md#push-to-deploy)), a push to the branch builds and deploys the pushed commit to the environments whose source tracks it, as long as the service runs there. `autoDeploy: false` stops pushes from deploying a `repo` service or job; `loco deploy` and the dashboard still deploy it. It defaults to `true`, needs `repo`, and an environment override can set it for one environment:
+
+```yaml
+services:
+  web:
+    repo: acme/web
+    autoDeploy: false
+    environments:
+      staging:
+        autoDeploy: true
+```
+
+The plan shows `autoDeploy` beside `repo` and `branch`; changing only `autoDeploy` saves the setting without a build or a deployment. The file owns the setting of a service it manages: a file without `autoDeploy` means on, so an apply turns auto-deploy back on where it was turned off another way.
 
 `loco deploy` builds each `repo` service through the API from the branch's latest commit and uploads nothing for it; the other source services of the file still build from the uploaded directory. The API chooses the builder from the commit: the `dockerfile` when set, otherwise the `Dockerfile` at the root of the folder when the commit has one as a regular file, otherwise Railpack. `--local` builds the `repo` services from the local directory as ordinary uploads instead, choosing the builder from the directory like any upload. Their saved source stays as it is, and the deploy makes no call to GitHub for them:
 
