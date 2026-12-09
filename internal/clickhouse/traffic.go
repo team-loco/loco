@@ -123,6 +123,11 @@ func trafficQuery(
  ORDER BY Resource, SeriesGroup, Region, Bucket`,
 			map[string]float64{"p50": .5, "p95": .95, "p99": .99}[req.GetAggregation()])
 	} else {
+		value := "sum(Total)"
+		if req.GetAggregation() == rateAggregation {
+			value = fmt.Sprintf("sum(Total) / ((least(Bucket + %s, %d) - greatest(Bucket, %d)) / 1e9)",
+				bucketWidth(req), end, start)
+		}
 		ranked := "SELECT *, true AS Kept FROM traffic_totals"
 		if top > 0 {
 			// The window ranks the groups over one row per group and bucket.
@@ -130,11 +135,10 @@ func trafficQuery(
  FROM (SELECT *, sum(Total) OVER (PARTITION BY SeriesGroup) AS GroupTotal FROM traffic_totals)`, top)
 		}
 		query = fmt.Sprintf(`SELECT Resource, if(Kept, SeriesGroup, CAST([], 'Array(String)')) AS Grp, NOT Kept AS Rest,
- Region, fromUnixTimestamp64Nano(Bucket),
- sum(Total) / ((least(Bucket + %[2]s, %[4]d) - greatest(Bucket, %[3]d)) / 1e9)
+ Region, fromUnixTimestamp64Nano(Bucket), %[2]s
  FROM (%[1]s)
  GROUP BY Resource, Grp, Rest, Region, Bucket ORDER BY Resource, Grp, Rest, Region, Bucket`,
-			ranked, bucketWidth(req), start, end)
+			ranked, value)
 	}
 	query = "WITH " + strings.Join(stages, ",\n") + "\n" + query +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
@@ -199,7 +203,7 @@ func trafficStages(
   FROM %[1]s_samples WINDOW w AS (PARTITION BY Stream ORDER BY SampleEnd ROWS BETWEEN 1 PRECEDING AND CURRENT ROW))
  WHERE Valid AND HasInterval AND SampleEnd > IntervalStart)`,
 		name, plausibleStart.UnixNano(), start)
-	// Buckets align to the Unix epoch.
+	// Buckets align to the Unix epoch; a rate spreads each increment over the buckets its interval overlaps.
 	buckets := fmt.Sprintf(`%[1]s_buckets AS (SELECT Resource, SeriesGroup, Region, Bucket, Bounds,
  arrayMap(n -> n * (least(Bucket + %[2]s, ClippedEnd) - greatest(Bucket, ClippedStart))
   / (SampleEnd - IntervalStart), Increments) AS Counts
@@ -207,6 +211,12 @@ func trafficStages(
   FROM %[1]s_increments)
  ARRAY JOIN range(intDiv(ClippedStart, %[2]s) * %[2]s, ClippedEnd, %[2]s) AS Bucket)`,
 		name, interval, start, end)
+	if req.GetAggregation() == increaseAggregation {
+		// An increment counts whole in the bucket of the sample that recorded it, even if it began before the window.
+		buckets = fmt.Sprintf(`%[1]s_buckets AS (SELECT Resource, SeriesGroup, Region,
+ intDiv(least(SampleEnd, %[3]d - 1), %[2]s) * %[2]s AS Bucket, Bounds, Increments AS Counts FROM %[1]s_increments)`,
+			name, interval, end)
+	}
 	histogram := ""
 	if source.histogram {
 		// Only boundaries every layout shares keep whole buckets when pods use different layouts.

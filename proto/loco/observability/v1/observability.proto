@@ -262,12 +262,13 @@ message QueryMetricsParams {
   // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
   int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
 
-  // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
-  // per-second increase of a monotonic sum or of a histogram's observation count.
+  // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
+  // the per-second increase of a monotonic sum or of a histogram's observation count. increase is the
+  // same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it.
   string aggregation = 5 [(buf.validate.field).cel = {
     id: "aggregation.valid_values"
-    message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate"
-    expression: "this in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate']"
+    message: "aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate, increase"
+    expression: "this in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate', 'increase']"
   }];
 
   // Region to filter by, matching the loco.region attribute each cluster's collectors stamp

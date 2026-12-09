@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -102,6 +103,63 @@ func TestGatewayRatesAndLatency(t *testing.T) {
 	}
 	if len(series) != 1 || len(series[0].GetPoints()) != 1 || math.Abs(series[0].GetPoints()[0].GetValue()-190) > 1e-9 {
 		t.Fatalf("p95 = %v, want 190", series)
+	}
+}
+
+func TestIncreaseSumsWholeCounterIncrements(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	insert := func(at int, value float64, temporality int32, pod string) {
+		t.Helper()
+		attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+		attrs[regionAttribute], attrs["k8s.pod.uid"] = testRegion, pod
+		pointStart := start.Add(-time.Hour)
+		if temporality == deltaTemporality {
+			pointStart = start.Add(time.Duration(at-10) * time.Second)
+		}
+		err := f.conn.Exec(
+			t.Context(),
+			"INSERT INTO otel_metrics_sum (ResourceAttributes, MetricName, StartTimeUnix, TimeUnix, Value, "+
+				"AggregationTemporality, IsMonotonic) VALUES (?, ?, ?, ?, ?, ?, true)",
+			attrs, counterMetric, pointStart, start.Add(time.Duration(at)*time.Second), value, temporality,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	query := func(aggregation string, minutes int) []float64 {
+		t.Helper()
+		req := metricsRequest(start, start.Add(time.Duration(minutes)*time.Minute))
+		req.MetricName, req.Aggregation, req.IntervalSeconds = counterMetric, aggregation, 60
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var values []float64
+		for _, s := range series {
+			for _, point := range s.GetPoints() {
+				values = append(values, point.GetValue())
+			}
+		}
+		return values
+	}
+	// Three requests between samples 6s before and 44s into the window: a rate counts 44/50 of them.
+	insert(-6, 100, cumulativeTemporality, "a")
+	insert(44, 103, cumulativeTemporality, "a")
+	if got := query(rateAggregation, 1); len(got) != 1 || math.Abs(got[0]*60-2.64) > 1e-9 {
+		t.Fatalf("rate = %v, want 0.044/s", got)
+	}
+	if got, want := query(increaseAggregation, 1), []float64{3}; !slices.Equal(got, want) {
+		t.Fatalf("increase = %v, want %v", got, want)
+	}
+	// A reset starts a new accumulation, which contributes its whole value.
+	insert(54, 2, cumulativeTemporality, "a")
+	insert(70, 7, cumulativeTemporality, "a")
+	insert(30, 4, deltaTemporality, "b")
+	// The window's inclusive end counts in the last bucket.
+	insert(120, 1, deltaTemporality, "b")
+	if got, want := query(increaseAggregation, 2), []float64{3 + 2 + 4, 5 + 1}; !slices.Equal(got, want) {
+		t.Fatalf("increase = %v, want %v", got, want)
 	}
 }
 

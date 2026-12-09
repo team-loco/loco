@@ -1332,8 +1332,9 @@ type QueryMetricsParams struct {
 	MetricName string `protobuf:"bytes,3,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
 	// Aggregation window in seconds (e.g., 60 for 1-minute buckets).
 	IntervalSeconds int32 `protobuf:"varint,4,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
-	// Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate"). rate is the
-	// per-second increase of a monotonic sum or of a histogram's observation count.
+	// Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
+	// the per-second increase of a monotonic sum or of a histogram's observation count. increase is the
+	// same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it.
 	Aggregation string `protobuf:"bytes,5,opt,name=aggregation,proto3" json:"aggregation,omitempty"`
 	// Region to filter by, matching the loco.region attribute each cluster's collectors stamp
 	// on its telemetry. Empty means every region.
@@ -3381,16 +3382,16 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x06by_pod\x18\x03 \x01(\bR\x05byPod\x12-\n" +
 	"\x12readable_resources\x18\x04 \x01(\bR\x11readableResources:\x8c\x02\xbaH\x88\x02\x1a\x8e\x01\n" +
 	"\x14metrics.pod_grouping\x12+by_pod cannot combine resources or sum pods\x1aI!this.by_pod || (!this.params.combine_resources && !this.params.sum_pods)\x1au\n" +
-	"\x19by_pod.needs_one_resource\x12$by_pod needs exactly one resource_id\x1a2!this.by_pod || size(this.scope.resource_ids) == 1\"\x9b\t\n" +
+	"\x19by_pod.needs_one_resource\x12$by_pod needs exactly one resource_id\x1a2!this.by_pod || size(this.scope.resource_ids) == 1\"\xb1\t\n" +
 	"\x12QueryMetricsParams\x12A\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
 	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x12(\n" +
 	"\vmetric_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\n" +
 	"metricName\x122\n" +
-	"\x10interval_seconds\x18\x04 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x0fintervalSeconds\x12\xcd\x01\n" +
-	"\vaggregation\x18\x05 \x01(\tB\xaa\x01\xbaH\xa6\x01\xba\x01\xa2\x01\n" +
-	"\x18aggregation.valid_values\x12Caggregation must be one of: avg, sum, min, max, p50, p95, p99, rate\x1aAthis in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate']R\vaggregation\x12\x16\n" +
+	"\x10interval_seconds\x18\x04 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x0fintervalSeconds\x12\xe3\x01\n" +
+	"\vaggregation\x18\x05 \x01(\tB\xc0\x01\xbaH\xbc\x01\xba\x01\xb8\x01\n" +
+	"\x18aggregation.valid_values\x12Maggregation must be one of: avg, sum, min, max, p50, p95, p99, rate, increase\x1aMthis in ['avg', 'sum', 'min', 'max', 'p50', 'p95', 'p99', 'rate', 'increase']R\vaggregation\x12\x16\n" +
 	"\x06region\x18\x06 \x01(\tR\x06region\x12Y\n" +
 	"\n" +
 	"attributes\x18\a \x03(\v29.loco.observability.v1.QueryMetricsParams.AttributesEntryR\n" +

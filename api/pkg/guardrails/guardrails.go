@@ -5,6 +5,7 @@ package guardrails
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ func ValidateMetricsRequest(req *observabilityv1.QueryMetricsRequest) error {
 	}
 	params := req.GetParams()
 	agg := params.GetAggregation()
-	perSampleTotal := params.GetSumPods() || agg == "rate" || agg == "sum"
+	perSampleTotal := params.GetSumPods() || slices.Contains([]string{"rate", "increase", "sum"}, agg)
 	if perSampleTotal && clickhouse.IsPodLimitMetric(params.GetMetricName()) {
 		return fmt.Errorf("%w: %s", errPodLimitMetric, params.GetMetricName())
 	}
