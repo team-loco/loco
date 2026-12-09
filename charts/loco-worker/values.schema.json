@@ -115,6 +115,19 @@
           },
           "additionalProperties": false
         },
+        "logLevel": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warn",
+            "info",
+            "debug"
+          ]
+        },
+        "metricsIntervalSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
         "resources": {
           "type": "object"
         },
@@ -122,16 +135,23 @@
           "type": "object",
           "properties": {
             "requestTimeout": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
             },
             "streamIdleTimeout": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
             }
           },
           "additionalProperties": false
         },
         "storageClassName": {
           "type": "string"
+        },
+        "traceSamplingPercent": {
+          "type": "integer",
+          "maximum": 100,
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -543,6 +563,9 @@
                   "type": "string"
                 },
                 "response_code": {
+                  "type": "string"
+                },
+                "response_duration": {
                   "type": "string"
                 },
                 "response_flags": {

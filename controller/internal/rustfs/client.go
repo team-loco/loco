@@ -25,7 +25,6 @@ import (
 const (
 	adminPrefix     = "/rustfs/admin/v3"
 	signingService  = "s3"
-	maxErrorBody    = 512
 	codeOwnedByYou  = "BucketAlreadyOwnedByYou"
 	headerSHA256    = "X-Amz-Content-Sha256"
 	headerMD5       = "Content-MD5"
@@ -60,18 +59,15 @@ func New(endpoint, region, accessKey, secretKey string, httpClient *http.Client)
 	}
 }
 
-// Error is a response the server refused, with the S3 error code when it sent one.
+// Error is a response the server refused, with the S3 error code when it sent one. It carries no
+// path or body, so it never repeats a key or bucket name into a status.
 type Error struct {
 	Status int
 	Code   string
-	Body   string
 }
 
 func (e *Error) Error() string {
-	if e.Code != "" {
-		return fmt.Sprintf("rustfs answered %d %s", e.Status, e.Code)
-	}
-	return fmt.Sprintf("rustfs answered %d: %s", e.Status, e.Body)
+	return strings.TrimSpace(fmt.Sprintf("rustfs answered %d %s", e.Status, e.Code))
 }
 
 // CreateBucket creates the bucket, or does nothing when it already exists.
@@ -214,7 +210,7 @@ func (c *Client) RemoveUser(ctx context.Context, accessKey string) error {
 func (c *Client) do(ctx context.Context, method, path string, body []byte, contentType string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("build %s %s: %w", method, path, err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	if contentType != "" {
 		req.Header.Set(headerType, contentType)
@@ -226,19 +222,23 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, conte
 	req.Header.Set(headerSHA256, payloadHash)
 	err = c.signer.SignHTTP(ctx, c.creds, req, payloadHash, signingService, c.region, time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("sign %s %s: %w", method, path, err)
+		return nil, fmt.Errorf("sign request: %w", err)
 	}
 	resp, err := c.http.Do(req)
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		// The request URL can hold an access key; keep only why it failed.
+		return nil, fmt.Errorf("reach rustfs: %w", failed.Err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("%s %s: %w", method, path, err)
+		return nil, fmt.Errorf("reach rustfs: %w", err)
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read %s %s: %w", method, path, err)
+		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("%s %s: %w", method, path, responseError(resp.StatusCode, respBody))
+		return nil, responseError(resp.StatusCode, respBody)
 	}
 	return respBody, nil
 }
@@ -247,12 +247,8 @@ func responseError(status int, body []byte) *Error {
 	var s3 struct {
 		Code string `xml:"Code"`
 	}
-	if xml.Unmarshal(body, &s3) == nil && s3.Code != "" {
-		return &Error{Status: status, Code: s3.Code}
+	if xml.Unmarshal(body, &s3) != nil {
+		return &Error{Status: status}
 	}
-	text := string(body)
-	if len(text) > maxErrorBody {
-		text = text[:maxErrorBody]
-	}
-	return &Error{Status: status, Body: text}
+	return &Error{Status: status, Code: s3.Code}
 }

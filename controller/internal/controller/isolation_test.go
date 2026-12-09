@@ -126,9 +126,10 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, first)).To(Succeed())
 
 		versions := policyResourceVersions(namespace)
-		Expect(versions).To(HaveLen(5))
+		Expect(versions).To(HaveLen(6))
 		Expect(versions).To(HaveKey(isolation.PolicyDefaultDeny))
 		Expect(versions).To(HaveKey(policyWorkspaceAccess))
+		Expect(versions).To(HaveKey(policyWorkspaceEgress))
 		Expect(versions).To(HaveKey(isolation.PolicyDNSEgress))
 		Expect(versions).To(HaveKey(policyTelemetryEgress))
 		Expect(versions).To(HaveKey(isolation.PolicyInternetEgress))
@@ -153,14 +154,16 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(access.Spec.Ingress[0].From[0].PodSelector).NotTo(BeNil())
 		Expect(access.Spec.Ingress[0].From).To(HaveLen(1))
 		Expect(access.Spec.Ingress[0].From[0].PodSelector.MatchLabels).To(BeEmpty())
-		Expect(access.Spec.Egress).To(HaveLen(1))
-		Expect(access.Spec.Egress[0].Ports).To(BeEmpty())
-		Expect(access.Spec.Egress[0].To).To(HaveLen(1))
+		Expect(access.Spec.Egress).To(BeEmpty())
+		egress := getPolicy(namespace, policyWorkspaceEgress)
+		Expect(egress.Spec.Egress).To(HaveLen(1))
+		Expect(egress.Spec.Egress[0].Ports).To(BeEmpty())
+		Expect(egress.Spec.Egress[0].To).To(HaveLen(1))
 		Expect(
-			access.Spec.Egress[0].To[0].NamespaceSelector.MatchLabels,
+			egress.Spec.Egress[0].To[0].NamespaceSelector.MatchLabels,
 		).To(HaveKeyWithValue(locolabels.LabelWorkspaceID, first.Spec.WorkspaceID))
-		Expect(access.Spec.Egress[0].To[0].PodSelector).NotTo(BeNil())
-		Expect(access.Spec.Egress[0].To[0].PodSelector.MatchLabels).To(BeEmpty())
+		Expect(egress.Spec.Egress[0].To[0].PodSelector).NotTo(BeNil())
+		Expect(egress.Spec.Egress[0].To[0].PodSelector.MatchLabels).To(BeEmpty())
 
 		telemetry := getPolicy(namespace, policyTelemetryEgress)
 		telemetryNamespace := telemetry.Spec.Egress[0].To[0].NamespaceSelector.MatchLabels
