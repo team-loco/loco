@@ -312,7 +312,7 @@ export function ConnectionVariables({
 							<span className="col-span-full row-start-2 font-mono break-all text-fg2 md:col-span-1 md:row-start-auto">
 								{output.secret === true && secretValue !== undefined ? secretValue : output.value}
 							</span>
-							<span className="flex items-center gap-0.5">
+							<span className="col-span-full row-start-3 flex min-w-0 items-center gap-0.5 md:col-span-1 md:row-start-auto">
 								<Button
 									variant="ghost"
 									size="sm"
