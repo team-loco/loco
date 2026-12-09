@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/githubapp"
+	"github.com/team-loco/loco/api/reqctx"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
@@ -56,6 +58,10 @@ func NewGitHubWebhook(
 }
 
 func (h *GitHubWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength > maxWebhookBytes {
+		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+		return
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBytes))
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
@@ -177,87 +183,185 @@ func NewGitHubPushWorker(
 }
 
 func (w *GitHubPushWorker) Work(ctx context.Context, job *river.Job[GitHubPushArgs]) error {
-	args := job.Args
-	ctx = audit.WithPush(ctx, audit.Push{Login: args.Pusher, Commit: args.Commit})
+	ctx = audit.WithPush(ctx, audit.Push{Login: job.Args.Pusher, Commit: job.Args.Commit})
 	// Completing the job in the deploy's transaction keeps a rescued run from deploying the push again.
 	err := inTx(ctx, w.db, func(tx pgx.Tx) error {
-		if err := w.deploy(ctx, tx, args); err != nil {
+		if err := w.deploy(ctx, tx, job); err != nil {
 			return err
 		}
-		_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
-		return err
+		return completeJob(ctx, tx, job)
 	})
-	if _, refused := errors.AsType[*connect.Error](err); refused {
-		// A refusal, such as no build cluster or a region without a cluster, fails every retry too.
-		slog.WarnContext(ctx, "push deploy refused",
-			"resourceId", args.ResourceID, "environmentId", args.EnvironmentID, "commit", args.Commit, "error", err)
-		return river.JobCancel(err)
+	refusal, refused := pushRefusal(err)
+	if !refused {
+		return err
 	}
-	return err
+	slog.InfoContext(ctx, "push deploy refused", "resourceId", job.Args.ResourceID,
+		"environmentId", job.Args.EnvironmentID, "commit", job.Args.Commit, "error", err)
+	return inTx(ctx, w.db, func(tx pgx.Tx) error {
+		if err := w.refuse(ctx, tx, job.Args, refusal); err != nil {
+			return err
+		}
+		return completeJob(ctx, tx, job)
+	})
 }
 
 // deploy builds the commit and deploys it in tx, unless the source stopped tracking the branch,
-// turned auto-deploy off, or nothing runs in the environment to replace.
-func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, args GitHubPushArgs) error {
+// a build newer than the push exists, or nothing runs in the environment to replace.
+func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job[GitHubPushArgs]) error {
 	qtx := genDb.New(tx)
-	resource, err := qtx.GetResourceByID(ctx, args.ResourceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("get resource: %w", err)
-	}
-	env, err := qtx.GetEnvironmentByID(ctx, args.EnvironmentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("get environment: %w", err)
-	}
-	if err = lockOrganization(ctx, qtx, resource.WorkspaceID); err != nil {
+	target, tracked, err := lockPushTarget(ctx, qtx, job.Args)
+	if err != nil || !tracked {
 		return err
 	}
-	if _, err = lockEnvironment(ctx, qtx, env.ID); err != nil {
+	superseded, err := hasBuildSince(ctx, qtx, target, job.CreatedAt)
+	if err != nil || superseded {
 		return err
 	}
-	if err = lockResource(ctx, qtx, resource.ID); err != nil {
-		return err
-	}
-	source, err := qtx.GetGitHubSource(ctx, genDb.GetGitHubSourceParams{
-		ResourceID: resource.ID, EnvironmentID: env.ID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("get GitHub source: %w", err)
-	}
-	if !tracksPush(source, args) {
-		return nil
-	}
-	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, resource.ID, env.ID)
+	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, target.resource.ID, target.env.ID)
 	if err != nil {
 		return err
 	}
 	if len(live) == 0 {
 		slog.InfoContext(ctx, "push not deployed: nothing runs in the environment",
-			"resourceId", resource.ID, "environmentId", env.ID)
+			"resourceId", target.resource.ID, "environmentId", target.env.ID)
 		return nil
 	}
 	if _, err = buildCluster(ctx, qtx, w.builds.config); err != nil {
 		return err
 	}
-	buildID, err := w.builds.queueGitHubBuild(ctx, tx, river.ClientFromContext[pgx.Tx](ctx), resource, source,
-		githubapp.Commit{SHA: args.Commit, Message: args.Message})
+	buildID, err := w.builds.queueGitHubBuild(ctx, tx, river.ClientFromContext[pgx.Tx](ctx), target.resource,
+		target.source, pushCommit(job.Args))
 	if err != nil {
 		return err
 	}
+	ctx = reqctx.WithPrincipal(ctx, pushPrincipal(target.resource.WorkspaceID))
 	for _, running := range runningDeployments(live) {
-		if err = w.redeploy(ctx, qtx, resource, env, running, buildID); err != nil {
+		if err = w.redeploy(ctx, qtx, target.resource, target.env, running, buildID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// refuse records the push as a failed build with the refusal's message, where the build of a
+// push the API accepted shows.
+func (w *GitHubPushWorker) refuse(ctx context.Context, tx pgx.Tx, args GitHubPushArgs, refusal *connect.Error) error {
+	qtx := genDb.New(tx)
+	target, tracked, err := lockPushTarget(ctx, qtx, args)
+	if err != nil || !tracked {
+		return err
+	}
+	buildID, err := w.builds.insertGitHubBuild(ctx, qtx, target.resource, target.source, pushCommit(args))
+	if err != nil {
+		return err
+	}
+	message := refusal.Message()
+	if _, err = qtx.FailAwaitingBuild(ctx, genDb.FailAwaitingBuildParams{ID: buildID, Message: message}); err != nil {
+		return fmt.Errorf("fail refused push build: %w", err)
+	}
+	return events.ObserveBuild(ctx, qtx, buildID, target.resource.ID, events.Observation{
+		Type: events.BuildFailed, Reason: events.BuildFailurePushRefused, Message: message,
+	})
+}
+
+// pushTarget is the resource, environment and saved source a push deploys.
+type pushTarget struct {
+	resource genDb.Resource
+	env      genDb.Environment
+	source   genDb.GithubSource
+}
+
+// lockPushTarget locks the resource's organization, environment and resource for the push, and
+// reports false when either is gone or its source no longer tracks the push.
+func lockPushTarget(ctx context.Context, qtx *genDb.Queries, args GitHubPushArgs) (pushTarget, bool, error) {
+	var target pushTarget
+	var err error
+	target.resource, err = qtx.GetResourceByID(ctx, args.ResourceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pushTarget{}, false, nil
+	}
+	if err != nil {
+		return pushTarget{}, false, fmt.Errorf("get resource: %w", err)
+	}
+	target.env, err = qtx.GetEnvironmentByID(ctx, args.EnvironmentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pushTarget{}, false, nil
+	}
+	if err != nil {
+		return pushTarget{}, false, fmt.Errorf("get environment: %w", err)
+	}
+	if err = lockOrganization(ctx, qtx, target.resource.WorkspaceID); err != nil {
+		return pushTarget{}, false, err
+	}
+	if _, err = lockEnvironment(ctx, qtx, target.env.ID); err != nil {
+		return pushTarget{}, false, err
+	}
+	if err = lockResource(ctx, qtx, target.resource.ID); err != nil {
+		return pushTarget{}, false, err
+	}
+	target.source, err = qtx.GetGitHubSource(ctx, genDb.GetGitHubSourceParams{
+		ResourceID: target.resource.ID, EnvironmentID: target.env.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pushTarget{}, false, nil
+	}
+	if err != nil {
+		return pushTarget{}, false, fmt.Errorf("get GitHub source: %w", err)
+	}
+	return target, tracksPush(target.source, args), nil
+}
+
+// hasBuildSince reports whether the target has a build requested after the push was queued, such
+// as a later push that ran first, which an older commit must not replace.
+func hasBuildSince(ctx context.Context, qtx *genDb.Queries, target pushTarget, queuedAt time.Time) (bool, error) {
+	_, err := qtx.GetNewerBuild(ctx, genDb.GetNewerBuildParams{
+		ResourceID: target.resource.ID, OriginEnvironmentID: &target.env.ID, CreatedAt: queuedAt, ID: uuid.Nil,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look for a newer build: %w", err)
+	}
+	return true, nil
+}
+
+// pushPrincipal is who a push deploys as: the system, reading the resource's workspace, which
+// covers the secrets and resources the variables of the deployment it replaces refer to.
+func pushPrincipal(workspaceID uuid.UUID) reqctx.Principal {
+	return reqctx.Principal{Scopes: []genDb.EntityScope{
+		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeRead},
+	}}
+}
+
+// permanentRefusals are the codes of a refusal a retry of the same push meets again.
+var permanentRefusals = []connect.Code{
+	connect.CodeInvalidArgument,
+	connect.CodeFailedPrecondition,
+	connect.CodeResourceExhausted,
+	connect.CodeNotFound,
+	connect.CodePermissionDenied,
+	connect.CodeOutOfRange,
+}
+
+// pushRefusal returns err as a refusal that fails every retry; a transient error is not one.
+func pushRefusal(err error) (*connect.Error, bool) {
+	refusal, isConnect := errors.AsType[*connect.Error](err)
+	if !isConnect {
+		return nil, false
+	}
+	return refusal, slices.Contains(permanentRefusals, refusal.Code())
+}
+
+func completeJob(ctx context.Context, tx pgx.Tx, job *river.Job[GitHubPushArgs]) error {
+	if _, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job); err != nil {
+		return fmt.Errorf("complete push job: %w", err)
+	}
+	return nil
+}
+
+func pushCommit(args GitHubPushArgs) githubapp.Commit {
+	return githubapp.Commit{SHA: args.Commit, Message: args.Message}
 }
 
 // redeploy deploys the build to the regions the running deployment holds, with that deployment's spec.
@@ -291,7 +395,10 @@ func (w *GitHubPushWorker) redeploy(
 
 // tracksPush reports whether the source still builds the pushed branch with auto-deploy on.
 func tracksPush(source genDb.GithubSource, args GitHubPushArgs) bool {
-	return source.AutoDeploy && source.Branch == args.Branch && strings.EqualFold(source.Repository, args.Repository)
+	if !source.AutoDeploy {
+		return false
+	}
+	return source.Branch == args.Branch && strings.EqualFold(source.Repository, args.Repository)
 }
 
 // runningDeployment is a deployment that runs the resource now, and the regions it runs.

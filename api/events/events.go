@@ -86,6 +86,7 @@ const (
 const (
 	BuildFailureUploadExpired  = "source_upload_expired"
 	BuildFailureSourceDownload = "source_download_failed"
+	BuildFailurePushRefused    = "push_refused"
 	BuildFailureBuild          = "build_failed"
 )
 

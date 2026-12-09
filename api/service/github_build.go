@@ -107,9 +107,29 @@ func (s buildRecorder) queueGitHubBuild(
 	source genDb.GithubSource,
 	commit githubapp.Commit,
 ) (uuid.UUID, error) {
+	buildID, err := s.insertGitHubBuild(ctx, genDb.New(tx), resource, source, commit)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	args := GitHubSourceArgs{BuildID: buildID, InstallationID: source.InstallationID}
+	opts := &river.InsertOpts{Queue: GitHubSourceQueue, MaxAttempts: GitHubSourceAttempts}
+	if _, err = jobs.InsertTx(ctx, tx, args, opts); err != nil {
+		return uuid.Nil, fmt.Errorf("queue the GitHub source download: %w", err)
+	}
+	return buildID, nil
+}
+
+// insertGitHubBuild records a build of the commit from the saved source, awaiting its download.
+func (s buildRecorder) insertGitHubBuild(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resource genDb.Resource,
+	source genDb.GithubSource,
+	commit githubapp.Commit,
+) (uuid.UUID, error) {
 	buildID := uuid.Must(uuid.NewV7())
 	subject, _, _ := strings.Cut(commit.Message, "\n")
-	if err := s.insertBuild(ctx, genDb.New(tx), resource, genDb.CreateBuildParams{
+	err := s.insertBuild(ctx, qtx, resource, genDb.CreateBuildParams{
 		ID:                  buildID,
 		OriginEnvironmentID: &source.EnvironmentID,
 		SourceType:          buildSourceTypeGitHub,
@@ -120,13 +140,9 @@ func (s buildRecorder) queueGitHubBuild(
 		GitBranch:           &source.Branch,
 		GitCommitMessage:    new(clip.Runes(subject, maxGitCommitMessageRunes)),
 		GitRepository:       &source.Repository,
-	}); err != nil {
+	})
+	if err != nil {
 		return uuid.Nil, err
-	}
-	args := GitHubSourceArgs{BuildID: buildID, InstallationID: source.InstallationID}
-	opts := &river.InsertOpts{Queue: GitHubSourceQueue, MaxAttempts: GitHubSourceAttempts}
-	if _, err := jobs.InsertTx(ctx, tx, args, opts); err != nil {
-		return uuid.Nil, fmt.Errorf("queue the GitHub source download: %w", err)
 	}
 	return buildID, nil
 }

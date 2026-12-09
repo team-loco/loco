@@ -118,7 +118,7 @@ func (f *pushFixture) push(t *testing.T, payload map[string]any) int {
 // queuedJobs returns the push deploys the webhook queued.
 func (f *pushFixture) queuedJobs(t *testing.T) []*river.Job[GitHubPushArgs] {
 	t.Helper()
-	rows, err := f.pool.Query(t.Context(), "SELECT id, args FROM river_job WHERE kind = $1 ORDER BY id",
+	rows, err := f.pool.Query(t.Context(), "SELECT id, created_at, args FROM river_job WHERE kind = $1 ORDER BY id",
 		GitHubPushArgs{}.Kind())
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func (f *pushFixture) queuedJobs(t *testing.T) []*river.Job[GitHubPushArgs] {
 			Attempt: 1, MaxAttempts: gitHubPushAttempts, State: rivertype.JobStateRunning,
 		}}
 		var raw []byte
-		if err = rows.Scan(&job.ID, &raw); err != nil {
+		if err = rows.Scan(&job.ID, &job.CreatedAt, &raw); err != nil {
 			t.Fatal(err)
 		}
 		if err = json.Unmarshal(raw, &job.Args); err != nil {
@@ -478,5 +478,61 @@ func TestGitHubPushCompletesItsJobWithTheDeploy(t *testing.T) {
 	}
 	if got := len(f.pushDeployments(t)); got != 1 {
 		t.Fatalf("push deployments = %d, want 1", got)
+	}
+}
+
+func TestGitHubPushOlderThanABuildDeploysNothing(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	older := pushPayload("refs/heads/main")
+	older["after"] = strings.Repeat("4", 40)
+	if code := f.push(t, older); code != http.StatusAccepted {
+		t.Fatalf("older push answered %d", code)
+	}
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("newer push answered %d", code)
+	}
+	jobs := f.queuedJobs(t)
+	if len(jobs) != 2 {
+		t.Fatalf("queued = %d, want 2", len(jobs))
+	}
+	for _, job := range []*river.Job[GitHubPushArgs]{jobs[1], jobs[0]} {
+		if err := f.run(t, job); err != nil {
+			t.Fatalf("work push %s: %v", job.Args.Commit, err)
+		}
+	}
+	deployments := f.pushDeployments(t)
+	if len(deployments) != 1 || *deployments[0].CommitSha != pushSHA {
+		t.Fatalf("push deployments = %+v, want only the newer push's %s", deployments, pushSHA)
+	}
+}
+
+func TestGitHubPushRefusedShowsAsAFailedBuild(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE clusters SET is_active = false"); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.work(t)
+	builds := f.pushBuilds(t)
+	if len(builds) != 1 || builds[0].Status != genDb.BuildStatusFailed || builds[0].Message == "" ||
+		*builds[0].GitCommit != pushSHA {
+		t.Fatalf("builds = %+v, want one failed build of %s with the refusal", builds, pushSHA)
+	}
+	var reason string
+	if err := f.pool.QueryRow(t.Context(), "SELECT reason FROM events WHERE type = $1 AND subject_id = $2",
+		events.BuildFailed, builds[0].ID).Scan(&reason); err != nil || reason != events.BuildFailurePushRefused {
+		t.Fatalf("build.failed reason = %q, %v; want %s", reason, err, events.BuildFailurePushRefused)
+	}
+	if got := len(f.pushDeployments(t)); got != 0 {
+		t.Fatalf("push deployments = %d, want 0", got)
+	}
+	var state string
+	if err := f.pool.QueryRow(t.Context(), "SELECT state FROM river_job WHERE kind = $1", GitHubPushArgs{}.Kind()).
+		Scan(&state); err != nil || state != string(rivertype.JobStateCompleted) {
+		t.Fatalf("job state = %q, %v; want completed", state, err)
 	}
 }

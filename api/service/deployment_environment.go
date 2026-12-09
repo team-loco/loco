@@ -15,8 +15,6 @@ import (
 // caller must be able to read every other resource the variables refer to directly, and to list
 // the environment's secrets when the actual bindings read one. Source replays retain their
 // captured bindings and check access to the original direct references. The checks run on qtx.
-// A push has no caller to check: it deploys the variables of the deployment it replaces, whose
-// requester passed these checks.
 func (s *DeploymentServer) resolveVariables(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -25,7 +23,6 @@ func (s *DeploymentServer) resolveVariables(
 	target varref.Target,
 	env map[string]string,
 	source *genDb.Deployment,
-	trigger genDb.DeploymentTrigger,
 ) (varref.Resolved, error) {
 	references, err := loadVariableReferences(ctx, qtx, resource.WorkspaceID, environmentID)
 	if err != nil {
@@ -43,9 +40,6 @@ func (s *DeploymentServer) resolveVariables(
 	}
 	if err = references.validateSecrets(resolved.Secret, s.maxSecretBytes); err != nil {
 		return varref.Resolved{}, err
-	}
-	if trigger == genDb.DeploymentTriggerPush {
-		return resolved, nil
 	}
 	authorizer := authz.New(qtx)
 	if len(resolved.Secret) > 0 {

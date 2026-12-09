@@ -50,9 +50,12 @@ type Push struct {
 
 // Branch is the branch the push moved to a new commit; false for a tag or a deleted branch.
 func (p Push) Branch() (string, bool) {
-	branch, found := strings.CutPrefix(p.Ref, branchRefPrefix)
-	if !found || p.Deleted || p.HeadCommit == nil || branch == "" {
+	if p.Deleted || p.HeadCommit == nil {
 		return "", false
 	}
-	return branch, true
+	branch, found := strings.CutPrefix(p.Ref, branchRefPrefix)
+	if !found {
+		return "", false
+	}
+	return branch, branch != ""
 }

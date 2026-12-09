@@ -487,11 +487,11 @@ func newDeps(
 	if gitHubBuilds {
 		river.AddWorker(workers, service.NewGitHubSourceWorker(pool, queries, gitHubApp, sourceBucket, buildConfig))
 	}
-	pushDeploys := gitHubBuilds && ac.RegistryHost != "" && ac.GitHub.WebhookSecret != ""
+	buildsEnabled := sourceBucket != nil && ac.RegistryHost != ""
+	webhookConfigured := ac.GitHub != nil && ac.GitHub.WebhookSecret != ""
+	pushDeploys := buildsEnabled && webhookConfigured
 	if pushDeploys {
 		river.AddWorker(workers, service.NewGitHubPushWorker(pool, buildConfig, ac.CountLimits, deployment))
-	} else if gitHubApp != nil {
-		slog.Warn("LOCO_GITHUB_WEBHOOK_SECRET, the source bucket or the registry is not set; push-to-deploy is off")
 	}
 	river.AddWorker(workers, webhooks.NewWorker(
 		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,

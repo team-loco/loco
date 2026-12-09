@@ -55,7 +55,7 @@ api:
       webhookSecretKey: webhook-secret
 ```
 
-`existingSecret.webhookSecretKey` turns on push-to-deploy: it names the Secret key that holds the app's webhook secret, which the chart passes to the API as `LOCO_GITHUB_WEBHOOK_SECRET`. On GitHub, set the app's webhook URL to `<API URL>/github/webhook`, set its webhook secret to the same value, and subscribe the app to the **Push** event. [API environment](../../docs/content/reference/api-environment.md#github) describes what a push deploys.
+`existingSecret.webhookSecretKey` turns on push-to-deploy: it names the Secret key that holds the app's webhook secret, which the chart passes to the API as `LOCO_GITHUB_WEBHOOK_SECRET`. On GitHub, set the app's webhook URL to `<API URL>/github/webhook`, set its content type to `application/json` and its webhook secret to the same value, and subscribe the app to the **Push** event. [API environment](../../docs/content/reference/api-environment.md#github) describes what a push deploys.
 
 Set other nonsecret API options through `api.env`; [API environment](../../docs/content/reference/api-environment.md) lists every variable the API reads. The chart supplies `APP_PORT` and, while `obsProxy.enabled` is true, `CLICKHOUSE_URL`, `CLICKHOUSE_DB` and `LOCO_OBS_PROXY_URL`, the proxy's Service on `obsProxy.ingest.port`; `api.env` cannot override them.
 

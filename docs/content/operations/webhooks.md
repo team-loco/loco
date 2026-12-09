@@ -152,7 +152,7 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 | `buildId` | Build ID; on `deployment.failed`, only when the deployment runs a build |
 | `message` | Failure message |
 
-`deployment.failed` also carries `deploymentId`, `environmentId` and `regions`, the regions that failed. `deployment.ready` carries the same fields, with every region the deployment runs in, and `deployment.created` carries `regions`, the regions it targets. `build.failed` also carries `reason`: `source_upload_expired` when the source was not uploaded before its upload URL expired, `source_download_failed` when the API could not download a GitHub build's commit, otherwise `build_failed`.
+`deployment.failed` also carries `deploymentId`, `environmentId` and `regions`, the regions that failed. `deployment.ready` carries the same fields, with every region the deployment runs in, and `deployment.created` carries `regions`, the regions it targets. `build.failed` also carries `reason`: `source_upload_expired` when the source was not uploaded before its upload URL expired, `source_download_failed` when the API could not download a GitHub build's commit, `push_refused` when the API refused to build and deploy a push, otherwise `build_failed`.
 
 ## Cancellation events
 
