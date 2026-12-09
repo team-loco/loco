@@ -16,6 +16,8 @@ const statusPairs = [
 	["--warn", "--color-warn-fg"],
 	["--err", "--color-bad-fg"],
 ] as const;
+const surfaces = ["--bg", "--panel", "--shell"] as const;
+const minimumLevelContrast = 3;
 const textTokens = ["--fg", "--fg2", "--fg3"];
 const surfaceTokens = ["--bg", "--panel", "--panel2", "--raise", "--shell"];
 const pairs = [
@@ -191,6 +193,31 @@ describe("colour theme contrast", () => {
 					.filter(({ shift }) => shift > maximumHueShift);
 				expect(shifted).toEqual([]);
 			});
+
+			for (const [token, label] of [
+				["--lv-debug", "debug level colour"],
+				["--fg3", "breadcrumb separator"],
+			] as const) {
+				test(`${id} ${dark ? "dark" : "light"} keeps the ${label} at ${minimumLevelContrast}:1 on the page, panel and shell`, () => {
+					const values = tokens(id, dark);
+					const failing = surfaces
+						.map((surface) => ({
+							pair: `${token} on ${surface}`,
+							ratio: Math.round(contrast(resolve(token, values), resolve(surface, values)) * 100) / 100,
+						}))
+						.filter(({ ratio }) => ratio < minimumLevelContrast);
+					expect(failing).toEqual([]);
+				});
+			}
 		}
+	}
+
+	for (const dark of [false, true]) {
+		test(`catppuccin ${dark ? "dark" : "light"} keeps its active nav icon at ${minimumLevelContrast}:1 on the active fill`, () => {
+			const values = tokens("catppuccin", dark);
+			expect(contrast(resolve("--btn", values), resolve("--shell-active", values))).toBeGreaterThanOrEqual(
+				minimumLevelContrast,
+			);
+		});
 	}
 });

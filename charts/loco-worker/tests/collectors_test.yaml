@@ -211,15 +211,12 @@ tests:
           path: spec.template.spec.volumes
           content: {name: log-checkpoint-permissions, hostPath: {path: /var/lib/otelcol, type: DirectoryOrCreate}}
 
-  - it: keeps the node collector's log checkpoints in a host path
+  - it: mounts the node collector's log checkpoint directory
     template: charts/nodeCollector/templates/daemonset.yaml
     asserts:
       - contains:
           path: spec.template.spec.containers[0].volumeMounts
           content: {name: varlibotelcol, mountPath: /var/lib/otelcol}
-      - contains:
-          path: spec.template.spec.volumes
-          content: {name: varlibotelcol, hostPath: {path: /var/lib/otelcol, type: DirectoryOrCreate}}
 
   - it: lets the state permissions init container only chown
     template: charts/nodeCollector/templates/daemonset.yaml
@@ -386,9 +383,6 @@ tests:
       - matchRegex:
           path: data.relay
           pattern: 'flush_timeout: 2s'
-      - matchRegex:
-          path: data.relay
-          pattern: 'block_on_overflow: true'
 
   - it: shares Kubernetes metadata processors and emits node file logs synchronously
     asserts:

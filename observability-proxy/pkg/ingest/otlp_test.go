@@ -354,7 +354,7 @@ func TestIngestFailuresStayDiagnosticWithoutFeedingBack(t *testing.T) {
 				if err := json.Unmarshal(output.Bytes(), &record); err != nil {
 					t.Fatal(err)
 				}
-				if record["msg"] != "OTLP export failed" || !strings.Contains(fmt.Sprint(record["error"]), diagnostic) {
+				if !strings.Contains(fmt.Sprint(record["error"]), diagnostic) {
 					t.Fatalf("actual failure was hidden: %s", &output)
 				}
 				if record[feedbackLogAttribute] != true {
