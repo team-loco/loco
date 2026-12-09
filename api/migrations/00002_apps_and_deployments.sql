@@ -127,8 +127,6 @@ CREATE TABLE
         is_default BOOLEAN NOT NULL,
         endpoint TEXT,
         platforms TEXT[] NOT NULL DEFAULT '{}',
-        capacity_cpu_millicores BIGINT,
-        capacity_memory_bytes BIGINT,
         agent_version TEXT,
         sync_generation BIGINT NOT NULL DEFAULT 0,
         domains TEXT[] NOT NULL DEFAULT '{}',
@@ -155,7 +153,18 @@ CREATE TABLE
             health_status IN ('healthy', 'unhealthy', 'degraded')
         ),
         -- Set to the last heartbeat heard while cluster.silent is outstanding; cleared by cluster.recovered.
-        silent_since TIMESTAMPTZ
+        silent_since TIMESTAMPTZ,
+        capacity_reported_at TIMESTAMPTZ,
+        reported_cpu_millicores BIGINT NOT NULL DEFAULT 0,
+        requested_cpu_millicores BIGINT NOT NULL DEFAULT 0,
+        reported_memory_bytes BIGINT NOT NULL DEFAULT 0,
+        requested_memory_bytes BIGINT NOT NULL DEFAULT 0,
+        capacity_pods INTEGER NOT NULL DEFAULT 0,
+        assigned_pods INTEGER NOT NULL DEFAULT 0,
+        running_pods INTEGER NOT NULL DEFAULT 0,
+        -- The free room of each schedulable node in the latest capacity report, as capacity.Node values.
+        capacity_nodes JSONB NOT NULL DEFAULT '[]',
+        health_message TEXT NOT NULL DEFAULT ''
     );
 
 

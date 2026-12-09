@@ -2,6 +2,10 @@
 -- +goose Up
 -- Ingest stamps loco.retention.days from the organization's retention limits. least() caps the expiry
 -- at the last DateTime, so a long retention cannot wrap around to an earlier one.
+-- ClusterId is the resource's loco.cluster.id; on control-plane rows a data point's loco.cluster.id, which the
+-- observability proxy's own metrics set to the sending cluster, takes its place. The projections group by these
+-- columns because the projection optimizer cannot match map lookups as aggregate keys on the pinned server.
+-- A lightweight delete on a table with projections fails unless the table rebuilds or drops them.
 CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_metrics_gauge
 (
     `ResourceAttributes` Map(LowCardinality(String), String) CODEC(ZSTD(3)),
@@ -30,6 +34,10 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_metrics_gauge
     `EnvironmentId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.environment.id'] CODEC(ZSTD(3)),
     `ResourceId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.resource.id'] CODEC(ZSTD(3)),
     `RetentionDays` UInt32 MATERIALIZED toUInt32(ResourceAttributes['loco.retention.days']) CODEC(ZSTD(3)),
+    `ClusterId` LowCardinality(String) MATERIALIZED if(ResourceAttributes['loco.cluster.id'] = 'control-plane' AND Attributes['loco.cluster.id'] != '', Attributes['loco.cluster.id'], ResourceAttributes['loco.cluster.id']),
+    `NodeName` LowCardinality(String) MATERIALIZED ResourceAttributes['k8s.node.name'],
+    `CollectionInterval` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.collection.interval'],
+    `Replica` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.replica'],
     INDEX idx_organization_id OrganizationId TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_res_attr_key mapKeys(ResourceAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_res_attr_value mapValues(ResourceAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
@@ -37,13 +45,24 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_metrics_gauge
     INDEX idx_scope_attr_value mapValues(ScopeAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_attr_key mapKeys(Attributes) TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_attr_value mapValues(Attributes) TYPE bloom_filter(0.01) GRANULARITY 1,
-    INDEX idx_time_minmax TimeUnix TYPE minmax GRANULARITY 1
+    INDEX idx_time_minmax TimeUnix TYPE minmax GRANULARITY 1,
+    PROJECTION system_capacity_time
+    (
+        SELECT WorkspaceId, ClusterId, MetricName, TimeUnix, _part_offset
+        ORDER BY (WorkspaceId, ClusterId, MetricName, TimeUnix)
+    ),
+    PROJECTION latest_system_node_capacity
+    (
+        SELECT WorkspaceId, ClusterId, MetricName, Flags, NodeName,
+               argMax(Value, TimeUnix), max(TimeUnix), argMax(CollectionInterval, TimeUnix)
+        GROUP BY WorkspaceId, ClusterId, MetricName, Flags, NodeName
+    )
 )
 ENGINE = MergeTree
 PARTITION BY toDate(TimeUnix)
 ORDER BY (WorkspaceId, MetricName, ResourceId, cityHash64(Attributes), TimeUnix)
 TTL toDateTime(least(toUnixTimestamp(TimeUnix) + RetentionDays * 86400, 4294967295))
-SETTINGS index_granularity = 8192, ttl_only_drop_parts = 0;
+SETTINGS index_granularity = 8192, ttl_only_drop_parts = 0, lightweight_mutation_projection_mode = 'rebuild';
 
 CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_metrics_sum
 (
@@ -75,6 +94,9 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_metrics_sum
     `EnvironmentId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.environment.id'] CODEC(ZSTD(3)),
     `ResourceId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.resource.id'] CODEC(ZSTD(3)),
     `RetentionDays` UInt32 MATERIALIZED toUInt32(ResourceAttributes['loco.retention.days']) CODEC(ZSTD(3)),
+    `ClusterId` LowCardinality(String) MATERIALIZED if(ResourceAttributes['loco.cluster.id'] = 'control-plane' AND Attributes['loco.cluster.id'] != '', Attributes['loco.cluster.id'], ResourceAttributes['loco.cluster.id']),
+    `NodeName` LowCardinality(String) MATERIALIZED ResourceAttributes['k8s.node.name'],
+    `Replica` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.replica'],
     INDEX idx_organization_id OrganizationId TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_res_attr_key mapKeys(ResourceAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_res_attr_value mapValues(ResourceAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
@@ -124,6 +146,9 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_metrics_histogram
     `EnvironmentId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.environment.id'] CODEC(ZSTD(3)),
     `ResourceId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.resource.id'] CODEC(ZSTD(3)),
     `RetentionDays` UInt32 MATERIALIZED toUInt32(ResourceAttributes['loco.retention.days']) CODEC(ZSTD(3)),
+    `ClusterId` LowCardinality(String) MATERIALIZED if(ResourceAttributes['loco.cluster.id'] = 'control-plane' AND Attributes['loco.cluster.id'] != '', Attributes['loco.cluster.id'], ResourceAttributes['loco.cluster.id']),
+    `NodeName` LowCardinality(String) MATERIALIZED ResourceAttributes['k8s.node.name'],
+    `Replica` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.replica'],
     INDEX idx_organization_id OrganizationId TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_res_attr_key mapKeys(ResourceAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_res_attr_value mapValues(ResourceAttributes) TYPE bloom_filter(0.01) GRANULARITY 1,
