@@ -422,6 +422,4 @@ workflows:
     - "mise.toml"
     - "mise.lock"
     - ".github/actions/**"
-    # A test runs this file.
-    - "tools/platform-images/main.go"
   push: *workflows
