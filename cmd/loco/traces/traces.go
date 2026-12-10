@@ -179,7 +179,8 @@ func runList(cmd *cobra.Command, names []string) error {
 	return err
 }
 
-// tracePrinter prints summaries as JSON lines or as table rows under one header.
+// tracePrinter prints summaries as JSON lines or as table rows under one header, which comes with
+// the first rows.
 type tracePrinter struct {
 	out     io.Writer
 	json    bool
@@ -188,6 +189,9 @@ type tracePrinter struct {
 }
 
 func (p *tracePrinter) print(ctx context.Context, summaries []*observabilityv1.TraceSummary) error {
+	if len(summaries) == 0 {
+		return nil
+	}
 	if p.json {
 		for _, summary := range summaries {
 			if err := cmdutil.WriteJSON(p.out, summary); err != nil {
