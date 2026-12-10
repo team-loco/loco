@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,21 +14,35 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
-	"google.golang.org/protobuf/encoding/protojson"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 const (
-	outputText       = "text"
-	outputJSON       = "json"
 	defaultLogLines  = 100
 	defaultLogWindow = time.Hour
 )
 
+var errRunNeedsOneJob = errors.New("--run takes exactly one job name")
+
+// BuildLogsCmd returns `loco logs`, which reads the logs of a whole workspace or of some of its resources.
+func BuildLogsCmd() *cobra.Command {
+	long := `Show logs from every service and job in the workspace, or from the named ones,
+oldest first. Each line names the resource it came from when more than one is shown.
+
+With --run, show the logs of one run of a job, every attempt included, from the time
+it started to the time it ended; --run takes exactly one job name.
+
+Examples:
+  loco logs
+  loco logs --follow
+  loco logs api worker --since 6h --lines 500 --output json
+  loco logs --env staging --query 'level:error -path:/healthz'
+  loco logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`
+	return logsCmd("logs [name...]", cobra.ArbitraryArgs, long)
+}
+
 func newLogsCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "logs <name>",
-		Short: "View service and job logs",
-		Long: `Show a service's or job's logs from every region it runs in, oldest first.
+	long := `Show a service's or job's logs from every region it runs in, oldest first.
 
 With --run, show the logs of one run of a job, every attempt included, from the time
 it started to the time it ended.
@@ -38,18 +53,25 @@ Examples:
   loco resource logs myapp --since 6h --lines 500 --output json
   loco resource logs myapp --query 'level:error -path:/healthz'
   loco resource logs myapp --query '@user.id:42'
-  loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runResourceLogs(cmd, args[0])
-		},
+  loco resource logs nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`
+	return logsCmd("logs <name>", cobra.ExactArgs(1), long)
+}
+
+func logsCmd(use string, args cobra.PositionalArgs, long string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: "View service and job logs",
+		Long:  long,
+		Args:  args,
+		RunE:  runLogs,
 	}
 
 	cmdutil.AddWorkspaceFlags(cmd)
+	cmdutil.AddEnvironmentFilterFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().BoolP("follow", "f", false, "Keep printing new log lines")
 	cmd.Flags().Int32P("lines", "n", defaultLogLines, "Number of recent lines to show (0 = every line in --since)")
 	cmd.Flags().Duration("since", defaultLogWindow, "How far back to look, up to 24h")
-	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
 	cmd.Flags().StringP("query", "q", "", "Only lines matching this log query, such as 'level:error timeout'")
 	cmd.Flags().String("run", "", "ID of a job's run whose logs to show")
 	cmd.MarkFlagsMutuallyExclusive("run", "since")
@@ -63,12 +85,14 @@ type logOptions struct {
 	json   bool
 	lines  int32
 	since  time.Duration
-	emit   logstream.Emit
 }
 
-func readLogOptions(cmd *cobra.Command, out io.Writer) (logOptions, error) {
+func readLogOptions(cmd *cobra.Command) (logOptions, error) {
 	var opts logOptions
 	var err error
+	if opts.json, err = cmdutil.JSONOutput(cmd); err != nil {
+		return opts, err
+	}
 	if cmd.Flags().Lookup("query") != nil {
 		if opts.query, err = cmd.Flags().GetString("query"); err != nil {
 			return opts, err
@@ -93,36 +117,30 @@ func readLogOptions(cmd *cobra.Command, out io.Writer) (logOptions, error) {
 	if opts.since > logstream.MaxRange {
 		return opts, errors.New("the API reads logs at most 24h back; lower --since")
 	}
-	output, err := cmd.Flags().GetString("output")
-	if err != nil {
-		return opts, fmt.Errorf("error reading output flag: %w", err)
-	}
-	opts.json = output == outputJSON
-	opts.emit, err = logEmitter(out, output)
-	return opts, err
+	return opts, nil
 }
 
-func logEmitter(out io.Writer, output string) (logstream.Emit, error) {
-	switch output {
-	case outputJSON:
+// logEmitter prints entries as JSON or as text lines, each line led by its resource's name when
+// names is set.
+func logEmitter(ctx context.Context, out io.Writer, asJSON bool, names *cmdutil.ResourceNames) logstream.Emit {
+	if asJSON {
 		return func(entry *observabilityv1.LogEntry) error {
-			line, err := protojson.Marshal(entry)
-			if err != nil {
-				return fmt.Errorf("encode log entry: %w", err)
-			}
-			_, err = fmt.Fprintln(out, string(line))
-			return err
-		}, nil
-	case outputText:
-		return func(entry *observabilityv1.LogEntry) error {
-			ts := entry.GetTimestamp().AsTime().UTC().Format(time.RFC3339)
-			body := entry.GetBody()
-			line := logstream.TrimNewline(body)
+			return cmdutil.WriteJSON(out, entry)
+		}
+	}
+	return func(entry *observabilityv1.LogEntry) error {
+		ts := entry.GetTimestamp().AsTime().UTC().Format(time.RFC3339)
+		line := logstream.TrimNewline(entry.GetBody())
+		if names == nil {
 			_, err := fmt.Fprintf(out, "%s  %s\n", ts, line)
 			return err
-		}, nil
-	default:
-		return nil, fmt.Errorf("invalid output format %q: use text or json", output)
+		}
+		slug, err := names.Slug(ctx, entry.GetResourceId())
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(out, "%s  %s  %s\n", ts, slug, line)
+		return err
 	}
 }
 
@@ -152,33 +170,49 @@ func runLogScope(run *deploymentv1.JobRun, opts logOptions, now time.Time) (stri
 	return query, window, nil
 }
 
-func runResourceLogs(cmd *cobra.Command, name string) error {
-	opts, err := readLogOptions(cmd, cmd.OutOrStdout())
+func runLogs(cmd *cobra.Command, names []string) error {
+	opts, err := readLogOptions(cmd)
 	if err != nil {
 		return err
 	}
-	parent := cmd.Context()
-	ctx, stop := signal.NotifyContext(parent, os.Interrupt)
+	runID, err := cmd.Flags().GetString("run")
+	if err != nil {
+		return fmt.Errorf("error reading run flag: %w", err)
+	}
+	if runID != "" && len(names) != 1 {
+		return errRunNeedsOneJob
+	}
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
 
 	t, err := cmdutil.ResolveTarget(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	resource, err := t.Service(ctx, name)
-	if err != nil {
+	if t, err = t.WithNamedEnvironment(ctx, cmd); err != nil {
 		return err
 	}
+	resources := make([]*resourcev1.Resource, 0, len(names))
+	ids := make([]string, 0, len(names))
+	for _, name := range names {
+		resource, serviceErr := t.Service(ctx, name)
+		if serviceErr != nil {
+			return serviceErr
+		}
+		resources = append(resources, resource)
+		ids = append(ids, resource.GetId())
+	}
 
-	filter := logstream.Filter{WorkspaceID: t.WorkspaceID, ResourceIDs: []string{resource.GetId()}, Query: opts.query}
+	filter := logstream.Filter{
+		WorkspaceID:   t.WorkspaceID,
+		EnvironmentID: t.Environment.GetId(),
+		ResourceIDs:   ids,
+		Query:         opts.query,
+	}
 	end := time.Now()
 	window := logstream.Window{Start: end.Add(-opts.since), End: end, Limit: opts.lines, Follow: opts.follow}
-	runID, err := cmd.Flags().GetString("run")
-	if err != nil {
-		return fmt.Errorf("error reading run flag: %w", err)
-	}
 	if runID != "" {
-		run, runErr := getRun(ctx, t, resource, runID)
+		run, runErr := getRun(ctx, t, resources[0], runID)
 		if runErr != nil {
 			return runErr
 		}
@@ -186,8 +220,13 @@ func runResourceLogs(cmd *cobra.Command, name string) error {
 			return err
 		}
 	}
+	var labels *cmdutil.ResourceNames
+	if len(resources) != 1 {
+		labels = t.ResourceNames(resources)
+	}
+	emit := logEmitter(ctx, cmd.OutOrStdout(), opts.json, labels)
 	logs := &logstream.Client{Observability: t.Clients.Observability}
-	streamErr := logs.Stream(ctx, filter, window, opts.emit)
+	streamErr := logs.Stream(ctx, filter, window, emit)
 	if ctx.Err() != nil {
 		return nil
 	}

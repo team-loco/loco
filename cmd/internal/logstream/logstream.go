@@ -25,11 +25,21 @@ const (
 	entryKeyFields = 4
 )
 
-// Filter selects the logs of a workspace or of some of its resources that match Query.
+// Filter selects the logs of a workspace, one of its environments or some of its resources that
+// match Query. An empty EnvironmentID or ResourceIDs selects all of them.
 type Filter struct {
-	WorkspaceID string
-	ResourceIDs []string
-	Query       string
+	WorkspaceID   string
+	EnvironmentID string
+	ResourceIDs   []string
+	Query         string
+}
+
+func (f Filter) scope() *observabilityv1.Scope {
+	return &observabilityv1.Scope{
+		WorkspaceId:   f.WorkspaceID,
+		EnvironmentId: f.EnvironmentID,
+		ResourceIds:   f.ResourceIDs,
+	}
 }
 
 func BuildFilter(workspaceID, buildID string) Filter {
@@ -110,7 +120,7 @@ func (c *Client) query(
 	pageToken := ""
 	for {
 		req := &observabilityv1.QueryLogsRequest{
-			Scope: &observabilityv1.Scope{WorkspaceId: filter.WorkspaceID, ResourceIds: filter.ResourceIDs},
+			Scope: filter.scope(),
 			Params: &observabilityv1.QueryLogsParams{
 				Query:     filter.Query,
 				StartTime: startTime,
@@ -138,7 +148,7 @@ func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit 
 	for {
 		start := timestamppb.New(seen.latest)
 		req := &observabilityv1.TailLogsRequest{
-			Scope: &observabilityv1.Scope{WorkspaceId: filter.WorkspaceID, ResourceIds: filter.ResourceIDs},
+			Scope: filter.scope(),
 			Params: &observabilityv1.TailLogsParams{
 				Query:     filter.Query,
 				StartTime: start,

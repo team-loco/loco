@@ -1,0 +1,55 @@
+# loco traces list shows recent traces of the workspace or of the named resources; loco traces get
+# shows one trace's spans as a tree.
+fakeapi seed app
+fakeapi resource worker
+fakeapi trace app 'GET /checkout'
+fakeapi trace worker 'process order'
+
+exec loco traces list
+stdout '^TRACE ID +START +ROOT SPAN +RESOURCE +DURATION +STATUS$'
+stdout '^00000000000000000000000000000002 +\S+ +process order +worker +120ms +Error$'
+stdout '^00000000000000000000000000000001 +\S+ +GET /checkout +app +120ms +Error$'
+fakeapi telemetry-scope traces ''
+
+exec loco traces list worker
+stdout 'process order'
+! stdout 'GET /checkout'
+
+exec loco traces list --query checkout --output json
+stdout '^\{"summaries":\[\{"traceId":"00000000000000000000000000000001"'
+! stdout 'process order'
+
+exec loco traces list --limit 1
+stdout 'process order'
+! stdout 'GET /checkout'
+
+fakeapi environment staging
+exec loco traces list --env staging
+fakeapi telemetry-scope traces staging
+
+! exec loco traces list --limit 0
+stderr '(?i)--limit must be between 1 and 200'
+
+exec loco traces get 00000000000000000000000000000001
+stdout '^SPAN +RESOURCE +DURATION +STATUS$'
+stdout '^GET /checkout +app +120ms +OK$'
+stdout '^  SELECT orders +app +30ms +OK$'
+stdout '^    connect +app +2.5ms +Unset$'
+stdout '^  charge card +app +50ms +Error$'
+
+exec loco traces get 00000000000000000000000000000001 -o json
+stdout '^\{"spans":\[\{'
+stdout '"name":"charge card"'
+
+! exec loco traces get 00000000000000000000000000000009
+stderr '(?i)has no spans'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

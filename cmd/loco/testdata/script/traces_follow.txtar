@@ -1,0 +1,32 @@
+# loco traces list --follow prints the recent traces oldest first, then each new trace once.
+fakeapi seed app
+fakeapi trace app 'GET /first'
+fakeapi trace app 'GET /second'
+
+exec loco traces list --follow &follow&
+fakeapi wait ListTraces
+fakeapi trace app 'GET /third'
+fakeapi wait ListTraces 3
+kill -INT follow
+wait follow
+stdout -count=1 '^TRACE ID'
+stdout -count=1 'GET /first'
+stdout -count=1 'GET /second'
+stdout -count=1 'GET /third'
+stdout '(?s)GET /first.*GET /second.*GET /third'
+
+exec loco traces list --follow --output json &json&
+fakeapi wait ListTraces 5
+kill -INT json
+wait json
+stdout -count=3 '^\{"traceId":'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

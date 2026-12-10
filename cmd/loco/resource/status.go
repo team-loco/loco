@@ -45,9 +45,9 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			output, err := cmd.Flags().GetString("output")
+			asJSON, err := cmdutil.JSONOutput(cmd)
 			if err != nil {
-				return fmt.Errorf("error reading output flag: %w", err)
+				return err
 			}
 
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
@@ -59,7 +59,7 @@ Examples:
 				return err
 			}
 
-			if output == outputJSON {
+			if asJSON {
 				resp := &resourcev1.GetResourceResponse{Resource: resource}
 				out, err := statusJSON.Marshal(resp)
 				if err != nil {
@@ -77,7 +77,7 @@ Examples:
 	}
 
 	cmdutil.AddWorkspaceFlags(cmd)
-	cmd.Flags().StringP("output", "o", "table", "Output format: table | json")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

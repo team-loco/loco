@@ -250,17 +250,18 @@ Examples:
 		},
 	}
 	cmd.Flags().BoolP("follow", "f", false, "Follow the build until it finishes")
-	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
 func runBuildsLogs(cmd *cobra.Command, buildID string) error {
-	opts, err := readLogOptions(cmd, cmd.OutOrStdout())
+	opts, err := readLogOptions(cmd)
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
+	emit := logEmitter(ctx, cmd.OutOrStdout(), opts.json, nil)
 	t, err := cmdutil.ResolveLogin(cmd)
 	if err != nil {
 		return err
@@ -277,7 +278,7 @@ func runBuildsLogs(cmd *cobra.Command, buildID string) error {
 
 	status := build.GetStatus()
 	if opts.follow && !sourcebuild.Finished(status) {
-		follow.Emit = opts.emit
+		follow.Emit = emit
 		follow.QuietState = opts.json
 		_, followErr := follow.Follow(ctx, build, workspaceID)
 		return followErr
@@ -291,7 +292,7 @@ func runBuildsLogs(cmd *cobra.Command, buildID string) error {
 	filter := logstream.BuildFilter(workspaceID, buildID)
 	logs := &logstream.Client{Observability: t.Clients.Observability}
 	window := logstream.Window{Start: start, End: end}
-	streamErr := logs.Stream(ctx, filter, window, opts.emit)
+	streamErr := logs.Stream(ctx, filter, window, emit)
 	if ctx.Err() != nil {
 		return nil
 	}

@@ -3,6 +3,7 @@ package cmdutil
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/auth"
@@ -28,6 +29,11 @@ func AddWorkspaceFlags(cmd *cobra.Command) {
 // AddEnvironmentFlag adds the --env flag WithEnvironment reads.
 func AddEnvironmentFlag(cmd *cobra.Command) {
 	cmd.Flags().String("env", "", "Environment name (defaults to the workspace's only environment)")
+}
+
+// AddEnvironmentFilterFlag adds the --env flag WithNamedEnvironment reads.
+func AddEnvironmentFilterFlag(cmd *cobra.Command) {
+	cmd.Flags().String("env", "", "Environment name (defaults to every environment)")
 }
 
 // ResolveLogin resolves the host and credentials, without a workspace.
@@ -65,6 +71,19 @@ func (t Target) WithEnvironment(ctx context.Context, cmd *cobra.Command, interac
 	}
 	t.Environment = env
 	return t, nil
+}
+
+// WithNamedEnvironment resolves the environment --env or LOCO_ENV names, and leaves Environment
+// nil when neither is set.
+func (t Target) WithNamedEnvironment(ctx context.Context, cmd *cobra.Command) (Target, error) {
+	name, err := cmd.Flags().GetString("env")
+	if err != nil {
+		return Target{}, fmt.Errorf("error reading env flag: %w", err)
+	}
+	if name == "" && os.Getenv(envVarEnvironment) == "" {
+		return t, nil
+	}
+	return t.WithEnvironment(ctx, cmd, false)
 }
 
 // Service returns the workspace's service called name.

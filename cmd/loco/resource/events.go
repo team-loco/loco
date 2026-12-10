@@ -41,9 +41,9 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			output, err := cmd.Flags().GetString("output")
+			asJSON, err := cmdutil.JSONOutput(cmd)
 			if err != nil {
-				return fmt.Errorf("error reading output flag: %w", err)
+				return err
 			}
 
 			limit, err := cmd.Flags().GetInt32("limit")
@@ -104,7 +104,7 @@ Examples:
 				items = items[:limit]
 			}
 
-			if output == outputJSON {
+			if asJSON {
 				return writeEventsJSON(cmd.OutOrStdout(), items)
 			}
 
@@ -113,7 +113,7 @@ Examples:
 	}
 
 	cmdutil.AddWorkspaceFlags(cmd)
-	cmd.Flags().String("output", "table", "Output format (table, json)")
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().Int32("limit", 0, "Maximum number of events to display (0 = all)")
 	cmd.Flags().String("request", "", "Only events caused by this request ID")
 	cmd.Flags().StringArray("type", nil, "Only events of this type, such as deployment.failed; repeat for more")

@@ -47,9 +47,9 @@ Examples:
   loco resource runs nightly-backup 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			output, err := cmd.Flags().GetString("output")
+			asJSON, err := cmdutil.JSONOutput(cmd)
 			if err != nil {
-				return fmt.Errorf("error reading output flag: %w", err)
+				return err
 			}
 			ctx := cmd.Context()
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
@@ -65,7 +65,7 @@ Examples:
 				if getErr != nil {
 					return getErr
 				}
-				if output == outputJSON {
+				if asJSON {
 					return cmdutil.WriteJSON(cmd.OutOrStdout(), &resourcev1.GetJobRunResponse{Run: run})
 				}
 				return renderRun(cmd.OutOrStdout(), args[0], run, time.Now())
@@ -82,7 +82,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("list runs of %q: %w", args[0], err)
 			}
-			if output == outputJSON {
+			if asJSON {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			if len(resp.GetRuns()) == 0 {
@@ -98,7 +98,7 @@ Examples:
 	cmd.Flags().StringSlice("status", nil,
 		"Only runs with these results: pending, running, succeeded, failed, timed-out, canceled, missed")
 	cmd.Flags().Int32("limit", defaultRunsLimit, "Most runs to list, up to 200")
-	cmd.Flags().StringP("output", "o", "table", "Output format: table | json")
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
