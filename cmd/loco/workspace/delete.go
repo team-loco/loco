@@ -54,9 +54,13 @@ func buildDeleteCmd() *cobra.Command {
 				ConfirmDeleteApps: confirmDeleteApps,
 			}
 
-			_, err = target.Clients.Workspace.DeleteWorkspace(ctx, delReq)
+			resp, err := target.Clients.Workspace.DeleteWorkspace(ctx, delReq)
 			if err != nil {
 				return fmt.Errorf("failed to delete workspace: %w", err)
+			}
+
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Workspace %q deleted successfully.\n", workspace.GetName())
@@ -67,6 +71,7 @@ func buildDeleteCmd() *cobra.Command {
 	cmdutil.AddOrgFlags(cmd)
 	cmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 	cmd.Flags().Bool("confirm-delete-apps", false, "Confirm deletion of all apps in the workspace")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

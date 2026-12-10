@@ -23,13 +23,18 @@ func buildRevokeInviteCmd() *cobra.Command {
 			}
 			client := target.Clients.Org
 			request := &orgv1.RevokeInvitationRequest{Id: args[0]}
-			if _, err = client.RevokeInvitation(cmd.Context(), request); err != nil {
+			resp, err := client.RevokeInvitation(cmd.Context(), request)
+			if err != nil {
 				return fmt.Errorf("unable to revoke invitation %s: %w", args[0], err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Invitation %s revoked.\n", args[0])
 			return nil
 		},
 	}
 	cmd.Flags().String("host", "", "API host URL")
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }

@@ -36,6 +36,7 @@ const (
 	fakeDefaultMinReplicas = 1
 	fakeDefaultMaxReplicas = 2
 	fakeSchemaURL          = "https://loco.test/schemas/loco.v1.json"
+	fakeTokenMaxLifetime   = 90 * 24 * 60 * 60
 )
 
 type apiCall struct {
@@ -220,11 +221,12 @@ func (c *fakeConfigService) GetConfig(
 		MaxReplicas: fakeDefaultMaxReplicas,
 	}
 	resp := &configv1.GetConfigResponse{
-		ServiceDefaults: defaults,
-		SchemaUrl:       fakeSchemaURL,
-		WebAuthEnabled:  webAuthEnabled,
-		MinCliVersion:   minimum,
-		DefaultRegion:   fakeDefaultRegion,
+		ServiceDefaults:            defaults,
+		SchemaUrl:                  fakeSchemaURL,
+		WebAuthEnabled:             webAuthEnabled,
+		ApiTokenMaxLifetimeSeconds: fakeTokenMaxLifetime,
+		MinCliVersion:              minimum,
+		DefaultRegion:              fakeDefaultRegion,
 	}
 	return resp, nil
 }

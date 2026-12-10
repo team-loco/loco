@@ -7,6 +7,10 @@ fakeapi called GetResource 'Bearer test-token'
 fakeapi called TransferPartial 'Bearer test-token'
 fakeapi partial app platform
 
+exec loco infra transfer app --to platform -o json
+stdout '^\{\}$'
+! stdout 'Moved'
+
 # --to is required.
 ! exec loco infra transfer app
 stderr '(?i)required flag\(s\) "to" not set'

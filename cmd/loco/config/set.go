@@ -7,15 +7,16 @@ import (
 
 	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/cmd/internal/session"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 )
 
 func buildSetCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "set <key> <value>",
 		Short:   "Set a configuration value",
 		Args:    cobra.ExactArgs(2),
 		Example: `  loco config set locoHost https://loco.example.com`,
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value := args[0], args[1]
 
 			cfg, err := session.Load()
@@ -36,8 +37,13 @@ func buildSetCmd() *cobra.Command {
 				return fmt.Errorf("failed to save config: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return writeJSON(cmd, map[string]any{key: value})
+			}
 			fmt.Printf("%s = %s\n", key, value)
 			return nil
 		},
 	}
+	cmdutil.AddOutputFlag(cmd)
+	return cmd
 }

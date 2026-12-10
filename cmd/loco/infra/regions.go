@@ -25,6 +25,13 @@ func BuildRegionCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if cmdutil.JSONOutput(cmd) {
+				regions, listErr := listRegions(cmd.Context(), t)
+				if listErr != nil {
+					return listErr
+				}
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), &resourcev1.ListRegionsResponse{Regions: regions})
+			}
 			config, err := t.Clients.Config.GetConfig(cmd.Context(), &configv1.GetConfigRequest{})
 			if err != nil {
 				return fmt.Errorf("could not fetch the default region from the API: %w", err)
@@ -37,6 +44,7 @@ func BuildRegionCmd() *cobra.Command {
 		},
 	}
 	addTargetFlags(list)
+	cmdutil.AddOutputFlag(list)
 	cmd.AddCommand(list)
 	return cmd
 }

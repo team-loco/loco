@@ -41,6 +41,8 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
+	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
+	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -116,10 +118,12 @@ type fakePlatform struct {
 	// retention holds the workspace's own days; a nil signal uses the limit.
 	retention *workspacev1.RetentionDays
 	// orgs are the organizations ListUserOrgs returns outside login.
-	orgs       []*orgv1.Organization
-	workspaces []*workspacev1.Workspace
-	job        fakeJob
-	github     fakeGitHub
+	orgs        []*orgv1.Organization
+	invitations []*orgv1.Invitation
+	tokens      []*tokenv1.Token
+	workspaces  []*workspacev1.Workspace
+	job         fakeJob
+	github      fakeGitHub
 }
 
 func newFakePlatform() *fakePlatform {
@@ -159,6 +163,7 @@ func (f *fakeAPI) registerPlatform(mux *http.ServeMux) {
 	observabilityv1connect.RegisterObservabilityServiceHandler(server, &fakeProxyService{api: f})
 	secretv1connect.RegisterSecretServiceHandler(server, &fakeSecretService{api: f})
 	deploymentv1connect.RegisterDeploymentServiceHandler(server, &fakeDeploymentService{api: f})
+	tokenv1connect.RegisterTokenServiceHandler(server, &fakeTokenService{api: f})
 	connecthttp.Mount(mux, server)
 
 	mux.HandleFunc(uploadPathPrefix, f.handleUpload)

@@ -4,6 +4,10 @@ exec loco resource restart web
 stdout 'Restarting service web in production'
 fakeapi restarted web production ''
 
+exec loco resource restart web -o json
+stdout '^\{\}$'
+! stdout 'Restarting'
+
 fakeapi environment staging
 ! exec loco resource restart web
 stderr '(?i)the workspace has several environments \(production, staging\); pick one with --env'

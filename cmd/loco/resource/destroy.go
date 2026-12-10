@@ -47,9 +47,12 @@ Examples:
 				ResourceId: resource.GetId(),
 			}
 
-			_, err = t.Clients.Resource.DeleteResource(ctx, deleteReq)
+			resp, err := t.Clients.Resource.DeleteResource(ctx, deleteReq)
 			if err != nil {
 				return fmt.Errorf("failed to destroy service '%s': %w", name, err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			successMsg := fmt.Sprintf("\n🎉 Service '%s' destroyed!", name)
@@ -66,6 +69,7 @@ Examples:
 
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

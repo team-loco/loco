@@ -36,6 +36,9 @@ func buildInviteCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("unable to invite %s: %w", args[0], err)
 			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			invitation := resp.GetInvitation()
 			fmt.Fprintf(cmd.OutOrStdout(), "Invited %s\n", invitation.GetEmail())
 			fmt.Fprintf(cmd.OutOrStdout(), "Link: %s\n", invitation.GetLink())
@@ -43,5 +46,6 @@ func buildInviteCmd() *cobra.Command {
 		},
 	}
 	cmdutil.AddOrgFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }

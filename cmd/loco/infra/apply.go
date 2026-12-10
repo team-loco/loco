@@ -32,7 +32,10 @@ const (
 		"and that this file takes over"
 )
 
-var errApplyRefused = errors.New("apply refused")
+var (
+	errApplyRefused = errors.New("apply refused")
+	errJSONNeedsYes = errors.New("-o json does not prompt: pass --yes to apply")
+)
 
 type applyRequest struct {
 	target    cmdutil.Target
@@ -59,7 +62,9 @@ func buildApplyCmd() *cobra.Command {
 confirmation. The apply fails when the environment changed since the plan was shown.
 
 Destructive operations need --confirm-destructive and imports need --confirm-import.
-Without a terminal, --yes replaces the prompt.
+Without a terminal, --yes replaces the prompt. With -o json the command never prompts and
+needs --yes; it prints the API's response as JSON once the apply succeeds, with the plan on
+stderr. A --wait that fails still exits non-zero after the JSON.
 
 The command returns once the API records the deployments it starts. With --wait it returns
 once every one of them runs: its replicas run the applied configuration and are ready. It
@@ -81,6 +86,7 @@ Examples:
 	cmd.Flags().Bool("confirm-destructive", false, confirmDestructiveUsage)
 	cmd.Flags().Bool("confirm-import", false, confirmImportUsage)
 	addWaitFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
@@ -97,6 +103,12 @@ func readConfirmations(cmd *cobra.Command) (confirmations, error) {
 }
 
 func runApply(cmd *cobra.Command, path string) error {
+	asJSON := cmdutil.JSONOutput(cmd)
+	if asJSON {
+		if yes, yesErr := cmd.Flags().GetBool("yes"); yesErr != nil || !yes {
+			return errJSONNeedsYes
+		}
+	}
 	confirm, err := readConfirmations(cmd)
 	if err != nil {
 		return err
@@ -121,11 +133,18 @@ func runApply(cmd *cobra.Command, path string) error {
 	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}
-	plan, err := reviewPlan(ctx, t, path, data, confirm, false)
+	progress := io.Writer(os.Stdout)
+	if asJSON {
+		progress = cmd.ErrOrStderr()
+	}
+	plan, err := reviewPlan(ctx, t, path, data, confirm, false, progress)
 	if err != nil {
 		return err
 	}
 	if len(plan.GetOperations()) == 0 {
+		if asJSON {
+			return cmdutil.WriteJSON(cmd.OutOrStdout(), &planv1.ApplyResponse{Revision: plan.GetRevision()})
+		}
 		return nil
 	}
 	if proceed, askErr := cmdutil.Confirm(cmd, "Apply these changes?"); !proceed {
@@ -146,6 +165,12 @@ func runApply(cmd *cobra.Command, path string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if asJSON {
+		if writeErr := cmdutil.WriteJSON(cmd.OutOrStdout(), applied); writeErr != nil || !wait {
+			return writeErr
+		}
+		return waitRunning(ctx, t, progress, applied.GetDeployments())
 	}
 	if writeErr := writeApplied(os.Stdout, applied); writeErr != nil || !wait {
 		return writeErr

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/session"
 	"github.com/team-loco/loco/cmd/internal/ui"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	"github.com/team-loco/loco/internal/rpc"
 )
@@ -47,6 +48,9 @@ func newWhoAmICmd(env Env) *cobra.Command {
 				return fmt.Errorf("failed to get user info: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			card := renderCardString(resp.GetUser(), cfg.Organization.Name, cfg.Workspace.Name)
 			out := cmd.OutOrStdout()
 			_, err = lipgloss.Fprintln(out, card)
@@ -54,6 +58,7 @@ func newWhoAmICmd(env Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("host", "", "Set the host URL")
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 

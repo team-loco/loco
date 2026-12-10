@@ -6,6 +6,11 @@ exec loco resource scale web --replicas 2
 stdout 'Scaled service web in production:'
 fakeapi scaled web production 2
 
+exec loco resource scale web --replicas 6 -o json
+stdout '^\{\}$'
+! stdout 'Scaled'
+fakeapi scaled web production 6
+
 exec loco resource scale web --region us-va-1 --replicas 5
 stdout 'Scaled service web in production \(us-va-1\):'
 fakeapi scaled web production 5 us-va-1

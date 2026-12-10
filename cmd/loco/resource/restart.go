@@ -46,11 +46,14 @@ Examples:
 			if region != "" {
 				requestedRegion = &region
 			}
-			_, err = target.Clients.Resource.RestartResource(ctx, &resourcev1.RestartResourceRequest{
+			restarted, err := target.Clients.Resource.RestartResource(ctx, &resourcev1.RestartResourceRequest{
 				ResourceId: resource.GetId(), EnvironmentId: target.Environment.GetId(), Region: requestedRegion,
 			})
 			if err != nil {
 				return fmt.Errorf("restart service %q: %w", args[0], err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), restarted)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Restarting service %s in %s\n", args[0], target.Environment.GetSlug())
 			return nil
@@ -58,6 +61,7 @@ Examples:
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().StringVar(&region, "region", "", "Region to restart (defaults to all regions)")
 	return cmd
 }

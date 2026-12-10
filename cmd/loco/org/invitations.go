@@ -48,6 +48,9 @@ func buildInvitationsCmd() *cobra.Command {
 				return fmt.Errorf("unable to list invitations: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), &orgv1.ListInvitationsResponse{Invitations: invitations})
+			}
 			if len(invitations) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No pending invitations.")
 				return nil
@@ -67,5 +70,6 @@ func buildInvitationsCmd() *cobra.Command {
 		},
 	}
 	cmdutil.AddOrgFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }

@@ -225,7 +225,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 
 	// A deploy without loco.yaml or --repo, or with --local, builds the directory and leaves saved sources alone.
 	keepSavedSources := local || (quickDeploy && !cmd.Flags().Changed("repo"))
-	plan, err := reviewPlan(ctx, t, filePath, data, confirm, keepSavedSources)
+	plan, err := reviewPlan(ctx, t, filePath, data, confirm, keepSavedSources, os.Stdout)
 	if err != nil {
 		return err
 	}

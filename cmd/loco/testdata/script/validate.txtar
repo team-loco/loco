@@ -5,6 +5,11 @@ stdout '^Partial: web$'
 stdout '^Services: web, worker$'
 ! fakeapi called GetConfig
 
+exec loco infra validate -o json
+stdout '"partial":\s*"web"'
+stdout '"services":'
+! stdout 'is valid'
+
 exec loco infra validate other/service.yaml
 stdout 'other/service.yaml is valid'
 stdout '^Services: api$'
