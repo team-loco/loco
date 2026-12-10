@@ -44,27 +44,31 @@ func (r *PlacementReconciler) ensureEnvironment(ctx context.Context, app *loco.P
 
 func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	return tracing.Reconcile(ctx, "environment.reconcile", req, func(ctx context.Context) (ctrl.Result, error) {
-		var apps loco.PlacementList
-		if err := r.List(ctx, &apps, client.InNamespace(req.Name)); err != nil {
+		var app *loco.Placement
+		err := tracing.Step(ctx, envPlacementSpan, func(ctx context.Context) error {
+			var apps loco.PlacementList
+			if err := r.List(ctx, &apps, client.InNamespace(req.Name)); err != nil {
+				return err
+			}
+			for i := range apps.Items {
+				candidate := &apps.Items[i]
+				if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(candidate), candidate); err != nil {
+					if apierrors.IsNotFound(err) {
+						continue
+					}
+					return err
+				}
+				if candidate.DeletionTimestamp.IsZero() && candidate.Spec.Validate() == nil {
+					app = candidate
+					return nil
+				}
+			}
+			return nil
+		})
+		if err != nil || app == nil {
 			return ctrl.Result{}, err
 		}
-		for i := range apps.Items {
-			app := &apps.Items[i]
-			if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(app), app); err != nil {
-				if apierrors.IsNotFound(err) {
-					continue
-				}
-				return ctrl.Result{}, err
-			}
-			if !app.DeletionTimestamp.IsZero() {
-				continue
-			}
-			if err := app.Spec.Validate(); err != nil {
-				continue
-			}
-			return ctrl.Result{}, r.ensureEnvironment(ctx, app)
-		}
-		return ctrl.Result{}, nil
+		return ctrl.Result{}, r.ensureEnvironment(ctx, app)
 	})
 }
 

@@ -71,6 +71,8 @@ const (
 	namespaceSpan       = "placement.namespace"
 	networkPoliciesSpan = "placement.network_policies"
 	pullSecretSpan      = "placement.pull_secret"
+	envPlacementSpan    = "environment.placement"
+	exclusionsSpan      = "placement.egress_exclusions"
 	envSecretSpan       = "placement.env_secret"
 	serviceAccountSpan  = "placement.service_account"
 	deploymentSpan      = "placement.deployment"

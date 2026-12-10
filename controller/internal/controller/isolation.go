@@ -20,6 +20,7 @@ import (
 
 	"github.com/team-loco/loco/controller/internal/isolation"
 	"github.com/team-loco/loco/controller/internal/managed"
+	"github.com/team-loco/loco/controller/internal/tracing"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -152,7 +153,12 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 ) error {
-	exclusions, err := isolation.DiscoverEgressExclusions(ctx, r.Client)
+	var exclusions isolation.EgressExclusions
+	err := tracing.Step(ctx, exclusionsSpan, func(ctx context.Context) error {
+		discovered, discoverErr := isolation.DiscoverEgressExclusions(ctx, r.Client)
+		exclusions = discovered
+		return discoverErr
+	})
 	if err != nil {
 		return err
 	}
