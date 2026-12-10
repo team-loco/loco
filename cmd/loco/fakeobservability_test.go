@@ -50,7 +50,8 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 }
 
 // add records a trace of resourceID that started fakeTraceAge ago, old enough for --follow to
-// print: a root span with two children, the first with a child of its own and the second failed.
+// print: a root span with two children, the first stored twice with a child of its own and the
+// second failed.
 func (t *fakeTraces) add(resourceID, root string) {
 	if t.spans == nil {
 		t.spans = map[string][]*observabilityv1.TraceSpan{}
@@ -81,6 +82,7 @@ func (t *fakeTraces) add(resourceID, root string) {
 		span("0000000000000004", "0000000000000001", "charge card", 60*time.Millisecond, 50*time.Millisecond, "Error"),
 		span("0000000000000003", "0000000000000002", "connect", 0, 2500*time.Microsecond, ""),
 		span("0000000000000001", "", root, 0, 120*time.Millisecond, "Ok"),
+		span("0000000000000002", "0000000000000001", "SELECT orders", 5*time.Millisecond, 30*time.Millisecond, "Ok"),
 		span("0000000000000002", "0000000000000001", "SELECT orders", 5*time.Millisecond, 30*time.Millisecond, "Ok"),
 	}
 }

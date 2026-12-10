@@ -23,8 +23,8 @@ func (t Target) ResourceNames(known []*resourcev1.Resource) *ResourceNames {
 	return &ResourceNames{target: t, slugs: slugs}
 }
 
-// Slug returns the slug of the resource with the given ID, the ID itself for a deleted resource,
-// and "-" for telemetry from no resource.
+// Slug returns the slug of the resource with the given ID, the ID itself for a resource that is
+// deleted or that the caller cannot read, and "-" for telemetry from no resource.
 func (n *ResourceNames) Slug(ctx context.Context, id string) (string, error) {
 	if id == "" {
 		return "-", nil
@@ -35,12 +35,13 @@ func (n *ResourceNames) Slug(ctx context.Context, id string) (string, error) {
 	req := &resourcev1.GetResourceRequest{Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: id}}
 	resp, err := n.target.Clients.Resource.GetResource(ctx, req)
 	switch {
-	case connect.CodeOf(err) == connect.CodeNotFound:
-		n.slugs[id] = id
-	case err != nil:
-		return "", fmt.Errorf("get resource %s: %w", id, err)
-	default:
+	case err == nil:
 		n.slugs[id] = resp.GetResource().GetSlug()
+	case connect.CodeOf(err) == connect.CodeNotFound, connect.CodeOf(err) == connect.CodePermissionDenied:
+		// A deleted resource's telemetry outlives it, and GetResource denies it to members.
+		n.slugs[id] = id
+	default:
+		return "", fmt.Errorf("get resource %s: %w", id, err)
 	}
 	return n.slugs[id], nil
 }

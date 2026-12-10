@@ -158,7 +158,7 @@ func runList(cmd *cobra.Command, names []string) error {
 	printer := &tracePrinter{out: out, json: opts.json, names: s.ResourceNames(s.Resources)}
 	if !opts.follow {
 		if opts.json {
-			return cmdutil.WriteJSON(out, &observabilityv1.ListTracesResponse{Summaries: summaries})
+			return cmdutil.WriteJSON(out, resp)
 		}
 		if len(summaries) == 0 {
 			_, err = fmt.Fprintf(out, "No traces in the last %s.\n", opts.since)
@@ -167,7 +167,11 @@ func runList(cmd *cobra.Command, names []string) error {
 		return printer.print(ctx, summaries)
 	}
 
-	f := &follower{scope: s, query: opts.query, latest: end, seen: map[string]time.Time{}}
+	f := &follower{scope: s, query: opts.query, floor: end.Add(-opts.since), latest: end, seen: map[string]time.Time{}}
+	if resp.GetNextPageToken() != "" && len(summaries) > 0 {
+		// Older traces than the page shows stay unshown, so new rows keep their order.
+		f.floor = summaries[len(summaries)-1].GetStartTime().AsTime()
+	}
 	err = f.follow(ctx, printer, summaries)
 	if ctx.Err() != nil {
 		return nil
@@ -217,8 +221,10 @@ func (p *tracePrinter) print(ctx context.Context, summaries []*observabilityv1.T
 // follower polls ListTraces for traces that started after the newest one printed, remembering
 // the IDs it printed within traceLateness of it so none prints twice.
 type follower struct {
-	scope  cmdutil.TelemetryScope
-	query  string
+	scope cmdutil.TelemetryScope
+	query string
+	// floor is the earliest start a poll asks for: --since, or the oldest trace of a full first page.
+	floor  time.Time
 	latest time.Time
 	seen   map[string]time.Time
 }
@@ -276,7 +282,7 @@ func (f *follower) print(
 // poll lists the traces that started from traceLateness before the newest one printed.
 func (f *follower) poll(ctx context.Context) ([]*observabilityv1.TraceSummary, error) {
 	params := &observabilityv1.ListTracesParams{
-		StartTime: timestamppb.New(f.latest.Add(-traceLateness)),
+		StartTime: timestamppb.New(later(f.latest.Add(-traceLateness), f.floor)),
 		EndTime:   timestamppb.Now(),
 		Query:     f.query,
 		PageSize:  maxTraceLimit,
@@ -361,13 +367,18 @@ type spanRow struct {
 // spanTree orders spans depth first, each child under its parent by start time. A span whose
 // parent is missing from the trace is a root.
 func spanTree(spans []*observabilityv1.TraceSpan) []spanRow {
+	unique := make([]*observabilityv1.TraceSpan, 0, len(spans))
 	ids := make(map[string]bool, len(spans))
 	for _, span := range spans {
-		ids[span.GetSpanId()] = true
+		// An exporter that retries a batch stores its spans twice.
+		if !ids[span.GetSpanId()] {
+			ids[span.GetSpanId()] = true
+			unique = append(unique, span)
+		}
 	}
 	children := map[string][]*observabilityv1.TraceSpan{}
 	var roots []*observabilityv1.TraceSpan
-	for _, span := range spans {
+	for _, span := range unique {
 		parent := span.GetParentSpanId()
 		if parent == "" || !ids[parent] {
 			roots = append(roots, span)
@@ -375,7 +386,7 @@ func spanTree(spans []*observabilityv1.TraceSpan) []spanRow {
 		}
 		children[parent] = append(children[parent], span)
 	}
-	rows := make([]spanRow, 0, len(spans))
+	rows := make([]spanRow, 0, len(unique))
 	var walk func(level []*observabilityv1.TraceSpan, depth int)
 	walk = func(level []*observabilityv1.TraceSpan, depth int) {
 		slices.SortStableFunc(level, func(a, b *observabilityv1.TraceSpan) int {
@@ -388,6 +399,13 @@ func spanTree(spans []*observabilityv1.TraceSpan) []spanRow {
 	}
 	walk(roots, 0)
 	return rows
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 func formatDuration(nanos uint64) string {

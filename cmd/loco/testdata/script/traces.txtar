@@ -36,7 +36,7 @@ stderr '(?i)--limit must be between 1 and 200'
 exec loco traces get 00000000000000000000000000000001
 stdout '^SPAN +RESOURCE +DURATION +STATUS$'
 stdout '^GET /checkout +app +120ms +OK$'
-stdout '^  SELECT orders +app +30ms +OK$'
+stdout -count=1 '^  SELECT orders +app +30ms +OK$'
 stdout '^    connect +app +2.5ms +Unset$'
 stdout '^  charge card +app +50ms +Error$'
 
