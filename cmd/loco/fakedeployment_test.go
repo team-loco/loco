@@ -186,7 +186,7 @@ func sendUnstarted(stream deploymentv1connect.DeploymentServiceWatchDeploymentSe
 
 func (s *fakeDeploymentService) ListDeployments(
 	ctx context.Context,
-	_ *deploymentv1.ListDeploymentsRequest,
+	req *deploymentv1.ListDeploymentsRequest,
 ) (*deploymentv1.ListDeploymentsResponse, error) {
 	info, _ := connect.CallInfoForServerContext(ctx)
 	f := s.api
@@ -198,6 +198,9 @@ func (s *fakeDeploymentService) ListDeployments(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(f.platform.listings.deployments) > 0 {
+		return f.platform.listings.listDeployments(req), nil
+	}
 	response := &deploymentv1.ListDeploymentsResponse{}
 	for _, id := range slices.Sorted(maps.Keys(f.platform.deploymentOutcomes)) {
 		deployment := &deploymentv1.Deployment{Id: id, Status: f.platform.deploymentOutcomes[id]}

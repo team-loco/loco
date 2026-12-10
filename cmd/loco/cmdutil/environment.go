@@ -17,6 +17,23 @@ const envVarEnvironment = "LOCO_ENV"
 
 var errNoEnvironments = errors.New("the workspace has no environments; create one in the web app first")
 
+// DefaultEnvironment is the environment commands use without --env: the one LOCO_ENV names, or the
+// workspace's only one. It is nil when a command would have to ask.
+func DefaultEnvironment(environments []*environmentv1.Environment) *environmentv1.Environment {
+	if name := os.Getenv(envVarEnvironment); name != "" {
+		for _, env := range environments {
+			if env.GetSlug() == name || env.GetId() == name {
+				return env
+			}
+		}
+		return nil
+	}
+	if len(environments) == 1 {
+		return environments[0]
+	}
+	return nil
+}
+
 // ResolveEnvironment picks the environment named or identified by --env or LOCO_ENV, the workspace's
 // only environment, or an interactive choice.
 func ResolveEnvironment(
