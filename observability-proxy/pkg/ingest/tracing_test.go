@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -155,14 +156,17 @@ func TestProxyTraceLoopbackStopsAtSystemIngestion(t *testing.T) {
 				}
 				mu.Lock()
 				defer mu.Unlock()
-				if stored.SpanCount() != 1 {
-					t.Fatalf("stored self spans = %d, want one", stored.SpanCount())
+				if stored.SpanCount() != 2 {
+					t.Fatalf("stored self spans = %d, want the ingest span and its insert", stored.SpanCount())
 				}
 				spans := stored.ResourceSpans().At(0)
 				requireSystemTenant(t, spans.Resource(), clusterID)
-				span := spans.ScopeSpans().At(0).Spans().At(0)
-				if span.Name() != "ingest.logs" || !span.ParentSpanID().IsEmpty() {
-					t.Fatalf("self span = %q parent %s, want root ingest.logs", span.Name(), span.ParentSpanID())
+				var root bool
+				for _, span := range spans.ScopeSpans().At(0).Spans().All() {
+					root = root || (span.Name() == "ingest.logs" && span.ParentSpanID().IsEmpty())
+				}
+				if !root {
+					t.Fatal("self export lacks a root ingest.logs span")
 				}
 			})
 		}
@@ -177,10 +181,10 @@ func TestOnlyAcceptedWorkloadBatchesProduceSpans(t *testing.T) {
 		platform, mixed, rejected bool
 		want                      int
 	}{
-		{name: "workload", want: 3},
+		{name: "workload", want: 6},
 		{name: "control plane", token: testSystemToken, want: 0},
 		{name: "worker platform", platform: true, want: 0},
-		{name: "mixed workload and platform", mixed: true, want: 3},
+		{name: "mixed workload and platform", mixed: true, want: 6},
 		{name: "only rejected workloads", rejected: true, want: 0},
 		{name: "rejected workload and accepted platform", mixed: true, rejected: true, want: 0},
 	} {
@@ -270,10 +274,53 @@ func TestIngestStorageFailureIsRecordedOnWorkloadSpan(t *testing.T) {
 		t.Fatalf("status = %d, want 503", response.Code)
 	}
 	spans := recorder.Ended()
-	if len(spans) != 1 {
-		t.Fatalf("spans = %d, want one", len(spans))
+	if len(spans) != 2 {
+		t.Fatalf("spans = %d, want the ingest span and its insert", len(spans))
 	}
-	if spans[0].Status().Code != codes.Error || len(spans[0].Events()) != 1 {
-		t.Fatalf("span status = %v, events = %v", spans[0].Status(), spans[0].Events())
+	for _, span := range spans {
+		if span.Status().Code != codes.Error || len(span.Events()) != 1 {
+			t.Fatalf("%s status = %v, events = %v", span.Name(), span.Status(), span.Events())
+		}
+	}
+}
+
+func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	installTracing(t, sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	service, _, cp := newTestService(t, nil)
+	admission, err := service.gate.Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := testLogs(time.Now())
+	rejected := logs.ResourceLogs().AppendEmpty()
+	logs.ResourceLogs().At(0).CopyTo(rejected)
+	rejected.Resource().Attributes().PutStr(workspaceAttribute, testNeverPlacedID)
+	if _, err := export(t.Context(), service, service.logsSignal(), admission,
+		plogotlp.NewExportRequestFromLogs(logs)); err != nil {
+		t.Fatal(err)
+	}
+	var ingest, insert sdktrace.ReadOnlySpan
+	for _, span := range recorder.Ended() {
+		switch span.Name() {
+		case "ingest.logs":
+			ingest = span
+		case insertSpanName:
+			insert = span
+		}
+	}
+	if ingest == nil || insert == nil {
+		t.Fatalf("ingest span %v, insert span %v; want both", ingest, insert)
+	}
+	if insert.Parent().SpanID() != ingest.SpanContext().SpanID() {
+		t.Errorf("insert parent = %s, want the ingest span %s", insert.Parent().SpanID(), ingest.SpanContext().SpanID())
+	}
+	attrs := attribute.NewSet(ingest.Attributes()...)
+	for key, want := range map[attribute.Key]int64{
+		acceptedRecordsAttr: 1, rejectedMetric: 1, rejectedReasonAttr + attribute.Key(rejectNotPlaced): 1,
+	} {
+		if got, _ := attrs.Value(key); got.AsInt64() != want {
+			t.Errorf("%s = %d, want %d", key, got.AsInt64(), want)
+		}
 	}
 }

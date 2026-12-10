@@ -24,6 +24,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -46,6 +47,11 @@ const (
 	authorizationMetadata = "authorization"
 	retryAfterHeader      = "Retry-After"
 	feedbackLogAttribute  = "loco.telemetry.internal"
+
+	tracerName          = "github.com/team-loco/loco/observability-proxy"
+	insertSpanName      = "ingest.insert"
+	acceptedRecordsAttr = "loco.ingest.accepted_records"
+	rejectedReasonAttr  = "loco.ingest.rejected."
 )
 
 var (
@@ -188,30 +194,54 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	}
 	records := sig.count(payload)
 	if records > 0 {
-		var span trace.Span
 		// System telemetry may contain the proxy's own spans. Only workload batches
 		// produce telemetry, so exporting a span back through ingest ends here.
+		tracer := trace.Tracer(tracenoop.Tracer{})
+		var attrs []attribute.KeyValue
 		if filter.workload {
-			ctx, span = otel.Tracer("github.com/team-loco/loco/observability-proxy").Start(ctx, sig.name,
-				trace.WithTimestamp(started), trace.WithSpanKind(trace.SpanKindServer),
-				trace.WithAttributes(attribute.Int("loco.ingest.accepted_records", sig.count(payload)),
-					attribute.Int64("loco.ingest.rejected_records", filter.rejected())))
-			defer span.End()
+			tracer = otel.Tracer(tracerName)
+			attrs = ingestAttributes(records, filter)
 		}
+		var span trace.Span
+		ctx, span = tracer.Start(ctx, sig.name,
+			trace.WithTimestamp(started), trace.WithSpanKind(trace.SpanKindServer),
+			trace.WithAttributes(attrs...))
+		defer span.End()
 		started := time.Now()
-		err := sig.consume(ctx, payload)
+		err := insert(ctx, tracer, func(ctx context.Context) error { return sig.consume(ctx, payload) })
 		s.telemetry.inserted(ctx, admission.ClusterID, sig.signal, started, err)
 		if err != nil {
-			if span != nil {
-				span.RecordError(err)
-				span.SetStatus(otelcodes.Error, "telemetry storage unavailable")
-			}
+			span.RecordError(err)
+			span.SetStatus(otelcodes.Error, "telemetry storage unavailable")
 			return response, err
 		}
 	}
 	s.telemetry.rejectedRecords(ctx, admission.ClusterID, filter.counts)
 	s.telemetry.accepted(ctx, admission.ClusterID, sig.signal, records, sig.size(payload))
 	return response, nil
+}
+
+// insert runs consume, the storage write, in a child span tracer starts.
+func insert(ctx context.Context, tracer trace.Tracer, consume func(context.Context) error) error {
+	ctx, span := tracer.Start(ctx, insertSpanName)
+	defer span.End()
+	err := consume(ctx)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+	}
+	return err
+}
+
+// ingestAttributes counts a batch's accepted records and its rejected records, in total and per reason.
+func ingestAttributes(accepted int, filter *tenancyFilter) []attribute.KeyValue {
+	attrs := make([]attribute.KeyValue, 0, len(filter.counts)+2)
+	attrs = append(attrs,
+		attribute.Int(acceptedRecordsAttr, accepted), attribute.Int64(rejectedMetric, filter.rejected()))
+	for reason, count := range filter.counts {
+		attrs = append(attrs, attribute.Int64(rejectedReasonAttr+string(reason), count))
+	}
+	return attrs
 }
 
 func (s *Service) Handler() http.Handler {
