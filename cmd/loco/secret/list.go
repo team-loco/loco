@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -39,6 +40,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("list secrets: %w", err)
 			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			secrets := resp.GetSecrets()
 			if len(secrets) == 0 {
 				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s has no secrets.\n", t.Environment.GetSlug())
@@ -55,6 +59,7 @@ Examples:
 		},
 	}
 	addTargetFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 

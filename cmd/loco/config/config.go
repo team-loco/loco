@@ -8,6 +8,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/team-loco/loco/cmd/internal/session"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // configKey describes one key of ~/.loco/config.yaml: where it lives in the
@@ -22,6 +24,23 @@ type configKey struct {
 var configKeys = []configKey{
 	{"locoHost", func(c *session.SessionConfig) *string { return &c.LocoHost }, host.DefaultLocoHost},
 	{"webHost", func(c *session.SessionConfig) *string { return &c.WebHost }, host.DefaultWebHost},
+}
+
+// effective is the key's value, or its default while it is unset.
+func (k configKey) effective(cfg *session.SessionConfig) string {
+	if v := *k.field(cfg); v != "" {
+		return v
+	}
+	return k.def
+}
+
+// writeJSON prints key-to-value pairs as one JSON object.
+func writeJSON(cmd *cobra.Command, values map[string]any) error {
+	object, err := structpb.NewStruct(values)
+	if err != nil {
+		return fmt.Errorf("encode config: %w", err)
+	}
+	return cmdutil.WriteJSON(cmd.OutOrStdout(), object)
 }
 
 func lookupKey(name string) (configKey, error) {

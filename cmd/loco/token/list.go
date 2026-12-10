@@ -62,6 +62,9 @@ func buildListCmd() *cobra.Command {
 				return fmt.Errorf("failed to list tokens: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			tokens := resp.GetTokens()
 			if len(tokens) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No tokens found.")
@@ -92,6 +95,7 @@ func buildListCmd() *cobra.Command {
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().String("entity-type", "user", "Entity type: user, org, workspace, resource")
 	cmd.Flags().String("entity-id", "", "Entity ID (defaults to current user for user type)")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

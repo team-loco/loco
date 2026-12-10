@@ -90,9 +90,12 @@ after it.`,
 				updateReq.Description = &description
 			}
 
-			_, err = target.Clients.Workspace.UpdateWorkspace(ctx, updateReq)
+			updated, err := target.Clients.Workspace.UpdateWorkspace(ctx, updateReq)
 			if err != nil {
 				return fmt.Errorf("failed to update workspace: %w", err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), updated)
 			}
 
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Workspace updated successfully.\n")
@@ -109,6 +112,7 @@ after it.`,
 	}
 
 	cmdutil.AddOrgFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().String("name", "", "New name for the workspace")
 	cmd.Flags().String("description", "", "New description for the workspace")
 	for _, signal := range []string{"log", "trace", "metric"} {

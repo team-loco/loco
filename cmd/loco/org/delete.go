@@ -44,9 +44,13 @@ func buildDeleteCmd() *cobra.Command {
 				OrgId: org.GetId(),
 			}
 
-			_, err = target.Clients.Org.DeleteOrg(ctx, delReq)
+			resp, err := target.Clients.Org.DeleteOrg(ctx, delReq)
 			if err != nil {
 				return fmt.Errorf("unable to delete organization %q: %w", name, err)
+			}
+
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Organization %q deleted successfully.\n", name)
@@ -56,6 +60,7 @@ func buildDeleteCmd() *cobra.Command {
 
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

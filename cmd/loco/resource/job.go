@@ -218,6 +218,7 @@ Examples:
   loco resource run nightly-backup --region us-ca-1 --wait`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			asJSON := cmdutil.JSONOutput(cmd)
 			wait, err := cmd.Flags().GetBool("wait")
 			if err != nil {
 				return fmt.Errorf("error reading wait flag: %w", err)
@@ -236,9 +237,18 @@ Examples:
 				return fmt.Errorf("run %q: %w", args[0], err)
 			}
 			out := cmd.OutOrStdout()
+			if asJSON {
+				if err = cmdutil.WriteJSON(out, resp); err != nil {
+					return err
+				}
+				out = cmd.ErrOrStderr()
+			}
 			regions := make([]string, 0, len(resp.GetRuns()))
 			for _, run := range resp.GetRuns() {
 				regions = append(regions, run.GetRegion())
+				if asJSON {
+					continue
+				}
 				fmt.Fprintf(out, "Queued run %s of %s in %s (%s).\n",
 					run.GetId(), args[0], run.GetRegion(), t.Environment.GetSlug())
 			}
@@ -256,6 +266,7 @@ Examples:
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
 	cmd.Flags().StringVar(&region, "region", "", "Region to run in (defaults to every region)")
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().Bool("wait", false, "Wait until every run ends, and fail if one does not succeed")
 	return cmd
 }
@@ -354,10 +365,14 @@ func newPauseCmd(paused bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err = t.Clients.Resource.SetJobPaused(ctx, &resourcev1.SetJobPausedRequest{
+			resp, err := t.Clients.Resource.SetJobPaused(ctx, &resourcev1.SetJobPausedRequest{
 				ResourceId: resource.GetId(), EnvironmentId: t.Environment.GetId(), Paused: paused,
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("%s %q: %w", strings.Fields(use)[0], args[0], err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			verb := "Paused"
 			if !paused {
@@ -369,6 +384,7 @@ func newPauseCmd(paused bool) *cobra.Command {
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
@@ -388,6 +404,9 @@ func cancelRun(cmd *cobra.Command, name, runID string) error {
 	resp, err := t.Clients.Resource.CancelJobRun(ctx, &resourcev1.CancelJobRunRequest{RunId: runID})
 	if err != nil {
 		return fmt.Errorf("cancel run %s: %w", runID, err)
+	}
+	if cmdutil.JSONOutput(cmd) {
+		return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 	}
 	run, out := resp.GetRun(), cmd.OutOrStdout()
 	switch {

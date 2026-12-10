@@ -1,0 +1,16 @@
+# -o json on the config commands prints one object of key to value; an unset key shows its default.
+exec loco config list -o json
+stdout '"locoHost":\s*"https://api.loco.build"'
+stdout '"webHost":\s*"https://loco.build"'
+
+exec loco config set locoHost https://selfhosted.example.com -o json
+stdout '^\{"locoHost":\s*"https://selfhosted.example.com"\}$'
+
+exec loco config get locoHost -o json
+stdout '"locoHost":\s*"https://selfhosted.example.com"'
+
+exec loco config unset locoHost -o json
+stdout '"locoHost":\s*"https://api.loco.build"'
+
+! exec loco config list -o yaml
+stderr '(?i)invalid output format "yaml"'

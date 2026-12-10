@@ -117,9 +117,12 @@ Examples:
 				Memory:        memoryPtr,
 			}
 
-			_, err = t.Clients.Resource.ScaleResource(ctx, scaleReq)
+			scaled, err := t.Clients.Resource.ScaleResource(ctx, scaleReq)
 			if err != nil {
 				return fmt.Errorf("failed to scale service '%s': %w", name, err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), scaled)
 			}
 
 			s := lipgloss.NewStyle().
@@ -144,6 +147,7 @@ Examples:
 
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().Int32P("replicas", "r", -1, "Number of replicas to scale to")
 	cmd.Flags().String("cpu", "", "CPU to scale to (e.g. 100m, 0.5)")
 	cmd.Flags().String("memory", "", "Memory to scale to (e.g. 128Mi, 1Gi)")

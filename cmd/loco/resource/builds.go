@@ -300,7 +300,7 @@ func runBuildsLogs(cmd *cobra.Command, buildID string) error {
 }
 
 func newBuildsCancelCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "cancel <build-id>",
 		Short: "Cancel a build that has not finished",
 		Args:  cobra.ExactArgs(1),
@@ -317,10 +317,15 @@ func newBuildsCancelCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("cancel build %s: %w", args[0], err)
 			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			canceled := resp.GetBuild()
 			description := sourcebuild.Describe(canceled)
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), description)
 			return err
 		},
 	}
+	cmdutil.AddOutputFlag(cmd)
+	return cmd
 }

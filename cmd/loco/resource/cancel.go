@@ -66,10 +66,14 @@ Examples:
 			if inFlight == nil {
 				return fmt.Errorf("%w for %s in %s", errNothingToCancel, args[0], target.Environment.GetSlug())
 			}
-			if _, err = target.Clients.Deployment.CancelDeployment(ctx, &deploymentv1.CancelDeploymentRequest{
+			canceled, err := target.Clients.Deployment.CancelDeployment(ctx, &deploymentv1.CancelDeploymentRequest{
 				DeploymentId: inFlight.GetId(),
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("cancel deployment %s: %w", inFlight.GetId(), err)
+			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), canceled)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Canceled deployment %s of %s in %s\n",
 				inFlight.GetId(), args[0], target.Environment.GetSlug())
@@ -78,6 +82,7 @@ Examples:
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().String("run", "", "ID of a job's run to cancel")
 	cmd.MarkFlagsMutuallyExclusive("run", "env")
 	return cmd

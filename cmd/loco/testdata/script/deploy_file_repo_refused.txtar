@@ -12,14 +12,14 @@ stderr 'services.web.branch: needs repo'
 ! fakeapi called Plan
 
 ! exec loco deploy --yes
-stdout 'the organization has not installed the GitHub App on acme\.'
-stdout '^Install the app in your browser: https://github\.test/apps/loco/installations/new\?state=synthetic$'
+stderr 'the organization has not installed the GitHub App on acme\.'
+stderr '^Install the app in your browser: https://github\.test/apps/loco/installations/new\?state=synthetic$'
 stderr '(?i)install the Loco GitHub App with access to the repository, then run the command again'
 ! fakeapi called Apply
 ! fakeapi called CreateGitHubBuild
 
 ! exec loco infra plan
-stdout '^Install the app in your browser: '
+stderr '^Install the app in your browser: '
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

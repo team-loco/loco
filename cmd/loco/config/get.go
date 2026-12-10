@@ -6,15 +6,16 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/team-loco/loco/cmd/internal/session"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 )
 
 func buildGetCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "get <key>",
 		Short:   "Get a configuration value",
 		Args:    cobra.ExactArgs(1),
 		Example: `  loco config get locoHost`,
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 
 			cfg, err := session.Load()
@@ -26,6 +27,9 @@ func buildGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if cmdutil.JSONOutput(cmd) {
+				return writeJSON(cmd, map[string]any{key: k.effective(cfg)})
+			}
 			if v := *k.field(cfg); v != "" {
 				fmt.Println(v)
 			} else {
@@ -35,4 +39,6 @@ func buildGetCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmdutil.AddOutputFlag(cmd)
+	return cmd
 }

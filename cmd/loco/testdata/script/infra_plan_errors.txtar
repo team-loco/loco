@@ -20,10 +20,10 @@ stderr '  environments: environment staging does not exist'
 stderr 'the plan has errors'
 fakeapi called Plan 'Bearer test-token'
 
-# with --json the errors are in the output and the exit status is still 1.
-! exec loco infra plan --json
+# with -o json the errors are in the output and the exit status is still 1.
+! exec loco infra plan -o json
 ! stderr .
-stdout '"message":\s+"region us-west-9 is not available"'
+stdout '"message":\s*"region us-west-9 is not available"'
 
 # an API failure is an error.
 fakeapi fail Plan permission_denied

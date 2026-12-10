@@ -50,6 +50,9 @@ func buildCreateCmd() *cobra.Command {
 				return fmt.Errorf("failed to create workspace: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Workspace %q created successfully (ID: %s)\n", name, resp.GetWorkspaceId())
 			return nil
 		},
@@ -57,6 +60,7 @@ func buildCreateCmd() *cobra.Command {
 
 	cmdutil.AddOrgFlags(cmd)
 	cmd.Flags().String("description", "", "Workspace description")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

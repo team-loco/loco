@@ -1,0 +1,27 @@
+# -o json on the token commands prints the API response of each.
+exec loco token create ci --scope write -o json
+stdout '"token":\s*"loco_created_token"'
+stdout '"name":\s*"ci"'
+! stdout 'Save this token'
+
+exec loco token list -o json
+stdout '"tokens":'
+stdout '"name":\s*"ci"'
+! stdout 'Tokens for'
+
+exec loco token delete ci --yes -o json
+stdout '^\{\}$'
+! stdout 'deleted successfully'
+
+! exec loco token list -o yaml
+stderr '(?i)invalid output format "yaml"'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

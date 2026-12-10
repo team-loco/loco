@@ -14,7 +14,6 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -24,7 +23,6 @@ const (
 )
 
 var (
-	statusJSON   = protojson.MarshalOptions{Multiline: true, Indent: "  "}
 	sectionStyle = lipgloss.NewStyle().MarginLeft(2)
 	tableMargin  = lipgloss.NewStyle().Margin(0, 2, 1, 2)
 )
@@ -45,8 +43,6 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			asJSON := cmdutil.JSONOutput(cmd)
-
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
 				return err
@@ -56,14 +52,8 @@ Examples:
 				return err
 			}
 
-			if asJSON {
-				resp := &resourcev1.GetResourceResponse{Resource: resource}
-				out, err := statusJSON.Marshal(resp)
-				if err != nil {
-					return fmt.Errorf("failed to encode service status: %w", err)
-				}
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), string(out))
-				return err
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), &resourcev1.GetResourceResponse{Resource: resource})
 			}
 
 			if cmdutil.IsJob(resource) {
