@@ -1,0 +1,21 @@
+# loco traces list --follow from a window with no traces prints the header with the first trace.
+fakeapi seed app
+
+exec loco traces list --follow &follow&
+fakeapi wait ListTraces 2
+fakeapi trace app 'GET /first'
+fakeapi wait ListTraces 4
+kill -INT follow
+wait follow
+stdout -count=1 '^TRACE ID {26}START {17}ROOT SPAN '
+stdout '(?s)\ATRACE ID[^\n]*\n0{31}1 +\S+ +GET /first +app +120ms +Error\n\z'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

@@ -111,7 +111,7 @@ func TestBackfillQueriesOneRegionalBackendAndKeepsTheLastLines(t *testing.T) {
 		},
 	}
 	client := newClient(proxy)
-	filter := Filter{WorkspaceID: "ws", ResourceIDs: []string{"r"}}
+	filter := Filter{Scope: &observabilityv1.Scope{WorkspaceId: "ws", ResourceIds: []string{"r"}}}
 	var all []string
 	if err := client.Backfill(t.Context(), filter, base, base.Add(time.Hour), 0, collect(&all)); err != nil {
 		t.Fatal(err)
@@ -215,7 +215,8 @@ func TestTailSkipsBackfilledEntriesAndReconnects(t *testing.T) {
 		}
 		return nil
 	}
-	if err := client.Tail(ctx, Filter{WorkspaceID: "ws"}, base.Add(time.Second), emit); err != nil {
+	filter := Filter{Scope: &observabilityv1.Scope{WorkspaceId: "ws"}}
+	if err := client.Tail(ctx, filter, base.Add(time.Second), emit); err != nil {
 		t.Fatalf("tail: %v", err)
 	}
 	if want := []string{"tailed", "after reconnect"}; !slices.Equal(got, want) {
@@ -281,7 +282,7 @@ func streamUntil(t *testing.T, proxy *windowProxy, window Window, want int) []*o
 		}
 		return nil
 	}
-	if err := client.Stream(ctx, Filter{WorkspaceID: "ws"}, window, emit); err != nil {
+	if err := client.Stream(ctx, Filter{Scope: &observabilityv1.Scope{WorkspaceId: "ws"}}, window, emit); err != nil {
 		t.Fatalf("stream: %v", err)
 	}
 	return got

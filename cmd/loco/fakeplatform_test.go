@@ -124,6 +124,9 @@ type fakePlatform struct {
 	workspaces  []*workspacev1.Workspace
 	job         fakeJob
 	github      fakeGitHub
+	traces      fakeTraces
+	// tailEnds ends each TailLogs stream after its line, so the CLI reconnects.
+	tailEnds bool
 }
 
 func newFakePlatform() *fakePlatform {
@@ -696,9 +699,10 @@ type fakeProxyService struct {
 	api *fakeAPI
 }
 
-// fakeLogLines answers a build's build query with build output and a resource's query with the
-// service lines containing every free-text term of the query.
-func fakeLogLines(query string, resourceIDs []string) ([]string, error) {
+// fakeLogEntries answers a build's build query with build output and any other query with the lines
+// of each resource the scope names, or of every resource for an empty scope, that contain every
+// free-text term of the query.
+func fakeLogEntries(query string, resourceIDs []string) ([]*observabilityv1.LogEntry, error) {
 	expr, err := logquery.Parse(query)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
@@ -711,27 +715,46 @@ func fakeLogLines(query string, resourceIDs []string) ([]string, error) {
 	default:
 		terms = []logquery.Expr{expr}
 	}
+	base := time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)
+	var entries []*observabilityv1.LogEntry
+	add := func(resourceID, body string) {
+		ts := base.Add(time.Duration(len(entries)) * time.Second)
+		entry := &observabilityv1.LogEntry{Timestamp: timestamppb.New(ts), ResourceId: resourceID, Body: body}
+		entries = append(entries, entry)
+	}
 	var texts []string
 	for _, term := range terms {
 		switch term := term.(type) {
 		case logquery.Field:
 			if term.Key == "build" {
-				return []string{"#1 [internal] load build definition from Dockerfile", "#5 DONE " + term.Value}, nil
+				add("", "#1 [internal] load build definition from Dockerfile")
+				add("", "#5 DONE "+term.Value)
+				return entries, nil
 			}
 		case logquery.Text:
 			texts = append(texts, term.Value)
 		}
 	}
-	if len(resourceIDs) == 0 {
-		return nil, nil
-	}
-	var lines []string
-	for _, line := range []string{"listening on :8080", "GET /healthz 200"} {
-		if !slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(line, text) }) {
-			lines = append(lines, line)
+	for _, id := range resourceIDs {
+		for _, line := range []string{"listening on :8080", "GET /healthz 200"} {
+			if !slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(line, text) }) {
+				add(id, line)
+			}
 		}
 	}
-	return lines, nil
+	return entries, nil
+}
+
+// scopeResourceIDs returns the resources a request's scope names, or every resource for an empty scope.
+func (p *fakePlatform) scopeResourceIDs(scope *observabilityv1.Scope) []string {
+	if len(scope.GetResourceIds()) > 0 {
+		return scope.GetResourceIds()
+	}
+	ids := make([]string, 0, len(p.resources))
+	for _, res := range p.resources {
+		ids = append(ids, res.GetId())
+	}
+	return ids
 }
 
 func (s *fakeProxyService) QueryLogs(
@@ -748,16 +771,11 @@ func (s *fakeProxyService) QueryLogs(
 	}
 	f.mu.Lock()
 	f.platform.logQueries = append(f.platform.logQueries, req)
+	ids := f.platform.scopeResourceIDs(req.GetScope())
 	f.mu.Unlock()
-	base := time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)
-	lines, err := fakeLogLines(req.GetParams().GetQuery(), req.GetScope().GetResourceIds())
+	entries, err := fakeLogEntries(req.GetParams().GetQuery(), ids)
 	if err != nil {
 		return nil, err
-	}
-	entries := make([]*observabilityv1.LogEntry, 0, len(lines))
-	for i, line := range lines {
-		ts := base.Add(time.Duration(i) * time.Second)
-		entries = append(entries, &observabilityv1.LogEntry{Timestamp: timestamppb.New(ts), Body: line})
 	}
 	if req.GetParams().GetOrder() == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
 		slices.Reverse(entries)
@@ -767,7 +785,7 @@ func (s *fakeProxyService) QueryLogs(
 
 func (s *fakeProxyService) TailLogs(
 	ctx context.Context,
-	_ *observabilityv1.TailLogsRequest,
+	req *observabilityv1.TailLogsRequest,
 	stream observabilityv1connect.ObservabilityServiceTailLogsServerStream,
 ) error {
 	info, _ := connect.CallInfoForServerContext(ctx)
@@ -777,9 +795,16 @@ func (s *fakeProxyService) TailLogs(
 	); err != nil {
 		return err
 	}
+	s.api.mu.Lock()
+	ids := s.api.platform.scopeResourceIDs(req.GetScope())
+	ends := s.api.platform.tailEnds
+	s.api.mu.Unlock()
 	entry := &observabilityv1.LogEntry{Timestamp: timestamppb.Now(), Body: "tailed line"}
+	if len(ids) > 0 {
+		entry.ResourceId = ids[0]
+	}
 	resp := &observabilityv1.TailLogsResponse{Event: &observabilityv1.TailLogsResponse_Entry{Entry: entry}}
-	if err := stream.Send(resp); err != nil {
+	if err := stream.Send(resp); err != nil || ends {
 		return err
 	}
 	<-ctx.Done()

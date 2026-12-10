@@ -35,6 +35,8 @@ loco config --help
 | `loco deploy` | Deploy from the current directory with API defaults, from a GitHub repository with `--repo`, or build and deploy the services and jobs of `loco.yaml`, building those with `repo` from GitHub unless `--local` is passed |
 | `loco resource` | Inspect and manage applications, and the runs of [jobs](../operations/applications.md#jobs) |
 | `loco builds` | List, inspect, follow and cancel builds |
+| `loco logs [name...]` | Show or follow the logs of every resource in the workspace, or of the named ones |
+| `loco traces list [name...]`, `loco traces get <trace-id>` | List or follow recent traces of the workspace or of the named resources, and show one trace's spans as a tree |
 | `loco secret` | Set, remove and list an environment's secrets |
 | `loco token` | Manage API tokens; creating one requires a saved login, and owned tokens require owner admin access |
 | `loco web` | Open the configured dashboard |
