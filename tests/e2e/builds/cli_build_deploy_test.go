@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	appsv1 "k8s.io/api/apps/v1"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
@@ -66,6 +67,34 @@ func TestCLIBuildDeploy(t *testing.T) {
 			}
 		}
 		w.MustLoco(t, dir, "builds", "logs", listBuilds(t, w, dir, cliApp)[0].ID)
+	})
+
+	t.Run("lists and shows the source deployment", func(t *testing.T) {
+		var listed deploymentv1.ListDeploymentsResponse
+		listedJSON := w.MustLoco(t, dir, "deployments", "list", cliApp, "-o", "json").Stdout
+		if err := protojson.Unmarshal([]byte(listedJSON), &listed); err != nil || len(listed.GetDeployments()) == 0 {
+			t.Fatalf("deployments list -o json=%q: %v", listedJSON, err)
+		}
+		id := listed.GetDeployments()[0].GetId()
+		if listed.GetDeployments()[0].GetBuild().GetBuildId() == "" {
+			t.Fatalf("listed deployment has no build ID: %v", listed.GetDeployments()[0])
+		}
+		var got deploymentv1.GetDeploymentResponse
+		if err := protojson.Unmarshal(
+			[]byte(w.MustLoco(t, dir, "deployments", "get", id, "-o", "json").Stdout),
+			&got,
+		); err != nil {
+			t.Fatal(err)
+		}
+		if got.GetDeployment().GetSpec().GetService().GetBuild().GetBuildId() == "" {
+			t.Fatalf("deployment %s has no build ID in its spec", id)
+		}
+		if out := w.MustLoco(t, dir, "deployments", "get", id).Stdout; !strings.Contains(out, "Image:") {
+			t.Fatalf("deployments get lacks the build source:\n%s", out)
+		}
+		if out := w.MustLoco(t, dir, "deployments", "get", id, "--follow").Stdout; !strings.Contains(out, "running") {
+			t.Fatalf("deployments get --follow output lacks the final status:\n%s", out)
+		}
 	})
 
 	t.Run("build and workload use the worker target", func(t *testing.T) {
