@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -35,10 +36,33 @@ func (c *Client) GetTrace(
 	if count == 0 {
 		return &observabilityv1.GetTraceResponse{}, nil
 	}
-	linkedFrom, truncated, err := c.linkedFrom(ctx, req, start)
+	response := &observabilityv1.GetTraceResponse{}
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() (err error) {
+		response.LinkedFrom, response.LinkedFromTruncated, err = c.linkedFrom(groupCtx, req, start)
+		return err
+	})
+	group.Go(func() (err error) {
+		response.Spans, err = c.traceSpans(groupCtx, query, args, start, end)
+		return err
+	})
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	var err error
+	response.LinkedTo, response.LinkedToTruncated, err = c.linkedTo(ctx, req, response.GetSpans())
 	if err != nil {
 		return nil, err
 	}
+	return response, nil
+}
+
+func (c *Client) traceSpans(
+	ctx context.Context,
+	query string,
+	args []any,
+	start, end time.Time,
+) ([]*observabilityv1.TraceSpan, error) {
 	// The lookup stores whole seconds, so include the fractional part of its final second.
 	args = append(args, start.UnixNano(), end.Add(time.Second).UnixNano())
 	rows, err := c.query(ctx, "GetTrace", query, args...)
@@ -46,7 +70,7 @@ func (c *Client) GetTrace(
 		return nil, fmt.Errorf("clickhouse trace query: %w", err)
 	}
 	defer rows.Close()
-	response := &observabilityv1.GetTraceResponse{LinkedFrom: linkedFrom, LinkedFromTruncated: truncated}
+	var spans []*observabilityv1.TraceSpan
 	for rows.Next() {
 		span := &observabilityv1.TraceSpan{}
 		var timestamp time.Time
@@ -85,16 +109,12 @@ func (c *Client) GetTrace(
 		span.StartTime = timestamppb.New(timestamp)
 		span.Events = spanEvents(eventTimes, eventNames, eventAttributes)
 		span.Links = spanLinks(linkTraceIDs, linkSpanIDs, linkAttributes)
-		response.Spans = append(response.Spans, span)
+		spans = append(spans, span)
 	}
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("trace rows iteration: %w", err)
 	}
-	response.LinkedTo, response.LinkedToTruncated, err = c.linkedTo(ctx, req, response.GetSpans())
-	if err != nil {
-		return nil, err
-	}
-	return response, nil
+	return spans, nil
 }
 
 // linkedToLimit caps GetTraceResponse.linked_to, as the proto documents.

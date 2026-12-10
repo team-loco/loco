@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -53,15 +54,7 @@ func (c *Client) QueryMetrics(
 	req *MetricsQuery,
 ) ([]*observabilityv1.MetricSeries, error) {
 	if agg := req.GetAggregation(); agg == rateAggregation || agg == increaseAggregation {
-		sums, err := c.queryTrafficMetrics(ctx, req, monotonicSums)
-		if err != nil {
-			return nil, err
-		}
-		if len(sums) > 0 {
-			return sums, nil
-		}
-		// A metric without counter samples in range may be a histogram, whose observations it counts.
-		return c.queryTrafficMetrics(ctx, req, histogramCounts)
+		return c.queryRate(ctx, req)
 	}
 	query, args := buildMetricsQuery(req, c.queryTimeout)
 
@@ -155,6 +148,31 @@ func (c *Client) QueryMetrics(
 		result = append(result, histograms...)
 	}
 	return result, nil
+}
+
+// queryRate rates a counter's samples, or, for a metric without counter samples in range, a
+// histogram's observation counts. The histogram query starts alongside and counts only as the fallback.
+func (c *Client) queryRate(ctx context.Context, req *MetricsQuery) ([]*observabilityv1.MetricSeries, error) {
+	fallbackCtx, cancelFallback := context.WithCancel(ctx)
+	defer cancelFallback()
+	var counts []*observabilityv1.MetricSeries
+	var countsErr error
+	var fallback sync.WaitGroup
+	fallback.Go(func() {
+		counts, countsErr = c.queryTrafficMetrics(fallbackCtx, req, histogramCounts)
+	})
+	sums, err := c.queryTrafficMetrics(ctx, req, monotonicSums)
+	if err != nil || len(sums) > 0 {
+		cancelFallback()
+	}
+	fallback.Wait()
+	if err != nil {
+		return nil, err
+	}
+	if len(sums) > 0 {
+		return sums, nil
+	}
+	return counts, countsErr
 }
 
 func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, []any) {

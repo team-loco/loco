@@ -86,9 +86,13 @@ func (s *ClusterAdminServer) ListWorkspaceAllocations(
 		rank.Names = append(rank.Names, row.Name)
 		byID[row.ID.String()] = row
 	}
-	totals, samples, err := s.clickhouse.CapacityRanked(
+	samples, err := s.clickhouse.CapacitySamples(ctx, clusters)
+	if err != nil {
+		return nil, err
+	}
+	totals, err := s.clickhouse.CapacityRanked(
 		ctx,
-		clusters,
+		samples,
 		ch.CapacityScope{Group: ch.CapacityByWorkspace, Workspaces: rank.Keys},
 		rank,
 	)

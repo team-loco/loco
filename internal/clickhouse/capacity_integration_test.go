@@ -382,9 +382,16 @@ func TestCapacityKeepsClustersAndInventoriesIndependent(t *testing.T) {
 			t.Fatalf("cluster %s reservations=%+v", cluster, page)
 		}
 	}
-	totals, samples, err := f.client.CapacityInventory(
+	samples, err := f.client.CapacitySamples(
 		t.Context(),
 		[]string{capacityFleetRuntime, capacityFleetBuild, capacityFleetPartial, capacityFleetEmpty},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	totals, err := f.client.CapacityInventory(
+		t.Context(),
+		samples,
 		CapacityScope{
 			Group:       CapacityByResource,
 			Workspace:   testWorkspaceID,
@@ -399,9 +406,13 @@ func TestCapacityKeepsClustersAndInventoriesIndependent(t *testing.T) {
 	if !merged || reservedCPU(totals[0]) != [2]int64{500, 500} {
 		t.Fatalf("inventory duplicates cross-cluster UID or mixes builds: %+v %+v", samples, totals)
 	}
-	totals, _, err = f.client.CapacityInventory(
+	runtime, err := f.client.CapacitySamples(t.Context(), []string{capacityFleetRuntime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	totals, err = f.client.CapacityInventory(
 		t.Context(),
-		[]string{capacityFleetRuntime},
+		runtime,
 		CapacityScope{Group: CapacityByWorkspace, Workspaces: []string{}},
 	)
 	if err != nil {
