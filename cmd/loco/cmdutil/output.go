@@ -35,7 +35,7 @@ func JSONOutput(cmd *cobra.Command) (bool, error) {
 	}
 }
 
-// WriteJSON prints msg as one line of JSON, so a followed stream prints one object per line.
+// WriteJSON prints msg as one line of JSON.
 func WriteJSON(out io.Writer, msg proto.Message) error {
 	data, err := protojson.Marshal(msg)
 	if err != nil {
