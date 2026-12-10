@@ -34,22 +34,18 @@ this CLI embeds, including its CPU, memory and replica limits. The plan checks w
 the API: regions, domains and the API's defaults.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			path := locofile.FileName
 			if len(args) == 1 {
 				path = args[0]
 			}
-			return validateCmdFunc(cmd, path, asJSON)
+			return validateCmdFunc(cmd, path)
 		},
 	}
 	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
-func validateCmdFunc(cmd *cobra.Command, path string, asJSON bool) error {
+func validateCmdFunc(cmd *cobra.Command, path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -64,7 +60,7 @@ func validateCmdFunc(cmd *cobra.Command, path string, asJSON bool) error {
 	}
 
 	environments := append([]string{""}, locofile.EnvironmentNames(file)...)
-	if asJSON {
+	if cmdutil.JSONOutput(cmd) {
 		if err = writeValidJSON(cmd, path, file); err != nil {
 			return err
 		}

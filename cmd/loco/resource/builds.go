@@ -304,10 +304,6 @@ func newBuildsCancelCmd() *cobra.Command {
 		Short: "Cancel a build that has not finished",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
 			t, err := cmdutil.ResolveLogin(cmd)
@@ -320,7 +316,7 @@ func newBuildsCancelCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("cancel build %s: %w", args[0], err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			canceled := resp.GetBuild()

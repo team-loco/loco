@@ -18,10 +18,6 @@ func buildListCmd() *cobra.Command {
   loco org list`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -33,7 +29,7 @@ func buildListCmd() *cobra.Command {
 				return fmt.Errorf("unable to list organizations: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), &orgv1.ListUserOrgsResponse{Orgs: organizations})
 			}
 			if len(organizations) == 0 {

@@ -47,10 +47,7 @@ Examples:
   loco resource runs nightly-backup 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
+			asJSON := cmdutil.JSONOutput(cmd)
 			ctx := cmd.Context()
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
@@ -221,10 +218,7 @@ Examples:
   loco resource run nightly-backup --region us-ca-1 --wait`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
+			asJSON := cmdutil.JSONOutput(cmd)
 			wait, err := cmd.Flags().GetBool("wait")
 			if err != nil {
 				return fmt.Errorf("error reading wait flag: %w", err)
@@ -367,10 +361,6 @@ func newPauseCmd(paused bool) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			t, resource, err := resolveJobInEnvironment(ctx, cmd, args[0])
 			if err != nil {
 				return err
@@ -381,7 +371,7 @@ func newPauseCmd(paused bool) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("%s %q: %w", strings.Fields(use)[0], args[0], err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			verb := "Paused"
@@ -398,7 +388,7 @@ func newPauseCmd(paused bool) *cobra.Command {
 	return cmd
 }
 
-func cancelRun(cmd *cobra.Command, name, runID string, asJSON bool) error {
+func cancelRun(cmd *cobra.Command, name, runID string) error {
 	ctx := cmd.Context()
 	t, err := cmdutil.ResolveTarget(ctx, cmd)
 	if err != nil {
@@ -415,7 +405,7 @@ func cancelRun(cmd *cobra.Command, name, runID string, asJSON bool) error {
 	if err != nil {
 		return fmt.Errorf("cancel run %s: %w", runID, err)
 	}
-	if asJSON {
+	if cmdutil.JSONOutput(cmd) {
 		return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 	}
 	run, out := resp.GetRun(), cmd.OutOrStdout()

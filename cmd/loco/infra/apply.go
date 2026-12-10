@@ -62,7 +62,9 @@ func buildApplyCmd() *cobra.Command {
 confirmation. The apply fails when the environment changed since the plan was shown.
 
 Destructive operations need --confirm-destructive and imports need --confirm-import.
-Without a terminal, --yes replaces the prompt.
+Without a terminal, --yes replaces the prompt. With -o json the command never prompts and
+needs --yes; it prints the API's response as JSON once the apply succeeds, with the plan on
+stderr. A --wait that fails still exits non-zero after the JSON.
 
 The command returns once the API records the deployments it starts. With --wait it returns
 once every one of them runs: its replicas run the applied configuration and are ready. It
@@ -101,9 +103,11 @@ func readConfirmations(cmd *cobra.Command) (confirmations, error) {
 }
 
 func runApply(cmd *cobra.Command, path string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
+	asJSON := cmdutil.JSONOutput(cmd)
+	if asJSON {
+		if yes, yesErr := cmd.Flags().GetBool("yes"); yesErr != nil || !yes {
+			return errJSONNeedsYes
+		}
 	}
 	confirm, err := readConfirmations(cmd)
 	if err != nil {
@@ -132,9 +136,6 @@ func runApply(cmd *cobra.Command, path string) error {
 	progress := io.Writer(os.Stdout)
 	if asJSON {
 		progress = cmd.ErrOrStderr()
-		if yes, yesErr := cmd.Flags().GetBool("yes"); yesErr != nil || !yes {
-			return errJSONNeedsYes
-		}
 	}
 	plan, err := reviewPlan(ctx, t, path, data, confirm, false, progress)
 	if err != nil {

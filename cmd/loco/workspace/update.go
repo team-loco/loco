@@ -41,10 +41,6 @@ after it.`,
   loco workspace update my-workspace --metric-retention-days 0`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			name, err := cmd.Flags().GetString("name")
 			if err != nil {
@@ -98,7 +94,7 @@ after it.`,
 			if err != nil {
 				return fmt.Errorf("failed to update workspace: %w", err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), updated)
 			}
 

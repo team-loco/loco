@@ -22,10 +22,6 @@ func newWhoAmICmd(env Env) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			host, err := host.GetHost(cmd)
 			if err != nil {
@@ -52,7 +48,7 @@ func newWhoAmICmd(env Env) *cobra.Command {
 				return fmt.Errorf("failed to get user info: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			card := renderCardString(resp.GetUser(), cfg.Organization.Name, cfg.Workspace.Name)

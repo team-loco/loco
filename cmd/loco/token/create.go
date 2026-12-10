@@ -49,10 +49,6 @@ Tokens can be scoped to different entity types:
   loco token create ws-token --entity-type workspace --entity-id <workspace-id> --scope admin`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -133,7 +129,7 @@ Tokens can be scoped to different entity types:
 				return fmt.Errorf("failed to create token: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Token created successfully!")

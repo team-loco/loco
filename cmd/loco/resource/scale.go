@@ -39,10 +39,6 @@ Examples:
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			name := args[0]
 
 			replicas, err := cmd.Flags().GetInt32("replicas")
@@ -125,7 +121,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("failed to scale service '%s': %w", name, err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), scaled)
 			}
 

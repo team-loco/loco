@@ -27,10 +27,6 @@ Examples:
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			target, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
 				return err
@@ -56,7 +52,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("restart service %q: %w", args[0], err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), restarted)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Restarting service %s in %s\n", args[0], target.Environment.GetSlug())

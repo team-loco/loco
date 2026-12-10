@@ -24,10 +24,6 @@ func buildInvitationsCmd() *cobra.Command {
 		Example: `  # List pending invitations of the current organization
   loco org invitations`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
 				return err
@@ -52,7 +48,7 @@ func buildInvitationsCmd() *cobra.Command {
 				return fmt.Errorf("unable to list invitations: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), &orgv1.ListInvitationsResponse{Invitations: invitations})
 			}
 			if len(invitations) == 0 {

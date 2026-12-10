@@ -43,11 +43,6 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
-
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
 				return err
@@ -57,7 +52,7 @@ Examples:
 				return err
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), &resourcev1.GetResourceResponse{Resource: resource})
 			}
 

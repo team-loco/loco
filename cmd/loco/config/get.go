@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/team-loco/loco/cmd/loco/cmdutil"
 
 	"github.com/team-loco/loco/cmd/internal/session"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 )
 
 func buildGetCmd() *cobra.Command {
@@ -16,10 +16,6 @@ func buildGetCmd() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		Example: `  loco config get locoHost`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			key := args[0]
 
 			cfg, err := session.Load()
@@ -31,7 +27,7 @@ func buildGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return writeJSON(cmd, map[string]any{key: k.effective(cfg)})
 			}
 			if v := *k.field(cfg); v != "" {

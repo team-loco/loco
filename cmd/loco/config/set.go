@@ -17,10 +17,6 @@ func buildSetCmd() *cobra.Command {
 		Args:    cobra.ExactArgs(2),
 		Example: `  loco config set locoHost https://loco.example.com`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			key, value := args[0], args[1]
 
 			cfg, err := session.Load()
@@ -41,7 +37,7 @@ func buildSetCmd() *cobra.Command {
 				return fmt.Errorf("failed to save config: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return writeJSON(cmd, map[string]any{key: value})
 			}
 			fmt.Printf("%s = %s\n", key, value)

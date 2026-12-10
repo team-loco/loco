@@ -24,10 +24,6 @@ func buildDeleteCmd() *cobra.Command {
   loco token delete org-token --entity-type org --entity-id <organization-id>`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -73,7 +69,7 @@ func buildDeleteCmd() *cobra.Command {
 				return fmt.Errorf("failed to delete token: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 

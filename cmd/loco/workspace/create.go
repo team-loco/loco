@@ -21,10 +21,6 @@ func buildCreateCmd() *cobra.Command {
   loco workspace create my-workspace --org my-org --description "Production environment"`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -54,7 +50,7 @@ func buildCreateCmd() *cobra.Command {
 				return fmt.Errorf("failed to create workspace: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Workspace %q created successfully (ID: %s)\n", name, resp.GetWorkspaceId())

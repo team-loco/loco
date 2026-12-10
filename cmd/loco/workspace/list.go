@@ -24,10 +24,6 @@ func buildListCmd() *cobra.Command {
   loco workspace list --org my-org`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -51,7 +47,7 @@ func buildListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				listed := &workspacev1.ListUserWorkspacesResponse{Workspaces: workspaces}
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), listed)
 			}

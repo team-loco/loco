@@ -55,10 +55,6 @@ func locoFilePath(args []string) string {
 }
 
 func runPlan(cmd *cobra.Command, path string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
 	detailedExitCode, err := cmd.Flags().GetBool("detailed-exit-code")
 	if err != nil {
 		return fmt.Errorf("error reading detailed-exit-code flag: %w", err)
@@ -85,7 +81,7 @@ func runPlan(cmd *cobra.Command, path string) error {
 		return err
 	}
 
-	if asJSON {
+	if cmdutil.JSONOutput(cmd) {
 		if writeErr := cmdutil.WriteJSON(cmd.OutOrStdout(), plan); writeErr != nil {
 			return writeErr
 		}
@@ -114,7 +110,7 @@ func requestPlan(ctx context.Context, t cmdutil.Target, file []byte, keepSaved b
 	req := &planv1.PlanRequest{File: file, EnvironmentId: t.Environment.GetId(), KeepSavedSources: keepSaved}
 
 	resp, err := t.Clients.Plan.Plan(ctx, req)
-	if refusal := gitHubRefusal(ctx, t, err, os.Stdout); refusal != nil {
+	if refusal := gitHubRefusal(ctx, t, err, os.Stderr); refusal != nil {
 		return nil, refusal
 	}
 	if err != nil {

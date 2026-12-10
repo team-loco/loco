@@ -20,10 +20,6 @@ func buildInviteCmd() *cobra.Command {
   # Invite to a specific organization
   loco org invite dev@example.com --org my-org`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
 				return err
@@ -40,7 +36,7 @@ func buildInviteCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("unable to invite %s: %w", args[0], err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			invitation := resp.GetInvitation()

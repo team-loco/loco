@@ -21,10 +21,6 @@ func buildUpdateCmd() *cobra.Command {
   loco org update my-org --new-name new-org-name`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 
 			newName, err := cmd.Flags().GetString("new-name")
 			if err != nil {
@@ -54,7 +50,7 @@ func buildUpdateCmd() *cobra.Command {
 				return fmt.Errorf("failed to update organization: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 

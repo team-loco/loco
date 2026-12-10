@@ -17,10 +17,6 @@ func buildRevokeInviteCmd() *cobra.Command {
 		Example: `  # Revoke an invitation
   loco org revoke-invite 0198c2d4-1111-7000-8000-000000000001`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
 				return err
@@ -31,7 +27,7 @@ func buildRevokeInviteCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("unable to revoke invitation %s: %w", args[0], err)
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Invitation %s revoked.\n", args[0])

@@ -21,15 +21,11 @@ func BuildRegionCmd() *cobra.Command {
 		Short: "List each region's code and availability for the environment",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			t, err := resolveTarget(cmd.Context(), cmd)
 			if err != nil {
 				return err
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				regions, listErr := listRegions(cmd.Context(), t)
 				if listErr != nil {
 					return listErr

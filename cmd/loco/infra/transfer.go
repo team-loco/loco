@@ -42,10 +42,6 @@ Examples:
 }
 
 func runTransfer(cmd *cobra.Command, name, partial string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), transferTimeout)
 	defer cancel()
 
@@ -65,7 +61,7 @@ func runTransfer(cmd *cobra.Command, name, partial string) error {
 	if transferErr != nil {
 		return fmt.Errorf("transfer %s to partial %s: %w", name, partial, transferErr)
 	}
-	if asJSON {
+	if cmdutil.JSONOutput(cmd) {
 		return cmdutil.WriteJSON(cmd.OutOrStdout(), transferred)
 	}
 

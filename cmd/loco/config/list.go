@@ -16,16 +16,12 @@ func buildListCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		Example: `  loco config list`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			cfg, err := session.Load()
 			if err != nil {
 				return fmt.Errorf("failed to load config: %w", err)
 			}
 
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				values := make(map[string]any, len(configKeys))
 				for _, k := range configKeys {
 					values[k.name] = k.effective(cfg)

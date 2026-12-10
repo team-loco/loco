@@ -52,10 +52,6 @@ func resolveEnvironment(ctx context.Context, cmd *cobra.Command) (cmdutil.Target
 }
 
 func setSecrets(ctx context.Context, cmd *cobra.Command, values map[string]string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
 	t, err := resolveEnvironment(ctx, cmd)
 	if err != nil {
 		return err
@@ -70,7 +66,7 @@ func setSecrets(ctx context.Context, cmd *cobra.Command, values map[string]strin
 		return fmt.Errorf("set secrets: %w", err)
 	}
 	out := cmd.OutOrStdout()
-	if asJSON {
+	if cmdutil.JSONOutput(cmd) {
 		return cmdutil.WriteJSON(out, resp)
 	}
 	versions := resp.GetVersions()
