@@ -81,10 +81,6 @@ Examples:
 }
 
 func runBuildsList(cmd *cobra.Command, name string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
 	limit, err := cmd.Flags().GetInt("limit")
 	if err != nil {
 		return fmt.Errorf("error reading limit flag: %w", err)
@@ -120,7 +116,7 @@ func runBuildsList(cmd *cobra.Command, name string) error {
 	}
 	builds = builds[:min(len(builds), limit)]
 
-	if asJSON {
+	if cmdutil.JSONOutput(cmd) {
 		return cmdutil.WriteJSON(cmd.OutOrStdout(), &buildv1.ListBuildsResponse{Builds: builds})
 	}
 	if len(builds) == 0 {
@@ -167,10 +163,6 @@ func newBuildsGetCmd() *cobra.Command {
 		Short: "Show one build",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
 			t, err := cmdutil.ResolveLogin(cmd)
@@ -181,7 +173,7 @@ func newBuildsGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if asJSON {
+			if cmdutil.JSONOutput(cmd) {
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), build)
 			}
 			return writeBuildDetails(cmd.OutOrStdout(), build)

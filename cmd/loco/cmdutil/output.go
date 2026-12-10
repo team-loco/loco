@@ -16,23 +16,13 @@ const (
 
 // AddOutputFlag adds -o/--output, which JSONOutput reads.
 func AddOutputFlag(cmd *cobra.Command) {
-	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
+	format := outputFormat(outputText)
+	cmd.Flags().VarP(&format, "output", "o", "Output format (text, json)")
 }
 
 // JSONOutput reports whether the command was asked for JSON output.
-func JSONOutput(cmd *cobra.Command) (bool, error) {
-	output, err := cmd.Flags().GetString("output")
-	if err != nil {
-		return false, fmt.Errorf("error reading output flag: %w", err)
-	}
-	switch output {
-	case outputText:
-		return false, nil
-	case outputJSON:
-		return true, nil
-	default:
-		return false, fmt.Errorf("invalid output format %q: use text or json", output)
-	}
+func JSONOutput(cmd *cobra.Command) bool {
+	return cmd.Flags().Lookup("output").Value.String() == outputJSON
 }
 
 // WriteJSON prints msg as one line of JSON.
@@ -43,4 +33,19 @@ func WriteJSON(out io.Writer, msg proto.Message) error {
 	}
 	_, err = fmt.Fprintln(out, string(data))
 	return err
+}
+
+// outputFormat is the value of -o/--output; parsing rejects anything but text and json.
+type outputFormat string
+
+func (f *outputFormat) String() string { return string(*f) }
+
+func (*outputFormat) Type() string { return "format" }
+
+func (f *outputFormat) Set(value string) error {
+	if value != outputText && value != outputJSON {
+		return fmt.Errorf("invalid output format %q: use text or json", value)
+	}
+	*f = outputFormat(value)
+	return nil
 }
