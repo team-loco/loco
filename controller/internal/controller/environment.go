@@ -43,9 +43,9 @@ func (r *PlacementReconciler) ensureEnvironment(ctx context.Context, app *loco.P
 }
 
 func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	return tracing.Reconcile(ctx, environmentReconcileSpan, req, func(ctx context.Context) (ctrl.Result, error) {
+	return tracing.Reconcile(ctx, "environment.reconcile", req, func(ctx context.Context) (ctrl.Result, error) {
 		var app *loco.Placement
-		err := tracing.Step(ctx, environmentPlacementSpan, func(ctx context.Context) error {
+		err := tracing.Step(ctx, envPlacementSpan, func(ctx context.Context) error {
 			var apps loco.PlacementList
 			if err := r.List(ctx, &apps, client.InNamespace(req.Name)); err != nil {
 				return err

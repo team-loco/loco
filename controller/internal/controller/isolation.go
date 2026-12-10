@@ -154,9 +154,10 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 	app *locov1alpha1.Placement,
 ) error {
 	var exclusions isolation.EgressExclusions
-	err := tracing.Step(ctx, egressExclusionsSpan, func(ctx context.Context) (err error) {
-		exclusions, err = isolation.DiscoverEgressExclusions(ctx, r.Client)
-		return err
+	err := tracing.Step(ctx, exclusionsSpan, func(ctx context.Context) error {
+		discovered, discoverErr := isolation.DiscoverEgressExclusions(ctx, r.Client)
+		exclusions = discovered
+		return discoverErr
 	})
 	if err != nil {
 		return err
