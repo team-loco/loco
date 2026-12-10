@@ -19,7 +19,7 @@ import (
 
 const (
 	organizationAttribute  = "loco.organization.id"
-	workspaceAttribute     = "loco.workspace.id"
+	workspaceAttribute     = systemtenant.WorkspaceAttribute
 	environmentAttribute   = "loco.environment.id"
 	resourceAttribute      = "loco.resource.id"
 	clusterAttribute       = "loco.cluster.id"
