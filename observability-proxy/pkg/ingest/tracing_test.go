@@ -173,7 +173,7 @@ func TestProxyTraceLoopbackStopsAtSystemIngestion(t *testing.T) {
 	}
 }
 
-func TestOnlyAcceptedWorkloadBatchesProduceSpans(t *testing.T) {
+func TestOnlyWorkloadBatchesProduceSpans(t *testing.T) {
 	now := time.Now()
 	for _, test := range []struct {
 		name                      string
@@ -185,8 +185,8 @@ func TestOnlyAcceptedWorkloadBatchesProduceSpans(t *testing.T) {
 		{name: "control plane", token: testSystemToken, want: 0},
 		{name: "worker platform", platform: true, want: 0},
 		{name: "mixed workload and platform", mixed: true, want: 6},
-		{name: "only rejected workloads", rejected: true, want: 0},
-		{name: "rejected workload and accepted platform", mixed: true, rejected: true, want: 0},
+		{name: "only rejected workloads", rejected: true, want: 3},
+		{name: "rejected workload and accepted platform", mixed: true, rejected: true, want: 6},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := tracetest.NewSpanRecorder()

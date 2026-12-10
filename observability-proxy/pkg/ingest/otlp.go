@@ -193,20 +193,20 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 		sig.reject(response, rejected, filter.message())
 	}
 	records := sig.count(payload)
+	// System telemetry may contain the proxy's own spans and is never rejected. Only batches
+	// with accepted or rejected workload records produce telemetry, so exporting a span back
+	// through ingest ends here.
+	tracer := trace.Tracer(tracenoop.Tracer{})
+	var attrs []attribute.KeyValue
+	if filter.workload || filter.rejected() > 0 {
+		tracer = otel.Tracer(tracerName)
+		attrs = ingestAttributes(records, filter)
+	}
+	ctx, span := tracer.Start(ctx, sig.name,
+		trace.WithTimestamp(started), trace.WithSpanKind(trace.SpanKindServer),
+		trace.WithAttributes(attrs...))
+	defer span.End()
 	if records > 0 {
-		// System telemetry may contain the proxy's own spans. Only workload batches
-		// produce telemetry, so exporting a span back through ingest ends here.
-		tracer := trace.Tracer(tracenoop.Tracer{})
-		var attrs []attribute.KeyValue
-		if filter.workload {
-			tracer = otel.Tracer(tracerName)
-			attrs = ingestAttributes(records, filter)
-		}
-		var span trace.Span
-		ctx, span = tracer.Start(ctx, sig.name,
-			trace.WithTimestamp(started), trace.WithSpanKind(trace.SpanKindServer),
-			trace.WithAttributes(attrs...))
-		defer span.End()
 		started := time.Now()
 		err := insert(ctx, tracer, func(ctx context.Context) error { return sig.consume(ctx, payload) })
 		s.telemetry.inserted(ctx, admission.ClusterID, sig.signal, started, err)
