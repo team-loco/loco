@@ -37,6 +37,8 @@ loco config --help
 | `loco builds` | List, inspect, follow and cancel builds |
 | `loco deployments` | List a resource's or the workspace's deployments and show one, following it with `--follow` |
 | `loco environment` (`env`) | List the workspace's environments |
+| `loco logs [name...]` | Show or follow the logs of every resource in the workspace, or of the named ones |
+| `loco traces list [name...]`, `loco traces get <trace-id>` | List or follow recent traces of the workspace or of the named resources, and show one trace's spans as a tree |
 | `loco secret` | Set, remove and list an environment's secrets |
 | `loco token` | Manage API tokens; creating one requires a saved login, and owned tokens require owner admin access |
 | `loco web` | Open the configured dashboard |

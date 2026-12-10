@@ -89,8 +89,7 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 	case "secret", "secret-usage":
 		cmdFakeSecrets(ts, api, neg, args)
 	case "wait":
-		requireArgs(ts, neg, args, 2, "fakeapi wait <method>")
-		waitForCall(api, args[1])
+		waitForCalls(ts, api, neg, args)
 	case "plan":
 		requireArgs(ts, neg, args, 2, "fakeapi plan <plan.json>")
 		data := ts.ReadFile(args[1])
@@ -524,12 +523,29 @@ func checkScaled(ts *testscript.TestScript, api *fakeAPI, neg bool, args []strin
 		args[1], replicas, args[2], api.platform.scales)
 }
 
-func waitForCall(api *fakeAPI, method string) {
+// waitForCalls waits until the API has had count calls of a method, one by default.
+func waitForCalls(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	if neg || len(args) < 2 || len(args) > 3 {
+		ts.Fatalf("usage: fakeapi wait <method> [count]")
+	}
+	method, count := args[1], 1
+	if len(args) == 3 {
+		var err error
+		if count, err = strconv.Atoi(args[2]); err != nil {
+			ts.Fatalf("fakeapi: %v", err)
+		}
+	}
 	for {
 		api.mu.Lock()
 		recorded := api.recorded
+		calls := 0
+		for _, c := range api.calls {
+			if c.method == method {
+				calls++
+			}
+		}
 		api.mu.Unlock()
-		if api.called(method, "") {
+		if calls >= count {
 			return
 		}
 		<-recorded
