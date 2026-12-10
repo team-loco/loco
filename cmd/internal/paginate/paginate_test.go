@@ -44,3 +44,23 @@ func TestAllReturnsFetchError(t *testing.T) {
 		t.Fatalf("error = %v, want %v", err, fetchErr)
 	}
 }
+
+func TestFirstStopsAtLimit(t *testing.T) {
+	var fetched []string
+	got, err := First(3, func(token string) ([]string, string, error) {
+		fetched = append(fetched, token)
+		if token == "" {
+			return []string{"a", "b"}, "p2", nil
+		}
+		return []string{"c", "d"}, "p3", nil
+	})
+	if err != nil {
+		t.Fatalf("First: %v", err)
+	}
+	if want := []string{"a", "b", "c"}; !slices.Equal(got, want) {
+		t.Fatalf("items = %v, want %v", got, want)
+	}
+	if want := []string{"", "p2"}; !slices.Equal(fetched, want) {
+		t.Fatalf("fetched pages %v, want %v", fetched, want)
+	}
+}

@@ -1,0 +1,23 @@
+# loco environment list shows the workspace's environments.
+exec loco environment list
+stdout '^NAME +ID$'
+stdout '^production +[0-9a-f-]+$'
+
+fakeapi environment staging
+exec loco env list
+stdout '^production +[0-9a-f-]+$'
+stdout '^staging +[0-9a-f-]+$'
+
+exec loco env list -o json
+stdout '"environments":'
+stdout -count=1 '"slug":"staging"'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

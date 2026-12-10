@@ -1,0 +1,73 @@
+# loco deployments lists a resource's or the workspace's deployments and shows one, following it with --follow.
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d1 web running 2026-10-07T05:00:00Z ghcr.io/acme/web:1 ada
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d2 web failed 2026-10-07T06:00:00Z ghcr.io/acme/web:2
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d3 api running 2026-10-07T07:00:00Z ghcr.io/acme/api:1 ada
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d4 web superseded 2026-10-07T04:00:00Z ghcr.io/acme/web:0 ada
+
+exec loco deployments list web
+stdout '^ID +RESOURCE +STATUS +BUILD OR IMAGE +CREATED +TRIGGERED BY$'
+stdout '^0199b6c4-5d1e-7f00-8000-0000000000d2 +web +failed +ghcr.io/acme/web:2 +2026-10-07T06:00:00Z +push$'
+stdout '^0199b6c4-5d1e-7f00-8000-0000000000d1 +web +running +ghcr.io/acme/web:1 +2026-10-07T05:00:00Z +ada$'
+! stdout api
+
+exec loco deployments list
+stdout -count=4 '^0199b6c4'
+stdout '^0199b6c4-5d1e-7f00-8000-0000000000d3 +api '
+
+exec loco deployments list -n 2
+stdout -count=2 '^0199b6c4'
+stdout 'd3 '
+! stdout 'd1 '
+
+exec loco deployments list -n 3
+stdout -count=3 '^0199b6c4'
+
+exec loco deployments list --status failed --status superseded
+stdout -count=2 '^0199b6c4'
+! stdout running
+
+exec loco deployments list web -o json
+stdout '"deployments":'
+stdout -count=3 '"resourceName":"web"'
+
+! exec loco deployments list web -n 0
+stderr '(?i)--limit must be at least 1'
+! exec loco deployments list --status broken
+stderr '(?i)invalid --status "broken"'
+
+exec loco deployments get 0199b6c4-5d1e-7f00-8000-0000000000d1
+stdout '^ID: +0199b6c4-5d1e-7f00-8000-0000000000d1$'
+stdout '^Status: +running$'
+stdout '^Triggered by: +ada$'
+stdout '^Image: +ghcr.io/acme/web:1$'
+stdout '^Region us-ca-1: +running, 1 replicas$'
+exec loco deployments get 0199b6c4-5d1e-7f00-8000-0000000000d1 -o json
+stdout '"deployment":{"id":"0199b6c4-5d1e-7f00-8000-0000000000d1"'
+! exec loco deployments get missing
+stderr '(?i)get deployment missing'
+
+fakeapi deployment dep-1 running
+exec loco deployments get dep-1 --follow
+stdout -count=2 '^[0-9T:Z-]+  '
+stdout '  deploying$'
+stdout '  running$'
+fakeapi called WatchDeployment
+
+exec loco deployments get dep-1 -f -o json
+stdout -count=2 '^{"deployment":'
+stdout '"status":"DEPLOYMENT_STATUS_DEPLOYING"'
+stdout '"status":"DEPLOYMENT_STATUS_RUNNING"'
+
+fakeapi deployment dep-2 failed
+exec loco deployments get dep-2 -f
+stdout '  failed$'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

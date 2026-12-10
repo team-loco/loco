@@ -15,6 +15,7 @@ func BuildResourceCmd() *cobra.Command {
 	}
 
 	cmd.AddCommand(
+		newListCmd(),
 		newScaleCmd(),
 		newRestartCmd(),
 		newCancelCmd(),

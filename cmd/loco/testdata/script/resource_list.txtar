@@ -1,0 +1,43 @@
+# loco resource list shows every resource of the workspace with its status, regions and last deploy time.
+fakeapi listed-resource web service healthy us-ca-1
+fakeapi listed-resource api service degraded us-ca-1
+fakeapi listed-resource nightly job healthy us-ca-1
+
+exec loco resource list
+stdout '^NAME +TYPE +STATUS +SINCE +REGIONS$'
+stdout '^web +service +healthy +2026-10-07T06:00:00Z +us-ca-1$'
+stdout '^api +service +degraded +2026-10-07T06:00:00Z +us-ca-1$'
+stdout '^nightly +job +healthy +2026-10-07T06:00:00Z +us-ca-1$'
+
+exec loco r list --type job
+stdout nightly
+! stdout web
+
+exec loco resource list --status degraded -q ap
+stdout '^api '
+! stdout web
+
+exec loco resource list -q nothing
+stdout 'No resources match\.'
+
+exec loco resource list -o json
+stdout '"resources":'
+stdout -count=3 '"slug":'
+stdout '"RESOURCE_STATUS_DEGRADED"'
+
+! exec loco resource list --type spaceship
+stderr '(?i)invalid --type "spaceship"'
+! exec loco resource list --type database
+stderr '(?i)invalid --type "database"'
+! exec loco resource list --status unspecified
+stderr '(?i)invalid --status'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

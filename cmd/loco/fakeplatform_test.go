@@ -122,9 +122,12 @@ type fakePlatform struct {
 	tokens      []*tokenv1.Token
 	workspaces  []*workspacev1.Workspace
 	job         fakeJob
-	events      fakeEvents
-	github      fakeGitHub
-	traces      fakeTraces
+	// listedDeployments are the deployments the deployment list and get commands read, in the
+	// list summary's shape: the build identity in Build and no Spec.
+	listedDeployments []*deploymentv1.Deployment
+	events            fakeEvents
+	github            fakeGitHub
+	traces            fakeTraces
 	// tailEnds ends each TailLogs stream after its line, so the CLI reconnects.
 	tailEnds bool
 }
