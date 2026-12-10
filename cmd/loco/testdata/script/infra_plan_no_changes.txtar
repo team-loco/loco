@@ -3,8 +3,8 @@ exec loco infra plan --detailed-exit-code
 stdout '^No changes. Environment revision 7 matches loco.yaml\.$'
 fakeapi called Plan 'Bearer test-token'
 
-exec loco infra plan --json --detailed-exit-code
-stdout '"revision":\s+"7"'
+exec loco infra plan -o json --detailed-exit-code
+stdout '"revision":\s*"7"'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

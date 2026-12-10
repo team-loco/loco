@@ -33,6 +33,7 @@ Examples:
 		},
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().String("to", "", "Partial that owns the service after the transfer")
 	if err := cmd.MarkFlagRequired("to"); err != nil {
 		panic(err)
@@ -41,6 +42,10 @@ Examples:
 }
 
 func runTransfer(cmd *cobra.Command, name, partial string) error {
+	asJSON, err := cmdutil.JSONOutput(cmd)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), transferTimeout)
 	defer cancel()
 
@@ -56,8 +61,12 @@ func runTransfer(cmd *cobra.Command, name, partial string) error {
 
 	transferReq := &resourcev1.TransferPartialRequest{ResourceId: resourceID, Partial: partial}
 
-	if _, transferErr := t.Clients.Resource.TransferPartial(ctx, transferReq); transferErr != nil {
+	transferred, transferErr := t.Clients.Resource.TransferPartial(ctx, transferReq)
+	if transferErr != nil {
 		return fmt.Errorf("transfer %s to partial %s: %w", name, partial, transferErr)
+	}
+	if asJSON {
+		return cmdutil.WriteJSON(cmd.OutOrStdout(), transferred)
 	}
 
 	done := lipgloss.NewStyle().Foreground(ui.Ok).Bold(true).Render("Moved")

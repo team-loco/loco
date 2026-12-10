@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
+	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 )
 
 func buildListCmd() *cobra.Command {
@@ -17,6 +18,10 @@ func buildListCmd() *cobra.Command {
   loco org list`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -28,6 +33,9 @@ func buildListCmd() *cobra.Command {
 				return fmt.Errorf("unable to list organizations: %w", err)
 			}
 
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), &orgv1.ListUserOrgsResponse{Orgs: organizations})
+			}
 			if len(organizations) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No organizations found.")
 				return nil
@@ -43,6 +51,7 @@ func buildListCmd() *cobra.Command {
 	}
 
 	cmd.Flags().String("host", "", "API host URL")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

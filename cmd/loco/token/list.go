@@ -27,6 +27,10 @@ func buildListCmd() *cobra.Command {
   loco token list --entity-type workspace --entity-id <workspace-id>`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -62,6 +66,9 @@ func buildListCmd() *cobra.Command {
 				return fmt.Errorf("failed to list tokens: %w", err)
 			}
 
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			tokens := resp.GetTokens()
 			if len(tokens) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No tokens found.")
@@ -92,6 +99,7 @@ func buildListCmd() *cobra.Command {
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().String("entity-type", "user", "Entity type: user, org, workspace, resource")
 	cmd.Flags().String("entity-id", "", "Entity ID (defaults to current user for user type)")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

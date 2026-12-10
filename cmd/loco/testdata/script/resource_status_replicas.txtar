@@ -13,7 +13,7 @@ stdout 'web-7d9f-b2\s+Restarting \(2/5\)\s+4\s+OOMKilled \(137\) 5m ago\s+20m\s+
 
 exec loco resource status web -o json
 stdout '"replicas":'
-stdout '"reason":\s+"OOMKilled"'
+stdout '"reason":\s*"OOMKilled"'
 
 [!windows] exec terminal 60 resource status web
 [!windows] stdout 'LAST EXIT'

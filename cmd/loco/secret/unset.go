@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -21,6 +22,10 @@ Examples:
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 			t, err := resolveEnvironment(ctx, cmd)
 			if err != nil {
 				return err
@@ -34,11 +39,15 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("unset secrets: %w", err)
 			}
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			names := strings.Join(args, ", ")
 			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s (revision %d)\n", names, resp.GetRevision())
 			return nil
 		},
 	}
 	addTargetFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }

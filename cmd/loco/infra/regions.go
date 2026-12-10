@@ -21,9 +21,20 @@ func BuildRegionCmd() *cobra.Command {
 		Short: "List each region's code and availability for the environment",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 			t, err := resolveTarget(cmd.Context(), cmd)
 			if err != nil {
 				return err
+			}
+			if asJSON {
+				regions, listErr := listRegions(cmd.Context(), t)
+				if listErr != nil {
+					return listErr
+				}
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), &resourcev1.ListRegionsResponse{Regions: regions})
 			}
 			config, err := t.Clients.Config.GetConfig(cmd.Context(), &configv1.GetConfigRequest{})
 			if err != nil {
@@ -37,6 +48,7 @@ func BuildRegionCmd() *cobra.Command {
 		},
 	}
 	addTargetFlags(list)
+	cmdutil.AddOutputFlag(list)
 	cmd.AddCommand(list)
 	return cmd
 }

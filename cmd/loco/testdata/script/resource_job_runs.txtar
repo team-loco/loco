@@ -32,6 +32,15 @@ stdout '"podName":\s*"resource-job-29000000-abcde"'
 ! exec loco resource runs web
 stderr '(?i)web is not a job'
 
+
+exec loco resource runs backup -o json
+stdout '"runs":'
+stdout '00000000-0000-7000-8000-000000000902'
+! exec loco resource runs backup -o yaml
+stderr '(?i)invalid output format "yaml"'
+! exec loco resource runs backup -o table
+stderr '(?i)invalid output format "table"'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

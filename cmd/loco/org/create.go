@@ -21,6 +21,10 @@ func buildCreateCmd() *cobra.Command {
   loco org create`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -45,6 +49,9 @@ func buildCreateCmd() *cobra.Command {
 				return fmt.Errorf("unable to create organization: %w", err)
 			}
 
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			fmt.Fprintf(
 				cmd.OutOrStdout(), "Organization %q created successfully (ID: %s)\n", resp.GetName(), resp.GetOrgId(),
 			)
@@ -53,6 +60,7 @@ func buildCreateCmd() *cobra.Command {
 	}
 
 	cmd.Flags().String("host", "", "API host URL")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

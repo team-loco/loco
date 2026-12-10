@@ -21,6 +21,10 @@ func buildDeleteCmd() *cobra.Command {
   loco org delete my-org --yes`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -44,9 +48,13 @@ func buildDeleteCmd() *cobra.Command {
 				OrgId: org.GetId(),
 			}
 
-			_, err = target.Clients.Org.DeleteOrg(ctx, delReq)
+			resp, err := target.Clients.Org.DeleteOrg(ctx, delReq)
 			if err != nil {
 				return fmt.Errorf("unable to delete organization %q: %w", name, err)
+			}
+
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Organization %q deleted successfully.\n", name)
@@ -56,6 +64,7 @@ func buildDeleteCmd() *cobra.Command {
 
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

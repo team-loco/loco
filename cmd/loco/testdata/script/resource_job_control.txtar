@@ -9,6 +9,14 @@ exec loco resource resume backup
 stdout '^Resumed backup in production\.$'
 fakeapi job-paused false
 
+exec loco resource pause backup -o json
+stdout '^\{\}$'
+exec loco resource resume backup -o json
+stdout '^\{\}$'
+exec loco resource run backup -o json
+stdout '"runs":'
+! stdout 'Queued'
+
 fakeapi job-outcome running
 exec loco resource run backup
 exec loco resource cancel backup --run 00000000-0000-7000-8000-000000000913

@@ -23,6 +23,10 @@ Examples:
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 			name := args[0]
 
 			// Ask before any API call.
@@ -47,9 +51,12 @@ Examples:
 				ResourceId: resource.GetId(),
 			}
 
-			_, err = t.Clients.Resource.DeleteResource(ctx, deleteReq)
+			resp, err := t.Clients.Resource.DeleteResource(ctx, deleteReq)
 			if err != nil {
 				return fmt.Errorf("failed to destroy service '%s': %w", name, err)
+			}
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			successMsg := fmt.Sprintf("\n🎉 Service '%s' destroyed!", name)
@@ -66,6 +73,7 @@ Examples:
 
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

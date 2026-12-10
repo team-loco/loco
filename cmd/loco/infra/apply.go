@@ -32,7 +32,10 @@ const (
 		"and that this file takes over"
 )
 
-var errApplyRefused = errors.New("apply refused")
+var (
+	errApplyRefused = errors.New("apply refused")
+	errJSONNeedsYes = errors.New("-o json does not prompt: pass --yes to apply")
+)
 
 type applyRequest struct {
 	target    cmdutil.Target
@@ -81,6 +84,7 @@ Examples:
 	cmd.Flags().Bool("confirm-destructive", false, confirmDestructiveUsage)
 	cmd.Flags().Bool("confirm-import", false, confirmImportUsage)
 	addWaitFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
@@ -97,6 +101,10 @@ func readConfirmations(cmd *cobra.Command) (confirmations, error) {
 }
 
 func runApply(cmd *cobra.Command, path string) error {
+	asJSON, err := cmdutil.JSONOutput(cmd)
+	if err != nil {
+		return err
+	}
 	confirm, err := readConfirmations(cmd)
 	if err != nil {
 		return err
@@ -121,11 +129,21 @@ func runApply(cmd *cobra.Command, path string) error {
 	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
 		return err
 	}
-	plan, err := reviewPlan(ctx, t, path, data, confirm, false)
+	progress := io.Writer(os.Stdout)
+	if asJSON {
+		progress = cmd.ErrOrStderr()
+		if yes, yesErr := cmd.Flags().GetBool("yes"); yesErr != nil || !yes {
+			return errJSONNeedsYes
+		}
+	}
+	plan, err := reviewPlan(ctx, t, path, data, confirm, false, progress)
 	if err != nil {
 		return err
 	}
 	if len(plan.GetOperations()) == 0 {
+		if asJSON {
+			return cmdutil.WriteJSON(cmd.OutOrStdout(), &planv1.ApplyResponse{Revision: plan.GetRevision()})
+		}
 		return nil
 	}
 	if proceed, askErr := cmdutil.Confirm(cmd, "Apply these changes?"); !proceed {
@@ -146,6 +164,12 @@ func runApply(cmd *cobra.Command, path string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if asJSON {
+		if writeErr := cmdutil.WriteJSON(cmd.OutOrStdout(), applied); writeErr != nil || !wait {
+			return writeErr
+		}
+		return waitRunning(ctx, t, progress, applied.GetDeployments())
 	}
 	if writeErr := writeApplied(os.Stdout, applied); writeErr != nil || !wait {
 		return writeErr

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -29,6 +30,10 @@ Examples:
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 			t, err := resolveEnvironment(ctx, cmd)
 			if err != nil {
 				return err
@@ -38,6 +43,9 @@ Examples:
 			resp, err := t.Clients.Secret.ListSecrets(ctx, req)
 			if err != nil {
 				return fmt.Errorf("list secrets: %w", err)
+			}
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			secrets := resp.GetSecrets()
 			if len(secrets) == 0 {
@@ -55,6 +63,7 @@ Examples:
 		},
 	}
 	addTargetFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 

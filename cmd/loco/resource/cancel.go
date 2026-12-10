@@ -30,12 +30,16 @@ Examples:
   loco resource cancel nightly-backup --run 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 			runID, err := cmd.Flags().GetString("run")
 			if err != nil {
 				return fmt.Errorf("error reading run flag: %w", err)
 			}
 			if runID != "" {
-				return cancelRun(cmd, args[0], runID)
+				return cancelRun(cmd, args[0], runID, asJSON)
 			}
 			ctx := cmd.Context()
 			target, err := cmdutil.ResolveTarget(ctx, cmd)
@@ -66,10 +70,14 @@ Examples:
 			if inFlight == nil {
 				return fmt.Errorf("%w for %s in %s", errNothingToCancel, args[0], target.Environment.GetSlug())
 			}
-			if _, err = target.Clients.Deployment.CancelDeployment(ctx, &deploymentv1.CancelDeploymentRequest{
+			canceled, err := target.Clients.Deployment.CancelDeployment(ctx, &deploymentv1.CancelDeploymentRequest{
 				DeploymentId: inFlight.GetId(),
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("cancel deployment %s: %w", inFlight.GetId(), err)
+			}
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), canceled)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Canceled deployment %s of %s in %s\n",
 				inFlight.GetId(), args[0], target.Environment.GetSlug())
@@ -78,6 +86,7 @@ Examples:
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().String("run", "", "ID of a job's run to cancel")
 	cmd.MarkFlagsMutuallyExclusive("run", "env")
 	return cmd

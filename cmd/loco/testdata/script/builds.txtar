@@ -56,6 +56,9 @@ exec loco builds cancel 0199b6c4-5d1e-7f00-8000-0000000000b2
 stdout 'Build 0199b6c4-5d1e-7f00-8000-0000000000b2 canceled: canceled by a user'
 fakeapi called CancelBuild 'Bearer test-token'
 
+exec loco builds cancel 0199b6c4-5d1e-7f00-8000-0000000000b2 -o json
+stdout '"build":'
+
 ! exec loco builds list app --output yaml
 stderr '(?i)invalid output format "yaml"'
 

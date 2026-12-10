@@ -1,0 +1,50 @@
+# -o json on the org commands prints the API response of each.
+fakeapi org 1 acme
+
+exec loco org list -o json
+stdout '"orgs":'
+stdout '"name":\s*"acme"'
+! stdout 'Organizations:'
+
+exec loco org create beta -o json
+stdout '"orgId":\s*"new-beta"'
+stdout '"name":\s*"beta"'
+! stdout 'created successfully'
+
+exec loco org update new-beta --new-name gamma -o json
+stdout '^\{\}$'
+exec loco org list
+stdout 'gamma'
+
+exec loco org invite dev@example.com -o json
+stdout '"email":\s*"dev@example.com"'
+stdout '"link":'
+! stdout 'Invited'
+
+exec loco org invitations -o json
+stdout '"invitations":'
+stdout '0198c2d4-1111-7000-8000-000000000001'
+
+exec loco org revoke-invite 0198c2d4-1111-7000-8000-000000000001 -o json
+stdout '^\{\}$'
+exec loco org invitations
+stdout '^No pending invitations\.$'
+
+exec loco org delete new-beta --yes -o json
+stdout '^\{\}$'
+! stdout 'deleted successfully'
+
+! exec loco org list -o yaml
+stderr '(?i)invalid output format "yaml"'
+! exec loco org list -o table
+stderr '(?i)invalid output format "table"'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

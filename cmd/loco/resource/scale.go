@@ -39,6 +39,10 @@ Examples:
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			asJSON, err := cmdutil.JSONOutput(cmd)
+			if err != nil {
+				return err
+			}
 			name := args[0]
 
 			replicas, err := cmd.Flags().GetInt32("replicas")
@@ -117,9 +121,12 @@ Examples:
 				Memory:        memoryPtr,
 			}
 
-			_, err = t.Clients.Resource.ScaleResource(ctx, scaleReq)
+			scaled, err := t.Clients.Resource.ScaleResource(ctx, scaleReq)
 			if err != nil {
 				return fmt.Errorf("failed to scale service '%s': %w", name, err)
+			}
+			if asJSON {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), scaled)
 			}
 
 			s := lipgloss.NewStyle().
@@ -144,6 +151,7 @@ Examples:
 
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().Int32P("replicas", "r", -1, "Number of replicas to scale to")
 	cmd.Flags().String("cpu", "", "CPU to scale to (e.g. 100m, 0.5)")
 	cmd.Flags().String("memory", "", "Memory to scale to (e.g. 128Mi, 1Gi)")

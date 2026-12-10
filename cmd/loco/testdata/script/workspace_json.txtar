@@ -1,0 +1,32 @@
+# -o json on the workspace commands prints the API response of each.
+fakeapi org 1 acme
+
+exec loco workspace list --org acme -o json
+stdout '"workspaces":'
+stdout '"name":\s*"production"'
+! stdout 'Workspaces:'
+
+exec loco workspace create staging --org acme -o json
+stdout '"workspaceId":\s*"new-staging"'
+! stdout 'created successfully'
+
+exec loco workspace update staging --org acme --name preview -o json
+stdout '"workspaceId":\s*"new-staging"'
+! stdout 'updated successfully'
+
+exec loco workspace delete new-staging --org acme --yes -o json
+stdout '^\{\}$'
+! stdout 'deleted successfully'
+
+! exec loco workspace list -o yaml
+stderr '(?i)invalid output format "yaml"'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
