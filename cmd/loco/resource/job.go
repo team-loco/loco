@@ -66,7 +66,7 @@ Examples:
 					return getErr
 				}
 				if output == outputJSON {
-					return writeJSON(cmd.OutOrStdout(), &resourcev1.GetJobRunResponse{Run: run})
+					return cmdutil.WriteJSON(cmd.OutOrStdout(), &resourcev1.GetJobRunResponse{Run: run})
 				}
 				return renderRun(cmd.OutOrStdout(), args[0], run, time.Now())
 			}
@@ -83,7 +83,7 @@ Examples:
 				return fmt.Errorf("list runs of %q: %w", args[0], err)
 			}
 			if output == outputJSON {
-				return writeJSON(cmd.OutOrStdout(), resp)
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			if len(resp.GetRuns()) == 0 {
 				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s has no runs in %s.\n", args[0], t.Environment.GetSlug())

@@ -19,7 +19,7 @@ stderr 'unclosed \( at position 1'
 ! exec loco resource logs app --since 48h
 stderr '(?i)the API reads logs at most 24h back'
 
-exec loco resource logs app
+exec loco r logs app
 stdout 'listening on :8080'
 
 -- home/.loco/credentials.json --
