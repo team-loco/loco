@@ -36,15 +36,11 @@ stdout -count=2 '^0199b6c4'
 exec loco deployments list --env staging -o json
 stdout -count=2 '"environmentId":"00000000-0000-7000-8000-0000000e0002"'
 
-exec loco env list
-! stdout yes
 env LOCO_ENV=staging
-exec loco env list
-stdout '^staging +[0-9a-f-]+ +yes$'
 exec loco resource list
 stdout degraded
 env LOCO_ENV=nowhere
-! exec loco env list
+! exec loco resource list
 stderr '(?i)environment "nowhere" not found'
 
 -- home/.loco/credentials.json --

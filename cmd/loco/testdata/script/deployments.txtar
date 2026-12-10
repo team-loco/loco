@@ -19,6 +19,9 @@ stdout -count=2 '^0199b6c4'
 stdout 'd3 '
 ! stdout 'd1 '
 
+exec loco deployments list -n 3
+stdout -count=3 '^0199b6c4'
+
 exec loco deployments list --status failed --status superseded
 stdout -count=2 '^0199b6c4'
 ! stdout running

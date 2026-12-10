@@ -163,12 +163,21 @@ func deploymentStatusLabel(status deploymentv1.DeploymentStatus) string {
 	return knownLabel(status.String(), deploymentStatusPrefix)
 }
 
+// deploymentSource is the image or build the deployment runs. A list summary carries it in Build,
+// GetDeployment in the spec.
 func deploymentSource(d *deploymentv1.Deployment) string {
-	if image := d.GetBuild().GetImage(); image != "" {
-		return image
+	build := d.GetBuild()
+	if build == nil {
+		build = d.GetSpec().GetService().GetBuild()
 	}
-	if buildID := d.GetBuild().GetBuildId(); buildID != "" {
-		return "build " + buildID
+	if build == nil {
+		build = d.GetSpec().GetJob().GetBuild()
+	}
+	if build.GetImage() != "" {
+		return build.GetImage()
+	}
+	if build.GetBuildId() != "" {
+		return "build " + build.GetBuildId()
 	}
 	for _, placement := range d.GetPlacements() {
 		if placement.GetImage() != "" {

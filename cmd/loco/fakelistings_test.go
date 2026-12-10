@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/rogpeppe/go-internal/testscript"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
@@ -22,15 +23,10 @@ import (
 // fakeListPageSize makes list RPCs return several pages.
 const fakeListPageSize = 2
 
-// fakeListings holds the deployments the list and get commands read.
-type fakeListings struct {
-	deployments []*deploymentv1.Deployment
-}
-
 // listDeployments filters by resource, environment, workspace and statuses, newest first, and pages
 // by fakeListPageSize or the request's page size.
-func (l fakeListings) listDeployments(
-	req *deploymentv1.ListDeploymentsRequest,
+func listDeployments(
+	deployments []*deploymentv1.Deployment, req *deploymentv1.ListDeploymentsRequest,
 ) (*deploymentv1.ListDeploymentsResponse, error) {
 	byResource := req.GetResourceId() != "" && req.GetWorkspaceId() == ""
 	byWorkspace := req.GetResourceId() == "" && req.GetWorkspaceId() != "" && req.GetEnvironmentId() != ""
@@ -41,7 +37,7 @@ func (l fakeListings) listDeployments(
 		)
 	}
 	var matches []*deploymentv1.Deployment
-	for _, d := range l.deployments {
+	for _, d := range deployments {
 		if req.GetResourceId() != "" && d.GetResourceId() != req.GetResourceId() {
 			continue
 		}
@@ -83,9 +79,9 @@ func (s *fakeDeploymentService) GetDeployment(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, d := range f.platform.listings.deployments {
+	for _, d := range f.platform.listedDeployments {
 		if d.GetId() == req.GetDeploymentId() {
-			return &deploymentv1.GetDeploymentResponse{Deployment: d}, nil
+			return &deploymentv1.GetDeploymentResponse{Deployment: fakeFullDeployment(d)}, nil
 		}
 	}
 	return nil, rpcerr.New(connect.CodeNotFound, errFakeResourceNotFound)
@@ -203,10 +199,7 @@ func cmdFakeListings(ts *testscript.TestScript, api *fakeAPI, neg bool, allArgs 
 		} else {
 			d.Trigger = deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_PUSH
 		}
-		if d.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING {
-			d.StartedAt = timestamppb.New(created.Add(time.Minute))
-		}
-		api.platform.listings.deployments = append(api.platform.listings.deployments, d)
+		api.platform.listedDeployments = append(api.platform.listedDeployments, d)
 	default:
 		return false
 	}
@@ -235,4 +228,17 @@ func fakeEnvironmentArg(ts *testscript.TestScript, api *fakeAPI, args []string) 
 		ts.Fatalf("fakeapi: unknown environment %q", last)
 	}
 	return args[:len(args)-1], id
+}
+
+// fakeFullDeployment is a listed deployment as GetDeployment returns it: the build identity sits in
+// the spec and Build is unset.
+func fakeFullDeployment(listed *deploymentv1.Deployment) *deploymentv1.Deployment {
+	full := proto.CloneOf(listed)
+	full.Spec = &deploymentv1.DeploymentSpec{
+		Spec: &deploymentv1.DeploymentSpec_Service{
+			Service: &deploymentv1.ServiceDeploymentSpec{Build: listed.GetBuild()},
+		},
+	}
+	full.Build = nil
+	return full
 }

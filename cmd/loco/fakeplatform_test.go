@@ -119,8 +119,10 @@ type fakePlatform struct {
 	orgs       []*orgv1.Organization
 	workspaces []*workspacev1.Workspace
 	job        fakeJob
-	listings   fakeListings
-	github     fakeGitHub
+	// listedDeployments are the deployments the deployment list and get commands read, in the
+	// list summary's shape: the build identity in Build and no Spec.
+	listedDeployments []*deploymentv1.Deployment
+	github            fakeGitHub
 }
 
 func newFakePlatform() *fakePlatform {

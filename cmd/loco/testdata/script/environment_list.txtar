@@ -1,17 +1,12 @@
-# loco environment list shows the workspace's environments and the one commands use by default.
+# loco environment list shows the workspace's environments.
 exec loco environment list
-stdout '^NAME +ID +DEFAULT$'
-stdout '^production +[0-9a-f-]+ +yes$'
+stdout '^NAME +ID$'
+stdout '^production +[0-9a-f-]+$'
 
 fakeapi environment staging
 exec loco env list
-stdout '^production +[0-9a-f-]+ +-$'
-stdout '^staging +[0-9a-f-]+ +-$'
-! stdout yes
-
-env LOCO_ENV=staging
-exec loco env list
-stdout '^staging +[0-9a-f-]+ +yes$'
+stdout '^production +[0-9a-f-]+$'
+stdout '^staging +[0-9a-f-]+$'
 
 exec loco env list -o json
 stdout '"environments":'

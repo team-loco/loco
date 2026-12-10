@@ -24,8 +24,7 @@ func newListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the workspace's environments",
-		Long: `List the workspace's environments. The default column marks the environment commands use
-without --env: the one LOCO_ENV names, or the workspace's only one.
+		Long: `List the workspace's environments. Their names are what --env and LOCO_ENV take.
 
 Examples:
   loco environment list
@@ -54,18 +53,10 @@ Examples:
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "The workspace has no environments.")
 				return err
 			}
-			fallback, err := cmdutil.DefaultEnvironment(resp.GetEnvironments())
-			if err != nil {
-				return err
-			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-			fmt.Fprintln(w, "NAME\tID\tDEFAULT")
+			fmt.Fprintln(w, "NAME\tID")
 			for _, env := range resp.GetEnvironments() {
-				marker := "-"
-				if env == fallback {
-					marker = "yes"
-				}
-				fmt.Fprintf(w, "%s\t%s\t%s\n", env.GetSlug(), env.GetId(), marker)
+				fmt.Fprintf(w, "%s\t%s\n", env.GetSlug(), env.GetId())
 			}
 			return w.Flush()
 		},
