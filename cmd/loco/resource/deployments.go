@@ -7,21 +7,21 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"text/tabwriter"
-	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/internal/deploywatch"
+	"github.com/team-loco/loco/cmd/internal/paginate"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
 	defaultDeploymentListLimit = 20
 	deploymentStatusPrefix     = "DEPLOYMENT_STATUS_"
 	deploymentTriggerPrefix    = "DEPLOYMENT_TRIGGER_"
-	watchRetryDelay            = time.Second
+	maxDeploymentPageSize      = 200
 )
 
 // BuildDeploymentsCmd creates the "deployments" parent command.
@@ -106,19 +106,18 @@ func runDeploymentsList(cmd *cobra.Command, name string) error {
 		req.ResourceId = resource.GetId()
 	}
 
-	var deployments []*deploymentv1.Deployment
-	for len(deployments) < limit {
+	req.PageSize = int32(min(limit, maxDeploymentPageSize))
+	deployments, err := paginate.First(limit, func(token string) ([]*deploymentv1.Deployment, string, error) {
+		req.PageToken = token
 		resp, listErr := t.Clients.Deployment.ListDeployments(ctx, req)
 		if listErr != nil {
-			return fmt.Errorf("list deployments: %w", listErr)
+			return nil, "", listErr
 		}
-		deployments = append(deployments, resp.GetDeployments()...)
-		req.PageToken = resp.GetNextPageToken()
-		if req.GetPageToken() == "" {
-			break
-		}
+		return resp.GetDeployments(), resp.GetNextPageToken(), nil
+	})
+	if err != nil {
+		return fmt.Errorf("list deployments: %w", err)
 	}
-	deployments = deployments[:min(len(deployments), limit)]
 
 	if asJSON {
 		return cmdutil.WriteJSON(cmd.OutOrStdout(), &deploymentv1.ListDeploymentsResponse{Deployments: deployments})
@@ -135,7 +134,7 @@ func runDeploymentsList(cmd *cobra.Command, name string) error {
 			dashIfEmpty(d.GetResourceName()),
 			deploymentStatusLabel(d.GetStatus()),
 			dashIfEmpty(deploymentSource(d)),
-			rfc3339(d.GetCreatedAt().AsTime()),
+			dashIfEmpty(rfc3339(d.GetCreatedAt())),
 			dashIfEmpty(deploymentTriggeredBy(d)),
 		)
 	}
@@ -149,11 +148,13 @@ func readDeploymentStatuses(cmd *cobra.Command) ([]deploymentv1.DeploymentStatus
 	}
 	var statuses []deploymentv1.DeploymentStatus
 	for _, name := range names {
-		status, ok := deploymentv1.DeploymentStatus_value[deploymentStatusPrefix+strings.ToUpper(name)]
-		if !ok || status == 0 {
-			return nil, fmt.Errorf("invalid --status %q", name)
+		status, parseErr := parseEnum[deploymentv1.DeploymentStatus](
+			name, "status", deploymentStatusPrefix, deploymentv1.DeploymentStatus_value,
+		)
+		if parseErr != nil {
+			return nil, parseErr
 		}
-		statuses = append(statuses, deploymentv1.DeploymentStatus(status))
+		statuses = append(statuses, status)
 	}
 	return statuses, nil
 }
@@ -183,10 +184,6 @@ func deploymentTriggeredBy(d *deploymentv1.Deployment) string {
 		return name
 	}
 	return knownLabel(d.GetTrigger().String(), deploymentTriggerPrefix)
-}
-
-func rfc3339(t time.Time) string {
-	return t.UTC().Format(time.RFC3339)
 }
 
 func newDeploymentsGetCmd() *cobra.Command {
@@ -252,13 +249,13 @@ func writeDeploymentDetails(out io.Writer, d *deploymentv1.Deployment) error {
 		{"Triggered by", deploymentTriggeredBy(d)},
 		{"Image", deploymentSource(d)},
 		{"Commit", d.GetCommit().GetSha()},
-		{"Created", rfc3339(d.GetCreatedAt().AsTime())},
+		{"Created", rfc3339(d.GetCreatedAt())},
 	}
 	if d.GetStartedAt() != nil {
-		rows = append(rows, [2]string{"Started", rfc3339(d.GetStartedAt().AsTime())})
+		rows = append(rows, [2]string{"Started", rfc3339(d.GetStartedAt())})
 	}
 	if d.GetCompletedAt() != nil {
-		rows = append(rows, [2]string{"Completed", rfc3339(d.GetCompletedAt().AsTime())})
+		rows = append(rows, [2]string{"Completed", rfc3339(d.GetCompletedAt())})
 	}
 	for _, row := range rows {
 		if row[1] != "" {
@@ -274,43 +271,22 @@ func writeDeploymentDetails(out io.Writer, d *deploymentv1.Deployment) error {
 }
 
 // followDeployment prints the deployment's status when it first arrives and each time it changes,
-// and returns once the deployment has finished. A dropped stream is reopened.
+// and returns once the deployment has ended.
 func followDeployment(ctx context.Context, t cmdutil.Target, out io.Writer, id string, asJSON bool) error {
 	last := deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_UNSPECIFIED
-	for {
-		stream, err := t.Clients.Deployment.WatchDeployment(ctx, &deploymentv1.WatchDeploymentRequest{DeploymentId: id})
-		if err == nil {
-			for {
-				event, receiveErr := stream.Receive()
-				if receiveErr != nil {
-					err = errors.Join(receiveErr, stream.Close())
-					break
-				}
-				current := event.GetDeployment()
-				if current.GetStatus() != last {
-					last = current.GetStatus()
-					if writeErr := writeStatusChange(out, event, asJSON); writeErr != nil {
-						return errors.Join(writeErr, stream.Close())
-					}
-				}
-				if deploymentFinished(current) {
-					return stream.Close()
-				}
+	_, err := deploywatch.Follow(
+		ctx,
+		t.Clients.Deployment,
+		id,
+		func(event *deploymentv1.WatchDeploymentResponse) error {
+			if status := event.GetDeployment().GetStatus(); status != last {
+				last = status
+				return writeStatusChange(out, event, asJSON)
 			}
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if !errors.Is(err, io.EOF) && connect.CodeOf(err) != connect.CodeUnavailable &&
-			connect.CodeOf(err) != connect.CodeDeadlineExceeded {
-			return fmt.Errorf("watch deployment %s: %w", id, err)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(watchRetryDelay):
-		}
-	}
+			return nil
+		},
+	)
+	return err
 }
 
 func writeStatusChange(out io.Writer, event *deploymentv1.WatchDeploymentResponse, asJSON bool) error {
@@ -318,22 +294,6 @@ func writeStatusChange(out io.Writer, event *deploymentv1.WatchDeploymentRespons
 		return cmdutil.WriteJSON(out, event)
 	}
 	label := deploymentStatusLabel(event.GetDeployment().GetStatus())
-	_, err := fmt.Fprintf(out, "%s  %s\n", rfc3339(time.Now()), label)
+	_, err := fmt.Fprintf(out, "%s  %s\n", rfc3339(timestamppb.Now()), label)
 	return err
-}
-
-// deploymentFinished is whether the deployment reached an end state: running and serving, replaced,
-// or ended without serving. A running deployment that has not started is still rolling out.
-func deploymentFinished(d *deploymentv1.Deployment) bool {
-	switch d.GetStatus() {
-	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING:
-		return d.GetStartedAt() != nil
-	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED,
-		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
-		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED,
-		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED:
-		return true
-	default:
-		return false
-	}
 }

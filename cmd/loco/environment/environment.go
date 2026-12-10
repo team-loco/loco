@@ -54,7 +54,10 @@ Examples:
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "The workspace has no environments.")
 				return err
 			}
-			fallback := cmdutil.DefaultEnvironment(resp.GetEnvironments())
+			fallback, err := cmdutil.DefaultEnvironment(resp.GetEnvironments())
+			if err != nil {
+				return err
+			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 			fmt.Fprintln(w, "NAME\tID\tDEFAULT")
 			for _, env := range resp.GetEnvironments() {

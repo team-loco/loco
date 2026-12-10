@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
-
-	"connectrpc.com/connect/v2"
 
 	"github.com/spf13/cobra"
 
+	"github.com/team-loco/loco/cmd/internal/deploywatch"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -48,95 +46,59 @@ func waitRunning(ctx context.Context, t cmdutil.Target, w io.Writer, deployments
 
 func waitDeployment(ctx context.Context, t cmdutil.Target, w io.Writer, deployment *planv1.StartedDeployment) error {
 	id := deployment.GetDeploymentId()
-	var cursor int64
 	states := map[string]deploymentv1.PlacementStatus{}
-	for {
-		stream, err := t.Clients.Deployment.WatchDeployment(
-			ctx,
-			&deploymentv1.WatchDeploymentRequest{DeploymentId: id, AfterSeq: cursor},
-		)
-		if err == nil {
-			for {
-				event, receiveErr := stream.Receive()
-				if receiveErr != nil {
-					err = errors.Join(receiveErr, stream.Close())
-					break
+	current, err := deploywatch.Follow(
+		ctx,
+		t.Clients.Deployment,
+		id,
+		func(event *deploymentv1.WatchDeploymentResponse) error {
+			for _, entry := range event.GetActivity() {
+				var prefix strings.Builder
+				for _, part := range []string{entry.GetRegion(), entry.GetReplicaName()} {
+					if part != "" {
+						prefix.WriteString(part + " · ")
+					}
 				}
-				for _, entry := range event.GetActivity() {
-					var prefix strings.Builder
-					for _, part := range []string{entry.GetRegion(), entry.GetReplicaName()} {
-						if part != "" {
-							prefix.WriteString(part + " · ")
-						}
-					}
-					if _, writeErr := fmt.Fprintf(w, "%s%s\n", prefix.String(), entry.GetMessage()); writeErr != nil {
-						return errors.Join(writeErr, stream.Close())
-					}
-					cursor = entry.GetSeq()
-				}
-				if writeErr := writePlacementChanges(w, states, event.GetDeployment()); writeErr != nil {
-					return errors.Join(writeErr, stream.Close())
-				}
-				if event.GetHasMoreActivity() {
-					continue
-				}
-				current := event.GetDeployment()
-				switch current.GetStatus() {
-				case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING,
-					deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED:
-					// A deployment runs before it starts while its replicas are ready but not yet available.
-					if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING &&
-						current.GetStartedAt() == nil {
-						continue
-					}
-					_, writeErr := fmt.Fprintf(w, "Deployment %s for %s in %s is running.\n",
-						id, deployment.GetService(), regionList(deployment))
-					return errors.Join(writeErr, stream.Close())
-				case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
-					deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED,
-					deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED:
-					outcome := "failed"
-					if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED {
-						outcome = "crashed"
-					}
-					if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED {
-						outcome = "was canceled"
-						if by := current.GetCanceledBy().GetName(); by != "" {
-							outcome += " by " + by
-						} else if newer := supersededBy(current); newer != "" {
-							_, writeErr := fmt.Fprintf(w, "Deployment %s for %s in %s was superseded by %s.\n",
-								id, deployment.GetService(), regionList(deployment), newer)
-							return errors.Join(writeErr, stream.Close())
-						}
-					}
-					return errors.Join(
-						fmt.Errorf(
-							"%w: deployment %s for %s in %s %s%s",
-							errDeploymentNotRunning,
-							id,
-							deployment.GetService(),
-							regionList(deployment),
-							outcome,
-							placementProblems(current),
-						),
-						stream.Close(),
-					)
+				if _, err := fmt.Fprintf(w, "%s%s\n", prefix.String(), entry.GetMessage()); err != nil {
+					return err
 				}
 			}
-		}
-		if ctx.Err() != nil {
-			return fmt.Errorf("watch deployment %s: %w", id, ctx.Err())
-		}
-		if !errors.Is(err, io.EOF) && connect.CodeOf(err) != connect.CodeUnavailable &&
-			connect.CodeOf(err) != connect.CodeDeadlineExceeded {
-			return fmt.Errorf("watch deployment %s: %w", id, err)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
+			return writePlacementChanges(w, states, event.GetDeployment())
+		},
+	)
+	if err != nil {
+		return err
+	}
+	switch current.GetStatus() {
+	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING,
+		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED:
+		_, err = fmt.Fprintf(w, "Deployment %s for %s in %s is running.\n",
+			id, deployment.GetService(), regionList(deployment))
+		return err
+	}
+	outcome := "failed"
+	if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED {
+		outcome = "crashed"
+	}
+	if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED {
+		outcome = "was canceled"
+		if by := current.GetCanceledBy().GetName(); by != "" {
+			outcome += " by " + by
+		} else if newer := supersededBy(current); newer != "" {
+			_, err = fmt.Fprintf(w, "Deployment %s for %s in %s was superseded by %s.\n",
+				id, deployment.GetService(), regionList(deployment), newer)
+			return err
 		}
 	}
+	return fmt.Errorf(
+		"%w: deployment %s for %s in %s %s%s",
+		errDeploymentNotRunning,
+		id,
+		deployment.GetService(),
+		regionList(deployment),
+		outcome,
+		placementProblems(current),
+	)
 }
 
 // writePlacementChanges prints one line for each region whose placement status changed.

@@ -199,7 +199,7 @@ func (s *fakeDeploymentService) ListDeployments(
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.platform.listings.deployments) > 0 {
-		return f.platform.listings.listDeployments(req), nil
+		return f.platform.listings.listDeployments(req)
 	}
 	response := &deploymentv1.ListDeploymentsResponse{}
 	for _, id := range slices.Sorted(maps.Keys(f.platform.deploymentOutcomes)) {

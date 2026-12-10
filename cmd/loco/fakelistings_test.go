@@ -29,7 +29,17 @@ type fakeListings struct {
 
 // listDeployments filters by resource, environment, workspace and statuses, newest first, and pages
 // by fakeListPageSize or the request's page size.
-func (l fakeListings) listDeployments(req *deploymentv1.ListDeploymentsRequest) *deploymentv1.ListDeploymentsResponse {
+func (l fakeListings) listDeployments(
+	req *deploymentv1.ListDeploymentsRequest,
+) (*deploymentv1.ListDeploymentsResponse, error) {
+	byResource := req.GetResourceId() != "" && req.GetWorkspaceId() == ""
+	byWorkspace := req.GetResourceId() == "" && req.GetWorkspaceId() != "" && req.GetEnvironmentId() != ""
+	if !byResource && !byWorkspace {
+		return nil, connect.NewError(
+			connect.CodeInvalidArgument,
+			"provide resource_id or workspace_id with environment_id",
+		)
+	}
 	var matches []*deploymentv1.Deployment
 	for _, d := range l.deployments {
 		if req.GetResourceId() != "" && d.GetResourceId() != req.GetResourceId() {
@@ -56,7 +66,7 @@ func (l fakeListings) listDeployments(req *deploymentv1.ListDeploymentsRequest) 
 	if end < len(matches) {
 		resp.NextPageToken = strconv.Itoa(end)
 	}
-	return resp
+	return resp, nil
 }
 
 func (s *fakeDeploymentService) GetDeployment(
@@ -122,12 +132,17 @@ func (s *fakeResourceService) ListWorkspaceResources(
 
 // cmdFakeListings handles the fakeapi commands that seed list output and reports whether it did.
 //
-//	fakeapi listed-resource <name> <type> <status> <region>
-//	fakeapi listed-deployment <id> <resource> <status> <created> <image> [<requested-by>]
-func cmdFakeListings(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
+//	fakeapi listed-resource <name> <type> <status> <region> [@<environment>]
+//	fakeapi listed-deployment <id> <resource> <status> <created> <image> [<requested-by>] [@<environment>]
+//
+// The environment defaults to the workspace's first.
+func cmdFakeListings(ts *testscript.TestScript, api *fakeAPI, neg bool, allArgs []string) bool {
+	args := allArgs
 	switch args[0] {
 	case "listed-resource":
-		requireArgs(ts, neg, args, 5, "fakeapi listed-resource <name> <type> <status> <region>")
+		var environmentID string
+		args, environmentID = fakeEnvironmentArg(ts, api, args)
+		requireArgs(ts, neg, args, 5, "fakeapi listed-resource <name> <type> <status> <region> [@<environment>]")
 		resourceType, typeOK := resourcev1.ResourceType_value["RESOURCE_TYPE_"+strings.ToUpper(args[2])]
 		status, statusOK := resourcev1.ResourceStatus_value["RESOURCE_STATUS_"+strings.ToUpper(args[3])]
 		if !typeOK || !statusOK {
@@ -138,15 +153,23 @@ func cmdFakeListings(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		api.platform.addResource(args[1])
 		res := api.platform.resourceBySlug(args[1])
 		res.Type = resourcev1.ResourceType(resourceType)
-		res.EnvironmentStatuses = []*resourcev1.EnvironmentStatus{{
-			EnvironmentId: fakeEnvironmentID,
-			Status:        resourcev1.ResourceStatus(status),
-			StatusSince:   timestamppb.New(time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)),
-			Regions:       []*resourcev1.RegionStatus{{Region: args[4]}},
-		}}
+		res.EnvironmentStatuses = append(
+			slices.DeleteFunc(res.GetEnvironmentStatuses(), func(s *resourcev1.EnvironmentStatus) bool {
+				return s.GetEnvironmentId() == environmentID
+			}),
+			&resourcev1.EnvironmentStatus{
+				EnvironmentId: environmentID,
+				Status:        resourcev1.ResourceStatus(status),
+				StatusSince:   timestamppb.New(time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)),
+				Regions:       []*resourcev1.RegionStatus{{Region: args[4]}},
+			},
+		)
 	case "listed-deployment":
+		var environmentID string
+		args, environmentID = fakeEnvironmentArg(ts, api, args)
 		if neg || len(args) < 6 || len(args) > 7 {
-			ts.Fatalf("usage: fakeapi listed-deployment <id> <resource> <status> <created> <image> [<requested-by>]")
+			ts.Fatalf("usage: fakeapi listed-deployment <id> <resource> <status> <created> <image> " +
+				"[<requested-by>] [@<environment>]")
 		}
 		status, ok := deploymentv1.DeploymentStatus_value["DEPLOYMENT_STATUS_"+strings.ToUpper(args[3])]
 		if !ok {
@@ -163,7 +186,7 @@ func cmdFakeListings(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 			Id:            args[1],
 			ResourceId:    api.platform.resourceBySlug(args[2]).GetId(),
 			ResourceName:  args[2],
-			EnvironmentId: fakeEnvironmentID,
+			EnvironmentId: environmentID,
 			Status:        deploymentv1.DeploymentStatus(status),
 			CreatedAt:     timestamppb.New(created),
 			Build:         &deploymentv1.BuildSource{Type: "image", Image: args[5]},
@@ -197,4 +220,19 @@ func fakePageStart(token string) int {
 		return 0
 	}
 	return start
+}
+
+// fakeEnvironmentArg removes a trailing @<environment> argument and returns the environment's ID.
+func fakeEnvironmentArg(ts *testscript.TestScript, api *fakeAPI, args []string) ([]string, string) {
+	last := args[len(args)-1]
+	if !strings.HasPrefix(last, "@") {
+		return args, fakeEnvironmentID
+	}
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	id, ok := api.platform.environmentID(strings.TrimPrefix(last, "@"))
+	if !ok {
+		ts.Fatalf("fakeapi: unknown environment %q", last)
+	}
+	return args[:len(args)-1], id
 }

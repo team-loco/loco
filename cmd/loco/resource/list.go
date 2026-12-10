@@ -54,14 +54,22 @@ func runList(cmd *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("error reading query flag: %w", err)
 	}
-	resourceType, err := readEnum[resourcev1.ResourceType](
-		cmd, "type", resourceTypePrefix, resourcev1.ResourceType_value,
+	typeName, err := cmd.Flags().GetString("type")
+	if err != nil {
+		return fmt.Errorf("error reading type flag: %w", err)
+	}
+	statusName, err := cmd.Flags().GetString("status")
+	if err != nil {
+		return fmt.Errorf("error reading status flag: %w", err)
+	}
+	resourceType, err := parseEnum[resourcev1.ResourceType](
+		typeName, "type", resourceTypePrefix, resourcev1.ResourceType_value,
 	)
 	if err != nil {
 		return err
 	}
-	status, err := readEnum[resourcev1.ResourceStatus](
-		cmd, "status", resourceStatusPrefix, resourcev1.ResourceStatus_value,
+	status, err := parseEnum[resourcev1.ResourceStatus](
+		statusName, "status", resourceStatusPrefix, resourcev1.ResourceStatus_value,
 	)
 	if err != nil {
 		return err
@@ -109,50 +117,15 @@ func runList(cmd *cobra.Command) error {
 		for _, region := range envStatus.GetRegions() {
 			regions = append(regions, region.GetRegion())
 		}
-		since := ""
-		if envStatus.GetStatusSince() != nil {
-			since = rfc3339(envStatus.GetStatusSince().AsTime())
-		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 			res.GetSlug(),
 			knownLabel(res.GetType().String(), resourceTypePrefix),
 			dashIfEmpty(knownLabel(envStatus.GetStatus().String(), resourceStatusPrefix)),
-			dashIfEmpty(since),
+			dashIfEmpty(rfc3339(envStatus.GetStatusSince())),
 			dashIfEmpty(strings.Join(regions, ",")),
 		)
 	}
 	return w.Flush()
-}
-
-// readEnum reads a flag naming a value of a protobuf enum without its prefix, such as "service".
-func readEnum[T ~int32](cmd *cobra.Command, flag, prefix string, values map[string]int32) (T, error) {
-	name, err := cmd.Flags().GetString(flag)
-	if err != nil {
-		return 0, fmt.Errorf("error reading %s flag: %w", flag, err)
-	}
-	if name == "" {
-		return 0, nil
-	}
-	value, ok := values[prefix+strings.ToUpper(name)]
-	if !ok || value == 0 {
-		return 0, fmt.Errorf("invalid --%s %q", flag, name)
-	}
-	return T(value), nil
-}
-
-// knownLabel is enumLabel, or empty for an unspecified value.
-func knownLabel(name, prefix string) string {
-	if strings.HasSuffix(name, "_UNSPECIFIED") {
-		return ""
-	}
-	return enumLabel(name, prefix)
-}
-
-func dashIfEmpty(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 func environmentStatus(res *resourcev1.Resource, environmentID string) *resourcev1.EnvironmentStatus {

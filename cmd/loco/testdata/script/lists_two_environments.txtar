@@ -1,0 +1,58 @@
+# Lists show one environment of a workspace that has two, and fail when none is named.
+fakeapi environment staging
+fakeapi listed-resource web service healthy us-ca-1
+fakeapi listed-resource web service degraded us-va-1 @staging
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d1 web running 2026-10-07T05:00:00Z ghcr.io/acme/web:1
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d2 web failed 2026-10-07T06:00:00Z ghcr.io/acme/web:2 @staging
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d3 api running 2026-10-07T07:00:00Z ghcr.io/acme/api:1 @staging
+
+! exec loco resource list
+stderr '(?i)several environments'
+! exec loco deployments list
+stderr '(?i)several environments'
+! exec loco deployments list web
+stderr '(?i)several environments'
+
+exec loco resource list --env production
+stdout '^web +service +healthy +.* us-ca-1$'
+exec loco resource list --env staging
+stdout '^web +service +degraded +.* us-va-1$'
+exec loco resource list --env staging --status degraded
+stdout '^web '
+exec loco resource list --env production --status degraded
+stdout 'No resources match\.'
+! exec loco resource list --env nowhere
+stderr '(?i)environment "nowhere" not found'
+
+exec loco deployments list web --env production
+stdout -count=1 '^0199b6c4'
+stdout 'd1 '
+exec loco deployments list web --env staging
+stdout -count=1 '^0199b6c4'
+stdout 'd2 '
+exec loco deployments list --env staging
+stdout -count=2 '^0199b6c4'
+! stdout 'd1 '
+exec loco deployments list --env staging -o json
+stdout -count=2 '"environmentId":"00000000-0000-7000-8000-0000000e0002"'
+
+exec loco env list
+! stdout yes
+env LOCO_ENV=staging
+exec loco env list
+stdout '^staging +[0-9a-f-]+ +yes$'
+exec loco resource list
+stdout degraded
+env LOCO_ENV=nowhere
+! exec loco env list
+stderr '(?i)environment "nowhere" not found'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

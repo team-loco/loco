@@ -18,20 +18,42 @@ const envVarEnvironment = "LOCO_ENV"
 var errNoEnvironments = errors.New("the workspace has no environments; create one in the web app first")
 
 // DefaultEnvironment is the environment commands use without --env: the one LOCO_ENV names, or the
-// workspace's only one. It is nil when a command would have to ask.
-func DefaultEnvironment(environments []*environmentv1.Environment) *environmentv1.Environment {
-	if name := os.Getenv(envVarEnvironment); name != "" {
-		for _, env := range environments {
-			if env.GetSlug() == name || env.GetId() == name {
-				return env
-			}
+// workspace's only one. It is nil when a command would have to ask, and an error when LOCO_ENV names
+// no environment.
+func DefaultEnvironment(environments []*environmentv1.Environment) (*environmentv1.Environment, error) {
+	return PickEnvironment(environments, os.Getenv(envVarEnvironment))
+}
+
+// PickEnvironment returns the environment whose slug or ID is name, or with no name the only one.
+// It is nil when there is no name and several environments, and an error when name matches none.
+func PickEnvironment(environments []*environmentv1.Environment, name string) (*environmentv1.Environment, error) {
+	if name == "" {
+		if len(environments) == 1 {
+			return environments[0], nil
 		}
-		return nil
+		return nil, nil
 	}
-	if len(environments) == 1 {
-		return environments[0]
+	var byID *environmentv1.Environment
+	for _, env := range environments {
+		if env.GetSlug() == name {
+			return env, nil
+		}
+		if env.GetId() == name {
+			byID = env
+		}
 	}
-	return nil
+	if byID != nil {
+		return byID, nil
+	}
+	return nil, fmt.Errorf("environment %q not found; the workspace has %s", name, slugList(environments))
+}
+
+func slugList(environments []*environmentv1.Environment) string {
+	slugs := make([]string, len(environments))
+	for i, env := range environments {
+		slugs[i] = env.GetSlug()
+	}
+	return strings.Join(slugs, ", ")
 }
 
 // ResolveEnvironment picks the environment named or identified by --env or LOCO_ENV, the workspace's
@@ -62,32 +84,17 @@ func ResolveEnvironment(
 		return nil, errNoEnvironments
 	}
 
-	names := make([]string, 0, len(environments))
-	var byID *environmentv1.Environment
-	for _, env := range environments {
-		envName := env.GetSlug()
-		if name != "" && envName == name {
-			return env, nil
-		}
-		if name != "" && env.GetId() == name {
-			byID = env
-		}
-		names = append(names, envName)
+	picked, err := PickEnvironment(environments, name)
+	if err != nil {
+		return nil, err
 	}
-	if byID != nil {
-		return byID, nil
-	}
-	listed := strings.Join(names, ", ")
-	if name != "" {
-		return nil, fmt.Errorf("environment %q not found; the workspace has %s", name, listed)
-	}
-	if len(environments) == 1 {
-		return environments[0], nil
+	if picked != nil {
+		return picked, nil
 	}
 	if !interactive {
 		return nil, fmt.Errorf(
 			"the workspace has several environments (%s); pick one with --env or %s",
-			listed,
+			slugList(environments),
 			envVarEnvironment,
 		)
 	}
