@@ -24,7 +24,7 @@ type k8sRequest struct {
 }
 
 // parseK8sRequest reads the API call from r's path the way the API server's request info does,
-// reporting false for paths outside /api and /apis.
+// reporting false for paths outside /api and /apis. It assumes rest.Config.Host carries no path prefix.
 func parseK8sRequest(r *http.Request) (k8sRequest, bool) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	var req k8sRequest
@@ -37,7 +37,8 @@ func parseK8sRequest(r *http.Request) (k8sRequest, bool) {
 	default:
 		return k8sRequest{}, false
 	}
-	watch := r.URL.Query().Get("watch") == "true" || r.URL.Query().Get("watch") == "1"
+	watchParam := r.URL.Query().Get("watch")
+	watch := watchParam == "true" || watchParam == "1"
 	if parts[0] == "watch" && len(parts) > 1 {
 		watch = true
 		parts = parts[1:]

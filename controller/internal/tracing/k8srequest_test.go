@@ -31,7 +31,11 @@ func TestParseK8sRequest(t *testing.T) {
 			k8sRequest{verb: "list", resource: "secrets", namespace: testNamespace},
 		},
 		{
-			http.MethodGet, "/api/v1/namespaces/env-a/pods?watch=true",
+			http.MethodGet, "/api/v1/namespaces/env-a/services?watch=true",
+			k8sRequest{verb: "watch", resource: "services", namespace: testNamespace},
+		},
+		{
+			http.MethodGet, "/api/v1/watch/namespaces/env-a/pods",
 			k8sRequest{verb: "watch", resource: "pods", namespace: testNamespace},
 		},
 		{
@@ -42,8 +46,8 @@ func TestParseK8sRequest(t *testing.T) {
 			},
 		},
 		{
-			http.MethodPatch, "/api/v1/namespaces/env-a",
-			k8sRequest{verb: "patch", resource: "namespaces", namespace: testNamespace, name: testNamespace},
+			http.MethodGet, "/api/v1/namespaces/env-a",
+			k8sRequest{verb: "get", resource: "namespaces", namespace: testNamespace, name: testNamespace},
 		},
 		{
 			http.MethodPut, "/api/v1/namespaces/env-a/finalize",
@@ -68,8 +72,10 @@ func TestParseK8sRequest(t *testing.T) {
 			t.Errorf("%s %s = %+v, %v; want %+v", tt.method, tt.path, got, ok, tt.want)
 		}
 	}
-	if _, ok := parseK8sRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/version", nil)); ok {
-		t.Error("/version parsed as a Kubernetes API call")
+	for _, path := range []string{"/version", "/apis/apps/v1"} {
+		if _, ok := parseK8sRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)); ok {
+			t.Errorf("%s parsed as a Kubernetes API call", path)
+		}
 	}
 }
 
@@ -88,7 +94,7 @@ func TestTraceRequestsLabelsClientSpans(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, err := http.NewRequestWithContext(
-		t.Context(), http.MethodGet, server.URL+"/apis/apps/v1/namespaces/env-a/deployments/web", nil)
+		t.Context(), http.MethodPatch, server.URL+"/apis/apps/v1/namespaces/env-a/deployments/web/status", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,12 +110,13 @@ func TestTraceRequestsLabelsClientSpans(t *testing.T) {
 	if len(spans) != 1 {
 		t.Fatalf("got %d spans, want 1", len(spans))
 	}
-	if spans[0].Name() != "k8s get deployments" {
+	if spans[0].Name() != "k8s patch deployments/status" {
 		t.Errorf("span name = %q", spans[0].Name())
 	}
 	attrs := attribute.NewSet(spans[0].Attributes()...)
 	for key, want := range map[attribute.Key]string{
-		k8sVerbAttr: "get", k8sResourceAttr: "deployments", "k8s.namespace.name": testNamespace, objectNameAttr: "web",
+		k8sVerbAttr: "patch", k8sResourceAttr: "deployments", k8sSubresourceAttr: "status",
+		"k8s.namespace.name": testNamespace, objectNameAttr: "web",
 	} {
 		if got, _ := attrs.Value(key); got.AsString() != want {
 			t.Errorf("%s = %q, want %q", key, got.AsString(), want)
