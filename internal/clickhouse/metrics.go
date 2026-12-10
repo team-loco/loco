@@ -12,6 +12,7 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -53,15 +54,24 @@ func (c *Client) QueryMetrics(
 	req *MetricsQuery,
 ) ([]*observabilityv1.MetricSeries, error) {
 	if agg := req.GetAggregation(); agg == rateAggregation || agg == increaseAggregation {
-		sums, err := c.queryTrafficMetrics(ctx, req, monotonicSums)
-		if err != nil {
+		// A metric without counter samples in range may be a histogram, whose observations it counts.
+		var sums, counts []*observabilityv1.MetricSeries
+		group, groupCtx := errgroup.WithContext(ctx)
+		group.Go(func() (err error) {
+			sums, err = c.queryTrafficMetrics(groupCtx, req, monotonicSums)
+			return err
+		})
+		group.Go(func() (err error) {
+			counts, err = c.queryTrafficMetrics(groupCtx, req, histogramCounts)
+			return err
+		})
+		if err := group.Wait(); err != nil {
 			return nil, err
 		}
 		if len(sums) > 0 {
 			return sums, nil
 		}
-		// A metric without counter samples in range may be a histogram, whose observations it counts.
-		return c.queryTrafficMetrics(ctx, req, histogramCounts)
+		return counts, nil
 	}
 	query, args := buildMetricsQuery(req, c.queryTimeout)
 

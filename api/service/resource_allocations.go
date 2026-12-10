@@ -8,6 +8,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	ch "github.com/team-loco/loco/internal/clickhouse"
+	"golang.org/x/sync/errgroup"
 )
 
 func (s *ResourceServer) ListResourceAllocations(
@@ -76,7 +77,7 @@ func (s *ResourceServer) ListResourceAllocations(
 		Environment: environment,
 		Resources:   rank.Keys,
 	}
-	totals, samples, err := s.clickhouse.CapacityRanked(ctx, clusters, scope, rank)
+	samples, err := s.clickhouse.CapacitySamples(ctx, clusters)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +89,17 @@ func (s *ResourceServer) ListResourceAllocations(
 			buildScope.Resources = append(buildScope.Resources, id.String())
 		}
 	}
-	builds, _, err := s.clickhouse.CapacityInventory(ctx, clusters, buildScope)
-	if err != nil {
+	var totals, builds []ch.CapacityTotals
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() (err error) {
+		totals, err = s.clickhouse.CapacityRanked(groupCtx, samples, scope, rank)
+		return err
+	})
+	group.Go(func() (err error) {
+		builds, err = s.clickhouse.CapacityInventory(groupCtx, samples, buildScope)
+		return err
+	})
+	if err = group.Wait(); err != nil {
 		return nil, err
 	}
 	out := &resourcev1.ListResourceAllocationsResponse{

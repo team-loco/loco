@@ -183,31 +183,26 @@ type CapacityRank struct {
 	Limit, Offset int
 }
 
-// CapacityRanked returns one page of rank.Keys, ordered by their reservations in the
-// latest complete collection of each cluster.
+// CapacityRanked returns one page of rank.Keys, ordered by their reservations in samples.
 func (c *Client) CapacityRanked(
 	ctx context.Context,
-	clusters []string,
+	samples []CapacitySample,
 	scope CapacityScope,
 	rank CapacityRank,
-) ([]CapacityTotals, []CapacitySample, error) {
+) ([]CapacityTotals, error) {
 	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
-	samples, err := c.capacitySamples(ctx, clusters)
-	if err != nil {
-		return nil, nil, err
-	}
 	key := "workspace"
 	if scope.Group == CapacityByResource {
 		key = ResourceField
 	}
 	totals, args, err := capacityTotalsQuery(scope)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	cohorts, err := capacityCohorts(ctx, samples)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	metric := "cpu"
 	if rank.Memory {
@@ -230,7 +225,7 @@ ORDER BY ` + value + ` ` + direction + `,k.2,k.1 LIMIT ? OFFSET ?`
 	args = append(args, rank.Limit, rank.Offset)
 	rows, err := c.query(cohorts, "CapacityRanked", query, args...)
 	if err != nil {
-		return nil, nil, fmt.Errorf("rank capacity: %w", err)
+		return nil, fmt.Errorf("rank capacity: %w", err)
 	}
 	defer rows.Close()
 	out := []CapacityTotals{}
@@ -247,7 +242,7 @@ ORDER BY ` + value + ` ` + direction + `,k.2,k.1 LIMIT ? OFFSET ?`
 			&row.Pods,
 			&row.Resources,
 		); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if key == "resource" {
 			row.Resource = id
@@ -257,9 +252,9 @@ ORDER BY ` + value + ` ` + direction + `,k.2,k.1 LIMIT ? OFFSET ?`
 		out = append(out, row)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return out, samples, nil
+	return out, nil
 }
 
 type NodeCapacity struct {
@@ -447,22 +442,21 @@ ORDER BY position`
 	return page, nil
 }
 
-// CapacityInventory reads each cluster under one request budget and merges the
-// observed reservations. Missing clusters remain absent from samples for coverage.
-func (c *Client) CapacityInventory(
-	ctx context.Context,
-	clusters []string,
-	scope CapacityScope,
-) ([]CapacityTotals, []CapacitySample, error) {
+// CapacitySamples returns the latest complete collection of each cluster. A cluster without
+// one is absent, which coverage reports.
+func (c *Client) CapacitySamples(ctx context.Context, clusters []string) ([]CapacitySample, error) {
 	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
-	samples, err := c.capacitySamples(ctx, clusters)
-	if err != nil {
-		return nil, nil, err
-	}
-	totals, err := c.capacityTotals(ctx, samples, scope)
-	if err != nil {
-		return nil, nil, err
-	}
-	return totals, samples, nil
+	return c.capacitySamples(ctx, clusters)
+}
+
+// CapacityInventory merges the reservations observed in samples.
+func (c *Client) CapacityInventory(
+	ctx context.Context,
+	samples []CapacitySample,
+	scope CapacityScope,
+) ([]CapacityTotals, error) {
+	ctx, cancel := c.queryContext(ctx)
+	defer cancel()
+	return c.capacityTotals(ctx, samples, scope)
 }
