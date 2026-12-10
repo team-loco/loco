@@ -51,7 +51,7 @@ const (
 	tracerName          = "github.com/team-loco/loco/observability-proxy"
 	insertSpanName      = "ingest.insert"
 	acceptedRecordsAttr = "loco.ingest.accepted_records"
-	rejectedRecordsAttr = "loco.ingest.rejected_records"
+	rejectedReasonAttr  = "loco.ingest.rejected."
 )
 
 var (
@@ -197,13 +197,15 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 		// System telemetry may contain the proxy's own spans. Only workload batches
 		// produce telemetry, so exporting a span back through ingest ends here.
 		tracer := trace.Tracer(tracenoop.Tracer{})
+		var attrs []attribute.KeyValue
 		if filter.workload {
 			tracer = otel.Tracer(tracerName)
+			attrs = ingestAttributes(records, filter)
 		}
 		var span trace.Span
 		ctx, span = tracer.Start(ctx, sig.name,
 			trace.WithTimestamp(started), trace.WithSpanKind(trace.SpanKindServer),
-			trace.WithAttributes(ingestAttributes(records, filter.counts)...))
+			trace.WithAttributes(attrs...))
 		defer span.End()
 		started := time.Now()
 		err := insert(ctx, tracer, func(ctx context.Context) error { return sig.consume(ctx, payload) })
@@ -232,14 +234,14 @@ func insert(ctx context.Context, tracer trace.Tracer, consume func(context.Conte
 }
 
 // ingestAttributes counts a batch's accepted records and its rejected records, in total and per reason.
-func ingestAttributes(accepted int, rejected map[verdict]int64) []attribute.KeyValue {
-	attrs := make([]attribute.KeyValue, 0, len(rejected)+2)
-	var total int64
-	for reason, count := range rejected {
-		total += count
-		attrs = append(attrs, attribute.Int64(rejectedRecordsAttr+"."+string(reason), count))
+func ingestAttributes(accepted int, filter *tenancyFilter) []attribute.KeyValue {
+	attrs := make([]attribute.KeyValue, 0, len(filter.counts)+2)
+	attrs = append(attrs,
+		attribute.Int(acceptedRecordsAttr, accepted), attribute.Int64(rejectedMetric, filter.rejected()))
+	for reason, count := range filter.counts {
+		attrs = append(attrs, attribute.Int64(rejectedReasonAttr+string(reason), count))
 	}
-	return append(attrs, attribute.Int(acceptedRecordsAttr, accepted), attribute.Int64(rejectedRecordsAttr, total))
+	return attrs
 }
 
 func (s *Service) Handler() http.Handler {

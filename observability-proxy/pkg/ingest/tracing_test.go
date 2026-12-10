@@ -161,10 +161,12 @@ func TestProxyTraceLoopbackStopsAtSystemIngestion(t *testing.T) {
 				}
 				spans := stored.ResourceSpans().At(0)
 				requireSystemTenant(t, spans.Resource(), clusterID)
+				var root bool
 				for _, span := range spans.ScopeSpans().At(0).Spans().All() {
-					if span.Name() == "ingest.logs" && !span.ParentSpanID().IsEmpty() {
-						t.Fatalf("self span ingest.logs has parent %s, want a root span", span.ParentSpanID())
-					}
+					root = root || (span.Name() == "ingest.logs" && span.ParentSpanID().IsEmpty())
+				}
+				if !root {
+					t.Fatal("self export lacks a root ingest.logs span")
 				}
 			})
 		}
@@ -282,7 +284,7 @@ func TestIngestStorageFailureIsRecordedOnWorkloadSpan(t *testing.T) {
 	}
 }
 
-func TestIngestSpanCountsRejectionsPerReason(t *testing.T) {
+func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	installTracing(t, sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
 	service, _, cp := newTestService(t, nil)
@@ -298,18 +300,24 @@ func TestIngestSpanCountsRejectionsPerReason(t *testing.T) {
 		plogotlp.NewExportRequestFromLogs(logs)); err != nil {
 		t.Fatal(err)
 	}
-	var ingest sdktrace.ReadOnlySpan
+	var ingest, insert sdktrace.ReadOnlySpan
 	for _, span := range recorder.Ended() {
-		if span.Name() == "ingest.logs" {
+		switch span.Name() {
+		case "ingest.logs":
 			ingest = span
+		case insertSpanName:
+			insert = span
 		}
 	}
-	if ingest == nil {
-		t.Fatal("no ingest.logs span")
+	if ingest == nil || insert == nil {
+		t.Fatalf("ingest span %v, insert span %v; want both", ingest, insert)
+	}
+	if insert.Parent().SpanID() != ingest.SpanContext().SpanID() {
+		t.Errorf("insert parent = %s, want the ingest span %s", insert.Parent().SpanID(), ingest.SpanContext().SpanID())
 	}
 	attrs := attribute.NewSet(ingest.Attributes()...)
 	for key, want := range map[attribute.Key]int64{
-		acceptedRecordsAttr: 1, rejectedRecordsAttr: 1, rejectedRecordsAttr + "." + attribute.Key(rejectNotPlaced): 1,
+		acceptedRecordsAttr: 1, rejectedMetric: 1, rejectedReasonAttr + attribute.Key(rejectNotPlaced): 1,
 	} {
 		if got, _ := attrs.Value(key); got.AsInt64() != want {
 			t.Errorf("%s = %d, want %d", key, got.AsInt64(), want)
