@@ -179,7 +179,7 @@ func TestIngress(t *testing.T) {
 				Services: map[string]locofile.Service{unserved: platform.ImageService(p.PublicImage, host)},
 			},
 		)
-		result := w.Loco(t.Context(), dir, nil, "infra", "plan", "--json")
+		result := w.Loco(t.Context(), dir, nil, "infra", "plan", "-o", "json")
 		if result.Err == nil {
 			t.Fatalf("loco infra plan accepted a domain no cluster serves:\n%s", result.Output())
 		}

@@ -4,8 +4,8 @@ fakeapi plan plan.json
 mkdir empty
 cd empty
 ! exec loco deploy --repo acme/web --name web --port 8080 --yes
-stdout 'the organization has not installed the GitHub App on acme\.'
-stdout '^Install the app in your browser: https://github\.test/apps/loco/installations/new\?state=synthetic$'
+stderr 'the organization has not installed the GitHub App on acme\.'
+stderr '^Install the app in your browser: https://github\.test/apps/loco/installations/new\?state=synthetic$'
 stderr '(?i)install the Loco GitHub App with access to the repository, then run the command again'
 fakeapi called StartInstallation
 ! fakeapi called Apply

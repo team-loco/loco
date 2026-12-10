@@ -45,9 +45,13 @@ func buildUpdateCmd() *cobra.Command {
 				Name:  &newName,
 			}
 
-			_, err = target.Clients.Org.UpdateOrg(ctx, updateReq)
+			resp, err := target.Clients.Org.UpdateOrg(ctx, updateReq)
 			if err != nil {
 				return fmt.Errorf("failed to update organization: %w", err)
+			}
+
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Organization updated successfully.\n")
@@ -57,6 +61,7 @@ func buildUpdateCmd() *cobra.Command {
 
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().String("new-name", "", "New name for the organization")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

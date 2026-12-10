@@ -6,6 +6,13 @@ stdout '^us-va-1 +offline$'
 stdout '^us-tx-1 +full$'
 fakeapi called ListRegions 'Bearer test-token'
 
+
+exec loco region list -o json
+stdout '"region":\s*"us-ca-1"'
+stdout 'REGION_AVAILABILITY_FULL'
+! exec loco region list -o table
+stderr '(?i)invalid output format "table"'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

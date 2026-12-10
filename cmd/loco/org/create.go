@@ -45,6 +45,9 @@ func buildCreateCmd() *cobra.Command {
 				return fmt.Errorf("unable to create organization: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			fmt.Fprintf(
 				cmd.OutOrStdout(), "Organization %q created successfully (ID: %s)\n", resp.GetName(), resp.GetOrgId(),
 			)
@@ -53,6 +56,7 @@ func buildCreateCmd() *cobra.Command {
 	}
 
 	cmd.Flags().String("host", "", "API host URL")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

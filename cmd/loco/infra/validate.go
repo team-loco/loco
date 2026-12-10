@@ -14,15 +14,17 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/ui"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/schemas"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
+	"google.golang.org/protobuf/types/known/structpb"
 	"sigs.k8s.io/yaml"
 )
 
 func buildValidateCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "validate [path]",
 		Short: "Validate a loco.yaml file",
 		Long: `Check a loco.yaml file without calling the API.
@@ -31,17 +33,19 @@ The file must parse, pass the CLI's structural checks and match the loco.yaml JS
 this CLI embeds, including its CPU, memory and replica limits. The plan checks what needs
 the API: regions, domains and the API's defaults.`,
 		Args: cobra.MaximumNArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			path := locofile.FileName
 			if len(args) == 1 {
 				path = args[0]
 			}
-			return validateCmdFunc(path)
+			return validateCmdFunc(cmd, path)
 		},
 	}
+	cmdutil.AddOutputFlag(cmd)
+	return cmd
 }
 
-func validateCmdFunc(path string) error {
+func validateCmdFunc(cmd *cobra.Command, path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -51,10 +55,17 @@ func validateCmdFunc(path string) error {
 	if err != nil {
 		return formatValidationError(path, data, err)
 	}
-	if err := validateAgainstSchema(data); err != nil {
+	if err = validateAgainstSchema(data); err != nil {
 		return fmt.Errorf("invalid %s:\n%s", path, indent(err.Error()))
 	}
 
+	environments := append([]string{""}, locofile.EnvironmentNames(file)...)
+	if cmdutil.JSONOutput(cmd) {
+		if err = writeValidJSON(cmd, path, file); err != nil {
+			return err
+		}
+		return warnMultiRegionJobs(os.Stderr, file, environments)
+	}
 	style := lipgloss.NewStyle().Foreground(ui.Ok).Bold(true)
 	fmt.Printf("%s %s is valid\n", style.Render("✓"), path)
 	fmt.Printf("Partial: %s\n", file.Partial)
@@ -62,8 +73,28 @@ func validateCmdFunc(path string) error {
 	if len(file.Jobs) > 0 {
 		fmt.Printf("Jobs: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Jobs)), ", "))
 	}
-	environments := append([]string{""}, locofile.EnvironmentNames(file)...)
 	return warnMultiRegionJobs(os.Stderr, file, environments)
+}
+
+// writeValidJSON prints the checked file's path, partial, service names and job names as one object.
+func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error {
+	names := func(declared []string) []any {
+		list := make([]any, len(declared))
+		for i, name := range declared {
+			list[i] = name
+		}
+		return list
+	}
+	report, err := structpb.NewStruct(map[string]any{
+		"path":     path,
+		"partial":  file.Partial,
+		"services": names(slices.Sorted(maps.Keys(file.Services))),
+		"jobs":     names(slices.Sorted(maps.Keys(file.Jobs))),
+	})
+	if err != nil {
+		return fmt.Errorf("encode validation result: %w", err)
+	}
+	return cmdutil.WriteJSON(cmd.OutOrStdout(), report)
 }
 
 // validateAgainstSchema reports each schema violation on its own line, prefixed with the

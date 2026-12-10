@@ -7,6 +7,11 @@ exec loco resource cancel web
 stdout 'Canceled deployment dep-new of web in production'
 fakeapi canceled dep-new
 
+
+exec loco resource cancel web -o json
+stdout '^\{\}$'
+! stdout 'Canceled'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

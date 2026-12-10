@@ -14,7 +14,7 @@ var (
 	isInteractive = ui.IsInteractive
 )
 
-// Confirm asks question unless the command's --yes flag is set. It reports false after printing
+// Confirm asks question on stderr unless the command's --yes flag is set. It reports false after printing
 // "Aborted." when the user declines.
 func Confirm(cmd *cobra.Command, question string) (bool, error) {
 	yes, err := cmd.Flags().GetBool("yes")
@@ -31,18 +31,18 @@ func Confirm(cmd *cobra.Command, question string) (bool, error) {
 	return confirmed, err
 }
 
-// AskYesNo prompts for a yes or no answer on the command's input and output. It reports false
+// AskYesNo prompts for a yes or no answer on the command's input and stderr. It reports false
 // after printing "Aborted." when the user declines.
 func AskYesNo(cmd *cobra.Command, question string) (bool, error) {
 	if !isInteractive() {
 		return false, ErrNotInteractive
 	}
-	confirmed, err := ui.AskYesNo(cmd.InOrStdin(), cmd.OutOrStdout(), question)
+	confirmed, err := ui.AskYesNo(cmd.InOrStdin(), cmd.ErrOrStderr(), question)
 	if err != nil {
 		return false, fmt.Errorf("failed to prompt for confirmation: %w", err)
 	}
 	if !confirmed {
-		fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
+		fmt.Fprintln(cmd.ErrOrStderr(), "Aborted.")
 	}
 	return confirmed, nil
 }

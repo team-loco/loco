@@ -6,15 +6,16 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/team-loco/loco/cmd/internal/session"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 )
 
 func buildUnsetCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "unset <key>",
 		Short:   "Unset a configuration value, reverting to the default",
 		Args:    cobra.ExactArgs(1),
 		Example: `  loco config unset locoHost`,
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 
 			cfg, err := session.Load()
@@ -32,8 +33,13 @@ func buildUnsetCmd() *cobra.Command {
 				return fmt.Errorf("failed to save config: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return writeJSON(cmd, map[string]any{key: k.def})
+			}
 			fmt.Printf("%s unset\n", key)
 			return nil
 		},
 	}
+	cmdutil.AddOutputFlag(cmd)
+	return cmd
 }

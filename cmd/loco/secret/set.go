@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/dotenv"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 )
 
 var (
@@ -37,6 +38,7 @@ Examples:
 		},
 	}
 	addTargetFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 

@@ -19,7 +19,7 @@ func promptCommand(t *testing.T, input string, interactive bool, args ...string)
 	cmd.Flags().BoolP("yes", "y", false, "")
 	cmd.SetIn(strings.NewReader(input))
 	var out bytes.Buffer
-	cmd.SetOut(&out)
+	cmd.SetErr(&out)
 	if err := cmd.ParseFlags(args); err != nil {
 		t.Fatalf("parse flags: %v", err)
 	}

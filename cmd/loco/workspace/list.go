@@ -47,6 +47,10 @@ func buildListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if cmdutil.JSONOutput(cmd) {
+				listed := &workspacev1.ListUserWorkspacesResponse{Workspaces: workspaces}
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), listed)
+			}
 			if len(workspaces) == 0 {
 				message := "No workspaces found."
 				if orgID != "" {
@@ -75,6 +79,7 @@ func buildListCmd() *cobra.Command {
 
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().String("org", "", "Filter by organization name or ID")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

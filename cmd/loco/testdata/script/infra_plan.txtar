@@ -28,17 +28,21 @@ exec loco infra plan --env production
 ! stderr .
 stdout '^Plan: 1 to create'
 
-# --json prints the response for CI.
-! exec loco infra plan --json --detailed-exit-code
+# -o json prints the response for CI.
+! exec loco infra plan -o json --detailed-exit-code
 ! stderr .
-stdout '"revision":\s+"7"'
-stdout '"kind":\s+"PLAN_OPERATION_KIND_DELETE"'
-stdout '"destructive":\s+true'
+stdout '"revision":\s*"7"'
+stdout '"kind":\s*"PLAN_OPERATION_KIND_DELETE"'
+stdout '"destructive":\s*true'
 
 # the path argument names another file.
 exec loco infra plan other/service.yaml
 stdout '^Plan for other/service.yaml against'
 fakeapi planned other/service.yaml
+
+
+! exec loco infra plan -o table
+stderr '(?i)invalid output format "table"'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

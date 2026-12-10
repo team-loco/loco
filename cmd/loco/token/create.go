@@ -129,6 +129,9 @@ Tokens can be scoped to different entity types:
 				return fmt.Errorf("failed to create token: %w", err)
 			}
 
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Token created successfully!")
 			fmt.Fprintln(cmd.OutOrStdout(), "")
 			fmt.Fprintf(cmd.OutOrStdout(), "Name: %s\n", resp.GetTokenMetadata().GetName())
@@ -145,6 +148,7 @@ Tokens can be scoped to different entity types:
 	cmd.Flags().String("expires", "30d", "Token expiration (e.g., 1d, 7d; default capped at the server maximum)")
 	cmd.Flags().String("entity-type", "user", "Entity type: user, org, workspace, resource")
 	cmd.Flags().String("entity-id", "", "Entity ID (required for non-user entity types)")
+	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
 }

@@ -7,10 +7,16 @@ stdout 'Not deployed to any environment\.'
 fakeapi called GetResource 'Bearer test-token'
 
 exec loco resource status web --output json
-stdout '"name":\s+"web"'
+stdout '"name":\s*"web"'
 
 ! exec loco resource status missing
 stderr '(?i)service "missing" not found'
+
+
+! exec loco resource status web -o yaml
+stderr '(?i)invalid output format "yaml"'
+! exec loco resource status web -o table
+stderr '(?i)invalid output format "table"'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

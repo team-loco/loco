@@ -64,9 +64,13 @@ func buildDeleteCmd() *cobra.Command {
 				EntityId:   entityID,
 			}
 
-			_, err = target.Clients.Token.RevokeToken(ctx, req)
+			resp, err := target.Clients.Token.RevokeToken(ctx, req)
 			if err != nil {
 				return fmt.Errorf("failed to delete token: %w", err)
+			}
+
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Token %q deleted successfully.\n", name)
@@ -76,6 +80,7 @@ func buildDeleteCmd() *cobra.Command {
 
 	cmd.Flags().String("host", "", "API host URL")
 	cmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().String("entity-type", "user", "Entity type: user, org, workspace, resource")
 	cmd.Flags().String("entity-id", "", "Entity ID (defaults to current user for user type)")
 

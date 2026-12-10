@@ -5,6 +5,14 @@ stdout 'Context: acme/production'
 ! stdout '\x1b\['
 fakeapi called WhoAmI 'Bearer test-token'
 
+
+# -o json prints the API response; any other format is refused.
+exec loco whoami -o json
+stdout '"email":\s*"test@loco.build"'
+! stdout 'Hi,'
+! exec loco whoami -o yaml
+stderr '(?i)invalid output format "yaml"'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

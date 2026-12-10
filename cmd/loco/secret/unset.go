@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -34,11 +35,15 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("unset secrets: %w", err)
 			}
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
+			}
 			names := strings.Join(args, ", ")
 			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s (revision %d)\n", names, resp.GetRevision())
 			return nil
 		},
 	}
 	addTargetFlags(cmd)
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
