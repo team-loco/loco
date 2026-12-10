@@ -60,8 +60,13 @@ func newResource(ctx context.Context, serviceName, version string) (*resource.Re
 		resource.WithAttributes(semconv.ServiceName(serviceName), semconv.ServiceVersion(version)),
 		resource.WithFromEnv(),
 		// Own telemetry stays identifiable when an external collector forwards it back
-		// with a worker token; proxy ingestion must not trace itself recursively.
-		resource.WithAttributes(attribute.String(systemtenant.ScopeAttribute, systemtenant.PlatformScope)),
+		// with a worker token; proxy ingestion must not trace itself recursively. A workspace
+		// on it would make ingest reject and trace it, so an empty one replaces any from the
+		// environment, which the tracer provider merges in again after this resource.
+		resource.WithAttributes(
+			attribute.String(systemtenant.ScopeAttribute, systemtenant.PlatformScope),
+			attribute.String(systemtenant.WorkspaceAttribute, ""),
+		),
 		resource.WithTelemetrySDK(),
 	)
 	if err != nil {

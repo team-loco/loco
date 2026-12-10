@@ -103,8 +103,8 @@ func TestProxyTraceLoopbackStopsAtSystemIngestion(t *testing.T) {
 				t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", server.URL+TracesPath)
 				t.Setenv("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", "1000")
 				t.Setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "Authorization="+strings.ReplaceAll(auth, " ", "%20"))
-				// A user-provided resource setting cannot erase the recursion guard.
-				t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "loco.telemetry.scope=workload")
+				// A user-provided resource setting cannot erase the recursion guard or place the proxy in a workspace.
+				t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "loco.telemetry.scope=workload,loco.workspace.id="+testWorkspaceID)
 				previous := otel.GetTracerProvider()
 				provider, err := otelsetup.Start(t.Context(), "loco-obs-proxy", "test")
 				if err != nil {
@@ -173,7 +173,7 @@ func TestProxyTraceLoopbackStopsAtSystemIngestion(t *testing.T) {
 	}
 }
 
-func TestOnlyAcceptedWorkloadBatchesProduceSpans(t *testing.T) {
+func TestOnlyWorkloadBatchesProduceSpans(t *testing.T) {
 	now := time.Now()
 	for _, test := range []struct {
 		name                      string
@@ -185,8 +185,8 @@ func TestOnlyAcceptedWorkloadBatchesProduceSpans(t *testing.T) {
 		{name: "control plane", token: testSystemToken, want: 0},
 		{name: "worker platform", platform: true, want: 0},
 		{name: "mixed workload and platform", mixed: true, want: 6},
-		{name: "only rejected workloads", rejected: true, want: 0},
-		{name: "rejected workload and accepted platform", mixed: true, rejected: true, want: 0},
+		{name: "only rejected workloads", rejected: true, want: 3},
+		{name: "rejected workload and accepted platform", mixed: true, rejected: true, want: 6},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := tracetest.NewSpanRecorder()
@@ -232,8 +232,20 @@ func TestOnlyAcceptedWorkloadBatchesProduceSpans(t *testing.T) {
 			); err != nil {
 				t.Fatal(err)
 			}
-			if got := len(recorder.Ended()); got != test.want {
+			spans := recorder.Ended()
+			if got := len(spans); got != test.want {
 				t.Fatalf("recorded %d spans, want %d", got, test.want)
+			}
+			if !test.rejected || test.mixed {
+				return
+			}
+			for _, span := range spans {
+				attrs := attribute.NewSet(span.Attributes()...)
+				rejected, _ := attrs.Value(rejectedMetric)
+				if span.Name() == insertSpanName || rejected.AsInt64() != 1 {
+					t.Errorf("all-rejected batch span %s has %d rejected records, want an ingest span with 1",
+						span.Name(), rejected.AsInt64())
+				}
 			}
 		})
 	}
