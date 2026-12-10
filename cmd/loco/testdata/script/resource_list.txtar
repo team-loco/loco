@@ -27,6 +27,8 @@ stdout '"RESOURCE_STATUS_DEGRADED"'
 
 ! exec loco resource list --type spaceship
 stderr '(?i)invalid --type "spaceship"'
+! exec loco resource list --type database
+stderr '(?i)invalid --type "database"'
 ! exec loco resource list --status unspecified
 stderr '(?i)invalid --status'
 

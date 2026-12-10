@@ -24,7 +24,7 @@ func newListCmd() *cobra.Command {
 that status and its regions in one environment. --env or LOCO_ENV names the environment; a workspace
 with a single environment uses it.
 
---type is one of service, database, cache, queue, bucket, job. --status is one of healthy,
+--type is service or job. --status is one of healthy,
 deploying, degraded, unavailable, unknown, paused.
 
 Examples:
@@ -64,6 +64,11 @@ func runList(cmd *cobra.Command) error {
 	)
 	if err != nil {
 		return err
+	}
+	if resourceType != resourcev1.ResourceType_RESOURCE_TYPE_UNSPECIFIED &&
+		resourceType != resourcev1.ResourceType_RESOURCE_TYPE_SERVICE &&
+		resourceType != resourcev1.ResourceType_RESOURCE_TYPE_JOB {
+		return fmt.Errorf("invalid --type %q", typeName)
 	}
 	status, err := parseEnum[resourcev1.ResourceStatus](
 		statusName, "status", resourceStatusPrefix, resourcev1.ResourceStatus_value,
