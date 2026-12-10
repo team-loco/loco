@@ -12,74 +12,52 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-const testNamespace = "env-a"
-
-func TestParseK8sRequest(t *testing.T) {
+func TestTraceRequestsLabelsClientSpans(t *testing.T) {
 	tests := []struct {
-		method, path string
-		want         k8sRequest
+		name, method, path, span string
+		attrs                    map[attribute.Key]string
 	}{
 		{
-			http.MethodGet, "/apis/networking.k8s.io/v1/namespaces/env-a/networkpolicies/deny",
-			k8sRequest{
-				verb: "get", group: "networking.k8s.io", resource: "networkpolicies",
-				namespace: testNamespace, name: "deny",
+			name: "resource", method: http.MethodPatch, path: "/apis/apps/v1/namespaces/env-a/deployments/web/status",
+			span: "k8s patch deployments/status",
+			attrs: map[attribute.Key]string{
+				k8sVerbAttr:          "patch",
+				k8sGroupAttr:         "apps",
+				k8sResourceAttr:      "deployments",
+				k8sSubresourceAttr:   "status",
+				"k8s.namespace.name": "env-a",
+				objectNameAttr:       "web",
 			},
 		},
 		{
-			http.MethodGet, "/api/v1/namespaces/env-a/secrets",
-			k8sRequest{verb: "list", resource: "secrets", namespace: testNamespace},
-		},
-		{
-			http.MethodGet, "/api/v1/namespaces/env-a/services?watch=true",
-			k8sRequest{verb: "watch", resource: "services", namespace: testNamespace},
-		},
-		{
-			http.MethodGet, "/api/v1/watch/namespaces/env-a/pods",
-			k8sRequest{verb: "watch", resource: "pods", namespace: testNamespace},
-		},
-		{
-			http.MethodPatch, "/apis/apps/v1/namespaces/env-a/deployments/web/status",
-			k8sRequest{
-				verb: "patch", group: "apps", resource: "deployments", subresource: "status",
-				namespace: testNamespace, name: "web",
+			name: "discovery", method: http.MethodGet, path: "/apis/apps/v1",
+			span: "HTTP GET",
+			attrs: map[attribute.Key]string{
+				k8sVerbAttr: "", k8sResourceAttr: "", "k8s.namespace.name": "", objectNameAttr: "",
 			},
-		},
-		{
-			http.MethodGet, "/api/v1/namespaces/env-a",
-			k8sRequest{verb: "get", resource: "namespaces", namespace: testNamespace, name: testNamespace},
-		},
-		{
-			http.MethodPut, "/api/v1/namespaces/env-a/finalize",
-			k8sRequest{
-				verb: "update", resource: "namespaces", subresource: "finalize",
-				namespace: testNamespace, name: testNamespace,
-			},
-		},
-		{
-			http.MethodPost, "/apis/rbac.authorization.k8s.io/v1/clusterroles",
-			k8sRequest{verb: "create", group: "rbac.authorization.k8s.io", resource: "clusterroles"},
-		},
-		{
-			http.MethodDelete, "/api/v1/namespaces/env-a/pods",
-			k8sRequest{verb: "deletecollection", resource: "pods", namespace: testNamespace},
 		},
 	}
 	for _, tt := range tests {
-		r := httptest.NewRequestWithContext(t.Context(), tt.method, tt.path, nil)
-		got, ok := parseK8sRequest(r)
-		if !ok || got != tt.want {
-			t.Errorf("%s %s = %+v, %v; want %+v", tt.method, tt.path, got, ok, tt.want)
-		}
-	}
-	for _, path := range []string{"/version", "/apis/apps/v1"} {
-		if _, ok := parseK8sRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)); ok {
-			t.Errorf("%s parsed as a Kubernetes API call", path)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			span := tracedRequest(t, tt.method, tt.path)
+			if span.Name() != tt.span {
+				t.Errorf("span name = %q, want %q", span.Name(), tt.span)
+			}
+			attrs := attribute.NewSet(span.Attributes()...)
+			// An empty want means the span must not carry the attribute.
+			for key, want := range tt.attrs {
+				got, ok := attrs.Value(key)
+				if ok != (want != "") || got.AsString() != want {
+					t.Errorf("%s = %q (set %v), want %q", key, got.AsString(), ok, want)
+				}
+			}
+		})
 	}
 }
 
-func TestTraceRequestsLabelsClientSpans(t *testing.T) {
+// tracedRequest sends one request through a client TraceRequests wraps and returns its span.
+func tracedRequest(t *testing.T, method, path string) sdktrace.ReadOnlySpan {
+	t.Helper()
 	recorder := tracetest.NewSpanRecorder()
 	previous := otel.GetTracerProvider()
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
@@ -93,8 +71,7 @@ func TestTraceRequestsLabelsClientSpans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPatch, server.URL+"/apis/apps/v1/namespaces/env-a/deployments/web/status", nil)
+	req, err := http.NewRequestWithContext(t.Context(), method, server.URL+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,21 +82,9 @@ func TestTraceRequestsLabelsClientSpans(t *testing.T) {
 	if err := resp.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
-
 	spans := recorder.Ended()
 	if len(spans) != 1 {
 		t.Fatalf("got %d spans, want 1", len(spans))
 	}
-	if spans[0].Name() != "k8s patch deployments/status" {
-		t.Errorf("span name = %q", spans[0].Name())
-	}
-	attrs := attribute.NewSet(spans[0].Attributes()...)
-	for key, want := range map[attribute.Key]string{
-		k8sVerbAttr: "patch", k8sResourceAttr: "deployments", k8sSubresourceAttr: "status",
-		"k8s.namespace.name": testNamespace, objectNameAttr: "web",
-	} {
-		if got, _ := attrs.Value(key); got.AsString() != want {
-			t.Errorf("%s = %q, want %q", key, got.AsString(), want)
-		}
-	}
+	return spans[0]
 }

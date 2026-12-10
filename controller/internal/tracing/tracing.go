@@ -83,10 +83,13 @@ func TraceRequests(cfg *rest.Config) {
 	cfg.Wrap(func(rt http.RoundTripper) http.RoundTripper {
 		// otelhttp has no per-request span attribute hook, so the inner transport labels the span it started.
 		labeled := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-			if req, ok := parseK8sRequest(r); ok {
-				span := trace.SpanFromContext(r.Context())
-				span.SetName(req.spanName())
-				span.SetAttributes(req.attributes()...)
+			span := trace.SpanFromContext(r.Context())
+			if !span.IsRecording() {
+				return rt.RoundTrip(r)
+			}
+			if info, ok := k8sCall(r); ok {
+				span.SetName(k8sSpanName(info))
+				span.SetAttributes(k8sAttributes(info)...)
 			}
 			return rt.RoundTrip(r)
 		})
