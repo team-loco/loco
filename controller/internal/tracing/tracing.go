@@ -77,9 +77,26 @@ func Wait(ctx context.Context, name string, pending error, fn func(context.Conte
 	return err
 }
 
-// TraceRequests records every request a client built from cfg makes as a client span.
+// TraceRequests records every request a client built from cfg makes as a client span named after the
+// Kubernetes API call, with its verb, resource, namespace and object name as attributes.
 func TraceRequests(cfg *rest.Config) {
 	cfg.Wrap(func(rt http.RoundTripper) http.RoundTripper {
-		return otelhttp.NewTransport(rt)
+		// otelhttp has no per-request span attribute hook, so the inner transport labels the span it started.
+		labeled := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			span := trace.SpanFromContext(r.Context())
+			if !span.IsRecording() {
+				return rt.RoundTrip(r)
+			}
+			if info, ok := k8sCall(r); ok {
+				span.SetName(k8sSpanName(info))
+				span.SetAttributes(k8sAttributes(info)...)
+			}
+			return rt.RoundTrip(r)
+		})
+		return otelhttp.NewTransport(labeled)
 	})
 }
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
