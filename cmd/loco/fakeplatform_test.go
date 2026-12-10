@@ -30,7 +30,6 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
@@ -126,6 +125,7 @@ type fakePlatform struct {
 	// listedDeployments are the deployments the deployment list and get commands read, in the
 	// list summary's shape: the build identity in Build and no Spec.
 	listedDeployments []*deploymentv1.Deployment
+	events            fakeEvents
 	github            fakeGitHub
 	traces            fakeTraces
 	// tailEnds ends each TailLogs stream after its line, so the CLI reconnects.
@@ -149,6 +149,7 @@ func newFakePlatform() *fakePlatform {
 		deploymentPlacements: map[string][]*deploymentv1.DeploymentPlacement{},
 		deploymentCanceledBy: map[string]string{},
 		retention:            &workspacev1.RetentionDays{},
+		events:               fakeEvents{wake: make(chan struct{})},
 		github: fakeGitHub{
 			repos: map[string]*githubv1.Repository{}, sources: map[string]*githubv1.SetSourceRequest{},
 		},
@@ -812,47 +813,4 @@ func (s *fakeProxyService) TailLogs(
 	}
 	<-ctx.Done()
 	return nil
-}
-
-type fakeEventService struct {
-	eventv1connect.UnimplementedEventServiceHandler
-	api *fakeAPI
-}
-
-func (s *fakeEventService) ListEvents(
-	_ context.Context,
-	req *eventv1.ListEventsRequest,
-) (*eventv1.ListEventsResponse, error) {
-	s.api.mu.Lock()
-	defer s.api.mu.Unlock()
-	s.api.platform.eventPageSizes = append(s.api.platform.eventPageSizes, req.GetPageSize())
-	before := int64(6)
-	if req.GetPageToken() != "" {
-		var err error
-		if before, err = strconv.ParseInt(req.GetPageToken(), 10, 64); err != nil {
-			return nil, err
-		}
-	}
-	size := 2
-	if req.GetPageSize() > 0 {
-		size = min(size, int(req.GetPageSize()))
-	}
-	var events []*eventv1.Event
-	seq := before - 1
-	for ; seq > 0 && len(events) < size; seq-- {
-		event := &eventv1.Event{
-			Seq: seq, Type: fmt.Sprintf("event-%d", seq), Message: s.api.platform.message,
-			Producer: &eventv1.Producer{Type: "agent"}, RequestId: fmt.Sprintf("request-%d", seq),
-		}
-		filter := req.GetFilter()
-		if (len(filter.GetTypes()) == 0 || slices.Contains(filter.GetTypes(), event.GetType())) &&
-			(filter.GetRequestId() == "" || filter.GetRequestId() == event.GetRequestId()) {
-			events = append(events, event)
-		}
-	}
-	next := ""
-	if seq > 0 {
-		next = strconv.FormatInt(seq+1, 10)
-	}
-	return &eventv1.ListEventsResponse{Events: events, NextPageToken: next}, nil
 }

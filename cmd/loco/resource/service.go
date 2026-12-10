@@ -2,6 +2,7 @@ package resource
 
 import (
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/loco/event"
 )
 
 // BuildResourceCmd creates the "resource" parent command with all subcommands.
@@ -20,7 +21,7 @@ func BuildResourceCmd() *cobra.Command {
 		newCancelCmd(),
 		newStatusCmd(),
 		newLogsCmd(),
-		newEventsCmd(),
+		event.NewResourceEventsCmd(),
 		newDestroyCmd(),
 		newRunsCmd(),
 		newRunNowCmd(),

@@ -36,7 +36,12 @@ stdout 'event-3'
 ! stdout 'event-2'
 
 ! exec loco resource events app --limit -1
-stderr '(?i)limit must be nonnegative'
+stderr '(?i)limit must not be negative'
+
+exec loco resource events app
+stdout '^TIME +TYPE +PRODUCER +MESSAGE$'
+stdout '^2026-10-09T12:01:00Z +event-1 +agent'
+! stdout 'RESOURCE'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
