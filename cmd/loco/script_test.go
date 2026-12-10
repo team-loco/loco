@@ -105,6 +105,9 @@ func fillCredentialsHost(path, host string) error {
 	return os.WriteFile(path, []byte(filled), 0o600)
 }
 
+// fakeCmd runs a fakeapi subcommand it knows and reports whether it knew it.
+type fakeCmd func(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool
+
 func cmdFakeAPI(ts *testscript.TestScript, neg bool, args []string) {
 	api, ok := ts.Value(fakeAPIKey{}).(*fakeAPI)
 	if !ok {
@@ -165,9 +168,11 @@ func cmdFakeAPI(ts *testscript.TestScript, neg bool, args []string) {
 	case "org", "workspace":
 		addFakeScope(ts, api, neg, args)
 	default:
-		if !cmdFakeLogin(ts, api, neg, args) && !cmdFakeJob(ts, api, neg, args) && !cmdFakeGitHub(ts, api, neg, args) &&
-			!cmdFakeObservability(ts, api, neg, args) {
-			cmdFakePlatform(ts, api, neg, args)
+		for _, handle := range []fakeCmd{cmdFakeLogin, cmdFakeJob, cmdFakeGitHub, cmdFakeObservability, cmdFakeEvents} {
+			if handle(ts, api, neg, args) {
+				return
+			}
 		}
+		cmdFakePlatform(ts, api, neg, args)
 	}
 }

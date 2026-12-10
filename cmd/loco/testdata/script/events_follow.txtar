@@ -1,0 +1,43 @@
+# loco events list --follow prints history, then new events once each across dropped connections.
+[windows] skip 'sends SIGINT'
+fakeapi seed app
+fakeapi resource worker
+
+exec loco events list --follow &follow&
+fakeapi wait StreamEvents
+fakeapi publish-event
+fakeapi drop-event-stream
+fakeapi wait StreamEvents 2
+fakeapi publish-event
+fakeapi drop-event-stream
+fakeapi wait StreamEvents 3
+kill -INT follow
+wait follow
+fakeapi event-stream-cursors '[4 6 7]'
+stdout -count=1 '^TIME +RESOURCE +TYPE'
+stdout -count=1 '^2026-10-09T12:05:00Z +app +event-5 +agent'
+stdout -count=1 '^2026-10-09T12:06:00Z +worker +event-6 +agent'
+stdout -count=1 '^2026-10-09T12:07:00Z +app +event-7 +agent'
+
+exec loco resource events app -f -o json &json&
+fakeapi wait StreamEvents 4
+fakeapi publish-event
+fakeapi publish-event
+fakeapi drop-event-stream
+fakeapi wait StreamEvents 5
+kill -INT json
+wait json
+stdout -count=1 '^\{"seq":"7".*"type":"event-7"'
+stdout -count=1 '^\{"seq":"9".*"type":"event-9"'
+! stdout 'event-8'
+! stdout '"events"'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

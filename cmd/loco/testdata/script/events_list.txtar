@@ -1,0 +1,55 @@
+# loco events list shows the events of every resource in the environment, or of the named ones.
+fakeapi seed app
+fakeapi resource worker
+
+exec loco events list
+stdout '^TIME +RESOURCE +TYPE +PRODUCER +MESSAGE$'
+stdout '^2026-10-09T12:01:00Z +app +event-1 +agent'
+stdout '^2026-10-09T12:02:00Z +worker +event-2 +agent'
+stdout '^2026-10-09T12:05:00Z +app +event-5 +agent'
+
+exec loco events list worker
+! stdout 'RESOURCE'
+stdout '^2026-10-09T12:04:00Z +event-4 +agent'
+! stdout 'event-5'
+
+exec loco events list app worker -n 2
+stdout '^TIME +RESOURCE +TYPE'
+stdout 'worker +event-4'
+stdout 'app +event-5'
+! stdout 'event-3'
+
+exec loco events list -o json --type event-2 --type event-3
+stdout '^\{"events":\[\{"seq":"3".*"seq":"2"'
+! stdout 'event-4'
+
+exec loco events list --request request-1
+stdout 'event-1'
+! stdout 'event-2'
+
+! exec loco events list missing
+stderr '(?i)service "missing" not found'
+
+! exec loco events list r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28 r29 r30 r31 r32 r33 r34 r35 r36 r37 r38 r39 r40 r41 r42 r43 r44 r45 r46 r47 r48 r49 r50 r51 r52 r53 r54 r55 r56 r57 r58 r59 r60 r61 r62 r63 r64 r65 r66 r67 r68 r69 r70 r71 r72 r73 r74 r75 r76 r77 r78 r79 r80 r81 r82 r83 r84 r85 r86 r87 r88 r89 r90 r91 r92 r93 r94 r95 r96 r97 r98 r99 r100
+stderr '(?i)name at most 100 resources'
+
+fakeapi fail GetResource permission_denied
+exec loco events list
+stdout '^2026-10-09T12:02:00Z +00000000-0000-7000-8000-000000000002 +event-2'
+
+fakeapi environment staging
+exec loco events list --env staging
+stdout '^No events found\.$'
+
+! exec loco events list --since -1h
+stderr '(?i)since must not be negative'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

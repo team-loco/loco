@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/cmd/internal/session"
 	"github.com/team-loco/loco/cmd/internal/update"
 	"github.com/team-loco/loco/cmd/loco/config"
+	"github.com/team-loco/loco/cmd/loco/event"
 	"github.com/team-loco/loco/cmd/loco/infra"
 	"github.com/team-loco/loco/cmd/loco/org"
 	"github.com/team-loco/loco/cmd/loco/resource"
@@ -70,6 +71,7 @@ func NewRootCmd(env Env) *cobra.Command {
 	root.AddCommand(resource.BuildBuildsCmd())
 	root.AddCommand(resource.BuildLogsCmd())
 	root.AddCommand(traces.BuildTracesCmd())
+	root.AddCommand(event.BuildEventsCmd())
 	root.AddCommand(secret.BuildSecretCmd())
 	root.AddCommand(org.BuildOrgCmd())
 	root.AddCommand(workspace.BuildWorkspaceCmd())
