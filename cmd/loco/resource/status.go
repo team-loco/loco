@@ -45,10 +45,7 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
+			asJSON := cmdutil.JSONOutput(cmd)
 
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {

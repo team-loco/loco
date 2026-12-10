@@ -47,10 +47,7 @@ Examples:
   loco resource runs nightly-backup 0199b6c4-5d1e-7f00-8000-000000000001`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
+			asJSON := cmdutil.JSONOutput(cmd)
 			ctx := cmd.Context()
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {

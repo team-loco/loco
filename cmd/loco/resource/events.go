@@ -41,10 +41,7 @@ Examples:
 			ctx := cmd.Context()
 			name := args[0]
 
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
+			asJSON := cmdutil.JSONOutput(cmd)
 
 			limit, err := cmd.Flags().GetInt32("limit")
 			if err != nil {

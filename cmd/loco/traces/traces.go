@@ -99,9 +99,7 @@ type listOptions struct {
 func readListOptions(cmd *cobra.Command) (listOptions, error) {
 	var opts listOptions
 	var err error
-	if opts.json, err = cmdutil.JSONOutput(cmd); err != nil {
-		return opts, err
-	}
+	opts.json = cmdutil.JSONOutput(cmd)
 	if opts.follow, err = cmd.Flags().GetBool("follow"); err != nil {
 		return opts, fmt.Errorf("error reading follow flag: %w", err)
 	}
@@ -296,10 +294,7 @@ func (f *follower) record(summaries []*observabilityv1.TraceSummary) {
 }
 
 func runGet(cmd *cobra.Command, traceID string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
+	asJSON := cmdutil.JSONOutput(cmd)
 	ctx := cmd.Context()
 	s, err := cmdutil.ResolveTelemetryScope(ctx, cmd, nil)
 	if err != nil {

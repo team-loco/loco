@@ -89,9 +89,7 @@ type logOptions struct {
 func readLogOptions(cmd *cobra.Command) (logOptions, error) {
 	var opts logOptions
 	var err error
-	if opts.json, err = cmdutil.JSONOutput(cmd); err != nil {
-		return opts, err
-	}
+	opts.json = cmdutil.JSONOutput(cmd)
 	if cmd.Flags().Lookup("query") != nil {
 		if opts.query, err = cmd.Flags().GetString("query"); err != nil {
 			return opts, err
