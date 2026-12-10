@@ -1,33 +1,28 @@
 package resource
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/paginate"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 const (
 	resourceTypePrefix   = "RESOURCE_TYPE_"
 	resourceStatusPrefix = "RESOURCE_STATUS_"
-	deployLookups        = 8
 )
 
 func newListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the workspace's resources",
-		Long: `List every resource in the workspace with its status, regions and last deploy time in one
-environment. --env or LOCO_ENV names the environment; a workspace with a single environment uses it.
+		Long: `List every resource in the workspace with its status, the time it entered
+that status and its regions in one environment. --env or LOCO_ENV names the environment; a workspace
+with a single environment uses it.
 
 --type is one of service, database, cache, queue, bucket, job. --status is one of healthy,
 deploying, degraded, unavailable, unknown, paused.
@@ -106,24 +101,24 @@ func runList(cmd *cobra.Command) error {
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), "No resources match.")
 		return err
 	}
-	deployed, err := lastDeployTimes(ctx, t, resources)
-	if err != nil {
-		return err
-	}
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tTYPE\tSTATUS\tREGIONS\tLAST DEPLOY")
-	for i, res := range resources {
+	fmt.Fprintln(w, "NAME\tTYPE\tSTATUS\tSINCE\tREGIONS")
+	for _, res := range resources {
 		envStatus := environmentStatus(res, t.Environment.GetId())
 		regions := make([]string, 0, len(envStatus.GetRegions()))
 		for _, region := range envStatus.GetRegions() {
 			regions = append(regions, region.GetRegion())
 		}
+		since := ""
+		if envStatus.GetStatusSince() != nil {
+			since = rfc3339(envStatus.GetStatusSince().AsTime())
+		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 			res.GetSlug(),
 			knownLabel(res.GetType().String(), resourceTypePrefix),
 			dashIfEmpty(knownLabel(envStatus.GetStatus().String(), resourceStatusPrefix)),
+			dashIfEmpty(since),
 			dashIfEmpty(strings.Join(regions, ",")),
-			dashIfEmpty(deployed[i]),
 		)
 	}
 	return w.Flush()
@@ -167,39 +162,4 @@ func environmentStatus(res *resourcev1.Resource, environmentID string) *resource
 		}
 	}
 	return nil
-}
-
-// lastDeployTimes returns, for each resource, when its newest deployment in the environment started,
-// or was created if it has not started; empty when it has none.
-func lastDeployTimes(ctx context.Context, t cmdutil.Target, resources []*resourcev1.Resource) ([]string, error) {
-	times := make([]string, len(resources))
-	errs := make([]error, len(resources))
-	slots := make(chan struct{}, deployLookups)
-	var wg sync.WaitGroup
-	for i, res := range resources {
-		wg.Add(1)
-		slots <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-slots }()
-			resp, err := t.Clients.Deployment.ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
-				ResourceId:    res.GetId(),
-				EnvironmentId: t.Environment.GetId(),
-				PageSize:      1,
-			})
-			if err != nil {
-				errs[i] = fmt.Errorf("list deployments of %s: %w", res.GetSlug(), err)
-				return
-			}
-			if latest := resp.GetDeployments(); len(latest) > 0 {
-				at := latest[0].GetStartedAt()
-				if at == nil {
-					at = latest[0].GetCreatedAt()
-				}
-				times[i] = at.AsTime().UTC().Format(time.RFC3339)
-			}
-		}()
-	}
-	wg.Wait()
-	return times, errors.Join(errs...)
 }

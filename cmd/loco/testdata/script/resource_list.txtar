@@ -2,14 +2,12 @@
 fakeapi listed-resource web service healthy us-ca-1
 fakeapi listed-resource api service degraded us-ca-1
 fakeapi listed-resource nightly job healthy us-ca-1
-fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d1 web running 2026-10-07T05:00:00Z ghcr.io/acme/web:1
-fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d2 web running 2026-10-07T06:00:00Z ghcr.io/acme/web:2
 
 exec loco resource list
-stdout '^NAME +TYPE +STATUS +REGIONS +LAST DEPLOY$'
-stdout '^web +service +healthy +us-ca-1 +2026-10-07T06:01:00Z$'
-stdout '^api +service +degraded +us-ca-1 +-$'
-stdout '^nightly +job +healthy +us-ca-1 +-$'
+stdout '^NAME +TYPE +STATUS +SINCE +REGIONS$'
+stdout '^web +service +healthy +2026-10-07T06:00:00Z +us-ca-1$'
+stdout '^api +service +degraded +2026-10-07T06:00:00Z +us-ca-1$'
+stdout '^nightly +job +healthy +2026-10-07T06:00:00Z +us-ca-1$'
 
 exec loco r list --type job
 stdout nightly

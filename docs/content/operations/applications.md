@@ -11,6 +11,8 @@ loco resource logs --help
 loco resource events --help
 ```
 
+`loco resource list` (alias `loco r list`) lists the workspace's resources with their type, status, the time they entered that status and their regions in one environment, and narrows them with `--query`, `--type` and `--status`. `loco deployments list [name]` lists a resource's or the environment's deployments, newest first, and `loco deployments get <id> --follow` prints each status change until the deployment finishes. `loco environment list` shows the workspace's environments. These list commands take `-o json` to print the API's response.
+
 `loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [jobs](#jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
 `loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query 'level:error -path:/healthz'`.

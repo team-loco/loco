@@ -141,6 +141,7 @@ func cmdFakeListings(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		res.EnvironmentStatuses = []*resourcev1.EnvironmentStatus{{
 			EnvironmentId: fakeEnvironmentID,
 			Status:        resourcev1.ResourceStatus(status),
+			StatusSince:   timestamppb.New(time.Date(2026, 10, 7, 6, 0, 0, 0, time.UTC)),
 			Regions:       []*resourcev1.RegionStatus{{Region: args[4]}},
 		}}
 	case "listed-deployment":
