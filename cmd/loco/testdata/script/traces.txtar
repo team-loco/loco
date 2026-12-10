@@ -46,6 +46,9 @@ stdout '"name":"charge card"'
 
 ! exec loco traces get 00000000000000000000000000000009
 stderr '(?i)has no spans'
+! exec loco traces get 00000000000000000000000000000009 -o json
+stderr '(?i)has no spans'
+! stdout .
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

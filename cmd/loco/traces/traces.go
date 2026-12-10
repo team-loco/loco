@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -27,7 +28,10 @@ const (
 	// traceLateness is how far before the newest printed trace --follow looks again, for traces
 	// the API stores a little after they start.
 	traceLateness = 30 * time.Second
-	timeLayout    = time.RFC3339
+	// settleDelay is how long --follow waits after a trace starts before printing it. ListTraces
+	// summarizes the spans stored so far, and a trace's root span ends, and is stored, last.
+	settleDelay = 5 * time.Second
+	timeLayout  = time.RFC3339
 )
 
 // BuildTracesCmd returns `loco traces`.
@@ -143,6 +147,9 @@ func runList(cmd *cobra.Command, names []string) error {
 			PageSize:  opts.limit,
 		},
 	})
+	if ctx.Err() != nil {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("list traces: %w", err)
 	}
@@ -160,13 +167,8 @@ func runList(cmd *cobra.Command, names []string) error {
 		return printer.print(ctx, summaries)
 	}
 
-	slices.Reverse(summaries)
-	f := newFollower(s, opts.query, end)
-	f.record(summaries)
-	if err = printer.print(ctx, summaries); err != nil {
-		return err
-	}
-	err = f.follow(ctx, printer.print)
+	f := &follower{scope: s, query: opts.query, latest: end, seen: map[string]time.Time{}}
+	err = f.follow(ctx, printer, summaries)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -221,14 +223,12 @@ type follower struct {
 	seen   map[string]time.Time
 }
 
-func newFollower(s cmdutil.TelemetryScope, query string, since time.Time) *follower {
-	return &follower{scope: s, query: query, latest: since, seen: map[string]time.Time{}}
-}
-
-func (f *follower) follow(
-	ctx context.Context,
-	emit func(context.Context, []*observabilityv1.TraceSummary) error,
-) error {
+// follow prints first, then every new trace, until ctx ends. A poll the API could not answer is
+// tried again on the next tick.
+func (f *follower) follow(ctx context.Context, p *tracePrinter, first []*observabilityv1.TraceSummary) error {
+	if err := f.print(ctx, p, first, time.Now()); err != nil {
+		return err
+	}
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
@@ -237,17 +237,43 @@ func (f *follower) follow(
 			return nil
 		case <-ticker.C:
 		}
-		fresh, err := f.poll(ctx)
+		batch, err := f.poll(ctx)
+		switch connect.CodeOf(err) {
+		case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		if err := emit(ctx, fresh); err != nil {
+		if err := f.print(ctx, p, batch, time.Now()); err != nil {
 			return err
 		}
 	}
 }
 
-// poll returns the traces not yet printed, oldest first.
+// print prints the traces of batch not printed yet that started settleDelay before now, oldest first.
+func (f *follower) print(
+	ctx context.Context,
+	p *tracePrinter,
+	batch []*observabilityv1.TraceSummary,
+	now time.Time,
+) error {
+	settled := now.Add(-settleDelay)
+	var fresh []*observabilityv1.TraceSummary
+	for _, summary := range batch {
+		_, seen := f.seen[summary.GetTraceId()]
+		if !seen && summary.GetStartTime().AsTime().Before(settled) {
+			fresh = append(fresh, summary)
+		}
+	}
+	slices.SortStableFunc(fresh, func(a, b *observabilityv1.TraceSummary) int {
+		return a.GetStartTime().AsTime().Compare(b.GetStartTime().AsTime())
+	})
+	f.record(fresh)
+	return p.print(ctx, fresh)
+}
+
+// poll lists the traces that started from traceLateness before the newest one printed.
 func (f *follower) poll(ctx context.Context) ([]*observabilityv1.TraceSummary, error) {
 	params := &observabilityv1.ListTracesParams{
 		StartTime: timestamppb.New(f.latest.Add(-traceLateness)),
@@ -256,25 +282,19 @@ func (f *follower) poll(ctx context.Context) ([]*observabilityv1.TraceSummary, e
 		PageSize:  maxTraceLimit,
 		OrderBy:   observabilityv1.TraceOrder_TRACE_ORDER_START_TIME,
 	}
-	var fresh []*observabilityv1.TraceSummary
+	var batch []*observabilityv1.TraceSummary
 	for {
 		req := &observabilityv1.ListTracesRequest{Scope: f.scope.Scope, Params: params}
 		resp, err := f.scope.Clients.Observability.ListTraces(ctx, req)
 		if err != nil {
 			return nil, fmt.Errorf("list traces: %w", err)
 		}
-		for _, summary := range resp.GetSummaries() {
-			if _, ok := f.seen[summary.GetTraceId()]; !ok {
-				fresh = append(fresh, summary)
-			}
-		}
+		batch = append(batch, resp.GetSummaries()...)
 		if resp.GetNextPageToken() == "" {
-			break
+			return batch, nil
 		}
 		params.PageToken = resp.GetNextPageToken()
 	}
-	f.record(fresh)
-	return fresh, nil
 }
 
 func (f *follower) record(summaries []*observabilityv1.TraceSummary) {
@@ -307,12 +327,12 @@ func runGet(cmd *cobra.Command, traceID string) error {
 	if err != nil {
 		return fmt.Errorf("get trace %s: %w", traceID, err)
 	}
+	if len(resp.GetSpans()) == 0 {
+		return fmt.Errorf("trace %s has no spans in this environment", traceID)
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
 		return cmdutil.WriteJSON(out, resp)
-	}
-	if len(resp.GetSpans()) == 0 {
-		return fmt.Errorf("trace %s has no spans in this workspace", traceID)
 	}
 	names := s.ResourceNames(nil)
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)

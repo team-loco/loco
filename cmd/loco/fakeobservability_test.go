@@ -15,6 +15,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const fakeTraceAge = 10 * time.Second
+
 // fakeTraces holds the traces the fake serves and what the CLI asked for.
 type fakeTraces struct {
 	summaries []*observabilityv1.TraceSummary
@@ -47,14 +49,14 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 	return true
 }
 
-// add records a trace of resourceID that starts now: a root span with two children, the first
-// with a child of its own and the second failed.
+// add records a trace of resourceID that started fakeTraceAge ago, old enough for --follow to
+// print: a root span with two children, the first with a child of its own and the second failed.
 func (t *fakeTraces) add(resourceID, root string) {
 	if t.spans == nil {
 		t.spans = map[string][]*observabilityv1.TraceSpan{}
 	}
 	traceID := fmt.Sprintf("%032x", len(t.summaries)+1)
-	start := time.Now()
+	start := time.Now().Add(-fakeTraceAge)
 	t.summaries = append(t.summaries, &observabilityv1.TraceSummary{
 		TraceId:       traceID,
 		RootSpanName:  root,
