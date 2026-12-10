@@ -31,10 +31,7 @@ Examples:
   loco env list -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			asJSON, err := cmdutil.JSONOutput(cmd)
-			if err != nil {
-				return err
-			}
+			asJSON := cmdutil.JSONOutput(cmd)
 			ctx := cmd.Context()
 			t, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {

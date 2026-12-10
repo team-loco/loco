@@ -67,10 +67,7 @@ Examples:
 }
 
 func runDeploymentsList(cmd *cobra.Command, name string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
+	asJSON := cmdutil.JSONOutput(cmd)
 	limit, err := cmd.Flags().GetInt("limit")
 	if err != nil {
 		return fmt.Errorf("error reading limit flag: %w", err)
@@ -217,10 +214,7 @@ Examples:
 }
 
 func runDeploymentsGet(cmd *cobra.Command, id string) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
+	asJSON := cmdutil.JSONOutput(cmd)
 	follow, err := cmd.Flags().GetBool("follow")
 	if err != nil {
 		return fmt.Errorf("error reading follow flag: %w", err)

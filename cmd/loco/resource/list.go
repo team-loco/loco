@@ -46,10 +46,7 @@ Examples:
 }
 
 func runList(cmd *cobra.Command) error {
-	asJSON, err := cmdutil.JSONOutput(cmd)
-	if err != nil {
-		return err
-	}
+	asJSON := cmdutil.JSONOutput(cmd)
 	query, err := cmd.Flags().GetString("query")
 	if err != nil {
 		return fmt.Errorf("error reading query flag: %w", err)
