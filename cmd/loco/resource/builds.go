@@ -16,8 +16,6 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -61,30 +59,6 @@ func workspaceOf(ctx context.Context, t cmdutil.Target, build *buildv1.Build) (s
 	return resp.GetResource().GetWorkspaceId(), nil
 }
 
-func readOutput(cmd *cobra.Command) (string, error) {
-	output, err := cmd.Flags().GetString("output")
-	if err != nil {
-		return "", fmt.Errorf("error reading output flag: %w", err)
-	}
-	switch output {
-	case outputText:
-		return output, nil
-	case outputJSON:
-		return output, nil
-	default:
-		return "", fmt.Errorf("invalid output format %q: use text or json", output)
-	}
-}
-
-func writeJSON(out io.Writer, msg proto.Message) error {
-	data, err := protojson.Marshal(msg)
-	if err != nil {
-		return fmt.Errorf("encode: %w", err)
-	}
-	_, err = fmt.Fprintln(out, string(data))
-	return err
-}
-
 func newBuildsListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list <service>",
@@ -102,15 +76,11 @@ Examples:
 	cmd.Flags().String("org", "", "Organization name")
 	cmd.Flags().String("workspace", "", "Workspace name")
 	cmd.Flags().Int("limit", defaultBuildListLimit, "Number of builds to show")
-	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
 func runBuildsList(cmd *cobra.Command, name string) error {
-	output, err := readOutput(cmd)
-	if err != nil {
-		return err
-	}
 	limit, err := cmd.Flags().GetInt("limit")
 	if err != nil {
 		return fmt.Errorf("error reading limit flag: %w", err)
@@ -146,8 +116,8 @@ func runBuildsList(cmd *cobra.Command, name string) error {
 	}
 	builds = builds[:min(len(builds), limit)]
 
-	if output == outputJSON {
-		return writeJSON(cmd.OutOrStdout(), &buildv1.ListBuildsResponse{Builds: builds})
+	if cmdutil.JSONOutput(cmd) {
+		return cmdutil.WriteJSON(cmd.OutOrStdout(), &buildv1.ListBuildsResponse{Builds: builds})
 	}
 	if len(builds) == 0 {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s has no builds.\n", name)
@@ -193,10 +163,6 @@ func newBuildsGetCmd() *cobra.Command {
 		Short: "Show one build",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			output, err := readOutput(cmd)
-			if err != nil {
-				return err
-			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
 			t, err := cmdutil.ResolveLogin(cmd)
@@ -207,13 +173,13 @@ func newBuildsGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if output == outputJSON {
-				return writeJSON(cmd.OutOrStdout(), build)
+			if cmdutil.JSONOutput(cmd) {
+				return cmdutil.WriteJSON(cmd.OutOrStdout(), build)
 			}
 			return writeBuildDetails(cmd.OutOrStdout(), build)
 		},
 	}
-	cmd.Flags().StringP("output", "o", outputText, "Output format (text, json)")
+	cmdutil.AddOutputFlag(cmd)
 	return cmd
 }
 
