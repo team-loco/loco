@@ -85,7 +85,7 @@ Examples:
 
 func addScopeFlags(cmd *cobra.Command) {
 	cmdutil.AddWorkspaceFlags(cmd)
-	cmdutil.AddEnvironmentFilterFlag(cmd)
+	cmdutil.AddEnvironmentFlag(cmd)
 	cmdutil.AddOutputFlag(cmd)
 }
 
@@ -100,7 +100,7 @@ func resolveScope(ctx context.Context, cmd *cobra.Command, names []string) (scop
 	if err != nil {
 		return scope{}, err
 	}
-	if t, err = t.WithNamedEnvironment(ctx, cmd); err != nil {
+	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
 		return scope{}, err
 	}
 	s := scope{target: t}

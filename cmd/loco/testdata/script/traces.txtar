@@ -9,7 +9,7 @@ exec loco traces list
 stdout '^TRACE ID +START +ROOT SPAN +RESOURCE +DURATION +STATUS$'
 stdout '^00000000000000000000000000000002 +\S+ +process order +worker +120ms +Error$'
 stdout '^00000000000000000000000000000001 +\S+ +GET /checkout +app +120ms +Error$'
-fakeapi telemetry-scope traces ''
+fakeapi telemetry-scope traces production
 
 exec loco traces list worker
 stdout 'process order'
@@ -24,8 +24,11 @@ stdout 'process order'
 ! stdout 'GET /checkout'
 
 fakeapi environment staging
+! exec loco traces list
+stderr '(?i)several environments \(production, staging\); pick one with --env'
 exec loco traces list --env staging
 fakeapi telemetry-scope traces staging
+env LOCO_ENV=production
 
 ! exec loco traces list --limit 0
 stderr '(?i)--limit must be between 1 and 200'

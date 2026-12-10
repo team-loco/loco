@@ -39,7 +39,7 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 		api.platform.tailEnds = true
 		api.mu.Unlock()
 	case "telemetry-scope":
-		requireArgs(ts, neg, args, 3, "fakeapi telemetry-scope <logs|traces> <environment or ''>")
+		requireArgs(ts, neg, args, 3, "fakeapi telemetry-scope <logs|traces> <environment>")
 		checkTelemetryScope(ts, api, args[1], args[2])
 	default:
 		return false
@@ -102,13 +102,9 @@ func checkTelemetryScope(ts *testscript.TestScript, api *fakeAPI, kind, env stri
 	if scope == nil {
 		ts.Fatalf("fakeapi: no %s request", kind)
 	}
-	want := ""
-	if env != "" {
-		id, ok := api.platform.environmentID(env)
-		if !ok {
-			ts.Fatalf("fakeapi: no environment %q", env)
-		}
-		want = id
+	want, ok := api.platform.environmentID(env)
+	if !ok {
+		ts.Fatalf("fakeapi: no environment %q", env)
 	}
 	if scope.GetEnvironmentId() != want {
 		ts.Fatalf("fakeapi: last %s scope environment = %q, want %q", kind, scope.GetEnvironmentId(), want)

@@ -67,7 +67,7 @@ func logsCmd(use string, args cobra.PositionalArgs, long string) *cobra.Command 
 	}
 
 	cmdutil.AddWorkspaceFlags(cmd)
-	cmdutil.AddEnvironmentFilterFlag(cmd)
+	cmdutil.AddEnvironmentFlag(cmd)
 	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().BoolP("follow", "f", false, "Keep printing new log lines")
 	cmd.Flags().Int32P("lines", "n", defaultLogLines, "Number of recent lines to show (0 = every line in --since)")
@@ -189,7 +189,7 @@ func runLogs(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
-	if t, err = t.WithNamedEnvironment(ctx, cmd); err != nil {
+	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
 		return err
 	}
 	resources := make([]*resourcev1.Resource, 0, len(names))

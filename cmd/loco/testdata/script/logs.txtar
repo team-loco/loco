@@ -1,11 +1,11 @@
-# loco logs reads the logs of the whole workspace, or of the named resources, naming each line's resource.
+# loco logs reads the logs of one environment of the workspace, or of the named resources, naming each line's resource.
 fakeapi seed app
 fakeapi resource worker
 
 exec loco logs
 stdout '^2026-10-07T06:00:00Z  app  listening on :8080$'
 stdout '^2026-10-07T06:00:03Z  worker  GET /healthz 200$'
-fakeapi telemetry-scope logs ''
+fakeapi telemetry-scope logs production
 
 exec loco logs app worker --query healthz
 stdout '^2026-10-07T06:00:00Z  app  GET /healthz 200$'
@@ -20,8 +20,11 @@ stdout -count=4 '"body":'
 stdout '"resourceId":"00000000-0000-7000-8000-000000000002"'
 
 fakeapi environment staging
+! exec loco logs
+stderr '(?i)several environments \(production, staging\); pick one with --env'
 exec loco logs --env staging
 fakeapi telemetry-scope logs staging
+env LOCO_ENV=production
 
 ! exec loco logs --run 0199b6c4-5d1e-7f00-8000-000000000001
 stderr '(?i)--run takes exactly one job name'
