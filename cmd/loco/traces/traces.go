@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -89,43 +88,6 @@ func addScopeFlags(cmd *cobra.Command) {
 	cmdutil.AddOutputFlag(cmd)
 }
 
-// scope is the workspace, environment and resources a command reads traces from.
-type scope struct {
-	target    cmdutil.Target
-	resources []*resourcev1.Resource
-}
-
-func resolveScope(ctx context.Context, cmd *cobra.Command, names []string) (scope, error) {
-	t, err := cmdutil.ResolveTarget(ctx, cmd)
-	if err != nil {
-		return scope{}, err
-	}
-	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
-		return scope{}, err
-	}
-	s := scope{target: t}
-	for _, name := range names {
-		resource, serviceErr := t.Service(ctx, name)
-		if serviceErr != nil {
-			return scope{}, serviceErr
-		}
-		s.resources = append(s.resources, resource)
-	}
-	return s, nil
-}
-
-func (s scope) proto() *observabilityv1.Scope {
-	ids := make([]string, 0, len(s.resources))
-	for _, resource := range s.resources {
-		ids = append(ids, resource.GetId())
-	}
-	return &observabilityv1.Scope{
-		WorkspaceId:   s.target.WorkspaceID,
-		EnvironmentId: s.target.Environment.GetId(),
-		ResourceIds:   ids,
-	}
-}
-
 type listOptions struct {
 	json   bool
 	follow bool
@@ -168,14 +130,14 @@ func runList(cmd *cobra.Command, names []string) error {
 	}
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
-	s, err := resolveScope(ctx, cmd, names)
+	s, err := cmdutil.ResolveTelemetryScope(ctx, cmd, names)
 	if err != nil {
 		return err
 	}
 
 	end := time.Now()
-	resp, err := s.target.Clients.Observability.ListTraces(ctx, &observabilityv1.ListTracesRequest{
-		Scope: s.proto(),
+	resp, err := s.Clients.Observability.ListTraces(ctx, &observabilityv1.ListTracesRequest{
+		Scope: s.Scope,
 		Params: &observabilityv1.ListTracesParams{
 			StartTime: timestamppb.New(end.Add(-opts.since)),
 			EndTime:   timestamppb.New(end),
@@ -188,7 +150,7 @@ func runList(cmd *cobra.Command, names []string) error {
 	}
 	summaries := resp.GetSummaries()
 	out := cmd.OutOrStdout()
-	printer := &tracePrinter{out: out, json: opts.json, names: s.target.ResourceNames(s.resources)}
+	printer := &tracePrinter{out: out, json: opts.json, names: s.ResourceNames(s.Resources)}
 	if !opts.follow {
 		if opts.json {
 			return cmdutil.WriteJSON(out, &observabilityv1.ListTracesResponse{Summaries: summaries})
@@ -255,13 +217,13 @@ func (p *tracePrinter) print(ctx context.Context, summaries []*observabilityv1.T
 // follower polls ListTraces for traces that started after the newest one printed, remembering
 // the IDs it printed within traceLateness of it so none prints twice.
 type follower struct {
-	scope  scope
+	scope  cmdutil.TelemetryScope
 	query  string
 	latest time.Time
 	seen   map[string]time.Time
 }
 
-func newFollower(s scope, query string, since time.Time) *follower {
+func newFollower(s cmdutil.TelemetryScope, query string, since time.Time) *follower {
 	return &follower{scope: s, query: query, latest: since, seen: map[string]time.Time{}}
 }
 
@@ -298,8 +260,8 @@ func (f *follower) poll(ctx context.Context) ([]*observabilityv1.TraceSummary, e
 	}
 	var fresh []*observabilityv1.TraceSummary
 	for {
-		req := &observabilityv1.ListTracesRequest{Scope: f.scope.proto(), Params: params}
-		resp, err := f.scope.target.Clients.Observability.ListTraces(ctx, req)
+		req := &observabilityv1.ListTracesRequest{Scope: f.scope.Scope, Params: params}
+		resp, err := f.scope.Clients.Observability.ListTraces(ctx, req)
 		if err != nil {
 			return nil, fmt.Errorf("list traces: %w", err)
 		}
@@ -339,12 +301,12 @@ func runGet(cmd *cobra.Command, traceID string) error {
 		return err
 	}
 	ctx := cmd.Context()
-	s, err := resolveScope(ctx, cmd, nil)
+	s, err := cmdutil.ResolveTelemetryScope(ctx, cmd, nil)
 	if err != nil {
 		return err
 	}
-	resp, err := s.target.Clients.Observability.GetTrace(ctx, &observabilityv1.GetTraceRequest{
-		Scope:  s.proto(),
+	resp, err := s.Clients.Observability.GetTrace(ctx, &observabilityv1.GetTraceRequest{
+		Scope:  s.Scope,
 		Params: &observabilityv1.GetTraceParams{TraceId: strings.ToLower(traceID)},
 	})
 	if err != nil {
@@ -357,7 +319,7 @@ func runGet(cmd *cobra.Command, traceID string) error {
 	if len(resp.GetSpans()) == 0 {
 		return fmt.Errorf("trace %s has no spans in this workspace", traceID)
 	}
-	names := s.target.ResourceNames(nil)
+	names := s.ResourceNames(nil)
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "SPAN\tRESOURCE\tDURATION\tSTATUS")
 	for _, row := range spanTree(resp.GetSpans()) {

@@ -14,7 +14,6 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 const (
@@ -185,34 +184,16 @@ func runLogs(cmd *cobra.Command, names []string) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
 
-	t, err := cmdutil.ResolveTarget(ctx, cmd)
+	s, err := cmdutil.ResolveTelemetryScope(ctx, cmd, names)
 	if err != nil {
 		return err
 	}
-	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
-		return err
-	}
-	resources := make([]*resourcev1.Resource, 0, len(names))
-	ids := make([]string, 0, len(names))
-	for _, name := range names {
-		resource, serviceErr := t.Service(ctx, name)
-		if serviceErr != nil {
-			return serviceErr
-		}
-		resources = append(resources, resource)
-		ids = append(ids, resource.GetId())
-	}
 
-	filter := logstream.Filter{
-		WorkspaceID:   t.WorkspaceID,
-		EnvironmentID: t.Environment.GetId(),
-		ResourceIDs:   ids,
-		Query:         opts.query,
-	}
+	filter := logstream.Filter{Scope: s.Scope, Query: opts.query}
 	end := time.Now()
 	window := logstream.Window{Start: end.Add(-opts.since), End: end, Limit: opts.lines, Follow: opts.follow}
 	if runID != "" {
-		run, runErr := getRun(ctx, t, resources[0], runID)
+		run, runErr := getRun(ctx, s.Target, s.Resources[0], runID)
 		if runErr != nil {
 			return runErr
 		}
@@ -221,11 +202,11 @@ func runLogs(cmd *cobra.Command, names []string) error {
 		}
 	}
 	var labels *cmdutil.ResourceNames
-	if len(resources) != 1 {
-		labels = t.ResourceNames(resources)
+	if len(s.Resources) != 1 {
+		labels = s.ResourceNames(s.Resources)
 	}
 	emit := logEmitter(ctx, cmd.OutOrStdout(), opts.json, labels)
-	logs := &logstream.Client{Observability: t.Clients.Observability}
+	logs := &logstream.Client{Observability: s.Clients.Observability}
 	streamErr := logs.Stream(ctx, filter, window, emit)
 	if ctx.Err() != nil {
 		return nil

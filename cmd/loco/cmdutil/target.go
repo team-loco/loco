@@ -8,6 +8,7 @@ import (
 	"github.com/team-loco/loco/cmd/internal/auth"
 	"github.com/team-loco/loco/cmd/internal/session"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
+	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
@@ -65,6 +66,38 @@ func (t Target) WithEnvironment(ctx context.Context, cmd *cobra.Command, interac
 	}
 	t.Environment = env
 	return t, nil
+}
+
+// TelemetryScope is the target and resources a command reads logs or traces of, and their API scope.
+type TelemetryScope struct {
+	Target
+	Resources []*resourcev1.Resource
+	Scope     *observabilityv1.Scope
+}
+
+// ResolveTelemetryScope resolves the workspace, its environment as WithEnvironment picks it, and the
+// resources called names; no name selects every resource.
+func ResolveTelemetryScope(ctx context.Context, cmd *cobra.Command, names []string) (TelemetryScope, error) {
+	t, err := ResolveTarget(ctx, cmd)
+	if err != nil {
+		return TelemetryScope{}, err
+	}
+	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
+		return TelemetryScope{}, err
+	}
+	s := TelemetryScope{
+		Target: t,
+		Scope:  &observabilityv1.Scope{WorkspaceId: t.WorkspaceID, EnvironmentId: t.Environment.GetId()},
+	}
+	for _, name := range names {
+		resource, serviceErr := t.Service(ctx, name)
+		if serviceErr != nil {
+			return TelemetryScope{}, serviceErr
+		}
+		s.Resources = append(s.Resources, resource)
+		s.Scope.ResourceIds = append(s.Scope.ResourceIds, resource.GetId())
+	}
+	return s, nil
 }
 
 // Service returns the workspace's service called name.
