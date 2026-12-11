@@ -14,6 +14,7 @@ function draft(name: string): Draft {
 describe("statusInput", () => {
 	test("a status filters by that status, Not deployed by no status, All and Draft by neither", () => {
 		expect(statusInput("degraded")).toEqual({ status: ResourceStatus.DEGRADED, notDeployed: false });
+		expect(statusInput("paused")).toEqual({ status: ResourceStatus.PAUSED, notDeployed: false });
 		expect(statusInput(NOT_DEPLOYED)).toEqual({ status: ResourceStatus.UNSPECIFIED, notDeployed: true });
 		expect(statusInput(ALL)).toEqual({ status: ResourceStatus.UNSPECIFIED, notDeployed: false });
 		expect(statusInput(DRAFT)).toEqual({ status: ResourceStatus.UNSPECIFIED, notDeployed: false });
@@ -26,15 +27,17 @@ describe("statusCounts", () => {
 			statuses: [
 				{ status: ResourceStatus.HEALTHY, count: 3 },
 				{ status: ResourceStatus.DEGRADED, count: 1 },
+				{ status: ResourceStatus.PAUSED, count: 4 },
 			],
 			notDeployed: 2,
 		});
-		expect(Object.fromEntries(statusCounts(6, facets, 1))).toEqual({
-			[ALL]: 6,
+		expect(Object.fromEntries(statusCounts(10, facets, 1))).toEqual({
+			[ALL]: 10,
 			[DRAFT]: 1,
 			[NOT_DEPLOYED]: 2,
 			healthy: 3,
 			degraded: 1,
+			paused: 4,
 		});
 	});
 
