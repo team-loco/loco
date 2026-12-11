@@ -155,12 +155,6 @@ func TestListEnvironmentProblemsOrdersWorstThenOldest(t *testing.T) {
 	if first.GetResourceCount() != 5 || len(first.GetProblems()) != 2 || first.GetNextPageToken() == "" {
 		t.Fatalf("first page = %v, want 2 of the problems of 5 resources and a next page", first)
 	}
-	attention := f.list(t, &resourcev1.ListWorkspaceResourcesRequest{
-		EnvironmentId: f.envID.String(), PageSize: 1, IncludeAttentionCount: true,
-	})
-	if attention.GetAttentionCount() != first.GetResourceCount() {
-		t.Errorf("attention count %d, problems count %d", attention.GetAttentionCount(), first.GetResourceCount())
-	}
 }
 
 func TestListEnvironmentProblemsReportsWhatTheResourcePageShows(t *testing.T) {

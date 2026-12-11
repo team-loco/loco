@@ -1,5 +1,13 @@
 import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { type EnvironmentStatus, type RegionStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { create } from "@bufbuild/protobuf";
+import {
+	type EnvironmentStatus,
+	type RegionStatus,
+	RegionStatusSchema,
+	type Resource,
+	type ResourceProblem,
+	ResourceStatus,
+} from "@gen/loco/resource/v1/resource_pb";
 
 export function environmentStatus(
 	resource: Resource,
@@ -21,4 +29,26 @@ export function rolloutState(regions: readonly RegionStatus[]): Rollout | undefi
 export function environmentDomain(resource: Resource, environmentId?: string): string | null {
 	const domain = resource.domains.find((d) => environmentId === undefined || d.environmentId === environmentId);
 	return domain?.domain ?? null;
+}
+
+/** The rollout a problem's region is in: only a region still serving, which is healthy or degraded, has one. */
+export function problemRollout(problem: ResourceProblem): Rollout | undefined {
+	if (problem.status !== ResourceStatus.HEALTHY && problem.status !== ResourceStatus.DEGRADED) return undefined;
+	const serving = { placementStatus: problem.placementStatus, readyReplicas: 1 };
+	return rolloutState([create(RegionStatusSchema, serving)]);
+}
+
+function unhealthy(status: ResourceStatus): boolean {
+	return (
+		status === ResourceStatus.DEGRADED || status === ResourceStatus.UNAVAILABLE || status === ResourceStatus.UNKNOWN
+	);
+}
+
+/** Whether a region has a problem: the rule `region_problem` applies in the API. */
+export function needsAttention(region: RegionStatus): boolean {
+	return (
+		unhealthy(region.status) ||
+		region.placementStatus === PlacementStatus.FAILED ||
+		region.placementStatus === PlacementStatus.CRASHED
+	);
 }

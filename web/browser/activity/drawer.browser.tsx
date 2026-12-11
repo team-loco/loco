@@ -7,7 +7,7 @@ import {
 	PlacementStatus,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventSchema, EventService, type Event } from "@gen/loco/event/v1/event_pb";
-import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderConsole } from "../fixture";
@@ -120,6 +120,47 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain("esc");
 	await close.click();
 	await expect.element(scoped).not.toBeInTheDocument();
+});
+
+test("the activity drawer counts and lists the environment's problems from the server", async () => {
+	const { api } = drawerApi();
+	const problem = (resource: (typeof resources)[number], status: ResourceStatus, placementStatus: PlacementStatus) => ({
+		resourceId: resource.id,
+		name: resource.name,
+		slug: resource.slug,
+		description: `${resource.name} service`,
+		region: "us-ca-1",
+		status,
+		placementStatus,
+		message: `${resource.name} is unwell`,
+		since: timestampFromMs(Date.now() - 3 * 3600_000),
+	});
+	api.on(ResourceService, {
+		listEnvironmentProblems: (request) => ({
+			resourceCount: 2,
+			problems:
+				request.pageSize === 1
+					? []
+					: [
+							problem(resources[0]!, ResourceStatus.DEGRADED, PlacementStatus.FAILED),
+							problem(resources[1]!, ResourceStatus.UNAVAILABLE, PlacementStatus.CRASHED),
+						],
+		}),
+	});
+	await setup(api);
+	await expect.element(page.getByRole("button", { name: "Workspace activity, 2 active", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Workspace activity, 2 active", exact: true }).click();
+	const first = drawer().getByRole("listitem").filter({ hasText: "svc-1 is unwell" });
+	await expect.element(first.getByText("started 3h ago", { exact: true })).toBeVisible();
+	await expect.element(first.getByText("Update failed, previous version still serving")).toBeVisible();
+	await expect.element(first.getByText("us-ca-1", { exact: true })).toBeVisible();
+	const second = drawer().getByRole("listitem").filter({ hasText: "svc-2 is unwell" });
+	await expect.element(second.getByText("Unavailable", { exact: true })).toBeVisible();
+	await expect.element(second.getByText("Update failed", { exact: false })).not.toBeInTheDocument();
+	await drawer().getByRole("button", { name: "Resource: All resources", exact: true }).click();
+	await page.getByRole("menuitemradio", { name: "svc-2", exact: true }).click();
+	await expect.element(page.getByText("svc-1 is unwell", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("svc-2 is unwell", { exact: true })).toBeVisible();
 });
 
 test("warning toasts expire while failed deployments persist", async () => {

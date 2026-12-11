@@ -6,18 +6,9 @@ import {
 	PlacementStatus,
 	type Replica,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { type Resource, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
 import type { Glyph } from "@/components/design/StatusGlyph";
-import type { Alert } from "@/lib/alerts";
-import {
-	deploymentBuild,
-	deploymentProblem,
-	desiredReplicas,
-	isInFlight,
-	placementPhase,
-} from "@/lib/deployment-utils";
-import { environmentStatus } from "@/lib/resource-status";
+import { deploymentBuild, deploymentProblem, desiredReplicas, isInFlight } from "@/lib/deployment-utils";
 import { formatDuration, formatRelative, maybeTsMs, readyMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
@@ -123,31 +114,6 @@ export function finishedLabel(d: Deployment, nowMs: number): string {
 	const created = maybeTsMs(d.createdAt) ?? nowMs;
 	const end = readyMs(d) ?? maybeTsMs(d.completedAt) ?? created;
 	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, { past: true })}`;
-}
-
-/** The resource/region keys of the deployments in flight. */
-export function runningDeployRegions(deployments: readonly Deployment[]): Set<string> {
-	return new Set(
-		deployments
-			.filter((d) => isInFlight(d.status))
-			.flatMap((d) => d.placements.map((p) => `${d.resourceId}/${p.region}`)),
-	);
-}
-
-/** The resource/region keys whose live placement in the environment is in flight. */
-export function rollingOutRegions(resources: readonly Resource[], environmentId: string): Set<string> {
-	return new Set(
-		resources.flatMap((resource) =>
-			(environmentStatus(resource, environmentId)?.regions ?? [])
-				.filter((r) => isInFlight(placementPhase(r.placementStatus)))
-				.map((r) => `${resource.id}/${r.region}`),
-		),
-	);
-}
-
-/** Drops a rollout alert when a deploy card already shows that rollout. */
-export function withoutRunningDeploys(alerts: readonly Alert[], running: ReadonlySet<string>): Alert[] {
-	return alerts.filter((a) => a.status !== ResourceStatus.DEPLOYING || !running.has(a.key));
 }
 
 export function rolloutReadyLabel(d: Deployment, count = readyCount(d)): string {

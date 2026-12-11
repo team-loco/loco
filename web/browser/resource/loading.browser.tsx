@@ -26,7 +26,8 @@ test("delayed environments and metrics show loading states without repeating ide
 		const idleStream = api.hold<never>();
 		api
 			.on(ResourceService, {
-				listWorkspaceResources: () => ({ resources: [fixture.state.resource], attentionCount: 2 }),
+				listWorkspaceResources: () => ({ resources: [fixture.state.resource] }),
+				listEnvironmentProblems: () => ({ resourceCount: 2 }),
 			})
 			.on(EnvironmentService, { listEnvironments: async () => await environments.response })
 			.on(ObservabilityService, { queryMetrics: async () => await metrics.response })
@@ -62,9 +63,9 @@ test("delayed environments and metrics show loading states without repeating ide
 			);
 			expect(new Set(keys).size, `${method} repeats an identical request`).toBe(keys.length);
 		}
-		expect(
-			api.requests(ResourceService, "listWorkspaceResources").filter((request) => request.includeAttentionCount),
-		).toMatchObject([{ workspaceId: "ws-1", environmentId: "env-1", pageSize: 1 }]);
+		expect(api.requests(ResourceService, "listEnvironmentProblems")).toMatchObject([
+			{ workspaceId: "ws-1", environmentId: "env-1", pageSize: 1 },
+		]);
 	} finally {
 		notifyManager.setNotifyFunction((callback) => {
 			callback();

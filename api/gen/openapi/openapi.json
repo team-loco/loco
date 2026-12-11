@@ -23472,11 +23472,6 @@
             "title": "resource_ids",
             "maxItems": 100,
             "description": "Only these resources. They also limit the resources the facets count."
-          },
-          "includeAttentionCount": {
-            "type": "boolean",
-            "title": "include_attention_count",
-            "description": "Counts visible resources with active runtime problems in this environment, limited by\n resource_ids and ignoring paging, query and facet filters."
           }
         },
         "title": "ListWorkspaceResourcesRequest",
@@ -23508,12 +23503,6 @@
             "title": "facets",
             "description": "Set when include_facets is.",
             "$ref": "#/components/schemas/loco.resource.v1.ResourceFacets"
-          },
-          "attentionCount": {
-            "type": "integer",
-            "title": "attention_count",
-            "format": "int32",
-            "description": "Set with include_attention_count. Capped like total_count."
           }
         },
         "title": "ListWorkspaceResourcesResponse",
