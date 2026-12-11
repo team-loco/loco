@@ -18,6 +18,7 @@ import (
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
@@ -26,13 +27,17 @@ import (
 const auditStreamPollSpan = "audit.stream.poll"
 
 type AuditServer struct {
-	queries genDb.Querier
-	authz   *authz.Authorizer
-	poll    time.Duration
+	queries  genDb.Querier
+	authz    *authz.Authorizer
+	notifier *pgnotify.Notifier
+	poll     time.Duration
 }
 
-func NewAuditServer(queries genDb.Querier) *AuditServer {
-	return &AuditServer{queries: queries, poll: streamPollInterval, authz: authz.New(queries)}
+// NewAuditServer streams audit records as notifier wakes it, and polls at the notifier's interval.
+func NewAuditServer(queries genDb.Querier, notifier *pgnotify.Notifier) *AuditServer {
+	return &AuditServer{
+		queries: queries, authz: authz.New(queries), notifier: notifier, poll: notifier.PollInterval(),
+	}
 }
 
 func (s *AuditServer) ListAudit(
@@ -140,6 +145,8 @@ func (s *AuditServer) streamAudit(
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
+	listener := s.notifier.Listen(query.StreamKey())
+	defer listener.Close()
 	// The stream sends only when records arrive; open it for the client before the first one.
 	if err = sendHeaders(); err != nil {
 		return err
@@ -172,6 +179,7 @@ func (s *AuditServer) streamAudit(
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-listener.Wake():
 		case <-ticker.C:
 		}
 	}

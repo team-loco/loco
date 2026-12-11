@@ -405,6 +405,32 @@ func (q *Queries) LockEventStreamCounter(ctx context.Context) (int64, error) {
 	return position, err
 }
 
+const notifyPublishedRecords = `-- name: NotifyPublishedRecords :exec
+SELECT pg_notify(k.channel, k.key::text) FROM (
+    SELECT $1::text AS channel,
+        unnest(ARRAY[e.org_id, e.workspace_id, e.resource_id, '00000000-0000-0000-0000-000000000000'::uuid]) AS key
+    FROM events e WHERE e.stream_position > $2::bigint
+    UNION
+    SELECT $3::text,
+        unnest(ARRAY[a.org_id, a.workspace_id, a.resource_id, '00000000-0000-0000-0000-000000000000'::uuid])
+    FROM audit_log a WHERE a.stream_position > $2::bigint
+) k
+WHERE k.key IS NOT NULL
+`
+
+type NotifyPublishedRecordsParams struct {
+	EventsChannel string `json:"eventsChannel"`
+	AfterPosition int64  `json:"afterPosition"`
+	AuditChannel  string `json:"auditChannel"`
+}
+
+// Notifies the routing keys of the records published after after_position: the nil UUID, and each record's
+// organization, workspace and resource. The payload names scopes only; streams read the records themselves.
+func (q *Queries) NotifyPublishedRecords(ctx context.Context, arg NotifyPublishedRecordsParams) error {
+	_, err := q.db.Exec(ctx, notifyPublishedRecords, arg.EventsChannel, arg.AfterPosition, arg.AuditChannel)
+	return err
+}
+
 const publishEvents = `-- name: PublishEvents :one
 WITH unpublished AS (
     SELECT u.seq FROM (

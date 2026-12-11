@@ -26,6 +26,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
@@ -68,18 +69,41 @@ func newEventFixture(t *testing.T) *eventFixture {
 	queries := genDb.New(pool)
 	machine := testMachine(queries)
 	tn := seedTenant(t, pool, queries, auditOwnerEmail, "acme")
+	eventNotifier := startRecordNotifier(t, pool, events.EventsChannel)
+	auditNotifier := startRecordNotifier(t, pool, events.AuditChannel)
 	return &eventFixture{
 		pool:        pool,
 		queries:     queries,
 		tenant:      tn,
 		machine:     machine,
-		events:      NewEventServer(pool, queries),
-		adminEvents: NewEventAdminServer(pool, queries),
-		audit:       NewAuditServer(queries),
-		adminAudit:  NewAuditAdminServer(NewAuditServer(queries)),
+		events:      NewEventServer(pool, queries, eventNotifier),
+		adminEvents: NewEventAdminServer(pool, queries, eventNotifier),
+		audit:       NewAuditServer(queries, auditNotifier),
+		adminAudit:  NewAuditAdminServer(NewAuditServer(queries, auditNotifier)),
 		owner:       tn.owner(t),
 		orgID:       tn.orgID.String(),
 	}
+}
+
+// startRecordNotifier listens on channel until the test ends, with a fallback poll longer than any test.
+func startRecordNotifier(t *testing.T, pool *pgxpool.Pool, channel string) *pgnotify.Notifier {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	notifier := pgnotify.New(pool.Config().ConnConfig, channel, time.Hour)
+	if err := notifier.Connect(ctx); err != nil {
+		cancel()
+		t.Fatalf("listen on %s: %v", channel, err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		notifier.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return notifier
 }
 
 func eventTypes(list []*eventv1.Event) []string {

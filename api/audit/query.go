@@ -33,6 +33,16 @@ type Query struct {
 	Limit   int32
 }
 
+// StreamKey is the routing key events.Publish notifies for every record q selects: its resource or
+// organization, or the nil UUID for a query across organizations. A workspace query also selects its
+// organization's own records, so it routes by organization.
+func (q Query) StreamKey() uuid.UUID {
+	if q.ResourceID != nil {
+		return *q.ResourceID
+	}
+	return q.OrgID
+}
+
 // Entry is a stored audit record and the name of its organization: the organization's name, or the
 // name a record about a deleted organization holds.
 type Entry = genDb.ListAuditRecordsRow

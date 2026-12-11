@@ -22,6 +22,7 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
@@ -31,7 +32,6 @@ import (
 const (
 	defaultEventPage    = 100
 	streamBatch         = 500
-	streamPollInterval  = time.Second
 	eventStreamPollSpan = "events.stream.poll"
 	cursorBytes         = 8
 )
@@ -59,9 +59,10 @@ func decodeEventPosition(cursor string) (eventPosition, error) {
 }
 
 type eventReader struct {
-	db      genDb.DBTX
-	queries genDb.Querier
-	poll    time.Duration
+	db       genDb.DBTX
+	queries  genDb.Querier
+	notifier *pgnotify.Notifier
+	poll     time.Duration
 }
 
 type EventServer struct {
@@ -69,8 +70,9 @@ type EventServer struct {
 	authz *authz.Authorizer
 }
 
-func NewEventServer(db genDb.DBTX, queries genDb.Querier) *EventServer {
-	reader := eventReader{db: db, queries: queries, poll: streamPollInterval}
+// NewEventServer streams events as notifier wakes it, and polls at the notifier's interval.
+func NewEventServer(db genDb.DBTX, queries genDb.Querier, notifier *pgnotify.Notifier) *EventServer {
+	reader := eventReader{db: db, queries: queries, notifier: notifier, poll: notifier.PollInterval()}
 	return &EventServer{
 		eventReader: reader,
 		authz:       authz.New(queries),
@@ -454,6 +456,8 @@ func (s *eventReader) streamEvents(
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
 	}
+	listener := s.notifier.Listen(query.StreamKey())
+	defer listener.Close()
 	// The stream sends only when events arrive; open it for the client before the first one.
 	if err = stream.sendHeaders(); err != nil {
 		return err
@@ -491,6 +495,7 @@ func (s *eventReader) streamEvents(
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-listener.Wake():
 		case <-ticker.C:
 		}
 	}

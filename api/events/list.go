@@ -35,6 +35,19 @@ type Query struct {
 	Limit  int32
 }
 
+// StreamKey is the routing key Publish notifies for every event q selects: its resource, workspace or
+// organization, or the nil UUID for a query across organizations.
+func (q Query) StreamKey() uuid.UUID {
+	switch {
+	case q.ResourceID != nil:
+		return *q.ResourceID
+	case q.WorkspaceID != nil:
+		return *q.WorkspaceID
+	default:
+		return q.OrgID
+	}
+}
+
 // Filter keeps the events whose value for each key set is one of that key's values; an unset key keeps
 // every event. Resources are resource names.
 type Filter struct {
