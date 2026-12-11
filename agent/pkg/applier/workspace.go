@@ -21,6 +21,8 @@ func (a *Applier) KeepWorkspaces(
 	kept []*agentv1.KeepWorkspaces_Environment,
 	orphanIDs []string,
 ) error {
+	a.pruning.Lock()
+	defer a.pruning.Unlock()
 	// Read sources first so a newly staged Secret follows its Placement in the snapshot.
 	var secrets corev1.SecretList
 	if err := a.client.List(

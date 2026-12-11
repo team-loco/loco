@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"sync"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -44,6 +45,9 @@ type Applier struct {
 	namespacePrefix string
 	pullSecrets     *registrycred.Manager
 	namespace       string
+	// pruning keeps a prune from seeing an apply's namespace without its Placement; applies share it
+	// and a prune holds it alone.
+	pruning sync.RWMutex
 }
 
 // New creates a new Applier for the given cluster config.
@@ -119,6 +123,8 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 	}
 
 	name := locoControllerV1.PlacementName(placement.ResourceID)
+	a.pruning.RLock()
+	defer a.pruning.RUnlock()
 	return retry.OnError(retry.DefaultRetry, isWriteRace, func() error {
 		if err := a.ensureNamespace(ctx, payload.AppSpec); err != nil {
 			return err
