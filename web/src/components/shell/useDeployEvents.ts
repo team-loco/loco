@@ -1,5 +1,6 @@
 import { createClient } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
+import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { EventService, type Event } from "@gen/loco/event/v1/event_pb";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +21,7 @@ const DEPLOY_EVENT_TYPES = [
 /**
  * Streams the environment's deployment events from `sinceMs` on while the tab is visible, and hands each batch to
  * `onEvents`. Each batch refetches the deployment lists on screen and turns the result on, so the shell starts
- * reading deployments only once one changes; a new deployment also refetches the resource list, for its name.
+ * reading deployments only once one changes; a new deployment also refetches the resource list, for its name, and the environment list, for which environments can be deleted.
  * A tab that becomes visible again streams from then on and refetches the deployments once to catch up.
  */
 export function useDeployEvents(
@@ -42,8 +43,12 @@ export function useDeployEvents(
 			void queryClient.invalidateQueries({
 				queryKey: createConnectQueryKey({ schema: listDeployments, cardinality: "finite" }),
 			});
-			if (events.some((e) => e.type === "deployment.created"))
+			if (events.some((e) => e.type === "deployment.created")) {
 				void queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, workspaceId) });
+				void queryClient.invalidateQueries({
+					queryKey: createConnectQueryKey({ schema: listEnvironments, input: { workspaceId }, cardinality: "finite" }),
+				});
+			}
 		};
 		let abort: AbortController | null = null;
 		const open = (fromMs: number) => {

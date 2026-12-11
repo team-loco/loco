@@ -36,6 +36,13 @@ message Environment {
   int64 revision = 9;
   // name is the label the dashboard shows.
   string name = 10;
+  // deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in
+  // the environment, whatever its status. Set on GetEnvironment and, for a caller who can read the
+  // workspace, on ListEnvironments.
+  bool deletable = 11;
+  // deployed_resource_count is the number of resources with a deployment in the environment. Set
+  // wherever deletable is set.
+  int64 deployed_resource_count = 12;
 }
 
 // CreateEnvironmentRequest is the request to create a new environment.

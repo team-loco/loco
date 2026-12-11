@@ -1,16 +1,6 @@
 import type { ReactNode } from "react";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
-
-export function resourcesPerEnvironment(resources: readonly Resource[]): Map<string, number> {
-	const counts = new Map<string, number>();
-	for (const resource of resources) {
-		const envIds = new Set(resource.environmentStatuses.map((s) => s.environmentId));
-		for (const id of envIds) counts.set(id, (counts.get(id) ?? 0) + 1);
-	}
-	return counts;
-}
 
 const SHOWN_SECRETS = 5;
 

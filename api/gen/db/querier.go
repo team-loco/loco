@@ -44,8 +44,8 @@ type Querier interface {
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
+	CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
-	CountDeploymentsByEnvironment(ctx context.Context, environmentID uuid.UUID) (int64, error)
 	CountEntityAPITokens(ctx context.Context, arg CountEntityAPITokensParams) (int64, error)
 	// The events per value of each facet key, over the newest row_limit events the scope selects.
 	CountEventFacets(ctx context.Context, arg CountEventFacetsParams) ([]CountEventFacetsRow, error)

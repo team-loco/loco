@@ -1,6 +1,6 @@
 import { charCount, clampChars } from "@/lib/characters";
 import { withCode } from "@/components/design/InlineCode";
-import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
 import { type Environment } from "@gen/loco/environment/v1/environment_pb";
 import {
 	createEnvironment,
@@ -8,7 +8,7 @@ import {
 	listEnvironments,
 	updateEnvironment,
 } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
-import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { BoxIcon, LockIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 import { Link } from "react-router";
@@ -26,7 +26,6 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { Textarea } from "@/components/design/Textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { resourcesPath, secretsPath, withEnv } from "@/lib/routes";
-import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -34,7 +33,7 @@ import { LimitedAction, LimitUsageCount } from "@/components/design/LimitedActio
 import { useOrgLimits } from "@/hooks/useOrgLimits";
 import { limitReason, limitUsage } from "@/lib/limits";
 
-import { deleteDescription, resourcesPerEnvironment } from "./environments";
+import { deleteDescription } from "./environments";
 import { SettingsCard, SettingsSection } from "./parts";
 
 const MAX_DESCRIPTION = 256;
@@ -157,10 +156,8 @@ export function EnvironmentsSection({
 	canWrite: boolean;
 	canAdmin: boolean;
 }) {
-	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const envsQuery = useQuery(listEnvironments, { workspaceId });
-	const resourcesQuery = useTanstackQuery(workspaceResourcesOptions(transport, workspaceId, "workspace"));
 	const remove = useMutation(deleteEnvironment);
 	const [editing, setEditing] = useState<Environment | "new" | null>(null);
 	const [deleting, setDeleting] = useState<Environment | null>(null);
@@ -174,7 +171,6 @@ export function EnvironmentsSection({
 			? null
 			: limitUsage(environments.length, limits?.environmentsPerWorkspace, "environments", "workspace");
 	const createBlocked = canWrite ? limitReason(usage) : `Requires Write on ${workspaceName}`;
-	const counts = resourcesPerEnvironment(resourcesQuery.data?.resources ?? []);
 	const envsKey = createConnectQueryKey({ schema: listEnvironments, input: { workspaceId }, cardinality: "finite" });
 	const permissionNote = !canWrite
 		? withCode`Requires Write on ${workspaceName} to add or edit environments.`
@@ -184,9 +180,8 @@ export function EnvironmentsSection({
 
 	const deleteBlocked = (env: Environment): string | null => {
 		if (!canAdmin) return `Requires Admin on ${workspaceName}`;
-		if (resourcesQuery.isPending) return "Checking for resources";
-		const n = counts.get(env.id) ?? 0;
-		return n > 0 ? `${env.name} still runs ${pluralize(n, "resource")}` : null;
+		if (env.deletable) return null;
+		return `${env.name} has deployments of ${pluralize(Number(env.deployedResourceCount), "resource")}`;
 	};
 
 	const table = useDataTable("environments", {

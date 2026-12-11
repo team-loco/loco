@@ -26,8 +26,11 @@ RETURNING *;
 -- name: DeleteEnvironment :exec
 DELETE FROM environments WHERE id = $1;
 
--- name: CountDeploymentsByEnvironment :one
-SELECT COUNT(*) FROM deployment_requests WHERE environment_id = $1;
+-- name: CountDeployedResourcesByEnvironment :many
+SELECT environment_id, COUNT(DISTINCT resource_id)::bigint AS resource_count
+FROM deployment_requests
+WHERE environment_id = ANY(sqlc.arg('environment_ids')::uuid[])
+GROUP BY environment_id;
 
 -- name: BumpEnvironmentRevision :exec
 UPDATE environments

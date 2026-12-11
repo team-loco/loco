@@ -36,9 +36,16 @@ type Environment struct {
 	UpdatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	Revision    int64                  `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
 	// name is the label the dashboard shows.
-	Name          string `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Name string `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
+	// deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in
+	// the environment, whatever its status. Set on GetEnvironment and, for a caller who can read the
+	// workspace, on ListEnvironments.
+	Deletable bool `protobuf:"varint,11,opt,name=deletable,proto3" json:"deletable,omitempty"`
+	// deployed_resource_count is the number of resources with a deployment in the environment. Set
+	// wherever deletable is set.
+	DeployedResourceCount int64 `protobuf:"varint,12,opt,name=deployed_resource_count,json=deployedResourceCount,proto3" json:"deployed_resource_count,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Environment) Reset() {
@@ -132,6 +139,20 @@ func (x *Environment) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *Environment) GetDeletable() bool {
+	if x != nil {
+		return x.Deletable
+	}
+	return false
+}
+
+func (x *Environment) GetDeployedResourceCount() int64 {
+	if x != nil {
+		return x.DeployedResourceCount
+	}
+	return 0
 }
 
 // CreateEnvironmentRequest is the request to create a new environment.
@@ -623,7 +644,7 @@ var File_loco_environment_v1_environment_proto protoreflect.FileDescriptor
 
 const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\n" +
-	"%loco/environment/v1/environment.proto\x12\x13loco.environment.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd0\x02\n" +
+	"%loco/environment/v1/environment.proto\x12\x13loco.environment.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa6\x03\n" +
 	"\vEnvironment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x12\n" +
@@ -637,7 +658,9 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1a\n" +
 	"\brevision\x18\t \x01(\x03R\brevision\x12\x12\n" +
 	"\x04name\x18\n" +
-	" \x01(\tR\x04nameB\x0e\n" +
+	" \x01(\tR\x04name\x12\x1c\n" +
+	"\tdeletable\x18\v \x01(\bR\tdeletable\x126\n" +
+	"\x17deployed_resource_count\x18\f \x01(\x03R\x15deployedResourceCountB\x0e\n" +
 	"\f_description\"\xbe\x01\n" +
 	"\x18CreateEnvironmentRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x12\n" +
