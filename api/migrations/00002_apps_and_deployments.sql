@@ -530,7 +530,7 @@ CREATE TABLE
     );
 
 -- A deployment's regional state is its current placement, pending build, or last result.
--- Computed per deployment, so a query that names its deployments reads only their rows.
+-- Each deployment's regions come from rows looked up by its ID.
 CREATE VIEW deployment_regions AS
 SELECT d.id AS deployment_id, i.cluster_id, i.region,
        CASE WHEN resource.type = 'job' THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,

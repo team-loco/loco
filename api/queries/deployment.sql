@@ -93,7 +93,7 @@ UPDATE placements p SET pending_deployment_id = NULL WHERE p.pending_deployment_
 -- name: ListRunningPlacements :many
 -- The placement each of the resources runs in the environment on each cluster: the newest one handed to the
 -- cluster that has been deployed and is still live, with its reported ready and desired replica counts. A
--- deploy cancels a placement that was never deployed, so its replicas are not counted as running.
+-- placement that was never deployed does not count as running: a deploy cancels it.
 SELECT DISTINCT ON (d.resource_id, dp.cluster_id) d.resource_id, dp.cluster_id, dp.desired_replicas,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
        COALESCE((observed.snapshot->>'desiredReplicas')::int, 0)::int AS observed_desired_replicas
