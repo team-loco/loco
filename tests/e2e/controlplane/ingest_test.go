@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -133,31 +134,30 @@ func (cp *controlPlane) checkIngest(t *testing.T) {
 	platform.Eventually(
 		t,
 		ingestTimeout,
-		"the API trace linked to an Envoy span in the system tenant",
+		"the API span continuing a gateway span in the system tenant",
 		func(ctx context.Context) error {
 			count, err := c.Kubectl(ctx, "-n", cp.namespace, "exec", pod, "-c", "clickhouse", "--", "clickhouse-client",
 				"--user", reader, "--password", readerPassword,
-				"-q", fmt.Sprintf(`SELECT count() FROM
-				(SELECT WorkspaceId, arrayJoin(arrayZip("Links.TraceId", "Links.SpanId")) AS link
-				 FROM loco_obs.otel_traces WHERE ServiceName = 'loco-api') AS api
+				"-q", fmt.Sprintf(`SELECT count() FROM loco_obs.otel_traces AS api
 				INNER JOIN loco_obs.otel_traces AS gateway
-				ON api.link.1 = gateway.TraceId AND api.link.2 = gateway.SpanId
-				WHERE gateway.TraceId = '%s' AND gateway.ServiceName = 'loco-gateway'
+				ON api.TraceId = gateway.TraceId AND api.ParentSpanId = gateway.SpanId
+				WHERE api.ServiceName = 'loco-api' AND gateway.ServiceName = 'loco-gateway'
+				AND api.Timestamp > now() - INTERVAL 10 MINUTE
 				AND api.WorkspaceId = '%s' AND gateway.WorkspaceId = '%s'`,
-					traceID, systemtenant.WorkspaceID, systemtenant.WorkspaceID))
+					systemtenant.WorkspaceID, systemtenant.WorkspaceID))
 			if err == nil && strings.TrimSpace(count) == "0" {
-				return fmt.Errorf("no API trace links to an Envoy span in trace %s", traceID)
-			}
-			if err == nil {
-				t.Logf(
-					"gateway trace %s: %s API spans link to stored gateway spans in the system tenant",
-					traceID,
-					strings.TrimSpace(count),
-				)
+				return errors.New("no API span is a child of a gateway span")
 			}
 			return err
 		},
 	)
+	forged, forgedErr := c.Kubectl(
+		t.Context(), "-n", cp.namespace, "exec", pod, "-c", "clickhouse", "--", "clickhouse-client",
+		"--user", reader, "--password", readerPassword,
+		"-q", fmt.Sprintf("SELECT count() FROM loco_obs.otel_traces WHERE TraceId = '%s'", traceID))
+	if forgedErr != nil || strings.TrimSpace(forged) != "0" {
+		t.Fatalf("spans in the client-sent trace id = %q (%v), want 0", forged, forgedErr)
+	}
 	cp.checkNodeLogs(t, reader, readerPassword, pod)
 	cp.checkPlatformCollection(t, reader, readerPassword, pod)
 	cp.checkCoLocatedCollection(t, reader, readerPassword, pod)

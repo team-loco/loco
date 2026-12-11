@@ -318,7 +318,7 @@ func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
 	var ingest, insert sdktrace.ReadOnlySpan
 	for _, span := range recorder.Ended() {
 		switch span.Name() {
-		case ingestLogsSpan:
+		case "ingest.logs":
 			ingest = span
 		case insertSpanName:
 			insert = span
@@ -343,8 +343,12 @@ func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
 func TestIngestSpanContinuesTheRequestTraceOnlyWhenItsParentIsTrusted(t *testing.T) {
 	const callerTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
 	const callerSpan = "00f067aa0ba902b7"
-	for _, trusted := range []bool{true, false} {
-		t.Run(map[bool]string{true: "trusted", false: "untrusted"}[trusted], func(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		trusted bool
+	}{{"trusted", true}, {"untrusted", false}} {
+		trusted := tc.trusted
+		t.Run(tc.name, func(t *testing.T) {
 			recorder := tracetest.NewSpanRecorder()
 			installTracing(t, sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
 			previous := otel.GetTextMapPropagator()
@@ -364,7 +368,7 @@ func TestIngestSpanContinuesTheRequestTraceOnlyWhenItsParentIsTrusted(t *testing
 			}
 			var ingest sdktrace.ReadOnlySpan
 			for _, span := range recorder.Ended() {
-				if span.Name() == ingestLogsSpan {
+				if span.Name() == "ingest.logs" {
 					ingest = span
 				}
 			}
