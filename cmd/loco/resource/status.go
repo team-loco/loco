@@ -316,10 +316,8 @@ func placementLabel(phase deploymentv1.PlacementStatus) string {
 }
 
 func publicURLLabel(resource *resourcev1.Resource, environmentID string) string {
-	for _, domain := range resource.GetDomains() {
-		if domain.GetEnvironmentId() == environmentID {
-			return "https://" + domain.GetDomain()
-		}
+	if url := publicURL(resource, environmentID); url != "" {
+		return url
 	}
 	return "none"
 }

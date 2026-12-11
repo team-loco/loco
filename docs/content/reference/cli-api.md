@@ -42,7 +42,7 @@ loco config --help
 | `loco events list` | List and follow the [events](../operations/applications.md) of a workspace's resources in one environment |
 | `loco secret` | Set, remove and list an environment's secrets |
 | `loco token` | Manage API tokens; creating one requires a saved login, and owned tokens require owner admin access |
-| `loco web` | Open the configured dashboard |
+| `loco web` | Open the current workspace's dashboard |
 | `loco config` | Manage local CLI settings |
 | `loco update` | Update the installed CLI |
 | `loco completion` | Generate shell completions |

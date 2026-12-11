@@ -20,6 +20,7 @@ func BuildResourceCmd() *cobra.Command {
 		newRestartCmd(),
 		newCancelCmd(),
 		newStatusCmd(),
+		newOpenCmd(),
 		newLogsCmd(),
 		event.NewResourceEventsCmd(),
 		newDestroyCmd(),
