@@ -14,7 +14,10 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/runtime"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -172,4 +175,70 @@ var _ = Describe("Apiserver calls per reconcile", func() {
 		}, routeManagerWait, routeManagerPoll).Should(Succeed())
 		f.settle()
 	})
+
+	It("re-applies a Service deleted after its apply in the same reconcile", func() {
+		f := startCachedPlacements("ws-mid-delete", "mid-delete")
+		f.settle()
+		app := f.apps[0]
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(app), app)).To(Succeed())
+		app.Annotations[loco.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, app)).To(Succeed())
+		key := client.ObjectKey{Namespace: f.namespace, Name: testAppName(app)}
+		cached := f.r.Client
+		hook := &serviceDeletedAfterApply{Client: cached, key: key, cache: f.cache}
+		f.r.Client = hook
+		_, err := f.r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hook.deleted).To(BeTrue())
+		f.r.Client = cached
+		Eventually(func(g Gomega) {
+			_, err := f.r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, key, &corev1.Service{})).To(Succeed())
+		}, routeManagerWait, routeManagerPoll).Should(Succeed())
+	})
+
+	It("restores a Deployment owner reference an outside edit removed", func() {
+		f := startCachedPlacements("ws-outside-owner", "outside-owner")
+		f.settle()
+		key := client.ObjectKey{Namespace: f.namespace, Name: testAppName(f.apps[0])}
+		deployment := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, key, deployment)).To(Succeed())
+		Expect(deployment.OwnerReferences).NotTo(BeEmpty())
+		deployment.OwnerReferences = nil
+		Expect(k8sClient.Update(ctx, deployment)).To(Succeed())
+		Eventually(func(g Gomega) {
+			_, err := f.r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.apps[0])})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, key, deployment)).To(Succeed())
+			g.Expect(deployment.OwnerReferences).NotTo(BeEmpty())
+		}, routeManagerWait, routeManagerPoll).Should(Succeed())
+		f.settle()
+	})
 })
+
+// serviceDeletedAfterApply deletes the Placement's Service after its first apply, once the cache has seen it go.
+type serviceDeletedAfterApply struct {
+	client.Client
+	key     client.ObjectKey
+	cache   client.Client
+	deleted bool
+}
+
+func (c *serviceDeletedAfterApply) Apply(
+	ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption,
+) error {
+	if err := c.Client.Apply(ctx, obj, opts...); err != nil {
+		return err
+	}
+	svc, ok := obj.(*corev1ac.ServiceApplyConfiguration)
+	if !ok || c.deleted || *svc.Name != c.key.Name {
+		return nil
+	}
+	c.deleted = true
+	Expect(k8sClient.Delete(ctx, &corev1.Service{Name: c.key.Name, Namespace: c.key.Namespace})).To(Succeed())
+	Eventually(func() bool {
+		return apierrors.IsNotFound(c.cache.Get(ctx, c.key, &corev1.Service{}))
+	}, routeManagerWait, routeManagerPoll).Should(BeTrue())
+	return nil
+}

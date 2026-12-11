@@ -234,33 +234,34 @@ func (r *PlacementReconciler) reconcileWorkload(
 	app *locov1alpha1.Placement,
 	original *locov1alpha1.Placement,
 ) (ctrl.Result, error) {
-	service := app.Spec.Type != locov1alpha1.ResourceTypeJob
-	// A stopped revision's ReplicaSets are emptied again on every reconcile, which is spec work.
-	if service && stoppedRevision(app) == nil {
-		applied, err := r.appliedSpec(ctx, app)
-		if err != nil {
-			return ctrl.Result{}, err
+	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
+		envSecret, wait, err := r.preparePods(ctx, app)
+		if err != nil || !wait.IsZero() {
+			return wait, err
 		}
-		if applied == app.Status.AppliedSpec {
-			result, stopped, err := r.observeService(ctx, app)
-			if !stopped {
-				trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("loco.reconcile.status_only", true))
-				return result, err
-			}
+		return r.reconcileJob(ctx, app, original, envSecret)
+	}
+	// Taken before the spec steps, so any change after this read, theirs included, sends the next reconcile back.
+	applied, err := r.appliedSpec(ctx, app)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	// A stopped revision's ReplicaSets are emptied again on every reconcile, which is spec work.
+	if applied == app.Status.AppliedSpec && stoppedRevision(app) == nil {
+		result, stopped, observeErr := r.observeService(ctx, app)
+		if !stopped {
+			trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("loco.reconcile.status_only", true))
+			return result, observeErr
 		}
 	}
 	envSecret, wait, err := r.preparePods(ctx, app)
 	if err != nil || !wait.IsZero() {
 		return wait, err
 	}
-	if !service {
-		return r.reconcileJob(ctx, app, original, envSecret)
-	}
 	result, err := r.reconcileService(ctx, app, envSecret)
-	if err != nil {
-		return result, err
+	if err == nil {
+		app.Status.AppliedSpec = applied
 	}
-	app.Status.AppliedSpec, err = r.appliedSpec(ctx, app)
 	return result, err
 }
 

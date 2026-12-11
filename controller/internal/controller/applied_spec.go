@@ -114,7 +114,9 @@ func (r *PlacementReconciler) cachedVersion(ctx context.Context, obj client.Obje
 	switch obj.(type) {
 	case *appsv1.Deployment, *autoscalingv2.HorizontalPodAutoscaler, *v1Gateway.HTTPRoute:
 		// Status writes move these objects' resourceVersion; their generation moves only with the spec.
-		raw, err := json.Marshal([]any{obj.GetUID(), obj.GetGeneration(), obj.GetLabels(), obj.GetAnnotations()})
+		raw, err := json.Marshal([]any{
+			obj.GetUID(), obj.GetGeneration(), obj.GetLabels(), obj.GetAnnotations(), obj.GetOwnerReferences(),
+		})
 		return string(raw), err
 	default:
 		return string(obj.GetUID()) + "/" + obj.GetResourceVersion(), nil

@@ -103,9 +103,12 @@ var _ = Describe("Time-driven rollout transitions", func() {
 		Expect(*deployment.Spec.Replicas).To(BeZero())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
 		Expect(pod.ResourceVersion).To(Equal(originalPodVersion))
-		result, err := seed.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(BeZero(), "completed transition must leave no periodic rollout polling")
+		// The running manager records the applied spec of the stop's own applies, which can conflict with this write.
+		Eventually(func(g Gomega) {
+			result, err := seed.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(BeZero(), "completed transition must leave no periodic rollout polling")
+		}, routeManagerWait, routeManagerPoll).Should(Succeed())
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
 })
