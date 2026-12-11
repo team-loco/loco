@@ -7,7 +7,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	autoscalingv2ac "k8s.io/client-go/applyconfigurations/autoscaling/v2"
 	"k8s.io/utils/ptr"
@@ -27,7 +26,7 @@ func (r *PlacementReconciler) ensureAutoscaler(
 	stopsService := ptr.Deref(deployment.Spec.Paused, false) && ptr.Deref(deployment.Spec.Replicas, 0) == 0
 	if !resources.Scalers.Enabled || stopsService {
 		hpa := &autoscalingv2.HorizontalPodAutoscaler{Name: name, Namespace: namespace}
-		if err := r.Delete(ctx, hpa); err != nil && !apierrors.IsNotFound(err) {
+		if err := r.deleteCached(ctx, hpa); err != nil {
 			return fmt.Errorf("delete autoscaler %s/%s: %w", namespace, name, err)
 		}
 		return nil

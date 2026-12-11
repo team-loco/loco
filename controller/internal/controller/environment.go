@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -52,10 +53,15 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 			}
 			for i := range apps.Items {
 				candidate := &apps.Items[i]
-				if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(candidate), candidate); err != nil {
-					if apierrors.IsNotFound(err) {
-						continue
-					}
+				if !candidate.DeletionTimestamp.IsZero() || candidate.Spec.Validate() != nil {
+					continue
+				}
+				// The cache can still hold a Placement that was deleted or replaced, which must not recreate its environment.
+				err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(candidate), candidate)
+				if apierrors.IsNotFound(err) {
+					continue
+				}
+				if err != nil {
 					return err
 				}
 				if candidate.DeletionTimestamp.IsZero() && candidate.Spec.Validate() == nil {
@@ -68,7 +74,11 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 		if err != nil || app == nil {
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{}, r.ensureEnvironment(ctx, app)
+		err = r.ensureEnvironment(ctx, app)
+		if errors.Is(err, errCacheBehind) {
+			return ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
+		}
+		return ctrl.Result{}, err
 	})
 }
 
@@ -129,7 +139,7 @@ func (r *PlacementReconciler) ensureNamespace(ctx context.Context, app *loco.Pla
 
 	labels := environmentNamespaceLabels(app)
 	current := &corev1.Namespace{}
-	err := r.APIReader.Get(ctx, client.ObjectKey{Name: namespace}, current)
+	err := r.Get(ctx, client.ObjectKey{Name: namespace}, current)
 	if err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("get namespace %s: %w", namespace, err)
 	}

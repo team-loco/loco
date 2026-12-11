@@ -207,6 +207,10 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	original := app.DeepCopy()
 	observePlacementRevision(app)
 	result, err := r.reconcileWorkload(ctx, app, original)
+	if errors.Is(err, errCacheBehind) {
+		slog.DebugContext(ctx, "retrying after the cache catches up", "error", err)
+		result, err = ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
+	}
 	if err != nil {
 		message := fmt.Sprintf("failed to %v", err)
 		setPlacementProblem(app, locov1alpha1.ProblemReconcileFailed, message)
@@ -599,7 +603,7 @@ func (r *PlacementReconciler) ensureService(ctx context.Context, app *locov1alph
 	namespace := app.Namespace
 	if app.Spec.ServiceSpec.Deployment.Port == nil {
 		svc := &corev1.Service{Name: name, Namespace: namespace}
-		if err := r.Delete(ctx, svc); err != nil && !apierrors.IsNotFound(err) {
+		if err := r.deleteCached(ctx, svc); err != nil {
 			return fmt.Errorf("delete service %s/%s: %w", namespace, name, err)
 		}
 		return nil
@@ -951,9 +955,15 @@ func (r *PlacementReconciler) ensureHTTPRoute(ctx context.Context, app *locov1al
 	routing := app.Spec.ServiceSpec.Routing
 
 	if routing == nil {
-		objects := []client.Object{
-			&v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace},
-			&egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace},
+		// The cache holds routes but not traffic policies, which only a live read finds.
+		objects := []client.Object{&egv1a1.BackendTrafficPolicy{Name: routeName, Namespace: namespace}}
+		route := &v1Gateway.HTTPRoute{Name: routeName, Namespace: namespace}
+		err := r.Get(ctx, client.ObjectKeyFromObject(route), route)
+		switch {
+		case err == nil:
+			objects = append([]client.Object{route}, objects...)
+		case !apierrors.IsNotFound(err) && !meta.IsNoMatchError(err):
+			return fmt.Errorf("get cached HTTPRoute %s/%s: %w", namespace, routeName, err)
 		}
 		for _, obj := range objects {
 			err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(obj), obj)

@@ -756,6 +756,27 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 	app *locov1alpha1.Placement,
 	used map[string]bool,
 ) error {
+	unused, err := r.unusedEnvSecrets(ctx, app, used)
+	if err != nil {
+		return err
+	}
+	for i := range unused {
+		secret := &unused[i]
+		preconditions := client.Preconditions{UID: &secret.UID, ResourceVersion: &secret.ResourceVersion}
+		err := r.Delete(ctx, secret, preconditions)
+		if client.IgnoreNotFound(err) != nil {
+			return fmt.Errorf("delete env secret %s/%s: %w", secret.Namespace, secret.Name, err)
+		}
+	}
+	return nil
+}
+
+// unusedEnvSecrets lists the Placement's revision env Secrets that nothing in used mounts and no newer revision needs.
+func (r *PlacementReconciler) unusedEnvSecrets(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	used map[string]bool,
+) ([]corev1.Secret, error) {
 	var secrets corev1.SecretList
 	namespace := app.Namespace
 	if err := r.List(
@@ -765,9 +786,10 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 		client.MatchingLabels(managedLabels(app)),
 		client.HasLabels{locov1alpha1.KeyPlacementRevision},
 	); err != nil {
-		return fmt.Errorf("list env secrets in %s: %w", namespace, err)
+		return nil, fmt.Errorf("list env secrets in %s: %w", namespace, err)
 	}
 	currentRevision, _ := app.PlacementRevision()
+	var unused []corev1.Secret
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
 		if !ownedByPlacement(app, secret) {
@@ -778,7 +800,7 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 		}
 		revision, ok := locov1alpha1.EnvSecretRevision(secret.Labels)
 		if !ok {
-			return fmt.Errorf("env secret %s/%s has no placement revision", namespace, secret.Name)
+			return nil, fmt.Errorf("env secret %s/%s has no placement revision", namespace, secret.Name)
 		}
 		if secret.Name != locov1alpha1.PlacementEnvSecretName(&app.Spec, revision) {
 			continue
@@ -786,13 +808,9 @@ func (r *PlacementReconciler) pruneEnvSecrets(
 		if app.DeletionTimestamp.IsZero() && revision >= currentRevision {
 			continue
 		}
-		preconditions := client.Preconditions{UID: &secret.UID, ResourceVersion: &secret.ResourceVersion}
-		err := r.Delete(ctx, secret, preconditions)
-		if client.IgnoreNotFound(err) != nil {
-			return fmt.Errorf("delete env secret %s/%s: %w", namespace, secret.Name, err)
-		}
+		unused = append(unused, *secret)
 	}
-	return nil
+	return unused, nil
 }
 
 // finishRunJobs cancels and deletes a deleting Placement's Jobs and reports whether all are gone.

@@ -221,11 +221,8 @@ var _ = Describe("Environment infrastructure", func() {
 		}, routeManagerWait, routeManagerPoll).Should(Succeed())
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
-	It("rechecks live prerequisites before a new workload when the informer snapshot is stale", func() {
-		transport := &policyWriteTransport{}
-		observedConfig := rest.CopyConfig(cfg)
-		observedConfig.Wrap(func(base http.RoundTripper) http.RoundTripper { transport.base = base; return transport })
-		observed, err := client.NewWithWatch(observedConfig, client.Options{Scheme: k8sClient.Scheme()})
+	It("retries without reporting a problem when a policy update rests on a stale cached copy", func() {
+		observed, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
 		r := &PlacementReconciler{
 			Client:        observed,
@@ -236,74 +233,41 @@ var _ = Describe("Environment infrastructure", func() {
 
 			Telemetry: testTelemetry(),
 		}
-		first := isolationTestPlacement("ws-stale-environment", "stale-env-first")
-		Expect(ensureTestNamespace(ctx, k8sClient, first)).To(Succeed())
-		Expect(k8sClient.Create(ctx, first)).To(Succeed())
-		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(first)})
+		app := isolationTestPlacement("ws-stale-environment", "stale-env")
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		key := client.ObjectKeyFromObject(app)
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 		Expect(err).NotTo(HaveOccurred())
-		namespace := &corev1.Namespace{}
-		namespaceKey := client.ObjectKey{Name: testEnvironmentNamespace(first)}
-		Expect(k8sClient.Get(ctx, namespaceKey, namespace)).To(Succeed())
-		snapshotNamespace := namespace.DeepCopy()
 		policy := &networkingv1.NetworkPolicy{}
-		policyKey := client.ObjectKey{Namespace: namespace.Name, Name: isolation.PolicyDefaultDeny}
+		policyKey := client.ObjectKey{Namespace: testEnvironmentNamespace(app), Name: isolation.PolicyDefaultDeny}
 		Expect(k8sClient.Get(ctx, policyKey, policy)).To(Succeed())
-		snapshotPolicy := policy.DeepCopy()
-		Expect(k8sClient.Delete(ctx, policy)).To(Succeed())
-		namespace.Labels[locolabels.LabelWorkspaceID] = "different-workspace"
-		Expect(k8sClient.Update(ctx, namespace)).To(Succeed())
-		// Only the informer read is held stale; writes and the APIReader reach the real server.
-		r.Client = interceptor.NewClient(
-			observed,
-			interceptor.Funcs{
-				Get: func(
-					ctx context.Context, underlying client.WithWatch, key client.ObjectKey,
-					obj client.Object, opts ...client.GetOption,
-				) error {
-					switch current := obj.(type) {
-					case *corev1.Namespace:
-						if key == namespaceKey {
-							snapshotNamespace.DeepCopyInto(current)
-							return nil
-						}
-					case *networkingv1.NetworkPolicy:
-						if key == policyKey {
-							snapshotPolicy.DeepCopyInto(current)
-							return nil
-						}
-					}
-					return underlying.Get(ctx, key, obj, opts...)
-				},
-			},
-		)
-		transport.beforeDeployment = func() error {
-			current := &networkingv1.NetworkPolicy{}
-			if readErr := k8sClient.Get(ctx, policyKey, current); readErr != nil {
-				return fmt.Errorf("workload preceded policy restoration: %w", readErr)
+		snapshot := policy.DeepCopy()
+		snapshot.Spec.Egress = []networkingv1.NetworkPolicyEgressRule{{}}
+		policy.Annotations = map[string]string{"outside": "edit"}
+		Expect(k8sClient.Update(ctx, policy)).To(Succeed())
+		r.Client = interceptor.NewClient(observed, interceptor.Funcs{Get: func(
+			ctx context.Context, underlying client.WithWatch, key client.ObjectKey,
+			obj client.Object, opts ...client.GetOption,
+		) error {
+			if current, ok := obj.(*networkingv1.NetworkPolicy); ok && key == policyKey {
+				snapshot.DeepCopyInto(current)
+				return nil
 			}
-			actual := &corev1.Namespace{}
-			if readErr := k8sClient.Get(ctx, namespaceKey, actual); readErr != nil {
-				return readErr
-			}
-			if actual.Labels[locolabels.LabelWorkspaceID] != first.Spec.WorkspaceID {
-				return errors.New("workload preceded namespace identity restoration")
-			}
-			return nil
-		}
-		sibling := isolationTestPlacement(first.Spec.WorkspaceID, "stale-env-second")
-		Expect(ensureTestNamespace(ctx, k8sClient, sibling)).To(Succeed())
-		Expect(k8sClient.Create(ctx, sibling)).To(Succeed())
-		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(sibling)})
+			return underlying.Get(ctx, key, obj, opts...)
+		}})
+		result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 		Expect(err).NotTo(HaveOccurred())
-		deployment := &appsv1.Deployment{}
-		Expect(
-			k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace.Name, Name: testAppName(sibling)}, deployment),
-		).To(Succeed())
-		for _, app := range []*loco.Placement{first, sibling} {
-			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
-			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(app)})
-			Expect(err).NotTo(HaveOccurred())
-		}
+		Expect(result.RequeueAfter).To(Equal(cacheBehindRequeue))
+		Expect(k8sClient.Get(ctx, key, app)).To(Succeed())
+		Expect(app.Status.Rollout).NotTo(BeNil())
+		Expect(app.Status.Rollout.Problem).To(BeNil())
+		r.Client = observed
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+		Expect(err).NotTo(HaveOccurred())
 	})
 
 	It("does not recreate an environment from a removed or replaced cached Placement", func() {

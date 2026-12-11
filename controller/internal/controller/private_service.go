@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -78,13 +79,17 @@ func (r *PlacementReconciler) ensurePrivateService(ctx context.Context, app *loc
 	}
 	current := &corev1.Service{}
 	key := client.ObjectKeyFromObject(desired)
-	reader := r.APIReader
-	err := reader.Get(ctx, key, current)
+	err := r.Get(ctx, key, current)
 	if apierrors.IsNotFound(err) {
-		if createErr := r.Create(ctx, desired); createErr != nil {
-			return fmt.Errorf("create private service %s: %w", key, createErr)
+		err = r.Create(ctx, desired)
+		if !apierrors.IsAlreadyExists(err) {
+			if err != nil {
+				return fmt.Errorf("create private service %s: %w", key, err)
+			}
+			return r.prunePrivateServices(ctx, app, name)
 		}
-		return r.prunePrivateServices(ctx, app, name)
+		// The cache lags the Service, or holds no copy because it lacks the managed label.
+		err = r.APIReader.Get(ctx, key, current)
 	}
 	if err != nil {
 		return fmt.Errorf("get private service %s: %w", key, err)
@@ -100,7 +105,7 @@ func (r *PlacementReconciler) ensurePrivateService(ctx context.Context, app *loc
 		current.Spec.Selector = desired.Spec.Selector
 		current.Spec.Ports = desired.Spec.Ports
 		if updateErr := r.Update(ctx, current); updateErr != nil {
-			return fmt.Errorf("update private service %s: %w", key, updateErr)
+			return cacheBehind(fmt.Errorf("update private service %s: %w", key, updateErr))
 		}
 	}
 	return r.prunePrivateServices(ctx, app, name)
@@ -114,12 +119,23 @@ func (r *PlacementReconciler) prunePrivateServices(
 	if app.UID == "" {
 		return nil
 	}
-	list := &corev1.ServiceList{}
 	selector := client.MatchingLabels{
 		managed.LabelComponent: componentPrivateService,
 	}
-	reader := r.APIReader
-	if err := reader.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
+	prunable := func(list *corev1.ServiceList) bool {
+		return slices.ContainsFunc(list.Items, func(svc corev1.Service) bool {
+			return svc.Name != keep && ownsPrivateService(app, &svc)
+		})
+	}
+	list := &corev1.ServiceList{}
+	if err := r.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
+		return fmt.Errorf("list cached private services: %w", err)
+	}
+	if !prunable(list) {
+		return nil
+	}
+	// A delete acts on the live list, never on a cached copy that may be out of date.
+	if err := r.APIReader.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
 		return fmt.Errorf("list private services: %w", err)
 	}
 	for i := range list.Items {

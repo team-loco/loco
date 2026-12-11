@@ -2,8 +2,10 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -11,6 +13,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -24,6 +28,31 @@ import (
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
+
+// errCacheBehind marks a write the apiserver refused because the cached copy it started from was out of date.
+var errCacheBehind = errors.New("the cache is behind the apiserver")
+
+const cacheBehindRequeue = time.Second
+
+// cacheBehind marks a conflict or a duplicate create, which a stale cached read causes and a retry fixes.
+func cacheBehind(err error) error {
+	if apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("%w: %w", errCacheBehind, err)
+	}
+	return err
+}
+
+// deleteCached deletes obj only when the cache holds it; a copy the cache missed comes back through its watch.
+func (r *PlacementReconciler) deleteCached(ctx context.Context, obj client.Object) error {
+	err := r.Get(ctx, client.ObjectKeyFromObject(obj), obj)
+	if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return client.IgnoreNotFound(r.Delete(ctx, obj))
+}
 
 func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) cache.Options {
 	managedSet := labels.Set(managed.Labels())
