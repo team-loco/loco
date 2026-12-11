@@ -46,6 +46,13 @@ const agentLoops = 6
 // serviceName names the agent in its own telemetry.
 const serviceName = "loco-agent"
 
+// A control-plane connection that receives no frame for controlPlanePingAfter is pinged, and closed
+// when the ping gets no answer within controlPlanePingTimeout, which ends the Sync stream on it.
+const (
+	controlPlanePingAfter   = 30 * time.Second
+	controlPlanePingTimeout = 15 * time.Second
+)
+
 func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
 }
@@ -67,7 +74,10 @@ func main() {
 		"build_namespace", cfg.BuildNamespace,
 		"registry_auth", cfg.RegistryAuth,
 	)
-	transport := &http.Transport{}
+	transport := &http.Transport{HTTP2: &http.HTTP2Config{
+		SendPingTimeout: controlPlanePingAfter,
+		PingTimeout:     controlPlanePingTimeout,
+	}}
 	transport.Protocols = new(http.Protocols)
 	if isCleartext(cfg.ControlPlaneURL) {
 		transport.Protocols.SetUnencryptedHTTP2(true)
