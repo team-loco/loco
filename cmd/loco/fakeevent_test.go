@@ -139,6 +139,9 @@ func (s *fakeEventService) StreamEvents(
 	if _, _, err := s.api.authenticate(spec, info.RequestHeader()); err != nil {
 		return err
 	}
+	if req.GetResourceId() != "" {
+		return s.streamBuildEvents(ctx, req.GetResourceId(), stream)
+	}
 	position, err := strconv.ParseInt(req.GetCursor(), 10, 64)
 	if err != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, err)
@@ -168,6 +171,34 @@ func (s *fakeEventService) StreamEvents(
 		}
 		if drop {
 			return rpcerr.New(connect.CodeUnavailable, errFakeStreamDropped)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-wake:
+		}
+	}
+}
+
+// streamBuildEvents sends an event about each of the resource's builds when the stream opens and
+// whenever a script changes the build outcome.
+func (s *fakeEventService) streamBuildEvents(
+	ctx context.Context,
+	resourceID string,
+	stream eventv1connect.EventServiceStreamEventsServerStream,
+) error {
+	for {
+		s.api.mu.Lock()
+		var events []*eventv1.Event
+		for _, build := range s.api.platform.builds {
+			if build.GetResourceId() == resourceID {
+				events = append(events, &eventv1.Event{SubjectType: "build", SubjectId: build.GetId()})
+			}
+		}
+		wake := s.api.platform.events.wake
+		s.api.mu.Unlock()
+		if err := stream.Send(&eventv1.StreamEventsResponse{Events: events}); err != nil {
+			return err
 		}
 		select {
 		case <-ctx.Done():

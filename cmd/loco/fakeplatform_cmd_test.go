@@ -38,6 +38,7 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		requireArgs(ts, neg, args, 2, "fakeapi build-outcome <succeeded|failed|running>")
 		api.mu.Lock()
 		api.platform.outcome = args[1]
+		api.platform.events.notify()
 		api.mu.Unlock()
 	case "upload-mode":
 		requireArgs(ts, neg, args, 2, "fakeapi upload-mode <ok|forbidden|reset>")

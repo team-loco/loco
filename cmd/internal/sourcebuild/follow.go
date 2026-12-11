@@ -4,19 +4,20 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/team-loco/loco/cmd/internal/logstream"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
+	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
+	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
-const (
-	buildPollInterval = time.Second
-	buildLogDrain     = 3 * time.Second
-)
+const buildLogDrain = 3 * time.Second
 
 type detachedError struct {
 	buildID string
@@ -117,15 +118,31 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 	report(build)
 	startLogs(build)
 
-	ticker := time.NewTicker(buildPollInterval)
-	defer ticker.Stop()
 	buildID := build.GetId()
+	aboutBuild := func(e *eventv1.Event) bool { return e.GetSubjectId() == buildID }
+	events, err := f.buildEvents(ctx, build, workspaceID)
+	if ctx.Err() != nil {
+		waitLogs(context.Cause(ctx))
+		return build, f.detach(build)
+	}
+	if err != nil {
+		waitLogs(fmt.Errorf("build events failed: %w: %w", err, context.Canceled))
+		return build, err
+	}
+	defer events.Close()
 	for !Finished(lastStatus) {
-		select {
-		case <-ctx.Done():
+		msg, err := events.Receive()
+		if ctx.Err() != nil {
 			waitLogs(context.Cause(ctx))
 			return build, f.detach(build)
-		case <-ticker.C:
+		}
+		if err != nil {
+			err = fmt.Errorf("stream events of build %s: %w", buildID, err)
+			waitLogs(fmt.Errorf("build events failed: %w: %w", err, context.Canceled))
+			return build, err
+		}
+		if !slices.ContainsFunc(msg.GetEvents(), aboutBuild) {
+			continue
 		}
 		next, err := f.GetBuild(ctx, buildID)
 		if ctx.Err() != nil {
@@ -133,7 +150,7 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 			return build, f.detach(build)
 		}
 		if err != nil {
-			waitLogs(fmt.Errorf("build polling failed: %w: %w", err, context.Canceled))
+			waitLogs(fmt.Errorf("get build failed: %w: %w", err, context.Canceled))
 			return build, err
 		}
 		build = next
@@ -152,6 +169,32 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 	}
 	waitLogs(fmt.Errorf("build %s reached %s; log drain ended: %w", buildID, lastStatus, context.Canceled))
 	return build, nil
+}
+
+// buildEvents streams the events of the build's service since the build was created, which include the
+// build's own events.
+func (f *Follower) buildEvents(
+	ctx context.Context,
+	build *buildv1.Build,
+	workspaceID string,
+) (eventv1connect.EventServiceStreamEventsClientStream, error) {
+	workspace, err := f.clients.Workspace.GetWorkspace(ctx, &workspacev1.GetWorkspaceRequest{WorkspaceId: workspaceID})
+	if err != nil {
+		return eventv1connect.EventServiceStreamEventsClientStream{}, fmt.Errorf(
+			"get workspace %s: %w", workspaceID, err,
+		)
+	}
+	events, err := f.clients.Event.StreamEvents(ctx, &eventv1.StreamEventsRequest{
+		OrgId:      workspace.GetWorkspace().GetOrgId(),
+		ResourceId: build.GetResourceId(),
+		StartTime:  build.GetCreatedAt(),
+	})
+	if err != nil {
+		return eventv1connect.EventServiceStreamEventsClientStream{}, fmt.Errorf(
+			"stream events of build %s: %w", build.GetId(), err,
+		)
+	}
+	return events, nil
 }
 
 func (f *Follower) detach(build *buildv1.Build) error {
