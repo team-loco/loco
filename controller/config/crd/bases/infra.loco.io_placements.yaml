@@ -435,6 +435,11 @@ spec:
           status:
             description: status defines the observed state of Placement
             properties:
+              appliedSpec:
+                description: |-
+                  AppliedSpec digests the inputs and owned objects of the last completed spec reconcile of a service;
+                  while it matches, a reconcile only refreshes status.
+                type: string
               job:
                 description: JobStatus is the controller's schedule cursor and run
                   claim for a job Placement.

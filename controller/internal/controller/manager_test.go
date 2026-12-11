@@ -130,7 +130,7 @@ var _ = Describe("Placement manager HTTPRoutes", func() {
 			g.Expect(app.Status.Rollout).NotTo(BeNil())
 			g.Expect(app.Status.Rollout.Available).To(BeTrue())
 		}, routeManagerWait, routeManagerPoll).Should(Succeed())
-		appVersion, depVersion := app.ResourceVersion, dep.ResourceVersion
+		rollout, depVersion := app.Status.Rollout.DeepCopy(), dep.ResourceVersion
 		route := &v1Gateway.HTTPRoute{}
 		key := client.ObjectKey{Namespace: namespace, Name: getRouteName(app)}
 		Expect(k8sClient.Get(ctx, key, route)).To(Succeed())
@@ -166,7 +166,7 @@ var _ = Describe("Placement manager HTTPRoutes", func() {
 			g.Expect(cached.Items[0].Name).To(Equal(route.Name))
 		}, routeManagerWait, routeManagerPoll).Should(Succeed())
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
-		Expect(app.ResourceVersion).To(Equal(appVersion))
+		Expect(app.Status.Rollout).To(Equal(rollout))
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())
 		Expect(dep.ResourceVersion).To(Equal(depVersion))
 

@@ -13,6 +13,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	crcontroller "sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -104,6 +105,7 @@ func (r *PlacementReconciler) setupEnvironmentController(mgr ctrl.Manager) error
 	nodeHandler := handler.EnqueueRequestsFromMapFunc(r.environmentsForNode)
 	nodePredicates := builder.WithPredicates(isolation.NodeRangesChanged())
 	return ctrl.NewControllerManagedBy(mgr).Named("environment").
+		WithOptions(crcontroller.Options{MaxConcurrentReconciles: maxConcurrentReconciles}).
 		Watches(&loco.Placement{}, application, changes).
 		Watches(&corev1.Namespace{}, namespace, changes).
 		Watches(&networkingv1.NetworkPolicy{}, policy, changes).
