@@ -28,16 +28,24 @@ export const PAGE_SIZES = [25, 50, 100] as const;
 
 export const DRAFT = "draft";
 
+type FilterStatus = Exclude<ResourceStatus, ResourceStatus.UNSPECIFIED>;
+
+/** Every API status has a filter; a new ResourceStatus fails the type check until it is listed. */
+const API_STATUS_FILTERS: Record<FilterStatus, { value: string; label: string; status: FilterStatus }> = {
+	[ResourceStatus.HEALTHY]: { value: "healthy", label: "Healthy", status: ResourceStatus.HEALTHY },
+	[ResourceStatus.DEPLOYING]: { value: "deploying", label: "Deploying", status: ResourceStatus.DEPLOYING },
+	[ResourceStatus.DEGRADED]: { value: "degraded", label: "Degraded", status: ResourceStatus.DEGRADED },
+	[ResourceStatus.UNAVAILABLE]: { value: "unavailable", label: "Unavailable", status: ResourceStatus.UNAVAILABLE },
+	[ResourceStatus.UNKNOWN]: { value: "unknown", label: "Unknown", status: ResourceStatus.UNKNOWN },
+	[ResourceStatus.PAUSED]: { value: "paused", label: "Paused", status: ResourceStatus.PAUSED },
+};
+
 export const STATUS_FILTERS: {
 	value: string;
 	label: string;
 	status?: ResourceStatus;
 }[] = [
-	{ value: "healthy", label: "Healthy", status: ResourceStatus.HEALTHY },
-	{ value: "deploying", label: "Deploying", status: ResourceStatus.DEPLOYING },
-	{ value: "degraded", label: "Degraded", status: ResourceStatus.DEGRADED },
-	{ value: "unavailable", label: "Unavailable", status: ResourceStatus.UNAVAILABLE },
-	{ value: "unknown", label: "Unknown", status: ResourceStatus.UNKNOWN },
+	...Object.values(API_STATUS_FILTERS),
 	{ value: NOT_DEPLOYED, label: "Not deployed" },
 	{ value: DRAFT, label: "Draft" },
 ];
