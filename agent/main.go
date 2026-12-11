@@ -46,8 +46,8 @@ const agentLoops = 6
 // serviceName names the agent in its own telemetry.
 const serviceName = "loco-agent"
 
-// A control-plane connection that receives no frame for controlPlanePingAfter is pinged, and closed
-// when the ping gets no answer within controlPlanePingTimeout, which ends the Sync stream on it.
+// A dead control-plane connection is closed within controlPlanePingAfter plus controlPlanePingTimeout,
+// which ends the Sync stream on it.
 const (
 	controlPlanePingAfter   = 30 * time.Second
 	controlPlanePingTimeout = 15 * time.Second
@@ -55,6 +55,23 @@ const (
 
 func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
+}
+
+// controlPlaneTransport pings a connection that receives no frame for pingAfter and closes it when
+// the ping gets no answer within pingTimeout.
+func controlPlaneTransport(controlPlaneURL string, pingAfter, pingTimeout time.Duration) *http.Transport {
+	transport := &http.Transport{HTTP2: &http.HTTP2Config{
+		SendPingTimeout: pingAfter,
+		PingTimeout:     pingTimeout,
+	}}
+	transport.Protocols = new(http.Protocols)
+	if isCleartext(controlPlaneURL) {
+		transport.Protocols.SetUnencryptedHTTP2(true)
+	} else {
+		transport.Protocols.SetHTTP1(true)
+		transport.Protocols.SetHTTP2(true)
+	}
+	return transport
 }
 
 func main() {
@@ -74,17 +91,7 @@ func main() {
 		"build_namespace", cfg.BuildNamespace,
 		"registry_auth", cfg.RegistryAuth,
 	)
-	transport := &http.Transport{HTTP2: &http.HTTP2Config{
-		SendPingTimeout: controlPlanePingAfter,
-		PingTimeout:     controlPlanePingTimeout,
-	}}
-	transport.Protocols = new(http.Protocols)
-	if isCleartext(cfg.ControlPlaneURL) {
-		transport.Protocols.SetUnencryptedHTTP2(true)
-	} else {
-		transport.Protocols.SetHTTP1(true)
-		transport.Protocols.SetHTTP2(true)
-	}
+	transport := controlPlaneTransport(cfg.ControlPlaneURL, controlPlanePingAfter, controlPlanePingTimeout)
 	httpClient := &http.Client{Transport: transport}
 
 	credentials := identity.NewCredentials(cfg.AssertionLifetime)
