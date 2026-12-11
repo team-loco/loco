@@ -569,3 +569,31 @@ func TestEnsureSurvivesAnotherCallerGivingUp(t *testing.T) {
 		t.Fatalf("pull Secret after the first caller gave up: %v", err)
 	}
 }
+
+func TestCheckSchedulesTheRenewalOfASecretAnEnsureWritesDuringIt(t *testing.T) {
+	ctx := context.Background()
+	var f *fixture
+	var once sync.Once
+	funcs := interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if err := c.List(ctx, list, opts...); err != nil {
+				return err
+			}
+			if _, ok := list.(*locoControllerV1.PlacementList); ok {
+				// The check listed no pull Secret; an apply's Ensure writes it before the check's missing-Secret pass.
+				var err error
+				once.Do(func() { err = f.manager.Ensure(ctx, testWorkspace) })
+				return err
+			}
+			return nil
+		},
+	}
+	f = newInterceptedFixture(t, testInterval, funcs, placedApplication())
+	next, err := f.manager.check(ctx)
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if want := f.clock.Now().Add(testLifetime / renewalDivisor); !next.Equal(want) {
+		t.Fatalf("next check at %v, want the Secret's renewal at %v", next, want)
+	}
+}

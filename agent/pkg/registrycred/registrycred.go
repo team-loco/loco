@@ -159,7 +159,7 @@ func (m *Manager) ensureOnce(ctx context.Context, workspaceID string) (*corev1.S
 	key := client.ObjectKey{Namespace: m.namespace, Name: name}
 	err := m.client.Get(ctx, key, secret)
 	if err == nil && secret.Labels[locoControllerV1.LabelRegistryPull] == workspaceID {
-		return nil, nil
+		return secret, nil
 	}
 	if err == nil {
 		return secret, m.renew(ctx, workspaceID, secret)
@@ -266,9 +266,9 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		if _, ok := secured[workspaceID]; ok {
 			continue
 		}
-		written, ensureErr := m.ensure(ctx, workspaceID)
-		if written != nil && ensureErr == nil {
-			schedule(written)
+		current, ensureErr := m.ensure(ctx, workspaceID)
+		if ensureErr == nil {
+			schedule(current)
 		}
 		errs = append(errs, refused(ctx, workspaceID, ensureErr))
 	}
