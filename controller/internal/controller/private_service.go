@@ -82,11 +82,11 @@ func (r *PlacementReconciler) ensurePrivateService(ctx context.Context, app *loc
 	err := r.Get(ctx, key, current)
 	if apierrors.IsNotFound(err) {
 		err = r.Create(ctx, desired)
-		if !apierrors.IsAlreadyExists(err) {
-			if err != nil {
-				return fmt.Errorf("create private service %s: %w", key, err)
-			}
+		if err == nil {
 			return r.prunePrivateServices(ctx, app, name)
+		}
+		if !apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("create private service %s: %w", key, err)
 		}
 		// The cache lags the Service, or holds no copy because it lacks the managed label.
 		err = r.APIReader.Get(ctx, key, current)

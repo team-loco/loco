@@ -176,11 +176,11 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 		err = r.Get(ctx, client.ObjectKeyFromObject(desired), current)
 		if apierrors.IsNotFound(err) {
 			err = r.Create(ctx, desired.DeepCopy())
-			if !apierrors.IsAlreadyExists(err) {
-				if err != nil {
-					return fmt.Errorf("create environment policy %s: %w", desired.Name, err)
-				}
+			if err == nil {
 				continue
+			}
+			if !apierrors.IsAlreadyExists(err) {
+				return fmt.Errorf("create environment policy %s: %w", desired.Name, err)
 			}
 			// The cache lags the policy, or holds no copy because its managed label was removed.
 			err = r.APIReader.Get(ctx, client.ObjectKeyFromObject(desired), current)

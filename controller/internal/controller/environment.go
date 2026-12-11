@@ -53,7 +53,7 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 			}
 			for i := range apps.Items {
 				candidate := &apps.Items[i]
-				if !candidate.DeletionTimestamp.IsZero() || candidate.Spec.Validate() != nil {
+				if !shapesEnvironment(candidate) {
 					continue
 				}
 				// The cache can still hold a Placement that was deleted or replaced, which must not recreate its environment.
@@ -64,7 +64,7 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 				if err != nil {
 					return err
 				}
-				if candidate.DeletionTimestamp.IsZero() && candidate.Spec.Validate() == nil {
+				if shapesEnvironment(candidate) {
 					app = candidate
 					return nil
 				}
@@ -80,6 +80,11 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 		}
 		return ctrl.Result{}, err
 	})
+}
+
+// shapesEnvironment is whether the Placement's spec may set up its environment: valid and not being deleted.
+func shapesEnvironment(app *loco.Placement) bool {
+	return app.DeletionTimestamp.IsZero() && app.Spec.Validate() == nil
 }
 
 func (r *PlacementReconciler) setupEnvironmentController(mgr ctrl.Manager) error {

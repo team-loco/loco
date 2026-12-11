@@ -34,9 +34,9 @@ var errCacheBehind = errors.New("the cache is behind the apiserver")
 
 const cacheBehindRequeue = time.Second
 
-// cacheBehind marks a conflict or a duplicate create, which a stale cached read causes and a retry fixes.
+// cacheBehind marks an update conflict, which a stale cached read causes and a retry fixes.
 func cacheBehind(err error) error {
-	if apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err) {
+	if apierrors.IsConflict(err) {
 		return fmt.Errorf("%w: %w", errCacheBehind, err)
 	}
 	return err
