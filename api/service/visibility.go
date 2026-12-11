@@ -100,22 +100,19 @@ func readableWorkspaceResources(
 	if denied == nil || connect.CodeOf(denied) != connect.CodePermissionDenied {
 		return nil, denied
 	}
-	granted, err := grantedReadableResources(ctx, authorizer, p)
-	if err != nil {
-		return nil, err
-	}
+	granted := grantedResourceIDs(p.Scopes)
 	if len(granted) == 0 {
 		return nil, denied
 	}
-	rows, err := queries.ListResourcesByIDs(ctx, granted)
+	inWorkspace, err := queries.ListWorkspaceResourceIDs(ctx, genDb.ListWorkspaceResourceIDsParams{
+		WorkspaceID: wsID, Ids: granted,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list the granted resources: %w", err)
 	}
-	var readable []uuid.UUID
-	for _, row := range rows {
-		if row.WorkspaceID == wsID {
-			readable = append(readable, row.ID)
-		}
+	readable, err := readableResources(ctx, authorizer, p, inWorkspace)
+	if err != nil {
+		return nil, err
 	}
 	if len(readable) == 0 {
 		return nil, denied
@@ -129,14 +126,24 @@ func grantedReadableResources(
 	authorizer *authz.Authorizer,
 	p reqctx.Principal,
 ) ([]uuid.UUID, error) {
-	var granted []uuid.UUID
-	for _, id := range grantedResourceIDs(p.Scopes) {
+	return readableResources(ctx, authorizer, p, grantedResourceIDs(p.Scopes))
+}
+
+// readableResources are the ids that GetResource lets the caller read.
+func readableResources(
+	ctx context.Context,
+	authorizer *authz.Authorizer,
+	p reqctx.Principal,
+	ids []uuid.UUID,
+) ([]uuid.UUID, error) {
+	var readable []uuid.UUID
+	for _, id := range ids {
 		checkErr := check(ctx, authorizer, p, actions.New(actions.GetResource, id))
 		if checkErr == nil {
-			granted = append(granted, id)
+			readable = append(readable, id)
 		} else if connect.CodeOf(checkErr) != connect.CodePermissionDenied {
 			return nil, checkErr
 		}
 	}
-	return granted, nil
+	return readable, nil
 }

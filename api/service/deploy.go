@@ -51,7 +51,7 @@ const deploymentRenderSpan = "deployment.render"
 
 // createDeployment records one deployment with a placement per target region, places each
 // region (or waits for the build), cancels older placements that never ran there, and prunes
-// history when counts are given.
+// history when counts are given. The caller holds the resource's lock.
 func createDeployment(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -59,9 +59,6 @@ func createDeployment(
 	d newDeployment,
 ) (uuid.UUID, error) {
 	params := d.params
-	if err := lockResource(ctx, qtx, params.ResourceID); err != nil {
-		return uuid.UUID{}, err
-	}
 	if err := checkOrganizationActive(ctx, qtx, params.ResourceID); err != nil {
 		return uuid.UUID{}, err
 	}

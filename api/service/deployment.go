@@ -541,15 +541,15 @@ func lockDeploymentInput(
 	if _, err := lockEnvironment(ctx, qtx, environmentID); err != nil {
 		return genDb.Resource{}, err
 	}
-	if err := lockResource(ctx, qtx, resource.ID); err != nil {
-		return genDb.Resource{}, err
+	locked, err := qtx.LockResourceRow(ctx, resource.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.Resource{}, ErrResourceNotFound
+	}
+	if err != nil {
+		return genDb.Resource{}, fmt.Errorf("lock resource: %w", err)
 	}
 	if err := lockPinnedBuildImage(ctx, qtx, deploymentBuild(input.spec)); err != nil {
 		return genDb.Resource{}, err
-	}
-	locked, err := qtx.GetResourceByID(ctx, resource.ID)
-	if err != nil {
-		return genDb.Resource{}, fmt.Errorf("read resource before deployment: %w", err)
 	}
 	return locked, nil
 }

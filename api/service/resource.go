@@ -320,29 +320,17 @@ func (s *ResourceServer) GetResource(
 		return nil, err
 	}
 
-	var resourceID uuid.UUID
+	var res genDb.Resource
 	switch key := req.GetKey().(type) {
 	case *resourcev1.GetResourceRequest_ResourceId:
-		resourceID, err = parseID("resource_id", key.ResourceId)
+		res, err = s.resourceByID(ctx, p, key.ResourceId)
 	case *resourcev1.GetResourceRequest_SlugKey:
-		resourceID, err = s.resourceIDBySlug(ctx, p, key.SlugKey)
+		res, err = s.resourceBySlug(ctx, p, key.SlugKey)
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, "resource_id or slug_key is required")
 	}
 	if err != nil {
 		return nil, err
-	}
-
-	if err = check(ctx, s.authz, p, actions.New(actions.GetResource, resourceID)); err != nil {
-		return nil, err
-	}
-
-	res, err := s.queries.GetResourceByID(ctx, resourceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrResourceNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get resource: %w", err)
 	}
 
 	resourceDomains, err := s.queries.ListResourceDomains(ctx, res.ID)
@@ -366,14 +354,34 @@ func (s *ResourceServer) GetResource(
 	return &resourcev1.GetResourceResponse{Resource: resource}, nil
 }
 
-func (s *ResourceServer) resourceIDBySlug(
+// resourceByID authorizes the read before loading the resource, so a caller without access cannot
+// tell a missing resource from one it may not read.
+func (s *ResourceServer) resourceByID(ctx context.Context, p reqctx.Principal, id string) (genDb.Resource, error) {
+	resourceID, err := parseID("resource_id", id)
+	if err != nil {
+		return genDb.Resource{}, err
+	}
+	if err = check(ctx, s.authz, p, actions.New(actions.GetResource, resourceID)); err != nil {
+		return genDb.Resource{}, err
+	}
+	res, err := s.queries.GetResourceByID(ctx, resourceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.Resource{}, ErrResourceNotFound
+	}
+	if err != nil {
+		return genDb.Resource{}, fmt.Errorf("get resource: %w", err)
+	}
+	return res, nil
+}
+
+func (s *ResourceServer) resourceBySlug(
 	ctx context.Context,
 	p reqctx.Principal,
 	slugKey *resourcev1.GetResourceSlugKey,
-) (uuid.UUID, error) {
+) (genDb.Resource, error) {
 	workspaceID, err := parseID("workspace_id", slugKey.GetWorkspaceId())
 	if err != nil {
-		return uuid.UUID{}, err
+		return genDb.Resource{}, err
 	}
 	res, err := s.queries.GetResourceBySlugAndWorkspace(ctx, genDb.GetResourceBySlugAndWorkspaceParams{
 		WorkspaceID: workspaceID,
@@ -382,14 +390,17 @@ func (s *ResourceServer) resourceIDBySlug(
 	if errors.Is(err, pgx.ErrNoRows) {
 		workspaceRead := actions.New(actions.ListResources, workspaceID)
 		if verifyErr := check(ctx, s.authz, p, workspaceRead); verifyErr != nil {
-			return uuid.UUID{}, verifyErr
+			return genDb.Resource{}, verifyErr
 		}
-		return uuid.UUID{}, ErrResourceNotFound
+		return genDb.Resource{}, ErrResourceNotFound
 	}
 	if err != nil {
-		return uuid.UUID{}, fmt.Errorf("get resource by slug: %w", err)
+		return genDb.Resource{}, fmt.Errorf("get resource by slug: %w", err)
 	}
-	return res.ID, nil
+	if err = check(ctx, s.authz, p, actions.New(actions.GetResource, res.ID)); err != nil {
+		return genDb.Resource{}, err
+	}
+	return res, nil
 }
 
 // UpdateResource updates a resource
@@ -990,6 +1001,9 @@ func (s *ResourceServer) redeployRegions(
 	}
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, environmentID); bumpErr != nil {
 		return bumpErr
+	}
+	if lockErr := lockResource(ctx, qtx, res.ID); lockErr != nil {
+		return lockErr
 	}
 	for _, plan := range plans {
 		clusters, clusterErr := eligibleClusters(

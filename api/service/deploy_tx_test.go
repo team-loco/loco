@@ -200,6 +200,9 @@ func recordTestDeployment(
 	if err := freezeDeploymentDefaults(&service, configuration, testServiceDefaults()); err != nil {
 		return uuid.Nil, err
 	}
+	if err := lockResource(ctx, qtx, params.ResourceID); err != nil {
+		return uuid.Nil, err
+	}
 	return createDeployment(ctx, qtx, &counts, newDeployment{
 		params:   params.CreateDeploymentParams,
 		service:  &service,
