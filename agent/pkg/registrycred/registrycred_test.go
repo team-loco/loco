@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -539,4 +540,32 @@ func TestEnsureIssuesOnceWhileAnotherWorkspaceWaitsForTheControlPlane(t *testing
 		t.Fatalf("IssuePullCredential calls = %d, want one per workspace", calls)
 	}
 	t.Logf("%d concurrent Ensure calls shared one issue; another workspace did not wait for it", callers)
+}
+
+func TestEnsureSurvivesAnotherCallerGivingUp(t *testing.T) {
+	f := newFixture(t, testInterval)
+	issuing := make(chan struct{})
+	release := make(chan struct{})
+	var started sync.Once
+	f.issuer.hold = func(string) {
+		started.Do(func() { close(issuing) })
+		<-release
+	}
+	impatient, giveUp := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() { first <- f.manager.Ensure(impatient, testWorkspace) }()
+	<-issuing
+	second := make(chan error, 1)
+	go func() { second <- f.manager.Ensure(context.Background(), testWorkspace) }()
+	giveUp()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Ensure = %v, want cancellation", err)
+	}
+	close(release)
+	if err := <-second; err != nil {
+		t.Fatalf("Ensure sharing a canceled caller's write: %v", err)
+	}
+	if _, err := f.secret(t, testWorkspace); err != nil {
+		t.Fatalf("pull Secret after the first caller gave up: %v", err)
+	}
 }

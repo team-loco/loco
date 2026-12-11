@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	registryv1 "github.com/team-loco/loco/gen/go/loco/registry/v1"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
+	"github.com/team-loco/loco/internal/contextcause"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -28,6 +29,8 @@ import (
 const (
 	renewalDivisor = 2
 	authSeparator  = ":"
+	// ensureTimeout bounds one shared pull Secret write: a Kubernetes read, a token call and a write.
+	ensureTimeout = time.Minute
 )
 
 var (
@@ -116,17 +119,38 @@ func NewWithClient(
 func (m *Manager) Ensure(ctx context.Context, workspaceID string) error {
 	m.mu.Lock()
 	m.sequence++
-	m.ensured[workspaceID] = m.sequence
+	sequence := m.sequence
+	m.ensured[workspaceID] = sequence
 	m.mu.Unlock()
 	_, err := m.ensure(ctx, workspaceID)
+	if err != nil {
+		m.mu.Lock()
+		if m.ensured[workspaceID] == sequence {
+			delete(m.ensured, workspaceID)
+		}
+		m.mu.Unlock()
+	}
 	return err
 }
 
+// ensure shares one write per workspace among its callers. The write runs on its own deadline, so
+// one caller giving up does not fail the others; each caller still returns when its ctx ends.
 func (m *Manager) ensure(ctx context.Context, workspaceID string) (*corev1.Secret, error) {
-	written, err, _ := m.issuing.Do(workspaceID, func() (any, error) {
-		return m.ensureOnce(ctx, workspaceID)
+	results := m.issuing.DoChan(workspaceID, func() (any, error) {
+		writeCtx, cancel := contextcause.WithTimeout(
+			context.WithoutCancel(ctx),
+			ensureTimeout,
+			"registry pull Secret write",
+		)
+		defer cancel()
+		return m.ensureOnce(writeCtx, workspaceID)
 	})
-	return written.(*corev1.Secret), err //nolint:errcheck // ensureOnce returns a *corev1.Secret
+	select {
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	case result := <-results:
+		return result.Val.(*corev1.Secret), result.Err //nolint:errcheck // ensureOnce returns a *corev1.Secret
+	}
 }
 
 func (m *Manager) ensureOnce(ctx context.Context, workspaceID string) (*corev1.Secret, error) {
