@@ -267,30 +267,17 @@ type NodeCapacity struct {
 	Stale                         bool
 }
 
-// nodeCapacities reads the named nodes' native capacity in one cluster, keyed by node name.
-func (c *Client) nodeCapacities(ctx context.Context, cluster string, names []string) (map[string]NodeCapacity, error) {
-	if names != nil && len(names) == 0 {
-		return map[string]NodeCapacity{}, nil
-	}
-	all := names == nil
-	if all {
-		names = []string{}
-	}
+// nodeCapacities reads one cluster's native node capacity, keyed by node name: every node's, or the
+// named node's when name is not empty.
+func (c *Client) nodeCapacities(ctx context.Context, cluster, name string) (map[string]NodeCapacity, error) {
 	rows, err := c.query(
 		ctx,
 		"NodeCapacities",
-		`SELECT NodeName,MetricName,
- argMax(Value,TimeUnix),max(TimeUnix),argMax(CollectionInterval,TimeUnix)
- FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=?
- AND NodeName!='' AND (? OR has(?,NodeName))
- AND MetricName IN (`+nativeNodeMetrics+`)
- AND bitAnd(Flags,1)=0
-GROUP BY ClusterId,NodeName,MetricName
-HAVING max(TimeUnix)>=?`,
+		nativeNodeQuery("(?='' OR NodeName=?)"),
 		systemtenant.WorkspaceID,
 		cluster,
-		all,
-		names,
+		name,
+		name,
 		time.Now().Add(-CapacityLookback),
 	)
 	if err != nil {
@@ -299,40 +286,59 @@ HAVING max(TimeUnix)>=?`,
 	defer rows.Close()
 	nodes := map[string]NodeCapacity{}
 	for rows.Next() {
-		var name, metric, interval string
+		var node, metric, interval string
 		var value float64
 		var at time.Time
-		if err = rows.Scan(&name, &metric, &value, &at, &interval); err != nil {
+		if err = rows.Scan(&node, &metric, &value, &at, &interval); err != nil {
 			return nil, err
 		}
-		duration, parseErr := time.ParseDuration(interval)
-		if parseErr != nil || duration <= 0 {
-			return nil, fmt.Errorf("invalid native node collection interval %q", interval)
-		}
-		node, ok := nodes[name]
+		capacity, ok := nodes[node]
 		if !ok {
-			node = NodeCapacity{Name: name}
+			capacity = NodeCapacity{Name: node}
 		}
-		if node.At.IsZero() || at.Before(node.At) {
-			node.At = at
+		if err = capacity.addNative(metric, value, at, interval); err != nil {
+			return nil, err
 		}
-		node.Stale = node.Stale || time.Since(at) > 3*duration
-		switch metric {
-		case "k8s.node.allocatable_cpu":
-			node.CPU = new(int64(math.Round(value * 1000)))
-		case "k8s.node.allocatable_memory":
-			node.Memory = new(int64(value))
-		case "k8s.node.condition_ready":
-			switch value {
-			case 0:
-				node.Ready = new(false)
-			case 1:
-				node.Ready = new(true)
-			}
-		}
-		nodes[name] = node
+		nodes[node] = capacity
 	}
 	return nodes, rows.Err()
+}
+
+// nativeNodeQuery reads the latest value of each native metric that the nodes matching a filter reported
+// within CapacityLookback. It takes the workspace, the cluster, the filter's arguments and the lookback start.
+func nativeNodeQuery(nodes string) string {
+	return `SELECT NodeName,MetricName,argMax(Value,TimeUnix) AS Latest,max(TimeUnix) AS At,
+ argMax(CollectionInterval,TimeUnix) AS Every
+ FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=? AND NodeName!='' AND ` + nodes + `
+ AND MetricName IN (` + nativeNodeMetrics + `) AND bitAnd(Flags,1)=0
+GROUP BY ClusterId,NodeName,MetricName
+HAVING max(TimeUnix)>=?`
+}
+
+// addNative records a native metric's latest value. The node is as old as its oldest metric.
+func (n *NodeCapacity) addNative(metric string, value float64, at time.Time, interval string) error {
+	duration, err := time.ParseDuration(interval)
+	if err != nil || duration <= 0 {
+		return fmt.Errorf("invalid native node collection interval %q", interval)
+	}
+	if n.At.IsZero() || at.Before(n.At) {
+		n.At = at
+	}
+	n.Stale = n.Stale || time.Since(at) > 3*duration
+	switch metric {
+	case "k8s.node.allocatable_cpu":
+		n.CPU = new(int64(math.Round(value * 1000)))
+	case "k8s.node.allocatable_memory":
+		n.Memory = new(int64(value))
+	case "k8s.node.condition_ready":
+		switch value {
+		case 0:
+			n.Ready = new(false)
+		case 1:
+			n.Ready = new(true)
+		}
+	}
+	return nil
 }
 
 const nativeNodeMetrics = "'k8s.node.allocatable_cpu','k8s.node.allocatable_memory','k8s.node.condition_ready'"
@@ -374,19 +380,17 @@ func (c *Client) CapacityNodes(
 	if memory {
 		order = "r.runtime_memory+r.build_memory"
 	}
-	// Native names come from the latest_system_node_capacity projection and reservations
-	// are aggregated once. Row 1 always returns, so a page past the end keeps the total.
-	query := `SELECT node,node_cpu,node_memory,node_resources,total,position FROM (
+	// Native capacity and reservations are aggregated once per node. Row 1 always returns, so a page
+	// past the end keeps the total.
+	query := `SELECT node,node_cpu,node_memory,node_resources,total,position,metrics,latest,ats,intervals FROM (
  SELECT if(n.node!='',n.node,r.node) AS node,r.runtime_cpu+r.build_cpu AS node_cpu,
   r.runtime_memory+r.build_memory AS node_memory,r.resource_count AS node_resources,
+  n.metrics AS metrics,n.latest AS latest,n.ats AS ats,n.intervals AS intervals,
   count() OVER () AS total,row_number() OVER (ORDER BY ` + order + ` DESC,node) AS position
  FROM (
-  SELECT DISTINCT NodeName AS node FROM (
-   SELECT NodeName FROM otel_metrics_gauge
-   WHERE WorkspaceId=? AND ClusterId=? AND NodeName!='' AND MetricName IN (` + nativeNodeMetrics + `)
-   AND bitAnd(Flags,1)=0
-   GROUP BY WorkspaceId,ClusterId,MetricName,Flags,NodeName HAVING max(TimeUnix)>=?
-  )
+  SELECT NodeName AS node,groupArray(MetricName) AS metrics,groupArray(Latest) AS latest,
+   groupArray(At) AS ats,groupArray(Every) AS intervals
+  FROM (` + nativeNodeQuery("true") + `) GROUP BY NodeName
  ) AS n FULL OUTER JOIN (` + reserved + `) AS r ON r.node=n.node
  WHERE positionCaseInsensitive(if(n.node!='',n.node,r.node),?)>0
 ) WHERE position=1 OR (position>? AND position<=?)
@@ -401,10 +405,12 @@ ORDER BY position`
 		return CapacityNodePage{}, fmt.Errorf("rank nodes: %w", err)
 	}
 	defer rows.Close()
-	names := []string{}
 	for rows.Next() {
 		var node NodeCapacity
 		var total, position uint64
+		var metrics, intervals []string
+		var latest []float64
+		var ats []time.Time
 		if err = rows.Scan(
 			&node.Name,
 			&node.RequestedCPU,
@@ -412,6 +418,10 @@ ORDER BY position`
 			&node.Resources,
 			&total,
 			&position,
+			&metrics,
+			&latest,
+			&ats,
+			&intervals,
 		); err != nil {
 			return CapacityNodePage{}, err
 		}
@@ -419,27 +429,15 @@ ORDER BY position`
 		if int(position) <= offset {
 			continue
 		}
-		page.Nodes = append(page.Nodes, node)
-		names = append(names, node.Name)
-	}
-	if err = rows.Err(); err != nil {
-		return CapacityNodePage{}, err
-	}
-	native, err := c.nodeCapacities(ctx, cluster, names)
-	if err != nil {
-		return CapacityNodePage{}, err
-	}
-	for i, node := range page.Nodes {
-		capacity, ok := native[node.Name]
-		if !ok {
-			page.Nodes[i].Stale = true
-			continue
+		node.Stale = len(metrics) == 0
+		for i, metric := range metrics {
+			if err = node.addNative(metric, latest[i], ats[i], intervals[i]); err != nil {
+				return CapacityNodePage{}, err
+			}
 		}
-		capacity.RequestedCPU, capacity.RequestedMemory = node.RequestedCPU, node.RequestedMemory
-		capacity.Resources = node.Resources
-		page.Nodes[i] = capacity
+		page.Nodes = append(page.Nodes, node)
 	}
-	return page, nil
+	return page, rows.Err()
 }
 
 // CapacitySamples returns the latest complete collection of each cluster. A cluster without

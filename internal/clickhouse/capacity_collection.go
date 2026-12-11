@@ -71,7 +71,7 @@ AND MetricName=? AND Attributes['source_id']=? AND TimeUnix=fromUnixTimestamp64M
 func (c *Client) CapacityNodeNative(ctx context.Context, cluster, name string) (NodeCapacity, bool, error) {
 	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
-	native, err := c.nodeCapacities(ctx, cluster, []string{name})
+	native, err := c.nodeCapacities(ctx, cluster, name)
 	if err != nil {
 		return NodeCapacity{}, false, err
 	}
@@ -233,7 +233,7 @@ ORDER BY consumer DESC,matched_position`
 
 // CapacityClusterNative sums each node's most recent native allocatable capacity.
 func (c *Client) CapacityClusterNative(ctx context.Context, sample CapacitySample) (NodeCapacity, bool, error) {
-	nodes, err := c.nodeCapacities(ctx, sample.Cluster, nil)
+	nodes, err := c.nodeCapacities(ctx, sample.Cluster, "")
 	if err != nil {
 		return NodeCapacity{}, false, err
 	}

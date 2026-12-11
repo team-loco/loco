@@ -13,6 +13,7 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -56,6 +57,29 @@ func (c *Client) QueryMetrics(
 	if agg := req.GetAggregation(); agg == rateAggregation || agg == increaseAggregation {
 		return c.queryRate(ctx, req)
 	}
+	var series, histograms []*observabilityv1.MetricSeries
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() (err error) {
+		series, err = c.queryGaugesAndSums(groupCtx, req)
+		return err
+	})
+	if strings.HasPrefix(req.GetAggregation(), "p") {
+		group.Go(func() (err error) {
+			histograms, err = c.queryTrafficMetrics(groupCtx, req, histogramBuckets)
+			return err
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return slices.Concat(series, histograms), nil
+}
+
+// queryGaugesAndSums returns the gauge and sum series in the query's row order.
+func (c *Client) queryGaugesAndSums(
+	ctx context.Context,
+	req *MetricsQuery,
+) ([]*observabilityv1.MetricSeries, error) {
 	query, args := buildMetricsQuery(req, c.queryTimeout)
 
 	rows, err := c.query(ctx, "QueryMetrics", query, args...)
@@ -74,6 +98,7 @@ func (c *Client) QueryMetrics(
 		monotonic   bool
 	}
 	seriesMap := make(map[seriesKey]*observabilityv1.MetricSeries)
+	var result []*observabilityv1.MetricSeries
 
 	for rows.Next() {
 		var (
@@ -126,6 +151,7 @@ func (c *Client) QueryMetrics(
 			labelGroup(series, req, group, rest)
 			labelRegion(series, req, region)
 			seriesMap[key] = series
+			result = append(result, series)
 		}
 		series.Points = append(series.Points, &observabilityv1.MetricPoint{
 			Timestamp: timestamppb.New(bucket),
@@ -136,17 +162,6 @@ func (c *Client) QueryMetrics(
 		return nil, fmt.Errorf("rows iteration: %w", err)
 	}
 
-	result := make([]*observabilityv1.MetricSeries, 0, len(seriesMap))
-	for _, s := range seriesMap {
-		result = append(result, s)
-	}
-	if strings.HasPrefix(req.GetAggregation(), "p") {
-		histograms, err := c.queryTrafficMetrics(ctx, req, histogramBuckets)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, histograms...)
-	}
 	return result, nil
 }
 
@@ -249,7 +264,8 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 			"toStartOfInterval(TimeUnix, INTERVAL %d SECOND) AS bucket, %s(Value) AS agg_value, "+
 			"MetricType, AggregationTemporality, IsMonotonic FROM (%s) "+
 			"GROUP BY GroupResource, SeriesGroup, Region, bucket, MetricType, AggregationTemporality, IsMonotonic "+
-			"ORDER BY GroupResource, SeriesGroup, Region, bucket SETTINGS max_execution_time = %d",
+			"ORDER BY GroupResource, SeriesGroup, Region, MetricType, AggregationTemporality, IsMonotonic, bucket "+
+			"SETTINGS max_execution_time = %d",
 		resource,
 		interval,
 		aggFunc,
@@ -279,7 +295,8 @@ func topGroupsQuery(
  FROM (SELECT *, SeriesGroup IN (SELECT SeriesGroup FROM (%[8]s) GROUP BY SeriesGroup
  ORDER BY %[5]s, SeriesGroup LIMIT %[6]d) AS Kept FROM (%[4]s))
  GROUP BY GroupResource, Grp, Rest, Region, bucket, MetricType, AggregationTemporality, IsMonotonic
- ORDER BY GroupResource, Grp, Rest, Region, bucket SETTINGS max_execution_time = %[7]d`,
+ ORDER BY GroupResource, Grp, Rest, Region, MetricType, AggregationTemporality, IsMonotonic, bucket
+ SETTINGS max_execution_time = %[7]d`,
 		resource,
 		req.GetIntervalSeconds(),
 		aggFunc,
