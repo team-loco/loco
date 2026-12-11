@@ -743,6 +743,33 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
+-- When a region entered its status: the cluster's last heartbeat while a cluster cause sets it,
+-- else the recorded transition into this status, else the placement's last report.
+CREATE FUNCTION region_status_since (
+    cause TEXT, status TEXT, transition_to TEXT, transition_at TIMESTAMPTZ,
+    reported_at TIMESTAMPTZ, last_heartbeat TIMESTAMPTZ
+) RETURNS TIMESTAMPTZ LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE
+        WHEN cause IN ('cluster_never_reported', 'cluster_silent', 'cluster_unhealthy') THEN last_heartbeat
+        WHEN transition_to = status THEN transition_at
+        ELSE reported_at
+    END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+-- The severity of a region's problem, 0 the worst, or NULL when the region has none: unavailable
+-- or degraded, then a failed or crashed placement, then a cluster Loco cannot trust.
+CREATE FUNCTION region_problem (status TEXT, placement placement_status) RETURNS INT LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE
+        WHEN status IN ('RESOURCE_STATUS_UNAVAILABLE', 'RESOURCE_STATUS_DEGRADED') THEN 0
+        WHEN placement IN ('failed', 'crashed') THEN 1
+        WHEN status = 'RESOURCE_STATUS_UNKNOWN' THEN 2
+    END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 -- A Kubernetes quantity such as 250m, .5, 1e3, 256Mi or 1Ei as a non-negative number in its base
 -- unit; 0 for one that does not follow the Kubernetes quantity grammar or is negative.
 CREATE FUNCTION quantity_value (quantity TEXT) RETURNS NUMERIC LANGUAGE sql IMMUTABLE AS $$
@@ -824,6 +851,7 @@ WHERE
     applied_revision < desired_revision;
 
 CREATE INDEX idx_placements_cluster_id ON placements (cluster_id);
+CREATE INDEX idx_placements_environment_id ON placements (environment_id);
 
 CREATE INDEX idx_placements_deployment_id ON placements (deployment_id);
 CREATE INDEX idx_placements_pending_deployment_id ON placements(pending_deployment_id);
@@ -989,6 +1017,8 @@ DROP FUNCTION IF EXISTS deployment_regions_json;
 DROP FUNCTION IF EXISTS memory_bytes;
 DROP FUNCTION IF EXISTS cpu_millicores;
 DROP FUNCTION IF EXISTS quantity_value;
+DROP FUNCTION IF EXISTS region_problem;
+DROP FUNCTION IF EXISTS region_status_since;
 DROP FUNCTION IF EXISTS environment_status;
 DROP FUNCTION IF EXISTS region_status;
 DROP FUNCTION IF EXISTS job_region_status;

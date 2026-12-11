@@ -73,6 +73,7 @@ ORDER BY available DESC, (health_status = 'healthy') DESC, region;
 
 -- name: ListRegionStatusesForResources :many
 SELECT s.*,
+       since.status_since,
        environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id))::text
            AS environment_status
 FROM (
@@ -97,6 +98,9 @@ FROM (
     ) c
     WHERE i.resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
 ) s
+    -- sqlc reads a function's column in FROM as any, so a NULL time scans.
+CROSS JOIN LATERAL region_status_since(s.status_cause, s.status, s.region_transition_to, s.region_transition_at,
+    s.status_updated_at, s.last_heartbeat) since (status_since)
 ORDER BY s.resource_id, s.environment_slug, s.region;
 
 -- name: ListEnvironmentAllocation :many

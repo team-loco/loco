@@ -110,9 +110,7 @@ const resourceSizeSQL = `
 const resourceAttentionCountSQL = resourceListSQL + ` SELECT count(*) FROM (
     SELECT DISTINCT resource_id FROM regions
     WHERE ($3::uuid IS NULL OR environment_id=$3::uuid)
-     AND (status IN ('RESOURCE_STATUS_DEGRADED','RESOURCE_STATUS_UNAVAILABLE','RESOURCE_STATUS_UNKNOWN')
-       OR placement_status IN ('failed','crashed')
-       OR (status='RESOURCE_STATUS_DEPLOYING' AND placement_status NOT IN ('pending','deploying')))
+     AND region_problem(status, placement_status) IS NOT NULL
     LIMIT $12) capped`
 
 // The sort keys of each order as k1, k2 and kt; every order then sorts by name_key and id.

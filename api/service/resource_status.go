@@ -172,20 +172,52 @@ func regionStatus(row genDb.ListRegionStatusesForResourcesRow) (*resourcev1.Regi
 		region.ServingDeploymentId = row.PlacedDeploymentID.String()
 	}
 
-	if message, ok := clusterCauseMessages[row.StatusCause]; ok {
-		region.Message = new(message)
-		if row.LastHeartbeat != nil {
-			region.StatusSince = timestamppb.New(*row.LastHeartbeat)
-		}
-		return region, nil
-	}
-	if row.StatusCause == statusCauseDomainsUnserved {
-		region.Message = new(regionMessageDomainsUnserved + strings.Join(row.UnservedDomains, ", "))
-	} else if region.Message, err = regionMessage(row, status); err != nil {
+	if region.Message, err = regionMessage(regionCause{
+		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
+		status: status, placement: row.PlacementStatus,
+	}); err != nil {
 		return nil, err
 	}
-	region.StatusSince = statusSince(row, status)
+	region.StatusSince = sinceTimestamp(row.StatusSince)
 	return region, nil
+}
+
+// regionCause is what a region's message explains its status from.
+type regionCause struct {
+	cause           string
+	unservedDomains []string
+	problem         []byte
+	status          resourcev1.ResourceStatus
+	placement       genDb.PlacementStatus
+}
+
+// regionMessage explains a region's status: its cluster, its unserved domains or its rollout's
+// problem; nil when nothing does.
+func regionMessage(c regionCause) (*string, error) {
+	if message, ok := clusterCauseMessages[c.cause]; ok {
+		return new(message), nil
+	}
+	if c.cause == statusCauseDomainsUnserved {
+		return new(regionMessageDomainsUnserved + strings.Join(c.unservedDomains, ", ")), nil
+	}
+	var problem *agentv1.ProblemReport
+	if err := json.Unmarshal(c.problem, &problem); err != nil {
+		return nil, fmt.Errorf("decode stored rollout: %w", err)
+	}
+	if problem != nil && (c.status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
+		c.placement == genDb.PlacementStatusFailed) {
+		return new(problemReportMessage(problem)), nil
+	}
+	return nil, nil
+}
+
+// sinceTimestamp reads region_status_since, which sqlc scans untyped; nil when it is NULL.
+func sinceTimestamp(since any) *timestamppb.Timestamp {
+	at, ok := since.(time.Time)
+	if !ok {
+		return nil
+	}
+	return timestamppb.New(at)
 }
 
 // parseResourceStatus reads a status name the status SQL functions return.
@@ -214,20 +246,6 @@ func servingDeployment(replicas []*deploymentv1.Replica, live string) string {
 		}
 	}
 	return serving
-}
-
-func statusSince(
-	row genDb.ListRegionStatusesForResourcesRow,
-	status resourcev1.ResourceStatus,
-) *timestamppb.Timestamp {
-	at := row.RegionTransitionAt
-	if row.RegionTransitionTo != status.String() {
-		at = row.StatusUpdatedAt
-	}
-	if at == nil {
-		return nil
-	}
-	return timestamppb.New(*at)
 }
 
 // recordRegionStatuses stamps the time each region of a resource entered its current status.
@@ -275,18 +293,6 @@ func checkPlacementActive(status genDb.PlacementStatus) error {
 	default:
 		return fmt.Errorf("%w: %s", errUnknownDeploymentStatus, status)
 	}
-}
-
-func regionMessage(row genDb.ListRegionStatusesForResourcesRow, status resourcev1.ResourceStatus) (*string, error) {
-	var problem *agentv1.ProblemReport
-	if err := json.Unmarshal(row.Problem, &problem); err != nil {
-		return nil, fmt.Errorf("decode stored rollout: %w", err)
-	}
-	if problem != nil && (status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
-		row.PlacementStatus == genDb.PlacementStatusFailed) {
-		return new(problemReportMessage(problem)), nil
-	}
-	return nil, nil
 }
 
 // environmentSince is when the environment entered status: the earliest time a region entered a

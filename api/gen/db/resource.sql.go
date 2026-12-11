@@ -502,6 +502,7 @@ func (q *Queries) ListOrgResources(ctx context.Context, arg ListOrgResourcesPara
 
 const listRegionStatusesForResources = `-- name: ListRegionStatusesForResources :many
 SELECT s.resource_id, s.environment_id, s.environment_slug, s.region, s.cluster_id, s.deployment_id, s.placement_status, s.desired_replicas, s.problem, s.placed, s.placed_deployment_id, s.ready_replicas, s.status_updated_at, s.region_transition_to, s.region_transition_at, s.replicas, s.last_heartbeat, s.health_status, s.job_state, s.job_next_run_at, s.unserved_domains, s.status_cause, s.status, s.last_good_deployment_id,
+       since.status_since,
        environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id))::text
            AS environment_status
 FROM (
@@ -526,6 +527,9 @@ FROM (
     ) c
     WHERE i.resource_id = ANY($2::uuid[])
 ) s
+    -- sqlc reads a function's column in FROM as any, so a NULL time scans.
+CROSS JOIN LATERAL region_status_since(s.status_cause, s.status, s.region_transition_to, s.region_transition_at,
+    s.status_updated_at, s.last_heartbeat) since (status_since)
 ORDER BY s.resource_id, s.environment_slug, s.region
 `
 
@@ -559,6 +563,7 @@ type ListRegionStatusesForResourcesRow struct {
 	StatusCause          string          `json:"statusCause"`
 	Status               string          `json:"status"`
 	LastGoodDeploymentID string          `json:"lastGoodDeploymentId"`
+	StatusSince          interface{}     `json:"statusSince"`
 	EnvironmentStatus    string          `json:"environmentStatus"`
 }
 
@@ -596,6 +601,7 @@ func (q *Queries) ListRegionStatusesForResources(ctx context.Context, arg ListRe
 			&i.StatusCause,
 			&i.Status,
 			&i.LastGoodDeploymentID,
+			&i.StatusSince,
 			&i.EnvironmentStatus,
 		); err != nil {
 			return nil, err
