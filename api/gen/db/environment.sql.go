@@ -33,15 +33,36 @@ func (q *Queries) BumpResourceEnvironmentRevisions(ctx context.Context, id uuid.
 	return err
 }
 
-const countDeploymentsByEnvironment = `-- name: CountDeploymentsByEnvironment :one
-SELECT COUNT(*) FROM deployment_requests WHERE environment_id = $1
+const countDeployedResourcesByEnvironment = `-- name: CountDeployedResourcesByEnvironment :many
+SELECT environment_id, COUNT(DISTINCT resource_id)::bigint AS resource_count
+FROM deployment_requests
+WHERE environment_id = ANY($1::uuid[])
+GROUP BY environment_id
 `
 
-func (q *Queries) CountDeploymentsByEnvironment(ctx context.Context, environmentID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDeploymentsByEnvironment, environmentID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountDeployedResourcesByEnvironmentRow struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	ResourceCount int64     `json:"resourceCount"`
+}
+
+func (q *Queries) CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error) {
+	rows, err := q.db.Query(ctx, countDeployedResourcesByEnvironment, environmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountDeployedResourcesByEnvironmentRow
+	for rows.Next() {
+		var i CountDeployedResourcesByEnvironmentRow
+		if err := rows.Scan(&i.EnvironmentID, &i.ResourceCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createEnvironment = `-- name: CreateEnvironment :one

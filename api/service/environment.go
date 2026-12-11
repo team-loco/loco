@@ -186,11 +186,25 @@ func (s *EnvironmentServer) ListEnvironments(
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
 	}
+	var deployed map[uuid.UUID]int64
+	if readErr == nil {
+		ids := make([]uuid.UUID, len(envs))
+		for i, env := range envs {
+			ids[i] = env.ID
+		}
+		deployed, err = deployedResourceCounts(ctx, s.queries, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	var protoEnvs []*environmentv1.Environment
 	for _, env := range envs {
 		if readErr == nil {
-			protoEnvs = append(protoEnvs, dbEnvToProto(env))
+			protoEnv := dbEnvToProto(env)
+			protoEnv.DeployedResourceCount = deployed[env.ID]
+			protoEnv.Deletable = deployed[env.ID] == 0
+			protoEnvs = append(protoEnvs, protoEnv)
 			continue
 		}
 		// A caller who reads only resources in this workspace needs the environments to scope
@@ -282,11 +296,11 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if _, lockErr := lockEnvironment(ctx, qtx, envID); lockErr != nil {
 			return lockErr
 		}
-		count, countErr := qtx.CountDeploymentsByEnvironment(ctx, envID)
+		deployed, countErr := deployedResourceCounts(ctx, qtx, []uuid.UUID{envID})
 		if countErr != nil {
-			return fmt.Errorf("count deployments: %w", countErr)
+			return countErr
 		}
-		if count > 0 {
+		if deployed[envID] > 0 {
 			return ErrEnvironmentInUse
 		}
 		if deleteErr := qtx.DeleteEnvironment(ctx, envID); deleteErr != nil {
@@ -305,6 +319,24 @@ func (s *EnvironmentServer) DeleteEnvironment(
 	}
 
 	return &environmentv1.DeleteEnvironmentResponse{}, nil
+}
+
+// deployedResourceCounts maps each environment to the number of resources with a deployment in
+// it. An environment is deletable exactly when its count is zero.
+func deployedResourceCounts(
+	ctx context.Context,
+	q genDb.Querier,
+	envIDs []uuid.UUID,
+) (map[uuid.UUID]int64, error) {
+	rows, err := q.CountDeployedResourcesByEnvironment(ctx, envIDs)
+	if err != nil {
+		return nil, fmt.Errorf("count deployed resources: %w", err)
+	}
+	counts := make(map[uuid.UUID]int64, len(rows))
+	for _, row := range rows {
+		counts[row.EnvironmentID] = row.ResourceCount
+	}
+	return counts, nil
 }
 
 // dbEnvToProto converts a db.Environment to its proto representation.

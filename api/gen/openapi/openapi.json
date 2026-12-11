@@ -18718,6 +18718,17 @@
             "type": "string",
             "title": "name",
             "description": "name is the label the dashboard shows."
+          },
+          "deletable": {
+            "type": "boolean",
+            "title": "deletable",
+            "description": "deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in\n the environment, whatever its status. Set only on a caller who can read the workspace."
+          },
+          "deployedResourceCount": {
+            "type": "string",
+            "title": "deployed_resource_count",
+            "format": "int64",
+            "description": "deployed_resource_count is the number of resources with a deployment in the environment. Set\n only on a caller who can read the workspace."
           }
         },
         "title": "Environment",

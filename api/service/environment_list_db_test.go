@@ -60,3 +60,30 @@ func TestResourceReaderListsTheEnvironmentsOfTheirResourcesWorkspace(t *testing.
 		}
 	}
 }
+
+func TestListEnvironmentsReportsWhetherDeleteWouldSucceed(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
+	listed := func() *environmentv1.Environment {
+		resp, err := server.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{
+			WorkspaceId: f.workspaceID(t).String(),
+		})
+		if err != nil || len(resp.GetEnvironments()) != 1 {
+			t.Fatalf("list = %v (%v), want one environment", resp.GetEnvironments(), err)
+		}
+		return resp.GetEnvironments()[0]
+	}
+
+	if env := listed(); !env.GetDeletable() || env.GetDeployedResourceCount() != 0 {
+		t.Fatalf("empty environment = %+v, want deletable with no resources", env)
+	}
+
+	if _, err := f.queries.CreateDeployment(t.Context(), f.paramsFor(f.clusterID).CreateDeploymentParams); err != nil {
+		t.Fatal(err)
+	}
+	if env := listed(); env.GetDeletable() || env.GetDeployedResourceCount() != 1 {
+		t.Fatalf("deployed environment = %+v, want not deletable with one resource", env)
+	}
+}
