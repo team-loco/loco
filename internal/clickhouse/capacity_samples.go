@@ -11,17 +11,10 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/ext"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
 	"github.com/team-loco/loco/internal/capacitymetrics"
-	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 //nolint:usestdlibvars // This is a ClickHouse SQL type, not a Go constant kind.
 const capacityStringType column.Type = "String"
-
-type capacityCandidate struct {
-	CapacitySample
-	expected float64
-}
-type capacityMembership struct{ cpu, memory, pods uint64 }
 
 func capacityCohorts(ctx context.Context, samples []CapacitySample) (context.Context, error) {
 	table, err := ext.NewTable(
@@ -49,79 +42,85 @@ AND TimeUnix IN (SELECT Captured FROM capacity_cohorts)
 AND (ClusterId,Attributes['source_id'],TimeUnix)
  IN (SELECT Cluster,Source,Captured FROM capacity_cohorts)`
 
-// capacitySamples walks back from each cluster's newest collection until it finds a complete one.
-// It checks one collection first, then batches eight times larger each round.
+// capacityDepth is how many of each cluster's newest collections a lookup checks for a complete one.
+const capacityDepth = 8
+
+// capacityCollection is one collection's manifest and the pods it holds.
+type capacityCollection struct {
+	CapacitySample
+	expected          float64
+	cpu, memory, pods uint64
+}
+
+// complete reports whether every pod the manifest counts has both request points.
+func (c capacityCollection) complete() bool {
+	return float64(c.cpu) == c.expected && float64(c.memory) == c.expected && float64(c.pods) == c.expected
+}
+
+// capacityCollectionQuery aggregates the capacity_points rows matching a WHERE clause into collections,
+// newest first per cluster. A group without a manifest is not a collection.
+func capacityCollectionQuery(where string) string {
+	return `SELECT Cluster,Source,TimeUnix,
+maxIf(Value,Metric='` + capacitymetrics.Pods + `'),anyIf(Interval,Metric='` + capacitymetrics.Pods + `'),
+uniqExactIf(PodUid,Metric='` + capacitymetrics.CPU + `'),uniqExactIf(PodUid,Metric='` + capacitymetrics.Memory + `'),
+uniqExactIf(PodUid,Metric!='` + capacitymetrics.Pods + `')
+FROM capacity_points WHERE ` + where + `
+GROUP BY Cluster,Source,TimeUnix HAVING countIf(Metric='` + capacitymetrics.Pods + `')>0
+ORDER BY Cluster,TimeUnix DESC,Source`
+}
+
+// capacitySamples returns each cluster's newest complete collection among its capacityDepth newest.
 func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]CapacitySample, error) {
-	pending := clusters
+	since := time.Now().Add(-CapacityLookback)
+	// The key range narrows the scan to the candidates; the tuple match keeps each one's own source.
+	query := `WITH latest AS (SELECT Cluster,Source,TimeUnix FROM capacity_points
+ WHERE has(?,Cluster) AND Metric='` + capacitymetrics.Pods + `' AND TimeUnix>=?
+ GROUP BY Cluster,Source,TimeUnix ORDER BY Cluster,TimeUnix DESC,Source LIMIT ? BY Cluster)
+` + capacityCollectionQuery(`has(?,Cluster) AND TimeUnix>=?
+AND (Cluster,TimeUnix) IN (SELECT Cluster,TimeUnix FROM latest)
+AND (Cluster,Source,TimeUnix) IN (SELECT Cluster,Source,TimeUnix FROM latest)`)
+	collections, err := c.capacityCollections(
+		ctx, "CapacitySamples", query, clusters, since, capacityDepth, clusters, since,
+	)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]CapacitySample, 0, len(clusters))
-	for offset, batch := 0, 1; len(pending) > 0; offset, batch = offset+batch, batch*8 {
-		candidates, err := c.capacityCandidates(ctx, pending, offset, batch)
-		if err != nil {
-			return nil, err
+	found := map[string]bool{}
+	for _, collection := range collections {
+		if found[collection.Cluster] || !collection.complete() {
+			continue
 		}
-		snapshots := make([]CapacitySample, 0, len(candidates))
-		for _, candidate := range candidates {
-			snapshots = append(snapshots, candidate.CapacitySample)
-		}
-		membership, err := c.capacityMembership(ctx, snapshots)
-		if err != nil {
-			return nil, err
-		}
-		found := map[string]bool{}
-		listed := map[string]bool{}
-		for _, candidate := range candidates {
-			listed[candidate.Cluster] = true
-			members := membership[candidate.Cluster+":"+candidate.ID()]
-			if found[candidate.Cluster] || !members.covers(candidate.expected) {
-				continue
-			}
-			found[candidate.Cluster] = true
-			out = append(out, candidate.CapacitySample)
-		}
-		var incomplete []string
-		for _, cluster := range pending {
-			if listed[cluster] && !found[cluster] {
-				incomplete = append(incomplete, cluster)
-			}
-		}
-		pending = incomplete
+		found[collection.Cluster] = true
+		out = append(out, collection.CapacitySample)
 	}
 	return out, nil
 }
 
-// covers reports whether every expected pod has both request points.
-func (m capacityMembership) covers(expected float64) bool {
-	return float64(m.cpu) == expected && float64(m.memory) == expected && float64(m.pods) == expected
-}
-
-func (c *Client) capacityCandidates(
+// capacityCollections runs a capacityCollectionQuery and validates each manifest.
+func (c *Client) capacityCollections(
 	ctx context.Context,
-	clusters []string,
-	offset, limit int,
-) ([]capacityCandidate, error) {
-	rows, err := c.query(ctx, "CapacityCandidates", `SELECT ClusterId,Attributes['source_id'],TimeUnix,
-max(Value),any(ResourceAttributes['loco.collection.interval'])
-FROM otel_metrics_gauge WHERE WorkspaceId=? AND has(?,ClusterId)
-AND MetricName=? AND bitAnd(Flags,1)=0 AND TimeUnix>=?
-GROUP BY ClusterId,Attributes['source_id'],TimeUnix
-ORDER BY ClusterId,TimeUnix DESC,Attributes['source_id']
-LIMIT ?,? BY ClusterId`,
-		systemtenant.WorkspaceID, clusters, capacitymetrics.Pods, time.Now().Add(-CapacityLookback),
-		offset, limit)
+	summary, query string,
+	args ...any,
+) ([]capacityCollection, error) {
+	rows, err := c.query(ctx, summary, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("query capacity manifests: %w", err)
+		return nil, fmt.Errorf("query capacity collections: %w", err)
 	}
 	defer rows.Close()
-	out := []capacityCandidate{}
+	out := []capacityCollection{}
 	for rows.Next() {
-		var candidate capacityCandidate
+		var collection capacityCollection
 		var interval string
 		if err = rows.Scan(
-			&candidate.Cluster,
-			&candidate.Source,
-			&candidate.At,
-			&candidate.expected,
+			&collection.Cluster,
+			&collection.Source,
+			&collection.At,
+			&collection.expected,
 			&interval,
+			&collection.cpu,
+			&collection.memory,
+			&collection.pods,
 		); err != nil {
 			return nil, err
 		}
@@ -129,11 +128,11 @@ LIMIT ?,? BY ClusterId`,
 		if parseErr != nil || duration <= 0 {
 			return nil, fmt.Errorf("invalid capacity collection interval %q", interval)
 		}
-		if !validCapacityCount(candidate.expected) {
+		if !validCapacityCount(collection.expected) {
 			return nil, errors.New("invalid capacity manifest count")
 		}
-		candidate.Interval = duration
-		out = append(out, candidate)
+		collection.Interval = duration
+		out = append(out, collection)
 	}
 	return out, rows.Err()
 }
@@ -143,52 +142,4 @@ func validCapacityCount(count float64) bool {
 		return false
 	}
 	return count >= 0 && count == math.Trunc(count)
-}
-
-func (c *Client) capacityMembership(
-	ctx context.Context,
-	samples []CapacitySample,
-) (map[string]capacityMembership, error) {
-	out := map[string]capacityMembership{}
-	if len(samples) == 0 {
-		return out, nil
-	}
-	ctx, err := capacityCohorts(ctx, samples)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := c.query(
-		ctx,
-		"CapacityMembership",
-		`SELECT ClusterId,Attributes['source_id'],TimeUnix,
-uniqExactIf(Attributes['pod_uid'],MetricName=?),
-uniqExactIf(Attributes['pod_uid'],MetricName=?),uniqExact(Attributes['pod_uid'])
-FROM otel_metrics_gauge WHERE `+capacityCohortFilter+` AND MetricName IN (?,?)
-GROUP BY ClusterId,Attributes['source_id'],TimeUnix`,
-		capacitymetrics.CPU,
-		capacitymetrics.Memory,
-		systemtenant.WorkspaceID,
-		capacitymetrics.CPU,
-		capacitymetrics.Memory,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("check capacity collection membership: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var sample CapacitySample
-		var counts capacityMembership
-		if err = rows.Scan(
-			&sample.Cluster,
-			&sample.Source,
-			&sample.At,
-			&counts.cpu,
-			&counts.memory,
-			&counts.pods,
-		); err != nil {
-			return nil, err
-		}
-		out[sample.Cluster+":"+sample.ID()] = counts
-	}
-	return out, rows.Err()
 }

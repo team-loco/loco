@@ -62,6 +62,8 @@ const (
 )
 
 var expectedTables = []string{
+	"capacity_points",
+	"capacity_points_mv",
 	VersionTable,
 	logsTable,
 	"otel_logs_storage_mv",
