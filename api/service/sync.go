@@ -66,11 +66,8 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) (result error
 		cancel(cause)
 	}()
 	send := func(msg *agentv1.SyncResponse) error {
-		sendCtx, span := s.responseSpan(ctx, cluster.ID, msg)
-		err := s.checkSyncGeneration(sendCtx, cluster.ID, generation)
-		if err == nil {
-			err = stream.Send(msg)
-		}
+		_, span := s.responseSpan(ctx, cluster.ID, msg)
+		err := stream.Send(msg)
 		tracespan.End(span, err)
 		return err
 	}
@@ -95,10 +92,8 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) (result error
 	defer poll.Stop()
 	dirty := true
 	var retryDue <-chan time.Time
+	// A newer stream announces itself on the listener; the poll covers a lost notification.
 	for {
-		if err := s.checkSyncGeneration(ctx, cluster.ID, generation); err != nil {
-			return err
-		}
 		if dirty {
 			if sendErr := session.sendPending(ctx); sendErr != nil {
 				return sendErr
@@ -121,8 +116,14 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) (result error
 			slog.InfoContext(ctx, "sync stream closed", "cluster_id", cluster.ID, "error", err)
 			return err
 		case <-listener.Wake():
+			if err := s.checkSyncGeneration(ctx, cluster.ID, generation); err != nil {
+				return err
+			}
 			dirty = true
 		case <-poll.C:
+			if err := s.checkSyncGeneration(ctx, cluster.ID, generation); err != nil {
+				return err
+			}
 			dirty = true
 		case <-retryDue:
 			dirty = true
@@ -163,10 +164,6 @@ func (ss *syncSession) receiveReports(
 			} else {
 				recvErr <- err
 			}
-			return
-		}
-		if err := ss.server.checkSyncGeneration(ctx, ss.clusterID, ss.generation); err != nil {
-			recvErr <- err
 			return
 		}
 		if err := ss.handle(ctx, msg); err != nil {
@@ -226,6 +223,9 @@ func (ss *syncSession) applyReports(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case apply := <-ss.reports:
+			if ctx.Err() != nil {
+				return
+			}
 			apply(ctx)
 		case heartbeat := <-ss.capabilities:
 			ss.server.recordClusterReport(ctx, ss.clusterID, ss.generation, heartbeat)
@@ -233,16 +233,13 @@ func (ss *syncSession) applyReports(ctx context.Context) {
 	}
 }
 
-// queueReport queues a report for the worker, which skips it once a newer stream supersedes this one.
+// queueReport queues a report for the worker. A superseded stream ends when it sees the newer
+// generation, which drops the reports still queued.
 func (ss *syncSession) queueReport(
 	ctx context.Context,
 	apply func(context.Context) (settleFunc, error),
 ) error {
 	report := func(ctx context.Context) {
-		if err := ss.server.checkSyncGeneration(ctx, ss.clusterID, ss.generation); err != nil {
-			ss.addSettled(func(context.Context) error { return err })
-			return
-		}
 		settle, err := apply(ctx)
 		if err != nil {
 			settle = func(context.Context) error { return err }

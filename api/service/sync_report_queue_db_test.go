@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -512,28 +511,51 @@ func TestAnInventoryMissingAPlacementResendsIt(t *testing.T) {
 	}
 }
 
-func TestASupersededStreamSkipsItsQueuedReports(t *testing.T) {
+func TestASupersededStreamDropsItsQueuedReports(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
 		t.Fatalf("deploy: %v", err)
 	}
 	p := f.placement(t, f.clusterID)
-	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
-	session.generation = f.syncGeneration(t)
-	msg := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: applied(p.ID, p.DesiredRevision)}}
-	if err := session.handle(t.Context(), msg); err != nil {
-		t.Fatalf("queue applied: %v", err)
-	}
-	if _, err := f.pool.Exec(t.Context(),
-		`UPDATE clusters SET sync_generation = sync_generation + 1 WHERE id = $1`, f.clusterID); err != nil {
+	client := startSyncServer(t, f)
+	ctx, info := connect.NewClientContext(t.Context())
+	info.RequestHeader().Set("Authorization", "Bearer "+testAssertion(t, f.clusterID))
+	first, err := client.Sync(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := applyQueuedReports(t.Context(), session); !errors.Is(err, errSyncSuperseded) {
-		t.Fatalf("settle = %v, want %v", err, errSyncSuperseded)
+	ended := make(chan error, 1)
+	go func() {
+		for {
+			if _, err := first.Receive(); err != nil {
+				ended <- err
+				return
+			}
+		}
+	}()
+
+	// The status report waits for the held resource; the applied report queues behind it.
+	release := holdResource(t, f)
+	report(first, statusReport(p.ID, p.DesiredRevision, 1),
+		&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: applied(p.ID, p.DesiredRevision)}},
+		heartbeatReport())
+	waitFor(t, "the reports queued behind the held resource", func() bool {
+		return f.heartbeatAt(t) != nil
+	})
+	openSync(t.Context(), t, client, f.clusterID)
+	release()
+	select {
+	case err := <-ended:
+		if connect.CodeOf(err) != connect.CodeAborted {
+			t.Fatalf("superseded stream ended with %v, want aborted", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the superseded stream stayed open")
 	}
-	if got := f.placement(t, f.clusterID); got.AppliedRevision == p.DesiredRevision {
-		t.Fatal("a superseded stream's applied report was recorded")
+	if got := f.placement(t, f.clusterID); got.AppliedRevision == p.DesiredRevision || got.ReadyReplicas != 0 {
+		t.Fatalf("a superseded stream's queued reports were recorded: applied %d ready %d",
+			got.AppliedRevision, got.ReadyReplicas)
 	}
 }
 

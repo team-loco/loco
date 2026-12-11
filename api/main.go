@@ -88,9 +88,9 @@ const (
 	// shutdownDrainTimeout is how long shutdown waits for open requests and running jobs.
 	shutdownDrainTimeout = 30 * time.Second
 	// placementPollInterval, activityPollInterval and recordPollInterval are how often agent streams recheck
-	// placements, deployment watches activity, and event and audit streams their records, in case a
-	// notification was missed.
-	placementPollInterval = 5 * time.Second
+	// placements and their sync generation, deployment watches activity, and event and audit streams their
+	// records, in case a notification was missed.
+	placementPollInterval = time.Minute
 	activityPollInterval  = 30 * time.Second
 	recordPollInterval    = 30 * time.Second
 )
