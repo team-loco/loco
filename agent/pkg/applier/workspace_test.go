@@ -3,6 +3,7 @@ package applier
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -389,4 +390,42 @@ func TestKeepWorkspacesKeepsTheNamespaceOfAnApplyInProgress(t *testing.T) {
 	if !ns.DeletionTimestamp.IsZero() {
 		t.Fatal("the prune deleted the namespace of an apply in progress")
 	}
+}
+
+func TestKeepWorkspacesDeletesAtMostTheLimitPerPass(t *testing.T) {
+	ctx := t.Context()
+	objects := make([]client.Object, 0, 2*(maxPruneDeletes+1))
+	orphanIDs := make([]string, 0, maxPruneDeletes+1)
+	for i := range maxPruneDeletes + 1 {
+		orphan := workspaceApplication("orphan-"+strconv.Itoa(i), droppedWorkspace, droppedWorkspace, true)
+		orphan.Spec.EnvironmentID = "orphaned"
+		objects = append(objects, orphan, workspaceNamespace("dropped-"+strconv.Itoa(i), droppedWorkspace))
+		orphanIDs = append(orphanIDs, orphan.Name)
+	}
+	a := newTestApplier(t, objects...)
+	count := func() (int, int) {
+		t.Helper()
+		var apps locov1alpha1.PlacementList
+		var namespaces corev1.NamespaceList
+		if err := a.client.List(ctx, &apps); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.client.List(ctx, &namespaces); err != nil {
+			t.Fatal(err)
+		}
+		return len(apps.Items), len(namespaces.Items)
+	}
+	if err := a.KeepWorkspaces(ctx, nil, orphanIDs); err != nil {
+		t.Fatal(err)
+	}
+	if apps, namespaces := count(); apps != 1 || namespaces != 1 {
+		t.Fatalf("after one pass %d Placements and %d namespaces remain, want 1 of each", apps, namespaces)
+	}
+	if err := a.KeepWorkspaces(ctx, nil, orphanIDs); err != nil {
+		t.Fatal(err)
+	}
+	if apps, namespaces := count(); apps != 0 || namespaces != 0 {
+		t.Fatalf("after two passes %d Placements and %d namespaces remain, want none", apps, namespaces)
+	}
+	t.Logf("%d orphans and %d namespaces: %d of each per pass", maxPruneDeletes+1, maxPruneDeletes+1, maxPruneDeletes)
 }

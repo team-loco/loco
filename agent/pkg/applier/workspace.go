@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -45,6 +46,10 @@ func (a *Applier) KeepWorkspaces(
 	return errors.Join(errs...)
 }
 
+// maxPruneDeletes caps the orphan Placements, and separately the namespaces, that one prune deletes,
+// so a control plane that lost its records cannot empty a cluster in one pass.
+const maxPruneDeletes = 100
+
 type environment struct {
 	workspaceID   string
 	environmentID string
@@ -60,18 +65,25 @@ func (a *Applier) deleteOrphanPlacements(
 		orphans[id] = true
 	}
 	var errs []error
+	deleted, held := 0, 0
 	for idx := range apps {
 		app := &apps[idx]
 		placementID, _, placed := app.Placement()
 		if !placed || !orphans[placementID] {
 			continue
 		}
+		if deleted == maxPruneDeletes {
+			held++
+			continue
+		}
+		deleted++
 		precondition := client.Preconditions{UID: &app.UID, ResourceVersion: &app.ResourceVersion}
 		err := a.client.Delete(ctx, app, precondition, client.PropagationPolicy(metav1.DeletePropagationForeground))
 		if client.IgnoreNotFound(err) != nil {
 			errs = append(errs, fmt.Errorf("delete Placement %s without a placement: %w", app.Name, err))
 		}
 	}
+	warnHeldBack(ctx, "orphan Placements", deleted, held)
 	return errs
 }
 
@@ -98,18 +110,38 @@ func (a *Applier) deleteDroppedNamespaces(
 		return []error{fmt.Errorf("list workspace namespaces: %w", err)}
 	}
 	var errs []error
+	deleted, held := 0, 0
 	for idx := range namespaces.Items {
 		ns := &namespaces.Items[idx]
 		if keep[environment{ns.Labels[locolabels.LabelWorkspaceID], ns.Labels[locolabels.LabelEnvironmentID]}] {
 			continue
 		}
+		if deleted == maxPruneDeletes {
+			held++
+			continue
+		}
+		deleted++
 		precondition := client.Preconditions{UID: &ns.UID, ResourceVersion: &ns.ResourceVersion}
 		err := a.client.Delete(ctx, ns, precondition)
 		if client.IgnoreNotFound(err) != nil {
 			errs = append(errs, fmt.Errorf("delete workspace namespace %s: %w", ns.Name, err))
 		}
 	}
+	warnHeldBack(ctx, "workspace namespaces", deleted, held)
 	return errs
+}
+
+// warnHeldBack reports deletes maxPruneDeletes held back; the next inventory's prune lists them again.
+func warnHeldBack(ctx context.Context, kind string, deleted, held int) {
+	if held == 0 {
+		return
+	}
+	slog.WarnContext(ctx, "prune limit held back deletes",
+		"kind", kind,
+		"deleted", deleted,
+		"held_back", held,
+		"limit", maxPruneDeletes,
+	)
 }
 
 // pruneStagedEnvSecrets removes source values after their Placement stops referencing them.
