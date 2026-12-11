@@ -41,7 +41,9 @@ var (
 
 // Applier handles applying Kubernetes resources.
 type Applier struct {
-	client          client.Client
+	client client.Client
+	// placements reads Placements for pruning; the agent passes its synced Placement cache.
+	placements      client.Reader
 	namespacePrefix string
 	pullSecrets     *registrycred.Manager
 	namespace       string
@@ -53,6 +55,7 @@ type Applier struct {
 // New creates a new Applier for the given cluster config.
 func New(
 	cfg *rest.Config,
+	placements client.Reader,
 	namespace, namespacePrefix string,
 	pullSecrets *registrycred.Manager,
 ) (*Applier, error) {
@@ -66,16 +69,24 @@ func New(
 		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)
 	}
 
-	return NewWithClient(c, namespace, namespacePrefix, pullSecrets), nil
+	a := NewWithClient(c, namespace, namespacePrefix, pullSecrets)
+	a.placements = placements
+	return a, nil
 }
 
-// NewWithClient creates an Applier that writes through the given client.
+// NewWithClient creates an Applier that reads and writes through the given client.
 func NewWithClient(
 	c client.Client,
 	namespace, namespacePrefix string,
 	pullSecrets *registrycred.Manager,
 ) *Applier {
-	return &Applier{client: c, namespacePrefix: namespacePrefix, pullSecrets: pullSecrets, namespace: namespace}
+	return &Applier{
+		client:          c,
+		placements:      c,
+		namespacePrefix: namespacePrefix,
+		pullSecrets:     pullSecrets,
+		namespace:       namespace,
+	}
 }
 
 type EnvSecret struct {

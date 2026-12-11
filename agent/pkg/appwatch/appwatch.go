@@ -51,6 +51,11 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 	return w, nil
 }
 
+// Placements reads Placements from the watch's synced cache.
+func (w *Watcher) Placements() client.Reader {
+	return w.cache
+}
+
 // Wait blocks until ctx ends or the Placement watch stops for good, and returns why.
 func (w *Watcher) Wait(ctx context.Context) error {
 	return w.cache.Wait(ctx)

@@ -105,28 +105,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	var pullSecrets *registrycred.Manager
-	if cfg.RegistryTokenMode() {
-		backoff := func() wait.Backoff { return newReconnectBackoff(cfg) }
-		pullSecrets, err = registrycred.New(
-			restConfig,
-			registryClient,
-			cfg.Namespace,
-			cfg.RegistryCheckInterval,
-			backoff,
-		)
-		if err != nil {
-			slog.Error("failed to create the registry pull credential manager", "error", err)
-			os.Exit(1)
-		}
-	}
-
-	kubeApplier, err := applier.New(restConfig, cfg.Namespace, cfg.WorkspaceNamespacePrefix, pullSecrets)
-	if err != nil {
-		slog.Error("failed to create kubernetes applier", "error", err)
-		os.Exit(1)
-	}
-
 	inspectorConfig := *restConfig
 	inspectorConfig.Timeout = cfg.ClusterQueryTimeout
 	clientset, err := kubernetes.NewForConfig(&inspectorConfig)
@@ -174,6 +152,35 @@ func main() {
 	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
 	if err != nil {
 		slog.Error("failed to watch Placements", "error", err)
+		os.Exit(1)
+	}
+
+	var pullSecrets *registrycred.Manager
+	if cfg.RegistryTokenMode() {
+		backoff := func() wait.Backoff { return newReconnectBackoff(cfg) }
+		pullSecrets, err = registrycred.New(
+			restConfig,
+			watcher.Placements(),
+			registryClient,
+			cfg.Namespace,
+			cfg.RegistryCheckInterval,
+			backoff,
+		)
+		if err != nil {
+			slog.Error("failed to create the registry pull credential manager", "error", err)
+			os.Exit(1)
+		}
+	}
+
+	kubeApplier, err := applier.New(
+		restConfig,
+		watcher.Placements(),
+		cfg.Namespace,
+		cfg.WorkspaceNamespacePrefix,
+		pullSecrets,
+	)
+	if err != nil {
+		slog.Error("failed to create kubernetes applier", "error", err)
 		os.Exit(1)
 	}
 

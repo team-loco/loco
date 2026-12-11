@@ -62,12 +62,14 @@ func DockerConfig(host, username, password string) ([]byte, error) {
 }
 
 type Manager struct {
-	client    client.Client
-	issuer    registryv1connect.RegistryServiceClient
-	namespace string
-	interval  time.Duration
-	backoff   func() wait.Backoff
-	now       func() time.Time
+	client client.Client
+	// placements reads Placements for the check; the agent passes its synced Placement cache.
+	placements client.Reader
+	issuer     registryv1connect.RegistryServiceClient
+	namespace  string
+	interval   time.Duration
+	backoff    func() wait.Backoff
+	now        func() time.Time
 
 	// issuing runs one ensure per workspace at a time; callers for the same workspace share its result.
 	issuing singleflight.Group
@@ -81,6 +83,7 @@ type Manager struct {
 
 func New(
 	restConfig *rest.Config,
+	placements client.Reader,
 	issuer registryv1connect.RegistryServiceClient,
 	namespace string,
 	interval time.Duration,
@@ -94,9 +97,12 @@ func New(
 	if err != nil {
 		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)
 	}
-	return NewWithClient(c, issuer, namespace, interval, backoff), nil
+	m := NewWithClient(c, issuer, namespace, interval, backoff)
+	m.placements = placements
+	return m, nil
 }
 
+// NewWithClient creates a Manager that reads and writes through the given client.
 func NewWithClient(
 	c client.Client,
 	issuer registryv1connect.RegistryServiceClient,
@@ -105,13 +111,14 @@ func NewWithClient(
 	backoff func() wait.Backoff,
 ) *Manager {
 	return &Manager{
-		client:    c,
-		issuer:    issuer,
-		namespace: namespace,
-		interval:  interval,
-		backoff:   backoff,
-		now:       time.Now,
-		ensured:   make(map[string]uint64),
+		client:     c,
+		placements: c,
+		issuer:     issuer,
+		namespace:  namespace,
+		interval:   interval,
+		backoff:    backoff,
+		now:        time.Now,
+		ensured:    make(map[string]uint64),
 	}
 }
 
@@ -220,7 +227,7 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("list registry pull Secrets: %w", err)
 	}
 	apps := &locoControllerV1.PlacementList{}
-	if err := m.client.List(ctx, apps); err != nil {
+	if err := m.placements.List(ctx, apps); err != nil {
 		return time.Time{}, fmt.Errorf("list Placements: %w", err)
 	}
 	placed := make(map[string]struct{}, len(apps.Items))

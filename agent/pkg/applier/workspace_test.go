@@ -476,3 +476,32 @@ func TestKeepWorkspacesLimitCountsOnlyDeletesItStarts(t *testing.T) {
 		t.Fatal("terminating objects and refused deletes used up the prune limit")
 	}
 }
+
+func TestKeepWorkspacesReadsPlacementsFromTheGivenReader(t *testing.T) {
+	orphan := workspaceApplication("orphan", droppedWorkspace, droppedWorkspace, true)
+	namespace := workspaceNamespace("orphan", droppedWorkspace)
+	a := newTestApplier(t, namespace, orphan)
+	placements := a.client
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, listsPlacements := list.(*locov1alpha1.PlacementList); listsPlacements {
+				t.Error("KeepWorkspaces listed Placements from the API server")
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	a.placements = placements
+	if err := a.KeepWorkspaces(t.Context(), nil, []string{orphan.Name}); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, a, orphan) {
+		t.Fatal("the orphan the reader lists was not deleted")
+	}
+	if !exists(t, a, namespace) {
+		t.Fatal("namespace deleted while the reader listed its Placement")
+	}
+}

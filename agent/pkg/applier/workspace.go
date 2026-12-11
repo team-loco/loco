@@ -36,7 +36,7 @@ func (a *Applier) KeepWorkspaces(
 		return fmt.Errorf("list staged env Secrets: %w", err)
 	}
 	apps := &locov1alpha1.PlacementList{}
-	if err := a.client.List(ctx, apps); err != nil {
+	if err := a.placements.List(ctx, apps); err != nil {
 		return fmt.Errorf("list Placements for workspace teardown: %w", err)
 	}
 	errs := a.deleteOrphanPlacements(ctx, apps.Items, orphanIDs)
