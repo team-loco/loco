@@ -72,16 +72,13 @@ ORDER BY Cluster,TimeUnix DESC,Source`
 // capacitySamples returns each cluster's newest complete collection among its capacityDepth newest.
 func (c *Client) capacitySamples(ctx context.Context, clusters []string) ([]CapacitySample, error) {
 	since := time.Now().Add(-CapacityLookback)
-	// The key range narrows the scan to the candidates; the tuple match keeps each one's own source.
+	// The key match narrows the scan to the candidates; the tuple match keeps each one's own source.
 	query := `WITH latest AS (SELECT Cluster,Source,TimeUnix FROM capacity_points
  WHERE has(?,Cluster) AND Metric='` + capacitymetrics.Pods + `' AND TimeUnix>=?
  GROUP BY Cluster,Source,TimeUnix ORDER BY Cluster,TimeUnix DESC,Source LIMIT ? BY Cluster)
-` + capacityCollectionQuery(`has(?,Cluster) AND TimeUnix>=?
-AND (Cluster,TimeUnix) IN (SELECT Cluster,TimeUnix FROM latest)
+` + capacityCollectionQuery(`(Cluster,TimeUnix) IN (SELECT Cluster,TimeUnix FROM latest)
 AND (Cluster,Source,TimeUnix) IN (SELECT Cluster,Source,TimeUnix FROM latest)`)
-	collections, err := c.capacityCollections(
-		ctx, "CapacitySamples", query, clusters, since, capacityDepth, clusters, since,
-	)
+	collections, err := c.capacityCollections(ctx, "CapacitySamples", query, clusters, since, capacityDepth)
 	if err != nil {
 		return nil, err
 	}

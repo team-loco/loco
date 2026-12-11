@@ -1,7 +1,7 @@
 -- +goose NO TRANSACTION
 -- +goose Up
 -- The capacity collector's points, sorted so one collection is contiguous. The view copies only the system
--- workspace's points: the workspace ID is systemtenant.WorkspaceID and the metric names are capacitymetrics'.
+-- workspace's points, so telemetry purges, which delete by tenant, never need to cover this table.
 CREATE TABLE IF NOT EXISTS ${DATABASE}.capacity_points
 (
     `Cluster` LowCardinality(String) CODEC(ZSTD(3)),
@@ -32,6 +32,6 @@ AS SELECT
     CollectionInterval AS Interval,
     RetentionDays
 FROM ${DATABASE}.otel_metrics_gauge
-WHERE WorkspaceId = '00000000-0000-0000-0000-000000000001'
-    AND MetricName IN ('loco_capacity_sample_pods', 'loco_pod_cpu_request_cores', 'loco_pod_memory_request_bytes')
+WHERE WorkspaceId = '${SYSTEM_WORKSPACE_ID}'
+    AND MetricName IN ('${CAPACITY_PODS}', '${CAPACITY_CPU}', '${CAPACITY_MEMORY}')
     AND bitAnd(Flags, 1) = 0;

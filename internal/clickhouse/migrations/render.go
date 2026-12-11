@@ -5,6 +5,9 @@ import (
 	"io/fs"
 	"regexp"
 	"testing/fstest"
+
+	"github.com/team-loco/loco/internal/capacitymetrics"
+	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 var placeholderPattern = regexp.MustCompile(`\$\{([A-Z_]+)\}`)
@@ -27,7 +30,13 @@ func substitute(content []byte, values map[string]string) ([]byte, error) {
 }
 
 func render(cfg Config) (fs.FS, error) {
-	values := map[string]string{"DATABASE": cfg.Database}
+	values := map[string]string{
+		"DATABASE":            cfg.Database,
+		"SYSTEM_WORKSPACE_ID": systemtenant.WorkspaceID,
+		"CAPACITY_PODS":       capacitymetrics.Pods,
+		"CAPACITY_CPU":        capacitymetrics.CPU,
+		"CAPACITY_MEMORY":     capacitymetrics.Memory,
+	}
 	names, err := fs.Glob(files, "*.sql")
 	if err != nil {
 		return nil, fmt.Errorf("list migrations: %w", err)
