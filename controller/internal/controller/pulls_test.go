@@ -187,8 +187,9 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 
 func TestTrimPodEventKeepsOnlyWhatTheExplanationsRead(t *testing.T) {
 	at := metav1.NewMicroTime(time.Now().Truncate(time.Microsecond))
-	identity := eventsv1.Event{Name: "readiness-event", Namespace: "workspace-ns", ResourceVersion: "7", UID: "event"}
+	identity := eventsv1.Event{Name: "readiness-event", Namespace: "workspace-ns", ResourceVersion: "7"}
 	full := identity.DeepCopy()
+	full.UID, full.CreationTimestamp = "event", metav1.NewTime(at.Time)
 	full.Labels = map[string]string{"large": "label"}
 	full.ManagedFields = []metav1.ManagedFieldsEntry{{Manager: "kubelet"}}
 	full.Reason, full.Action, full.ReportingController = reasonUnhealthy, "Probe", "kubelet"
@@ -197,6 +198,7 @@ func TestTrimPodEventKeepsOnlyWhatTheExplanationsRead(t *testing.T) {
 	full.Series = &eventsv1.EventSeries{Count: 4, LastObservedTime: at}
 	full.Regarding = corev1.ObjectReference{Kind: podKind, APIVersion: "v1", Name: "replica", Namespace: "workspace-ns"}
 	want := identity.DeepCopy()
+	want.CreationTimestamp = full.CreationTimestamp
 	want.Reason, want.Note, want.EventTime = full.Reason, full.Note, at
 	want.Series = &eventsv1.EventSeries{LastObservedTime: at}
 	want.Regarding = corev1.ObjectReference{Kind: podKind, Name: "replica"}

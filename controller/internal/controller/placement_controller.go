@@ -1030,8 +1030,9 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	routePredicates := builder.WithPredicates(routeChanged)
 	options := crcontroller.Options{MaxConcurrentReconciles: maxConcurrentReconciles}
 	// An event's expiry says nothing new about its pod.
-	expired := func(event.DeleteEvent) bool { return false }
-	podEventPredicates := builder.WithPredicates(predicate.Funcs{DeleteFunc: expired})
+	podEventPredicates := builder.WithPredicates(predicate.Funcs{
+		DeleteFunc: func(event.DeleteEvent) bool { return false },
+	})
 
 	envSecretHandler := handler.EnqueueRequestForOwner(
 		mgr.GetScheme(),

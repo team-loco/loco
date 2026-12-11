@@ -11,7 +11,6 @@ import (
 	eventsv1 "k8s.io/api/events/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -77,14 +76,11 @@ func trimPodEvent(obj any) (any, error) {
 	if !ok {
 		return obj, nil
 	}
-	trimmed := &eventsv1.Event{
-		Name: e.Name, Namespace: e.Namespace, UID: e.UID, ResourceVersion: e.ResourceVersion,
-		CreationTimestamp: e.CreationTimestamp,
-	}
+	trimmed := &eventsv1.Event{Name: e.Name, Namespace: e.Namespace, ResourceVersion: e.ResourceVersion}
 	if kindOfPodEvent(e) == podEventIgnored {
 		return trimmed, nil
 	}
-	trimmed.Reason, trimmed.Note = e.Reason, e.Note
+	trimmed.CreationTimestamp, trimmed.Reason, trimmed.Note = e.CreationTimestamp, e.Reason, e.Note
 	trimmed.Regarding = corev1.ObjectReference{Kind: e.Regarding.Kind, Name: e.Regarding.Name, UID: e.Regarding.UID}
 	trimmed.EventTime, trimmed.DeprecatedLastTimestamp = e.EventTime, e.DeprecatedLastTimestamp
 	if e.Series != nil {
@@ -111,7 +107,7 @@ func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj clie
 		}
 		return nil
 	}
-	if !ns.DeletionTimestamp.IsZero() || !workspaceNamespaceSelector().Matches(labels.Set(ns.Labels)) {
+	if !ns.DeletionTimestamp.IsZero() {
 		return nil
 	}
 	pod := &corev1.Pod{}

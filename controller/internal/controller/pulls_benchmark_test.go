@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	eventsv1 "k8s.io/api/events/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	toolscache "k8s.io/client-go/tools/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -110,6 +112,48 @@ func BenchmarkDeletedReplicas(b *testing.B) {
 				if len(r.deletedReplicas(key, now)) != 1 {
 					b.Fatal("deleted pod lost")
 				}
+			}
+		})
+	}
+}
+
+// BenchmarkCachedPodEventMemory reports the heap one trimmed event takes in an informer's indexer.
+func BenchmarkCachedPodEventMemory(b *testing.B) {
+	const events = 100000
+	for _, tt := range []struct{ name, reason, note string }{
+		{"ignored", "Started", "Started container web"},
+		{"readiness", reasonUnhealthy, kubeletReadinessFailed + " HTTP probe failed with statuscode: 503"},
+	} {
+		b.Run(tt.name, func(b *testing.B) {
+			for range b.N {
+				runtime.GC()
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				indexer := toolscache.NewIndexer(toolscache.MetaNamespaceKeyFunc,
+					toolscache.Indexers{toolscache.NamespaceIndex: toolscache.MetaNamespaceIndexFunc})
+				for i := range events {
+					pod := fmt.Sprintf("web-7d9f8b6c5d-%05d", i)
+					trimmed, err := trimPodEvent(&eventsv1.Event{
+						Name:            pod + ".18f2a3b4c5d6e7f8",
+						Namespace:       fmt.Sprintf("loco-env-01jx%022d", i%1000),
+						ResourceVersion: strconv.Itoa(1000000 + i),
+						UID:             types.UID(fmt.Sprintf("0d6c1f0e-8a3b-4f7c-9e2d-%012d", i)),
+						Reason:          tt.reason,
+						Note:            tt.note,
+						EventTime:       metav1.NowMicro(),
+						Regarding:       corev1.ObjectReference{Kind: podKind, Name: pod, UID: types.UID(pod)},
+					})
+					if err != nil {
+						b.Fatal(err)
+					}
+					if err = indexer.Add(trimmed); err != nil {
+						b.Fatal(err)
+					}
+				}
+				runtime.GC()
+				runtime.ReadMemStats(&after)
+				b.ReportMetric(float64(after.HeapAlloc-before.HeapAlloc)/events, "bytes/event")
+				runtime.KeepAlive(indexer)
 			}
 		})
 	}

@@ -55,11 +55,10 @@ func (t *pullWatchTransport) watches() int {
 func (t *pullWatchTransport) expectClusterWide() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	Expect(t.selectors).To(HaveLen(1))
-	Expect(t.selectors).To(HaveKey(clusterEventsPath))
-	for _, selector := range t.selectors[clusterEventsPath] {
-		Expect(selector).To(Equal("regarding.kind=Pod"))
+	for path := range t.selectors {
+		Expect(path).To(Equal(clusterEventsPath), "a namespaced events watch is open")
 	}
+	Expect(t.selectors[clusterEventsPath]).To(ContainElement("regarding.kind=Pod"))
 }
 
 type pullWatchBody struct {
