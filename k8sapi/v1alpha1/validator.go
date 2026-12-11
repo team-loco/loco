@@ -12,22 +12,15 @@ import (
 )
 
 var (
-	errAutoscalingTarget    = errors.New("enabled autoscaling needs a CPU target between 1 and 100")
-	errResourceIDMissing    = errors.New("resourceId must be set")
-	errEnvironmentIDMissing = errors.New("environmentId must be set")
-	errWorkspaceIDMissing   = errors.New("workspaceId must be set")
-	errTypeMissing          = errors.New("type must be set")
-	errTypeSpec             = errors.New("a placement carries the spec of its type and no other")
-	errEnvSecretNameMissing = errors.New("envSecretRef.name must be set")
-	errEnvSecretRevision    = errors.New("envSecretRef.revision must be positive")
-	errBucketNameInvalid    = errors.New(
-		"bucketName must be 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit",
-	)
-	errVolumeSizeNotPositive = errors.New("volumeSize must be a positive quantity")
-	errBucketHostMissing     = errors.New("bucketSpec.hostName must be set")
-	errExpiryPrefixNotFolder = errors.New(
-		`expiry rule prefix must be a folder such as "tmp/", or empty for every object`,
-	)
+	errAutoscalingTarget      = errors.New("enabled autoscaling needs a CPU target between 1 and 100")
+	errResourceIDMissing      = errors.New("resourceId must be set")
+	errEnvironmentIDMissing   = errors.New("environmentId must be set")
+	errWorkspaceIDMissing     = errors.New("workspaceId must be set")
+	errTypeMissing            = errors.New("type must be set")
+	errServiceSpecMissing     = errors.New("serviceSpec must be set for SERVICE type")
+	errJobSpecMissing         = errors.New("jobSpec must be set for JOB type")
+	errJobSpecOnService       = errors.New("jobSpec must not be set for SERVICE type")
+	errServiceSpecOnJob       = errors.New("serviceSpec must not be set for JOB type")
 	errCancelJobEmpty         = errors.New("cancelJobUids entries must not be empty")
 	errDeploymentMissing      = errors.New("serviceSpec.deployment must be set")
 	errImageMissing           = errors.New("image must be set")
@@ -42,6 +35,8 @@ var (
 	errMemoryMissing          = errors.New("memory must be set")
 	errDiskNotPositive        = errors.New("disk must be a positive quantity")
 	errGraceNegative          = errors.New("healthCheck.startupGracePeriod cannot be negative")
+	errEnvSecretNameMissing   = errors.New("envSecretRef.name must be set")
+	errEnvSecretRevision      = errors.New("envSecretRef.revision must be positive")
 	errRoutingWithoutPort     = errors.New(
 		"routing needs deployment.port: a service without a port receives no traffic",
 	)
@@ -81,14 +76,6 @@ const (
 	MaxJobCancelJobs     = 20
 )
 
-// Bounds of a bucket's expiry rules.
-const (
-	maxBucketExpiryRules  = 100
-	maxBucketPrefixLength = 1024
-	minBucketExpiryDays   = 1
-	maxBucketExpiryDays   = 9999
-)
-
 // Bounds of a RestartPolicySpec and a deploy timeout.
 const (
 	MinRestarts             = 1
@@ -101,9 +88,7 @@ var (
 	dockerImagePattern = regexp.MustCompile(
 		`^([a-z0-9\-._]+(:[0-9]+)?(/[a-z0-9\-._]+)*)(:[a-z0-9\-._]+)?(@sha256:[a-f0-9]{64})?$`,
 	)
-	envVarNamePattern   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	bucketNamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
-	expiryPrefixPattern = regexp.MustCompile(`^([^/]+/)*$`)
+	envVarNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 // Validate checks the identity fields and the spec of the application's type.
@@ -124,86 +109,29 @@ func (spec *PlacementSpec) Validate() error {
 		return errTypeMissing
 	}
 
-	if spec.EnvSecretRef != nil {
-		if err := validateEnvSecretRef(spec.EnvSecretRef); err != nil {
-			return err
-		}
-	}
-
-	if err := spec.validateTypeSpec(); err != nil {
+	if err := ValidateDisk(spec.Disk); err != nil {
 		return err
 	}
+
 	switch spec.Type {
 	case ResourceTypeService:
-		if err := ValidateDisk(spec.Disk); err != nil {
-			return err
+		if spec.ServiceSpec == nil {
+			return errServiceSpecMissing
+		}
+		if spec.JobSpec != nil {
+			return errJobSpecOnService
 		}
 		return validateServiceSpec(spec.ServiceSpec)
 	case ResourceTypeJob:
-		if err := ValidateDisk(spec.Disk); err != nil {
-			return err
+		if spec.JobSpec == nil {
+			return errJobSpecMissing
+		}
+		if spec.ServiceSpec != nil {
+			return errServiceSpecOnJob
 		}
 		return spec.JobSpec.Validate()
-	case ResourceTypeBucket:
-		return spec.BucketSpec.Validate()
-	default:
-		return fmt.Errorf("unknown resource type: %s", spec.Type)
 	}
-}
-
-// validateTypeSpec checks that the spec of the placement's type is set and no other is.
-func (spec *PlacementSpec) validateTypeSpec() error {
-	specs := []struct {
-		resourceType string
-		field        string
-		set          bool
-	}{
-		{ResourceTypeService, "serviceSpec", spec.ServiceSpec != nil},
-		{ResourceTypeJob, "jobSpec", spec.JobSpec != nil},
-		{ResourceTypeBucket, "bucketSpec", spec.BucketSpec != nil},
-	}
-	for _, typeSpec := range specs {
-		own := typeSpec.resourceType == spec.Type
-		if own && !typeSpec.set {
-			return fmt.Errorf("%w: %s type needs %s", errTypeSpec, spec.Type, typeSpec.field)
-		}
-		if !own && typeSpec.set {
-			return fmt.Errorf("%w: %s type sets %s", errTypeSpec, spec.Type, typeSpec.field)
-		}
-	}
-	return nil
-}
-
-// Validate checks a bucket's name, volume, hostname and expiry rules.
-func (spec *BucketSpec) Validate() error {
-	if !bucketNamePattern.MatchString(spec.BucketName) {
-		return fmt.Errorf("%w, got %q", errBucketNameInvalid, spec.BucketName)
-	}
-	qty, err := resource.ParseQuantity(spec.VolumeSize)
-	if err != nil || qty.Sign() <= 0 {
-		return fmt.Errorf("%w, got %q", errVolumeSizeNotPositive, spec.VolumeSize)
-	}
-	if spec.HostName == "" {
-		return errBucketHostMissing
-	}
-	if len(spec.ExpiryRules) > maxBucketExpiryRules {
-		return fmt.Errorf("expiryRules has %d entries (max %d)", len(spec.ExpiryRules), maxBucketExpiryRules)
-	}
-	prefixes := make(map[string]bool, len(spec.ExpiryRules))
-	for _, rule := range spec.ExpiryRules {
-		if len(rule.Prefix) > maxBucketPrefixLength || !expiryPrefixPattern.MatchString(rule.Prefix) {
-			return fmt.Errorf("%w, got %q", errExpiryPrefixNotFolder, rule.Prefix)
-		}
-		if rule.Days < minBucketExpiryDays || rule.Days > maxBucketExpiryDays {
-			return fmt.Errorf("expiry rule %q: days must be between %d and %d, got %d",
-				rule.Prefix, minBucketExpiryDays, maxBucketExpiryDays, rule.Days)
-		}
-		if prefixes[rule.Prefix] {
-			return fmt.Errorf("two expiry rules cover the prefix %q", rule.Prefix)
-		}
-		prefixes[rule.Prefix] = true
-	}
-	return nil
+	return fmt.Errorf("unknown resource type: %s", spec.Type)
 }
 
 // Validate checks a job spec's container, resources, schedule and run limits.
@@ -375,7 +303,14 @@ func validateContainerSpec(spec *ContainerSpec) error {
 		return err
 	}
 
-	return ValidateEnv(spec.Env)
+	if err := ValidateEnv(spec.Env); err != nil {
+		return err
+	}
+
+	if spec.EnvSecretRef != nil {
+		return validateEnvSecretRef(spec.EnvSecretRef)
+	}
+	return nil
 }
 
 // ValidatePort checks the container port a service listens on.
