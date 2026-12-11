@@ -13,6 +13,7 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/pgnotify"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
 
@@ -21,8 +22,8 @@ type EventAdminServer struct {
 	authz *authz.Authorizer
 }
 
-func NewEventAdminServer(db genDb.DBTX, queries genDb.Querier) *EventAdminServer {
-	reader := eventReader{db: db, queries: queries, poll: streamPollInterval}
+func NewEventAdminServer(db genDb.DBTX, queries genDb.Querier, notifier *pgnotify.Notifier) *EventAdminServer {
+	reader := eventReader{db: db, queries: queries, notifier: notifier, poll: notifier.PollInterval()}
 	return &EventAdminServer{
 		eventReader: reader,
 		authz:       authz.New(queries),

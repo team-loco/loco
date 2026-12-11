@@ -53,6 +53,20 @@ SET position = COALESCE((
 WHERE singleton
 RETURNING position;
 
+-- name: NotifyPublishedRecords :exec
+-- Notifies the routing keys of the records published after after_position: the nil UUID, and each record's
+-- organization, workspace and resource. The payload names scopes only; streams read the records themselves.
+SELECT pg_notify(k.channel, k.key::text) FROM (
+    SELECT sqlc.arg('events_channel')::text AS channel,
+        unnest(ARRAY[e.org_id, e.workspace_id, e.resource_id, '00000000-0000-0000-0000-000000000000'::uuid]) AS key
+    FROM events e WHERE e.stream_position > sqlc.arg('after_position')::bigint
+    UNION
+    SELECT sqlc.arg('audit_channel')::text,
+        unnest(ARRAY[a.org_id, a.workspace_id, a.resource_id, '00000000-0000-0000-0000-000000000000'::uuid])
+    FROM audit_log a WHERE a.stream_position > sqlc.arg('after_position')::bigint
+) k
+WHERE k.key IS NOT NULL;
+
 -- name: ListEvents :many
 -- The events events_matching selects, newest first.
 SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,

@@ -14,6 +14,9 @@ import (
 const (
 	publishBatchSize = 500
 	publishInterval  = time.Second
+	// EventsChannel and AuditChannel carry the routing keys of published events and audit records.
+	EventsChannel = "events_published"
+	AuditChannel  = "audit_published"
 )
 
 // RunPublisher assigns durable stream positions until ctx is canceled.
@@ -32,7 +35,7 @@ func RunPublisher(ctx context.Context, pool *pgxpool.Pool) {
 	}
 }
 
-// Publish assigns consecutive positions to one batch of committed events.
+// Publish assigns consecutive positions to one batch of committed events and notifies their streams.
 func Publish(ctx context.Context, pool *pgxpool.Pool) error {
 	err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := genDb.New(tx)
@@ -40,8 +43,16 @@ func Publish(ctx context.Context, pool *pgxpool.Pool) error {
 		if err != nil {
 			return err
 		}
-		_, err = q.PublishEvents(ctx, genDb.PublishEventsParams{Position: position, BatchSize: publishBatchSize})
-		return err
+		published, err := q.PublishEvents(
+			ctx,
+			genDb.PublishEventsParams{Position: position, BatchSize: publishBatchSize},
+		)
+		if err != nil || published == position {
+			return err
+		}
+		return q.NotifyPublishedRecords(ctx, genDb.NotifyPublishedRecordsParams{
+			EventsChannel: EventsChannel, AuditChannel: AuditChannel, AfterPosition: position,
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("assign event stream positions: %w", err)

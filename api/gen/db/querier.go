@@ -450,6 +450,9 @@ type Querier interface {
 	NextRegionNumber(ctx context.Context, prefix string) (int32, error)
 	NotifyClusterPlacements(ctx context.Context, clusterID string) error
 	NotifyDeploymentActivity(ctx context.Context, deploymentID string) error
+	// Notifies the routing keys of the records published after after_position: the nil UUID, and each record's
+	// organization, workspace and resource. The payload names scopes only; streams read the records themselves.
+	NotifyPublishedRecords(ctx context.Context, arg NotifyPublishedRecordsParams) error
 	// Records that an alert's condition holds: a new alert starts pending at now; a known one takes the new value.
 	ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Alert, error)
 	OpenPlacementWindow(ctx context.Context, arg OpenPlacementWindowParams) error

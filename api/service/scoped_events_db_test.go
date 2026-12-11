@@ -418,7 +418,7 @@ func wantEnvironmentEvent(
 	kind string,
 ) *eventv1.Event {
 	t.Helper()
-	server := NewEventServer(f.pool, f.queries)
+	server := NewEventServer(f.pool, f.queries, idleNotifier())
 	owner, err := f.queries.GetWorkspaceOrganizationIDByResourceID(t.Context(), resourceID)
 	if err != nil {
 		t.Fatal(err)
@@ -455,7 +455,7 @@ func wantEnvironmentRecord(
 		t.Fatal(err)
 	}
 	ctx := scopedPrincipal(t, genDb.EntityTypeOrganization, owner.OrgID, genDb.ScopeAdmin)
-	response, err := NewAuditServer(f.queries).ListAudit(ctx, &auditv1.ListAuditRequest{
+	response, err := NewAuditServer(f.queries, idleNotifier()).ListAudit(ctx, &auditv1.ListAuditRequest{
 		OrgId: owner.OrgID.String(), ResourceId: resourceID.String(), EnvironmentId: environmentID.String(),
 		Actions: []string{action},
 	})
@@ -560,7 +560,7 @@ func TestEnvironmentLifecycleEventsStayInTheirEnvironment(t *testing.T) {
 	environmentID := created.GetEnvironmentId()
 	want := func(kind string) {
 		t.Helper()
-		response, listErr := NewAuditServer(f.queries).ListAudit(f.owner, &auditv1.ListAuditRequest{
+		response, listErr := NewAuditServer(f.queries, idleNotifier()).ListAudit(f.owner, &auditv1.ListAuditRequest{
 			OrgId: f.orgID, WorkspaceId: f.workspaceID.String(), EnvironmentId: environmentID, Actions: []string{kind},
 		})
 		if listErr != nil {

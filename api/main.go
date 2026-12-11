@@ -87,10 +87,12 @@ const (
 	rpcTimeout = 30 * time.Second
 	// shutdownDrainTimeout is how long shutdown waits for open requests and running jobs.
 	shutdownDrainTimeout = 30 * time.Second
-	// placementPollInterval and activityPollInterval are how often agent streams recheck placements, and
-	// deployment watches activity, in case a notification was missed.
+	// placementPollInterval, activityPollInterval and recordPollInterval are how often agent streams recheck
+	// placements, deployment watches activity, and event and audit streams their records, in case a
+	// notification was missed.
 	placementPollInterval = 5 * time.Second
 	activityPollInterval  = 30 * time.Second
+	recordPollInterval    = 30 * time.Second
 )
 
 var version string
@@ -302,6 +304,8 @@ type deps struct {
 	authorizer         *authz.Authorizer
 	placementNotifier  *pgnotify.Notifier
 	deploymentNotifier *pgnotify.Notifier
+	eventNotifier      *pgnotify.Notifier
+	auditNotifier      *pgnotify.Notifier
 
 	config        *service.ConfigServer
 	clusterAdmin  *service.ClusterAdminServer
@@ -365,6 +369,16 @@ func newDeps(
 	deploymentNotifier := pgnotify.New(ac.DatabaseListenConfig, "deployment_activity", activityPollInterval)
 	if err := deploymentNotifier.Connect(ctx); err != nil {
 		return nil, fmt.Errorf("start deployment listener: %w", err)
+	}
+
+	eventNotifier := pgnotify.New(ac.DatabaseListenConfig, events.EventsChannel, recordPollInterval)
+	if err := eventNotifier.Connect(ctx); err != nil {
+		return nil, fmt.Errorf("start event listener: %w", err)
+	}
+
+	auditNotifier := pgnotify.New(ac.DatabaseListenConfig, events.AuditChannel, recordPollInterval)
+	if err := auditNotifier.Connect(ctx); err != nil {
+		return nil, fmt.Errorf("start audit listener: %w", err)
 	}
 
 	workspaceWebhookClient := webhooks.NewClient(ac.Webhooks, ac.WebhooksAllowPrivate)
@@ -534,6 +548,8 @@ func newDeps(
 		pool:               pool,
 		placementNotifier:  placementNotifier,
 		deploymentNotifier: deploymentNotifier,
+		eventNotifier:      eventNotifier,
+		auditNotifier:      auditNotifier,
 
 		config: service.NewConfigServer(service.ConfigSettings{
 			APIVersion:          ac.Version,
@@ -563,9 +579,9 @@ func newDeps(
 		systemRole:  service.NewSystemRoleServer(pool, queries),
 		user:        service.NewUserServer(pool, queries, machine),
 		auth:        authServiceHandler,
-		event:       service.NewEventServer(pool, queries),
-		eventAdmin:  service.NewEventAdminServer(pool, queries),
-		audit:       service.NewAuditServer(queries),
+		event:       service.NewEventServer(pool, queries, eventNotifier),
+		eventAdmin:  service.NewEventAdminServer(pool, queries, eventNotifier),
+		audit:       service.NewAuditServer(queries, auditNotifier),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
@@ -713,6 +729,8 @@ func startBackground(ctx context.Context, background *sync.WaitGroup, d *deps) {
 	background.Go(func() { events.RunPublisher(ctx, d.pool) })
 	background.Go(func() { d.placementNotifier.Run(ctx) })
 	background.Go(func() { d.deploymentNotifier.Run(ctx) })
+	background.Go(func() { d.eventNotifier.Run(ctx) })
+	background.Go(func() { d.auditNotifier.Run(ctx) })
 }
 
 func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {
