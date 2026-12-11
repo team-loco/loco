@@ -146,8 +146,13 @@ func (s *EnvironmentServer) GetEnvironment(
 		return nil, err
 	}
 
+	deployed, err := deployedResourceCounts(ctx, s.queries, []uuid.UUID{envID})
+	if err != nil {
+		return nil, err
+	}
+
 	return &environmentv1.GetEnvironmentResponse{
-		Environment: dbEnvToProto(env),
+		Environment: dbEnvToProto(env, deployed[envID]),
 	}, nil
 }
 
@@ -201,10 +206,7 @@ func (s *EnvironmentServer) ListEnvironments(
 	var protoEnvs []*environmentv1.Environment
 	for _, env := range envs {
 		if readErr == nil {
-			protoEnv := dbEnvToProto(env)
-			protoEnv.DeployedResourceCount = deployed[env.ID]
-			protoEnv.Deletable = deployed[env.ID] == 0
-			protoEnvs = append(protoEnvs, protoEnv)
+			protoEnvs = append(protoEnvs, dbEnvToProto(env, deployed[env.ID]))
 			continue
 		}
 		// A caller who reads only resources in this workspace needs the environments to scope
@@ -339,18 +341,21 @@ func deployedResourceCounts(
 	return counts, nil
 }
 
-// dbEnvToProto converts a db.Environment to its proto representation.
-func dbEnvToProto(env genDb.Environment) *environmentv1.Environment {
+// dbEnvToProto converts a db.Environment to its proto representation, with the number of
+// resources that have a deployment in it.
+func dbEnvToProto(env genDb.Environment, deployedResources int64) *environmentv1.Environment {
 	return &environmentv1.Environment{
-		Id:          env.ID.String(),
-		WorkspaceId: env.WorkspaceID.String(),
-		Slug:        env.Slug,
-		Name:        env.Name,
-		Description: env.Description,
-		CreatedBy:   env.CreatedBy.String(),
-		CreatedAt:   timestamppb.New(env.CreatedAt),
-		UpdatedAt:   timestamppb.New(env.UpdatedAt),
-		Revision:    env.Revision,
+		Deletable:             deployedResources == 0,
+		DeployedResourceCount: deployedResources,
+		Id:                    env.ID.String(),
+		WorkspaceId:           env.WorkspaceID.String(),
+		Slug:                  env.Slug,
+		Name:                  env.Name,
+		Description:           env.Description,
+		CreatedBy:             env.CreatedBy.String(),
+		CreatedAt:             timestamppb.New(env.CreatedAt),
+		UpdatedAt:             timestamppb.New(env.UpdatedAt),
+		Revision:              env.Revision,
 	}
 }
 

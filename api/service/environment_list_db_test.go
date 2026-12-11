@@ -76,14 +76,26 @@ func TestListEnvironmentsReportsWhetherDeleteWouldSucceed(t *testing.T) {
 		return resp.GetEnvironments()[0]
 	}
 
-	if env := listed(); !env.GetDeletable() || env.GetDeployedResourceCount() != 0 {
-		t.Fatalf("empty environment = %+v, want deletable with no resources", env)
+	got := func() *environmentv1.Environment {
+		resp, err := server.GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{EnvironmentId: f.envID.String()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.GetEnvironment()
+	}
+
+	for _, env := range []*environmentv1.Environment{listed(), got()} {
+		if !env.GetDeletable() || env.GetDeployedResourceCount() != 0 {
+			t.Fatalf("empty environment = %+v, want deletable with no resources", env)
+		}
 	}
 
 	if _, err := f.queries.CreateDeployment(t.Context(), f.paramsFor(f.clusterID).CreateDeploymentParams); err != nil {
 		t.Fatal(err)
 	}
-	if env := listed(); env.GetDeletable() || env.GetDeployedResourceCount() != 1 {
-		t.Fatalf("deployed environment = %+v, want not deletable with one resource", env)
+	for _, env := range []*environmentv1.Environment{listed(), got()} {
+		if env.GetDeletable() || env.GetDeployedResourceCount() != 1 {
+			t.Fatalf("deployed environment = %+v, want not deletable with one resource", env)
+		}
 	}
 }

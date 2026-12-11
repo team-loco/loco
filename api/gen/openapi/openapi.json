@@ -18722,13 +18722,13 @@
           "deletable": {
             "type": "boolean",
             "title": "deletable",
-            "description": "deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in\n the environment, whatever its status. Set only on a caller who can read the workspace."
+            "description": "deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in\n the environment, whatever its status. Set on GetEnvironment and, for a caller who can read the\n workspace, on ListEnvironments."
           },
           "deployedResourceCount": {
             "type": "string",
             "title": "deployed_resource_count",
             "format": "int64",
-            "description": "deployed_resource_count is the number of resources with a deployment in the environment. Set\n only on a caller who can read the workspace."
+            "description": "deployed_resource_count is the number of resources with a deployment in the environment. Set\n wherever deletable is set."
           }
         },
         "title": "Environment",

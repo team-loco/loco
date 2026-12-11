@@ -38,10 +38,11 @@ type Environment struct {
 	// name is the label the dashboard shows.
 	Name string `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
 	// deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in
-	// the environment, whatever its status. Set only on a caller who can read the workspace.
+	// the environment, whatever its status. Set on GetEnvironment and, for a caller who can read the
+	// workspace, on ListEnvironments.
 	Deletable bool `protobuf:"varint,11,opt,name=deletable,proto3" json:"deletable,omitempty"`
 	// deployed_resource_count is the number of resources with a deployment in the environment. Set
-	// only on a caller who can read the workspace.
+	// wherever deletable is set.
 	DeployedResourceCount int64 `protobuf:"varint,12,opt,name=deployed_resource_count,json=deployedResourceCount,proto3" json:"deployed_resource_count,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
