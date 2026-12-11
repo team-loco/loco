@@ -23,7 +23,6 @@ const (
 	podKind           = "Pod"
 	pullReasonPulling = "Pulling"
 	pullReasonPulled  = "Pulled"
-	pullReasonFailed  = "Failed"
 )
 
 // kubeletLivenessKill is in the note of the Killing event the kubelet records before it restarts a container.
@@ -38,7 +37,6 @@ const (
 // podEvent holds the newest image pull, liveness kill and readiness probe failure the kubelet reported for a pod.
 type podEvent struct {
 	uid               types.UID
-	namespace         string
 	pull              string
 	pulledAt          metav1.Time
 	livenessKill      metav1.Time
@@ -46,24 +44,63 @@ type podEvent struct {
 	readinessFailedAt metav1.Time
 }
 
+type podEventKind int
+
+const (
+	podEventIgnored podEventKind = iota
+	podEventPull
+	podEventLivenessKill
+	podEventReadinessFailure
+)
+
+// kindOfPodEvent is what a kubelet event tells about a replica; a failed pull is left to the
+// container status, which reports it as ErrImagePull or ImagePullBackOff.
+func kindOfPodEvent(e *eventsv1.Event) podEventKind {
+	switch {
+	case e.Regarding.Kind != podKind:
+		return podEventIgnored
+	case e.Reason == pullReasonPulling || e.Reason == pullReasonPulled:
+		return podEventPull
+	case e.Reason == reasonKilling && strings.Contains(e.Note, kubeletLivenessKill):
+		return podEventLivenessKill
+	case e.Reason == reasonUnhealthy && strings.HasPrefix(e.Note, kubeletReadinessFailed):
+		return podEventReadinessFailure
+	default:
+		return podEventIgnored
+	}
+}
+
+// trimPodEvent keeps only the fields the replica explanations read, since the cache holds the pod
+// events of every namespace.
+func trimPodEvent(obj any) (any, error) {
+	e, ok := obj.(*eventsv1.Event)
+	if !ok {
+		return obj, nil
+	}
+	trimmed := &eventsv1.Event{
+		Name: e.Name, Namespace: e.Namespace, UID: e.UID, ResourceVersion: e.ResourceVersion,
+		CreationTimestamp: e.CreationTimestamp,
+	}
+	if kindOfPodEvent(e) == podEventIgnored {
+		return trimmed, nil
+	}
+	trimmed.Reason, trimmed.Note = e.Reason, e.Note
+	trimmed.Regarding = corev1.ObjectReference{Kind: e.Regarding.Kind, Name: e.Regarding.Name, UID: e.Regarding.UID}
+	trimmed.EventTime, trimmed.DeprecatedLastTimestamp = e.EventTime, e.DeprecatedLastTimestamp
+	if e.Series != nil {
+		trimmed.Series = &eventsv1.EventSeries{LastObservedTime: e.Series.LastObservedTime}
+	}
+	return trimmed, nil
+}
+
 func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj client.Object) []reconcile.Request {
 	e, ok := obj.(*eventsv1.Event)
 	if !ok {
 		return nil
 	}
-	if e.Regarding.Kind != podKind {
+	kind := kindOfPodEvent(e)
+	if kind == podEventIgnored {
 		return nil
-	}
-	kill := e.Reason == reasonKilling && strings.Contains(e.Note, kubeletLivenessKill)
-	readiness := e.Reason == reasonUnhealthy && strings.HasPrefix(e.Note, kubeletReadinessFailed)
-	pull := false
-	switch e.Reason {
-	case pullReasonPulling, pullReasonPulled, pullReasonFailed:
-		pull = true
-	default:
-		if !kill && !readiness {
-			return nil
-		}
 	}
 	r.podEventsMu.Lock()
 	defer r.podEventsMu.Unlock()
@@ -96,16 +133,16 @@ func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj clie
 	application := requests[0].NamespacedName
 	events := r.podEvents[application]
 	index := slices.IndexFunc(events, func(recorded podEvent) bool { return recorded.uid == pod.UID })
-	recorded := podEvent{uid: pod.UID, namespace: e.Namespace}
+	recorded := podEvent{uid: pod.UID}
 	if index >= 0 {
 		recorded = events[index]
 	}
 	switch {
-	case kill && at.After(recorded.livenessKill.Time):
+	case kind == podEventLivenessKill && at.After(recorded.livenessKill.Time):
 		recorded.livenessKill = at
-	case readiness && at.After(recorded.readinessFailedAt.Time):
+	case kind == podEventReadinessFailure && at.After(recorded.readinessFailedAt.Time):
 		recorded.readinessFailure, recorded.readinessFailedAt = e.Note, at
-	case pull && at.After(recorded.pulledAt.Time):
+	case kind == podEventPull && at.After(recorded.pulledAt.Time):
 		recorded.pull, recorded.pulledAt = e.Reason, at
 	default:
 		return nil

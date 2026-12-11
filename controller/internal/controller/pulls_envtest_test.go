@@ -39,22 +39,26 @@ func (t *pullWatchTransport) RoundTrip(req *http.Request) (*http.Response, error
 	return response, nil
 }
 
-func (t *pullWatchTransport) watches(namespace string) int {
+const clusterEventsPath = "/apis/events.k8s.io/v1/events"
+
+// watches is the number of open event watches, which share one cluster-wide path.
+func (t *pullWatchTransport) watches() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.active["/apis/events.k8s.io/v1/namespaces/"+namespace+"/events"]
+	total := 0
+	for _, active := range t.active {
+		total += active
+	}
+	return total
 }
 
-func (t *pullWatchTransport) expectScoped(workspace, outside string) {
+func (t *pullWatchTransport) expectClusterWide() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	Expect(t.selectors).To(HaveKey("/apis/events.k8s.io/v1/namespaces/" + workspace + "/events"))
-	Expect(t.selectors).NotTo(HaveKey("/apis/events.k8s.io/v1/namespaces/" + outside + "/events"))
-	Expect(t.selectors).NotTo(HaveKey("/apis/events.k8s.io/v1/events"))
-	for _, selectors := range t.selectors {
-		for _, selector := range selectors {
-			Expect(selector).To(Equal("regarding.kind=Pod"))
-		}
+	Expect(t.selectors).To(HaveLen(1))
+	Expect(t.selectors).To(HaveKey(clusterEventsPath))
+	for _, selector := range t.selectors[clusterEventsPath] {
+		Expect(selector).To(Equal("regarding.kind=Pod"))
 	}
 }
 

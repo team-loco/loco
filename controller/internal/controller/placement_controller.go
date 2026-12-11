@@ -21,6 +21,7 @@ import (
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -45,7 +46,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayac "sigs.k8s.io/gateway-api/applyconfiguration/apis/v1"
 
@@ -1019,10 +1019,6 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := r.setupEnvironmentController(mgr); err != nil {
 		return err
 	}
-	podEvents := make(chan event.GenericEvent)
-	if err := r.watchWorkspacePodEvents(mgr, podEvents); err != nil {
-		return err
-	}
 	placementChanged := predicate.Or[client.Object](
 		predicate.GenerationChangedPredicate{},
 		predicate.AnnotationChangedPredicate{},
@@ -1033,6 +1029,9 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	routeChanged := predicate.Or(placementChanged, predicate.LabelChangedPredicate{})
 	routePredicates := builder.WithPredicates(routeChanged)
 	options := crcontroller.Options{MaxConcurrentReconciles: maxConcurrentReconciles}
+	// An event's expiry says nothing new about its pod.
+	expired := func(event.DeleteEvent) bool { return false }
+	podEventPredicates := builder.WithPredicates(predicate.Funcs{DeleteFunc: expired})
 
 	envSecretHandler := handler.EnqueueRequestForOwner(
 		mgr.GetScheme(),
@@ -1048,7 +1047,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
 		Watches(&autoscalingv2.HorizontalPodAutoscaler{}, placementHandler, placementPredicates).
 		Watches(&corev1.Pod{}, r.podHandler(placementHandler)).
-		WatchesRawSource(source.Channel(podEvents, handler.EnqueueRequestsFromMapFunc(r.placementForPodEvent))).
+		Watches(&eventsv1.Event{}, handler.EnqueueRequestsFromMapFunc(r.placementForPodEvent), podEventPredicates).
 		Watches(&corev1.Service{}, placementHandler).
 		Watches(&v1Gateway.HTTPRoute{}, placementHandler, routePredicates).
 		Watches(&corev1.Secret{}, envSecretHandler).
