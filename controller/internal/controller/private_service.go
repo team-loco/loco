@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -119,22 +118,11 @@ func (r *PlacementReconciler) prunePrivateServices(
 	if app.UID == "" {
 		return nil
 	}
+	list := &corev1.ServiceList{}
 	selector := client.MatchingLabels{
 		managed.LabelComponent: componentPrivateService,
 	}
-	prunable := func(list *corev1.ServiceList) bool {
-		return slices.ContainsFunc(list.Items, func(svc corev1.Service) bool {
-			return svc.Name != keep && ownsPrivateService(app, &svc)
-		})
-	}
-	list := &corev1.ServiceList{}
-	if err := r.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
-		return fmt.Errorf("list cached private services: %w", err)
-	}
-	if !prunable(list) {
-		return nil
-	}
-	// A delete acts on the live list, never on a cached copy that may be out of date.
+	// A Service that lost the managed label is outside the cache but still the Placement's to prune.
 	if err := r.APIReader.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
 		return fmt.Errorf("list private services: %w", err)
 	}

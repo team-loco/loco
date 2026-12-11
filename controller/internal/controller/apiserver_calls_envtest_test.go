@@ -90,7 +90,7 @@ func describeCalls(calls map[string]int) string {
 }
 
 var _ = Describe("Apiserver calls per reconcile", func() {
-	It("reads only the Placement and its staged objects live once the cache holds the rest", func() {
+	It("reads only the Placement and private Services live once the cache holds the rest", func() {
 		apps := []*loco.Placement{
 			isolationTestPlacement("ws-api-calls", "api-calls-first"),
 			isolationTestPlacement("ws-api-calls", "api-calls-second"),
@@ -145,8 +145,8 @@ var _ = Describe("Apiserver calls per reconcile", func() {
 		environmentCalls := transport.take()
 		GinkgoWriter.Printf("placement reconcile: %s\nenvironment reconcile: %s\n",
 			describeCalls(placementCalls), describeCalls(environmentCalls))
-		Expect(reads(placementCalls)).To(Equal(map[string]int{"GET placements": 1}), describeCalls(placementCalls))
-		Expect(placementCalls).NotTo(HaveKey(HavePrefix(http.MethodDelete)), describeCalls(placementCalls))
+		Expect(reads(placementCalls)).To(Equal(map[string]int{"GET placements": 1, "GET services": 1}),
+			describeCalls(placementCalls))
 		Expect(environmentCalls).To(Equal(map[string]int{"GET placements": 1}), describeCalls(environmentCalls))
 	})
 })

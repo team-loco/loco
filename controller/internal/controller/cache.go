@@ -14,7 +14,6 @@ import (
 	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -40,18 +39,6 @@ func cacheBehind(err error) error {
 		return fmt.Errorf("%w: %w", errCacheBehind, err)
 	}
 	return err
-}
-
-// deleteCached deletes obj only when the cache holds it; a copy the cache missed comes back through its watch.
-func (r *PlacementReconciler) deleteCached(ctx context.Context, obj client.Object) error {
-	err := r.Get(ctx, client.ObjectKeyFromObject(obj), obj)
-	if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return client.IgnoreNotFound(r.Delete(ctx, obj))
 }
 
 func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) cache.Options {

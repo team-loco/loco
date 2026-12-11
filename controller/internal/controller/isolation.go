@@ -235,7 +235,7 @@ func (r *PlacementReconciler) ensureGatewayIngressPolicy(
 
 	if app.Spec.ServiceSpec.Routing == nil {
 		existing := &networkingv1.NetworkPolicy{Name: policyName, Namespace: namespace}
-		if err := r.deleteCached(ctx, existing); err != nil {
+		if err := r.Delete(ctx, existing); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("delete network policy %s/%s: %w", namespace, policyName, err)
 		}
 		return nil
