@@ -1,7 +1,7 @@
 -- +goose NO TRANSACTION
 -- +goose Up
 -- The capacity collector's points, sorted so one collection is contiguous. The view copies only the system
--- workspace's points, so telemetry purges, which delete by tenant, never need to cover this table.
+-- workspace's points; telemetry purges, which delete by tenant, do not cover this table.
 CREATE TABLE IF NOT EXISTS ${DATABASE}.capacity_points
 (
     `Cluster` LowCardinality(String) CODEC(ZSTD(3)),
