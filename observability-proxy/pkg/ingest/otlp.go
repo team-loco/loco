@@ -23,6 +23,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -69,25 +70,29 @@ type Consumers struct {
 }
 
 type Service struct {
-	consumers       Consumers
-	maxRequestBytes int
-	gate            *Gate
-	retryAfter      time.Duration
-	telemetry       *Telemetry
+	consumers        Consumers
+	maxRequestBytes  int
+	gate             *Gate
+	retryAfter       time.Duration
+	telemetry        *Telemetry
+	trustTraceParent bool
 }
 
 type ServiceConfig struct {
 	MaxRequestBytes int
 	RetryAfter      time.Duration
+	// TrustTraceParent continues the trace in an HTTP request's traceparent header.
+	TrustTraceParent bool
 }
 
 func NewService(consumers Consumers, gate *Gate, cfg ServiceConfig, telemetry *Telemetry) *Service {
 	return &Service{
-		consumers:       consumers,
-		maxRequestBytes: cfg.MaxRequestBytes,
-		gate:            gate,
-		retryAfter:      cfg.RetryAfter,
-		telemetry:       telemetry,
+		consumers:        consumers,
+		maxRequestBytes:  cfg.MaxRequestBytes,
+		gate:             gate,
+		retryAfter:       cfg.RetryAfter,
+		telemetry:        telemetry,
+		trustTraceParent: cfg.TrustTraceParent,
 	}
 }
 
@@ -249,7 +254,13 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("POST "+LogsPath, exportHandler(s, s.logsSignal()))
 	mux.Handle("POST "+TracesPath, exportHandler(s, s.tracesSignal()))
 	mux.Handle("POST "+MetricsPath, exportHandler(s, s.metricsSignal()))
-	return mux
+	if !s.trustTraceParent {
+		return mux
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		mux.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func checkContentType(header string) error {

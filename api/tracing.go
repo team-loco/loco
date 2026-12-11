@@ -19,6 +19,7 @@ import (
 const (
 	otlpEndpointEnv       = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	otlpTracesEndpointEnv = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+	trustTraceParentEnv   = "LOCO_TRUST_TRACE_PARENT"
 	defaultServiceName    = "loco-api"
 	rootPath              = "/"
 )
@@ -27,6 +28,12 @@ func newTracingEnabled() bool {
 	endpoint := envconfig.String(otlpEndpointEnv, "")
 	tracesEndpoint := envconfig.String(otlpTracesEndpointEnv, "")
 	return endpoint != "" || tracesEndpoint != ""
+}
+
+// newTrustTraceParent reports whether every external request arrives through a gateway that
+// replaces client trace headers with its own.
+func newTrustTraceParent() bool {
+	return envconfig.Bool(trustTraceParentEnv, false)
 }
 
 func startTracing(ctx context.Context, enabled bool, version string) (*sdktrace.TracerProvider, error) {
@@ -62,15 +69,12 @@ func traceStreamingRPC(_ context.Context, spec connect.Spec) bool {
 	return spec.StreamType != connect.StreamTypeUnary && spec.Procedure != agentv1connect.AgentServiceSyncProcedure
 }
 
-// untrustedCaller starts every request's trace in the API and links it to the caller's span.
-func untrustedCaller(*http.Request) bool {
-	return true
-}
-
-func withServerTracing(next http.Handler) http.Handler {
+// withServerTracing continues the caller's trace when trustParent is set; otherwise each request
+// starts its own trace linked to the caller's span.
+func withServerTracing(next http.Handler, trustParent bool) http.Handler {
 	handler := otelhttp.NewHandler(next, defaultServiceName,
 		otelhttp.WithFilter(traceHTTPRequest),
-		otelhttp.WithPublicEndpointFn(untrustedCaller),
+		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return !trustParent }),
 	)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := otelsetup.WithHTTPRequestContext(r.Context())

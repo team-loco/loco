@@ -34,11 +34,12 @@ const (
 )
 
 type Config struct {
-	TracingEnabled  bool
-	MetricsEnabled  bool
-	Port            int
-	ControlPlaneURL string
-	ClickHouseDB    string
+	TracingEnabled   bool
+	TrustTraceParent bool
+	MetricsEnabled   bool
+	Port             int
+	ControlPlaneURL  string
+	ClickHouseDB     string
 
 	ClickHouseMigratorURL  string
 	MigrationRetryBudget   time.Duration
@@ -70,11 +71,12 @@ func Load() *Config {
 	tracesEndpoint := envconfig.String("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 	metricsEndpoint := envconfig.String("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 	cfg := &Config{
-		TracingEnabled:  endpoint != "" || tracesEndpoint != "",
-		MetricsEnabled:  endpoint != "" || metricsEndpoint != "",
-		Port:            envconfig.RequiredInt("PORT"),
-		ControlPlaneURL: requiredStringEnv("CONTROL_PLANE_URL"),
-		ClickHouseDB:    requiredIdentifierEnv("CLICKHOUSE_DB"),
+		TracingEnabled:   endpoint != "" || tracesEndpoint != "",
+		TrustTraceParent: envconfig.Bool("LOCO_TRUST_TRACE_PARENT", false),
+		MetricsEnabled:   endpoint != "" || metricsEndpoint != "",
+		Port:             envconfig.RequiredInt("PORT"),
+		ControlPlaneURL:  requiredStringEnv("CONTROL_PLANE_URL"),
+		ClickHouseDB:     requiredIdentifierEnv("CLICKHOUSE_DB"),
 
 		ClickHouseMigratorURL:  requiredStringEnv("CLICKHOUSE_MIGRATOR_URL"),
 		MigrationRetryBudget:   envconfig.PositiveDuration("MIGRATION_RETRY_BUDGET", defaultMigrationRetryBudget),
@@ -144,7 +146,11 @@ func (c *Config) IngestGate() ingest.GateConfig {
 }
 
 func (c *Config) IngestService() ingest.ServiceConfig {
-	return ingest.ServiceConfig{MaxRequestBytes: c.OTLPMaxRequestBytes, RetryAfter: c.IngestRetryAfter}
+	return ingest.ServiceConfig{
+		MaxRequestBytes:  c.OTLPMaxRequestBytes,
+		RetryAfter:       c.IngestRetryAfter,
+		TrustTraceParent: c.TrustTraceParent,
+	}
 }
 
 func (c *Config) Ingest(version string) ingest.Config {

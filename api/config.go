@@ -278,6 +278,7 @@ type APIConfig struct {
 	HeartbeatInterval     time.Duration
 	SystemRoles           auth.SystemRoles
 	TracingEnabled        bool
+	TrustTraceParent      bool
 	MetricsEnabled        bool
 	Alerts                alerts.Config
 	// GitHub is nil when no GitHub App is configured.
@@ -406,6 +407,7 @@ func newAPIConfig() *APIConfig {
 		HeartbeatInterval:     heartbeatInterval,
 		SystemRoles:           systemRoles,
 		TracingEnabled:        tracingEnabled,
+		TrustTraceParent:      newTrustTraceParent(),
 		MetricsEnabled:        newMetricsEnabled(),
 		Alerts:                newAlertsConfig(),
 		GitHub:                newGitHubConfig(),

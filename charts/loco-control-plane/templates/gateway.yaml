@@ -105,7 +105,7 @@ spec:
                 values:
                   {{- toYaml (.namespaces | default (list $.Release.Namespace)) | nindent 18 }}
     {{- end }}
-{{- if or .Values.gateway.tls.minVersion .Values.gateway.envoyHeaders }}
+{{- if or .Values.gateway.tls.minVersion .Values.gateway.envoyHeaders $gatewayTracing }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
@@ -121,9 +121,15 @@ spec:
   tls:
     minVersion: {{ . | quote }}
   {{- end }}
-  {{- if .Values.gateway.envoyHeaders }}
+  {{- if or .Values.gateway.envoyHeaders $gatewayTracing }}
   headers:
+    {{- if .Values.gateway.envoyHeaders }}
     enableEnvoyHeaders: true
+    {{- end }}
+    {{- if $gatewayTracing }}
+    earlyRequestHeaders:
+      remove: [traceparent, tracestate]
+    {{- end }}
   {{- end }}
 {{- end }}
 {{- end }}
