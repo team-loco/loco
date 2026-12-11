@@ -91,7 +91,6 @@ const (
 var (
 	errEnvSecretPending   = errors.New("the staging env secret does not hold the referenced revision")
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
-	errBucketUnsupported  = errors.New("this controller does not run bucket Placements")
 )
 
 // PlacementReconciler reconciles a Placement object
@@ -197,14 +196,6 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 		statusErr := r.patchStatus(ctx, app, original)
 		joined := errors.Join(wrapped, statusErr)
 		return ctrl.Result{}, reconcile.TerminalError(joined)
-	}
-
-	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
-		original := app.DeepCopy()
-		observePlacementRevision(app)
-		setPlacementProblem(app, locov1alpha1.ProblemConfigError, errBucketUnsupported.Error())
-		statusErr := r.patchStatus(ctx, app, original)
-		return ctrl.Result{}, reconcile.TerminalError(errors.Join(errBucketUnsupported, statusErr))
 	}
 
 	if err := tracing.Step(ctx, finalizerSpan, func(ctx context.Context) error {
@@ -519,7 +510,7 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 ) (envSecretMount, error) {
-	ref := app.Spec.EnvSecretRef
+	ref := app.Spec.Container().EnvSecretRef
 	if ref == nil {
 		return envSecretMount{}, nil
 	}

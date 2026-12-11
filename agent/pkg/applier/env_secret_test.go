@@ -86,9 +86,8 @@ func appliedApplication(revision int64, withRef bool) *locoControllerV1.Placemen
 		Image:    testImage,
 		Port:     new(int32(8080)),
 	}
-	var ref *locoControllerV1.EnvSecretRef
 	if withRef {
-		ref = &locoControllerV1.EnvSecretRef{
+		deployment.EnvSecretRef = &locoControllerV1.EnvSecretRef{
 			Name:     locoControllerV1.StagedEnvSecretName(testPlacementID),
 			Revision: revision,
 		}
@@ -107,7 +106,6 @@ func appliedApplication(revision int64, withRef bool) *locoControllerV1.Placemen
 			ResourceID:    testResourceID,
 			EnvironmentID: testEnvironmentID,
 			ServiceSpec:   &locoControllerV1.ServiceSpec{Deployment: deployment},
-			EnvSecretRef:  ref,
 		},
 	}
 }
@@ -173,7 +171,7 @@ func TestASecretUpdateStoresTheRequestedRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref := app.Spec.EnvSecretRef; ref == nil || ref.Revision != 4 {
+	if ref := app.Spec.Container().EnvSecretRef; ref == nil || ref.Revision != 4 {
 		t.Fatalf("requested reference = %+v", ref)
 	}
 }
@@ -216,7 +214,7 @@ func TestARetryAtTheStagedRevisionSkipsTheSecretWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
 	}
-	if ref := app.Spec.EnvSecretRef; ref == nil || ref.Revision != 3 {
+	if ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef; ref == nil || ref.Revision != 3 {
 		t.Fatalf("envSecretRef = %+v, want revision 3", ref)
 	}
 }
@@ -261,8 +259,8 @@ func TestAPlacementWithoutSecretsClearsItsReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if app.Spec.EnvSecretRef != nil {
-		t.Fatalf("Placement kept its Secret reference: %+v", app.Spec.EnvSecretRef)
+	if app.Spec.Container().EnvSecretRef != nil {
+		t.Fatalf("Placement kept its Secret reference: %+v", app.Spec.Container().EnvSecretRef)
 	}
 
 	var removed corev1.Secret
@@ -305,14 +303,14 @@ func TestAPayloadRefWithoutAnEnvSecretIsCleared(t *testing.T) {
 				Platform: testPlatform,
 				Image:    testImage,
 				Port:     new(int32(8080)),
+				EnvSecretRef: &locoControllerV1.EnvSecretRef{
+					Name: locoControllerV1.PlacementEnvSecretName(
+						&locoControllerV1.PlacementSpec{ResourceID: "other"},
+						1,
+					),
+					Revision: 1,
+				},
 			},
-		},
-		EnvSecretRef: &locoControllerV1.EnvSecretRef{
-			Name: locoControllerV1.PlacementEnvSecretName(
-				&locoControllerV1.PlacementSpec{ResourceID: "other"},
-				1,
-			),
-			Revision: 1,
 		},
 	})
 	if err := a.ApplyPlacement(context.Background(), p); err != nil {
@@ -322,7 +320,7 @@ func TestAPayloadRefWithoutAnEnvSecretIsCleared(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get Placement: %v", err)
 	}
-	if ref := app.Spec.EnvSecretRef; ref != nil {
+	if ref := app.Spec.ServiceSpec.Deployment.EnvSecretRef; ref != nil {
 		t.Fatalf("EnvSecretRef = %+v, want nil", ref)
 	}
 }
