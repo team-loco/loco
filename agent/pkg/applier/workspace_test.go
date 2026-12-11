@@ -505,3 +505,22 @@ func TestKeepWorkspacesReadsPlacementsFromTheGivenReader(t *testing.T) {
 		t.Fatal("namespace deleted while the reader listed its Placement")
 	}
 }
+
+func TestKeepWorkspacesKeepsWhatALiveListShowsTheCacheMissed(t *testing.T) {
+	namespace := workspaceNamespace("fresh", droppedWorkspace)
+	fresh := workspaceApplication("fresh", droppedWorkspace, droppedWorkspace, true)
+	fresh.Spec.Type = locov1alpha1.ResourceTypeService
+	fresh.Spec.ServiceSpec = &locov1alpha1.ServiceSpec{Deployment: &locov1alpha1.ServiceDeploymentSpec{
+		EnvSecretRef: &locov1alpha1.EnvSecretRef{Name: "fresh-env", Revision: 1},
+	}}
+	staged := &corev1.Secret{Name: "fresh-env", Namespace: testAgentNamespace,
+		Labels: map[string]string{locov1alpha1.KeyPlacementID: fresh.Name}}
+	a := newTestApplier(t, namespace, fresh, staged)
+	a.placements = newTestApplier(t).client
+	if err := a.KeepWorkspaces(t.Context(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, a, staged) || !exists(t, a, namespace) {
+		t.Fatal("a Placement missing from the cache lost its staged Secret or namespace")
+	}
+}

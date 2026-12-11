@@ -226,16 +226,9 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 	if err := m.client.List(ctx, secrets, client.InNamespace(m.namespace), pullSecrets); err != nil {
 		return time.Time{}, fmt.Errorf("list registry pull Secrets: %w", err)
 	}
-	apps := &locoControllerV1.PlacementList{}
-	if err := m.placements.List(ctx, apps); err != nil {
-		return time.Time{}, fmt.Errorf("list Placements: %w", err)
-	}
-	placed := make(map[string]struct{}, len(apps.Items))
-	for i := range apps.Items {
-		if apps.Items[i].DeletionTimestamp != nil {
-			continue
-		}
-		placed[apps.Items[i].Spec.WorkspaceID] = struct{}{}
+	placed, err := placedWorkspaces(ctx, m.placements)
+	if err != nil {
+		return time.Time{}, err
 	}
 	now := m.now()
 	var next time.Time
@@ -246,6 +239,7 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		}
 	}
 	var errs []error
+	var unplaced []*corev1.Secret
 	secured := make(map[string]struct{}, len(secrets.Items))
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
@@ -253,10 +247,9 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		secured[workspaceID] = struct{}{}
 		if _, isPlaced := placed[workspaceID]; !isPlaced {
 			issuedAt, issuedOK := annotationTime(secret, locoControllerV1.AnnotationRegistryPullIssuedAt)
-			if issuedOK && now.Sub(issuedAt) < m.interval {
-				continue
+			if !issuedOK || now.Sub(issuedAt) >= m.interval {
+				unplaced = append(unplaced, secret)
 			}
-			errs = append(errs, m.remove(ctx, secret, workspaceID, started))
 			continue
 		}
 		if at, ok := secretRenewAt(secret); ok && now.Before(at) {
@@ -279,7 +272,42 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		}
 		errs = append(errs, refused(ctx, workspaceID, ensureErr))
 	}
+	if len(unplaced) > 0 {
+		errs = append(errs, m.removeUnplaced(ctx, unplaced, started))
+	}
 	return next, errors.Join(errs...)
+}
+
+// removeUnplaced removes the Secrets of workspaces the cache shows unplaced and a live list confirms,
+// since the cache can miss a Placement written moments ago.
+func (m *Manager) removeUnplaced(ctx context.Context, secrets []*corev1.Secret, started uint64) error {
+	placed, err := placedWorkspaces(ctx, m.client)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, secret := range secrets {
+		workspaceID := secret.Labels[locoControllerV1.LabelRegistryPull]
+		if _, isPlaced := placed[workspaceID]; !isPlaced {
+			errs = append(errs, m.remove(ctx, secret, workspaceID, started))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// placedWorkspaces returns the workspaces with a Placement that is not deleting.
+func placedWorkspaces(ctx context.Context, reader client.Reader) (map[string]struct{}, error) {
+	apps := &locoControllerV1.PlacementList{}
+	if err := reader.List(ctx, apps); err != nil {
+		return nil, fmt.Errorf("list Placements: %w", err)
+	}
+	placed := make(map[string]struct{}, len(apps.Items))
+	for i := range apps.Items {
+		if apps.Items[i].DeletionTimestamp == nil {
+			placed[apps.Items[i].Spec.WorkspaceID] = struct{}{}
+		}
+	}
+	return placed, nil
 }
 
 func refused(ctx context.Context, workspaceID string, err error) error {
