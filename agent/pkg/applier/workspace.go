@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -46,8 +47,8 @@ func (a *Applier) KeepWorkspaces(
 	return errors.Join(errs...)
 }
 
-// maxPruneDeletes caps the orphan Placements, and separately the namespaces, that one prune deletes,
-// so a control plane that lost its records cannot empty a cluster in one pass.
+// maxPruneDeletes caps the orphan Placements, and separately the namespaces, that one prune starts
+// deleting, so a control plane that lost its records cannot empty a cluster in one pass.
 const maxPruneDeletes = 100
 
 type environment struct {
@@ -69,17 +70,18 @@ func (a *Applier) deleteOrphanPlacements(
 	for idx := range apps {
 		app := &apps[idx]
 		placementID, _, placed := app.Placement()
-		if !placed || !orphans[placementID] {
+		if !placed || !orphans[placementID] || !app.DeletionTimestamp.IsZero() {
 			continue
 		}
 		if deleted == maxPruneDeletes {
 			held++
 			continue
 		}
-		deleted++
 		precondition := client.Preconditions{UID: &app.UID, ResourceVersion: &app.ResourceVersion}
 		err := a.client.Delete(ctx, app, precondition, client.PropagationPolicy(metav1.DeletePropagationForeground))
-		if client.IgnoreNotFound(err) != nil {
+		if err == nil {
+			deleted++
+		} else if !apierrors.IsNotFound(err) {
 			errs = append(errs, fmt.Errorf("delete Placement %s without a placement: %w", app.Name, err))
 		}
 	}
@@ -113,17 +115,19 @@ func (a *Applier) deleteDroppedNamespaces(
 	deleted, held := 0, 0
 	for idx := range namespaces.Items {
 		ns := &namespaces.Items[idx]
-		if keep[environment{ns.Labels[locolabels.LabelWorkspaceID], ns.Labels[locolabels.LabelEnvironmentID]}] {
+		id := environment{ns.Labels[locolabels.LabelWorkspaceID], ns.Labels[locolabels.LabelEnvironmentID]}
+		if keep[id] || !ns.DeletionTimestamp.IsZero() {
 			continue
 		}
 		if deleted == maxPruneDeletes {
 			held++
 			continue
 		}
-		deleted++
 		precondition := client.Preconditions{UID: &ns.UID, ResourceVersion: &ns.ResourceVersion}
 		err := a.client.Delete(ctx, ns, precondition)
-		if client.IgnoreNotFound(err) != nil {
+		if err == nil {
+			deleted++
+		} else if !apierrors.IsNotFound(err) {
 			errs = append(errs, fmt.Errorf("delete workspace namespace %s: %w", ns.Name, err))
 		}
 	}
