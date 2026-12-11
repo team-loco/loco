@@ -46,6 +46,9 @@ func (s *ResourceServer) updateJobSettings(
 	if res.Partial != nil {
 		return nil, errPartialRegionEdit
 	}
+	if err := lockResource(ctx, qtx, res.ID); err != nil {
+		return nil, err
+	}
 	config, err := resourceEnvironment(ctx, qtx, res.ID, environmentID)
 	if err != nil {
 		return nil, err

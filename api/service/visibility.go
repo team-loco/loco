@@ -120,15 +120,6 @@ func readableWorkspaceResources(
 	return readable, nil
 }
 
-// grantedReadableResources are the resources granted to the caller directly that GetResource lets it read.
-func grantedReadableResources(
-	ctx context.Context,
-	authorizer *authz.Authorizer,
-	p reqctx.Principal,
-) ([]uuid.UUID, error) {
-	return readableResources(ctx, authorizer, p, grantedResourceIDs(p.Scopes))
-}
-
 // readableResources are the ids that GetResource lets the caller read.
 func readableResources(
 	ctx context.Context,

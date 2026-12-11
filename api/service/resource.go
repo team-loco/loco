@@ -983,6 +983,7 @@ func currentServiceSpec(
 	return serviceDeploymentSpec, nil
 }
 
+// redeployRegions records a deployment per plan; the caller holds the resource's lock.
 func (s *ResourceServer) redeployRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -1001,9 +1002,6 @@ func (s *ResourceServer) redeployRegions(
 	}
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, environmentID); bumpErr != nil {
 		return bumpErr
-	}
-	if lockErr := lockResource(ctx, qtx, res.ID); lockErr != nil {
-		return lockErr
 	}
 	for _, plan := range plans {
 		clusters, clusterErr := eligibleClusters(
