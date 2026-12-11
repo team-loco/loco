@@ -516,11 +516,18 @@ WITH related AS (
      WHERE es.subject_type = 'cluster' AND es.subject_id = $1
      ORDER BY es.seq DESC LIMIT 20)
     UNION
-    SELECT recent.seq FROM deployment_regions dp
+    SELECT recent.seq FROM (
+        SELECT r.deployment_id FROM deployment_region_results r WHERE r.cluster_id = $1
+        UNION
+        SELECT p.deployment_id FROM placements p
+        WHERE p.cluster_id = $1 AND p.deployment_id IS NOT NULL AND NOT p.desired_deleted
+        UNION
+        SELECT p.pending_deployment_id FROM placements p
+        WHERE p.cluster_id = $1 AND p.pending_deployment_id IS NOT NULL
+    ) dp
     CROSS JOIN LATERAL (
         SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT 20
     ) recent
-    WHERE dp.cluster_id = $1
     UNION
     SELECT recent.seq FROM builds b
     CROSS JOIN LATERAL (
