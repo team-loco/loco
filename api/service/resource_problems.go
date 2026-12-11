@@ -12,43 +12,41 @@ import (
 	"github.com/google/uuid"
 
 	apiDb "github.com/team-loco/loco/api/db"
+	genDb "github.com/team-loco/loco/api/gen/db"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
-// environmentProblemsSQL defines the CTE problems: the regions of environment $1 that
-// region_problem finds a problem in, with cluster silence $2 in seconds, limited to the
-// resources $3 unless it is NULL.
-const environmentProblemsSQL = `WITH problems AS (
+// environmentProblemsSQL counts the resources with a problem in environment $1 and lists one page
+// of the problems after the key $4-$9 ($4 NULL for the first page), with clusters silent after
+// $2 seconds, limited to the resources $3 unless it is NULL. A problem with no since sorts after
+// every one with a time.
+const environmentProblemsSQL = `WITH problems AS MATERIALIZED (
   SELECT s.resource_id, s.cluster_id, s.region, s.status, s.status_cause, s.placement_status,
-    s.unserved_domains, s.problem, region_problem(s.status, s.placement_status) AS severity, since.at AS since
-  FROM (
-    SELECT i.*, c.cause AS status_cause,
-      region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
-    FROM resource_region_inputs i
-    CROSS JOIN LATERAL (
-      SELECT region_status_cause(
-        i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
-        i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
-      ) AS cause
-    ) c
-    WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))
-  ) s
-  CROSS JOIN LATERAL region_status_since(s.status_cause, s.status, s.region_transition_to,
-    s.region_transition_at, s.status_updated_at, s.last_heartbeat) since (at)
+    s.status_since AS since, region_problem(s.status, s.placement_status) AS severity
+  FROM (` + regionStatusesSQL + `
+    WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))) s
   WHERE region_problem(s.status, s.placement_status) IS NOT NULL
-)`
-
-// environmentProblemsPageSQL orders the problems after the key $4-$9, $4 NULL for the first page;
-// a problem with no since sorts after every one with a time.
-const environmentProblemsPageSQL = environmentProblemsSQL + `
-SELECT p.resource_id, p.cluster_id, r.name, lower(r.name), r.slug, r.description, p.region, p.status,
-  p.status_cause, p.placement_status, p.unserved_domains, p.problem, p.severity, p.since
-FROM problems p JOIN resources r ON r.id = p.resource_id
-WHERE $4::int IS NULL
-  OR (p.severity, COALESCE(p.since, 'infinity'), lower(r.name), p.region, p.resource_id, p.cluster_id)
-    > ($4::int, COALESCE($5::timestamptz, 'infinity'), $6::text, $7::text, $8::uuid, $9::uuid)
-ORDER BY p.severity, COALESCE(p.since, 'infinity'), lower(r.name), p.region, p.resource_id, p.cluster_id
-LIMIT $10`
+),
+page AS (
+  SELECT p.*, r.name, lower(r.name) AS name_key, r.slug, r.description
+  FROM problems p JOIN resources r ON r.id = p.resource_id
+  WHERE $4::int IS NULL
+    OR (p.severity, COALESCE(p.since, 'infinity'), lower(r.name), p.region, p.resource_id, p.cluster_id)
+      > ($4::int, COALESCE($5::timestamptz, 'infinity'), $6::text, $7::text, $8::uuid, $9::uuid)
+  ORDER BY p.severity, COALESCE(p.since, 'infinity'), lower(r.name), p.region, p.resource_id, p.cluster_id
+  LIMIT $10
+)
+SELECT (SELECT count(DISTINCT resource_id) FROM problems)::int,
+  COALESCE((
+    SELECT json_agg(x ORDER BY x.severity, COALESCE(x.since, 'infinity'), x.name_key, x.region,
+      x.resource_id, x.cluster_id)
+    FROM (
+      -- Only the page's rows read the inputs of their messages.
+      SELECT page.*, i.problem, i.unserved_domains FROM page
+      JOIN resource_region_inputs i ON i.resource_id = page.resource_id AND i.environment_id = $1
+        AND i.cluster_id = page.cluster_id
+    ) x
+  ), '[]')`
 
 var errProblemsToken = errors.New("invalid problems page token")
 
@@ -60,6 +58,24 @@ type problemKey struct {
 	Region     string     `json:"r"`
 	ResourceID uuid.UUID  `json:"id"`
 	ClusterID  uuid.UUID  `json:"c"`
+}
+
+// problemRow is one row of environmentProblemsSQL's page.
+type problemRow struct {
+	ResourceID      uuid.UUID             `json:"resource_id"`
+	ClusterID       uuid.UUID             `json:"cluster_id"`
+	Name            string                `json:"name"`
+	NameKey         string                `json:"name_key"`
+	Slug            string                `json:"slug"`
+	Description     string                `json:"description"`
+	Region          string                `json:"region"`
+	Status          string                `json:"status"`
+	StatusCause     string                `json:"status_cause"`
+	PlacementStatus genDb.PlacementStatus `json:"placement_status"`
+	UnservedDomains []string              `json:"unserved_domains"`
+	Problem         json.RawMessage       `json:"problem"`
+	Severity        int32                 `json:"severity"`
+	Since           *time.Time            `json:"since"`
 }
 
 // ListEnvironmentProblems lists the problems of the environment's resources the caller can read,
@@ -80,82 +96,71 @@ func (s *ResourceServer) ListEnvironmentProblems(
 	if err != nil {
 		return nil, err
 	}
-	if environmentID == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "environment_id is required")
-	}
 	after, err := decodeProblemKey(req.GetPageToken())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidPageToken).WithCause(err)
 	}
-	args := []any{*environmentID, s.clusterSilentAfter.Seconds(), readable}
-	response := &resourcev1.ListEnvironmentProblemsResponse{}
-	count := apiDb.Named("CountEnvironmentProblemResources",
-		environmentProblemsSQL+" SELECT count(DISTINCT resource_id) FROM problems")
-	if err = s.db.QueryRow(ctx, count, args...).Scan(&response.ResourceCount); err != nil {
-		return nil, fmt.Errorf("count environment problems: %w", err)
-	}
 	pageSize := normalizePageSize(req.GetPageSize())
-	problems, keys, err := s.problemPage(ctx, append(args, after.args()...), pageSize+1)
+	args := append([]any{*environmentID, s.clusterSilentAfter.Seconds(), readable}, after.args()...)
+	response := &resourcev1.ListEnvironmentProblemsResponse{}
+	var page []byte
+	err = s.db.QueryRow(ctx, apiDb.Named("ListEnvironmentProblems", environmentProblemsSQL), append(args, pageSize+1)...).
+		Scan(&response.ResourceCount, &page)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list environment problems: %w", err)
 	}
-	if len(problems) > int(pageSize) {
-		problems = problems[:pageSize]
-		last, encodeErr := json.Marshal(keys[pageSize-1])
+	var rows []problemRow
+	if err = json.Unmarshal(page, &rows); err != nil {
+		return nil, fmt.Errorf("decode environment problems: %w", err)
+	}
+	if len(rows) > int(pageSize) {
+		rows = rows[:pageSize]
+		last := rows[pageSize-1]
+		token, encodeErr := json.Marshal(problemKey{
+			Severity: last.Severity, Since: last.Since, Name: last.NameKey, Region: last.Region,
+			ResourceID: last.ResourceID, ClusterID: last.ClusterID,
+		})
 		if encodeErr != nil {
 			return nil, fmt.Errorf("encode problems page token: %w", encodeErr)
 		}
-		response.NextPageToken = base64.RawURLEncoding.EncodeToString(last)
+		response.NextPageToken = base64.RawURLEncoding.EncodeToString(token)
 	}
-	response.Problems = problems
+	for _, row := range rows {
+		problem, problemErr := resourceProblem(row)
+		if problemErr != nil {
+			return nil, problemErr
+		}
+		response.Problems = append(response.Problems, problem)
+	}
 	return response, nil
 }
 
-// problemPage reads up to limit problems with their keys.
-func (s *ResourceServer) problemPage(
-	ctx context.Context,
-	args []any,
-	limit int32,
-) ([]*resourcev1.ResourceProblem, []problemKey, error) {
-	rows, err := s.db.Query(ctx, apiDb.Named("ListEnvironmentProblems", environmentProblemsPageSQL),
-		append(args, limit)...)
+func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
+	status, err := parseResourceStatus(row.Status)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list environment problems: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	var problems []*resourcev1.ResourceProblem
-	var keys []problemKey
-	for rows.Next() {
-		var key problemKey
-		var cause regionCause
-		var status string
-		problem := &resourcev1.ResourceProblem{}
-		if err = rows.Scan(&key.ResourceID, &key.ClusterID, &problem.Name, &key.Name, &problem.Slug,
-			&problem.Description, &key.Region, &status, &cause.cause, &cause.placement,
-			&cause.unservedDomains, &cause.problem, &key.Severity, &key.Since); err != nil {
-			return nil, nil, fmt.Errorf("scan environment problem: %w", err)
-		}
-		if cause.status, err = parseResourceStatus(status); err != nil {
-			return nil, nil, err
-		}
-		message, messageErr := regionMessage(cause)
-		if messageErr != nil {
-			return nil, nil, messageErr
-		}
-		problem.ResourceId, problem.Region, problem.Status = key.ResourceID.String(), key.Region, cause.status
-		problem.PlacementStatus = placementStatuses[cause.placement]
-		problem.Message = derefString(message)
-		problem.Since = optionalTimestamp(key.Since)
-		problems = append(problems, problem)
-		keys = append(keys, key)
+	message, err := regionMessage(regionCause{
+		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
+		status: status, placement: row.PlacementStatus,
+	})
+	if err != nil {
+		return nil, err
 	}
-	if err = rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("list environment problems: %w", err)
-	}
-	return problems, keys, nil
+	return &resourcev1.ResourceProblem{
+		ResourceId:      row.ResourceID.String(),
+		Name:            row.Name,
+		Slug:            row.Slug,
+		Description:     row.Description,
+		Region:          row.Region,
+		Status:          status,
+		PlacementStatus: placementStatuses[row.PlacementStatus],
+		Message:         derefString(message),
+		Since:           optionalTimestamp(row.Since),
+	}, nil
 }
 
-// args are the page query's key parameters; a zero key starts at the first problem.
+// args are the query's key parameters; a zero key starts at the first problem.
 func (k problemKey) args() []any {
 	if k.ResourceID == uuid.Nil {
 		return []any{nil, nil, nil, nil, nil, nil}

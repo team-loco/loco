@@ -672,7 +672,12 @@ func (s *status) unavailable(t *testing.T) {
 	p.MustKubectl(t, "-n", w.Namespace, "delete", "pods", "-l", selector, "--wait=false")
 	waitStatus(t, w, resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE)
 	region := regionStatus(t, w, app)
+	problem := environmentProblem(t, w, app)
 	p.MustKubectl(t, "uncordon", p.Node())
+	if problem.GetStatus() != region.GetStatus() || problem.GetRegion() != region.GetRegion() ||
+		problem.GetMessage() != region.GetMessage() {
+		t.Errorf("the environment's problem %v differs from the region %v", problem, region)
+	}
 	if region.GetPlacementStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_DEGRADED {
 		t.Errorf("the deployment reads %v while its pods cannot run, want degraded", region.GetPlacementStatus())
 	}
@@ -680,6 +685,26 @@ func (s *status) unavailable(t *testing.T) {
 		t.Errorf("the region reports %d ready replicas, want none", region.GetReadyReplicas())
 	}
 	waitStatus(t, w, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY)
+	if problem := environmentProblem(t, w, app); problem != nil {
+		t.Errorf("healthy %s still lists the problem %v", app, problem)
+	}
+}
+
+// environmentProblem is app's problem in the workspace's environment, nil when it has none.
+func environmentProblem(t *testing.T, w *platform.Workspace, app string) *resourcev1.ResourceProblem {
+	t.Helper()
+	response, err := p.User.Resource.ListEnvironmentProblems(t.Context(), &resourcev1.ListEnvironmentProblemsRequest{
+		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, PageSize: 200,
+	})
+	if err != nil {
+		t.Fatalf("list environment problems: %v", err)
+	}
+	for _, problem := range response.GetProblems() {
+		if problem.GetName() == app {
+			return problem
+		}
+	}
+	return nil
 }
 
 func (s *status) rolloutAcceptsMutations(t *testing.T) {

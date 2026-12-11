@@ -32,6 +32,26 @@ const (
 	statusCauseDomainsUnserved      = "domains_unserved"
 )
 
+// regionStatusesSQL selects each region of resource_region_inputs i with the status_cause, status
+// and status_since the status functions of the migrations derive, for clusters silent after $2
+// seconds; a caller adds its WHERE on i.
+const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
+    region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
+      i.status_updated_at, i.last_heartbeat) AS status_since
+  FROM resource_region_inputs i
+  CROSS JOIN LATERAL (
+    SELECT region_status_cause(
+      i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
+      i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
+    ) AS cause
+    -- OFFSET 0 derives the cause and status once per region, not once per reference.
+    OFFSET 0
+  ) c
+  CROSS JOIN LATERAL (
+    SELECT region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
+    OFFSET 0
+  ) s`
+
 var clusterCauseMessages = map[string]string{
 	statusCauseClusterNeverReported: regionMessageClusterNeverHeard,
 	statusCauseClusterSilent:        regionMessageClusterSilent,

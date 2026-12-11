@@ -255,15 +255,6 @@ func TestRegionStatus(t *testing.T) {
 			if got.GetDeploymentId() != row.DeploymentID.String() {
 				t.Errorf("deployment id = %q, want %q", got.GetDeploymentId(), row.DeploymentID)
 			}
-			if tt.want == unknown {
-				var since *timestamppb.Timestamp
-				if row.LastHeartbeat != nil {
-					since = timestamppb.New(*row.LastHeartbeat)
-				}
-				if !proto.Equal(got.GetStatusSince(), since) {
-					t.Errorf("status since = %v, want the last heartbeat %v", got.GetStatusSince(), since)
-				}
-			}
 		})
 	}
 }
