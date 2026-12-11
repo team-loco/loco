@@ -320,3 +320,28 @@ func TestKeepWorkspacesDeletesAnOrphanInAKeptEnvironment(t *testing.T) {
 		t.Fatal("orphan cleanup must remove its Placement and preserve the kept namespace")
 	}
 }
+
+func TestKeepWorkspacesDeletesTheOtherNamespacesWhenOneIsRefused(t *testing.T) {
+	refused := workspaceNamespace("refused", droppedWorkspace)
+	dropped := workspaceNamespace("dropped", droppedWorkspace)
+	a := newTestApplier(t, refused, dropped)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	errRefused := errors.New("denied by an admission webhook")
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			if obj.GetName() == refused.Name {
+				return errRefused
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
+	if err := a.KeepWorkspaces(t.Context(), nil, nil); !errors.Is(err, errRefused) {
+		t.Fatalf("KeepWorkspaces = %v, want the refusal", err)
+	}
+	if exists(t, a, dropped) {
+		t.Fatal("a refused namespace delete stopped the next namespace's delete")
+	}
+}
