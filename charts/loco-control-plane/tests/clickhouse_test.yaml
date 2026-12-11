@@ -144,6 +144,13 @@ tests:
           path: spec.configuration.clusters[0].layout.replicasCount
           value: 1
 
+  - it: keeps recent insert hashes so a retried insert lands once
+    template: charts/clickhouse/templates/chi.yaml
+    asserts:
+      - matchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <non_replicated_deduplication_window>10000</non_replicated_deduplication_window>
+
   - it: accepts the default ClickHouse user only from localhost
     template: charts/clickhouse/templates/chi.yaml
     asserts:

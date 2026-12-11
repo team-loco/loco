@@ -548,6 +548,10 @@ clickhouse:
         <logger>
           <level>information</level>
         </logger>
+        <!-- plain MergeTree keeps no insert hashes by default, so a retried OTLP insert would land twice -->
+        <merge_tree>
+          <non_replicated_deduplication_window>10000</non_replicated_deduplication_window>
+        </merge_tree>
         {{- range list "query_log" "part_log" }}
         <{{ . }} replace="1">
           <database>system</database>
