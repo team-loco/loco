@@ -167,6 +167,7 @@ test("a scoped unavailable resource still renders its last log lines", async () 
 								{
 									region: "us-ca-1",
 									status: ResourceStatus.UNAVAILABLE,
+									hasProblem: true,
 									desiredReplicas: 1,
 									message: "Back-off restarting failed container",
 								},
