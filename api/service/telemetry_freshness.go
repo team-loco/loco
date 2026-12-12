@@ -53,7 +53,7 @@ func (s *ClusterAdminServer) ListTelemetryFreshness(
 }
 
 // ListCollectorFreshness counts the reporting, stale and missing collectors of the control plane and every
-// cluster not removed, against the nodes its agent last listed.
+// cluster not removed that reports a collection interval, against the nodes its agent last listed.
 func (s *ClusterAdminServer) ListCollectorFreshness(
 	ctx context.Context,
 	req *clusterv1.ListCollectorFreshnessRequest,
@@ -64,6 +64,10 @@ func (s *ClusterAdminServer) ListCollectorFreshness(
 	rows, err := s.queries.ListAdminClusters(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list clusters: %w", err)
+	}
+	latest, err := s.clickhouse.ClusterFreshness(ctx, "")
+	if err != nil {
+		return nil, err
 	}
 	ids := []string{systemtenant.ControlPlaneClusterID}
 	var registered []uuid.UUID
@@ -82,9 +86,11 @@ func (s *ClusterAdminServer) ListCollectorFreshness(
 		id := row.ClusterID.String()
 		nodes[id] = append(nodes[id], ch.ListedNode{Name: row.Name, ReadySince: row.ReadySince})
 	}
-	clusters := make([]ch.CollectorCluster, 0, len(ids))
+	var clusters []ch.CollectorCluster
 	for _, id := range ids {
-		clusters = append(clusters, ch.CollectorCluster{ID: id, Nodes: nodes[id]})
+		if interval := latest[id].Interval; interval > 0 {
+			clusters = append(clusters, ch.CollectorCluster{ID: id, Interval: interval, Nodes: nodes[id]})
+		}
 	}
 	collectors, err := s.clickhouse.CollectorFreshness(ctx, clusters)
 	if err != nil {
