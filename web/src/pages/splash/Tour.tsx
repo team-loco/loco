@@ -12,7 +12,10 @@ import { TourPlayer } from "./tour-player";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 export function Tour() {
-	const [chapterParam, setChapterParam] = useQueryState("tour", parseAsStringLiteral(TOUR_CHAPTER_IDS));
+	const [chapterParam, setChapterParam] = useQueryState(
+		"tour",
+		parseAsStringLiteral(TOUR_CHAPTER_IDS).withOptions({ history: "replace" }),
+	);
 	const [{ subscribe, getSnapshot, bar, attach, pick, toggle }] = useState(
 		() =>
 			new TourPlayer(
