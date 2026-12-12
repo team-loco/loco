@@ -34,9 +34,9 @@ const (
 	statusCauseDomainsUnserved      = "domains_unserved"
 )
 
-// regionStatusesSQL selects each region of resource_region_inputs i with the status_cause, status
-// and status_since the status functions of the migrations derive, for clusters silent after $2
-// seconds; a caller adds its WHERE on i.
+// regionStatusesSQL selects each region of resource_region_inputs i with its status_cause, status and
+// status_since, derived by region_status_cause, region_status and region_status_since, for clusters
+// silent after $2 seconds. A caller adds its WHERE on i.
 const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
       i.status_updated_at, i.last_heartbeat) AS status_since
