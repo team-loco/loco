@@ -485,3 +485,11 @@ tests:
       - matchRegex:
           path: data.relay
           pattern: 'wait_for_metadata: true'
+
+  - it: reads a log level after a timestamp with comma milliseconds
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: node-collector-agent}
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: '\[0-9T:\.,\+Z/\s+-\]\+'
