@@ -3,6 +3,8 @@ package applier
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +23,8 @@ const (
 	keptEnvironment  = "kept"
 	keptWorkspace    = "kept-id"
 	droppedWorkspace = "dropped-id"
+	// orphanedEnvironment holds orphan Placements and has no namespace.
+	orphanedEnvironment = "orphaned"
 )
 
 func TestKeepWorkspacesDeletesOrphanPlacementsAndDroppedNamespaces(t *testing.T) {
@@ -388,5 +392,87 @@ func TestKeepWorkspacesKeepsTheNamespaceOfAnApplyInProgress(t *testing.T) {
 	}
 	if !ns.DeletionTimestamp.IsZero() {
 		t.Fatal("the prune deleted the namespace of an apply in progress")
+	}
+}
+
+func TestKeepWorkspacesDeletesAtMostTheLimitPerPass(t *testing.T) {
+	ctx := t.Context()
+	objects := make([]client.Object, 0, 2*(maxPruneDeletes+1))
+	orphanIDs := make([]string, 0, maxPruneDeletes+1)
+	for i := range maxPruneDeletes + 1 {
+		orphan := workspaceApplication("orphan-"+strconv.Itoa(i), droppedWorkspace, droppedWorkspace, true)
+		orphan.Spec.EnvironmentID = orphanedEnvironment
+		objects = append(objects, orphan, workspaceNamespace("dropped-"+strconv.Itoa(i), droppedWorkspace))
+		orphanIDs = append(orphanIDs, orphan.Name)
+	}
+	a := newTestApplier(t, objects...)
+	count := func() (int, int) {
+		t.Helper()
+		var apps locov1alpha1.PlacementList
+		var namespaces corev1.NamespaceList
+		if err := a.client.List(ctx, &apps); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.client.List(ctx, &namespaces); err != nil {
+			t.Fatal(err)
+		}
+		return len(apps.Items), len(namespaces.Items)
+	}
+	if err := a.KeepWorkspaces(ctx, nil, orphanIDs); err != nil {
+		t.Fatal(err)
+	}
+	if apps, namespaces := count(); apps != 1 || namespaces != 1 {
+		t.Fatalf("after one pass %d Placements and %d namespaces remain, want 1 of each", apps, namespaces)
+	}
+	if err := a.KeepWorkspaces(ctx, nil, orphanIDs); err != nil {
+		t.Fatal(err)
+	}
+	if apps, namespaces := count(); apps != 0 || namespaces != 0 {
+		t.Fatalf("after two passes %d Placements and %d namespaces remain, want none", apps, namespaces)
+	}
+	t.Logf("%d orphans and %d namespaces: %d of each per pass", maxPruneDeletes+1, maxPruneDeletes+1, maxPruneDeletes)
+}
+
+func TestKeepWorkspacesLimitCountsOnlyDeletesItStarts(t *testing.T) {
+	ctx := t.Context()
+	terminating := metav1.Now()
+	objects := make([]client.Object, 0, 3*maxPruneDeletes+2)
+	orphanIDs := make([]string, 0, maxPruneDeletes+1)
+	for i := range maxPruneDeletes {
+		stuck := workspaceApplication("stuck-"+strconv.Itoa(i), droppedWorkspace, droppedWorkspace, true)
+		stuck.Spec.EnvironmentID = orphanedEnvironment
+		stuck.DeletionTimestamp = &terminating
+		stuck.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+		stuckNamespace := workspaceNamespace("stuck-"+strconv.Itoa(i), droppedWorkspace)
+		stuckNamespace.DeletionTimestamp = &terminating
+		stuckNamespace.Finalizers = []string{"kubernetes"}
+		refused := workspaceNamespace("refused-"+strconv.Itoa(i), droppedWorkspace)
+		objects = append(objects, stuck, stuckNamespace, refused)
+		orphanIDs = append(orphanIDs, stuck.Name)
+	}
+	orphan := workspaceApplication("orphan", droppedWorkspace, droppedWorkspace, true)
+	orphan.Spec.EnvironmentID = orphanedEnvironment
+	dropped := workspaceNamespace("dropped", droppedWorkspace)
+	objects = append(objects, orphan, dropped)
+	orphanIDs = append(orphanIDs, orphan.Name)
+	a := newTestApplier(t, objects...)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	errRefused := errors.New("denied by an admission webhook")
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			if strings.HasPrefix(obj.GetName(), "refused-") {
+				return errRefused
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
+	if err := a.KeepWorkspaces(ctx, nil, orphanIDs); !errors.Is(err, errRefused) {
+		t.Fatalf("KeepWorkspaces = %v, want the refusals", err)
+	}
+	if exists(t, a, orphan) || exists(t, a, dropped) {
+		t.Fatal("terminating objects and refused deletes used up the prune limit")
 	}
 }
