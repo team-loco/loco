@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
+import type { Event } from "@gen/loco/event/v1/event_pb";
 import { keepPreviousData } from "@tanstack/react-query";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
@@ -16,10 +17,9 @@ export interface WorkspaceEventWithResource extends RuntimeEvent {
 	resourceName: string;
 }
 
-/** Events of `types` in the active environment, newest first, a page at a time, from the resources the caller reads. */
-export function useWorkspaceEvents(
+/** The events of `types` in the active environment, newest first, a page at a time, before any resource is named. */
+export function useWorkspaceEventPages(
 	workspaceId: string,
-	names: ReadonlyMap<string, string>,
 	{ types, resourceIds, startMs, endMs }: { types: string[]; resourceIds?: string[]; startMs?: number; endMs?: number },
 	enabled = true,
 ) {
@@ -51,15 +51,33 @@ export function useWorkspaceEvents(
 			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
-	// Events of a deleted resource have no name to show.
-	const events: WorkspaceEventWithResource[] = (query.data?.pages ?? [])
-		.flatMap((page) => page.events)
+	const events: Event[] = (query.data?.pages ?? []).flatMap((page) => page.events);
+	return { query, events };
+}
+
+/** The events whose resource has a name; events of a deleted resource have none to show. */
+export function namedEvents(
+	events: readonly Event[],
+	names: ReadonlyMap<string, string>,
+): WorkspaceEventWithResource[] {
+	return events
 		.filter((event) => names.has(event.resourceId))
 		.map((event) => ({
 			...runtimeEvent(event),
 			resourceId: event.resourceId,
 			resourceName: names.get(event.resourceId) ?? "",
 		}));
+}
+
+/** Events of `types` in the active environment, newest first, a page at a time, from the resources the caller reads. */
+export function useWorkspaceEvents(
+	workspaceId: string,
+	names: ReadonlyMap<string, string>,
+	options: { types: string[]; resourceIds?: string[]; startMs?: number; endMs?: number },
+	enabled = true,
+) {
+	const { query, events: raw } = useWorkspaceEventPages(workspaceId, options, enabled);
+	const events = namedEvents(raw, names);
 	const error = useHeldError(query.isFetchNextPageError ? null : query.error, query.isFetching);
 	return { events, query, error, isLoading: error === null && query.isLoading };
 }

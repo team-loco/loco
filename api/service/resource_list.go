@@ -104,12 +104,6 @@ const resourceSizeSQL = `
     ORDER BY cpu DESC, memory DESC, config.environment_id LIMIT 1
   ) size ON true`
 
-const resourceAttentionCountSQL = resourceListSQL + ` SELECT count(*) FROM (
-    SELECT DISTINCT resource_id FROM regions
-    WHERE ($3::uuid IS NULL OR environment_id=$3::uuid)
-     AND region_problem(status, placement_status) IS NOT NULL
-    LIMIT $12) capped`
-
 // The sort keys of each order as k1, k2 and kt; every order then sorts by name_key and id.
 var resourceOrderKeys = map[resourcev1.ResourceOrder]string{
 	resourcev1.ResourceOrder_RESOURCE_ORDER_NAME: `0::bigint, 0::bigint, name_key`,
@@ -225,18 +219,6 @@ func (s *ResourceServer) ListWorkspaceResources(
 	response.TotalCount, err = totalCount(ctx, req.GetIncludeTotalCount(), count)
 	if err != nil {
 		return nil, fmt.Errorf("count resources: %w", err)
-	}
-	if req.GetIncludeAttentionCount() {
-		countAttention := func(ctx context.Context, limit int32) (int64, error) {
-			var n int64
-			query := apiDb.Named("CountWorkspaceResourceAttention", resourceAttentionCountSQL)
-			scanErr := s.db.QueryRow(ctx, query, append(filter.args(), limit)...).Scan(&n)
-			return n, scanErr
-		}
-		response.AttentionCount, err = totalCount(ctx, true, countAttention)
-		if err != nil {
-			return nil, fmt.Errorf("count resource attention: %w", err)
-		}
 	}
 	if req.GetIncludeFacets() {
 		if response.Facets, err = s.resourceFacets(ctx, filter); err != nil {

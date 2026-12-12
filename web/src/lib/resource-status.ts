@@ -1,5 +1,11 @@
 import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { type EnvironmentStatus, type RegionStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import {
+	type EnvironmentStatus,
+	type RegionStatus,
+	type Resource,
+	type ResourceProblem,
+	ResourceStatus,
+} from "@gen/loco/resource/v1/resource_pb";
 
 export function environmentStatus(
 	resource: Resource,
@@ -10,15 +16,41 @@ export function environmentStatus(
 
 export type Rollout = "updating" | "failed";
 
+/** The rollout a placement status describes: a newer deployment rolling out, or one that stopped. */
+function placementRollout(status: PlacementStatus): Rollout | undefined {
+	if (status === PlacementStatus.FAILED || status === PlacementStatus.CRASHED) return "failed";
+	if (status === PlacementStatus.PENDING || status === PlacementStatus.DEPLOYING) return "updating";
+	return undefined;
+}
+
 /** A change to regions that keep serving: a newer deployment rolling out, or one that stopped while an older one serves. */
 export function rolloutState(regions: readonly RegionStatus[]): Rollout | undefined {
-	const serving = regions.filter((r) => r.readyReplicas > 0).map((r) => r.placementStatus);
-	if (serving.some((s) => s === PlacementStatus.FAILED || s === PlacementStatus.CRASHED)) return "failed";
-	if (serving.some((s) => s === PlacementStatus.PENDING || s === PlacementStatus.DEPLOYING)) return "updating";
-	return undefined;
+	const rollouts = regions.filter((r) => r.readyReplicas > 0).map((r) => placementRollout(r.placementStatus));
+	return rollouts.includes("failed") ? "failed" : rollouts.find((r) => r === "updating");
 }
 
 export function environmentDomain(resource: Resource, environmentId?: string): string | null {
 	const domain = resource.domains.find((d) => environmentId === undefined || d.environmentId === environmentId);
 	return domain?.domain ?? null;
+}
+
+/** The rollout a problem's region is in: only a region still serving, which is healthy or degraded, has one. */
+export function problemRollout(problem: ResourceProblem): Rollout | undefined {
+	if (problem.status !== ResourceStatus.HEALTHY && problem.status !== ResourceStatus.DEGRADED) return undefined;
+	return placementRollout(problem.placementStatus);
+}
+
+function unhealthy(status: ResourceStatus): boolean {
+	return (
+		status === ResourceStatus.DEGRADED || status === ResourceStatus.UNAVAILABLE || status === ResourceStatus.UNKNOWN
+	);
+}
+
+/** Whether a region has a problem: the rule `region_problem` applies in the API. */
+export function needsAttention(region: RegionStatus): boolean {
+	return (
+		unhealthy(region.status) ||
+		region.placementStatus === PlacementStatus.FAILED ||
+		region.placementStatus === PlacementStatus.CRASHED
+	);
 }

@@ -1,12 +1,21 @@
 import "./Activity.css";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { createQueryOptions, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
+import {
+	createQueryOptions,
+	useInfiniteQuery,
+	useQuery as useConnectQuery,
+	useTransport,
+} from "@connectrpc/connect-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import {
+	getResource,
+	listEnvironmentProblems,
+	listWorkspaceResources,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQueryClient } from "@tanstack/react-query";
 import { RotateCwIcon, ScrollTextIcon, XIcon } from "lucide-react";
 import { withCode } from "@/components/design/InlineCode";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -27,9 +36,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Too
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
-import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
+import { namedEvents, useWorkspaceEventPages } from "@/hooks/useWorkspaceEvents";
 import { ACTIVITY_EVENT_TYPES } from "@/lib/runtime-events";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import {
 	ACTIVITY_PAGE,
 	type ActivityLevel,
@@ -42,13 +50,10 @@ import {
 	deploySteps,
 	finishedLabel,
 	reportedReadyLabel,
-	rollingOutRegions,
-	runningDeployRegions,
-	withoutRunningDeploys,
 } from "@/lib/activity-deploys";
-import { type Alert, alertedResourceCount, buildAlerts } from "@/lib/alerts";
 import { deploymentBuild, deploymentHeadline, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
 import { ACTIVITY_PARAM, buildLogsPath, observabilityPath, resourcePath } from "@/lib/routes";
+import { problemRollout } from "@/lib/resource-status";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
@@ -56,6 +61,7 @@ import { asSeverity, eventItem, severityStyle } from "@/pages/observability/even
 import { PROBLEM_REASONS, problemLogsHref } from "@/pages/resource/deployment-progress";
 
 import { type DeployToast, degradedToast, deployToasts } from "./deploy-toasts";
+import { useActivityResources } from "./useActivityResources";
 import { useDeployEvents } from "./useDeployEvents";
 
 const EMPTY_RESOURCES: Resource[] = [];
@@ -63,6 +69,8 @@ const CLOCK_TICK_MS = 60_000;
 const LEVEL_PARSER = parseAsStringLiteral(["all", "warn"] as const satisfies readonly ActivityLevel[]).withDefault(
 	"all",
 );
+const PROBLEMS_PAGE = 200;
+const EVENT_RESOURCES_PAGE = 200;
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 15_000;
 const STEP_NAMES = { build: "Build image", deploy: "Deploy replicas" } as const;
@@ -78,7 +86,12 @@ const TOAST_MS = 9000;
 const LIVE_TOAST_MS = 5000;
 
 function showDeployToast(t: DeployToast, onView: () => void) {
-	const show = { deploying: toast, warning: toast.warning, failed: toast.error, live: toast.success }[t.tone];
+	const show = {
+		deploying: toast,
+		warning: toast.warning,
+		failed: toast.error,
+		live: toast.success,
+	}[t.tone];
 	// Each change replaces the deployment's toast, so every option is set, even when empty.
 	show(t.title, {
 		id: `deploy-${t.deploymentId}`,
@@ -163,41 +176,43 @@ function CardActions({
 }
 
 function AlertCard({
-	alert,
+	problem,
 	resourceHref,
 	logsHref,
 	nowMs,
 	onNavigate,
 }: {
-	alert: Alert;
+	problem: ResourceProblem;
 	resourceHref: string;
 	logsHref: string;
 	nowMs: number;
 	onNavigate: () => void;
 }) {
+	const rollout = problemRollout(problem);
+	const sinceMs = maybeTsMs(problem.since);
 	return (
 		<ActivityCard>
 			<div className="flex items-center justify-between gap-2.5">
 				<span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-					<StatusLabel {...resourceStatusStyle(alert.status)} />
-					{alert.rollout !== undefined && <StatusLabel {...ROLLOUT_STYLE[alert.rollout]} />}
+					<StatusLabel {...resourceStatusStyle(problem.status)} />
+					{rollout !== undefined && <StatusLabel {...ROLLOUT_STYLE[rollout]} />}
 				</span>
-				{alert.sinceMs !== undefined && (
+				{sinceMs !== undefined && (
 					<span className="font-mono text-[12px] text-fg3">
-						started {formatRelative(alert.sinceMs, nowMs, { past: true })}
+						started {formatRelative(sinceMs, nowMs, { past: true })}
 					</span>
 				)}
 			</div>
-			<CardName name={alert.name} href={resourceHref} note={alert.description} onNavigate={onNavigate} />
+			<CardName name={problem.name} href={resourceHref} note={problem.description} onNavigate={onNavigate} />
 			<div className="flex">
-				<RegionChip>{alert.region}</RegionChip>
+				<RegionChip>{problem.region}</RegionChip>
 			</div>
-			{alert.message !== "" && (
+			{problem.message !== "" && (
 				<p className="m-0 rounded-[6px] bg-background px-3 py-2.5 font-mono text-[12px] leading-[1.55] break-words text-foreground">
-					{alert.message}
+					{problem.message}
 				</p>
 			)}
-			<CardActions name={alert.name} resourceHref={resourceHref} logsHref={logsHref} onNavigate={onNavigate} />
+			<CardActions name={problem.name} resourceHref={resourceHref} logsHref={logsHref} onNavigate={onNavigate} />
 		</ActivityCard>
 	);
 }
@@ -206,7 +221,6 @@ const SEVERITY_LABEL = { error: "Error", warning: "Warning", normal: "Info" } as
 
 function EventCards({
 	workspaceId,
-	resources,
 	resourceId,
 	level,
 	sinceMs,
@@ -216,7 +230,6 @@ function EventCards({
 	onNavigate,
 }: {
 	workspaceId: string;
-	resources: ReadonlyMap<string, Resource>;
 	resourceId: string | undefined;
 	level: ActivityLevel;
 	sinceMs: number;
@@ -225,12 +238,19 @@ function EventCards({
 	nowMs: number;
 	onNavigate: () => void;
 }) {
-	const names = new Map([...resources].map(([id, r]) => [id, r.name]));
-	const { events } = useWorkspaceEvents(workspaceId, names, {
+	const { events: raw } = useWorkspaceEventPages(workspaceId, {
 		types: ACTIVITY_EVENT_TYPES,
 		...(resourceId === undefined ? {} : { resourceIds: [resourceId] }),
 		startMs: sinceMs,
 	});
+	const eventResourceIds = [...new Set(raw.map((event) => event.resourceId))];
+	const eventResources = useConnectQuery(
+		listWorkspaceResources,
+		{ workspaceId, resourceIds: eventResourceIds, pageSize: EVENT_RESOURCES_PAGE },
+		{ enabled: eventResourceIds.length > 0, placeholderData: keepPreviousData },
+	);
+	const resources = new Map((eventResources.data?.resources ?? []).map((r) => [r.id, r]));
+	const events = namedEvents(raw, new Map([...resources].map(([id, r]) => [id, r.name])));
 	return activityEvents(events.map(eventItem), level).map((e) => {
 		const severity = asSeverity(e.severity);
 		return (
@@ -364,20 +384,14 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	// When the drawer started watching this environment: the event stream starts here, deployments that last
 	// changed before it toast only when they change again, and the closed drawer lists from 30 minutes before it.
 	const [watchedSinceMs] = useState(Date.now);
-	const resources = useQuery({
-		...useWorkspaceResourcesOptions(activeOrgId ?? "", activeWorkspaceId ?? ""),
-		enabled: open && activeWorkspaceId !== null,
-		// The drawer remounts for each environment; the workspace's resource list stays the one the shell loaded.
-		refetchOnMount: false,
-	});
 	const navigate = useNavigate();
 	const viewerId = useAuth().user?.id ?? "";
-	const attention = useConnectQuery(
-		listWorkspaceResources,
-		{ workspaceId: activeWorkspaceId ?? "", environmentId: active.id, pageSize: 1, includeAttentionCount: true },
+	const problemsRequest = { workspaceId: activeWorkspaceId ?? "", environmentId: active.id };
+	const problemCount = useConnectQuery(
+		listEnvironmentProblems,
+		{ ...problemsRequest, pageSize: 1 },
 		{ enabled: activeWorkspaceId !== null, refetchInterval: IDLE_POLL_MS },
 	);
-
 	// While the drawer is open it shows these changes, so no toasts show.
 	const show = (toasts: readonly DeployToast[]) => {
 		if (open || activeOrgId === null || activeWorkspaceId === null) return;
@@ -432,19 +446,44 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 			createQueryOptions(getResource, { key: { case: "resourceId", value: resourceId } }, { transport }),
 		),
 	});
-	const drawerResources = open ? (resources.data?.resources ?? EMPTY_RESOURCES) : EMPTY_RESOURCES;
-	const resourceList = open ? resources.data?.resources : toastResources;
+	const { resources: namedResources, menu } = useActivityResources({
+		workspaceId: activeWorkspaceId ?? "",
+		slug: activity ?? "",
+		enabled: open,
+	});
+	const drawerResources = open
+		? [...new Map([...namedResources, ...toastResources].map((r) => [r.id, r])).values()]
+		: EMPTY_RESOURCES;
+	const shownResource = drawerResources.find((r) => r.slug === activity);
+	const scoped = activity !== null && activity !== "";
+	const problemPages = useInfiniteQuery(
+		listEnvironmentProblems,
+		{
+			...problemsRequest,
+			resourceId: shownResource?.id ?? "",
+			pageSize: PROBLEMS_PAGE,
+			pageToken: "",
+		},
+		{
+			enabled: open && activeWorkspaceId !== null && (!scoped || shownResource !== undefined),
+			refetchInterval: IDLE_POLL_MS,
+			pageParamKey: "pageToken",
+			getNextPageParam: (last) => last.nextPageToken || undefined,
+		},
+	);
 
 	const seenRef = useRef(new Map<string, string>());
 	const fresh = deploymentsQuery.isPlaceholderData ? undefined : deploymentsQuery.data?.deployments;
 	// Sonner is outside React, so each new page of deployments syncs into it here.
 	useEffect(() => {
-		if (fresh === undefined || resourceList === undefined) return;
-		const names = new Map(resourceList.map((r) => [r.id, r.name]));
+		if (fresh === undefined) return;
+		const names = new Map(toastResources.map((r) => [r.id, r.name]));
 		const { seen, toasts } = deployToasts(seenRef.current, fresh, names, viewerId, watchedSinceMs);
 		seenRef.current = seen;
 		showDeploymentToasts(toasts);
-	}, [fresh, resourceList, watchedSinceMs, viewerId]);
+	}, [fresh, toastResources, watchedSinceMs, viewerId]);
+
+	const { hasNextPage, isFetchingNextPage, fetchNextPage } = problemPages;
 
 	if (activeOrgId === null || activeWorkspaceId === null) return null;
 
@@ -457,18 +496,23 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	for (const region of drawerResources.flatMap((r) => r.environmentStatuses.flatMap((e) => e.regions))) {
 		ready.set(region.servingDeploymentId, (ready.get(region.servingDeploymentId) ?? 0) + region.readyReplicas);
 	}
-	const running =
-		open && deploymentsQuery.data !== undefined
-			? runningDeployRegions(deployments)
-			: rollingOutRegions(drawerResources, active.id);
-	const allAlerts = withoutRunningDeploys(buildAlerts(drawerResources, active.id), running);
-	const count = open ? alertedResourceCount(allAlerts) : (attention.data?.attentionCount ?? 0);
-	const shownResource = drawerResources.find((r) => r.slug === activity);
+	// A page fetched after the list changed can repeat a row an earlier page held.
+	const shownProblems = [
+		...new Map(
+			(problemPages.data?.pages ?? []).flatMap((page) => page.problems).map((p) => [`${p.resourceId}/${p.region}`, p]),
+		).values(),
+	];
+	const count = problemCount.data?.resourceCount ?? 0;
 	const matches = (resourceId: string) => shownResource === undefined || shownResource.id === resourceId;
-	const alerts = allAlerts.filter((a) => matches(a.resourceId));
 	const levelMatches = (d: Deployment) => level === "all" || ["warn", "err"].includes(deployPhase(d).glyph);
 	const shownDeployments = deployments.filter((d) => matches(d.resourceId) && levelMatches(d));
 	const finishedShown = shownDeployments.filter((d) => !isInFlight(d.status));
+	const menuResources =
+		shownResource === undefined || menu.some((r) => r.id === shownResource.id) ? menu : [...menu, shownResource];
+	const resourceOptions = [
+		{ value: "", label: "All resources" },
+		...menuResources.map((r) => ({ value: r.slug, label: r.name })),
+	];
 	const envParams = { env: active.slug };
 	const openChange = (next: boolean) => {
 		if (next) setOpenedAtMs(Date.now());
@@ -580,35 +624,50 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 							label="Resource"
 							value={shownResource?.slug ?? ""}
 							allValue=""
-							options={[
-								{ value: "", label: "All resources" },
-								...drawerResources.map((r) => ({ value: r.slug, label: r.name })),
-							]}
+							options={resourceOptions}
 							onChange={pickResource}
 						/>
 					</div>
 					<SheetBody className="p-4">
 						<ul className="flex flex-col gap-2.5">
 							{shownDeployments.filter((d) => isInFlight(d.status)).map(deployCard)}
-							{alerts.map((a) => (
+							{shownProblems.map((p) => (
 								<AlertCard
-									key={a.key}
-									alert={a}
-									resourceHref={resourcePath(activeOrgId, activeWorkspaceId, a.resourceId)}
-									logsHref={observabilityPath(activeOrgId, activeWorkspaceId, "logs", { ...envParams, r: [a.slug] })}
+									key={`${p.resourceId}/${p.region}`}
+									problem={p}
+									resourceHref={resourcePath(activeOrgId, activeWorkspaceId, p.resourceId)}
+									logsHref={observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+										...envParams,
+										r: [p.slug],
+									})}
 									nowMs={nowMs}
 									onNavigate={close}
 								/>
 							))}
+							{hasNextPage && (
+								<li className="flex justify-center">
+									<Button
+										variant="ghost"
+										disabled={isFetchingNextPage}
+										onClick={() => {
+											void fetchNextPage();
+										}}
+									>
+										Show more problems
+									</Button>
+								</li>
+							)}
 							<EventCards
 								workspaceId={activeWorkspaceId}
-								resources={byId}
 								resourceId={shownResource?.id}
 								level={level}
 								sinceMs={eventsSinceMs}
 								resourceHref={(id) => resourcePath(activeOrgId, activeWorkspaceId, id)}
 								logsHref={(slug) =>
-									observabilityPath(activeOrgId, activeWorkspaceId, "logs", { ...envParams, r: [slug] })
+									observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+										...envParams,
+										r: [slug],
+									})
 								}
 								nowMs={nowMs}
 								onNavigate={close}

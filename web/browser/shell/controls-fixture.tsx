@@ -57,6 +57,7 @@ export function shellApi() {
 			}),
 		})
 		.on(ResourceService, {
+			listEnvironmentProblems: () => ({}),
 			listWorkspaceResources: (req) => ({
 				resources: resources.filter((resource) => resource.name.includes(req.query)),
 				totalCount: resources.filter((resource) => resource.name.includes(req.query)).length,

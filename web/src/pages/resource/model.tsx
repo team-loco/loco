@@ -15,10 +15,9 @@ import {
 } from "@gen/loco/resource/v1/resource_pb";
 
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { needsAttention } from "@/lib/alerts";
 import { deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
-import { environmentStatus } from "@/lib/resource-status";
+import { environmentStatus, needsAttention } from "@/lib/resource-status";
 import { maybeTsMs, tsMs } from "@/lib/time";
 
 import { configuredRegions } from "@/lib/resource-regions";

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { DeploymentSchema, DeploymentStatus, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
 import {
 	activityDeployments,
@@ -15,11 +14,7 @@ import {
 	canceledNote,
 	placementReadyLabel,
 	rolloutReadyLabel,
-	rollingOutRegions,
-	runningDeployRegions,
-	withoutRunningDeploys,
 } from "./activity-deploys";
-import type { Alert } from "./alerts";
 import { formatShortId } from "@/lib/utils";
 
 const NOW = 1_800_000_000_000;
@@ -145,46 +140,6 @@ test("finishedLabel gives the run time and when it ended", () => {
 		completedAt: timestampFromMs(NOW - MIN),
 	});
 	expect(finishedLabel(superseded, NOW)).toBe("took 59s, 6m ago");
-});
-
-test("withoutRunningDeploys drops rollout alerts a deploy card covers", () => {
-	const alert = (resourceId: string, status: ResourceStatus): Alert => ({
-		key: `${resourceId}/us-va-1`,
-		resourceId,
-		name: resourceId,
-		slug: resourceId,
-		description: "",
-		region: "us-va-1",
-		status,
-		rollout: undefined,
-		message: "",
-		sinceMs: undefined,
-	});
-	const alerts = [
-		alert("r-a", ResourceStatus.DEPLOYING),
-		alert("r-b", ResourceStatus.DEPLOYING),
-		alert("r-a", ResourceStatus.DEGRADED),
-	];
-	const expected = [`r-b:${ResourceStatus.DEPLOYING.toString()}`, `r-a:${ResourceStatus.DEGRADED.toString()}`];
-	const summary = (kept: Alert[]) => kept.map((a) => `${a.resourceId}:${a.status.toString()}`);
-	const running = runningDeployRegions([
-		deployment("a", DeploymentStatus.DEPLOYING, 1),
-		deployment("b", DeploymentStatus.RUNNING, 1),
-	]);
-	expect(summary(withoutRunningDeploys(alerts, running))).toEqual(expected);
-	const resource = (id: string, placementStatus: PlacementStatus) =>
-		create(ResourceSchema, {
-			id,
-			environmentStatuses: [
-				{ environmentId: "env", regions: [{ region: "us-va-1", placementStatus }] },
-				{ environmentId: "other", regions: [{ region: "us-va-1", placementStatus: PlacementStatus.PENDING }] },
-			],
-		});
-	const rolling = rollingOutRegions(
-		[resource("r-a", PlacementStatus.PENDING), resource("r-b", PlacementStatus.RUNNING)],
-		"env",
-	);
-	expect(summary(withoutRunningDeploys(alerts, rolling))).toEqual(expected);
 });
 
 describe("rolloutReadyLabel", () => {

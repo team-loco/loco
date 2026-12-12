@@ -164,6 +164,7 @@ export function dashboardApi() {
 				totalCount: request.type === ResourceType.JOB ? 0 : 2,
 			}),
 			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
+			listEnvironmentProblems: () => ({}),
 			getEnvironmentAllocation: () => ({}),
 			getResourceEnv: () => ({}),
 			listResourceAllocations: () => ({}),

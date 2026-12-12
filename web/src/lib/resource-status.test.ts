@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { RegionStatusSchema } from "@gen/loco/resource/v1/resource_pb";
+import { RegionStatusSchema, ResourceProblemSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
-import { rolloutState } from "./resource-status";
+import { problemRollout, rolloutState } from "./resource-status";
 
 function region(placementStatus: PlacementStatus, readyReplicas: number) {
 	return create(RegionStatusSchema, { region: "us-va-1", placementStatus, readyReplicas, desiredReplicas: 2 });
@@ -31,5 +31,25 @@ describe("rolloutState", () => {
 		expect(rolloutState([region(PlacementStatus.DEPLOYING, 0)])).toBeUndefined();
 		expect(rolloutState([region(PlacementStatus.FAILED, 0)])).toBeUndefined();
 		expect(rolloutState([])).toBeUndefined();
+	});
+});
+
+describe("problemRollout", () => {
+	const problem = (status: ResourceStatus, placementStatus: PlacementStatus) =>
+		create(ResourceProblemSchema, { status, placementStatus });
+
+	test("a degraded region whose newer placement failed or is rolling out names the rollout", () => {
+		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.FAILED))).toBe("failed");
+		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.CRASHED))).toBe("failed");
+		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.DEPLOYING))).toBe("updating");
+	});
+
+	test("a region that serves nothing has no rollout", () => {
+		expect(problemRollout(problem(ResourceStatus.UNAVAILABLE, PlacementStatus.FAILED))).toBeUndefined();
+		expect(problemRollout(problem(ResourceStatus.UNKNOWN, PlacementStatus.CRASHED))).toBeUndefined();
+	});
+
+	test("a region with a settled placement has no rollout", () => {
+		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.RUNNING))).toBeUndefined();
 	});
 });
