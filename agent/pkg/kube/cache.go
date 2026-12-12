@@ -44,6 +44,8 @@ func StartCache[O client.Object](
 		DefaultTransform:         cache.TransformStripManagedFields(),
 		DefaultNamespaces:        namespaces,
 		DefaultWatchErrorHandler: onWatchError,
+		// A read of another kind fails instead of starting a cluster-wide informer for it.
+		ReaderFailOnMissingInformer: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create %s cache: %w", kind, err)

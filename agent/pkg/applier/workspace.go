@@ -16,8 +16,9 @@ import (
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// KeepWorkspaces deletes orphan Placements and prunes namespaces after their Placements finish
-// deleting. A delete that fails does not stop the others; the errors are joined.
+// KeepWorkspaces deletes orphan Placements, staged env Secrets no Placement references, and the
+// namespaces of dropped environments after their Placements finish deleting. A delete that fails
+// does not stop the others; the errors are joined.
 func (a *Applier) KeepWorkspaces(
 	ctx context.Context,
 	kept []*agentv1.KeepWorkspaces_Environment,
@@ -35,15 +36,36 @@ func (a *Applier) KeepWorkspaces(
 	); err != nil {
 		return fmt.Errorf("list staged env Secrets: %w", err)
 	}
-	apps := &locov1alpha1.PlacementList{}
-	if err := a.client.List(ctx, apps); err != nil {
+	namespaces := &corev1.NamespaceList{}
+	selector := client.MatchingLabels{
+		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
+		locolabels.LabelLocoApp:   "true",
+	}
+	if err := a.client.List(ctx, namespaces, selector, client.HasLabels{locolabels.LabelWorkspaceID}); err != nil {
+		return fmt.Errorf("list workspace namespaces: %w", err)
+	}
+	cached := &locov1alpha1.PlacementList{}
+	if err := a.placements.List(ctx, cached); err != nil {
 		return fmt.Errorf("list Placements for workspace teardown: %w", err)
 	}
-	errs := a.deleteOrphanPlacements(ctx, apps.Items, orphanIDs)
-	if err := a.pruneStagedEnvSecrets(ctx, secrets.Items, apps.Items); err != nil {
-		errs = append(errs, err)
+	errs := a.deleteOrphanPlacements(ctx, cached.Items, orphanIDs)
+	unreferenced := unreferencedSecrets(secrets.Items, cached.Items)
+	dropped := droppedNamespaces(namespaces.Items, kept, cached.Items)
+	if len(unreferenced) > 0 || len(dropped) > 0 {
+		// The cache can miss a Placement written moments ago; the live list confirms what it needs.
+		live := &locov1alpha1.PlacementList{}
+		if err := a.client.List(ctx, live); err != nil {
+			return errors.Join(append(errs, fmt.Errorf("list Placements to confirm teardown: %w", err))...)
+		}
+		unreferenced = unreferencedSecrets(unreferenced, live.Items)
+		dropped = droppedNamespaces(dropped, kept, live.Items)
 	}
-	errs = append(errs, a.deleteDroppedNamespaces(ctx, kept, apps.Items)...)
+	for i := range unreferenced {
+		if err := a.deleteEnvSecret(ctx, &unreferenced[i]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	errs = append(errs, a.deleteNamespaces(ctx, dropped)...)
 	return errors.Join(errs...)
 }
 
@@ -89,13 +111,13 @@ func (a *Applier) deleteOrphanPlacements(
 	return errs
 }
 
-// deleteDroppedNamespaces deletes the namespaces of environments that are neither kept nor
-// still hold a Placement; finalizers must finish before namespace deletion can stop their writes.
-func (a *Applier) deleteDroppedNamespaces(
-	ctx context.Context,
+// droppedNamespaces returns the namespaces of environments that are neither kept nor still hold a
+// Placement; finalizers must finish before namespace deletion can stop their writes.
+func droppedNamespaces(
+	namespaces []corev1.Namespace,
 	kept []*agentv1.KeepWorkspaces_Environment,
 	apps []locov1alpha1.Placement,
-) []error {
+) []corev1.Namespace {
 	keep := make(map[environment]bool, len(kept)+len(apps))
 	for _, item := range kept {
 		keep[environment{item.GetWorkspaceId(), item.GetEnvironmentId()}] = true
@@ -103,22 +125,22 @@ func (a *Applier) deleteDroppedNamespaces(
 	for idx := range apps {
 		keep[environment{apps[idx].Spec.WorkspaceID, apps[idx].Spec.EnvironmentID}] = true
 	}
-	namespaces := &corev1.NamespaceList{}
-	selector := client.MatchingLabels{
-		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
-		locolabels.LabelLocoApp:   "true",
+	var dropped []corev1.Namespace
+	for idx := range namespaces {
+		ns := &namespaces[idx]
+		id := environment{ns.Labels[locolabels.LabelWorkspaceID], ns.Labels[locolabels.LabelEnvironmentID]}
+		if !keep[id] && ns.DeletionTimestamp.IsZero() {
+			dropped = append(dropped, *ns)
+		}
 	}
-	if err := a.client.List(ctx, namespaces, selector, client.HasLabels{locolabels.LabelWorkspaceID}); err != nil {
-		return []error{fmt.Errorf("list workspace namespaces: %w", err)}
-	}
+	return dropped
+}
+
+func (a *Applier) deleteNamespaces(ctx context.Context, namespaces []corev1.Namespace) []error {
 	var errs []error
 	deleted, held := 0, 0
-	for idx := range namespaces.Items {
-		ns := &namespaces.Items[idx]
-		id := environment{ns.Labels[locolabels.LabelWorkspaceID], ns.Labels[locolabels.LabelEnvironmentID]}
-		if keep[id] || !ns.DeletionTimestamp.IsZero() {
-			continue
-		}
+	for idx := range namespaces {
+		ns := &namespaces[idx]
 		if deleted == maxPruneDeletes {
 			held++
 			continue
@@ -148,26 +170,19 @@ func warnHeldBack(ctx context.Context, kind string, deleted, held int) {
 	)
 }
 
-// pruneStagedEnvSecrets removes source values after their Placement stops referencing them.
-func (a *Applier) pruneStagedEnvSecrets(
-	ctx context.Context,
-	secrets []corev1.Secret,
-	placements []locov1alpha1.Placement,
-) error {
+// unreferencedSecrets returns the staged env Secrets no Placement references.
+func unreferencedSecrets(secrets []corev1.Secret, placements []locov1alpha1.Placement) []corev1.Secret {
 	referenced := map[string]bool{}
 	for _, placement := range placements {
 		if container := placement.Spec.Container(); container != nil && container.EnvSecretRef != nil {
 			referenced[container.EnvSecretRef.Name] = true
 		}
 	}
-	for i := range secrets {
-		secret := &secrets[i]
-		if referenced[secret.Name] {
-			continue
-		}
-		if err := a.deleteEnvSecret(ctx, secret); err != nil {
-			return err
+	var unreferenced []corev1.Secret
+	for _, secret := range secrets {
+		if !referenced[secret.Name] {
+			unreferenced = append(unreferenced, secret)
 		}
 	}
-	return nil
+	return unreferenced
 }

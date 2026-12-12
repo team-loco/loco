@@ -38,6 +38,7 @@ func newTestApplier(t *testing.T, existing ...client.Object) *Applier {
 		Build()
 	return &Applier{
 		client:          c,
+		placements:      c,
 		namespacePrefix: testNamespacePrefix,
 		namespace:       testAgentNamespace,
 	}

@@ -64,29 +64,41 @@ func writeInventoryJSON(tb testing.TB, w http.ResponseWriter, body any) {
 	}
 }
 
+// servedWatch answers the informer's watch requests, holding each watch open with no events.
+func servedWatch(w http.ResponseWriter, r *http.Request) bool {
+	query := r.URL.Query()
+	if query.Get("sendInitialEvents") == "true" {
+		w.WriteHeader(http.StatusBadRequest)
+		return true
+	}
+	if query.Get("watch") == "true" {
+		<-r.Context().Done()
+		return true
+	}
+	return false
+}
+
+func placementList(items ...locoControllerV1.Placement) *locoControllerV1.PlacementList {
+	return &locoControllerV1.PlacementList{
+		APIVersion:      locoControllerV1.GroupVersion.String(),
+		Kind:            "PlacementList",
+		ResourceVersion: "1",
+		Items:           items,
+	}
+}
+
 func TestInventoryMatchesClusterWhileCacheLags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	var changed atomic.Bool
 	server := httptest.NewServer(inventoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		query := r.URL.Query()
-		if query.Get("sendInitialEvents") == "true" {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if query.Get("watch") == "true" {
-			<-r.Context().Done()
+		if servedWatch(w, r) {
 			return
 		}
 		items := []locoControllerV1.Placement{*app("updated", "p1", "1"), *app("deleted", "p2", "1")}
 		if changed.Load() {
 			items = []locoControllerV1.Placement{*app("updated", "p1", "2"), *app("created", "p3", "1")}
 		}
-		writeInventoryJSON(t, w, &locoControllerV1.PlacementList{
-			APIVersion:      locoControllerV1.GroupVersion.String(),
-			Kind:            "PlacementList",
-			ResourceVersion: "1",
-			Items:           items,
-		})
+		writeInventoryJSON(t, w, placementList(items...))
 	}))
 	defer server.Close()
 	defer cancel()
@@ -249,5 +261,38 @@ func TestInventoryBoundsListDuration(t *testing.T) {
 	}
 	if lists != 2 {
 		t.Fatalf("lists = %d, want Placement and staged Secret lists", lists)
+	}
+}
+
+func TestPlacementsReadsTheWatchCacheOnly(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var lists atomic.Int32
+	server := httptest.NewServer(inventoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if servedWatch(w, r) {
+			return
+		}
+		lists.Add(1)
+		writeInventoryJSON(t, w, placementList(*app("cached", "p1", "1")))
+	}))
+	defer server.Close()
+	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testAgentNamespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	synced := lists.Load()
+	var apps locoControllerV1.PlacementList
+	if err := watcher.Placements().List(ctx, &apps); err != nil {
+		t.Fatal(err)
+	}
+	if len(apps.Items) != 1 || apps.Items[0].Name != "cached" {
+		t.Fatalf("Placements = %v, want the cached Placement", apps.Items)
+	}
+	if got := lists.Load(); got != synced {
+		t.Fatalf("Placement list requests = %d after the read, want %d", got, synced)
+	}
+	var secrets corev1.SecretList
+	if err := watcher.Placements().List(ctx, &secrets, client.InNamespace(testAgentNamespace)); err == nil {
+		t.Fatal("reading Secrets through the Placement cache started a Secret informer")
 	}
 }

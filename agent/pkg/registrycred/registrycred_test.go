@@ -597,3 +597,46 @@ func TestCheckSchedulesTheRenewalOfASecretAnEnsureWritesDuringIt(t *testing.T) {
 		t.Fatalf("next check at %v, want the Secret's renewal at %v", next, want)
 	}
 }
+
+func TestCheckReadsPlacementsFromTheGivenReader(t *testing.T) {
+	ctx := context.Background()
+	f := newInterceptedFixture(t, testInterval, interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*locoControllerV1.PlacementList); ok {
+				t.Error("the check listed Placements from the API server")
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.manager.placements = fake.NewClientBuilder().WithScheme(scheme).WithObjects(placedApplication()).Build()
+	if _, err := f.manager.check(ctx); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if _, err := f.secret(t, testWorkspace); err != nil {
+		t.Fatalf("pull Secret of a workspace the reader places: %v", err)
+	}
+}
+
+func TestCheckKeepsASecretALiveListShowsPlaced(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, testInterval, placedApplication())
+	if err := f.manager.Ensure(ctx, testWorkspace); err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.manager.placements = fake.NewClientBuilder().WithScheme(scheme).Build()
+	f.clock.advance(testInterval)
+	if _, err := f.manager.check(ctx); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if _, err := f.secret(t, testWorkspace); err != nil {
+		t.Fatalf("pull Secret of a Placement the cache missed: %v", err)
+	}
+}
