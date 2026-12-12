@@ -1,114 +1,30 @@
 [
-	{
-		"input": "cart",
-		"want": true
-	},
-	{
-		"input": "payment",
-		"want": true
-	},
-	{
-		"input": "product-catalog",
-		"want": true
-	},
-	{
-		"input": "a",
-		"want": true
-	},
-	{
-		"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		"want": true
-	},
-	{
-		"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		"want": false
-	},
-	{
-		"input": "",
-		"want": false
-	},
-	{
-		"input": "123cart",
-		"want": false
-	},
-	{
-		"input": "7",
-		"want": false
-	},
-	{
-		"input": "My_Service",
-		"want": false
-	},
-	{
-		"input": "Cart",
-		"want": false
-	},
-	{
-		"input": "localhost",
-		"want": false
-	},
-	{
-		"input": "localhost1",
-		"want": true
-	},
-	{
-		"input": "local-host",
-		"want": true
-	},
-	{
-		"input": "cart.",
-		"want": false
-	},
-	{
-		"input": "-cart",
-		"want": false
-	},
-	{
-		"input": "cart-",
-		"want": false
-	},
-	{
-		"input": "a--b",
-		"want": true
-	},
-	{
-		"input": "resource-01234567-89ab-cdef-0123-456789abcdef",
-		"want": false
-	},
-	{
-		"input": "resource-01234567-89AB-CDEF-0123-456789ABCDEF",
-		"want": false
-	},
-	{
-		"input": "resource-01234567",
-		"want": true
-	},
-	{
-		"input": "resource-01234567-89ab-cdef-0123-456789abcdeg",
-		"want": true
-	},
-	{
-		"input": "resource-",
-		"want": false
-	},
-	{
-		"input": "resource",
-		"want": true
-	},
-	{
-		"input": "my-resource-01234567-89ab-cdef-0123-456789abcdef",
-		"want": true
-	},
-	{
-		"input": "resource-01234567-89ab-cdef-0123-456789abcdef-x",
-		"want": true
-	},
-	{
-		"input": "résumé",
-		"want": false
-	},
-	{
-		"input": "a b",
-		"want": false
-	}
+	{"input": "cart", "want": true},
+	{"input": "payment", "want": true},
+	{"input": "product-catalog", "want": true},
+	{"input": "a", "want": true},
+	{"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "want": true},
+	{"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "want": false},
+	{"input": "", "want": false},
+	{"input": "123cart", "want": false},
+	{"input": "7", "want": false},
+	{"input": "My_Service", "want": false},
+	{"input": "Cart", "want": false},
+	{"input": "localhost", "want": false},
+	{"input": "localhost1", "want": true},
+	{"input": "local-host", "want": true},
+	{"input": "cart.", "want": false},
+	{"input": "-cart", "want": false},
+	{"input": "cart-", "want": false},
+	{"input": "a--b", "want": true},
+	{"input": "resource-01234567-89ab-cdef-0123-456789abcdef", "want": false},
+	{"input": "resource-01234567-89AB-CDEF-0123-456789ABCDEF", "want": false},
+	{"input": "resource-01234567", "want": true},
+	{"input": "resource-01234567-89ab-cdef-0123-456789abcdeg", "want": true},
+	{"input": "resource-", "want": false},
+	{"input": "resource", "want": true},
+	{"input": "my-resource-01234567-89ab-cdef-0123-456789abcdef", "want": true},
+	{"input": "resource-01234567-89ab-cdef-0123-456789abcdef-x", "want": true},
+	{"input": "résumé", "want": false},
+	{"input": "a b", "want": false}
 ]

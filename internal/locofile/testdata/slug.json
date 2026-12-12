@@ -1,261 +1,39 @@
 [
-	{
-		"input": "My App",
-		"want": {
-			"slug": "my-app",
-			"label": true
-		}
-	},
-	{
-		"input": "Web App",
-		"want": {
-			"slug": "web-app",
-			"label": true
-		}
-	},
-	{
-		"input": "__API v2!!",
-		"want": {
-			"slug": "api-v2",
-			"label": true
-		}
-	},
-	{
-		"input": "123",
-		"want": {
-			"slug": "123",
-			"label": false
-		}
-	},
-	{
-		"input": "!!!",
-		"want": {
-			"slug": "",
-			"label": false
-		}
-	},
-	{
-		"input": "",
-		"want": {
-			"slug": "",
-			"label": false
-		}
-	},
-	{
-		"input": "   ",
-		"want": {
-			"slug": "",
-			"label": false
-		}
-	},
-	{
-		"input": "Café Orders",
-		"want": {
-			"slug": "cafe-orders",
-			"label": true
-		}
-	},
-	{
-		"input": "Zürich",
-		"want": {
-			"slug": "zurich",
-			"label": true
-		}
-	},
-	{
-		"input": "Crème Brûlée ☕",
-		"want": {
-			"slug": "creme-brulee",
-			"label": true
-		}
-	},
-	{
-		"input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-		"want": {
-			"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-			"label": true
-		}
-	},
-	{
-		"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b",
-		"want": {
-			"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-			"label": true
-		}
-	},
-	{
-		"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		"want": {
-			"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-			"label": true
-		}
-	},
-	{
-		"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		"want": {
-			"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-			"label": true
-		}
-	},
-	{
-		"input": "  padded  ",
-		"want": {
-			"slug": "padded",
-			"label": true
-		}
-	},
-	{
-		"input": "--lead",
-		"want": {
-			"slug": "lead",
-			"label": true
-		}
-	},
-	{
-		"input": "trail--",
-		"want": {
-			"slug": "trail",
-			"label": true
-		}
-	},
-	{
-		"input": "a---b",
-		"want": {
-			"slug": "a-b",
-			"label": true
-		}
-	},
-	{
-		"input": "a_b.c d",
-		"want": {
-			"slug": "a-b-c-d",
-			"label": true
-		}
-	},
-	{
-		"input": "UPPER",
-		"want": {
-			"slug": "upper",
-			"label": true
-		}
-	},
-	{
-		"input": "Straße",
-		"want": {
-			"slug": "stra-e",
-			"label": true
-		}
-	},
-	{
-		"input": "İstanbul",
-		"want": {
-			"slug": "istanbul",
-			"label": true
-		}
-	},
-	{
-		"input": "ＡＢＣ",
-		"want": {
-			"slug": "",
-			"label": false
-		}
-	},
-	{
-		"input": "🚀rocket",
-		"want": {
-			"slug": "rocket",
-			"label": true
-		}
-	},
-	{
-		"input": "7 days",
-		"want": {
-			"slug": "7-days",
-			"label": false
-		}
-	},
-	{
-		"input": "résumé",
-		"want": {
-			"slug": "resume",
-			"label": true
-		}
-	},
-	{
-		"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé!z",
-		"want": {
-			"slug": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxe",
-			"label": true
-		}
-	},
-	{
-		"input": "ñandú",
-		"want": {
-			"slug": "nandu",
-			"label": true
-		}
-	},
-	{
-		"input": "日本語",
-		"want": {
-			"slug": "",
-			"label": false
-		}
-	},
-	{
-		"input": "a b c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c",
-		"want": {
-			"slug": "a-b-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c",
-			"label": true
-		}
-	},
-	{
-		"input": "9lives",
-		"want": {
-			"slug": "9lives",
-			"label": false
-		}
-	},
-	{
-		"input": "a-",
-		"want": {
-			"slug": "a",
-			"label": true
-		}
-	},
-	{
-		"input": "-a",
-		"want": {
-			"slug": "a",
-			"label": true
-		}
-	},
-	{
-		"input": "a-----b",
-		"want": {
-			"slug": "a-b",
-			"label": true
-		}
-	},
-	{
-		"input": "Ａ",
-		"want": {
-			"slug": "",
-			"label": false
-		}
-	},
-	{
-		"input": "éclair",
-		"want": {
-			"slug": "eclair",
-			"label": true
-		}
-	},
-	{
-		"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b-c",
-		"want": {
-			"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b",
-			"label": true
-		}
-	}
+	{"input": "My App", "want": {"slug": "my-app", "label": true}},
+	{"input": "Web App", "want": {"slug": "web-app", "label": true}},
+	{"input": "__API v2!!", "want": {"slug": "api-v2", "label": true}},
+	{"input": "123", "want": {"slug": "123", "label": false}},
+	{"input": "!!!", "want": {"slug": "", "label": false}},
+	{"input": "", "want": {"slug": "", "label": false}},
+	{"input": "   ", "want": {"slug": "", "label": false}},
+	{"input": "Café Orders", "want": {"slug": "cafe-orders", "label": true}},
+	{"input": "Zürich", "want": {"slug": "zurich", "label": true}},
+	{"input": "Crème Brûlée ☕", "want": {"slug": "creme-brulee", "label": true}},
+	{"input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "want": {"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "label": true}},
+	{"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b", "want": {"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "label": true}},
+	{"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "want": {"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "label": true}},
+	{"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "want": {"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "label": true}},
+	{"input": "  padded  ", "want": {"slug": "padded", "label": true}},
+	{"input": "--lead", "want": {"slug": "lead", "label": true}},
+	{"input": "trail--", "want": {"slug": "trail", "label": true}},
+	{"input": "a---b", "want": {"slug": "a-b", "label": true}},
+	{"input": "a_b.c d", "want": {"slug": "a-b-c-d", "label": true}},
+	{"input": "UPPER", "want": {"slug": "upper", "label": true}},
+	{"input": "Straße", "want": {"slug": "stra-e", "label": true}},
+	{"input": "İstanbul", "want": {"slug": "istanbul", "label": true}},
+	{"input": "ＡＢＣ", "want": {"slug": "", "label": false}},
+	{"input": "🚀rocket", "want": {"slug": "rocket", "label": true}},
+	{"input": "7 days", "want": {"slug": "7-days", "label": false}},
+	{"input": "résumé", "want": {"slug": "resume", "label": true}},
+	{"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé!z", "want": {"slug": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxe", "label": true}},
+	{"input": "ñandú", "want": {"slug": "nandu", "label": true}},
+	{"input": "日本語", "want": {"slug": "", "label": false}},
+	{"input": "a b c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c c", "want": {"slug": "a-b-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c", "label": true}},
+	{"input": "9lives", "want": {"slug": "9lives", "label": false}},
+	{"input": "a-", "want": {"slug": "a", "label": true}},
+	{"input": "-a", "want": {"slug": "a", "label": true}},
+	{"input": "a-----b", "want": {"slug": "a-b", "label": true}},
+	{"input": "Ａ", "want": {"slug": "", "label": false}},
+	{"input": "éclair", "want": {"slug": "eclair", "label": true}},
+	{"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b-c", "want": {"slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b", "label": true}}
 ]
