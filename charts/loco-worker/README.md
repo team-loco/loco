@@ -44,9 +44,9 @@ The Placement and build controllers run `controller.replicas` and `builds.contro
 
 ## Gateway certificates
 
-Envoy Gateway uses `GatewayNamespace` deployment mode so each proxy runs beside its Gateway. Application ingress policies require that placement. Envoy sends its metrics to the workload collector through a `Backend` that names the collector Service by DNS. When reusing a controller, keep `config.envoyGateway.provider.kubernetes.deploy.type: GatewayNamespace` and `config.envoyGateway.extensionApis.enableBackend: true`; the chart's bundled controller sets both.
+Envoy Gateway uses `GatewayNamespace` deployment mode so each proxy runs beside its Gateway. Application ingress policies require that placement. When reusing a controller, keep `config.envoyGateway.provider.kubernetes.deploy.type: GatewayNamespace`; the chart's bundled controller defaults to this mode.
 
-With an HTTPS `env.CONTROL_PLANE_URL`, the gateway serves a Loco error page for unmatched application hostnames through the control-plane API. Envoy validates the API's TLS certificate against system trust roots. The chart creates a `<release>-fallback` namespace for the route and its external backend. HTTP control-plane URLs do not enable the fallback.
+With an HTTPS `env.CONTROL_PLANE_URL`, the gateway serves a Loco error page for unmatched application hostnames through the control-plane API. Envoy validates the API's TLS certificate against system trust roots. The chart creates a `<release>-fallback` namespace for the route and its external backend. A separately installed Envoy Gateway controller requires `config.envoyGateway.extensionApis.enableBackend: true`. HTTP control-plane URLs do not enable the fallback.
 
 The Gateway terminates TLS with a Secret in the Helm release's namespace. By default the chart creates a Let's Encrypt ACME ClusterIssuer and one wildcard Certificate per app domain in `global.domain.apps`: `<release>-<domain>` covers `*.<domain>` and writes the Secret `<release>-<domain>-tls`, which that domain's HTTPS listener serves. Each listener's certificate covers only its own domain, so Envoy Gateway negotiates HTTP/2 on every app listener. Each entry in `certManager.additionalDNSNames` joins the Certificate of the longest app domain it falls under, and rendering fails for an entry under none.
 
