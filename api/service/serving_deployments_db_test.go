@@ -426,7 +426,7 @@ func TestServingObservationSpansBuildAndRetiringCluster(t *testing.T) {
 	if err != nil || len(candidates) != 0 {
 		t.Fatalf("retiring cluster's image became deletable before cleanup ACK: %+v, %v", candidates, err)
 	}
-	server.recordApplied(ctx, f.clusterID, &agentv1.Applied{
+	server.recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 		PlacementId: retiring.ID.String(), Revision: retiring.DesiredRevision,
 	})
 	assertServingDeployments(t, f, next, next)

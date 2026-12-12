@@ -24,10 +24,10 @@ func TestFinishingABuildWaitsForTheResourceLockOfANewDeployment(t *testing.T) {
 		"succeeded": func(f *buildFixture, build genDb.Build) error {
 			status := buildStatus(build.ID.String(), agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 			status.ImageDigest = testImageDigest
-			return f.agentServer().recordBuildStatus(f.ctx, *build.ClusterID, build.ID, status)
+			return f.agentServer().recordBuildStatus(f.ctx, *build.ClusterID, 0, build.ID, status)
 		},
 		"lost by its cluster": func(f *buildFixture, build genDb.Build) error {
-			return f.agentServer().failClusterBuilds(f.ctx, genDb.FailClusterBuildsParams{
+			return f.agentServer().failClusterBuilds(f.ctx, 0, genDb.FailClusterBuildsParams{
 				ClusterID:      build.ClusterID,
 				PreviousStatus: genDb.BuildStatusQueued,
 				Held:           []uuid.UUID{},
@@ -142,7 +142,7 @@ func TestRecordingABuildSuccessWaitsForAnImageDeleteOfItsResource(t *testing.T) 
 func (f *buildFixture) reportSuccess(build genDb.Build) error {
 	status := buildStatus(build.ID.String(), agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	return f.agentServer().recordBuildStatus(f.ctx, *build.ClusterID, build.ID, status)
+	return f.agentServer().recordBuildStatus(f.ctx, *build.ClusterID, 0, build.ID, status)
 }
 
 func (f *buildFixture) succeed(t *testing.T, buildID string) string {

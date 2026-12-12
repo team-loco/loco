@@ -131,7 +131,7 @@ func (ss *syncSession) prepareQueuedBuilds(ctx context.Context, skip map[uuid.UU
 		return fmt.Errorf("check whether the cluster accepts builds: %w", err)
 	}
 	if !runsBuilds(role) {
-		return ss.server.failClusterBuilds(ctx, genDb.FailClusterBuildsParams{
+		return ss.server.failClusterBuilds(ctx, ss.generation, genDb.FailClusterBuildsParams{
 			ClusterID:      &clusterID,
 			PreviousStatus: genDb.BuildStatusQueued,
 			Held:           []uuid.UUID{},
@@ -367,9 +367,17 @@ func (t *buildTracker) track(inventory buildInventory, sequence uint64) {
 	t.canceled = canceled
 }
 
-func (s *AgentServer) failClusterBuilds(ctx context.Context, params genDb.FailClusterBuildsParams) error {
+// failClusterBuilds fails the builds params selects, unless a stream newer than generation owns the cluster.
+func (s *AgentServer) failClusterBuilds(
+	ctx context.Context,
+	generation int64,
+	params genDb.FailClusterBuildsParams,
+) error {
 	var failed []genDb.FailClusterBuildsRow
 	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if err := lockSyncGeneration(ctx, qtx, *params.ClusterID, generation); err != nil {
+			return err
+		}
 		rows, err := qtx.FailClusterBuilds(ctx, params)
 		if err != nil {
 			return err
@@ -430,7 +438,7 @@ func (ss *syncSession) applyBuildStatus(ctx context.Context, status *agentv1.Bui
 	if finished {
 		ss.setFinishing(id, true)
 	}
-	if err := ss.server.recordBuildStatus(ctx, ss.clusterID, id, status); err != nil {
+	if err := ss.server.recordBuildStatus(ctx, ss.clusterID, ss.generation, id, status); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) error {
@@ -463,7 +471,9 @@ func (ss *syncSession) isFinishing(id uuid.UUID) bool {
 
 func (s *AgentServer) recordBuildStatus(
 	ctx context.Context,
-	clusterID, buildID uuid.UUID,
+	clusterID uuid.UUID,
+	generation int64,
+	buildID uuid.UUID,
 	status *agentv1.BuildStatus,
 ) error {
 	stage := status.GetStage()
@@ -489,6 +499,9 @@ func (s *AgentServer) recordBuildStatus(
 		}
 		if previous.ClusterID == nil || *previous.ClusterID != clusterID || buildStatusFinished(previous.Status) {
 			return nil
+		}
+		if err := lockSyncGeneration(ctx, qtx, clusterID, generation); err != nil {
+			return err
 		}
 		if stage != "" && stage != previous.Stage {
 			if err := qtx.UpdateBuildStage(ctx, genDb.UpdateBuildStageParams{ID: buildID, Stage: stage}); err != nil {

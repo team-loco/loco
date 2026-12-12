@@ -53,7 +53,7 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			if initial == genDb.BuildStatusRunning {
 				status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_RUNNING)
 				if err := f.agentServer().
-					recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+					recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -83,7 +83,7 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 			status.ImageDigest = testImageDigest
 			if err := f.agentServer().
-				recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+				recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 				t.Fatal(err)
 			}
 			if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusDeploying {
@@ -193,7 +193,7 @@ func TestDeploymentBuildPreservesEnvironment(t *testing.T) {
 			status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 			status.ImageDigest = testImageDigest
 			if statusErr := f.agentServer().
-				recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); statusErr != nil {
+				recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); statusErr != nil {
 				t.Fatal(statusErr)
 			}
 			if got := desiredPayload(t, f.deployFixture).AppSpec.ServiceSpec.Deployment.Env; !maps.Equal(got, wantEnv) {
@@ -250,7 +250,7 @@ func TestDeploymentBuildOutcomes(t *testing.T) {
 				status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 				status.Message = "build stage failed: exit code 1"
 				if err := f.agentServer().
-					recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+					recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 					t.Fatal(err)
 				}
 				row, err := f.queries.GetDeploymentView(f.ctx, id)
@@ -312,7 +312,7 @@ func TestDeploymentBuildActivity(t *testing.T) {
 		status.Stage, status.StageSince = stage, timestamppb.New(since)
 		for range 2 {
 			if err := f.agentServer().
-				recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+				recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 				t.Fatal(err)
 			}
 			status.StageSince = timestamppb.New(since.Add(time.Second))
@@ -364,7 +364,7 @@ func TestUnknownBuildStageStillSettlesTheBuild(t *testing.T) {
 	id := deployBuild(t, f, buildID)
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 	status.Stage, status.Message = "Unpack", "unpack step failed"
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	build := f.row(t, buildID)
@@ -388,7 +388,7 @@ func TestNewDeploymentCancelsBuildingDeployment(t *testing.T) {
 	}
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.deploymentStatus(t, first); got != genDb.DeploymentStatusCanceled {
@@ -412,7 +412,7 @@ func TestDeploymentBuildSuccessRollsBackWithPlacementFailure(t *testing.T) {
 	}
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err == nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err == nil {
 		t.Fatal("success committed despite placement failure")
 	}
 	if got := f.row(t, buildID).Status; got != genDb.BuildStatusQueued {
@@ -441,7 +441,7 @@ func TestBuildingDeploymentPreservesPreviousPlacement(t *testing.T) {
 	}
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	if old := f.placement(t, f.otherCluster); !old.DesiredDeleted {
@@ -467,7 +467,7 @@ WHERE resource_id=$1 AND environment_id=$2`, f.resourceID, f.envID); err != nil 
 	}
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	payload := desiredPayload(t, f.deployFixture)
@@ -483,7 +483,7 @@ func TestBuildFailureProblemSurvivesBuildHistoryPruning(t *testing.T) {
 	id := deployBuild(t, f, buildID)
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 	status.Message = "build stage failed: exit code 1"
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.queries.PruneBuildHistory(
@@ -562,7 +562,7 @@ func TestAFailedBuildLeavesTheRollingDeploymentLive(t *testing.T) {
 	buildID := f.queued(t)
 	deployBuild(t, f, buildID)
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.deploymentStatus(t, rolling); got != genDb.DeploymentStatusDeploying {
@@ -657,13 +657,13 @@ func TestDeleteAcknowledgementKeepsAReplacementWaitingForItsBuild(t *testing.T) 
 	buildID := f.queued(t)
 	replacement := deployBuild(t, f, buildID)
 	server := f.agentServer()
-	server.recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	server.recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusBuilding {
 		t.Fatalf("deletion ACK lost the pending replacement: %s", got)
 	}
 	report := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	report.ImageDigest = testImageDigest
-	if err := server.recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), report); err != nil {
+	if err := server.recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), report); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusDeploying {
@@ -771,7 +771,7 @@ func TestPendingBuildFinishKeepsAnUnacknowledgedDeletion(t *testing.T) {
 			if outcome == "build failure" {
 				report := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 				if err := f.agentServer().
-					recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), report); err != nil {
+					recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), report); err != nil {
 					t.Fatal(err)
 				}
 			} else if err := f.cancelDeployment(t, pending.String()); err != nil {
@@ -781,7 +781,7 @@ func TestPendingBuildFinishKeepsAnUnacknowledgedDeletion(t *testing.T) {
 			if len(sent) != 1 || sent[0].GetDelete().GetPlacementId() != deleted.ID.String() {
 				t.Fatalf("lost outstanding deletion: %v", sent)
 			}
-			f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+			f.agentServer().recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 			if got := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1"); got != 0 {
 				t.Fatalf("acknowledged tombstones = %d", got)
 			}
@@ -834,7 +834,7 @@ func TestReplacingAPendingRegionKeepsItsHistoryOnAnotherWorker(t *testing.T) {
 				if !retired.DesiredDeleted || retired.DesiredRevision != deleted.DesiredRevision {
 					t.Fatalf("changed outstanding deletion: before=%+v after=%+v", deleted, retired)
 				}
-				f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+				f.agentServer().recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 				if n := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_deleted"); n != 0 {
 					t.Fatalf("acknowledged tombstones=%d", n)
 				}
@@ -893,7 +893,7 @@ func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T)
 	}
 	buildID := f.queued(t)
 	deployBuild(t, f, buildID)
-	f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	f.agentServer().recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 	retained := f.placement(t, f.clusterID)
 	if retained.RegionTransitionTo != "" || retained.ProblemReason != "" {
 		t.Fatalf("old diagnostic facts retained: %+v", retained)

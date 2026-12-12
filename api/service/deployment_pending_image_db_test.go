@@ -87,7 +87,7 @@ func TestBuildingDeploymentImageReadPaths(t *testing.T) {
 	check(repository + ":" + loco.BuildImageTagPrefix + buildID)
 	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	if err = f.agentServer().recordBuildStatus(f.ctx, f.clusterID, uuid.MustParse(buildID), status); err != nil {
+	if err = f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 		t.Fatal(err)
 	}
 	check(repository + "@" + testImageDigest)

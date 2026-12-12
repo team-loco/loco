@@ -228,7 +228,7 @@ func TestDeploymentFailedFromApplyErrorNamesTheAgentNotTheToken(t *testing.T) {
 	placement := f.placement(t, f.clusterID)
 	server := f.agentServer()
 	for range 3 {
-		server.recordApplied(t.Context(), f.clusterID, &agentv1.Applied{
+		server.recordApplied(t.Context(), f.clusterID, 0, &agentv1.Applied{
 			PlacementId: placement.ID.String(),
 			Revision:    placement.DesiredRevision,
 			Error:       failedDeployMessage,

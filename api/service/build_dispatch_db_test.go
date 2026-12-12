@@ -181,7 +181,7 @@ func TestBuildStatusMovesTheBuildThroughItsPhases(t *testing.T) {
 	succeeded.ImageDigest = testImageDigest
 	succeeded.CacheDigest = testCacheDigest
 	buildUUID := uuid.MustParse(id)
-	if err := otherCluster.recordBuildStatus(f.ctx, f.otherCluster, buildUUID, succeeded); err != nil {
+	if err := otherCluster.recordBuildStatus(f.ctx, f.otherCluster, 0, buildUUID, succeeded); err != nil {
 		t.Fatalf("status from another cluster: %v", err)
 	}
 	wantStatus(t, f.get(t, id), buildv1.BuildStatus_BUILD_STATUS_RUNNING)

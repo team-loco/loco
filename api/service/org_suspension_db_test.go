@@ -217,7 +217,7 @@ func TestSuspensionStopsThePlacementAndResumeRestoresIt(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 	running := f.placement(t, f.clusterID)
-	server.recordApplied(ctx, f.clusterID, applied(running.ID, 1))
+	server.recordApplied(ctx, f.clusterID, 0, applied(running.ID, 1))
 	server.recordStatus(ctx, f.clusterID, 0, &agentv1.PlacementStatus{
 		PlacementId:      running.ID.String(),
 		ObservedRevision: 1,
@@ -246,7 +246,7 @@ func TestSuspensionStopsThePlacementAndResumeRestoresIt(t *testing.T) {
 		t.Fatalf("sent %v, want a Delete of the placement at revision 2", sent)
 	}
 
-	server.recordApplied(ctx, f.clusterID, applied(running.ID, 2))
+	server.recordApplied(ctx, f.clusterID, 0, applied(running.ID, 2))
 	if got := f.placement(t, f.clusterID); got.AppliedRevision != 2 {
 		t.Fatalf("applied revision after the stop was acked = %d, want 2", got.AppliedRevision)
 	}

@@ -118,7 +118,7 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 			if !slices.Equal(orphans, []string{orphan}) {
 				t.Fatalf("orphan placements = %v, want only %s", orphans, orphan)
 			}
-			f.agentServer().recordApplied(ctx, f.clusterID, &agentv1.Applied{
+			f.agentServer().recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 				PlacementId: retired.ID.String(),
 				Revision:    retired.DesiredRevision,
 				Error:       "cleanup pending",
@@ -127,7 +127,7 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 			if got := f.placement(t, f.clusterID); !got.DesiredDeleted {
 				t.Fatal("cleanup retry lost its tombstone")
 			}
-			f.agentServer().recordApplied(ctx, f.clusterID, &agentv1.Applied{
+			f.agentServer().recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 				PlacementId: retired.ID.String(), Revision: retired.DesiredRevision,
 			})
 			var count int
@@ -209,7 +209,7 @@ func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
 			server := f.agentServer()
 			for range server.config.ApplyAttempts {
 				f.expireRetry(t)
-				server.recordApplied(ctx, f.clusterID, &agentv1.Applied{
+				server.recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 					PlacementId: retired.ID.String(), Revision: retired.DesiredRevision, Error: "cleanup failed",
 				})
 			}

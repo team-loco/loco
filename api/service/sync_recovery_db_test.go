@@ -22,7 +22,7 @@ func TestReadyAtTheCurrentRevisionRecoversAFailedDeployment(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 	p := f.placement(t, f.clusterID)
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 1))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 1))
 
 	server.recordStatus(
 		ctx,
@@ -74,7 +74,7 @@ func TestFailedStatusReachesTheDeploymentTheDashboardReads(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 	p := f.placement(t, f.clusterID)
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 1))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 1))
 	server.recordStatus(ctx, f.clusterID, 0, &agentv1.PlacementStatus{
 		PlacementId: p.ID.String(), ObservedRevision: 1,
 	})
@@ -121,7 +121,7 @@ func TestReadyAtAnOlderRevisionDoesNotRecoverAFailedDeployment(t *testing.T) {
 		t.Fatalf("second deploy: %v", err)
 	}
 	p := f.placement(t, f.clusterID)
-	server.recordApplied(ctx, f.clusterID, &agentv1.Applied{
+	server.recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 		PlacementId: p.ID.String(), Revision: 2, Error: "invalid spec",
 	})
 	if status := f.deploymentStatus(t, second); status != genDb.DeploymentStatusFailed {
@@ -171,7 +171,7 @@ func TestInventoryAheadOfTheDatabaseAdvancesThePlacement(t *testing.T) {
 		t.Fatalf("sent %v, want one Apply at revision 6", sent)
 	}
 
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 6))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 6))
 	if got := f.placement(t, f.clusterID); got.AppliedRevision != 6 {
 		t.Fatalf("applied revision = %d, want 6", got.AppliedRevision)
 	}
@@ -205,7 +205,7 @@ func TestInventoryAheadOfTheDatabaseAdvancesThePlacement(t *testing.T) {
 		t.Fatalf("sent %v, want one Delete at revision 10", sent)
 	}
 
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 10))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 10))
 	if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id = $1`); n != 0 {
 		t.Fatal("tombstone not removed after the advanced delete was acked")
 	}

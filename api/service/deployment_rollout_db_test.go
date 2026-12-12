@@ -32,7 +32,9 @@ func TestDeploymentRolloutLifecycle(t *testing.T) {
 		t.Fatalf("previous=%s", got)
 	}
 	p = f.placement(t, f.clusterID)
-	server.markApplied(ctx, f.clusterID, p.ID, p.DesiredRevision)
+	if err = markApplied(ctx, genDb.New(f.pool), f.clusterID, p.ID, p.DesiredRevision); err != nil {
+		t.Fatal(err)
+	}
 	report.ObservedRevision = p.DesiredRevision
 	report.Available = false
 	report.Healthy = false

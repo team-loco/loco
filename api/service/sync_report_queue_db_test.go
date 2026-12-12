@@ -512,7 +512,7 @@ func TestAnInventoryMissingAPlacementResendsIt(t *testing.T) {
 	}
 }
 
-func TestASupersededStreamSkipsItsQueuedReports(t *testing.T) {
+func TestASupersededStreamRecordsNoQueuedReport(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
@@ -521,10 +521,19 @@ func TestASupersededStreamSkipsItsQueuedReports(t *testing.T) {
 	p := f.placement(t, f.clusterID)
 	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
 	session.generation = f.syncGeneration(t)
-	msg := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: applied(p.ID, p.DesiredRevision)}}
-	if err := session.handle(t.Context(), msg); err != nil {
-		t.Fatalf("queue applied: %v", err)
+	// Both an applied report and an inventory that shows the placement applied would mark it.
+	reports := []*agentv1.SyncRequest{
+		{Message: &agentv1.SyncRequest_Applied{Applied: applied(p.ID, p.DesiredRevision)}},
+		inventoryChunk(&agentv1.Inventory{Complete: true, Entries: []*agentv1.InventoryEntry{{
+			PlacementId: p.ID.String(), Revision: p.DesiredRevision,
+		}}}),
 	}
+	for _, msg := range reports {
+		if err := session.handle(t.Context(), msg); err != nil {
+			t.Fatalf("queue report: %v", err)
+		}
+	}
+	// A newer stream takes over without a notification, so this stream learns of it only on its next poll.
 	if _, err := f.pool.Exec(t.Context(),
 		`UPDATE clusters SET sync_generation = sync_generation + 1 WHERE id = $1`, f.clusterID); err != nil {
 		t.Fatal(err)
@@ -533,7 +542,58 @@ func TestASupersededStreamSkipsItsQueuedReports(t *testing.T) {
 		t.Fatalf("settle = %v, want %v", err, errSyncSuperseded)
 	}
 	if got := f.placement(t, f.clusterID); got.AppliedRevision == p.DesiredRevision {
-		t.Fatal("a superseded stream's applied report was recorded")
+		t.Fatal("a superseded stream's applied or inventory report was recorded")
+	}
+}
+
+func TestASupersededStreamDropsItsQueuedReports(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	p := f.placement(t, f.clusterID)
+	client := startSyncServer(t, f)
+	ctx, info := connect.NewClientContext(t.Context())
+	info.RequestHeader().Set("Authorization", "Bearer "+testAssertion(t, f.clusterID))
+	first, err := client.Sync(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() {
+		for {
+			if _, err := first.Receive(); err != nil {
+				ended <- err
+				return
+			}
+		}
+	}()
+
+	// The status report waits for the held resource; the applied report queues behind it.
+	seeded := f.heartbeatAt(t)
+	release := holdResource(t, f)
+	report(first, statusReport(p.ID, p.DesiredRevision, 1),
+		&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: applied(p.ID, p.DesiredRevision)}},
+		heartbeatReport())
+	// The receive loop handles reports in order, so a new heartbeat means the two reports were queued.
+	waitFor(t, "the reports queued behind the held resource", func() bool {
+		at := f.heartbeatAt(t)
+		return at != nil && (seeded == nil || !at.Equal(*seeded))
+	})
+	openSync(t.Context(), t, client, f.clusterID)
+	release()
+	select {
+	case err := <-ended:
+		if connect.CodeOf(err) != connect.CodeAborted {
+			t.Fatalf("superseded stream ended with %v, want aborted", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the superseded stream stayed open")
+	}
+	if got := f.placement(t, f.clusterID); got.AppliedRevision == p.DesiredRevision || got.ReadyReplicas != 0 {
+		t.Fatalf("a superseded stream's queued reports were recorded: applied %d ready %d",
+			got.AppliedRevision, got.ReadyReplicas)
 	}
 }
 
