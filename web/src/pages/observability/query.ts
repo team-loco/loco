@@ -141,12 +141,27 @@ const BUILTIN_KEYS = {
 };
 const RESERVED_HINT = { logs: "resource, region or build", traces: "resource" };
 
+export type QueryKeyKind = "attribute" | "builtin" | "reserved" | "invalid";
+
+/** How a query treats key in view: a built-in field, an attribute Loco sets, text that can't be a key, or a plain attribute. */
+export function queryKeyKind(key: string, view: "logs" | "traces"): QueryKeyKind {
+	if (BUILTIN_KEYS[view].has(key)) return "builtin";
+	if (key.startsWith("loco.")) return "reserved";
+	return QUERY_KEY_RE.test(key) ? "attribute" : "invalid";
+}
+
 /** Why an attribute key can't be filtered with key:value in view, or null when it can. */
 export function queryKeyReason(key: string, view: "logs" | "traces"): string | null {
-	if (BUILTIN_KEYS[view].has(key)) return `${key} is a built-in field, not this attribute`;
-	if (key.startsWith("loco.")) return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
-	if (!QUERY_KEY_RE.test(key)) return `${key} can't be written as a query key`;
-	return null;
+	switch (queryKeyKind(key, view)) {
+		case "builtin":
+			return `${key} is a built-in field, not this attribute`;
+		case "reserved":
+			return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
+		case "invalid":
+			return `${key} can't be written as a query key`;
+		case "attribute":
+			return null;
+	}
 }
 
 const PATH_NAME_RE = new RegExp(String.raw`^[\p{L}\p{N}_\-/]+$`, "u");

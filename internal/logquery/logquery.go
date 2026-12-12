@@ -125,7 +125,7 @@ func (e *SyntaxError) Error() string {
 	return fmt.Sprintf("%s at position %d", e.Message, e.Position)
 }
 
-// Parse parses query, returning nil for an empty one.
+// Parse parses query, returning nil for an empty one. Cases: testdata/terms.json.
 func Parse(query string) (Expr, error) {
 	if len(query) > MaxLength {
 		return nil, &SyntaxError{Position: 1, Message: fmt.Sprintf("query is longer than %d bytes", MaxLength)}

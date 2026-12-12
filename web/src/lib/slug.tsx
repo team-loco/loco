@@ -16,20 +16,22 @@ export function nameError(name: string, taken: ReadonlySet<string>): ReactNode {
 	return null;
 }
 
-export function isDNSLabel(value: string): boolean {
-	return DNS_LABEL_RE.test(value);
-}
+export type SlugProblem = "empty" | "not-label" | "reserved";
 
-export function isReservedSlug(value: string): boolean {
-	return RESERVED_SLUG_RE.test(value);
+/** Why a slug can't key a resource, or null. */
+export function slugProblem(value: string): SlugProblem | null {
+	if (value === "") return "empty";
+	if (!DNS_LABEL_RE.test(value)) return "not-label";
+	return RESERVED_SLUG_RE.test(value) ? "reserved" : null;
 }
 
 // derivedSlugError reports why the slug the API derives from a new name can't key it, or null.
 export function derivedSlugError(name: string, taken: ReadonlySet<string>): ReactNode {
 	const derived = slug(name);
-	if (derived === "") return "Include a letter from a to z";
-	if (!isDNSLabel(derived)) return "Start the name with a letter";
-	if (isReservedSlug(derived)) return withCode`${name.trim()} is reserved`;
+	const problem = slugProblem(derived);
+	if (problem === "empty") return "Include a letter from a to z";
+	if (problem === "not-label") return "Start the name with a letter";
+	if (problem === "reserved") return withCode`${name.trim()} is reserved`;
 	if (taken.has(derived)) return "Too close to an existing name in this workspace";
 	return null;
 }

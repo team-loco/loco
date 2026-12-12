@@ -48,7 +48,10 @@
 				}
 			],
 			"words": [
-				"timeout"
+				{
+					"neg": false,
+					"text": "timeout"
+				}
 			]
 		}
 	},
@@ -63,7 +66,10 @@
 				}
 			],
 			"words": [
-				"timeout"
+				{
+					"neg": false,
+					"text": "timeout"
+				}
 			]
 		}
 	},
@@ -152,7 +158,7 @@
 				{
 					"neg": false,
 					"key": "path",
-					"value": "/a b"
+					"value": "\"/a b\""
 				}
 			],
 			"words": []
@@ -165,20 +171,7 @@
 				{
 					"neg": false,
 					"key": "msg",
-					"value": "say \"hi\""
-				}
-			],
-			"words": []
-		}
-	},
-	{
-		"input": "msg:\"a\\\\b\"",
-		"want": {
-			"fields": [
-				{
-					"neg": false,
-					"key": "msg",
-					"value": "a\\b"
+					"value": "\"say \\\"hi\\\"\""
 				}
 			],
 			"words": []
@@ -260,7 +253,10 @@
 				}
 			],
 			"words": [
-				"connection refused"
+				{
+					"neg": false,
+					"text": "connection refused"
+				}
 			]
 		}
 	},
@@ -269,9 +265,18 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"Error:",
-				"connection",
-				"refused"
+				{
+					"neg": false,
+					"text": "Error:"
+				},
+				{
+					"neg": false,
+					"text": "connection"
+				},
+				{
+					"neg": false,
+					"text": "refused"
+				}
 			]
 		}
 	},
@@ -345,7 +350,10 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"1key:v"
+				{
+					"neg": false,
+					"text": "1key:v"
+				}
 			]
 		}
 	},
@@ -354,7 +362,10 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"key:"
+				{
+					"neg": false,
+					"text": "key:"
+				}
 			]
 		}
 	},
@@ -369,7 +380,10 @@
 				}
 			],
 			"words": [
-				"timeout"
+				{
+					"neg": false,
+					"text": "timeout"
+				}
 			]
 		}
 	},
@@ -378,7 +392,10 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"level:error"
+				{
+					"neg": false,
+					"text": "level:error"
+				}
 			]
 		}
 	},
@@ -400,7 +417,10 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"timeout"
+				{
+					"neg": false,
+					"text": "timeout"
+				}
 			]
 		}
 	},
@@ -409,8 +429,14 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"two",
-				"words"
+				{
+					"neg": false,
+					"text": "two"
+				},
+				{
+					"neg": false,
+					"text": "words"
+				}
 			]
 		}
 	},
@@ -421,7 +447,7 @@
 				{
 					"neg": false,
 					"key": "msg",
-					"value": "a*"
+					"value": "\"a*\""
 				}
 			],
 			"words": []
@@ -434,7 +460,7 @@
 				{
 					"neg": false,
 					"key": "path",
-					"value": "/api/*"
+					"value": "\"/api/*\""
 				}
 			],
 			"words": []
@@ -471,8 +497,14 @@
 		"want": {
 			"fields": [],
 			"words": [
-				"phrase one",
-				"phrase two"
+				{
+					"neg": false,
+					"text": "phrase one"
+				},
+				{
+					"neg": false,
+					"text": "phrase two"
+				}
 			]
 		}
 	},
@@ -552,10 +584,258 @@
 				}
 			],
 			"words": [
-				"mixed",
-				"quoted word",
-				"tail"
+				{
+					"neg": false,
+					"text": "mixed"
+				},
+				{
+					"neg": false,
+					"text": "quoted word"
+				},
+				{
+					"neg": false,
+					"text": "tail"
+				}
 			]
+		}
+	},
+	{
+		"input": "msg:\"a\\\\b c\"",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "msg",
+					"value": "\"a\\\\b c\""
+				}
+			],
+			"words": []
+		}
+	},
+	{
+		"input": "-retry",
+		"want": {
+			"fields": [],
+			"words": [
+				{
+					"neg": true,
+					"text": "retry"
+				}
+			]
+		}
+	},
+	{
+		"input": "timeout -retry level:error",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "level",
+					"value": "error"
+				}
+			],
+			"words": [
+				{
+					"neg": false,
+					"text": "timeout"
+				},
+				{
+					"neg": true,
+					"text": "retry"
+				}
+			]
+		}
+	},
+	{
+		"input": "timeout AND x",
+		"want": {
+			"fields": [],
+			"words": [
+				{
+					"neg": false,
+					"text": "timeout"
+				},
+				{
+					"neg": false,
+					"text": "x"
+				}
+			]
+		}
+	},
+	{
+		"input": "a OR b",
+		"want": {
+			"fields": [],
+			"words": [
+				{
+					"neg": false,
+					"text": "a"
+				},
+				{
+					"neg": false,
+					"text": "b"
+				}
+			]
+		}
+	},
+	{
+		"input": "(key:v)",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "key",
+					"value": "v"
+				}
+			],
+			"words": []
+		}
+	},
+	{
+		"input": "(Error:)",
+		"want": {
+			"fields": [],
+			"words": [
+				{
+					"neg": false,
+					"text": "Error:"
+				}
+			]
+		}
+	},
+	{
+		"input": "(level:error OR \"payment failed\") -retry",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "level",
+					"value": "error"
+				}
+			],
+			"words": [
+				{
+					"neg": false,
+					"text": "payment failed"
+				},
+				{
+					"neg": true,
+					"text": "retry"
+				}
+			]
+		}
+	},
+	{
+		"input": "timeout (level:error OR \"payment failed\") -retry -path:\"a b\" AND x",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "level",
+					"value": "error"
+				},
+				{
+					"neg": true,
+					"key": "path",
+					"value": "\"a b\""
+				}
+			],
+			"words": [
+				{
+					"neg": false,
+					"text": "timeout"
+				},
+				{
+					"neg": false,
+					"text": "payment failed"
+				},
+				{
+					"neg": true,
+					"text": "retry"
+				},
+				{
+					"neg": false,
+					"text": "x"
+				}
+			]
+		}
+	},
+	{
+		"input": "a b OR c",
+		"want": {
+			"fields": [],
+			"words": [
+				{
+					"neg": false,
+					"text": "a"
+				},
+				{
+					"neg": false,
+					"text": "b"
+				},
+				{
+					"neg": false,
+					"text": "c"
+				}
+			]
+		}
+	},
+	{
+		"input": "(a OR b) level:error",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "level",
+					"value": "error"
+				}
+			],
+			"words": [
+				{
+					"neg": false,
+					"text": "a"
+				},
+				{
+					"neg": false,
+					"text": "b"
+				}
+			]
+		}
+	},
+	{
+		"input": "path:\"a b\" -k:\"c*\"",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "path",
+					"value": "\"a b\""
+				},
+				{
+					"neg": true,
+					"key": "k",
+					"value": "\"c*\""
+				}
+			],
+			"words": []
+		}
+	},
+	{
+		"input": "k:>=5 OR k:<2",
+		"want": {
+			"fields": [
+				{
+					"neg": false,
+					"key": "k",
+					"value": ">=5"
+				},
+				{
+					"neg": false,
+					"key": "k",
+					"value": "<2"
+				}
+			],
+			"words": []
 		}
 	}
 ]

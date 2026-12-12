@@ -14,6 +14,11 @@ const (
 	DurationField = "duration"
 )
 
+// TraceFields are the fields a trace query names directly.
+var TraceFields = map[string]bool{
+	TraceField: true, ResourceField: true, StatusField: true, DurationField: true,
+}
+
 // traceStatuses maps the status values, ok and error, to their trace statuses.
 var traceStatuses = func() map[string]observabilityv1.TraceStatus {
 	statuses := make(map[string]observabilityv1.TraceStatus)
@@ -43,6 +48,9 @@ func ValidateTraceFilter(expr logquery.Expr) error {
 		}
 		if err := rejectReserved(field, "filter by resource"); err != nil {
 			return err
+		}
+		if !TraceFields[field.Key] {
+			return nil
 		}
 		switch field.Key {
 		case StatusField:
@@ -87,6 +95,8 @@ func traceFieldSQL(field logquery.Field, resources []ResourceName, spans func() 
 	var match string
 	if field.Key == ResourceField {
 		match = resourceSQL(field, resources, b)
+	} else if TraceFields[field.Key] {
+		panic("trace field " + field.Key + " has no SQL")
 	} else if sql, ok := resourceAttributeSQL(field, b); ok {
 		match = sql
 	} else {

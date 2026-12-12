@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { expect, test } from "bun:test";
 
 import { textOf } from "@/lib/node-text";
-import { derivedSlugError, isDNSLabel, isReservedSlug, nameError, slug } from "./slug";
+import { derivedSlugError, nameError, slug, slugProblem } from "./slug";
 
 const slugCases = (await Bun.file(
 	new URL("../../../internal/locofile/testdata/slug.json", import.meta.url),
@@ -18,14 +18,15 @@ test("slug matches the API's slug of a name", () => {
 	expect(slugCases.length).toBeGreaterThan(0);
 	for (const { input, want } of slugCases) {
 		expect({ input, slug: slug(input) }).toEqual({ input, slug: want.slug });
-		expect({ input, label: isDNSLabel(slug(input)) }).toEqual({ input, label: want.label });
+		const problem = slugProblem(slug(input));
+		expect({ input, label: problem === null || problem === "reserved" }).toEqual({ input, label: want.label });
 	}
 });
 
 test("a service name is a DNS label that is not reserved, as the API decides", () => {
 	expect(serviceNameCases.length).toBeGreaterThan(0);
 	for (const { input, want } of serviceNameCases) {
-		expect({ input, ok: isDNSLabel(input) && !isReservedSlug(input) }).toEqual({ input, ok: want });
+		expect({ input, ok: slugProblem(input) === null }).toEqual({ input, ok: want });
 	}
 });
 

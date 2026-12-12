@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -89,9 +90,17 @@ func ValidateLogFilter(expr logquery.Expr) error {
 	})
 }
 
+// ErrReservedKey is wrapped by the rejection of a key that starts with reservedAttributePrefix.
+var ErrReservedKey = errors.New("reserved key")
+
+type reservedKeyError struct{ syntax error }
+
+func (e reservedKeyError) Error() string   { return e.syntax.Error() }
+func (e reservedKeyError) Unwrap() []error { return []error{e.syntax, ErrReservedKey} }
+
 func rejectReserved(field logquery.Field, hint string) error {
 	if strings.HasPrefix(field.Key, reservedAttributePrefix) {
-		return fieldError(field, "%s is reserved; %s", field.Key, hint)
+		return reservedKeyError{fieldError(field, "%s is reserved; %s", field.Key, hint)}
 	}
 	return nil
 }

@@ -2,8 +2,8 @@ package clickhouse
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/team-loco/loco/internal/logquery"
@@ -38,13 +38,9 @@ func TestQueryKeyCases(t *testing.T) {
 // queryKeyKind says how a query treats key in view: a built-in field, an attribute Loco reserves,
 // text that cannot be a key, or a plain attribute.
 func queryKeyKind(key, view string) string {
-	builtin := map[string]bool{TraceField: true, ResourceField: true}
-	validate := ValidateLogFilter
+	builtin, validate := logFields, ValidateLogFilter
 	if view == "traces" {
-		builtin[StatusField], builtin[DurationField] = true, true
-		validate = ValidateTraceFilter
-	} else {
-		builtin = logFields
+		builtin, validate = TraceFields, ValidateTraceFilter
 	}
 	if builtin[key] {
 		return "builtin"
@@ -53,7 +49,7 @@ func queryKeyKind(key, view string) string {
 	if field, ok := expr.(logquery.Field); err != nil || !ok || field.Key != key {
 		return "invalid"
 	}
-	if err := validate(expr); err != nil && strings.Contains(err.Error(), "reserved") {
+	if errors.Is(validate(expr), ErrReservedKey) {
 		return "reserved"
 	}
 	return "attribute"

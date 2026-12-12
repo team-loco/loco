@@ -16,9 +16,14 @@ type termsField struct {
 	Value string `json:"value"`
 }
 
+type termsWord struct {
+	Neg  bool   `json:"neg"`
+	Text string `json:"text"`
+}
+
 type termsShape struct {
 	Fields []termsField `json:"fields"`
-	Words  []string     `json:"words"`
+	Words  []termsWord  `json:"words"`
 }
 
 // testdata/terms.json is also read by web/src/pages/observability/query.test.ts.
@@ -50,26 +55,31 @@ func TestTermsCases(t *testing.T) {
 	}
 }
 
-// shapeOf lists the fields and free words of a query whose terms are joined by spaces.
+// shapeOf lists the fields and free words of expr in query order; Value is the value as the
+// console writes it, quoted when a bare value would mean something else.
 func shapeOf(expr Expr) termsShape {
-	shape := termsShape{Fields: []termsField{}, Words: []string{}}
-	terms := []Expr{expr}
-	if and, ok := expr.(And); ok {
-		terms = and.Terms
-	}
-	for _, term := range terms {
-		neg := false
-		if not, ok := term.(Not); ok {
-			neg, term = true, not.Term
-		}
-		switch term := term.(type) {
-		case Field:
-			shape.Fields = append(shape.Fields, termsField{Neg: neg, Key: fieldName(term), Value: fieldValue(term)})
-		case Text:
-			shape.Words = append(shape.Words, term.Value)
-		}
-	}
+	shape := termsShape{Fields: []termsField{}, Words: []termsWord{}}
+	collect(expr, false, &shape)
 	return shape
+}
+
+func collect(expr Expr, neg bool, shape *termsShape) {
+	switch expr := expr.(type) {
+	case And:
+		for _, term := range expr.Terms {
+			collect(term, neg, shape)
+		}
+	case Or:
+		for _, term := range expr.Terms {
+			collect(term, neg, shape)
+		}
+	case Not:
+		collect(expr.Term, !neg, shape)
+	case Field:
+		shape.Fields = append(shape.Fields, termsField{Neg: neg, Key: fieldName(expr), Value: fieldValue(expr)})
+	case Text:
+		shape.Words = append(shape.Words, termsWord{Neg: neg, Text: expr.Value})
+	}
 }
 
 func fieldName(field Field) string {
@@ -107,6 +117,9 @@ func fieldValue(field Field) string {
 		return "<=" + number(field.Low)
 	case Between:
 		return number(field.Low) + ".." + number(field.High)
+	}
+	if field.Value == "" || strings.ContainsAny(field.Value, " \t\n\"():*<>") || strings.Contains(field.Value, "..") {
+		return Quote(field.Value)
 	}
 	return field.Value
 }
