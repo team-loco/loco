@@ -6,11 +6,9 @@ interface TourSnapshot {
 }
 
 const VISIBLE_SHARE = 0.3;
-const PRELOAD_MARGIN = "900px 0px";
 
 /**
- * Plays the tour recording while it is on screen and loops it. The recording is fetched whole and played from memory,
- * so a chapter can be jumped to even where the host serves no byte ranges; if the fetch fails it plays from the URL.
+ * Plays the tour recording while it is on screen and loops it. The video downloads only when it first plays.
  * The line under each chapter fills from the recording's clock.
  */
 export class TourPlayer {
@@ -20,8 +18,6 @@ export class TourPlayer {
 	private video: HTMLVideoElement | null = null;
 	private visible = false;
 	private frame = 0;
-	private loading: Promise<void> | null = null;
-	private objectUrl: string | null = null;
 
 	/** `still` starts the tour paused, for visitors who prefer reduced motion. */
 	constructor(still: boolean, chapter: number) {
@@ -45,16 +41,7 @@ export class TourPlayer {
 		if (video === null) return;
 		this.video = video;
 		video.muted = true;
-		const start = TOUR.chapters[this.snapshot.chapter]?.start ?? 0;
-		if (start > 0) {
-			video.addEventListener(
-				"loadedmetadata",
-				() => {
-					video.currentTime = start;
-				},
-				{ once: true },
-			);
-		}
+		video.currentTime = TOUR.chapters[this.snapshot.chapter]?.start ?? 0;
 		video.addEventListener("play", this.tick);
 		video.addEventListener("seeked", this.paint);
 		const inView = new IntersectionObserver(
@@ -64,23 +51,12 @@ export class TourPlayer {
 			},
 			{ threshold: VISIBLE_SHARE },
 		);
-		const nearView = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((e) => e.isIntersecting) && this.snapshot.playing) void this.load();
-			},
-			{ rootMargin: PRELOAD_MARGIN },
-		);
 		inView.observe(video);
-		nearView.observe(video);
 		return () => {
 			inView.disconnect();
-			nearView.disconnect();
 			video.removeEventListener("play", this.tick);
 			video.removeEventListener("seeked", this.paint);
 			cancelAnimationFrame(this.frame);
-			if (this.objectUrl !== null) URL.revokeObjectURL(this.objectUrl);
-			this.objectUrl = null;
-			this.loading = null;
 			this.video = null;
 		};
 	};
@@ -92,20 +68,8 @@ export class TourPlayer {
 		if (video === null || chapter === undefined) return;
 		this.visible = true;
 		this.set({ chapter: index, playing: true });
-		void this.load().then(() => {
-			if (video.readyState >= 1) {
-				video.currentTime = chapter.start;
-			} else {
-				video.addEventListener(
-					"loadedmetadata",
-					() => {
-						video.currentTime = chapter.start;
-					},
-					{ once: true },
-				);
-			}
-			void video.play().catch(() => undefined);
-		});
+		video.currentTime = chapter.start;
+		void video.play().catch(() => undefined);
 	};
 
 	toggle = () => {
@@ -118,36 +82,8 @@ export class TourPlayer {
 	private sync() {
 		const video = this.video;
 		if (video === null) return;
-		if (this.visible && this.snapshot.playing) {
-			void this.load().then(() => {
-				if (this.visible && this.snapshot.playing) void video.play().catch(() => undefined);
-			});
-		} else {
-			video.pause();
-		}
-	}
-
-	private async load(): Promise<void> {
-		this.loading ??= this.fetchRecording();
-		await this.loading;
-	}
-
-	private async fetchRecording() {
-		const video = this.video;
-		if (video === null) return;
-		const direct = () => {
-			video.src = TOUR.src;
-		};
-		try {
-			const response = await fetch(TOUR.src);
-			if (!response.ok) throw new Error(`the tour recording answered ${String(response.status)}`);
-			const blob = await response.blob();
-			this.objectUrl = URL.createObjectURL(new Blob([blob], { type: "video/mp4" }));
-			video.addEventListener("error", direct, { once: true });
-			video.src = this.objectUrl;
-		} catch {
-			direct();
-		}
+		if (this.visible && this.snapshot.playing) void video.play().catch(() => undefined);
+		else video.pause();
 	}
 
 	private tick = () => {

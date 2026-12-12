@@ -12,8 +12,6 @@ const [, scale, observe, rollback] = TOUR.chapters;
 function stubRecording() {
 	let time = 0;
 	const stubs = [
-		vi.spyOn(window, "fetch").mockResolvedValue(new Response(new Blob(["tour"]))),
-		vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4),
 		vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(() => time),
 		vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation((next) => {
 			time = next;
@@ -24,7 +22,7 @@ function stubRecording() {
 	onTestFinished(() => {
 		for (const stub of stubs) stub.mockRestore();
 	});
-	const [, , , , play, pause] = stubs;
+	const [, , play, pause] = stubs;
 	return {
 		play,
 		pause,

@@ -67,6 +67,7 @@ export function Tour() {
 				<div className="mt-[22px] aspect-[16/10] overflow-hidden rounded-[14px] bg-panel shadow-[0_0_0_1px_var(--line2),0_40px_80px_-36px_color-mix(in_oklch,var(--fg)_50%,transparent),0_4px_14px_color-mix(in_oklch,var(--fg)_10%,transparent)] max-[640px]:rounded-lg">
 					<video
 						ref={attach}
+						src={TOUR.src}
 						poster={TOUR.poster}
 						preload="none"
 						muted
