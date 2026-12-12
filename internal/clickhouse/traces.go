@@ -23,35 +23,26 @@ func traceScope(scope *observabilityv1.Scope, b binder) []string {
 	return where
 }
 
+// GetTrace runs its three queries at once; each reads the trace's time range from the lookup table itself.
 func (c *Client) GetTrace(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
 ) (*observabilityv1.GetTraceResponse, error) {
-	lookup, query, args := buildGetTraceQueries(req, c.queryTimeout)
-	var count uint64
-	var start, end time.Time
-	if err := c.scanRow(ctx, "LookupTrace", lookup, args, &count, &start, &end); err != nil {
-		return nil, fmt.Errorf("look up trace timestamps: %w", err)
-	}
-	if count == 0 {
-		return &observabilityv1.GetTraceResponse{}, nil
-	}
 	response := &observabilityv1.GetTraceResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() (err error) {
-		response.LinkedFrom, response.LinkedFromTruncated, err = c.linkedFrom(groupCtx, req, start)
+		response.Spans, err = c.traceSpans(groupCtx, req)
 		return err
 	})
 	group.Go(func() (err error) {
-		response.Spans, err = c.traceSpans(groupCtx, query, args, start, end)
+		response.LinkedFrom, response.LinkedFromTruncated, err = c.linkedFrom(groupCtx, req)
+		return err
+	})
+	group.Go(func() (err error) {
+		response.LinkedTo, response.LinkedToTruncated, err = c.linkedTo(groupCtx, req)
 		return err
 	})
 	if err := group.Wait(); err != nil {
-		return nil, err
-	}
-	var err error
-	response.LinkedTo, response.LinkedToTruncated, err = c.linkedTo(ctx, req, response.GetSpans())
-	if err != nil {
 		return nil, err
 	}
 	return response, nil
@@ -59,12 +50,9 @@ func (c *Client) GetTrace(
 
 func (c *Client) traceSpans(
 	ctx context.Context,
-	query string,
-	args []any,
-	start, end time.Time,
+	req *observabilityv1.GetTraceRequest,
 ) ([]*observabilityv1.TraceSpan, error) {
-	// The lookup stores whole seconds, so include the fractional part of its final second.
-	args = append(args, start.UnixNano(), end.Add(time.Second).UnixNano())
+	query, args := buildGetTraceQuery(req, c.queryTimeout)
 	rows, err := c.query(ctx, "GetTrace", query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("clickhouse trace query: %w", err)
@@ -117,31 +105,54 @@ func (c *Client) traceSpans(
 	return spans, nil
 }
 
+// traceBounds names the trace's lookup row count and span time range "trace" in a WITH clause. The lookup
+// stores whole seconds, so the range ends one second after its End.
+func traceBounds(req *observabilityv1.GetTraceRequest, b binder) string {
+	where := append(traceScope(req.GetScope(), b), "TraceId = "+b.str(req.GetParams().GetTraceId()))
+	return "WITH (SELECT (count(), toDateTime64(min(Start), 9), toDateTime64(max(End) + 1, 9)) " +
+		"FROM otel_traces_trace_id_ts WHERE " + strings.Join(where, " AND ") + ") AS trace"
+}
+
+func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
+	b := &positionalBinder{}
+	bounds := traceBounds(req, b)
+	where := append(traceScope(req.GetScope(), b),
+		"TraceId = "+b.str(req.GetParams().GetTraceId()),
+		"Timestamp >= trace.2 AND Timestamp < trace.3",
+	)
+	query := bounds + " SELECT Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, " +
+		"Duration, StatusCode, StatusMessage, WorkspaceId, EnvironmentId, ResourceId, ResourceAttributes, " +
+		"SpanAttributes, ScopeName, ScopeVersion, Events.Timestamp, Events.Name, Events.Attributes, " +
+		"Links.TraceId, Links.SpanId, Links.Attributes " +
+		"FROM otel_traces WHERE " + strings.Join(where, " AND ") +
+		" ORDER BY Timestamp ASC, SpanId ASC" +
+		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+	return query, b.args
+}
+
 // linkedToLimit caps GetTraceResponse.linked_to, as the proto documents.
 const linkedToLimit = 100
 
-// linkedTo returns the stored spans of other traces that spans link to, looking up the first
-// linkedToLimit such targets, and whether more exist.
+// linkedTo returns the stored spans of other traces that the trace's spans link to, for the first
+// linkedToLimit distinct targets in span and link order, and whether more targets exist.
 func (c *Client) linkedTo(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
-	spans []*observabilityv1.TraceSpan,
 ) ([]*observabilityv1.TraceLinkTarget, bool, error) {
-	targets, truncated := linkTargets(req.GetParams().GetTraceId(), spans)
-	if len(targets) == 0 {
-		return nil, false, nil
-	}
-	query, args := buildLinkedToQuery(req.GetScope(), targets, c.queryTimeout)
+	query, args := buildLinkedToQuery(req, c.queryTimeout)
 	rows, err := c.query(ctx, "GetTraceLinkedTo", query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("clickhouse linked-to query: %w", err)
 	}
 	defer rows.Close()
 	var linkedTo []*observabilityv1.TraceLinkTarget
+	truncated := false
 	for rows.Next() {
 		span := &observabilityv1.TraceLinkTarget{}
+		var position uint64
 		var timestamp time.Time
 		if err := rows.Scan(
+			&position,
 			&span.TraceId,
 			&span.SpanId,
 			&span.Name,
@@ -152,6 +163,14 @@ func (c *Client) linkedTo(
 		); err != nil {
 			return nil, false, fmt.Errorf("scan linked span: %w", err)
 		}
+		if position > linkedToLimit {
+			truncated = true
+			continue
+		}
+		// A target without a stored span in scope joins an empty row.
+		if span.GetTraceId() == "" {
+			continue
+		}
 		span.StartTime = timestamppb.New(timestamp)
 		linkedTo = append(linkedTo, span)
 	}
@@ -161,57 +180,38 @@ func (c *Client) linkedTo(
 	return linkedTo, truncated, nil
 }
 
-type spanRef struct{ traceID, spanID string }
-
-// linkTargets returns the distinct link targets in other traces, in span and link order, up to
-// linkedToLimit, and whether more exist.
-func linkTargets(traceID string, spans []*observabilityv1.TraceSpan) ([]spanRef, bool) {
-	var targets []spanRef
-	seen := map[spanRef]bool{}
-	for _, span := range spans {
-		for _, link := range span.GetLinks() {
-			target := spanRef{link.GetTraceId(), link.GetSpanId()}
-			// A link without both IDs names no span.
-			if target.traceID == "" || target.spanID == "" {
-				continue
-			}
-			if target.traceID == traceID || seen[target] {
-				continue
-			}
-			if len(targets) == linkedToLimit {
-				return targets, true
-			}
-			seen[target] = true
-			targets = append(targets, target)
-		}
-	}
-	return targets, false
-}
-
-// buildLinkedToQuery reads the target spans in one query; idx_trace_id selects their granules.
-func buildLinkedToQuery(
-	scope *observabilityv1.Scope,
-	targets []spanRef,
-	timeout time.Duration,
-) (string, []any) {
+// buildLinkedToQuery numbers the distinct link targets in other traces by the span and link that first
+// names them, keeps one past linkedToLimit to tell whether more exist, and joins each to its stored span.
+func buildLinkedToQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
 	b := &positionalBinder{}
-	where := traceScope(scope, b)
-	placeholders := make([]string, len(targets))
-	for i, target := range targets {
-		placeholders[i] = b.str(target.traceID)
-	}
-	pairs := make([]string, len(targets))
-	for i, target := range targets {
-		pairs[i] = "(" + b.str(target.traceID) + "," + b.str(target.spanID) + ")"
-	}
-	where = append(where,
-		"TraceId IN ("+strings.Join(placeholders, ",")+")",
-		"(TraceId, SpanId) IN ("+strings.Join(pairs, ",")+")",
+	traceID := req.GetParams().GetTraceId()
+	bounds := traceBounds(req, b)
+	links := append(traceScope(req.GetScope(), b),
+		"TraceId = "+b.str(traceID),
+		"Timestamp >= trace.2 AND Timestamp < trace.3",
+		// A link without both IDs names no span.
+		"LinkTraceId NOT IN ('', "+b.str(traceID)+")",
+		"LinkSpanId != ''",
+	)
+	limit := b.num(linkedToLimit + 1)
+	// idx_trace_id selects the target traces' granules.
+	stored := append(traceScope(req.GetScope(), b),
+		"TraceId IN (SELECT LinkTraceId FROM targets)",
+		"(TraceId, SpanId) IN (SELECT LinkTraceId, LinkSpanId FROM targets)",
 	)
 	// DISTINCT folds a span stored more than once into one row.
-	query := "SELECT DISTINCT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
-		"FROM otel_traces WHERE " + strings.Join(where, " AND ") +
-		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC" +
+	query := bounds + `, targets AS (
+ SELECT LinkTraceId, LinkSpanId, row_number() OVER (ORDER BY min((Timestamp, SpanId, LinkIndex))) AS Position
+ FROM otel_traces ARRAY JOIN ` + "`Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId, " +
+		"arrayEnumerate(`Links.TraceId`) AS LinkIndex" + `
+ WHERE ` + strings.Join(links, " AND ") + `
+ GROUP BY LinkTraceId, LinkSpanId ORDER BY Position LIMIT ` + limit + `)
+SELECT t.Position, s.TraceId, s.SpanId, s.SpanName, s.ServiceName, s.Timestamp, s.Duration, s.StatusCode
+FROM targets AS t LEFT JOIN (
+ SELECT DISTINCT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode FROM otel_traces
+ WHERE ` + strings.Join(stored, " AND ") + `
+) AS s ON s.TraceId = t.LinkTraceId AND s.SpanId = t.LinkSpanId
+ORDER BY s.Timestamp ASC, s.TraceId ASC, s.SpanId ASC` +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
 	return query, b.args
 }
@@ -224,9 +224,8 @@ const linkedFromLimit = 100
 func (c *Client) linkedFrom(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
-	start time.Time,
 ) ([]*observabilityv1.TraceLinkedFrom, bool, error) {
-	query, args := buildLinkedFromQuery(req, start, c.queryTimeout)
+	query, args := buildLinkedFromQuery(req, c.queryTimeout)
 	rows, err := c.query(ctx, "GetTraceLinkedFrom", query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("clickhouse linked-from query: %w", err)
@@ -260,44 +259,25 @@ func (c *Client) linkedFrom(
 	return linkedFrom, false, nil
 }
 
-func buildLinkedFromQuery(
-	req *observabilityv1.GetTraceRequest,
-	start time.Time,
-	timeout time.Duration,
-) (string, []any) {
+func buildLinkedFromQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
 	b := &positionalBinder{}
 	traceID := req.GetParams().GetTraceId()
+	bounds := traceBounds(req, b)
 	where := append(traceScope(req.GetScope(), b),
 		"has(`Links.TraceId`, "+b.str(traceID)+")",
 		"LinkTraceId = "+b.str(traceID),
 		"TraceId != "+b.str(traceID),
-		"Timestamp >= fromUnixTimestamp64Nano("+b.num(start.UnixNano())+")",
+		"trace.1 > 0",
+		"Timestamp >= trace.2",
 	)
 	// DISTINCT folds a span that links to the same target more than once into one row.
-	query := "SELECT DISTINCT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode " +
-		"FROM otel_traces ARRAY JOIN `Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId " +
+	query := bounds + " SELECT DISTINCT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, " +
+		"StatusCode FROM otel_traces ARRAY JOIN `Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId " +
 		"WHERE " + strings.Join(where, " AND ") +
 		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC, LinkSpanId ASC" +
 		" LIMIT " + b.num(linkedFromLimit+1) +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
 	return query, b.args
-}
-
-func buildGetTraceQueries(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, string, []any) {
-	b := &positionalBinder{}
-	where := append(traceScope(req.GetScope(), b), "TraceId = "+b.str(req.GetParams().GetTraceId()))
-	args := b.args
-	predicates := strings.Join(where, " AND ")
-	settings := fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
-	lookup := "SELECT count(), min(Start), max(End) FROM otel_traces_trace_id_ts WHERE " + predicates + settings
-	query := "SELECT Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, " +
-		"Duration, StatusCode, StatusMessage, WorkspaceId, EnvironmentId, ResourceId, ResourceAttributes, " +
-		"SpanAttributes, ScopeName, ScopeVersion, Events.Timestamp, Events.Name, Events.Attributes, " +
-		"Links.TraceId, Links.SpanId, Links.Attributes " +
-		"FROM otel_traces WHERE " + predicates +
-		" AND Timestamp >= fromUnixTimestamp64Nano(?) AND Timestamp < fromUnixTimestamp64Nano(?)" +
-		" ORDER BY Timestamp ASC, SpanId ASC" + settings
-	return lookup, query, args
 }
 
 // spanEvents zips the Events nested columns, whose arrays ClickHouse keeps equal in length.

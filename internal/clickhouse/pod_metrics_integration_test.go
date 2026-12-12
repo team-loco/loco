@@ -1,7 +1,9 @@
 package clickhouse
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 	"time"
 )
@@ -95,6 +97,29 @@ func TestQueryMetricsGroupsGaugesByPod(t *testing.T) {
 	req := metricsRequest(f.start, f.end)
 	req.MetricName, req.ByPod = metric, true
 	assertPodValues(t, f.podValues(t, req), map[string]float64{podA: 0.3, podB: 0.9})
+}
+
+func TestQueryMetricsReturnsSeriesInGroupOrder(t *testing.T) {
+	f := newQueryFixture(t)
+	const metric = "k8s.pod.memory.working_set"
+	pods := make([]string, 8)
+	for i := range pods {
+		pods[i] = fmt.Sprintf("web-%d", i)
+		f.insertPodSamples(t, metric, false, podSample{testWorkspaceID, testResourceID, pods[i], f.start, 1})
+	}
+	req := metricsRequest(f.start, f.end)
+	req.MetricName, req.ByPod = metric, true
+	series, err := f.client.QueryMetrics(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(series))
+	for _, s := range series {
+		got = append(got, s.GetLabels()[replicaAttribute])
+	}
+	if !slices.Equal(got, pods) {
+		t.Fatalf("series order = %v, want %v", got, pods)
+	}
 }
 
 func TestQueryMetricsGroupsRatesByPod(t *testing.T) {

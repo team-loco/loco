@@ -10,6 +10,7 @@ import (
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/logquery"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -56,25 +57,36 @@ func (c *Client) QueryLogs(ctx context.Context, q LogQuery) (*observabilityv1.Qu
 		return nil, err
 	}
 	slog.DebugContext(ctx, "executing log query", "query", query)
-	page, err := c.queryLogPage(ctx, "QueryLogs", query, args, q.Limit)
-	if err != nil {
+	response := &observabilityv1.QueryLogsResponse{}
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		page, err := c.queryLogPage(groupCtx, "QueryLogs", query, args, q.Limit)
+		response.Entries, response.NextPageToken = page.entries, page.nextCursor
+		return err
+	})
+	if q.CountMatches {
+		group.Go(func() (err error) {
+			response.TotalCount, err = c.countLogs(groupCtx, q)
+			return err
+		})
+	}
+	if err := group.Wait(); err != nil {
 		return nil, err
 	}
-	response := &observabilityv1.QueryLogsResponse{Entries: page.entries, NextPageToken: page.nextCursor}
-	if !q.CountMatches {
-		return response, nil
-	}
+	return response, nil
+}
+
+func (c *Client) countLogs(ctx context.Context, q LogQuery) (int64, error) {
 	b := &positionalBinder{}
 	where := logFilters(q, b)
 	where = append(where, "Timestamp <= fromUnixTimestamp64Nano("+b.num(q.End.UnixNano())+")")
-	countQuery := "SELECT count() FROM otel_logs WHERE " + strings.Join(where, " AND ") +
+	query := "SELECT count() FROM otel_logs WHERE " + strings.Join(where, " AND ") +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	var total uint64
-	if err := c.scanRow(ctx, "CountLogs", countQuery, b.args, &total); err != nil {
-		return nil, fmt.Errorf("count matching logs: %w", err)
+	if err := c.scanRow(ctx, "CountLogs", query, b.args, &total); err != nil {
+		return 0, fmt.Errorf("count matching logs: %w", err)
 	}
-	response.TotalCount = int64(total)
-	return response, nil
+	return int64(total), nil
 }
 
 func (c *Client) queryLogPage(
