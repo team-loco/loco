@@ -1,0 +1,26 @@
+# loco web prints the current workspace's dashboard URL and opens it in the browser.
+[!unix] skip 'the fake browser opener is a shell script'
+chmod 755 bin/open
+chmod 755 bin/xdg-open
+env PATH=$WORK/bin${:}$PATH
+
+exec loco web --web-host https://console.loco.test
+stdout '^https://console\.loco\.test/org/1/wks/2/dashboard$'
+grep '^https://console\.loco\.test/org/1/wks/2/dashboard$' opened
+
+! exec loco web settings
+stderr '(?i)unknown command "settings"'
+
+-- bin/open --
+#!/bin/sh
+echo "$1" > "$WORK/opened"
+-- bin/xdg-open --
+#!/bin/sh
+echo "$1" > "$WORK/opened"
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

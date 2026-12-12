@@ -188,6 +188,19 @@ func (p *fakePlatform) addResource(name string) {
 	p.resources = append(p.resources, res)
 }
 
+// addDomain routes host to the service in the environment and reports whether both exist.
+func (p *fakePlatform) addDomain(service, environment, host string) bool {
+	resource := p.resourceBySlug(service)
+	environmentID, ok := p.environmentID(environment)
+	if resource == nil || !ok {
+		return false
+	}
+	resource.Domains = append(resource.Domains, &domainv1.ResourceDomain{
+		ResourceId: resource.GetId(), EnvironmentId: environmentID, Domain: host,
+	})
+	return true
+}
+
 func (p *fakePlatform) addEnvironment(name string) {
 	id := fmt.Sprintf("00000000-0000-7000-8000-0000000e%04d", len(p.environments)+1)
 	env := &environmentv1.Environment{Id: id, WorkspaceId: fakeWorkspaceID, Slug: name}

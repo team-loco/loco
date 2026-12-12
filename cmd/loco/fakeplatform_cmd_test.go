@@ -66,16 +66,8 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 	case "seed":
 		requireArgs(ts, neg, args, 2, "fakeapi seed <service>")
 		seedBuild(api, args[1])
-	case "resource":
-		requireArgs(ts, neg, args, 2, "fakeapi resource <service>")
-		api.mu.Lock()
-		api.platform.addResource(args[1])
-		api.mu.Unlock()
-	case "environment":
-		requireArgs(ts, neg, args, 2, "fakeapi environment <name>")
-		api.mu.Lock()
-		api.platform.addEnvironment(args[1])
-		api.mu.Unlock()
+	case "resource", "environment", "domain":
+		addFakeResource(ts, api, neg, args)
 	case "deployment":
 		setDeploymentOutcome(ts, api, neg, args)
 	case "restarted", "scaled", "canceled":
@@ -189,6 +181,25 @@ func checkCanceled(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	defer api.mu.Unlock()
 	if !slices.Contains(api.platform.canceledDeployments, args[1]) {
 		ts.Fatalf("fakeapi: %s was not canceled; canceled: %v", args[1], api.platform.canceledDeployments)
+	}
+}
+
+// addFakeResource adds a resource, an environment or a resource's domain in an environment.
+func addFakeResource(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	switch args[0] {
+	case "resource":
+		requireArgs(ts, neg, args, 2, "fakeapi resource <service>")
+		api.platform.addResource(args[1])
+	case "environment":
+		requireArgs(ts, neg, args, 2, "fakeapi environment <name>")
+		api.platform.addEnvironment(args[1])
+	case "domain":
+		requireArgs(ts, neg, args, 4, "fakeapi domain <service> <environment> <host>")
+		if !api.platform.addDomain(args[1], args[2], args[3]) {
+			ts.Fatalf("fakeapi domain: unknown service %q or environment %q", args[1], args[2])
+		}
 	}
 }
 

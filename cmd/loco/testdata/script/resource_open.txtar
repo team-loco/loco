@@ -1,0 +1,42 @@
+# loco resource open prints the service's URL in the environment and opens it in the browser.
+[!unix] skip 'the fake browser opener is a shell script'
+chmod 755 bin/open
+chmod 755 bin/xdg-open
+env PATH=$WORK/bin${:}$PATH
+fakeapi resource web
+fakeapi resource worker
+fakeapi environment staging
+fakeapi domain web production web.onloco.test
+fakeapi domain web staging web-staging.onloco.test
+
+exec loco r open web --env production
+stdout '^https://web\.onloco\.test$'
+exists opened
+grep '^https://web\.onloco\.test$' opened
+
+exec loco resource open web --env staging
+stdout '^https://web-staging\.onloco\.test$'
+
+rm opened
+! exec loco r open worker --env production
+stderr '(?i)worker has no public URL in production'
+! exists opened
+
+! exec loco r open missing --env production
+stderr '(?i)service "missing" not found'
+
+-- bin/open --
+#!/bin/sh
+echo "$1" > "$WORK/opened"
+-- bin/xdg-open --
+#!/bin/sh
+echo "$1" > "$WORK/opened"
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

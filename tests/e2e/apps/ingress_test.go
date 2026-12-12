@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -130,6 +132,27 @@ func TestIngress(t *testing.T) {
 		).Stdout; !regexp.MustCompile(`URL: *none`).
 			MatchString(out) {
 			t.Errorf("loco resource status shows a URL for the private app:\n%s", out)
+		}
+	})
+
+	t.Run("open opens the URL", func(t *testing.T) {
+		opened, env := fakeBrowser(t)
+		result := w.Loco(t.Context(), "", env, "resource", "open", public)
+		if result.Err != nil || !strings.Contains(result.Stdout, "https://"+publicHost) {
+			t.Errorf("loco resource open does not print the public URL (%v):\n%s", result.Err, result.Output())
+		}
+		if got, err := os.ReadFile(opened); err != nil || strings.TrimSpace(string(got)) != "https://"+publicHost {
+			t.Errorf("the browser opened %q (%v), want https://%s", got, err, publicHost)
+		}
+		if err := os.Remove(opened); err != nil {
+			t.Fatal(err)
+		}
+		result = w.Loco(t.Context(), "", env, "resource", "open", private)
+		if result.Err == nil || !strings.Contains(result.Output(), "no public URL") {
+			t.Errorf("loco resource open of the private app did not fail (%v):\n%s", result.Err, result.Output())
+		}
+		if _, err := os.Stat(opened); err == nil {
+			t.Error("loco resource open opened a browser for the private app")
 		}
 	})
 
@@ -302,4 +325,18 @@ func gatewayReaches(t *testing.T, w *platform.Workspace, resourceID, probe strin
 			"gateway.envoyproxy.io/owning-gateway-namespace": p.Namespace,
 		},
 	}, serviceURL(t, w, resourceID))
+}
+
+// fakeBrowser puts open and xdg-open on PATH, each writing the URL it gets to the returned file.
+func fakeBrowser(t *testing.T) (string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	opened := filepath.Join(dir, "opened")
+	script := "#!/bin/sh\necho \"$1\" > " + opened + "\n"
+	for _, name := range []string{"open", "xdg-open"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return opened, []string{"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")}
 }
