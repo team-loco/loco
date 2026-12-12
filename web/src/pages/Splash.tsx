@@ -15,6 +15,7 @@ import { Section, SectionTitle } from "./splash/primitives";
 import { SplashCtas } from "./splash/SplashCtas";
 import { SplashFooter } from "./splash/SplashFooter";
 import { SplashNav } from "./splash/SplashNav";
+import { Tour } from "./splash/Tour";
 
 export function Splash() {
 	const { isAuthenticated, isPending } = useAuth();
@@ -44,6 +45,7 @@ export function Splash() {
 		<div className="flex min-h-screen flex-col overflow-x-clip bg-background text-lg leading-[1.55] text-foreground">
 			<SplashNav onSignIn={startSignIn} redirecting={redirecting} />
 			<Hero onSignIn={startSignIn} redirecting={redirecting} />
+			<Tour />
 			<GetStarted />
 			<Features />
 			<Architecture />

@@ -15,6 +15,10 @@ export function SectionTitle({ children, className }: { children: string; classN
 	);
 }
 
+export function Eyebrow({ children }: { children: string }) {
+	return <span className="block text-[13.5px] font-medium text-brand">{children}</span>;
+}
+
 export function Section({
 	id,
 	className,
