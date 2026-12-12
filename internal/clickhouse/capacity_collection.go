@@ -7,9 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/team-loco/loco/internal/capacitymetrics"
-	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 var ErrCapacitySampleUnavailable = errors.New("capacity collection is unavailable")
@@ -31,40 +28,19 @@ func (c *Client) CapacitySampleAt(ctx context.Context, cluster, id string) (Capa
 	if sample.At.Before(time.Now().Add(-CapacityLookback)) {
 		return CapacitySample{}, ErrCapacitySampleUnavailable
 	}
-	var count uint64
-	var expected float64
-	var interval string
-	err = c.scanRow(
+	collections, err := c.capacityCollections(
 		ctx,
 		"CapacitySampleAt",
-		`SELECT count(),max(Value),any(ResourceAttributes['loco.collection.interval'])
-FROM otel_metrics_gauge WHERE WorkspaceId=? AND ClusterId=?
-AND MetricName=? AND Attributes['source_id']=? AND TimeUnix=fromUnixTimestamp64Milli(?) AND bitAnd(Flags,1)=0`,
-		[]any{systemtenant.WorkspaceID, cluster, capacitymetrics.Pods, sample.Source, millis},
-		&count, &expected, &interval,
+		capacityCollectionQuery("Cluster=? AND TimeUnix=fromUnixTimestamp64Milli(?) AND Source=?"),
+		cluster, millis, sample.Source,
 	)
 	if err != nil {
 		return CapacitySample{}, err
 	}
-	if count == 0 {
+	if len(collections) == 0 || !collections[0].complete() {
 		return CapacitySample{}, ErrCapacitySampleUnavailable
 	}
-	duration, err := time.ParseDuration(interval)
-	if err != nil || duration <= 0 {
-		return CapacitySample{}, fmt.Errorf("invalid capacity collection interval %q", interval)
-	}
-	sample.Interval = duration
-	membership, err := c.capacityMembership(ctx, []CapacitySample{sample})
-	if err != nil {
-		return CapacitySample{}, err
-	}
-	members := membership[cluster+":"+sample.ID()]
-	complete := float64(members.cpu) == expected && float64(members.memory) == expected &&
-		float64(members.pods) == expected
-	if !complete {
-		return CapacitySample{}, ErrCapacitySampleUnavailable
-	}
-	return sample, nil
+	return collections[0].CapacitySample, nil
 }
 
 // CapacityNodeNative reads one node's native capacity; ok is false when it reports none.

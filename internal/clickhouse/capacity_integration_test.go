@@ -456,10 +456,10 @@ func nativeNode(node NodeCapacity) string {
 	return fmt.Sprintf("cpu=%s memory=%s ready=%s stale=%t", value(node.CPU), value(node.Memory), ready, node.Stale)
 }
 
-func TestCapacitySampleSearchChecksIncompleteCollectionsInBatches(t *testing.T) {
+func TestCapacitySampleSearchPassesIncompleteCollectionsInOneQuery(t *testing.T) {
 	t.Parallel()
 	f := newQueryFixture(t)
-	const cluster, source, incomplete = "many-incomplete", "batch-source", 40
+	const cluster, source, incomplete = "many-incomplete", "batch-source", capacityDepth - 1
 	complete := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Hour)
 	insert := func(at time.Time, metric string, value float64) {
 		t.Helper()
@@ -506,7 +506,7 @@ func TestCapacitySampleSearchChecksIncompleteCollectionsInBatches(t *testing.T) 
 WHERE log_comment=? AND type='QueryFinish'`, comment).Scan(&queries); err != nil {
 		t.Fatal(err)
 	}
-	if queries > 10 {
+	if queries != 1 {
 		t.Fatalf("%d queries to pass %d incomplete collections", queries, incomplete)
 	}
 }
