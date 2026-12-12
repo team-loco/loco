@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc/metadata"
@@ -28,6 +29,8 @@ import (
 	"github.com/team-loco/loco/internal/otelsetup"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
+
+const ingestLogsSpan = "ingest.logs"
 
 func installTracing(t *testing.T, provider *sdktrace.TracerProvider) {
 	t.Helper()
@@ -163,7 +166,7 @@ func TestProxyTraceLoopbackStopsAtSystemIngestion(t *testing.T) {
 				requireSystemTenant(t, spans.Resource(), clusterID)
 				var root bool
 				for _, span := range spans.ScopeSpans().At(0).Spans().All() {
-					root = root || (span.Name() == "ingest.logs" && span.ParentSpanID().IsEmpty())
+					root = root || (span.Name() == ingestLogsSpan && span.ParentSpanID().IsEmpty())
 				}
 				if !root {
 					t.Fatal("self export lacks a root ingest.logs span")
@@ -334,5 +337,51 @@ func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
 		if got, _ := attrs.Value(key); got.AsInt64() != want {
 			t.Errorf("%s = %d, want %d", key, got.AsInt64(), want)
 		}
+	}
+}
+
+func TestIngestSpanContinuesTheRequestTraceOnlyWhenItsParentIsTrusted(t *testing.T) {
+	const callerTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
+	const callerSpan = "00f067aa0ba902b7"
+	for _, tc := range []struct {
+		name    string
+		trusted bool
+	}{{"trusted", true}, {"untrusted", false}} {
+		trusted := tc.trusted
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := tracetest.NewSpanRecorder()
+			installTracing(t, sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			previous := otel.GetTextMapPropagator()
+			otel.SetTextMapPropagator(propagation.TraceContext{})
+			t.Cleanup(func() { otel.SetTextMapPropagator(previous) })
+			service, _, cp := newTestService(t, nil)
+			service.trustTraceParent = trusted
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, LogsPath,
+				bytes.NewReader(protoBody(t)))
+			request.Header.Set("Content-Type", protobufContentType)
+			request.Header.Set(authorizationHeader, cp.bearer())
+			request.Header.Set("Traceparent", "00-"+callerTrace+"-"+callerSpan+"-01")
+			response := httptest.NewRecorder()
+			service.Handler().ServeHTTP(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", response.Code)
+			}
+			var ingest sdktrace.ReadOnlySpan
+			for _, span := range recorder.Ended() {
+				if span.Name() == "ingest.logs" {
+					ingest = span
+				}
+			}
+			if ingest == nil {
+				t.Fatalf("no ingest span among %d spans", len(recorder.Ended()))
+			}
+			joined := ingest.SpanContext().TraceID().String() == callerTrace
+			if joined != trusted {
+				t.Errorf("ingest span joined the caller's trace = %t, want %t", joined, trusted)
+			}
+			if trusted && ingest.Parent().SpanID().String() != callerSpan {
+				t.Errorf("ingest parent = %s, want %s", ingest.Parent().SpanID(), callerSpan)
+			}
+		})
 	}
 }

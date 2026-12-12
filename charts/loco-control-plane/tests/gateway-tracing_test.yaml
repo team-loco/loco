@@ -9,6 +9,8 @@ set:
   platformTelemetry.enabled: true
   platformTelemetry.region: test-region
 templates:
+  - templates/gateway.yaml
+  - templates/api-deployment.yaml
   - templates/gateway-tracing-grant.yaml
   - templates/obs-proxy-ingest-deployment.yaml
   - templates/obs-proxy-ingest-service.yaml
@@ -97,3 +99,31 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: 'interval: 30000\n'
+
+  - it: strips client trace headers before Envoy starts its trace
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: ClientTrafficPolicy}
+    asserts:
+      - equal:
+          path: spec.headers.earlyRequestHeaders.remove
+          value: [traceparent, tracestate]
+
+  - it: lets the API and ingest trust the gateway's trace parent
+    templates:
+      - templates/api-deployment.yaml
+      - templates/obs-proxy-ingest-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_TRUST_TRACE_PARENT, value: "true"}
+
+  - it: keeps the trace parent untrusted without a Loco gateway
+    set:
+      gateway.create: false
+    templates:
+      - templates/api-deployment.yaml
+      - templates/obs-proxy-ingest-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_TRUST_TRACE_PARENT, value: "true"}

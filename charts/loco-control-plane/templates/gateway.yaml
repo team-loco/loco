@@ -1,5 +1,6 @@
 {{- if .Values.gateway.create }}
 {{- $gatewayTracing := include "loco-control-plane.gatewayTracing" . }}
+{{- $policyHeaders := or .Values.gateway.envoyHeaders $gatewayTracing }}
 {{- $listeners := include "loco-control-plane.listeners" . | fromJsonArray }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
@@ -105,7 +106,7 @@ spec:
                 values:
                   {{- toYaml (.namespaces | default (list $.Release.Namespace)) | nindent 18 }}
     {{- end }}
-{{- if or .Values.gateway.tls.minVersion .Values.gateway.envoyHeaders }}
+{{- if or .Values.gateway.tls.minVersion $policyHeaders }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
@@ -121,9 +122,15 @@ spec:
   tls:
     minVersion: {{ . | quote }}
   {{- end }}
-  {{- if .Values.gateway.envoyHeaders }}
+  {{- if $policyHeaders }}
   headers:
+    {{- if .Values.gateway.envoyHeaders }}
     enableEnvoyHeaders: true
+    {{- end }}
+    {{- if $gatewayTracing }}
+    earlyRequestHeaders:
+      remove: [traceparent, tracestate]
+    {{- end }}
   {{- end }}
 {{- end }}
 {{- end }}

@@ -72,6 +72,17 @@ func TestNewAPIConfigEnablesTracingWithAnOTLPEndpoint(t *testing.T) {
 	}
 }
 
+func TestNewAPIConfigTrustsTraceParentOnlyWhenAsked(t *testing.T) {
+	clearAPIConfigEnv(t)
+	if newAPIConfig().TrustTraceParent {
+		t.Fatal("trace parent trusted by default")
+	}
+	t.Setenv(trustTraceParentEnv, "true")
+	if !newAPIConfig().TrustTraceParent {
+		t.Fatal("trace parent not trusted with " + trustTraceParentEnv)
+	}
+}
+
 func TestStartTracingDisabledInstallsNothing(t *testing.T) {
 	previous := otel.GetTracerProvider()
 	provider, err := startTracing(t.Context(), false, testVersion)
@@ -167,7 +178,7 @@ func (s *queryTracedConfig) GetConfig(
 
 func TestUnaryRPCRetainsRecordingSpanForDatabaseTracing(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t, noop.NewMeterProvider(), &queryTracedConfig{tracer: otelpgx.NewTracer()})
+	srv := newTracedServer(t, noop.NewMeterProvider(), &queryTracedConfig{tracer: otelpgx.NewTracer()}, false)
 	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
 	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
 	if _, err := client.GetConfig(t.Context(), &configv1.GetConfigRequest{}); err != nil {
@@ -195,7 +206,7 @@ func TestUnaryRPCRetainsRecordingSpanForDatabaseTracing(t *testing.T) {
 }
 
 func newTracedServer(
-	t *testing.T, meters metric.MeterProvider, config configv1connect.ConfigServiceHandler,
+	t *testing.T, meters metric.MeterProvider, config configv1connect.ConfigServiceHandler, trustParent bool,
 ) *httptest.Server {
 	t.Helper()
 	streamTracing, err := newStreamingTracingInterceptor()
@@ -218,7 +229,7 @@ func newTracedServer(
 	mux.HandleFunc(livePath, liveHandler)
 	mux.HandleFunc(readyPath, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mountRPCServers(mux, base, authenticated)
-	tracedMux := withServerTracing(mux)
+	tracedMux := withServerTracing(mux, trustParent)
 	srv := httptest.NewUnstartedServer(tracedMux)
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
@@ -228,7 +239,7 @@ func newTracedServer(
 
 func TestRPCSpanStartsItsOwnTraceAndLinksTheCaller(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{})
+	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{}, false)
 	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
 	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
 	ctx, info := connect.NewClientContext(t.Context())
@@ -264,9 +275,40 @@ func TestRPCSpanStartsItsOwnTraceAndLinksTheCaller(t *testing.T) {
 	}
 }
 
+func TestRPCSpanContinuesTheCallerWhenItsParentIsTrusted(t *testing.T) {
+	recorder := recordGlobalSpans(t)
+	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{}, true)
+	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
+	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
+	ctx, info := connect.NewClientContext(t.Context())
+	info.RequestHeader().Set("traceparent", "00-"+testTraceID+"-"+testParentSpan+"-01")
+	if _, err := client.GetConfig(ctx, &configv1.GetConfigRequest{}); err != nil {
+		t.Fatal(err)
+	}
+
+	spans := recorder.Ended()
+	if len(spans) != 2 {
+		t.Fatalf("spans = %v, want one HTTP span and one RPC span", spanNames(spans))
+	}
+	for _, span := range spans {
+		if got := span.SpanContext().TraceID().String(); got != testTraceID {
+			t.Errorf("%s trace = %s, want the caller's trace %s", span.Name(), got, testTraceID)
+		}
+		if len(span.Links()) != 0 {
+			t.Errorf("%s links = %v, want none", span.Name(), span.Links())
+		}
+	}
+	for _, span := range spans {
+		isRPC := span.Name() == configv1connect.ConfigServiceGetConfigProcedure[1:]
+		if !isRPC && span.Parent().SpanID().String() != testParentSpan {
+			t.Errorf("HTTP span parent = %s, want the caller's span %s", span.Parent().SpanID(), testParentSpan)
+		}
+	}
+}
+
 func TestUntracedRoutesRecordNoSpans(t *testing.T) {
 	recorder := recordGlobalSpans(t)
-	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{})
+	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{}, false)
 	for _, path := range []string{rootPath, livePath, readyPath, healthPath} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+path, nil)
 		if err != nil {
@@ -327,7 +369,7 @@ func TestOutboundHTTPClientPropagatesTraceContext(t *testing.T) {
 func TestOnlyUnaryRPCsRecordCallDuration(t *testing.T) {
 	recorder := recordGlobalSpans(t)
 	reader := sdkmetric.NewManualReader()
-	srv := newTracedServer(t, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), &publicConfig{})
+	srv := newTracedServer(t, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), &publicConfig{}, false)
 	transport := connecthttp.NewTransport(srv.Client(), srv.URL)
 	client := configv1connect.NewConfigServiceClient(connect.NewClient(transport))
 	if _, err := client.GetConfig(t.Context(), &configv1.GetConfigRequest{}); err != nil {

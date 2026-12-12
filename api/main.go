@@ -741,7 +741,7 @@ func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {
 		corsOrigins = append(slices.Clone(corsOrigins), webOrigin)
 	}
 	corsMiddleware := withCORS(corsOrigins, allowLoopback)
-	tracedMux := withServerTracing(mux)
+	tracedMux := withServerTracing(mux, ac.TrustTraceParent)
 	muxWCors := corsMiddleware(tracedMux)
 
 	// Serve HTTP/1.1 alongside unencrypted HTTP/2 (h2c) using the stdlib
