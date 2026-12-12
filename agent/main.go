@@ -46,8 +46,7 @@ const agentLoops = 6
 // serviceName names the agent in its own telemetry.
 const serviceName = "loco-agent"
 
-// A dead control-plane connection is closed within controlPlanePingAfter plus controlPlanePingTimeout,
-// which ends the Sync stream on it.
+// A dead control-plane connection, and the Sync stream on it, ends within the sum of these two.
 const (
 	controlPlanePingAfter   = 30 * time.Second
 	controlPlanePingTimeout = 15 * time.Second
@@ -57,8 +56,7 @@ func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
 }
 
-// controlPlaneTransport pings a connection that receives no frame for pingAfter and closes it when
-// the ping gets no answer within pingTimeout.
+// controlPlaneTransport pings a connection silent for pingAfter and closes it if pingTimeout passes unanswered.
 func controlPlaneTransport(controlPlaneURL string, pingAfter, pingTimeout time.Duration) *http.Transport {
 	transport := &http.Transport{HTTP2: &http.HTTP2Config{
 		SendPingTimeout: pingAfter,
