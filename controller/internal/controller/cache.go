@@ -9,6 +9,7 @@ import (
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
@@ -80,8 +81,23 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 			&autoscalingv2.HorizontalPodAutoscaler{}: managedObjects,
 			&v1Gateway.HTTPRoute{}:                   managedObjects,
 			&corev1.Pod{}:                            placementPods,
+			&eventsv1.Event{}: {
+				Field:     fields.OneTermEqualSelector("regarding.kind", podKind),
+				Transform: trimPodEvent,
+			},
 		},
 	}
+}
+
+func workspaceNamespaceSelector() labels.Selector {
+	workspace, err := labels.NewRequirement(locolabels.LabelWorkspaceID, selection.Exists, nil)
+	if err != nil {
+		panic(err)
+	}
+	return labels.SelectorFromSet(labels.Set{
+		locolabels.LabelManagedBy: locolabels.ControllerManagedBy,
+		locolabels.LabelLocoApp:   namespaceAppLabelValue,
+	}).Add(*workspace)
 }
 
 func placementForObject(_ context.Context, obj client.Object) []reconcile.Request {

@@ -6,6 +6,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	"k8s.io/client-go/util/workqueue"
@@ -41,7 +42,7 @@ func TestPullEvents(t *testing.T) {
 		t.Fatalf("application requests = %v", got)
 	}
 	e.EventTime = metav1.NewMicroTime(now.Add(-time.Second))
-	e.Reason = pullReasonFailed
+	e.Reason = pullReasonPulled
 	r.placementForPodEvent(t.Context(), e)
 	if got := r.podEvents[client.ObjectKeyFromObject(app)][0]; got.pull != pullReasonPulling {
 		t.Fatalf("older replaced newest: %+v", got)
@@ -55,7 +56,8 @@ func TestPullEvents(t *testing.T) {
 		t.Fatalf("series update = %+v", got)
 	}
 	for _, change := range []func(*eventsv1.Event){
-		func(e *eventsv1.Event) { e.Reason = "Scheduled" },
+		func(e *eventsv1.Event) { e.Reason = "Started" },
+		func(e *eventsv1.Event) { e.Reason = "Failed" },
 		func(e *eventsv1.Event) { e.Namespace = "outside-workspace" },
 		func(e *eventsv1.Event) { e.Regarding.Kind = "Node" },
 		func(e *eventsv1.Event) { e.Regarding.UID = "old-incarnation" },
@@ -181,4 +183,45 @@ func TestReadinessProbeFailureIsTheProblemDetail(t *testing.T) {
 	if got, replica = detail(); got != want || replica != want {
 		t.Fatalf("details = %q, %q, want %q", got, replica, want)
 	}
+}
+
+func TestTrimPodEventKeepsOnlyWhatTheExplanationsRead(t *testing.T) {
+	at := metav1.NewMicroTime(time.Now().Truncate(time.Microsecond))
+	identity := eventsv1.Event{Name: "readiness-event", Namespace: "workspace-ns", ResourceVersion: "7"}
+	full := identity.DeepCopy()
+	full.UID, full.CreationTimestamp = "event", metav1.NewTime(at.Time)
+	full.Labels = map[string]string{"large": "label"}
+	full.ManagedFields = []metav1.ManagedFieldsEntry{{Manager: "kubelet"}}
+	full.Reason, full.Action, full.ReportingController = reasonUnhealthy, "Probe", "kubelet"
+	full.Note = kubeletReadinessFailed + " HTTP probe failed with statuscode: 503"
+	full.EventTime = at
+	full.Series = &eventsv1.EventSeries{Count: 4, LastObservedTime: at}
+	full.Regarding = corev1.ObjectReference{Kind: podKind, APIVersion: "v1", Name: "replica", Namespace: "workspace-ns"}
+	want := identity.DeepCopy()
+	want.CreationTimestamp = full.CreationTimestamp
+	want.Reason, want.Note, want.EventTime = full.Reason, full.Note, at
+	want.Series = &eventsv1.EventSeries{LastObservedTime: at}
+	want.Regarding = corev1.ObjectReference{Kind: podKind, Name: "replica"}
+	if got := trimmedPodEvent(t, full); !equality.Semantic.DeepEqual(got, want) {
+		t.Fatalf("trimmed = %+v, want %+v", got, want)
+	}
+
+	created := full.DeepCopy()
+	created.Reason, created.Note = "Created", "Created container web"
+	if got := trimmedPodEvent(t, created); !equality.Semantic.DeepEqual(*got, identity) {
+		t.Fatalf("unread event kept %+v", *got)
+	}
+}
+
+func trimmedPodEvent(t *testing.T, e *eventsv1.Event) *eventsv1.Event {
+	t.Helper()
+	trimmed, err := trimPodEvent(e.DeepCopy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, ok := trimmed.(*eventsv1.Event)
+	if !ok {
+		t.Fatalf("trimmed to %T", trimmed)
+	}
+	return kept
 }

@@ -81,7 +81,7 @@ var _ = Describe("Replica rollout reports", func() {
 })
 
 var _ = Describe("Pull event watch", func() {
-	It("reports Pulling from regarding and updates to Starting after Pulled", func() {
+	It("reports Pulling from regarding and updates to Starting after Pulled through one cluster-wide watch", func() {
 		observed := &pullWatchTransport{active: make(map[string]int), selectors: make(map[string][]string)}
 		managerConfig := rest.CopyConfig(cfg)
 		managerConfig.Wrap(func(base http.RoundTripper) http.RoundTripper {
@@ -144,11 +144,6 @@ var _ = Describe("Pull event watch", func() {
 				UID:        pod.UID,
 			},
 		}
-		Eventually(
-			func() int { return observed.watches(pod.Namespace) },
-			routeManagerWait,
-			routeManagerPoll,
-		).Should(BeNumerically(">", 0))
 		Expect(k8sClient.Create(ctx, pull)).To(Succeed())
 		Eventually(func(g Gomega) {
 			g.Expect(k8sClient.Get(ctx, key, app)).To(Succeed())
@@ -176,23 +171,17 @@ var _ = Describe("Pull event watch", func() {
 		Consistently(func() bool {
 			r.podEventsMu.Lock()
 			defer r.podEventsMu.Unlock()
-			found := slices.ContainsFunc(r.podEvents[key], func(e podEvent) bool { return e.uid == outsidePod.UID })
-			return found
+			for _, events := range r.podEvents {
+				if slices.ContainsFunc(events, func(e podEvent) bool { return e.uid == outsidePod.UID }) {
+					return true
+				}
+			}
+			return false
 		}, 200*time.Millisecond, routeManagerPoll).Should(BeFalse())
-		observed.expectScoped(pod.Namespace, outside.Name)
-		ns := &corev1.Namespace{Name: pod.Namespace}
-		Expect(k8sClient.Delete(ctx, ns)).To(Succeed())
-		Eventually(
-			func() int { return observed.watches(pod.Namespace) },
-			routeManagerWait,
-			routeManagerPoll,
-		).Should(Equal(0))
-		Eventually(func() bool {
-			r.podEventsMu.Lock()
-			defer r.podEventsMu.Unlock()
-			found := slices.ContainsFunc(r.podEvents[key], func(e podEvent) bool { return e.uid == pod.UID })
-			return found
-		}, routeManagerWait, routeManagerPoll).Should(BeFalse())
+		second := isolationTestPlacement("ws-pull-watch-second", "pull-watch-second")
+		Expect(ensureTestNamespace(ctx, k8sClient, second)).To(Succeed())
+		Expect(observed.watches()).To(Equal(1))
+		observed.expectClusterWide()
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
 })
