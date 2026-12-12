@@ -73,11 +73,14 @@ ORDER BY retry_after
 LIMIT 1;
 
 -- name: ListClusterPlacementRevisions :many
-SELECT id, desired_revision, desired_deleted, applied_revision, apply_failed,
-       (apply_failed OR COALESCE(retry_after > NOW(), false))::boolean AS send_held,
-       resource_suspended(placements.resource_id)::boolean AS suspended
-FROM placements
-WHERE cluster_id = $1 AND (desired_deleted OR desired_spec IS NOT NULL);
+SELECT p.id, p.desired_revision, p.desired_deleted, p.applied_revision, p.apply_failed,
+       (p.apply_failed OR COALESCE(p.retry_after > NOW(), false))::boolean AS send_held,
+       (o.suspended_at IS NOT NULL)::boolean AS suspended
+FROM placements p
+LEFT JOIN resources r ON r.id = p.resource_id
+LEFT JOIN workspaces w ON w.id = r.workspace_id
+LEFT JOIN organizations o ON o.id = w.org_id
+WHERE p.cluster_id = $1 AND (p.desired_deleted OR p.desired_spec IS NOT NULL);
 
 -- name: ListPlacementsByIDs :many
 SELECT sqlc.embed(placements),

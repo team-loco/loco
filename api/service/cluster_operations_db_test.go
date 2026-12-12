@@ -485,3 +485,34 @@ func TestClusterOperationsListTheClustersAuditRecords(t *testing.T) {
 		t.Fatalf("installation reader records = %v (%v), want none", read.GetRecords(), err)
 	}
 }
+
+func TestClusterEventsListDeploymentsThatFinishedOnTheCluster(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	deployment, err := f.deploy(t.Context(), staticSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The deployment runs on the fixture's cluster and has finished on the other one in the same region.
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO deployment_region_results (deployment_id, region, cluster_id, outcome, deployed, started_at, completed_at)
+VALUES ($1, $2, $3, 'superseded', true, NOW(), NOW())`, deployment, testRegion, f.otherCluster); err != nil {
+		t.Fatal(err)
+	}
+	var seq int64
+	if err := f.pool.QueryRow(t.Context(), `
+INSERT INTO events(type, producer_type, subject_type, subject_id, deployment_id)
+VALUES ('deployment.ready', 'agent', 'deployment', $1, $1) RETURNING seq`, deployment,
+	).Scan(&seq); err != nil {
+		t.Fatal(err)
+	}
+	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+		recent, err := f.queries.ListClusterEvents(t.Context(), &cluster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(recent, func(row genDb.ListClusterEventsRow) bool { return row.Event.Seq == seq }) {
+			t.Fatalf("cluster %s events = %v, want the deployment's event %d", cluster, recent, seq)
+		}
+	}
+}

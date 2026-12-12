@@ -187,7 +187,7 @@ WHERE id IN (
     LEFT JOIN resources r ON r.id = t.resource_ref
     LEFT JOIN workspaces rw ON rw.id = r.workspace_id
     LEFT JOIN org_limit_overrides l ON l.org_id = COALESCE(t.organization_ref, w.org_id, rw.org_id)
-    WHERE t.expires_at < NOW() - make_interval(
+    WHERE t.expires_at < NOW() AND t.expires_at < NOW() - make_interval(
         days => COALESCE(l.expired_token_retention_days, $1::int)
     )
 )
