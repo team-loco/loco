@@ -77,7 +77,7 @@ test("a chapter in the address opens the tour there", async () => {
 	const recording = stubRecording();
 	await renderApp(<Tour />, { route: "/?tour=observe" });
 	await expect.element(page.getByRole("tab", { name: "Observe" })).toHaveAttribute("aria-selected", "true");
-	expect(recording.time()).toBe(0);
+	expect(recording.time()).toBe(observe.start);
 });
 
 test("the play button and a click on the recording pause and resume it", async () => {
