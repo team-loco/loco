@@ -1,30 +1,31 @@
 package v1alpha1
 
 import (
-	"strings"
+	"encoding/json"
+	"os"
 	"testing"
 )
 
+// testdata/private-service-names.json is also read by web/src/lib/slug.test.ts.
 func TestPrivateServiceName(t *testing.T) {
-	valid := []string{"cart", "payment", "product-catalog", strings.Repeat("a", 63)}
-	for _, name := range valid {
-		if got := PrivateServiceName(name); got != name {
-			t.Errorf("PrivateServiceName(%q) = %q", name, got)
+	raw, err := os.ReadFile("testdata/private-service-names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Input string `json:"input"`
+		Want  bool   `json:"want"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range cases {
+		want := ""
+		if test.Want {
+			want = test.Input
 		}
-	}
-	invalid := []string{
-		"",
-		"123cart",
-		"My_Service",
-		"localhost",
-		"resource-01234567-89ab-cdef-0123-456789abcdef",
-		"cart.",
-		"-cart",
-		strings.Repeat("a", 64),
-	}
-	for _, name := range invalid {
-		if got := PrivateServiceName(name); got != "" {
-			t.Errorf("PrivateServiceName(%q) = %q, want no alias", name, got)
+		if got := PrivateServiceName(test.Input); got != want {
+			t.Errorf("PrivateServiceName(%q) = %q, want %q", test.Input, got, want)
 		}
 	}
 }

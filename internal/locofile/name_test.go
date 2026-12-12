@@ -1,34 +1,32 @@
 package locofile
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
+// testdata/slug.json is also read by web/src/lib/slug.test.ts.
 func TestSlug(t *testing.T) {
-	cases := []struct {
-		name string
-		want string
-	}{
-		{name: "My App", want: "my-app"},
-		{name: "Web App", want: "web-app"},
-		{name: "__API v2!!", want: "api-v2"},
-		{name: "123", want: "123"},
-		{name: "!!!", want: ""},
-		{name: "Café Orders", want: "cafe-orders"},
-		{name: "Zürich", want: "zurich"},
-		{name: "Crème Brûlée ☕", want: "creme-brulee"},
-		{name: strings.Repeat("A", 70), want: strings.Repeat("a", MaxServiceNameLength)},
-		{name: strings.Repeat("a", 62) + " b", want: strings.Repeat("a", 62)},
+	raw, err := os.ReadFile("testdata/slug.json")
+	require.NoError(t, err)
+	var cases []struct {
+		Input string `json:"input"`
+		Want  struct {
+			Slug  string `json:"slug"`
+			Label bool   `json:"label"`
+		} `json:"want"`
 	}
+	require.NoError(t, json.Unmarshal(raw, &cases))
+	require.NotEmpty(t, cases)
 	for _, test := range cases {
-		got := Slug(test.name)
-		assert.Equal(t, test.want, got, test.name)
-		if got != "" && got[0] >= 'a' {
-			assert.True(t, IsDNSLabel(got), test.name)
-		}
+		got := Slug(test.Input)
+		assert.Equal(t, test.Want.Slug, got, test.Input)
+		assert.Equal(t, test.Want.Label, IsDNSLabel(got), test.Input)
 	}
 }
 

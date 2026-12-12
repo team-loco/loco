@@ -113,7 +113,7 @@ export interface Token {
 	value: string;
 }
 
-// keep in sync with the key and path grammar in internal/logquery/logquery.go
+// Cases: internal/logquery/testdata/terms.json.
 const NAME = String.raw`[\p{L}\p{N}_\-/]+(?:\[\d+\])*`;
 const BARE_KEY = String.raw`[\p{L}_][\p{L}\p{N}_.\-/]*`;
 const KEY = String.raw`(?:${BARE_KEY}|@${NAME}(?:\.${NAME})*)`;
@@ -124,7 +124,7 @@ const QUERY_KEY_RE = new RegExp(String.raw`^${BARE_KEY}$`, "u");
 const QUOTED_RE = /"(?:[^"\\]|\\.)*"/g;
 const BOOLEAN_RE = /(^|\s)(AND|OR)(?=\s|$)|[()]/;
 const BARE_VALUE_RE = /^[^\s"():*<>]+$/;
-const FIELD_RE = new RegExp(String.raw`-?${KEY}:${VALUE}`, "gu");
+const FIELD_RE = new RegExp(String.raw`(?<=^|[\s(])-?${KEY}:${VALUE}`, "gu");
 const WORD_RE = /(-?)("(?:[^"\\]|\\.)*"|[^\s"()]+)/g;
 
 export const BUILD_ID_LABEL = "loco.build.id";
@@ -134,19 +134,34 @@ export function hasBoolean(text: string): boolean {
 	return BOOLEAN_RE.test(text.replace(QUOTED_RE, '""'));
 }
 
-// keep in sync with the built-in fields and reserved keys in internal/clickhouse/log_filter.go and trace_filter.go
+// Cases: internal/clickhouse/testdata/query-keys.json.
 const BUILTIN_KEYS = {
 	logs: new Set(["level", "trace", "resource", "replica", "build", "run", "region"]),
 	traces: new Set(["status", "duration", "trace", "resource"]),
 };
 const RESERVED_HINT = { logs: "resource, region or build", traces: "resource" };
 
+export type QueryKeyKind = "attribute" | "builtin" | "reserved" | "invalid";
+
+/** How a query treats key in view: a built-in field, an attribute Loco sets, text that can't be a key, or a plain attribute. */
+export function queryKeyKind(key: string, view: "logs" | "traces"): QueryKeyKind {
+	if (BUILTIN_KEYS[view].has(key)) return "builtin";
+	if (!QUERY_KEY_RE.test(key)) return "invalid";
+	return key.startsWith("loco.") ? "reserved" : "attribute";
+}
+
 /** Why an attribute key can't be filtered with key:value in view, or null when it can. */
 export function queryKeyReason(key: string, view: "logs" | "traces"): string | null {
-	if (BUILTIN_KEYS[view].has(key)) return `${key} is a built-in field, not this attribute`;
-	if (key.startsWith("loco.")) return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
-	if (!QUERY_KEY_RE.test(key)) return `${key} can't be written as a query key`;
-	return null;
+	switch (queryKeyKind(key, view)) {
+		case "builtin":
+			return `${key} is a built-in field, not this attribute`;
+		case "reserved":
+			return `Loco sets ${key}; filter with ${RESERVED_HINT[view]}`;
+		case "invalid":
+			return `${key} can't be written as a query key`;
+		case "attribute":
+			return null;
+	}
 }
 
 const PATH_NAME_RE = new RegExp(String.raw`^[\p{L}\p{N}_\-/]+$`, "u");

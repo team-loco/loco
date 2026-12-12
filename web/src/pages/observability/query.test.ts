@@ -9,7 +9,9 @@ import {
 	addRecent,
 	carriedQuery,
 	buildBackendQuery,
+	hasBoolean,
 	parseQuery,
+	queryKeyKind,
 	pinnedKey,
 	queryError,
 	queryKeyReason,
@@ -32,6 +34,7 @@ import {
 	type RecentQuery,
 	type Token,
 } from "./query";
+import type { QueryKeyKind } from "./query";
 import { columnValue } from "./columns";
 import { toRows } from "./rows";
 
@@ -264,14 +267,6 @@ describe("log queries", () => {
 		expect(queryKeyReason("loco.workspace.id", "traces")).toBe("Loco sets loco.workspace.id; filter with resource");
 	});
 
-	test("highlights the free text a query searches for", () => {
-		expect(searchWords('timeout (level:error OR "payment failed") -retry -path:"a b" AND x')).toEqual([
-			"timeout",
-			"payment failed",
-			"x",
-		]);
-	});
-
 	test("reads the API's parse error and its position", () => {
 		const error = new ConnectError("quote values that contain : at position 7", Code.InvalidArgument);
 		const violations = create(BadRequestSchema, {
@@ -335,5 +330,37 @@ describe("installation scope fields", () => {
 		if (row === undefined) throw new Error("no row");
 		expect(row.resourceName).toBe("loco-api");
 		expect(columnValue(row, "cluster")).toBe("control-plane");
+	});
+});
+
+const readCases = async (path: string): Promise<unknown> => await Bun.file(new URL(path, import.meta.url)).json();
+
+describe("cases shared with the API", () => {
+	test("a query splits into the fields and words the API parses", async () => {
+		const cases = (await readCases("../../../../internal/logquery/testdata/terms.json")) as {
+			input: string;
+			want: { fields: { neg: boolean; key: string; value: string }[]; words: { neg: boolean; text: string }[] };
+		}[];
+		expect(cases.length).toBeGreaterThan(0);
+		for (const { input, want } of cases) {
+			// A query with AND, OR or parentheses stays whole text, so only its words are compared.
+			const fields = hasBoolean(input) ? want.fields : parseQuery(input).tokens;
+			expect({ input, fields, words: searchWords(input) }).toEqual({
+				input,
+				fields: want.fields,
+				words: want.words.filter((w) => !w.neg).map((w) => w.text),
+			});
+		}
+	});
+
+	test("a key is built in, reserved, unwritable or a plain attribute, as the API treats it", async () => {
+		const cases = (await readCases("../../../../internal/clickhouse/testdata/query-keys.json")) as {
+			input: { key: string; view: "logs" | "traces" };
+			want: QueryKeyKind;
+		}[];
+		expect(cases.length).toBeGreaterThan(0);
+		for (const { input, want } of cases) {
+			expect({ ...input, kind: queryKeyKind(input.key, input.view) }).toEqual({ ...input, kind: want });
+		}
 	});
 });
