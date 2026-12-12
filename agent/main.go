@@ -46,8 +46,30 @@ const agentLoops = 6
 // serviceName names the agent in its own telemetry.
 const serviceName = "loco-agent"
 
+// A dead control-plane connection, and the Sync stream on it, ends within the sum of these two.
+const (
+	controlPlanePingAfter   = 30 * time.Second
+	controlPlanePingTimeout = 15 * time.Second
+)
+
 func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
+}
+
+// controlPlaneTransport pings a connection silent for pingAfter and closes it if pingTimeout passes unanswered.
+func controlPlaneTransport(controlPlaneURL string, pingAfter, pingTimeout time.Duration) *http.Transport {
+	transport := &http.Transport{HTTP2: &http.HTTP2Config{
+		SendPingTimeout: pingAfter,
+		PingTimeout:     pingTimeout,
+	}}
+	transport.Protocols = new(http.Protocols)
+	if isCleartext(controlPlaneURL) {
+		transport.Protocols.SetUnencryptedHTTP2(true)
+	} else {
+		transport.Protocols.SetHTTP1(true)
+		transport.Protocols.SetHTTP2(true)
+	}
+	return transport
 }
 
 func main() {
@@ -67,14 +89,7 @@ func main() {
 		"build_namespace", cfg.BuildNamespace,
 		"registry_auth", cfg.RegistryAuth,
 	)
-	transport := &http.Transport{}
-	transport.Protocols = new(http.Protocols)
-	if isCleartext(cfg.ControlPlaneURL) {
-		transport.Protocols.SetUnencryptedHTTP2(true)
-	} else {
-		transport.Protocols.SetHTTP1(true)
-		transport.Protocols.SetHTTP2(true)
-	}
+	transport := controlPlaneTransport(cfg.ControlPlaneURL, controlPlanePingAfter, controlPlanePingTimeout)
 	httpClient := &http.Client{Transport: transport}
 
 	credentials := identity.NewCredentials(cfg.AssertionLifetime)
