@@ -25,13 +25,9 @@ export function chapterAt(time: number): number {
 	return current;
 }
 
-/** How full chapter `index`'s bar is at `time` seconds: chapters before the current one are full, later ones empty. */
-export function chapterFill(time: number, index: number, duration: number): number {
-	const current = chapterAt(time);
-	if (index < current) return 1;
-	if (index > current) return 0;
+/** How full chapter `index`'s bar is at `time` seconds, from 0 at its start to 1 at the next chapter's start. */
+export function chapterFill(time: number, index: number): number {
 	const start = TOUR.chapters[index]?.start ?? 0;
-	const next = TOUR.chapters[index + 1];
-	const end = next === undefined ? duration : next.start;
+	const end = TOUR.chapters[index + 1]?.start ?? TOUR.duration;
 	return Math.max(0, Math.min(1, (time - start) / (end - start)));
 }

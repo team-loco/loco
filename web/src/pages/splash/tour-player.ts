@@ -40,7 +40,6 @@ export class TourPlayer {
 	attach = (video: HTMLVideoElement | null) => {
 		if (video === null) return;
 		this.video = video;
-		video.muted = true;
 		video.currentTime = TOUR.chapters[this.snapshot.chapter]?.start ?? 0;
 		video.addEventListener("play", this.tick);
 		video.addEventListener("seeked", this.paint);
@@ -99,9 +98,8 @@ export class TourPlayer {
 		const video = this.video;
 		if (video === null) return;
 		const time = video.currentTime;
-		const duration = Number.isFinite(video.duration) ? video.duration : TOUR.duration;
 		this.bars.forEach((bar, i) => {
-			bar?.style.setProperty("--fill", String(chapterFill(time, i, duration)));
+			bar?.style.setProperty("--fill", String(chapterFill(time, i)));
 		});
 		this.set({ chapter: chapterAt(time) });
 	};
