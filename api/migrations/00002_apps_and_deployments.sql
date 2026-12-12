@@ -530,37 +530,39 @@ CREATE TABLE
     );
 
 -- A deployment's regional state is its current placement, pending build, or last result.
+-- Each deployment's regions come from rows looked up by its ID.
 CREATE VIEW deployment_regions AS
-WITH inputs AS (
-    SELECT r.deployment_id, r.cluster_id, r.region, r.outcome AS status, r.deployed,
-           r.placed_at, r.started_at, r.completed_at,
-           COALESCE(report.observed_revision,r.revision) AS revision,
-           COALESCE(report.rollout,r.snapshot) AS snapshot, r.superseded_by AS replacement, 0 AS priority
-    FROM deployment_region_results r
-    LEFT JOIN placements report ON report.reported_deployment_id = r.deployment_id
-      AND report.cluster_id = r.cluster_id AND report.region = r.region
-      AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
-    UNION ALL
-    SELECT p.deployment_id, p.cluster_id, p.region, p.status, p.deployed,
-           p.placed_at, p.started_at, p.completed_at, p.desired_revision,
-           CASE WHEN p.reported_deployment_id = p.deployment_id THEN p.rollout ELSE '{}'::jsonb END, NULL::uuid, 1
-    FROM placements p WHERE p.deployment_id IS NOT NULL AND NOT p.desired_deleted
-    UNION ALL
-    SELECT p.pending_deployment_id, p.cluster_id, p.region, 'pending'::placement_status, false,
-           NULL::timestamptz, NULL::timestamptz, NULL::timestamptz, 0::bigint, '{}'::jsonb, NULL::uuid, 2
-    FROM placements p WHERE p.pending_deployment_id IS NOT NULL
-), chosen AS NOT MATERIALIZED (
-    SELECT DISTINCT ON (deployment_id, region) * FROM inputs
-    ORDER BY deployment_id, region, priority DESC
-)
-SELECT i.deployment_id, i.cluster_id, i.region,
+SELECT d.id AS deployment_id, i.cluster_id, i.region,
        CASE WHEN resource.type = 'job' THEN 1 ELSE (d.spec->'regions'->i.region->>'minReplicas')::int END::int AS desired_replicas,
        i.status::placement_status AS status,
        i.deployed, i.placed_at, i.started_at, i.completed_at, i.replacement AS superseded_by,
        concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag,'')), NULLIF(d.image_digest,''))::text AS image,
        i.revision, i.snapshot
-FROM chosen i JOIN deployment_requests d ON d.id = i.deployment_id
-JOIN resources resource ON resource.id = d.resource_id;
+FROM deployment_requests d
+JOIN resources resource ON resource.id = d.resource_id
+CROSS JOIN LATERAL (
+    SELECT DISTINCT ON (region) * FROM (
+        SELECT r.cluster_id, r.region, r.outcome AS status, r.deployed,
+               r.placed_at, r.started_at, r.completed_at,
+               COALESCE(report.observed_revision,r.revision) AS revision,
+               COALESCE(report.rollout,r.snapshot) AS snapshot, r.superseded_by AS replacement, 0 AS priority
+        FROM deployment_region_results r
+        LEFT JOIN placements report ON report.reported_deployment_id = r.deployment_id
+          AND report.cluster_id = r.cluster_id AND report.region = r.region
+          AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
+        WHERE r.deployment_id = d.id
+        UNION ALL
+        SELECT p.cluster_id, p.region, p.status, p.deployed,
+               p.placed_at, p.started_at, p.completed_at, p.desired_revision,
+               CASE WHEN p.reported_deployment_id = p.deployment_id THEN p.rollout ELSE '{}'::jsonb END, NULL::uuid, 1
+        FROM placements p WHERE p.deployment_id = d.id AND NOT p.desired_deleted
+        UNION ALL
+        SELECT p.cluster_id, p.region, 'pending'::placement_status, false,
+               NULL::timestamptz, NULL::timestamptz, NULL::timestamptz, 0::bigint, '{}'::jsonb, NULL::uuid, 2
+        FROM placements p WHERE p.pending_deployment_id = d.id
+    ) inputs
+    ORDER BY region, priority DESC
+) i;
 
 CREATE VIEW deployments AS
 SELECT d.*, state.status,
@@ -605,10 +607,11 @@ FROM placements p WHERE p.reported_deployment_id IS NOT NULL;
 
 -- Deployments still needed by pending placements, cluster observations or unfinished job work.
 CREATE VIEW referenced_deployments AS
-SELECT d.id FROM deployments d
+SELECT d.id FROM deployment_requests d
 WHERE EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.status = 'pending')
    OR EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = d.id)
-   OR EXISTS (SELECT 1 FROM placements p WHERE d.id = ANY(p.job_held_deployment_ids))
+   OR EXISTS (SELECT 1 FROM placements p WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+              AND d.id = ANY(p.job_held_deployment_ids))
    OR EXISTS (SELECT 1 FROM job_runs jr WHERE jr.deployment_id = d.id AND jr.outcome IN ('pending', 'running'))
    OR EXISTS (
        SELECT 1 FROM placement_observations ro

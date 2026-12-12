@@ -143,7 +143,9 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 	if d.restores {
 		return admitted, nil
 	}
-	running, err := qtx.ListRunningPlacements(ctx, d.params.EnvironmentID)
+	running, err := qtx.ListRunningPlacements(ctx, genDb.ListRunningPlacementsParams{
+		EnvironmentID: d.params.EnvironmentID, ResourceIds: []uuid.UUID{d.params.ResourceID},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list running placements: %w", err)
 	}
@@ -191,7 +193,13 @@ func roomErrors(
 	environmentID uuid.UUID,
 	platform workloadplatform.Platform,
 ) ([]configplan.Error, error) {
-	running, err := q.ListRunningPlacements(ctx, environmentID)
+	resourceIDs := make([]uuid.UUID, 0, len(operations))
+	for _, op := range operations {
+		resourceIDs = append(resourceIDs, live.resources[op.Service].ID)
+	}
+	running, err := q.ListRunningPlacements(ctx, genDb.ListRunningPlacementsParams{
+		EnvironmentID: environmentID, ResourceIds: resourceIDs,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list running placements: %w", err)
 	}

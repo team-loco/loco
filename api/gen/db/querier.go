@@ -360,10 +360,10 @@ type Querier interface {
 	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
 	ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Resource, error)
 	ListResourcesRunningOutsideEnvironment(ctx context.Context, arg ListResourcesRunningOutsideEnvironmentParams) ([]uuid.UUID, error)
-	// The placement each resource of the environment runs on each cluster: the newest one handed to the cluster
-	// that has been deployed and is still live, with its reported ready and desired replica counts. A deploy
-	// cancels a placement that was never deployed, so its replicas are not counted as running.
-	ListRunningPlacements(ctx context.Context, environmentID uuid.UUID) ([]ListRunningPlacementsRow, error)
+	// The placement each of the resources runs in the environment on each cluster: the newest one handed to the
+	// cluster that has been deployed and is still live, with its reported ready and desired replica counts. A
+	// placement that was never deployed does not count as running: a deploy cancels it.
+	ListRunningPlacements(ctx context.Context, arg ListRunningPlacementsParams) ([]ListRunningPlacementsRow, error)
 	ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphertextsParams) ([]ListSecretCiphertextsRow, error)
 	ListSecretSizes(ctx context.Context, environmentID uuid.UUID) ([]ListSecretSizesRow, error)
 	// Who last set each secret: the user, or the entity that owns the token that set it.
