@@ -244,18 +244,17 @@ func (s *EventServer) readableResourceGrants(
 	if len(granted) == 0 {
 		return nil, nil
 	}
-	rows, err := s.queries.ListWorkspaceResourceSlugs(ctx, workspaceID)
+	ids, err := s.queries.ListWorkspaceResourceIDs(ctx, genDb.ListWorkspaceResourceIDsParams{
+		WorkspaceID: workspaceID, Ids: granted,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("list the resources of workspace %s: %w", workspaceID, err)
+		return nil, fmt.Errorf("list the granted resources of workspace %s: %w", workspaceID, err)
 	}
 	var readable []uuid.UUID
-	for _, row := range rows {
-		if !slices.Contains(granted, row.ID) {
-			continue
-		}
-		if authorize(ctx, s.authz, actions.ListResourceAuditEvents, row.ID) == nil ||
-			authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, row.ID) == nil {
-			readable = append(readable, row.ID)
+	for _, id := range ids {
+		if authorize(ctx, s.authz, actions.ListResourceAuditEvents, id) == nil ||
+			authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, id) == nil {
+			readable = append(readable, id)
 		}
 	}
 	return readable, nil

@@ -683,6 +683,36 @@ func (q *Queries) ListWorkspacePlannedResources(ctx context.Context, workspaceID
 	return items, nil
 }
 
+const listWorkspaceResourceIDs = `-- name: ListWorkspaceResourceIDs :many
+SELECT r.id FROM resources r
+WHERE r.workspace_id = $1 AND r.id = ANY($2::uuid[])
+`
+
+type ListWorkspaceResourceIDsParams struct {
+	WorkspaceID uuid.UUID   `json:"workspaceId"`
+	Ids         []uuid.UUID `json:"ids"`
+}
+
+func (q *Queries) ListWorkspaceResourceIDs(ctx context.Context, arg ListWorkspaceResourceIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceResourceIDs, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspaceResourceSlugs = `-- name: ListWorkspaceResourceSlugs :many
 SELECT r.id, r.slug
 FROM resources r
@@ -712,6 +742,31 @@ func (q *Queries) ListWorkspaceResourceSlugs(ctx context.Context, workspaceID uu
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockResourceRow = `-- name: LockResourceRow :one
+SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
+FROM resources r
+WHERE r.id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockResourceRow(ctx context.Context, id uuid.UUID) (Resource, error) {
+	row := q.db.QueryRow(ctx, lockResourceRow, id)
+	var i Resource
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Slug,
+		&i.Name,
+		&i.Type,
+		&i.Description,
+		&i.Partial,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const lockResources = `-- name: LockResources :many

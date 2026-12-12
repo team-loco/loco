@@ -37,6 +37,12 @@ UPDATE resources
 SET partial = $2, updated_at = NOW()
 WHERE id = $1;
 
+-- name: LockResourceRow :one
+SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
+FROM resources r
+WHERE r.id = $1
+FOR UPDATE;
+
 -- name: LockResources :many
 SELECT id FROM resources
 WHERE id = ANY(sqlc.arg(ids)::uuid[])
@@ -148,6 +154,10 @@ SELECT EXISTS (
 SELECT DISTINCT ON (environment_id) * FROM deployments
 WHERE resource_id = $1
 ORDER BY environment_id, created_at DESC, id DESC;
+
+-- name: ListWorkspaceResourceIDs :many
+SELECT r.id FROM resources r
+WHERE r.workspace_id = $1 AND r.id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: ListWorkspaceResourceSlugs :many
 SELECT r.id, r.slug

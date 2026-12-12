@@ -38,7 +38,7 @@ func (s *ResourceServer) ListOrgResources(
 		return nil, err
 	}
 	allWorkspaces, workspaceIDs := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
-	resourceIDs, err := grantedReadableResources(ctx, s.authz, p)
+	resourceIDs, err := readableResources(ctx, s.authz, p, grantedResourceIDs(p.Scopes))
 	if err != nil {
 		return nil, err
 	}
