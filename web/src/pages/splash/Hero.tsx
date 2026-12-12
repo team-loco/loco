@@ -1,30 +1,30 @@
 import { AgentPrompt } from "./AgentPrompt";
-import { DeployDemo } from "./DeployDemo";
+import { Globe } from "./Globe";
+import { InkUnderline } from "./Ink";
+import { Wrap } from "./primitives";
 import { SplashCtas } from "./SplashCtas";
 
 export function Hero({ onSignIn, redirecting }: { onSignIn: () => void; redirecting: boolean }) {
 	return (
-		<section className="relative isolate pt-14 sm:pt-24">
-			<div
-				aria-hidden="true"
-				className="absolute inset-x-0 top-0 bottom-[30%] -z-10 bg-[radial-gradient(color-mix(in_oklch,var(--fg)_9%,transparent)_1px,transparent_1px)] bg-size-[22px_22px] bg-top mask-[linear-gradient(#000_50%,transparent)]"
-			/>
-			<div className="mx-auto flex w-full max-w-[1160px] flex-col items-center gap-[22px] px-4 pb-16 text-center sm:px-7">
+		<section className="overflow-hidden pt-16 text-center">
+			<Wrap>
 				<AgentPrompt />
-				<h1 className="m-0 text-[clamp(44px,6.4vw,78px)] leading-[1.02] font-medium tracking-[-0.045em] text-balance">
-					From Dockerfile
-					<br />
-					to production.
+				<h1 className="mx-auto mt-7 mb-0 max-w-[1060px] text-[clamp(46px,7vw,96px)] leading-[0.98] font-medium tracking-[-0.055em] text-balance">
+					Welcome to the{" "}
+					<span className="relative inline-block text-brand">
+						next generation
+						<InkUnderline animated className="absolute inset-x-0 -bottom-[0.16em] h-[0.3em] w-full overflow-visible" />
+					</span>{" "}
+					of infrastructure.
 				</h1>
-				<p className="m-0 max-w-[540px] text-[18px] text-pretty text-fg3">
-					Run <span className="font-mono text-[16px] text-foreground">loco deploy</span> and your container is live with
-					HTTPS, rolling deploys, logs and metrics.
+				<p className="mx-auto mt-[26px] mb-0 max-w-[700px] text-[20px] text-balance text-fg2">
+					Deploy to every region. Trace every request. Own every server.
 				</p>
-				<SplashCtas onSignIn={onSignIn} redirecting={redirecting} />
-			</div>
-			<div className="mx-auto w-full max-w-[1160px] px-4 sm:px-7">
-				<DeployDemo />
-			</div>
+				<div className="mt-[30px]">
+					<SplashCtas onSignIn={onSignIn} redirecting={redirecting} />
+				</div>
+			</Wrap>
+			<Globe />
 		</section>
 	);
 }

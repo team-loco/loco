@@ -50,7 +50,7 @@ export function SpanPanel({
 }) {
 	const timePref = useTimePreferences();
 	const { color, selfTime } = useTraceResources();
-	const { tokens, text, setQuery, installation, resourceById } = useObs();
+	const { tokens, text, setQuery, installation, embedded, resourceById } = useObs();
 	const [, setOpen] = useQueryStates({ trace: parseAsString, span: parseAsString });
 	// Filtering closes the drawer so the trace list shows the result.
 	const filter = (neg: boolean, key: string, value: string) => {
@@ -138,7 +138,7 @@ export function SpanPanel({
 						<div key={fact.label} className="flex min-w-0 flex-col gap-[3px]">
 							<dt className="flex items-center justify-between gap-1 text-[11.5px] text-fg3">
 								{fact.label}
-								{fact.filter !== undefined && (
+								{fact.filter !== undefined && !embedded && (
 									<FilterActions field={fact.filter.key} value={fact.filter.value} onFilter={filter} />
 								)}
 							</dt>
@@ -234,7 +234,9 @@ export function SpanPanel({
 																</dt>
 																<dd className="m-0 min-w-0 font-mono [overflow-wrap:anywhere]">{value}</dd>
 																<dd className="m-0 flex items-center gap-0.5">
-																	<FilterActions field={key} value={value} reason={why} onFilter={filter} />
+																	{!embedded && (
+																		<FilterActions field={key} value={value} reason={why} onFilter={filter} />
+																	)}
 																</dd>
 															</div>
 														);

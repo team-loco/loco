@@ -44,13 +44,15 @@ test("hosted configuration must answer before the signed-out splash exposes its 
 	const { router } = await renderPublic(<Splash />, api);
 	await expect.element(page.getByRole("status")).toBeVisible();
 	expect(router.state.location.pathname).toBe("/");
-	await expect.element(page.getByRole("button", { name: "Onboard your agent to Loco" })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).not.toBeInTheDocument();
 	config.release({ deploymentMode: DeploymentMode.MULTI_TENANT });
-	await expect.element(page.getByRole("heading", { name: /From Dockerfile/ })).toBeVisible();
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: "Welcome to the next generation of infrastructure." }))
+		.toBeVisible();
 	expect(router.state.location.pathname).toBe("/");
-	const footer = page.getByRole("contentinfo");
-	await expect.element(footer.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-	await expect.element(footer.getByRole("link", { name: "Dashboard", exact: true })).not.toBeInTheDocument();
+	const nav = page.getByRole("banner");
+	await expect.element(nav.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+	await expect.element(nav.getByRole("link", { name: "Dashboard", exact: true })).not.toBeInTheDocument();
 });
 
 test("the agent prompt copies by click and keyboard at phone width", async () => {
@@ -63,16 +65,14 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	const prompt = "Deploy my app to Loco: https://loco.build/skills.md";
 	expect(aiGuide).toContain(prompt);
 	const onboard = page.getByRole("button", {
-		name: "Onboard your agent to Loco",
+		name: "Copy a prompt that onboards your agent to Loco",
 		exact: true,
 	});
-	await expect.element(onboard).toHaveAttribute("title", `Copies: ${prompt}`);
+	const announced = () => document.querySelector('[aria-live="polite"]')?.textContent;
+	await expect.element(onboard).toBeVisible();
+	expect(announced()).toBe("");
 	await onboard.click();
-	const copied = page.getByRole("button", {
-		name: "Copied. Paste it into your agent",
-		exact: true,
-	});
-	await expect.element(copied).toBeVisible();
+	await expect.poll(announced).toBe("Paste the prompt into your agent");
 	expect(copy).toHaveBeenLastCalledWith(prompt);
 	await expect.element(onboard).toBeVisible();
 	await page.viewport(390, 844);
@@ -83,7 +83,7 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	await userEvent.keyboard("{Enter}");
 	expect(copy).toHaveBeenCalledTimes(2);
 	expect(copy).toHaveBeenLastCalledWith(prompt);
-	await expect.element(copied).toBeVisible();
+	await expect.poll(() => copy.mock.calls.length).toBe(2);
 	await expect.element(onboard).toBeVisible();
 });
 
@@ -120,7 +120,7 @@ test("editing an invalid device code clears the approval error", async () => {
 	await expect.element(page.getByText("That code is invalid or has expired.", { exact: true })).not.toBeInTheDocument();
 });
 
-test("reduced motion exposes the completed deployment and ready-pod detail", async () => {
+function reduceMotion() {
 	const matchMedia = window.matchMedia.bind(window);
 	const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
 		const result = matchMedia(query);
@@ -130,14 +130,73 @@ test("reduced motion exposes the completed deployment and ready-pod detail", asy
 	onTestFinished(() => {
 		media.mockRestore();
 	});
-	const api = signedOutApi();
-	await renderPublic(<Splash />, api);
-	await expect.element(page.getByRole("heading", { name: /From Dockerfile/ })).toBeVisible();
-	const demo = page.elementLocator(document.querySelector("#product")!);
-	await expect.element(demo.getByText(/^Build \S+ (running|succeeded in 38s)/)).toHaveLength(1);
-	await expect.element(demo.getByText(/^Build \S+ succeeded in 38s/)).toBeVisible();
-	const region = demo.getByText("us-ca-1", { exact: true }).element().parentElement!;
-	await page.elementLocator(region.querySelector("i")!).hover();
-	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain("ready");
-	await expect.element(page.elementLocator(document.querySelector('[data-slot="tooltip-content"]')!)).toBeVisible();
+}
+
+test("reduced motion shows the globe's regions as deployed and leaves the tour paused", async () => {
+	reduceMotion();
+	await renderPublic(<Splash />, signedOutApi());
+	await expect.element(page.getByRole("img", { name: "One deploy landing in every region" })).toBeVisible();
+	await expect.poll(() => document.querySelectorAll(".sp-g-pin.live").length).toBeGreaterThan(0);
+	await expect.element(page.getByRole("button", { name: "Play" })).toBeVisible();
+});
+
+test("a signed-in visitor goes to the dashboard", async () => {
+	const api = new FakeApi()
+		.on(UserService, { whoAmI: () => ({ user: { id: "owner", email: "owner@acme.test" } }) })
+		.on(ConfigService, { getConfig: () => ({ deploymentMode: DeploymentMode.MULTI_TENANT }) });
+	const { router } = await renderPublic(<Splash />, api);
+	await expect.poll(() => router.state.location.pathname).toBe("/dashboard");
+});
+
+test("a self-hosted install sends a signed-out visitor to its login page", async () => {
+	const api = new FakeApi()
+		.on(UserService, {
+			whoAmI: () => {
+				throw new ConnectError("signed out", Code.Unauthenticated);
+			},
+		})
+		.on(ConfigService, { getConfig: () => ({ deploymentMode: DeploymentMode.SELF_HOSTED }) });
+	const { router } = await renderPublic(<Splash />, api, "/?login_hint=ada@acme.test");
+	await expect.poll(() => router.state.location.pathname).toBe("/login");
+	expect(router.state.location.search).toBe("?login_hint=ada@acme.test");
+});
+
+test("every link in the top bar points at a section on the page", async () => {
+	reduceMotion();
+	await page.viewport(1280, 720);
+	await renderPublic(<Splash />, signedOutApi());
+	const nav = page.getByRole("navigation", { name: "Sections" });
+	await expect.element(nav).toBeVisible();
+	const anchors = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a[href^="#"]')];
+	expect(anchors.map((a) => a.textContent)).toEqual(["Regions", "Architecture", "Telemetry", "Compare", "Self-host"]);
+	for (const anchor of anchors) expect(document.querySelector(anchor.getAttribute("href")!)).not.toBeNull();
+});
+
+test("the architecture diagram opens from the address and its steps write the address", async () => {
+	reduceMotion();
+	await renderPublic(<Splash />, signedOutApi());
+	const toggle = page.getByRole("button", { name: "See how it's built" });
+	await toggle.click();
+	await expect.poll(() => new URLSearchParams(location.search).get("arch")).toBe("1");
+	await page.getByRole("tab", { name: /One command, every region/ }).click();
+	await expect.poll(() => new URLSearchParams(location.search).get("step")).toBe("2");
+	await expect
+		.element(page.getByRole("tab", { name: /One command, every region/ }))
+		.toHaveAttribute("aria-selected", "true");
+	await page.getByRole("button", { name: "Hide the diagram" }).click();
+	await expect.poll(() => new URLSearchParams(location.search).get("arch")).toBeNull();
+	expect(new URLSearchParams(location.search).get("step")).toBeNull();
+});
+
+test("the sample trace has no controls that lead into the signed-in app", async () => {
+	reduceMotion();
+	await renderPublic(<Splash />, signedOutApi());
+	await expect.element(page.getByRole("tablist", { name: "Trace bottom panel" })).toBeVisible();
+	await expect.element(page.getByRole("tab", { name: /^Logs/ })).toBeVisible();
+	await expect.element(page.getByRole("tab", { name: "Infrastructure" })).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "More for this trace" }).click();
+	await expect.element(page.getByRole("menuitem", { name: /Copy as JSON/ })).toBeVisible();
+	await expect.element(page.getByRole("menuitem", { name: /Download JSON/ })).toBeVisible();
+	await expect.element(page.getByRole("menuitem", { name: /Logs for this trace/ })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("menuitem", { name: /Copy link/ })).not.toBeInTheDocument();
 });

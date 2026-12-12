@@ -51,7 +51,7 @@ export function TraceLogPanel({
 	onCollapsed: (collapsed: boolean) => void;
 }) {
 	const timePref = useTimePreferences();
-	const { goTo, installation } = useObs();
+	const { goTo, installation, embedded } = useObs();
 	const { children } = useTraceResources();
 	const [scope, setScope] = useState("trace");
 	const [minutes, setMinutes] = useState(10);
@@ -155,7 +155,7 @@ export function TraceLogPanel({
 								{more ? "+" : ""}
 							</TabsCount>
 						</TabsTrigger>
-						{!installation && (
+						{!installation && !embedded && (
 							<TabsTrigger
 								value="infra"
 								onClick={() => {
@@ -185,9 +185,11 @@ export function TraceLogPanel({
 									This span
 								</ToggleGroupItem>
 							</ToggleGroup>
-							<Button variant="link" size="sm" className="h-6 text-[11px]" onClick={openLogs}>
-								Open in Logs
-							</Button>
+							{!embedded && (
+								<Button variant="link" size="sm" className="h-6 text-[11px]" onClick={openLogs}>
+									Open in Logs
+								</Button>
+							)}
 						</>
 					)}
 					<Button
@@ -209,23 +211,33 @@ export function TraceLogPanel({
 									<LogDetail
 										row={opened}
 										title="h3"
-										onFilterToken={(token) => {
-											goTo("logs", {
-												range: { kind: "absolute", from: logs.from, to: logs.to },
-												tokens:
-													token.key === "trace" ? [token] : [{ key: "trace", value: trace.id, neg: false }, token],
-												focusTs: opened.ts,
-											});
-										}}
+										onFilterToken={
+											embedded
+												? undefined
+												: (token) => {
+														goTo("logs", {
+															range: { kind: "absolute", from: logs.from, to: logs.to },
+															tokens:
+																token.key === "trace"
+																	? [token]
+																	: [{ key: "trace", value: trace.id, neg: false }, token],
+															focusTs: opened.ts,
+														});
+													}
+										}
 										words={[]}
 										columns={[]}
-										onAround={() => {
-											goTo("logs", {
-												range: aroundWindow(opened.ts, Date.now()),
-												tokens: [{ key: "trace", value: trace.id, neg: false }],
-												focusTs: opened.ts,
-											});
-										}}
+										onAround={
+											embedded
+												? undefined
+												: () => {
+														goTo("logs", {
+															range: aroundWindow(opened.ts, Date.now()),
+															tokens: [{ key: "trace", value: trace.id, neg: false }],
+															focusTs: opened.ts,
+														});
+													}
+										}
 										onPrev={null}
 										onNext={null}
 										onClose={() => {
@@ -308,7 +320,7 @@ export function TraceLogPanel({
 											</li>
 										))}
 									</ol>
-									{more && (
+									{more && !embedded && (
 										<Button variant="link" size="sm" className="ml-3" onClick={openLogs}>
 											All lines in Logs
 										</Button>

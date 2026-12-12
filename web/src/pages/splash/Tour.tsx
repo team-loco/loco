@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/design/Button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/design/Tabs";
 
-import { Eyebrow, Section, SectionTitle } from "./primitives";
+import { Eyebrow, Section, SectionTitle, Sub } from "./primitives";
 import { TOUR, TOUR_CHAPTER_IDS } from "./tour-chapters";
 import { TourPlayer } from "./tour-player";
 
@@ -31,10 +31,8 @@ export function Tour() {
 	return (
 		<Section id="regions">
 			<Eyebrow>Multi-region</Eyebrow>
-			<SectionTitle className="mt-2.5 mb-0">Every region, one click.</SectionTitle>
-			<p className="mt-[18px] mb-0 max-w-[620px] text-[17px] text-pretty text-fg2">
-				Zero-downtime rolling updates, one region at a time.
-			</p>
+			<SectionTitle>Every region, one click.</SectionTitle>
+			<Sub>Zero-downtime rolling updates, one region at a time.</Sub>
 			<div className="mt-12">
 				<div className="flex items-start gap-[18px] max-[640px]:gap-2.5">
 					<Tabs value={TOUR.chapters[chapter]?.id ?? null} className="min-w-0 flex-1">
