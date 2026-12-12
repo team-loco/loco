@@ -146,8 +146,8 @@ export type QueryKeyKind = "attribute" | "builtin" | "reserved" | "invalid";
 /** How a query treats key in view: a built-in field, an attribute Loco sets, text that can't be a key, or a plain attribute. */
 export function queryKeyKind(key: string, view: "logs" | "traces"): QueryKeyKind {
 	if (BUILTIN_KEYS[view].has(key)) return "builtin";
-	if (key.startsWith("loco.")) return "reserved";
-	return QUERY_KEY_RE.test(key) ? "attribute" : "invalid";
+	if (!QUERY_KEY_RE.test(key)) return "invalid";
+	return key.startsWith("loco.") ? "reserved" : "attribute";
 }
 
 /** Why an attribute key can't be filtered with key:value in view, or null when it can. */

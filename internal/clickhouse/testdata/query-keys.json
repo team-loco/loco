@@ -8,6 +8,7 @@
 	{"input": {"key": "loco.workspace.id", "view": "logs"}, "want": "reserved"},
 	{"input": {"key": "loco.build.id", "view": "logs"}, "want": "reserved"},
 	{"input": {"key": "loco.", "view": "logs"}, "want": "reserved"},
+	{"input": {"key": "loco.a b", "view": "logs"}, "want": "invalid"},
 	{"input": {"key": "trace", "view": "logs"}, "want": "builtin"},
 	{"input": {"key": "resource", "view": "logs"}, "want": "builtin"},
 	{"input": {"key": "has space", "view": "logs"}, "want": "invalid"},
