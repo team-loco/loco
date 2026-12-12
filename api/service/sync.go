@@ -149,6 +149,27 @@ func (s *AgentServer) checkSyncGeneration(ctx context.Context, clusterID uuid.UU
 	return nil
 }
 
+// lockSyncGeneration holds the cluster's sync generation until the transaction ends, so a newer
+// stream cannot take over while a report of this stream writes.
+func lockSyncGeneration(ctx context.Context, qtx *genDb.Queries, clusterID uuid.UUID, generation int64) error {
+	current, err := qtx.LockClusterSyncGeneration(ctx, clusterID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return rpcerr.New(connect.CodePermissionDenied, ErrClusterRemoved)
+	}
+	if err != nil {
+		return fmt.Errorf("lock sync generation: %w", err)
+	}
+	if current != generation {
+		return rpcerr.New(connect.CodeAborted, errSyncSuperseded)
+	}
+	return nil
+}
+
+// fencedOut reports whether a report was refused because its stream no longer owns the cluster.
+func fencedOut(err error) bool {
+	return errors.Is(err, errSyncSuperseded) || errors.Is(err, ErrClusterRemoved)
+}
+
 // receiveReports admits reports independently of response writes, so bounded queues in both
 // peers cannot stop each other from draining the stream.
 func (ss *syncSession) receiveReports(
@@ -234,7 +255,8 @@ func (ss *syncSession) applyReports(ctx context.Context) {
 }
 
 // queueReport queues a report for the worker. A superseded stream ends when it sees the newer
-// generation, which drops the reports still queued.
+// generation, which drops the reports still queued; each report's writes lock the generation, so
+// one that runs before then records nothing.
 func (ss *syncSession) queueReport(
 	ctx context.Context,
 	apply func(context.Context) (settleFunc, error),
@@ -395,7 +417,7 @@ func (ss *syncSession) reject(ctx context.Context, placement genDb.Placement, er
 		Error:       err.Error(),
 	}
 	return ss.queueReport(ctx, func(ctx context.Context) (settleFunc, error) {
-		ss.server.recordApplyError(ctx, ss.clusterID, placement.ID, applied)
+		ss.server.recordApplyError(ctx, ss.clusterID, ss.generation, placement.ID, applied)
 		return ss.retryUnsent(placement.ID, placement.DesiredRevision), nil
 	})
 }
@@ -493,7 +515,7 @@ func (ss *syncSession) apply(ctx context.Context, msg *agentv1.SyncRequest) (set
 	case *agentv1.SyncRequest_InventoryChunk:
 		return ss.applyInventoryChunk(ctx, m.InventoryChunk)
 	case *agentv1.SyncRequest_Applied:
-		ss.server.recordApplied(ctx, ss.clusterID, m.Applied)
+		ss.server.recordApplied(ctx, ss.clusterID, ss.generation, m.Applied)
 		return ss.retryAfterFailedApply(m.Applied), nil
 	case *agentv1.SyncRequest_BuildStatus:
 		return ss.applyBuildStatus(ctx, m.BuildStatus)
@@ -574,7 +596,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 		return nil, err
 	}
 	builds := readBuildInventory(ctx, ss.clusterID, inventory.GetBuilds())
-	if err := ss.server.failClusterBuilds(ctx, genDb.FailClusterBuildsParams{
+	if err := ss.server.failClusterBuilds(ctx, ss.generation, genDb.FailClusterBuildsParams{
 		ClusterID:      &ss.clusterID,
 		PreviousStatus: genDb.BuildStatusRunning,
 		Held:           builds.held,
@@ -614,56 +636,30 @@ func (ss *syncSession) recordPlacementInventory(
 		observed[id] = entry
 	}
 
-	rows, err := ss.server.queries.ListClusterPlacementRevisions(ctx, ss.clusterID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("list placements for inventory: %w", err)
-	}
-
-	toSend := make([]uuid.UUID, 0)
-	for _, row := range rows {
-		entry, present := observed[row.ID]
-		observedRevision := entry.GetRevision()
-		action := diffInventory(placementRevision{
-			id:               row.ID,
-			desiredRevision:  row.DesiredRevision,
-			desiredDeleted:   row.DesiredDeleted,
-			suspended:        row.Suspended,
-			appliedRevision:  row.AppliedRevision,
-			observedRevision: observedRevision,
-			observed:         present,
-			envSecretPending: entry.GetEnvSecretPending(),
-		})
-		switch action {
-		case inventorySend:
-			if !row.SendHeld {
-				toSend = append(toSend, row.ID)
-			}
-		case inventoryMarkApplied:
-			ss.server.markApplied(ctx, ss.clusterID, row.ID, row.DesiredRevision)
-		case inventoryAhead:
-			advanced, advanceErr := ss.server.advancePastRevision(
-				ctx,
-				ss.clusterID,
-				row.ID,
-				row.DesiredRevision,
-				observedRevision,
-			)
-			if advanceErr != nil {
-				slog.ErrorContext(ctx, "failed to advance placement past cluster revision",
-					"cluster_id", ss.clusterID,
-					"placement_id", row.ID,
-					"error", advanceErr,
-				)
-				continue
-			}
-			if advanced {
-				toSend = append(toSend, row.ID)
-			}
-		case inventoryInSync:
+	var rows []genDb.ListClusterPlacementRevisionsRow
+	var toSend []uuid.UUID
+	err := withTx(ctx, ss.server.db, func(qtx *genDb.Queries) error {
+		if err := lockSyncGeneration(ctx, qtx, ss.clusterID, ss.generation); err != nil {
+			return err
 		}
-	}
-
-	if err := ss.recordJobHeldDeployments(ctx, observed); err != nil {
+		var listErr error
+		rows, listErr = qtx.ListClusterPlacementRevisions(ctx, ss.clusterID)
+		if listErr != nil {
+			return fmt.Errorf("list placements for inventory: %w", listErr)
+		}
+		toSend = make([]uuid.UUID, 0)
+		for _, row := range rows {
+			resend, recordErr := ss.recordInventoryEntry(ctx, qtx, row, observed[row.ID])
+			if recordErr != nil {
+				return recordErr
+			}
+			if resend {
+				toSend = append(toSend, row.ID)
+			}
+		}
+		return ss.recordJobHeldDeployments(ctx, qtx, observed)
+	})
+	if err != nil {
 		return nil, nil, err
 	}
 	slog.InfoContext(ctx, "inventory reconciled",
@@ -685,12 +681,43 @@ func (ss *syncSession) recordPlacementInventory(
 	return toSend, orphanIDs, nil
 }
 
-func (s *AgentServer) advancePastRevision(
+// recordInventoryEntry records what one placement's inventory entry shows and reports whether to resend it.
+func (ss *syncSession) recordInventoryEntry(
 	ctx context.Context,
+	qtx *genDb.Queries,
+	row genDb.ListClusterPlacementRevisionsRow,
+	entry *agentv1.InventoryEntry,
+) (bool, error) {
+	observedRevision := entry.GetRevision()
+	action := diffInventory(placementRevision{
+		id:               row.ID,
+		desiredRevision:  row.DesiredRevision,
+		desiredDeleted:   row.DesiredDeleted,
+		suspended:        row.Suspended,
+		appliedRevision:  row.AppliedRevision,
+		observedRevision: observedRevision,
+		observed:         entry != nil,
+		envSecretPending: entry.GetEnvSecretPending(),
+	})
+	switch action {
+	case inventorySend:
+		return !row.SendHeld, nil
+	case inventoryMarkApplied:
+		return false, markApplied(ctx, qtx, ss.clusterID, row.ID, row.DesiredRevision)
+	case inventoryAhead:
+		return advancePastRevision(ctx, qtx, ss.clusterID, row.ID, row.DesiredRevision, observedRevision)
+	case inventoryInSync:
+	}
+	return false, nil
+}
+
+func advancePastRevision(
+	ctx context.Context,
+	qtx *genDb.Queries,
 	clusterID, placementID uuid.UUID,
 	expectedRevision, observedRevision int64,
 ) (bool, error) {
-	revision, err := s.queries.AdvancePlacementPastRevision(ctx, genDb.AdvancePlacementPastRevisionParams{
+	revision, err := qtx.AdvancePlacementPastRevision(ctx, genDb.AdvancePlacementPastRevisionParams{
 		ObservedRevision: observedRevision,
 		ID:               placementID,
 		ClusterID:        clusterID,
@@ -711,20 +738,16 @@ func (s *AgentServer) advancePastRevision(
 	return true, nil
 }
 
-func (s *AgentServer) markApplied(ctx context.Context, clusterID, placementID uuid.UUID, revision int64) {
-	err := s.queries.MarkPlacementApplied(ctx, genDb.MarkPlacementAppliedParams{
+func markApplied(ctx context.Context, qtx *genDb.Queries, clusterID, placementID uuid.UUID, revision int64) error {
+	err := qtx.MarkPlacementApplied(ctx, genDb.MarkPlacementAppliedParams{
 		ID:              placementID,
 		ClusterID:       clusterID,
 		DesiredRevision: revision,
 	})
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to record applied placement",
-			"cluster_id", clusterID,
-			"placement_id", placementID,
-			"revision", revision,
-			"error", err,
-		)
+		return fmt.Errorf("record applied placement %s revision %d: %w", placementID, revision, err)
 	}
+	return nil
 }
 
 // agentReports makes the cluster's agent the producer of the events a report records.
@@ -732,7 +755,12 @@ func agentReports(ctx context.Context, clusterID uuid.UUID) context.Context {
 	return events.WithProducer(ctx, events.Producer{Type: genDb.ProducerTypeAgent, ID: &clusterID})
 }
 
-func (s *AgentServer) recordApplied(ctx context.Context, clusterID uuid.UUID, applied *agentv1.Applied) {
+func (s *AgentServer) recordApplied(
+	ctx context.Context,
+	clusterID uuid.UUID,
+	generation int64,
+	applied *agentv1.Applied,
+) {
 	ctx = agentReports(ctx, clusterID)
 	placementID, err := uuid.Parse(applied.GetPlacementId())
 	if err != nil {
@@ -742,46 +770,49 @@ func (s *AgentServer) recordApplied(ctx context.Context, clusterID uuid.UUID, ap
 		)
 		return
 	}
+	if applied.GetError() != "" {
+		s.recordApplyError(ctx, clusterID, generation, placementID, applied)
+		return
+	}
 	revision := applied.GetRevision()
-
-	if applied.GetError() == "" {
-		removed, deleteErr := s.queries.DeleteAppliedPlacement(ctx, genDb.DeleteAppliedPlacementParams{
+	var removed int32
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if lockErr := lockSyncGeneration(ctx, qtx, clusterID, generation); lockErr != nil {
+			return lockErr
+		}
+		var deleteErr error
+		removed, deleteErr = qtx.DeleteAppliedPlacement(ctx, genDb.DeleteAppliedPlacementParams{
 			ID:              placementID,
 			ClusterID:       clusterID,
 			DesiredRevision: revision,
 		})
 		if deleteErr != nil {
-			slog.ErrorContext(
-				ctx,
-				"failed to remove deleted placement",
-				"placement_id",
-				placementID,
-				"error",
-				deleteErr,
-			)
-			return
+			return fmt.Errorf("remove deleted placement: %w", deleteErr)
 		}
 		if removed > 0 {
-			slog.InfoContext(
-				ctx,
-				"placement removed from cluster",
-				"placement_id",
-				placementID,
-				"cluster_id",
-				clusterID,
-			)
-			return
+			return nil
 		}
-		s.markApplied(ctx, clusterID, placementID, revision)
-		return
+		return markApplied(ctx, qtx, clusterID, placementID, revision)
+	})
+	switch {
+	case fencedOut(err):
+	case err != nil:
+		slog.ErrorContext(ctx, "failed to record applied placement",
+			"cluster_id", clusterID,
+			"placement_id", placementID,
+			"revision", revision,
+			"error", err,
+		)
+	case removed > 0:
+		slog.InfoContext(ctx, "placement removed from cluster", "placement_id", placementID, "cluster_id", clusterID)
 	}
-
-	s.recordApplyError(ctx, clusterID, placementID, applied)
 }
 
 func (s *AgentServer) recordApplyError(
 	ctx context.Context,
-	clusterID, placementID uuid.UUID,
+	clusterID uuid.UUID,
+	generation int64,
+	placementID uuid.UUID,
 	applied *agentv1.Applied,
 ) {
 	revision := applied.GetRevision()
@@ -800,6 +831,9 @@ func (s *AgentServer) recordApplyError(
 			genDb.LockPlacementResourceParams{ID: placementID, ClusterID: clusterID},
 		); resourceErr != nil && !errors.Is(resourceErr, pgx.ErrNoRows) {
 			return fmt.Errorf("lock apply resource: %w", resourceErr)
+		}
+		if lockErr := lockSyncGeneration(ctx, qtx, clusterID, generation); lockErr != nil {
+			return lockErr
 		}
 
 		row, setErr := qtx.SetPlacementApplyError(ctx, genDb.SetPlacementApplyErrorParams{
@@ -825,7 +859,7 @@ func (s *AgentServer) recordApplyError(
 		return advancePlacementStatus(ctx, qtx, *row.DeploymentID, clusterID, genDb.PlacementStatusFailed,
 			live, cause)
 	})
-	if err != nil {
+	if err != nil && !fencedOut(err) {
 		slog.ErrorContext(ctx, "failed to record apply error", "placement_id", placementID, "error", err)
 	}
 }

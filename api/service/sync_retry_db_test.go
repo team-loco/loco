@@ -37,7 +37,7 @@ func TestPermanentApplyFailuresWaitBeforeAnotherInventorySendsThem(t *testing.T)
 		Revision:    placement.DesiredRevision,
 		Error:       testApplyFailure,
 	}
-	server.recordApplied(t.Context(), f.clusterID, failed)
+	server.recordApplied(t.Context(), f.clusterID, 0, failed)
 	if sent := f.sendPending(t, server); len(sent) != 0 {
 		t.Fatalf("fresh session resent %d permanently failed placements before its retry time", len(sent))
 	}
@@ -58,7 +58,7 @@ func TestPermanentApplyFailuresWaitBeforeAnotherInventorySendsThem(t *testing.T)
 	if sent != 1 {
 		t.Fatalf("expired backoff sent %d placements, want 1", sent)
 	}
-	server.recordApplied(t.Context(), f.clusterID, failed)
+	server.recordApplied(t.Context(), f.clusterID, 0, failed)
 	if err := session.reconcileInventory(t.Context(), inventory); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestPermanentApplyFailuresWaitBeforeAnotherInventorySendsThem(t *testing.T)
 	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
 		t.Fatal(err)
 	}
-	server.recordApplied(t.Context(), f.clusterID, failed)
+	server.recordApplied(t.Context(), f.clusterID, 0, failed)
 	if err := session.sendPendingPlacements(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +88,7 @@ func TestRetryingApplyErrorsDoNotDeferDelivery(t *testing.T) {
 	server.recordApplied(
 		t.Context(),
 		f.clusterID,
+		0,
 		&agentv1.Applied{
 			PlacementId: placement.ID.String(),
 			Revision:    placement.DesiredRevision,
@@ -114,6 +115,7 @@ func TestCurrentInventoryRecoversDuringApplyBackoff(t *testing.T) {
 	server.recordApplied(
 		t.Context(),
 		f.clusterID,
+		0,
 		&agentv1.Applied{PlacementId: placement.ID.String(), Revision: placement.DesiredRevision, Error: "apply error"},
 	)
 	session := newSyncSession(server, f.clusterID, skipKeptWorkspaces(func(_ *agentv1.SyncResponse) error {
@@ -147,7 +149,7 @@ func TestPlacementFailsOnceItRunsOutOfApplyAttempts(t *testing.T) {
 		Error:       testApplyFailure,
 	}
 
-	server.recordApplied(t.Context(), f.clusterID, failed)
+	server.recordApplied(t.Context(), f.clusterID, 0, failed)
 	got := f.placement(t, f.clusterID)
 	if got.ApplyAttempts != 1 || got.ApplyFailed || got.RetryAfter == nil {
 		t.Fatalf(
@@ -162,7 +164,7 @@ func TestPlacementFailsOnceItRunsOutOfApplyAttempts(t *testing.T) {
 	}
 
 	f.expireRetry(t)
-	server.recordApplied(t.Context(), f.clusterID, failed)
+	server.recordApplied(t.Context(), f.clusterID, 0, failed)
 	got = f.placement(t, f.clusterID)
 	if got.ApplyAttempts != 2 || !got.ApplyFailed || got.RetryAfter != nil {
 		t.Fatalf(
@@ -210,6 +212,7 @@ func TestApplyRetryWaitsTheConfiguredDelay(t *testing.T) {
 	server.recordApplied(
 		t.Context(),
 		f.clusterID,
+		0,
 		&agentv1.Applied{PlacementId: placement.ID.String(), Revision: placement.DesiredRevision, Error: "apply error"},
 	)
 	var waited int32

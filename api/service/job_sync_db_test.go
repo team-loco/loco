@@ -524,6 +524,7 @@ func TestDeploymentHistoryKeepsVersionsTheInventoryHolds(t *testing.T) {
 	ctx := context.Background()
 	f.supersedeVersion(t)
 	session := newSyncSession(f.server, f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+	session.generation = f.generation
 	inventory := func(held ...string) {
 		t.Helper()
 		if _, _, err := session.recordPlacementInventory(ctx, &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{

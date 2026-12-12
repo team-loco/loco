@@ -40,7 +40,7 @@ func TestLateAckNeverAcksNewerRevision(t *testing.T) {
 	}
 	p := f.placement(t, f.clusterID)
 
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 1))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 1))
 	if got := f.placement(t, f.clusterID); got.AppliedRevision != 0 {
 		t.Fatalf("applied revision after a late ack = %d, want 0", got.AppliedRevision)
 	}
@@ -48,12 +48,12 @@ func TestLateAckNeverAcksNewerRevision(t *testing.T) {
 		t.Fatalf("deployment status after a late ack = %s, want pending", status)
 	}
 
-	server.recordApplied(ctx, f.otherCluster, applied(p.ID, 2))
+	server.recordApplied(ctx, f.otherCluster, 0, applied(p.ID, 2))
 	if got := f.placement(t, f.clusterID); got.AppliedRevision != 0 {
 		t.Fatal("an ack from another cluster was accepted")
 	}
 
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 2))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 2))
 	if got := f.placement(t, f.clusterID); got.AppliedRevision != 2 {
 		t.Fatalf("applied revision = %d, want 2", got.AppliedRevision)
 	}
@@ -74,7 +74,7 @@ func TestApplyErrorFailsDeploymentOnlyWhenNotRetrying(t *testing.T) {
 	}
 	p := f.placement(t, f.clusterID)
 
-	server.recordApplied(ctx, f.clusterID, &agentv1.Applied{
+	server.recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 		PlacementId: p.ID.String(), Revision: 1, Error: "conflict", Retrying: true,
 	})
 	got := f.placement(t, f.clusterID)
@@ -85,7 +85,7 @@ func TestApplyErrorFailsDeploymentOnlyWhenNotRetrying(t *testing.T) {
 		t.Fatalf("deployment status while retrying = %s, want pending", status)
 	}
 
-	server.recordApplied(ctx, f.clusterID, &agentv1.Applied{
+	server.recordApplied(ctx, f.clusterID, 0, &agentv1.Applied{
 		PlacementId: p.ID.String(), Revision: 1, Error: "invalid spec",
 	})
 	if status := f.deploymentStatus(t, id); status != genDb.DeploymentStatusFailed {
@@ -106,7 +106,7 @@ func TestDeletedPlacementIsKeptUntilTheDeleteIsAcked(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 	p := f.placement(t, f.clusterID)
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 1))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 1))
 
 	err := withTx(ctx, f.pool, func(qtx *genDb.Queries) error {
 		if removeErr := removeResourcePlacements(ctx, qtx, f.resourceID); removeErr != nil {
@@ -127,12 +127,12 @@ func TestDeletedPlacementIsKeptUntilTheDeleteIsAcked(t *testing.T) {
 		t.Fatalf("tombstone still references deployment %v", *tombstone.DeploymentID)
 	}
 
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 1))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 1))
 	if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id = $1`); n != 1 {
 		t.Fatal("a stale ack removed the tombstone")
 	}
 
-	server.recordApplied(ctx, f.clusterID, applied(p.ID, 2))
+	server.recordApplied(ctx, f.clusterID, 0, applied(p.ID, 2))
 	if n := f.count(t, `SELECT count(*) FROM placements WHERE resource_id = $1`); n != 0 {
 		t.Fatal("tombstone not removed after the delete was acked")
 	}
@@ -165,17 +165,17 @@ func TestLateDeleteReportsPreserveReenabledAndRecreatedPlacements(t *testing.T) 
 	if reenabled.ID != original.ID || reenabled.DesiredRevision <= deleted.DesiredRevision {
 		t.Fatalf("reenabled placement = %+v, want a newer revision of %s", reenabled, original.ID)
 	}
-	server.recordApplied(ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	server.recordApplied(ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 	if got := f.placement(t, f.clusterID); got.ID != reenabled.ID || got.DesiredDeleted || got.AppliedRevision != 0 {
 		t.Fatalf("late delete report changed the reenabled placement: %+v", got)
 	}
 	deleted = stop()
-	server.recordApplied(ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	server.recordApplied(ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 	recreated := deploy()
 	if recreated.ID == original.ID {
 		t.Fatal("acknowledged deletion did not release the placement identity")
 	}
-	server.recordApplied(ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
+	server.recordApplied(ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
 	if got := f.placement(t, f.clusterID); got.ID != recreated.ID || got.DesiredDeleted || got.AppliedRevision != 0 {
 		t.Fatalf("late delete report changed the recreated placement: %+v", got)
 	}

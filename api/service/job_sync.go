@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"buf.build/go/protovalidate"
-	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -22,7 +21,6 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 // applyJobRun records a run report and acknowledges it once the commit holds.
@@ -60,6 +58,7 @@ func (ss *syncSession) applyJobMissed(ctx context.Context, report *agentv1.JobMi
 // recordJobHeldDeployments records the deployments the inventory's job placements still run Jobs of.
 func (ss *syncSession) recordJobHeldDeployments(
 	ctx context.Context,
+	qtx *genDb.Queries,
 	observed map[uuid.UUID]*agentv1.InventoryEntry,
 ) error {
 	held := map[string][]string{}
@@ -72,7 +71,7 @@ func (ss *syncSession) recordJobHeldDeployments(
 	if err != nil {
 		return fmt.Errorf("encode held job deployments: %w", err)
 	}
-	if err := ss.server.queries.SetJobHeldDeployments(ctx, genDb.SetJobHeldDeploymentsParams{
+	if err := qtx.SetJobHeldDeployments(ctx, genDb.SetJobHeldDeploymentsParams{
 		ClusterID: ss.clusterID, Held: encoded,
 	}); err != nil {
 		return fmt.Errorf("record held job deployments: %w", err)
@@ -224,15 +223,8 @@ func lockJobPlacement(
 	if err != nil {
 		return genDb.GetJobPlacementRow{}, false, fmt.Errorf("lock job placement: %w", err)
 	}
-	current, err := qtx.LockClusterSyncGeneration(ctx, clusterID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return genDb.GetJobPlacementRow{}, false, rpcerr.New(connect.CodePermissionDenied, ErrClusterRemoved)
-	}
-	if err != nil {
-		return genDb.GetJobPlacementRow{}, false, fmt.Errorf("lock sync generation: %w", err)
-	}
-	if current != generation {
-		return genDb.GetJobPlacementRow{}, false, rpcerr.New(connect.CodeAborted, errSyncSuperseded)
+	if err := lockSyncGeneration(ctx, qtx, clusterID, generation); err != nil {
+		return genDb.GetJobPlacementRow{}, false, err
 	}
 	return placement, placement.ResourceType == genDb.ResourceTypeJob, nil
 }
