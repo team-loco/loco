@@ -249,7 +249,7 @@ capabilities:
 {{- end }}
 {{- end }}
 {{- with $.Values.api.github.appId }}
-{{- $_ := set $settings "LOCO_GITHUB_APP_ID" . }}
+{{- $_ := set $settings "LOCO_GITHUB_APP_ID" (int64 . | toString) }}
 {{- end }}
 {{- range $key, $env := dict "appSlug" "LOCO_GITHUB_APP_SLUG" "clientId" "LOCO_GITHUB_CLIENT_ID" }}
 {{- with index $.Values.api.github $key }}
