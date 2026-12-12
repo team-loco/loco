@@ -91,7 +91,8 @@ func (s *AgentServer) recordJobRun(
 	ctx = agentReports(ctx, clusterID)
 	discarded := deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED
 	saved := discarded
-	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err := inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		placement, found, err := lockJobPlacement(ctx, qtx, clusterID, generation, report.GetPlacementId())
 		if err != nil || !found {
 			return err
@@ -137,7 +138,7 @@ func (s *AgentServer) recordJobRun(
 			}
 		}
 		saved = jobRunOutcome(run.after)
-		return recordRegionStatuses(ctx, qtx, placement.ResourceID, ClusterSilentAfter(s.heartbeatInterval))
+		return recordRegionStatuses(ctx, tx, placement.ResourceID, ClusterSilentAfter(s.heartbeatInterval))
 	})
 	if err != nil {
 		return 0, fmt.Errorf("record job run %s: %w", report.GetJobUid(), err)

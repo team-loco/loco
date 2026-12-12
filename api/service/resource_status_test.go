@@ -32,11 +32,11 @@ func regionRow(
 	status genDb.PlacementStatus,
 	ready int32,
 	regionStatus resourcev1.ResourceStatus,
-) genDb.ListRegionStatusesForResourcesRow {
+) regionStatusRow {
 	heartbeat := testStatusNow.Add(-testFreshHeartbeat)
 	reported := testStatusNow.Add(-testFreshHeartbeat)
 	health := clusterHealthHealthy
-	return genDb.ListRegionStatusesForResourcesRow{
+	return regionStatusRow{
 		ResourceID:      uuid.New(),
 		EnvironmentID:   uuid.New(),
 		EnvironmentSlug: "production",
@@ -75,8 +75,8 @@ func TestRegionStatus(t *testing.T) {
 	deploying := resourcev1.ResourceStatus_RESOURCE_STATUS_DEPLOYING
 	unavailable := resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE
 	unknown := resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN
-	clusterCause := func(cause string) func() genDb.ListRegionStatusesForResourcesRow {
-		return func() genDb.ListRegionStatusesForResourcesRow {
+	clusterCause := func(cause string) func() regionStatusRow {
+		return func() regionStatusRow {
 			row := regionRow(genDb.PlacementStatusRunning, 2, unknown)
 			row.StatusCause = cause
 			return row
@@ -85,13 +85,13 @@ func TestRegionStatus(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		row     func() genDb.ListRegionStatusesForResourcesRow
+		row     func() regionStatusRow
 		want    resourcev1.ResourceStatus
 		message string
 	}{
 		{
 			name: "source build before placement",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusPending, 0, deploying)
 				row.Placed = false
 				row.StatusUpdatedAt = nil
@@ -102,21 +102,21 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "healthy region keeps its replicas' problem to itself",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusRunning, 2, healthy)
 			},
 			want: healthy,
 		},
 		{
 			name: "surge replicas during a rollout",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusDeploying, 3, healthy)
 			},
 			want: healthy,
 		},
 		{
 			name: "running deployment whose pods all crashed",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusRunning, 0, unavailable)
 			},
 			want:    unavailable,
@@ -124,7 +124,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "running deployment that lost a replica",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusRunning, 1, degraded)
 			},
 			want:    degraded,
@@ -132,7 +132,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "every replica ready but one restarted within the health window",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusDegraded, 2, degraded)
 			},
 			want:    degraded,
@@ -140,7 +140,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "service stopped after too many restarts",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusCrashed, 0, unavailable)
 			},
 			want:    unavailable,
@@ -148,7 +148,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "first rollout before any replica is ready",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				return regionRow(genDb.PlacementStatusDeploying, 0, deploying)
 			},
 			want:    deploying,
@@ -156,7 +156,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "pending deployment the agent has not reported on",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusDeploying, 0, deploying)
 				row.StatusUpdatedAt = nil
 				row.Problem = []byte(`null`)
@@ -166,7 +166,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "redeploy while the previous replicas still serve",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusDeploying, 2, healthy)
 				row.Replicas = replicasJSON(uuid.New(), 2)
 				return row
@@ -175,7 +175,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "failed redeploy while the previous replicas still serve",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusFailed, 2, healthy)
 				row.Replicas = replicasJSON(uuid.New(), 2)
 				row.Problem = []byte(
@@ -189,7 +189,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "failed deployment with nothing serving",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusFailed, 0, unavailable)
 				row.Problem = []byte(
 					`{"reason":"deploy_timeout","detail":"` + testFailureMessage + `"}`,
@@ -208,7 +208,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "cluster that never heartbeated",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := clusterCause(statusCauseClusterNeverReported)()
 				row.LastHeartbeat = nil
 				return row
@@ -224,7 +224,7 @@ func TestRegionStatus(t *testing.T) {
 		},
 		{
 			name: "cluster that does not serve the app domains",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusRunning, 2, degraded)
 				row.StatusCause = statusCauseDomainsUnserved
 				row.UnservedDomains = []string{"a.example.com", "b.example.com"}
@@ -265,7 +265,7 @@ func TestRegionStatusRejectsBrokenInvariants(t *testing.T) {
 	unavailable := resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE
 	tests := []struct {
 		name string
-		row  genDb.ListRegionStatusesForResourcesRow
+		row  regionStatusRow
 		want error
 	}{
 		{
@@ -285,7 +285,7 @@ func TestRegionStatusRejectsBrokenInvariants(t *testing.T) {
 		},
 		{
 			name: "deployment with no desired replicas",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusRunning, 0, unavailable)
 				row.DesiredReplicas = 0
 				return row
@@ -294,7 +294,7 @@ func TestRegionStatusRejectsBrokenInvariants(t *testing.T) {
 		},
 		{
 			name: "active deployment without a placement",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusRunning, 0, unavailable)
 				row.Placed = false
 				return row
@@ -308,7 +308,7 @@ func TestRegionStatusRejectsBrokenInvariants(t *testing.T) {
 		},
 		{
 			name: "unrecognized region status",
-			row: func() genDb.ListRegionStatusesForResourcesRow {
+			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusRunning, 2, healthy)
 				row.Status = ""
 				return row

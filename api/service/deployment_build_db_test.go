@@ -541,7 +541,8 @@ func TestABuildingDeploymentShowsTheServingReplicas(t *testing.T) {
 		previous.GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_RUNNING {
 		t.Fatalf("serving placement = %v, want running and no longer the region's desired deployment", previous)
 	}
-	statuses, err := (&ResourceServer{queries: f.queries}).environmentStatuses(f.ctx, []uuid.UUID{f.resourceID})
+	server := &ResourceServer{db: f.pool, queries: f.queries}
+	statuses, err := server.environmentStatuses(f.ctx, []uuid.UUID{f.resourceID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +568,8 @@ func TestAFailedBuildLeavesTheRollingDeploymentLive(t *testing.T) {
 	if got := f.deploymentStatus(t, rolling); got != genDb.DeploymentStatusDeploying {
 		t.Fatalf("rolling deployment = %s, want deploying", got)
 	}
-	statuses, err := (&ResourceServer{queries: f.queries}).environmentStatuses(f.ctx, []uuid.UUID{f.resourceID})
+	server := &ResourceServer{db: f.pool, queries: f.queries}
+	statuses, err := server.environmentStatuses(f.ctx, []uuid.UUID{f.resourceID})
 	if err != nil {
 		t.Fatal(err)
 	}

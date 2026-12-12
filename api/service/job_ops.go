@@ -175,7 +175,8 @@ func (s *ResourceServer) SetJobPaused(
 	if err != nil {
 		return nil, err
 	}
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		spec, lockErr := lockJob(ctx, qtx, res, env.ID)
 		if lockErr != nil {
 			return lockErr
@@ -207,7 +208,7 @@ func (s *ResourceServer) SetJobPaused(
 		if renderErr := rerenderJobPlacements(ctx, qtx, res, env.ID, s.defaults); renderErr != nil {
 			return renderErr
 		}
-		if statusErr := recordRegionStatuses(ctx, qtx, res.ID, s.clusterSilentAfter); statusErr != nil {
+		if statusErr := recordRegionStatuses(ctx, tx, res.ID, s.clusterSilentAfter); statusErr != nil {
 			return statusErr
 		}
 		name := audit.ResourceResumed
