@@ -15062,10 +15062,6 @@
             "type": "integer",
             "title": "missing_clusters",
             "format": "int32"
-          },
-          "oldestReportedAt": {
-            "title": "oldest_reported_at",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "AllocationCoverage",

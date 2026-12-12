@@ -91,7 +91,6 @@ type AllocationCoverage struct {
 	ReportingClusters int32                  `protobuf:"varint,1,opt,name=reporting_clusters,json=reportingClusters,proto3" json:"reporting_clusters,omitempty"`
 	StaleClusters     int32                  `protobuf:"varint,2,opt,name=stale_clusters,json=staleClusters,proto3" json:"stale_clusters,omitempty"`
 	MissingClusters   int32                  `protobuf:"varint,3,opt,name=missing_clusters,json=missingClusters,proto3" json:"missing_clusters,omitempty"`
-	OldestReportedAt  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=oldest_reported_at,json=oldestReportedAt,proto3" json:"oldest_reported_at,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -147,13 +146,6 @@ func (x *AllocationCoverage) GetMissingClusters() int32 {
 	return 0
 }
 
-func (x *AllocationCoverage) GetOldestReportedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.OldestReportedAt
-	}
-	return nil
-}
-
 var File_loco_capacity_v1_capacity_proto protoreflect.FileDescriptor
 
 const file_loco_capacity_v1_capacity_proto_rawDesc = "" +
@@ -163,12 +155,11 @@ const file_loco_capacity_v1_capacity_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
 	"\vreported_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"reportedAt\x12\x14\n" +
-	"\x05stale\x18\x03 \x01(\bR\x05stale\"\xdf\x01\n" +
+	"\x05stale\x18\x03 \x01(\bR\x05stale\"\x95\x01\n" +
 	"\x12AllocationCoverage\x12-\n" +
 	"\x12reporting_clusters\x18\x01 \x01(\x05R\x11reportingClusters\x12%\n" +
 	"\x0estale_clusters\x18\x02 \x01(\x05R\rstaleClusters\x12)\n" +
-	"\x10missing_clusters\x18\x03 \x01(\x05R\x0fmissingClusters\x12H\n" +
-	"\x12oldest_reported_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x10oldestReportedAtB>Z<github.com/team-loco/loco/gen/go/loco/capacity/v1;capacityv1b\x06proto3"
+	"\x10missing_clusters\x18\x03 \x01(\x05R\x0fmissingClustersB>Z<github.com/team-loco/loco/gen/go/loco/capacity/v1;capacityv1b\x06proto3"
 
 var (
 	file_loco_capacity_v1_capacity_proto_rawDescOnce sync.Once
@@ -190,12 +181,11 @@ var file_loco_capacity_v1_capacity_proto_goTypes = []any{
 }
 var file_loco_capacity_v1_capacity_proto_depIdxs = []int32{
 	2, // 0: loco.capacity.v1.AllocationSample.reported_at:type_name -> google.protobuf.Timestamp
-	2, // 1: loco.capacity.v1.AllocationCoverage.oldest_reported_at:type_name -> google.protobuf.Timestamp
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_loco_capacity_v1_capacity_proto_init() }
