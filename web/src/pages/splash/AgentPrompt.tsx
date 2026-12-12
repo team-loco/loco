@@ -1,8 +1,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 
-import { Button } from "@/components/design/Button";
 import { useCopy } from "@/hooks/useCopy";
-import "./AgentPrompt.css";
+import "./splash.css";
 
 const CLAUDE_CODE_PATH =
 	"M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z";
@@ -15,43 +14,44 @@ const AGENT_PROMPT = "Deploy my app to Loco: https://loco.build/skills.md";
 
 export function AgentPrompt() {
 	const [copied, copy] = useCopy(1600);
+	const done = copied !== null;
 	return (
-		<Button
-			variant="outline"
+		<button
+			type="button"
 			className="sp-agent"
-			title={`Copies: ${AGENT_PROMPT}`}
+			aria-label="Copy a prompt that onboards your agent to Loco"
+			data-copied={done ? "" : undefined}
 			onClick={() => {
 				copy("agent", AGENT_PROMPT);
 			}}
 		>
-			<span className="sp-agent-t" aria-live="polite">
-				{copied === null ? "Onboard your agent to Loco" : "Copied. Paste it into your agent"}
+			<span className="sp-agent-slot">
+				<span className="sp-agent-t1">Onboard your agent to Loco</span>
+				<span className="sp-agent-t2">Paste the prompt into your agent</span>
 			</span>
-			<span className="sp-agent-ics" aria-hidden>
+			<span className="sp-agent-ics" aria-hidden="true">
 				<span className="sp-agent-ic">
-					<svg viewBox="0 0 24 24" width={15} height={15} className="size-[15px]" role="img" aria-label="Claude Code">
+					<svg viewBox="0 0 24 24" width={15} height={15}>
 						<path fillRule="evenodd" clipRule="evenodd" fill="#D97757" d={CLAUDE_CODE_PATH} />
 					</svg>
 				</span>
 				<span className="sp-agent-ic">
-					<svg viewBox="0 0 24 24" width={15} height={15} className="size-[15px]" role="img" aria-label="Codex">
+					<svg viewBox="0 0 24 24" width={15} height={15}>
 						<path fillRule="evenodd" clipRule="evenodd" fill="var(--fg)" d={CODEX_PATH} />
 					</svg>
 				</span>
 				<span className="sp-agent-ic">
-					<svg
-						viewBox="0 0 466.73 532.09"
-						width={14}
-						height={14}
-						className="size-[14px]"
-						role="img"
-						aria-label="Cursor"
-					>
+					<svg viewBox="0 0 466.73 532.09" width={14} height={14}>
 						<path fill="var(--fg)" d={CURSOR_PATH} />
 					</svg>
 				</span>
-				<span className="sp-agent-ic">{copied === null ? <CopyIcon /> : <CheckIcon />}</span>
+				<span className="sp-agent-ic sp-agent-cp">
+					{done ? <CheckIcon className="size-[13px]" /> : <CopyIcon className="size-[13px]" />}
+				</span>
 			</span>
-		</Button>
+			<span className="sr-only" aria-live="polite">
+				{done ? "Paste the prompt into your agent" : ""}
+			</span>
+		</button>
 	);
 }

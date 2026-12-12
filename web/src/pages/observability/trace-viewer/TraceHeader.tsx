@@ -51,7 +51,7 @@ export function TraceHeader({
 	trace: TraceSummary | undefined;
 	traceId: string;
 	arriving: boolean;
-	onClose: () => void;
+	onClose?: (() => void) | undefined;
 	highlight: string | null;
 	pinned: string | null;
 	onHover: (service: string | null) => void;
@@ -359,9 +359,11 @@ export function TraceHeader({
 						</DropdownMenuContent>
 					</DropdownMenu>
 				)}
-				<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
-					<XIcon />
-				</Button>
+				{onClose !== undefined && (
+					<Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+						<XIcon />
+					</Button>
+				)}
 			</div>
 		</header>
 	);

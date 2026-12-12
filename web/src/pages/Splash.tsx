@@ -8,13 +8,14 @@ import { AppLoading } from "@/context/AppLoader";
 import { useMultiTenant } from "@/hooks/useMultiTenant";
 
 import { Architecture } from "./splash/Architecture";
-import { Features } from "./splash/Features";
-import { GetStarted } from "./splash/GetStarted";
+import { Compare } from "./splash/Compare";
+import { End } from "./splash/End";
 import { Hero } from "./splash/Hero";
-import { Section, SectionTitle } from "./splash/primitives";
-import { SplashCtas } from "./splash/SplashCtas";
+import { SelfHost } from "./splash/SelfHost";
 import { SplashFooter } from "./splash/SplashFooter";
 import { SplashNav } from "./splash/SplashNav";
+import { Start } from "./splash/Start";
+import { Telemetry } from "./splash/Telemetry";
 import { Tour } from "./splash/Tour";
 
 export function Splash() {
@@ -42,18 +43,17 @@ export function Splash() {
 	};
 
 	return (
-		<div className="flex min-h-screen flex-col overflow-x-clip bg-background text-lg leading-[1.55] text-foreground">
+		<div className="flex min-h-screen flex-col overflow-x-clip bg-background text-[15px] leading-normal text-foreground">
 			<SplashNav onSignIn={startSignIn} redirecting={redirecting} />
 			<Hero onSignIn={startSignIn} redirecting={redirecting} />
 			<Tour />
-			<GetStarted />
-			<Features />
 			<Architecture />
-			<Section className="flex flex-col items-center pb-[120px] text-center">
-				<SectionTitle className="mb-7">Ship something today.</SectionTitle>
-				<SplashCtas onSignIn={startSignIn} redirecting={redirecting} />
-			</Section>
-			<SplashFooter onSignIn={startSignIn} redirecting={redirecting} />
+			<Telemetry />
+			<Compare />
+			<SelfHost />
+			<Start />
+			<End onSignIn={startSignIn} redirecting={redirecting} />
+			<SplashFooter />
 		</div>
 	);
 }

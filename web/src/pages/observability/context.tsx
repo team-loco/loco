@@ -65,7 +65,7 @@ export interface GoToOptions {
 	span?: string | undefined;
 }
 
-interface ObsContextValue {
+export interface ObsContextValue {
 	/** Empty in the installation scope. */
 	orgId: string;
 	/** Empty in the installation scope. */
@@ -99,7 +99,7 @@ interface ObsContextValue {
 	refresh: () => void;
 }
 
-const ObsContext = createContext<ObsContextValue | null>(null);
+export const ObsContext = createContext<ObsContextValue | null>(null);
 
 /** The range and query every observability page keeps in the URL, or undefined while the maximum range loads. */
 function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId: string | null) {

@@ -1,13 +1,13 @@
 /** The screen recording behind the splash tour; each chapter starts `start` seconds in. */
 export const TOUR = {
-	src: "/media/loco-tour.mp4",
-	poster: "/media/loco-tour.jpg",
-	duration: 78.4,
+	src: "/media/loco-tour-v2.mp4",
+	poster: "/media/loco-tour-v2.jpg",
+	duration: 73.95,
 	chapters: [
 		{ id: "deploy", label: "Deploy", start: 0 },
-		{ id: "scale", label: "Scale", start: 23.51 },
-		{ id: "observe", label: "Observe", start: 47.98 },
-		{ id: "rollback", label: "Roll back", start: 63.37 },
+		{ id: "scale", label: "Scale", start: 19.65 },
+		{ id: "observe", label: "Observe", start: 43.96 },
+		{ id: "rollback", label: "Roll back", start: 57.97 },
 	],
 } as const;
 
