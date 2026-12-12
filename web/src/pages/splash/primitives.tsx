@@ -24,7 +24,7 @@ export function Section({
 }
 
 export function Eyebrow({ children }: { children: string }) {
-	return <span className="block text-[13.5px] font-medium text-brand">{children}</span>;
+	return <span className="block text-[13.5px] leading-[22.5px] font-medium text-brand">{children}</span>;
 }
 
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string | undefined }) {

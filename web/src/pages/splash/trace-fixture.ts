@@ -37,6 +37,17 @@ const LOGS: readonly (readonly [number, string, string, LogLevel])[] = [
 	[79.8, "rendered /products", "0c", LogLevel.INFO],
 ];
 
+function attributesOf(service: string, name: string): Record<string, string> {
+	if (service === "postgres") return { "db.system": "postgresql", "db.operation": "SELECT" };
+	if (name.includes("/") && !name.startsWith("GET")) {
+		return { "rpc.system": "grpc", "rpc.service": name.split("/")[0] ?? "" };
+	}
+	if (name.startsWith("GET")) {
+		return { "http.request.method": "GET", "http.route": "/products", "http.response.status_code": "200" };
+	}
+	return {};
+}
+
 const spanId = (id: string) => id.padStart(16, "0");
 
 /** A finished request through the gateway, a web app, an API and a database, as the trace viewer receives it. */
@@ -58,6 +69,7 @@ export function demoTrace(now: number): { trace: TraceSummary; logs: LogEntry[] 
 			startTime: stamp(offset),
 			durationNanos: BigInt(Math.round(duration * 1_000_000)),
 			statusCode: "Ok",
+			spanAttributes: attributesOf(service, name),
 			resourceAttributes:
 				service === GATEWAY
 					? { "service.name": service, "loco.platform.component": service }
