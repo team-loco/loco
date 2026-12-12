@@ -40,7 +40,7 @@ func TestQueryKeyCases(t *testing.T) {
 func queryKeyKind(key, view string) string {
 	builtin, validate := logFields, ValidateLogFilter
 	if view == "traces" {
-		builtin, validate = TraceFields, ValidateTraceFilter
+		builtin, validate = traceFields, ValidateTraceFilter
 	}
 	if builtin[key] {
 		return "builtin"
