@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	apiDb "github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -32,6 +34,90 @@ const (
 	statusCauseDomainsUnserved      = "domains_unserved"
 )
 
+// regionStatusesSQL selects each region of resource_region_inputs i with its status_cause, status and
+// status_since, derived by region_status_cause, region_status and region_status_since, for clusters
+// silent after $2 seconds. A caller adds its WHERE on i.
+const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
+    region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
+      i.status_updated_at, i.last_heartbeat) AS status_since
+  FROM resource_region_inputs i
+  CROSS JOIN LATERAL (
+    SELECT region_status_cause(
+      i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
+      i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
+    ) AS cause
+    -- OFFSET 0 derives the cause and status once per region, not once per reference.
+    OFFSET 0
+  ) c
+  CROSS JOIN LATERAL (
+    SELECT region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
+    OFFSET 0
+  ) s`
+
+// regionStatusesForResourcesSQL lists the regions of the resources $1 by regionStatusesSQL, each with
+// the newest earlier deployment that ran there and the status of its environment.
+const regionStatusesForResourcesSQL = `SELECT s.*,
+  COALESCE((SELECT d.id::text FROM deployments d
+    WHERE d.resource_id = s.resource_id AND d.environment_id = s.environment_id AND d.id <> s.deployment_id
+      -- OFFSET 0 prevents EXISTS from becoming a history-wide join, keeping the lookup per ordered candidate.
+      AND EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.region = s.region OFFSET 0)
+      AND d.status IN ('running', 'superseded')
+    ORDER BY d.created_at DESC, d.id DESC
+    LIMIT 1), '') AS last_good_deployment_id,
+  environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id)) AS environment_status
+FROM (` + regionStatusesSQL + `
+  WHERE i.resource_id = ANY($1::uuid[])) s
+ORDER BY s.resource_id, s.environment_slug, s.region`
+
+// regionStatusRow is one row of regionStatusesForResourcesSQL.
+type regionStatusRow struct {
+	ResourceID           uuid.UUID             `db:"resource_id"`
+	EnvironmentID        uuid.UUID             `db:"environment_id"`
+	EnvironmentSlug      string                `db:"environment_slug"`
+	Region               string                `db:"region"`
+	ClusterID            uuid.UUID             `db:"cluster_id"`
+	DeploymentID         uuid.UUID             `db:"deployment_id"`
+	PlacementStatus      genDb.PlacementStatus `db:"placement_status"`
+	DesiredReplicas      int32                 `db:"desired_replicas"`
+	Problem              []byte                `db:"problem"`
+	Placed               bool                  `db:"placed"`
+	PlacedDeploymentID   *uuid.UUID            `db:"placed_deployment_id"`
+	ReadyReplicas        int32                 `db:"ready_replicas"`
+	StatusUpdatedAt      *time.Time            `db:"status_updated_at"`
+	RegionTransitionTo   string                `db:"region_transition_to"`
+	RegionTransitionAt   *time.Time            `db:"region_transition_at"`
+	Replicas             []byte                `db:"replicas"`
+	LastHeartbeat        *time.Time            `db:"last_heartbeat"`
+	HealthStatus         *string               `db:"health_status"`
+	JobState             string                `db:"job_state"`
+	JobNextRunAt         *time.Time            `db:"job_next_run_at"`
+	UnservedDomains      []string              `db:"unserved_domains"`
+	StatusCause          string                `db:"status_cause"`
+	Status               string                `db:"status"`
+	StatusSince          *time.Time            `db:"status_since"`
+	LastGoodDeploymentID string                `db:"last_good_deployment_id"`
+	EnvironmentStatus    string                `db:"environment_status"`
+}
+
+// listRegionStatuses lists the regions of resourceIDs, with clusters silent after silentAfter.
+func listRegionStatuses(
+	ctx context.Context,
+	db genDb.DBTX,
+	resourceIDs []uuid.UUID,
+	silentAfter time.Duration,
+) ([]regionStatusRow, error) {
+	rows, err := db.Query(ctx, apiDb.Named("ListRegionStatusesForResources", regionStatusesForResourcesSQL),
+		resourceIDs, silentAfter.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("list region statuses: %w", err)
+	}
+	regions, err := pgx.CollectRows(rows, pgx.RowToStructByName[regionStatusRow])
+	if err != nil {
+		return nil, fmt.Errorf("list region statuses: %w", err)
+	}
+	return regions, nil
+}
+
 var clusterCauseMessages = map[string]string{
 	statusCauseClusterNeverReported: regionMessageClusterNeverHeard,
 	statusCauseClusterSilent:        regionMessageClusterSilent,
@@ -50,12 +136,9 @@ func (s *ResourceServer) environmentStatuses(
 	ctx context.Context,
 	resourceIDs []uuid.UUID,
 ) (map[uuid.UUID][]*resourcev1.EnvironmentStatus, error) {
-	rows, err := s.queries.ListRegionStatusesForResources(ctx, genDb.ListRegionStatusesForResourcesParams{
-		ResourceIds:        resourceIDs,
-		SilentAfterSeconds: s.clusterSilentAfter.Seconds(),
-	})
+	rows, err := listRegionStatuses(ctx, s.db, resourceIDs, s.clusterSilentAfter)
 	if err != nil {
-		return nil, fmt.Errorf("list region statuses: %w", err)
+		return nil, err
 	}
 	statuses := make(map[uuid.UUID][]*resourcev1.EnvironmentStatus, len(resourceIDs))
 	jobRegions := map[jobRegionKey]*resourcev1.JobRegionStatus{}
@@ -137,7 +220,7 @@ func (s *ResourceServer) addJobRegionRuns(
 	return nil
 }
 
-func regionStatus(row genDb.ListRegionStatusesForResourcesRow) (*resourcev1.RegionStatus, error) {
+func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 	if row.DesiredReplicas < 1 {
 		return nil, fmt.Errorf("%w: deployment %s", errNoDesiredReplicas, row.DeploymentID)
 	}
@@ -172,20 +255,43 @@ func regionStatus(row genDb.ListRegionStatusesForResourcesRow) (*resourcev1.Regi
 		region.ServingDeploymentId = row.PlacedDeploymentID.String()
 	}
 
-	if message, ok := clusterCauseMessages[row.StatusCause]; ok {
-		region.Message = new(message)
-		if row.LastHeartbeat != nil {
-			region.StatusSince = timestamppb.New(*row.LastHeartbeat)
-		}
-		return region, nil
-	}
-	if row.StatusCause == statusCauseDomainsUnserved {
-		region.Message = new(regionMessageDomainsUnserved + strings.Join(row.UnservedDomains, ", "))
-	} else if region.Message, err = regionMessage(row, status); err != nil {
+	if region.Message, err = regionMessage(regionCause{
+		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
+		status: status, placement: row.PlacementStatus,
+	}); err != nil {
 		return nil, err
 	}
-	region.StatusSince = statusSince(row, status)
+	region.StatusSince = optionalTimestamp(row.StatusSince)
 	return region, nil
+}
+
+// regionCause is what a region's message explains its status from.
+type regionCause struct {
+	cause           string
+	unservedDomains []string
+	problem         []byte
+	status          resourcev1.ResourceStatus
+	placement       genDb.PlacementStatus
+}
+
+// regionMessage explains a region's status: its cluster, its unserved domains or its rollout's
+// problem; nil when nothing does.
+func regionMessage(c regionCause) (*string, error) {
+	if message, ok := clusterCauseMessages[c.cause]; ok {
+		return new(message), nil
+	}
+	if c.cause == statusCauseDomainsUnserved {
+		return new(regionMessageDomainsUnserved + strings.Join(c.unservedDomains, ", ")), nil
+	}
+	var problem *agentv1.ProblemReport
+	if err := json.Unmarshal(c.problem, &problem); err != nil {
+		return nil, fmt.Errorf("decode stored rollout: %w", err)
+	}
+	if problem != nil && (c.status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
+		c.placement == genDb.PlacementStatusFailed) {
+		return new(problemReportMessage(problem)), nil
+	}
+	return nil, nil
 }
 
 // parseResourceStatus reads a status name the status SQL functions return.
@@ -216,34 +322,18 @@ func servingDeployment(replicas []*deploymentv1.Replica, live string) string {
 	return serving
 }
 
-func statusSince(
-	row genDb.ListRegionStatusesForResourcesRow,
-	status resourcev1.ResourceStatus,
-) *timestamppb.Timestamp {
-	at := row.RegionTransitionAt
-	if row.RegionTransitionTo != status.String() {
-		at = row.StatusUpdatedAt
-	}
-	if at == nil {
-		return nil
-	}
-	return timestamppb.New(*at)
-}
-
 // recordRegionStatuses stamps the time each region of a resource entered its current status.
 func recordRegionStatuses(
 	ctx context.Context,
-	q *genDb.Queries,
+	tx pgx.Tx,
 	resourceID uuid.UUID,
 	silentAfter time.Duration,
 ) error {
-	rows, err := q.ListRegionStatusesForResources(ctx, genDb.ListRegionStatusesForResourcesParams{
-		ResourceIds:        []uuid.UUID{resourceID},
-		SilentAfterSeconds: silentAfter.Seconds(),
-	})
+	rows, err := listRegionStatuses(ctx, tx, []uuid.UUID{resourceID}, silentAfter)
 	if err != nil {
-		return fmt.Errorf("list region statuses: %w", err)
+		return err
 	}
+	q := genDb.New(tx)
 	for _, row := range rows {
 		region, regionErr := regionStatus(row)
 		if regionErr != nil {
@@ -275,18 +365,6 @@ func checkPlacementActive(status genDb.PlacementStatus) error {
 	default:
 		return fmt.Errorf("%w: %s", errUnknownDeploymentStatus, status)
 	}
-}
-
-func regionMessage(row genDb.ListRegionStatusesForResourcesRow, status resourcev1.ResourceStatus) (*string, error) {
-	var problem *agentv1.ProblemReport
-	if err := json.Unmarshal(row.Problem, &problem); err != nil {
-		return nil, fmt.Errorf("decode stored rollout: %w", err)
-	}
-	if problem != nil && (status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
-		row.PlacementStatus == genDb.PlacementStatusFailed) {
-		return new(problemReportMessage(problem)), nil
-	}
-	return nil, nil
 }
 
 // environmentSince is when the environment entered status: the earliest time a region entered a

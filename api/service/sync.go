@@ -852,7 +852,8 @@ func (s *AgentServer) recordStatus(
 	if !validRolloutReport(ctx, status) {
 		return
 	}
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		placement := genDb.LockPlacementResourceParams{ID: placementID, ClusterID: clusterID}
 		if _, resourceErr := qtx.LockPlacementResource(ctx, placement); errors.Is(resourceErr, pgx.ErrNoRows) {
 			return nil
@@ -902,7 +903,7 @@ func (s *AgentServer) recordStatus(
 		}
 		return recordRegionStatuses(
 			ctx,
-			qtx,
+			tx,
 			row.ResourceID,
 			ClusterSilentAfter(s.heartbeatInterval),
 		)

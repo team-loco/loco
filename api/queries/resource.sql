@@ -77,34 +77,6 @@ FROM (
 ) region_clusters
 ORDER BY available DESC, (health_status = 'healthy') DESC, region;
 
--- name: ListRegionStatusesForResources :many
-SELECT s.*,
-       environment_status(array_agg(s.status) OVER (PARTITION BY s.resource_id, s.environment_id))::text
-           AS environment_status
-FROM (
-    SELECT i.*,
-           c.cause AS status_cause,
-           region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state)::text AS status,
-           COALESCE((SELECT d.id::text FROM deployments d
-            WHERE d.resource_id = i.resource_id
-              AND d.environment_id = i.environment_id
-              AND d.id <> i.deployment_id
-              -- OFFSET 0 prevents EXISTS from becoming a history-wide join, keeping the lookup per ordered candidate.
-              AND EXISTS (SELECT 1 FROM deployment_regions dp WHERE dp.deployment_id = d.id AND dp.region = i.region OFFSET 0)
-              AND d.status IN ('running', 'superseded')
-            ORDER BY d.created_at DESC, d.id DESC
-            LIMIT 1), '')::text AS last_good_deployment_id
-    FROM resource_region_inputs i
-    CROSS JOIN LATERAL (
-        SELECT region_status_cause(
-            i.last_heartbeat, i.health_status, make_interval(secs => sqlc.arg('silent_after_seconds')::float8),
-            i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
-        )::text AS cause
-    ) c
-    WHERE i.resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
-) s
-ORDER BY s.resource_id, s.environment_slug, s.region;
-
 -- name: ListEnvironmentAllocation :many
 -- The six largest allocations of the workspace's resources in the environment, each row carrying
 -- the totals and count over every resource with an allocation. A resource's allocation sums, over

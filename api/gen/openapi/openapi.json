@@ -8479,6 +8479,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/ListEnvironmentProblems": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "ListEnvironmentProblems",
+        "description": "ListEnvironmentProblems lists the regions of an environment's resources that have a problem:\n unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.\n A caller who cannot list the workspace gets the problems of the resources of it that\n GetResource would return; one who can read none of them is denied.",
+        "operationId": "loco.resource.v1.ResourceService.ListEnvironmentProblems",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.ListEnvironmentProblemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.ListEnvironmentProblemsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/ListJobRuns": {
       "post": {
         "tags": [
@@ -22955,6 +23017,71 @@
         "additionalProperties": false,
         "description": "JobSpec is the desired runtime configuration of a job in one environment."
       },
+      "loco.resource.v1.ListEnvironmentProblemsRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 1024,
+            "description": "next_page_token from the previous page; empty for the first page."
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid",
+            "description": "Only this resource's problems, also in resource_count; empty for every resource."
+          }
+        },
+        "title": "ListEnvironmentProblemsRequest",
+        "additionalProperties": false,
+        "description": "ListEnvironmentProblemsRequest names the environment whose problems to list."
+      },
+      "loco.resource.v1.ListEnvironmentProblemsResponse": {
+        "type": "object",
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.resource.v1.ResourceProblem"
+            },
+            "title": "problems",
+            "description": "Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then\n the oldest since, then by resource name and region."
+          },
+          "resourceCount": {
+            "type": "integer",
+            "title": "resource_count",
+            "format": "int32",
+            "description": "The resources with at least one problem, over every page."
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "empty if no more pages"
+          }
+        },
+        "title": "ListEnvironmentProblemsResponse",
+        "additionalProperties": false,
+        "description": "ListEnvironmentProblemsResponse holds one page of the environment's problems."
+      },
       "loco.resource.v1.ListJobRunsRequest": {
         "type": "object",
         "properties": {
@@ -23939,6 +24066,52 @@
         "title": "ResourceOutputs",
         "additionalProperties": false,
         "description": "ResourceOutputs is what one resource provides in the environment, read from its latest\n deployment there and its domain there."
+      },
+      "loco.resource.v1.ResourceProblem": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "slug"
+          },
+          "description": {
+            "type": "string",
+            "title": "description"
+          },
+          "region": {
+            "type": "string",
+            "title": "region"
+          },
+          "status": {
+            "title": "status",
+            "$ref": "#/components/schemas/loco.resource.v1.ResourceStatus"
+          },
+          "placementStatus": {
+            "title": "placement_status",
+            "$ref": "#/components/schemas/loco.deployment.v1.PlacementStatus"
+          },
+          "message": {
+            "type": "string",
+            "title": "message",
+            "description": "RegionStatus.message; empty when nothing explains the status."
+          },
+          "since": {
+            "title": "since",
+            "description": "RegionStatus.status_since; unset when Loco has no time for it.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "ResourceProblem",
+        "additionalProperties": false,
+        "description": "ResourceProblem is one region of a resource that has a problem, as RegionStatus reports it."
       },
       "loco.resource.v1.ResourceRegionCount": {
         "type": "object",

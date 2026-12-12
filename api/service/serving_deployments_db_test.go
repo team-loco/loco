@@ -395,7 +395,7 @@ func TestServingObservationSpansBuildAndRetiringCluster(t *testing.T) {
 	}
 	seedDeploymentRegion(t, f, building, f.otherCluster, testRegion, genDb.PlacementStatusPending)
 	assertServingDeployments(t, f, building, first)
-	if _, statusErr := (&ResourceServer{queries: f.queries}).environmentStatuses(
+	if _, statusErr := (&ResourceServer{db: f.pool, queries: f.queries}).environmentStatuses(
 		ctx,
 		[]uuid.UUID{f.resourceID},
 	); statusErr != nil {

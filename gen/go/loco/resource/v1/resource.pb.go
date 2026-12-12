@@ -2911,6 +2911,260 @@ func (x *ResourceAllocation) GetMemoryBytes() int64 {
 	return 0
 }
 
+// ListEnvironmentProblemsRequest names the environment whose problems to list.
+type ListEnvironmentProblemsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	PageSize      int32                  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // default: 50, max: 200
+	// next_page_token from the previous page; empty for the first page.
+	PageToken string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only this resource's problems, also in resource_count; empty for every resource.
+	ResourceId    string `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEnvironmentProblemsRequest) Reset() {
+	*x = ListEnvironmentProblemsRequest{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEnvironmentProblemsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEnvironmentProblemsRequest) ProtoMessage() {}
+
+func (x *ListEnvironmentProblemsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEnvironmentProblemsRequest.ProtoReflect.Descriptor instead.
+func (*ListEnvironmentProblemsRequest) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListEnvironmentProblemsRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ListEnvironmentProblemsRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *ListEnvironmentProblemsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListEnvironmentProblemsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListEnvironmentProblemsRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+// ListEnvironmentProblemsResponse holds one page of the environment's problems.
+type ListEnvironmentProblemsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then
+	// the oldest since, then by resource name and region.
+	Problems []*ResourceProblem `protobuf:"bytes,1,rep,name=problems,proto3" json:"problems,omitempty"`
+	// The resources with at least one problem, over every page.
+	ResourceCount int32  `protobuf:"varint,2,opt,name=resource_count,json=resourceCount,proto3" json:"resource_count,omitempty"`
+	NextPageToken string `protobuf:"bytes,3,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"` // empty if no more pages
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEnvironmentProblemsResponse) Reset() {
+	*x = ListEnvironmentProblemsResponse{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEnvironmentProblemsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEnvironmentProblemsResponse) ProtoMessage() {}
+
+func (x *ListEnvironmentProblemsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEnvironmentProblemsResponse.ProtoReflect.Descriptor instead.
+func (*ListEnvironmentProblemsResponse) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *ListEnvironmentProblemsResponse) GetProblems() []*ResourceProblem {
+	if x != nil {
+		return x.Problems
+	}
+	return nil
+}
+
+func (x *ListEnvironmentProblemsResponse) GetResourceCount() int32 {
+	if x != nil {
+		return x.ResourceCount
+	}
+	return 0
+}
+
+func (x *ListEnvironmentProblemsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+// ResourceProblem is one region of a resource that has a problem, as RegionStatus reports it.
+type ResourceProblem struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId      string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Slug            string                 `protobuf:"bytes,3,opt,name=slug,proto3" json:"slug,omitempty"`
+	Description     string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Region          string                 `protobuf:"bytes,5,opt,name=region,proto3" json:"region,omitempty"`
+	Status          ResourceStatus         `protobuf:"varint,6,opt,name=status,proto3,enum=loco.resource.v1.ResourceStatus" json:"status,omitempty"`
+	PlacementStatus v1.PlacementStatus     `protobuf:"varint,7,opt,name=placement_status,json=placementStatus,proto3,enum=loco.deployment.v1.PlacementStatus" json:"placement_status,omitempty"`
+	// RegionStatus.message; empty when nothing explains the status.
+	Message string `protobuf:"bytes,8,opt,name=message,proto3" json:"message,omitempty"`
+	// RegionStatus.status_since; unset when Loco has no time for it.
+	Since         *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=since,proto3" json:"since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResourceProblem) Reset() {
+	*x = ResourceProblem{}
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResourceProblem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResourceProblem) ProtoMessage() {}
+
+func (x *ResourceProblem) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResourceProblem.ProtoReflect.Descriptor instead.
+func (*ResourceProblem) Descriptor() ([]byte, []int) {
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ResourceProblem) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *ResourceProblem) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ResourceProblem) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
+func (x *ResourceProblem) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ResourceProblem) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *ResourceProblem) GetStatus() ResourceStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ResourceStatus_RESOURCE_STATUS_UNSPECIFIED
+}
+
+func (x *ResourceProblem) GetPlacementStatus() v1.PlacementStatus {
+	if x != nil {
+		return x.PlacementStatus
+	}
+	return v1.PlacementStatus(0)
+}
+
+func (x *ResourceProblem) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *ResourceProblem) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
 // ListRegionsRequest names the environment whose clusters' regions to list.
 type ListRegionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2921,7 +3175,7 @@ type ListRegionsRequest struct {
 
 func (x *ListRegionsRequest) Reset() {
 	*x = ListRegionsRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[34]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2933,7 +3187,7 @@ func (x *ListRegionsRequest) String() string {
 func (*ListRegionsRequest) ProtoMessage() {}
 
 func (x *ListRegionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[34]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2946,7 +3200,7 @@ func (x *ListRegionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRegionsRequest.ProtoReflect.Descriptor instead.
 func (*ListRegionsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{34}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListRegionsRequest) GetEnvironmentId() string {
@@ -2966,7 +3220,7 @@ type ListRegionsResponse struct {
 
 func (x *ListRegionsResponse) Reset() {
 	*x = ListRegionsResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[35]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2978,7 +3232,7 @@ func (x *ListRegionsResponse) String() string {
 func (*ListRegionsResponse) ProtoMessage() {}
 
 func (x *ListRegionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[35]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2991,7 +3245,7 @@ func (x *ListRegionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRegionsResponse.ProtoReflect.Descriptor instead.
 func (*ListRegionsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{35}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListRegionsResponse) GetRegions() []*RegionInfo {
@@ -3012,7 +3266,7 @@ type GetResourceEnvRequest struct {
 
 func (x *GetResourceEnvRequest) Reset() {
 	*x = GetResourceEnvRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[36]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3024,7 +3278,7 @@ func (x *GetResourceEnvRequest) String() string {
 func (*GetResourceEnvRequest) ProtoMessage() {}
 
 func (x *GetResourceEnvRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[36]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3037,7 +3291,7 @@ func (x *GetResourceEnvRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResourceEnvRequest.ProtoReflect.Descriptor instead.
 func (*GetResourceEnvRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{36}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetResourceEnvRequest) GetResourceId() string {
@@ -3065,7 +3319,7 @@ type GetResourceEnvResponse struct {
 
 func (x *GetResourceEnvResponse) Reset() {
 	*x = GetResourceEnvResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[37]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3077,7 +3331,7 @@ func (x *GetResourceEnvResponse) String() string {
 func (*GetResourceEnvResponse) ProtoMessage() {}
 
 func (x *GetResourceEnvResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[37]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3090,7 +3344,7 @@ func (x *GetResourceEnvResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResourceEnvResponse.ProtoReflect.Descriptor instead.
 func (*GetResourceEnvResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{37}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetResourceEnvResponse) GetEnv() map[string]string {
@@ -3110,7 +3364,7 @@ type ListResourceOutputsRequest struct {
 
 func (x *ListResourceOutputsRequest) Reset() {
 	*x = ListResourceOutputsRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[38]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3122,7 +3376,7 @@ func (x *ListResourceOutputsRequest) String() string {
 func (*ListResourceOutputsRequest) ProtoMessage() {}
 
 func (x *ListResourceOutputsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[38]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3135,7 +3389,7 @@ func (x *ListResourceOutputsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResourceOutputsRequest.ProtoReflect.Descriptor instead.
 func (*ListResourceOutputsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{38}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListResourceOutputsRequest) GetEnvironmentId() string {
@@ -3161,7 +3415,7 @@ type ResourceOutput struct {
 
 func (x *ResourceOutput) Reset() {
 	*x = ResourceOutput{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[39]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3173,7 +3427,7 @@ func (x *ResourceOutput) String() string {
 func (*ResourceOutput) ProtoMessage() {}
 
 func (x *ResourceOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[39]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3186,7 +3440,7 @@ func (x *ResourceOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceOutput.ProtoReflect.Descriptor instead.
 func (*ResourceOutput) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{39}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ResourceOutput) GetKey() string {
@@ -3226,7 +3480,7 @@ type ResourceOutputs struct {
 
 func (x *ResourceOutputs) Reset() {
 	*x = ResourceOutputs{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[40]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3238,7 +3492,7 @@ func (x *ResourceOutputs) String() string {
 func (*ResourceOutputs) ProtoMessage() {}
 
 func (x *ResourceOutputs) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[40]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3251,7 +3505,7 @@ func (x *ResourceOutputs) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceOutputs.ProtoReflect.Descriptor instead.
 func (*ResourceOutputs) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{40}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ResourceOutputs) GetResourceId() string {
@@ -3292,7 +3546,7 @@ type ListResourceOutputsResponse struct {
 
 func (x *ListResourceOutputsResponse) Reset() {
 	*x = ListResourceOutputsResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[41]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3304,7 +3558,7 @@ func (x *ListResourceOutputsResponse) String() string {
 func (*ListResourceOutputsResponse) ProtoMessage() {}
 
 func (x *ListResourceOutputsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[41]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3317,7 +3571,7 @@ func (x *ListResourceOutputsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResourceOutputsResponse.ProtoReflect.Descriptor instead.
 func (*ListResourceOutputsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{41}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListResourceOutputsResponse) GetResources() []*ResourceOutputs {
@@ -3342,7 +3596,7 @@ type ScaleResourceRequest struct {
 
 func (x *ScaleResourceRequest) Reset() {
 	*x = ScaleResourceRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[42]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3354,7 +3608,7 @@ func (x *ScaleResourceRequest) String() string {
 func (*ScaleResourceRequest) ProtoMessage() {}
 
 func (x *ScaleResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[42]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3367,7 +3621,7 @@ func (x *ScaleResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleResourceRequest.ProtoReflect.Descriptor instead.
 func (*ScaleResourceRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{42}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ScaleResourceRequest) GetResourceId() string {
@@ -3421,7 +3675,7 @@ type ScaleResourceResponse struct {
 
 func (x *ScaleResourceResponse) Reset() {
 	*x = ScaleResourceResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[43]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3433,7 +3687,7 @@ func (x *ScaleResourceResponse) String() string {
 func (*ScaleResourceResponse) ProtoMessage() {}
 
 func (x *ScaleResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[43]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3446,7 +3700,7 @@ func (x *ScaleResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleResourceResponse.ProtoReflect.Descriptor instead.
 func (*ScaleResourceResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{43}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{46}
 }
 
 // TransferPartialRequest is the request to move a resource to another partial.
@@ -3460,7 +3714,7 @@ type TransferPartialRequest struct {
 
 func (x *TransferPartialRequest) Reset() {
 	*x = TransferPartialRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[44]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3472,7 +3726,7 @@ func (x *TransferPartialRequest) String() string {
 func (*TransferPartialRequest) ProtoMessage() {}
 
 func (x *TransferPartialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[44]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3485,7 +3739,7 @@ func (x *TransferPartialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferPartialRequest.ProtoReflect.Descriptor instead.
 func (*TransferPartialRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{44}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *TransferPartialRequest) GetResourceId() string {
@@ -3511,7 +3765,7 @@ type TransferPartialResponse struct {
 
 func (x *TransferPartialResponse) Reset() {
 	*x = TransferPartialResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[45]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3523,7 +3777,7 @@ func (x *TransferPartialResponse) String() string {
 func (*TransferPartialResponse) ProtoMessage() {}
 
 func (x *TransferPartialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[45]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3536,7 +3790,7 @@ func (x *TransferPartialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferPartialResponse.ProtoReflect.Descriptor instead.
 func (*TransferPartialResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{45}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{48}
 }
 
 // RestartResourceRequest targets one environment; omitting region restarts every region.
@@ -3551,7 +3805,7 @@ type RestartResourceRequest struct {
 
 func (x *RestartResourceRequest) Reset() {
 	*x = RestartResourceRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[46]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3563,7 +3817,7 @@ func (x *RestartResourceRequest) String() string {
 func (*RestartResourceRequest) ProtoMessage() {}
 
 func (x *RestartResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[46]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3576,7 +3830,7 @@ func (x *RestartResourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartResourceRequest.ProtoReflect.Descriptor instead.
 func (*RestartResourceRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{46}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *RestartResourceRequest) GetResourceId() string {
@@ -3609,7 +3863,7 @@ type RestartResourceResponse struct {
 
 func (x *RestartResourceResponse) Reset() {
 	*x = RestartResourceResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[47]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3621,7 +3875,7 @@ func (x *RestartResourceResponse) String() string {
 func (*RestartResourceResponse) ProtoMessage() {}
 
 func (x *RestartResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[47]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3634,7 +3888,7 @@ func (x *RestartResourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartResourceResponse.ProtoReflect.Descriptor instead.
 func (*RestartResourceResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{47}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{50}
 }
 
 // Assigned non-terminal pod reservations, distinct from desired per-replica size.
@@ -3656,7 +3910,7 @@ type ListResourceAllocationsRequest struct {
 
 func (x *ListResourceAllocationsRequest) Reset() {
 	*x = ListResourceAllocationsRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[48]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3668,7 +3922,7 @@ func (x *ListResourceAllocationsRequest) String() string {
 func (*ListResourceAllocationsRequest) ProtoMessage() {}
 
 func (x *ListResourceAllocationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[48]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3681,7 +3935,7 @@ func (x *ListResourceAllocationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResourceAllocationsRequest.ProtoReflect.Descriptor instead.
 func (*ListResourceAllocationsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{48}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListResourceAllocationsRequest) GetWorkspaceId() string {
@@ -3753,7 +4007,7 @@ type ResourceReservation struct {
 
 func (x *ResourceReservation) Reset() {
 	*x = ResourceReservation{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[49]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3765,7 +4019,7 @@ func (x *ResourceReservation) String() string {
 func (*ResourceReservation) ProtoMessage() {}
 
 func (x *ResourceReservation) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[49]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3778,7 +4032,7 @@ func (x *ResourceReservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceReservation.ProtoReflect.Descriptor instead.
 func (*ResourceReservation) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{49}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ResourceReservation) GetResourceId() string {
@@ -3826,7 +4080,7 @@ type ListResourceAllocationsResponse struct {
 
 func (x *ListResourceAllocationsResponse) Reset() {
 	*x = ListResourceAllocationsResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[50]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3838,7 +4092,7 @@ func (x *ListResourceAllocationsResponse) String() string {
 func (*ListResourceAllocationsResponse) ProtoMessage() {}
 
 func (x *ListResourceAllocationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[50]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3851,7 +4105,7 @@ func (x *ListResourceAllocationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResourceAllocationsResponse.ProtoReflect.Descriptor instead.
 func (*ListResourceAllocationsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{50}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListResourceAllocationsResponse) GetResources() []*ResourceReservation {
@@ -3928,7 +4182,7 @@ type ListJobRunsRequest struct {
 
 func (x *ListJobRunsRequest) Reset() {
 	*x = ListJobRunsRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[51]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3940,7 +4194,7 @@ func (x *ListJobRunsRequest) String() string {
 func (*ListJobRunsRequest) ProtoMessage() {}
 
 func (x *ListJobRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[51]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3953,7 +4207,7 @@ func (x *ListJobRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobRunsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{51}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListJobRunsRequest) GetResourceId() string {
@@ -4009,7 +4263,7 @@ type ListJobRunsResponse struct {
 
 func (x *ListJobRunsResponse) Reset() {
 	*x = ListJobRunsResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[52]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4021,7 +4275,7 @@ func (x *ListJobRunsResponse) String() string {
 func (*ListJobRunsResponse) ProtoMessage() {}
 
 func (x *ListJobRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[52]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4034,7 +4288,7 @@ func (x *ListJobRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListJobRunsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{52}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListJobRunsResponse) GetRuns() []*v1.JobRun {
@@ -4060,7 +4314,7 @@ type GetJobRunRequest struct {
 
 func (x *GetJobRunRequest) Reset() {
 	*x = GetJobRunRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[53]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4072,7 +4326,7 @@ func (x *GetJobRunRequest) String() string {
 func (*GetJobRunRequest) ProtoMessage() {}
 
 func (x *GetJobRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[53]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4085,7 +4339,7 @@ func (x *GetJobRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRunRequest.ProtoReflect.Descriptor instead.
 func (*GetJobRunRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{53}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *GetJobRunRequest) GetRunId() string {
@@ -4104,7 +4358,7 @@ type GetJobRunResponse struct {
 
 func (x *GetJobRunResponse) Reset() {
 	*x = GetJobRunResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[54]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4116,7 +4370,7 @@ func (x *GetJobRunResponse) String() string {
 func (*GetJobRunResponse) ProtoMessage() {}
 
 func (x *GetJobRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[54]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4129,7 +4383,7 @@ func (x *GetJobRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRunResponse.ProtoReflect.Descriptor instead.
 func (*GetJobRunResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{54}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *GetJobRunResponse) GetRun() *v1.JobRun {
@@ -4152,7 +4406,7 @@ type TriggerJobRunRequest struct {
 
 func (x *TriggerJobRunRequest) Reset() {
 	*x = TriggerJobRunRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[55]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4164,7 +4418,7 @@ func (x *TriggerJobRunRequest) String() string {
 func (*TriggerJobRunRequest) ProtoMessage() {}
 
 func (x *TriggerJobRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[55]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4177,7 +4431,7 @@ func (x *TriggerJobRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerJobRunRequest.ProtoReflect.Descriptor instead.
 func (*TriggerJobRunRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{55}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *TriggerJobRunRequest) GetResourceId() string {
@@ -4211,7 +4465,7 @@ type TriggerJobRunResponse struct {
 
 func (x *TriggerJobRunResponse) Reset() {
 	*x = TriggerJobRunResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[56]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4223,7 +4477,7 @@ func (x *TriggerJobRunResponse) String() string {
 func (*TriggerJobRunResponse) ProtoMessage() {}
 
 func (x *TriggerJobRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[56]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4236,7 +4490,7 @@ func (x *TriggerJobRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerJobRunResponse.ProtoReflect.Descriptor instead.
 func (*TriggerJobRunResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{56}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *TriggerJobRunResponse) GetRuns() []*v1.JobRun {
@@ -4255,7 +4509,7 @@ type CancelJobRunRequest struct {
 
 func (x *CancelJobRunRequest) Reset() {
 	*x = CancelJobRunRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[57]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4267,7 +4521,7 @@ func (x *CancelJobRunRequest) String() string {
 func (*CancelJobRunRequest) ProtoMessage() {}
 
 func (x *CancelJobRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[57]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4280,7 +4534,7 @@ func (x *CancelJobRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobRunRequest.ProtoReflect.Descriptor instead.
 func (*CancelJobRunRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{57}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CancelJobRunRequest) GetRunId() string {
@@ -4299,7 +4553,7 @@ type CancelJobRunResponse struct {
 
 func (x *CancelJobRunResponse) Reset() {
 	*x = CancelJobRunResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[58]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4311,7 +4565,7 @@ func (x *CancelJobRunResponse) String() string {
 func (*CancelJobRunResponse) ProtoMessage() {}
 
 func (x *CancelJobRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[58]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4324,7 +4578,7 @@ func (x *CancelJobRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobRunResponse.ProtoReflect.Descriptor instead.
 func (*CancelJobRunResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{58}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *CancelJobRunResponse) GetRun() *v1.JobRun {
@@ -4345,7 +4599,7 @@ type SetJobPausedRequest struct {
 
 func (x *SetJobPausedRequest) Reset() {
 	*x = SetJobPausedRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[59]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4357,7 +4611,7 @@ func (x *SetJobPausedRequest) String() string {
 func (*SetJobPausedRequest) ProtoMessage() {}
 
 func (x *SetJobPausedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[59]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4370,7 +4624,7 @@ func (x *SetJobPausedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetJobPausedRequest.ProtoReflect.Descriptor instead.
 func (*SetJobPausedRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{59}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *SetJobPausedRequest) GetResourceId() string {
@@ -4402,7 +4656,7 @@ type SetJobPausedResponse struct {
 
 func (x *SetJobPausedResponse) Reset() {
 	*x = SetJobPausedResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[60]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4414,7 +4668,7 @@ func (x *SetJobPausedResponse) String() string {
 func (*SetJobPausedResponse) ProtoMessage() {}
 
 func (x *SetJobPausedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[60]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4427,7 +4681,7 @@ func (x *SetJobPausedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetJobPausedResponse.ProtoReflect.Descriptor instead.
 func (*SetJobPausedResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{60}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{63}
 }
 
 type QueryJobActivityRequest struct {
@@ -4447,7 +4701,7 @@ type QueryJobActivityRequest struct {
 
 func (x *QueryJobActivityRequest) Reset() {
 	*x = QueryJobActivityRequest{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4459,7 +4713,7 @@ func (x *QueryJobActivityRequest) String() string {
 func (*QueryJobActivityRequest) ProtoMessage() {}
 
 func (x *QueryJobActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[61]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4472,7 +4726,7 @@ func (x *QueryJobActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryJobActivityRequest.ProtoReflect.Descriptor instead.
 func (*QueryJobActivityRequest) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{61}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *QueryJobActivityRequest) GetEnvironmentId() string {
@@ -4528,7 +4782,7 @@ type QueryJobActivityResponse struct {
 
 func (x *QueryJobActivityResponse) Reset() {
 	*x = QueryJobActivityResponse{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4540,7 +4794,7 @@ func (x *QueryJobActivityResponse) String() string {
 func (*QueryJobActivityResponse) ProtoMessage() {}
 
 func (x *QueryJobActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[62]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4553,7 +4807,7 @@ func (x *QueryJobActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryJobActivityResponse.ProtoReflect.Descriptor instead.
 func (*QueryJobActivityResponse) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{62}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *QueryJobActivityResponse) GetJobs() []*JobActivity {
@@ -4583,7 +4837,7 @@ type JobActivity struct {
 
 func (x *JobActivity) Reset() {
 	*x = JobActivity{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4595,7 +4849,7 @@ func (x *JobActivity) String() string {
 func (*JobActivity) ProtoMessage() {}
 
 func (x *JobActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[63]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4608,7 +4862,7 @@ func (x *JobActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobActivity.ProtoReflect.Descriptor instead.
 func (*JobActivity) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{63}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *JobActivity) GetResourceId() string {
@@ -4664,7 +4918,7 @@ type JobPause struct {
 
 func (x *JobPause) Reset() {
 	*x = JobPause{}
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4676,7 +4930,7 @@ func (x *JobPause) String() string {
 func (*JobPause) ProtoMessage() {}
 
 func (x *JobPause) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_resource_v1_resource_proto_msgTypes[64]
+	mi := &file_loco_resource_v1_resource_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4689,7 +4943,7 @@ func (x *JobPause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobPause.ProtoReflect.Descriptor instead.
 func (*JobPause) Descriptor() ([]byte, []int) {
-	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{64}
+	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *JobPause) GetPausedBy() *v13.PrincipalSnapshot {
@@ -4967,7 +5221,31 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"resourceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
 	"\x0ecpu_millicores\x18\x03 \x01(\x03R\rcpuMillicores\x12!\n" +
-	"\fmemory_bytes\x18\x04 \x01(\x03R\vmemoryBytes\"E\n" +
+	"\fmemory_bytes\x18\x04 \x01(\x03R\vmemoryBytes\"\xfe\x01\n" +
+	"\x1eListEnvironmentProblemsRequest\x12+\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12'\n" +
+	"\tpage_size\x18\x03 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\x12'\n" +
+	"\n" +
+	"page_token\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\tpageToken\x12,\n" +
+	"\vresource_id\x18\x05 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
+	"resourceId\"\xaf\x01\n" +
+	"\x1fListEnvironmentProblemsResponse\x12=\n" +
+	"\bproblems\x18\x01 \x03(\v2!.loco.resource.v1.ResourceProblemR\bproblems\x12%\n" +
+	"\x0eresource_count\x18\x02 \x01(\x05R\rresourceCount\x12&\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xea\x02\n" +
+	"\x0fResourceProblem\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04slug\x18\x03 \x01(\tR\x04slug\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x16\n" +
+	"\x06region\x18\x05 \x01(\tR\x06region\x128\n" +
+	"\x06status\x18\x06 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x12N\n" +
+	"\x10placement_status\x18\a \x01(\x0e2#.loco.deployment.v1.PlacementStatusR\x0fplacementStatus\x12\x18\n" +
+	"\amessage\x18\b \x01(\tR\amessage\x120\n" +
+	"\x05since\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"E\n" +
 	"\x12ListRegionsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"M\n" +
 	"\x13ListRegionsResponse\x126\n" +
@@ -5135,7 +5413,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x1fREGION_AVAILABILITY_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dREGION_AVAILABILITY_AVAILABLE\x10\x01\x12\x1f\n" +
 	"\x1bREGION_AVAILABILITY_OFFLINE\x10\x02\x12\x1c\n" +
-	"\x18REGION_AVAILABILITY_FULL\x10\x032\xac\x10\n" +
+	"\x18REGION_AVAILABILITY_FULL\x10\x032\xac\x11\n" +
 	"\x0fResourceService\x12~\n" +
 	"\x17ListResourceAllocations\x120.loco.resource.v1.ListResourceAllocationsRequest\x1a1.loco.resource.v1.ListResourceAllocationsResponse\x12c\n" +
 	"\x0eCreateResource\x12'.loco.resource.v1.CreateResourceRequest\x1a(.loco.resource.v1.CreateResourceResponse\x12Z\n" +
@@ -5144,7 +5422,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x0eDeleteResource\x12'.loco.resource.v1.DeleteResourceRequest\x1a(.loco.resource.v1.DeleteResourceResponse\x12{\n" +
 	"\x16ListWorkspaceResources\x12/.loco.resource.v1.ListWorkspaceResourcesRequest\x1a0.loco.resource.v1.ListWorkspaceResourcesResponse\x12i\n" +
 	"\x10ListOrgResources\x12).loco.resource.v1.ListOrgResourcesRequest\x1a*.loco.resource.v1.ListOrgResourcesResponse\x12\x81\x01\n" +
-	"\x18GetEnvironmentAllocation\x121.loco.resource.v1.GetEnvironmentAllocationRequest\x1a2.loco.resource.v1.GetEnvironmentAllocationResponse\x12Z\n" +
+	"\x18GetEnvironmentAllocation\x121.loco.resource.v1.GetEnvironmentAllocationRequest\x1a2.loco.resource.v1.GetEnvironmentAllocationResponse\x12~\n" +
+	"\x17ListEnvironmentProblems\x120.loco.resource.v1.ListEnvironmentProblemsRequest\x1a1.loco.resource.v1.ListEnvironmentProblemsResponse\x12Z\n" +
 	"\vListRegions\x12$.loco.resource.v1.ListRegionsRequest\x1a%.loco.resource.v1.ListRegionsResponse\x12c\n" +
 	"\x0eGetResourceEnv\x12'.loco.resource.v1.GetResourceEnvRequest\x1a(.loco.resource.v1.GetResourceEnvResponse\x12r\n" +
 	"\x13ListResourceOutputs\x12,.loco.resource.v1.ListResourceOutputsRequest\x1a-.loco.resource.v1.ListResourceOutputsResponse\x12`\n" +
@@ -5171,7 +5450,7 @@ func file_loco_resource_v1_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_resource_v1_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_loco_resource_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
+var file_loco_resource_v1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 72)
 var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(ResourceType)(0),                        // 0: loco.resource.v1.ResourceType
 	(ResourceStatus)(0),                      // 1: loco.resource.v1.ResourceStatus
@@ -5211,180 +5490,189 @@ var file_loco_resource_v1_resource_proto_goTypes = []any{
 	(*GetEnvironmentAllocationRequest)(nil),  // 35: loco.resource.v1.GetEnvironmentAllocationRequest
 	(*GetEnvironmentAllocationResponse)(nil), // 36: loco.resource.v1.GetEnvironmentAllocationResponse
 	(*ResourceAllocation)(nil),               // 37: loco.resource.v1.ResourceAllocation
-	(*ListRegionsRequest)(nil),               // 38: loco.resource.v1.ListRegionsRequest
-	(*ListRegionsResponse)(nil),              // 39: loco.resource.v1.ListRegionsResponse
-	(*GetResourceEnvRequest)(nil),            // 40: loco.resource.v1.GetResourceEnvRequest
-	(*GetResourceEnvResponse)(nil),           // 41: loco.resource.v1.GetResourceEnvResponse
-	(*ListResourceOutputsRequest)(nil),       // 42: loco.resource.v1.ListResourceOutputsRequest
-	(*ResourceOutput)(nil),                   // 43: loco.resource.v1.ResourceOutput
-	(*ResourceOutputs)(nil),                  // 44: loco.resource.v1.ResourceOutputs
-	(*ListResourceOutputsResponse)(nil),      // 45: loco.resource.v1.ListResourceOutputsResponse
-	(*ScaleResourceRequest)(nil),             // 46: loco.resource.v1.ScaleResourceRequest
-	(*ScaleResourceResponse)(nil),            // 47: loco.resource.v1.ScaleResourceResponse
-	(*TransferPartialRequest)(nil),           // 48: loco.resource.v1.TransferPartialRequest
-	(*TransferPartialResponse)(nil),          // 49: loco.resource.v1.TransferPartialResponse
-	(*RestartResourceRequest)(nil),           // 50: loco.resource.v1.RestartResourceRequest
-	(*RestartResourceResponse)(nil),          // 51: loco.resource.v1.RestartResourceResponse
-	(*ListResourceAllocationsRequest)(nil),   // 52: loco.resource.v1.ListResourceAllocationsRequest
-	(*ResourceReservation)(nil),              // 53: loco.resource.v1.ResourceReservation
-	(*ListResourceAllocationsResponse)(nil),  // 54: loco.resource.v1.ListResourceAllocationsResponse
-	(*ListJobRunsRequest)(nil),               // 55: loco.resource.v1.ListJobRunsRequest
-	(*ListJobRunsResponse)(nil),              // 56: loco.resource.v1.ListJobRunsResponse
-	(*GetJobRunRequest)(nil),                 // 57: loco.resource.v1.GetJobRunRequest
-	(*GetJobRunResponse)(nil),                // 58: loco.resource.v1.GetJobRunResponse
-	(*TriggerJobRunRequest)(nil),             // 59: loco.resource.v1.TriggerJobRunRequest
-	(*TriggerJobRunResponse)(nil),            // 60: loco.resource.v1.TriggerJobRunResponse
-	(*CancelJobRunRequest)(nil),              // 61: loco.resource.v1.CancelJobRunRequest
-	(*CancelJobRunResponse)(nil),             // 62: loco.resource.v1.CancelJobRunResponse
-	(*SetJobPausedRequest)(nil),              // 63: loco.resource.v1.SetJobPausedRequest
-	(*SetJobPausedResponse)(nil),             // 64: loco.resource.v1.SetJobPausedResponse
-	(*QueryJobActivityRequest)(nil),          // 65: loco.resource.v1.QueryJobActivityRequest
-	(*QueryJobActivityResponse)(nil),         // 66: loco.resource.v1.QueryJobActivityResponse
-	(*JobActivity)(nil),                      // 67: loco.resource.v1.JobActivity
-	(*JobPause)(nil),                         // 68: loco.resource.v1.JobPause
-	nil,                                      // 69: loco.resource.v1.ServiceSpec.RegionsEntry
-	nil,                                      // 70: loco.resource.v1.JobSpec.RegionsEntry
-	nil,                                      // 71: loco.resource.v1.RegionTargets.TargetsEntry
-	nil,                                      // 72: loco.resource.v1.GetResourceEnvResponse.EnvEntry
-	(*v1.Scalers)(nil),                       // 73: loco.deployment.v1.Scalers
-	(*v1.HealthCheckConfig)(nil),             // 74: loco.deployment.v1.HealthCheckConfig
-	(*v1.ObservabilityConfig)(nil),           // 75: loco.deployment.v1.ObservabilityConfig
-	(*v11.ResourceDomain)(nil),               // 76: loco.domain.v1.ResourceDomain
-	(*timestamppb.Timestamp)(nil),            // 77: google.protobuf.Timestamp
-	(*v1.FailurePolicy)(nil),                 // 78: loco.deployment.v1.FailurePolicy
-	(v1.PlacementStatus)(0),                  // 79: loco.deployment.v1.PlacementStatus
-	(*v1.Replica)(nil),                       // 80: loco.deployment.v1.Replica
-	(*v1.JobRun)(nil),                        // 81: loco.deployment.v1.JobRun
-	(*v11.DomainInput)(nil),                  // 82: loco.domain.v1.DomainInput
-	(*v12.AllocationCoverage)(nil),           // 83: loco.capacity.v1.AllocationCoverage
-	(v1.JobRunOutcome)(0),                    // 84: loco.deployment.v1.JobRunOutcome
-	(*v1.JobRunBucket)(nil),                  // 85: loco.deployment.v1.JobRunBucket
-	(*v1.JobRunStats)(nil),                   // 86: loco.deployment.v1.JobRunStats
-	(*v13.PrincipalSnapshot)(nil),            // 87: loco.audit.v1.PrincipalSnapshot
+	(*ListEnvironmentProblemsRequest)(nil),   // 38: loco.resource.v1.ListEnvironmentProblemsRequest
+	(*ListEnvironmentProblemsResponse)(nil),  // 39: loco.resource.v1.ListEnvironmentProblemsResponse
+	(*ResourceProblem)(nil),                  // 40: loco.resource.v1.ResourceProblem
+	(*ListRegionsRequest)(nil),               // 41: loco.resource.v1.ListRegionsRequest
+	(*ListRegionsResponse)(nil),              // 42: loco.resource.v1.ListRegionsResponse
+	(*GetResourceEnvRequest)(nil),            // 43: loco.resource.v1.GetResourceEnvRequest
+	(*GetResourceEnvResponse)(nil),           // 44: loco.resource.v1.GetResourceEnvResponse
+	(*ListResourceOutputsRequest)(nil),       // 45: loco.resource.v1.ListResourceOutputsRequest
+	(*ResourceOutput)(nil),                   // 46: loco.resource.v1.ResourceOutput
+	(*ResourceOutputs)(nil),                  // 47: loco.resource.v1.ResourceOutputs
+	(*ListResourceOutputsResponse)(nil),      // 48: loco.resource.v1.ListResourceOutputsResponse
+	(*ScaleResourceRequest)(nil),             // 49: loco.resource.v1.ScaleResourceRequest
+	(*ScaleResourceResponse)(nil),            // 50: loco.resource.v1.ScaleResourceResponse
+	(*TransferPartialRequest)(nil),           // 51: loco.resource.v1.TransferPartialRequest
+	(*TransferPartialResponse)(nil),          // 52: loco.resource.v1.TransferPartialResponse
+	(*RestartResourceRequest)(nil),           // 53: loco.resource.v1.RestartResourceRequest
+	(*RestartResourceResponse)(nil),          // 54: loco.resource.v1.RestartResourceResponse
+	(*ListResourceAllocationsRequest)(nil),   // 55: loco.resource.v1.ListResourceAllocationsRequest
+	(*ResourceReservation)(nil),              // 56: loco.resource.v1.ResourceReservation
+	(*ListResourceAllocationsResponse)(nil),  // 57: loco.resource.v1.ListResourceAllocationsResponse
+	(*ListJobRunsRequest)(nil),               // 58: loco.resource.v1.ListJobRunsRequest
+	(*ListJobRunsResponse)(nil),              // 59: loco.resource.v1.ListJobRunsResponse
+	(*GetJobRunRequest)(nil),                 // 60: loco.resource.v1.GetJobRunRequest
+	(*GetJobRunResponse)(nil),                // 61: loco.resource.v1.GetJobRunResponse
+	(*TriggerJobRunRequest)(nil),             // 62: loco.resource.v1.TriggerJobRunRequest
+	(*TriggerJobRunResponse)(nil),            // 63: loco.resource.v1.TriggerJobRunResponse
+	(*CancelJobRunRequest)(nil),              // 64: loco.resource.v1.CancelJobRunRequest
+	(*CancelJobRunResponse)(nil),             // 65: loco.resource.v1.CancelJobRunResponse
+	(*SetJobPausedRequest)(nil),              // 66: loco.resource.v1.SetJobPausedRequest
+	(*SetJobPausedResponse)(nil),             // 67: loco.resource.v1.SetJobPausedResponse
+	(*QueryJobActivityRequest)(nil),          // 68: loco.resource.v1.QueryJobActivityRequest
+	(*QueryJobActivityResponse)(nil),         // 69: loco.resource.v1.QueryJobActivityResponse
+	(*JobActivity)(nil),                      // 70: loco.resource.v1.JobActivity
+	(*JobPause)(nil),                         // 71: loco.resource.v1.JobPause
+	nil,                                      // 72: loco.resource.v1.ServiceSpec.RegionsEntry
+	nil,                                      // 73: loco.resource.v1.JobSpec.RegionsEntry
+	nil,                                      // 74: loco.resource.v1.RegionTargets.TargetsEntry
+	nil,                                      // 75: loco.resource.v1.GetResourceEnvResponse.EnvEntry
+	(*v1.Scalers)(nil),                       // 76: loco.deployment.v1.Scalers
+	(*v1.HealthCheckConfig)(nil),             // 77: loco.deployment.v1.HealthCheckConfig
+	(*v1.ObservabilityConfig)(nil),           // 78: loco.deployment.v1.ObservabilityConfig
+	(*v11.ResourceDomain)(nil),               // 79: loco.domain.v1.ResourceDomain
+	(*timestamppb.Timestamp)(nil),            // 80: google.protobuf.Timestamp
+	(*v1.FailurePolicy)(nil),                 // 81: loco.deployment.v1.FailurePolicy
+	(v1.PlacementStatus)(0),                  // 82: loco.deployment.v1.PlacementStatus
+	(*v1.Replica)(nil),                       // 83: loco.deployment.v1.Replica
+	(*v1.JobRun)(nil),                        // 84: loco.deployment.v1.JobRun
+	(*v11.DomainInput)(nil),                  // 85: loco.domain.v1.DomainInput
+	(*v12.AllocationCoverage)(nil),           // 86: loco.capacity.v1.AllocationCoverage
+	(v1.JobRunOutcome)(0),                    // 87: loco.deployment.v1.JobRunOutcome
+	(*v1.JobRunBucket)(nil),                  // 88: loco.deployment.v1.JobRunBucket
+	(*v1.JobRunStats)(nil),                   // 89: loco.deployment.v1.JobRunStats
+	(*v13.PrincipalSnapshot)(nil),            // 90: loco.audit.v1.PrincipalSnapshot
 }
 var file_loco_resource_v1_resource_proto_depIdxs = []int32{
-	73, // 0: loco.resource.v1.RegionTarget.scalers:type_name -> loco.deployment.v1.Scalers
-	4,  // 1: loco.resource.v1.ServiceSpec.routing:type_name -> loco.resource.v1.RoutingConfig
-	69, // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
-	74, // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	75, // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	70, // 5: loco.resource.v1.JobSpec.regions:type_name -> loco.resource.v1.JobSpec.RegionsEntry
-	75, // 6: loco.resource.v1.JobSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	6,  // 7: loco.resource.v1.ResourceSpec.service:type_name -> loco.resource.v1.ServiceSpec
-	7,  // 8: loco.resource.v1.ResourceSpec.job:type_name -> loco.resource.v1.JobSpec
-	0,  // 9: loco.resource.v1.Resource.type:type_name -> loco.resource.v1.ResourceType
-	76, // 10: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
-	77, // 11: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
-	77, // 12: loco.resource.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 13: loco.resource.v1.Resource.environment_statuses:type_name -> loco.resource.v1.EnvironmentStatus
-	10, // 14: loco.resource.v1.Resource.environments:type_name -> loco.resource.v1.ResourceEnvironment
-	8,  // 15: loco.resource.v1.ResourceEnvironment.spec:type_name -> loco.resource.v1.ResourceSpec
-	78, // 16: loco.resource.v1.ResourceEnvironment.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	1,  // 17: loco.resource.v1.EnvironmentStatus.status:type_name -> loco.resource.v1.ResourceStatus
-	12, // 18: loco.resource.v1.EnvironmentStatus.regions:type_name -> loco.resource.v1.RegionStatus
-	77, // 19: loco.resource.v1.EnvironmentStatus.status_since:type_name -> google.protobuf.Timestamp
-	1,  // 20: loco.resource.v1.RegionStatus.status:type_name -> loco.resource.v1.ResourceStatus
-	79, // 21: loco.resource.v1.RegionStatus.placement_status:type_name -> loco.deployment.v1.PlacementStatus
-	77, // 22: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
-	77, // 23: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
-	80, // 24: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
-	13, // 25: loco.resource.v1.RegionStatus.job:type_name -> loco.resource.v1.JobRegionStatus
-	77, // 26: loco.resource.v1.JobRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	81, // 27: loco.resource.v1.JobRegionStatus.last_finished_run:type_name -> loco.deployment.v1.JobRun
-	81, // 28: loco.resource.v1.JobRegionStatus.active_run:type_name -> loco.deployment.v1.JobRun
-	0,  // 29: loco.resource.v1.CreateResourceRequest.type:type_name -> loco.resource.v1.ResourceType
-	82, // 30: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
-	8,  // 31: loco.resource.v1.CreateResourceRequest.spec:type_name -> loco.resource.v1.ResourceSpec
-	16, // 32: loco.resource.v1.GetResourceRequest.slug_key:type_name -> loco.resource.v1.GetResourceSlugKey
-	9,  // 33: loco.resource.v1.GetResourceResponse.resource:type_name -> loco.resource.v1.Resource
-	1,  // 34: loco.resource.v1.ListWorkspaceResourcesRequest.status:type_name -> loco.resource.v1.ResourceStatus
-	0,  // 35: loco.resource.v1.ListWorkspaceResourcesRequest.type:type_name -> loco.resource.v1.ResourceType
-	2,  // 36: loco.resource.v1.ListWorkspaceResourcesRequest.order_by:type_name -> loco.resource.v1.ResourceOrder
-	9,  // 37: loco.resource.v1.ListWorkspaceResourcesResponse.resources:type_name -> loco.resource.v1.Resource
-	21, // 38: loco.resource.v1.ListWorkspaceResourcesResponse.facets:type_name -> loco.resource.v1.ResourceFacets
-	22, // 39: loco.resource.v1.ResourceFacets.statuses:type_name -> loco.resource.v1.ResourceStatusCount
-	23, // 40: loco.resource.v1.ResourceFacets.regions:type_name -> loco.resource.v1.ResourceRegionCount
-	24, // 41: loco.resource.v1.ResourceFacets.types:type_name -> loco.resource.v1.ResourceTypeCount
-	1,  // 42: loco.resource.v1.ResourceStatusCount.status:type_name -> loco.resource.v1.ResourceStatus
-	0,  // 43: loco.resource.v1.ResourceTypeCount.type:type_name -> loco.resource.v1.ResourceType
-	26, // 44: loco.resource.v1.UpdateResourceRequest.regions:type_name -> loco.resource.v1.RegionTargets
-	78, // 45: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	7,  // 46: loco.resource.v1.UpdateResourceRequest.job:type_name -> loco.resource.v1.JobSpec
-	71, // 47: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
-	3,  // 48: loco.resource.v1.RegionInfo.availability:type_name -> loco.resource.v1.RegionAvailability
-	31, // 49: loco.resource.v1.RegionInfo.cluster:type_name -> loco.resource.v1.RegionCluster
-	34, // 50: loco.resource.v1.ListOrgResourcesResponse.resources:type_name -> loco.resource.v1.OrgResource
-	0,  // 51: loco.resource.v1.OrgResource.type:type_name -> loco.resource.v1.ResourceType
-	37, // 52: loco.resource.v1.GetEnvironmentAllocationResponse.resources:type_name -> loco.resource.v1.ResourceAllocation
-	30, // 53: loco.resource.v1.ListRegionsResponse.regions:type_name -> loco.resource.v1.RegionInfo
-	72, // 54: loco.resource.v1.GetResourceEnvResponse.env:type_name -> loco.resource.v1.GetResourceEnvResponse.EnvEntry
-	43, // 55: loco.resource.v1.ResourceOutputs.outputs:type_name -> loco.resource.v1.ResourceOutput
-	44, // 56: loco.resource.v1.ListResourceOutputsResponse.resources:type_name -> loco.resource.v1.ResourceOutputs
-	53, // 57: loco.resource.v1.ListResourceAllocationsResponse.resources:type_name -> loco.resource.v1.ResourceReservation
-	83, // 58: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
-	84, // 59: loco.resource.v1.ListJobRunsRequest.outcomes:type_name -> loco.deployment.v1.JobRunOutcome
-	81, // 60: loco.resource.v1.ListJobRunsResponse.runs:type_name -> loco.deployment.v1.JobRun
-	81, // 61: loco.resource.v1.GetJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
-	81, // 62: loco.resource.v1.TriggerJobRunResponse.runs:type_name -> loco.deployment.v1.JobRun
-	81, // 63: loco.resource.v1.CancelJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
-	77, // 64: loco.resource.v1.QueryJobActivityRequest.start_time:type_name -> google.protobuf.Timestamp
-	77, // 65: loco.resource.v1.QueryJobActivityRequest.end_time:type_name -> google.protobuf.Timestamp
-	67, // 66: loco.resource.v1.QueryJobActivityResponse.jobs:type_name -> loco.resource.v1.JobActivity
-	85, // 67: loco.resource.v1.JobActivity.buckets:type_name -> loco.deployment.v1.JobRunBucket
-	86, // 68: loco.resource.v1.JobActivity.stats:type_name -> loco.deployment.v1.JobRunStats
-	81, // 69: loco.resource.v1.JobActivity.last_finished_run:type_name -> loco.deployment.v1.JobRun
-	77, // 70: loco.resource.v1.JobActivity.next_runs:type_name -> google.protobuf.Timestamp
-	68, // 71: loco.resource.v1.JobActivity.pause:type_name -> loco.resource.v1.JobPause
-	87, // 72: loco.resource.v1.JobPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	77, // 73: loco.resource.v1.JobPause.paused_at:type_name -> google.protobuf.Timestamp
-	5,  // 74: loco.resource.v1.ServiceSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	5,  // 75: loco.resource.v1.JobSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	5,  // 76: loco.resource.v1.RegionTargets.TargetsEntry.value:type_name -> loco.resource.v1.RegionTarget
-	52, // 77: loco.resource.v1.ResourceService.ListResourceAllocations:input_type -> loco.resource.v1.ListResourceAllocationsRequest
-	14, // 78: loco.resource.v1.ResourceService.CreateResource:input_type -> loco.resource.v1.CreateResourceRequest
-	17, // 79: loco.resource.v1.ResourceService.GetResource:input_type -> loco.resource.v1.GetResourceRequest
-	25, // 80: loco.resource.v1.ResourceService.UpdateResource:input_type -> loco.resource.v1.UpdateResourceRequest
-	28, // 81: loco.resource.v1.ResourceService.DeleteResource:input_type -> loco.resource.v1.DeleteResourceRequest
-	19, // 82: loco.resource.v1.ResourceService.ListWorkspaceResources:input_type -> loco.resource.v1.ListWorkspaceResourcesRequest
-	32, // 83: loco.resource.v1.ResourceService.ListOrgResources:input_type -> loco.resource.v1.ListOrgResourcesRequest
-	35, // 84: loco.resource.v1.ResourceService.GetEnvironmentAllocation:input_type -> loco.resource.v1.GetEnvironmentAllocationRequest
-	38, // 85: loco.resource.v1.ResourceService.ListRegions:input_type -> loco.resource.v1.ListRegionsRequest
-	40, // 86: loco.resource.v1.ResourceService.GetResourceEnv:input_type -> loco.resource.v1.GetResourceEnvRequest
-	42, // 87: loco.resource.v1.ResourceService.ListResourceOutputs:input_type -> loco.resource.v1.ListResourceOutputsRequest
-	46, // 88: loco.resource.v1.ResourceService.ScaleResource:input_type -> loco.resource.v1.ScaleResourceRequest
-	50, // 89: loco.resource.v1.ResourceService.RestartResource:input_type -> loco.resource.v1.RestartResourceRequest
-	48, // 90: loco.resource.v1.ResourceService.TransferPartial:input_type -> loco.resource.v1.TransferPartialRequest
-	55, // 91: loco.resource.v1.ResourceService.ListJobRuns:input_type -> loco.resource.v1.ListJobRunsRequest
-	57, // 92: loco.resource.v1.ResourceService.GetJobRun:input_type -> loco.resource.v1.GetJobRunRequest
-	59, // 93: loco.resource.v1.ResourceService.TriggerJobRun:input_type -> loco.resource.v1.TriggerJobRunRequest
-	61, // 94: loco.resource.v1.ResourceService.CancelJobRun:input_type -> loco.resource.v1.CancelJobRunRequest
-	63, // 95: loco.resource.v1.ResourceService.SetJobPaused:input_type -> loco.resource.v1.SetJobPausedRequest
-	65, // 96: loco.resource.v1.ResourceService.QueryJobActivity:input_type -> loco.resource.v1.QueryJobActivityRequest
-	54, // 97: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
-	15, // 98: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
-	18, // 99: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
-	27, // 100: loco.resource.v1.ResourceService.UpdateResource:output_type -> loco.resource.v1.UpdateResourceResponse
-	29, // 101: loco.resource.v1.ResourceService.DeleteResource:output_type -> loco.resource.v1.DeleteResourceResponse
-	20, // 102: loco.resource.v1.ResourceService.ListWorkspaceResources:output_type -> loco.resource.v1.ListWorkspaceResourcesResponse
-	33, // 103: loco.resource.v1.ResourceService.ListOrgResources:output_type -> loco.resource.v1.ListOrgResourcesResponse
-	36, // 104: loco.resource.v1.ResourceService.GetEnvironmentAllocation:output_type -> loco.resource.v1.GetEnvironmentAllocationResponse
-	39, // 105: loco.resource.v1.ResourceService.ListRegions:output_type -> loco.resource.v1.ListRegionsResponse
-	41, // 106: loco.resource.v1.ResourceService.GetResourceEnv:output_type -> loco.resource.v1.GetResourceEnvResponse
-	45, // 107: loco.resource.v1.ResourceService.ListResourceOutputs:output_type -> loco.resource.v1.ListResourceOutputsResponse
-	47, // 108: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
-	51, // 109: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
-	49, // 110: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
-	56, // 111: loco.resource.v1.ResourceService.ListJobRuns:output_type -> loco.resource.v1.ListJobRunsResponse
-	58, // 112: loco.resource.v1.ResourceService.GetJobRun:output_type -> loco.resource.v1.GetJobRunResponse
-	60, // 113: loco.resource.v1.ResourceService.TriggerJobRun:output_type -> loco.resource.v1.TriggerJobRunResponse
-	62, // 114: loco.resource.v1.ResourceService.CancelJobRun:output_type -> loco.resource.v1.CancelJobRunResponse
-	64, // 115: loco.resource.v1.ResourceService.SetJobPaused:output_type -> loco.resource.v1.SetJobPausedResponse
-	66, // 116: loco.resource.v1.ResourceService.QueryJobActivity:output_type -> loco.resource.v1.QueryJobActivityResponse
-	97, // [97:117] is the sub-list for method output_type
-	77, // [77:97] is the sub-list for method input_type
-	77, // [77:77] is the sub-list for extension type_name
-	77, // [77:77] is the sub-list for extension extendee
-	0,  // [0:77] is the sub-list for field type_name
+	76,  // 0: loco.resource.v1.RegionTarget.scalers:type_name -> loco.deployment.v1.Scalers
+	4,   // 1: loco.resource.v1.ServiceSpec.routing:type_name -> loco.resource.v1.RoutingConfig
+	72,  // 2: loco.resource.v1.ServiceSpec.regions:type_name -> loco.resource.v1.ServiceSpec.RegionsEntry
+	77,  // 3: loco.resource.v1.ServiceSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	78,  // 4: loco.resource.v1.ServiceSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	73,  // 5: loco.resource.v1.JobSpec.regions:type_name -> loco.resource.v1.JobSpec.RegionsEntry
+	78,  // 6: loco.resource.v1.JobSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	6,   // 7: loco.resource.v1.ResourceSpec.service:type_name -> loco.resource.v1.ServiceSpec
+	7,   // 8: loco.resource.v1.ResourceSpec.job:type_name -> loco.resource.v1.JobSpec
+	0,   // 9: loco.resource.v1.Resource.type:type_name -> loco.resource.v1.ResourceType
+	79,  // 10: loco.resource.v1.Resource.domains:type_name -> loco.domain.v1.ResourceDomain
+	80,  // 11: loco.resource.v1.Resource.created_at:type_name -> google.protobuf.Timestamp
+	80,  // 12: loco.resource.v1.Resource.updated_at:type_name -> google.protobuf.Timestamp
+	11,  // 13: loco.resource.v1.Resource.environment_statuses:type_name -> loco.resource.v1.EnvironmentStatus
+	10,  // 14: loco.resource.v1.Resource.environments:type_name -> loco.resource.v1.ResourceEnvironment
+	8,   // 15: loco.resource.v1.ResourceEnvironment.spec:type_name -> loco.resource.v1.ResourceSpec
+	81,  // 16: loco.resource.v1.ResourceEnvironment.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	1,   // 17: loco.resource.v1.EnvironmentStatus.status:type_name -> loco.resource.v1.ResourceStatus
+	12,  // 18: loco.resource.v1.EnvironmentStatus.regions:type_name -> loco.resource.v1.RegionStatus
+	80,  // 19: loco.resource.v1.EnvironmentStatus.status_since:type_name -> google.protobuf.Timestamp
+	1,   // 20: loco.resource.v1.RegionStatus.status:type_name -> loco.resource.v1.ResourceStatus
+	82,  // 21: loco.resource.v1.RegionStatus.placement_status:type_name -> loco.deployment.v1.PlacementStatus
+	80,  // 22: loco.resource.v1.RegionStatus.reported_at:type_name -> google.protobuf.Timestamp
+	80,  // 23: loco.resource.v1.RegionStatus.status_since:type_name -> google.protobuf.Timestamp
+	83,  // 24: loco.resource.v1.RegionStatus.replicas:type_name -> loco.deployment.v1.Replica
+	13,  // 25: loco.resource.v1.RegionStatus.job:type_name -> loco.resource.v1.JobRegionStatus
+	80,  // 26: loco.resource.v1.JobRegionStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	84,  // 27: loco.resource.v1.JobRegionStatus.last_finished_run:type_name -> loco.deployment.v1.JobRun
+	84,  // 28: loco.resource.v1.JobRegionStatus.active_run:type_name -> loco.deployment.v1.JobRun
+	0,   // 29: loco.resource.v1.CreateResourceRequest.type:type_name -> loco.resource.v1.ResourceType
+	85,  // 30: loco.resource.v1.CreateResourceRequest.domain:type_name -> loco.domain.v1.DomainInput
+	8,   // 31: loco.resource.v1.CreateResourceRequest.spec:type_name -> loco.resource.v1.ResourceSpec
+	16,  // 32: loco.resource.v1.GetResourceRequest.slug_key:type_name -> loco.resource.v1.GetResourceSlugKey
+	9,   // 33: loco.resource.v1.GetResourceResponse.resource:type_name -> loco.resource.v1.Resource
+	1,   // 34: loco.resource.v1.ListWorkspaceResourcesRequest.status:type_name -> loco.resource.v1.ResourceStatus
+	0,   // 35: loco.resource.v1.ListWorkspaceResourcesRequest.type:type_name -> loco.resource.v1.ResourceType
+	2,   // 36: loco.resource.v1.ListWorkspaceResourcesRequest.order_by:type_name -> loco.resource.v1.ResourceOrder
+	9,   // 37: loco.resource.v1.ListWorkspaceResourcesResponse.resources:type_name -> loco.resource.v1.Resource
+	21,  // 38: loco.resource.v1.ListWorkspaceResourcesResponse.facets:type_name -> loco.resource.v1.ResourceFacets
+	22,  // 39: loco.resource.v1.ResourceFacets.statuses:type_name -> loco.resource.v1.ResourceStatusCount
+	23,  // 40: loco.resource.v1.ResourceFacets.regions:type_name -> loco.resource.v1.ResourceRegionCount
+	24,  // 41: loco.resource.v1.ResourceFacets.types:type_name -> loco.resource.v1.ResourceTypeCount
+	1,   // 42: loco.resource.v1.ResourceStatusCount.status:type_name -> loco.resource.v1.ResourceStatus
+	0,   // 43: loco.resource.v1.ResourceTypeCount.type:type_name -> loco.resource.v1.ResourceType
+	26,  // 44: loco.resource.v1.UpdateResourceRequest.regions:type_name -> loco.resource.v1.RegionTargets
+	81,  // 45: loco.resource.v1.UpdateResourceRequest.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	7,   // 46: loco.resource.v1.UpdateResourceRequest.job:type_name -> loco.resource.v1.JobSpec
+	74,  // 47: loco.resource.v1.RegionTargets.targets:type_name -> loco.resource.v1.RegionTargets.TargetsEntry
+	3,   // 48: loco.resource.v1.RegionInfo.availability:type_name -> loco.resource.v1.RegionAvailability
+	31,  // 49: loco.resource.v1.RegionInfo.cluster:type_name -> loco.resource.v1.RegionCluster
+	34,  // 50: loco.resource.v1.ListOrgResourcesResponse.resources:type_name -> loco.resource.v1.OrgResource
+	0,   // 51: loco.resource.v1.OrgResource.type:type_name -> loco.resource.v1.ResourceType
+	37,  // 52: loco.resource.v1.GetEnvironmentAllocationResponse.resources:type_name -> loco.resource.v1.ResourceAllocation
+	40,  // 53: loco.resource.v1.ListEnvironmentProblemsResponse.problems:type_name -> loco.resource.v1.ResourceProblem
+	1,   // 54: loco.resource.v1.ResourceProblem.status:type_name -> loco.resource.v1.ResourceStatus
+	82,  // 55: loco.resource.v1.ResourceProblem.placement_status:type_name -> loco.deployment.v1.PlacementStatus
+	80,  // 56: loco.resource.v1.ResourceProblem.since:type_name -> google.protobuf.Timestamp
+	30,  // 57: loco.resource.v1.ListRegionsResponse.regions:type_name -> loco.resource.v1.RegionInfo
+	75,  // 58: loco.resource.v1.GetResourceEnvResponse.env:type_name -> loco.resource.v1.GetResourceEnvResponse.EnvEntry
+	46,  // 59: loco.resource.v1.ResourceOutputs.outputs:type_name -> loco.resource.v1.ResourceOutput
+	47,  // 60: loco.resource.v1.ListResourceOutputsResponse.resources:type_name -> loco.resource.v1.ResourceOutputs
+	56,  // 61: loco.resource.v1.ListResourceAllocationsResponse.resources:type_name -> loco.resource.v1.ResourceReservation
+	86,  // 62: loco.resource.v1.ListResourceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
+	87,  // 63: loco.resource.v1.ListJobRunsRequest.outcomes:type_name -> loco.deployment.v1.JobRunOutcome
+	84,  // 64: loco.resource.v1.ListJobRunsResponse.runs:type_name -> loco.deployment.v1.JobRun
+	84,  // 65: loco.resource.v1.GetJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
+	84,  // 66: loco.resource.v1.TriggerJobRunResponse.runs:type_name -> loco.deployment.v1.JobRun
+	84,  // 67: loco.resource.v1.CancelJobRunResponse.run:type_name -> loco.deployment.v1.JobRun
+	80,  // 68: loco.resource.v1.QueryJobActivityRequest.start_time:type_name -> google.protobuf.Timestamp
+	80,  // 69: loco.resource.v1.QueryJobActivityRequest.end_time:type_name -> google.protobuf.Timestamp
+	70,  // 70: loco.resource.v1.QueryJobActivityResponse.jobs:type_name -> loco.resource.v1.JobActivity
+	88,  // 71: loco.resource.v1.JobActivity.buckets:type_name -> loco.deployment.v1.JobRunBucket
+	89,  // 72: loco.resource.v1.JobActivity.stats:type_name -> loco.deployment.v1.JobRunStats
+	84,  // 73: loco.resource.v1.JobActivity.last_finished_run:type_name -> loco.deployment.v1.JobRun
+	80,  // 74: loco.resource.v1.JobActivity.next_runs:type_name -> google.protobuf.Timestamp
+	71,  // 75: loco.resource.v1.JobActivity.pause:type_name -> loco.resource.v1.JobPause
+	90,  // 76: loco.resource.v1.JobPause.paused_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	80,  // 77: loco.resource.v1.JobPause.paused_at:type_name -> google.protobuf.Timestamp
+	5,   // 78: loco.resource.v1.ServiceSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	5,   // 79: loco.resource.v1.JobSpec.RegionsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	5,   // 80: loco.resource.v1.RegionTargets.TargetsEntry.value:type_name -> loco.resource.v1.RegionTarget
+	55,  // 81: loco.resource.v1.ResourceService.ListResourceAllocations:input_type -> loco.resource.v1.ListResourceAllocationsRequest
+	14,  // 82: loco.resource.v1.ResourceService.CreateResource:input_type -> loco.resource.v1.CreateResourceRequest
+	17,  // 83: loco.resource.v1.ResourceService.GetResource:input_type -> loco.resource.v1.GetResourceRequest
+	25,  // 84: loco.resource.v1.ResourceService.UpdateResource:input_type -> loco.resource.v1.UpdateResourceRequest
+	28,  // 85: loco.resource.v1.ResourceService.DeleteResource:input_type -> loco.resource.v1.DeleteResourceRequest
+	19,  // 86: loco.resource.v1.ResourceService.ListWorkspaceResources:input_type -> loco.resource.v1.ListWorkspaceResourcesRequest
+	32,  // 87: loco.resource.v1.ResourceService.ListOrgResources:input_type -> loco.resource.v1.ListOrgResourcesRequest
+	35,  // 88: loco.resource.v1.ResourceService.GetEnvironmentAllocation:input_type -> loco.resource.v1.GetEnvironmentAllocationRequest
+	38,  // 89: loco.resource.v1.ResourceService.ListEnvironmentProblems:input_type -> loco.resource.v1.ListEnvironmentProblemsRequest
+	41,  // 90: loco.resource.v1.ResourceService.ListRegions:input_type -> loco.resource.v1.ListRegionsRequest
+	43,  // 91: loco.resource.v1.ResourceService.GetResourceEnv:input_type -> loco.resource.v1.GetResourceEnvRequest
+	45,  // 92: loco.resource.v1.ResourceService.ListResourceOutputs:input_type -> loco.resource.v1.ListResourceOutputsRequest
+	49,  // 93: loco.resource.v1.ResourceService.ScaleResource:input_type -> loco.resource.v1.ScaleResourceRequest
+	53,  // 94: loco.resource.v1.ResourceService.RestartResource:input_type -> loco.resource.v1.RestartResourceRequest
+	51,  // 95: loco.resource.v1.ResourceService.TransferPartial:input_type -> loco.resource.v1.TransferPartialRequest
+	58,  // 96: loco.resource.v1.ResourceService.ListJobRuns:input_type -> loco.resource.v1.ListJobRunsRequest
+	60,  // 97: loco.resource.v1.ResourceService.GetJobRun:input_type -> loco.resource.v1.GetJobRunRequest
+	62,  // 98: loco.resource.v1.ResourceService.TriggerJobRun:input_type -> loco.resource.v1.TriggerJobRunRequest
+	64,  // 99: loco.resource.v1.ResourceService.CancelJobRun:input_type -> loco.resource.v1.CancelJobRunRequest
+	66,  // 100: loco.resource.v1.ResourceService.SetJobPaused:input_type -> loco.resource.v1.SetJobPausedRequest
+	68,  // 101: loco.resource.v1.ResourceService.QueryJobActivity:input_type -> loco.resource.v1.QueryJobActivityRequest
+	57,  // 102: loco.resource.v1.ResourceService.ListResourceAllocations:output_type -> loco.resource.v1.ListResourceAllocationsResponse
+	15,  // 103: loco.resource.v1.ResourceService.CreateResource:output_type -> loco.resource.v1.CreateResourceResponse
+	18,  // 104: loco.resource.v1.ResourceService.GetResource:output_type -> loco.resource.v1.GetResourceResponse
+	27,  // 105: loco.resource.v1.ResourceService.UpdateResource:output_type -> loco.resource.v1.UpdateResourceResponse
+	29,  // 106: loco.resource.v1.ResourceService.DeleteResource:output_type -> loco.resource.v1.DeleteResourceResponse
+	20,  // 107: loco.resource.v1.ResourceService.ListWorkspaceResources:output_type -> loco.resource.v1.ListWorkspaceResourcesResponse
+	33,  // 108: loco.resource.v1.ResourceService.ListOrgResources:output_type -> loco.resource.v1.ListOrgResourcesResponse
+	36,  // 109: loco.resource.v1.ResourceService.GetEnvironmentAllocation:output_type -> loco.resource.v1.GetEnvironmentAllocationResponse
+	39,  // 110: loco.resource.v1.ResourceService.ListEnvironmentProblems:output_type -> loco.resource.v1.ListEnvironmentProblemsResponse
+	42,  // 111: loco.resource.v1.ResourceService.ListRegions:output_type -> loco.resource.v1.ListRegionsResponse
+	44,  // 112: loco.resource.v1.ResourceService.GetResourceEnv:output_type -> loco.resource.v1.GetResourceEnvResponse
+	48,  // 113: loco.resource.v1.ResourceService.ListResourceOutputs:output_type -> loco.resource.v1.ListResourceOutputsResponse
+	50,  // 114: loco.resource.v1.ResourceService.ScaleResource:output_type -> loco.resource.v1.ScaleResourceResponse
+	54,  // 115: loco.resource.v1.ResourceService.RestartResource:output_type -> loco.resource.v1.RestartResourceResponse
+	52,  // 116: loco.resource.v1.ResourceService.TransferPartial:output_type -> loco.resource.v1.TransferPartialResponse
+	59,  // 117: loco.resource.v1.ResourceService.ListJobRuns:output_type -> loco.resource.v1.ListJobRunsResponse
+	61,  // 118: loco.resource.v1.ResourceService.GetJobRun:output_type -> loco.resource.v1.GetJobRunResponse
+	63,  // 119: loco.resource.v1.ResourceService.TriggerJobRun:output_type -> loco.resource.v1.TriggerJobRunResponse
+	65,  // 120: loco.resource.v1.ResourceService.CancelJobRun:output_type -> loco.resource.v1.CancelJobRunResponse
+	67,  // 121: loco.resource.v1.ResourceService.SetJobPaused:output_type -> loco.resource.v1.SetJobPausedResponse
+	69,  // 122: loco.resource.v1.ResourceService.QueryJobActivity:output_type -> loco.resource.v1.QueryJobActivityResponse
+	102, // [102:123] is the sub-list for method output_type
+	81,  // [81:102] is the sub-list for method input_type
+	81,  // [81:81] is the sub-list for extension type_name
+	81,  // [81:81] is the sub-list for extension extendee
+	0,   // [0:81] is the sub-list for field type_name
 }
 
 func init() { file_loco_resource_v1_resource_proto_init() }
@@ -5410,16 +5698,16 @@ func file_loco_resource_v1_resource_proto_init() {
 		(*GetResourceRequest_SlugKey)(nil),
 	}
 	file_loco_resource_v1_resource_proto_msgTypes[21].OneofWrappers = []any{}
-	file_loco_resource_v1_resource_proto_msgTypes[42].OneofWrappers = []any{}
-	file_loco_resource_v1_resource_proto_msgTypes[46].OneofWrappers = []any{}
-	file_loco_resource_v1_resource_proto_msgTypes[55].OneofWrappers = []any{}
+	file_loco_resource_v1_resource_proto_msgTypes[45].OneofWrappers = []any{}
+	file_loco_resource_v1_resource_proto_msgTypes[49].OneofWrappers = []any{}
+	file_loco_resource_v1_resource_proto_msgTypes[58].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_resource_v1_resource_proto_rawDesc), len(file_loco_resource_v1_resource_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   69,
+			NumMessages:   72,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

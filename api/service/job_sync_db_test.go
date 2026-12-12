@@ -202,7 +202,9 @@ func TestJobRunFailureRecordsOneEventAndDegradesTheRegion(t *testing.T) {
 
 func (f *runReportFixture) regionStatus(t *testing.T) resourcev1.ResourceStatus {
 	t.Helper()
-	server := &ResourceServer{queries: f.queries, clusterSilentAfter: ClusterSilentAfter(testHeartbeatInterval)}
+	server := &ResourceServer{
+		db: f.pool, queries: f.queries, clusterSilentAfter: ClusterSilentAfter(testHeartbeatInterval),
+	}
 	statuses, err := server.environmentStatuses(context.Background(), []uuid.UUID{f.resourceID})
 	if err != nil {
 		t.Fatalf("environment statuses: %v", err)

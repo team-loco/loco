@@ -65,6 +65,11 @@ service ResourceService {
   // an environment. A caller who cannot list the workspace gets the sums over the resources of it
   // that GetResource would return; one who can read none of them is denied.
   rpc GetEnvironmentAllocation(GetEnvironmentAllocationRequest) returns (GetEnvironmentAllocationResponse);
+  // ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
+  // unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+  // A caller who cannot list the workspace gets the problems of the resources of it that
+  // GetResource would return; one who can read none of them is denied.
+  rpc ListEnvironmentProblems(ListEnvironmentProblemsRequest) returns (ListEnvironmentProblemsResponse);
   // ListRegions lists the regions an environment deploys to.
   rpc ListRegions(ListRegionsRequest) returns (ListRegionsResponse);
   // GetResourceEnv returns the variables a service runs with in an environment as written, the
@@ -609,6 +614,48 @@ message ResourceAllocation {
   string name = 2;
   int64 cpu_millicores = 3;
   int64 memory_bytes = 4;
+}
+
+// ListEnvironmentProblemsRequest names the environment whose problems to list.
+message ListEnvironmentProblemsRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  // next_page_token from the previous page; empty for the first page.
+  string page_token = 4 [(buf.validate.field).string.max_len = 1024];
+  // Only this resource's problems, also in resource_count; empty for every resource.
+  string resource_id = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// ListEnvironmentProblemsResponse holds one page of the environment's problems.
+message ListEnvironmentProblemsResponse {
+  // Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then
+  // the oldest since, then by resource name and region.
+  repeated ResourceProblem problems = 1;
+  // The resources with at least one problem, over every page.
+  int32 resource_count = 2;
+  string next_page_token = 3; // empty if no more pages
+}
+
+// ResourceProblem is one region of a resource that has a problem, as RegionStatus reports it.
+message ResourceProblem {
+  string resource_id = 1;
+  string name = 2;
+  string slug = 3;
+  string description = 4;
+  string region = 5;
+  ResourceStatus status = 6;
+  deployment.v1.PlacementStatus placement_status = 7;
+  // RegionStatus.message; empty when nothing explains the status.
+  string message = 8;
+  // RegionStatus.status_since; unset when Loco has no time for it.
+  google.protobuf.Timestamp since = 9;
 }
 
 // ListRegionsRequest names the environment whose clusters' regions to list.

@@ -48,6 +48,9 @@ const (
 	// ResourceServiceGetEnvironmentAllocationProcedure is the procedure name of the ResourceService's
 	// GetEnvironmentAllocation RPC.
 	ResourceServiceGetEnvironmentAllocationProcedure = "/loco.resource.v1.ResourceService/GetEnvironmentAllocation"
+	// ResourceServiceListEnvironmentProblemsProcedure is the procedure name of the ResourceService's
+	// ListEnvironmentProblems RPC.
+	ResourceServiceListEnvironmentProblemsProcedure = "/loco.resource.v1.ResourceService/ListEnvironmentProblems"
 	// ResourceServiceListRegionsProcedure is the procedure name of the ResourceService's ListRegions
 	// RPC.
 	ResourceServiceListRegionsProcedure = "/loco.resource.v1.ResourceService/ListRegions"
@@ -140,6 +143,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("GetEnvironmentAllocation"),
 			Procedure:  ResourceServiceGetEnvironmentAllocationProcedure,
+		}
+	})
+	resourceServiceListEnvironmentProblemsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListEnvironmentProblems"),
+			Procedure:  ResourceServiceListEnvironmentProblemsProcedure,
 		}
 	})
 	resourceServiceListRegionsSpec = sync.OnceValue(func() connect.Spec {
@@ -250,6 +260,11 @@ type ResourceServiceClient interface {
 	// an environment. A caller who cannot list the workspace gets the sums over the resources of it
 	// that GetResource would return; one who can read none of them is denied.
 	GetEnvironmentAllocation(context.Context, *v1.GetEnvironmentAllocationRequest) (*v1.GetEnvironmentAllocationResponse, error)
+	// ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
+	// unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+	// A caller who cannot list the workspace gets the problems of the resources of it that
+	// GetResource would return; one who can read none of them is denied.
+	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
 	// ListRegions lists the regions an environment deploys to.
 	ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error)
 	// GetResourceEnv returns the variables a service runs with in an environment as written, the
@@ -316,6 +331,11 @@ type ResourceServiceHandler interface {
 	// an environment. A caller who cannot list the workspace gets the sums over the resources of it
 	// that GetResource would return; one who can read none of them is denied.
 	GetEnvironmentAllocation(context.Context, *v1.GetEnvironmentAllocationRequest) (*v1.GetEnvironmentAllocationResponse, error)
+	// ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
+	// unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+	// A caller who cannot list the workspace gets the problems of the resources of it that
+	// GetResource would return; one who can read none of them is denied.
+	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
 	// ListRegions lists the regions an environment deploys to.
 	ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error)
 	// GetResourceEnv returns the variables a service runs with in an environment as written, the
@@ -367,6 +387,7 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceListWorkspaceResourcesSpec(), Handler: adapter.listWorkspaceResources},
 		connect.Method{Spec: resourceServiceListOrgResourcesSpec(), Handler: adapter.listOrgResources},
 		connect.Method{Spec: resourceServiceGetEnvironmentAllocationSpec(), Handler: adapter.getEnvironmentAllocation},
+		connect.Method{Spec: resourceServiceListEnvironmentProblemsSpec(), Handler: adapter.listEnvironmentProblems},
 		connect.Method{Spec: resourceServiceListRegionsSpec(), Handler: adapter.listRegions},
 		connect.Method{Spec: resourceServiceGetResourceEnvSpec(), Handler: adapter.getResourceEnv},
 		connect.Method{Spec: resourceServiceListResourceOutputsSpec(), Handler: adapter.listResourceOutputs},
@@ -415,6 +436,10 @@ func (UnimplementedResourceServiceHandler) ListOrgResources(context.Context, *v1
 
 func (UnimplementedResourceServiceHandler) GetEnvironmentAllocation(context.Context, *v1.GetEnvironmentAllocationRequest) (*v1.GetEnvironmentAllocationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.GetEnvironmentAllocation is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListEnvironmentProblems is not implemented")
 }
 
 func (UnimplementedResourceServiceHandler) ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error) {
@@ -528,6 +553,14 @@ func (c *resourceServiceClient) ListOrgResources(ctx context.Context, req *v1.Li
 func (c *resourceServiceClient) GetEnvironmentAllocation(ctx context.Context, req *v1.GetEnvironmentAllocationRequest) (*v1.GetEnvironmentAllocationResponse, error) {
 	var res v1.GetEnvironmentAllocationResponse
 	if err := c.client.CallUnary(ctx, resourceServiceGetEnvironmentAllocationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) ListEnvironmentProblems(ctx context.Context, req *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error) {
+	var res v1.ListEnvironmentProblemsResponse
+	if err := c.client.CallUnary(ctx, resourceServiceListEnvironmentProblemsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -721,6 +754,18 @@ func (h resourceServiceHandler) getEnvironmentAllocation(ctx context.Context, _ 
 		return err
 	}
 	res, err := h.svc.GetEnvironmentAllocation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) listEnvironmentProblems(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListEnvironmentProblemsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListEnvironmentProblems(ctx, &req)
 	if err != nil {
 		return err
 	}

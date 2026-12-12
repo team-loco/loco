@@ -64,6 +64,16 @@ export const listOrgResources = ResourceService.method.listOrgResources;
 export const getEnvironmentAllocation = ResourceService.method.getEnvironmentAllocation;
 
 /**
+ * ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
+ * unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+ * A caller who cannot list the workspace gets the problems of the resources of it that
+ * GetResource would return; one who can read none of them is denied.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.ListEnvironmentProblems
+ */
+export const listEnvironmentProblems = ResourceService.method.listEnvironmentProblems;
+
+/**
  * ListRegions lists the regions an environment deploys to.
  *
  * @generated from rpc loco.resource.v1.ResourceService.ListRegions

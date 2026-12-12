@@ -290,3 +290,96 @@ func nullable(s *string) string {
 	}
 	return *s
 }
+
+func TestRegionStatusSinceSQL(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewPool(t)
+	degraded := resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED.String()
+	healthy := resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY.String()
+	unknown := resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN.String()
+	heartbeat := testStatusNow.Add(-time.Hour)
+	transition := testStatusNow.Add(-2 * time.Hour)
+	reported := testStatusNow.Add(-3 * time.Hour)
+
+	tests := []struct {
+		name          string
+		cause, status string
+		transitionTo  string
+		heartbeat     *time.Time
+		reported      *time.Time
+		want          *time.Time
+	}{
+		{name: "silent cluster", cause: statusCauseClusterSilent, status: unknown, transitionTo: unknown,
+			heartbeat: &heartbeat, reported: &reported, want: &heartbeat},
+		{name: "cluster that reports itself unhealthy", cause: statusCauseClusterUnhealthy, status: unknown,
+			heartbeat: &heartbeat, reported: &reported, want: &heartbeat},
+		{name: "cluster that never reported", cause: statusCauseClusterNeverReported, status: unknown,
+			reported: &reported},
+		{name: "recorded transition into the status", status: degraded, transitionTo: degraded,
+			heartbeat: &heartbeat, reported: &reported, want: &transition},
+		{name: "transition into another status", status: degraded, transitionTo: healthy,
+			heartbeat: &heartbeat, reported: &reported, want: &reported},
+		{name: "unserved domains", cause: statusCauseDomainsUnserved, status: degraded,
+			heartbeat: &heartbeat, reported: &reported, want: &reported},
+		{name: "no report yet", status: degraded, heartbeat: &heartbeat},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got *time.Time
+			err := pool.QueryRow(context.Background(),
+				`SELECT region_status_since($1, $2, $3, $4, $5, $6)`,
+				tt.cause, tt.status, tt.transitionTo, transition, tt.reported, tt.heartbeat,
+			).Scan(&got)
+			if err != nil {
+				t.Fatalf("region status since: %v", err)
+			}
+			if (got == nil) != (tt.want == nil) || got != nil && !got.Equal(*tt.want) {
+				t.Errorf("region_status_since = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRegionProblemSQL(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewPool(t)
+	type status = resourcev1.ResourceStatus
+	healthy := resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY
+	paused := resourcev1.ResourceStatus_RESOURCE_STATUS_PAUSED
+	deploying := resourcev1.ResourceStatus_RESOURCE_STATUS_DEPLOYING
+	degraded := resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED
+	unavailable := resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE
+	unknown := resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN
+
+	tests := []struct {
+		status    status
+		placement genDb.PlacementStatus
+		want      *int32
+	}{
+		{healthy, genDb.PlacementStatusRunning, nil},
+		{paused, genDb.PlacementStatusRunning, nil},
+		{deploying, genDb.PlacementStatusDeploying, nil},
+		{deploying, genDb.PlacementStatusPending, nil},
+		{unavailable, genDb.PlacementStatusRunning, new(int32(0))},
+		{degraded, genDb.PlacementStatusDegraded, new(int32(0))},
+		{unavailable, genDb.PlacementStatusFailed, new(int32(0))},
+		{healthy, genDb.PlacementStatusFailed, new(int32(1))},
+		{healthy, genDb.PlacementStatusCrashed, new(int32(1))},
+		{paused, genDb.PlacementStatusFailed, new(int32(1))},
+		{unknown, genDb.PlacementStatusCrashed, new(int32(1))},
+		{unknown, genDb.PlacementStatusRunning, new(int32(2))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.status.String()+"/"+string(tt.placement), func(t *testing.T) {
+			var got *int32
+			err := pool.QueryRow(context.Background(), `SELECT region_problem($1, $2::placement_status)`,
+				tt.status.String(), string(tt.placement)).Scan(&got)
+			if err != nil {
+				t.Fatalf("region problem: %v", err)
+			}
+			if (got == nil) != (tt.want == nil) || got != nil && *got != *tt.want {
+				t.Errorf("region_problem = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

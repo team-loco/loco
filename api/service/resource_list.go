@@ -29,17 +29,14 @@ const resourceListSQL = `WITH ws AS MATERIALIZED (
   FROM resources r WHERE r.workspace_id = $1 AND ($11::uuid[] IS NULL OR r.id = ANY($11::uuid[]))
 ),
 regions AS MATERIALIZED (
-  SELECT i.resource_id, i.environment_id, i.region, i.desired_replicas, i.placement_status,
+  SELECT g.resource_id, g.environment_id, g.region, g.desired_replicas, g.placement_status,
     NULLIF(concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag, '')),
                    NULLIF(d.image_digest, '')), '') AS image,
-    region_status(region_status_cause(
-        i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
-        i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
-      ), i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
-  FROM resource_region_inputs i
-  JOIN deployments d ON d.id = i.deployment_id
-  WHERE i.resource_id = ANY(ARRAY(SELECT id FROM ws))
-    AND ($3::uuid IS NULL OR $10::uuid IS NULL OR i.environment_id IN ($3::uuid, $10::uuid))
+    g.status
+  FROM (` + regionStatusesSQL + `
+    WHERE i.resource_id = ANY(ARRAY(SELECT id FROM ws))
+      AND ($3::uuid IS NULL OR $10::uuid IS NULL OR i.environment_id IN ($3::uuid, $10::uuid))) g
+  JOIN deployments d ON d.id = g.deployment_id
 ),
 cells AS (
   SELECT resource_id, environment_id, environment_status(array_agg(status)) AS status
@@ -110,9 +107,7 @@ const resourceSizeSQL = `
 const resourceAttentionCountSQL = resourceListSQL + ` SELECT count(*) FROM (
     SELECT DISTINCT resource_id FROM regions
     WHERE ($3::uuid IS NULL OR environment_id=$3::uuid)
-     AND (status IN ('RESOURCE_STATUS_DEGRADED','RESOURCE_STATUS_UNAVAILABLE','RESOURCE_STATUS_UNKNOWN')
-       OR placement_status IN ('failed','crashed')
-       OR (status='RESOURCE_STATUS_DEPLOYING' AND placement_status NOT IN ('pending','deploying')))
+     AND region_problem(status, placement_status) IS NOT NULL
     LIMIT $12) capped`
 
 // The sort keys of each order as k1, k2 and kt; every order then sorts by name_key and id.
