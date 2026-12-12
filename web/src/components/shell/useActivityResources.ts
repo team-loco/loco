@@ -1,5 +1,5 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 const MENU_SIZE = 200;
@@ -25,13 +25,16 @@ export function useActivityResources({
 		{ enabled: on },
 	);
 	const named = useQuery(
-		listWorkspaceResources,
-		{ workspaceId, query: slug, pageSize: MENU_SIZE },
+		getResource,
+		{ key: { case: "slugKey", value: { workspaceId, slug } } },
 		{ enabled: on && slug !== "" },
 	);
 	const resources = new Map<string, Resource>();
-	for (const list of [menu, named]) {
-		for (const r of list.data?.resources ?? EMPTY) resources.set(r.id, r);
+	for (const r of [
+		...(menu.data?.resources ?? EMPTY),
+		...(named.data?.resource === undefined ? EMPTY : [named.data.resource]),
+	]) {
+		resources.set(r.id, r);
 	}
 	return {
 		resources: [...resources.values()],

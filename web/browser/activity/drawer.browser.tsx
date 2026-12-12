@@ -62,7 +62,11 @@ function drawerApi() {
 	const api = eventsApi()
 		.on(ResourceService, {
 			listWorkspaceResources: () => ({ resources }),
-			getResource: (request) => ({ resource: resources.find((r) => r.id === request.key.value) }),
+			getResource: (request) => ({
+				resource: resources.find((r) =>
+					request.key.case === "slugKey" ? r.slug === request.key.value.slug : r.id === request.key.value,
+				),
+			}),
 		})
 		.on(DeploymentService, { listDeployments: () => ({ deployments }) })
 		.on(EventService, {
@@ -205,7 +209,6 @@ test("the activity drawer pages problems and names resources beyond the filter m
 		listWorkspaceResources: (request) => ({
 			resources: many
 				.filter((r) => request.resourceIds.length === 0 || request.resourceIds.includes(r.id))
-				.filter((r) => request.query === "" || r.slug === request.query)
 				.slice(0, request.pageSize),
 		}),
 		listEnvironmentProblems: (request) => ({
@@ -236,8 +239,9 @@ test("the activity drawer's resource filter names a resource beyond the menu's f
 		return { id: `res-${i + 1}`, workspaceId: "wks-1", name: slug, slug };
 	});
 	api.on(ResourceService, {
-		listWorkspaceResources: (request) => ({
-			resources: many.filter((r) => request.query === "" || r.slug === request.query).slice(0, request.pageSize),
+		listWorkspaceResources: (request) => ({ resources: many.slice(0, request.pageSize) }),
+		getResource: (request) => ({
+			resource: many.find((r) => request.key.case === "slugKey" && r.slug === request.key.value.slug),
 		}),
 	});
 	await setup(api, "&activity=svc-205");
