@@ -448,11 +448,12 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	});
 	const { resources: namedResources, menu } = useActivityResources({
 		workspaceId: activeWorkspaceId ?? "",
-		deploymentResourceIds: toastResourceIds,
 		slug: activity ?? "",
 		enabled: open,
 	});
-	const drawerResources = open ? namedResources : EMPTY_RESOURCES;
+	const drawerResources = open
+		? [...new Map([...namedResources, ...toastResources].map((r) => [r.id, r])).values()]
+		: EMPTY_RESOURCES;
 	const shownResource = drawerResources.find((r) => r.slug === activity);
 	const scoped = activity !== null && activity !== "";
 	const problemPages = useInfiniteQuery(
