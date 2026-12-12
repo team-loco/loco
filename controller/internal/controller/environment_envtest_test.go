@@ -246,6 +246,10 @@ var _ = Describe("Environment infrastructure", func() {
 		snapshot.Spec.Egress = []networkingv1.NetworkPolicyEgressRule{{}}
 		policy.Annotations = map[string]string{"outside": "edit"}
 		Expect(k8sClient.Update(ctx, policy)).To(Succeed())
+		// A spec change sends the reconcile through the environment steps.
+		Expect(k8sClient.Get(ctx, key, app)).To(Succeed())
+		app.Annotations = map[string]string{"loco.io/test-touch": "1"}
+		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		r.Client = interceptor.NewClient(observed, interceptor.Funcs{Get: func(
 			ctx context.Context, underlying client.WithWatch, key client.ObjectKey,
 			obj client.Object, opts ...client.GetOption,

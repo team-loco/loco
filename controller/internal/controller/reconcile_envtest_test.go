@@ -189,8 +189,12 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(app.Status.Rollout == nil || !app.Status.Rollout.Available).To(BeTrue())
 		Expect(app.Finalizers).To(ConsistOf(locov1alpha1.FinalizerAppResourcesCleanup))
 		depVersion := dep.ResourceVersion
-		appVersion := app.ResourceVersion
 
+		// The first repeat records the applied spec its predecessor's applies produced; the next one writes nothing.
+		_, err = r.Reconcile(ctx, req)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
+		appVersion := app.ResourceVersion
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(k8sClient.Get(ctx, depKey, dep)).To(Succeed())

@@ -234,14 +234,68 @@ func (r *PlacementReconciler) reconcileWorkload(
 	app *locov1alpha1.Placement,
 	original *locov1alpha1.Placement,
 ) (ctrl.Result, error) {
+	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
+		envSecret, wait, err := r.preparePods(ctx, app)
+		if err != nil || !wait.IsZero() {
+			return wait, err
+		}
+		return r.reconcileJob(ctx, app, original, envSecret)
+	}
+	// Taken before the spec steps, so any change after this read, theirs included, sends the next reconcile back.
+	applied, err := r.appliedSpec(ctx, app)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	// A stopped revision's ReplicaSets are emptied again on every reconcile, which is spec work.
+	if applied == app.Status.AppliedSpec && stoppedRevision(app) == nil {
+		result, stopped, observeErr := r.observeService(ctx, app)
+		if !stopped {
+			trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("loco.reconcile.status_only", true))
+			return result, observeErr
+		}
+	}
 	envSecret, wait, err := r.preparePods(ctx, app)
 	if err != nil || !wait.IsZero() {
 		return wait, err
 	}
-	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
-		return r.reconcileJob(ctx, app, original, envSecret)
+	result, err := r.reconcileService(ctx, app, envSecret)
+	if err == nil {
+		app.Status.AppliedSpec = applied
 	}
-	return r.reconcileService(ctx, app, envSecret)
+	return result, err
+}
+
+// observeService refreshes a service's status from the cache while its applied objects are current. It reports
+// whether the observation stopped the revision, which the spec steps must then act on.
+func (r *PlacementReconciler) observeService(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+) (ctrl.Result, bool, error) {
+	var deployment appsv1.Deployment
+	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.PlacementName(app.Spec.ResourceID)}
+	if err := r.Get(ctx, key, &deployment); err != nil {
+		return ctrl.Result{}, false, fmt.Errorf("get cached deployment %s: %w", key, err)
+	}
+	dep, err := deploymentApplyConfiguration(&deployment)
+	if err != nil {
+		return ctrl.Result{}, false, err
+	}
+	var next observationDeadline
+	if err = tracing.Step(ctx, replicasSpan, func(ctx context.Context) error {
+		var observeErr error
+		next, observeErr = r.observeReplicas(ctx, app, dep, time.Now())
+		return observeErr
+	}); err != nil {
+		return ctrl.Result{}, false, err
+	}
+	if stoppedRevision(app) != nil {
+		return ctrl.Result{}, true, nil
+	}
+	setReadyReplicas(app)
+	if err := r.pruneServiceEnvSecrets(ctx, app); err != nil {
+		return ctrl.Result{}, false, err
+	}
+	return observationResult(ctx, next), false, nil
 }
 
 // preparePods ensures what a pod of any type needs; a non-zero result asks the caller to wait.
@@ -352,15 +406,20 @@ func (r *PlacementReconciler) reconcileService(
 	if err := r.pruneServiceEnvSecrets(ctx, app); err != nil {
 		return ctrl.Result{}, err
 	}
+	return observationResult(ctx, next), nil
+}
+
+// observationResult requeues for the next time-driven rollout transition, if any.
+func observationResult(ctx context.Context, next observationDeadline) ctrl.Result {
 	if next.at.IsZero() {
 		trace.SpanFromContext(ctx).SetAttributes(attribute.String("loco.reconcile.reason", "watch"))
-		return ctrl.Result{}, nil
+		return ctrl.Result{}
 	}
 	trace.SpanFromContext(ctx).SetAttributes(
 		attribute.String("loco.reconcile.reason", next.reason),
 		attribute.String("loco.reconcile.next_at", next.at.Format(time.RFC3339Nano)),
 	)
-	return ctrl.Result{RequeueAfter: max(time.Until(next.at), time.Nanosecond)}, nil
+	return ctrl.Result{RequeueAfter: max(time.Until(next.at), time.Nanosecond)}
 }
 
 func observePlacementRevision(app *locov1alpha1.Placement) {
