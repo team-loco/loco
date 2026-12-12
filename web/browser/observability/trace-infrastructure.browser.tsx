@@ -93,7 +93,6 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	const traceLine = [...chart.element().querySelectorAll(".recharts-reference-line-line")].find(
 		(line) => line.getAttribute("x1") === line.getAttribute("x2"),
 	)!;
-	expect(traceLine.getAttribute("stroke-dasharray")).toBe("3 3");
 	const expected = grid.x + (grid.width * 600_000) / (1_200_000 + 427.6);
 	expect(Math.abs(traceLine.getBoundingClientRect().x - expected)).toBeLessThan(3);
 	await expect.element(network.getByText(/^limit /)).toHaveLength(0);

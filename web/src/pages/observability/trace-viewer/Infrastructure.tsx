@@ -29,34 +29,6 @@ const WINDOWS = [
 	{ value: 60, label: "±1h" },
 ];
 
-function WindowToggle({
-	label,
-	minutes,
-	onMinutes,
-}: {
-	label: string;
-	minutes: number;
-	onMinutes: (minutes: number) => void;
-}) {
-	return (
-		<ToggleGroup
-			variant="segmented"
-			aria-label={label}
-			value={[String(minutes)]}
-			onValueChange={(values) => {
-				const next = WINDOWS.find((window) => String(window.value) === values[0]);
-				if (next !== undefined) onMinutes(next.value);
-			}}
-		>
-			{WINDOWS.map((window) => (
-				<ToggleGroupItem key={window.value} value={String(window.value)}>
-					{window.label}
-				</ToggleGroupItem>
-			))}
-		</ToggleGroup>
-	);
-}
-
 const METRICS = [
 	{ metric: "k8s.pod.cpu.usage", aggregation: "avg", direction: "" },
 	{ metric: "k8s.pod.cpu.limit.utilization", aggregation: "avg", direction: "" },
@@ -159,14 +131,23 @@ export function Infrastructure({
 	return (
 		<section aria-label="Trace infrastructure" className="flex min-w-0 flex-col gap-3 px-5 py-3">
 			<div className="flex flex-wrap items-center gap-2">
-				<WindowToggle
-					label="Infrastructure window"
-					minutes={minutes}
-					onMinutes={(next) => {
-						onMinutes(next);
+				<ToggleGroup
+					variant="segmented"
+					aria-label="Infrastructure window"
+					value={[String(minutes)]}
+					onValueChange={(values) => {
+						const next = WINDOWS.find((window) => String(window.value) === values[0]);
+						if (next === undefined) return;
+						onMinutes(next.value);
 						setHoverTime(null);
 					}}
-				/>
+				>
+					{WINDOWS.map((window) => (
+						<ToggleGroupItem key={window.value} value={String(window.value)}>
+							{window.label}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
 			</div>
 			{pod === "" ? (
 				<p className="m-0 text-[12px] text-fg3">No replica identity was recorded for this span.</p>
