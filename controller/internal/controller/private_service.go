@@ -78,13 +78,17 @@ func (r *PlacementReconciler) ensurePrivateService(ctx context.Context, app *loc
 	}
 	current := &corev1.Service{}
 	key := client.ObjectKeyFromObject(desired)
-	reader := r.APIReader
-	err := reader.Get(ctx, key, current)
+	err := r.Get(ctx, key, current)
 	if apierrors.IsNotFound(err) {
-		if createErr := r.Create(ctx, desired); createErr != nil {
-			return fmt.Errorf("create private service %s: %w", key, createErr)
+		err = r.Create(ctx, desired)
+		if err == nil {
+			return r.prunePrivateServices(ctx, app, name)
 		}
-		return r.prunePrivateServices(ctx, app, name)
+		if !apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("create private service %s: %w", key, err)
+		}
+		// The cache lags the Service, or holds no copy because it lacks the managed label.
+		err = r.APIReader.Get(ctx, key, current)
 	}
 	if err != nil {
 		return fmt.Errorf("get private service %s: %w", key, err)
@@ -100,7 +104,7 @@ func (r *PlacementReconciler) ensurePrivateService(ctx context.Context, app *loc
 		current.Spec.Selector = desired.Spec.Selector
 		current.Spec.Ports = desired.Spec.Ports
 		if updateErr := r.Update(ctx, current); updateErr != nil {
-			return fmt.Errorf("update private service %s: %w", key, updateErr)
+			return cacheBehind(fmt.Errorf("update private service %s: %w", key, updateErr))
 		}
 	}
 	return r.prunePrivateServices(ctx, app, name)
@@ -118,8 +122,8 @@ func (r *PlacementReconciler) prunePrivateServices(
 	selector := client.MatchingLabels{
 		managed.LabelComponent: componentPrivateService,
 	}
-	reader := r.APIReader
-	if err := reader.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
+	// A Service that lost the managed label is outside the cache but still the Placement's to prune.
+	if err := r.APIReader.List(ctx, list, client.InNamespace(app.Namespace), selector); err != nil {
 		return fmt.Errorf("list private services: %w", err)
 	}
 	for i := range list.Items {

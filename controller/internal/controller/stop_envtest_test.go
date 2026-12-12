@@ -6,7 +6,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -104,6 +106,21 @@ func (c stalePlacements) Get(
 	return c.Client.Get(ctx, key, obj, opts...)
 }
 
+// hiddenAutoscalers serves reads as a cache that has not seen any HPA yet.
+type hiddenAutoscalers struct{ client.Client }
+
+func (c hiddenAutoscalers) Get(
+	ctx context.Context,
+	key client.ObjectKey,
+	obj client.Object,
+	opts ...client.GetOption,
+) error {
+	if _, ok := obj.(*autoscalingv2.HorizontalPodAutoscaler); ok {
+		return apierrors.NewNotFound(autoscalingv2.Resource("horizontalpodautoscalers"), key.Name)
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
+}
+
 var _ = Describe("Placement whose replica used up its restart budget", func() {
 	var r *PlacementReconciler
 
@@ -157,6 +174,29 @@ var _ = Describe("Placement whose replica used up its restart budget", func() {
 		reconcileStuckApp(r, app)
 		Expect(replicaSetReplicas(current)).To(BeZero())
 		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
+	})
+
+	It("deletes the autoscaler of a revision it stops before the cache has seen the autoscaler", func() {
+		app := isolationTestPlacement(stopWorkspace, "stop-autoscaled")
+		app.Spec.ServiceSpec.Routing = nil
+		app.Spec.ServiceSpec.Resources.Scalers = locov1alpha1.ScalersSpec{Enabled: true, CPUTarget: 70}
+		app.Spec.ServiceSpec.Resources.Replicas = locov1alpha1.ReplicasSpec{Min: 1, Max: 3}
+		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "1"}
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		key := client.ObjectKey{Namespace: testEnvironmentNamespace(app), Name: testAppName(app)}
+		Expect(k8sClient.Get(ctx, key, &autoscalingv2.HorizontalPodAutoscaler{})).To(Succeed())
+
+		r.Client = hiddenAutoscalers{k8sClient}
+		pod := createReplica(app, "stop-autoscaled-replica")
+		restartTo(r, app, pod, testRestartPolicy.MaxRestarts+1)
+		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
+		dep := appDeployment(app)
+		Expect(dep.Spec.Paused).To(BeTrue())
+		Expect(*dep.Spec.Replicas).To(BeZero())
+		err := k8sClient.Get(ctx, key, &autoscalingv2.HorizontalPodAutoscaler{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the autoscaler survived the stop: %v", err)
 	})
 
 	It("stops the revision on its first exit under never and on the one past the budget under on-failure", func() {

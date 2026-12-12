@@ -207,6 +207,10 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	original := app.DeepCopy()
 	observePlacementRevision(app)
 	result, err := r.reconcileWorkload(ctx, app, original)
+	if errors.Is(err, errCacheBehind) {
+		slog.DebugContext(ctx, "retrying after the cache catches up", "error", err)
+		result, err = ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
+	}
 	if err != nil {
 		message := fmt.Sprintf("failed to %v", err)
 		setPlacementProblem(app, locov1alpha1.ProblemReconcileFailed, message)

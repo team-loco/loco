@@ -173,15 +173,20 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 			return fmt.Errorf("decode environment policy: %w", err)
 		}
 		current := &networkingv1.NetworkPolicy{}
-		err = r.APIReader.Get(ctx, client.ObjectKeyFromObject(desired), current)
-		if err != nil && !apierrors.IsNotFound(err) {
-			return fmt.Errorf("get environment policy: %w", err)
-		}
+		err = r.Get(ctx, client.ObjectKeyFromObject(desired), current)
 		if apierrors.IsNotFound(err) {
-			if err := r.Create(ctx, desired); err != nil {
+			err = r.Create(ctx, desired.DeepCopy())
+			if err == nil {
+				continue
+			}
+			if !apierrors.IsAlreadyExists(err) {
 				return fmt.Errorf("create environment policy %s: %w", desired.Name, err)
 			}
-			continue
+			// The cache lags the policy, or holds no copy because its managed label was removed.
+			err = r.APIReader.Get(ctx, client.ObjectKeyFromObject(desired), current)
+		}
+		if err != nil {
+			return fmt.Errorf("get environment policy: %w", err)
 		}
 		if networkPolicyMatches(current, desired) {
 			continue
@@ -192,7 +197,7 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 		}
 		maps.Copy(current.Labels, desired.Labels)
 		if err := r.Update(ctx, current); err != nil {
-			return fmt.Errorf("update environment policy %s: %w", desired.Name, err)
+			return cacheBehind(fmt.Errorf("update environment policy %s: %w", desired.Name, err))
 		}
 	}
 	return nil

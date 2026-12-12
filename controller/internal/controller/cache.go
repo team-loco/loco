@@ -2,8 +2,10 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -11,6 +13,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -24,6 +27,19 @@ import (
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
+
+// errCacheBehind marks a write the apiserver refused because the cached copy it started from was out of date.
+var errCacheBehind = errors.New("the cache is behind the apiserver")
+
+const cacheBehindRequeue = time.Second
+
+// cacheBehind marks an update conflict, which a stale cached read causes and a retry fixes.
+func cacheBehind(err error) error {
+	if apierrors.IsConflict(err) {
+		return fmt.Errorf("%w: %w", errCacheBehind, err)
+	}
+	return err
+}
 
 func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) cache.Options {
 	managedSet := labels.Set(managed.Labels())
