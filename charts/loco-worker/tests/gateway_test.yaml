@@ -105,22 +105,12 @@ tests:
             sinks:
               - type: OpenTelemetry
                 openTelemetry:
-                  backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: workload-collector}]
+                  backendRefs: [{name: workload-collector, namespace: loco-obs, port: 4317}]
                   reportCountersAsDeltas: true
                   reportHistogramsAsDeltas: true
                   resourceAttributes: {service.name: loco-gateway}
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
-      - equal:
-          path: spec.endpoints
-          value: [{fqdn: {hostname: workload-collector.loco-obs.svc.cluster.local, port: 4317}}]
-        template: templates/gateway.yaml
-        documentSelector: {path: kind, value: Backend}
-      - equal:
-          path: metadata.namespace
-          value: loco-system
-        template: templates/gateway.yaml
-        documentSelector: {path: kind, value: Backend}
       - equal:
           path: spec.telemetry.tracing.provider
           value:
@@ -187,14 +177,9 @@ tests:
     asserts:
       - equal:
           path: spec.telemetry.metrics.sinks[0].openTelemetry.backendRefs
-          value: [{group: gateway.envoyproxy.io, kind: Backend, name: collector}]
+          value: [{name: collector, namespace: telemetry, port: 14317}]
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
-      - equal:
-          path: spec.endpoints
-          value: [{fqdn: {hostname: collector.telemetry.svc.cluster.local, port: 14317}}]
-        template: templates/gateway.yaml
-        documentSelector: {path: kind, value: Backend}
       - equal:
           path: spec.telemetry.tracing.provider.backendRefs
           value: [{name: collector, namespace: telemetry, port: 14317}]

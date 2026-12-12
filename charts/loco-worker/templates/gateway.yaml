@@ -54,21 +54,6 @@ spec:
                 operator: In
                 values: ["true", fallback]
     {{- end }}
-{{- $collectorService := include "loco-worker.collectorService" . }}
-{{- $collectorNamespace := include "loco-worker.observabilityNamespace" . }}
-{{- $collectorPort := index .Values "workloadCollector" "ports" "otlp" "servicePort" }}
----
-# Envoy's metrics sink reaches the workload collector through its Service's DNS name.
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: Backend
-metadata:
-  name: {{ $collectorService }}
-  namespace: {{ .Release.Namespace }}
-spec:
-  endpoints:
-    - fqdn:
-        hostname: {{ printf "%s.%s.svc.cluster.local" $collectorService $collectorNamespace }}
-        port: {{ $collectorPort }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
@@ -76,6 +61,9 @@ metadata:
   name: envoy-proxy
   namespace: {{ .Release.Namespace }}
 spec:
+  {{- $collectorService := include "loco-worker.collectorService" . }}
+  {{- $collectorNamespace := include "loco-worker.observabilityNamespace" . }}
+  {{- $collectorPort := index .Values "workloadCollector" "ports" "otlp" "servicePort" }}
   provider:
     type: Kubernetes
     kubernetes:
@@ -121,9 +109,9 @@ spec:
         - type: OpenTelemetry
           openTelemetry:
             backendRefs:
-              - group: gateway.envoyproxy.io
-                kind: Backend
-                name: {{ $collectorService }}
+              - name: {{ $collectorService }}
+                namespace: {{ $collectorNamespace }}
+                port: {{ $collectorPort }}
             reportCountersAsDeltas: true
             reportHistogramsAsDeltas: true
             resourceAttributes:
