@@ -137,6 +137,8 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	})
 	workers.Go(func() { a.sendHeartbeats(streamCtx, session.enqueue) })
 	workers.Go(func() { a.runBuildOps(streamCtx, buildOps, session) })
+	prunes := make(chan *agentv1.KeepWorkspaces, 1)
+	workers.Go(func() { a.runPrunes(streamCtx, prunes) })
 	received := make(chan *agentv1.SyncResponse)
 	recvErr := make(chan error, 1)
 	workers.Go(func() { receiveSync(streamCtx, stream, received, recvErr) })
@@ -152,13 +154,7 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 		case msg := <-received:
 			a.stats.connected.Store(1)
 			if keep := msg.GetKeepWorkspaces(); keep != nil {
-				if err := a.applier.KeepWorkspaces(
-					streamCtx,
-					keep.GetEnvironments(),
-					keep.GetOrphanPlacementIds(),
-				); err != nil {
-					return fmt.Errorf("keep workspaces: %w", err)
-				}
+				queuePrune(prunes, keep)
 				continue
 			}
 			if ack := msg.GetJobRunAck(); ack != nil {
@@ -178,6 +174,33 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 				continue
 			}
 			submitPlacement(streamCtx, rec, msg)
+		}
+	}
+}
+
+// queuePrune hands keep to the prune worker, adding the orphans of a request the worker has not
+// taken yet. The receive loop is the only sender, so after the drain the send finds the slot empty.
+func queuePrune(prunes chan *agentv1.KeepWorkspaces, keep *agentv1.KeepWorkspaces) {
+	select {
+	case waiting := <-prunes:
+		keep.OrphanPlacementIds = append(waiting.GetOrphanPlacementIds(), keep.GetOrphanPlacementIds()...)
+	default:
+	}
+	prunes <- keep
+}
+
+// runPrunes applies KeepWorkspaces requests off the receive loop; a failed prune waits for the
+// next inventory's request instead of ending the stream.
+func (a *Agent) runPrunes(ctx context.Context, prunes <-chan *agentv1.KeepWorkspaces) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case keep := <-prunes:
+			err := a.applier.KeepWorkspaces(ctx, keep.GetEnvironments(), keep.GetOrphanPlacementIds())
+			if err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "failed to prune workspaces", "error", err)
+			}
 		}
 	}
 }

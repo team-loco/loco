@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -318,5 +319,74 @@ func TestKeepWorkspacesDeletesAnOrphanInAKeptEnvironment(t *testing.T) {
 	}
 	if exists(t, a, app) || !exists(t, a, namespace) {
 		t.Fatal("orphan cleanup must remove its Placement and preserve the kept namespace")
+	}
+}
+
+func TestKeepWorkspacesDeletesTheOtherNamespacesWhenOneIsRefused(t *testing.T) {
+	refused := workspaceNamespace("refused", droppedWorkspace)
+	dropped := workspaceNamespace("dropped", droppedWorkspace)
+	a := newTestApplier(t, refused, dropped)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	errRefused := errors.New("denied by an admission webhook")
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			if obj.GetName() == refused.Name {
+				return errRefused
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
+	if err := a.KeepWorkspaces(t.Context(), nil, nil); !errors.Is(err, errRefused) {
+		t.Fatalf("KeepWorkspaces = %v, want the refusal", err)
+	}
+	if exists(t, a, dropped) {
+		t.Fatal("a refused namespace delete stopped the next namespace's delete")
+	}
+}
+
+func TestKeepWorkspacesKeepsTheNamespaceOfAnApplyInProgress(t *testing.T) {
+	a := newTestApplier(t)
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	namespaceCreated := make(chan struct{})
+	pruned := make(chan struct{})
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if err := c.Create(ctx, obj, opts...); err != nil {
+				return err
+			}
+			if _, isNamespace := obj.(*corev1.Namespace); isNamespace {
+				// The apply pauses between its namespace and its Placement while a prune may run.
+				close(namespaceCreated)
+				select {
+				case <-pruned:
+				case <-time.After(200 * time.Millisecond):
+				}
+			}
+			return nil
+		},
+	})
+	applied := make(chan error, 1)
+	go func() { applied <- a.ApplyPlacement(context.Background(), placement(t, "new", 1)) }()
+	<-namespaceCreated
+	pruneErr := a.KeepWorkspaces(t.Context(), nil, nil)
+	close(pruned)
+	if pruneErr != nil {
+		t.Fatal(pruneErr)
+	}
+	if err := <-applied; err != nil {
+		t.Fatal(err)
+	}
+	ns := &corev1.Namespace{}
+	if err := base.Get(t.Context(), client.ObjectKey{Name: testNamespace}, ns); err != nil {
+		t.Fatal(err)
+	}
+	if !ns.DeletionTimestamp.IsZero() {
+		t.Fatal("the prune deleted the namespace of an apply in progress")
 	}
 }
