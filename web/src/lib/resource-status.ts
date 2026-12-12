@@ -39,18 +39,3 @@ export function problemRollout(problem: ResourceProblem): Rollout | undefined {
 	if (problem.status !== ResourceStatus.HEALTHY && problem.status !== ResourceStatus.DEGRADED) return undefined;
 	return placementRollout(problem.placementStatus);
 }
-
-function unhealthy(status: ResourceStatus): boolean {
-	return (
-		status === ResourceStatus.DEGRADED || status === ResourceStatus.UNAVAILABLE || status === ResourceStatus.UNKNOWN
-	);
-}
-
-/** Whether a region has a problem: the rule `region_problem` applies in the API. */
-export function needsAttention(region: RegionStatus): boolean {
-	return (
-		unhealthy(region.status) ||
-		region.placementStatus === PlacementStatus.FAILED ||
-		region.placementStatus === PlacementStatus.CRASHED
-	);
-}

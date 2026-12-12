@@ -254,6 +254,9 @@ message RegionStatus {
   repeated deployment.v1.Replica replicas = 9;
   // Set for a job.
   JobRegionStatus job = 15;
+  // Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed
+  // placement, or unknown.
+  bool has_problem = 16;
 }
 
 // JobRegionStatus is a job's schedule and newest runs in one region.

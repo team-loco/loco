@@ -162,6 +162,7 @@ export function progressFixture(
 						servingDeploymentId: previous.id,
 						lastGoodDeploymentId: previous.id,
 						status: failed ? ResourceStatus.DEGRADED : ResourceStatus.DEPLOYING,
+						hasProblem: failed,
 						statusSince: timestampFromMs(at),
 						message: placement.problem === undefined ? "" : `${placement.problem.message} ${placement.problem.detail}`,
 						placementStatus: placement.status,

@@ -176,9 +176,16 @@ func TestListEnvironmentProblemsReportsWhatTheResourcePageShows(t *testing.T) {
 			Description: problem.GetDescription(), Region: region.GetRegion(), Status: region.GetStatus(),
 			PlacementStatus: region.GetPlacementStatus(), Message: region.GetMessage(), Since: region.GetStatusSince(),
 		}
-		if !proto.Equal(problem, want) {
-			t.Errorf("problem %v, resource page shows %v", problem, want)
+		if !proto.Equal(problem, want) || !region.GetHasProblem() {
+			t.Errorf("problem %v, resource page shows %v", problem, region)
 		}
+	}
+	healthy, err := f.server().environmentStatuses(f.ctx, []uuid.UUID{f.ids[listSvc]})
+	if err != nil {
+		t.Fatalf("healthy resource statuses: %v", err)
+	}
+	if region := problemRegion(healthy[f.ids[listSvc]], f.envID, testRegion); region == nil || region.GetHasProblem() {
+		t.Errorf("healthy region = %v, want one without a problem", region)
 	}
 	lost := response.GetProblems()[len(response.GetProblems())-1]
 	if lost.GetStatus() != resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN ||
