@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/capacity/v1/capacity.proto.
  */
 export const file_loco_capacity_v1_capacity: GenFile = /*@__PURE__*/
-  fileDesc("Ch9sb2NvL2NhcGFjaXR5L3YxL2NhcGFjaXR5LnByb3RvEhBsb2NvLmNhcGFjaXR5LnYxIl4KEEFsbG9jYXRpb25TYW1wbGUSCgoCaWQYASABKAkSLwoLcmVwb3J0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXN0YWxlGAMgASgIIpoBChJBbGxvY2F0aW9uQ292ZXJhZ2USGgoScmVwb3J0aW5nX2NsdXN0ZXJzGAEgASgFEhYKDnN0YWxlX2NsdXN0ZXJzGAIgASgFEhgKEG1pc3NpbmdfY2x1c3RlcnMYAyABKAUSNgoSb2xkZXN0X3JlcG9ydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEI+WjxnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2NhcGFjaXR5L3YxO2NhcGFjaXR5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Ch9sb2NvL2NhcGFjaXR5L3YxL2NhcGFjaXR5LnByb3RvEhBsb2NvLmNhcGFjaXR5LnYxIl4KEEFsbG9jYXRpb25TYW1wbGUSCgoCaWQYASABKAkSLwoLcmVwb3J0ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXN0YWxlGAMgASgIImIKEkFsbG9jYXRpb25Db3ZlcmFnZRIaChJyZXBvcnRpbmdfY2x1c3RlcnMYASABKAUSFgoOc3RhbGVfY2x1c3RlcnMYAiABKAUSGAoQbWlzc2luZ19jbHVzdGVycxgDIAEoBUI+WjxnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2NhcGFjaXR5L3YxO2NhcGFjaXR5djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * One complete controller collection, received through OpenTelemetry and ClickHouse.
@@ -88,11 +88,6 @@ export type AllocationCoverage = Message<"loco.capacity.v1.AllocationCoverage"> 
    * @generated from field: int32 missing_clusters = 3;
    */
   missingClusters: number;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp oldest_reported_at = 4;
-   */
-  oldestReportedAt?: Timestamp | undefined;
 };
 
 /**
@@ -116,11 +111,6 @@ export type AllocationCoverageJson = {
    * @generated from field: int32 missing_clusters = 3;
    */
   missingClusters?: number;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp oldest_reported_at = 4;
-   */
-  oldestReportedAt?: TimestampJson;
 };
 
 /**

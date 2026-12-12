@@ -11,7 +11,6 @@ import (
 	capacityv1 "github.com/team-loco/loco/gen/go/loco/capacity/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	ch "github.com/team-loco/loco/internal/clickhouse"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const workspaceAllocationPage = 25
@@ -38,9 +37,6 @@ func allocationCoverage(samples []ch.CapacitySample, total int) *capacityv1.Allo
 	for _, sample := range samples {
 		if sample.Stale() {
 			out.StaleClusters++
-		}
-		if out.GetOldestReportedAt() == nil || sample.At.Before(out.GetOldestReportedAt().AsTime()) {
-			out.OldestReportedAt = timestamppb.New(sample.At)
 		}
 	}
 	return out
