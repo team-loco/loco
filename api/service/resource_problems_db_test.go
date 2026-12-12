@@ -227,6 +227,54 @@ func TestListEnvironmentProblemsShowsOnlyGrantedResources(t *testing.T) {
 	}
 }
 
+func TestListEnvironmentProblemsOfOneResource(t *testing.T) {
+	t.Parallel()
+	f := newProblemsFixture(t)
+	granted := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: []genDb.EntityScope{
+		{EntityType: genDb.EntityTypeResource, EntityID: f.ids[listAlpha], Scope: genDb.ScopeRead},
+	}})
+	tests := []struct {
+		name     string
+		ctx      context.Context
+		resource string
+		want     []string
+	}{
+		{
+			"two problem regions", f.ctx, listAlpha,
+			[]string{listAlpha + "/" + testRegion, listAlpha + "/" + statusSecondRegion},
+		},
+		{"no problem", f.ctx, listSvc, nil},
+		{"not granted", granted, problemsDown, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			token := ""
+			for {
+				page, err := f.server().ListEnvironmentProblems(tt.ctx, &resourcev1.ListEnvironmentProblemsRequest{
+					WorkspaceId: f.workspaceID.String(), EnvironmentId: f.envID.String(), PageSize: 1,
+					PageToken: token, ResourceId: f.ids[tt.resource].String(),
+				})
+				if err != nil {
+					t.Fatalf("list problems: %v", err)
+				}
+				if want := int32(min(len(tt.want), 1)); page.GetResourceCount() != want {
+					t.Errorf("resource count = %d, want %d", page.GetResourceCount(), want)
+				}
+				for _, problem := range page.GetProblems() {
+					got = append(got, problem.GetName()+"/"+problem.GetRegion())
+				}
+				if token = page.GetNextPageToken(); token == "" {
+					break
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("problems = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestListEnvironmentProblemsRejectsAnotherWorkspacesEnvironment(t *testing.T) {
 	t.Parallel()
 	f := newProblemsFixture(t)

@@ -23043,6 +23043,12 @@
             "title": "page_token",
             "maxLength": 1024,
             "description": "next_page_token from the previous page; empty for the first page."
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid",
+            "description": "Only this resource's problems, also in resource_count; empty for every resource."
           }
         },
         "title": "ListEnvironmentProblemsRequest",

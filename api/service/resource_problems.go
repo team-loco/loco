@@ -18,13 +18,14 @@ import (
 
 // environmentProblemsSQL counts the resources with a problem in environment $1 and lists one page
 // of the problems after the key $4-$9 ($4 NULL for the first page), with clusters silent after
-// $2 seconds, limited to the resources $3 unless it is NULL. A problem with no since sorts after
-// every one with a time.
+// $2 seconds, limited to the resources $3 unless it is NULL and to the resource $11 unless it is
+// NULL. A problem with no since sorts after every one with a time.
 const environmentProblemsSQL = `WITH problems AS MATERIALIZED (
   SELECT s.resource_id, s.cluster_id, s.region, s.status, s.status_cause, s.placement_status,
     s.status_since AS since, region_problem(s.status, s.placement_status) AS severity
   FROM (` + regionStatusesSQL + `
-    WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))) s
+    WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))
+      AND ($11::uuid IS NULL OR i.resource_id = $11::uuid)) s
   WHERE region_problem(s.status, s.placement_status) IS NOT NULL
 ),
 page AS (
@@ -96,6 +97,14 @@ func (s *ResourceServer) ListEnvironmentProblems(
 	if err != nil {
 		return nil, err
 	}
+	var resourceID *uuid.UUID
+	if req.GetResourceId() != "" {
+		id, parseErr := parseID("resource_id", req.GetResourceId())
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		resourceID = &id
+	}
 	after, err := decodeProblemKey(req.GetPageToken())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidPageToken).WithCause(err)
@@ -104,8 +113,8 @@ func (s *ResourceServer) ListEnvironmentProblems(
 	args := append([]any{*environmentID, s.clusterSilentAfter.Seconds(), readable}, after.args()...)
 	response := &resourcev1.ListEnvironmentProblemsResponse{}
 	var page []byte
-	err = s.db.QueryRow(ctx, apiDb.Named("ListEnvironmentProblems", environmentProblemsSQL), append(args, pageSize+1)...).
-		Scan(&response.ResourceCount, &page)
+	query := apiDb.Named("ListEnvironmentProblems", environmentProblemsSQL)
+	err = s.db.QueryRow(ctx, query, append(args, pageSize+1, resourceID)...).Scan(&response.ResourceCount, &page)
 	if err != nil {
 		return nil, fmt.Errorf("list environment problems: %w", err)
 	}
