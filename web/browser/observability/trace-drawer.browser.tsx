@@ -54,9 +54,9 @@ test("span selection keeps status, exception details, stack copy and keyboard at
 		await expect.element(attributes().getByRole("heading", { name: title, exact: true })).toBeVisible();
 	await attributes().getByRole("tab", { name: "Telemetry", exact: true }).click();
 	await userEvent.keyboard("{ArrowLeft}");
-	await expect.element(attributes().getByRole("tab", { name: "Kubernetes" })).toHaveFocus();
+	await expect.element(attributes().getByRole("tab", { name: "Loco", exact: true })).toHaveFocus();
 	await userEvent.keyboard("{Enter}");
-	await expect.element(attributes().getByRole("tabpanel", { name: "Kubernetes" })).toBeVisible();
+	await expect.element(attributes().getByRole("tabpanel", { name: "Loco", exact: true })).toBeVisible();
 	await attributes().getByRole("tab", { name: "Telemetry", exact: true }).click();
 	for (const text of ["service.version", "@opentelemetry/instrumentation-http"])
 		await expect.element(attributes().getByText(text, { exact: true })).toBeVisible();

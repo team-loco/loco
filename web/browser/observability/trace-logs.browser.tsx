@@ -104,12 +104,10 @@ test("bottom panel resizes with keys, collapses, persists and navigates tabs wit
 	await drawer().getByRole("button", { name: "Expand bottom panel" }).click();
 	await drawer().getByRole("tab", { name: "Infrastructure", exact: true }).click();
 	await userEvent.keyboard("{ArrowLeft}");
-	await expect.element(drawer().getByRole("tab", { name: /^Events/ })).toHaveFocus();
-	await userEvent.keyboard("{ArrowLeft}");
 	await expect.element(drawer().getByRole("tab", { name: /^Logs / })).toHaveFocus();
 	await userEvent.keyboard("{Enter}");
 	await expect.element(drawer().getByRole("tab", { name: /^Logs / })).toHaveAttribute("aria-selected", "true");
-	await userEvent.keyboard("{ArrowRight}{ArrowRight}{Enter}");
+	await userEvent.keyboard("{ArrowRight}{Enter}");
 	await expect.element(drawer().getByRole("tabpanel", { name: "Infrastructure", exact: true })).toBeVisible();
 });
 

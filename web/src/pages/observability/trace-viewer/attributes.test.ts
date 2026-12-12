@@ -4,7 +4,7 @@ import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
 import { attributeGroups } from "@/lib/attribute-groups";
 import { spanAttributes } from "./attributes";
 
-test("attribute tabs retain custom resource fields and separate infrastructure namespaces", () => {
+test("attribute tabs put loco resource fields under Loco and the rest under Telemetry", () => {
 	const span = create(TraceSpanSchema, {
 		spanAttributes: { "http.route": "/checkout" },
 		resourceAttributes: {
@@ -22,8 +22,8 @@ test("attribute tabs retain custom resource fields and separate infrastructure n
 	const tabs = spanAttributes(span);
 	expect(tabs.Attributes).toEqual([["http.route", "/checkout"]]);
 	expect(tabs.Loco).toEqual([["loco.region", "west"]]);
-	expect(tabs.Kubernetes).toHaveLength(3);
 	expect(tabs.Telemetry).toContainEqual(["custom.version", "v1"]);
+	expect(tabs.Telemetry).toContainEqual(["k8s.pod.name", "api-123"]);
 	expect(tabs.Telemetry).toContainEqual(["scope.version", "1"]);
 	expect(Object.values(tabs).flat()).toHaveLength(10);
 });

@@ -3,12 +3,13 @@ import { useMemo, useState } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { useQueries } from "@tanstack/react-query";
 import { useTransport } from "@connectrpc/connect-query";
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { Spinner } from "@/components/design/Spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { formatClock, formatDuration, formatHourMinute, timeAxis } from "@/lib/time";
+import { formatHourMinute, timeAxis } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { getErrorMessage } from "@/lib/error-handler";
 import { limitAxis } from "@/lib/compute-chart";
@@ -17,12 +18,16 @@ import { trafficValue } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 import { useObs } from "../context";
-import type { EventItem } from "../events";
 import type { TraceSummary } from "../traces";
 import { traceBounds } from "./trace-time";
 import { type InfraPoint, limitOf, networkPoints, sampleAt, valuePoints } from "./infra-series";
-import { SpanTipTrigger } from "./SpanTip";
-import { WindowToggle } from "./TraceEvents";
+
+const WINDOWS = [
+	{ value: 5, label: "±5m" },
+	{ value: 10, label: "±10m" },
+	{ value: 30, label: "±30m" },
+	{ value: 60, label: "±1h" },
+];
 
 const METRICS = [
 	{ metric: "k8s.pod.cpu.usage", aggregation: "avg", direction: "" },
@@ -48,15 +53,11 @@ const CHART_CONFIG = {
 export function Infrastructure({
 	trace,
 	selected,
-	events,
-	moreEvents,
 	minutes,
 	onMinutes,
 }: {
 	trace: TraceSummary;
 	selected: TraceSpan;
-	events: EventItem[];
-	moreEvents: boolean;
 	minutes: number;
 	onMinutes: (minutes: number) => void;
 }) {
@@ -101,11 +102,6 @@ export function Infrastructure({
 			network: networkPoints(incoming, outgoing, id),
 		};
 	}, [cpu, cpuShare, memory, memoryShare, incoming, outgoing, selected.resourceId]);
-	const marks = events.filter(
-		(event) => event.resourceId === selected.resourceId && event.ts >= from && event.ts <= to,
-	);
-	const started = Date.parse(selected.resourceAttributes["k8s.pod.start_time"] ?? "");
-	const uptime = Number.isFinite(started) && started <= start ? formatDuration(start - started) : null;
 	const panels = [
 		{
 			title: "CPU",
@@ -135,17 +131,23 @@ export function Infrastructure({
 	return (
 		<section aria-label="Trace infrastructure" className="flex min-w-0 flex-col gap-3 px-5 py-3">
 			<div className="flex flex-wrap items-center gap-2">
-				<WindowToggle
-					label="Infrastructure window"
-					minutes={minutes}
-					onMinutes={(next) => {
-						onMinutes(next);
+				<ToggleGroup
+					variant="segmented"
+					aria-label="Infrastructure window"
+					value={[String(minutes)]}
+					onValueChange={(values) => {
+						const next = WINDOWS.find((window) => String(window.value) === values[0]);
+						if (next === undefined) return;
+						onMinutes(next.value);
 						setHoverTime(null);
 					}}
-				/>
-				<span className="ml-auto text-[12px] text-fg3">
-					{uptime === null ? "Uptime not recorded" : `Up ${uptime} when this ran`}
-				</span>
+				>
+					{WINDOWS.map((window) => (
+						<ToggleGroupItem key={window.value} value={String(window.value)}>
+							{window.label}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
 			</div>
 			{pod === "" ? (
 				<p className="m-0 text-[12px] text-fg3">No replica identity was recorded for this span.</p>
@@ -212,7 +214,7 @@ export function Infrastructure({
 										No metrics in this range
 									</div>
 								) : (
-									<div className="relative mt-1">
+									<div className="mt-1">
 										<ChartContainer
 											role="group"
 											aria-label={`${panel.title} usage`}
@@ -252,7 +254,7 @@ export function Infrastructure({
 													axisLine={false}
 													width={AXIS_WIDTH}
 												/>
-												<ReferenceArea x1={start} x2={end} fill="var(--fg3)" fillOpacity={0.18} />
+												<ReferenceLine x={start} stroke="var(--fg2)" strokeDasharray="3 3" />
 												{limit !== undefined && (
 													<ReferenceLine
 														y={limit}
@@ -299,18 +301,6 @@ export function Infrastructure({
 												)}
 											</ComposedChart>
 										</ChartContainer>
-										{marks.length > 0 && (
-											<div
-												role="group"
-												aria-label={`Events on ${panel.title}`}
-												className="pointer-events-none absolute"
-												style={{ top: PLOT_TOP, bottom: X_AXIS_HEIGHT, left: AXIS_WIDTH, right: PLOT_RIGHT }}
-											>
-												{marks.map((event) => (
-													<EventMark key={event.id} event={event} left={(event.ts - from) / (to - from)} />
-												))}
-											</div>
-										)}
 									</div>
 								)}
 							</section>
@@ -318,43 +308,6 @@ export function Infrastructure({
 					})}
 				</div>
 			)}
-			{pod !== "" && moreEvents && (
-				<p className="m-0 text-[12px] text-fg3">Older events in this window aren’t marked.</p>
-			)}
 		</section>
-	);
-}
-
-function EventMark({ event, left }: { event: EventItem; left: number }) {
-	const timePref = useTimePreferences();
-	const warn = event.severity !== "normal";
-	const at = formatClock(event.ts, false, timePref);
-	return (
-		<SpanTipTrigger
-			entries={[{ title: event.title, meta: at }]}
-			render={
-				<button
-					type="button"
-					aria-label={`${event.title}, ${at}`}
-					className="pointer-events-auto absolute inset-y-0 w-2 -translate-x-1/2 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					style={{ left: `${String(left * 100)}%` }}
-				/>
-			}
-		>
-			<i
-				aria-hidden
-				className={cn(
-					"absolute inset-y-0 left-1/2 border-l-[1.5px] border-dashed",
-					warn ? "border-warn-fg" : "border-fg3",
-				)}
-			/>
-			<i
-				aria-hidden
-				className={cn(
-					"absolute -top-[3px] left-1/2 size-[7px] -translate-x-1/2 rounded-full",
-					warn ? "bg-warn-fg" : "bg-fg3",
-				)}
-			/>
-		</SpanTipTrigger>
 	);
 }

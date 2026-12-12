@@ -20,6 +20,30 @@ tests:
           path: data.relay
           pattern: 'from: namespace\n\s+key: loco.io/workspace-id\n\s+tag_name: loco.workspace.id'
 
+  - it: does not attach the pod start time to node-collector-agent telemetry
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: node-collector-agent}
+    asserts:
+      - notMatchRegex:
+          path: data.relay
+          pattern: 'k8s\.pod\.start_time'
+
+  - it: does not attach the pod start time to workload-collector telemetry
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: workload-collector}
+    asserts:
+      - notMatchRegex:
+          path: data.relay
+          pattern: 'k8s\.pod\.start_time'
+
+  - it: does not attach the pod start time to cluster-collector telemetry
+    template: templates/collectors/collector-configs.yaml
+    documentSelector: {path: metadata.name, value: cluster-collector}
+    asserts:
+      - notMatchRegex:
+          path: data.relay
+          pattern: 'k8s\.pod\.start_time'
+
   - it: tags pod logs with the job run of their pod
     template: templates/collectors/collector-configs.yaml
     documentSelector: {path: metadata.name, value: node-collector-agent}
