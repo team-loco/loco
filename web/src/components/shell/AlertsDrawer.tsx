@@ -8,7 +8,11 @@ import {
 } from "@connectrpc/connect-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { getResource, listEnvironmentProblems } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	getResource,
+	listEnvironmentProblems,
+	listWorkspaceResources,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries, useQueryClient } from "@tanstack/react-query";
@@ -32,7 +36,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Too
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
-import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
+import { namedEvents, useWorkspaceEventPages } from "@/hooks/useWorkspaceEvents";
 import { ACTIVITY_EVENT_TYPES } from "@/lib/runtime-events";
 import {
 	ACTIVITY_PAGE,
@@ -66,6 +70,7 @@ const LEVEL_PARSER = parseAsStringLiteral(["all", "warn"] as const satisfies rea
 	"all",
 );
 const PROBLEMS_PAGE = 200;
+const EVENT_RESOURCES_PAGE = 200;
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 15_000;
 const STEP_NAMES = { build: "Build image", deploy: "Deploy replicas" } as const;
@@ -81,7 +86,12 @@ const TOAST_MS = 9000;
 const LIVE_TOAST_MS = 5000;
 
 function showDeployToast(t: DeployToast, onView: () => void) {
-	const show = { deploying: toast, warning: toast.warning, failed: toast.error, live: toast.success }[t.tone];
+	const show = {
+		deploying: toast,
+		warning: toast.warning,
+		failed: toast.error,
+		live: toast.success,
+	}[t.tone];
 	// Each change replaces the deployment's toast, so every option is set, even when empty.
 	show(t.title, {
 		id: `deploy-${t.deploymentId}`,
@@ -211,7 +221,6 @@ const SEVERITY_LABEL = { error: "Error", warning: "Warning", normal: "Info" } as
 
 function EventCards({
 	workspaceId,
-	resources,
 	resourceId,
 	level,
 	sinceMs,
@@ -221,7 +230,6 @@ function EventCards({
 	onNavigate,
 }: {
 	workspaceId: string;
-	resources: ReadonlyMap<string, Resource>;
 	resourceId: string | undefined;
 	level: ActivityLevel;
 	sinceMs: number;
@@ -230,12 +238,19 @@ function EventCards({
 	nowMs: number;
 	onNavigate: () => void;
 }) {
-	const names = new Map([...resources].map(([id, r]) => [id, r.name]));
-	const { events } = useWorkspaceEvents(workspaceId, names, {
+	const { events: raw } = useWorkspaceEventPages(workspaceId, {
 		types: ACTIVITY_EVENT_TYPES,
 		...(resourceId === undefined ? {} : { resourceIds: [resourceId] }),
 		startMs: sinceMs,
 	});
+	const eventResourceIds = [...new Set(raw.map((event) => event.resourceId))];
+	const eventResources = useConnectQuery(
+		listWorkspaceResources,
+		{ workspaceId, resourceIds: eventResourceIds, pageSize: EVENT_RESOURCES_PAGE },
+		{ enabled: eventResourceIds.length > 0, placeholderData: keepPreviousData },
+	);
+	const resources = new Map((eventResources.data?.resources ?? []).map((r) => [r.id, r]));
+	const events = namedEvents(raw, new Map([...resources].map(([id, r]) => [id, r.name])));
 	return activityEvents(events.map(eventItem), level).map((e) => {
 		const severity = asSeverity(e.severity);
 		return (
@@ -377,17 +392,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 		{ ...problemsRequest, pageSize: 1 },
 		{ enabled: activeWorkspaceId !== null, refetchInterval: IDLE_POLL_MS },
 	);
-	const problemPages = useInfiniteQuery(
-		listEnvironmentProblems,
-		{ ...problemsRequest, pageSize: PROBLEMS_PAGE, pageToken: "" },
-		{
-			enabled: open && activeWorkspaceId !== null,
-			refetchInterval: IDLE_POLL_MS,
-			pageParamKey: "pageToken",
-			getNextPageParam: (last) => last.nextPageToken || undefined,
-		},
-	);
-
 	// While the drawer is open it shows these changes, so no toasts show.
 	const show = (toasts: readonly DeployToast[]) => {
 		if (open || activeOrgId === null || activeWorkspaceId === null) return;
@@ -449,6 +453,23 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 		enabled: open,
 	});
 	const drawerResources = open ? namedResources : EMPTY_RESOURCES;
+	const shownResource = drawerResources.find((r) => r.slug === activity);
+	const scoped = activity !== null && activity !== "";
+	const problemPages = useInfiniteQuery(
+		listEnvironmentProblems,
+		{
+			...problemsRequest,
+			resourceId: shownResource?.id ?? "",
+			pageSize: PROBLEMS_PAGE,
+			pageToken: "",
+		},
+		{
+			enabled: open && activeWorkspaceId !== null && (!scoped || shownResource !== undefined),
+			refetchInterval: IDLE_POLL_MS,
+			pageParamKey: "pageToken",
+			getNextPageParam: (last) => last.nextPageToken || undefined,
+		},
+	);
 
 	const seenRef = useRef(new Map<string, string>());
 	const fresh = deploymentsQuery.isPlaceholderData ? undefined : deploymentsQuery.data?.deployments;
@@ -462,11 +483,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	}, [fresh, toastResources, watchedSinceMs, viewerId]);
 
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = problemPages;
-	const scoped = activity !== null && activity !== "";
-	// A scoped drawer filters the loaded problems, so it loads them all.
-	useEffect(() => {
-		if (open && scoped && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-	}, [open, scoped, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
 	if (activeOrgId === null || activeWorkspaceId === null) return null;
 
@@ -479,14 +495,23 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	for (const region of drawerResources.flatMap((r) => r.environmentStatuses.flatMap((e) => e.regions))) {
 		ready.set(region.servingDeploymentId, (ready.get(region.servingDeploymentId) ?? 0) + region.readyReplicas);
 	}
-	const problems = (problemPages.data?.pages ?? []).flatMap((page) => page.problems);
+	// A page fetched after the list changed can repeat a row an earlier page held.
+	const shownProblems = [
+		...new Map(
+			(problemPages.data?.pages ?? []).flatMap((page) => page.problems).map((p) => [`${p.resourceId}/${p.region}`, p]),
+		).values(),
+	];
 	const count = problemCount.data?.resourceCount ?? 0;
-	const shownResource = drawerResources.find((r) => r.slug === activity);
 	const matches = (resourceId: string) => shownResource === undefined || shownResource.id === resourceId;
-	const shownProblems = problems.filter((p) => matches(p.resourceId));
 	const levelMatches = (d: Deployment) => level === "all" || ["warn", "err"].includes(deployPhase(d).glyph);
 	const shownDeployments = deployments.filter((d) => matches(d.resourceId) && levelMatches(d));
 	const finishedShown = shownDeployments.filter((d) => !isInFlight(d.status));
+	const menuResources =
+		shownResource === undefined || menu.some((r) => r.id === shownResource.id) ? menu : [...menu, shownResource];
+	const resourceOptions = [
+		{ value: "", label: "All resources" },
+		...menuResources.map((r) => ({ value: r.slug, label: r.name })),
+	];
 	const envParams = { env: active.slug };
 	const openChange = (next: boolean) => {
 		if (next) setOpenedAtMs(Date.now());
@@ -598,7 +623,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 							label="Resource"
 							value={shownResource?.slug ?? ""}
 							allValue=""
-							options={[{ value: "", label: "All resources" }, ...menu.map((r) => ({ value: r.slug, label: r.name }))]}
+							options={resourceOptions}
 							onChange={pickResource}
 						/>
 					</div>
@@ -610,7 +635,10 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 									key={`${p.resourceId}/${p.region}`}
 									problem={p}
 									resourceHref={resourcePath(activeOrgId, activeWorkspaceId, p.resourceId)}
-									logsHref={observabilityPath(activeOrgId, activeWorkspaceId, "logs", { ...envParams, r: [p.slug] })}
+									logsHref={observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+										...envParams,
+										r: [p.slug],
+									})}
 									nowMs={nowMs}
 									onNavigate={close}
 								/>
@@ -630,13 +658,15 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 							)}
 							<EventCards
 								workspaceId={activeWorkspaceId}
-								resources={byId}
 								resourceId={shownResource?.id}
 								level={level}
 								sinceMs={eventsSinceMs}
 								resourceHref={(id) => resourcePath(activeOrgId, activeWorkspaceId, id)}
 								logsHref={(slug) =>
-									observabilityPath(activeOrgId, activeWorkspaceId, "logs", { ...envParams, r: [slug] })
+									observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+										...envParams,
+										r: [slug],
+									})
 								}
 								nowMs={nowMs}
 								onNavigate={close}

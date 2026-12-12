@@ -36,7 +36,9 @@ function drawerApi() {
 					value: {
 						build: { type: "image", image: "example.invalid/evidence:fixture" },
 						port: 8080,
-						regions: { "us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 } },
+						regions: {
+							"us-ca-1": { cpu: "100m", memory: "128Mi", minReplicas: 1, maxReplicas: 1 },
+						},
 					},
 				},
 			},
@@ -72,14 +74,14 @@ function drawerApi() {
 		});
 	return { api, deployments, events };
 }
-async function setup(api: ReturnType<typeof drawerApi>["api"]) {
+async function setup(api: ReturnType<typeof drawerApi>["api"], search = "") {
 	onTestFinished(() => {
 		toast.dismiss();
 	});
 	await page.viewport(1280, 900);
 	return await renderConsole(<h1>Workspace</h1>, {
 		api,
-		route: `${base}?env=production`,
+		route: `${base}?env=production${search}`,
 		path: "/org/:orgId/wks/:workspaceId/*",
 	});
 }
@@ -135,16 +137,17 @@ test("the activity drawer counts and lists the environment's problems from the s
 		message: `${resource.name} is unwell`,
 		since: timestampFromMs(Date.now() - 3 * 3600_000),
 	});
+	const problems = [
+		problem(resources[0]!, ResourceStatus.DEGRADED, PlacementStatus.FAILED),
+		problem(resources[1]!, ResourceStatus.UNAVAILABLE, PlacementStatus.CRASHED),
+	];
 	api.on(ResourceService, {
 		listEnvironmentProblems: (request) => ({
 			resourceCount: 2,
 			problems:
 				request.pageSize === 1
 					? []
-					: [
-							problem(resources[0]!, ResourceStatus.DEGRADED, PlacementStatus.FAILED),
-							problem(resources[1]!, ResourceStatus.UNAVAILABLE, PlacementStatus.CRASHED),
-						],
+					: problems.filter((p) => request.resourceId === "" || p.resourceId === request.resourceId),
 		}),
 	});
 	await setup(api);
@@ -161,6 +164,86 @@ test("the activity drawer counts and lists the environment's problems from the s
 	await page.getByRole("menuitemradio", { name: "svc-2", exact: true }).click();
 	await expect.element(page.getByText("svc-1 is unwell", { exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByText("svc-2 is unwell", { exact: true })).toBeVisible();
+	expect(api.requests(ResourceService, "listEnvironmentProblems").at(-1)).toMatchObject({
+		resourceId: "res-2",
+	});
+});
+
+test("the activity drawer pages problems and names resources beyond the filter menu's first page", async () => {
+	const { api, events } = drawerApi();
+	const many = Array.from({ length: 205 }, (_, i) => ({
+		id: `res-${i + 1}`,
+		workspaceId: "wks-1",
+		name: `svc-${String(i + 1).padStart(3, "0")}`,
+		slug: `svc-${String(i + 1).padStart(3, "0")}`,
+	}));
+	const late = many[204]!;
+	events.push(
+		create(EventSchema, {
+			id: "late",
+			type: "resource.degraded",
+			resourceId: late.id,
+			environmentId: "env-1",
+			workspaceId: "wks-1",
+			orgId: "org-1",
+			title: "Degraded late",
+			severity: "warning",
+			occurredAt: timestampFromMs(Date.now()),
+		}),
+	);
+	const problem = (i: number) => ({
+		resourceId: many[i]!.id,
+		name: many[i]!.name,
+		slug: many[i]!.slug,
+		description: "",
+		region: "us-ca-1",
+		status: ResourceStatus.DEGRADED,
+		placementStatus: PlacementStatus.RUNNING,
+		message: `${many[i]!.name} is unwell`,
+	});
+	api.on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources: many
+				.filter((r) => request.resourceIds.length === 0 || request.resourceIds.includes(r.id))
+				.filter((r) => request.query === "" || r.slug === request.query)
+				.slice(0, request.pageSize),
+		}),
+		listEnvironmentProblems: (request) => ({
+			resourceCount: 2,
+			problems: request.pageToken === "" ? [problem(0)] : [problem(1)],
+			nextPageToken: request.pageToken === "" ? "next" : "",
+		}),
+	});
+	await setup(api);
+	await page.getByRole("button", { name: /^Workspace activity,/ }).click();
+	await expect.element(drawer().getByText("svc-001 is unwell", { exact: true })).toBeVisible();
+	await drawer().getByRole("button", { name: "Show more problems", exact: true }).click();
+	await expect.element(drawer().getByText("svc-002 is unwell", { exact: true })).toBeVisible();
+	await expect
+		.element(drawer().getByRole("button", { name: "Show more problems", exact: true }))
+		.not.toBeInTheDocument();
+	const lateCard = drawer().getByRole("listitem").filter({ hasText: "Degraded late" });
+	await expect.element(lateCard.getByRole("link", { name: "svc-205" })).toBeVisible();
+	await expect
+		.element(lateCard.getByRole("link", { name: "Logs" }))
+		.toHaveAttribute("href", expect.stringContaining("svc-205"));
+});
+
+test("the activity drawer's resource filter names a resource beyond the menu's first page", async () => {
+	const { api } = drawerApi();
+	const many = Array.from({ length: 205 }, (_, i) => {
+		const slug = `svc-${String(i + 1).padStart(3, "0")}`;
+		return { id: `res-${i + 1}`, workspaceId: "wks-1", name: slug, slug };
+	});
+	api.on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources: many.filter((r) => request.query === "" || r.slug === request.query).slice(0, request.pageSize),
+		}),
+	});
+	await setup(api, "&activity=svc-205");
+	const scoped = page.getByRole("dialog", { name: "svc-205 activity", exact: true });
+	await expect.element(scoped.getByRole("button", { name: "Resource: svc-205", exact: true })).toBeVisible();
+	expect(api.requests(ResourceService, "listEnvironmentProblems").at(-1)).toMatchObject({ resourceId: "res-205" });
 });
 
 test("warning toasts expire while failed deployments persist", async () => {
@@ -182,7 +265,11 @@ test("warning toasts expire while failed deployments persist", async () => {
 		deployments[1]!.updatedAt = timestampFromMs(Date.now());
 		batch.release({
 			events: [
-				create(EventSchema, { type: "deployment.failed", resourceId: "res-2", environmentId: "env-1" }),
+				create(EventSchema, {
+					type: "deployment.failed",
+					resourceId: "res-2",
+					environmentId: "env-1",
+				}),
 				create(EventSchema, {
 					id: "degraded",
 					type: "resource.degraded",
