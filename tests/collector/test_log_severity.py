@@ -15,6 +15,7 @@ STDERR_CASES = [
     ("2026/10/19 12:00:00 [error] 7#7: *1 upstream timed out", "ERROR", 17, {}),
     ("2026/10/19 12:00:00 [crit] 7#7: *1 open() failed", "ERROR", 17, {}),
     ("[2026-10-19 12:00:00 +0000] [1] [INFO] Starting gunicorn 23.0.0", "INFO", 9, {}),
+    ("2026-10-19 12:00:00,356 INFO [main] [server.py:47] listening", "INFO", 9, {}),
     ("[2026-10-19 12:00:00 +0000] [7] [ERROR] Exception in worker", "ERROR", 17, {}),
     ("Alert: disk full", "ERROR", 17, {}),
 ]
