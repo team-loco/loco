@@ -23744,6 +23744,11 @@
             "title": "job",
             "description": "Set for a job.",
             "$ref": "#/components/schemas/loco.resource.v1.JobRegionStatus"
+          },
+          "hasProblem": {
+            "type": "boolean",
+            "title": "has_problem",
+            "description": "Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed\n placement, or unknown."
           }
         },
         "title": "RegionStatus",

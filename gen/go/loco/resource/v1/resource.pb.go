@@ -1024,7 +1024,10 @@ type RegionStatus struct {
 	// list responses leave them empty.
 	Replicas []*v1.Replica `protobuf:"bytes,9,rep,name=replicas,proto3" json:"replicas,omitempty"`
 	// Set for a job.
-	Job           *JobRegionStatus `protobuf:"bytes,15,opt,name=job,proto3" json:"job,omitempty"`
+	Job *JobRegionStatus `protobuf:"bytes,15,opt,name=job,proto3" json:"job,omitempty"`
+	// Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed
+	// placement, or unknown.
+	HasProblem    bool `protobuf:"varint,16,opt,name=has_problem,json=hasProblem,proto3" json:"has_problem,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1148,6 +1151,13 @@ func (x *RegionStatus) GetJob() *JobRegionStatus {
 		return x.Job
 	}
 	return nil
+}
+
+func (x *RegionStatus) GetHasProblem() bool {
+	if x != nil {
+		return x.HasProblem
+	}
+	return false
 }
 
 // JobRegionStatus is a job's schedule and newest runs in one region.
@@ -5023,7 +5033,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06status\x18\x03 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x128\n" +
 	"\aregions\x18\x04 \x03(\v2\x1e.loco.resource.v1.RegionStatusR\aregions\x12B\n" +
 	"\fstatus_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\vstatusSince\x88\x01\x01B\x0f\n" +
-	"\r_status_since\"\xd2\x05\n" +
+	"\r_status_since\"\xf3\x05\n" +
 	"\fRegionStatus\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x128\n" +
 	"\x06status\x18\x02 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x12%\n" +
@@ -5039,7 +5049,9 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"reportedAt\x88\x01\x01\x12B\n" +
 	"\fstatus_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampH\x02R\vstatusSince\x88\x01\x01\x127\n" +
 	"\breplicas\x18\t \x03(\v2\x1b.loco.deployment.v1.ReplicaR\breplicas\x123\n" +
-	"\x03job\x18\x0f \x01(\v2!.loco.resource.v1.JobRegionStatusR\x03jobB\n" +
+	"\x03job\x18\x0f \x01(\v2!.loco.resource.v1.JobRegionStatusR\x03job\x12\x1f\n" +
+	"\vhas_problem\x18\x10 \x01(\bR\n" +
+	"hasProblemB\n" +
 	"\n" +
 	"\b_messageB\x0e\n" +
 	"\f_reported_atB\x0f\n" +

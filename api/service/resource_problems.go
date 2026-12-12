@@ -22,11 +22,11 @@ import (
 // NULL. A problem with no since sorts after every one with a time.
 const environmentProblemsSQL = `WITH problems AS MATERIALIZED (
   SELECT s.resource_id, s.cluster_id, s.region, s.status, s.status_cause, s.placement_status,
-    s.status_since AS since, region_problem(s.status, s.placement_status) AS severity
+    s.status_since AS since, s.problem_severity AS severity
   FROM (` + regionStatusesSQL + `
     WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))
       AND ($11::uuid IS NULL OR i.resource_id = $11::uuid)) s
-  WHERE region_problem(s.status, s.placement_status) IS NOT NULL
+  WHERE s.problem_severity IS NOT NULL
 ),
 page AS (
   SELECT p.*, r.name, lower(r.name) AS name_key, r.slug, r.description

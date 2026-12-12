@@ -17,7 +17,7 @@ import {
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
-import { environmentStatus, needsAttention } from "@/lib/resource-status";
+import { environmentStatus } from "@/lib/resource-status";
 import { maybeTsMs, tsMs } from "@/lib/time";
 
 import { configuredRegions } from "@/lib/resource-regions";
@@ -119,7 +119,7 @@ export interface RegionProblem {
 
 export function regionProblem(region: RegionView): RegionProblem | undefined {
 	const status = region.status;
-	if (status === undefined || !needsAttention(status)) return undefined;
+	if (!status?.hasProblem) return undefined;
 	const message = status.message ?? "";
 	switch (status.status) {
 		case ResourceStatus.UNAVAILABLE:

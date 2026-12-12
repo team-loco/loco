@@ -15,6 +15,7 @@ const more = () => page.getByRole("button", { name: "More actions", exact: true 
 test("incident logs, public URL copy and telemetry links stay scoped to the resource", async () => {
 	const fixture = resourceFixture();
 	fixture.state.resource.environmentStatuses[0]!.regions[0]!.status = ResourceStatus.DEGRADED;
+	fixture.state.resource.environmentStatuses[0]!.regions[0]!.hasProblem = true;
 	fixture.state.resource.environmentStatuses[0]!.regions[0]!.message = "The service exited with code 1.";
 	fixture.api.on(ObservabilityService, { queryLogs: () => ({ entries: [] }) });
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

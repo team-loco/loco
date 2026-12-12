@@ -34,12 +34,14 @@ const (
 	statusCauseDomainsUnserved      = "domains_unserved"
 )
 
-// regionStatusesSQL selects each region of resource_region_inputs i with its status_cause, status and
-// status_since, derived by region_status_cause, region_status and region_status_since, for clusters
-// silent after $2 seconds. A caller adds its WHERE on i.
+// regionStatusesSQL selects each region of resource_region_inputs i with its status_cause, status,
+// status_since and problem_severity, derived by region_status_cause, region_status,
+// region_status_since and region_problem, for clusters silent after $2 seconds. A caller adds its
+// WHERE on i.
 const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
-      i.status_updated_at, i.last_heartbeat) AS status_since
+      i.status_updated_at, i.last_heartbeat) AS status_since,
+    region_problem(s.status, i.placement_status) AS problem_severity
   FROM resource_region_inputs i
   CROSS JOIN LATERAL (
     SELECT region_status_cause(
@@ -95,6 +97,7 @@ type regionStatusRow struct {
 	StatusCause          string                `db:"status_cause"`
 	Status               string                `db:"status"`
 	StatusSince          *time.Time            `db:"status_since"`
+	ProblemSeverity      *int32                `db:"problem_severity"`
 	LastGoodDeploymentID string                `db:"last_good_deployment_id"`
 	EnvironmentStatus    string                `db:"environment_status"`
 }
@@ -241,6 +244,7 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		LastGoodDeploymentId: row.LastGoodDeploymentID,
 		PlacementStatus:      placementStatuses[row.PlacementStatus],
 		Status:               status,
+		HasProblem:           row.ProblemSeverity != nil,
 	}
 	if row.StatusUpdatedAt != nil {
 		region.ReportedAt = timestamppb.New(*row.StatusUpdatedAt)
