@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 
@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { ArchDiagram } from "./ArchDiagram";
 import { SlaRing } from "./Ink";
 import { STATUS_URL } from "./links";
-import { Eyebrow, MORE_LINK_CLASS, Section, SectionTitle, Sub } from "./primitives";
+import { Eyebrow, MoreLink, Section, SectionTitle, Sub } from "./primitives";
 import "./splash.css";
 
 const FLOWS = ["request", "deploy", "telemetry", "down"] as const;
@@ -120,10 +120,7 @@ export function Architecture() {
 							{open === null ? "See how it's built" : "Hide the diagram"}
 							<Chevron aria-hidden="true" className="size-[15px]" />
 						</button>
-						<a href={STATUS_URL} target="_blank" rel="noopener" className={MORE_LINK_CLASS}>
-							See our uptime
-							<ArrowRight aria-hidden="true" className="size-[15px]" />
-						</a>
+						<MoreLink href={STATUS_URL}>See our uptime</MoreLink>
 					</div>
 				</div>
 			</div>

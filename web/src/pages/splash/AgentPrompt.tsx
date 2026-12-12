@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { useCopy } from "@/hooks/useCopy";
+import { COPIED_MS } from "./links";
 import "./splash.css";
 
 const CLAUDE_CODE_PATH =
@@ -13,7 +14,7 @@ const CURSOR_PATH =
 const AGENT_PROMPT = "Deploy my app to Loco: https://loco.build/skills.md";
 
 export function AgentPrompt() {
-	const [copied, copy] = useCopy(1600);
+	const [copied, copy] = useCopy(COPIED_MS);
 	const done = copied !== null;
 	return (
 		<button

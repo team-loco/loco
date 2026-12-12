@@ -8,7 +8,7 @@ type Mark = "y" | "p" | "x" | "s";
 const MARK_LABEL: Record<Mark, string> = { y: "Yes", p: "Partly", x: "No", s: "" };
 const COLUMNS = ["Loco", "Heroku", "Render", "Railway", "Fly.io", "Northflank"] as const;
 /** One mark per column: y is yes, p is partly or with an add-on, x is no, s is soon (Loco only). */
-const ROWS: readonly { name: string; note: string; marks: readonly Mark[]; soon?: true }[] = [
+const ROWS: readonly { name: string; note: string; marks: readonly Mark[] }[] = [
 	{
 		name: "Infrastructure as code, per region",
 		note: "One file sets size and replicas for every region",
@@ -21,8 +21,8 @@ const ROWS: readonly { name: string; note: string; marks: readonly Mark[]; soon?
 		marks: ["y", "p", "p", "y", "p", "p"],
 	},
 	{ name: "Open source, self-hosted with every feature", note: "MIT licensed", marks: ["y", "x", "x", "x", "x", "p"] },
-	{ name: "Managed Postgres", note: "", marks: ["s", "y", "y", "y", "y", "y"], soon: true },
-	{ name: "Deploy on git push", note: "", marks: ["s", "y", "y", "y", "p", "y"], soon: true },
+	{ name: "Managed Postgres", note: "", marks: ["s", "y", "y", "y", "y", "y"] },
+	{ name: "Deploy on git push", note: "", marks: ["s", "y", "y", "y", "p", "y"] },
 ];
 
 function Marker({ mark, className }: { mark: "y" | "p" | "x"; className?: string }) {
@@ -67,28 +67,26 @@ export function Compare() {
 									className={cn(
 										CELL,
 										"min-w-[260px] pl-0 text-left font-medium",
-										row.soon ? "text-fg2" : "text-foreground",
+										row.marks[0] === "s" ? "text-fg2" : "text-foreground",
 									)}
 								>
 									{row.name}
 									<small className="mt-0.5 block text-[13px] font-normal text-fg3">{row.note}</small>
 								</th>
-								{row.marks.map((kind, i) => {
-									return (
-										<td
-											key={COLUMNS[i]}
-											className={cn(
-												CELL,
-												"text-fg2",
-												i === 0 && "bg-[color-mix(in_oklab,var(--brand)_7%,var(--bg))] text-brand",
-											)}
-										>
-											{kind !== "s" && <Marker mark={kind} />}
-											<span className="sr-only">{MARK_LABEL[kind]}</span>
-											<span className="text-[12.5px] text-fg3">{kind === "s" ? "Soon" : ""}</span>
-										</td>
-									);
-								})}
+								{row.marks.map((kind, i) => (
+									<td
+										key={COLUMNS[i]}
+										className={cn(
+											CELL,
+											"text-fg2",
+											i === 0 && "bg-[color-mix(in_oklab,var(--brand)_7%,var(--bg))] text-brand",
+										)}
+									>
+										{kind !== "s" && <Marker mark={kind} />}
+										<span className="sr-only">{MARK_LABEL[kind]}</span>
+										<span className="text-[12.5px] text-fg3">{kind === "s" ? "Soon" : ""}</span>
+									</td>
+								))}
 							</tr>
 						))}
 					</tbody>

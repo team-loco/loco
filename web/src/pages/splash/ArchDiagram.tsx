@@ -1,3 +1,60 @@
+/** Both lines of an edge: the line and the dashes that move along it when its flow is lit. */
+function Edge({ flow, d }: { flow: string; d: string }) {
+	return (
+		<>
+			<path className={`a-e ${flow}`} d={d} />
+			<path className={`a-flow ${flow}`} d={d} />
+		</>
+	);
+}
+
+interface NodeSpec {
+	key: string;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	title: string;
+	sub?: string;
+	/** Distance from the box's top to the title's baseline. */
+	titleY?: number;
+}
+
+const NODES: readonly NodeSpec[] = [
+	{ key: "you", x: 20, y: 70, w: 150, h: 50, title: "loco CLI", sub: "and dashboard" },
+	{ key: "users", x: 20, y: 450, w: 150, h: 50, title: "your users", sub: "browsers, clients" },
+	{ key: "dns", x: 290, y: 450, w: 150, h: 50, title: "DNS", sub: "A records per region" },
+	{ key: "api", x: 270, y: 80, w: 125, h: 48, title: "api", sub: "ConnectRPC" },
+	{ key: "dash", x: 410, y: 80, w: 125, h: 48, title: "dashboard", titleY: 28 },
+	{ key: "pg", x: 270, y: 146, w: 125, h: 48, title: "postgres", sub: "platform state" },
+	{ key: "bao", x: 410, y: 146, w: 125, h: 48, title: "openbao", sub: "transit keys" },
+	{ key: "reg", x: 270, y: 212, w: 125, h: 48, title: "registry", sub: "images" },
+	{ key: "obs", x: 410, y: 212, w: 125, h: 48, title: "obs-proxy", sub: "OTLP ingest" },
+	{ key: "ch", x: 410, y: 278, w: 125, h: 48, title: "clickhouse", sub: "telemetry store" },
+	{ key: "agent", x: 660, y: 80, w: 140, h: 48, title: "agent", sub: "one per cluster" },
+	{ key: "ctl", x: 820, y: 80, w: 140, h: 48, title: "controller", sub: "Application to pods" },
+	{ key: "build", x: 660, y: 146, w: 140, h: 48, title: "builder", sub: "BuildKit" },
+	{ key: "otel", x: 820, y: 146, w: 140, h: 48, title: "collectors", sub: "OpenTelemetry" },
+	{ key: "gw", x: 660, y: 450, w: 140, h: 50, title: "envoy gateway", sub: "TLS, routing" },
+];
+
+function Node({ node }: { node: NodeSpec }) {
+	const { key, x, y, w, h, title, sub, titleY = 21 } = node;
+	return (
+		<g className={`a-n n-${key}`}>
+			<rect x={x} y={y} width={w} height={h} rx="7" />
+			<text x={x + 12} y={y + titleY} className="a-t">
+				{title}
+			</text>
+			{sub !== undefined && (
+				<text x={x + 12} y={y + 36} className="a-s">
+					{sub}
+				</text>
+			)}
+		</g>
+	);
+}
+
 export function ArchDiagram() {
 	return (
 		<svg
@@ -47,193 +104,50 @@ export function ArchDiagram() {
 					still serving
 				</text>
 			</g>
-			<path className="a-e f-request" d="M170,475L290,475" />
-			<path className="a-flow f-request" d="M170,475L290,475" />
-			<path className="a-e f-request" d="M440,475L660,475" />
-			<path className="a-flow f-request" d="M440,475L660,475" />
+			<Edge flow="f-request" d="M170,475L290,475" />
+			<Edge flow="f-request" d="M440,475L660,475" />
 			<text x="550" y="466" className="a-l f-request" textAnchor="middle">
 				to the region&apos;s gateway
 			</text>
-			<path className="a-e f-request" d="M800,475L812,475" />
-			<path className="a-flow f-request" d="M800,475L812,475" />
-			<path className="a-e f-deploy" d="M170,95L270,104" />
-			<path className="a-flow f-deploy" d="M170,95L270,104" />
+			<Edge flow="f-request" d="M800,475L812,475" />
+			<Edge flow="f-deploy" d="M170,95L270,104" />
 			<text x="220" y="88" className="a-l f-deploy" textAnchor="middle">
 				ConnectRPC
 			</text>
-			<path className="a-e f-deploy f-secret" d="M395,66L395,56L730,56L730,80" />
-			<path className="a-flow f-deploy f-secret" d="M395,66L395,56L730,56L730,80" />
+			<Edge flow="f-deploy f-secret" d="M395,66L395,56L730,56L730,80" />
 			<text x="562" y="48" className="a-l f-deploy f-secret" textAnchor="middle">
 				Sync stream: placements, heartbeats
 			</text>
-			<path className="a-e f-deploy f-secret" d="M800,104L820,104" />
-			<path className="a-flow f-deploy f-secret" d="M800,104L820,104" />
-			<path className="a-e f-deploy f-secret" d="M940,128L940,340" />
-			<path className="a-flow f-deploy f-secret" d="M940,128L940,340" />
+			<Edge flow="f-deploy f-secret" d="M800,104L820,104" />
+			<Edge flow="f-deploy f-secret" d="M940,128L940,340" />
 			<text x="948" y="236" className="a-l f-deploy f-secret" textAnchor="start">
 				apply
 			</text>
-			<path className="a-e f-deploy" d="M660,170L600,170L600,203L332,203L332,212" />
-			<path className="a-flow f-deploy" d="M660,170L600,170L600,203L332,203L332,212" />
+			<Edge flow="f-deploy" d="M660,170L600,170L600,203L332,203L332,212" />
 			<text x="618" y="188" className="a-l f-deploy" textAnchor="start">
 				push image
 			</text>
-			<path className="a-e f-deploy" d="M332,260L332,380L820,380" />
-			<path className="a-flow f-deploy" d="M332,260L332,380L820,380" />
+			<Edge flow="f-deploy" d="M332,260L332,380L820,380" />
 			<text x="575" y="372" className="a-l f-deploy" textAnchor="middle">
 				pull, per-workspace credential
 			</text>
-			<path className="a-e f-telemetry" d="M890,340L890,194" />
-			<path className="a-flow f-telemetry" d="M890,340L890,194" />
+			<Edge flow="f-telemetry" d="M890,340L890,194" />
 			<text x="898" y="300" className="a-l f-telemetry" textAnchor="start">
 				stdout, OTLP
 			</text>
-			<path className="a-e f-telemetry" d="M820,180L630,180L630,248L535,248" />
-			<path className="a-flow f-telemetry" d="M820,180L630,180L630,248L535,248" />
+			<Edge flow="f-telemetry" d="M820,180L630,180L630,248L535,248" />
 			<text x="636" y="262" className="a-l f-telemetry" textAnchor="start">
 				OTLP/HTTP, signed token
 			</text>
-			<path className="a-e f-telemetry" d="M472,260L472,278" />
-			<path className="a-flow f-telemetry" d="M472,260L472,278" />
-			<path className="a-e f-telemetry" d="M410,312L250,312L250,116L270,116" />
-			<path className="a-flow f-telemetry" d="M410,312L250,312L250,116L270,116" />
+			<Edge flow="f-telemetry" d="M472,260L472,278" />
+			<Edge flow="f-telemetry" d="M410,312L250,312L250,116L270,116" />
 			<text x="216" y="300" className="a-l f-telemetry" textAnchor="middle">
 				queries
 			</text>
-			<path className="a-e f-secret" d="M410,170L395,128" />
-			<path className="a-flow f-secret" d="M410,170L395,128" />
-			<g className="a-n n-you">
-				<rect x="20" y="70" width="150" height="50" rx="7" />
-				<text x="32" y="91" className="a-t">
-					loco CLI
-				</text>
-				<text x="32" y="106" className="a-s">
-					and dashboard
-				</text>
-			</g>
-			<g className="a-n n-users">
-				<rect x="20" y="450" width="150" height="50" rx="7" />
-				<text x="32" y="471" className="a-t">
-					your users
-				</text>
-				<text x="32" y="486" className="a-s">
-					browsers, clients
-				</text>
-			</g>
-			<g className="a-n n-dns">
-				<rect x="290" y="450" width="150" height="50" rx="7" />
-				<text x="302" y="471" className="a-t">
-					DNS
-				</text>
-				<text x="302" y="486" className="a-s">
-					A records per region
-				</text>
-			</g>
-			<g className="a-n n-api">
-				<rect x="270" y="80" width="125" height="48" rx="7" />
-				<text x="282" y="101" className="a-t">
-					api
-				</text>
-				<text x="282" y="116" className="a-s">
-					ConnectRPC
-				</text>
-			</g>
-			<g className="a-n n-dash">
-				<rect x="410" y="80" width="125" height="48" rx="7" />
-				<text x="422" y="108.0" className="a-t">
-					dashboard
-				</text>
-			</g>
-			<g className="a-n n-pg">
-				<rect x="270" y="146" width="125" height="48" rx="7" />
-				<text x="282" y="167" className="a-t">
-					postgres
-				</text>
-				<text x="282" y="182" className="a-s">
-					platform state
-				</text>
-			</g>
-			<g className="a-n n-bao">
-				<rect x="410" y="146" width="125" height="48" rx="7" />
-				<text x="422" y="167" className="a-t">
-					openbao
-				</text>
-				<text x="422" y="182" className="a-s">
-					transit keys
-				</text>
-			</g>
-			<g className="a-n n-reg">
-				<rect x="270" y="212" width="125" height="48" rx="7" />
-				<text x="282" y="233" className="a-t">
-					registry
-				</text>
-				<text x="282" y="248" className="a-s">
-					images
-				</text>
-			</g>
-			<g className="a-n n-obs">
-				<rect x="410" y="212" width="125" height="48" rx="7" />
-				<text x="422" y="233" className="a-t">
-					obs-proxy
-				</text>
-				<text x="422" y="248" className="a-s">
-					OTLP ingest
-				</text>
-			</g>
-			<g className="a-n n-ch">
-				<rect x="410" y="278" width="125" height="48" rx="7" />
-				<text x="422" y="299" className="a-t">
-					clickhouse
-				</text>
-				<text x="422" y="314" className="a-s">
-					telemetry store
-				</text>
-			</g>
-			<g className="a-n n-agent">
-				<rect x="660" y="80" width="140" height="48" rx="7" />
-				<text x="672" y="101" className="a-t">
-					agent
-				</text>
-				<text x="672" y="116" className="a-s">
-					one per cluster
-				</text>
-			</g>
-			<g className="a-n n-ctl">
-				<rect x="820" y="80" width="140" height="48" rx="7" />
-				<text x="832" y="101" className="a-t">
-					controller
-				</text>
-				<text x="832" y="116" className="a-s">
-					Application to pods
-				</text>
-			</g>
-			<g className="a-n n-build">
-				<rect x="660" y="146" width="140" height="48" rx="7" />
-				<text x="672" y="167" className="a-t">
-					builder
-				</text>
-				<text x="672" y="182" className="a-s">
-					BuildKit
-				</text>
-			</g>
-			<g className="a-n n-otel">
-				<rect x="820" y="146" width="140" height="48" rx="7" />
-				<text x="832" y="167" className="a-t">
-					collectors
-				</text>
-				<text x="832" y="182" className="a-s">
-					OpenTelemetry
-				</text>
-			</g>
-			<g className="a-n n-gw">
-				<rect x="660" y="450" width="140" height="50" rx="7" />
-				<text x="672" y="471" className="a-t">
-					envoy gateway
-				</text>
-				<text x="672" y="486" className="a-s">
-					TLS, routing
-				</text>
-			</g>
+			<Edge flow="f-secret" d="M410,170L395,128" />
+			{NODES.map((node) => (
+				<Node key={node.key} node={node} />
+			))}
 		</svg>
 	);
 }

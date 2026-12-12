@@ -1,4 +1,4 @@
-import { Eyebrow, MoreLink, Sub, Wrap } from "./primitives";
+import { Eyebrow, MoreLink, SectionTitle, Sub, Wrap } from "./primitives";
 import { SELF_HOST_URL } from "./links";
 
 const FACTS = [
@@ -17,9 +17,7 @@ export function SelfHost() {
 		<section id="self-host" className={`${DARK} mt-[110px] scroll-mt-20 bg-background py-[120px] text-foreground`}>
 			<Wrap>
 				<Eyebrow>Self-host</Eyebrow>
-				<h2 className="mt-2.5 mb-0 max-w-[760px] text-[clamp(34px,4.4vw,56px)] leading-[1.02] font-medium tracking-[-0.045em] text-balance">
-					Run all of it yourself.
-				</h2>
+				<SectionTitle>Run all of it yourself.</SectionTitle>
 				<Sub>Control plane, workers, gateway, telemetry and secrets. Open source, on clusters you own.</Sub>
 				<dl className="mt-11 mb-0 grid grid-cols-2 border-t border-line min-[981px]:grid-cols-4">
 					{FACTS.map((fact) => (

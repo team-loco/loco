@@ -44,7 +44,7 @@ export function Sub({ children, className }: { children: ReactNode; className?: 
 	return <p className={cn("mt-[18px] mb-0 max-w-[620px] text-[17px] text-fg2", className)}>{children}</p>;
 }
 
-export const MORE_LINK_CLASS =
+const MORE_LINK_CLASS =
 	"inline-flex items-center gap-1.5 text-[14px] text-brand [&>svg]:transition-transform [&>svg]:duration-150 hover:[&>svg]:translate-x-[3px]";
 
 export function MoreLink({ href, children }: { href: string; children: string }) {
