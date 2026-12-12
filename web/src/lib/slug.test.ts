@@ -2,18 +2,31 @@ import type { ReactNode } from "react";
 import { expect, test } from "bun:test";
 
 import { textOf } from "@/lib/node-text";
-import { derivedSlugError, nameError, slug } from "./slug";
+import { derivedSlugError, isDNSLabel, isReservedSlug, nameError, slug } from "./slug";
+
+const slugCases = (await Bun.file(
+	new URL("../../../internal/locofile/testdata/slug.json", import.meta.url),
+).json()) as {
+	input: string;
+	want: { slug: string; label: boolean };
+}[];
+const serviceNameCases = (await Bun.file(
+	new URL("../../../k8sapi/v1alpha1/testdata/private-service-names.json", import.meta.url),
+).json()) as { input: string; want: boolean }[];
 
 test("slug matches the API's slug of a name", () => {
-	expect(slug("My App")).toBe("my-app");
-	expect(slug("__API v2!!")).toBe("api-v2");
-	expect(slug("123")).toBe("123");
-	expect(slug("!!!")).toBe("");
-	expect(slug("Café Orders")).toBe("cafe-orders");
-	expect(slug("Zürich")).toBe("zurich");
-	expect(slug("Crème Brûlée ☕")).toBe("creme-brulee");
-	expect(slug("A".repeat(70))).toBe("a".repeat(63));
-	expect(slug(`${"a".repeat(62)} b`)).toBe("a".repeat(62));
+	expect(slugCases.length).toBeGreaterThan(0);
+	for (const { input, want } of slugCases) {
+		expect({ input, slug: slug(input) }).toEqual({ input, slug: want.slug });
+		expect({ input, label: isDNSLabel(slug(input)) }).toEqual({ input, label: want.label });
+	}
+});
+
+test("a service name is a DNS label that is not reserved, as the API decides", () => {
+	expect(serviceNameCases.length).toBeGreaterThan(0);
+	for (const { input, want } of serviceNameCases) {
+		expect({ input, ok: isDNSLabel(input) && !isReservedSlug(input) }).toEqual({ input, ok: want });
+	}
 });
 
 test("nameError follows the API's name rules", () => {

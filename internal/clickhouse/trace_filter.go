@@ -8,8 +8,7 @@ import (
 )
 
 // Fields a trace query names directly besides TraceField and ResourceField; every other key is a
-// span attribute, falling back to a resource attribute. The web's query bar keeps a copy in
-// web/src/pages/observability/query.ts.
+// span attribute, falling back to a resource attribute. Cases: testdata/query-keys.json.
 const (
 	StatusField   = "status"
 	DurationField = "duration"

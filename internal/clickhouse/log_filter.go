@@ -45,8 +45,7 @@ var levelColumn = func() string {
 }()
 
 // Fields a log query names directly; every other key is a log attribute, falling back to a
-// resource attribute, and an @path reads the line's JSON message. The web's query bar keeps a copy
-// in web/src/pages/observability/query.ts.
+// resource attribute, and an @path reads the line's JSON message. Cases: testdata/query-keys.json.
 const (
 	LevelField    = "level"
 	TraceField    = "trace"

@@ -113,7 +113,7 @@ export interface Token {
 	value: string;
 }
 
-// keep in sync with the key and path grammar in internal/logquery/logquery.go
+// Cases: internal/logquery/testdata/terms.json.
 const NAME = String.raw`[\p{L}\p{N}_\-/]+(?:\[\d+\])*`;
 const BARE_KEY = String.raw`[\p{L}_][\p{L}\p{N}_.\-/]*`;
 const KEY = String.raw`(?:${BARE_KEY}|@${NAME}(?:\.${NAME})*)`;
@@ -124,7 +124,7 @@ const QUERY_KEY_RE = new RegExp(String.raw`^${BARE_KEY}$`, "u");
 const QUOTED_RE = /"(?:[^"\\]|\\.)*"/g;
 const BOOLEAN_RE = /(^|\s)(AND|OR)(?=\s|$)|[()]/;
 const BARE_VALUE_RE = /^[^\s"():*<>]+$/;
-const FIELD_RE = new RegExp(String.raw`-?${KEY}:${VALUE}`, "gu");
+const FIELD_RE = new RegExp(String.raw`(?<=^|[\s(])-?${KEY}:${VALUE}`, "gu");
 const WORD_RE = /(-?)("(?:[^"\\]|\\.)*"|[^\s"()]+)/g;
 
 export const BUILD_ID_LABEL = "loco.build.id";
@@ -134,7 +134,7 @@ export function hasBoolean(text: string): boolean {
 	return BOOLEAN_RE.test(text.replace(QUOTED_RE, '""'));
 }
 
-// keep in sync with the built-in fields and reserved keys in internal/clickhouse/log_filter.go and trace_filter.go
+// Cases: internal/clickhouse/testdata/query-keys.json.
 const BUILTIN_KEYS = {
 	logs: new Set(["level", "trace", "resource", "replica", "build", "run", "region"]),
 	traces: new Set(["status", "duration", "trace", "resource"]),

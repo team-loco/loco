@@ -337,3 +337,37 @@ describe("installation scope fields", () => {
 		expect(columnValue(row, "cluster")).toBe("control-plane");
 	});
 });
+
+const readCases = async (path: string): Promise<unknown> => await Bun.file(new URL(path, import.meta.url)).json();
+
+describe("cases shared with the API", () => {
+	test("a query splits into the fields and words the API parses", async () => {
+		const cases = (await readCases("../../../../internal/logquery/testdata/terms.json")) as {
+			input: string;
+			want: { fields: { neg: boolean; key: string; value: string }[]; words: string[] };
+		}[];
+		expect(cases.length).toBeGreaterThan(0);
+		for (const { input, want } of cases) {
+			const { tokens, text } = parseQuery(input);
+			const got = {
+				fields: tokens.map((t) => ({ neg: t.neg, key: t.key, value: unquoteValue(t.value) })),
+				words: searchWords(text),
+			};
+			expect({ input, ...got }).toEqual({ input, ...want });
+		}
+	});
+
+	test("a key is built in, reserved, unwritable or a plain attribute, as the API treats it", async () => {
+		const cases = (await readCases("../../../../internal/clickhouse/testdata/query-keys.json")) as {
+			input: { key: string; view: "logs" | "traces" };
+			want: "builtin" | "reserved" | "invalid" | "attribute";
+		}[];
+		expect(cases.length).toBeGreaterThan(0);
+		const kinds = { "is a built-in": "builtin", "Loco sets": "reserved", "can't be written": "invalid" } as const;
+		for (const { input, want } of cases) {
+			const reason = queryKeyReason(input.key, input.view);
+			const got = reason === null ? "attribute" : Object.entries(kinds).find(([part]) => reason.includes(part))?.[1];
+			expect({ ...input, kind: got }).toEqual({ ...input, kind: want });
+		}
+	});
+});
