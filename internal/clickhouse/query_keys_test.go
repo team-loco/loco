@@ -46,7 +46,9 @@ func queryKeyKind(key, view string) string {
 		return "builtin"
 	}
 	expr, err := logquery.Parse(key + ":x")
-	if field, ok := expr.(logquery.Field); err != nil || !ok || field.Key != key {
+	field, ok := expr.(logquery.Field)
+	readsAsKey := ok && field.Key == key
+	if err != nil || !readsAsKey {
 		return "invalid"
 	}
 	if errors.Is(validate(expr), ErrReservedKey) {
