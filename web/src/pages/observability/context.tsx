@@ -72,6 +72,8 @@ export interface ObsContextValue {
 	workspaceId: string;
 	/** Reads Loco's own telemetry, which has no workspace, environment or resources. */
 	installation: boolean;
+	/** A fixture shown on a public page: nothing in it leads to another view, a resource or the signed-in app. */
+	embedded: boolean;
 	/** The environment queries name; empty when the workspace has none yet or in the installation scope. */
 	environmentId: string;
 	environmentLoading: boolean;
@@ -220,6 +222,7 @@ export function ObsProvider({
 		orgId,
 		workspaceId,
 		installation: false,
+		embedded: false,
 		environmentId: environment?.id ?? "",
 		environmentLoading,
 		view,
@@ -260,6 +263,7 @@ export function InstallationObsProvider({ view, children }: { view: SystemObserv
 		orgId: "",
 		workspaceId: "",
 		installation: true,
+		embedded: false,
 		environmentId: "",
 		environmentLoading: false,
 		view,

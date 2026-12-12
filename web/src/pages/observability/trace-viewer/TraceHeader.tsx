@@ -60,7 +60,7 @@ export function TraceHeader({
 	onLinks: () => void;
 }) {
 	const timePref = useTimePreferences();
-	const { orgId, workspaceId, resourceById, goTo } = useObs();
+	const { orgId, workspaceId, resourceById, goTo, embedded } = useObs();
 	const [copied, copy] = useCopy();
 	const [now] = useState(Date.now);
 	const [expanded, setExpanded] = useState(false);
@@ -313,18 +313,20 @@ export function TraceHeader({
 							<EllipsisIcon />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-[250px]">
-							<DropdownMenuItem
-								className="items-start"
-								onClick={() => {
-									goTo("logs", {
-										range: traceLogWindow(trace, Date.now()),
-										tokens: [{ key: "trace", value: traceId, neg: false }],
-									});
-								}}
-							>
-								<ScrollTextIcon />
-								<MenuLabel sub="Filter logs by trace">Logs for this trace</MenuLabel>
-							</DropdownMenuItem>
+							{!embedded && (
+								<DropdownMenuItem
+									className="items-start"
+									onClick={() => {
+										goTo("logs", {
+											range: traceLogWindow(trace, Date.now()),
+											tokens: [{ key: "trace", value: traceId, neg: false }],
+										});
+									}}
+								>
+									<ScrollTextIcon />
+									<MenuLabel sub="Filter logs by trace">Logs for this trace</MenuLabel>
+								</DropdownMenuItem>
+							)}
 							{resource !== undefined && (
 								<DropdownMenuItem
 									className="items-start"
@@ -347,15 +349,17 @@ export function TraceHeader({
 								<DownloadIcon />
 								<MenuLabel sub={`trace-${traceId.slice(0, 8)}….json`}>Download JSON</MenuLabel>
 							</DropdownMenuItem>
-							<DropdownMenuItem
-								className="items-start"
-								onClick={() => {
-									copy("link", window.location.href, "Copied link");
-								}}
-							>
-								<LinkIcon />
-								<MenuLabel sub="This trace and span">Copy link</MenuLabel>
-							</DropdownMenuItem>
+							{!embedded && (
+								<DropdownMenuItem
+									className="items-start"
+									onClick={() => {
+										copy("link", window.location.href, "Copied link");
+									}}
+								>
+									<LinkIcon />
+									<MenuLabel sub="This trace and span">Copy link</MenuLabel>
+								</DropdownMenuItem>
+							)}
 						</DropdownMenuContent>
 					</DropdownMenu>
 				)}

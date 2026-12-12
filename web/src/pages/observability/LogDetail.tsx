@@ -116,8 +116,8 @@ export function LogDetail({
 	onPrev: (() => void) | null;
 	onNext: (() => void) | null;
 	onClose: () => void;
-	onFilterToken?: (token: Token) => void;
-	onAround?: () => void;
+	onFilterToken?: ((token: Token) => void) | undefined;
+	onAround?: (() => void) | undefined;
 }) {
 	const timePref = useTimePreferences();
 	const { tokens, text, setQuery, goTo, orgId, workspaceId, resourceById } = useObs();

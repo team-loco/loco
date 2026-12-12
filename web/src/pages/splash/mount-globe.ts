@@ -1,5 +1,5 @@
 import { geoDistance, geoGraticule10, geoOrthographic, geoPath } from "d3-geo";
-import type { GeometryCollection, Topology } from "topojson-specification";
+import type { GeometryCollection, MultiPolygon, Polygon, Topology } from "topojson-specification";
 import { mesh, merge } from "topojson-client";
 
 const W = 960;
@@ -64,7 +64,7 @@ export type World = Topology<{ countries: GeometryCollection }>;
 
 export function mountGlobe(host: HTMLElement, world: World): () => void {
 	const countries = world.objects.countries;
-	const land = merge(world, countries);
+	const land = merge(world, countries.geometries as (MultiPolygon | Polygon)[]);
 	const borders = mesh(world, countries, (a, b) => a !== b);
 	const graticule = geoGraticule10();
 	const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -151,6 +151,7 @@ export function mountGlobe(host: HTMLElement, world: World): () => void {
 	let lastWave = -1e9;
 	let visible = true;
 	let raf = 0;
+	const timers = new Set<ReturnType<typeof setTimeout>>();
 	const observer = new IntersectionObserver((entries) => {
 		visible = entries.some((e) => e.isIntersecting);
 		if (visible && raf === 0) raf = requestAnimationFrame(frame);
@@ -240,9 +241,11 @@ export function mountGlobe(host: HTMLElement, world: World): () => void {
 			p.arc.setAttribute("d", streak(x, y, tail, head));
 			if (e >= FLY && !p.g.classList.contains("hit")) {
 				p.g.classList.add("hit", "live");
-				setTimeout(() => {
-					p.g.classList.remove("hit");
-				}, 900);
+				timers.add(
+					setTimeout(() => {
+						p.g.classList.remove("hit");
+					}, 900),
+				);
 			}
 		}
 		if (!reduce && visible) raf = requestAnimationFrame(frame);
@@ -250,6 +253,7 @@ export function mountGlobe(host: HTMLElement, world: World): () => void {
 	raf = requestAnimationFrame(frame);
 	return () => {
 		cancelAnimationFrame(raf);
+		for (const timer of timers) clearTimeout(timer);
 		observer.disconnect();
 		host.replaceChildren();
 	};

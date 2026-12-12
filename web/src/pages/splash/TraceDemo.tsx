@@ -1,9 +1,10 @@
 import { createRouterTransport } from "@connectrpc/connect";
 import { TransportProvider } from "@connectrpc/connect-query";
-import { ObservabilityService, type TraceSpan } from "@gen/loco/observability/v1/observability_pb";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Sheet } from "@/components/design/Sheet";
 import { ObsContext, type ObsContextValue } from "@/pages/observability/context";
 import { traceServiceLabel } from "@/pages/observability/trace-service";
 import { TraceColors } from "@/pages/observability/trace-viewer/TraceColors";
@@ -22,6 +23,7 @@ const SCOPE: ObsContextValue = {
 	orgId: "",
 	workspaceId: "demo",
 	installation: false,
+	embedded: true,
 	environmentId: "demo",
 	environmentLoading: false,
 	view: "traces",
@@ -43,8 +45,6 @@ const SCOPE: ObsContextValue = {
 	refresh: NOTHING,
 };
 
-const label = (span: TraceSpan) => traceServiceLabel(span);
-
 function Viewer({ trace }: { trace: ReturnType<typeof demoTrace>["trace"] }) {
 	const { zoom, change: setZoom, drawerRef } = useTraceZoom();
 	const [pinned, setPinned] = useState<string | null>(null);
@@ -55,7 +55,7 @@ function Viewer({ trace }: { trace: ReturnType<typeof demoTrace>["trace"] }) {
 	const selected = trace.spans.find((span) => span.spanId === selectedId) ?? trace.root;
 	return (
 		<TraceColors trace={trace}>
-			<div ref={drawerRef} className="flex h-full min-h-0 flex-col">
+			<div ref={drawerRef} className="flex min-h-0 flex-col min-[1100px]:h-full">
 				<TraceHeader
 					trace={trace}
 					traceId={trace.id}
@@ -67,7 +67,7 @@ function Viewer({ trace }: { trace: ReturnType<typeof demoTrace>["trace"] }) {
 					links={NO_LINKS}
 					onLinks={NOTHING}
 				/>
-				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto min-[1100px]:overflow-hidden">
+				<div className="flex min-h-0 flex-1 flex-col min-[1100px]:overflow-hidden">
 					<TraceLogs
 						trace={trace}
 						links={NO_LINKS}
@@ -76,7 +76,7 @@ function Viewer({ trace }: { trace: ReturnType<typeof demoTrace>["trace"] }) {
 						select={(span) => {
 							setSelectedId(span.spanId);
 						}}
-						label={label}
+						label={traceServiceLabel}
 						zoom={zoom}
 						onZoom={setZoom}
 						highlight={highlight}
@@ -107,7 +107,10 @@ export function TraceDemo() {
 		<TransportProvider transport={transport}>
 			<QueryClientProvider client={client}>
 				<ObsContext value={SCOPE}>
-					<Viewer trace={trace} />
+					{/* The header's title and description belong to a dialog root; this one never opens a sheet. */}
+					<Sheet open modal={false}>
+						<Viewer trace={trace} />
+					</Sheet>
 				</ObsContext>
 			</QueryClientProvider>
 		</TransportProvider>

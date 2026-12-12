@@ -22,7 +22,7 @@ export function Telemetry() {
 			<Eyebrow>Telemetry</Eyebrow>
 			<SectionTitle>OpenTelemetry, built in.</SectionTitle>
 			<Sub>Zero setup. Your first request is already traced.</Sub>
-			<div className="mt-12 h-[640px] overflow-hidden rounded-[14px] border border-line bg-background shadow-[0_30px_60px_-30px_color-mix(in_oklch,var(--fg)_25%,transparent),0_2px_8px_color-mix(in_oklch,var(--fg)_5%,transparent)]">
+			<div className="mt-12 overflow-hidden min-[1100px]:h-[640px] rounded-[14px] border border-line bg-background shadow-[0_30px_60px_-30px_color-mix(in_oklch,var(--fg)_25%,transparent),0_2px_8px_color-mix(in_oklch,var(--fg)_5%,transparent)]">
 				<TraceDemo />
 			</div>
 			<div className="mt-3.5 flex justify-center gap-2 text-center text-[13px] text-fg3">
