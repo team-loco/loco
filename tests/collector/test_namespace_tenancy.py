@@ -242,7 +242,6 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     "loco.environment.id": "environment-a",
                     "loco.region": attrs[0]["loco.region"],
                     "loco.replica": "dependency",
-                    "k8s.pod.start_time": "2026-10-19T12:00:00Z",
                 }, attrs
             else:
                 assert "loco.resource.id" not in attrs[0], signal

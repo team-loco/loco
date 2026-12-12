@@ -19,7 +19,6 @@ import { LogDetail } from "../LogDetail";
 import type { LogRow } from "../rows";
 import { durationLabel, type TraceSummary } from "../traces";
 import { Infrastructure } from "./Infrastructure";
-import { TraceEvents, useTraceEvents } from "./TraceEvents";
 import type { useTraceLogs } from "./useTraceLogs";
 import { descendantIds } from "../flame";
 
@@ -56,7 +55,6 @@ export function TraceLogPanel({
 	const { children } = useTraceResources();
 	const [scope, setScope] = useState("trace");
 	const [minutes, setMinutes] = useState(10);
-	const events = useTraceEvents(trace, minutes);
 	const [savedHeight, setHeight] = useLayout("trace.bottom", parseHeight);
 	// A drag keeps its height here and saves it once when it ends.
 	const [dragged, setDragged] = useState<number | null>(null);
@@ -158,27 +156,14 @@ export function TraceLogPanel({
 							</TabsCount>
 						</TabsTrigger>
 						{!installation && (
-							<>
-								<TabsTrigger
-									value="events"
-									onClick={() => {
-										onCollapsed(false);
-									}}
-								>
-									Events{" "}
-									{!events.isLoading && events.error === null && (
-										<TabsCount>{`${events.items.length.toString()}${events.more ? "+" : ""}`}</TabsCount>
-									)}
-								</TabsTrigger>
-								<TabsTrigger
-									value="infra"
-									onClick={() => {
-										onCollapsed(false);
-									}}
-								>
-									Infrastructure
-								</TabsTrigger>
-							</>
+							<TabsTrigger
+								value="infra"
+								onClick={() => {
+									onCollapsed(false);
+								}}
+							>
+								Infrastructure
+							</TabsTrigger>
 						)}
 					</TabsList>
 					<span className="flex-1" />
@@ -332,21 +317,9 @@ export function TraceLogPanel({
 							)}
 						</TabsContent>
 						{!installation && (
-							<>
-								<TabsContent value="events" className="min-h-0 flex-1 overflow-auto">
-									<TraceEvents trace={trace} events={events} minutes={minutes} onMinutes={setMinutes} />
-								</TabsContent>
-								<TabsContent value="infra" className="min-h-0 flex-1 overflow-auto">
-									<Infrastructure
-										trace={trace}
-										selected={selected}
-										events={events.items}
-										moreEvents={events.more}
-										minutes={minutes}
-										onMinutes={setMinutes}
-									/>
-								</TabsContent>
-							</>
+							<TabsContent value="infra" className="min-h-0 flex-1 overflow-auto">
+								<Infrastructure trace={trace} selected={selected} minutes={minutes} onMinutes={setMinutes} />
+							</TabsContent>
 						)}
 					</>
 				)}

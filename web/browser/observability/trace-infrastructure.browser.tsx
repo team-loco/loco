@@ -1,9 +1,8 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { renderTraces, rootName, stamp, start, traceApi, traceId, drawer, flame } from "./trace-fixture";
+import { renderTraces, rootName, stamp, traceApi, traceId, drawer, flame } from "./trace-fixture";
 
 function infrastructureApi() {
 	const fixture = traceApi();
@@ -11,7 +10,6 @@ function infrastructureApi() {
 		span.resourceId = "res-1";
 		Object.assign(span.resourceAttributes, {
 			"loco.replica": "checkout-abc-123",
-			"k8s.pod.start_time": new Date(start - 3600_000).toISOString(),
 			"loco.region": "us-ca-1",
 		});
 	}
@@ -56,33 +54,6 @@ function infrastructureApi() {
 			};
 		},
 	});
-	fixture.api.on(EventService, {
-		listEvents: (req) => ({
-			events: [
-				{
-					id: "degraded",
-					seq: 2n,
-					type: "resource.degraded",
-					title: "Degraded in us-ca-1",
-					message: "Container exited with code 137",
-					resourceId: "res-1",
-					severity: "normal",
-					region: "us-ca-1",
-					occurredAt: stamp(-120_000),
-				},
-				{
-					id: "ready",
-					seq: 1n,
-					type: "deployment.ready",
-					title: "Deploy ready in us-ca-1",
-					resourceId: "res-1",
-					severity: "normal",
-					region: "us-ca-1",
-					occurredAt: stamp(-1800_000),
-				},
-			].filter((event) => Number(event.occurredAt.seconds) >= Number(req.startTime?.seconds ?? 0n)),
-		}),
-	});
 	return {
 		...fixture,
 		mode: (value: string) => {
@@ -93,11 +64,10 @@ function infrastructureApi() {
 
 const infra = () => drawer().getByRole("region", { name: "Trace infrastructure" });
 
-test("infrastructure scopes six metric reads to the selected replica and shows units, limits and diagnostic events", async () => {
+test("infrastructure scopes six metric reads to the selected replica and shows units, limits and when the trace ran", async () => {
 	const { api } = infrastructureApi();
-	const { router } = await renderTraces(api, `&trace=${traceId}&span=000000000000000b`);
+	await renderTraces(api, `&trace=${traceId}&span=000000000000000b`);
 	await drawer().getByRole("tab", { name: "Infrastructure", exact: true }).click();
-	await expect.element(infra().getByText(/Up .* when this ran/)).toBeVisible();
 	const cpu = infra().getByRole("region", { name: "CPU for checkout-abc-123", exact: true });
 	const memory = infra().getByRole("region", { name: "Memory for checkout-abc-123", exact: true });
 	const network = infra().getByRole("region", { name: "Network for checkout-abc-123", exact: true });
@@ -116,20 +86,16 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	] as const;
 	for (const [chart, title] of charts) {
 		await expect.element(chart.getByRole("group", { name: `${title} usage`, exact: true })).toBeVisible();
-		await expect
-			.element(chart.getByRole("group", { name: `Events on ${title}`, exact: true }).getByRole("button"))
-			.toHaveLength(1);
 	}
 	const chart = cpu.getByRole("group", { name: "CPU usage", exact: true });
 	const grid = chart.element().querySelector(".recharts-cartesian-grid")!.getBoundingClientRect();
 	const bounds = chart.element().getBoundingClientRect();
-	const band = chart.element().querySelector(".recharts-reference-area")!.getBoundingClientRect();
-	const marker = cpu
-		.getByRole("button", { name: /^Degraded in us-ca-1, / })
-		.element()
-		.getBoundingClientRect();
-	const expected = band.x - (grid.width * 120) / 1200;
-	expect(Math.abs(marker.x + marker.width / 2 - expected)).toBeLessThan(3);
+	const traceLine = [...chart.element().querySelectorAll(".recharts-reference-line-line")].find(
+		(line) => line.getAttribute("x1") === line.getAttribute("x2"),
+	)!;
+	expect(traceLine.getAttribute("stroke-dasharray")).toBe("3 3");
+	const expected = grid.x + (grid.width * 600_000) / (1_200_000 + 427.6);
+	expect(Math.abs(traceLine.getBoundingClientRect().x - expected)).toBeLessThan(3);
 	await expect.element(network.getByText(/^limit /)).toHaveLength(0);
 	await chart.hover({ position: { x: grid.x - bounds.x + grid.width * 0.55, y: grid.y - bounds.y + grid.height / 2 } });
 	await expect.element(cpu.getByLabelText("CPU at cursor")).toMatchTextContent("0.46 vCPU at ");
@@ -148,10 +114,6 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 	await drawer().getByRole("heading", { name: rootName, exact: true }).hover();
 	await expect.element(cpu.getByLabelText("CPU at trace start")).toMatchTextContent("0.15 vCPU");
 	await expect.element(memory.getByLabelText("Memory at trace start")).toMatchTextContent("205 Mi");
-	const eventMarker = cpu.getByRole("button", { name: /^Degraded in us-ca-1, / });
-	await eventMarker.hover();
-	await expect.element(page.getByRole("tooltip")).toMatchTextContent("Degraded in us-ca-1");
-	expect(eventMarker.element().getAttribute("title")).toBeNull();
 	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(6);
 	for (const req of api.requests(ObservabilityService, "queryMetrics"))
 		expect(req).toMatchObject({
@@ -173,42 +135,14 @@ test("infrastructure scopes six metric reads to the selected replica and shows u
 		.filter((req) => req.params!.metricName === "k8s.pod.network.io");
 	expect(networkRequests.map((req) => req.params!.attributes["direction"]).toSorted()).toEqual(["receive", "transmit"]);
 	for (const req of networkRequests) expect(req.params!.aggregation).toBe("rate");
-	await drawer()
-		.getByRole("tab", { name: /^Events/ })
-		.click();
-	const events = drawer().getByRole("region", { name: "Trace events" });
-	const degraded = events.getByRole("button", { name: "Open Degraded in us-ca-1 in Events", exact: true });
-	await expect.element(degraded).toMatchTextContent("Container exited with code 137");
-	await expect.element(degraded).toMatchTextContent("checkout");
-	await expect.element(degraded).toMatchTextContent("2m before");
-	await events.getByRole("button", { name: "±1h", exact: true }).click();
-	await expect.element(events.getByRole("listitem")).toHaveLength(2);
-	await expect.element(drawer().getByRole("tab", { name: /^Events/ })).toMatchTextContent(/^Events\s*2$/);
-	await drawer().getByRole("tab", { name: "Infrastructure", exact: true }).click();
-	await expect
-		.element(infra().getByRole("button", { name: "±1h", exact: true }))
-		.toHaveAttribute("aria-pressed", "true");
+	await infra().getByRole("button", { name: "±1h", exact: true }).click();
 	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBe(12);
-	await expect
-		.element(cpu.getByRole("group", { name: "Events on CPU", exact: true }).getByRole("button"))
-		.toHaveLength(2);
-	expect(
-		api
-			.requests(EventService, "listEvents")
-			.some((req) => Number(req.endTime!.seconds - req.startTime!.seconds) >= 1200),
-	).toBe(true);
 	for (const req of api.requests(ObservabilityService, "queryMetrics").slice(6))
 		expect(Number(req.params!.endTime!.seconds - req.params!.startTime!.seconds)).toBeGreaterThanOrEqual(7200);
 	await drawer()
 		.getByRole("tab", { name: /^Logs / })
 		.click();
 	expect(api.requests(ObservabilityService, "queryLogs")).toHaveLength(1);
-	await drawer()
-		.getByRole("tab", { name: /^Events/ })
-		.click();
-	await degraded.click();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("view")).toBe("events");
-	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("resource:checkout");
 });
 
 test("infrastructure follows a new pod, explains missing identity, and distinguishes missing metrics from failures", async () => {
