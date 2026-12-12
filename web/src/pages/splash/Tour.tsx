@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/design/Button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/design/Tabs";
 
-import { Section, SectionTitle } from "./primitives";
+import { Eyebrow, Section, SectionTitle } from "./primitives";
 import { TOUR, TOUR_CHAPTER_IDS } from "./tour-chapters";
 import { TourPlayer } from "./tour-player";
 
@@ -26,8 +26,9 @@ export function Tour() {
 	const { chapter, playing } = useSyncExternalStore(subscribe, getSnapshot);
 
 	return (
-		<Section>
-			<SectionTitle className="mb-0">Every region, one click.</SectionTitle>
+		<Section id="regions">
+			<Eyebrow>Multi-region</Eyebrow>
+			<SectionTitle className="mt-2.5 mb-0">Every region, one click.</SectionTitle>
 			<p className="mt-[18px] mb-0 max-w-[620px] text-[17px] text-pretty text-fg2">
 				Zero-downtime rolling updates, one region at a time.
 			</p>
