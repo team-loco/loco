@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"golang.org/x/sync/singleflight"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -20,6 +21,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	registryv1 "github.com/team-loco/loco/gen/go/loco/registry/v1"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
+	"github.com/team-loco/loco/internal/contextcause"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -27,6 +29,8 @@ import (
 const (
 	renewalDivisor = 2
 	authSeparator  = ":"
+	// ensureTimeout bounds one shared pull Secret write: a Kubernetes read, a token call and a write.
+	ensureTimeout = time.Minute
 )
 
 var (
@@ -65,7 +69,14 @@ type Manager struct {
 	backoff   func() wait.Backoff
 	now       func() time.Time
 
-	mu sync.Mutex
+	// issuing runs one ensure per workspace at a time; callers for the same workspace share its result.
+	issuing singleflight.Group
+
+	// mu orders Secret removals with Ensure calls: ensured holds the sequence number of each
+	// workspace's latest Ensure, so a check skips removing a Secret ensured after the check began.
+	mu       sync.Mutex
+	sequence uint64
+	ensured  map[string]uint64
 }
 
 func New(
@@ -100,23 +111,55 @@ func NewWithClient(
 		interval:  interval,
 		backoff:   backoff,
 		now:       time.Now,
+		ensured:   make(map[string]uint64),
 	}
 }
 
+// Ensure writes the workspace's pull Secret unless it exists, and keeps a running check from removing it.
 func (m *Manager) Ensure(ctx context.Context, workspaceID string) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.sequence++
+	sequence := m.sequence
+	m.ensured[workspaceID] = sequence
+	m.mu.Unlock()
 	_, err := m.ensure(ctx, workspaceID)
+	if err != nil {
+		m.mu.Lock()
+		if m.ensured[workspaceID] == sequence {
+			delete(m.ensured, workspaceID)
+		}
+		m.mu.Unlock()
+	}
 	return err
 }
 
+// ensure shares one write per workspace among its callers. The write runs on its own deadline, so
+// one caller giving up does not fail the others; each caller still returns when its ctx ends.
 func (m *Manager) ensure(ctx context.Context, workspaceID string) (*corev1.Secret, error) {
+	results := m.issuing.DoChan(workspaceID, func() (any, error) {
+		writeCtx, cancel := contextcause.WithTimeout(
+			context.WithoutCancel(ctx),
+			ensureTimeout,
+			"registry pull Secret write",
+		)
+		defer cancel()
+		return m.ensureOnce(writeCtx, workspaceID)
+	})
+	select {
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	case result := <-results:
+		return result.Val.(*corev1.Secret), result.Err //nolint:errcheck // ensureOnce returns a *corev1.Secret
+	}
+}
+
+func (m *Manager) ensureOnce(ctx context.Context, workspaceID string) (*corev1.Secret, error) {
 	name := locoControllerV1.RegistryPullSecretName(workspaceID)
 	secret := &corev1.Secret{}
 	key := client.ObjectKey{Namespace: m.namespace, Name: name}
 	err := m.client.Get(ctx, key, secret)
 	if err == nil && secret.Labels[locoControllerV1.LabelRegistryPull] == workspaceID {
-		return nil, nil
+		return secret, nil
 	}
 	if err == nil {
 		return secret, m.renew(ctx, workspaceID, secret)
@@ -169,7 +212,8 @@ func (m *Manager) Run(ctx context.Context) {
 
 func (m *Manager) check(ctx context.Context) (time.Time, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	started := m.sequence
+	m.mu.Unlock()
 	secrets := &corev1.SecretList{}
 	pullSecrets := client.HasLabels{locoControllerV1.LabelRegistryPull}
 	if err := m.client.List(ctx, secrets, client.InNamespace(m.namespace), pullSecrets); err != nil {
@@ -205,7 +249,7 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 			if issuedOK && now.Sub(issuedAt) < m.interval {
 				continue
 			}
-			errs = append(errs, m.remove(ctx, secret))
+			errs = append(errs, m.remove(ctx, secret, workspaceID, started))
 			continue
 		}
 		if at, ok := secretRenewAt(secret); ok && now.Before(at) {
@@ -222,9 +266,9 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		if _, ok := secured[workspaceID]; ok {
 			continue
 		}
-		written, ensureErr := m.ensure(ctx, workspaceID)
-		if written != nil && ensureErr == nil {
-			schedule(written)
+		current, ensureErr := m.ensure(ctx, workspaceID)
+		if ensureErr == nil {
+			schedule(current)
 		}
 		errs = append(errs, refused(ctx, workspaceID, ensureErr))
 	}
@@ -262,7 +306,15 @@ func annotationTime(secret *corev1.Secret, key string) (time.Time, bool) {
 	return parsed, true
 }
 
-func (m *Manager) remove(ctx context.Context, secret *corev1.Secret) error {
+// remove deletes the Secret of a workspace the check found unplaced, unless an Ensure for the
+// workspace began after the check started: that Ensure precedes a Placement the check did not list.
+func (m *Manager) remove(ctx context.Context, secret *corev1.Secret, workspaceID string, started uint64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ensured[workspaceID] > started {
+		return nil
+	}
+	delete(m.ensured, workspaceID)
 	precondition := client.Preconditions{ResourceVersion: &secret.ResourceVersion}
 	err := m.client.Delete(ctx, secret, precondition)
 	if client.IgnoreNotFound(err) != nil {

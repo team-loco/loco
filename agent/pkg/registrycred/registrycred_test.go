@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -44,6 +45,8 @@ const (
 
 type fakeIssuer struct {
 	registryv1connect.UnimplementedRegistryServiceHandler
+	// hold, when set, runs before each issue for the workspace it names.
+	hold       func(workspaceID string)
 	mu         sync.Mutex
 	now        func() time.Time
 	failures   int
@@ -58,6 +61,9 @@ func (f *fakeIssuer) IssuePullCredential(
 	_ context.Context,
 	req *registryv1.IssuePullCredentialRequest,
 ) (*registryv1.IssuePullCredentialResponse, error) {
+	if f.hold != nil {
+		f.hold(req.GetWorkspaceId())
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -399,7 +405,7 @@ func TestRunRenewsALifetimeShorterThanTwoIntervals(t *testing.T) {
 	})
 }
 
-func TestEnsureWaitsForACheckThatDeletesTheSecret(t *testing.T) {
+func TestEnsureDuringACheckKeepsTheSecret(t *testing.T) {
 	ctx := context.Background()
 	listing := make(chan struct{})
 	release := make(chan struct{})
@@ -427,21 +433,13 @@ func TestEnsureWaitsForACheckThatDeletesTheSecret(t *testing.T) {
 		checked <- err
 	}()
 	<-listing
-	ensured := make(chan error, 1)
-	go func() {
-		ensured <- f.manager.Ensure(ctx, testWorkspace)
-	}()
-	select {
-	case err := <-ensured:
-		t.Fatalf("Ensure returned (%v) while a check was running", err)
-	case <-time.After(testSettle):
+	// The check listed no Placement; the Ensure precedes the Placement its apply writes next.
+	if err := f.manager.Ensure(ctx, testWorkspace); err != nil {
+		t.Fatalf("ensure: %v", err)
 	}
 	close(release)
 	if err := <-checked; err != nil {
 		t.Fatalf("check: %v", err)
-	}
-	if err := <-ensured; err != nil {
-		t.Fatalf("ensure: %v", err)
 	}
 	if _, err := f.secret(t, testWorkspace); err != nil {
 		t.Fatalf("pull Secret after Ensure raced a check: %v", err)
@@ -501,5 +499,101 @@ func TestEnsureOverwritesASecretWithoutThePullLabel(t *testing.T) {
 	}
 	if _, ok := secret.Data["other"]; ok {
 		t.Fatalf("data = %v, want only %s", secret.Data, corev1.DockerConfigJsonKey)
+	}
+}
+
+func TestEnsureIssuesOnceWhileAnotherWorkspaceWaitsForTheControlPlane(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, testInterval)
+	slow := make(chan struct{})
+	release := make(chan struct{})
+	var started sync.Once
+	f.issuer.hold = func(workspaceID string) {
+		if workspaceID == testWorkspace {
+			started.Do(func() { close(slow) })
+			<-release
+		}
+	}
+	const callers = 4
+	ensured := make(chan error, callers)
+	for range callers {
+		go func() { ensured <- f.manager.Ensure(ctx, testWorkspace) }()
+	}
+	<-slow
+	other := make(chan error, 1)
+	go func() { other <- f.manager.Ensure(ctx, testOtherSpace) }()
+	select {
+	case err := <-other:
+		if err != nil {
+			t.Fatalf("ensure while another workspace's issue is pending: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Ensure waited for another workspace's issue")
+	}
+	close(release)
+	for range callers {
+		if err := <-ensured; err != nil {
+			t.Fatalf("ensure: %v", err)
+		}
+	}
+	if calls := f.issuer.callCount(); calls != 2 {
+		t.Fatalf("IssuePullCredential calls = %d, want one per workspace", calls)
+	}
+	t.Logf("%d concurrent Ensure calls shared one issue; another workspace did not wait for it", callers)
+}
+
+func TestEnsureSurvivesAnotherCallerGivingUp(t *testing.T) {
+	f := newFixture(t, testInterval)
+	issuing := make(chan struct{})
+	release := make(chan struct{})
+	var started sync.Once
+	f.issuer.hold = func(string) {
+		started.Do(func() { close(issuing) })
+		<-release
+	}
+	impatient, giveUp := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() { first <- f.manager.Ensure(impatient, testWorkspace) }()
+	<-issuing
+	second := make(chan error, 1)
+	go func() { second <- f.manager.Ensure(context.Background(), testWorkspace) }()
+	giveUp()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Ensure = %v, want cancellation", err)
+	}
+	close(release)
+	if err := <-second; err != nil {
+		t.Fatalf("Ensure sharing a canceled caller's write: %v", err)
+	}
+	if _, err := f.secret(t, testWorkspace); err != nil {
+		t.Fatalf("pull Secret after the first caller gave up: %v", err)
+	}
+}
+
+func TestCheckSchedulesTheRenewalOfASecretAnEnsureWritesDuringIt(t *testing.T) {
+	ctx := context.Background()
+	var f *fixture
+	var once sync.Once
+	funcs := interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if err := c.List(ctx, list, opts...); err != nil {
+				return err
+			}
+			if _, ok := list.(*locoControllerV1.PlacementList); ok {
+				// The check listed no pull Secret; an apply's Ensure writes it before the check's missing-Secret pass.
+				var err error
+				once.Do(func() { err = f.manager.Ensure(ctx, testWorkspace) })
+				return err
+			}
+			return nil
+		},
+	}
+	f = newInterceptedFixture(t, testInterval, funcs, placedApplication())
+	next, err := f.manager.check(ctx)
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if want := f.clock.Now().Add(testLifetime / renewalDivisor); !next.Equal(want) {
+		t.Fatalf("next check at %v, want the Secret's renewal at %v", next, want)
 	}
 }
