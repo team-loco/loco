@@ -266,3 +266,11 @@ test("a very long repository list stops loading at its cap and says so", async (
 	await expect.element(page.getByText("The list is too long to load in full.")).toBeVisible();
 	expect(pages).toBe(30);
 });
+
+test("clicking the field's label closes the open repository list instead of reopening it", async () => {
+	await renderService(fixture(), repositoryDraft());
+	await page.getByRole("button", { name: "Repository", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: /acme\/web/ })).toBeVisible();
+	await page.getByRole("group").getByText("Repository", { exact: true }).click();
+	await expect.element(page.getByRole("option", { name: /acme\/web/ })).not.toBeInTheDocument();
+});
