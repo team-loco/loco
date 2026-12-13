@@ -11,7 +11,7 @@ import (
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 )
 
-var errWebhookRequired = errors.New("--webhook is required: pass the ID of the webhook the delivery belongs to")
+var errLimit = errors.New("--limit must be at least 1")
 
 func buildDeliveriesCmd() *cobra.Command {
 	var (
@@ -28,6 +28,9 @@ func buildDeliveriesCmd() *cobra.Command {
   loco webhook deliveries <id> --status failed -n 50`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if limit < 1 {
+				return errLimit
+			}
 			ctx := cmd.Context()
 			target, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
@@ -80,9 +83,6 @@ A pending delivery is refused.`,
 		Example: `  loco webhook redeliver <delivery-id> --webhook <webhook-id>`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if webhookID == "" {
-				return errWebhookRequired
-			}
 			ctx := cmd.Context()
 			target, err := cmdutil.ResolveTarget(ctx, cmd)
 			if err != nil {
@@ -105,5 +105,8 @@ A pending delivery is refused.`,
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddOutputFlag(cmd)
 	cmd.Flags().StringVar(&webhookID, "webhook", "", "ID of the webhook the delivery belongs to")
+	if err := cmd.MarkFlagRequired("webhook"); err != nil {
+		panic(err)
+	}
 	return cmd
 }

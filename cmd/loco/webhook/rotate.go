@@ -24,8 +24,8 @@ the receiver can switch without dropping events.`,
   loco webhook rotate-secret <id> --grace-period 1h`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if grace < 0 || grace > maxGracePeriod {
-				return fmt.Errorf("--grace-period must be between 0 and %s", maxGracePeriod)
+			if grace < 0 || grace > maxGracePeriod || grace%time.Second != 0 {
+				return fmt.Errorf("--grace-period must be a whole number of seconds between 0 and %s", maxGracePeriod)
 			}
 			ctx := cmd.Context()
 			target, err := cmdutil.ResolveTarget(ctx, cmd)
