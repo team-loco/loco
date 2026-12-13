@@ -1,0 +1,47 @@
+# loco metrics shows the newest CPU, memory, request and error readings of the workspace's resources
+# or of the named ones, in one environment.
+fakeapi seed app
+fakeapi resource worker
+fakeapi resource idle
+fakeapi metrics app errors
+fakeapi metrics worker
+
+exec loco metrics
+stdout '^RESOURCE +CPU +MEMORY +REQUESTS/S +ERRORS/S$'
+stdout '^app +250m +256Mi +12.50 +0.50$'
+stdout '^worker +250m +256Mi +12.50 +0.00$'
+! stdout idle
+fakeapi telemetry-scope metrics production
+
+exec loco metrics worker idle
+stdout '^worker +250m +256Mi +12.50 +0.00$'
+stdout '^idle +- +- +- +-$'
+! stdout '^app'
+
+exec loco metrics app --since 1h --output json
+stdout -count=4 '^\{"series":'
+stdout '"value":0.25'
+stdout '"value":12.5'
+
+fakeapi environment staging
+! exec loco metrics
+stderr '(?i)several environments \(production, staging\); pick one with --env'
+exec loco metrics --env staging
+fakeapi telemetry-scope metrics staging
+env LOCO_ENV=production
+
+! exec loco metrics --since 10s
+stderr '(?i)--since must be at least 1m'
+! exec loco metrics missing
+stderr '(?i)service "missing" not found'
+! stdout .
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
