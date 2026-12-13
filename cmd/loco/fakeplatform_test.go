@@ -25,6 +25,8 @@ import (
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
+	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -89,6 +91,7 @@ type fakePlatform struct {
 	baseURL           string
 	resources         []*resourcev1.Resource
 	environments      []*environmentv1.Environment
+	audit             []*auditv1.AuditRecord
 	builds            []*buildv1.Build
 	polls             map[string]int
 	outcome           string
@@ -171,6 +174,7 @@ func (f *fakeAPI) registerPlatform(mux *http.ServeMux) {
 	resourcev1connect.RegisterResourceServiceHandler(server, &fakeResourceService{api: f})
 	domainv1connect.RegisterDomainServiceHandler(server, &fakeDomainService{api: f})
 	environmentv1connect.RegisterEnvironmentServiceHandler(server, &fakeEnvironmentService{api: f})
+	auditv1connect.RegisterAuditServiceHandler(server, &fakeAuditService{api: f})
 	buildv1connect.RegisterBuildServiceHandler(server, &fakeBuildService{api: f})
 	githubv1connect.RegisterGitHubServiceHandler(server, &fakeGitHubService{api: f})
 	observabilityv1connect.RegisterObservabilityServiceHandler(server, &fakeProxyService{api: f})

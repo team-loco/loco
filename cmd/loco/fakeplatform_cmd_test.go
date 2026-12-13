@@ -63,6 +63,8 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		api.mu.Lock()
 		api.platform.noAppDomain = true
 		api.mu.Unlock()
+	case "audit-record":
+		addFakeAuditRecord(ts, api, neg, args)
 	case "seed":
 		requireArgs(ts, neg, args, 2, "fakeapi seed <service>")
 		seedBuild(api, args[1])

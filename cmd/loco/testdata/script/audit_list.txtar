@@ -1,0 +1,81 @@
+# loco audit list shows the organization's audit records newest first and narrows them by flag.
+fakeapi org 1 acme
+fakeapi resource web
+fakeapi audit-record 2026-12-01T09:00:00Z secret.set user Ada secret API_KEY email=ada@acme.test actor-id=11111111-1111-1111-1111-111111111111 workspace=2 service=web
+fakeapi audit-record 2026-12-02T09:00:00Z deployment.requested api_token ci-bot deployment web workspace=2 service=web actor-id=22222222-2222-2222-2222-222222222222
+fakeapi audit-record 2026-12-03T09:00:00Z org_member.removed user Bob org acme email=bob@acme.test outcome=denied
+fakeapi audit-record 2026-12-04T09:00:00Z org.suspended system '' org acme operator=true
+fakeapi audit-record 2026-12-05T09:00:00Z secret.set user Ada secret API_KEY email=ada@acme.test workspace=9
+
+exec loco audit list
+stdout '^TIME +WHO +ACTION +TARGET$'
+stdout '^2026-12-05T09:00:00Z +ada@acme.test +secret.set +secret API_KEY$'
+stdout '^2026-12-04T09:00:00Z +system \(Loco admin\) +org.suspended +org acme$'
+stdout '^2026-12-03T09:00:00Z +bob@acme.test +org_member.removed \(denied\) +org acme$'
+stdout '^2026-12-02T09:00:00Z +token ci-bot +deployment.requested +deployment web$'
+stdout -count=5 '^2026-12-0'
+
+# --workspace keeps the workspace's records and the organization's own.
+exec loco audit list --workspace production
+! stdout '2026-12-05'
+stdout -count=4 '^2026-12-0'
+
+exec loco audit list --action secret.set --action org.suspended
+stdout -count=3 '^2026-12-0'
+! stdout 'deployment.requested'
+
+exec loco audit list --actor 22222222-2222-2222-2222-222222222222
+stdout -count=1 '^2026-12-0'
+stdout 'ci-bot'
+
+exec loco audit list --actor-type system
+stdout -count=1 '^2026-12-0'
+
+# --resource takes a service name in the workspace, or an ID.
+exec loco audit list --resource web
+stdout -count=2 '^2026-12-0'
+! stdout 'org'
+
+# Time range: start inclusive, end exclusive.
+exec loco audit list --since 2026-12-02T09:00:00Z --until 2026-12-04T09:00:00Z
+stdout -count=2 '^2026-12-0'
+stdout 'deployment.requested'
+stdout 'org_member.removed'
+
+fakeapi audit-record ago:1h secret.unset user Ada secret API_KEY email=ada@acme.test
+exec loco audit list --since 24h
+stdout -count=1 'secret.unset'
+stdout -count=1 '^20'
+
+# --limit pages through the API's pages and stops at the limit.
+exec loco audit list --limit 2
+stdout -count=2 '^20'
+exec loco audit list -n 4
+stdout -count=4 '^20'
+
+exec loco audit list -o json --limit 1
+stdout '"records":'
+stdout '"action":"secret.unset"'
+! stdout 'TIME'
+
+! exec loco audit list --actor ada
+stderr '(?i)--actor must be a user or API token ID'
+! exec loco audit list --since soon
+stderr '(?i)--since: "soon" is neither a duration'
+! exec loco audit list --limit 0
+stderr '(?i)--limit must be at least 1'
+! exec loco audit list --resource missing
+stderr '(?i)service "missing" not found'
+
+exec loco audit list --action nothing.here
+stdout '^No audit records match\.$'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

@@ -119,3 +119,19 @@ func (p *fakePlatform) workspaceRetention() (own, applied *workspacev1.Retention
 		MetricDays: orLimit(own.GetMetricDays()),
 	}
 }
+
+func (s *fakeWorkspaceService) ListUserWorkspaces(
+	ctx context.Context,
+	_ *workspacev1.ListUserWorkspacesRequest,
+) (*workspacev1.ListUserWorkspacesResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	if _, _, err := s.api.authenticate(
+		connect.Spec{Procedure: workspacev1connect.WorkspaceServiceListUserWorkspacesProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	return &workspacev1.ListUserWorkspacesResponse{Workspaces: slices.Clone(s.api.platform.workspaces)}, nil
+}
