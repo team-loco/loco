@@ -24,19 +24,19 @@ const (
 	maxDeploymentPageSize      = 200
 )
 
-// BuildDeploymentsCmd creates the "deployment" parent command.
-func BuildDeploymentsCmd() *cobra.Command {
+// BuildDeploymentCmd creates the "deployment" parent command.
+func BuildDeploymentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "deployment",
 		Aliases: []string{"deployments"},
 		Short:   "Inspect deployments",
 		Long:    "Commands for the rollouts `loco deploy` and the dashboard start.",
 	}
-	cmd.AddCommand(newDeploymentsListCmd(), newDeploymentsGetCmd())
+	cmd.AddCommand(newDeploymentListCmd(), newDeploymentGetCmd())
 	return cmd
 }
 
-func newDeploymentsListCmd() *cobra.Command {
+func newDeploymentListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list [name]",
 		Short: "List deployments, newest first",
@@ -56,7 +56,7 @@ Examples:
 			if len(args) == 1 {
 				name = args[0]
 			}
-			return runDeploymentsList(cmd, name)
+			return runDeploymentList(cmd, name)
 		},
 	}
 	cmdutil.AddWorkspaceFlags(cmd)
@@ -67,7 +67,7 @@ Examples:
 	return cmd
 }
 
-func runDeploymentsList(cmd *cobra.Command, name string) error {
+func runDeploymentList(cmd *cobra.Command, name string) error {
 	asJSON := cmdutil.JSONOutput(cmd)
 	limit, err := cmd.Flags().GetInt("limit")
 	if err != nil {
@@ -193,7 +193,7 @@ func deploymentTriggeredBy(d *deploymentv1.Deployment) string {
 	return knownLabel(d.GetTrigger().String(), deploymentTriggerPrefix)
 }
 
-func newDeploymentsGetCmd() *cobra.Command {
+func newDeploymentGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get <deployment-id>",
 		Short: "Show one deployment",
@@ -205,7 +205,7 @@ Examples:
   loco deployment get 0199b6c4-5d1e-7f00-8000-000000000001 --follow -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDeploymentsGet(cmd, args[0])
+			return runDeploymentGet(cmd, args[0])
 		},
 	}
 	cmd.Flags().String("host", "", "API host URL")
@@ -214,7 +214,7 @@ Examples:
 	return cmd
 }
 
-func runDeploymentsGet(cmd *cobra.Command, id string) error {
+func runDeploymentGet(cmd *cobra.Command, id string) error {
 	asJSON := cmdutil.JSONOutput(cmd)
 	follow, err := cmd.Flags().GetBool("follow")
 	if err != nil {

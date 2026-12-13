@@ -26,7 +26,7 @@ const (
 	shortCommitLength     = 7
 )
 
-func BuildBuildsCmd() *cobra.Command {
+func BuildBuildCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "build",
 		Aliases: []string{"builds"},
@@ -35,10 +35,10 @@ func BuildBuildsCmd() *cobra.Command {
 	}
 	cmd.PersistentFlags().String("host", "", "API host URL")
 	cmd.AddCommand(
-		newBuildsListCmd(),
-		newBuildsGetCmd(),
-		newBuildsLogsCmd(),
-		newBuildsCancelCmd(),
+		newBuildListCmd(),
+		newBuildGetCmd(),
+		newBuildLogsCmd(),
+		newBuildCancelCmd(),
 	)
 	return cmd
 }
@@ -60,7 +60,7 @@ func workspaceOf(ctx context.Context, t cmdutil.Target, build *buildv1.Build) (s
 	return resp.GetResource().GetWorkspaceId(), nil
 }
 
-func newBuildsListCmd() *cobra.Command {
+func newBuildListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list <service>",
 		Short: "List a service's builds, newest first",
@@ -71,7 +71,7 @@ Examples:
   loco build list myapp --limit 50 --output json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runBuildsList(cmd, args[0])
+			return runBuildList(cmd, args[0])
 		},
 	}
 	cmd.Flags().String("org", "", "Organization name")
@@ -81,7 +81,7 @@ Examples:
 	return cmd
 }
 
-func runBuildsList(cmd *cobra.Command, name string) error {
+func runBuildList(cmd *cobra.Command, name string) error {
 	limit, err := cmd.Flags().GetInt("limit")
 	if err != nil {
 		return fmt.Errorf("error reading limit flag: %w", err)
@@ -158,7 +158,7 @@ func shortCommit(build *buildv1.Build) string {
 	return commit[:min(len(commit), shortCommitLength)]
 }
 
-func newBuildsGetCmd() *cobra.Command {
+func newBuildGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get <build-id>",
 		Short: "Show one build",
@@ -235,7 +235,7 @@ func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 	return w.Flush()
 }
 
-func newBuildsLogsCmd() *cobra.Command {
+func newBuildLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs <build-id>",
 		Short: "Show a build's logs",
@@ -247,7 +247,7 @@ Examples:
   loco build logs 0199b6c4-5d1e-7f00-8000-000000000001 --follow`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runBuildsLogs(cmd, args[0])
+			return runBuildLogs(cmd, args[0])
 		},
 	}
 	cmd.Flags().BoolP("follow", "f", false, "Follow the build until it finishes")
@@ -255,7 +255,7 @@ Examples:
 	return cmd
 }
 
-func runBuildsLogs(cmd *cobra.Command, buildID string) error {
+func runBuildLogs(cmd *cobra.Command, buildID string) error {
 	opts, err := readLogOptions(cmd)
 	if err != nil {
 		return err
@@ -300,7 +300,7 @@ func runBuildsLogs(cmd *cobra.Command, buildID string) error {
 	return streamErr
 }
 
-func newBuildsCancelCmd() *cobra.Command {
+func newBuildCancelCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cancel <build-id>",
 		Short: "Cancel a build that has not finished",

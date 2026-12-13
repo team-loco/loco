@@ -32,8 +32,8 @@ var (
 	errTooManyNames  = fmt.Errorf("name at most %d resources", maxNames)
 )
 
-// BuildEventsCmd returns the "event" group.
-func BuildEventsCmd() *cobra.Command {
+// BuildEventCmd returns the "event" group.
+func BuildEventCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "event",
 		Aliases: []string{"events"},

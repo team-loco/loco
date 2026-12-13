@@ -1,4 +1,4 @@
-package traces
+package trace
 
 import (
 	"context"
@@ -34,8 +34,8 @@ const (
 	timeLayout  = time.RFC3339
 )
 
-// BuildTracesCmd returns `loco trace`.
-func BuildTracesCmd() *cobra.Command {
+// BuildTraceCmd returns `loco trace`.
+func BuildTraceCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "trace",
 		Aliases: []string{"traces"},
