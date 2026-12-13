@@ -1,5 +1,6 @@
 import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
+import { useStoredJSON } from "@/lib/storage";
 import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -86,11 +87,31 @@ const NETWORK_PUBLIC = "public";
 const NETWORK_INTERNAL = "internal";
 
 export type ServiceKind = "image" | "repository";
-function kindOptions(repositoryAvailable: boolean) {
+function kindOptions(repositoryBlocked: string | null) {
 	return [
 		{ value: "image", label: "Container image" },
-		{ value: "repository", label: "Repository", disabled: !repositoryAvailable },
+		{ value: "repository", label: "Repository", disabled: repositoryBlocked !== null },
 	];
+}
+
+const MEMBERS_ONLY_TEXT = "Only members of the organization can build from a repository.";
+
+interface DialogForm {
+	image: string;
+	source: SourceForm;
+	editedName: string | null;
+}
+const EMPTY_FORM: DialogForm = { image: "", source: EMPTY_SOURCE, editedName: null };
+
+// The open dialog's fields live in the tab's session, so a page load such as a connection round-trip keeps them.
+function formKey(workspaceId: string): string {
+	return `loco:new-service:${workspaceId}`;
+}
+
+function parseForm(value: unknown): DialogForm {
+	if (typeof value !== "object" || value === null) return EMPTY_FORM;
+	const stored = value as Partial<DialogForm>;
+	return { ...EMPTY_FORM, ...stored, source: { ...EMPTY_SOURCE, ...stored.source } };
 }
 
 const API_FIELD_LABEL: Record<ApiField, string> = {
@@ -128,11 +149,20 @@ export function NewService({
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
-	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
-	const kind = repositoryAvailable ? requestedKind : "image";
-	const [image, setImage] = useState("");
-	const [source, setSource] = useState(EMPTY_SOURCE);
-	const [editedName, setEditedName] = useState<string | null>(null);
+	const scopes = useMyScopes();
+	const configured = useInstallations(orgId).data?.configured !== false;
+	const repositoryBlocked = scopes.isLoading
+		? null
+		: !configured
+			? UNAVAILABLE_TEXT
+			: scopes.orgMember(orgId)
+				? null
+				: MEMBERS_ONLY_TEXT;
+	const kind = repositoryBlocked === null ? requestedKind : "image";
+	const [form, updateForm] = useStoredJSON(formKey(workspaceId), parseForm, "session");
+	const { image, source, editedName } = form;
+	const setForm = (patch: Partial<DialogForm>) => updateForm((current) => ({ ...current, ...patch }));
+	const clearForm = () => updateForm(() => null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
 	const name =
@@ -142,7 +172,9 @@ export function NewService({
 		<Dialog
 			open
 			onOpenChange={(open) => {
-				if (!open) onClose();
+				if (open) return;
+				clearForm();
+				onClose();
 			}}
 		>
 			<DialogContent
@@ -155,6 +187,7 @@ export function NewService({
 				<ImageStep
 					kind={kind}
 					onKind={onKind}
+					repositoryBlocked={repositoryBlocked}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={env}
@@ -163,11 +196,15 @@ export function NewService({
 					source={source}
 					name={name}
 					taken={taken}
-					onImage={setImage}
-					onSource={(patch) => {
-						setSource((current) => ({ ...current, ...patch }));
+					onImage={(next) => {
+						setForm({ image: next });
 					}}
-					onName={setEditedName}
+					onSource={(patch) => {
+						setForm({ source: { ...source, ...patch } });
+					}}
+					onName={(next) => {
+						setForm({ editedName: next });
+					}}
 					onContinue={() => {
 						const id = crypto.randomUUID();
 						const draft = {
@@ -179,6 +216,7 @@ export function NewService({
 							edits: kind === "image" ? {} : { source },
 						};
 						if (store.create(draft)) {
+							clearForm();
 							continuedRef.current = true;
 							onCreated(id);
 						} else toast.error("Couldn't save the draft in this browser");
@@ -192,6 +230,7 @@ export function NewService({
 function ImageStep({
 	kind,
 	onKind,
+	repositoryBlocked,
 	orgId,
 	workspaceId,
 	env,
@@ -207,6 +246,7 @@ function ImageStep({
 }: {
 	kind: ServiceKind;
 	onKind: (kind: ServiceKind) => void;
+	repositoryBlocked: string | null;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -221,7 +261,6 @@ function ImageStep({
 	onContinue: () => void;
 }) {
 	const scopes = useMyScopes();
-	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
 	const imageErr = fromImage ? imageError(image) : null;
@@ -267,13 +306,13 @@ function ImageStep({
 			<DialogBody>
 				<SegmentedChoice
 					label="Source"
-					options={kindOptions(repositoryAvailable)}
+					options={kindOptions(repositoryBlocked)}
 					value={kind}
 					onChange={(next) => {
 						onKind(next === "repository" ? "repository" : "image");
 					}}
 				/>
-				{!repositoryAvailable && <p className="m-0 text-[12.5px] text-fg3">{UNAVAILABLE_TEXT}</p>}
+				{repositoryBlocked !== null && <p className="m-0 text-[12.5px] text-fg3">{repositoryBlocked}</p>}
 				{fromImage && (
 					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
 						<Input

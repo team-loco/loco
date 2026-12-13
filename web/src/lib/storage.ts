@@ -63,18 +63,19 @@ function parseJSON(raw: string | null): unknown {
 export function useStoredJSON<T>(
 	key: string | null,
 	parse: (value: unknown) => T,
+	area: StorageArea = "local",
 ): [T, (fn: (current: T) => T | null) => boolean] {
-	const raw = useSyncExternalStore(subscribe, () => (key === null ? null : readStorage(key)));
+	const raw = useSyncExternalStore(subscribe, () => (key === null ? null : readStorage(key, area)));
 	const update = useCallback(
 		(fn: (current: T) => T | null): boolean => {
 			if (key === null) return false;
-			const next = fn(parse(parseJSON(readStorage(key))));
+			const next = fn(parse(parseJSON(readStorage(key, area))));
 			let saved = true;
-			if (next === null) removeStorage(key);
-			else saved = writeStorage(key, JSON.stringify(next));
+			if (next === null) removeStorage(key, area);
+			else saved = writeStorage(key, JSON.stringify(next), area);
 			return saved;
 		},
-		[key, parse],
+		[key, parse, area],
 	);
 	return [parse(parseJSON(raw)), update];
 }

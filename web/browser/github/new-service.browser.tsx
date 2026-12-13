@@ -63,6 +63,24 @@ test("Repository picks the repository in the dialog, names the service after it 
 	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("main");
 });
 
+test("the dialog keeps the chosen repository and name when it is opened again at the same address", async () => {
+	const first = await renderService(fixture());
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await ask.getByRole("button", { name: "Repository", exact: true }).nth(1).click();
+	await page.getByRole("option", { name: /acme\/api/ }).click();
+	await field("Name").fill("storefront");
+	const { pathname, search } = first.router.state.location;
+	await first.router.navigate(pathname);
+	await expect.element(ask).not.toBeInTheDocument();
+	await first.router.navigate(pathname + search);
+	await expect
+		.element(ask.getByRole("button", { name: "Repository", exact: true }).nth(1))
+		.toHaveTextContent("acme/api");
+	await expect.element(ask.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("trunk");
+	await expect.element(field("Name")).toHaveValue("storefront");
+});
+
 test("a bad folder in the dialog says why Continue is off", async () => {
 	await renderService(fixture());
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
