@@ -4,7 +4,7 @@ import { Field as FieldBase, FieldDescription, FieldError as FieldErrorBase, Fie
 import { cn } from "@/lib/utils";
 
 export const FieldControlContext = createContext<
-	{ id: string; describedBy: string | undefined; invalid: boolean } | undefined
+	{ id: string; labelId: string; describedBy: string | undefined; invalid: boolean } | undefined
 >(undefined);
 
 export function Field({
@@ -26,11 +26,12 @@ export function Field({
 	children: ReactNode;
 }) {
 	const id = useId();
+	const labelId = useId();
 	const messageId = useId();
 	const failed = error !== undefined && error !== null && error !== false;
 	const message = failed ? error : hint;
 	const heading = (
-		<FieldLabel htmlFor={id} className="text-[13px] font-medium text-foreground">
+		<FieldLabel id={labelId} htmlFor={id} className="text-[13px] font-medium text-foreground">
 			{label}
 		</FieldLabel>
 	);
@@ -44,7 +45,9 @@ export function Field({
 					{aside}
 				</span>
 			)}
-			<FieldControlContext value={{ id, describedBy: message == null ? undefined : messageId, invalid: failed }}>
+			<FieldControlContext
+				value={{ id, labelId, describedBy: message == null ? undefined : messageId, invalid: failed }}
+			>
 				{children}
 			</FieldControlContext>
 			{failed ? (

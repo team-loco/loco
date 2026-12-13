@@ -212,8 +212,12 @@ export function SourceFields({
 				</Field>
 			</div>
 			<p id={hintId} className="m-0 text-[12.5px] text-fg3">
-				Without a Dockerfile path, Loco uses a <InlineCode>Dockerfile</InlineCode> in the folder if there is one,
-				otherwise Railpack.
+				Without a Dockerfile path, Loco uses a <InlineCode>Dockerfile</InlineCode> in the root of the folder if there is
+				one, otherwise{" "}
+				<a href="https://railpack.com" target="_blank" rel="noopener noreferrer" className="text-fg underline">
+					Railpack
+				</a>
+				.
 			</p>
 		</div>
 	);

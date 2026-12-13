@@ -201,7 +201,7 @@ test("the source form needs a valid folder and Dockerfile path and explains the 
 	await expect
 		.element(dialog)
 		.toMatchTextContent(
-			"Without a Dockerfile path, Loco uses a Dockerfile in the folder if there is one, otherwise Railpack.",
+			"Without a Dockerfile path, Loco uses a Dockerfile in the root of the folder if there is one, otherwise Railpack.",
 		);
 	await dialog.getByLabelText("Folder").fill("../outside");
 	await dialog.getByLabelText("Dockerfile path").fill("/abs/Dockerfile");

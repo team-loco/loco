@@ -49,8 +49,8 @@ export function SearchSelect({
 				disabled={disabled}
 				render={
 					<Button
-						id={field?.id}
 						type="button"
+						aria-labelledby={field?.labelId}
 						variant="outline"
 						aria-invalid={field?.invalid === true ? true : undefined}
 						aria-describedby={field?.describedBy}
