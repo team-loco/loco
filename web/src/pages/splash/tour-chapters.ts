@@ -11,8 +11,6 @@ export const TOUR = {
 	],
 } as const;
 
-export const TOUR_CHAPTER_IDS = TOUR.chapters.map((chapter) => chapter.id);
-
 /** A frame just before a chapter's start still counts as that chapter. */
 const START_SLACK = 0.05;
 

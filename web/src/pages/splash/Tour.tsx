@@ -1,30 +1,18 @@
 import { Pause, Play } from "lucide-react";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/design/Button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/design/Tabs";
 
 import { Section } from "./primitives";
-import { TOUR, TOUR_CHAPTER_IDS } from "./tour-chapters";
+import { TOUR } from "./tour-chapters";
 import { TourPlayer } from "./tour-player";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 export function Tour() {
-	const [chapterParam, setChapterParam] = useQueryState(
-		"tour",
-		parseAsStringLiteral(TOUR_CHAPTER_IDS).withOptions({ history: "replace" }),
-	);
 	const [{ subscribe, getSnapshot, bar, attach, pick, toggle }] = useState(
-		() =>
-			new TourPlayer(
-				window.matchMedia(REDUCED_MOTION).matches,
-				Math.max(
-					0,
-					TOUR.chapters.findIndex((chapter) => chapter.id === chapterParam),
-				),
-			),
+		() => new TourPlayer(window.matchMedia(REDUCED_MOTION).matches),
 	);
 	const { chapter, playing } = useSyncExternalStore(subscribe, getSnapshot);
 
@@ -38,7 +26,6 @@ export function Tour() {
 								key={id}
 								value={id}
 								onClick={() => {
-									void setChapterParam(id);
 									pick(i);
 								}}
 								className="m-0 h-auto flex-col items-start justify-start gap-3 border-0 p-0 text-left text-[16px] leading-[1.25] font-medium tracking-[-0.01em] whitespace-normal text-fg3 transition-colors duration-200 hover:text-foreground focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-brand data-active:border-0 data-active:bg-transparent data-active:text-foreground max-[640px]:text-[14px] dark:data-active:border-0 dark:data-active:bg-transparent"

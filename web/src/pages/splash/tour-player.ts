@@ -20,8 +20,8 @@ export class TourPlayer {
 	private frame = 0;
 
 	/** `still` starts the tour paused, for visitors who prefer reduced motion. */
-	constructor(still: boolean, chapter: number) {
-		this.snapshot = { chapter, playing: !still };
+	constructor(still: boolean) {
+		this.snapshot = { chapter: 0, playing: !still };
 	}
 
 	subscribe = (listener: () => void) => {

@@ -59,9 +59,6 @@ test("picking a chapter jumps the recording to its start and plays from there", 
 	await vi.waitFor(() => {
 		expect(recording.time()).toBe(rollback.start);
 	});
-	await vi.waitFor(() => {
-		expect(new URLSearchParams(location.search).get("tour")).toBe("rollback");
-	});
 });
 
 test("the selected chapter follows the recording as it plays", async () => {
@@ -71,13 +68,6 @@ test("the selected chapter follows the recording as it plays", async () => {
 	await expect.element(page.getByRole("tab", { name: "Observe" })).toHaveAttribute("aria-selected", "true");
 	recording.advanceTo(2);
 	await expect.element(page.getByRole("tab", { name: "Deploy" })).toHaveAttribute("aria-selected", "true");
-});
-
-test("a chapter in the address opens the tour there", async () => {
-	const recording = stubRecording();
-	await renderApp(<Tour />, { route: "/?tour=observe" });
-	await expect.element(page.getByRole("tab", { name: "Observe" })).toHaveAttribute("aria-selected", "true");
-	expect(recording.time()).toBe(observe.start);
 });
 
 test("the play button and a click on the recording pause and resume it", async () => {
