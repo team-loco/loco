@@ -25,6 +25,19 @@ exec loco env list
 exec loco env delete qa -y -o json
 stdout '^\{\}$'
 
+# A slug wins over a label, and a label shared by two environments is refused.
+exec loco env create Alpha --slug qa
+exec loco env create qa --slug other
+exec loco env delete qa --yes
+exec loco env list
+stdout '^other '
+! stdout '^qa '
+exec loco env create Dup --slug d1
+exec loco env create Dup --slug d2
+! exec loco env delete Dup --yes
+stderr '(?i)2 environments are labeled "Dup"; pass the slug or ID'
+exec loco env delete d1 --yes
+
 ! exec loco env delete nope --yes
 stderr '(?i)environment "nope" not found'
 

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/team-loco/loco/internal/locofile"
+
 	"github.com/team-loco/loco/internal/logquery"
 
 	"connectrpc.com/connect/v2"
@@ -528,7 +530,7 @@ func (s *fakeEnvironmentService) CreateEnvironment(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	slug := cmp.Or(req.GetSlug(), strings.ToLower(req.GetName()))
+	slug := cmp.Or(req.GetSlug(), locofile.Slug(req.GetName()))
 	if _, exists := f.platform.environmentID(slug); exists {
 		return nil, rpcerr.New(connect.CodeAlreadyExists, errFakeEnvironmentExists)
 	}

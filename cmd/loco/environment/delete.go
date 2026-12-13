@@ -12,7 +12,7 @@ func newDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete an environment",
-		Long: `Delete an environment by name, slug or ID. It removes the environment with its secrets,
+		Long: `Delete an environment by slug, ID or label. It removes the environment with its secrets,
 domains and the per-environment settings of the workspace's resources. This cannot be undone.
 An environment where any resource has a deployment cannot be deleted; destroy those resources first.`,
 		Example: `  loco environment delete staging
@@ -30,9 +30,9 @@ An environment where any resource has a deployment cannot be deleted; destroy th
 			if err != nil {
 				return fmt.Errorf("list environments: %w", err)
 			}
-			env := findEnvironment(list.GetEnvironments(), args[0])
-			if env == nil {
-				return fmt.Errorf("environment %q not found", args[0])
+			env, err := findEnvironment(list.GetEnvironments(), args[0])
+			if err != nil {
+				return err
 			}
 			if n := env.GetDeployedResourceCount(); n > 0 {
 				return fmt.Errorf(
@@ -66,11 +66,23 @@ An environment where any resource has a deployment cannot be deleted; destroy th
 	return cmd
 }
 
-func findEnvironment(environments []*environmentv1.Environment, name string) *environmentv1.Environment {
+// findEnvironment returns the environment whose slug or ID is ref, else the one labeled ref.
+func findEnvironment(environments []*environmentv1.Environment, ref string) (*environmentv1.Environment, error) {
+	var labeled []*environmentv1.Environment
 	for _, env := range environments {
-		if env.GetSlug() == name || env.GetId() == name || env.GetName() == name {
-			return env
+		if env.GetSlug() == ref || env.GetId() == ref {
+			return env, nil
+		}
+		if env.GetName() == ref {
+			labeled = append(labeled, env)
 		}
 	}
-	return nil
+	switch len(labeled) {
+	case 0:
+		return nil, fmt.Errorf("environment %q not found", ref)
+	case 1:
+		return labeled[0], nil
+	default:
+		return nil, fmt.Errorf("%d environments are labeled %q; pass the slug or ID", len(labeled), ref)
+	}
 }
