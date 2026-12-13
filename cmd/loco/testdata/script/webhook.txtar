@@ -1,0 +1,120 @@
+# loco webhook creates, lists, changes, rotates and deletes workspace webhooks and reads their deliveries.
+
+exec loco webhook list
+stdout '^No webhooks found\.$'
+
+exec loco webhook create https://hooks.example.com/a --name Alerts --events build.failed,deployment.failed
+stdout '^Webhook created\.$'
+stdout '^ID: 00000000-0000-7000-8000-000000000001$'
+stdout '^Name: Alerts$'
+stdout '^URL: https://hooks.example.com/a$'
+stdout '^Events: build.failed,deployment.failed$'
+stdout '^Secret: whsec_1$'
+stdout 'shown once'
+
+exec loco webhook create https://hooks.example.com/b -o json
+stdout '"secret":"whsec_2"'
+
+exec loco webhook list
+stdout '^ID +NAME +URL +EVENTS +CREATED$'
+stdout '^00000000-0000-7000-8000-000000000001 +Alerts +https://hooks.example.com/a +build.failed,deployment.failed +2026-10-09T12:00:00Z$'
+stdout '^00000000-0000-7000-8000-000000000002 +https://hooks.example.com/b +all events'
+! stdout 'whsec_'
+
+exec loco webhook list -o json
+stdout '^\{"webhooks":\[\{"id":"00000000-0000-7000-8000-000000000001".*8000-000000000002"'
+! stdout 'whsec_'
+
+# update changes only the flags given.
+exec loco webhook update 00000000-0000-7000-8000-000000000001 --url https://hooks.example.com/new
+stdout '^Webhook updated\.$'
+stdout '^Name: Alerts$'
+stdout '^URL: https://hooks.example.com/new$'
+stdout '^Events: build.failed,deployment.failed$'
+! stdout 'whsec_'
+
+exec loco webhook update 00000000-0000-7000-8000-000000000001 --events=
+stdout '^URL: https://hooks.example.com/new$'
+stdout '^Events: all events$'
+
+exec loco webhook update 00000000-0000-7000-8000-000000000001 --name= --events build.failed -o json
+stdout '"url":"https://hooks.example.com/new"'
+stdout '"eventTypes":\["build.failed"\]'
+! stdout '"name"'
+
+! exec loco webhook update 00000000-0000-7000-8000-000000000001
+stderr '(?i)nothing to update'
+! exec loco webhook update missing --name x
+stderr '(?i)webhook "missing" not found'
+
+# rotate-secret shows the new secret once.
+exec loco webhook rotate-secret 00000000-0000-7000-8000-000000000001
+stdout '^Secret: whsec_3$'
+stdout 'shown once'
+! stdout 'previous secret'
+exec loco webhook rotate-secret 00000000-0000-7000-8000-000000000001 --grace-period 1h -o json
+stdout '"secret":"whsec_4"'
+stdout '"previousSecretExpiresAt":"2026-10-09T13:00:00Z"'
+fakeapi webhook-graces '[0 3600]'
+! exec loco webhook rotate-secret 00000000-0000-7000-8000-000000000001 --grace-period 200h
+stderr '(?i)whole number of seconds between 0 and 168h0m0s'
+! exec loco webhook rotate-secret 00000000-0000-7000-8000-000000000001 --grace-period 500ms
+stderr '(?i)whole number of seconds'
+! exec loco webhook rotate-secret missing
+stderr '(?i)not found'
+
+# deliveries, newest first.
+fakeapi webhook-delivery 00000000-0000-7000-8000-000000000001 build.failed succeeded 1 ''
+fakeapi webhook-delivery 00000000-0000-7000-8000-000000000001 deployment.failed failed 3 'status 500'
+exec loco webhook deliveries 00000000-0000-7000-8000-000000000001
+stdout '^TIME +EVENT +STATUS +ATTEMPTS +ERROR +ID$'
+stdout '^2026-10-09T12:02:00Z +deployment.failed +failed +3 +status 500 +delivery-2$'
+stdout '^2026-10-09T12:01:00Z +build.failed +succeeded +1 +delivery-1$'
+exec loco webhook deliveries 00000000-0000-7000-8000-000000000001 --status failed
+stdout 'deployment.failed'
+! stdout 'build.failed'
+exec loco webhook deliveries 00000000-0000-7000-8000-000000000001 -n 1 -o json
+stdout '^\{"deliveries":\[\{"id":"delivery-2"'
+! stdout 'delivery-1'
+exec loco webhook deliveries 00000000-0000-7000-8000-000000000002
+stdout '^No deliveries found\.$'
+! exec loco webhook deliveries 00000000-0000-7000-8000-000000000001 -n 0
+stderr '(?i)limit must be at least 1'
+! exec loco webhook deliveries missing
+stderr '(?i)not found'
+
+# redeliver.
+exec loco webhook redeliver delivery-2 --webhook 00000000-0000-7000-8000-000000000001
+stdout '^Delivery delivery-2 queued again\.$'
+fakeapi webhook-redelivered delivery-2
+exec loco webhook redeliver delivery-1 --webhook 00000000-0000-7000-8000-000000000001 -o json
+stdout '^\{\}$'
+! exec loco webhook redeliver delivery-1
+stderr '(?i)required flag.*webhook'
+fakeapi webhook-delivery 00000000-0000-7000-8000-000000000001 build.failed pending 0 ''
+! exec loco webhook redeliver delivery-3 --webhook 00000000-0000-7000-8000-000000000001
+stderr '(?i)pending'
+
+# delete confirms unless --yes.
+! exec loco webhook delete 00000000-0000-7000-8000-000000000002
+stderr '(?i)pass --yes'
+exec loco webhook list
+stdout '000000000002'
+exec loco webhook delete 00000000-0000-7000-8000-000000000002 --yes
+stdout '^Webhook 00000000-0000-7000-8000-000000000002 deleted\.$'
+exec loco webhook delete 00000000-0000-7000-8000-000000000001 -y -o json
+stdout '^\{\}$'
+exec loco webhook list
+stdout '^No webhooks found\.$'
+! exec loco webhook delete 00000000-0000-7000-8000-000000000001 --yes
+stderr '(?i)not found'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
