@@ -13,7 +13,7 @@ import (
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
-const deploymentsCommand = "deployments"
+const deploymentsCommand = "deployment"
 
 // TestCLIListsFollowTheEnvironment lists resources, environments and deployments with the CLI in a
 // workspace with two environments and a service deployed to one of them.

@@ -30,7 +30,7 @@ The same `loco.yaml` serves every environment. A service's `environments` block 
 
 When `loco deploy` generates a public hostname, it reuses the hostname assigned to the selected environment. A first deployment to another environment gets its own hostname.
 
-Source builds started by `loco deploy` record the selected environment. The dashboard shows those builds and their activity in that environment. A build's image remains reusable in other environments; a deployment can still open its source build and logs there. Builds created through the API without an origin appear only in unfiltered build history, including `loco builds list`.
+Source builds started by `loco deploy` record the selected environment. The dashboard shows those builds and their activity in that environment. A build's image remains reusable in other environments; a deployment can still open its source build and logs there. Builds created through the API without an origin appear only in unfiltered build history, including `loco build list`.
 
 A service accepts changes at any time, including while a deployment is building or rolling out. A change that creates a deployment, such as scaling, a deploy or a configuration change, replaces the deployment in flight in the same region: that deployment ends `canceled` and the version that was serving before it keeps serving until the new one is ready. A restart during a rollout rolls the replicas again.
 

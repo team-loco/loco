@@ -31,9 +31,9 @@ fakeapi built web Dockerfile .
 fakeapi planned-builder web Dockerfile
 
 # Build origin follows the resolved deploy environment; details remain addressable by build ID.
-exec loco builds get 0199b6c4-5d1e-7f00-8000-000000000001
+exec loco build get 0199b6c4-5d1e-7f00-8000-000000000001
 stdout '^Origin environment: +00000000-0000-7000-8000-0000000000e1$'
-exec loco builds get 0199b6c4-5d1e-7f00-8000-000000000001 --output json
+exec loco build get 0199b6c4-5d1e-7f00-8000-000000000001 --output json
 stdout '"originEnvironmentId":"00000000-0000-7000-8000-0000000000e1"'
 ! fakeapi called CreateResource
 

@@ -32,12 +32,13 @@ var (
 	errTooManyNames  = fmt.Errorf("name at most %d resources", maxNames)
 )
 
-// BuildEventsCmd returns the "events" group.
-func BuildEventsCmd() *cobra.Command {
+// BuildEventCmd returns the "event" group.
+func BuildEventCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "events",
-		Short: "Show the events of a workspace's resources",
-		Long:  "Commands for the events Loco records about the resources of a workspace's environment.",
+		Use:     "event",
+		Aliases: []string{"events"},
+		Short:   "Show the events of a workspace's resources",
+		Long:    "Commands for the events Loco records about the resources of a workspace's environment.",
 	}
 	cmd.AddCommand(newCmd(&cobra.Command{
 		Use:   "list [name...]",
@@ -50,11 +51,11 @@ the list prints one ListEventsResponse, newest first, and --follow prints one ev
 oldest first.
 
 Examples:
-  loco events list
-  loco events list web worker --limit 20
-  loco events list --since 1h --type deployment.failed --type build.failed
-  loco events list --follow
-  loco events list --output json`,
+  loco event list
+  loco event list web worker --limit 20
+  loco event list --since 1h --type deployment.failed --type build.failed
+  loco event list --follow
+  loco event list --output json`,
 		Args: cobra.ArbitraryArgs,
 	}))
 	return cmd

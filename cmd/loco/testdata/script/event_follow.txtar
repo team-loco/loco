@@ -1,9 +1,9 @@
-# loco events list --follow prints history, then new events once each across dropped connections.
+# loco event list --follow prints history, then new events once each across dropped connections.
 [windows] skip 'sends SIGINT'
 fakeapi seed app
 fakeapi resource worker
 
-exec loco events list --follow &follow&
+exec loco event list --follow &follow&
 fakeapi wait StreamEvents
 fakeapi publish-event
 fakeapi drop-event-stream

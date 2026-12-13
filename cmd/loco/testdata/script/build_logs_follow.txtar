@@ -1,6 +1,6 @@
-# loco builds logs --follow prints the build's logs and status until it finishes.
+# loco build logs --follow prints the build's logs and status until it finishes.
 fakeapi seed app
-exec loco builds logs 0199b6c4-5d1e-7f00-8000-0000000000b2 --follow &follow&
+exec loco build logs 0199b6c4-5d1e-7f00-8000-0000000000b2 --follow &follow&
 fakeapi wait TailLogs
 fakeapi build-outcome succeeded
 wait follow

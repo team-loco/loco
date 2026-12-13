@@ -67,6 +67,6 @@ func TestBuildOriginDoesNotBindItsImageToAnEnvironment(t *testing.T) {
 	if err != nil || len(all.GetBuilds()) != 1 || all.GetBuilds()[0].GetId() != build.GetId() {
 		t.Fatalf("builds after reuse = %v, error %v; production must not rebuild", all, err)
 	}
-	w.MustLoco(t, dir, "builds", "get", build.GetId())
-	w.MustLoco(t, dir, "builds", "logs", build.GetId())
+	w.MustLoco(t, dir, "build", "get", build.GetId())
+	w.MustLoco(t, dir, "build", "logs", build.GetId())
 }
