@@ -810,33 +810,36 @@ function TraceList({
 function TraceOperation({ trace, onOpen }: { trace: TraceSummary; onOpen: (id: string) => void }) {
 	const { rootSpanName, httpPath, httpPathSource } = trace;
 	const name = rootSpanName || "Unnamed span";
-	const expanded = httpPath !== "" && !rootSpanName.includes(httpPath);
-	const label = expanded ? `${name} ${httpPath}` : name;
-	const annotated = expanded && httpPathSource !== "";
+	const path = httpPath !== "" && !rootSpanName.includes(httpPath) ? httpPath : "";
+	// Right-to-left truncation keeps the end of the path, where the route differs, visible.
+	const pathClass = "min-w-0 shrink-[3] truncate text-left font-mono text-[11.5px] text-fg3 [direction:rtl]";
+	const pathText = <bdi dir="ltr">{path}</bdi>;
 	return (
 		<div className="flex min-w-0 items-center gap-2">
-			{annotated ? (
-				<Tooltip>
-					<TooltipTrigger
-						render={
-							<button
-								type="button"
-								onClick={() => {
-									onOpen(trace.traceId);
-								}}
-							/>
-						}
-						className="min-w-0 truncate border-b border-dashed border-fg4 font-mono text-foreground"
-					>
-						{label}
-					</TooltipTrigger>
-					<TooltipContent role="tooltip">
-						Path from {httpPathSource}. The span is called {name}.
-					</TooltipContent>
-				</Tooltip>
-			) : (
-				<CellText text={label} className="font-mono text-foreground" />
-			)}
+			<CellText text={name} className="font-mono text-foreground" />
+			{path !== "" &&
+				(httpPathSource === "" ? (
+					<span title={path} className={pathClass}>
+						{pathText}
+					</span>
+				) : (
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<button
+									type="button"
+									onClick={() => {
+										onOpen(trace.traceId);
+									}}
+								/>
+							}
+							className={cn(pathClass, "border-b border-dashed border-fg4")}
+						>
+							{pathText}
+						</TooltipTrigger>
+						<TooltipContent role="tooltip">Path from {httpPathSource}.</TooltipContent>
+					</Tooltip>
+				))}
 		</div>
 	);
 }

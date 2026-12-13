@@ -15,7 +15,9 @@ test("trace list keeps root names and paths, descending time, totals and keyboar
 	const { router } = await renderTraces(api);
 	await expect.element(traceRow()).toBeVisible();
 	await expect.element(traceRow()).toMatchTextContent("Error");
-	await expect.element(page.getByRole("row", { name: "Open trace GET", exact: true })).toMatchTextContent("GET /quote");
+	const quote = page.getByRole("row", { name: "Open trace GET", exact: true });
+	await expect.element(quote.getByText("GET", { exact: true })).toBeVisible();
+	await expect.element(quote.getByText("/quote", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Traces", level: 1 })).toBeVisible();
 	await expect
 		.element(page.getByRole("columnheader", { name: "Time", exact: true }))
@@ -501,7 +503,7 @@ test("an unknown resource link is sent to the API without dropping its name", as
 	expect(api.requests(ObservabilityService, "listTraces").at(-1)?.params?.query).toBe("resource:not-a-resource");
 });
 
-test("trace names expose their HTTP path source and label gateway traces without changing recorded names", async () => {
+test("trace names show the recorded span name with the HTTP path beside it", async () => {
 	const { api, summaries } = traceApi();
 	api.on(ObservabilityService, {
 		listTraces: () => ({
@@ -516,29 +518,44 @@ test("trace names expose their HTTP path source and label gateway traces without
 				},
 				{ ...summaries[1]!, rootSpanName: "checkout", httpPath: "/checkout", httpPathSource: "url.path" },
 				{ ...summaries[2]!, rootSpanName: "GET", httpPath: "/unknown", httpPathSource: "" },
+				{
+					...summaries[3]!,
+					rootSpanName: "POST /shop.v1.Cart/",
+					httpPath: "/shop.v1.Cart/Add",
+					httpPathSource: "url.path",
+				},
+				{ ...summaries[4]!, rootSpanName: "GET /health", httpPath: "/health", httpPathSource: "http.route" },
 			],
 		}),
 	});
 	const { router } = await renderTraces(api);
 	const unknown = page.getByRole("row", { name: "Open trace GET", exact: true }).filter({ hasText: "/unknown" });
-	await expect.element(unknown.getByText("GET /unknown", { exact: true })).toBeVisible();
+	await expect.element(unknown.getByText("GET", { exact: true })).toBeVisible();
+	await expect.element(unknown.getByText("/unknown", { exact: true })).toBeVisible();
 	const gateway = page.getByRole("row", { name: "Open trace GET", exact: true }).filter({ hasText: "/cart/:id" });
 	await expect.element(gateway.getByText("Loco gateway", { exact: true })).toBeVisible();
-	await expect.element(gateway.getByText("checkout", { exact: true })).toBeVisible();
-	await gateway.getByText("GET /cart/:id", { exact: true }).hover();
-	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from http.route. The span is called GET.");
+	await expect.element(gateway.getByText("GET", { exact: true })).toBeVisible();
+	await gateway.getByText("/cart/:id", { exact: true }).hover();
+	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from http.route.");
 	const app = page.getByRole("row", { name: "Open trace checkout", exact: true });
 	await expect.element(app.getByText("Loco gateway", { exact: true })).not.toBeInTheDocument();
-	await app.getByText("checkout /checkout", { exact: true }).hover();
-	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from url.path. The span is called checkout.");
-	await unknown.getByText("GET /unknown", { exact: true }).hover();
+	await expect.element(app.getByText("checkout", { exact: true })).toBeVisible();
+	await app.getByText("/checkout", { exact: true }).hover();
+	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from url.path.");
+	await unknown.getByText("/unknown", { exact: true }).hover();
 	await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
-	const name = gateway.getByRole("button", { name: "GET /cart/:id", exact: true });
+	const rpc = page.getByRole("row", { name: "Open trace POST /shop.v1.Cart/", exact: true });
+	await expect.element(rpc.getByText("POST /shop.v1.Cart/", { exact: true })).toBeVisible();
+	await expect.element(rpc.getByText("/shop.v1.Cart/Add", { exact: true })).toBeVisible();
+	const health = page.getByRole("row", { name: "Open trace GET /health", exact: true });
+	await expect.element(health.getByText("GET /health", { exact: true })).toBeVisible();
+	await expect.element(health.getByText("/health", { exact: true })).not.toBeInTheDocument();
+	const path = gateway.getByRole("button", { name: "/cart/:id", exact: true });
 	await page.getByRole("heading", { name: "Traces", exact: true }).hover();
-	name.element().focus();
+	path.element().focus();
 	await userEvent.keyboard("{Shift>}{Tab}{/Shift}{Tab}");
-	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from http.route. The span is called GET.");
-	await name.click();
+	await expect.element(page.getByRole("tooltip")).toHaveTextContent("Path from http.route.");
+	await path.click();
 	expect(new URLSearchParams(router.state.location.search).get("trace")).toBe(summaries[0]!.traceId);
 });
 
