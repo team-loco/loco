@@ -48,7 +48,13 @@ func cmdFakeWebhooks(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 	hooks := &api.platform.webhooks
 	switch args[0] {
 	case "webhook-delivery":
-		requireArgs(ts, neg, args, 6, "fakeapi webhook-delivery <webhook-id> <event> <status> <attempts> <error>")
+		requireArgs(
+			ts,
+			neg,
+			args,
+			7,
+			"fakeapi webhook-delivery <webhook-id> <event> <status> <attempts> <http-status> <error>",
+		)
 		if hooks.deliveries == nil {
 			hooks.deliveries = map[string][]*webhookv1.WebhookDelivery{}
 		}
@@ -56,10 +62,21 @@ func cmdFakeWebhooks(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		if err != nil {
 			ts.Fatalf("webhook-delivery attempts: %v", err)
 		}
+		code, err := strconv.ParseInt(args[5], 10, 32)
+		if err != nil {
+			ts.Fatalf("webhook-delivery http status: %v", err)
+		}
 		n := len(hooks.deliveries[args[1]]) + 1
 		hooks.deliveries[args[1]] = append(hooks.deliveries[args[1]], &webhookv1.WebhookDelivery{
-			Id: fmt.Sprintf("delivery-%d", n), EventType: args[2], Status: args[3], Attempts: int32(attempts),
-			LastError: args[5], CreatedAt: timestamppb.New(fakeWebhookEpoch.Add(time.Duration(n) * time.Minute)),
+			Id:        fmt.Sprintf("delivery-%d", n),
+			EventType: args[2],
+			Status:    args[3],
+			Attempts:  int32(attempts),
+			LastStatusCode: int32(
+				code,
+			),
+			LastError: args[6],
+			CreatedAt: timestamppb.New(fakeWebhookEpoch.Add(time.Duration(n) * time.Minute)),
 		})
 	case "webhook-redelivered":
 		requireArgs(ts, neg, args, 2, "fakeapi webhook-redelivered <delivery-id>")

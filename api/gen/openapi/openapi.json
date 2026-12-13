@@ -25943,6 +25943,12 @@
           "nextAttemptAt": {
             "title": "next_attempt_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "lastStatusCode": {
+            "type": "integer",
+            "title": "last_status_code",
+            "format": "int32",
+            "description": "The HTTP status the receiver answered the last attempt with; 0 when it gave no response."
           }
         },
         "title": "WebhookDelivery",

@@ -251,10 +251,13 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	)
 	tracing.Link(span, row.Traceparent)
 	secrets, err := w.signingSecrets(ctx, row)
-	var sendErr error
+	var (
+		statusCode int32
+		sendErr    error
+	)
 	switch {
 	case err == nil:
-		sendErr = w.send(ctx, id, row, secrets)
+		statusCode, sendErr = w.send(ctx, id, row, secrets)
 	case errors.Is(err, secretkeys.ErrDecrypt):
 		slog.ErrorContext(ctx, "failed to open a webhook signing secret", "deliveryId", id, "error", err)
 		sendErr = ErrSecretUnusable
@@ -263,7 +266,7 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 		tracespan.End(span, err)
 		return w.postpone(ctx, id, err)
 	}
-	outcome := w.outcome(id, attempt, sendErr)
+	outcome := w.outcome(id, attempt, statusCode, sendErr)
 	span.SetAttributes(attribute.String(deliveryStatusAttr, outcome.Status))
 	tracespan.End(span, sendErr)
 	recorded, err := w.queries.FinishWebhookDelivery(context.WithoutCancel(ctx), outcome)
@@ -280,8 +283,11 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 }
 
 // outcome is what attempt's result makes of the delivery: sent, pending its next attempt, or failed for good.
-func (w *Worker) outcome(id uuid.UUID, attempt int, sendErr error) genDb.FinishWebhookDeliveryParams {
-	params := genDb.FinishWebhookDeliveryParams{ID: id, Attempts: int32(attempt), NextAttemptAt: w.now()}
+// statusCode is the receiver's HTTP status, or 0 when the attempt got no response.
+func (w *Worker) outcome(id uuid.UUID, attempt int, statusCode int32, sendErr error) genDb.FinishWebhookDeliveryParams {
+	params := genDb.FinishWebhookDeliveryParams{
+		ID: id, Attempts: int32(attempt), LastStatusCode: statusCode, NextAttemptAt: w.now(),
+	}
 	if sendErr == nil {
 		params.Status = StatusSucceeded
 		params.DeliveredAt = &params.NextAttemptAt
@@ -363,14 +369,14 @@ func (w *Worker) send(
 	id uuid.UUID,
 	row genDb.GetWebhookDeliveryPayloadRow,
 	secrets []string,
-) error {
+) (int32, error) {
 	body, err := json.Marshal(payloadFrom(row))
 	if err != nil {
-		return fmt.Errorf("encode payload: %w", err)
+		return 0, fmt.Errorf("encode payload: %w", err)
 	}
 	req, err := webhooksig.NewSignedRequest(ctx, row.Url, secrets, id.String(), body)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("User-Agent", "Loco-Webhooks")
 	if row.Kind == genDb.WebhookKindInstall {
@@ -378,20 +384,21 @@ func (w *Worker) send(
 	}
 	client, err := w.clientFor(row.Kind)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer res.Body.Close()
 	if _, err := io.Copy(io.Discard, io.LimitReader(res.Body, webhooksig.MaxResponseBytes)); err != nil {
 		slog.DebugContext(ctx, "failed to drain webhook response", "error", err)
 	}
+	statusCode := int32(res.StatusCode)
 	if res.StatusCode < http.StatusOK || res.StatusCode >= http.StatusMultipleChoices {
-		return &endpointRejection{status: res.StatusCode, message: res.Status}
+		return statusCode, &endpointRejection{status: res.StatusCode, message: res.Status}
 	}
-	return nil
+	return statusCode, nil
 }
 
 type endpointRejection struct {

@@ -636,6 +636,9 @@ func assertRejectedDeliveryFails(t *testing.T, status int) {
 	if row.LastError == nil || *row.LastError != wantError {
 		t.Fatalf("last error = %v, want %q", row.LastError, wantError)
 	}
+	if row.LastStatusCode != int32(status) {
+		t.Fatalf("last status code = %d, want %d", row.LastStatusCode, status)
+	}
 	if state, _ := f.jobState(t, hook.ID); state != rivertype.JobStateCancelled {
 		t.Fatalf("rejected delivery's job = %s, want it canceled", state)
 	}
@@ -668,7 +671,8 @@ func assertDeliveryRetriesThenFails(t *testing.T, status int) {
 	f.deliverDue(t.Context(), t, worker)
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusPending || row.Attempts != 1 || row.LastError == nil ||
-		*row.LastError != fmt.Sprintf("endpoint returned %d %s", status, http.StatusText(status)) {
+		*row.LastError != fmt.Sprintf("endpoint returned %d %s", status, http.StatusText(status)) ||
+		row.LastStatusCode != int32(status) {
 		t.Fatalf("after one failure = %+v", row)
 	}
 	state, retryAt := f.jobState(t, hook.ID)
@@ -695,7 +699,8 @@ func assertDeliveryRetriesThenFails(t *testing.T, status int) {
 	r.status.Store(http.StatusOK)
 	f.record(t, f.workspaceID, events.BuildFailed)
 	f.deliverDue(t.Context(), t, worker)
-	if latest := f.deliveries(t, hook.ID)[0]; latest.Status != webhooks.StatusSucceeded {
+	latest := f.deliveries(t, hook.ID)[0]
+	if latest.Status != webhooks.StatusSucceeded || latest.LastStatusCode != http.StatusOK {
 		t.Fatalf("recovered endpoint delivery = %+v", latest)
 	}
 }
@@ -862,7 +867,7 @@ func TestASecretThatDoesNotOpenUsesAnAttempt(t *testing.T) {
 	f.deliverDue(t.Context(), t, f.worker(f.provider, true))
 	row := f.deliveries(t, hook.ID)[0]
 	if row.Status != webhooks.StatusPending || row.Attempts != 1 || row.LastError == nil ||
-		*row.LastError != webhooks.ErrSecretUnusable.Error() {
+		*row.LastError != webhooks.ErrSecretUnusable.Error() || row.LastStatusCode != 0 {
 		t.Fatalf("delivery with a corrupt secret = %+v", row)
 	}
 }

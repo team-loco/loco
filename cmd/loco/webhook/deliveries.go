@@ -3,6 +3,7 @@ package webhook
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -58,10 +59,10 @@ func buildDeliveriesCmd() *cobra.Command {
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-			fmt.Fprintln(w, "TIME\tEVENT\tSTATUS\tATTEMPTS\tERROR\tID")
+			fmt.Fprintln(w, "TIME\tEVENT\tSTATUS\tHTTP\tATTEMPTS\tERROR\tID")
 			for _, d := range deliveries {
-				fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\n", formatTime(d.GetCreatedAt()), d.GetEventType(),
-					d.GetStatus(), d.GetAttempts(), d.GetLastError(), d.GetId())
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", formatTime(d.GetCreatedAt()), d.GetEventType(),
+					d.GetStatus(), httpStatus(d.GetLastStatusCode()), d.GetAttempts(), d.GetLastError(), d.GetId())
 			}
 			return w.Flush()
 		},
@@ -71,6 +72,14 @@ func buildDeliveriesCmd() *cobra.Command {
 	cmd.Flags().StringVar(&status, "status", "", "Only deliveries with this status: pending, succeeded, failed")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Most deliveries to show")
 	return cmd
+}
+
+// httpStatus is the receiver's last HTTP status, or "-" when the last attempt got no response.
+func httpStatus(code int32) string {
+	if code == 0 {
+		return "-"
+	}
+	return strconv.Itoa(int(code))
 }
 
 func buildRedeliverCmd() *cobra.Command {

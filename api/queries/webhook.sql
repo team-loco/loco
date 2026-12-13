@@ -48,7 +48,8 @@ DELETE FROM webhooks
 WHERE id = sqlc.arg('id') AND kind = sqlc.arg('kind')::webhook_kind AND workspace_id IS NOT DISTINCT FROM sqlc.narg('workspace_id')::uuid;
 
 -- name: ListWebhookDeliveries :many
-SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error, d.created_at, d.delivered_at,
+SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error,
+       COALESCE(d.last_status_code, 0)::int AS last_status_code, d.created_at, d.delivered_at,
        d.record_type AS event_type, d.record_id AS event_id
 FROM webhook_delivery_results d
 WHERE d.webhook_id = sqlc.arg('webhook_id')
@@ -84,7 +85,7 @@ FOR UPDATE;
 
 -- name: RequeueWebhookDelivery :exec
 UPDATE webhook_deliveries
-SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL
+SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL, last_status_code = NULL
 WHERE id = $1;
 
 -- name: GetWebhookDeliveryPayload :one
@@ -121,6 +122,7 @@ WHERE d.id = $1;
 UPDATE webhook_deliveries
 SET status = sqlc.arg('status'),
     last_error = sqlc.narg('last_error'),
+    last_status_code = NULLIF(sqlc.arg('last_status_code')::int, 0),
     next_attempt_at = sqlc.arg('next_attempt_at'),
     delivered_at = sqlc.narg('delivered_at'),
     attempts = sqlc.arg('attempts')
@@ -129,6 +131,7 @@ WHERE id = sqlc.arg('id') AND status = 'pending';
 -- name: PostponeWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET last_error = sqlc.arg('last_error'),
+    last_status_code = NULL,
     next_attempt_at = sqlc.arg('next_attempt_at')
 WHERE id = sqlc.arg('id');
 

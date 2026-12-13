@@ -167,25 +167,28 @@ const finishWebhookDelivery = `-- name: FinishWebhookDelivery :execrows
 UPDATE webhook_deliveries
 SET status = $1,
     last_error = $2,
-    next_attempt_at = $3,
-    delivered_at = $4,
-    attempts = $5
-WHERE id = $6 AND status = 'pending'
+    last_status_code = NULLIF($3::int, 0),
+    next_attempt_at = $4,
+    delivered_at = $5,
+    attempts = $6
+WHERE id = $7 AND status = 'pending'
 `
 
 type FinishWebhookDeliveryParams struct {
-	Status        string     `json:"status"`
-	LastError     *string    `json:"lastError"`
-	NextAttemptAt time.Time  `json:"nextAttemptAt"`
-	DeliveredAt   *time.Time `json:"deliveredAt"`
-	Attempts      int32      `json:"attempts"`
-	ID            uuid.UUID  `json:"id"`
+	Status         string     `json:"status"`
+	LastError      *string    `json:"lastError"`
+	LastStatusCode int32      `json:"lastStatusCode"`
+	NextAttemptAt  time.Time  `json:"nextAttemptAt"`
+	DeliveredAt    *time.Time `json:"deliveredAt"`
+	Attempts       int32      `json:"attempts"`
+	ID             uuid.UUID  `json:"id"`
 }
 
 func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDeliveryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishWebhookDelivery,
 		arg.Status,
 		arg.LastError,
+		arg.LastStatusCode,
 		arg.NextAttemptAt,
 		arg.DeliveredAt,
 		arg.Attempts,
@@ -384,7 +387,8 @@ func (q *Queries) ListInstallWebhooks(ctx context.Context) ([]Webhook, error) {
 }
 
 const listWebhookDeliveries = `-- name: ListWebhookDeliveries :many
-SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error, d.created_at, d.delivered_at,
+SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error,
+       COALESCE(d.last_status_code, 0)::int AS last_status_code, d.created_at, d.delivered_at,
        d.record_type AS event_type, d.record_id AS event_id
 FROM webhook_delivery_results d
 WHERE d.webhook_id = $1
@@ -409,15 +413,16 @@ type ListWebhookDeliveriesParams struct {
 }
 
 type ListWebhookDeliveriesRow struct {
-	ID            uuid.UUID  `json:"id"`
-	Status        string     `json:"status"`
-	Attempts      int32      `json:"attempts"`
-	NextAttemptAt time.Time  `json:"nextAttemptAt"`
-	LastError     *string    `json:"lastError"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	DeliveredAt   *time.Time `json:"deliveredAt"`
-	EventType     string     `json:"eventType"`
-	EventID       uuid.UUID  `json:"eventId"`
+	ID             uuid.UUID  `json:"id"`
+	Status         string     `json:"status"`
+	Attempts       int32      `json:"attempts"`
+	NextAttemptAt  time.Time  `json:"nextAttemptAt"`
+	LastError      *string    `json:"lastError"`
+	LastStatusCode int32      `json:"lastStatusCode"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	DeliveredAt    *time.Time `json:"deliveredAt"`
+	EventType      string     `json:"eventType"`
+	EventID        uuid.UUID  `json:"eventId"`
 }
 
 func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error) {
@@ -442,6 +447,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 			&i.Attempts,
 			&i.NextAttemptAt,
 			&i.LastError,
+			&i.LastStatusCode,
 			&i.CreatedAt,
 			&i.DeliveredAt,
 			&i.EventType,
@@ -553,6 +559,7 @@ func (q *Queries) LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhook
 const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET last_error = $1,
+    last_status_code = NULL,
     next_attempt_at = $2
 WHERE id = $3
 `
@@ -570,7 +577,7 @@ func (q *Queries) PostponeWebhookDelivery(ctx context.Context, arg PostponeWebho
 
 const requeueWebhookDelivery = `-- name: RequeueWebhookDelivery :exec
 UPDATE webhook_deliveries
-SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL
+SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL, last_status_code = NULL
 WHERE id = $1
 `
 

@@ -323,6 +323,8 @@ CREATE TABLE webhook_deliveries (
     attempts INT NOT NULL DEFAULT 0,
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_error TEXT,
+    -- The HTTP status the receiver answered the last attempt with; NULL when it gave no response.
+    last_status_code INT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     delivered_at TIMESTAMPTZ,
     UNIQUE (webhook_id, event_seq),
