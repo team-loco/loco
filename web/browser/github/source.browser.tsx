@@ -5,6 +5,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
 
 import {
 	BuildService,
@@ -209,6 +210,29 @@ test("the source form needs a valid folder and Dockerfile path and explains the 
 	await expect.element(dialog).toMatchTextContent("The folder can't contain empty, . or .. parts");
 	await expect.element(dialog).toMatchTextContent("The Dockerfile path must be relative to the repository");
 	expect(api.requests(GitHubService, "setSource")).toHaveLength(0);
+});
+
+test("the edit dialog reopens from the address with unsaved changes after a page load", async () => {
+	await renderSource(githubApi().api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await expect.poll(() => location.search).toContain("source=edit");
+	const address = location.pathname + location.search;
+	await cleanup();
+	await renderSource(githubApi().api, { route: address });
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue("apps/web");
+});
+
+test("cancelling the edit dialog forgets its unsaved changes", async () => {
+	await renderSource(githubApi().api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue(".");
 });
 
 test("saving sends the form with the loaded revision", async () => {

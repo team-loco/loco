@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { deleteSource, getSource, setSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
@@ -23,6 +24,7 @@ import {
 	shortSha,
 	sourceErrors,
 	sourceFields,
+	parseSourceForm,
 	sourceToForm,
 	UNAVAILABLE_TEXT,
 	type SourceForm,
@@ -31,6 +33,8 @@ import { toast } from "@/lib/toast";
 import { KeyValues } from "@/pages/settings/parts";
 
 import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
+import { useSessionForm } from "@/hooks/useSessionForm";
+
 import { SourceFields } from "./SourceFields";
 import { SettingsBlock } from "./SettingsSections";
 import type { RegionView } from "./model";
@@ -118,6 +122,19 @@ export function SourceSection({
 	);
 }
 
+const SOURCE_DIALOG = parseAsStringLiteral(["edit"]).withOptions({ history: "replace" });
+
+/** Whether the source dialog is open; it lives in the address so a connection round-trip reopens it. */
+function useSourceDialog(): [boolean, (open: boolean) => void] {
+	const [dialog, setDialog] = useQueryState("source", SOURCE_DIALOG);
+	return [
+		dialog === "edit",
+		(open) => {
+			void setDialog(open ? "edit" : null);
+		},
+	];
+}
+
 /** A service without a saved source, in settings: connect one unless the server cannot. */
 function NoSource({
 	canWrite,
@@ -126,7 +143,7 @@ function NoSource({
 	...scope
 }: SourceScope & { canWrite: boolean; revision: bigint; onSaved: () => Promise<void> }) {
 	const installations = useInstallations(scope.orgId);
-	const [connecting, setConnecting] = useState(false);
+	const [connecting, setConnecting] = useSourceDialog();
 	const unavailable = installations.data?.configured === false;
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3">
@@ -198,7 +215,7 @@ function SavedSource({
 	const builds = useResourceBuilds(resourceId, environmentId, RECENT_BUILDS, []);
 	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	const remove = useMutation(deleteSource);
-	const [editing, setEditing] = useState(false);
+	const [editing, setEditing] = useSourceDialog();
 	const [disconnecting, setDisconnecting] = useState(false);
 	const [disconnectError, setDisconnectError] = useState<string | null>(null);
 	const saveAutoDeploy = useMutation(setSource, { onSuccess: reload });
@@ -390,7 +407,11 @@ function EditSourceDialog({
 	onConflict: () => Promise<void>;
 	onSaved: () => Promise<void>;
 }) {
-	const [form, setForm] = useState<SourceForm>(initial);
+	const [stored, updateForm, clearForm] = useSessionForm(
+		`loco:edit-source:${resourceId}:${environmentId}`,
+		parseSourceForm,
+	);
+	const form = stored ?? initial;
 	const [tried, setTried] = useState(false);
 	const [message, setMessage] = useState<string | null>(null);
 	const save = useMutation(setSource);
@@ -399,7 +420,9 @@ function EditSourceDialog({
 		<Dialog
 			open
 			onOpenChange={(open) => {
-				if (!open && !save.isPending) onClose();
+				if (open || save.isPending) return;
+				clearForm();
+				onClose();
 			}}
 		>
 			<DialogContent
@@ -419,7 +442,8 @@ function EditSourceDialog({
 							{ resourceId, environmentId, revision, ...sourceFields(form) },
 							{
 								onSuccess: () => {
-									void onSaved();
+									// Cleared after the dialog closes.
+									void onSaved().then(clearForm);
 								},
 								onError: (err) => {
 									if (isRevisionConflict(err)) {
@@ -440,7 +464,7 @@ function EditSourceDialog({
 							disabled={save.isPending}
 							onChange={(patch) => {
 								setMessage(null);
-								setForm({ ...form, ...patch });
+								updateForm((current) => ({ ...(current ?? initial), ...patch }));
 							}}
 						/>
 						{message !== null && <Notice tone="bad">{message}</Notice>}

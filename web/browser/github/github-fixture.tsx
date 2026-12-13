@@ -115,7 +115,14 @@ export async function renderSource(
 		canWrite = true,
 		running = true,
 		managed = false,
-	}: { variant?: "overview" | "settings"; canWrite?: boolean; running?: boolean; managed?: boolean } = {},
+		route = "/",
+	}: {
+		variant?: "overview" | "settings";
+		canWrite?: boolean;
+		running?: boolean;
+		managed?: boolean;
+		route?: string;
+	} = {},
 ) {
 	return await renderApp(
 		<SourceSection
@@ -128,7 +135,7 @@ export async function renderSource(
 			canWrite={canWrite}
 			managed={managed}
 		/>,
-		{ api },
+		{ api, route },
 	);
 }
 

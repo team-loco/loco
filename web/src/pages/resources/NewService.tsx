@@ -1,6 +1,6 @@
 import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
-import { useStoredJSON } from "@/lib/storage";
+import { useSessionForm } from "@/hooks/useSessionForm";
 import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -56,6 +56,7 @@ import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits }
 import {
 	EMPTY_SOURCE,
 	firstSourceError,
+	parseSourceForm,
 	sourceErrors,
 	MEMBERS_ONLY_TEXT,
 	UNAVAILABLE_TEXT,
@@ -108,7 +109,6 @@ interface DialogForm {
 }
 const EMPTY_FORM: DialogForm = { image: "", source: EMPTY_SOURCE, editedName: null };
 
-// The open dialog's fields live in the tab's session, so a page load such as a connection round-trip keeps them.
 function formKey(workspaceId: string): string {
 	return `loco:new-service:${workspaceId}`;
 }
@@ -116,10 +116,9 @@ function formKey(workspaceId: string): string {
 function parseForm(value: unknown): DialogForm {
 	if (typeof value !== "object" || value === null) return EMPTY_FORM;
 	const { image, source, editedName } = value as Record<string, unknown>;
-	const storedSource = typeof source === "object" && source !== null ? source : {};
 	return {
 		image: typeof image === "string" ? image : "",
-		source: { ...EMPTY_SOURCE, ...storedSource },
+		source: parseSourceForm(source) ?? EMPTY_SOURCE,
 		editedName: typeof editedName === "string" ? editedName : null,
 	};
 }
@@ -170,14 +169,11 @@ export function NewService({
 	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
 	const kind = repositoryBlocked === null ? requestedKind : "image";
 	// The dialog edits its own copy, saved to the tab's session when storage allows.
-	const [stored, updateStored] = useStoredJSON(formKey(workspaceId), parseForm, "session");
-	const [form, setForm] = useState(stored);
+	const [form, updateForm, clearForm] = useSessionForm(formKey(workspaceId), parseForm);
 	const { image, source, editedName } = form;
 	const editForm = (patch: (current: DialogForm) => Partial<DialogForm>) => {
-		setForm((current) => ({ ...current, ...patch(current) }));
-		updateStored((current) => ({ ...current, ...patch(current) }));
+		updateForm((current) => ({ ...current, ...patch(current) }));
 	};
-	const clearForm = () => updateStored(() => null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
 	const name =

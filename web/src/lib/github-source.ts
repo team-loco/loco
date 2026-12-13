@@ -33,6 +33,20 @@ export const EMPTY_SOURCE: SourceForm = {
 	dockerfilePath: "",
 };
 
+/** A stored source form, or null when the value is not one. */
+export function parseSourceForm(value: unknown): SourceForm | null {
+	if (typeof value !== "object" || value === null) return null;
+	const stored = value as Record<string, unknown>;
+	const text = (field: keyof SourceForm) => (typeof stored[field] === "string" ? stored[field] : EMPTY_SOURCE[field]);
+	return {
+		installationId: text("installationId"),
+		repository: text("repository"),
+		branch: text("branch"),
+		folder: text("folder"),
+		dockerfilePath: text("dockerfilePath"),
+	};
+}
+
 export interface SourceErrors {
 	repository: string | null;
 	branch: string | null;
