@@ -224,6 +224,16 @@ test("the edit dialog reopens from the address with unsaved changes after a page
 	await expect.element(dialog.getByLabelText("Folder")).toHaveValue("apps/web");
 });
 
+test("the address opens the source dialog only for someone who may change the source", async () => {
+	await renderSource(githubApi().api, { variant: "settings", canWrite: false, route: "/?source=edit" });
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("dialog", { name: "Edit the source" })).not.toBeInTheDocument();
+	await cleanup();
+	await renderSource(githubApi().api, { variant: "settings", managed: true, route: "/?source=edit" });
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("dialog", { name: "Edit the source" })).not.toBeInTheDocument();
+});
+
 test("cancelling the edit dialog forgets its unsaved changes", async () => {
 	await renderSource(githubApi().api);
 	await page.getByRole("button", { name: "Edit", exact: true }).click();

@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/design/StatusBadge";
 import { Switch } from "@/components/design/Switch";
 import type { Source } from "@gen/loco/github/v1/github_pb";
 import { useInstallations } from "@/hooks/useGitHubConnect";
+import { useSessionForm } from "@/hooks/useSessionForm";
 import { getErrorMessage } from "@/lib/error-handler";
 import {
 	EMPTY_SOURCE,
@@ -23,8 +24,8 @@ import {
 	isRevisionConflict,
 	shortSha,
 	sourceErrors,
-	sourceFields,
 	parseSourceForm,
+	sourceFields,
 	sourceToForm,
 	UNAVAILABLE_TEXT,
 	type SourceForm,
@@ -33,8 +34,6 @@ import { toast } from "@/lib/toast";
 import { KeyValues } from "@/pages/settings/parts";
 
 import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
-import { useSessionForm } from "@/hooks/useSessionForm";
-
 import { SourceFields } from "./SourceFields";
 import { SettingsBlock } from "./SettingsSections";
 import type { RegionView } from "./model";
@@ -125,10 +124,10 @@ export function SourceSection({
 const SOURCE_DIALOG = parseAsStringLiteral(["edit"]).withOptions({ history: "replace" });
 
 /** Whether the source dialog is open; it lives in the address so a connection round-trip reopens it. */
-function useSourceDialog(): [boolean, (open: boolean) => void] {
+function useSourceDialog(allowed: boolean): [boolean, (open: boolean) => void] {
 	const [dialog, setDialog] = useQueryState("source", SOURCE_DIALOG);
 	return [
-		dialog === "edit",
+		allowed && dialog === "edit",
 		(open) => {
 			void setDialog(open ? "edit" : null);
 		},
@@ -143,14 +142,15 @@ function NoSource({
 	...scope
 }: SourceScope & { canWrite: boolean; revision: bigint; onSaved: () => Promise<void> }) {
 	const installations = useInstallations(scope.orgId);
-	const [connecting, setConnecting] = useSourceDialog();
 	const unavailable = installations.data?.configured === false;
+	const canConnect = canWrite && !unavailable;
+	const [connecting, setConnecting] = useSourceDialog(canConnect);
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			<span className="text-[13px] text-fg3">
 				{unavailable ? UNAVAILABLE_TEXT : "No repository is connected in this environment."}
 			</span>
-			{canWrite && !unavailable && (
+			{canConnect && (
 				<Button
 					type="button"
 					variant="outline"
@@ -164,6 +164,7 @@ function NoSource({
 			)}
 			{connecting && (
 				<EditSourceDialog
+					key={scope.environmentId}
 					{...scope}
 					revision={revision}
 					initial={EMPTY_SOURCE}
@@ -173,8 +174,9 @@ function NoSource({
 					}}
 					onConflict={onSaved}
 					onSaved={async () => {
-						await onSaved();
+						// Closes before the reload swaps this section for SavedSource.
 						setConnecting(false);
+						await onSaved();
 					}}
 				/>
 			)}
@@ -215,7 +217,8 @@ function SavedSource({
 	const builds = useResourceBuilds(resourceId, environmentId, RECENT_BUILDS, []);
 	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	const remove = useMutation(deleteSource);
-	const [editing, setEditing] = useSourceDialog();
+	const locked = !canWrite || managed;
+	const [editing, setEditing] = useSourceDialog(!locked);
 	const [disconnecting, setDisconnecting] = useState(false);
 	const [disconnectError, setDisconnectError] = useState<string | null>(null);
 	const saveAutoDeploy = useMutation(setSource, { onSuccess: reload });
@@ -223,7 +226,6 @@ function SavedSource({
 	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
 	// Deploy latest replaces what runs now, so it needs something running.
 	const running = currentSources(regions).length > 0;
-	const locked = !canWrite || managed;
 	const saving = saveAutoDeploy.isPending;
 	const setAutoDeploy = (autoDeploy: boolean) => {
 		setAutoDeployError(null);
@@ -335,6 +337,7 @@ function SavedSource({
 			)}
 			{editing && (
 				<EditSourceDialog
+					key={scope.environmentId}
 					{...scope}
 					revision={revision}
 					initial={sourceToForm(source, installations.data?.installations ?? [])}
@@ -442,8 +445,7 @@ function EditSourceDialog({
 							{ resourceId, environmentId, revision, ...sourceFields(form) },
 							{
 								onSuccess: () => {
-									// Cleared after the dialog closes.
-									void onSaved().then(clearForm);
+									void onSaved().finally(clearForm);
 								},
 								onError: (err) => {
 									if (isRevisionConflict(err)) {
