@@ -17,8 +17,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-var errDeploymentNotRunning = errors.New("deployment did not run")
-
 const (
 	defaultDeploymentListLimit = 20
 	deploymentStatusPrefix     = "DEPLOYMENT_STATUS_"

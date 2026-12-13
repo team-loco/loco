@@ -1,6 +1,7 @@
 # loco deployment redeploy and rollback create a deployment from an earlier one.
 fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d1 web running 2026-10-07T05:00:00Z ghcr.io/acme/web:1 ada
 fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d2 web superseded 2026-10-07T04:00:00Z ghcr.io/acme/web:0 ada
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d3 web failed 2026-10-07T03:00:00Z ghcr.io/acme/web:bad ada
 
 exec loco deployment redeploy 0199b6c4-5d1e-7f00-8000-0000000000d1 --yes
 stdout '^Deployment: dep-new$'
@@ -16,17 +17,33 @@ fakeapi created rollback 0199b6c4-5d1e-7f00-8000-0000000000d2 us-ca-1
 stderr 'pass --yes'
 ! fakeapi created rollback 0199b6c4-5d1e-7f00-8000-0000000000d1 us-ca-1
 
+# A deployment that never ran cannot be rolled back to.
+! exec loco deployment rollback 0199b6c4-5d1e-7f00-8000-0000000000d3 --yes
+stderr '(?i)cannot roll back to a deployment that never ran'
+! fakeapi created rollback 0199b6c4-5d1e-7f00-8000-0000000000d3 us-ca-1
+
 # --wait follows the new deployment to the end.
 fakeapi deployment dep-new running
 exec loco deployment redeploy 0199b6c4-5d1e-7f00-8000-0000000000d1 --yes --wait
 stdout '^Deployment: dep-new$'
-stdout '  deploying$'
-stdout '  running$'
+stdout 'Deployment dep-new for web in us-ca-1 is running\.'
+
+# --wait with -o json prints the response, then one JSON status event per line.
+exec loco deployment redeploy 0199b6c4-5d1e-7f00-8000-0000000000d1 --yes --wait -o json
+stdout '^{"deploymentId":"dep-new"}$'
+stdout '^{"deployment":'
+stdout '"status":"DEPLOYMENT_STATUS_RUNNING"'
+
+# A deployment a newer one replaced counts as run.
+fakeapi deployment dep-new superseded
+exec loco deployment redeploy 0199b6c4-5d1e-7f00-8000-0000000000d1 --yes --wait
+stdout 'Deployment dep-new for web in us-ca-1 is running\.'
 
 fakeapi deployment dep-new failed
 ! exec loco deployment rollback 0199b6c4-5d1e-7f00-8000-0000000000d2 --yes --wait
-stdout '  failed$'
-stderr 'deployment dep-new failed'
+stderr '(?i)deployment did not run: deployment dep-new for web in us-ca-1 failed: replicas crash on start'
+! exec loco deployment rollback 0199b6c4-5d1e-7f00-8000-0000000000d2 --yes --wait -o json
+stderr '(?i)deployment did not run'
 
 ! exec loco deployment redeploy missing --yes
 stderr '(?i)get deployment missing'

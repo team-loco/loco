@@ -1,15 +1,30 @@
 package resource
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/internal/deploywatch"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
+
+var errRollbackTarget = errors.New("cannot roll back to a deployment that never ran")
+
+// canRollBackTo is whether the deployment ran; the dashboard offers the same deployments.
+func canRollBackTo(d *deploymentv1.Deployment) bool {
+	switch d.GetStatus() {
+	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
+		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED:
+		return false
+	default:
+		return true
+	}
+}
 
 func newDeploymentRedeployCmd() *cobra.Command {
 	return newDeploymentRerunCmd(
@@ -36,7 +51,8 @@ func newDeploymentRollbackCmd() *cobra.Command {
 		"rollback <deployment-id>",
 		"Put an earlier deployment back",
 		`Put an earlier deployment back in the regions it ran in, as a new deployment with that
-deployment's version and settings. Find the ID with loco deployment list.
+deployment's version and settings. Find the ID with loco deployment list. A deployment that failed
+or crashed cannot be rolled back to.
 
 Without --yes the command asks first. --wait follows the new deployment until it runs, and fails
 if it does not.
@@ -89,6 +105,14 @@ func runDeploymentRerun(
 		return fmt.Errorf("get deployment %s: %w", sourceID, err)
 	}
 	source := got.GetDeployment()
+	if trigger == deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK && !canRollBackTo(source) {
+		return fmt.Errorf(
+			"%w: deployment %s is %s",
+			errRollbackTarget,
+			sourceID,
+			deploymentStatusLabel(source.GetStatus()),
+		)
+	}
 	var regions []string
 	for _, placement := range source.GetPlacements() {
 		regions = append(regions, placement.GetRegion())
@@ -122,19 +146,13 @@ func runDeploymentRerun(
 	if !wait {
 		return nil
 	}
-	final, err := followDeployment(ctx, t, out, created.GetDeploymentId(), asJSON)
-	if ctx.Err() != nil {
-		return nil
+	subject := fmt.Sprintf("for %s in %s", source.GetResourceName(), strings.Join(regions, ", "))
+	if !asJSON {
+		return deploywatch.Wait(ctx, t.Clients.Deployment, out, created.GetDeploymentId(), subject)
 	}
+	final, err := followDeployment(ctx, t, out, created.GetDeploymentId(), true)
 	if err != nil {
 		return err
 	}
-	switch final.GetStatus() {
-	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING,
-		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED:
-		return nil
-	default:
-		return fmt.Errorf("%w: deployment %s %s",
-			errDeploymentNotRunning, created.GetDeploymentId(), deploymentStatusLabel(final.GetStatus()))
-	}
+	return deploywatch.Report(cmd.ErrOrStderr(), created.GetDeploymentId(), subject, final)
 }
