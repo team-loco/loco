@@ -17,7 +17,7 @@ const (
 	testCollectorService   = "collector"
 	testCollectorGRPCPort  = int32(14317)
 	testCollectorHTTPPort  = int32(14318)
-	testCollectorEndpoint  = "http://collector.telemetry.svc.cluster.local:14318"
+	testCollectorEndpoint  = "http://collector.telemetry.svc:14318"
 	testEnvironmentName    = "production"
 	testDeploymentID       = "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e8f"
 	testOrganizationID     = "019a6f3e-8c2b-7d41-9e5f-3b2a1c0d9e90"
@@ -135,7 +135,7 @@ func TestOTLPEndpointIsBuiltFromTheCollectorAddress(t *testing.T) {
 		testDrainSeconds,
 	)
 
-	requireEnv(t, dep, envOTLPEndpoint, "http://other.elsewhere.svc.cluster.local:9999")
+	requireEnv(t, dep, envOTLPEndpoint, "http://other.elsewhere.svc:9999")
 }
 
 func TestResourceAttributesArePercentEncoded(t *testing.T) {

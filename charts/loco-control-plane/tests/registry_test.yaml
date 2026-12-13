@@ -57,7 +57,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
-          pattern: http://loco-control-plane-api\.loco-control-plane\.svc\.cluster\.local/\.well-known/loco-registry-key\.pem
+          pattern: http://loco-control-plane-api\.loco-control-plane\.svc/\.well-known/loco-registry-key\.pem
       - equal:
           path: spec.template.metadata.annotations["loco.io/registry-key-version"]
           value: "1"

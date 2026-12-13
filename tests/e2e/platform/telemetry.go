@@ -54,7 +54,7 @@ func (p *Platform) CollectorName() string { return p.values.collectorName }
 // CollectorEndpoint is the OTLP/HTTP endpoint applications in the cluster export to.
 func (p *Platform) CollectorEndpoint() string {
 	return fmt.Sprintf(
-		"http://%s.%s.svc.cluster.local:%d",
+		"http://%s.%s.svc:%d",
 		p.values.collectorName,
 		p.values.collectorNS,
 		p.values.collectorHTTPPort,

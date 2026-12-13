@@ -24,7 +24,7 @@ const (
 	tracesSamplerParentRatio  = "parentbased_traceidratio"
 	tracePercentBase          = 100
 	otlpProtocolHTTP          = "http/protobuf"
-	collectorHostFormat       = "%s.%s.svc.cluster.local"
+	collectorHostFormat       = "%s.%s.svc"
 	otlpHTTPScheme            = "http"
 	attributeEnvironmentName  = "deployment.environment.name"
 	attributeDeploymentID     = "loco.deployment.id"

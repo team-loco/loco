@@ -46,7 +46,7 @@ tests:
         template: templates/api-deployment.yaml
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc.cluster.local:4318"}
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc:4318"}
         template: templates/api-deployment.yaml
       - contains:
           path: spec.template.spec.containers[0].env
@@ -145,7 +145,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc.cluster.local:4318"}
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc:4318"}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: OTEL_EXPORTER_OTLP_HEADERS, value: "Authorization=Bearer%20$(LOCO_SYSTEM_INGEST_TOKEN)"}

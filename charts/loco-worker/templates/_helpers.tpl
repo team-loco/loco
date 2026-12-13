@@ -133,7 +133,7 @@ app.kubernetes.io/name: loco-build-controller
 
 {{/* OTLP/HTTP endpoint of the cluster collector's platform pipelines, which Loco's controllers export to. */}}
 {{- define "loco-worker.platformOTLPEndpoint" -}}
-{{- printf "http://cluster-collector-platform.%s.svc.cluster.local:%s" (index .Values "clusterCollector" "namespaceOverride") (include "loco-worker.platformOTLPPort" .) -}}
+{{- printf "http://cluster-collector-platform.%s.svc:%s" (index .Values "clusterCollector" "namespaceOverride") (include "loco-worker.platformOTLPPort" .) -}}
 {{- end -}}
 
 {{/* A Loco component's OTLP endpoint and instance ID under platform telemetry; .env may not set those variables as well. */}}
