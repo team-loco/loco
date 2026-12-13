@@ -1,4 +1,4 @@
-/* Base palette: light-dark(<light>, <dark>), chosen by color-scheme. Copied to api/service/tokens.css by `mise run design:copy`. */
+/* Loco's base palette: light-dark(<light>, <dark>), chosen by color-scheme. Other pages use exact copies of this file; edit it only here. */
 :root,
 [data-theme],
 .dark {
