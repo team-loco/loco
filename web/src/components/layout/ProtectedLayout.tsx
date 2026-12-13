@@ -15,6 +15,7 @@ import { ContextProvider, ORG_STORAGE_KEY, pickActive, WORKSPACE_STORAGE_KEY } f
 import { useStoredValue } from "@/lib/storage";
 import { inSystem, systemAccess } from "@/lib/system";
 import { getOrg, listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { getWorkspace, listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { useQuery } from "@connectrpc/connect-query";
@@ -52,9 +53,8 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 	const awaitingPick = !rememberedInOrg && lookupsLoading;
 	const orgsKnown = orgParam !== undefined || orgs !== undefined;
 	const workspacesSettled = orgsKnown && !scopes.isLoading && !(picking && awaitingPick);
-	const workspaceAccess =
-		orgParam !== undefined && workspaceParam !== undefined ? scopes.workspaceLevel(orgParam, workspaceParam) : 0;
-	const workspaceLookup = workspaceAccess >= 1;
+	const workspaceLookup =
+		orgParam !== undefined && workspaceParam !== undefined && scopes.holds(orgParam, workspaceParam, Scope.READ);
 	const urlWorkspace = useQuery(
 		getWorkspace,
 		{ workspaceId: workspaceParam ?? "" },

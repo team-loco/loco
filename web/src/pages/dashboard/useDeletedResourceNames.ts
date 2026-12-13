@@ -2,14 +2,14 @@ import { useQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 
 const DELETIONS = ["resource.deleted"];
 const PAGE_SIZE = 500;
 
 /** The names the audit log recorded for the workspace's deleted resources, for callers who may read it. */
 export function useDeletedResourceNames(orgId: string, workspaceId: string, enabled: boolean): Map<string, string> {
-	const admin = useMyScopes().workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
+	const admin = useMyScopes().holds(orgId, workspaceId, Scope.ADMIN);
 	const { data } = useQuery(
 		listEvents,
 		{ orgId, workspaceId, types: DELETIONS, pageSize: PAGE_SIZE },

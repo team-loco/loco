@@ -1,5 +1,5 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { EntityType } from "@gen/loco/token/v1/token_pb";
+import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { getWorkspace, listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
@@ -19,7 +19,7 @@ export const MAX_PAGE = 200;
 export function useWorkspace(orgId: string | null, workspaceId: string | null) {
 	const scopes = useMyScopes();
 	const known = orgId !== null && workspaceId !== null && !scopes.isLoading;
-	const reads = known && scopes.workspaceLevel(orgId, workspaceId) >= 1;
+	const reads = known && scopes.holds(orgId, workspaceId, Scope.READ);
 	const viaResources =
 		known && !reads && scopes.orgMember(orgId) && scopes.scopes.some((s) => s.entityType === EntityType.RESOURCE);
 	const direct = useQuery(

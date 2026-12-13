@@ -7,14 +7,14 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/Dro
 import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
-import { LEVEL_LABEL } from "@/hooks/useMyScopes";
+import { accessLabel } from "@/lib/access";
 import { formatRelative, maybeTsMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import {
-	accessByLevel,
+	accessByScopes,
 	accessChips,
 	chipName,
 	collapsedNames,
@@ -27,14 +27,14 @@ import type { AccessChip, Creator, Entities } from "./model";
 function AccessCell({ chips }: { chips: AccessChip[] }) {
 	return (
 		<div className="flex min-w-0 flex-wrap gap-1 *:shrink-0">
-			{accessByLevel(chips).map((g) => {
+			{accessByScopes(chips).map((g) => {
 				const names = g.nodes.map(chipName);
 				return (
 					<LevelChip
-						key={g.level}
-						level={g.level}
+						key={accessLabel(g.scopes)}
+						scopes={g.scopes}
 						name={collapsedNames(names)}
-						title={`${LEVEL_LABEL[g.level]} ${names.join(", ")}`}
+						title={`${accessLabel(g.scopes)} ${names.join(", ")}`}
 					/>
 				);
 			})}

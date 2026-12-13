@@ -16,7 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { getErrorMessage } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
 
-import { LEVEL_LABEL } from "@/hooks/useMyScopes";
+import { LEVEL_LABEL } from "@/lib/access";
 
 import { ALLOWS, heldLevel, LEVELS } from "./model";
 import type { EntityNode, HeldScopes, Level, NodeKind } from "./model";
@@ -191,7 +191,7 @@ export function AccessPicker({
 					{LEVELS.map((l) => {
 						const dis = l > lvl;
 						const tip = dis
-							? `You only have ${lvl === 0 ? "no access" : LEVEL_LABEL[lvl]} on ${n.label}`
+							? `You can grant at most ${lvl === 0 ? "no access" : LEVEL_LABEL[lvl]} on ${n.label}`
 							: ALLOWS[n.kind].slice(0, l).join(", ");
 						return (
 							<ToggleGroupItem key={l} value={l.toString()} disabled={dis} title={tip} className="disabled:opacity-45">

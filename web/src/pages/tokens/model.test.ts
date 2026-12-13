@@ -100,7 +100,7 @@ describe("held access", () => {
 	const scope = (entityType: EntityType, entityId: string, s: Scope) =>
 		create(EntityScopeSchema, { entityType, entityId, scope: s });
 
-	test("a resource inherits the highest level held on its workspace or organization", () => {
+	test("a resource inherits the scopes held on its workspace or organization", () => {
 		const held = buildHeld([
 			scope(EntityType.ORGANIZATION, "org", Scope.READ),
 			scope(EntityType.WORKSPACE, "ws", Scope.WRITE),
@@ -108,6 +108,17 @@ describe("held access", () => {
 		expect(heldLevel(held, res)).toBe(2);
 		expect(heldLevel(held, org)).toBe(1);
 		expect(heldLevel(held, other)).toBe(0);
+	});
+
+	test("write held without read cannot be handed out", () => {
+		const held = buildHeld([scope(EntityType.WORKSPACE, "ws", Scope.WRITE)]);
+		expect(heldLevel(held, ws)).toBe(0);
+		expect(
+			heldLevel(
+				buildHeld([scope(EntityType.WORKSPACE, "ws", Scope.READ), scope(EntityType.WORKSPACE, "ws", Scope.ADMIN)]),
+				ws,
+			),
+		).toBe(1);
 	});
 
 	test("access chips keep the organizations' order and sort other kinds by name", () => {

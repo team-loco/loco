@@ -5,13 +5,13 @@ import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_
 import { Page } from "@/components/design/Page";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { WebhooksPage } from "./webhooks/WebhooksPage";
 
 export function Webhooks() {
 	const { orgId = "", workspaceId = "" } = useParams();
 	const scopes = useMyScopes();
-	const admin = scopes.workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
+	const admin = scopes.holds(orgId, workspaceId, Scope.ADMIN);
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: admin });
 	if (scopes.isLoading || (admin && query.isPending))
 		return (

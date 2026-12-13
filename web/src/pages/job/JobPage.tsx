@@ -38,7 +38,7 @@ import { ToggleChip } from "@/components/design/ToggleChip";
 import { Notice } from "@/components/design/Notice";
 import { ResourceStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { NEEDS_ADMIN, NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
@@ -103,7 +103,7 @@ export function JobPage({
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const pref = useTimePreferences();
 	const [titleWidth, measureTitle] = useWidth();
-	const { resourceLevel } = useMyScopes();
+	const { holds } = useMyScopes();
 	const [{ run: runId, env, tab, runs: runsRange }, setParams] = useQueryStates({
 		run: RUN_PARAMS.run,
 		env: parseAsString,
@@ -140,9 +140,8 @@ export function JobPage({
 		.find((spec) => spec !== undefined);
 	const running = regions.find((r) => r.current !== undefined)?.current ?? deployments[0];
 	const runningImage = running === undefined ? "" : deploymentImage(running);
-	const level = hasWs ? resourceLevel(activeOrgId, activeWorkspaceId, resource.id) : 0;
-	const canWrite = level >= scopeLevel(Scope.WRITE);
-	const canDelete = level >= scopeLevel(Scope.ADMIN);
+	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resource.id);
+	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resource.id);
 	const envParam: Record<string, string> = env === null ? {} : { env };
 	const logsLink = (query: string | null, window: { from: number; to: number } | null = null): string | undefined =>
 		hasWs

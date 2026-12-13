@@ -48,7 +48,7 @@ import { useDomainAvailability } from "@/hooks/useDomainAvailability";
 import { useImageCheck } from "@/hooks/useImageCheck";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
@@ -289,7 +289,7 @@ function ImageStep({
 	const ready = !waiting && error === null && nameErr === null;
 	const notice = waiting
 		? null
-		: scopes.workspaceLevel(orgId, workspaceId) < scopeLevel(Scope.WRITE)
+		: !scopes.holds(orgId, workspaceId, Scope.WRITE)
 			? {
 					title: "You can't create resources here",
 					body: "Creating a resource needs write access to this workspace.",
@@ -1072,7 +1072,7 @@ export function EnvEditor({
 }) {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const scopes = useMyScopes();
-	const canReadWorkspace = scopes.workspaceLevel(activeOrgId ?? "", activeWorkspaceId ?? "") >= scopeLevel(Scope.READ);
+	const canReadWorkspace = scopes.holds(activeOrgId ?? "", activeWorkspaceId ?? "", Scope.READ);
 	const enabled = env.id !== "" && canReadWorkspace;
 	const secrets = useRpcQuery(listSecrets, { environmentId: env.id }, { enabled });
 	const outputs = useRpcQuery(listResourceOutputs, { environmentId: env.id }, { enabled });

@@ -19,7 +19,7 @@ import { createLoader, parseAsString, useQueryStates } from "nuqs";
 import { useLocation } from "react-router";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useAuditAccess } from "@/hooks/useAuditAccess";
 import { WINDOW_PARSERS } from "@/lib/obs-time";
 import { useInSystem } from "@/hooks/useInSystem";
@@ -261,7 +261,7 @@ export function useNavSections(): NavSection[] {
 							},
 						]
 					: []),
-				...(hasWs && scopes.workspaceLevel(activeOrgId, activeWorkspaceId) >= scopeLevel(Scope.ADMIN)
+				...(hasWs && scopes.holds(activeOrgId, activeWorkspaceId, Scope.ADMIN)
 					? [
 							{
 								name: "Webhooks",

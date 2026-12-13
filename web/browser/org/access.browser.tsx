@@ -231,3 +231,22 @@ test("slash focuses page search and allows immediate typing", async () => {
 	await userEvent.keyboard("/");
 	await expect.element(search).toHaveValue("checkout/");
 });
+
+test("Team shows a member's exact scopes when they are not one of the levels", async () => {
+	const writer = create(OrgPersonSchema, {
+		person: {
+			case: "member",
+			value: {
+				user: { id: "writer", name: "Wanda Writer" },
+				scopes: ["read"],
+				joinedAt: timestampFromDate(new Date("2026-01-01T12:00:00Z")),
+			},
+		},
+		workspaces: [{ workspaceId: "ws-shared", workspaceName: "shared", scopes: ["write"] }],
+	});
+	const api = orgApi().on(OrgService, { listOrgPeople: () => ({ people: [writer], memberCount: 1, totalCount: 1 }) });
+	await team(api);
+	const row = page.getByRole("row").filter({ hasText: "Wanda Writer" });
+	await expect.element(row.getByText("write only", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("Write", { exact: true })).not.toBeInTheDocument();
+});

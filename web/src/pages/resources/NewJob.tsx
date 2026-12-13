@@ -14,7 +14,7 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useImageCheck } from "@/hooks/useImageCheck";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useJobCreate } from "@/hooks/useJobCreate";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { defaultRegions } from "@/lib/drafts";
@@ -44,7 +44,7 @@ export function NewJob({
 	const waiting = scopes.isLoading || loading;
 	const notice = waiting
 		? null
-		: scopes.workspaceLevel(orgId, workspaceId) < scopeLevel(Scope.WRITE)
+		: !scopes.holds(orgId, workspaceId, Scope.WRITE)
 			? { title: "You can't create resources here", body: "Creating a resource needs write access to this workspace." }
 			: env === undefined
 				? { title: "No environments yet", body: "Create an environment before adding a resource." }

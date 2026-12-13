@@ -13,7 +13,7 @@ import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { aroundWindow } from "@/lib/obs-time";
 import { cn, formatShortId } from "@/lib/utils";
@@ -62,7 +62,7 @@ export function EventDetail({ item, onKeyDown, ...nav }: Props) {
 function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKeyDown"> & { item: EventItem }) {
 	const { orgId, workspaceId, tokens, setQuery, goTo } = useObs();
 	const { environments } = useEnvironments();
-	const admin = useMyScopes().workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.ADMIN);
+	const admin = useMyScopes().holds(orgId, workspaceId, Scope.ADMIN);
 	const pref = useTimePreferences();
 	const now = useNow();
 	const [copied, copy] = useCopy();

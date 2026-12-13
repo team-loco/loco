@@ -26,7 +26,7 @@ import { withCode } from "@/components/design/InlineCode";
 import { RowMenu } from "@/components/design/RowMenu";
 import { useCopy } from "@/hooks/useCopy";
 import { useDrafts } from "@/hooks/useDrafts";
-import { NEEDS_WRITE, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { toastConnectError } from "@/lib/error-handler";
@@ -97,7 +97,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 	const [rollback, setRollback] = useState<Rollback | null>(null);
 	const [restarting, setRestarting] = useState<DeploymentSource[] | null>(null);
 	const { resource, address } = row;
-	const canWrite = useMyScopes().resourceLevel(orgId, workspaceId, resource.id) >= scopeLevel(Scope.WRITE);
+	const canWrite = useMyScopes().holds(orgId, workspaceId, Scope.WRITE, resource.id);
 	const env = linkEnvironment(row, environments, active);
 	const envId = env?.id ?? "";
 	const envSlug = env?.slug ?? null;

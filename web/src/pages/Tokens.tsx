@@ -30,7 +30,15 @@ import { DOCS_URL } from "./splash/links";
 import { CreateTokenDrawer } from "./tokens/CreateTokenDrawer";
 import type { CreateDraft } from "./tokens/CreateTokenDrawer";
 import { ownerIcon } from "./tokens/icons";
-import { heldLevel, matchesQuery, OWNER_KEYS, OWNER_TITLE, tokenGrants, tokenStatus } from "./tokens/model";
+import {
+	heldLevel,
+	matchesQuery,
+	OWNER_KEYS,
+	OWNER_TITLE,
+	presetWithin,
+	tokenGrants,
+	tokenStatus,
+} from "./tokens/model";
 import type { OwnerKey } from "./tokens/model";
 import type { AccessItem } from "./tokens/AccessPicker";
 import { RevokeDialog } from "./tokens/RevokeDialog";
@@ -126,11 +134,12 @@ export function Tokens() {
 
 	const duplicateDraft = (token: Token): CreateDraft => {
 		const items: AccessItem[] = [];
-		for (const [key, level] of tokenGrants(token)) {
+		for (const [key, scopes] of tokenGrants(token)) {
 			const node = data.known.get(key);
 			if (node === undefined) continue;
+			const level = presetWithin(scopes);
 			const max = heldLevel(data.held, node);
-			if (max === 0) continue;
+			if (level === 0 || max === 0) continue;
 			items.push({ node, level: level > max ? max : level });
 		}
 		return { owner: ownerKey, name: `${token.name}-copy`, items };

@@ -277,3 +277,28 @@ test("a cold page does not expose a loader for scopes that are still pending", a
 	expect(api.requests(OrgService, "listUserOrgs")).toHaveLength(1);
 	expect(document.querySelectorAll('[data-slot="page-loader"]')).toHaveLength(0);
 });
+
+function holdingOnly(...scopes: Scope[]) {
+	return shellApi().on(TokenService, {
+		getScopes: () => ({
+			scopes: [
+				{ entityType: EntityType.ORGANIZATION, entityId: "org-1", scope: Scope.MEMBER },
+				...scopes.map((scope) => ({ entityType: EntityType.WORKSPACE, entityId: "ws-1", scope })),
+			],
+		}),
+	});
+}
+
+test("write held without read does not offer pages that need read", async () => {
+	const api = holdingOnly(Scope.WRITE);
+	await setup(<h1>Resources</h1>, api);
+	await expect.element(search()).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "Secrets", exact: true })).not.toBeInTheDocument();
+	expect(api.requests(ResourceService, "listWorkspaceResources")).toHaveLength(0);
+});
+
+test("read held offers the pages that need read", async () => {
+	const api = holdingOnly(Scope.READ);
+	await setup(<h1>Resources</h1>, api);
+	await expect.element(page.getByRole("link", { name: "Secrets", exact: true })).toBeVisible();
+});

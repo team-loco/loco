@@ -4,6 +4,7 @@ import { parseAsInteger, parseAsNumberLiteral, useQueryState, useQueryStates } f
 import { useNavigate } from "react-router";
 
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -75,7 +76,7 @@ export function Organizations() {
 	const table = useDataTable("organizations", {
 		columns: orgColumns({
 			activeOrgId,
-			roleOf: (orgId) => (scopes.isLoading ? undefined : scopes.orgLevel(orgId) >= 3 ? "Admin" : "Member"),
+			roleOf: (orgId) => (scopes.isLoading ? undefined : scopes.holds(orgId, "", Scope.ADMIN) ? "Admin" : "Member"),
 			onSwitch: setActiveOrg,
 		}),
 		data: orgs,
