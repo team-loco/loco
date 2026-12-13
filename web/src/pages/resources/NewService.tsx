@@ -73,7 +73,7 @@ import {
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
-import { SourceFields } from "@/pages/resource/SourceFields";
+import { ConnectGitHubNotice, SourceFields } from "@/pages/resource/SourceFields";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -205,9 +205,11 @@ function ImageStep({
 	onContinue: () => void;
 }) {
 	const scopes = useMyScopes();
-	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
+	const installations = useInstallations(orgId).data;
+	const repositoryAvailable = installations?.configured !== false;
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
+	const needsAccount = !fromImage && installations?.configured === true && installations.installations.length === 0;
 	const error = fromImage ? imageError(image) : null;
 	const shown =
 		edited && error !== null && image.trim() !== "" ? "Use registry/repository:tag or an @sha256 digest." : null;
@@ -217,7 +219,7 @@ function ImageStep({
 	const shownNameErr = fromImage || name !== "" ? nameErr : null;
 
 	const waiting = scopes.isLoading || loading;
-	const ready = !waiting && error === null && nameErr === null;
+	const ready = !waiting && !needsAccount && error === null && nameErr === null;
 	const notice = waiting
 		? null
 		: scopes.workspaceLevel(orgId, workspaceId) < scopeLevel(Scope.WRITE)
@@ -276,7 +278,8 @@ function ImageStep({
 						/>
 					</Field>
 				)}
-				{error === null && (
+				{needsAccount && <ConnectGitHubNotice orgId={orgId} />}
+				{error === null && !needsAccount && (
 					<Field label="Name" error={shownNameErr}>
 						<Input
 							autoFocus={!fromImage}

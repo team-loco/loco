@@ -162,6 +162,18 @@ test("the repository option is disabled with the reason when the server has no a
 	await expect.element(field("Container image")).toBeVisible();
 });
 
+test("choosing Repository with no connected account offers to connect one before continuing", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, { listInstallations: () => ({ installations: [], configured: true }) });
+	await renderService(service);
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await expect.element(ask).toMatchTextContent("Connect a GitHub account to build from its repositories.");
+	await expect.element(ask.getByRole("button", { name: "Connect GitHub", exact: true })).toBeEnabled();
+	await expect.element(field("Name")).not.toBeInTheDocument();
+	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+});
+
 test("each step of a repository deploy is kept as soon as it is done", async () => {
 	const service = fixture();
 	service.api.on(GitHubService, {

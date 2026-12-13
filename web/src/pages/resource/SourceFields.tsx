@@ -43,9 +43,7 @@ export function SourceFields({
 	onChange: (patch: Partial<SourceForm>) => void;
 }) {
 	const installations = useInstallations(orgId);
-	const connect = useConnectGitHub(orgId);
 	const scopes = useMyScopes();
-	const canConnect = scopes.orgLevel(orgId) >= scopeLevel(Scope.WRITE);
 	const resolve = useMutation(resolveRepository);
 	const hintId = useId();
 	const list = installations.data?.installations ?? [];
@@ -67,27 +65,7 @@ export function SourceFields({
 		);
 	}
 	if (!installations.data.configured) return <Notice>{UNAVAILABLE_TEXT}</Notice>;
-	if (list.length === 0) {
-		return (
-			<Notice
-				action={
-					connect.unavailable || !canConnect ? undefined : (
-						<Button type="button" size="sm" disabled={connect.isPending || disabled} onClick={connect.connect}>
-							Connect GitHub
-						</Button>
-					)
-				}
-			>
-				{connect.unavailable
-					? UNAVAILABLE_TEXT
-					: connect.error === null
-						? canConnect
-							? "Connect a GitHub account to build from its repositories."
-							: "No GitHub account is connected. Ask an organization admin to connect one."
-						: getErrorMessage(connect.error, "Couldn't start the connection")}
-			</Notice>
-		);
-	}
+	if (list.length === 0) return <ConnectGitHubNotice orgId={orgId} disabled={disabled} />;
 	const repositoryOptions = repositories.items.map((r) => ({
 		value: r.fullName,
 		label: r.fullName,
@@ -220,5 +198,30 @@ export function SourceFields({
 				.
 			</p>
 		</div>
+	);
+}
+
+/** Shown while the organization has no connected GitHub account: offers to connect one, or says who can. */
+export function ConnectGitHubNotice({ orgId, disabled = false }: { orgId: string; disabled?: boolean }) {
+	const connect = useConnectGitHub(orgId);
+	const canConnect = useMyScopes().orgLevel(orgId) >= scopeLevel(Scope.WRITE);
+	return (
+		<Notice
+			action={
+				connect.unavailable || !canConnect ? undefined : (
+					<Button type="button" size="sm" disabled={connect.isPending || disabled} onClick={connect.connect}>
+						Connect GitHub
+					</Button>
+				)
+			}
+		>
+			{connect.unavailable
+				? UNAVAILABLE_TEXT
+				: connect.error === null
+					? canConnect
+						? "Connect a GitHub account to build from its repositories."
+						: "No GitHub account is connected. Ask an organization admin to connect one."
+					: getErrorMessage(connect.error, "Couldn't start the connection")}
+		</Notice>
 	);
 }
