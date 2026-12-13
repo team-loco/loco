@@ -114,6 +114,7 @@ func run(cmd *cobra.Command, names []string) error {
 				Aggregation:     col.aggregation,
 				Attributes:      col.attributes,
 				SumPods:         col.sumPods,
+				ByRegion:        true,
 			},
 		})
 		if queryErr != nil {
@@ -192,8 +193,8 @@ func printTable(out io.Writer, resources []*resourcev1.Resource, latest []map[st
 	return w.Flush()
 }
 
-// latestByResource returns each resource's newest reading: the sum of its series that reach its newest
-// timestamp, so a series that stopped reporting earlier does not count.
+// latestByResource returns each resource's newest reading: the sum of its series, one per region,
+// that reach its newest timestamp, so a series that stopped reporting earlier does not count.
 func latestByResource(series []*observabilityv1.MetricSeries) map[string]float64 {
 	newest := map[string]time.Time{}
 	latest := map[string]float64{}
