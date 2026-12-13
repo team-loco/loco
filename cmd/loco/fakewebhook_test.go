@@ -68,15 +68,13 @@ func cmdFakeWebhooks(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		}
 		n := len(hooks.deliveries[args[1]]) + 1
 		hooks.deliveries[args[1]] = append(hooks.deliveries[args[1]], &webhookv1.WebhookDelivery{
-			Id:        fmt.Sprintf("delivery-%d", n),
-			EventType: args[2],
-			Status:    args[3],
-			Attempts:  int32(attempts),
-			LastStatusCode: int32(
-				code,
-			),
-			LastError: args[6],
-			CreatedAt: timestamppb.New(fakeWebhookEpoch.Add(time.Duration(n) * time.Minute)),
+			Id:             fmt.Sprintf("delivery-%d", n),
+			EventType:      args[2],
+			Status:         args[3],
+			Attempts:       int32(attempts),
+			LastStatusCode: int32(code),
+			LastError:      args[6],
+			CreatedAt:      timestamppb.New(fakeWebhookEpoch.Add(time.Duration(n) * time.Minute)),
 		})
 	case "webhook-redelivered":
 		requireArgs(ts, neg, args, 2, "fakeapi webhook-redelivered <delivery-id>")
