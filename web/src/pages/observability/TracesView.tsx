@@ -284,12 +284,12 @@ function TraceSession({
 				onToggle: () => {
 					if (live) {
 						setPausedEnd(windowEnd);
-						void setParams({ live: null });
+						void setParams({ live: null }, { history: "replace" });
 						return;
 					}
 					setPausedEnd(Date.now());
 					if (range.kind === "absolute") setRange({ kind: "relative", spanMs: range.to - range.from });
-					void setParams({ live: "1", page: null });
+					void setParams({ live: "1", page: null }, { history: "replace" });
 				},
 			}}
 		/>

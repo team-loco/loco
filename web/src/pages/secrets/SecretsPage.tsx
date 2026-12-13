@@ -4,7 +4,7 @@ import { deleteSecrets, listSecrets } from "@gen/loco/secret/v1/secret-SecretSer
 import type { Secret } from "@gen/loco/secret/v1/secret_pb";
 import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react";
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsString, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
@@ -36,7 +36,7 @@ import { deleteBlocked, deleteBody, matchesSearch, setterLabel } from "./secrets
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 
 const SECRETS_DOCS = `${DOCS_URL}/operations/variables/`;
-const PAGE_PARAMS = { new: parseAsStringLiteral(["1"]), q: parseAsString.withDefault("") };
+const PAGE_PARAMS = { q: parseAsString.withDefault("") };
 
 type Modal = { kind: "edit"; name: string | null } | { kind: "import" } | { kind: "delete"; secret: Secret };
 
@@ -64,7 +64,7 @@ export function SecretsPage({
 	const query = useQuery(listSecrets, { environmentId });
 	const { data: membersRes } = useTanstackQuery(workspaceMembersOptions(transport, workspaceId));
 	const remove = useMutation(deleteSecrets);
-	const [{ new: linkedNew, q: search }, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });
+	const [{ q: search }, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });
 	const [modal, setModal] = useState<Modal | null>(null);
 
 	const secrets = query.data?.secrets ?? [];
@@ -75,10 +75,9 @@ export function SecretsPage({
 	const refresh = () => {
 		void queryClient.invalidateQueries({ queryKey: listKey });
 	};
-	const editing = modal?.kind === "edit" ? modal : linkedNew === "1" && canWrite ? { name: null } : null;
+	const editing = modal?.kind === "edit" ? modal : null;
 	const closeEdit = () => {
 		setModal(null);
-		void setParams({ new: null });
 	};
 	const openNew = () => {
 		setModal({ kind: "edit", name: null });
