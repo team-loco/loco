@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { resolveRepository } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
+import { SettingsIcon } from "lucide-react";
 import { useId } from "react";
 
 import { Button } from "@/components/design/Button";
@@ -102,7 +103,27 @@ export function SourceFields({
 					{isGitHubUnavailable(loadError) ? UNAVAILABLE_TEXT : getErrorMessage(loadError, "Couldn't load from GitHub")}
 				</Notice>
 			)}
-			<Field label="Account">
+			{connect.error !== null && !connect.unavailable && (
+				<Notice tone="bad">{getErrorMessage(connect.error, "Couldn't open GitHub")}</Notice>
+			)}
+			<Field
+				label="Account"
+				aside={
+					canConnect && !connect.unavailable ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-xs"
+							aria-label="Manage GitHub access"
+							title="Add an account or change which repositories Loco can read"
+							disabled={connect.isPending || disabled}
+							onClick={connect.connect}
+						>
+							<SettingsIcon />
+						</Button>
+					) : undefined
+				}
+			>
 				<SearchSelect
 					options={list.map((i) => ({ value: i.id.toString(), label: i.accountLogin }))}
 					value={account}

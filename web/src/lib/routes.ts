@@ -127,6 +127,7 @@ export function newResourcePath(
 }
 
 export const NEW_JOB = "job";
+export const NEW_REPOSITORY = "repository";
 
 export function newJobPath(orgId: string, workspaceId: string, params: string | Record<string, string> = {}): string {
 	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_JOB })}`;
