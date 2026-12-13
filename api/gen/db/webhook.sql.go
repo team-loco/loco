@@ -167,7 +167,7 @@ const finishWebhookDelivery = `-- name: FinishWebhookDelivery :execrows
 UPDATE webhook_deliveries
 SET status = $1,
     last_error = $2,
-    last_status_code = NULLIF($3::int, 0),
+    last_status_code = $3,
     next_attempt_at = $4,
     delivered_at = $5,
     attempts = $6
@@ -387,8 +387,7 @@ func (q *Queries) ListInstallWebhooks(ctx context.Context) ([]Webhook, error) {
 }
 
 const listWebhookDeliveries = `-- name: ListWebhookDeliveries :many
-SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error,
-       COALESCE(d.last_status_code, 0)::int AS last_status_code, d.created_at, d.delivered_at,
+SELECT d.id, d.status, d.attempts, d.next_attempt_at, d.last_error, d.last_status_code, d.created_at, d.delivered_at,
        d.record_type AS event_type, d.record_id AS event_id
 FROM webhook_delivery_results d
 WHERE d.webhook_id = $1
@@ -559,7 +558,7 @@ func (q *Queries) LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhook
 const postponeWebhookDelivery = `-- name: PostponeWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET last_error = $1,
-    last_status_code = NULL,
+    last_status_code = 0,
     next_attempt_at = $2
 WHERE id = $3
 `
@@ -577,7 +576,7 @@ func (q *Queries) PostponeWebhookDelivery(ctx context.Context, arg PostponeWebho
 
 const requeueWebhookDelivery = `-- name: RequeueWebhookDelivery :exec
 UPDATE webhook_deliveries
-SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL, last_status_code = NULL
+SET status = 'pending', attempts = 0, next_attempt_at = NOW(), delivered_at = NULL, last_error = NULL, last_status_code = 0
 WHERE id = $1
 `
 
