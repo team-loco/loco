@@ -1,4 +1,4 @@
-import { SLA_RING, STEP_RING, UNDERLINE } from "./ink-data";
+import { SLA_RING, UNDERLINE } from "./ink-data";
 
 type Segment = readonly number[];
 
@@ -28,14 +28,6 @@ export function InkUnderline({ animated = false, className }: { animated?: boole
 	return (
 		<svg className={className} viewBox="-2 -10 154 22" aria-hidden="true">
 			<Strokes segments={UNDERLINE} animated={animated} />
-		</svg>
-	);
-}
-
-export function InkRing({ className }: { className?: string }) {
-	return (
-		<svg className={className} viewBox="-20 -20 40 40" aria-hidden="true">
-			<Strokes segments={STEP_RING} animated={false} />
 		</svg>
 	);
 }

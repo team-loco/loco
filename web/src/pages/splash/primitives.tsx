@@ -9,15 +9,17 @@ export function Wrap({ className, children }: { className?: string | undefined; 
 
 export function Section({
 	id,
+	label,
 	className,
 	children,
 }: {
 	id?: string | undefined;
+	label?: string | undefined;
 	className?: string | undefined;
 	children: ReactNode;
 }) {
 	return (
-		<section id={id} className={cn("scroll-mt-20 pt-[110px]", className)}>
+		<section id={id} aria-label={label} className={cn("scroll-mt-20 pt-[110px]", className)}>
 			<Wrap>{children}</Wrap>
 		</section>
 	);

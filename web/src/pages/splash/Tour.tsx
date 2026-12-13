@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/design/Button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/design/Tabs";
 
-import { Eyebrow, Section, SectionTitle, Sub } from "./primitives";
+import { Section } from "./primitives";
 import { TOUR, TOUR_CHAPTER_IDS } from "./tour-chapters";
 import { TourPlayer } from "./tour-player";
 
@@ -29,11 +29,8 @@ export function Tour() {
 	const { chapter, playing } = useSyncExternalStore(subscribe, getSnapshot);
 
 	return (
-		<Section id="regions">
-			<Eyebrow>Multi-region</Eyebrow>
-			<SectionTitle>Every region, one click.</SectionTitle>
-			<Sub>Zero-downtime rolling updates, one region at a time.</Sub>
-			<div className="mt-12">
+		<Section id="tour" label="Product tour" className="pt-6">
+			<div>
 				<div className="flex items-start gap-[18px] max-[640px]:gap-2.5">
 					<Tabs value={TOUR.chapters[chapter]?.id ?? null} className="min-w-0 flex-1">
 						<TabsList aria-label="Product tour" className="grid grid-cols-4 gap-[18px] border-0 max-[640px]:gap-2.5">
@@ -74,7 +71,7 @@ export function Tour() {
 						muted
 						loop
 						playsInline
-						aria-label="A recording of Loco: a service deployed to three regions, scaled, traced, and a failing deploy rolled back"
+						aria-label="A recording of Loco: a service deployed, scaled, traced, and a failing deploy rolled back"
 						onClick={toggle}
 						className="block size-full cursor-pointer object-cover"
 					/>

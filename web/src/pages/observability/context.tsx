@@ -65,15 +65,13 @@ export interface GoToOptions {
 	span?: string | undefined;
 }
 
-export interface ObsContextValue {
+interface ObsContextValue {
 	/** Empty in the installation scope. */
 	orgId: string;
 	/** Empty in the installation scope. */
 	workspaceId: string;
 	/** Reads Loco's own telemetry, which has no workspace, environment or resources. */
 	installation: boolean;
-	/** A fixture shown on a public page: nothing in it leads to another view, a resource or the signed-in app. */
-	embedded: boolean;
 	/** The environment queries name; empty when the workspace has none yet or in the installation scope. */
 	environmentId: string;
 	environmentLoading: boolean;
@@ -101,7 +99,7 @@ export interface ObsContextValue {
 	refresh: () => void;
 }
 
-export const ObsContext = createContext<ObsContextValue | null>(null);
+const ObsContext = createContext<ObsContextValue | null>(null);
 
 /** The range and query every observability page keeps in the URL, or undefined while the maximum range loads. */
 function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId: string | null) {
@@ -222,7 +220,6 @@ export function ObsProvider({
 		orgId,
 		workspaceId,
 		installation: false,
-		embedded: false,
 		environmentId: environment?.id ?? "",
 		environmentLoading,
 		view,
@@ -263,7 +260,6 @@ export function InstallationObsProvider({ view, children }: { view: SystemObserv
 		orgId: "",
 		workspaceId: "",
 		installation: true,
-		embedded: false,
 		environmentId: "",
 		environmentLoading: false,
 		view,
