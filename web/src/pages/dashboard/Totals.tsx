@@ -512,7 +512,7 @@ export function Totals({
 	nowMs: number;
 	actions?: ReactNode;
 }) {
-	const [requestedRange, setRange] = useQueryState("range", rangeParser);
+	const [requestedRange, setRange] = useQueryState("range", rangeParser.withOptions({ history: "replace" }));
 	const retentionMs = useTelemetryRetention("metricDays", orgId, workspaceId);
 	const ranges = RANGES.filter((r) => retentionMs === undefined || RANGE_DAYS[r] * DAY_MS <= retentionMs);
 	// Retention is at least a day, so 24h is always offered.
