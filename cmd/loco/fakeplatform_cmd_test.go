@@ -66,7 +66,7 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 	case "seed":
 		requireArgs(ts, neg, args, 2, "fakeapi seed <service>")
 		seedBuild(api, args[1])
-	case "resource", "environment", "domain":
+	case "resource", "environment", "deployed-environment", "domain":
 		addFakeResource(ts, api, neg, args)
 	case "deployment":
 		setDeploymentOutcome(ts, api, neg, args)
@@ -195,6 +195,14 @@ func addFakeResource(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 	case "environment":
 		requireArgs(ts, neg, args, 2, "fakeapi environment <name>")
 		api.platform.addEnvironment(args[1])
+	case "deployed-environment":
+		requireArgs(ts, neg, args, 3, "fakeapi deployed-environment <name> <resources>")
+		count, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil {
+			ts.Fatalf("fakeapi: %v", err)
+		}
+		api.platform.addEnvironment(args[1])
+		api.platform.environments[len(api.platform.environments)-1].DeployedResourceCount = count
 	case "domain":
 		requireArgs(ts, neg, args, 4, "fakeapi domain <service> <environment> <host>")
 		if !api.platform.addDomain(args[1], args[2], args[3]) {

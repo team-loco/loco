@@ -14,9 +14,9 @@ func BuildEnvironmentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "environment",
 		Aliases: []string{"env"},
-		Short:   "Inspect the workspace's environments",
+		Short:   "Manage the workspace's environments",
 	}
-	cmd.AddCommand(newListCmd())
+	cmd.AddCommand(newListCmd(), newCreateCmd(), newDeleteCmd())
 	return cmd
 }
 

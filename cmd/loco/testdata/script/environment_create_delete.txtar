@@ -1,0 +1,61 @@
+# loco environment create and delete add and remove a workspace environment.
+exec loco environment create staging
+stdout 'Environment "staging" created \(ID: [0-9a-f-]+\)'
+exec loco env list
+stdout '^staging +[0-9a-f-]+$'
+
+exec loco env create QA --slug qa --description 'Release candidates' -o json
+stdout '"environmentId":"[0-9a-f-]+"'
+! stdout 'created'
+
+! exec loco env create staging
+stderr '(?i)create environment "staging".*already exists'
+
+# Delete asks first and needs --yes without a terminal.
+! exec loco env delete staging
+stderr '(?i)must be a terminal to prompt; pass --yes'
+exec loco env list
+stdout '^staging '
+
+exec loco env delete staging --yes
+stdout 'Environment "staging" deleted\.'
+exec loco env list
+! stdout '^staging '
+
+exec loco env delete qa -y -o json
+stdout '^\{\}$'
+
+# A slug wins over a label, and a label shared by two environments is refused.
+exec loco env create Alpha --slug qa
+exec loco env create qa --slug other
+exec loco env delete qa --yes
+exec loco env list
+stdout '^other '
+! stdout '^qa '
+exec loco env create Dup --slug d1
+exec loco env create Dup --slug d2
+! exec loco env delete Dup --yes
+stderr '(?i)2 environments are labeled "Dup"; pass the slug or ID'
+exec loco env delete d1 --yes
+
+! exec loco env delete nope --yes
+stderr '(?i)environment "nope" not found'
+
+fakeapi deployed-environment live 2
+! exec loco env delete live --yes
+stderr '(?i)environment "live" has deployments of 2 resources; destroy them with loco resource destroy first'
+exec loco env list
+stdout '^live '
+
+exec loco env delete --help
+stdout 'secrets'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
