@@ -45,19 +45,35 @@ async function pickRepository(name: string) {
 	await page.getByRole("option", { name: new RegExp(name.replace("/", "\\/")) }).click();
 }
 
-test("Repository is a source next to Container image and needs a name before continuing", async () => {
+test("Repository picks the repository in the dialog, names the service after it and carries it to the draft", async () => {
 	await renderService(fixture());
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
 	await expect.element(field("Container image")).toBeVisible();
 	await ask.getByRole("button", { name: "Repository", exact: true }).click();
 	await expect.element(field("Container image")).not.toBeInTheDocument();
+	await expect.element(field("Name")).not.toBeInTheDocument();
 	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
-	await field("Name").fill("shop");
-	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+	await ask.getByRole("button", { name: "Repository", exact: true }).nth(1).click();
+	await page.getByRole("option", { name: /acme\/web/ }).click();
+	await expect.element(ask.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("main");
+	await expect.element(field("Name")).toHaveValue("web");
 	await ask.getByRole("button", { name: "Continue", exact: true }).click();
-	await expect.element(page.getByRole("dialog", { name: "shop", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("heading", { name: "Repository", exact: true })).toBeVisible();
-	await expect.element(field("Container image")).not.toBeInTheDocument();
+	await expect.element(page.getByRole("dialog", { name: "web", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Repository", exact: true })).toHaveTextContent("acme/web");
+	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("main");
+});
+
+test("the gear next to Account starts a GitHub connection to change access", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, {
+		startInstallation: () => {
+			throw new ConnectError("github is down", Code.Internal);
+		},
+	});
+	await renderService(service, repositoryDraft());
+	await page.getByRole("button", { name: "Manage GitHub access", exact: true }).click();
+	await expect.poll(() => service.api.requests(GitHubService, "startInstallation")).toHaveLength(1);
+	await expect.element(page.getByText("Github is down.", { exact: false })).toBeVisible();
 });
 
 test("a repository service is created, given its source, built and deployed in order", async () => {

@@ -16,7 +16,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useOrgLimits } from "@/hooks/useOrgLimits";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
-import { DRAFT_PARAM, NEW_JOB, NEW_RESOURCE_PARAM, newJobPath, newResourcePath } from "@/lib/routes";
+import { DRAFT_PARAM, NEW_JOB, NEW_REPOSITORY, NEW_RESOURCE_PARAM, newJobPath, newResourcePath } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { NewJob } from "@/pages/resources/NewJob";
 import { DraftSheet, NewService } from "@/pages/resources/NewService";
@@ -122,6 +122,10 @@ export function Resources() {
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
+					kind={params[NEW_RESOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image"}
+					onKind={(kind) => {
+						void setParams({ [NEW_RESOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : "1" });
+					}}
 					onClose={() => {
 						void setParams({ [NEW_RESOURCE_PARAM]: null });
 					}}

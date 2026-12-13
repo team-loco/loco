@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { resolveRepository } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
+import { SettingsIcon } from "lucide-react";
 import { useId } from "react";
 
 import { Button } from "@/components/design/Button";
@@ -43,7 +44,9 @@ export function SourceFields({
 	onChange: (patch: Partial<SourceForm>) => void;
 }) {
 	const installations = useInstallations(orgId);
+	const connect = useConnectGitHub(orgId);
 	const scopes = useMyScopes();
+	const canConnect = scopes.orgLevel(orgId) >= scopeLevel(Scope.WRITE);
 	const resolve = useMutation(resolveRepository);
 	const hintId = useId();
 	const list = installations.data?.installations ?? [];
@@ -65,7 +68,27 @@ export function SourceFields({
 		);
 	}
 	if (!installations.data.configured) return <Notice>{UNAVAILABLE_TEXT}</Notice>;
-	if (list.length === 0) return <ConnectGitHubNotice orgId={orgId} disabled={disabled} />;
+	if (list.length === 0) {
+		return (
+			<Notice
+				action={
+					connect.unavailable || !canConnect ? undefined : (
+						<Button type="button" size="sm" disabled={connect.isPending || disabled} onClick={connect.connect}>
+							Connect GitHub
+						</Button>
+					)
+				}
+			>
+				{connect.unavailable
+					? UNAVAILABLE_TEXT
+					: connect.error === null
+						? canConnect
+							? "Connect a GitHub account to build from its repositories."
+							: "No GitHub account is connected. Ask an organization admin to connect one."
+						: getErrorMessage(connect.error, "Couldn't start the connection")}
+			</Notice>
+		);
+	}
 	const repositoryOptions = repositories.items.map((r) => ({
 		value: r.fullName,
 		label: r.fullName,
@@ -80,7 +103,28 @@ export function SourceFields({
 					{isGitHubUnavailable(loadError) ? UNAVAILABLE_TEXT : getErrorMessage(loadError, "Couldn't load from GitHub")}
 				</Notice>
 			)}
-			<Field label="Account">
+			{connect.error !== null && !connect.unavailable && (
+				<Notice tone="bad">{getErrorMessage(connect.error, "Couldn't open GitHub")}</Notice>
+			)}
+			<Field
+				label="Account"
+				aside={
+					canConnect &&
+					!connect.unavailable && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-xs"
+							aria-label="Manage GitHub access"
+							title="Add an account or change which repositories Loco can read"
+							disabled={connect.isPending || disabled}
+							onClick={connect.connect}
+						>
+							<SettingsIcon />
+						</Button>
+					)
+				}
+			>
 				<SearchSelect
 					options={list.map((i) => ({ value: i.id.toString(), label: i.accountLogin }))}
 					value={account}
@@ -198,30 +242,5 @@ export function SourceFields({
 				.
 			</p>
 		</div>
-	);
-}
-
-/** Shown while the organization has no connected GitHub account: offers to connect one, or says who can. */
-export function ConnectGitHubNotice({ orgId, disabled = false }: { orgId: string; disabled?: boolean }) {
-	const connect = useConnectGitHub(orgId);
-	const canConnect = useMyScopes().orgLevel(orgId) >= scopeLevel(Scope.WRITE);
-	return (
-		<Notice
-			action={
-				connect.unavailable || !canConnect ? undefined : (
-					<Button type="button" size="sm" disabled={connect.isPending || disabled} onClick={connect.connect}>
-						Connect GitHub
-					</Button>
-				)
-			}
-		>
-			{connect.unavailable
-				? UNAVAILABLE_TEXT
-				: connect.error === null
-					? canConnect
-						? "Connect a GitHub account to build from its repositories."
-						: "No GitHub account is connected. Ask an organization admin to connect one."
-					: getErrorMessage(connect.error, "Couldn't start the connection")}
-		</Notice>
 	);
 }

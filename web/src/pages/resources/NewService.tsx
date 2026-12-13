@@ -52,7 +52,7 @@ import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits } from "@/lib/drafts";
-import { EMPTY_SOURCE, sourceErrors, UNAVAILABLE_TEXT } from "@/lib/github-source";
+import { EMPTY_SOURCE, firstSourceError, sourceErrors, UNAVAILABLE_TEXT, type SourceForm } from "@/lib/github-source";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
@@ -73,7 +73,7 @@ import {
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
-import { ConnectGitHubNotice, SourceFields } from "@/pages/resource/SourceFields";
+import { SourceFields } from "@/pages/resource/SourceFields";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -85,7 +85,7 @@ const NO_NAMES: ReadonlySet<string> = new Set();
 const NETWORK_PUBLIC = "public";
 const NETWORK_INTERNAL = "internal";
 
-type ServiceKind = "image" | "repository";
+export type ServiceKind = "image" | "repository";
 function kindOptions(repositoryAvailable: boolean) {
 	return [
 		{ value: "image", label: "Container image" },
@@ -113,6 +113,8 @@ export function NewService({
 	workspaceId,
 	env,
 	loading,
+	kind,
+	onKind,
 	onClose,
 	onCreated,
 }: {
@@ -120,16 +122,20 @@ export function NewService({
 	workspaceId: string;
 	env: Environment | undefined;
 	loading: boolean;
+	kind: ServiceKind;
+	onKind: (kind: ServiceKind) => void;
 	onClose: () => void;
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
-	const [kind, setKind] = useState<ServiceKind>("image");
 	const [image, setImage] = useState("");
+	const [source, setSource] = useState(EMPTY_SOURCE);
 	const [editedName, setEditedName] = useState<string | null>(null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
-	const name = editedName ?? (kind === "image" ? nameFromImage(image, new Set([...taken.names, ...taken.slugs])) : "");
+	const name =
+		editedName ??
+		nameFromImage(kind === "image" ? image : source.repository, new Set([...taken.names, ...taken.slugs]));
 	return (
 		<Dialog
 			open
@@ -146,15 +152,19 @@ export function NewService({
 			>
 				<ImageStep
 					kind={kind}
-					onKind={setKind}
+					onKind={onKind}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={env}
 					loading={loading}
 					image={image}
+					source={source}
 					name={name}
 					taken={taken}
 					onImage={setImage}
+					onSource={(patch) => {
+						setSource((current) => ({ ...current, ...patch }));
+					}}
 					onName={setEditedName}
 					onContinue={() => {
 						const id = crypto.randomUUID();
@@ -164,7 +174,7 @@ export function NewService({
 							name: name.trim(),
 							slug: slugOf(name),
 							createdMs: Date.now(),
-							edits: kind === "image" ? {} : { source: EMPTY_SOURCE },
+							edits: kind === "image" ? {} : { source },
 						};
 						if (store.create(draft)) {
 							continuedRef.current = true;
@@ -185,9 +195,11 @@ function ImageStep({
 	env,
 	loading,
 	image,
+	source,
 	name,
 	taken,
 	onImage,
+	onSource,
 	onName,
 	onContinue,
 }: {
@@ -198,29 +210,27 @@ function ImageStep({
 	env: Environment | undefined;
 	loading: boolean;
 	image: string;
+	source: SourceForm;
 	name: string;
 	taken: TakenKeys;
 	onImage: (image: string) => void;
+	onSource: (patch: Partial<SourceForm>) => void;
 	onName: (name: string) => void;
 	onContinue: () => void;
 }) {
 	const scopes = useMyScopes();
-	const installations = useInstallations(orgId).data;
-	const repositoryAvailable = installations?.configured !== false;
+	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
-	const noAccount = installations?.configured === true && installations.installations.length === 0;
-	const needsAccount = !fromImage && noAccount;
-	const error = fromImage ? imageError(image) : null;
+	const error = fromImage ? imageError(image) : firstSourceError(sourceErrors(source));
 	const shown =
-		edited && error !== null && image.trim() !== "" ? "Use registry/repository:tag or an @sha256 digest." : null;
+		fromImage && edited && error !== null && image.trim() !== ""
+			? "Use registry/repository:tag or an @sha256 digest."
+			: null;
 	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
 
-	// An empty name is only an error once the user has typed in the field, or when a derived name fails.
-	const shownNameErr = fromImage || name !== "" ? nameErr : null;
-
 	const waiting = scopes.isLoading || loading;
-	const ready = !waiting && !needsAccount && error === null && nameErr === null;
+	const ready = !waiting && error === null && nameErr === null;
 	const notice = waiting
 		? null
 		: scopes.workspaceLevel(orgId, workspaceId) < scopeLevel(Scope.WRITE)
@@ -279,15 +289,14 @@ function ImageStep({
 						/>
 					</Field>
 				)}
-				{needsAccount && <ConnectGitHubNotice orgId={orgId} />}
-				{error === null && !needsAccount && (
-					<Field label="Name" error={shownNameErr}>
+				{!fromImage && <SourceFields orgId={orgId} workspaceId={workspaceId} value={source} onChange={onSource} />}
+				{error === null && (
+					<Field label="Name" error={nameErr}>
 						<Input
-							autoFocus={!fromImage}
 							value={name}
 							className="h-9"
 							autoComplete="off"
-							aria-invalid={shownNameErr !== null}
+							aria-invalid={nameErr !== null}
 							onChange={(e) => {
 								onName(e.target.value);
 							}}
