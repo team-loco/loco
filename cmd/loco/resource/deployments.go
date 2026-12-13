@@ -24,12 +24,13 @@ const (
 	maxDeploymentPageSize      = 200
 )
 
-// BuildDeploymentsCmd creates the "deployments" parent command.
+// BuildDeploymentsCmd creates the "deployment" parent command.
 func BuildDeploymentsCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "deployments",
-		Short: "Inspect deployments",
-		Long:  "Commands for the rollouts `loco deploy` and the dashboard start.",
+		Use:     "deployment",
+		Aliases: []string{"deployments"},
+		Short:   "Inspect deployments",
+		Long:    "Commands for the rollouts `loco deploy` and the dashboard start.",
 	}
 	cmd.AddCommand(newDeploymentsListCmd(), newDeploymentsGetCmd())
 	return cmd
@@ -46,9 +47,9 @@ with a single environment uses it.
 --status is one of building, deploying, running, failed, canceled, superseded, degraded, crashed.
 
 Examples:
-  loco deployments list myapp
-  loco deployments list --status failed --status crashed -n 50
-  loco deployments list myapp -o json`,
+  loco deployment list myapp
+  loco deployment list --status failed --status crashed -n 50
+  loco deployment list myapp -o json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := ""
@@ -200,8 +201,8 @@ func newDeploymentsGetCmd() *cobra.Command {
 status change; Ctrl-C stops following without canceling the deployment.
 
 Examples:
-  loco deployments get 0199b6c4-5d1e-7f00-8000-000000000001
-  loco deployments get 0199b6c4-5d1e-7f00-8000-000000000001 --follow -o json`,
+  loco deployment get 0199b6c4-5d1e-7f00-8000-000000000001
+  loco deployment get 0199b6c4-5d1e-7f00-8000-000000000001 --follow -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDeploymentsGet(cmd, args[0])

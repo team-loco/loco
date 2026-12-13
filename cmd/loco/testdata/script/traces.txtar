@@ -1,52 +1,52 @@
-# loco traces list shows recent traces of the workspace or of the named resources; loco traces get
+# loco trace list shows recent traces of the workspace or of the named resources; loco trace get
 # shows one trace's spans as a tree.
 fakeapi seed app
 fakeapi resource worker
 fakeapi trace app 'GET /checkout'
 fakeapi trace worker 'process order'
 
-exec loco traces list
+exec loco trace list
 stdout '^TRACE ID +START +ROOT SPAN +RESOURCE +DURATION +STATUS$'
 stdout '^00000000000000000000000000000002 +\S+ +process order +worker +120ms +Error$'
 stdout '^00000000000000000000000000000001 +\S+ +GET /checkout +app +120ms +Error$'
 fakeapi telemetry-scope traces production
 
-exec loco traces list worker
+exec loco trace list worker
 stdout 'process order'
 ! stdout 'GET /checkout'
 
-exec loco traces list --query checkout --output json
+exec loco trace list --query checkout --output json
 stdout '^\{"summaries":\[\{"traceId":"00000000000000000000000000000001"'
 ! stdout 'process order'
 
-exec loco traces list --limit 1
+exec loco trace list --limit 1
 stdout 'process order'
 ! stdout 'GET /checkout'
 
 fakeapi environment staging
-! exec loco traces list
+! exec loco trace list
 stderr '(?i)several environments \(production, staging\); pick one with --env'
-exec loco traces list --env staging
+exec loco trace list --env staging
 fakeapi telemetry-scope traces staging
 env LOCO_ENV=production
 
-! exec loco traces list --limit 0
+! exec loco trace list --limit 0
 stderr '(?i)--limit must be between 1 and 200'
 
-exec loco traces get 00000000000000000000000000000001
+exec loco trace get 00000000000000000000000000000001
 stdout '^SPAN +RESOURCE +DURATION +STATUS$'
 stdout '^GET /checkout +app +120ms +OK$'
 stdout -count=1 '^  SELECT orders +app +30ms +OK$'
 stdout '^    connect +app +2.5ms +Unset$'
 stdout '^  charge card +app +50ms +Error$'
 
-exec loco traces get 00000000000000000000000000000001 -o json
+exec loco trace get 00000000000000000000000000000001 -o json
 stdout '^\{"spans":\[\{'
 stdout '"name":"charge card"'
 
-! exec loco traces get 00000000000000000000000000000009
+! exec loco trace get 00000000000000000000000000000009
 stderr '(?i)has no spans'
-! exec loco traces get 00000000000000000000000000000009 -o json
+! exec loco trace get 00000000000000000000000000000009 -o json
 stderr '(?i)has no spans'
 ! stdout .
 

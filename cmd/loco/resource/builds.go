@@ -28,9 +28,10 @@ const (
 
 func BuildBuildsCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "builds",
-		Short: "Inspect and cancel source builds",
-		Long:  "Commands for the builds `loco deploy` starts when it deploys from source.",
+		Use:     "build",
+		Aliases: []string{"builds"},
+		Short:   "Inspect and cancel source builds",
+		Long:    "Commands for the builds `loco deploy` starts when it deploys from source.",
 	}
 	cmd.PersistentFlags().String("host", "", "API host URL")
 	cmd.AddCommand(
@@ -66,8 +67,8 @@ func newBuildsListCmd() *cobra.Command {
 		Long: `List a service's builds, newest first.
 
 Examples:
-  loco builds list myapp
-  loco builds list myapp --limit 50 --output json`,
+  loco build list myapp
+  loco build list myapp --limit 50 --output json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runBuildsList(cmd, args[0])
@@ -242,8 +243,8 @@ func newBuildsLogsCmd() *cobra.Command {
 the build finishes; Ctrl-C stops following without canceling the build.
 
 Examples:
-  loco builds logs 0199b6c4-5d1e-7f00-8000-000000000001
-  loco builds logs 0199b6c4-5d1e-7f00-8000-000000000001 --follow`,
+  loco build logs 0199b6c4-5d1e-7f00-8000-000000000001
+  loco build logs 0199b6c4-5d1e-7f00-8000-000000000001 --follow`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runBuildsLogs(cmd, args[0])

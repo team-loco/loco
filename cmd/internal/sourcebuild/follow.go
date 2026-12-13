@@ -157,8 +157,8 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 func (f *Follower) detach(build *buildv1.Build) error {
 	id := build.GetId()
 	f.out.printf("Detached. Build %s keeps running.\n", id)
-	f.out.printf("  Follow it: loco builds logs %s -f\n", id)
-	f.out.printf("  Cancel it: loco builds cancel %s\n", id)
+	f.out.printf("  Follow it: loco build logs %s -f\n", id)
+	f.out.printf("  Cancel it: loco build cancel %s\n", id)
 	return &detachedError{buildID: id}
 }
 

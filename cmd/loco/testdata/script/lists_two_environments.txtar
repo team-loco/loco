@@ -8,9 +8,9 @@ fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d3 api running 2026-
 
 ! exec loco resource list
 stderr '(?i)several environments'
-! exec loco deployments list
+! exec loco deployment list
 stderr '(?i)several environments'
-! exec loco deployments list web
+! exec loco deployment list web
 stderr '(?i)several environments'
 
 exec loco resource list --env production
@@ -24,16 +24,16 @@ stdout 'No resources match\.'
 ! exec loco resource list --env nowhere
 stderr '(?i)environment "nowhere" not found'
 
-exec loco deployments list web --env production
+exec loco deployment list web --env production
 stdout -count=1 '^0199b6c4'
 stdout 'd1 '
-exec loco deployments list web --env staging
+exec loco deployment list web --env staging
 stdout -count=1 '^0199b6c4'
 stdout 'd2 '
-exec loco deployments list --env staging
+exec loco deployment list --env staging
 stdout -count=2 '^0199b6c4'
 ! stdout 'd1 '
-exec loco deployments list --env staging -o json
+exec loco deployment list --env staging -o json
 stdout -count=2 '"environmentId":"00000000-0000-7000-8000-0000000e0002"'
 
 env LOCO_ENV=staging

@@ -1,0 +1,32 @@
+# The plural command names work as aliases and stay out of the root help.
+fakeapi seed app
+fakeapi resource worker
+fakeapi trace app 'GET /checkout'
+fakeapi listed-deployment 0199b6c4-5d1e-7f00-8000-0000000000d1 app running 2026-10-07T05:00:00Z ghcr.io/acme/app:1 ada
+
+exec loco builds list app
+stdout '^ID +STATUS +COMMIT '
+
+exec loco deployments list app
+stdout '^ID '
+
+exec loco events list
+stdout '^TIME +RESOURCE '
+
+exec loco traces list
+stdout 'checkout'
+
+exec loco --help
+! stdout '^ +builds '
+! stdout '^ +deployments '
+! stdout '^ +traces '
+stdout '^ +build '
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

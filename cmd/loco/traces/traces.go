@@ -34,12 +34,13 @@ const (
 	timeLayout  = time.RFC3339
 )
 
-// BuildTracesCmd returns `loco traces`.
+// BuildTracesCmd returns `loco trace`.
 func BuildTracesCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "traces",
-		Short: "List and inspect request traces",
-		Long:  "Commands for the traces the workspace's services and jobs send.",
+		Use:     "trace",
+		Aliases: []string{"traces"},
+		Short:   "List and inspect request traces",
+		Long:    "Commands for the traces the workspace's services and jobs send.",
 	}
 	cmd.AddCommand(newListCmd(), newGetCmd())
 	return cmd
@@ -53,10 +54,10 @@ func newListCmd() *cobra.Command {
 newest first. With --follow, list them oldest first and keep printing new traces as they arrive.
 
 Examples:
-  loco traces list
-  loco traces list api --since 6h --limit 50
-  loco traces list --query 'status:error'
-  loco traces list api worker --follow --output json`,
+  loco trace list
+  loco trace list api --since 6h --limit 50
+  loco trace list --query 'status:error'
+  loco trace list api worker --follow --output json`,
 		Args: cobra.ArbitraryArgs,
 		RunE: runList,
 	}
@@ -75,8 +76,8 @@ func newGetCmd() *cobra.Command {
 		Long: `Show a trace's spans as a tree, each with its resource, duration and status.
 
 Examples:
-  loco traces get 4bf92f3577b34da6a3ce929d0e0e4736
-  loco traces get 4bf92f3577b34da6a3ce929d0e0e4736 --output json`,
+  loco trace get 4bf92f3577b34da6a3ce929d0e0e4736
+  loco trace get 4bf92f3577b34da6a3ce929d0e0e4736 --output json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGet(cmd, args[0])

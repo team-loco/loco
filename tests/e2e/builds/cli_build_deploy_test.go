@@ -125,7 +125,7 @@ func TestCLIBuildDeploy(t *testing.T) {
 
 	t.Run("lists the build with its commit", func(t *testing.T) {
 		if out := w.MustLoco(t, dir, "builds", "list", cliApp).Stdout; !strings.Contains(out, "succeeded") {
-			t.Errorf("loco builds list does not show the build succeeded:\n%s", out)
+			t.Errorf("loco build list does not show the build succeeded:\n%s", out)
 		}
 		if out := w.MustLoco(
 			t,
@@ -139,7 +139,7 @@ func TestCLIBuildDeploy(t *testing.T) {
 			out,
 			`"imageDigest":"sha256:`,
 		) {
-			t.Errorf("loco builds list --output json reports no digest:\n%s", out)
+			t.Errorf("loco build list --output json reports no digest:\n%s", out)
 		}
 		build := listBuilds(t, w, dir, cliApp)[0]
 		got := build.GitCommit + " " + build.GitBranch + " " + build.GitCommitMessage
@@ -151,7 +151,7 @@ func TestCLIBuildDeploy(t *testing.T) {
 	t.Run("the deployment runs the build", func(t *testing.T) {
 		build := listBuilds(t, w, dir, cliApp)[0]
 		if !platform.IsDigest(build.ImageDigest) {
-			t.Fatalf("loco builds list reported image digest %q", build.ImageDigest)
+			t.Fatalf("loco build list reported image digest %q", build.ImageDigest)
 		}
 		image := build.ImageRepository + "@" + build.ImageDigest
 		var deployment appsv1.Deployment
@@ -226,7 +226,7 @@ func TestCLIRailpackDeploy(t *testing.T) {
 	}
 	response := w.MustLoco(t, dir, "builds", "get", listBuilds(t, w, dir, app)[0].ID).Stdout
 	if !regexp.MustCompile(`(?m)^Builder: +Railpack$`).MatchString(response) {
-		t.Errorf("loco builds get does not name Railpack:\n%s", response)
+		t.Errorf("loco build get does not name Railpack:\n%s", response)
 	}
 	id := w.ResourceID(t, app)
 	served, err := p.Kubectl(t.Context(), "-n", w.Namespace, "exec", "deployment/resource-"+id, "--",
@@ -257,7 +257,7 @@ func listBuilds(t *testing.T, w *platform.Workspace, dir, app string) []listedBu
 		t.Fatal(err)
 	}
 	if len(listed.Builds) == 0 {
-		t.Fatalf("loco builds list shows no build of %s", app)
+		t.Fatalf("loco build list shows no build of %s", app)
 	}
 	return listed.Builds
 }

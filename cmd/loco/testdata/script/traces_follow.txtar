@@ -1,10 +1,10 @@
-# loco traces list --follow prints the recent traces oldest first, then each new trace once,
+# loco trace list --follow prints the recent traces oldest first, then each new trace once,
 # never one older than --since.
 fakeapi seed app
 fakeapi trace app 'GET /first'
 fakeapi trace app 'GET /second'
 
-exec loco traces list --follow &follow&
+exec loco trace list --follow &follow&
 fakeapi wait ListTraces
 fakeapi trace app 'GET /third'
 fakeapi wait ListTraces 3
@@ -16,13 +16,13 @@ stdout -count=1 'GET /second'
 stdout -count=1 'GET /third'
 stdout '(?s)GET /first.*GET /second.*GET /third'
 
-exec loco traces list --follow --output json &json&
+exec loco trace list --follow --output json &json&
 fakeapi wait ListTraces 5
 kill -INT json
 wait json
 stdout -count=3 '^\{"traceId":'
 
-exec loco traces list --follow --since 5s &since&
+exec loco trace list --follow --since 5s &since&
 fakeapi wait ListTraces 7
 kill -INT since
 wait since

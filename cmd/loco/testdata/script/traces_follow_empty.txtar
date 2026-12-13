@@ -1,7 +1,7 @@
-# loco traces list --follow from a window with no traces prints the header with the first trace.
+# loco trace list --follow from a window with no traces prints the header with the first trace.
 fakeapi seed app
 
-exec loco traces list --follow &follow&
+exec loco trace list --follow &follow&
 fakeapi wait ListTraces 2
 fakeapi trace app 'GET /first'
 fakeapi wait ListTraces 4
