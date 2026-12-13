@@ -42,6 +42,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
 	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
+	webhookv1connect "github.com/team-loco/loco/gen/go/loco/webhook/v1/webhookv1connect"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -120,6 +121,7 @@ type fakePlatform struct {
 	orgs        []*orgv1.Organization
 	invitations []*orgv1.Invitation
 	tokens      []*tokenv1.Token
+	webhooks    fakeWebhooks
 	workspaces  []*workspacev1.Workspace
 	job         fakeJob
 	// listedDeployments are the deployments the deployment list and get commands read, in the
@@ -171,6 +173,7 @@ func (f *fakeAPI) registerPlatform(mux *http.ServeMux) {
 	secretv1connect.RegisterSecretServiceHandler(server, &fakeSecretService{api: f})
 	deploymentv1connect.RegisterDeploymentServiceHandler(server, &fakeDeploymentService{api: f})
 	tokenv1connect.RegisterTokenServiceHandler(server, &fakeTokenService{api: f})
+	webhookv1connect.RegisterWebhookServiceHandler(server, &fakeWebhookService{api: f})
 	connecthttp.Mount(mux, server)
 
 	mux.HandleFunc(uploadPathPrefix, f.handleUpload)

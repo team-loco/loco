@@ -42,6 +42,7 @@ loco config --help
 | `loco events list` | List and follow the [events](../operations/applications.md) of a workspace's resources in one environment |
 | `loco secret` | Set, remove and list an environment's secrets |
 | `loco token` | Manage API tokens; creating one requires a saved login, and owned tokens require owner admin access |
+| `loco webhook create <url>`, `list`, `update <id>`, `delete <id>`, `rotate-secret <id>`, `deliveries <id>`, `redeliver <delivery-id> --webhook <id>` | Manage a workspace's [webhooks](../operations/webhooks.md#workspace-webhooks) and read their delivery history; `create` and `rotate-secret` show the signing secret once |
 | `loco web` | Open the current workspace's dashboard |
 | `loco config` | Manage local CLI settings |
 | `loco update` | Update the installed CLI |

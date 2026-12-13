@@ -45,6 +45,22 @@ curl -sS "$LOCO_API/loco.webhook.v1.WebhookService/CreateWebhook" \
 
 A workspace holds at most 20 webhooks, the API's `LOCO_LIMIT_WEBHOOKS_PER_WORKSPACE`. A create past the limit fails with `ResourceExhausted`. A system admin can raise or lower it for one organization with `OrgService.SetOrgLimits` (`webhooks_per_workspace`); see [count limits](access.md#count-limits).
 
+### Manage webhooks with the CLI
+
+`loco webhook` covers the same calls for the current workspace, with `--org` and `--workspace` to pick another:
+
+```sh
+loco webhook create https://hooks.example.com/loco --name "Deploy alerts" --events build.failed
+loco webhook list
+loco webhook update <id> --url https://hooks.example.com/new   # only the flags given change
+loco webhook rotate-secret <id> --grace-period 1h
+loco webhook deliveries <id> --status failed
+loco webhook redeliver <delivery-id> --webhook <id>
+loco webhook delete <id> --yes
+```
+
+`create` and `rotate-secret` print the signing secret once; no other command shows it. `--events=` on `update` delivers every event. `-o json` prints the API response.
+
 ### Record types
 
 A webhook receives two kinds of record: operational events, which report what the platform observed, and audit actions, which record who changed what. `event_types` names records of either kind. An empty list delivers every record recorded in the workspace. Loco never gives an audit action the name of an event type, so a name selects one kind. `CreateWebhook` and `UpdateWebhook` reject any name that is in neither table with `InvalidArgument`.

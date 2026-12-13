@@ -170,6 +170,7 @@ func cmdFakeAPI(ts *testscript.TestScript, neg bool, args []string) {
 	default:
 		handlers := []fakeCmd{
 			cmdFakeLogin, cmdFakeJob, cmdFakeGitHub, cmdFakeObservability, cmdFakeEvents, cmdFakeListings,
+			cmdFakeWebhooks,
 		}
 		for _, handle := range handlers {
 			if handle(ts, api, neg, args) {
