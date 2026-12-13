@@ -24,3 +24,14 @@ test("every color-mix() custom property survives the build", async () => {
 test("no keyframes build to an empty rule", () => {
 	expect(output.match(/@keyframes[\w-]+\{\}/g) ?? []).toEqual([]);
 });
+
+test("the static 404 page follows the browser's light or dark preference", async () => {
+	const page = await Bun.build({
+		entrypoints: [new URL("../not-found-static.css", import.meta.url).pathname],
+		plugins: [tailwind],
+		minify: true,
+		throw: true,
+	});
+	const css = compact((await Promise.all(page.outputs.map(async (file) => await file.text()))).join(""));
+	expect(css).toContain("@media(prefers-color-scheme:dark){html{--buncss-light:;--buncss-dark:initial}}");
+});

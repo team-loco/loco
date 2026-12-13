@@ -3,3 +3,8 @@
 @source "./components/design/{Button,EmptyHero,LocoLogo}.tsx";
 @source "./components/ui/button.tsx";
 @import "./theme.css";
+
+/* No script sets .dark here, so the page follows the browser. */
+html {
+	color-scheme: light dark;
+}
