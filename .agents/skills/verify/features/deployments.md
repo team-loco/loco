@@ -23,7 +23,7 @@ Deployments show what is running and what ran before. The workspace dashboard ha
 - Resource tabs: the `Deployments` and `Builds` tabs on the resource page. The URL gets `hist=builds` for Builds, `builds=` for a later builds page and `tab=settings` for settings.
 - Environment: the `Switch environment` control in the top bar changes `?env=`.
 - New job and new service: on `/resources?env=production` choose `New resource`, then `New job` or `New service`. A draft opens as `?draft=<id>`.
-- CLI: `loco deploy [service...]` deploys. `loco resource status <name>` shows state. `loco resource events <name>` shows events. `loco resource cancel <name>` cancels a deployment or a job run. `loco build list <service>`, `loco build get <build-id>`, `loco build logs <build-id>` and `loco build cancel <build-id>` cover builds. `loco resource run <name>` runs a job now. There is no CLI command that lists deployment history. The CLI has no rollback command; rollback is only in the UI menu and the cancel dialog.
+- CLI: `loco deploy [service...]` deploys. `loco resource status <name>` shows state. `loco resource events <name>` shows events. `loco resource cancel <name>` cancels a deployment or a job run. `loco build list <service>`, `loco build get <build-id>`, `loco build logs <build-id>` and `loco build cancel <build-id>` cover builds. `loco resource run <name>` runs a job now. `loco deployment list` shows deployment history. `loco deployment redeploy <id>` and `loco deployment rollback <id>` create a deployment from an earlier one.
 
 ## Driving it with the tests/ui harness
 

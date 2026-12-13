@@ -86,3 +86,34 @@ func TestCLIListsFollowTheEnvironment(t *testing.T) {
 		t.Errorf("deployments get lacks the image %s:\n%s", p.PublicImage, out)
 	}
 }
+
+// TestCLIRedeployAndRollback runs a deployment again, then puts the first one back.
+func TestCLIRedeployAndRollback(t *testing.T) {
+	t.Parallel()
+	w := p.NewTenant(t)
+	const app = "e2e-cli-rerun"
+	dir := t.TempDir()
+	platform.WriteLocoFile(t, dir, locofile.File{
+		Partial:  app,
+		Services: map[string]locofile.Service{app: platform.ImageService(p.PublicImage)},
+	})
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+
+	var listed deploymentv1.ListDeploymentsResponse
+	listJSON := w.MustLoco(t, dir, deploymentsCommand, "list", app, "-o", "json").Stdout
+	if err := protojson.Unmarshal([]byte(listJSON), &listed); err != nil || len(listed.GetDeployments()) != 1 {
+		t.Fatalf("deployment list -o json=%q: %v", listJSON, err)
+	}
+	first := listed.GetDeployments()[0].GetId()
+
+	for _, command := range []string{"redeploy", "rollback"} {
+		out := w.MustLoco(t, dir, deploymentsCommand, command, first, "--yes", "--wait").Stdout
+		id := strings.TrimPrefix(strings.SplitN(out, "\n", 2)[0], "Deployment: ")
+		if !strings.HasPrefix(out, "Deployment: ") || id == "" || id == first {
+			t.Fatalf("deployment %s printed %q, want a new deployment ID", command, out)
+		}
+		if !strings.Contains(out, "running") {
+			t.Errorf("deployment %s --wait did not follow the deployment to running:\n%s", command, out)
+		}
+	}
+}
