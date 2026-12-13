@@ -63,6 +63,17 @@ A deployment is one request to run a version of a service in an environment: a `
 
 A newer deployment never waits for one in flight. It cancels the older deployment's regions that have not started, and replaces the ones that run once its own replicas are ready there, so the previous version serves until then. A new `CreateDeployment` supplies `spec` and optional `regions`; an empty region list uses every enabled region of the selected environment. A redeploy or rollback supplies `trigger` and `source_deployment_id`, without a spec or commit. The API loads the saved snapshot and commit. An empty region list replays every region in that snapshot, including a region since removed from the desired settings. A spec without `health_check` uses the service's health-check default in the selected environment. `remove_health_check` clears that environment's default, so later deployments there run without an HTTP check. Other environments keep their own defaults. Each deployment stores its resolved settings, including its failure policy; later setting changes leave existing deployment snapshots unchanged.
 
+## Redeploy and rollback
+
+`loco deployment redeploy <id>` runs a deployment again, and `loco deployment rollback <id>` puts an earlier deployment back. Both create a new deployment from the stored snapshot of the deployment you name, in the regions it ran in, with its version, settings and variables. The new deployment replaces the current one in each region once its replicas are ready, like any newer deployment. Find the ID with `loco deployment list`.
+
+```sh
+loco deployment redeploy 0199b6c4-5d1e-7f00-8000-000000000001 --wait
+loco deployment rollback 0199b6c4-5d1e-7f00-8000-000000000002 --yes -o json
+```
+
+Both ask for confirmation unless you pass `--yes`, and print the new deployment's ID. `--wait` follows the new deployment like `loco deployment get --follow` and fails if it does not run. With `-o json` the command prints the API's `CreateDeploymentResponse`, followed by one status event per line with `--wait`. The history records the new deployment with the trigger `redeploy` or `rollback`. The dashboard offers the same actions.
+
 ## Restart
 
 `loco resource restart` starts a rolling restart of the current replicas in one environment, preserving the deployment spec and ID. It uses the same `--env` and `LOCO_ENV` selection as scale. Without `--region`, it restarts every region in that environment. Restart requires write access. A restart during a rollout rolls the replicas again.

@@ -122,6 +122,8 @@ type fakePlatform struct {
 	deploymentCanceledBy map[string]string
 	// canceledDeployments lists the IDs CancelDeployment accepted.
 	canceledDeployments []string
+	// createdDeployments lists the requests CreateDeployment accepted.
+	createdDeployments []*deploymentv1.CreateDeploymentRequest
 	// retention holds the workspace's own days; a nil signal uses the limit.
 	retention *workspacev1.RetentionDays
 	// orgs are the organizations ListUserOrgs returns outside login.

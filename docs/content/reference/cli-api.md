@@ -36,7 +36,7 @@ loco config --help
 | `loco deploy` | Deploy from the current directory with API defaults, from a GitHub repository with `--repo`, or build and deploy the services and jobs of `loco.yaml`, building those with `repo` from GitHub unless `--local` is passed |
 | `loco resource` | Inspect and manage applications, and the runs of [jobs](../operations/applications.md#jobs) |
 | `loco build` | List, inspect, follow and cancel builds |
-| `loco deployment` | List a resource's or the workspace's deployments and show one, following it with `--follow` |
+| `loco deployment` | List a resource's or the workspace's deployments, show one (following it with `--follow`), and `redeploy` or `rollback` to one |
 | `loco environment` (`env`) | List, create and delete the workspace's environments |
 | `loco logs [name...]` | Show or follow the logs of every resource in the workspace, or of the named ones |
 | `loco metrics [name...]` | Show the latest CPU, memory, request rate and 5xx error rate of every resource in the workspace, or of the named ones |

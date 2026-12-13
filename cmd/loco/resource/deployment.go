@@ -32,7 +32,12 @@ func BuildDeploymentCmd() *cobra.Command {
 		Short:   "Inspect deployments",
 		Long:    "Commands for the rollouts `loco deploy` and the dashboard start.",
 	}
-	cmd.AddCommand(newDeploymentListCmd(), newDeploymentGetCmd())
+	cmd.AddCommand(
+		newDeploymentListCmd(),
+		newDeploymentGetCmd(),
+		newDeploymentRedeployCmd(),
+		newDeploymentRollbackCmd(),
+	)
 	return cmd
 }
 
@@ -227,7 +232,7 @@ func runDeploymentGet(cmd *cobra.Command, id string) error {
 		return err
 	}
 	if follow {
-		err = followDeployment(ctx, t, cmd.OutOrStdout(), id, asJSON)
+		_, err = followDeployment(ctx, t, cmd.OutOrStdout(), id, asJSON)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -275,10 +280,12 @@ func writeDeploymentDetails(out io.Writer, d *deploymentv1.Deployment) error {
 }
 
 // followDeployment prints the deployment's status when it first arrives and each time it changes,
-// and returns once the deployment has ended.
-func followDeployment(ctx context.Context, t cmdutil.Target, out io.Writer, id string, asJSON bool) error {
+// and returns the deployment once it has ended.
+func followDeployment(
+	ctx context.Context, t cmdutil.Target, out io.Writer, id string, asJSON bool,
+) (*deploymentv1.Deployment, error) {
 	last := deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_UNSPECIFIED
-	_, err := deploywatch.Follow(
+	return deploywatch.Follow(
 		ctx,
 		t.Clients.Deployment,
 		id,
@@ -290,7 +297,6 @@ func followDeployment(ctx context.Context, t cmdutil.Target, out io.Writer, id s
 			return nil
 		},
 	)
-	return err
 }
 
 func writeStatusChange(out io.Writer, event *deploymentv1.WatchDeploymentResponse, asJSON bool) error {

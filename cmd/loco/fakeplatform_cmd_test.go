@@ -72,7 +72,7 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		addFakeResource(ts, api, neg, args)
 	case "deployment":
 		setDeploymentOutcome(ts, api, neg, args)
-	case "restarted", "scaled", "canceled":
+	case "restarted", "scaled", "canceled", "created":
 		checkRecorded(ts, api, neg, args)
 	case "built":
 		checkBuilt(ts, api, neg, args)
@@ -172,9 +172,37 @@ func checkRecorded(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		checkRestarted(ts, api, neg, args)
 	case "scaled":
 		checkScaled(ts, api, neg, args)
+	case "created":
+		checkCreated(ts, api, neg, args)
 	default:
 		checkCanceled(ts, api, neg, args)
 	}
+}
+
+// checkCreated checks that CreateDeployment recorded a request with the trigger and source
+// deployment the arguments name, and with the regions they list.
+func checkCreated(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	if len(args) < 3 {
+		ts.Fatalf("usage: [!] fakeapi created <redeploy|rollback> <source deployment id> [<region>...]")
+	}
+	trigger := deploymentv1.DeploymentTrigger(
+		deploymentv1.DeploymentTrigger_value["DEPLOYMENT_TRIGGER_"+strings.ToUpper(args[1])],
+	)
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	for _, req := range api.platform.createdDeployments {
+		if req.GetTrigger() == trigger && req.GetSourceDeploymentId() == args[2] &&
+			slices.Equal(req.GetRegions(), args[3:]) {
+			if neg {
+				ts.Fatalf("fakeapi: unexpected %s of %s", args[1], args[2])
+			}
+			return
+		}
+	}
+	if neg {
+		return
+	}
+	ts.Fatalf("fakeapi: no %s of %s in %v; created: %v", args[1], args[2], args[3:], api.platform.createdDeployments)
 }
 
 func checkCanceled(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {

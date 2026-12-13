@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
@@ -226,4 +227,25 @@ func (s *fakeDeploymentService) CancelDeployment(
 	defer f.mu.Unlock()
 	f.platform.canceledDeployments = append(f.platform.canceledDeployments, req.GetDeploymentId())
 	return &deploymentv1.CancelDeploymentResponse{}, nil
+}
+
+// fakeCreatedDeploymentID is the ID CreateDeployment returns.
+const fakeCreatedDeploymentID = "dep-new"
+
+func (s *fakeDeploymentService) CreateDeployment(
+	ctx context.Context,
+	req *deploymentv1.CreateDeploymentRequest,
+) (*deploymentv1.CreateDeploymentResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	f := s.api
+	if _, _, err := f.authenticate(
+		connect.Spec{Procedure: deploymentv1connect.DeploymentServiceCreateDeploymentProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.platform.createdDeployments = append(f.platform.createdDeployments, proto.CloneOf(req))
+	return &deploymentv1.CreateDeploymentResponse{DeploymentId: fakeCreatedDeploymentID}, nil
 }
