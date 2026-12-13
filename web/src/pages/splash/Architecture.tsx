@@ -1,5 +1,4 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { parseAsInteger, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -39,10 +38,10 @@ function tabState(auto: boolean, index: number, step: number): string {
 }
 
 function ArchPanel() {
-	const [stepParam, setStepParam] = useQueryState("step", parseAsInteger.withOptions({ history: "replace" }));
+	const [picked, setPicked] = useState<number | null>(null);
 	const [autoStep, setAutoStep] = useState(0);
-	const auto = stepParam === null;
-	const step = auto ? autoStep : Math.max(0, Math.min(STEPS.length - 1, stepParam - 1));
+	const auto = picked === null;
+	const step = picked ?? autoStep;
 	return (
 		<div className="mt-14" id="arch-panel">
 			<div
@@ -57,7 +56,7 @@ function ArchPanel() {
 						role="tab"
 						aria-selected={i === step}
 						onClick={() => {
-							void setStepParam(i + 1);
+							setPicked(i);
 						}}
 						className={cn(
 							"sp-am-tab flex flex-col items-start gap-1.5 p-0 text-left text-fg3 transition-colors duration-200 hover:text-foreground aria-selected:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
@@ -86,9 +85,8 @@ function ArchPanel() {
 }
 
 export function Architecture() {
-	const [open, setOpen] = useQueryState("arch", parseAsStringLiteral(["1"]).withOptions({ history: "replace" }));
-	const [, setStep] = useQueryState("step", parseAsInteger.withOptions({ history: "replace" }));
-	const Chevron = open === null ? ChevronDown : ChevronUp;
+	const [open, setOpen] = useState(false);
+	const Chevron = open ? ChevronUp : ChevronDown;
 	return (
 		<Section id="architecture">
 			<div className="grid items-center gap-14 min-[981px]:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
@@ -109,11 +107,10 @@ export function Architecture() {
 					<div className="mt-6 flex flex-wrap items-center gap-[22px]">
 						<button
 							type="button"
-							aria-expanded={open !== null}
+							aria-expanded={open}
 							aria-controls="arch-panel"
 							onClick={() => {
-								void setOpen(open === null ? "1" : null);
-								if (open !== null) void setStep(null);
+								setOpen(!open);
 							}}
 							className="inline-flex h-[38px] items-center gap-2 rounded-[9px] border border-line2 bg-background px-3.5 text-[14px] font-medium text-foreground hover:bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
 						>
@@ -124,7 +121,7 @@ export function Architecture() {
 					</div>
 				</div>
 			</div>
-			{open !== null && <ArchPanel />}
+			{open && <ArchPanel />}
 		</Section>
 	);
 }
