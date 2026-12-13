@@ -4,7 +4,7 @@ import { BuildService, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import type { Draft } from "@/lib/drafts";
@@ -79,6 +79,26 @@ test("the dialog keeps the chosen repository and name when it is opened again at
 		.toHaveTextContent("acme/api");
 	await expect.element(ask.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("trunk");
 	await expect.element(field("Name")).toHaveValue("storefront");
+});
+
+test("the dialog stays editable when the tab's session storage refuses writes", async () => {
+	const full = {
+		getItem: () => null,
+		setItem: () => {
+			throw new DOMException("full", "QuotaExceededError");
+		},
+		removeItem: () => undefined,
+		clear: () => undefined,
+	};
+	vi.stubGlobal("sessionStorage", full);
+	try {
+		await renderService(fixture());
+		await field("Container image").fill("nginx:1.27");
+		await expect.element(field("Container image")).toHaveValue("nginx:1.27");
+		await expect.element(field("Name")).toHaveValue("nginx");
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 test("a folder typed while a repository lookup runs survives the lookup", async () => {

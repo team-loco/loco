@@ -164,11 +164,15 @@ export function NewService({
 	const configured = useInstallations(orgId).data?.configured !== false;
 	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
 	const kind = repositoryBlocked === null ? requestedKind : "image";
-	const [form, updateForm] = useStoredJSON(formKey(workspaceId), parseForm, "session");
+	// The dialog edits its own copy, saved to the tab's session when storage allows.
+	const [stored, updateStored] = useStoredJSON(formKey(workspaceId), parseForm, "session");
+	const [form, setForm] = useState(stored);
 	const { image, source, editedName } = form;
-	const setForm = (patch: (current: DialogForm) => Partial<DialogForm>) =>
-		updateForm((current) => ({ ...current, ...patch(current) }));
-	const clearForm = () => updateForm(() => null);
+	const editForm = (patch: (current: DialogForm) => Partial<DialogForm>) => {
+		setForm((current) => ({ ...current, ...patch(current) }));
+		updateStored((current) => ({ ...current, ...patch(current) }));
+	};
+	const clearForm = () => updateStored(() => null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
 	const name =
@@ -203,13 +207,13 @@ export function NewService({
 					name={name}
 					taken={taken}
 					onImage={(next) => {
-						setForm(() => ({ image: next }));
+						editForm(() => ({ image: next }));
 					}}
 					onSource={(patch) => {
-						setForm((current) => ({ source: { ...current.source, ...patch } }));
+						editForm((current) => ({ source: { ...current.source, ...patch } }));
 					}}
 					onName={(next) => {
-						setForm(() => ({ editedName: next }));
+						editForm(() => ({ editedName: next }));
 					}}
 					onContinue={() => {
 						const id = crypto.randomUUID();
