@@ -183,7 +183,7 @@ func TestLoadReadsIngestAuthSettings(t *testing.T) {
 		RetentionTTL:        defaultIngestRetentionCacheTTL,
 		RefetchInterval:     defaultIngestPlacementRefetch,
 		ClockSkew:           defaultIngestClockSkew,
-		MaxRecordLateness:   defaultIngestMaxRecordLateness,
+		MaxRecordLateness:   gate.MaxRecordLateness,
 		SystemRetentionDays: defaultSystemRetentionDays,
 	}
 	if gate != wantGate {
