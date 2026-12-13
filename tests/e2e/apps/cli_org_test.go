@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
+	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
 // TestCLIOrgMembersLimitsAndInvitations drives the org member, limits and invitation commands
@@ -16,10 +17,18 @@ func TestCLIOrgMembersLimitsAndInvitations(t *testing.T) {
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	const invitee = "e2e-cli-org@example.com"
-	// org runs a loco org subcommand against the tenant's organization.
+	// run runs loco against the tenant's organization.
+	run := func(args ...string) platform.CLIResult {
+		return w.Loco(t.Context(), dir, []string{"LOCO_ORG=" + w.OrgID}, append([]string{"org"}, args...)...)
+	}
+	// org runs a loco org subcommand and returns its standard output.
 	org := func(args ...string) string {
 		t.Helper()
-		return w.MustLoco(t, dir, append([]string{"org"}, append(args, "--org", w.OrgID)...)...).Stdout
+		result := run(args...)
+		if result.Err != nil {
+			t.Fatalf("loco org %s: %v\n%s", strings.Join(args, " "), result.Err, result.Output())
+		}
+		return result.Stdout
 	}
 
 	var members orgv1.ListOrgMembersResponse
@@ -58,8 +67,7 @@ func TestCLIOrgMembersLimitsAndInvitations(t *testing.T) {
 		t.Errorf("org invitation list still has %q after revoke:\n%s", invitee, text)
 	}
 
-	remove := []string{"org", "member", "remove", "nobody@example.com", "--yes", "--org", w.OrgID}
-	if result := w.Loco(t.Context(), dir, nil, remove...); result.Err == nil {
+	if result := run("member", "remove", "nobody@example.com", "--yes"); result.Err == nil {
 		t.Error("org member remove of a stranger succeeded")
 	}
 }
