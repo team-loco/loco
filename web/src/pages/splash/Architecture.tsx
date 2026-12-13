@@ -117,7 +117,7 @@ export function Architecture() {
 							}}
 							className="inline-flex h-[38px] items-center gap-2 rounded-[9px] border border-line2 bg-background px-3.5 text-[14px] font-medium text-foreground hover:bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
 						>
-							{open === null ? "See how it's built" : "Hide the diagram"}
+							Architecture diagram
 							<Chevron aria-hidden="true" className="size-[15px]" />
 						</button>
 						<MoreLink href={STATUS_URL}>See our uptime</MoreLink>

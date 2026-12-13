@@ -11,11 +11,9 @@ import { Architecture } from "./splash/Architecture";
 import { Compare } from "./splash/Compare";
 import { End } from "./splash/End";
 import { Hero } from "./splash/Hero";
-import { SelfHost } from "./splash/SelfHost";
+import { OpenSource } from "./splash/OpenSource";
 import { SplashFooter } from "./splash/SplashFooter";
 import { SplashNav } from "./splash/SplashNav";
-import { Start } from "./splash/Start";
-import { Telemetry } from "./splash/Telemetry";
 import { Tour } from "./splash/Tour";
 
 export function Splash() {
@@ -48,10 +46,8 @@ export function Splash() {
 			<Hero onSignIn={startSignIn} redirecting={redirecting} />
 			<Tour />
 			<Architecture />
-			<Telemetry />
 			<Compare />
-			<SelfHost />
-			<Start />
+			<OpenSource />
 			<End onSignIn={startSignIn} redirecting={redirecting} />
 			<SplashFooter />
 		</div>

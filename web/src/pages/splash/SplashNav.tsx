@@ -4,11 +4,9 @@ import { GitHubIcon } from "./GitHubIcon";
 import { DOCS_URL, GITHUB_URL } from "./links";
 
 const NAV_LINKS = [
-	{ label: "Regions", href: "#regions" },
 	{ label: "Architecture", href: "#architecture" },
-	{ label: "Telemetry", href: "#telemetry" },
 	{ label: "Compare", href: "#compare" },
-	{ label: "Self-host", href: "#self-host" },
+	{ label: "Open source", href: "#open-source" },
 ] as const;
 
 const LINK_CLASS = "rounded-full px-2.5 py-1.5 transition-colors hover:bg-panel hover:text-foreground";

@@ -168,35 +168,24 @@ test("every link in the top bar points at a section on the page", async () => {
 	const nav = page.getByRole("navigation", { name: "Sections" });
 	await expect.element(nav).toBeVisible();
 	const anchors = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Sections"] a[href^="#"]')];
-	expect(anchors.map((a) => a.textContent)).toEqual(["Regions", "Architecture", "Telemetry", "Compare", "Self-host"]);
+	expect(anchors.map((a) => a.textContent)).toEqual(["Architecture", "Compare", "Open source"]);
 	for (const anchor of anchors) expect(document.querySelector(anchor.getAttribute("href")!)).not.toBeNull();
 });
 
 test("the architecture diagram opens from the address and its steps write the address", async () => {
 	reduceMotion();
 	await renderPublic(<Splash />, signedOutApi());
-	const toggle = page.getByRole("button", { name: "See how it's built" });
+	const toggle = page.getByRole("button", { name: "Architecture diagram" });
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
 	await toggle.click();
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
 	await expect.poll(() => new URLSearchParams(location.search).get("arch")).toBe("1");
 	await page.getByRole("tab", { name: /One command, every region/ }).click();
 	await expect.poll(() => new URLSearchParams(location.search).get("step")).toBe("2");
 	await expect
 		.element(page.getByRole("tab", { name: /One command, every region/ }))
 		.toHaveAttribute("aria-selected", "true");
-	await page.getByRole("button", { name: "Hide the diagram" }).click();
+	await toggle.click();
 	await expect.poll(() => new URLSearchParams(location.search).get("arch")).toBeNull();
 	expect(new URLSearchParams(location.search).get("step")).toBeNull();
-});
-
-test("the sample trace has no controls that lead into the signed-in app", async () => {
-	reduceMotion();
-	await renderPublic(<Splash />, signedOutApi());
-	await expect.element(page.getByRole("tablist", { name: "Trace bottom panel" })).toBeVisible();
-	await expect.element(page.getByRole("tab", { name: /^Logs/ })).toBeVisible();
-	await expect.element(page.getByRole("tab", { name: "Infrastructure" })).not.toBeInTheDocument();
-	await page.getByRole("button", { name: "More for this trace" }).click();
-	await expect.element(page.getByRole("menuitem", { name: /Copy as JSON/ })).toBeVisible();
-	await expect.element(page.getByRole("menuitem", { name: /Download JSON/ })).toBeVisible();
-	await expect.element(page.getByRole("menuitem", { name: /Logs for this trace/ })).not.toBeInTheDocument();
-	await expect.element(page.getByRole("menuitem", { name: /Copy link/ })).not.toBeInTheDocument();
 });
