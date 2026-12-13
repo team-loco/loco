@@ -8,9 +8,12 @@ import (
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 )
 
+// listUse names the list subcommand of each org noun.
+const listUse = "list"
+
 func buildListCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   listUse,
 		Short: "List organizations",
 		Long:  "List all organizations you have access to.",
 		Args:  cobra.NoArgs,

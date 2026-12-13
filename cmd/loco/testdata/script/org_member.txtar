@@ -1,0 +1,53 @@
+# loco org member lists, re-roles and removes members by email.
+fakeapi org 1 acme
+
+exec loco org member list
+stdout 'EMAIL\s+NAME\s+ROLE\s+SCOPES\s+JOINED\s+LAST SIGN-IN'
+stdout 'test@loco.build\s+Test User\s+admin\s+member,read,write,admin\s+2026-01-01'
+stdout 'dev@example.com\s+Dev Example\s+member\s+member\s+2026-02-01\s+never'
+
+exec loco org member list -o json
+stdout '"members":'
+stdout '"email":\s*"dev@example.com"'
+! stdout 'ROLE'
+
+exec loco org member set-role Dev@Example.com admin
+stdout '^Dev@Example.com is now admin\.$'
+exec loco org member list
+stdout 'dev@example.com\s+Dev Example\s+admin'
+
+exec loco org member set-role dev@example.com member -o json
+stdout '^\{\}$'
+exec loco org member list
+stdout 'dev@example.com\s+Dev Example\s+member'
+
+! exec loco org member set-role dev@example.com owner
+stderr '(?i)unknown role "owner"; use admin or member'
+! exec loco org member set-role nobody@example.com admin
+stderr '(?i)no member with that email: nobody@example.com'
+! exec loco org member remove nobody@example.com --yes
+stderr '(?i)no member with that email: nobody@example.com'
+
+# Without --yes a script has no terminal to confirm on.
+! exec loco org member remove dev@example.com
+stderr 'pass --yes'
+exec loco org member list
+stdout 'dev@example.com'
+
+exec loco org member remove dev@example.com --yes
+stdout '^Removed dev@example.com\.$'
+exec loco org member list
+! stdout 'dev@example.com'
+
+exec loco org member remove test@loco.build --yes -o json
+stdout '^\{\}$'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

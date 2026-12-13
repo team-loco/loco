@@ -8,14 +8,14 @@ import (
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 )
 
-func buildRevokeInviteCmd() *cobra.Command {
+func buildInvitationRevokeCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "revoke-invite <id>",
+		Use:   "revoke <id>",
 		Short: "Revoke a pending invitation",
-		Long:  "Revoke a pending invitation by ID. Use 'loco org invitations' to find the ID.",
+		Long:  "Revoke a pending invitation by ID. Use 'loco org invitation list' to find the ID.",
 		Args:  cobra.ExactArgs(1),
 		Example: `  # Revoke an invitation
-  loco org revoke-invite 0198c2d4-1111-7000-8000-000000000001`,
+  loco org invitation revoke 0198c2d4-1111-7000-8000-000000000001`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
