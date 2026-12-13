@@ -16,18 +16,27 @@ stdout '^\{\}$'
 exec loco org list
 stdout 'gamma'
 
-exec loco org invite dev@example.com -o json
+exec loco org invitation create dev@example.com -o json
 stdout '"email":\s*"dev@example.com"'
 stdout '"link":'
 ! stdout 'Invited'
 
-exec loco org invitations -o json
+exec loco org invitation list -o json
 stdout '"invitations":'
 stdout '0198c2d4-1111-7000-8000-000000000001'
 
-exec loco org revoke-invite 0198c2d4-1111-7000-8000-000000000001 -o json
+exec loco org invitation resend 0198c2d4-1111-7000-8000-000000000001
+stdout '^Invitation 0198c2d4-1111-7000-8000-000000000001 resent\.$'
+stdout '^Expires: '
+stdout '^Link: '
+exec loco org invitation resend 0198c2d4-1111-7000-8000-000000000001 -o json
+stdout '"invitation":'
+! exec loco org invitation resend 0198c2d4-1111-7000-8000-0000000000ff
+stderr '(?i)unable to resend invitation'
+
+exec loco org invitation revoke 0198c2d4-1111-7000-8000-000000000001 -o json
 stdout '^\{\}$'
-exec loco org invitations
+exec loco org invitation list
 stdout '^No pending invitations\.$'
 
 exec loco org delete new-beta --yes -o json

@@ -30,6 +30,7 @@ loco config --help
 | `locoadm org limits get`, `set`, `unset` | Show or override an organization's [count limits](../operations/access.md#count-limits) |
 | `loco login`, `loco logout`, `loco whoami` | Sign in to a Loco instance, sign out, show the signed-in user |
 | `loco org`, `loco workspace`, `loco use` | Manage organizations and workspaces and choose the current one |
+| `loco org limits`, `loco org member list\|set-role\|remove`, `loco org invitation list\|create\|resend\|revoke` | Show the organization's [count limits](../operations/access.md#count-limits), manage its [members](../operations/access.md#invite-and-remove-members) by email and its invitations |
 | `loco infra init`, `validate`, `plan`, `apply`, `transfer` | Work with [`loco.yaml`](../deployment/loco-yaml.md) |
 | `loco region list` | List the code and availability of each [region](regions.md) for an environment |
 | `loco deploy` | Deploy from the current directory with API defaults, from a GitHub repository with `--repo`, or build and deploy the services and jobs of `loco.yaml`, building those with `repo` from GitHub unless `--local` is passed |

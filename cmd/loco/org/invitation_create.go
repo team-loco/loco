@@ -8,17 +8,17 @@ import (
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 )
 
-func buildInviteCmd() *cobra.Command {
+func buildInvitationCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "invite <email>",
+		Use:   "create <email>",
 		Short: "Invite someone to an organization",
 		Long:  "Invite an email address to join an organization as a member. The invitation is claimed when they sign in.",
 		Args:  cobra.ExactArgs(1),
 		Example: `  # Invite a teammate to the current organization
-  loco org invite dev@example.com
+  loco org invitation create dev@example.com
 
   # Invite to a specific organization
-  loco org invite dev@example.com --org my-org`,
+  loco org invitation create dev@example.com --org my-org`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {

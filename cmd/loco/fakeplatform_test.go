@@ -124,6 +124,7 @@ type fakePlatform struct {
 	// orgs are the organizations ListUserOrgs returns outside login.
 	orgs        []*orgv1.Organization
 	invitations []*orgv1.Invitation
+	members     []*orgv1.OrgMember
 	tokens      []*tokenv1.Token
 	webhooks    fakeWebhooks
 	workspaces  []*workspacev1.Workspace
@@ -140,6 +141,19 @@ type fakePlatform struct {
 
 func newFakePlatform() *fakePlatform {
 	return &fakePlatform{
+		members: []*orgv1.OrgMember{
+			{
+				User:        &orgv1.User{Id: "1", Email: fakeUserEmail, Name: "Test User"},
+				Scopes:      fakeAdminScopes,
+				JoinedAt:    &timestamppb.Timestamp{Seconds: 1767268800},
+				LastLoginAt: &timestamppb.Timestamp{Seconds: 1798761600},
+			},
+			{
+				User:     &orgv1.User{Id: "2", Email: "dev@example.com", Name: "Dev Example"},
+				Scopes:   fakeMemberScopes,
+				JoinedAt: &timestamppb.Timestamp{Seconds: 1769947200},
+			},
+		},
 		environments: []*environmentv1.Environment{{
 			Id:          fakeEnvironmentID,
 			WorkspaceId: fakeWorkspaceID,

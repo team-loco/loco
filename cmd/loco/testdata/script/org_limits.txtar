@@ -1,0 +1,27 @@
+# loco org limits shows the effective limits and which ones the org overrides.
+fakeapi org 1 acme
+
+exec loco org limits
+stdout 'LIMIT\s+VALUE\s+SOURCE'
+stdout 'workspaces_per_org\s+500\s+override'
+stdout 'members_per_org\s+500\s+default'
+stdout 'Last change by admin@loco.build on .*: large customer'
+
+exec loco org limits -o json
+stdout '"overridden":\s*\['
+stdout '"workspacesPerOrg":\s*500'
+! stdout 'LIMIT'
+
+fakeapi fail GetOrgLimits permission_denied
+! exec loco org limits
+stderr '(?i)unable to get organization limits'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

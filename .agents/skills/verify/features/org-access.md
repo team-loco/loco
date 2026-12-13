@@ -23,7 +23,7 @@ Organization access lets people manage who belongs to an organization and what t
 - Team page: `/org/<org>/team`. Sidebar: Organization section, `Team`. `/team` redirects to the active org's team page.
 - Filters and drawer on the Team page: URL params `ws=<workspace>`, `access=<user>`, `af=all`, `aq=<search>`, `pages=<tokens>`.
 - Invite dialog: `/org/<org>/team?invite=1`. The command menu action `Invite people` opens it.
-- CLI: `loco org list`, `loco org create [name]`, `loco org update <name-or-id>`, `loco org delete <name>`, `loco org invite <email>` (prints `Invited <email>` and `Link: ...`), `loco org invitations`, `loco org revoke-invite <id>`. The CLI has no command for changing a role, removing a member or granting workspace access; those are UI and API only.
+- CLI: `loco org list`, `loco org create [name]`, `loco org update <name-or-id>`, `loco org delete <name>`, `loco org invitation create <email>` (prints `Invited <email>` and `Link: ...`), `loco org invitation list|resend|revoke`, `loco org member list|set-role|remove` (by email) and `loco org limits`. The CLI has no command for granting workspace access; that is UI and API only.
 
 ## Driving it with the tests/ui harness
 

@@ -27,6 +27,7 @@ var (
 )
 
 const (
+	fakeUserEmail         = "test@loco.build"
 	fakeAPIToken          = "test-token"
 	fakeAPIRefreshToken   = "test-refresh-token"
 	fakeAPIRefreshedToken = "refreshed-token"
@@ -65,7 +66,7 @@ func newFakeAPI() *fakeAPI {
 		users: map[string]*userv1.User{
 			fakeAPIToken: {
 				Id:    "1",
-				Email: "test@loco.build",
+				Email: fakeUserEmail,
 				Name:  "Test User",
 			},
 		},

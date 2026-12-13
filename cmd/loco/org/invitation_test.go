@@ -146,7 +146,7 @@ func runInvitationCmd(
 
 func TestInviteReturnsTheLink(t *testing.T) {
 	fake := &invitationServer{}
-	output, err := runInvitationCmd(t, fake, buildInviteCmd, testInviteeEmail)
+	output, err := runInvitationCmd(t, fake, buildInvitationCreateCmd, testInviteeEmail)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestInvitationsListsEveryPage(t *testing.T) {
 			invitation("id-3", "c@acme.test"),
 		},
 	}}
-	output, err := runInvitationCmd(t, fake, buildInvitationsCmd)
+	output, err := runInvitationCmd(t, fake, buildInvitationListCmd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestInvitationsListsEveryPage(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("output = %q", output)
 	}
-	expires := testInvitationExpiry.Format(invitationTimeLayout)
+	expires := testInvitationExpiry.Format(timeLayout)
 	for i, want := range [][]string{
 		{"ID", "EMAIL", "INVITED BY", "EXPIRES"},
 		{"id-1", "a@acme.test", testInviterEmail, expires},
@@ -198,7 +198,7 @@ func TestInvitationsListsEveryPage(t *testing.T) {
 
 func TestInvitationsEmpty(t *testing.T) {
 	fake := &invitationServer{pages: [][]*orgv1.Invitation{nil}}
-	output, err := runInvitationCmd(t, fake, buildInvitationsCmd)
+	output, err := runInvitationCmd(t, fake, buildInvitationListCmd)
 	if err != nil || output != "No pending invitations.\n" {
 		t.Fatalf("output = %q, err = %v", output, err)
 	}
@@ -206,7 +206,7 @@ func TestInvitationsEmpty(t *testing.T) {
 
 func TestRevokeInviteSendsTheID(t *testing.T) {
 	fake := &invitationServer{}
-	output, err := runInvitationCmd(t, fake, buildRevokeInviteCmd, testInvitationID)
+	output, err := runInvitationCmd(t, fake, buildInvitationRevokeCmd, testInvitationID)
 	if err != nil {
 		t.Fatal(err)
 	}

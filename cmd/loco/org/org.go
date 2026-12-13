@@ -4,6 +4,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// timeLayout formats timestamps in the org commands' tables.
+const timeLayout = "2006-01-02 15:04"
+
 // BuildOrgCmd creates the "org" parent command with all subcommands.
 func BuildOrgCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -22,8 +25,15 @@ func BuildOrgCmd() *cobra.Command {
   # Delete an organization
   loco org delete my-org
 
+  # Show the organization's count limits
+  loco org limits
+
+  # List the members and change a role
+  loco org member list
+  loco org member set-role dev@example.com admin
+
   # Invite someone to the current organization
-  loco org invite dev@example.com`,
+  loco org invitation create dev@example.com`,
 	}
 
 	cmd.AddCommand(
@@ -31,9 +41,9 @@ func BuildOrgCmd() *cobra.Command {
 		buildCreateCmd(),
 		buildDeleteCmd(),
 		buildUpdateCmd(),
-		buildInviteCmd(),
-		buildInvitationsCmd(),
-		buildRevokeInviteCmd(),
+		buildLimitsCmd(),
+		buildMemberCmd(),
+		buildInvitationCmd(),
 	)
 
 	return cmd

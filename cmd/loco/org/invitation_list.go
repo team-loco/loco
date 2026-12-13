@@ -12,17 +12,16 @@ import (
 
 const (
 	invitationTablePadding = 2
-	invitationTimeLayout   = "2006-01-02 15:04"
 )
 
-func buildInvitationsCmd() *cobra.Command {
+func buildInvitationListCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "invitations",
+		Use:   listUse,
 		Short: "List pending invitations",
 		Long:  "List the pending invitations of an organization.",
 		Args:  cobra.NoArgs,
 		Example: `  # List pending invitations of the current organization
-  loco org invitations`,
+  loco org invitation list`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			target, err := cmdutil.ResolveLogin(cmd)
 			if err != nil {
@@ -63,7 +62,7 @@ func buildInvitationsCmd() *cobra.Command {
 					invitation.GetId(),
 					invitation.GetEmail(),
 					invitation.GetInvitedBy().GetEmail(),
-					invitation.GetExpiresAt().AsTime().Local().Format(invitationTimeLayout),
+					invitation.GetExpiresAt().AsTime().Local().Format(timeLayout),
 				)
 			}
 			return table.Flush()

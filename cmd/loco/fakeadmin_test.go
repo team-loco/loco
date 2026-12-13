@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -15,6 +17,13 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
+
+var (
+	fakeMemberScopes = []string{"member"}
+	fakeAdminScopes  = []string{"member", "read", "write", "admin"}
+)
+
+var errFakeInvitationNotFound = errors.New("fakeapi: invitation not found")
 
 const (
 	fakeInvitationID     = "0198c2d4-1111-7000-8000-000000000001"
@@ -87,7 +96,7 @@ func (s *fakeOrgService) InviteOrgMember(
 		Id:        fakeInvitationID,
 		OrgId:     req.GetOrgId(),
 		Email:     req.GetEmail(),
-		InvitedBy: &orgv1.User{Email: "test@loco.build"},
+		InvitedBy: &orgv1.User{Email: fakeUserEmail},
 		ExpiresAt: &timestamppb.Timestamp{Seconds: fakeInvitationExpiry},
 		Link:      "https://loco.test/invitations/" + fakeInvitationID,
 	}
@@ -126,6 +135,87 @@ func (s *fakeOrgService) RevokeInvitation(
 		return i.GetId() == req.GetId()
 	})
 	return &orgv1.RevokeInvitationResponse{}, nil
+}
+
+func (s *fakeOrgService) ResendInvitation(
+	ctx context.Context,
+	req *orgv1.ResendInvitationRequest,
+) (*orgv1.ResendInvitationResponse, error) {
+	if err := s.api.authorize(ctx, orgv1connect.OrgServiceResendInvitationProcedure); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	for _, invitation := range s.api.platform.invitations {
+		if invitation.GetId() == req.GetId() {
+			return &orgv1.ResendInvitationResponse{Invitation: invitation}, nil
+		}
+	}
+	return nil, rpcerr.New(connect.CodeNotFound, errFakeInvitationNotFound)
+}
+
+func (s *fakeOrgService) ListOrgMembers(
+	ctx context.Context,
+	_ *orgv1.ListOrgMembersRequest,
+) (*orgv1.ListOrgMembersResponse, error) {
+	if err := s.api.authorize(ctx, orgv1connect.OrgServiceListOrgMembersProcedure); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	return &orgv1.ListOrgMembersResponse{Members: slices.Clone(s.api.platform.members)}, nil
+}
+
+func (s *fakeOrgService) SetOrgMemberRole(
+	ctx context.Context,
+	req *orgv1.SetOrgMemberRoleRequest,
+) (*orgv1.SetOrgMemberRoleResponse, error) {
+	if err := s.api.authorize(ctx, orgv1connect.OrgServiceSetOrgMemberRoleProcedure); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	for _, member := range s.api.platform.members {
+		if member.GetUser().GetId() != req.GetUserId() {
+			continue
+		}
+		member.Scopes = fakeMemberScopes
+		if req.GetRole() == orgv1.OrgRole_ORG_ROLE_ADMIN {
+			member.Scopes = fakeAdminScopes
+		}
+	}
+	return &orgv1.SetOrgMemberRoleResponse{}, nil
+}
+
+func (s *fakeOrgService) RemoveOrgMember(
+	ctx context.Context,
+	req *orgv1.RemoveOrgMemberRequest,
+) (*orgv1.RemoveOrgMemberResponse, error) {
+	if err := s.api.authorize(ctx, orgv1connect.OrgServiceRemoveOrgMemberProcedure); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	s.api.platform.members = slices.DeleteFunc(s.api.platform.members, func(m *orgv1.OrgMember) bool {
+		return m.GetUser().GetId() == req.GetUserId()
+	})
+	return &orgv1.RemoveOrgMemberResponse{}, nil
+}
+
+func (s *fakeOrgService) GetOrgLimits(
+	ctx context.Context,
+	_ *orgv1.GetOrgLimitsRequest,
+) (*orgv1.GetOrgLimitsResponse, error) {
+	if err := s.api.authorize(ctx, orgv1connect.OrgServiceGetOrgLimitsProcedure); err != nil {
+		return nil, err
+	}
+	return &orgv1.GetOrgLimitsResponse{Limits: &orgv1.OrgLimits{
+		Limits:     &configv1.CountLimits{WorkspacesPerOrg: 500, MembersPerOrg: 500, InvitationsPerOrg: 100},
+		Overridden: []string{"workspaces_per_org"},
+		Reason:     "large customer",
+		UpdatedBy:  "admin@loco.build",
+		UpdatedAt:  &timestamppb.Timestamp{Seconds: fakeInvitationExpiry},
+	}}, nil
 }
 
 func (s *fakeResourceService) DeleteResource(
