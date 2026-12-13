@@ -17,6 +17,7 @@ import (
 	"github.com/team-loco/loco/internal/logquery"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -159,6 +160,8 @@ func TestObservability(t *testing.T) {
 	t.Run("QueryLogs filters access logs by attribute with OR and exclusion", o.attributeLogs)
 
 	t.Run("QueryMetrics reports gateway requests, errors, bytes and latency", o.gatewayMetrics)
+
+	t.Run("loco metrics reports the gateway requests", o.cliMetrics)
 
 	t.Run("QueryMetrics returns the fixture's counters to its workspace only", o.counterMetrics)
 
@@ -1210,6 +1213,10 @@ func (o *observed) gatewayMetrics(t *testing.T) {
 }
 
 const (
+	// loco metrics -o json prints one response per column: CPU, memory, requests, errors.
+	cliMetricQueries = 4
+	cliRequestsQuery = 2
+
 	rateAggregation = "rate"
 	maxAggregation  = "max"
 )
@@ -1257,6 +1264,35 @@ func (o *observed) queryGatewayTraffic(
 		}
 	}
 	return traffic, nil
+}
+
+// cliMetrics runs loco metrics against the traffic gatewayMetrics sent: the table names the app, and
+// the request query's response holds its series.
+func (o *observed) cliMetrics(t *testing.T) {
+	const what = "loco metrics to report the app's requests"
+	platform.Eventually(t, telemetryTimeout, what, func(ctx context.Context) error {
+		result := o.w.Loco(ctx, o.dir, nil, "metrics", otelApp, "-o", "json")
+		if result.Err != nil {
+			return result.Err
+		}
+		lines := strings.Split(strings.TrimSpace(result.Stdout), "\n")
+		if len(lines) != cliMetricQueries {
+			return fmt.Errorf("%d responses, want %d:\n%s", len(lines), cliMetricQueries, result.Stdout)
+		}
+		var requests observabilityv1.QueryMetricsResponse
+		if err := protojson.Unmarshal([]byte(lines[cliRequestsQuery]), &requests); err != nil {
+			return err
+		}
+		for _, series := range requests.GetSeries() {
+			if series.GetResourceId() == o.resourceID && len(series.GetPoints()) > 0 {
+				return nil
+			}
+		}
+		return fmt.Errorf("no request series for %s: %s", otelApp, lines[cliRequestsQuery])
+	})
+	if table := o.w.MustLoco(t, o.dir, "metrics").Stdout; !strings.Contains(table, otelApp) {
+		t.Errorf("loco metrics lacks %s:\n%s", otelApp, table)
+	}
 }
 
 func (o *observed) counterMetrics(t *testing.T) {

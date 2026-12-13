@@ -18,7 +18,7 @@ loco events list --help
 
 `loco resource logs --query` prints only the lines that match a [log query](../reference/log-queries.md), such as `loco resource logs api --query 'level:error -path:/healthz'`.
 
-`loco logs` takes the same flags and reads every service and job in the workspace, or the ones it names, such as `loco logs api worker --follow`; each line names its resource when more than one is shown. Like the other `loco resource` commands, it reads one environment: the one `--env` or `LOCO_ENV` names, or the workspace's only environment. `loco traces list` lists recent traces the same way, newest first, and `--follow` keeps printing new ones; `loco traces get <trace-id>` prints a trace's spans as a tree with each span's duration and status.
+`loco logs` takes the same flags and reads every service and job in the workspace, or the ones it names, such as `loco logs api worker --follow`; each line names its resource when more than one is shown. Like the other `loco resource` commands, it reads one environment: the one `--env` or `LOCO_ENV` names, or the workspace's only environment. `loco traces list` lists recent traces the same way, newest first, and `--follow` keeps printing new ones; `loco traces get <trace-id>` prints a trace's spans as a tree with each span's duration and status. `loco metrics` prints one row per resource with its newest CPU, memory, request rate and 5xx error rate, summed over replicas and regions; `--since` sets how far back it looks for a reading, and `--output json` prints the API's responses.
 
 ## Metrics
 

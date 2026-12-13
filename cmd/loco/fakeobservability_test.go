@@ -17,11 +17,19 @@ import (
 
 const fakeTraceAge = 10 * time.Second
 
+// fakeMetrics is how a resource reports: whether it has 5xx responses, whether a second series
+// stopped reporting ten minutes ago, and whether it runs in two regions. Like the API, a query that
+// does not ask for regions separately reads a multi-region resource low: three quarters of the sum.
+type fakeMetrics struct{ errors, stale, regions bool }
+
 // fakeTraces holds the traces the fake serves and what the CLI asked for.
 type fakeTraces struct {
-	summaries []*observabilityv1.TraceSummary
-	spans     map[string][]*observabilityv1.TraceSpan
-	scopes    []*observabilityv1.Scope
+	// metrics holds the resources that report metrics.
+	metrics     map[string]fakeMetrics
+	metricScope []*observabilityv1.Scope
+	summaries   []*observabilityv1.TraceSummary
+	spans       map[string][]*observabilityv1.TraceSpan
+	scopes      []*observabilityv1.Scope
 }
 
 func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
@@ -35,13 +43,31 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 			ts.Fatalf("fakeapi: no service %q", args[1])
 		}
 		api.platform.traces.add(id, args[2])
+	case "metrics":
+		if neg || len(args) < 2 {
+			ts.Fatalf("usage: fakeapi metrics <service> [errors] [stale] [regions] [stale]")
+		}
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		id, ok := api.platform.resourceID(args[1])
+		if !ok {
+			ts.Fatalf("fakeapi: no service %q", args[1])
+		}
+		if api.platform.traces.metrics == nil {
+			api.platform.traces.metrics = map[string]fakeMetrics{}
+		}
+		api.platform.traces.metrics[id] = fakeMetrics{
+			errors:  slices.Contains(args[2:], "errors"),
+			stale:   slices.Contains(args[2:], "stale"),
+			regions: slices.Contains(args[2:], "regions"),
+		}
 	case "tail-ends":
 		requireArgs(ts, neg, args, 1, "fakeapi tail-ends")
 		api.mu.Lock()
 		api.platform.tailEnds = true
 		api.mu.Unlock()
 	case "telemetry-scope":
-		requireArgs(ts, neg, args, 3, "fakeapi telemetry-scope <logs|traces> <environment>")
+		requireArgs(ts, neg, args, 3, "fakeapi telemetry-scope <logs|traces|metrics> <environment>")
 		checkTelemetryScope(ts, api, args[1], args[2])
 	default:
 		return false
@@ -95,6 +121,10 @@ func checkTelemetryScope(ts *testscript.TestScript, api *fakeAPI, kind, env stri
 	case "logs":
 		if queries := api.platform.logQueries; len(queries) > 0 {
 			scope = queries[len(queries)-1].GetScope()
+		}
+	case "metrics":
+		if scopes := api.platform.traces.metricScope; len(scopes) > 0 {
+			scope = scopes[len(scopes)-1]
 		}
 	case "traces":
 		if scopes := api.platform.traces.scopes; len(scopes) > 0 {
@@ -177,4 +207,72 @@ func (s *fakeProxyService) GetTrace(
 	defer f.mu.Unlock()
 	f.platform.traces.scopes = append(f.platform.traces.scopes, req.GetScope())
 	return &observabilityv1.GetTraceResponse{Spans: f.platform.traces.spans[req.GetParams().GetTraceId()]}, nil
+}
+
+// fakeMetricValues are the newest readings of a resource that reports metrics; an older reading of
+// each is half as large.
+var fakeMetricValues = map[string]float64{
+	"k8s.pod.cpu.usage":             0.25,
+	"k8s.pod.memory.working_set":    256 << 20,
+	"cluster.upstream_rq_completed": 12.5,
+	"cluster.upstream_rq_xx":        0.5,
+}
+
+func (s *fakeProxyService) QueryMetrics(
+	ctx context.Context,
+	req *observabilityv1.QueryMetricsRequest,
+) (*observabilityv1.QueryMetricsResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	f := s.api
+	if _, _, err := f.authenticate(
+		connect.Spec{Procedure: observabilityv1connect.ObservabilityServiceQueryMetricsProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	traces := &f.platform.traces
+	traces.metricScope = append(traces.metricScope, req.GetScope())
+	params := req.GetParams()
+	value, ok := fakeMetricValues[params.GetMetricName()]
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown metric "+params.GetMetricName())
+	}
+	var series []*observabilityv1.MetricSeries
+	for _, id := range f.platform.scopeResourceIDs(req.GetScope()) {
+		reporting, reports := traces.metrics[id]
+		if !reports || (params.GetMetricName() == "cluster.upstream_rq_xx" && !reporting.errors) {
+			continue
+		}
+		end := params.GetEndTime().AsTime()
+		point := func(v float64) []*observabilityv1.MetricPoint {
+			return []*observabilityv1.MetricPoint{
+				{Timestamp: timestamppb.New(end.Add(-2 * time.Minute)), Value: v / 2},
+				{Timestamp: timestamppb.New(end.Add(-time.Minute)), Value: v},
+			}
+		}
+		switch {
+		case reporting.regions && req.GetParams().GetByRegion():
+			for _, region := range []string{"us-west", "eu-west"} {
+				series = append(series, &observabilityv1.MetricSeries{
+					ResourceId: id,
+					Labels:     map[string]string{"loco.region": region},
+					Points:     point(value),
+				})
+			}
+		case reporting.regions:
+			series = append(series, &observabilityv1.MetricSeries{ResourceId: id, Points: point(value * 1.5)})
+		default:
+			series = append(series, &observabilityv1.MetricSeries{ResourceId: id, Points: point(value)})
+		}
+		if reporting.stale {
+			old := &observabilityv1.MetricPoint{Timestamp: timestamppb.New(end.Add(-10 * time.Minute)), Value: 1000}
+			series = append(series, &observabilityv1.MetricSeries{
+				ResourceId: id,
+				Points:     []*observabilityv1.MetricPoint{old},
+			})
+		}
+	}
+	return &observabilityv1.QueryMetricsResponse{Series: series}, nil
 }
