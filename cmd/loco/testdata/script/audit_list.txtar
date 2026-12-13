@@ -34,7 +34,9 @@ stdout -count=1 '^2026-12-0'
 # --resource takes a service name in the workspace, or an ID.
 exec loco audit list --resource web
 stdout -count=2 '^2026-12-0'
-! stdout 'org'
+! stdout 'org_member.removed|org.suspended'
+stdout 'secret.set'
+stdout 'deployment.requested'
 
 # Time range: start inclusive, end exclusive.
 exec loco audit list --since 2026-12-02T09:00:00Z --until 2026-12-04T09:00:00Z
@@ -47,7 +49,7 @@ exec loco audit list --since 24h
 stdout -count=1 'secret.unset'
 stdout -count=1 '^20'
 
-# --limit pages through the API's pages and stops at the limit.
+# --limit caps the records shown.
 exec loco audit list --limit 2
 stdout -count=2 '^20'
 exec loco audit list -n 4
@@ -66,6 +68,11 @@ stderr '(?i)--since: "soon" is neither a duration'
 stderr '(?i)--limit must be at least 1'
 ! exec loco audit list --resource missing
 stderr '(?i)service "missing" not found'
+
+# A --workspace ID goes to the API as given, without a lookup of the caller's workspaces.
+fakeapi audit-record 2026-11-30T09:00:00Z workspace.created user Ada workspace other email=ada@acme.test workspace=33333333-3333-3333-3333-333333333333
+exec loco audit list --workspace 33333333-3333-3333-3333-333333333333 --action workspace.created --action org.suspended
+stdout -count=2 '^20'
 
 exec loco audit list --action nothing.here
 stdout '^No audit records match\.$'

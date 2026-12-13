@@ -85,11 +85,11 @@ func runList(cmd *cobra.Command, f listFlags) error {
 	}
 
 	ctx := cmd.Context()
-	login, err := cmdutil.ResolveLogin(cmd)
+	t, err := cmdutil.ResolveLogin(cmd)
 	if err != nil {
 		return err
 	}
-	orgID, err := cmdutil.ResolveOrgID(cmd, login.Clients)
+	orgID, err := cmdutil.ResolveOrgID(cmd, t.Clients)
 	if err != nil {
 		return err
 	}
@@ -102,13 +102,13 @@ func runList(cmd *cobra.Command, f listFlags) error {
 		ActorType: f.actorType,
 		PageSize:  int32(min(f.limit, maxPageSize)),
 	}
-	if err = scopeRequest(cmd, req, f.resource); err != nil {
+	if err = scopeRequest(cmd, t, req, f.resource); err != nil {
 		return err
 	}
 
 	records, err := paginate.First(f.limit, func(token string) ([]*auditv1.AuditRecord, string, error) {
 		req.PageToken = token
-		resp, listErr := login.Clients.Audit.ListAudit(ctx, req)
+		resp, listErr := t.Clients.Audit.ListAudit(ctx, req)
 		if listErr != nil {
 			return nil, "", listErr
 		}
@@ -136,38 +136,41 @@ func runList(cmd *cobra.Command, f listFlags) error {
 	return w.Flush()
 }
 
-// scopeRequest narrows req to the --workspace and --resource the command names.
-func scopeRequest(cmd *cobra.Command, req *auditv1.ListAuditRequest, resource string) error {
-	workspaceFlag, err := cmd.Flags().GetString("workspace")
+// scopeRequest narrows req to the --workspace and --resource the command names. A workspace ID goes
+// to the API as given, so an admin can read a workspace they are not a member of.
+func scopeRequest(cmd *cobra.Command, t cmdutil.Target, req *auditv1.ListAuditRequest, resource string) error {
+	workspace, err := cmd.Flags().GetString("workspace")
 	if err != nil {
 		return fmt.Errorf("error reading workspace flag: %w", err)
 	}
-	if workspaceFlag == "" && !isNamedResource(resource) {
-		req.ResourceId = resource
-		return nil
-	}
-	t, err := cmdutil.ResolveTarget(cmd.Context(), cmd)
-	if err != nil {
-		return err
-	}
-	if workspaceFlag != "" {
-		req.WorkspaceId = t.WorkspaceID
-	}
-	if isNamedResource(resource) {
-		found, err := t.Service(cmd.Context(), resource)
-		if err != nil {
+	named := isName(resource)
+	if _, parseErr := uuid.Parse(workspace); parseErr == nil {
+		t.WorkspaceID = workspace
+	} else if workspace != "" || named {
+		if t, err = t.WithWorkspace(cmd.Context(), cmd); err != nil {
 			return err
 		}
-		req.ResourceId = found.GetId()
+	}
+	if workspace != "" {
+		req.WorkspaceId = t.WorkspaceID
+	}
+	req.ResourceId = resource
+	if named {
+		service, serviceErr := t.Service(cmd.Context(), resource)
+		if serviceErr != nil {
+			return serviceErr
+		}
+		req.ResourceId = service.GetId()
 	}
 	return nil
 }
 
-func isNamedResource(resource string) bool {
-	if resource == "" {
+// isName reports whether ref is a name rather than an ID; empty is neither.
+func isName(ref string) bool {
+	if ref == "" {
 		return false
 	}
-	_, err := uuid.Parse(resource)
+	_, err := uuid.Parse(ref)
 	return err != nil
 }
 
