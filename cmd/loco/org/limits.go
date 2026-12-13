@@ -57,7 +57,7 @@ func buildLimitsCmd() *cobra.Command {
 			if limits.GetReason() != "" {
 				fmt.Fprintf(cmd.OutOrStdout(), "\nLast change by %s on %s: %s\n",
 					limits.GetUpdatedBy(),
-					limits.GetUpdatedAt().AsTime().Local().Format(invitationTimeLayout),
+					limits.GetUpdatedAt().AsTime().Local().Format(timeLayout),
 					limits.GetReason(),
 				)
 			}

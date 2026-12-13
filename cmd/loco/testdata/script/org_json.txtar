@@ -34,12 +34,6 @@ stdout '"invitation":'
 ! exec loco org invitation resend 0198c2d4-1111-7000-8000-0000000000ff
 stderr '(?i)unable to resend invitation'
 
-# The former names still work.
-exec loco org invitations
-stdout 'dev@example.com'
-exec loco org invite other@example.com
-stdout '^Invited other@example.com$'
-
 exec loco org invitation revoke 0198c2d4-1111-7000-8000-000000000001 -o json
 stdout '^\{\}$'
 exec loco org invitation list

@@ -65,7 +65,7 @@ func buildMemberListCmd() *cobra.Command {
 			for _, member := range members {
 				lastSignIn := "never"
 				if member.GetLastLoginAt() != nil {
-					lastSignIn = member.GetLastLoginAt().AsTime().Local().Format(invitationTimeLayout)
+					lastSignIn = member.GetLastLoginAt().AsTime().Local().Format(timeLayout)
 				}
 				fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n",
 					member.GetUser().GetEmail(),

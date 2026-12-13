@@ -12,7 +12,6 @@ import (
 
 const (
 	invitationTablePadding = 2
-	invitationTimeLayout   = "2006-01-02 15:04"
 )
 
 func buildInvitationListCmd() *cobra.Command {
@@ -63,7 +62,7 @@ func buildInvitationListCmd() *cobra.Command {
 					invitation.GetId(),
 					invitation.GetEmail(),
 					invitation.GetInvitedBy().GetEmail(),
-					invitation.GetExpiresAt().AsTime().Local().Format(invitationTimeLayout),
+					invitation.GetExpiresAt().AsTime().Local().Format(timeLayout),
 				)
 			}
 			return table.Flush()

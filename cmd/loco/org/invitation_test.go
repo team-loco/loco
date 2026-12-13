@@ -183,7 +183,7 @@ func TestInvitationsListsEveryPage(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("output = %q", output)
 	}
-	expires := testInvitationExpiry.Format(invitationTimeLayout)
+	expires := testInvitationExpiry.Format(timeLayout)
 	for i, want := range [][]string{
 		{"ID", "EMAIL", "INVITED BY", "EXPIRES"},
 		{"id-1", "a@acme.test", testInviterEmail, expires},

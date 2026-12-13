@@ -45,7 +45,7 @@ func buildInvitationResendCmd() *cobra.Command {
 			}
 			invitation := resp.GetInvitation()
 			fmt.Fprintf(cmd.OutOrStdout(), "Invitation %s resent.\n", args[0])
-			expires := invitation.GetExpiresAt().AsTime().Local().Format(invitationTimeLayout)
+			expires := invitation.GetExpiresAt().AsTime().Local().Format(timeLayout)
 			fmt.Fprintf(cmd.OutOrStdout(), "Expires: %s\n", expires)
 			fmt.Fprintf(cmd.OutOrStdout(), "Link: %s\n", invitation.GetLink())
 			return nil
@@ -53,12 +53,5 @@ func buildInvitationResendCmd() *cobra.Command {
 	}
 	cmd.Flags().String("host", "", "API host URL")
 	cmdutil.AddOutputFlag(cmd)
-	return cmd
-}
-
-// hidden keeps a command reachable under a former name without listing it in help.
-func hidden(cmd *cobra.Command, use string) *cobra.Command {
-	cmd.Use = use
-	cmd.Hidden = true
 	return cmd
 }

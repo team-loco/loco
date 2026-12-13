@@ -4,6 +4,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// timeLayout formats timestamps in the org commands' tables.
+const timeLayout = "2006-01-02 15:04"
+
 // BuildOrgCmd creates the "org" parent command with all subcommands.
 func BuildOrgCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -41,9 +44,6 @@ func BuildOrgCmd() *cobra.Command {
 		buildLimitsCmd(),
 		buildMemberCmd(),
 		buildInvitationCmd(),
-		hidden(buildInvitationCreateCmd(), "invite <email>"),
-		hidden(buildInvitationListCmd(), "invitations"),
-		hidden(buildInvitationRevokeCmd(), "revoke-invite <id>"),
 	)
 
 	return cmd
