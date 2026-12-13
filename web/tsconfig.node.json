@@ -11,6 +11,8 @@
 		"dev-proxy.ts",
 		"preview.ts",
 		"env-plugin.ts",
+		"static-not-found-css.ts",
+		"static-not-found-css.test.ts",
 		"vendor-chunks.ts",
 		"vendor-chunks.test.ts",
 		"vitest.browser.config.ts"
