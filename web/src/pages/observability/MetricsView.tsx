@@ -118,7 +118,7 @@ export function MetricsView() {
 	const { workspaceId, environmentId, environmentLoading, resourcesLoading, tokens, text, setQuery, range, goTo } =
 		useObs();
 	const transport = useTransport();
-	const [prefs, setPrefs] = useQueryStates(PREFS);
+	const [prefs, setPrefs] = useQueryStates(PREFS, { history: "replace" });
 	const [path, setPath] = useState("");
 	const [pathInput, setPathInput] = useState("");
 	const [deploymentId, setDeploymentId] = useState<string | null>(null);

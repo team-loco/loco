@@ -432,7 +432,7 @@ export function JobPage({
 								error={activityQuery.error}
 								onRetry={activityQuery.refetch}
 								range={chartRange}
-								onRange={(next) => void setParams({ runs: next })}
+								onRange={(next) => void setParams({ runs: next }, { history: "replace" })}
 								startMs={startMs}
 								selectedRunId={runId}
 								firstRun={nextLabel}

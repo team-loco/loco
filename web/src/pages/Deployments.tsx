@@ -30,7 +30,7 @@ const filterParser = parseAsStringLiteral(FILTERS).withDefault(ALL_DEPLOYMENTS).
 export function Deployments() {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const { active, isLoading } = useEnvironments();
-	const [filter, setFilter] = useQueryState("deploys", filterParser);
+	const [filter, setFilter] = useQueryState("deploys", filterParser.withOptions({ history: "replace" }));
 	if (isLoading) return <PageLoading />;
 	if (active === undefined)
 		return (

@@ -53,7 +53,7 @@ export function RecentDeployments({
 	nowMs: number;
 }) {
 	const navigate = useNavigate();
-	const [filter, setFilter] = useQueryState("deploys", deploysParser);
+	const [filter, setFilter] = useQueryState("deploys", deploysParser.withOptions({ history: "replace" }));
 	const startTime = msToTimestamp(nowMs - DEPLOYMENT_WINDOW_MS);
 	const listed = useQuery(
 		listDeployments,
