@@ -11,11 +11,11 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-//go:embed application_not_found.html application_logo.svg
+//go:embed application_not_found.html application_logo.svg tokens.css
 var applicationNotFoundAssets embed.FS
 
 var applicationNotFoundPage = template.Must(
-	template.ParseFS(applicationNotFoundAssets, "application_not_found.html", "application_logo.svg"),
+	template.ParseFS(applicationNotFoundAssets, "application_not_found.html", "application_logo.svg", "tokens.css"),
 )
 
 func (s *DomainServer) ApplicationNotFound(w http.ResponseWriter, r *http.Request) {

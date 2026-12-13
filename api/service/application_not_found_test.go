@@ -23,6 +23,21 @@ func TestApplicationNotFoundLogo(t *testing.T) {
 	}
 }
 
+func TestApplicationNotFoundTokens(t *testing.T) {
+	t.Parallel()
+	canonical, err := os.ReadFile("../../web/src/tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded, err := applicationNotFoundAssets.ReadFile("tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(canonical) != string(embedded) {
+		t.Fatal("api/service/tokens.css differs from web/src/tokens.css; run `mise run design:copy`")
+	}
+}
+
 func TestApplicationNotFound(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

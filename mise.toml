@@ -195,6 +195,10 @@ dir = "web"
 env = { _.source = "dev/stack.sh" }
 run = "bun run dev"
 
+[tasks."design:copy"]
+description = "Copy web/src/tokens.css to api/service/tokens.css for the application-not-found page"
+run = "cp web/src/tokens.css api/service/tokens.css"
+
 [tasks."ui:staging"]
 description = "Run only the local UI against staging using the CLI login"
 dir = "cmd"

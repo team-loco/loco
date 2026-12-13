@@ -7,22 +7,9 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #ffffff;
-      --fg: #18181b;
-      --fg2: #45454a;
-      --fg3: #66666c;
-      --brand: #2455eb;
       --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f0f11;
-        --fg: #ececef;
-        --fg2: #b6b6bd;
-        --fg3: #8b8b94;
-        --brand: #7b9cff;
-      }
-    }
+    {{template "tokens.css"}}
     body {
       margin: 0;
       min-height: 100dvh;
