@@ -109,8 +109,7 @@ export function SourceFields({
 			<Field
 				label="Account"
 				aside={
-					canConnect &&
-					!connect.unavailable && (
+					canConnect && !connect.unavailable ? (
 						<Button
 							type="button"
 							variant="ghost"
@@ -122,7 +121,7 @@ export function SourceFields({
 						>
 							<SettingsIcon />
 						</Button>
-					)
+					) : undefined
 				}
 			>
 				<SearchSelect

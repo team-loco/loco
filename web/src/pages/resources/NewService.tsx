@@ -113,7 +113,7 @@ export function NewService({
 	workspaceId,
 	env,
 	loading,
-	kind,
+	kind: requestedKind,
 	onKind,
 	onClose,
 	onCreated,
@@ -128,6 +128,8 @@ export function NewService({
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
+	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
+	const kind = repositoryAvailable ? requestedKind : "image";
 	const [image, setImage] = useState("");
 	const [source, setSource] = useState(EMPTY_SOURCE);
 	const [editedName, setEditedName] = useState<string | null>(null);
@@ -222,11 +224,11 @@ function ImageStep({
 	const repositoryAvailable = useInstallations(orgId).data?.configured !== false;
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
-	const error = fromImage ? imageError(image) : firstSourceError(sourceErrors(source));
-	const shown =
-		fromImage && edited && error !== null && image.trim() !== ""
-			? "Use registry/repository:tag or an @sha256 digest."
-			: null;
+	const imageErr = fromImage ? imageError(image) : null;
+	const pathErrors = { ...sourceErrors(source), repository: null, branch: null };
+	const error = fromImage ? imageErr : firstSourceError(sourceErrors(source));
+	const imageTyped = edited && image.trim() !== "";
+	const shown = imageTyped && imageErr !== null ? "Use registry/repository:tag or an @sha256 digest." : null;
 	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
 
 	const waiting = scopes.isLoading || loading;
@@ -289,7 +291,15 @@ function ImageStep({
 						/>
 					</Field>
 				)}
-				{!fromImage && <SourceFields orgId={orgId} workspaceId={workspaceId} value={source} onChange={onSource} />}
+				{!fromImage && (
+					<SourceFields
+						orgId={orgId}
+						workspaceId={workspaceId}
+						value={source}
+						errors={pathErrors}
+						onChange={onSource}
+					/>
+				)}
 				{error === null && (
 					<Field label="Name" error={nameErr}>
 						<Input

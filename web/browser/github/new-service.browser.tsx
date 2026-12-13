@@ -63,6 +63,17 @@ test("Repository picks the repository in the dialog, names the service after it 
 	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("main");
 });
 
+test("a bad folder in the dialog says why Continue is off", async () => {
+	await renderService(fixture());
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await ask.getByRole("button", { name: "Repository", exact: true }).nth(1).click();
+	await page.getByRole("option", { name: /acme\/web/ }).click();
+	await field("Folder").fill("/x");
+	await expect.element(ask.getByText("The folder must be relative to the repository")).toBeVisible();
+	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+});
+
 test("the gear next to Account starts a GitHub connection to change access", async () => {
 	const service = fixture();
 	service.api.on(GitHubService, {
