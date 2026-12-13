@@ -17,10 +17,14 @@ import (
 
 const fakeTraceAge = 10 * time.Second
 
+// fakeMetrics is how a resource reports: whether it has 5xx responses, and whether a second series
+// stopped reporting ten minutes ago.
+type fakeMetrics struct{ errors, stale bool }
+
 // fakeTraces holds the traces the fake serves and what the CLI asked for.
 type fakeTraces struct {
-	// metrics holds the resources that report metrics, and whether they have 5xx responses.
-	metrics     map[string]bool
+	// metrics holds the resources that report metrics.
+	metrics     map[string]fakeMetrics
 	metricScope []*observabilityv1.Scope
 	summaries   []*observabilityv1.TraceSummary
 	spans       map[string][]*observabilityv1.TraceSpan
@@ -39,8 +43,8 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 		}
 		api.platform.traces.add(id, args[2])
 	case "metrics":
-		if neg || len(args) < 2 || len(args) > 3 {
-			ts.Fatalf("usage: fakeapi metrics <service> [errors]")
+		if neg || len(args) < 2 {
+			ts.Fatalf("usage: fakeapi metrics <service> [errors] [stale] [stale]")
 		}
 		api.mu.Lock()
 		defer api.mu.Unlock()
@@ -49,9 +53,12 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 			ts.Fatalf("fakeapi: no service %q", args[1])
 		}
 		if api.platform.traces.metrics == nil {
-			api.platform.traces.metrics = map[string]bool{}
+			api.platform.traces.metrics = map[string]fakeMetrics{}
 		}
-		api.platform.traces.metrics[id] = len(args) > 2 && args[2] == "errors"
+		api.platform.traces.metrics[id] = fakeMetrics{
+			errors: slices.Contains(args[2:], "errors"),
+			stale:  slices.Contains(args[2:], "stale"),
+		}
 	case "tail-ends":
 		requireArgs(ts, neg, args, 1, "fakeapi tail-ends")
 		api.mu.Lock()
@@ -232,8 +239,8 @@ func (s *fakeProxyService) QueryMetrics(
 	}
 	var series []*observabilityv1.MetricSeries
 	for _, id := range f.platform.scopeResourceIDs(req.GetScope()) {
-		hasErrors, reports := traces.metrics[id]
-		if !reports || (params.GetMetricName() == "cluster.upstream_rq_xx" && !hasErrors) {
+		reporting, reports := traces.metrics[id]
+		if !reports || (params.GetMetricName() == "cluster.upstream_rq_xx" && !reporting.errors) {
 			continue
 		}
 		end := params.GetEndTime().AsTime()
@@ -244,6 +251,13 @@ func (s *fakeProxyService) QueryMetrics(
 				{Timestamp: timestamppb.New(end.Add(-time.Minute)), Value: value},
 			},
 		})
+		if reporting.stale {
+			old := &observabilityv1.MetricPoint{Timestamp: timestamppb.New(end.Add(-10 * time.Minute)), Value: 1000}
+			series = append(series, &observabilityv1.MetricSeries{
+				ResourceId: id,
+				Points:     []*observabilityv1.MetricPoint{old},
+			})
+		}
 	}
 	return &observabilityv1.QueryMetricsResponse{Series: series}, nil
 }

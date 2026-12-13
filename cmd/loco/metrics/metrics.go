@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/internal/paginate"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -129,69 +131,41 @@ func run(cmd *cobra.Command, names []string) error {
 		return nil
 	}
 
-	table, err := buildTable(ctx, s, names, latest)
-	if err != nil {
+	resources := s.Resources
+	if len(names) == 0 {
+		if resources, err = listResources(ctx, s); err != nil {
+			return err
+		}
+	}
+	if len(resources) == 0 {
+		_, err = fmt.Fprintln(out, "No resources.")
 		return err
 	}
-	if len(table) == 0 {
-		_, err = fmt.Fprintf(out, "No metrics in the last %s.\n", since)
-		return err
-	}
-	return printTable(out, table)
+	return printTable(out, resources, latest)
 }
 
-type row struct {
-	slug  string
-	cells []string
-}
-
-// buildTable makes a row per resource that has a reading, and per named resource. Named resources
-// keep the order they were named in, others sort by slug.
-func buildTable(
-	ctx context.Context,
-	s cmdutil.TelemetryScope,
-	names []string,
-	latest []map[string]float64,
-) ([]row, error) {
-	cells := map[string][]string{}
-	for _, resource := range s.Resources {
-		cells[resource.GetId()] = make([]string, len(columns))
-	}
-	for i, values := range latest {
-		for id, value := range values {
-			if cells[id] == nil {
-				cells[id] = make([]string, len(columns))
-			}
-			cells[id][i] = columns[i].format(value)
+// listResources lists the environment's resources by slug.
+func listResources(ctx context.Context, s cmdutil.TelemetryScope) ([]*resourcev1.Resource, error) {
+	resources, err := paginate.All(func(token string) ([]*resourcev1.Resource, string, error) {
+		resp, listErr := s.Clients.Resource.ListWorkspaceResources(ctx, &resourcev1.ListWorkspaceResourcesRequest{
+			WorkspaceId:   s.WorkspaceID,
+			EnvironmentId: s.Environment.GetId(),
+			PageToken:     token,
+		})
+		if listErr != nil {
+			return nil, "", listErr
 		}
-	}
-	resourceNames := s.ResourceNames(s.Resources)
-	table := make([]row, 0, len(cells))
-	for id, rowCells := range cells {
-		slug, err := resourceNames.Slug(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		// A resource with requests and no 5xx series has no errors.
-		if rowCells[requestsColumn] != "" && rowCells[errorsColumn] == "" {
-			rowCells[errorsColumn] = formatRate(0)
-		}
-		table = append(table, row{slug: slug, cells: rowCells})
-	}
-	order := make([]string, len(names))
-	for i, resource := range s.Resources {
-		order[i] = resource.GetSlug()
-	}
-	slices.SortFunc(table, func(a, b row) int {
-		if len(names) > 0 {
-			return slices.Index(order, a.slug) - slices.Index(order, b.slug)
-		}
-		return strings.Compare(a.slug, b.slug)
+		return resp.GetResources(), resp.GetNextPageToken(), nil
 	})
-	return table, nil
+	if err != nil {
+		return nil, fmt.Errorf("list resources: %w", err)
+	}
+	slices.SortFunc(resources, func(a, b *resourcev1.Resource) int { return strings.Compare(a.GetSlug(), b.GetSlug()) })
+	return resources, nil
 }
 
-func printTable(out io.Writer, table []row) error {
+// printTable prints a row per resource; a column with no reading shows "-".
+func printTable(out io.Writer, resources []*resourcev1.Resource, latest []map[string]float64) error {
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	headers := make([]string, 1, 1+len(columns))
 	headers[0] = "RESOURCE"
@@ -199,25 +173,43 @@ func printTable(out io.Writer, table []row) error {
 		headers = append(headers, col.header)
 	}
 	fmt.Fprintln(w, strings.Join(headers, "\t"))
-	for _, r := range table {
-		cells := []string{r.slug}
-		for _, cell := range r.cells {
-			cells = append(cells, orDash(cell))
+	for _, resource := range resources {
+		cells := []string{resource.GetSlug()}
+		for i, col := range columns {
+			value, ok := latest[i][resource.GetId()]
+			// A resource with requests and no 5xx series has no errors.
+			if _, served := latest[requestsColumn][resource.GetId()]; i == errorsColumn && !ok && served {
+				value, ok = 0, true
+			}
+			if ok {
+				cells = append(cells, col.format(value))
+			} else {
+				cells = append(cells, "-")
+			}
 		}
 		fmt.Fprintln(w, strings.Join(cells, "\t"))
 	}
 	return w.Flush()
 }
 
-// latestByResource returns each resource's newest point, adding up a resource's series.
+// latestByResource returns each resource's newest reading: the sum of its series that reach its newest
+// timestamp, so a series that stopped reporting earlier does not count.
 func latestByResource(series []*observabilityv1.MetricSeries) map[string]float64 {
+	newest := map[string]time.Time{}
 	latest := map[string]float64{}
 	for _, s := range series {
 		points := s.GetPoints()
 		if len(points) == 0 {
 			continue
 		}
-		latest[s.GetResourceId()] += points[len(points)-1].GetValue()
+		last := points[len(points)-1]
+		id, at := s.GetResourceId(), last.GetTimestamp().AsTime()
+		switch {
+		case at.After(newest[id]):
+			newest[id], latest[id] = at, last.GetValue()
+		case at.Equal(newest[id]):
+			latest[id] += last.GetValue()
+		}
 	}
 	return latest
 }
@@ -236,11 +228,4 @@ func formatMemory(bytes float64) string {
 
 func formatRate(perSecond float64) string {
 	return fmt.Sprintf("%.2f", perSecond)
-}
-
-func orDash(value string) string {
-	if value == "" {
-		return "-"
-	}
-	return value
 }

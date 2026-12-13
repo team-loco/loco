@@ -4,13 +4,13 @@ fakeapi seed app
 fakeapi resource worker
 fakeapi resource idle
 fakeapi metrics app errors
-fakeapi metrics worker
+fakeapi metrics worker stale
 
 exec loco metrics
 stdout '^RESOURCE +CPU +MEMORY +REQUESTS/S +ERRORS/S$'
 stdout '^app +250m +256Mi +12.50 +0.50$'
 stdout '^worker +250m +256Mi +12.50 +0.00$'
-! stdout idle
+stdout '^idle +- +- +- +-$'
 fakeapi telemetry-scope metrics production
 
 exec loco metrics worker idle
