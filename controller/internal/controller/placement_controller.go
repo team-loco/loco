@@ -536,7 +536,7 @@ func getGatewayPolicyName(app *locov1alpha1.Placement) string {
 }
 
 func getInternalDomain(app *locov1alpha1.Placement, namespace string) string {
-	return fmt.Sprintf("%s.%s.svc.cluster.local", locov1alpha1.PlacementName(app.Spec.ResourceID), namespace)
+	return fmt.Sprintf("%s.%s.svc", locov1alpha1.PlacementName(app.Spec.ResourceID), namespace)
 }
 
 func managedLabels(app *locov1alpha1.Placement) map[string]string {

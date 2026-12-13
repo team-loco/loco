@@ -23,7 +23,7 @@ true
 {{- $_ := set $exporter "headers" $settings.exporter.headers -}}
 {{- $extensions := list "health_check" "file_storage/exporter" -}}
 {{- if not $settings.exporter.endpoint -}}
-{{- $_ := set $exporter "endpoint" (printf "http://%s-system-ingest.%s.svc.cluster.local" $root.Release.Name $root.Release.Namespace) -}}
+{{- $_ := set $exporter "endpoint" (printf "http://%s-system-ingest.%s.svc" $root.Release.Name $root.Release.Namespace) -}}
 {{- $_ := set $config.extensions "bearertokenauth/exporter" (dict "filename" "/etc/otelcol-exporter/token") -}}
 {{- $_ := set $exporter "auth" (dict "authenticator" "bearertokenauth/exporter") -}}
 {{- $extensions = append $extensions "bearertokenauth/exporter" -}}

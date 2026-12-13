@@ -67,7 +67,7 @@ metadata:
 spec:
   endpoints:
     - fqdn:
-        hostname: {{ printf "%s.%s.svc.cluster.local" $collectorService $collectorNamespace }}
+        hostname: {{ printf "%s.%s.svc" $collectorService $collectorNamespace }}
         port: {{ $collectorPort }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1

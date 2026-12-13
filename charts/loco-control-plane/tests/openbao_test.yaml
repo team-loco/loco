@@ -32,7 +32,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.hcl"]
-          pattern: 'leader_api_addr     = "https://loco-control-plane-openbao-2\.loco-control-plane-openbao-peers\.loco-control-plane\.svc\.cluster\.local:8200"'
+          pattern: 'leader_api_addr     = "https://loco-control-plane-openbao-2\.loco-control-plane-openbao-peers\.loco-control-plane\.svc:8200"'
       - matchRegex:
           path: data["config.hcl"]
           pattern: 'leader_ca_cert_file = "/openbao/tls/ca\.crt"'
@@ -66,7 +66,7 @@ tests:
         documentSelector: {path: metadata.name, value: loco-control-plane-openbao-tls}
       - contains:
           path: spec.dnsNames
-          content: "*.loco-control-plane-openbao-peers.loco-control-plane.svc.cluster.local"
+          content: "*.loco-control-plane-openbao-peers.loco-control-plane.svc"
         documentSelector: {path: metadata.name, value: loco-control-plane-openbao-tls}
 
   - it: mounts the serving certificate and probes over HTTPS
@@ -238,7 +238,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: BAO_ADDR, value: "https://loco-control-plane-openbao-0.loco-control-plane-openbao-peers.loco-control-plane.svc.cluster.local:8200"}
+          content: {name: BAO_ADDR, value: "https://loco-control-plane-openbao-0.loco-control-plane-openbao-peers.loco-control-plane.svc:8200"}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: BAO_CACERT, value: /var/run/secrets/openbao-ca/ca.crt}
@@ -283,7 +283,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: LOCO_SECRETS_TRANSIT_ADDR, value: "https://loco-control-plane-openbao.loco-control-plane.svc.cluster.local:8200"}
+          content: {name: LOCO_SECRETS_TRANSIT_ADDR, value: "https://loco-control-plane-openbao.loco-control-plane.svc:8200"}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_SECRETS_TRANSIT_CA_FILE, value: /var/run/secrets/openbao-ca/ca.crt}

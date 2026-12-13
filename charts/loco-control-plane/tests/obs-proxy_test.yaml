@@ -172,7 +172,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: CONTROL_PLANE_URL, value: http://loco-control-plane-api.loco-control-plane.svc.cluster.local}
+          content: {name: CONTROL_PLANE_URL, value: http://loco-control-plane-api.loco-control-plane.svc}
         template: templates/obs-proxy-ingest-deployment.yaml
       - contains:
           path: spec.ingress[0].from

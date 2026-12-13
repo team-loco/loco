@@ -149,7 +149,7 @@ def test_control_plane_config_is_valid_and_uses_the_selected_exporter(
     else:
         assert (
             exporter["endpoint"]
-            == "http://loco-control-plane-system-ingest.platform-test.svc.cluster.local"
+            == "http://loco-control-plane-system-ingest.platform-test.svc"
         )
         assert exporter["auth"] == {"authenticator": "bearertokenauth/exporter"}
         secrets = [

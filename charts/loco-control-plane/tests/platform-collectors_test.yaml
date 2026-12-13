@@ -108,7 +108,7 @@ tests:
         template: charts/clusterCollector/templates/statefulset.yaml
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://regional-obs-proxy-ingest.loco-system.svc.cluster.local:4318"}
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://regional-obs-proxy-ingest.loco-system.svc:4318"}
         template: templates/api-deployment.yaml
       - notExists:
           path: spec.template.metadata.labels["loco.io/platform-log-owner"]
@@ -123,7 +123,7 @@ tests:
         template: templates/platform-collectors.yaml
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://regional-obs-proxy-ingest.loco-system.svc.cluster.local:4318"}
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://regional-obs-proxy-ingest.loco-system.svc:4318"}
         template: templates/api-deployment.yaml
       - notExists:
           path: spec.template.metadata.labels["loco.io/platform-log-owner"]

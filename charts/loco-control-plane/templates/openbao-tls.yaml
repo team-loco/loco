@@ -48,7 +48,6 @@ spec:
     size: 256
     rotationPolicy: Always
   dnsNames:
-    - {{ printf "%s.%s.svc.cluster.local" $name .Release.Namespace }}
     - {{ printf "%s.%s.svc" $name .Release.Namespace }}
     - {{ $peers }}
     - {{ printf "*.%s" $peers | quote }}

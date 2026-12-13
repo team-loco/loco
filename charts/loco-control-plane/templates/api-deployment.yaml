@@ -166,7 +166,7 @@ spec:
                 secretKeyRef:
                   {{- include "loco-control-plane.clickhouseURL" (dict "root" . "grant" "GRANT SELECT" "path" "api.clickhouse.existingSecret" "secret" .Values.api.clickhouse.existingSecret) | nindent 18 }}
             - name: LOCO_OBS_PROXY_URL
-              value: {{ printf "http://%s-obs-proxy-ingest.%s.svc.cluster.local:%v" .Release.Name .Release.Namespace .Values.obsProxy.ingest.port | quote }}
+              value: {{ printf "http://%s-obs-proxy-ingest.%s.svc:%v" .Release.Name .Release.Namespace .Values.obsProxy.ingest.port | quote }}
             {{- end }}
           ports:
             - name: http

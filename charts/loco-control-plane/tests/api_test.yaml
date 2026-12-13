@@ -116,7 +116,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: LOCO_OBS_PROXY_URL, value: http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc.cluster.local:8080}
+          content: {name: LOCO_OBS_PROXY_URL, value: http://loco-control-plane-obs-proxy-ingest.loco-control-plane.svc:8080}
 
   - it: keeps APP_PORT and the ClickHouse settings out of the values env
     set:

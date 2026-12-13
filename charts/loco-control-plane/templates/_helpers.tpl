@@ -1,5 +1,5 @@
 {{- define "loco-control-plane.apiURL" -}}
-{{- printf "http://%s-api.%s.svc.cluster.local" .Release.Name .Release.Namespace -}}
+{{- printf "http://%s-api.%s.svc" .Release.Name .Release.Namespace -}}
 {{- end -}}
 
 {{- define "loco-control-plane.gatewayRef" -}}
@@ -80,7 +80,7 @@ key: {{ required (printf "%s.key is required" .path) .secret.key | quote }}
 {{- end -}}
 
 {{- define "loco-control-plane.openbaoPeers" -}}
-{{- printf "%s-peers.%s.svc.cluster.local" (include "loco-control-plane.openbaoName" .) .Release.Namespace -}}
+{{- printf "%s-peers.%s.svc" (include "loco-control-plane.openbaoName" .) .Release.Namespace -}}
 {{- end -}}
 
 {{- define "loco-control-plane.openbaoNodeURL" -}}
@@ -89,7 +89,7 @@ key: {{ required (printf "%s.key is required" .path) .secret.key | quote }}
 
 {{- define "loco-control-plane.openbaoURL" -}}
 {{- if .Values.openbao.enabled -}}
-{{- printf "https://%s.%s.svc.cluster.local:%v" (include "loco-control-plane.openbaoName" .) .Release.Namespace .Values.openbao.port -}}
+{{- printf "https://%s.%s.svc:%v" (include "loco-control-plane.openbaoName" .) .Release.Namespace .Values.openbao.port -}}
 {{- else -}}
 {{- required "openbao.external.address is required when openbao.enabled is false" .Values.openbao.external.address -}}
 {{- end -}}
@@ -345,7 +345,7 @@ true
       name: {{ include "loco-control-plane.systemIngestSecret" . }}
       key: token
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
-  value: {{ printf "http://%s-obs-proxy-ingest.%s.svc.cluster.local:%v" .Release.Name .Release.Namespace .Values.obsProxy.ingest.httpPort | quote }}
+  value: {{ printf "http://%s-obs-proxy-ingest.%s.svc:%v" .Release.Name .Release.Namespace .Values.obsProxy.ingest.httpPort | quote }}
 - name: OTEL_EXPORTER_OTLP_HEADERS
   value: "Authorization=Bearer%20$(LOCO_SYSTEM_INGEST_TOKEN)"
 {{- else }}

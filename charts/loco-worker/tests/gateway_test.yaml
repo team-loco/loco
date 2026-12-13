@@ -113,7 +113,7 @@ tests:
         documentSelector: {path: kind, value: EnvoyProxy}
       - equal:
           path: spec.endpoints
-          value: [{fqdn: {hostname: workload-collector.loco-obs.svc.cluster.local, port: 4317}}]
+          value: [{fqdn: {hostname: workload-collector.loco-obs.svc, port: 4317}}]
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: Backend}
       - equal:
@@ -192,7 +192,7 @@ tests:
         documentSelector: {path: kind, value: EnvoyProxy}
       - equal:
           path: spec.endpoints
-          value: [{fqdn: {hostname: collector.telemetry.svc.cluster.local, port: 14317}}]
+          value: [{fqdn: {hostname: collector.telemetry.svc, port: 14317}}]
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: Backend}
       - equal:
