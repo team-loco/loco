@@ -110,8 +110,19 @@ function formKey(workspaceId: string): string {
 
 function parseForm(value: unknown): DialogForm {
 	if (typeof value !== "object" || value === null) return EMPTY_FORM;
-	const stored = value as Partial<DialogForm>;
-	return { ...EMPTY_FORM, ...stored, source: { ...EMPTY_SOURCE, ...stored.source } };
+	const { image, source, editedName } = value as Record<string, unknown>;
+	const storedSource = typeof source === "object" && source !== null ? source : {};
+	return {
+		image: typeof image === "string" ? image : "",
+		source: { ...EMPTY_SOURCE, ...storedSource },
+		editedName: typeof editedName === "string" ? editedName : null,
+	};
+}
+
+function repositoryBlockedReason(scopesLoading: boolean, configured: boolean, member: boolean): string | null {
+	if (scopesLoading) return null;
+	if (!configured) return UNAVAILABLE_TEXT;
+	return member ? null : MEMBERS_ONLY_TEXT;
 }
 
 const API_FIELD_LABEL: Record<ApiField, string> = {
@@ -151,17 +162,12 @@ export function NewService({
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const scopes = useMyScopes();
 	const configured = useInstallations(orgId).data?.configured !== false;
-	const repositoryBlocked = scopes.isLoading
-		? null
-		: !configured
-			? UNAVAILABLE_TEXT
-			: scopes.orgMember(orgId)
-				? null
-				: MEMBERS_ONLY_TEXT;
+	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
 	const kind = repositoryBlocked === null ? requestedKind : "image";
 	const [form, updateForm] = useStoredJSON(formKey(workspaceId), parseForm, "session");
 	const { image, source, editedName } = form;
-	const setForm = (patch: Partial<DialogForm>) => updateForm((current) => ({ ...current, ...patch }));
+	const setForm = (patch: (current: DialogForm) => Partial<DialogForm>) =>
+		updateForm((current) => ({ ...current, ...patch(current) }));
 	const clearForm = () => updateForm(() => null);
 	const continuedRef = useRef(false);
 	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
@@ -197,13 +203,13 @@ export function NewService({
 					name={name}
 					taken={taken}
 					onImage={(next) => {
-						setForm({ image: next });
+						setForm(() => ({ image: next }));
 					}}
 					onSource={(patch) => {
-						setForm({ source: { ...source, ...patch } });
+						setForm((current) => ({ source: { ...current.source, ...patch } }));
 					}}
 					onName={(next) => {
-						setForm({ editedName: next });
+						setForm(() => ({ editedName: next }));
 					}}
 					onContinue={() => {
 						const id = crypto.randomUUID();

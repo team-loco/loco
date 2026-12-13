@@ -81,6 +81,25 @@ test("the dialog keeps the chosen repository and name when it is opened again at
 	await expect.element(field("Name")).toHaveValue("storefront");
 });
 
+test("a folder typed while a repository lookup runs survives the lookup", async () => {
+	const service = fixture();
+	const held = service.api.hold<{ repository: { fullName: string; defaultBranch: string; installationId: bigint } }>();
+	service.api.on(GitHubService, { resolveRepository: async () => await held.response });
+	await renderService(service);
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await ask.getByRole("button", { name: "Repository", exact: true }).nth(1).click();
+	await page.getByRole("combobox", { name: "Search repositories" }).fill("acme/elsewhere");
+	await page.getByRole("option", { name: "Use acme/elsewhere" }).click();
+	await expect.poll(() => service.api.requests(GitHubService, "resolveRepository")).toHaveLength(1);
+	await field("Folder").fill("services/web");
+	held.release({ repository: { fullName: "acme/elsewhere", defaultBranch: "trunk", installationId: 7n } });
+	await expect
+		.element(ask.getByRole("button", { name: "Repository", exact: true }).nth(1))
+		.toHaveTextContent("acme/elsewhere");
+	await expect.element(field("Folder")).toHaveValue("services/web");
+});
+
 test("a bad folder in the dialog says why Continue is off", async () => {
 	await renderService(fixture());
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
