@@ -125,14 +125,3 @@ if any CI check on the commit fails; diagnose the failure, merge a fix, and disp
 
 Once it passes, open the release (`gh release view v<version> -R team-loco/loco --web`) and confirm the summary
 renders above the generated list of pull requests.
-
-## 4. Check staging
-
-Staging's Flux picks up the new platform bundle within five minutes. The release is done once all of these hold:
-
-- The `loco-control-plane` HelmRelease on the control-plane cluster and the `loco-worker` HelmRelease on each worker
-  are Ready, and the API, UI, controller and agent images carry the released commit. A failed control-plane upgrade
-  rolls back and leaves the workers on the new version, so check both sides.
-- Every row on https://status.staging.loco.build is operational. The per-region rows come from the canary in
-  team-loco/loco-fleet, which deploys, calls the API and reads logs as a customer would. A red canary row is a release
-  problem until its latest run log shows another cause; fix that cause before calling the release done.
