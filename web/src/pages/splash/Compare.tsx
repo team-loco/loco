@@ -12,16 +12,16 @@ const ROWS: readonly { name: string; note: string; marks: readonly Mark[] }[] = 
 	{
 		name: "Infrastructure as code, per region",
 		note: "One file sets size and replicas for every region",
-		marks: ["y", "x", "x", "p", "p", "p"],
+		marks: ["y", "x", "x", "p", "x", "p"],
 	},
-	{ name: "Plan before apply", note: "See the diff before anything changes", marks: ["y", "x", "p", "x", "x", "p"] },
+	{ name: "Plan before apply", note: "See the diff before anything changes", marks: ["y", "x", "p", "y", "x", "x"] },
 	{
 		name: "Logs, metrics and traces built in",
 		note: "No add-on, no second vendor",
 		marks: ["y", "p", "p", "y", "p", "p"],
 	},
 	{ name: "Open source, self-hosted with every feature", note: "MIT licensed", marks: ["y", "x", "x", "x", "x", "p"] },
-	{ name: "Deploy on git push", note: "", marks: ["y", "y", "y", "y", "p", "y"] },
+	{ name: "Deploy on git push", note: "", marks: ["y", "y", "y", "y", "y", "y"] },
 	{ name: "Managed Postgres", note: "", marks: ["s", "y", "y", "y", "y", "y"] },
 ];
 
