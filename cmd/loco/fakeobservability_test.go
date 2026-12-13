@@ -17,9 +17,10 @@ import (
 
 const fakeTraceAge = 10 * time.Second
 
-// fakeMetrics is how a resource reports: whether it has 5xx responses, and whether a second series
-// stopped reporting ten minutes ago.
-type fakeMetrics struct{ errors, stale bool }
+// fakeMetrics is how a resource reports: whether it has 5xx responses, whether a second series
+// stopped reporting ten minutes ago, and whether it runs in two regions. Like the API, a query that
+// does not ask for regions separately reads a multi-region resource low: three quarters of the sum.
+type fakeMetrics struct{ errors, stale, regions bool }
 
 // fakeTraces holds the traces the fake serves and what the CLI asked for.
 type fakeTraces struct {
@@ -44,7 +45,7 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 		api.platform.traces.add(id, args[2])
 	case "metrics":
 		if neg || len(args) < 2 {
-			ts.Fatalf("usage: fakeapi metrics <service> [errors] [stale] [stale]")
+			ts.Fatalf("usage: fakeapi metrics <service> [errors] [stale] [regions] [stale]")
 		}
 		api.mu.Lock()
 		defer api.mu.Unlock()
@@ -56,8 +57,9 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 			api.platform.traces.metrics = map[string]fakeMetrics{}
 		}
 		api.platform.traces.metrics[id] = fakeMetrics{
-			errors: slices.Contains(args[2:], "errors"),
-			stale:  slices.Contains(args[2:], "stale"),
+			errors:  slices.Contains(args[2:], "errors"),
+			stale:   slices.Contains(args[2:], "stale"),
+			regions: slices.Contains(args[2:], "regions"),
 		}
 	case "tail-ends":
 		requireArgs(ts, neg, args, 1, "fakeapi tail-ends")
@@ -244,13 +246,26 @@ func (s *fakeProxyService) QueryMetrics(
 			continue
 		}
 		end := params.GetEndTime().AsTime()
-		series = append(series, &observabilityv1.MetricSeries{
-			ResourceId: id,
-			Points: []*observabilityv1.MetricPoint{
-				{Timestamp: timestamppb.New(end.Add(-2 * time.Minute)), Value: value / 2},
-				{Timestamp: timestamppb.New(end.Add(-time.Minute)), Value: value},
-			},
-		})
+		point := func(v float64) []*observabilityv1.MetricPoint {
+			return []*observabilityv1.MetricPoint{
+				{Timestamp: timestamppb.New(end.Add(-2 * time.Minute)), Value: v / 2},
+				{Timestamp: timestamppb.New(end.Add(-time.Minute)), Value: v},
+			}
+		}
+		switch {
+		case reporting.regions && req.GetParams().GetByRegion():
+			for _, region := range []string{"us-west", "eu-west"} {
+				series = append(series, &observabilityv1.MetricSeries{
+					ResourceId: id,
+					Labels:     map[string]string{"loco.region": region},
+					Points:     point(value),
+				})
+			}
+		case reporting.regions:
+			series = append(series, &observabilityv1.MetricSeries{ResourceId: id, Points: point(value * 1.5)})
+		default:
+			series = append(series, &observabilityv1.MetricSeries{ResourceId: id, Points: point(value)})
+		}
 		if reporting.stale {
 			old := &observabilityv1.MetricPoint{Timestamp: timestamppb.New(end.Add(-10 * time.Minute)), Value: 1000}
 			series = append(series, &observabilityv1.MetricSeries{

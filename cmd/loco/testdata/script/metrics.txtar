@@ -5,11 +5,14 @@ fakeapi resource worker
 fakeapi resource idle
 fakeapi metrics app errors
 fakeapi metrics worker stale
+fakeapi resource global
+fakeapi metrics global regions
 
 exec loco metrics
 stdout '^RESOURCE +CPU +MEMORY +REQUESTS/S +ERRORS/S$'
 stdout '^app +250m +256Mi +12.50 +0.50$'
 stdout '^worker +250m +256Mi +12.50 +0.00$'
+stdout '^global +500m +512Mi +25.00 +0.00$'
 stdout '^idle +- +- +- +-$'
 fakeapi telemetry-scope metrics production
 
