@@ -198,9 +198,6 @@
 		background: var(--shell);
 		color-scheme: light;
 	}
-	html.dark {
-		color-scheme: dark;
-	}
 	[data-theme] {
 		color-scheme: light;
 	}
