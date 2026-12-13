@@ -197,7 +197,8 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	if rejected := filter.rejected(); rejected > 0 {
 		sig.reject(response, rejected, filter.message())
 	}
-	records := sig.count(payload)
+	// The writer moves the payload into a shared insert, so its size is read first.
+	records, size := sig.count(payload), sig.size(payload)
 	// System telemetry may contain the proxy's own spans and is never rejected. Only batches
 	// with accepted or rejected workload records produce telemetry, so exporting a span back
 	// through ingest ends here.
@@ -222,7 +223,7 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 		}
 	}
 	s.telemetry.rejectedRecords(ctx, admission.ClusterID, filter.counts)
-	s.telemetry.accepted(ctx, admission.ClusterID, sig.signal, records, sig.size(payload))
+	s.telemetry.accepted(ctx, admission.ClusterID, sig.signal, records, size)
 	return response, nil
 }
 

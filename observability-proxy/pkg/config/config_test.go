@@ -214,6 +214,9 @@ func TestLoadReadsIngestSettings(t *testing.T) {
 	if writer.DSN != testIngestURL || writer.Database != testDatabase {
 		t.Fatalf("Ingest() DSN, Database = %q, %q", writer.DSN, writer.Database)
 	}
+	if writer.MaxQueuedBytes < int64(cfg.OTLPMaxRequestBytes) {
+		t.Fatalf("MaxQueuedBytes = %d, below one request's %d bytes", writer.MaxQueuedBytes, cfg.OTLPMaxRequestBytes)
+	}
 	if cfg.Port != 8080 || cfg.OTLPGRPCPort != testGRPCPort || cfg.OTLPHTTPPort != testHTTPPort {
 		t.Fatalf("ports = %d, %d, %d", cfg.Port, cfg.OTLPGRPCPort, cfg.OTLPHTTPPort)
 	}

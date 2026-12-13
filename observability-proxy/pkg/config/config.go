@@ -14,6 +14,11 @@ const (
 	ingestTimeout          = 5 * time.Second
 	ingestDialTimeout      = 10 * time.Second
 	ingestAuthTimeout      = 5 * time.Second
+	ingestFlushInterval    = 200 * time.Millisecond
+	ingestBatchItems       = 8192
+	ingestInsertWorkers    = 4
+	// ingestQueuedRequests is how many largest requests each signal holds before refusing more.
+	ingestQueuedRequests = 8
 )
 
 const (
@@ -160,5 +165,10 @@ func (c *Config) Ingest(version string) ingest.Config {
 		Timeout:     c.IngestTimeout,
 		DialTimeout: c.IngestDialTimeout,
 		Version:     version,
+
+		FlushInterval:  ingestFlushInterval,
+		BatchItems:     ingestBatchItems,
+		MaxQueuedBytes: int64(ingestQueuedRequests * c.OTLPMaxRequestBytes),
+		InsertWorkers:  ingestInsertWorkers,
 	}
 }

@@ -31,6 +31,16 @@ type Config struct {
 	Timeout     time.Duration
 	DialTimeout time.Duration
 	Version     string
+	// FlushInterval is the longest a request waits for others to join its insert.
+	FlushInterval time.Duration
+	// BatchItems is the record count that flushes an insert before FlushInterval.
+	BatchItems int64
+	// MaxQueuedBytes caps the protobuf bytes waiting or inserting per signal; a request past it is
+	// refused with a retryable error.
+	MaxQueuedBytes int64
+	// InsertWorkers is the number of concurrent inserts per signal. The exporter opens one
+	// connection per worker, and one per worker and metric table for metrics.
+	InsertWorkers int
 }
 
 type Writer struct {
@@ -60,12 +70,34 @@ func exporterConfig(factory exporter.Factory, cfg Config) (*clickhouseexporter.C
 		dialTimeoutParam: cfg.DialTimeout.String(),
 	}
 	exporterCfg.TimeoutSettings.Timeout = cfg.Timeout
-	exporterCfg.QueueSettings = configoptional.None[exporterhelper.QueueBatchConfig]()
+	queue := groupCommit(cfg)
+	if err := queue.Validate(); err != nil {
+		return nil, fmt.Errorf("validate group commit config: %w", err)
+	}
+	exporterCfg.QueueSettings = configoptional.Some(queue)
 	exporterCfg.BackOffConfig.Enabled = false
 	if err := exporterCfg.Validate(); err != nil {
 		return nil, fmt.Errorf("validate clickhouse exporter config: %w", err)
 	}
 	return exporterCfg, nil
+}
+
+// groupCommit joins concurrent requests of one signal into one insert and answers each request
+// only once the insert holding its records finished, with that insert's error.
+func groupCommit(cfg Config) exporterhelper.QueueBatchConfig {
+	return exporterhelper.QueueBatchConfig{
+		WaitForResult:   true,
+		Sizer:           exporterhelper.RequestSizerTypeBytes,
+		QueueSize:       cfg.MaxQueuedBytes,
+		BlockOnOverflow: false,
+		NumConsumers:    cfg.InsertWorkers,
+		Batch: configoptional.Some(exporterhelper.BatchConfig{
+			FlushTimeout: cfg.FlushInterval,
+			Sizer:        exporterhelper.RequestSizerTypeItems,
+			MinSize:      cfg.BatchItems,
+			Partition:    exporterhelper.NewDefaultPartitionConfig(),
+		}),
+	}
 }
 
 func NewWriter(ctx context.Context, cfg Config, logger *zap.Logger, meters metric.MeterProvider) (*Writer, error) {

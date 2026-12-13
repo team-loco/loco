@@ -17,9 +17,13 @@ import (
 )
 
 // newLogsService is a service whose logs consumer fails with logsErr, with the reader of its metrics.
+// The consumer empties each payload, as the writer's group commit moves it into a shared insert.
 func newLogsService(t *testing.T, logsErr error) (*Service, *sdkmetric.ManualReader, *controlPlane) {
 	t.Helper()
-	logs, err := consumer.NewLogs(func(context.Context, plog.Logs) error { return logsErr })
+	logs, err := consumer.NewLogs(func(_ context.Context, payload plog.Logs) error {
+		payload.ResourceLogs().MoveAndAppendTo(plog.NewResourceLogsSlice())
+		return logsErr
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

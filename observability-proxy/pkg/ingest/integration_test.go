@@ -45,6 +45,10 @@ const (
 	testTTL              = 24 * time.Hour
 	testIngestTimeout    = time.Minute // a first insert into new tables under load outlasts the production default
 	testDialTimeout      = 10 * time.Second
+	testFlushInterval    = 10 * time.Millisecond
+	testBatchItems       = 8192
+	testMaxQueuedBytes   = 32 << 20
+	testInsertWorkers    = 2
 	testQueryTimeout     = 10 * time.Second
 	testQueryLimit       = int32(10)
 	testMaxConns         = 2
@@ -159,6 +163,11 @@ func (f *ingestFixture) writer(t *testing.T) *Writer {
 		Timeout:     testIngestTimeout,
 		DialTimeout: testDialTimeout,
 		Version:     "test",
+
+		FlushInterval:  testFlushInterval,
+		BatchItems:     testBatchItems,
+		MaxQueuedBytes: testMaxQueuedBytes,
+		InsertWorkers:  testInsertWorkers,
 	}
 	writer, err := NewWriter(t.Context(), cfg, zaptest.NewLogger(t), metricnoop.NewMeterProvider())
 	if err != nil {
