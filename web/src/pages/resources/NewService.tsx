@@ -209,7 +209,8 @@ function ImageStep({
 	const repositoryAvailable = installations?.configured !== false;
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
-	const needsAccount = !fromImage && installations?.configured === true && installations.installations.length === 0;
+	const noAccount = installations?.configured === true && installations.installations.length === 0;
+	const needsAccount = !fromImage && noAccount;
 	const error = fromImage ? imageError(image) : null;
 	const shown =
 		edited && error !== null && image.trim() !== "" ? "Use registry/repository:tag or an @sha256 digest." : null;
