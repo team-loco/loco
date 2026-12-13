@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/cmd/internal/paginate"
+	"github.com/team-loco/loco/cmd/internal/session"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 )
@@ -89,7 +90,7 @@ func runList(cmd *cobra.Command, f listFlags) error {
 	if err != nil {
 		return err
 	}
-	orgID, err := cmdutil.ResolveOrgID(cmd, t.Clients)
+	orgID, err := resolveOrgID(cmd, t)
 	if err != nil {
 		return err
 	}
@@ -134,6 +135,23 @@ func runList(cmd *cobra.Command, f listFlags) error {
 		)
 	}
 	return w.Flush()
+}
+
+// resolveOrgID passes an organization ID to the API as given, so an organization-owned token that
+// is no user's member can read its audit log; only a name is looked up among the caller's organizations.
+func resolveOrgID(cmd *cobra.Command, t cmdutil.Target) (string, error) {
+	ref, err := cmdutil.ResolveOrg(cmd, session.Load)
+	if err != nil {
+		return "", err
+	}
+	if _, parseErr := uuid.Parse(ref); parseErr == nil {
+		return ref, nil
+	}
+	org, err := cmdutil.FindUserOrg(cmd.Context(), t.Clients, ref)
+	if err != nil {
+		return "", err
+	}
+	return org.GetId(), nil
 }
 
 // scopeRequest narrows req to the --workspace and --resource the command names. A workspace ID goes

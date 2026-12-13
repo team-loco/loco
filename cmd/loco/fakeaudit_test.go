@@ -89,7 +89,7 @@ func auditMatches(record *auditv1.AuditRecord, req *auditv1.ListAuditRequest) bo
 // <target type> <target name> [key=value...]".
 func addFakeAuditRecord(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	const usage = "fakeapi audit-record <time|ago:DURATION> <action> <actor type> <actor name> " +
-		"<target type> <target name> [actor-id=|email=|workspace=|service=|outcome=|operator=true]"
+		"<target type> <target name> [org-id=|actor-id=|email=|workspace=|service=|outcome=|operator=true]"
 	if neg || len(args) < 7 {
 		ts.Fatalf("usage: %s", usage)
 	}
@@ -121,6 +121,8 @@ func addFakeAuditRecord(ts *testscript.TestScript, api *fakeAPI, neg bool, args 
 		switch key {
 		case "actor-id":
 			record.Principal.Id = value
+		case "org-id":
+			record.OrgId = value
 		case "email":
 			record.Principal.Email = value
 		case "workspace":

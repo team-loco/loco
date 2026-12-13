@@ -74,6 +74,16 @@ fakeapi audit-record 2026-11-30T09:00:00Z workspace.created user Ada workspace o
 exec loco audit list --workspace 33333333-3333-3333-3333-333333333333 --action workspace.created --action org.suspended
 stdout -count=2 '^20'
 
+# An --org ID goes to the API as given, so a token that is no user's member can read its organization.
+fakeapi audit-record 2026-11-29T09:00:00Z org.created user Ada org other email=ada@acme.test org-id=44444444-4444-4444-4444-444444444444
+exec loco audit list --org 44444444-4444-4444-4444-444444444444
+stdout -count=1 '^2026-11-29'
+
+# A resource ID keeps filtering when --workspace is also given.
+exec loco audit list --workspace production --resource 00000000-0000-7000-8000-000000000001
+stdout -count=2 '^2026-12-0'
+! stdout 'org_member.removed|org.suspended'
+
 exec loco audit list --action nothing.here
 stdout '^No audit records match\.$'
 
