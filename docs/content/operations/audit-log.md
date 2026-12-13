@@ -2,7 +2,7 @@
 title: "Audit log"
 ---
 
-The audit log records who did what in an organization, and the installation's own changes. An organization's admins and installation admins read it with `AuditService.ListAudit`, which pages newest first, and follow it live with `StreamAudit`. The dashboard's Audit log page shows the same records.
+The audit log records who did what in an organization, and the installation's own changes. An organization's admins and installation admins read it with `AuditService.ListAudit`, which pages newest first, and follow it live with `StreamAudit`. `loco audit list` prints the same records from the terminal: newest first with their time, principal, action and target, for the current organization or the `--workspace` it names. `--since` and `--until` take a duration ago such as `24h` or an RFC 3339 time, `--actor`, `--actor-type`, `--action` (repeatable) and `--resource` map to the filters below, and `--limit` (50 by default) caps the count. The dashboard's Audit log page shows the same records.
 
 The API keeps audit records for `AUDIT_RETENTION` (365 days by default). The retention job deletes an audit record only after that time and only when nothing references it.
 

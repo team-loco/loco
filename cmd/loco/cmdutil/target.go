@@ -46,6 +46,12 @@ func ResolveTarget(ctx context.Context, cmd *cobra.Command) (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
+	return t.WithWorkspace(ctx, cmd)
+}
+
+// WithWorkspace resolves the workspace --workspace, LOCO_WORKSPACE or the saved scope selects.
+func (t Target) WithWorkspace(ctx context.Context, cmd *cobra.Command) (Target, error) {
+	var err error
 	if t.APIToken {
 		t.WorkspaceID, err = resolveTokenWorkspaceID(ctx, cmd, t.Clients.Workspace)
 	} else {

@@ -65,11 +65,16 @@ func AddOrgFlags(cmd *cobra.Command) {
 	cmd.Flags().String("org", "", "Organization name or ID (defaults to LOCO_ORG or the current scope)")
 }
 
-// ResolveOrgID returns the ID of the organization ResolveOrg names.
+// ResolveOrgID returns the ID of the organization ResolveOrg names. An ID is returned as given, so
+// an organization-owned API token, which has no user to list organizations for, can use it; only a
+// name is looked up among the caller's organizations.
 func ResolveOrgID(cmd *cobra.Command, clients *rpc.Clients) (string, error) {
 	ref, err := ResolveOrg(cmd, session.Load)
 	if err != nil {
 		return "", err
+	}
+	if _, parseErr := uuid.Parse(ref); parseErr == nil {
+		return ref, nil
 	}
 	org, err := FindUserOrg(cmd.Context(), clients, ref)
 	if err != nil {
