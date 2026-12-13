@@ -4,7 +4,7 @@ import { BuildService, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import type { Draft } from "@/lib/drafts";
@@ -61,6 +61,63 @@ test("Repository picks the repository in the dialog, names the service after it 
 	await expect.element(page.getByRole("dialog", { name: "web", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Repository", exact: true })).toHaveTextContent("acme/web");
 	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("main");
+});
+
+test("the dialog keeps the chosen repository and name when it is opened again at the same address", async () => {
+	const first = await renderService(fixture());
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await ask.getByRole("button", { name: "Repository", exact: true }).nth(1).click();
+	await page.getByRole("option", { name: /acme\/api/ }).click();
+	await field("Name").fill("storefront");
+	const { pathname, search } = first.router.state.location;
+	await first.router.navigate(pathname);
+	await expect.element(ask).not.toBeInTheDocument();
+	await first.router.navigate(pathname + search);
+	await expect
+		.element(ask.getByRole("button", { name: "Repository", exact: true }).nth(1))
+		.toHaveTextContent("acme/api");
+	await expect.element(ask.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("trunk");
+	await expect.element(field("Name")).toHaveValue("storefront");
+});
+
+test("the dialog stays editable when the tab's session storage refuses writes", async () => {
+	const full = {
+		getItem: () => null,
+		setItem: () => {
+			throw new DOMException("full", "QuotaExceededError");
+		},
+		removeItem: () => undefined,
+		clear: () => undefined,
+	};
+	vi.stubGlobal("sessionStorage", full);
+	try {
+		await renderService(fixture());
+		await field("Container image").fill("nginx:1.27");
+		await expect.element(field("Container image")).toHaveValue("nginx:1.27");
+		await expect.element(field("Name")).toHaveValue("nginx");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+test("a folder typed while a repository lookup runs survives the lookup", async () => {
+	const service = fixture();
+	const held = service.api.hold<{ repository: { fullName: string; defaultBranch: string; installationId: bigint } }>();
+	service.api.on(GitHubService, { resolveRepository: async () => await held.response });
+	await renderService(service);
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await ask.getByRole("button", { name: "Repository", exact: true }).nth(1).click();
+	await page.getByRole("combobox", { name: "Search repositories" }).fill("acme/elsewhere");
+	await page.getByRole("option", { name: "Use acme/elsewhere" }).click();
+	await expect.poll(() => service.api.requests(GitHubService, "resolveRepository")).toHaveLength(1);
+	await field("Folder").fill("services/web");
+	held.release({ repository: { fullName: "acme/elsewhere", defaultBranch: "trunk", installationId: 7n } });
+	await expect
+		.element(ask.getByRole("button", { name: "Repository", exact: true }).nth(1))
+		.toHaveTextContent("acme/elsewhere");
+	await expect.element(field("Folder")).toHaveValue("services/web");
 });
 
 test("a bad folder in the dialog says why Continue is off", async () => {
