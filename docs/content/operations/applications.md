@@ -12,7 +12,7 @@ loco resource events --help
 loco events list --help
 ```
 
-`loco resource list` (alias `loco r list`) lists the workspace's resources with their type, status, the time they entered that status and their regions in one environment, and narrows them with `--query`, `--type` and `--status`. `loco deployments list [name]` lists a resource's or the environment's deployments, newest first, and `loco deployments get <id> --follow` prints each status change until the deployment finishes. `loco environment list` shows the workspace's environments. These list commands take `-o json` to print the API's response.
+`loco resource list` (alias `loco r list`) lists the workspace's resources with their type, status, the time they entered that status and their regions in one environment, and narrows them with `--query`, `--type` and `--status`. `loco deployments list [name]` lists a resource's or the environment's deployments, newest first, and `loco deployments get <id> --follow` prints each status change until the deployment finishes. `loco environment list` shows the workspace's environments. `loco environment create <name>` adds one, with `--slug` and `--description`; `loco environment delete <name>` removes an environment with its secrets, domains and per-environment settings after a confirmation (`--yes` skips it), and refuses while any resource has a deployment there. These list commands take `-o json` to print the API's response.
 
 `loco resource` also includes `scale`, `restart`, `cancel`, and `destroy`, and `runs`, `run`, `pause` and `resume` for [jobs](#jobs); `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 

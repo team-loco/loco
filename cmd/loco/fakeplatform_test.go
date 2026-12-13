@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -72,6 +73,7 @@ const (
 var (
 	errFakeResourceNotFound    = errors.New("resource not found")
 	errFakeEnvironmentNotFound = errors.New("environment not found")
+	errFakeEnvironmentExists   = errors.New("environment already exists")
 )
 
 type fakeUpload struct {
@@ -510,6 +512,55 @@ func (s *fakeEnvironmentService) ListEnvironments(
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return &environmentv1.ListEnvironmentsResponse{Environments: f.platform.environments}, nil
+}
+
+func (s *fakeEnvironmentService) CreateEnvironment(
+	ctx context.Context,
+	req *environmentv1.CreateEnvironmentRequest,
+) (*environmentv1.CreateEnvironmentResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	f := s.api
+	if _, _, err := f.authenticate(
+		connect.Spec{Procedure: environmentv1connect.EnvironmentServiceCreateEnvironmentProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	slug := cmp.Or(req.GetSlug(), strings.ToLower(req.GetName()))
+	if _, exists := f.platform.environmentID(slug); exists {
+		return nil, rpcerr.New(connect.CodeAlreadyExists, errFakeEnvironmentExists)
+	}
+	f.platform.addEnvironment(slug)
+	env := f.platform.environments[len(f.platform.environments)-1]
+	env.Name = req.GetName()
+	env.Description = req.Description
+	return &environmentv1.CreateEnvironmentResponse{EnvironmentId: env.GetId()}, nil
+}
+
+func (s *fakeEnvironmentService) DeleteEnvironment(
+	ctx context.Context,
+	req *environmentv1.DeleteEnvironmentRequest,
+) (*environmentv1.DeleteEnvironmentResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	f := s.api
+	if _, _, err := f.authenticate(
+		connect.Spec{Procedure: environmentv1connect.EnvironmentServiceDeleteEnvironmentProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	before := len(f.platform.environments)
+	f.platform.environments = slices.DeleteFunc(f.platform.environments, func(env *environmentv1.Environment) bool {
+		return env.GetId() == req.GetEnvironmentId()
+	})
+	if len(f.platform.environments) == before {
+		return nil, rpcerr.New(connect.CodeNotFound, errFakeEnvironmentNotFound)
+	}
+	return &environmentv1.DeleteEnvironmentResponse{}, nil
 }
 
 type fakeBuildService struct {
