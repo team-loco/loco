@@ -390,7 +390,7 @@ test("someone outside the organization makes no request for its accounts", async
 	await page.getByRole("button", { name: "Edit", exact: true }).click();
 	await expect
 		.element(page.getByRole("dialog", { name: "Edit the source" }))
-		.toMatchTextContent("Only members of the organization can choose a repository.");
+		.toMatchTextContent("Only members of the organization can build from a repository.");
 	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
 });
 

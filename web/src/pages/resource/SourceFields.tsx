@@ -18,6 +18,7 @@ import { getErrorMessage } from "@/lib/error-handler";
 import {
 	isGitHubUnavailable,
 	isInstallationRequired,
+	MEMBERS_ONLY_TEXT,
 	UNAVAILABLE_TEXT,
 	type SourceErrors,
 	type SourceForm,
@@ -57,7 +58,7 @@ export function SourceFields({
 	const branches = useBranches(workspaceId, value.repository);
 
 	if (scopes.isLoading) return <Skeleton className="h-24 w-full" />;
-	if (!scopes.orgMember(orgId)) return <Notice>Only members of the organization can choose a repository.</Notice>;
+	if (!scopes.orgMember(orgId)) return <Notice>{MEMBERS_ONLY_TEXT}</Notice>;
 	if (installations.isPending) return <Skeleton className="h-24 w-full" />;
 	if (installations.error !== null) {
 		return (

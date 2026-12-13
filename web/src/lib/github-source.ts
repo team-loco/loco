@@ -149,3 +149,4 @@ export function isRevisionConflict(error: unknown): boolean {
 export const BUILD_OUTPUT_TYPE = "dockerfile";
 
 export const UNAVAILABLE_TEXT = "Deploying from a repository isn't set up on this Loco server.";
+export const MEMBERS_ONLY_TEXT = "Only members of the organization can build from a repository.";

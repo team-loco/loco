@@ -53,7 +53,14 @@ import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { draftIsPublic, draftRegions, draftSizing, type Draft, type DraftEdits } from "@/lib/drafts";
-import { EMPTY_SOURCE, firstSourceError, sourceErrors, UNAVAILABLE_TEXT, type SourceForm } from "@/lib/github-source";
+import {
+	EMPTY_SOURCE,
+	firstSourceError,
+	sourceErrors,
+	MEMBERS_ONLY_TEXT,
+	UNAVAILABLE_TEXT,
+	type SourceForm,
+} from "@/lib/github-source";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
@@ -93,8 +100,6 @@ function kindOptions(repositoryBlocked: string | null) {
 		{ value: "repository", label: "Repository", disabled: repositoryBlocked !== null },
 	];
 }
-
-const MEMBERS_ONLY_TEXT = "Only members of the organization can build from a repository.";
 
 interface DialogForm {
 	image: string;
