@@ -47,6 +47,8 @@ message WebhookDelivery {
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp delivered_at = 8;
   google.protobuf.Timestamp next_attempt_at = 9;
+  // The HTTP status the receiver answered the last attempt with; 0 when it gave no response.
+  int32 last_status_code = 10;
 }
 
 message CreateWebhookRequest {

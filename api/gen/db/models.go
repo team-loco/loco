@@ -1629,34 +1629,36 @@ type Webhook struct {
 }
 
 type WebhookDelivery struct {
-	ID            uuid.UUID  `json:"id"`
-	WebhookID     uuid.UUID  `json:"webhookId"`
-	EventSeq      *int64     `json:"eventSeq"`
-	AuditSeq      *int64     `json:"auditSeq"`
-	RecordType    string     `json:"recordType"`
-	RecordID      uuid.UUID  `json:"recordId"`
-	Status        string     `json:"status"`
-	Attempts      int32      `json:"attempts"`
-	NextAttemptAt time.Time  `json:"nextAttemptAt"`
-	LastError     *string    `json:"lastError"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	DeliveredAt   *time.Time `json:"deliveredAt"`
+	ID             uuid.UUID  `json:"id"`
+	WebhookID      uuid.UUID  `json:"webhookId"`
+	EventSeq       *int64     `json:"eventSeq"`
+	AuditSeq       *int64     `json:"auditSeq"`
+	RecordType     string     `json:"recordType"`
+	RecordID       uuid.UUID  `json:"recordId"`
+	Status         string     `json:"status"`
+	Attempts       int32      `json:"attempts"`
+	NextAttemptAt  time.Time  `json:"nextAttemptAt"`
+	LastError      *string    `json:"lastError"`
+	LastStatusCode int32      `json:"lastStatusCode"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	DeliveredAt    *time.Time `json:"deliveredAt"`
 }
 
 type WebhookDeliveryResult struct {
-	ID            uuid.UUID  `json:"id"`
-	WebhookID     uuid.UUID  `json:"webhookId"`
-	EventSeq      *int64     `json:"eventSeq"`
-	AuditSeq      *int64     `json:"auditSeq"`
-	RecordType    string     `json:"recordType"`
-	RecordID      uuid.UUID  `json:"recordId"`
-	Status        string     `json:"status"`
-	Attempts      int32      `json:"attempts"`
-	NextAttemptAt time.Time  `json:"nextAttemptAt"`
-	LastError     *string    `json:"lastError"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	DeliveredAt   *time.Time `json:"deliveredAt"`
-	Failing       *bool      `json:"failing"`
+	ID             uuid.UUID  `json:"id"`
+	WebhookID      uuid.UUID  `json:"webhookId"`
+	EventSeq       *int64     `json:"eventSeq"`
+	AuditSeq       *int64     `json:"auditSeq"`
+	RecordType     string     `json:"recordType"`
+	RecordID       uuid.UUID  `json:"recordId"`
+	Status         string     `json:"status"`
+	Attempts       int32      `json:"attempts"`
+	NextAttemptAt  time.Time  `json:"nextAttemptAt"`
+	LastError      *string    `json:"lastError"`
+	LastStatusCode int32      `json:"lastStatusCode"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	DeliveredAt    *time.Time `json:"deliveredAt"`
+	Failing        *bool      `json:"failing"`
 }
 
 type Workspace struct {

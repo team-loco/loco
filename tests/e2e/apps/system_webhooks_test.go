@@ -126,7 +126,7 @@ func TestSystemWebhooksPersistAndSignDeliveries(t *testing.T) {
 		}
 	}
 	verify()
-	var deliveryID string
+	var delivered *webhookv1.WebhookDelivery
 	platform.Eventually(t, 30*time.Second, "successful system webhook delivery", func(ctx context.Context) error {
 		result, err := p.Admin.Webhook.ListWebhookDeliveries(
 			ctx,
@@ -137,15 +137,18 @@ func TestSystemWebhooksPersistAndSignDeliveries(t *testing.T) {
 		}
 		for _, d := range result.GetDeliveries() {
 			if d.GetEventType() == "webhook.test" && d.GetStatus() == "succeeded" {
-				deliveryID = d.GetId()
+				delivered = d
 				return nil
 			}
 		}
 		return errors.New("no successful test delivery")
 	})
+	if delivered.GetLastStatusCode() != http.StatusOK {
+		t.Fatalf("delivery's last status code = %d, want the receiver's 200", delivered.GetLastStatusCode())
+	}
 	if _, err := p.Admin.Webhook.RedeliverWebhookDelivery(
 		ctx,
-		&webhookv1.RedeliverWebhookDeliveryRequest{Installation: true, WebhookId: id, DeliveryId: deliveryID},
+		&webhookv1.RedeliverWebhookDeliveryRequest{Installation: true, WebhookId: id, DeliveryId: delivered.GetId()},
 	); err != nil {
 		t.Fatal(err)
 	}

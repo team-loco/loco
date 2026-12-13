@@ -403,15 +403,16 @@ func (s *WebhookServer) ListWebhookDeliveries(
 	out := make([]*webhookv1.WebhookDelivery, len(rows))
 	for i, d := range rows {
 		out[i] = &webhookv1.WebhookDelivery{
-			Id:            d.ID.String(),
-			EventId:       d.EventID.String(),
-			EventType:     d.EventType,
-			Status:        d.Status,
-			Attempts:      d.Attempts,
-			LastError:     derefString(d.LastError),
-			CreatedAt:     timestamppb.New(d.CreatedAt),
-			DeliveredAt:   optionalTimestamp(d.DeliveredAt),
-			NextAttemptAt: timestamppb.New(d.NextAttemptAt),
+			Id:             d.ID.String(),
+			EventId:        d.EventID.String(),
+			EventType:      d.EventType,
+			Status:         d.Status,
+			Attempts:       d.Attempts,
+			LastError:      derefString(d.LastError),
+			LastStatusCode: d.LastStatusCode,
+			CreatedAt:      timestamppb.New(d.CreatedAt),
+			DeliveredAt:    optionalTimestamp(d.DeliveredAt),
+			NextAttemptAt:  timestamppb.New(d.NextAttemptAt),
 		}
 	}
 	var counts genDb.CountWebhookDeliveriesRow
