@@ -66,12 +66,12 @@ func TestCLIBuildDeploy(t *testing.T) {
 				t.Errorf("loco deploy output lacks %q:\n%s", want, deployed.Stdout)
 			}
 		}
-		w.MustLoco(t, dir, "builds", "logs", listBuilds(t, w, dir, cliApp)[0].ID)
+		w.MustLoco(t, dir, "build", "logs", listBuilds(t, w, dir, cliApp)[0].ID)
 	})
 
 	t.Run("lists and shows the source deployment", func(t *testing.T) {
 		var listed deploymentv1.ListDeploymentsResponse
-		listedJSON := w.MustLoco(t, dir, "deployments", "list", cliApp, "-o", "json").Stdout
+		listedJSON := w.MustLoco(t, dir, "deployment", "list", cliApp, "-o", "json").Stdout
 		if err := protojson.Unmarshal([]byte(listedJSON), &listed); err != nil || len(listed.GetDeployments()) == 0 {
 			t.Fatalf("deployments list -o json=%q: %v", listedJSON, err)
 		}
@@ -81,7 +81,7 @@ func TestCLIBuildDeploy(t *testing.T) {
 		}
 		var got deploymentv1.GetDeploymentResponse
 		if err := protojson.Unmarshal(
-			[]byte(w.MustLoco(t, dir, "deployments", "get", id, "-o", "json").Stdout),
+			[]byte(w.MustLoco(t, dir, "deployment", "get", id, "-o", "json").Stdout),
 			&got,
 		); err != nil {
 			t.Fatal(err)
@@ -89,10 +89,10 @@ func TestCLIBuildDeploy(t *testing.T) {
 		if got.GetDeployment().GetSpec().GetService().GetBuild().GetBuildId() == "" {
 			t.Fatalf("deployment %s has no build ID in its spec", id)
 		}
-		if out := w.MustLoco(t, dir, "deployments", "get", id).Stdout; !strings.Contains(out, "Image:") {
+		if out := w.MustLoco(t, dir, "deployment", "get", id).Stdout; !strings.Contains(out, "Image:") {
 			t.Fatalf("deployments get lacks the build source:\n%s", out)
 		}
-		if out := w.MustLoco(t, dir, "deployments", "get", id, "--follow").Stdout; !strings.Contains(out, "running") {
+		if out := w.MustLoco(t, dir, "deployment", "get", id, "--follow").Stdout; !strings.Contains(out, "running") {
 			t.Fatalf("deployments get --follow output lacks the final status:\n%s", out)
 		}
 	})
@@ -124,13 +124,13 @@ func TestCLIBuildDeploy(t *testing.T) {
 	})
 
 	t.Run("lists the build with its commit", func(t *testing.T) {
-		if out := w.MustLoco(t, dir, "builds", "list", cliApp).Stdout; !strings.Contains(out, "succeeded") {
+		if out := w.MustLoco(t, dir, "build", "list", cliApp).Stdout; !strings.Contains(out, "succeeded") {
 			t.Errorf("loco build list does not show the build succeeded:\n%s", out)
 		}
 		if out := w.MustLoco(
 			t,
 			dir,
-			"builds",
+			"build",
 			"list",
 			cliApp,
 			"--output",
@@ -224,7 +224,7 @@ func TestCLIRailpackDeploy(t *testing.T) {
 	if !strings.Contains(out, app+": building with Railpack in .") {
 		t.Errorf("loco deploy did not build with Railpack:\n%s", out)
 	}
-	response := w.MustLoco(t, dir, "builds", "get", listBuilds(t, w, dir, app)[0].ID).Stdout
+	response := w.MustLoco(t, dir, "build", "get", listBuilds(t, w, dir, app)[0].ID).Stdout
 	if !regexp.MustCompile(`(?m)^Builder: +Railpack$`).MatchString(response) {
 		t.Errorf("loco build get does not name Railpack:\n%s", response)
 	}
@@ -251,7 +251,7 @@ func listBuilds(t *testing.T, w *platform.Workspace, dir, app string) []listedBu
 		Builds []listedBuild `json:"builds"`
 	}
 	if err := json.Unmarshal(
-		[]byte(w.MustLoco(t, dir, "builds", "list", app, "--output", "json").Stdout),
+		[]byte(w.MustLoco(t, dir, "build", "list", app, "--output", "json").Stdout),
 		&listed,
 	); err != nil {
 		t.Fatal(err)

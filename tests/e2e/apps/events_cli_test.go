@@ -31,7 +31,7 @@ func TestEventsCLI(t *testing.T) {
 	defer stop()
 	followed := make(chan platform.CLIResult, 1)
 	go func() {
-		followed <- w.Loco(ctx, t.TempDir(), nil, "events", "list", "--follow", "-o", "json")
+		followed <- w.Loco(ctx, t.TempDir(), nil, "event", "list", "--follow", "-o", "json")
 	}()
 	deployService(t, w, second)
 	secondID := w.ResourceID(t, second)
@@ -77,7 +77,7 @@ func deployService(t *testing.T, w *platform.Workspace, name string) {
 
 func listedEvents(t *testing.T, w *platform.Workspace, name string) []*eventv1.Event {
 	t.Helper()
-	result := w.MustLoco(t, t.TempDir(), "events", "list", name, "-o", "json")
+	result := w.MustLoco(t, t.TempDir(), "event", "list", name, "-o", "json")
 	listed := &eventv1.ListEventsResponse{}
 	if err := protojson.Unmarshal([]byte(result.Stdout), listed); err != nil {
 		t.Fatalf("events list %s: %v\n%s", name, err, result.Output())
