@@ -14,8 +14,7 @@ const TECH = [
 ] as const;
 
 /** The design draws this section on a fixed dark page, whatever the theme. */
-const DARK =
-	"[--bg:#141416] [--fg:#f4f4f2] [--fg2:#c9c9c4] [--fg3:#8f8f8a] [--fg4:#6b6b67] [--panel:#1d1d20] [--raise:#1d1d20] [--line:#2a2a2e] [--line2:#36363b] [--brand:#7c9cff] [--ok:oklch(0.75_0.14_150)]";
+const DARK = "[--bg:#141416] [--fg:#f4f4f2] [--fg2:#c9c9c4] [--fg3:#8f8f8a] [--line:#2a2a2e] [--brand:#7c9cff]";
 
 export function OpenSource() {
 	return (
