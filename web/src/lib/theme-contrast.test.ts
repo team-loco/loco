@@ -29,19 +29,21 @@ const pairs = [
 ];
 
 const sheets = [
+	"../tokens.css",
 	"../theme.css",
 	...colorThemes.filter(({ id }) => id !== defaultColorTheme).map(({ id }) => `../themes/${id}.css`),
 ];
-const css = (
-	await Promise.all(sheets.map(async (sheet) => await Bun.file(new URL(sheet, import.meta.url)).text()))
-).join("\n");
+const css = (await Promise.all(sheets.map(async (sheet) => await Bun.file(new URL(sheet, import.meta.url)).text())))
+	.join("\n")
+	.replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = new Map<string, Map<string, string>>();
 for (const [, selector = "", body = ""] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
 	const declarations = new Map<string, string>();
 	for (const [, name = "", value = ""] of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
 		declarations.set(name, value.trim());
 	}
-	blocks.set(selector.trim().replace(/\s+/g, " "), declarations);
+	const key = selector.trim().replace(/\s+/g, " ");
+	blocks.set(key, new Map([...(blocks.get(key) ?? []), ...declarations]));
 }
 
 function block(selector: string): Map<string, string> {
@@ -51,13 +53,28 @@ function block(selector: string): Map<string, string> {
 }
 
 function tokens(color: ColorTheme, dark: boolean): Map<string, string> {
-	const layers = [block(`:root, [data-theme="${defaultColorTheme}"]`)];
+	const layers = [block(":root, [data-theme], .dark"), block(`:root, [data-theme="${defaultColorTheme}"]`)];
 	if (dark) layers.push(block(".dark"));
 	if (color !== defaultColorTheme) {
 		layers.push(block(`[data-theme="${color}"]`));
 		if (dark) layers.push(block(`.dark[data-theme="${color}"]`));
 	}
-	return new Map(layers.flatMap((layer) => [...layer]));
+	return new Map(layers.flatMap((layer) => [...layer]).map(([name, value]) => [name, pickMode(value, dark)]));
+}
+
+// Resolves `light-dark(<light>, <dark>)` for the mode; any other value passes through.
+function pickMode(value: string, dark: boolean): string {
+	if (!value.startsWith("light-dark(")) return value;
+	const inner = value.slice("light-dark(".length, -1);
+	let depth = 0;
+	for (let i = 0; i < inner.length; i++) {
+		if (inner[i] === "(") depth++;
+		else if (inner[i] === ")") depth--;
+		else if (inner[i] === "," && depth === 0) {
+			return (dark ? inner.slice(i + 1) : inner.slice(0, i)).trim();
+		}
+	}
+	throw new Error(`${value} has no comma`);
 }
 
 type Rgb = [number, number, number];

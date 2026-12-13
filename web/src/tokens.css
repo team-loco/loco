@@ -1,0 +1,47 @@
+/* Base palette: light-dark(<light>, <dark>), chosen by color-scheme. Copied to api/service/tokens.css by `mise run design:copy`. */
+:root,
+[data-theme],
+.dark {
+	--shell: light-dark(#f3f3f1, #0a0a0b);
+	--shell-hover: light-dark(#eaeae7, #161618);
+	--shell-active: light-dark(#e4e4e1, #1c1c1f);
+	--bg: light-dark(#ffffff, #0f0f11);
+	--panel: light-dark(#f5f5f4, #161618);
+	--panel2: light-dark(#ececea, #202023);
+	--raise: light-dark(#ffffff, #1c1c1f);
+	--line: light-dark(#ebebe9, #232327);
+	--line2: light-dark(#d8d8d5, #313137);
+	--fg: light-dark(#18181b, #ececef);
+	--fg2: light-dark(#45454a, #b6b6bd);
+	--fg3: light-dark(#66666c, #8b8b94);
+	--fg4: light-dark(#a1a1a6, #5b5b63);
+	--btn: light-dark(#18181b, #e6e6e9);
+	--btn-fg: light-dark(#ffffff, #0f0f11);
+	--brand: light-dark(#2455eb, #7b9cff);
+	--ok: light-dark(oklch(0.6 0.13 150), oklch(0.74 0.14 150));
+	--info: light-dark(oklch(0.55 0.16 258), oklch(0.72 0.13 258));
+	--warn: light-dark(oklch(0.64 0.16 52), oklch(0.78 0.14 70));
+	--err: light-dark(oklch(0.56 0.19 27), oklch(0.7 0.17 25));
+	--scrim: light-dark(rgba(20, 20, 20, 0.18), rgba(0, 0, 0, 0.5));
+	--login-art: light-dark(#f5f6fa, #0d0e12);
+	--lv-warn: light-dark(#e0a100, #f2b937);
+	--allocation-0: light-dark(oklch(0.64 0.08 255), oklch(0.7 0.08 255));
+	--allocation-1: light-dark(oklch(0.64 0.08 25), oklch(0.7 0.08 25));
+	--allocation-2: light-dark(oklch(0.64 0.08 85), oklch(0.7 0.08 85));
+	--allocation-3: light-dark(oklch(0.64 0.08 160), oklch(0.7 0.08 160));
+	--allocation-4: light-dark(oklch(0.64 0.08 295), oklch(0.7 0.08 295));
+	--allocation-5: light-dark(oklch(0.64 0.08 55), oklch(0.7 0.08 55));
+	--series-0: light-dark(oklch(0.56 0.15 258), oklch(0.72 0.12 258));
+	--series-1: light-dark(oklch(0.55 0.15 305), oklch(0.72 0.12 305));
+	--series-2: light-dark(oklch(0.6 0.1 195), oklch(0.76 0.1 195));
+	--series-3: light-dark(oklch(0.65 0.15 55), oklch(0.78 0.13 60));
+	--series-4: light-dark(oklch(0.58 0.13 150), oklch(0.76 0.13 150));
+	--series-5: light-dark(oklch(0.58 0.16 350), oklch(0.74 0.13 350));
+	--series-6: light-dark(oklch(0.66 0.13 95), oklch(0.82 0.12 95));
+	--series-7: light-dark(oklch(0.55 0.02 260), oklch(0.72 0.02 260));
+	--sh-property: light-dark(#2348a8, #8fb0f5);
+	--sh-string: light-dark(#a13b14, #f2a97a);
+	--sh-keyword: light-dark(#7b3fb5, #c8a5f4);
+	--sh-class: light-dark(#0e7552, #74d4ad);
+	--sh-entity: light-dark(#2c4a99, #9cc3f5);
+}

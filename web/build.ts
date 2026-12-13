@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import tailwind from "bun-plugin-tailwind";
 
 import envPlugin from "./env-plugin";
+import { buildStaticNotFoundCss } from "./static-not-found-css";
 import { collectImports, vendorEntries } from "./vendor-chunks";
 
 const outdir = "dist";
@@ -31,16 +32,7 @@ async function appSources(): Promise<string[]> {
  * loads nothing from /assets, which does not resolve on the documentation host.
  */
 async function staticNotFound(): Promise<string> {
-	const built = await Bun.build({ entrypoints: ["./src/not-found-static.css"], plugins, minify: true, throw: true });
-	const [output] = built.outputs;
-	if (output === undefined) throw new Error("the static 404 stylesheet has no output");
-	// There is no script to set the .dark class, so dark tokens follow the browser.
-	const lightAndDark = (await output.text()).replace(
-		/\.dark\{([^{}]*)\}/,
-		"@media (prefers-color-scheme:dark){:root{$1}}",
-	);
-	if (!lightAndDark.includes("@media (prefers-color-scheme:dark){:root{"))
-		throw new Error("no dark theme in the static 404 stylesheet");
+	const css = await buildStaticNotFoundCss();
 	const logo = Buffer.from(await Bun.file("public/logo.svg").arrayBuffer()).toString("base64");
 	const scratch = await mkdtemp(join(tmpdir(), "loco-not-found-"));
 	try {
@@ -56,7 +48,7 @@ async function staticNotFound(): Promise<string> {
 		const { renderNotFoundPage } = (await import(script.path)) as {
 			renderNotFoundPage: (css: string, logoUrl: string) => string;
 		};
-		return renderNotFoundPage(lightAndDark, `data:image/svg+xml;base64,${logo}`);
+		return renderNotFoundPage(css, `data:image/svg+xml;base64,${logo}`);
 	} finally {
 		await rm(scratch, { recursive: true, force: true });
 	}

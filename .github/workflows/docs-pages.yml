@@ -11,6 +11,7 @@ on:
       # The docs build imports the dashboard's fonts, theme, favicon and wordmark.
       - "web/src/fonts.css"
       - "web/src/theme.css"
+      - "web/src/tokens.css"
       - "web/public/favicon.svg"
       - "web/public/logo.svg"
       - "package.json"
