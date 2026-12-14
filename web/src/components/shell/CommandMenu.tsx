@@ -187,7 +187,8 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 	});
 	const items: PaletteItem[] = [...pageItems];
 
-	if (activeOrgId !== null && activeWorkspaceId !== null) {
+	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
+	if (inWorkspace) {
 		const orgId = activeOrgId;
 		const workspaceId = activeWorkspaceId;
 		items.push({
@@ -336,7 +337,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 		icon: <KeyRoundIcon />,
 		run: go("/tokens?new=1"),
 	});
-	if (activeOrgId !== null && activeWorkspaceId !== null && scopes.holds(activeOrgId, activeWorkspaceId, Scope.ADMIN))
+	if (inWorkspace && scopes.holds(activeOrgId, activeWorkspaceId, Scope.ADMIN))
 		items.push({
 			id: "action-new-webhook",
 			group: "Actions",

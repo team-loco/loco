@@ -7,7 +7,6 @@ import { DAY_MS } from "@/lib/time";
 
 import {
 	allowsFor,
-	buildHeld,
 	chipName,
 	collapsedNames,
 	customExpiryError,
@@ -101,23 +100,17 @@ describe("held access", () => {
 		create(EntityScopeSchema, { entityType, entityId, scope: s });
 
 	test("a resource inherits the scopes held on its workspace or organization", () => {
-		const held = buildHeld([
-			scope(EntityType.ORGANIZATION, "org", Scope.READ),
-			scope(EntityType.WORKSPACE, "ws", Scope.WRITE),
-		]);
+		const held = [scope(EntityType.ORGANIZATION, "org", Scope.READ), scope(EntityType.WORKSPACE, "ws", Scope.WRITE)];
 		expect(heldLevel(held, res)).toBe(2);
 		expect(heldLevel(held, org)).toBe(1);
 		expect(heldLevel(held, other)).toBe(0);
 	});
 
 	test("write held without read cannot be handed out", () => {
-		const held = buildHeld([scope(EntityType.WORKSPACE, "ws", Scope.WRITE)]);
+		const held = [scope(EntityType.WORKSPACE, "ws", Scope.WRITE)];
 		expect(heldLevel(held, ws)).toBe(0);
 		expect(
-			heldLevel(
-				buildHeld([scope(EntityType.WORKSPACE, "ws", Scope.READ), scope(EntityType.WORKSPACE, "ws", Scope.ADMIN)]),
-				ws,
-			),
+			heldLevel([scope(EntityType.WORKSPACE, "ws", Scope.READ), scope(EntityType.WORKSPACE, "ws", Scope.ADMIN)], ws),
 		).toBe(1);
 	});
 
@@ -128,8 +121,13 @@ describe("held access", () => {
 		expect(sortKeys(entities, keys)).toEqual([org.key, beta.key, ws.key, other.key, res.key]);
 	});
 
+	test("a system admin can hand out every level on any entity, a system reader only read", () => {
+		expect(heldLevel([scope(EntityType.SYSTEM, "", Scope.READ)], other)).toBe(1);
+		expect(heldLevel([scope(EntityType.SYSTEM, "", Scope.WRITE)], other)).toBe(0);
+	});
+
 	test("a system scope covers every entity", () => {
-		expect(heldLevel(buildHeld([scope(EntityType.SYSTEM, "", Scope.ADMIN)]), other)).toBe(3);
+		expect(heldLevel([scope(EntityType.SYSTEM, "", Scope.ADMIN)], other)).toBe(3);
 	});
 });
 

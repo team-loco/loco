@@ -1,7 +1,8 @@
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 
-import { accessLabel, scopeNameOf, scopesFor, SCOPE_NAMES, type ScopeName } from "@/lib/access";
+import { holdsOn, type EntityRef } from "@/hooks/useMyScopes";
+import { accessLabel, compareAccess, scopeNameOf, scopesFor, SCOPE_NAMES, type ScopeName } from "@/lib/access";
 import { pluralize } from "@/lib/format";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
@@ -84,10 +85,7 @@ export interface EntityNode {
 /** The entities the page knows, by nodeKey. */
 export type Entities = ReadonlyMap<string, EntityNode>;
 
-export interface HeldScopes {
-	scopes: Set<string>;
-	system: Set<Level>;
-}
+export type HeldScopes = readonly EntityScope[];
 
 export type Grants = Map<string, ScopeName[]>;
 
@@ -124,12 +122,6 @@ export function kindOf(entityType: EntityType): NodeKind {
 	}
 }
 
-/** The level a scope stands for: read 1, write 2, admin 3, and 0 for a scope that grants no access. Levels are labels, never ranks. */
-function scopeLevel(scope: Scope): Level | 0 {
-	const name = scopeNameOf(scope);
-	return name === null ? 0 : ((SCOPE_NAMES.indexOf(name) + 1) as Level);
-}
-
 function levelScope(level: Level): Scope {
 	switch (level) {
 		case 1:
@@ -141,28 +133,13 @@ function levelScope(level: Level): Scope {
 	}
 }
 
-export function buildHeld(scopes: EntityScope[]): HeldScopes {
-	const held: HeldScopes = { scopes: new Set(), system: new Set() };
-	for (const s of scopes) {
-		const level = scopeLevel(s.scope);
-		if (level === 0) continue;
-		if (s.entityType === EntityType.SYSTEM) {
-			held.system.add(level);
-			continue;
-		}
-		const key = nodeKey(s.entityType, s.entityId);
-		held.scopes.add(`${key}#${level.toString()}`);
-	}
-	return held;
-}
-
+/** True when the caller holds the level's scope on the node or a parent of it. */
 export function holds(held: HeldScopes, node: EntityNode, level: Level): boolean {
-	// A system admin holds every scope.
-	if (held.system.has(level) || held.system.has(3)) return true;
+	const chain: EntityRef[] = [];
 	for (let cur: EntityNode | null = node; cur !== null; cur = cur.parent) {
-		if (held.scopes.has(`${cur.key}#${level.toString()}`)) return true;
+		chain.push({ entityType: cur.entityType, entityId: cur.id });
 	}
-	return false;
+	return holdsOn(held, chain, levelScope(level));
 }
 
 /** The largest level the caller can hand out on the node: the one whose every scope (read through it) they hold. */
@@ -274,7 +251,7 @@ export function accessByScopes(chips: readonly AccessChip[]): ScopeGroup[] {
 		group.nodes.push(c.node);
 		groups.set(label, group);
 	}
-	return [...groups.values()].toSorted((a, b) => b.scopes.length - a.scopes.length);
+	return [...groups.values()].toSorted((a, b) => compareAccess(a.scopes, b.scopes));
 }
 
 const CHIP_NAMES = 3;
@@ -296,7 +273,7 @@ export function accessChips(entities: Entities, token: Token): AccessChip[] {
 	const grants = tokenGrants(token);
 	return sortKeys(entities, [...grants.keys()])
 		.map((key) => ({ key, scopes: grants.get(key) ?? [], node: resolveNode(entities, key) }))
-		.toSorted((a, b) => b.scopes.length - a.scopes.length);
+		.toSorted((a, b) => compareAccess(a.scopes, b.scopes));
 }
 
 const ALLOWS_SCOPE: Record<NodeKind, string> = {

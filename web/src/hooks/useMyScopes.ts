@@ -17,10 +17,28 @@ export function hasOrganizationMembership(scopes: readonly EntityScope[], orgId:
 	);
 }
 
+/** A parent chain entry: the entity a scope is held on, from the entity itself up through its parents. */
+export interface EntityRef {
+	entityType: EntityType;
+	entityId: string;
+}
+
 /**
- * True when the caller holds exactly `scope` on the entity: a grant of that scope on the entity or its parents,
- * or a system grant of it (system admin holds every scope). Scopes are never ranked: write does not imply read.
+ * True when the caller holds exactly `scope` on one of the entities, or a system grant of it (system admin holds
+ * every scope). Mirrors `covers` and `coversSystem` in api/authz/authz.go: scopes are never ranked, so write does
+ * not imply read.
  */
+export function holdsOn(scopes: readonly EntityScope[], entities: readonly EntityRef[], scope: Scope): boolean {
+	return scopes.some((s) => {
+		if (s.entityType === EntityType.SYSTEM) return s.scope === scope || s.scope === Scope.ADMIN;
+		return (
+			s.scope === scope &&
+			entities.some((e) => e.entityId !== "" && e.entityType === s.entityType && e.entityId === s.entityId)
+		);
+	});
+}
+
+/** holdsOn for a resource, its workspace and its organization; an empty ID names nothing. */
 export function holdsScope(
 	scopes: readonly EntityScope[],
 	orgId: string,
@@ -28,21 +46,15 @@ export function holdsScope(
 	scope: Scope,
 	resourceId = "",
 ): boolean {
-	return scopes.some((s) => {
-		if (s.entityType === EntityType.SYSTEM) return s.scope === scope || s.scope === Scope.ADMIN;
-		if (s.scope !== scope) return false;
-		switch (s.entityType) {
-			case EntityType.ORGANIZATION:
-				return orgId !== "" && s.entityId === orgId;
-			case EntityType.WORKSPACE:
-				return workspaceId !== "" && s.entityId === workspaceId;
-			case EntityType.RESOURCE:
-				return resourceId !== "" && s.entityId === resourceId;
-			case EntityType.USER:
-			case EntityType.UNSPECIFIED:
-				return false;
-		}
-	});
+	return holdsOn(
+		scopes,
+		[
+			{ entityType: EntityType.ORGANIZATION, entityId: orgId },
+			{ entityType: EntityType.WORKSPACE, entityId: workspaceId },
+			{ entityType: EntityType.RESOURCE, entityId: resourceId },
+		],
+		scope,
+	);
 }
 
 export function useMyScopes({ enabled = true }: { enabled?: boolean } = {}) {

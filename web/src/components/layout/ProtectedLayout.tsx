@@ -53,8 +53,8 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 	const awaitingPick = !rememberedInOrg && lookupsLoading;
 	const orgsKnown = orgParam !== undefined || orgs !== undefined;
 	const workspacesSettled = orgsKnown && !scopes.isLoading && !(picking && awaitingPick);
-	const workspaceLookup =
-		orgParam !== undefined && workspaceParam !== undefined && scopes.holds(orgParam, workspaceParam, Scope.READ);
+	const inWorkspace = orgParam !== undefined && workspaceParam !== undefined;
+	const workspaceLookup = inWorkspace && scopes.holds(orgParam, workspaceParam, Scope.READ);
 	const urlWorkspace = useQuery(
 		getWorkspace,
 		{ workspaceId: workspaceParam ?? "" },

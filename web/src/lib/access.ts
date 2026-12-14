@@ -63,3 +63,9 @@ export function accessText(scopes: readonly ScopeName[]): string {
 	const preset = presetOf(scopes);
 	return preset === null ? "text-fg2" : LEVEL_TEXT[preset];
 }
+
+/** Orders access sets: the larger preset first, then the sets that are no preset, each by scope names. */
+export function compareAccess(a: readonly ScopeName[], b: readonly ScopeName[]): number {
+	const rank = (scopes: readonly ScopeName[]) => presetOf(scopes) ?? -1;
+	return rank(b) - rank(a) || a.join().localeCompare(b.join());
+}

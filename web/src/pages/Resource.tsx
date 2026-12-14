@@ -130,8 +130,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		refetchInterval: EVENTS_REFRESH_MS,
 	});
 
-	const canListResources =
-		activeOrgId !== null && activeWorkspaceId !== null && holds(activeOrgId, activeWorkspaceId, Scope.READ);
+	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
+	const canListResources = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.READ);
 	const resourcesQuery = useTanstackQuery({
 		...workspaceResourcesOptions(transport, activeWorkspaceId ?? "", "workspace"),
 		enabled: canListResources,
@@ -241,10 +241,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		configuration?.failurePolicy,
 		configuration?.spec?.spec.case === "service" ? configuration.spec.spec.value.healthCheck : undefined,
 	);
-	const holdsOnResource = (scope: Scope) =>
-		activeOrgId !== null && activeWorkspaceId !== null && holds(activeOrgId, activeWorkspaceId, scope, resourceId);
-	const canWrite = holdsOnResource(Scope.WRITE);
-	const canDelete = holdsOnResource(Scope.ADMIN);
+	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resourceId);
+	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resourceId);
 	const staleSecrets = changedSecrets(secretsQuery.data?.secrets ?? [], resourceId, regions);
 	const secretsNotice = (id: string) => (
 		<SecretsChangedNotice
@@ -258,7 +256,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	);
 
 	const envParam: Record<string, string> = env !== null ? { env } : {};
-	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const buildLogsHref = (buildId: string, build?: Build) =>
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
 	const obsLink = (

@@ -17,7 +17,7 @@ import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
-import { SCOPE_NAMES } from "@/lib/access";
+import { compareAccess, SCOPE_NAMES } from "@/lib/access";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatMonthYear, formatRelative, tsMs } from "@/lib/time";
 import { userLabel } from "@/lib/user";
@@ -172,7 +172,7 @@ function Workspaces({
 	const granted = member.workspaces.toSorted(
 		(a, b) =>
 			Number(b.id === actions.workspaceFilter) - Number(a.id === actions.workspaceFilter) ||
-			b.scopes.length - a.scopes.length ||
+			compareAccess(a.scopes, b.scopes) ||
 			a.name.localeCompare(b.name),
 	);
 	const first = granted[0];
