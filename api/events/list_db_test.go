@@ -233,3 +233,65 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 		})
 	}
 }
+
+func TestStreamCatchUpReadsOnlyItsScope(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	org, workspace, resource := uuid.New(), uuid.New(), uuid.New()
+	// 100,000 published events: every 500th belongs to the scope, the others to 1,000 other organizations.
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO events (stream_position, type, org_id, workspace_id, resource_id, producer_type)
+SELECT n, 'common', scope.org, scope.workspace, scope.resource, 'api'
+FROM generate_series(1, 100000) n, LATERAL (
+    SELECT CASE WHEN n % 500 = 0 THEN $1::uuid ELSE md5((n % 1000)::text)::uuid END AS org,
+           CASE WHEN n % 500 = 0 THEN $2::uuid ELSE md5((n % 1000)::text)::uuid END AS workspace,
+           CASE WHEN n % 500 = 0 THEN $3::uuid ELSE md5((n % 1000)::text)::uuid END AS resource
+) scope
+ORDER BY n`, org, workspace, resource); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), "ANALYZE events"); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []struct {
+		name                    string
+		workspaceID, resourceID *uuid.UUID
+	}{
+		{"organization", nil, nil},
+		{"workspace", &workspace, nil},
+		{"resource", &workspace, &resource},
+	} {
+		t.Run(scope.name, func(t *testing.T) {
+			tx, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			before := eventRowsRead(t, tx)
+			got, err := List(t.Context(), tx, Query{
+				OrgID: org, WorkspaceID: scope.workspaceID, ResourceID: scope.resourceID,
+				Stream: true, AfterPosition: new(int64(50000)), Limit: 501,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 100 {
+				t.Errorf("List = %d events, want 100", len(got))
+			}
+			if read := eventRowsRead(t, tx) - before; read != int64(len(got)) {
+				t.Errorf("List read %d events for %d results", read, len(got))
+			}
+		})
+	}
+}
+
+// eventRowsRead is the number of events rows the transaction has read.
+func eventRowsRead(t *testing.T, tx pgx.Tx) int64 {
+	t.Helper()
+	var n int64
+	if err := tx.QueryRow(t.Context(),
+		"SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_xact_user_tables WHERE relid = 'events'::regclass",
+	).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
