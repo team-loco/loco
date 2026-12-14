@@ -52,7 +52,9 @@ global:
     queue:
       directory: &exporterQueueDirectory /var/lib/otelcol-exporter
       num_consumers: 2
-      queue_size: 5000
+      # 1 GiB of queued protobuf fills half of a StatefulSet replica's 2Gi claim; file_storage needs the rest.
+      sizer: bytes
+      queue_size: 1073741824
       block_on_overflow: true
       # @schema additionalProperties: false
       batch:

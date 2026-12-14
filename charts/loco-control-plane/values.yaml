@@ -818,7 +818,9 @@ nodeCollector:
           enabled: true
           storage: file_storage/exporter
           num_consumers: 2
-          queue_size: 5000
+          # 1 GiB of queued protobuf fills half of the cluster collector's 2Gi claim; file_storage needs the rest.
+          sizer: bytes
+          queue_size: 1073741824
           block_on_overflow: true
           batch: {sizer: items, min_size: 100, flush_timeout: 1s}
         retry_on_failure:

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,14 +66,14 @@ type Gate struct {
 }
 
 type window struct {
-	workspaceID string
-	placedAt    time.Time
-	removedAt   time.Time
+	placedAt  time.Time
+	removedAt time.Time
 }
 
 // snapshot is one ListPlacementWindows response; retention applies to records that name no workspace.
 type snapshot struct {
-	windows   []window
+	// windows holds each placed workspace's windows.
+	windows   map[string][]window
 	retention *ingestv1.Retention
 	// workspaces maps each resource of the placed workspaces to its workspace.
 	workspaces map[string]string
@@ -304,16 +303,13 @@ func (c *clusterPlacements) fetch(ctx context.Context, g *Gate, token string) er
 	if err = checkRetention(resp.GetRetention()); err != nil {
 		return err
 	}
-	windows := make([]window, 0, len(resp.GetWindows()))
+	windows := map[string][]window{}
 	for _, w := range resp.GetWindows() {
-		entry := window{
-			workspaceID: w.GetWorkspaceId(),
-			placedAt:    w.GetPlacedAt().AsTime(),
-		}
+		entry := window{placedAt: w.GetPlacedAt().AsTime()}
 		if w.GetRemovedAt() != nil {
 			entry.removedAt = w.GetRemovedAt().AsTime()
 		}
-		windows = append(windows, entry)
+		windows[w.GetWorkspaceId()] = append(windows[w.GetWorkspaceId()], entry)
 	}
 	c.snapshot = snapshot{
 		windows: windows, retention: resp.GetRetention(), workspaces: resp.GetResourceWorkspaces(), fetchedAt: started,
@@ -387,12 +383,11 @@ func (a *Admission) mayBeNewlyPlaced(at time.Time) bool {
 
 func (a *Admission) match(workspaceID, resourceID string, at time.Time) verdict {
 	skew := a.gate.cfg.ClockSkew
-	result := rejectNotPlaced
-	for _, w := range a.placements.windows {
-		if w.workspaceID != workspaceID {
-			continue
-		}
-		result = rejectOutsideOfWindow
+	windows, ok := a.placements.windows[workspaceID]
+	if !ok {
+		return rejectNotPlaced
+	}
+	for _, w := range windows {
 		if at.Before(w.placedAt.Add(-skew)) {
 			continue
 		}
@@ -404,7 +399,7 @@ func (a *Admission) match(workspaceID, resourceID string, at time.Time) verdict 
 		}
 		return accepted
 	}
-	return result
+	return rejectOutsideOfWindow
 }
 
 // system reports whether the resource's records belong to the system tenant: every record of a
@@ -415,7 +410,8 @@ func (a *Admission) system(resource pcommon.Resource) bool {
 
 // placed reports whether the workspace has a window on the cluster.
 func (a *Admission) placed(workspaceID string) bool {
-	return slices.ContainsFunc(a.placements.windows, func(w window) bool { return w.workspaceID == workspaceID })
+	_, ok := a.placements.windows[workspaceID]
+	return ok
 }
 
 // checkRetention refuses a retention of 0 days, which ClickHouse would expire at once.
