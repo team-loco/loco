@@ -37,9 +37,6 @@ func syncBucket(
 	if err := claimBucket(ctx, store, bucket, owner); err != nil {
 		return err
 	}
-	if err := store.SetQuota(ctx, bucket, spec.QuotaBytes); err != nil {
-		return fmt.Errorf("set quota: %w", err)
-	}
 	if err := store.SetLifecycle(ctx, bucket, spec.ExpiryRules); err != nil {
 		return fmt.Errorf("set expiry rules: %w", err)
 	}

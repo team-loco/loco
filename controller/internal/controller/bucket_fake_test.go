@@ -41,7 +41,6 @@ type fakeRustFS struct {
 }
 
 type fakeBucket struct {
-	quota     int64
 	lifecycle string
 	owner     string
 	objects   int
@@ -162,18 +161,6 @@ func (f *fakeRustFS) admin(w http.ResponseWriter, call string, query map[string]
 		return ""
 	}
 	switch call {
-	case "PUT set-bucket-quota":
-		var quota struct {
-			Quota int64  `json:"quota"`
-			Type  string `json:"quotatype"`
-		}
-		state, ok := f.buckets[get("bucket")]
-		if json.Unmarshal(body, &quota) != nil || quota.Type != "hard" || !ok {
-			s3Error(w, http.StatusBadRequest, "InvalidArgument")
-			return
-		}
-		state.quota = quota.Quota
-		f.buckets[get("bucket")] = state
 	case "PUT add-canned-policy":
 		f.policies[get("name")] = string(body)
 	case "DELETE remove-canned-policy":

@@ -413,8 +413,7 @@ objectStore:
   # @schema type: integer; minimum: 1
   metricsIntervalSeconds: 300
   # A multipart upload this old is deleted, finished or not, the same day each bucket's lifecycle rule
-  # aborts it. Parts of an unfinished upload count against no quota until then, so watch the pool's
-  # disk usage.
+  # aborts it. Parts of an unfinished upload take disk space until then, so watch the pool's disk usage.
   # @schema pattern: ^[1-9][0-9]*(s|m|h)$
   staleUploadsExpiry: 24h
   # How often RustFS looks for stale uploads.

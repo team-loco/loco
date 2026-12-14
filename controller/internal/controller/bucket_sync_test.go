@@ -39,9 +39,6 @@ func TestSyncBucketSetsQuotaRulesPolicyAndLiveKeys(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 	state := fake.state()
-	if got := state.buckets[testBucketName].quota; got != 1<<30 {
-		t.Errorf("quota = %d, want %d", got, 1<<30)
-	}
 	lifecycle := state.buckets[testBucketName].lifecycle
 	for _, rule := range []string{
 		"<AbortIncompleteMultipartUpload><DaysAfterInitiation>1</DaysAfterInitiation></AbortIncompleteMultipartUpload>",
@@ -144,10 +141,10 @@ func TestRemoveBucketDeletesItsDataKeysAndPolicyOnly(t *testing.T) {
 
 func TestSyncBucketReportsOnlyTheStatusAndCode(t *testing.T) {
 	fake, store := newTestStore(t)
-	fake.setFailing("PUT set-bucket-quota", true)
+	fake.setFailing("PUT bucket?lifecycle", true)
 	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
 	err := syncBucket(t.Context(), store, testOwner, spec, []bucketKeyPair{{testCurrentKey, testCurrentSecret}})
-	if err == nil || err.Error() != "set quota: rustfs answered 503 SlowDown" {
+	if err == nil || err.Error() != "set expiry rules: rustfs answered 503 SlowDown" {
 		t.Fatalf("error = %v, want the step, status and code", err)
 	}
 }

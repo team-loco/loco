@@ -43,7 +43,6 @@ const (
 	ruleEnabled      = "Enabled"
 	ruleIDFormat     = "expire-%d"
 	abortRuleID      = "abort-incomplete-uploads"
-	quotaHard        = "hard"
 	groupField       = "group"
 	bucketARNFormat  = "arn:aws:s3:::%s"
 	codeNoSuchBucket = "NoSuchBucket"
@@ -167,17 +166,6 @@ func (c *Client) DeleteBucket(ctx context.Context, bucket string) error {
 	if refused, ok := errors.AsType[*Error](err); ok && refused.Code == codeNoSuchBucket {
 		return nil
 	}
-	return err
-}
-
-// SetQuota caps the bytes the bucket stores; a write past it is refused.
-func (c *Client) SetQuota(ctx context.Context, bucket string, quotaBytes int64) error {
-	body, err := json.Marshal(map[string]any{"quota": quotaBytes, "quotatype": quotaHard})
-	if err != nil {
-		return fmt.Errorf("encode quota: %w", err)
-	}
-	target := adminPrefix + "/set-bucket-quota?" + url.Values{"bucket": {bucket}}.Encode()
-	_, err = c.do(ctx, http.MethodPut, target, body, typeJSON, nil)
 	return err
 }
 

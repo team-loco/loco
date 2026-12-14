@@ -137,7 +137,6 @@ var _ = Describe("Bucket placements", func() {
 
 		state := f.fake.state()
 		bucket := f.app.Spec.BucketSpec.BucketName
-		Expect(state.buckets[bucket].quota).To(BeEquivalentTo(1 << 30))
 		Expect(state.buckets[bucket].lifecycle).To(ContainSubstring("<Prefix>tmp/</Prefix>"))
 		Expect(state.groups[bucketPolicy(bucket)].members).To(ConsistOf("current-objects", "previous-objects"))
 
@@ -171,12 +170,13 @@ var _ = Describe("Bucket placements", func() {
 		Expect(secretReads.reads).To(BeZero(), "a bucket with nothing due reads no Secret")
 		f.r.APIReader = k8sClient
 
-		f.app.Spec.BucketSpec.QuotaBytes = 2 << 30
+		f.app.Spec.BucketSpec.ExpiryRules = []locov1alpha1.BucketExpiryRule{{Prefix: "exports/", Days: 30}}
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 		_, err = f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
-		Expect(f.fake.state().buckets[f.app.Spec.BucketSpec.BucketName].quota).To(BeEquivalentTo(2 << 30))
+		Expect(f.fake.state().buckets[f.app.Spec.BucketSpec.BucketName].lifecycle).
+			To(ContainSubstring("<Prefix>exports/</Prefix>"))
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2))
 	})
 
@@ -204,14 +204,15 @@ var _ = Describe("Bucket placements", func() {
 		Expect(f.app.Status.Rollout.Available).To(BeTrue())
 		Expect(f.app.Status.Rollout.Problem).To(BeNil())
 
-		f.fake.setFailing("PUT set-bucket-quota", true)
+		f.fake.setFailing("PUT bucket?lifecycle", true)
 		f.clock.SetTime(bucketStart.Add(bucketRepairPeriod))
 		_, err = f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
 		rollout = f.app.Status.Rollout
 		Expect(rollout.Available).To(BeTrue(), "the pool still serves revision 2 while its repair fails")
 		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1))
-		Expect(rollout.Problem.Detail).To(Equal("failed to set up bucket: set quota: rustfs answered 503 SlowDown"))
+		Expect(rollout.Problem.Detail).
+			To(Equal("failed to set up bucket: set expiry rules: rustfs answered 503 SlowDown"))
 	})
 
 	It("deletes the bucket's data, keys and policy with the placement and leaves other buckets alone", func() {
