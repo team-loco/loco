@@ -79,7 +79,7 @@ func validateBucket(path string, bucket Bucket) []error {
 	folders := make(map[string]bool, len(bucket.Expire))
 	for _, rule := range bucket.Expire {
 		rulePath := path + ".expire." + ruleName(rule.Folder)
-		if rule.Folder != "" && (len(rule.Folder) > maxBucketFolder || !bucketFolderPattern.MatchString(rule.Folder)) {
+		if !validFolder(rule.Folder) {
 			errs = append(errs, &FieldError{Path: rulePath + ".folder", Err: ErrBucketFolder})
 		}
 		if rule.Days < 1 || rule.Days > MaxBucketExpiryDays {
@@ -91,6 +91,14 @@ func validateBucket(path string, bucket Bucket) []error {
 		folders[rule.Folder] = true
 	}
 	return errs
+}
+
+// validFolder reports whether folder is empty, for every object, or a folder within the length limit.
+func validFolder(folder string) bool {
+	if folder == "" {
+		return true
+	}
+	return len(folder) <= maxBucketFolder && bucketFolderPattern.MatchString(folder)
 }
 
 // ruleName names an expiry rule in an error path: its folder, or "*" for every object.

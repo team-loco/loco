@@ -5,8 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	validatepb "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
 const bucketFile = `version: 1
@@ -199,4 +204,20 @@ func TestParseRejectsBuckets(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBucketBoundsMatchTheProto(t *testing.T) {
+	rules := func(message protoreflect.ProtoMessage, field protoreflect.Name) *validatepb.FieldRules {
+		descriptor := message.ProtoReflect().Descriptor().Fields().ByName(field)
+		require.NotNil(t, descriptor, "%s has no field %s", message.ProtoReflect().Descriptor().FullName(), field)
+		extension, ok := proto.GetExtension(descriptor.Options(), validatepb.E_Field).(*validatepb.FieldRules)
+		require.True(t, ok)
+		return extension
+	}
+	expiryRules := rules(&deploymentv1.BucketSpec{}, "expiry_rules").GetRepeated()
+	assert.EqualValues(t, MaxBucketExpiryRules, expiryRules.GetMaxItems())
+	days := rules(&deploymentv1.BucketExpiryRule{}, "days").GetInt32()
+	assert.EqualValues(t, 1, days.GetGte())
+	assert.EqualValues(t, MaxBucketExpiryDays, days.GetLte())
+	assert.EqualValues(t, maxBucketFolder, rules(&deploymentv1.BucketExpiryRule{}, "prefix").GetString().GetMaxLen())
 }
