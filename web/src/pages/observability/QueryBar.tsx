@@ -300,7 +300,7 @@ export function QueryInput({
 			part !== "" && !knownValue ? [[part, 0, typedValue(part), undefined]] : [];
 		const entries = [
 			...typed,
-			...vals.map(([v, c, label]): [string, number, string, string | undefined] => [v, c, quoteValue(v), label]),
+			...vals.map(([v, c, label]): [string, number, string, string | undefined] => [v, c, typedValue(v), label]),
 		];
 		const items = entries.map(([v, c, written, label]) => valueItem(vmDef.key, v, c, neg, written, label));
 		groups.push({
@@ -380,7 +380,7 @@ export function QueryInput({
 				valueCounts(f.key)
 					.filter(([v]) => v.toLowerCase().includes(word))
 					.slice(0, MAX_TEXT_VALUES)
-					.map(([v, c, label]) => valueItem(f.key, v, c, neg, quoteValue(v), label)),
+					.map(([v, c, label]) => valueItem(f.key, v, c, neg, typedValue(v), label)),
 			);
 		if (values.length > 0) groups.push({ title: "Values", items: values });
 		const ks = word === "" ? fields : fields.filter((f) => f.key.startsWith(word));

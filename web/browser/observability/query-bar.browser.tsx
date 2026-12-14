@@ -200,4 +200,9 @@ test("a duration comparison becomes a chip the server reads as a comparison", as
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("duration:>100");
 	await expect.element(page.getByText("duration compares milliseconds")).not.toBeInTheDocument();
+	await search().fill("duration:");
+	await page.getByRole("option", { name: /^duration:>500/ }).click();
+	await expect
+		.poll(() => new URLSearchParams(router.state.location.search).get("q"))
+		.toBe("duration:>100 duration:>500");
 });
