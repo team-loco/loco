@@ -91,7 +91,7 @@ func repoPlanServer(t *testing.T, f *deployFixture, app *githubapp.App) *PlanSer
 	return NewPlanServer(
 		f.pool, f.queries, &fakeResolver{digest: testDigest}, testRegistryHost, testServiceDefaults(),
 		testSecretConfig(), testClusterSilentAfter, limits.Defaults(), mustPurgeQueue(f.pool), app, builds, jobs,
-		BucketConfig{},
+		nil,
 	)
 }
 

@@ -1,7 +1,9 @@
 package configplan
 
 import (
+	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/team-loco/loco/api/pkg/appdomain"
@@ -186,4 +188,22 @@ func TestReferencesToABucketResolve(t *testing.T) {
 	web.Env = map[string]string{"S3_PORT": "${{ uploads.PORT }}"}
 	in.Services = map[string]locofile.Service{webService: web}
 	onlyError(t, compute(t, in), varref.ErrUnknownOutput)
+}
+
+func TestPlanCountsTheSecretKeyOfABucketTheApplyCreates(t *testing.T) {
+	web := fileService()
+	web.Env = map[string]string{"S3_KEY": "${{ uploads.S3_SECRET_ACCESS_KEY }}"}
+	needed := int64(len("S3_KEY") + BucketSecretKeyBytes)
+	for _, limit := range []int64{needed, needed - 1} {
+		in := bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()})
+		in.Services = map[string]locofile.Service{webService: web}
+		in.MaxSecretBytes = limit
+		plan := compute(t, in)
+		refused := slices.ContainsFunc(plan.Errors, func(planErr Error) bool {
+			return errors.Is(planErr.Err, ErrSecretsTooLarge)
+		})
+		if refused != (limit < needed) {
+			t.Fatalf("limit %d: errors = %v, want a refusal only below %d bytes", limit, plan.Errors, needed)
+		}
+	}
 }

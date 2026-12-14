@@ -265,6 +265,7 @@ func ResolveReferences(
 			env.Resources[name] = referenceTarget(state)
 		}
 	}
+	sizes = withPlannedBucketSecret(sizes)
 	resolvedByName := make(map[string]varref.Resolved, len(desired))
 	var errs []Error
 	for _, name := range slices.Sorted(maps.Keys(desired)) {

@@ -78,14 +78,16 @@ func TestApplyCreatesABucketBeforeTheServiceThatReadsIt(t *testing.T) {
 	for _, deployment := range resp.GetDeployments() {
 		started[deployment.GetService()] = deployment.GetDeploymentId()
 	}
-	bucketDeployment, err := f.queries.GetNewestEnvironmentDeployment(t.Context(),
-		genDb.GetNewestEnvironmentDeploymentParams{ResourceID: bucket.ID, EnvironmentID: f.envID})
-	if err != nil {
-		t.Fatal(err)
+	var bucketDeployment string
+	if err = f.pool.QueryRow(t.Context(),
+		`SELECT id::text FROM deployment_requests WHERE resource_id = $1 AND environment_id = $2`,
+		bucket.ID, f.envID,
+	).Scan(&bucketDeployment); err != nil {
+		t.Fatalf("the bucket's one deployment: %v", err)
 	}
-	if len(started) != 2 || started[applyBucket] != bucketDeployment.ID.String() || started["api"] == "" {
+	if len(started) != 2 || started[applyBucket] != bucketDeployment || started["api"] == "" {
 		t.Fatalf("deployments = %v, want the service's and the bucket's %s, so --wait waits for both",
-			resp.GetDeployments(), bucketDeployment.ID)
+			resp.GetDeployments(), bucketDeployment)
 	}
 	deployment, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(started["api"]))
 	if err != nil {
@@ -232,6 +234,7 @@ func TestApplyDeletesADroppedBucketOnlyOnConfirmation(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	bucket, _ := f.resourceByName(t, applyBucket)
+	name := f.bucketPayload(t, bucket).BucketName
 	dropped := planFileHeader + "  api:\n    image: nginx:1.27\n" +
 		"    regions:\n      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }\n"
 
@@ -256,9 +259,51 @@ func TestApplyDeletesADroppedBucketOnlyOnConfirmation(t *testing.T) {
 	}
 	var purges int
 	if err = f.pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM river_job WHERE kind = $1 AND args->>'resource_id' = $2`,
-		purge.Args{}.Kind(), bucket.ID.String(),
+		`SELECT count(*) FROM river_job WHERE kind = $1 AND args->'bucket_names' ? $2`,
+		purge.Args{}.Kind(), name,
 	).Scan(&purges); err != nil || purges != 1 {
-		t.Fatalf("queued telemetry purges of the bucket = %d (%v), want 1", purges, err)
+		t.Fatalf("queued telemetry purges of bucket %s = %d (%v), want 1", name, purges, err)
+	}
+}
+
+func TestPlanImportsABucketOutsideThePartialOnlyWhenTheFileDeclaresIt(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.serveDomains(t, applyAppDomain)
+
+	planned, err := plan(t, b.deployFixture, applyBucketFile, b.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	for _, op := range planned.GetOperations() {
+		if op.GetService() == testBucketSlug {
+			t.Fatalf("operations = %v, want none for %s, which the console made outside the partial",
+				planned.GetOperations(), testBucketSlug)
+		}
+	}
+
+	declared := applyBucketFile + "  " + testBucketSlug + ":\n    region: us-ca-1\n" +
+		"    expire:\n      - { folder: tmp/, days: 7 }\n"
+	planned, err = plan(t, b.deployFixture, declared, b.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan declaring %s: %v", testBucketSlug, err)
+	}
+	importsUnchanged := func(op *planv1.PlanOperation) bool {
+		if op.GetService() != testBucketSlug {
+			return false
+		}
+		return op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_IMPORT && len(op.GetChanges()) == 0
+	}
+	imported := slices.ContainsFunc(planned.GetOperations(), importsUnchanged)
+	if !imported {
+		t.Fatalf("operations = %v, want %s imported unchanged", planned.GetOperations(), testBucketSlug)
+	}
+	confirmed := applyOptions{confirmImport: true}
+	if _, err = applyFile(t, b.deployFixture, declared, confirmed, b.applyScopes(t)); err != nil {
+		t.Fatalf("Apply with the import: %v", err)
+	}
+	bucket, _ := b.resourceByName(t, testBucketSlug)
+	if derefString(bucket.Partial) != planPartial || b.placedBucket(t, bucket.ID).BucketName != b.name {
+		t.Fatalf("bucket = %+v, want the same bucket %s owned by %s", bucket, b.name, planPartial)
 	}
 }

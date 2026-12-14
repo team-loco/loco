@@ -285,8 +285,7 @@ func flatten(state *State) map[string]string {
 }
 
 func diff(before, after *State) []Change {
-	if before != nil && before.Bucket == nil && after != nil && after.Bucket != nil {
-		// The environment does not hold the bucket yet.
+	if bucketNotInEnvironment(before, after) {
 		before = nil
 	}
 	beforeFields := flatten(before)
@@ -312,6 +311,15 @@ func diff(before, after *State) []Change {
 		changes = append(changes, Change{Path: path, Before: beforeFields[path], After: afterFields[path]})
 	}
 	return changes
+}
+
+// bucketNotInEnvironment reports whether after is a bucket the environment does not hold yet,
+// whose before is the state of the resource without this environment's configuration.
+func bucketNotInEnvironment(before, after *State) bool {
+	if before == nil || after == nil {
+		return false
+	}
+	return before.Bucket == nil && after.Bucket != nil
 }
 
 func formatInt(value int32) string {

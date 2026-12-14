@@ -122,13 +122,12 @@ func (a *applier) replaceBucket(
 	if err := a.storeBucket(ctx, qtx, res, bucketSpecFor(bucket)); err != nil {
 		return err
 	}
-	if err := a.placer.replaceBucket(ctx, qtx, res, a.env.ID); err != nil {
+	deploymentID, err := a.placer.replaceBucket(ctx, qtx, res, a.env.ID)
+	if err != nil {
 		return err
 	}
-	if err := bumpEnvironmentRevision(ctx, qtx, a.env.ID); err != nil {
-		return err
-	}
-	return a.recordBucketStarted(ctx, qtx, res, bucket.Region)
+	a.recordBucketStarted(res, bucket.Region, deploymentID)
+	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
 }
 
 // addBucket stores the bucket's configuration in the environment and creates it there: its
@@ -144,14 +143,13 @@ func (a *applier) addBucket(
 	if err := a.storeBucket(ctx, qtx, res, spec); err != nil {
 		return err
 	}
-	if err := a.placer.createBucket(ctx, qtx, a.bucketKeys, res, spec, actionID); err != nil {
+	deploymentID, err := a.placer.createBucket(ctx, qtx, a.bucketKeys, res, spec, actionID)
+	if err != nil {
 		return err
 	}
 	a.referencesStale = true
-	if err := bumpEnvironmentRevision(ctx, qtx, a.env.ID); err != nil {
-		return err
-	}
-	return a.recordBucketStarted(ctx, qtx, res, bucket.Region)
+	a.recordBucketStarted(res, bucket.Region, deploymentID)
+	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
 }
 
 // storeBucket writes the bucket's configuration in the environment.
@@ -174,24 +172,12 @@ func (a *applier) storeBucket(
 	return nil
 }
 
-// recordBucketStarted lists the deployment the bucket placer just made among the apply's
-// started deployments, so loco deploy --wait waits for the bucket to be ready.
-func (a *applier) recordBucketStarted(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	res genDb.Resource,
-	region string,
-) error {
-	deployment, err := qtx.GetNewestEnvironmentDeployment(ctx, genDb.GetNewestEnvironmentDeploymentParams{
-		ResourceID: res.ID, EnvironmentID: a.env.ID,
-	})
-	if err != nil {
-		return fmt.Errorf("get bucket deployment: %w", err)
-	}
+// recordBucketStarted lists the bucket's new deployment among the apply's started deployments,
+// so loco deploy --wait waits for the bucket to be ready.
+func (a *applier) recordBucketStarted(res genDb.Resource, region string, deploymentID uuid.UUID) {
 	a.started = append(a.started, &planv1.StartedDeployment{
-		Service: res.Slug, Regions: []string{region}, DeploymentId: deployment.ID.String(),
+		Service: res.Slug, Regions: []string{region}, DeploymentId: deploymentID.String(),
 	})
-	return nil
 }
 
 // refreshReferences resolves the file's variables again once the apply has added buckets, whose

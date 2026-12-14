@@ -181,14 +181,8 @@ func (s *PlanServer) Apply(
 		if buildErr = a.deployBuilds(ctx, qtx); buildErr != nil {
 			return buildErr
 		}
-		for _, resourceID := range a.deleted {
-			if purgeErr := s.purges.Enqueue(
-				ctx,
-				tx,
-				purge.Resource(planned.env.WorkspaceID, resourceID),
-			); purgeErr != nil {
-				return purgeErr
-			}
+		if purgeErr := s.purgeDeleted(ctx, tx, planned.env.WorkspaceID, a); purgeErr != nil {
+			return purgeErr
 		}
 		applied, getErr := qtx.GetEnvironmentByID(ctx, planned.env.ID)
 		if getErr != nil {
@@ -373,4 +367,19 @@ func unconfirmedOperations(
 func applyRefused(reason error, refusal *planv1.ApplyRefusal) error {
 	refused := rpcerr.New(connect.CodeFailedPrecondition, reason)
 	return withDetail(refused, refusal)
+}
+
+// purgeDeleted queues, in tx, the telemetry purge of the resources the apply deleted, and of the
+// deleted buckets by name, which their records carry in place of a workspace and resource ID.
+func (s *PlanServer) purgeDeleted(ctx context.Context, tx pgx.Tx, workspaceID uuid.UUID, a *applier) error {
+	jobs := purge.Buckets(a.deletedBuckets)
+	for _, resourceID := range a.deleted {
+		jobs = append(jobs, purge.Resource(workspaceID, resourceID))
+	}
+	for _, job := range jobs {
+		if err := s.purges.Enqueue(ctx, tx, job); err != nil {
+			return err
+		}
+	}
+	return nil
 }

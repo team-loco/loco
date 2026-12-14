@@ -61,8 +61,11 @@ type applier struct {
 	keepSavedSources bool
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
-	counts  limits.Effective
-	placer  *bucketPlacer
+	// deletedBuckets lists the S3 names of the buckets the operations deleted, whose telemetry is
+	// filed by name with no workspace, so a resource purge misses it.
+	deletedBuckets []string
+	counts         limits.Effective
+	placer         *BucketPlacer
 	// bucketKeys is the environment's data key, unwrapped when the operations add buckets.
 	bucketKeys bucketKeys
 	// referencesStale is set once an operation adds a bucket, whose outputs resolved lacks.
@@ -214,6 +217,13 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 			return a.removeFromEnvironment(ctx, qtx, res)
 		}
 	}
+	if res.Type == genDb.ResourceTypeBucket {
+		names, listErr := qtx.ListResourceBucketNames(ctx, []uuid.UUID{res.ID})
+		if listErr != nil {
+			return fmt.Errorf("list bucket names: %w", listErr)
+		}
+		a.deletedBuckets = append(a.deletedBuckets, names...)
+	}
 	if err := removeResourcePlacements(ctx, qtx, res.ID); err != nil {
 		return err
 	}
@@ -234,6 +244,13 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 // removeFromEnvironment deletes what the environment holds of a service another environment
 // still runs: its deployments and placements and its domains. The resource stays.
 func (a *applier) removeFromEnvironment(ctx context.Context, qtx *genDb.Queries, res genDb.Resource) error {
+	if res.Type == genDb.ResourceTypeBucket {
+		bucket, err := qtx.GetBucket(ctx, genDb.GetBucketParams{ResourceID: res.ID, EnvironmentID: a.env.ID})
+		if err != nil {
+			return fmt.Errorf("get bucket: %w", err)
+		}
+		a.deletedBuckets = append(a.deletedBuckets, bucket.BucketName)
+	}
 	for _, deployment := range a.live.deployments[res.ID] {
 		if err := retireDeployment(ctx, qtx, res, deployment); err != nil {
 			return err

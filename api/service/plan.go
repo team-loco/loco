@@ -64,7 +64,7 @@ type PlanServer struct {
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
 	purges       *purge.Queue
-	placer       *bucketPlacer
+	placer       *BucketPlacer
 	// github is nil on a server without the GitHub App.
 	github *githubapp.App
 	builds buildRecorder
@@ -74,7 +74,7 @@ type PlanServer struct {
 
 // NewPlanServer creates a PlanServer; secrets supplies the per-placement size limit the plan
 // checks each service's declared secrets against, github resolves the repositories services
-// build from, and builds starts their builds.
+// build from, builds starts their builds, and placer creates and changes the file's buckets.
 func NewPlanServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -88,13 +88,10 @@ func NewPlanServer(
 	github *githubapp.App,
 	builds BuildConfig,
 	jobs *river.Client[pgx.Tx],
-	buckets BucketConfig,
+	placer *BucketPlacer,
 ) *PlanServer {
 	return &PlanServer{
-		placer: &bucketPlacer{
-			queries: queries, provider: buckets.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
-			counts: counts, maxSizeBytes: buckets.MaxSizeBytes,
-		},
+		placer:       placer,
 		github:       github,
 		builds:       buildRecorder{config: builds, counts: counts},
 		jobs:         jobs,

@@ -2,6 +2,7 @@ package configplan
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -22,6 +23,13 @@ const PathRegion = "region"
 
 // PathMaxSize is the plan path of a bucket's size limit.
 const PathMaxSize = "maxSize"
+
+// BucketSecretKeyBytes is the length of a bucket's secret access key, which the API makes.
+const BucketSecretKeyBytes = 40
+
+// plannedBucketSecret is the secret a reference to a bucket the apply has yet to create
+// resolves to in the plan; the zero resource ID in it belongs to no bucket.
+const plannedBucketSecret = "LOCO_BUCKET_00000000000000000000000000000000_PLANNED"
 
 var (
 	ErrBucketRegionFixed = rpcerr.NewCoded(
@@ -74,7 +82,11 @@ func flattenBucket(bucket *Bucket, fields map[string]string) {
 
 // movesBucket reports whether the file puts a bucket that exists in the environment in another region.
 func movesBucket(current Service, desired State) bool {
-	return current.State.Bucket != nil && desired.Bucket != nil && current.State.Bucket.Region != desired.Bucket.Region
+	live, declared := current.State.Bucket, desired.Bucket
+	if live == nil || declared == nil {
+		return false
+	}
+	return live.Region != declared.Region
 }
 
 // validateBucketRegion checks that the bucket's region has a cluster that can give it an endpoint.
@@ -89,6 +101,17 @@ func validateBucketRegion(name string, bucket *Bucket, clusters []appdomain.Clus
 	return nil
 }
 
+// withPlannedBucketSecret returns sizes with the planned bucket secret at a secret key's length,
+// so a service that refers to a bucket the apply creates counts the key it will get.
+func withPlannedBucketSecret(sizes map[string]int64) map[string]int64 {
+	planned := maps.Clone(sizes)
+	if planned == nil {
+		planned = map[string]int64{}
+	}
+	planned[plannedBucketSecret] = BucketSecretKeyBytes
+	return planned
+}
+
 // bucketTarget is what references to a bucket of the file resolve against: the bucket the
 // environment holds, or until the apply creates it, one with its slug and region and an
 // endpoint, name and keys to come.
@@ -97,6 +120,6 @@ func bucketTarget(name string, bucket *Bucket, live varref.Target, exists bool) 
 		return live
 	}
 	return varref.Target{
-		Bucket: &varref.Bucket{Name: name, Region: bucket.Region, SecretKeyName: "BUCKET_SECRET_ACCESS_KEY"},
+		Bucket: &varref.Bucket{Name: name, Region: bucket.Region, SecretKeyName: plannedBucketSecret},
 	}
 }
