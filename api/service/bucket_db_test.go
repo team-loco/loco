@@ -34,6 +34,7 @@ import (
 
 const (
 	consumerSecretVar   = "S3_SECRET"
+	consumerKeyVar      = "S3_KEY"
 	testObjectKey       = "photos/cat.png"
 	testBucketSlug      = "media"
 	testBucketAppDomain = "apps.test"
@@ -402,8 +403,8 @@ func TestBucketOutputsKeepTheSecretKeyOutOfPlainValues(t *testing.T) {
 		t.Fatalf("bucket outputs = %v (keys made %v)", values, outputs.GetKeysCreatedAt())
 	}
 
-	created, err := b.deployVariables(t, b.bucketID, map[string]string{
-		"S3_KEY":          ref(testBucketSlug, varref.S3AccessKeyID),
+	created, err := b.deployConsumer(t, genDb.ScopeWrite, map[string]string{
+		consumerKeyVar:    ref(testBucketSlug, varref.S3AccessKeyID),
 		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
 	})
 	if err != nil {
@@ -658,8 +659,8 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
 	first := b.reveal(t)
-	if _, err := b.deployVariables(t, b.bucketID, map[string]string{
-		"S3_KEY":          ref(testBucketSlug, varref.S3AccessKeyID),
+	if _, err := b.deployConsumer(t, genDb.ScopeWrite, map[string]string{
+		consumerKeyVar:    ref(testBucketSlug, varref.S3AccessKeyID),
 		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
 	}); err != nil {
 		t.Fatalf("deploy a consumer: %v", err)
@@ -696,7 +697,7 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 		t.Fatalf("consumer secret after a second rotation = %q, want its own pair's secret", got)
 	}
 
-	if _, err := b.deployVariables(t, b.bucketID, map[string]string{
+	if _, err := b.deployConsumer(t, genDb.ScopeWrite, map[string]string{
 		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
 	}); err != nil {
 		t.Fatalf("redeploy the consumer: %v", err)
@@ -894,5 +895,54 @@ func TestAPausedClusterStillTakesItsBucketsChanges(t *testing.T) {
 	}
 	if got := b.placedBucket(t, b.bucketID).QuotaBytes; got != limit {
 		t.Fatalf("placed quota = %d, want %d", got, limit)
+	}
+}
+
+// deployConsumer deploys the fixture's service with env as a caller holding write on the service,
+// read on the workspace and bucketScope on the bucket.
+func (b *bucketFixture) deployConsumer(
+	t *testing.T, bucketScope genDb.Scope, env map[string]string,
+) (*deploymentv1.CreateDeploymentResponse, error) {
+	t.Helper()
+	seedDeployment(t, b.deployFixture, sameRegionSpec)
+	service := imageService()
+	service.Env = env
+	return deployRequest(t, b.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId:    b.resourceID.String(),
+		Regions:       []string{testRegion},
+		EnvironmentId: b.envID.String(),
+		Spec:          &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+	}, append(
+		b.workspaceReadScopes(t),
+		genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: b.bucketID, Scope: bucketScope},
+	)...)
+}
+
+func TestReadingABucketsSecretKeyNeedsWriteOnTheBucket(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	secretName := bucketSecretName(b.bucketID, b.reveal(t).GetAccessKeyId())
+	for name, env := range map[string]map[string]string{
+		"output":      {consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey)},
+		"secret name": {consumerSecretVar: varref.Ref{Source: varref.Secrets, Key: secretName}.String()},
+	} {
+		if _, err := b.deployConsumer(t, genDb.ScopeRead, env); !errors.Is(err, errBucketKeysDenied) ||
+			!strings.HasSuffix(err.Error(), ": "+testBucketSlug) {
+			t.Errorf(
+				"%s with read on the bucket: %v, want %v naming %s",
+				name,
+				err,
+				errBucketKeysDenied,
+				testBucketSlug,
+			)
+		}
+		if _, err := b.deployConsumer(t, genDb.ScopeWrite, env); err != nil {
+			t.Errorf("%s with write on the bucket: %v", name, err)
+		}
+	}
+	if _, err := b.deployConsumer(t, genDb.ScopeRead, map[string]string{
+		consumerKeyVar: ref(testBucketSlug, varref.S3AccessKeyID),
+	}); err != nil {
+		t.Fatalf("the access key id with read on the bucket: %v", err)
 	}
 }

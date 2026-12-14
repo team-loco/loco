@@ -48,6 +48,17 @@ var (
 	errProvisionNotPlanned = errors.New("the plan does not create the service")
 )
 
+// authorizePlannedBucketKeys refuses a plan whose variables read a bucket's secret key the caller may
+// not reveal.
+func (s *PlanServer) authorizePlannedBucketKeys(ctx context.Context, plan configplan.Plan) error {
+	for _, name := range slices.Sorted(maps.Keys(plan.Resolved)) {
+		if err := authorizeBucketKeys(ctx, s.queries, plan.Resolved[name].Secret); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Apply re-plans the file against the environment and performs the plan's operations in one
 // transaction. It needs workspace write, and resource admin on every service the plan deletes.
 func (s *PlanServer) Apply(
@@ -65,6 +76,9 @@ func (s *PlanServer) Apply(
 	plan := planned.plan
 	if len(plan.Errors) > 0 {
 		return nil, applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(plan.Errors)})
+	}
+	if keysErr := s.authorizePlannedBucketKeys(ctx, plan); keysErr != nil {
+		return nil, keysErr
 	}
 	if planned.env.Revision != req.GetRevision() {
 		return nil, applyRefused(errRevisionMoved, &planv1.ApplyRefusal{Revision: planned.env.Revision})

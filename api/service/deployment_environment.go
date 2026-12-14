@@ -41,6 +41,9 @@ func (s *DeploymentServer) resolveVariables(
 	if err = references.validateSecrets(resolved.Secret, s.maxSecretBytes); err != nil {
 		return varref.Resolved{}, err
 	}
+	if err = authorizeBucketKeys(ctx, qtx, resolved.Secret); err != nil {
+		return varref.Resolved{}, err
+	}
 	authorizer := authz.New(qtx)
 	if len(resolved.Secret) > 0 {
 		if authErr := authorize(ctx, authorizer, actions.ListSecrets, resource.WorkspaceID); authErr != nil {

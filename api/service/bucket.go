@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -147,10 +148,60 @@ func (p *bucketPlacer) checkMaxSize(limit *int64) error {
 	return nil
 }
 
+// bucketSecretPrefix starts the name of every secrets row that holds a bucket's secret key.
+const bucketSecretPrefix = "LOCO_BUCKET_"
+
 // bucketSecretName is the secrets row that holds the secret key paired with accessKeyID, so a
 // deployment that resolved an access key id keeps reading that pair's secret key.
 func bucketSecretName(resourceID uuid.UUID, accessKeyID string) string {
-	return "LOCO_BUCKET_" + hex.EncodeToString(resourceID[:]) + "_" + accessKeyID
+	return bucketSecretPrefix + hex.EncodeToString(resourceID[:]) + "_" + accessKeyID
+}
+
+// secretBucket is the bucket whose secret key the secrets row name holds, if it holds one.
+func secretBucket(name string) (uuid.UUID, bool) {
+	rest, ok := strings.CutPrefix(name, bucketSecretPrefix)
+	if !ok {
+		return uuid.Nil, false
+	}
+	encoded, _, ok := strings.Cut(rest, "_")
+	if !ok {
+		return uuid.Nil, false
+	}
+	raw, err := hex.DecodeString(encoded)
+	if err != nil || len(raw) != len(uuid.Nil) {
+		return uuid.Nil, false
+	}
+	return uuid.UUID(raw), true
+}
+
+var errBucketKeysDenied = rpcerr.NewCoded(
+	connect.CodePermissionDenied,
+	"reading a bucket's secret key needs write on the bucket",
+)
+
+// authorizeBucketKeys refuses variables that read a bucket's secret key, through the bucket's
+// output or the secret's name, unless the caller may reveal that bucket's keys.
+func authorizeBucketKeys(ctx context.Context, q genDb.Querier, secretEnv map[string]string) error {
+	authorizer := authz.New(q)
+	for _, name := range varref.SecretNames(secretEnv) {
+		bucketID, ok := secretBucket(name)
+		if !ok {
+			continue
+		}
+		err := authorize(ctx, authorizer, actions.RevealBucketKeys, bucketID)
+		if err == nil {
+			continue
+		}
+		if !accessDenied(err) {
+			return err
+		}
+		bucket, getErr := q.GetResourceByID(ctx, bucketID)
+		if getErr != nil {
+			return fmt.Errorf("get bucket: %w", getErr)
+		}
+		return errBucketKeysDenied.Detail("%s", bucket.Slug)
+	}
+	return nil
 }
 
 // newBucketKeys returns a new access key id of 20 characters and a secret key of 40.
