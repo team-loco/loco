@@ -108,8 +108,6 @@ Loco can now ...
 A blank line goes around each heading and none between bullets; a blank line between bullets makes GitHub render a
 loose list with a paragraph gap per item. Claim only what is merged into the commit being released.
 
-Show the notes to the user and wait for their go-ahead before dispatching.
-
 ## 3. Dispatch and check
 
 Write the notes to a file in the scratchpad, then dispatch from `main`. An empty `version` bumps the patch of the
