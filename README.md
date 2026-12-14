@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Next generation of infrastructure.</strong>
+  <strong>The next generation of infrastructure.</strong>
 </p>
 
 <p align="center">
