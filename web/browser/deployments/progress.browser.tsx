@@ -504,3 +504,30 @@ test("a restarting replica shows its state and restart count as separate chips",
 	await expect.element(current.getByText("Failing", { exact: true })).toBeVisible();
 	await expect.element(current.getByText("2 restarts", { exact: true })).toBeVisible();
 });
+
+test("a multi-region deploy opens the region still rolling out", async () => {
+	const f = progressFixture();
+	const east = "us-va-1";
+	const done = f.current.placements[0]!;
+	done.status = PlacementStatus.RUNNING;
+	f.current.placements.push({
+		...done,
+		region: east,
+		status: PlacementStatus.DEPLOYING,
+		replicas: [{ ...done.replicas[0]!, name: "progress-east-1", uid: "east-1" }],
+	});
+	const regions = f.resource.environmentStatuses[0]!.regions;
+	regions.push({ ...regions[0]!, region: east, placementStatus: PlacementStatus.DEPLOYING });
+	const spec = f.current.spec!.spec;
+	if (spec.case !== "service") throw new Error("Expected service");
+	spec.value.regions[east] = spec.value.regions[REGION]!;
+	await renderProgress(f);
+	const p = panel("Deploying");
+	const lanes = p.getByRole("list", { name: "Regions", exact: true }).getByRole("listitem");
+	await expect.element(lanes).toHaveLength(2);
+	await expect.element(p.getByRole("button", { name: /^Deploy\s*,/ }).nth(1)).toHaveAttribute("aria-expanded", "true");
+	await expect
+		.element(p.getByRole("button", { name: /^Deploy\s*,/ }).first())
+		.toHaveAttribute("aria-expanded", "false");
+	await expect.element(p.getByText("progress-east-1", { exact: true })).toBeVisible();
+});

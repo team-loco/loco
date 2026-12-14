@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { buildMessage, buildTookMs, isBuildFinished } from "./builds";
 import { BuildLog } from "./BuildsTable";
 import {
+	type FlowState,
 	type RolloutStep,
 	deploymentElapsedMs,
 	laneState,
@@ -73,6 +74,9 @@ interface RolloutMember {
 	activity: readonly Activity[];
 	connectionError: string | undefined;
 }
+
+/** Step states the card opens by itself. */
+const IN_PROGRESS = new Set<FlowState>(["active", "retry", "failed"]);
 
 const HEADLINE_GLYPH: Record<"run" | "ok" | "warn" | "err" | "off", Glyph> = {
 	run: "spin",
@@ -223,8 +227,10 @@ function ProgressPanel({
 			},
 		};
 	});
-	const progressStep = steps.find((step) => step.state === "active" || step.state === "failed");
-	const autoStep = progressStep === undefined ? null : progressStep.key === "build" ? "build" : `rg:${region.name}`;
+	const progressStep = steps.find((step) => IN_PROGRESS.has(step.state));
+	const progressLane = lanes.find((lane) => IN_PROGRESS.has(lane.node.state)) ?? lanes[0];
+	const autoStep =
+		progressStep === undefined ? null : progressStep.key === "build" ? "build" : (progressLane?.node.key ?? null);
 	const openStep = chosenStep === undefined ? autoStep : chosenStep.key;
 	// The panel keeps showing the closed step while it animates shut.
 	if (openStep !== null && openStep !== shownStep) setShownStep(openStep);
