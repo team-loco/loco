@@ -282,7 +282,7 @@ type Querier interface {
 	ListClusterEnvironmentsSince(ctx context.Context, arg ListClusterEnvironmentsSinceParams) ([]ListClusterEnvironmentsSinceRow, error)
 	// Each related subject contributes at most one page through its own index, so a quiet cluster never
 	// scans the installation's globally ordered event history. UNION removes events linked in several ways.
-	ListClusterEvents(ctx context.Context, clusterID *uuid.UUID) ([]ListClusterEventsRow, error)
+	ListClusterEvents(ctx context.Context, arg ListClusterEventsParams) ([]ListClusterEventsRow, error)
 	// Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterPlacementResources(ctx context.Context, arg ListClusterPlacementResourcesParams) ([]ListClusterPlacementResourcesRow, error)
 	ListClusterPlacementRevisions(ctx context.Context, clusterID uuid.UUID) ([]ListClusterPlacementRevisionsRow, error)

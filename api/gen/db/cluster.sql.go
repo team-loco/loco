@@ -517,7 +517,7 @@ const listClusterEvents = `-- name: ListClusterEvents :many
 WITH related AS (
     (SELECT es.seq FROM events es
      WHERE es.subject_type = 'cluster' AND es.subject_id = $1
-     ORDER BY es.seq DESC LIMIT 20)
+     ORDER BY es.seq DESC LIMIT $2)
     UNION
     SELECT recent.seq FROM (
         SELECT r.deployment_id FROM deployment_region_results r WHERE r.cluster_id = $1
@@ -529,21 +529,26 @@ WITH related AS (
         WHERE p.cluster_id = $1 AND p.pending_deployment_id IS NOT NULL
     ) dp
     CROSS JOIN LATERAL (
-        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT 20
+        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT $2
     ) recent
     UNION
     SELECT recent.seq FROM builds b
     CROSS JOIN LATERAL (
-        SELECT eb.seq FROM events eb WHERE eb.subject_type = 'build' AND eb.subject_id = b.id ORDER BY eb.seq DESC LIMIT 20
+        SELECT eb.seq FROM events eb WHERE eb.subject_type = 'build' AND eb.subject_id = b.id ORDER BY eb.seq DESC LIMIT $2
     ) recent
     WHERE b.cluster_id = $1
 ), latest AS (
-    SELECT seq FROM related ORDER BY seq DESC LIMIT 20
+    SELECT seq FROM related ORDER BY seq DESC LIMIT $2
 )
 SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data)::text AS title, event_severity(e.type, e.data)::text AS severity
 FROM latest JOIN events e ON e.seq = latest.seq
 ORDER BY e.seq DESC
 `
+
+type ListClusterEventsParams struct {
+	ClusterID *uuid.UUID `json:"clusterId"`
+	RowLimit  int32      `json:"rowLimit"`
+}
 
 type ListClusterEventsRow struct {
 	Event    Event  `json:"event"`
@@ -553,8 +558,8 @@ type ListClusterEventsRow struct {
 
 // Each related subject contributes at most one page through its own index, so a quiet cluster never
 // scans the installation's globally ordered event history. UNION removes events linked in several ways.
-func (q *Queries) ListClusterEvents(ctx context.Context, clusterID *uuid.UUID) ([]ListClusterEventsRow, error) {
-	rows, err := q.db.Query(ctx, listClusterEvents, clusterID)
+func (q *Queries) ListClusterEvents(ctx context.Context, arg ListClusterEventsParams) ([]ListClusterEventsRow, error) {
+	rows, err := q.db.Query(ctx, listClusterEvents, arg.ClusterID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

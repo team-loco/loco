@@ -226,7 +226,7 @@ LIMIT sqlc.arg(row_limit);
 WITH related AS (
     (SELECT es.seq FROM events es
      WHERE es.subject_type = 'cluster' AND es.subject_id = sqlc.arg(cluster_id)
-     ORDER BY es.seq DESC LIMIT 20)
+     ORDER BY es.seq DESC LIMIT sqlc.arg(row_limit))
     UNION
     SELECT recent.seq FROM (
         SELECT r.deployment_id FROM deployment_region_results r WHERE r.cluster_id = sqlc.arg(cluster_id)
@@ -238,16 +238,16 @@ WITH related AS (
         WHERE p.cluster_id = sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
     ) dp
     CROSS JOIN LATERAL (
-        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT 20
+        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT sqlc.arg(row_limit)
     ) recent
     UNION
     SELECT recent.seq FROM builds b
     CROSS JOIN LATERAL (
-        SELECT eb.seq FROM events eb WHERE eb.subject_type = 'build' AND eb.subject_id = b.id ORDER BY eb.seq DESC LIMIT 20
+        SELECT eb.seq FROM events eb WHERE eb.subject_type = 'build' AND eb.subject_id = b.id ORDER BY eb.seq DESC LIMIT sqlc.arg(row_limit)
     ) recent
     WHERE b.cluster_id = sqlc.arg(cluster_id)
 ), latest AS (
-    SELECT seq FROM related ORDER BY seq DESC LIMIT 20
+    SELECT seq FROM related ORDER BY seq DESC LIMIT sqlc.arg(row_limit)
 )
 SELECT sqlc.embed(e), event_title(e.type, e.data)::text AS title, event_severity(e.type, e.data)::text AS severity
 FROM latest JOIN events e ON e.seq = latest.seq

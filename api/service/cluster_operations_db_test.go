@@ -375,7 +375,10 @@ SELECT $1, 'agent', $2, $3, $4 FROM generate_series(1, 15) RETURNING seq`,
 		}
 		expected = append(expected, seqs...)
 
-		recent, err := f.queries.ListClusterEvents(t.Context(), &f.clusterID)
+		recent, err := f.queries.ListClusterEvents(
+			t.Context(),
+			genDb.ListClusterEventsParams{ClusterID: &f.clusterID, RowLimit: clusterRecordLimit},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -506,7 +509,10 @@ VALUES ('deployment.ready', 'agent', 'deployment', $1, $1) RETURNING seq`, deplo
 		t.Fatal(err)
 	}
 	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
-		recent, err := f.queries.ListClusterEvents(t.Context(), &cluster)
+		recent, err := f.queries.ListClusterEvents(
+			t.Context(),
+			genDb.ListClusterEventsParams{ClusterID: &cluster, RowLimit: clusterRecordLimit},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
