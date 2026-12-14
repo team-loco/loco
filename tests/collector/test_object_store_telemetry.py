@@ -37,6 +37,9 @@ SIGNED_PATH = (
 )
 BUCKET_HOST = "uploads.s3.local-1.onloco.app"
 POOL_ROUTE = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/0/match/0/*_s3_local-1_onloco_app"
+FALLBACK_ROUTE = (
+    "httproute/loco-worker-fallback/application-fallback/rule/0/match/0/*_onloco_app"
+)
 APP_ROUTE = (
     "httproute/loco-ws-env-a/resource-r1-route/rule/0/match/0/storefront_onloco_app"
 )
@@ -134,12 +137,14 @@ def gateway_logs(worker_relays, tmp_path_factory):
         for route, host in [
             (POOL_ROUTE, BUCKET_HOST),
             (APP_ROUTE, "storefront.onloco.app"),
+            (APP_ROUTE, "invoices.s3.local-1.onloco.app"),
+            (FALLBACK_ROUTE, "receipts.s3.local-1.onloco.app"),
         ]:
             record = attributes(
                 {"route_name": route, "authority": host, "path": SIGNED_PATH}
             )
             post_otlp(collector, "logs", payload(resource, record))
-        received = read_output(collector, records, 2)
+        received = read_output(collector, records, 4)
     return {
         flatten(record["attributes"])["authority"]: (
             flatten(resource["attributes"]),
@@ -149,10 +154,20 @@ def gateway_logs(worker_relays, tmp_path_factory):
     }
 
 
-def test_bucket_access_logs_go_to_the_platform_with_their_host(gateway_logs):
+def test_bucket_access_logs_go_to_the_platform_under_their_bucket(gateway_logs):
     resource, record = gateway_logs[BUCKET_HOST]
     assert resource.get("loco.telemetry.scope") == "platform", resource
+    assert resource.get("loco.resource.id") == "uploads", resource
+    assert "loco.workspace.id" not in resource, resource
     assert record["authority"] == BUCKET_HOST, record
+
+
+def test_only_the_object_store_route_names_a_bucket(gateway_logs):
+    app, _ = gateway_logs["invoices.s3.local-1.onloco.app"]
+    assert app.get("loco.resource.id") == "r1", app
+    fallback, _ = gateway_logs["receipts.s3.local-1.onloco.app"]
+    assert "loco.resource.id" not in fallback, fallback
+    assert "loco.telemetry.scope" not in fallback, fallback
 
 
 def test_app_access_logs_stay_with_their_workspace(gateway_logs):

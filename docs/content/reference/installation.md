@@ -73,6 +73,12 @@ Only ordinary API queries use the transaction pooler. Startup migrations and not
 
 `--registry registry.example.com` runs a zot registry for build images in the control plane, served at that hostname through the control-plane Gateway on a listener with its own certificate. It sets `registry.enabled` and `registry.hostname` in the control-plane cluster values and the registry hostname in `api.registry.service` and the worker's `LOCO_REGISTRY_HOST`. The control-plane base already sets `api.registry.auth: token`, and the worker base `registry.auth: token`, which the bundled registry requires: workers and builds get short-lived tokens from the API, and no registry password exists. Leave `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` out of the API environment file. Point the hostname's DNS at the control-plane Gateway, and add it to the DNS-01 solver's zone. Images go to a 50Gi volume of the default StorageClass; for an S3-compatible bucket, set `registry.storage.type: s3` and `registry.storage.s3` as the [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-registry) describes.
 
+### Bucket object store
+
+Buckets live in one RustFS pool on each worker that runs applications. The pool is off by default; set `objectStore.enabled: true` in the worker values to run it. A worker without it refuses bucket placements with a configuration error. Each bucket is served at `<bucket>.s3.<region>.<app domain>`, where `<region>` is the worker's `global.region`, which must then be a single DNS label such as `us-ca-1`. The chart adds a Gateway HTTPS listener and a Certificate for `*.s3.<region>.<app domain>` for each app domain, so the DNS-01 solver issues one more wildcard; with `certManager.existingTLSSecret`, that Secret must also cover those names. Point `*.s3.<region>.<app domain>` at the worker gateway, as for the application wildcard.
+
+`objectStore.nodes` sets the pool's pods and `objectStore.disksPerNode`, `objectStore.diskSize` and `objectStore.storageClassName` each pod's disks; every disk is its own volume, and RustFS refuses two disks on one device. The default, four pods with one disk each, keeps reading and writing with one pod down; the pods spread across nodes when the cluster has enough. One pod with one disk suits kind and small installs, but every restart of that pod is a full outage, which grows with the bucket count while RustFS loads every bucket's keys (about 45 seconds at 11,000 buckets), and such a pool can never grow. The controller generates the pool's root keys into the Secret `loco-object-store-root` in the worker's namespace; they never leave the cluster, and the volumes and that Secret stay when the chart is removed. A multipart upload left unfinished for `objectStore.staleUploadsExpiry` (45 minutes) is deleted, so an upload must finish within it.
+
 ### Configure certificate solvers
 
 Both charts create a Let's Encrypt ACME ClusterIssuer by default and fail to render until `certManager.issuer.solvers` holds cert-manager's [solver list](https://cert-manager.io/docs/configuration/acme/#solvers). Loco assumes no DNS provider. The worker Certificate covers wildcard names, which ACME issues only through DNS-01, so configure a DNS-01 solver for your DNS provider. The generated values set `solvers: []`, and both charts refuse to render until you replace it with your provider's solver, as in this Cloudflare example:
@@ -139,7 +145,7 @@ Read the worker gateway’s load balancer address from Kubernetes or its provide
 kubectl --context worker-staging get gateway -n loco-system
 ```
 
-Point the application wildcard, such as `*.apps.example.com`, at that address once, or run external-dns to manage the record. Wait for trusted application certificates. Verify an authorized environment on a worker that runs applications and builds:
+Point the application wildcard, such as `*.apps.example.com`, and with the [bucket object store](#bucket-object-store) the bucket wildcard, such as `*.s3.us-ca-1.apps.example.com`, at that address once, or run external-dns to manage the records. Wait for trusted application certificates. Verify an authorized environment on a worker that runs applications and builds:
 
 ```sh
 locoadm verify --worker worker-staging --environment ENVIRONMENT_UUID

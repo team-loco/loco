@@ -155,13 +155,27 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: RUSTFS_REGION, value: local-1}
 
-  - it: counts a pod ready only once it serves scoped keys
+  - it: counts a pod ready only once it serves scoped keys, and restarts none while IAM loads
     template: templates/object-store.yaml
     documentSelector: {path: kind, value: StatefulSet}
     asserts:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /health/ready
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /health
+
+  - it: takes at most one pool pod down at a time
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: PodDisruptionBudget}
+    asserts:
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
 
   - it: deletes unfinished uploads within an hour
     template: templates/object-store.yaml

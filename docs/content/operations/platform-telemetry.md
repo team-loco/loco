@@ -18,6 +18,8 @@ Platform telemetry is the logs, metrics and traces Loco's own components produce
 | Agent | Sync stream state and reconnect attempts, placement apply successes and failures, outbound buffer and build queue depth, failed inventory and capacity reads, Go runtime metrics, as `loco-agent` | `loco-worker` value `global.platformTelemetry.enabled` |
 | Cluster node collectors | Platform container stdout logs, node metrics, cluster state and Kubernetes events from the Loco, collector and `global.platformTelemetry.namespaces` namespaces | `loco-worker` value `global.platformTelemetry.enabled` |
 | Worker capacity | Effective CPU and memory requests of assigned, nonterminal pods, including workspace builds | `loco-worker` value `global.platformTelemetry.enabled` |
+| Worker object store | Each bucket's stored bytes, object count and quota (`rustfs_bucket_usage_usage_bytes`, `rustfs_bucket_usage_objects_total`, `rustfs_bucket_usage_quota_bytes`, by the `bucket` attribute) and the pool's drives online and offline, erasure-set health and capacity, as `loco-object-store`; RustFS's other metrics are dropped | `loco-worker` values `objectStore.enabled` and `global.platformTelemetry.enabled` |
+| Worker gateway, bucket requests | Access logs of requests to `*.s3.<region>.<app domain>`, with the bucket name as `loco.resource.id` and the request host as `authority`; signed URL credentials are replaced with `REDACTED` | `loco-worker` value `objectStore.enabled` |
 
 The agent's metrics travel through its own cluster's collector. A cluster whose agent, collector or network is down sends none, or sends them late once its collector's queue drains. The live signal for such a cluster is the cluster list: its last heartbeat and the Not reporting state.
 

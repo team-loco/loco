@@ -155,7 +155,8 @@ spec:
             - name: s3
               containerPort: {{ $port }}
               protocol: TCP
-          # /health/ready waits for IAM to load every user, so a ready pod serves every bucket's keys.
+          # /health/ready waits for IAM to load every user, so a ready pod serves every bucket's keys;
+          # /health answers during that load, which takes minutes with tens of thousands of buckets.
           startupProbe:
             httpGet:
               path: /health
