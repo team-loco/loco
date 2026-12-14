@@ -526,10 +526,10 @@ func (s *ResourceServer) RotateBucketKeys(
 		if _, lockErr := lockEnvironment(ctx, qtx, env.ID); lockErr != nil {
 			return lockErr
 		}
-		if lockErr := lockResource(ctx, qtx, resource.ID); lockErr != nil {
+		if lockErr := keys.lock(ctx, qtx); lockErr != nil {
 			return lockErr
 		}
-		if lockErr := keys.lock(ctx, qtx); lockErr != nil {
+		if lockErr := lockResource(ctx, qtx, resource.ID); lockErr != nil {
 			return lockErr
 		}
 		actionID := uuid.Must(uuid.NewV7())
