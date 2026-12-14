@@ -21,8 +21,8 @@ import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
 import { NoResourcesMatch } from "./NoResourcesMatch";
 import { ResourceCellContext, rowPath } from "./cells";
 import { resourceColumns } from "./columns";
-import { buildRows, environmentBucketIds, isDraftRow, type DraftRow, type ListRow } from "./table";
-import { useBucketUsage } from "./useBucketUsage";
+import { buildRows, isDraftRow, type DraftRow, type ListRow } from "./table";
+import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
 const ROW_BUCKETS = 6;
@@ -99,7 +99,6 @@ export function ResourceList({
 	).data?.buckets;
 	const serverRows = buildRows(resources, deployments, environments, active?.id);
 	const data: ListRow[] = [...serverRows, ...drafts];
-	const buckets = useBucketUsage(workspaceId, active?.id ?? "", environmentBucketIds(serverRows, active?.id ?? ""));
 	const sorting = [state.sort];
 	const table = useDataTable("resources", {
 		columns,
@@ -142,7 +141,7 @@ export function ResourceList({
 						loading: traffic.isLoading,
 						failed: traffic.error !== null,
 					},
-					buckets,
+					buckets: NO_BUCKET_USAGE,
 				}}
 			>
 				<DataTable

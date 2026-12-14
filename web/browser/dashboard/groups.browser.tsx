@@ -303,13 +303,13 @@ test("filtering by type Bucket lists only buckets", async () => {
 	);
 });
 
-test("the resources page tags a bucket and shows its size and objects in the version column", async () => {
+test("the resources page tags a bucket and leaves its version empty", async () => {
 	await setup("resources", desktop, groupsApi());
 	const row = resourcesTable().getByRole("row").filter({ hasText: "uploads" });
 	await expect.element(row.getByText("Bucket", { exact: true })).toBeVisible();
-	await expect.element(row.getByText("12.4 GiB", { exact: true })).toBeVisible();
-	await expect.element(row.getByText("48,210 objects", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("12.4 GiB")).not.toBeInTheDocument();
 	await expect.element(row.getByText("us-east-1", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("—", { exact: true }).first()).toBeVisible();
 	await expect.element(resourcesTable().getByRole("row").filter({ hasText: longName })).toBeVisible();
 });
 

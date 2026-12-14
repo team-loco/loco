@@ -141,11 +141,14 @@ export function BucketSizeCell({ id }: { id: string }) {
 	);
 }
 
-/** The image a service runs; a bucket's stored size. */
+/** The image a service runs; a bucket runs none. */
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
-	if (cell?.bucketRegion !== undefined && !isDraftRow(row)) return <BucketSizeCell id={row.resource.id} />;
-	return cell === undefined || cell.image === "" ? <Mono text={null} /> : <ImageRef image={cell.image} />;
+	return cell === undefined || cell.image === "" || cell.bucketRegion !== undefined ? (
+		<Mono text={null} />
+	) : (
+		<ImageRef image={cell.image} />
+	);
 }
 
 /** A job runs on a schedule and a bucket on no replicas, so neither has ready replicas to count. */
