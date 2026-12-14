@@ -92,6 +92,8 @@ Text matches the root span's name, ignoring case: `checkout` matches a trace who
 | --- | --- |
 | `status` | `error` when any span failed, otherwise `ok`, ignoring case. |
 | `duration` | The trace's duration in milliseconds, from its first span's start to its last span's end, compared as a number: `duration:>500`, `duration:100..250`. |
+| `span` | Traces with a span of exactly this name. A value ending in `*` matches names that start with it: `span:"GET /cart"`, `span:GET*`. |
+| `spans` | The number of spans in the trace, compared as a number: `spans:>5`, `spans:2..10`. |
 | `trace` | The OpenTelemetry trace ID, ignoring case. A value ending in `*` matches IDs that start with it. |
 | `resource` | Traces with a span from the resource with this name, ignoring case. |
 | any other key | The span attribute of that name, or the resource attribute when the span has no such span attribute. |

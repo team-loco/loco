@@ -184,6 +184,22 @@ func TestTraceSummaries(t *testing.T) {
 		{name: "resource of any span", query: "resource:WORK*", want: []int{1}},
 		{name: "unknown resource", query: "resource:missing"},
 		{name: "groups", query: "(status:error OR duration:<1500) -post", want: []int{2, 1}},
+		{name: "span name on a child span", query: `span:"child operation"`, want: []int{1}},
+		{name: "span name is whole and exact", query: `span:child OR span:"get /cart"`},
+		{name: "span name prefix", query: "span:GET*", want: []int{2, 1}},
+		{name: "span name absent from every span", query: `-span:"GET /cart"`, want: []int{2, 3}},
+		{
+			name:  "span name outside the resource scope",
+			query: `span:"child operation"`,
+			change: func(r *observabilityv1.ListTracesRequest) {
+				r.Scope.ResourceIds = []string{testResourceID}
+			},
+		},
+		{name: "more spans", query: "spans:>1", want: []int{1}},
+		{name: "span count range", query: "spans:1..1", want: []int{2, 3}},
+		{name: "span count in scope", query: "spans:>=2", change: func(r *observabilityv1.ListTracesRequest) {
+			r.Scope.ResourceIds = []string{testResourceID}
+		}},
 		{name: "duration descending", change: func(r *observabilityv1.ListTracesRequest) {
 			r.Params.OrderBy, r.Params.Descending = observabilityv1.TraceOrder_TRACE_ORDER_DURATION, true
 		}, want: []int{1, 2, 3}},

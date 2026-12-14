@@ -54,6 +54,8 @@ export type FieldKey =
 	| "status"
 	| "trace"
 	| "duration"
+	| "span"
+	| "spans"
 	| "severity"
 	| "reason"
 	| "producer";
@@ -91,6 +93,8 @@ export const FIELDS: FieldDef[] = [
 	{ key: "status", label: "Trace status", views: ["traces"], negate: ["traces"] },
 	{ key: "trace", label: "Trace ID", views: ["logs", "traces"], negate: ["logs"] },
 	{ key: "duration", label: "Duration (ms)", views: ["traces"], negate: [], number: true },
+	{ key: "span", label: "Span name", views: ["traces"], negate: ["traces"] },
+	{ key: "spans", label: "Span count", views: ["traces"], negate: [], number: true },
 ];
 
 const KEY_ALIASES: Record<string, string> = { pod: "replica", trace_id: "trace" };
@@ -139,7 +143,7 @@ export function hasBoolean(text: string): boolean {
 // Cases: internal/clickhouse/testdata/query-keys.json.
 const BUILTIN_KEYS = {
 	logs: new Set(["level", "trace", "resource", "replica", "build", "run", "region"]),
-	traces: new Set(["status", "duration", "trace", "resource"]),
+	traces: new Set(["status", "duration", "trace", "resource", "span", "spans"]),
 };
 const RESERVED_HINT = { logs: "resource, region or build", traces: "resource" };
 

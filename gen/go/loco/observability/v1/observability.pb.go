@@ -2006,8 +2006,9 @@ type ListTracesParams struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// Trace query: free text matched in the root span name, status, duration, trace, resource
-	// and span or resource attributes as key:value fields, with AND, OR, - and parentheses.
+	// Trace query: free text matched in the root span name, status, duration, trace, resource,
+	// span, spans and span or resource attributes as key:value fields, with AND, OR, - and
+	// parentheses.
 	// docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
 	Query    string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
 	PageSize int32  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`

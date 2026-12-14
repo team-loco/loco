@@ -10,13 +10,16 @@ import (
 // Fields a trace query names directly besides TraceField and ResourceField; every other key is a
 // span attribute, falling back to a resource attribute. Cases: testdata/query-keys.json.
 const (
-	StatusField   = "status"
-	DurationField = "duration"
+	StatusField    = "status"
+	DurationField  = "duration"
+	SpanNameField  = "span"
+	SpanCountField = "spans"
 )
 
 // traceFields are the fields a trace query names directly.
 var traceFields = map[string]bool{
-	TraceField: true, ResourceField: true, StatusField: true, DurationField: true,
+	TraceField: true, ResourceField: true, StatusField: true, DurationField: true, SpanNameField: true,
+	SpanCountField: true,
 }
 
 // traceStatuses maps the status values, ok and error, to their trace statuses.
@@ -39,8 +42,8 @@ type TraceFilter struct {
 }
 
 // ValidateTraceFilter rejects fields a trace query cannot use: an @path, since spans have no
-// message, the loco. attributes Loco sets, a status other than ok or error, a duration without a
-// number comparison, and number comparisons on trace and resource.
+// message, the loco. attributes Loco sets, a status other than ok or error, a duration or span count
+// without a number comparison, and number comparisons on trace, resource and span name.
 func ValidateTraceFilter(expr logquery.Expr) error {
 	return logquery.CheckFields(expr, func(field logquery.Field) error {
 		if field.Path != nil {
@@ -61,7 +64,11 @@ func ValidateTraceFilter(expr logquery.Expr) error {
 			if field.Match == logquery.Equal || field.Match == logquery.Prefix {
 				return fieldError(field, "duration compares milliseconds, as in >100 or 100..500")
 			}
-		case TraceField, ResourceField:
+		case SpanCountField:
+			if field.Match == logquery.Equal || field.Match == logquery.Prefix {
+				return fieldError(field, "spans compares a span count, as in >5 or 2..10")
+			}
+		case TraceField, ResourceField, SpanNameField:
 			return rejectNumbers(field)
 		}
 		return nil
@@ -69,7 +76,8 @@ func ValidateTraceFilter(expr logquery.Expr) error {
 }
 
 // traceFilterSQL compiles a parsed trace query into a HAVING condition on the traces
-// buildTraceSummaryQuery groups, binding every value through b. A resource or attribute field
+// buildTraceSummaryQuery groups, binding every value through b. A span name field counts the
+// trace's matching spans as it groups them. A resource or attribute field
 // matches a trace when any of its spans that spans selects matches it, through a subquery the
 // table's indexes can skip granules for.
 func traceFilterSQL(expr logquery.Expr, resources []ResourceName, spans func() string, b binder) string {
@@ -86,6 +94,10 @@ func traceFieldSQL(field logquery.Field, resources []ResourceName, spans func() 
 		return "status = " + b.num(int64(traceStatuses[strings.ToLower(field.Value)]))
 	case DurationField:
 		return numberSQL("duration_nanos / 1e6", field, b)
+	case SpanCountField:
+		return numberSQL("span_count", field, b)
+	case SpanNameField:
+		return "countIf(" + stringMatch("SpanName", field, b) + ") > 0"
 	case TraceField:
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("TraceId", field, b)
