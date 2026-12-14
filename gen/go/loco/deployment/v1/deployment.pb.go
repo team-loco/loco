@@ -1880,10 +1880,10 @@ type QueryDeploymentBucketsRequest struct {
 	BucketCount int32                  `protobuf:"varint,6,opt,name=bucket_count,json=bucketCount,proto3" json:"bucket_count,omitempty"`
 	// Summarizes each resource of resource_ids in its own series of buckets.
 	GroupByResource bool `protobuf:"varint,7,opt,name=group_by_resource,json=groupByResource,proto3" json:"group_by_resource,omitempty"`
-	// The most resource names a bucket lists.
-	MaxResourceNames int32 `protobuf:"varint,8,opt,name=max_resource_names,json=maxResourceNames,proto3" json:"max_resource_names,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The most deployments a bucket lists, most recent first.
+	MaxDeployments int32 `protobuf:"varint,8,opt,name=max_deployments,json=maxDeployments,proto3" json:"max_deployments,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *QueryDeploymentBucketsRequest) Reset() {
@@ -1965,9 +1965,9 @@ func (x *QueryDeploymentBucketsRequest) GetGroupByResource() bool {
 	return false
 }
 
-func (x *QueryDeploymentBucketsRequest) GetMaxResourceNames() int32 {
+func (x *QueryDeploymentBucketsRequest) GetMaxDeployments() int32 {
 	if x != nil {
-		return x.MaxResourceNames
+		return x.MaxDeployments
 	}
 	return 0
 }
@@ -2029,14 +2029,10 @@ type DeploymentBucket struct {
 	MeanCreatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=mean_created_at,json=meanCreatedAt,proto3" json:"mean_created_at,omitempty"`
 	// The deployments per current status, ordered by status; statuses without deployments are left out.
 	StatusCounts []*DeploymentStatusCount `protobuf:"bytes,5,rep,name=status_counts,json=statusCounts,proto3" json:"status_counts,omitempty"`
-	// The distinct resources deployed in the bucket.
-	ResourceCount int32 `protobuf:"varint,6,opt,name=resource_count,json=resourceCount,proto3" json:"resource_count,omitempty"`
-	// Up to max_resource_names of the bucket's resource names, most recently deployed first.
-	ResourceNames []string `protobuf:"bytes,7,rep,name=resource_names,json=resourceNames,proto3" json:"resource_names,omitempty"`
-	// The bucket's deployment when it holds exactly one.
-	OnlyDeployment *DeploymentBucketEntry `protobuf:"bytes,8,opt,name=only_deployment,json=onlyDeployment,proto3" json:"only_deployment,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Up to max_deployments of the bucket's deployments, most recent first.
+	Deployments   []*DeploymentBucketEntry `protobuf:"bytes,6,rep,name=deployments,proto3" json:"deployments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeploymentBucket) Reset() {
@@ -2104,23 +2100,9 @@ func (x *DeploymentBucket) GetStatusCounts() []*DeploymentStatusCount {
 	return nil
 }
 
-func (x *DeploymentBucket) GetResourceCount() int32 {
+func (x *DeploymentBucket) GetDeployments() []*DeploymentBucketEntry {
 	if x != nil {
-		return x.ResourceCount
-	}
-	return 0
-}
-
-func (x *DeploymentBucket) GetResourceNames() []string {
-	if x != nil {
-		return x.ResourceNames
-	}
-	return nil
-}
-
-func (x *DeploymentBucket) GetOnlyDeployment() *DeploymentBucketEntry {
-	if x != nil {
-		return x.OnlyDeployment
+		return x.Deployments
 	}
 	return nil
 }
@@ -3607,7 +3589,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\vdeployments\x18\x01 \x03(\v2\x1e.loco.deployment.v1.DeploymentR\vdeployments\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
-	"totalCount\"\xc7\x06\n" +
+	"totalCount\"\xc2\x06\n" +
 	"\x1dQueryDeploymentBucketsRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x124\n" +
@@ -3617,23 +3599,21 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x12-\n" +
 	"\fbucket_count\x18\x06 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xc8\x01(\x01R\vbucketCount\x12*\n" +
-	"\x11group_by_resource\x18\a \x01(\bR\x0fgroupByResource\x127\n" +
-	"\x12max_resource_names\x18\b \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x00R\x10maxResourceNames:\xfb\x02\xbaH\xf7\x02\x1ad\n" +
+	"\x11group_by_resource\x18\a \x01(\bR\x0fgroupByResource\x122\n" +
+	"\x0fmax_deployments\x18\b \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x00R\x0emaxDeployments:\xfb\x02\xbaH\xf7\x02\x1ad\n" +
 	"\x1fquery_deployment_buckets.window\x12 start_time must precede end_time\x1a\x1fthis.start_time < this.end_time\x1a\x7f\n" +
 	"&query_deployment_buckets.window_length\x12 the window spans at most 30 days\x1a3this.end_time - this.start_time <= duration('720h')\x1a\x8d\x01\n" +
 	"*query_deployment_buckets.group_by_resource\x12'group_by_resource requires resource_ids\x1a6!this.group_by_resource || size(this.resource_ids) > 0\"`\n" +
 	"\x1eQueryDeploymentBucketsResponse\x12>\n" +
-	"\abuckets\x18\x01 \x03(\v2$.loco.deployment.v1.DeploymentBucketR\abuckets\"\xaa\x03\n" +
+	"\abuckets\x18\x01 \x03(\v2$.loco.deployment.v1.DeploymentBucketR\abuckets\"\xd5\x02\n" +
 	"\x10DeploymentBucket\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\x05R\x05index\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
 	"resourceId\x12)\n" +
 	"\x10deployment_count\x18\x03 \x01(\x05R\x0fdeploymentCount\x12B\n" +
 	"\x0fmean_created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rmeanCreatedAt\x12N\n" +
-	"\rstatus_counts\x18\x05 \x03(\v2).loco.deployment.v1.DeploymentStatusCountR\fstatusCounts\x12%\n" +
-	"\x0eresource_count\x18\x06 \x01(\x05R\rresourceCount\x12%\n" +
-	"\x0eresource_names\x18\a \x03(\tR\rresourceNames\x12R\n" +
-	"\x0fonly_deployment\x18\b \x01(\v2).loco.deployment.v1.DeploymentBucketEntryR\x0eonlyDeployment\"k\n" +
+	"\rstatus_counts\x18\x05 \x03(\v2).loco.deployment.v1.DeploymentStatusCountR\fstatusCounts\x12K\n" +
+	"\vdeployments\x18\x06 \x03(\v2).loco.deployment.v1.DeploymentBucketEntryR\vdeployments\"k\n" +
 	"\x15DeploymentStatusCount\x12<\n" +
 	"\x06status\x18\x01 \x01(\x0e2$.loco.deployment.v1.DeploymentStatusR\x06status\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\"\xfc\x01\n" +
@@ -3894,7 +3874,7 @@ var file_loco_deployment_v1_deployment_proto_depIdxs = []int32{
 	24, // 43: loco.deployment.v1.QueryDeploymentBucketsResponse.buckets:type_name -> loco.deployment.v1.DeploymentBucket
 	49, // 44: loco.deployment.v1.DeploymentBucket.mean_created_at:type_name -> google.protobuf.Timestamp
 	25, // 45: loco.deployment.v1.DeploymentBucket.status_counts:type_name -> loco.deployment.v1.DeploymentStatusCount
-	26, // 46: loco.deployment.v1.DeploymentBucket.only_deployment:type_name -> loco.deployment.v1.DeploymentBucketEntry
+	26, // 46: loco.deployment.v1.DeploymentBucket.deployments:type_name -> loco.deployment.v1.DeploymentBucketEntry
 	0,  // 47: loco.deployment.v1.DeploymentStatusCount.status:type_name -> loco.deployment.v1.DeploymentStatus
 	0,  // 48: loco.deployment.v1.DeploymentBucketEntry.status:type_name -> loco.deployment.v1.DeploymentStatus
 	49, // 49: loco.deployment.v1.DeploymentBucketEntry.created_at:type_name -> google.protobuf.Timestamp

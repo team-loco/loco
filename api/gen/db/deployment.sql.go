@@ -1421,56 +1421,56 @@ WITH matched AS (
   SELECT d.id, d.status, d.created_at, d.resource_id, r.name AS resource_name,
          concat_ws('@', concat_ws(':', d.image_repository, NULLIF(d.image_tag, '')),
                    NULLIF(d.image_digest, '')) AS image,
-         CASE WHEN $2::bool THEN d.resource_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END AS group_id,
-         div(EXTRACT(EPOCH FROM d.created_at - $3::timestamptz) * $4::int,
-             EXTRACT(EPOCH FROM $5::timestamptz - $3::timestamptz)) AS bucket
+         CASE WHEN $1::bool THEN d.resource_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END AS group_id,
+         div(EXTRACT(EPOCH FROM d.created_at - $2::timestamptz) * $3::int,
+             EXTRACT(EPOCH FROM $4::timestamptz - $2::timestamptz)) AS bucket
   FROM deployments d
   JOIN resources r ON r.id = d.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
-  WHERE r.workspace_id = $6
-    AND d.environment_id = $7
-    AND (COALESCE(cardinality($8::uuid[]), 0) = 0 OR d.resource_id = ANY($8::uuid[]))
-    AND ($9::bool
-         OR w.org_id = ANY($10::uuid[])
-         OR w.id = ANY($11::uuid[])
-         OR r.id = ANY($12::uuid[]))
-    AND d.created_at >= $3
-    AND d.created_at < $5
+  WHERE r.workspace_id = $5
+    AND d.environment_id = $6
+    AND (COALESCE(cardinality($7::uuid[]), 0) = 0 OR d.resource_id = ANY($7::uuid[]))
+    AND ($8::bool
+         OR w.org_id = ANY($9::uuid[])
+         OR w.id = ANY($10::uuid[])
+         OR r.id = ANY($11::uuid[]))
+    AND d.created_at >= $2
+    AND d.created_at < $4
 ),
 statuses AS (
   SELECT group_id, bucket, jsonb_object_agg(status, n) AS counts
   FROM (SELECT group_id, bucket, status, COUNT(*) AS n FROM matched GROUP BY group_id, bucket, status) s
   GROUP BY group_id, bucket
 ),
-names AS (
-  SELECT group_id, bucket, COUNT(*) AS resource_count,
-         array_agg(resource_name ORDER BY latest DESC, resource_name) AS resource_names
-  FROM (SELECT group_id, bucket, resource_name, MAX(created_at) AS latest
-        FROM matched GROUP BY group_id, bucket, resource_name) n
-  GROUP BY group_id, bucket
-),
 totals AS (
   SELECT group_id, bucket, COUNT(*) AS deployment_count,
          to_timestamp(AVG(EXTRACT(EPOCH FROM created_at))::float8) AS mean_created_at,
-         (array_agg(id ORDER BY created_at DESC, id DESC))[1] AS latest_id
+         (array_agg(id ORDER BY created_at DESC, id DESC))[1:$12::int] AS recent_ids
   FROM matched
   GROUP BY group_id, bucket
+),
+listed AS MATERIALIZED (
+  SELECT t.group_id, t.bucket, i.id, i.ord
+  FROM totals t CROSS JOIN LATERAL unnest(t.recent_ids) WITH ORDINALITY i(id, ord)
+),
+recent AS (
+  SELECT l.group_id, l.bucket,
+         jsonb_agg(jsonb_build_object('id', md.id, 'resource_id', md.resource_id, 'resource_name', md.resource_name,
+                                      'status', md.status, 'created_at', md.created_at,
+                                      'image', COALESCE(md.image, '')) ORDER BY l.ord) AS deployments
+  FROM listed l JOIN matched md ON md.id = l.id
+  GROUP BY l.group_id, l.bucket
 )
 SELECT t.group_id, t.bucket::int AS bucket, t.deployment_count::int AS deployment_count,
        t.mean_created_at::timestamptz AS mean_created_at, s.counts::jsonb AS status_counts,
-       n.resource_count::int AS resource_count,
-       n.resource_names[1:$1::int]::text[] AS resource_names,
-       m.id AS latest_id, m.resource_id AS latest_resource_id, m.resource_name AS latest_resource_name,
-       m.status AS latest_status, m.created_at AS latest_created_at, m.image::text AS latest_image
+       COALESCE(r.deployments, '[]'::jsonb)::jsonb AS deployments
 FROM totals t
 JOIN statuses s ON s.group_id = t.group_id AND s.bucket = t.bucket
-JOIN names n ON n.group_id = t.group_id AND n.bucket = t.bucket
-JOIN matched m ON m.id = t.latest_id
+LEFT JOIN recent r ON r.group_id = t.group_id AND r.bucket = t.bucket
 ORDER BY t.group_id, t.bucket
 `
 
 type QueryDeploymentBucketsParams struct {
-	MaxResourceNames  int32       `json:"maxResourceNames"`
 	GroupByResource   bool        `json:"groupByResource"`
 	Since             time.Time   `json:"since"`
 	BucketCount       int32       `json:"bucketCount"`
@@ -1482,28 +1482,21 @@ type QueryDeploymentBucketsParams struct {
 	OrganizationIds   []uuid.UUID `json:"organizationIds"`
 	WorkspaceIds      []uuid.UUID `json:"workspaceIds"`
 	ResourceIds       []uuid.UUID `json:"resourceIds"`
+	MaxDeployments    int32       `json:"maxDeployments"`
 }
 
 type QueryDeploymentBucketsRow struct {
-	GroupID            uuid.UUID        `json:"groupId"`
-	Bucket             int32            `json:"bucket"`
-	DeploymentCount    int32            `json:"deploymentCount"`
-	MeanCreatedAt      time.Time        `json:"meanCreatedAt"`
-	StatusCounts       []byte           `json:"statusCounts"`
-	ResourceCount      int32            `json:"resourceCount"`
-	ResourceNames      []string         `json:"resourceNames"`
-	LatestID           uuid.UUID        `json:"latestId"`
-	LatestResourceID   uuid.UUID        `json:"latestResourceId"`
-	LatestResourceName string           `json:"latestResourceName"`
-	LatestStatus       DeploymentStatus `json:"latestStatus"`
-	LatestCreatedAt    time.Time        `json:"latestCreatedAt"`
-	LatestImage        string           `json:"latestImage"`
+	GroupID         uuid.UUID `json:"groupId"`
+	Bucket          int32     `json:"bucket"`
+	DeploymentCount int32     `json:"deploymentCount"`
+	MeanCreatedAt   time.Time `json:"meanCreatedAt"`
+	StatusCounts    []byte    `json:"statusCounts"`
+	Deployments     []byte    `json:"deployments"`
 }
 
 // Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 func (q *Queries) QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error) {
 	rows, err := q.db.Query(ctx, queryDeploymentBuckets,
-		arg.MaxResourceNames,
 		arg.GroupByResource,
 		arg.Since,
 		arg.BucketCount,
@@ -1515,6 +1508,7 @@ func (q *Queries) QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymen
 		arg.OrganizationIds,
 		arg.WorkspaceIds,
 		arg.ResourceIds,
+		arg.MaxDeployments,
 	)
 	if err != nil {
 		return nil, err
@@ -1529,14 +1523,7 @@ func (q *Queries) QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymen
 			&i.DeploymentCount,
 			&i.MeanCreatedAt,
 			&i.StatusCounts,
-			&i.ResourceCount,
-			&i.ResourceNames,
-			&i.LatestID,
-			&i.LatestResourceID,
-			&i.LatestResourceName,
-			&i.LatestStatus,
-			&i.LatestCreatedAt,
-			&i.LatestImage,
+			&i.Deployments,
 		); err != nil {
 			return nil, err
 		}

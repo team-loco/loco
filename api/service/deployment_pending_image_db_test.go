@@ -57,13 +57,13 @@ func TestBuildingDeploymentImageReadPaths(t *testing.T) {
 		}
 		buckets, bucketErr := f.deploymentServer().
 			QueryDeploymentBuckets(f.ctx, &deploymentv1.QueryDeploymentBucketsRequest{
-				WorkspaceId:      workspace,
-				EnvironmentId:    f.envID.String(),
-				ResourceIds:      []string{f.resourceID.String()},
-				StartTime:        timestamppb.New(stored.CreatedAt.Add(-time.Minute)),
-				EndTime:          timestamppb.New(stored.CreatedAt.Add(time.Minute)),
-				BucketCount:      1,
-				MaxResourceNames: 1,
+				WorkspaceId:    workspace,
+				EnvironmentId:  f.envID.String(),
+				ResourceIds:    []string{f.resourceID.String()},
+				StartTime:      timestamppb.New(stored.CreatedAt.Add(-time.Minute)),
+				EndTime:        timestamppb.New(stored.CreatedAt.Add(time.Minute)),
+				BucketCount:    1,
+				MaxDeployments: 1,
 			})
 		if bucketErr != nil {
 			t.Fatal(bucketErr)
@@ -71,7 +71,7 @@ func TestBuildingDeploymentImageReadPaths(t *testing.T) {
 		if len(buckets.GetBuckets()) != 1 {
 			t.Fatalf("buckets=%v", buckets.GetBuckets())
 		}
-		bucketImage := buckets.GetBuckets()[0].GetOnlyDeployment().GetImage()
+		bucketImage := buckets.GetBuckets()[0].GetDeployments()[0].GetImage()
 		if bucketImage != want {
 			t.Errorf("bucket image=%q, want %q", bucketImage, want)
 		}

@@ -16,9 +16,7 @@ function single(hoursIn: number, status = DeploymentStatus.RUNNING) {
 		deploymentCount: 1,
 		meanCreatedAt: createdAt,
 		statusCounts: [{ status, count: 1 }],
-		resourceCount: 1,
-		resourceNames: ["web"],
-		onlyDeployment: { resourceName: "web", status, createdAt, image: "ghcr.io/acme/web:v2" },
+		deployments: [{ resourceName: "web", status, createdAt, image: "ghcr.io/acme/web:v2" }],
 	});
 }
 
@@ -39,8 +37,20 @@ describe("deployMarkers", () => {
 						{ status: DeploymentStatus.RUNNING, count: 2 },
 						{ status: DeploymentStatus.FAILED, count: 1 },
 					],
-					resourceCount: 5,
-					resourceNames: ["web", "api", "worker"],
+					deployments: [
+						{
+							resourceName: "web",
+							status: DeploymentStatus.RUNNING,
+							createdAt: msToTimestamp(START + HOUR_MS),
+							image: "web:v3",
+						},
+						{
+							resourceName: "api",
+							status: DeploymentStatus.RUNNING,
+							createdAt: msToTimestamp(START + HOUR_MS),
+							image: "api:v1",
+						},
+					],
 				}),
 			],
 			START,
@@ -50,7 +60,7 @@ describe("deployMarkers", () => {
 		expect(marker?.count).toBe(3);
 		expect(marker?.failed).toBe(true);
 		expect(marker?.tip).toBe(
-			"3 deploys\n1 failed\n\nResource web\nResource api\nResource worker\nand 2 more resources",
+			"3 deploys\n1 failed\n\nResource web\nImage v3\nDeployed 23h ago\n\nResource api\nImage v1\nDeployed 23h ago\n\nand 1 more",
 		);
 	});
 
@@ -61,22 +71,12 @@ describe("deployMarkers", () => {
 	});
 });
 
-const spot = (
-	x: number,
-	text: string,
-	count = 1,
-	failed = 0,
-	entries: string[][] = [[`Resource ${text}`]],
-	resources: string[] = [],
-	moreResources = 0,
-) => ({
+const spot = (x: number, text: string, count = 1, failed = 0, entries: string[][] = [[`Resource ${text}`]]) => ({
 	x,
 	label: text,
 	count,
 	failed,
 	entries,
-	resources,
-	moreResources,
 });
 const labels = (spots: ReturnType<typeof mergeMarkers>) => spots.map((p) => p.label);
 
@@ -107,24 +107,30 @@ describe("mergeMarkers", () => {
 	});
 
 	test("keeps a lone deploy apart from a burst and counts each exactly", () => {
-		const burst = spot(100, "22 deploys", 22, 0, [], ["web", "api", "db"], 19);
+		const burst = spot(100, "22 deploys", 22, 0, [
+			["Resource web", "Image v1"],
+			["Resource api", "Image v1"],
+			["Resource db", "Image v1"],
+		]);
 		const lone = spot(400, "v9", 1, 0, [["Resource web", "Image v9", "Deployed 13m ago"]]);
 		const placed = mergeMarkers([lone, burst], 0, 1000);
 		expect(placed.map(({ label, count }) => ({ label, count }))).toEqual([
 			{ label: "22 deploys", count: 22 },
 			{ label: "v9", count: 1 },
 		]);
-		expect(placed[0]?.tip).toBe("22 deploys\n\nResource web\nResource api\nResource db\nand 19 more resources");
+		expect(placed[0]?.tip).toBe(
+			"22 deploys\n\nResource web\nImage v1\n\nResource api\nImage v1\n\nResource db\nImage v1\n\nand 19 more",
+		);
 		expect(placed[1]?.tip).toBe("Resource web\nImage v9\nDeployed 13m ago");
 	});
 
 	test("label and tip state the same count when a burst and a deploy merge", () => {
-		const burst = spot(100, "22 deploys", 22, 2, [], ["web"], 3);
+		const burst = spot(100, "22 deploys", 22, 2, [["Resource web", "Image v1"]]);
 		const lone = spot(100.3, "v9", 1, 0, [["Resource api", "Image v9", "Deployed 1m ago"]]);
 		const [group] = mergeMarkers([burst, lone], 0, 1000);
 		expect(group?.label).toBe("23 deploys");
 		expect(group?.tip).toBe(
-			"23 deploys\n2 failed\n\nResource api\nImage v9\nDeployed 1m ago\n\nResource web\nand 3 more resources",
+			"23 deploys\n2 failed\n\nResource api\nImage v9\nDeployed 1m ago\n\nResource web\nImage v1\n\nand 21 more",
 		);
 	});
 
@@ -141,20 +147,27 @@ describe("mergeMarkers", () => {
 });
 
 describe("groupTip", () => {
-	test("gives only the count and the remainder when no deployment is listed", () => {
-		expect(groupTip(22, 0, [], [], 0)).toBe("22 deploys");
+	test("counts the unlisted deployments of two merged bursts", () => {
+		const burst = (x: number, names: string[]) =>
+			spot(
+				x,
+				"burst",
+				3,
+				0,
+				names.map((n) => [`Resource ${n}`]),
+			);
+		const [group] = mergeMarkers([burst(100, ["a", "b", "c"]), burst(100.2, ["d", "e", "f"])], 0, 1000);
+		expect(group?.count).toBe(6);
+		expect(group?.tip).toBe("6 deploys\n\nResource d\n\nResource e\n\nResource f\n\nand 3 more");
 	});
 
-	test("says more resources only when the API left names out", () => {
-		expect(groupTip(22, 0, [], ["web", "api"], 0)).toBe("22 deploys\n\nResource web\nResource api");
-		expect(groupTip(22, 0, [], ["web", "api"], 5)).toBe(
-			"22 deploys\n\nResource web\nResource api\nand 5 more resources",
-		);
+	test("gives only the count when no deployment is listed", () => {
+		expect(groupTip(22, 0, [])).toBe("22 deploys");
 	});
 
-	test("lists the first three lone deployments and counts the rest", () => {
+	test("lists the first three deployments and counts the rest", () => {
 		const entries = [["a"], ["b"], ["c"], ["d"]];
-		expect(groupTip(10, 0, entries, [], 0)).toBe("10 deploys\n\na\n\nb\n\nc\n\nand 1 more");
+		expect(groupTip(10, 0, entries)).toBe("10 deploys\n\na\n\nb\n\nc\n\nand 7 more");
 	});
 });
 

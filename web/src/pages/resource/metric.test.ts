@@ -82,13 +82,13 @@ describe("deploymentMarkers", () => {
 			create(DeploymentBucketSchema, {
 				deploymentCount: 1,
 				meanCreatedAt: msToTimestamp(NOW_MS - 60_000),
-				onlyDeployment: { image: "example.test/app:v2" },
+				deployments: [{ image: "example.test/app:v2" }],
 			}),
 			create(DeploymentBucketSchema, { deploymentCount: 3, meanCreatedAt: msToTimestamp(NOW_MS) }),
 			create(DeploymentBucketSchema, {
 				deploymentCount: 1,
 				meanCreatedAt: msToTimestamp(NOW_MS),
-				onlyDeployment: { id: "0123456789abcdef" },
+				deployments: [{ id: "0123456789abcdef" }],
 			}),
 		];
 		const markers = deploymentMarkers(buckets, NOW_MS);

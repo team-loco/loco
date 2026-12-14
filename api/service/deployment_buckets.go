@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -44,7 +45,7 @@ func (s *DeploymentServer) QueryDeploymentBuckets(
 		Until:             req.GetEndTime().AsTime(),
 		BucketCount:       req.GetBucketCount(),
 		GroupByResource:   req.GetGroupByResource(),
-		MaxResourceNames:  req.GetMaxResourceNames(),
+		MaxDeployments:    req.GetMaxDeployments(),
 		SystemRead:        readable.System,
 		OrganizationIds:   readable.Organizations,
 		WorkspaceIds:      readable.Workspaces,
@@ -87,21 +88,33 @@ func deploymentBucketToProto(
 		DeploymentCount: row.DeploymentCount,
 		MeanCreatedAt:   timestamppb.New(row.MeanCreatedAt),
 		StatusCounts:    statusCounts,
-		ResourceCount:   row.ResourceCount,
-		ResourceNames:   row.ResourceNames,
+	}
+	var recent []bucketDeployment
+	if err := json.Unmarshal(row.Deployments, &recent); err != nil {
+		return nil, fmt.Errorf("decode deployments of bucket %d: %w", row.Bucket, err)
+	}
+	for _, d := range recent {
+		bucket.Deployments = append(bucket.Deployments, &deploymentv1.DeploymentBucketEntry{
+			Id:           d.ID.String(),
+			ResourceId:   d.ResourceID.String(),
+			ResourceName: d.ResourceName,
+			Status:       deploymentStatuses[d.Status],
+			CreatedAt:    timestamppb.New(d.CreatedAt),
+			Image:        d.Image,
+		})
 	}
 	if grouped {
 		bucket.ResourceId = row.GroupID.String()
 	}
-	if row.DeploymentCount == 1 {
-		bucket.OnlyDeployment = &deploymentv1.DeploymentBucketEntry{
-			Id:           row.LatestID.String(),
-			ResourceId:   row.LatestResourceID.String(),
-			ResourceName: row.LatestResourceName,
-			Status:       deploymentStatuses[row.LatestStatus],
-			CreatedAt:    timestamppb.New(row.LatestCreatedAt),
-			Image:        row.LatestImage,
-		}
-	}
 	return bucket, nil
+}
+
+// bucketDeployment is one element of the deployments column of QueryDeploymentBuckets.
+type bucketDeployment struct {
+	ID           uuid.UUID              `json:"id"`
+	ResourceID   uuid.UUID              `json:"resource_id"`
+	ResourceName string                 `json:"resource_name"`
+	Status       genDb.DeploymentStatus `json:"status"`
+	CreatedAt    time.Time              `json:"created_at"`
+	Image        string                 `json:"image"`
 }

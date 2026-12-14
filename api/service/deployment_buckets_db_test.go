@@ -140,10 +140,10 @@ func TestQueryDeploymentBucketsSummarizesEachBucket(t *testing.T) {
 	}
 
 	buckets := f.query(t, &deploymentv1.QueryDeploymentBucketsRequest{
-		StartTime:        timestamppb.New(bucketsBase),
-		EndTime:          timestamppb.New(until),
-		BucketCount:      12,
-		MaxResourceNames: 2,
+		StartTime:      timestamppb.New(bucketsBase),
+		EndTime:        timestamppb.New(until),
+		BucketCount:    12,
+		MaxDeployments: 2,
 	}, f.readers())
 
 	indexes := make([]int32, 0, len(buckets))
@@ -162,15 +162,15 @@ func TestQueryDeploymentBucketsSummarizesEachBucket(t *testing.T) {
 		CreatedAt:    timestamppb.New(bucketsBase),
 		Image:        "nginx:1.0",
 	}
-	if got := first.GetOnlyDeployment(); got.String() != want.String() {
-		t.Errorf("only deployment = %v, want %v", got, want)
+	if got := first.GetDeployments(); len(got) != 1 || got[0].String() != want.String() {
+		t.Errorf("first bucket deployments = %v, want [%v]", got, want)
 	}
 	if first.GetDeploymentCount() != 1 || last.GetDeploymentCount() != 1 ||
-		last.GetOnlyDeployment().GetImage() != "nginx:1.2" {
+		len(last.GetDeployments()) != 1 || last.GetDeployments()[0].GetImage() != "nginx:1.2" {
 		t.Errorf("edge buckets = %v and %v, want one deployment each", first, last)
 	}
 
-	if busy.GetDeploymentCount() != 3 || busy.GetOnlyDeployment() != nil {
+	if busy.GetDeploymentCount() != 3 {
 		t.Fatalf("bucket 1 = %v, want three deployments without the hidden resource's", busy)
 	}
 	wantCounts := map[deploymentv1.DeploymentStatus]int32{
@@ -181,12 +181,17 @@ func TestQueryDeploymentBucketsSummarizesEachBucket(t *testing.T) {
 	if got := statusCounts(busy); !maps.Equal(got, wantCounts) {
 		t.Errorf("bucket 1 status counts = %v, want %v", got, wantCounts)
 	}
-	if busy.GetResourceCount() != 3 || !slices.Equal(busy.GetResourceNames(), []string{"mailer", "storefront"}) {
-		t.Errorf(
-			"bucket 1 resources = %d %v, want 3 with the two newest names",
-			busy.GetResourceCount(),
-			busy.GetResourceNames(),
-		)
+	images := make([]string, 0, len(busy.GetDeployments()))
+	for _, d := range busy.GetDeployments() {
+		images = append(images, d.GetImage())
+	}
+	if !slices.Equal(images, []string{"worker:3", "web:2"}) {
+		t.Errorf("bucket 1 deployments = %v, want the two newest of three, newest first", images)
+	}
+	if got := busy.GetDeployments()[1]; got.GetResourceName() != "storefront" ||
+		got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED ||
+		!got.GetCreatedAt().AsTime().Equal(bucketsBase.Add(90*time.Minute)) {
+		t.Errorf("second deployment = %v, want storefront, failed, 90 minutes in", got)
 	}
 	mean := bucketsBase.Add(time.Hour + (30*time.Minute+time.Hour-time.Microsecond)/3)
 	if got := busy.GetMeanCreatedAt().AsTime(); got.Sub(mean).Abs() > time.Millisecond {
@@ -199,8 +204,8 @@ func TestQueryDeploymentBucketsSummarizesEachBucket(t *testing.T) {
 	buckets = f.query(t, &deploymentv1.QueryDeploymentBucketsRequest{
 		StartTime: timestamppb.New(bucketsBase), EndTime: timestamppb.New(until), BucketCount: 12,
 	}, workspace)
-	if buckets[1].GetDeploymentCount() != 4 || len(buckets[1].GetResourceNames()) != 0 {
-		t.Errorf("workspace reader's bucket 1 = %v, want four deployments and no names", buckets[1])
+	if buckets[1].GetDeploymentCount() != 4 || len(buckets[1].GetDeployments()) != 0 {
+		t.Errorf("workspace reader's bucket 1 = %v, want four deployments and none listed without a cap", buckets[1])
 	}
 
 	orgID, err := f.queries.GetOrganizationIDByWorkspaceID(t.Context(), f.workspaceID)
@@ -243,12 +248,12 @@ func TestQueryDeploymentBucketsGroupsByResource(t *testing.T) {
 	f.seed(t, f.hidden, genDb.DeploymentStatusRunning, bucketsBase.Add(time.Minute), "hidden:1")
 
 	buckets := f.query(t, &deploymentv1.QueryDeploymentBucketsRequest{
-		ResourceIds:      []string{f.resourceID.String(), f.web.String(), f.hidden.String()},
-		StartTime:        timestamppb.New(bucketsBase),
-		EndTime:          timestamppb.New(bucketsBase.Add(time.Hour)),
-		BucketCount:      4,
-		GroupByResource:  true,
-		MaxResourceNames: 3,
+		ResourceIds:     []string{f.resourceID.String(), f.web.String(), f.hidden.String()},
+		StartTime:       timestamppb.New(bucketsBase),
+		EndTime:         timestamppb.New(bucketsBase.Add(time.Hour)),
+		BucketCount:     4,
+		GroupByResource: true,
+		MaxDeployments:  3,
 	}, f.readers())
 
 	type key struct {
@@ -266,8 +271,10 @@ func TestQueryDeploymentBucketsGroupsByResource(t *testing.T) {
 		t.Fatalf("buckets = %v, want %v: the filter leaves out worker and the caller cannot read hidden", got, want)
 	}
 	for _, b := range buckets {
-		if b.GetResourceId() == f.resourceID.String() && !slices.Equal(b.GetResourceNames(), []string{f.name}) {
-			t.Errorf("svc bucket names = %v", b.GetResourceNames())
+		for _, d := range b.GetDeployments() {
+			if d.GetResourceId() != b.GetResourceId() {
+				t.Errorf("bucket of %s lists a deployment of %s", b.GetResourceId(), d.GetResourceId())
+			}
 		}
 	}
 }
@@ -295,7 +302,7 @@ func TestQueryDeploymentBucketsValidation(t *testing.T) {
 		"no end_time":      func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.EndTime = nil },
 		"empty window":     func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.EndTime = r.GetStartTime() },
 		"many resources":   func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.ResourceIds = tooMany },
-		"too many names":   func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.MaxResourceNames = 21 },
+		"too many listed":  func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.MaxDeployments = 21 },
 		"no environment":   func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.EnvironmentId = "" },
 		"group everything": func(r *deploymentv1.QueryDeploymentBucketsRequest) { r.GroupByResource = true },
 		"over thirty days": func(r *deploymentv1.QueryDeploymentBucketsRequest) {

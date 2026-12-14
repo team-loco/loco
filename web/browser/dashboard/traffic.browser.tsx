@@ -46,8 +46,12 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 					{
 						meanCreatedAt: timestampFromMs(Number(request.endTime!.seconds) * 1000 - 60 * 60_000),
 						deploymentCount: 3,
-						resourceCount: 1,
-						resourceNames: [resources[0]!.name],
+						deployments: ["v3", "v2", "v1"].map((tag, i) => ({
+							resourceName: resources[0]!.name,
+							image: `registry.example/app:${tag}`,
+							status: failed ? DeploymentStatus.FAILED : DeploymentStatus.RUNNING,
+							createdAt: timestampFromMs(Number(request.endTime!.seconds) * 1000 - (60 + i) * 60_000),
+						})),
 						statusCounts: [{ status: failed ? DeploymentStatus.FAILED : DeploymentStatus.RUNNING, count: 3 }],
 					},
 				],
@@ -78,6 +82,8 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 	expect(card.element().querySelectorAll('[data-slot="deploy-marker"][data-failed]')).toHaveLength(0);
 	await page.elementLocator(markers()[0]!).hover();
 	await expect.element(page.getByText(/3 deploys/)).toBeVisible();
+	await expect.element(page.getByText(`Resource ${resources[0]!.name}`, { exact: false }).first()).toBeVisible();
+	await expect.element(page.getByText(/Image v3/)).toBeVisible();
 	for (const name of ["controls-retired (deleted)", "Deleted resource"]) {
 		await expect.element(card.getByText(name, { exact: true })).toBeVisible();
 		await expect
