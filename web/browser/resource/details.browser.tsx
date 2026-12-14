@@ -3,11 +3,14 @@ import { clone, create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentSchema, DeploymentService, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
+import { BuildService } from "@gen/loco/build/v1/build_pb";
+import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderResource, resourceFixture } from "./resource-fixture";
+import { SAVED } from "../github/github-fixture";
 import { WEST } from "../settings/settings-fixture";
 
 const more = () => page.getByRole("button", { name: "More actions", exact: true });
@@ -308,4 +311,27 @@ test("delete requires the exact name, trims confirmation and locks dismissal unt
 	await expect.element(page.getByRole("heading", { name: "Resources destination", exact: true })).toBeVisible();
 	expect(router.state.location.pathname).toBe("/org/org-1/wks/ws-1/resources");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+});
+
+function repositoryFixture() {
+	const fixture = resourceFixture();
+	fixture.api
+		.on(GitHubService, { getSource: () => ({ source: SAVED, revision: 3n }) })
+		.on(BuildService, { listBuilds: () => ({ builds: [] }) });
+	return fixture;
+}
+
+test("a service from a repository has Deploy latest beside the history tabs and no source section", async () => {
+	await renderResource(repositoryFixture());
+	const history = page.getByRole("region", { name: "History", exact: true });
+	await expect.element(history.getByRole("button", { name: "Deploy latest", exact: true })).toBeVisible();
+	await expect.element(page.getByText("acme/web", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Auto-deploy", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a service from a repository has its source in settings", async () => {
+	await renderResource(repositoryFixture(), "&tab=settings");
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("switch", { name: "Auto-deploy", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Deploy latest", exact: true })).not.toBeInTheDocument();
 });

@@ -295,12 +295,10 @@ export function SettingsView({
 					<ImageSection {...props} />
 					{activeOrgId !== null && sourceConfigured && (
 						<SourceSection
-							variant="settings"
 							orgId={activeOrgId}
 							workspaceId={resource.workspaceId}
 							resourceId={resource.id}
 							environmentId={environmentId}
-							regions={regions}
 							canWrite={canWrite}
 							managed={managed}
 						/>

@@ -30,6 +30,7 @@ import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
 import { BuildDetail, BuildsTable } from "./BuildsTable";
+import { DeployLatest } from "./DeployLatest";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
 import {
@@ -306,9 +307,12 @@ export function DeploymentsSection({
 	onCompareSpec,
 	nowMs,
 	runs,
+	sourceConfigured = false,
 }: {
 	/** A job's runs, shown as the first tab and the one open by default. */
 	runs?: React.ReactNode;
+	/** The resource is configured in the selected environment, so it can have a saved source. */
+	sourceConfigured?: boolean;
 	resourceId: string;
 	resourceName: string;
 	workspaceId: string;
@@ -441,7 +445,7 @@ export function DeploymentsSection({
 					void setHist(HISTS.find((h) => h === next) ?? "deploys");
 				}}
 			>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<TabsList variant="segmented" aria-label="History">
 						{runs !== undefined && <TabsTrigger value="runs">Runs</TabsTrigger>}
 						<TabsTrigger value="deploys">Deployments</TabsTrigger>
@@ -460,6 +464,15 @@ export function DeploymentsSection({
 							Build <span className="font-mono">{formatShortId(buildFilter)}</span>
 							<XIcon className="text-fg3" />
 						</Button>
+					)}
+					{sourceConfigured && environmentId !== undefined && (
+						<DeployLatest
+							workspaceId={workspaceId}
+							resourceId={resourceId}
+							environmentId={environmentId}
+							regions={regions}
+							canWrite={canWrite}
+						/>
 					)}
 				</div>
 				{runs !== undefined && (

@@ -14,6 +14,7 @@ import {
 
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import type { RegionView } from "@/pages/resource/model";
+import { DeployLatest } from "@/pages/resource/DeployLatest";
 import { SourceSection } from "@/pages/resource/SourceSection";
 import { FakeApi, renderApp } from "../fixture";
 import { settingsFixture, WEST } from "../settings/settings-fixture";
@@ -111,30 +112,30 @@ export function runningRegions(running = true): RegionView[] {
 export async function renderSource(
 	api: FakeApi,
 	{
-		variant = "overview",
 		canWrite = true,
 		running = true,
 		managed = false,
 		route = "/",
-	}: {
-		variant?: "overview" | "settings";
-		canWrite?: boolean;
-		running?: boolean;
-		managed?: boolean;
-		route?: string;
-	} = {},
+	}: { canWrite?: boolean; running?: boolean; managed?: boolean; route?: string } = {},
 ) {
 	return await renderApp(
-		<SourceSection
-			variant={variant}
-			orgId="org-1"
-			workspaceId="ws-1"
-			resourceId="res-1"
-			environmentId="env-1"
-			regions={runningRegions(running)}
-			canWrite={canWrite}
-			managed={managed}
-		/>,
+		<>
+			<DeployLatest
+				workspaceId="ws-1"
+				resourceId="res-1"
+				environmentId="env-1"
+				regions={runningRegions(running)}
+				canWrite={canWrite}
+			/>
+			<SourceSection
+				orgId="org-1"
+				workspaceId="ws-1"
+				resourceId="res-1"
+				environmentId="env-1"
+				canWrite={canWrite}
+				managed={managed}
+			/>
+		</>,
 		{ api, route },
 	);
 }
