@@ -1,6 +1,7 @@
 // Preserve numeric tokens in parsed previews, including integers beyond JavaScript's safe range.
 declare global {
 	interface JSON {
+		isRawJSON(value: unknown): value is { readonly rawJSON: string };
 		rawJSON(text: string): { readonly rawJSON: string };
 	}
 }

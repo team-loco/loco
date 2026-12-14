@@ -35,10 +35,7 @@ describe("paused log history", () => {
 		expect(live).toEqual(rows.slice(1));
 	});
 	test("preserves separate copies of identical recorded events", () => {
-		const entry = create(LogEntrySchema, {
-			resourceId: "recommendation",
-			body: "repeated",
-		});
+		const entry = create(LogEntrySchema, { resourceId: "recommendation", body: "repeated" });
 		const duplicates = toRows([entry, entry], new Map());
 		expect(visibleLogRows(duplicates, duplicates)).toHaveLength(2);
 	});

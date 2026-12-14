@@ -22,8 +22,6 @@ const (
 	defaultLogWindow = time.Hour
 )
 
-var errRunOfOtherEnvironment = errors.New("run of another environment")
-
 var errRunNeedsOneJob = errors.New("--run takes exactly one job name")
 
 // BuildLogsCmd returns `loco logs`, which reads the logs of a whole workspace or of some of its resources.
@@ -197,7 +195,7 @@ func resolveRunScope(
 		}
 		if chosen.Environment.GetId() != run.GetEnvironmentId() {
 			return cmdutil.TelemetryScope{}, nil, fmt.Errorf(
-				"%w: run %s is not in environment %s", errRunOfOtherEnvironment, runID, chosen.Environment.GetSlug(),
+				"run %s is not in environment %s", runID, chosen.Environment.GetSlug(),
 			)
 		}
 	}
