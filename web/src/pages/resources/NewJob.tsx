@@ -222,7 +222,7 @@ function JobForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 			</DialogBody>
 			<DialogFooter>
 				<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-				<Button type="submit" disabled={create.isPending || create.retainedResourceId !== undefined || !taken.ready}>
+				<Button type="submit" disabled={create.locked || !taken.ready}>
 					{create.isPending ? "Creating" : "Create job"}
 				</Button>
 			</DialogFooter>

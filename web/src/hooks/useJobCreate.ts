@@ -13,8 +13,8 @@ import { jobDeploymentSpec, regionSizes, type JobCreateForm } from "@/lib/job-fo
 import { envVars } from "@/lib/new-resource";
 
 /**
- * Creates the job in the environment and deploys its first version. A deploy the API rejected removes the job
- * again; one that got no answer keeps it, since it may have been deployed.
+ * Creates the job in the environment and deploys its first version. An error the API sent back for the deploy
+ * removes the job; a deploy with no answer keeps it.
  */
 export function useJobCreate(workspaceId: string, env: Environment) {
 	const transport = useTransport();
@@ -91,6 +91,8 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 
 	return {
 		isPending,
+		/** A create is running or its job is kept. */
+		locked: isPending || retainedResourceId !== undefined,
 		error,
 		/** The job exists after a failed deploy; creating again would only find its name taken. */
 		retainedResourceId,

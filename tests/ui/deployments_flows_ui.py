@@ -1243,9 +1243,9 @@ def service(browser):
     # Failed deployment creation cleans up the resource and permits retry.
     def deployment_error(route):
         return route.fulfill(
-            status=400,
+            status=503,
             json={
-                "code": "failed_precondition",
+                "code": "unavailable",
                 "message": "Deployment creation unavailable",
             },
         )

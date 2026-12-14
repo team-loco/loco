@@ -40,8 +40,8 @@ export function getErrorMessage(error: unknown, fallback = "An error occurred"):
 }
 
 /**
- * The server sent this error back. A fetch failure, a client timeout or abort, and a gateway's own 5xx
- * (a non-Connect body) never reach the server's answer, so they leave it unknown whether the request ran.
+ * The error was decoded from a Connect error body the server sent. A fetch failure, a client timeout or abort,
+ * and a gateway 5xx whose body is not a JSON object are unanswered.
  */
 export function serverAnswered(error: unknown): boolean {
 	return error instanceof ConnectError && error.isWireError;

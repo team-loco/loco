@@ -196,6 +196,17 @@ test("a deployment that fails after the build keeps the service and retries with
 	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
 });
 
+test("a repository deploy whose reply is lost keeps the service and asks to check it before retrying", async () => {
+	const service = fixture();
+	service.api.unreachable(DeploymentService, "createDeployment");
+	await renderService(service, repositoryDraft());
+	await pickRepository("acme/web");
+	await deploy().click();
+	await expect
+		.element(page.getByRole("alert"))
+		.toMatchTextContent("The service was created and may have been deployed. Check it before deploying again.");
+});
+
 const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
 
 /** A repository service whose address reads as taken once its resource exists. */

@@ -12,7 +12,7 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
-import { getErrorMessage } from "@/lib/error-handler";
+import { getErrorMessage, serverAnswered } from "@/lib/error-handler";
 import { settleFailedDeploy, unconfirmedDeployText } from "@/lib/first-deploy";
 import {
 	BUILD_OUTPUT_TYPE,
@@ -233,10 +233,12 @@ export function useServiceDeploy(
 			return { error: null, resourceId };
 		} catch (err) {
 			const reason = getErrorMessage(err, "Failed");
+			const unconfirmed =
+				step === "create the deployment" && !serverAnswered(err) ? ` ${unconfirmedDeployText("service")}` : "";
 			const message =
 				done.buildId === undefined
-					? `Couldn't ${step}: ${reason}`
-					: `The build started, but Loco couldn't ${step}: ${reason}`;
+					? `Couldn't ${step}: ${reason}${unconfirmed}`
+					: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
 			return { error: { message, field: apiFieldError(err) }, resourceId: done.resourceId };
 		}
 	};
