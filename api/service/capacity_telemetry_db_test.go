@@ -610,7 +610,7 @@ func TestCapacityTelemetryClusterNamespacesAndPods(t *testing.T) {
 		t.Fatalf("cluster namespaces=%v", cluster)
 	}
 	req.Namespace = systemNamespace
-	req.Sort = updateNameField
+	req.Sort = sortByName
 	req.Ascending = true
 	pods, err := server.GetNodeAllocations(ctx, req)
 	if err != nil {
@@ -681,7 +681,7 @@ func TestCapacityTelemetrySortsResourceNamesBeforePaging(t *testing.T) {
 		for page := range 2 {
 			response, readErr := server.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
 				ClusterId: f.clusterID.String(), SampleId: nodes.GetSample().GetId(), WorkspaceId: workspace.String(),
-				Sort: updateNameField, Ascending: ascending, Page: int32(page),
+				Sort: sortByName, Ascending: ascending, Page: int32(page),
 			})
 			if readErr != nil {
 				t.Fatal(readErr)

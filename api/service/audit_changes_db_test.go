@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
@@ -60,7 +61,7 @@ func TestUserUpdateRecordsTheProfileBeforeAndAfter(t *testing.T) {
 		t.Fatalf("user.updated target = %q, want %s", row.Target, auditOwnerEmail)
 	}
 	if want := map[string]audit.Change{
-		updateNameField: {Before: "", After: "Ada L."},
+		events.FieldName: {Before: "", After: "Ada L."},
 	}; !reflect.DeepEqual(
 		changes,
 		want,

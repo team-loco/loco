@@ -27,12 +27,8 @@ import (
 var (
 	ErrTokenAlreadyExists   = errors.New("token with this name already exists for the entity")
 	ErrInvalidTokenDuration = errors.New("invalid token duration")
-	ErrInvalidScopes        = errors.New("invalid scopes")
-
-	errNameRequired       = errors.New("name is required")
-	errEntityTypeRequired = errors.New("entity_type is required")
-	errUnknownEntityType  = errors.New("request validation admitted an undefined entity type")
-	errUnknownScope       = errors.New("request validation admitted an undefined scope")
+	errUnknownEntityType    = errors.New("request validation admitted an undefined entity type")
+	errUnknownScope         = errors.New("request validation admitted an undefined scope")
 )
 
 // TokenServer implements the TokenService gRPC server
@@ -59,26 +55,14 @@ func (s *TokenServer) CreateToken(
 	ctx context.Context,
 	req *tokenv1.CreateTokenRequest,
 ) (*tokenv1.CreateTokenResponse, error) {
-	if req.GetName() == "" {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, errNameRequired)
-	}
-
 	if req.GetEntityType() == tokenv1.EntityType_ENTITY_TYPE_SYSTEM {
 		return nil, connect.NewError(
 			connect.CodeInvalidArgument,
 			"API tokens require a user, organization, workspace or resource owner",
 		)
 	}
-	if req.GetEntityType() == tokenv1.EntityType_ENTITY_TYPE_UNSPECIFIED {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, errEntityTypeRequired)
-	}
-
-	if req.GetExpiresInSec() <= 0 || req.GetExpiresInSec() > int64(s.tvm.Cfg.MaxAPITokenDuration.Seconds()) {
+	if req.GetExpiresInSec() > int64(s.tvm.Cfg.MaxAPITokenDuration.Seconds()) {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, ErrInvalidTokenDuration)
-	}
-
-	if len(req.GetScopes()) == 0 {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, ErrInvalidScopes)
 	}
 
 	p, err := requireSession(ctx)
@@ -232,10 +216,6 @@ func (s *TokenServer) ListTokens(
 	ctx context.Context,
 	req *tokenv1.ListTokensRequest,
 ) (*tokenv1.ListTokensResponse, error) {
-	if req.GetEntityType() == tokenv1.EntityType_ENTITY_TYPE_UNSPECIFIED {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, errEntityTypeRequired)
-	}
-
 	p, err := principalFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -276,14 +256,6 @@ func (s *TokenServer) RevokeToken(
 	ctx context.Context,
 	req *tokenv1.RevokeTokenRequest,
 ) (*tokenv1.RevokeTokenResponse, error) {
-	if req.GetName() == "" {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, errNameRequired)
-	}
-
-	if req.GetEntityType() == tokenv1.EntityType_ENTITY_TYPE_UNSPECIFIED {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, errEntityTypeRequired)
-	}
-
 	p, err := principalFrom(ctx)
 	if err != nil {
 		return nil, err

@@ -15,9 +15,9 @@ const orgTelemetryStorageLimit = 20
 // ListOrgTelemetryStorage lists the organizations whose telemetry takes the most ClickHouse disk, largest first.
 func (s *ClusterAdminServer) ListOrgTelemetryStorage(
 	ctx context.Context,
-	req *clusterv1.ListOrgTelemetryStorageRequest,
+	_ *clusterv1.ListOrgTelemetryStorageRequest,
 ) (*clusterv1.ListOrgTelemetryStorageResponse, error) {
-	if err := s.allocationRead(ctx, req); err != nil {
+	if err := s.allocationRead(ctx); err != nil {
 		return nil, err
 	}
 	response, err := s.clickhouse.OrgStorage(ctx, orgTelemetryStorageLimit)

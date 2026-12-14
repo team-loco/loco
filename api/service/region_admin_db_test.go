@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -112,7 +113,6 @@ func TestCreateClusterBuildsRegionCodesFromCountryAndSubdivision(t *testing.T) {
 
 func TestCreateClusterRefusesRegionsThatAreNotDNSLabels(t *testing.T) {
 	t.Parallel()
-	f := newRegionFixture(t)
 	for _, spec := range []*clusterv1.NewRegion{
 		{Country: "US", Subdivision: "ca"},
 		{Country: "us", Subdivision: "c-a"},
@@ -122,8 +122,9 @@ func TestCreateClusterRefusesRegionsThatAreNotDNSLabels(t *testing.T) {
 			RequestId: uuid.NewString(),
 			Target:    &clusterv1.CreateClusterRequest_NewRegion{NewRegion: spec},
 		}
-		_, err := f.clusters.CreateCluster(f.ctx, req)
-		requireCode(t, err, connect.CodeInvalidArgument, spec.String())
+		if err := protovalidate.Validate(req); err == nil {
+			t.Errorf("%s: validation passed, want a rejection", spec)
+		}
 	}
 }
 

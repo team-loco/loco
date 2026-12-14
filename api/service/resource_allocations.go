@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 
-	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -15,9 +14,6 @@ func (s *ResourceServer) ListResourceAllocations(
 	ctx context.Context,
 	req *resourcev1.ListResourceAllocationsRequest,
 ) (*resourcev1.ListResourceAllocationsResponse, error) {
-	if err := protovalidate.Validate(req); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "invalid resource allocation query").WithCause(err)
-	}
 	workspace, err := parseID("workspace_id", req.GetWorkspaceId())
 	if err != nil {
 		return nil, err

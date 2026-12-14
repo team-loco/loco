@@ -152,15 +152,7 @@ func (s *UserServer) UpdateUser(
 		return nil, err
 	}
 
-	message := req.ProtoReflect()
-	fields := message.Descriptor().Fields()
-	params := genDb.UpdateUserProfileParams{ID: userID}
-	if message.Has(fields.ByName(updateNameField)) {
-		params.Name = new(req.GetName())
-	}
-	if message.Has(fields.ByName(updateAvatarField)) {
-		params.AvatarUrl = new(req.GetAvatarUrl())
-	}
+	params := genDb.UpdateUserProfileParams{ID: userID, Name: req.Name, AvatarUrl: req.AvatarUrl}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		before, getErr := qtx.LockUserForUpdate(ctx, userID)
 		if getErr != nil {

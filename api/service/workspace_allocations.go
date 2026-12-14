@@ -46,7 +46,7 @@ func (s *ClusterAdminServer) ListWorkspaceAllocations(
 	ctx context.Context,
 	req *clusterv1.ListWorkspaceAllocationsRequest,
 ) (*clusterv1.ListWorkspaceAllocationsResponse, error) {
-	if err := s.allocationRead(ctx, req); err != nil {
+	if err := s.allocationRead(ctx); err != nil {
 		return nil, err
 	}
 	org := uuid.MustParse(req.GetOrgId())

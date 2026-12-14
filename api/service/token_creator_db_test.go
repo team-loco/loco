@@ -78,7 +78,7 @@ func TestCreateTokenRespectsConfiguredMaximum(t *testing.T) {
 		tvm.Config{MaxAPITokenDuration: 90 * time.Second, LastUsedUpdateInterval: time.Minute},
 	)
 	server := NewTokenServer(f.pool, f.queries, machine, limits.Defaults())
-	for _, seconds := range []int64{0, -1, 91, 90} {
+	for _, seconds := range []int64{91, 90} {
 		_, err := server.CreateToken(f.owner, &tokenv1.CreateTokenRequest{
 			Name:         "lifetime-check",
 			EntityType:   tokenv1.EntityType_ENTITY_TYPE_WORKSPACE,

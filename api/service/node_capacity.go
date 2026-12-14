@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/authz/actions"
@@ -27,13 +25,11 @@ const clusterNodePage = 10
 const allocationKindResource = "resource"
 const allocationKindNamespace = "namespace"
 const noResourceName = "No resource"
+const sortByName = "name"
 
-func (s *ClusterAdminServer) allocationRead(ctx context.Context, req proto.Message) error {
+func (s *ClusterAdminServer) allocationRead(ctx context.Context) error {
 	if err := authorizeSystem(ctx, s.authz, actions.ListClusters); err != nil {
 		return err
-	}
-	if err := protovalidate.Validate(req); err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, "invalid allocation query").WithCause(err)
 	}
 	if s.clickhouse == nil {
 		return connect.NewError(connect.CodeUnavailable, "ClickHouse telemetry is not configured")
@@ -73,7 +69,7 @@ func (s *ClusterAdminServer) ListClusterNodes(
 	ctx context.Context,
 	req *clusterv1.ListClusterNodesRequest,
 ) (*clusterv1.ListClusterNodesResponse, error) {
-	if err := s.allocationRead(ctx, req); err != nil {
+	if err := s.allocationRead(ctx); err != nil {
 		return nil, err
 	}
 	cluster := canonicalID(req.GetClusterId())
@@ -105,7 +101,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 	ctx context.Context,
 	req *clusterv1.GetNodeAllocationsRequest,
 ) (*clusterv1.GetNodeAllocationsResponse, error) {
-	if err := s.allocationRead(ctx, req); err != nil {
+	if err := s.allocationRead(ctx); err != nil {
 		return nil, err
 	}
 	workspace := canonicalID(req.GetWorkspaceId())
@@ -134,7 +130,7 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 		return nil, err
 	}
 	var nameIDs, names []string
-	if req.GetSort() == updateNameField && workspace != "" {
+	if req.GetSort() == sortByName && workspace != "" {
 		nameIDs, names = []string{""}, []string{noResourceName}
 		if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
 			rows, readErr := s.queries.ListAllocationResources(ctx,
