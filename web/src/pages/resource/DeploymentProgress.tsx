@@ -108,7 +108,7 @@ function ProgressPanel({
 	const titleId = useId();
 	const { activeOrgId } = useOrgWorkspace();
 	const [selectedRegion, setSelectedRegion] = useState(members[0].region.name);
-	// The step the user opened or closed; until they do, the step in progress is open.
+	// The step the user opened or closed.
 	const [chosenStep, setChosenStep] = useState<{ key: string | null } | undefined>(undefined);
 	const [shownStep, setShownStep] = useState<string | null>(null);
 	const member = members.find((m) => m.region.name === selectedRegion) ?? members[0];
@@ -231,7 +231,8 @@ function ProgressPanel({
 	const progressLane = lanes.find((lane) => IN_PROGRESS.has(lane.node.state)) ?? lanes[0];
 	const autoStep =
 		progressStep === undefined ? null : progressStep.key === "build" ? "build" : (progressLane?.node.key ?? null);
-	const openStep = chosenStep === undefined ? autoStep : chosenStep.key;
+	// Until the user picks, the step in progress opens and stays open once the rollout ends.
+	const openStep = chosenStep === undefined ? (autoStep ?? shownStep) : chosenStep.key;
 	// The panel keeps showing the closed step while it animates shut.
 	if (openStep !== null && openStep !== shownStep) setShownStep(openStep);
 	const toggleStep = (key: string) => {

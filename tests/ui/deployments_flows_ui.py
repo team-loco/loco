@@ -771,7 +771,9 @@ jsonb_build_object('region','us-ca-1'));""",
     ).to_contain_text("1/2 ready")
     replicas = page.get_by_role("region", name="Metrics", exact=True)
     expect(replicas).to_contain_text("1/2 ready")
-    panel.get_by_role("button", name=re.compile(r"^Deploy\s*,")).click()
+    expect(
+        panel.get_by_role("button", name=re.compile(r"^Deploy\s*,"))
+    ).to_have_attribute("aria-expanded", "true")
     phase("running")
     # The open watch updates both the replicas and feed without reloading.
     panel = page.get_by_role("region", name="Deployed", exact=True)
