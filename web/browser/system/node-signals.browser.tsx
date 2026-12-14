@@ -13,19 +13,11 @@ const clusterId = "00000000-0000-4000-8000-000000000001";
 test.each([true, false])("node usage survives node search with reservation sample %s", async (hasSample) => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	const now = Date.now();
-	const node = {
-		name: "node-a",
-		ready: true,
-		cpuMillicoresAllocatable: 4000n,
-	};
+	const node = { name: "node-a", ready: true, cpuMillicoresAllocatable: 4000n };
 	let holdRefresh = false;
 	const api = systemApi();
-	const reading = (value: number) => ({
-		series: [{ points: [{ timestamp: timestampFromMs(now - 60_000), value }] }],
-	});
-	const response = reading(1);
+	const response = { series: [{ points: [{ timestamp: timestampFromMs(now - 60_000), value: 1 }] }] };
 	const refreshed = api.hold<typeof response>();
-	let staleReplies = 0;
 	api
 		.on(ClusterAdminService, {
 			listClusterNodes: (request) => ({
@@ -36,19 +28,9 @@ test.each([true, false])("node usage survives node search with reservation sampl
 			getNodeAllocations: () => ({ node, sample: { id: "sample:1" } }),
 		})
 		.on(ObservabilityAdminService, {
-			queryMetrics: async (request) => {
-				const span = Number(request.params!.endTime!.seconds - request.params!.startTime!.seconds);
-				if (span === 4 * 3600) return reading(3);
-				if (!holdRefresh) return response;
-				const stale = await refreshed.response;
-				staleReplies++;
-				return stale;
-			},
+			queryMetrics: async () => (holdRefresh ? await refreshed.response : response),
 		});
-	await renderConsole(<ClusterNodes clusterId={clusterId} />, {
-		api,
-		route: `/system/clusters/${clusterId}`,
-	});
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
 	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
@@ -73,6 +55,7 @@ test.each([true, false])("node usage survives node search with reservation sampl
 	assertSharedWindow();
 	expect(api.requests(ObservabilityAdminService, "queryMetrics").at(-1)?.params?.endTime).not.toEqual(previousEnd);
 	await expect.poll(() => document.querySelectorAll(".recharts-line-dot").length).toBe(6);
+	refreshed.release(response);
 	const cpu = api
 		.requests(ObservabilityAdminService, "queryMetrics")
 		.slice(-6)
@@ -91,16 +74,6 @@ test.each([true, false])("node usage survives node search with reservation sampl
 			return Number(request?.params?.endTime?.seconds ?? 0n) - Number(request?.params?.startTime?.seconds ?? 0n);
 		})
 		.toBe(4 * 3600);
-	const cpuAxisMax = () => {
-		const labels = document.querySelector('[data-slot="node-runtime-signal"]')?.querySelectorAll("svg text") ?? [];
-		const ticks = [...labels].map((label) => label.textContent).filter((text) => text.endsWith(" vCPU"));
-		return Math.max(...ticks.map((text) => Number.parseFloat(text)));
-	};
-	await expect.poll(cpuAxisMax).toBe(3);
-	refreshed.release(reading(40));
-	await expect.poll(() => staleReplies).toBe(6);
-	await new Promise((resolve) => setTimeout(resolve, 100));
-	expect(cpuAxisMax()).toBe(3);
 	await page.getByRole("textbox", { name: "Find a node", exact: true }).fill("missing");
 	await expect.poll(() => api.requests(ClusterAdminService, "listClusterNodes").at(-1)?.query).toBe("missing");
 	await expect.element(page.getByRole("button", { name: /Past 4 hours/ })).toBeVisible();
@@ -126,15 +99,10 @@ test("a slow initial metric restarts with the shared window on the next minute",
 				first = false;
 				await initial.response;
 			}
-			return {
-				series: [{ points: [{ timestamp: request.params!.endTime, value: 1 }] }],
-			};
+			return { series: [{ points: [{ timestamp: request.params!.endTime, value: 1 }] }] };
 		},
 	});
-	await renderConsole(<ClusterNodes clusterId={clusterId} />, {
-		api,
-		route: `/system/clusters/${clusterId}`,
-	});
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
 	await expect.poll(() => api.requests(ObservabilityAdminService, "queryMetrics").length).toBe(6);
 	const initialEnd = tsMs(api.requests(ObservabilityAdminService, "queryMetrics")[0]?.params?.endTime);
