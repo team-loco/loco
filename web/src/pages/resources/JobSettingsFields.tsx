@@ -9,7 +9,7 @@ import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { SliderValue, StepSlider, stepLabel } from "@/components/design/StepSlider";
 import { isManualJob, MULTI_REGION_NOTE, TIME_ZONES, describeSchedule } from "@/lib/job";
 import { runsInSeveralRegions, type JobSettings, type JobSettingsErrors } from "@/lib/job-form";
-import { DrawerSection } from "./NewService";
+import { DrawerSection } from "./DrawerSection";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 const NON_DIGITS_RE = /\D/g;

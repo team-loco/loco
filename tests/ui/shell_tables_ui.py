@@ -151,7 +151,7 @@ with session(repo / "tests/ui/out/shell-tables") as browser:
     ):
         page.goto(base + "?env=production")
     expect(
-        page.get_by_role("table", name="Resources").get_by_role(
+        page.get_by_role("table", name="Services").get_by_role(
             "link", name="api", exact=True
         )
     ).to_be_visible()
@@ -159,10 +159,13 @@ with session(repo / "tests/ui/out/shell-tables") as browser:
     context.close()
     # A link from before the tables paged by token opens the first page; the API's rejection logs a console error.
     context, page, _ = open_page(browser, state=state)
-    for path in ("/resources?env=production&page=2", "?env=production&page=2"):
+    for path, table in (
+        ("/resources?env=production&page=2", "Resources"),
+        ("?env=production&page=2", "Services"),
+    ):
         page.goto(base + path)
         expect(
-            page.get_by_role("table", name="Resources").get_by_role(
+            page.get_by_role("table", name=table).get_by_role(
                 "link", name="api", exact=True
             )
         ).to_be_visible()

@@ -2,12 +2,13 @@ import { createQueryOptions, useMutation, useTransport } from "@connectrpc/conne
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { createDeployment, getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceStatus, type EnvironmentStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, ResourceType, type EnvironmentStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import {
 	ActivityIcon,
 	ChevronsUpDownIcon,
 	CopyIcon,
+	FolderOpenIcon,
 	PencilIcon,
 	RocketIcon,
 	RotateCwIcon,
@@ -31,7 +32,8 @@ import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
-import { environmentStatus } from "@/lib/resource-status";
+import { bucketAddress, regionEndpoint } from "@/lib/bucket";
+import { environmentDomain, environmentStatus } from "@/lib/resource-status";
 import { activitySearch, draftSearch, observabilityPath, resourcePath } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
@@ -240,6 +242,54 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 	);
 }
 
+function BucketActions({ row }: { row: ResourceRow }) {
+	const { orgId, workspaceId, environments, active } = useCells();
+	const navigate = useNavigate();
+	const [, copy] = useCopy();
+	const { resource } = row;
+	const env = linkEnvironment(row, environments, active);
+	const domain = environmentDomain(resource, env?.id);
+	const address = bucketAddress(domain);
+	const endpoint = regionEndpoint(domain);
+	const envSlug = env?.slug ?? null;
+	const objects = resourcePath(orgId, workspaceId, resource.id, { env: envSlug });
+	const settings = resourcePath(orgId, workspaceId, resource.id, { tab: "settings", env: envSlug });
+	return (
+		<ResourceRowMenu resource={resource} workspaceId={workspaceId}>
+			<DropdownMenuItem onClick={() => void navigate(objects)}>
+				<FolderOpenIcon className="text-fg3" />
+				Browse objects
+			</DropdownMenuItem>
+			{address !== null && (
+				<DropdownMenuItem
+					onClick={() => {
+						copy("address", address, `Copied ${address}`);
+					}}
+				>
+					<CopyIcon className="text-fg3" />
+					Copy bucket address
+				</DropdownMenuItem>
+			)}
+			{endpoint !== null && (
+				<DropdownMenuItem
+					onClick={() => {
+						copy("endpoint", endpoint, `Copied ${endpoint}`);
+					}}
+				>
+					<CopyIcon className="text-fg3" />
+					Copy S3 endpoint
+				</DropdownMenuItem>
+			)}
+			<DropdownMenuSeparator />
+			<DropdownMenuItem onClick={() => void navigate(settings)}>
+				<Settings2Icon className="text-fg3" />
+				Settings
+			</DropdownMenuItem>
+			<DropdownMenuSeparator />
+		</ResourceRowMenu>
+	);
+}
+
 function DraftActions({ row }: { row: DraftRow }) {
 	const { orgId, workspaceId } = useCells();
 	const navigate = useNavigate();
@@ -281,5 +331,6 @@ function DraftActions({ row }: { row: DraftRow }) {
 
 /** The one row menu of a resource list: a resource's actions, or a draft's. */
 export function RowActions({ row }: { row: ListRow }) {
-	return isDraftRow(row) ? <DraftActions row={row} /> : <ResourceActions row={row} />;
+	if (isDraftRow(row)) return <DraftActions row={row} />;
+	return row.resource.type === ResourceType.BUCKET ? <BucketActions row={row} /> : <ResourceActions row={row} />;
 }

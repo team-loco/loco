@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test";
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ListBucketObjectsResponseSchema } from "@gen/loco/resource/v1/resource_pb";
+
+import {
+	baseName,
+	entryName,
+	fileKind,
+	folderCrumbs,
+	folderPath,
+	listingEntries,
+	neighbours,
+	sizeWithBytes,
+} from "./object-path";
+
+test("a folder from the URL ends in a slash and never starts with one", () => {
+	expect(folderPath(null)).toBe("");
+	expect(folderPath("")).toBe("");
+	expect(folderPath("photos")).toBe("photos/");
+	expect(folderPath("/photos/2026/")).toBe("photos/2026/");
+});
+
+test("crumbs open each folder on the way down", () => {
+	expect(folderCrumbs("")).toEqual([]);
+	expect(folderCrumbs("photos/2026/")).toEqual([
+		{ label: "photos", path: "photos/" },
+		{ label: "2026", path: "photos/2026/" },
+	]);
+});
+
+test("names drop the folder they are listed in", () => {
+	expect(entryName("photos/cat.png", "photos/")).toBe("cat.png");
+	expect(entryName("photos/2026/", "photos/")).toBe("2026/");
+	expect(baseName("photos/cat.png")).toBe("cat.png");
+});
+
+const page = (folders: string[], keys: string[], next = "") =>
+	create(ListBucketObjectsResponseSchema, {
+		folders,
+		objects: keys.map((key, i) => ({ key, sizeBytes: BigInt(i + 1), lastModified: timestampFromMs(1000 * (i + 1)) })),
+		nextPageToken: next,
+	});
+
+test("loaded pages list every folder before every object", () => {
+	const entries = listingEntries([page(["a/x/"], ["a/1"], "t"), page(["a/y/"], ["a/2"])], "a/");
+	expect(entries.map((e) => `${e.kind}:${e.name}`)).toEqual(["folder:x/", "folder:y/", "object:1", "object:2"]);
+	expect(entries[2]).toMatchObject({ sizeBytes: 1n, modifiedMs: 1000 });
+});
+
+test("the neighbours of an object are the objects around it, skipping folders", () => {
+	const entries = listingEntries([page(["a/x/"], ["a/1", "a/2", "a/3"])], "a/");
+	expect(neighbours(entries, "a/2")).toEqual({ previous: "a/1", next: "a/3" });
+	expect(neighbours(entries, "a/1")).toEqual({ next: "a/2" });
+	expect(neighbours(entries, "a/9")).toEqual({});
+});
+
+test("a size reads in units and in bytes", () => {
+	expect(sizeWithBytes(1_234_567n)).toBe("1.2 MB (1,234,567 bytes)");
+	expect(sizeWithBytes(12n)).toBe("12 B (12 bytes)");
+});
+
+test("an object's icon follows its extension", () => {
+	expect(fileKind("logo.PNG")).toBe("image");
+	expect(fileKind("rows.csv")).toBe("sheet");
+	expect(fileKind("backup.tar")).toBe("archive");
+	expect(fileKind("README")).toBe("file");
+});

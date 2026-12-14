@@ -1,0 +1,215 @@
+import { createConnectQueryKey, useMutation, useTransport } from "@connectrpc/connect-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, LinkIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
+import {
+	deleteBucketObject,
+	getBucketObjectURL,
+	listBucketObjects,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+
+import { Button } from "@/components/design/Button";
+import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
+import { useCopy } from "@/hooks/useCopy";
+import { toastConnectError } from "@/lib/error-handler";
+import { formatDateTime, formatRelative } from "@/lib/time";
+import { toast } from "@/lib/toast";
+import { useTimePreferences } from "@/lib/useTimePreferences";
+
+import { ObjectIcon } from "./ObjectIcon";
+import { type ObjectEntry, baseName, sizeWithBytes } from "./object-path";
+
+const COPY_KEY = "link";
+
+function Fact({ term, children }: { term: string; children: React.ReactNode }) {
+	return (
+		<div className="grid grid-cols-[110px_minmax(0,1fr)] items-baseline gap-x-4 py-1.5">
+			<dt className="text-fg3">{term}</dt>
+			<dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+		</div>
+	);
+}
+
+/** One object of a bucket: its key, size and time, a link that works for an hour, and deleting it. */
+export function ObjectDrawer({
+	resourceId,
+	environmentId,
+	objectKey,
+	entry,
+	previous,
+	next,
+	nowMs,
+	onOpen,
+	onClose,
+}: {
+	resourceId: string;
+	environmentId: string;
+	/** The open object's key; null keeps the drawer closed. */
+	objectKey: string | null;
+	/** The listed object with that key, when it is among the loaded entries. */
+	entry: Extract<ObjectEntry, { kind: "object" }> | undefined;
+	previous: string | undefined;
+	next: string | undefined;
+	nowMs: number;
+	onOpen: (key: string) => void;
+	onClose: () => void;
+}) {
+	const pref = useTimePreferences();
+	const transport = useTransport();
+	const queryClient = useQueryClient();
+	const link = useMutation(getBucketObjectURL);
+	const remove = useMutation(deleteBucketObject);
+	const [copied, copy] = useCopy();
+	const [confirming, setConfirming] = useState(false);
+	const key = objectKey ?? "";
+	const name = baseName(key);
+	const request = { resourceId, environmentId, key };
+
+	const download = async () => {
+		try {
+			const { url } = await link.mutateAsync(request);
+			window.open(url, "_blank", "noopener,noreferrer");
+		} catch (error) {
+			toastConnectError(error, "Couldn't create a link to download this object");
+		}
+	};
+	const copyLink = async () => {
+		try {
+			const { url } = await link.mutateAsync(request);
+			copy(COPY_KEY, url, "Copied a link that works for one hour");
+		} catch (error) {
+			toastConnectError(error, "Couldn't create a link to this object");
+		}
+	};
+	const confirmDelete = async () => {
+		try {
+			await remove.mutateAsync(request);
+		} catch (error) {
+			toastConnectError(error, "Couldn't delete this object");
+			return;
+		}
+		toast.success(`Deleted ${name}`);
+		setConfirming(false);
+		onClose();
+		await queryClient.invalidateQueries({
+			queryKey: createConnectQueryKey({ schema: listBucketObjects, cardinality: undefined, transport }),
+		});
+	};
+	return (
+		<>
+			<Sheet
+				open={objectKey !== null}
+				onOpenChange={(open) => {
+					if (!open) onClose();
+				}}
+			>
+				<SheetContent size="wide">
+					<SheetHeader>
+						<div className="flex min-w-0 flex-1 items-center gap-2.5">
+							<ObjectIcon entry={{ kind: "object", name }} />
+							<SheetTitle className="min-w-0 truncate font-mono text-[15px]" title={name}>
+								{name}
+							</SheetTitle>
+						</div>
+						<div className="flex shrink-0 items-center gap-0.5">
+							<Button
+								variant="outline"
+								size="sm"
+								className="mr-1.5"
+								disabled={link.isPending}
+								onClick={() => {
+									void download();
+								}}
+							>
+								<DownloadIcon />
+								Download
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Previous object"
+								disabled={previous === undefined}
+								onClick={() => {
+									if (previous !== undefined) onOpen(previous);
+								}}
+							>
+								<ChevronUpIcon />
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Next object"
+								disabled={next === undefined}
+								onClick={() => {
+									if (next !== undefined) onOpen(next);
+								}}
+							>
+								<ChevronDownIcon />
+							</Button>
+						</div>
+					</SheetHeader>
+					<SheetBody>
+						<dl className="m-0 shrink-0 text-[13px]">
+							<Fact term="Key">
+								<span className="font-mono text-[12.5px]">{key}</span>
+							</Fact>
+							{entry !== undefined && <Fact term="Size">{sizeWithBytes(entry.sizeBytes)}</Fact>}
+							{entry?.modifiedMs !== undefined && (
+								<Fact term="Last modified">
+									{formatDateTime(entry.modifiedMs, false, false, pref)},{" "}
+									{formatRelative(entry.modifiedMs, nowMs, { past: true })}
+								</Fact>
+							)}
+						</dl>
+						<section className="flex flex-col gap-2">
+							<h3 className="m-0 text-[13px] font-normal text-fg3">Link</h3>
+							<span className="text-[13px]">A signed link that works for one hour</span>
+							<Button
+								variant="outline"
+								size="sm"
+								className="self-start"
+								disabled={link.isPending}
+								onClick={() => {
+									void copyLink();
+								}}
+							>
+								<LinkIcon />
+								{copied === COPY_KEY ? "Copied" : "Copy link"}
+							</Button>
+							<span className="text-[12.5px] text-fg3">
+								Anyone with the link can read this object until it expires.
+							</span>
+						</section>
+						<Button
+							variant="destructive-outline"
+							size="sm"
+							className="self-start"
+							onClick={() => {
+								setConfirming(true);
+							}}
+						>
+							<Trash2Icon />
+							Delete object
+						</Button>
+					</SheetBody>
+				</SheetContent>
+			</Sheet>
+			<ConfirmDialog
+				open={confirming}
+				title={`Delete ${name}?`}
+				description="Deletes the object from the bucket. This can't be undone."
+				confirmLabel="Delete object"
+				pendingLabel="Deleting"
+				pending={remove.isPending}
+				confirmVariant="destructive"
+				onConfirm={() => {
+					void confirmDelete();
+				}}
+				onClose={() => {
+					setConfirming(false);
+				}}
+			/>
+		</>
+	);
+}

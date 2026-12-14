@@ -23,6 +23,8 @@ import { formatMonthDayYear, formatRelative, readyMs } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
+import { objectsLabel, sizeLabel } from "./bucket-row";
+import type { BucketUsages } from "./useBucketUsage";
 import { isDraftRow, regionNames, replicasLabel, rowName, type EnvCell, type ListRow } from "./table";
 
 /** The request-rate series behind the traffic column. */
@@ -45,6 +47,22 @@ export interface ResourceCellValues {
 	reservationCoverage: AllocationCoverage | undefined;
 	reservationsLoading: boolean;
 	traffic: TrafficCellValues;
+	buckets: BucketUsages;
+}
+
+/** The cell values of rows that show no reservations or traffic, such as jobs and buckets. */
+export function plainCells(
+	base: Pick<ResourceCellValues, "orgId" | "workspaceId" | "environments" | "active" | "nowMs" | "creators">,
+	buckets: BucketUsages,
+): ResourceCellValues {
+	return {
+		...base,
+		reservations: new Map(),
+		reservationCoverage: undefined,
+		reservationsLoading: false,
+		traffic: { points: [], deploys: new Map(), loading: false, failed: false },
+		buckets,
+	};
 }
 
 export const ResourceCellContext = createContext<ResourceCellValues | null>(null);
@@ -96,19 +114,36 @@ export function StatusCell({ row }: { row: ListRow }) {
 /** The image a row deploys; a draft from a repository shows the repository. */
 export function ImageCell({ row }: { row: ListRow }) {
 	if (isDraftRow(row)) {
+		if (row.draft.type === "bucket") return <Mono text={null} />;
 		return row.draft.edits.source === undefined ? <ImageRef image={row.draft.image} /> : <Mono text={row.image} />;
 	}
 	return <ImageRef image={row.image} />;
 }
 
+/** A bucket's stored size and object count. */
+function BucketSizeCell({ id }: { id: string }) {
+	const { buckets } = useCells();
+	if (buckets.loading) return <Skeleton className="h-3 w-14" />;
+	const usage = buckets.usage.get(id);
+	return (
+		<div className="flex min-w-0 flex-col gap-0.5">
+			<CellText text={sizeLabel(usage)} className="font-mono text-[12.5px] text-foreground" />
+			<CellText text={objectsLabel(usage)} className="text-[12px] text-fg3" />
+		</div>
+	);
+}
+
+/** The image a service runs; a bucket's stored size. */
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
+	if (cell?.bucketRegion !== undefined && !isDraftRow(row)) return <BucketSizeCell id={row.resource.id} />;
 	return cell === undefined || cell.image === "" ? <Mono text={null} /> : <ImageRef image={cell.image} />;
 }
 
 export function ReplicasCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
-	if (cell === undefined || cell.schedule !== undefined) return <Mono text={replicasLabel(row)} />;
+	if (cell === undefined || cell.schedule !== undefined || cell.bucketRegion !== undefined)
+		return <Mono text={replicasLabel(row)} />;
 	return <Mono text={`${cell.ready.toString()}/${cell.desired.toString()}`} />;
 }
 
@@ -116,10 +151,16 @@ export function rowPath(row: ListRow, orgId: string, workspaceId: string, search
 	return isDraftRow(row) ? draftSearch(search, row.draft.id) : resourcePath(orgId, workspaceId, row.resource.id);
 }
 
+const TYPE_TAG: Partial<Record<ResourceType, string>> = {
+	[ResourceType.JOB]: "Job",
+	[ResourceType.BUCKET]: "Bucket",
+};
+
 export function NameCell({ row }: { row: ListRow }) {
 	const { orgId, workspaceId } = useCells();
 	const { search } = useLocation();
 	const draft = isDraftRow(row);
+	const tag = draft ? undefined : TYPE_TAG[row.resource.type];
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
 			<div className="flex min-w-0 items-center gap-2">
@@ -128,12 +169,12 @@ export function NameCell({ row }: { row: ListRow }) {
 					render={<Link to={rowPath(row, orgId, workspaceId, search)} />}
 					className="text-[14.5px] font-medium text-foreground"
 				/>
-				{!draft && row.resource.type === ResourceType.JOB && (
+				{tag !== undefined && (
 					<span
-						data-slot="job-tag"
+						data-slot="type-tag"
 						className="inline-flex h-[18px] shrink-0 items-center rounded-[4px] px-1.5 text-[11.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)]"
 					>
-						Job
+						{tag}
 					</span>
 				)}
 			</div>
@@ -149,7 +190,7 @@ export function Mono({ text }: { text: string | null }) {
 
 export function ReservationCell({ row, memory }: { row: ListRow; memory: boolean }) {
 	const { reservations, reservationCoverage, reservationsLoading } = useCells();
-	if (isDraftRow(row)) return <Mono text={null} />;
+	if (isDraftRow(row) || row.resource.type === ResourceType.BUCKET) return <Mono text={null} />;
 	if (reservationsLoading) return <Skeleton className="h-3 w-20" />;
 	const reservation = reservations.get(row.resource.id);
 	if (reservation === undefined) return <Mono text="Not reported" />;

@@ -19,6 +19,7 @@ import {
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
+import { BucketPage } from "@/pages/bucket/BucketPage";
 import { JobPage } from "@/pages/job/JobPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
@@ -202,6 +203,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				refresh={refresh}
 			/>
 		);
+	if (loaded?.type === ResourceType.BUCKET)
+		return <BucketPage resource={loaded} environmentId={environmentId} refresh={refresh} />;
 	if (configQuery.isPending) return <ResourceSkeleton />;
 	if (configQuery.error !== null)
 		return (
