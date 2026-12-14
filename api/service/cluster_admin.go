@@ -36,9 +36,6 @@ var (
 		connect.CodeFailedPrecondition,
 		"cluster registration is removed or its requested fields differ",
 	)
-	errInvalidClusterFields = errors.New(
-		"cluster needs a region, or a new region's country and subdivision",
-	)
 	errClusterNameRequired = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"name the cluster; the region already has a cluster",
@@ -108,10 +105,7 @@ func (s *ClusterAdminServer) CreateCluster(
 	if err := authorizeSystem(ctx, s.authz, actions.ManageClusters); err != nil {
 		return nil, err
 	}
-	requestID, err := uuid.Parse(req.GetRequestId())
-	if err != nil {
-		return nil, rpcerr.New(connect.CodeInvalidArgument, errInvalidClusterFields)
-	}
+	requestID := uuid.MustParse(req.GetRequestId())
 	ttl, err := s.tokenTTL(req.GetTtl())
 	if err != nil {
 		return nil, err
