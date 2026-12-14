@@ -1,4 +1,5 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -62,4 +63,49 @@ test("the hover dot follows the cursor to the nearest sample when data covers on
 			})
 			.toBeLessThan(plot.width / 120);
 	}
+});
+
+test("a region whose metrics failed shows its failure while another region's data stays visible", async () => {
+	const now = Date.now();
+	const api = new FakeApi().on(ObservabilityService, {
+		queryMetrics: (request) => {
+			if (request.params?.region === "west") throw new ConnectError("west metrics unavailable", Code.Unavailable);
+			return {
+				series: [
+					{
+						labels: {},
+						points: Array.from({ length: 4 }, (_, i) => ({
+							timestamp: timestampFromMs(now - (3 - i) * MINUTE),
+							value: 0.5,
+						})),
+					},
+				],
+			};
+		},
+	});
+	await renderApp(
+		<ThemeContext value={staticTheme}>
+			<div style={{ width: 900 }}>
+				<RegionAverages
+					title="CPU"
+					metricName="cpu"
+					unitsPerValue={1000}
+					regions={["east", "west"]}
+					workspaceId="w"
+					environmentId="e"
+					resourceId="r"
+					range="1h"
+					limits={new Map()}
+					markers={[]}
+					format={(v) => `${v.toFixed(1)} m`}
+					scale={() => ({ divisor: 1, unit: "m", decimals: 0 })}
+				/>
+			</div>
+		</ThemeContext>,
+		{ api },
+	);
+	await expect.element(page.getByLabelText("CPU: average per region")).toBeVisible();
+	await expect.element(page.getByText(/Failed to load metrics for west\./)).toBeVisible();
+	await expect.element(page.getByText("Failed to load", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
 });

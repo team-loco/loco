@@ -67,8 +67,8 @@ function jobResource(job: { timeZone?: string; regions?: string[]; disabled?: st
  * an update is refused when its revision is not the stored one, and a deployment is refused for a region
  * the stored job does not enable.
  */
-async function renderJobSettings(initial: Resource) {
-	const state = { stored: clone(ResourceSchema, initial), deployFails: false };
+async function renderJobSettings(initial: Resource, { regionsFail = false } = {}) {
+	const state = { stored: clone(ResourceSchema, initial), deployFails: false, regionsFail };
 	const storedConfig = () => {
 		const config = state.stored.environments[0];
 		if (config === undefined) throw new Error("no environment");
@@ -100,13 +100,16 @@ async function renderJobSettings(initial: Resource) {
 			}),
 		})
 		.on(ResourceService, {
-			listRegions: () => ({
-				regions: [WEST, EAST].map((region) => ({
-					region,
-					healthStatus: "healthy",
-					availability: RegionAvailability.AVAILABLE,
-				})),
-			}),
+			listRegions: () => {
+				if (state.regionsFail) throw new ConnectError("region health unavailable", Code.Unavailable);
+				return {
+					regions: [WEST, EAST].map((region) => ({
+						region,
+						healthStatus: "healthy",
+						availability: RegionAvailability.AVAILABLE,
+					})),
+				};
+			},
 			getResourceEnv: () => ({ env: {} }),
 			listWorkspaceResources: () => ({ resources: [state.stored] }),
 			updateResource: (request) => {
@@ -271,4 +274,12 @@ test("a failed deployment after the settings saved says so", async () => {
 		.element(page.getByText("The settings saved, but the new version did not deploy.", { exact: false }))
 		.toBeVisible();
 	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
+});
+
+test("a failed region listing is reported and Retry restores the region health", async () => {
+	const { state } = await renderJobSettings(jobResource({}), { regionsFail: true });
+	await expect.element(page.getByText(/region health unavailable/i)).toBeVisible();
+	state.regionsFail = false;
+	await page.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(page.getByText(/region health unavailable/i)).not.toBeInTheDocument();
 });

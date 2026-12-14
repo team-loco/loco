@@ -31,7 +31,7 @@ import { CreateScopeDialog } from "@/components/shell/CreateScopeDialog";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useOrgLimitDetails } from "@/hooks/useOrgLimits";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
-import { toastConnectError } from "@/lib/error-handler";
+import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { formatCount, pluralize } from "@/lib/format";
 import { limitReason, limitUsage } from "@/lib/limits";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -137,10 +137,20 @@ export function WorkspaceTable({
 	rows: Workspace[];
 	hrefForWorkspace?: ((workspace: Workspace) => string) | undefined;
 	allocationColumns?: DataColumn<Workspace>[];
-	sort?: { id: string; desc: boolean; onChange: (id: string, desc: boolean) => void };
+	sort?: {
+		id: string;
+		desc: boolean;
+		onChange: (id: string, desc: boolean) => void;
+	};
 }) {
 	const timePref = useTimePreferences();
-	const base = workspaceColumns({ orgId, currentWorkspaceId, onOpenWorkspace, hrefForWorkspace, timePref });
+	const base = workspaceColumns({
+		orgId,
+		currentWorkspaceId,
+		onOpenWorkspace,
+		hrefForWorkspace,
+		timePref,
+	});
 	let columns = base;
 	if (allocationColumns !== undefined)
 		columns = [
@@ -148,7 +158,12 @@ export function WorkspaceTable({
 				.filter((column) => column.id === "name" || column.id === "resources")
 				.map((column) => {
 					if (column.id === "resources") return { ...column, meta: { ...column.meta, hideOnMobile: true } };
-					return { ...column, size: 180, minSize: 90, meta: { ...column.meta, grow: true, fit: false } };
+					return {
+						...column,
+						size: 180,
+						minSize: 90,
+						meta: { ...column.meta, grow: true, fit: false },
+					};
 				}),
 			...allocationColumns,
 		];
@@ -209,7 +224,9 @@ export function OrgTab({
 	const update = useMutation(updateOrg);
 	const remove = useMutation(deleteOrg);
 
-	const [params, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });
+	const [params, setParams] = useQueryStates(PAGE_PARAMS, {
+		history: "replace",
+	});
 	const listed = useTokenPage(
 		listOrgWorkspaces,
 		{ orgId: org.id, pageSize: params.size, query: params.q.trim() },
@@ -251,23 +268,37 @@ export function OrgTab({
 	const withResCount = withResources.data?.totalCount ?? 0;
 	const withResNames = (withResources.data?.workspaces ?? []).map((w) => w.name);
 	const unnamed = withResCount - withResNames.length;
-	const subtitle =
-		withResCount > 0 ? (
-			<>
-				Delete the resources in{" "}
-				<InlineCodeList names={withResNames}>{unnamed > 0 ? `${formatCount(unnamed)} more` : undefined}</InlineCodeList>{" "}
-				first.
-			</>
-		) : (
-			"Empty workspaces are deleted with it."
-		);
+	const subtitle = withResources.isError ? (
+		<span role="alert" className="flex flex-wrap items-center gap-3 text-bad-fg">
+			{getErrorMessage(withResources.error, "Failed to check workspaces for resources")}
+			<Button
+				variant="outline"
+				size="sm"
+				onClick={() => {
+					void withResources.refetch();
+				}}
+			>
+				Retry
+			</Button>
+		</span>
+	) : withResCount > 0 ? (
+		<>
+			Delete the resources in{" "}
+			<InlineCodeList names={withResNames}>{unnamed > 0 ? `${formatCount(unnamed)} more` : undefined}</InlineCodeList>{" "}
+			first.
+		</>
+	) : (
+		"Empty workspaces are deleted with it."
+	);
 	const blockedReason = !canAdmin
 		? `Requires Admin on ${org.name}`
 		: withResources.isPending
 			? "Checking workspaces for resources"
-			: withResCount > 0
-				? "Workspaces still have resources"
-				: null;
+			: withResources.isError
+				? "Retry the workspace check before deleting"
+				: withResCount > 0
+					? "Workspaces still have resources"
+					: null;
 	const userName = (id: string) => {
 		const u = users.find((x) => x.id === id);
 		return u ? userLabel(u) : "";
@@ -403,6 +434,19 @@ export function OrgTab({
 						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-9 w-full" />
 					</div>
+				) : listed.query.isError && rows.length === 0 ? (
+					<div role="alert" className="flex flex-wrap items-center gap-3 px-5 py-7 text-bad-fg">
+						{getErrorMessage(listed.query.error, "Failed to load workspaces")}
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => {
+								void listed.query.refetch();
+							}}
+						>
+							Retry
+						</Button>
+					</div>
 				) : rows.length === 0 ? (
 					<div className="px-5 py-7 text-fg3">
 						{workspaceCount === 0 ? "No workspaces yet." : "No workspaces match."}
@@ -421,7 +465,10 @@ export function OrgTab({
 					pageSizes={PAGE_SIZES}
 					pageSize={params.size}
 					onPageSize={(size) => {
-						void setParams({ size: PAGE_SIZES.find((n) => n === size) ?? null, pages: null });
+						void setParams({
+							size: PAGE_SIZES.find((n) => n === size) ?? null,
+							pages: null,
+						});
 					}}
 					onFirst={pager.onFirst}
 					onPrev={pager.onPrev}
@@ -479,7 +526,8 @@ export function OrgTab({
 				text={
 					<>
 						This permanently deletes <InlineCode>{org.name}</InlineCode>, its{" "}
-						{pluralize(workspaceCount ?? 0, "empty workspace")} and all members.
+						{workspaceCount === undefined ? "empty workspaces" : pluralize(workspaceCount, "empty workspace")} and all
+						members.
 					</>
 				}
 				target={org.name}

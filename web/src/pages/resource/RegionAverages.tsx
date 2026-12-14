@@ -6,6 +6,7 @@ import { CartesianGrid, ComposedChart, Line, XAxis, YAxis, usePlotArea } from "r
 
 import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
+import { Button } from "@/components/design/Button";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
@@ -181,6 +182,10 @@ export function RegionAverages({
 		),
 	});
 	const loading = results.some((r) => r.isLoading);
+	const failed = regions.flatMap((region, i) => {
+		const result = results[i];
+		return result?.isError ? [{ region, result }] : [];
+	});
 	const data = usageRows(
 		regions.map((region, i) => ({ region, values: results[i]?.data ?? [] })),
 		resourceId,
@@ -218,20 +223,37 @@ export function RegionAverages({
 								style={{ backgroundColor: `var(--series-${i.toString()})` }}
 							/>
 							<span className="font-mono">{region}</span>
-							{!loading && (
-								<span className="ml-1.5 font-mono text-[12px] text-foreground">
-									{value === undefined ? "—" : format(value)}
-								</span>
-							)}
+							{!loading &&
+								(results[i]?.isError ? (
+									<span className="ml-1.5 text-[12px] text-bad-fg">Failed to load</span>
+								) : (
+									<span className="ml-1.5 font-mono text-[12px] text-foreground">
+										{value === undefined ? "—" : format(value)}
+									</span>
+								))}
 						</span>
 					);
 				})}
 			</div>
+			{failed.length > 0 && (
+				<div role="alert" className="flex flex-wrap items-center gap-3 text-[12.5px] text-bad-fg">
+					<span>Failed to load metrics for {failed.map(({ region }) => region).join(", ")}.</span>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							for (const { result } of failed) void result.refetch();
+						}}
+					>
+						Retry
+					</Button>
+				</div>
+			)}
 			{loading ? (
 				<Skeleton className="h-[170px] w-full" />
 			) : data.length === 0 ? (
 				<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
-					{results.some((r) => r.error !== null) ? "Failed to load metrics" : "No data in this range"}
+					{failed.length > 0 ? "Failed to load metrics" : "No data in this range"}
 				</div>
 			) : (
 				<ChartContainer

@@ -80,7 +80,7 @@ export class TourPlayer {
 		this.visible = true;
 		this.set({ chapter: index, playing: true });
 		video.currentTime = chapter.start;
-		void video.play().catch(() => undefined);
+		this.play(video);
 	};
 
 	toggle = () => {
@@ -93,8 +93,17 @@ export class TourPlayer {
 	private sync() {
 		const video = this.video;
 		if (video === null) return;
-		if (this.visible && this.snapshot.playing) void video.play().catch(() => undefined);
+		if (this.visible && this.snapshot.playing) this.play(video);
 		else video.pause();
+	}
+
+	/** A refused request leaves the video stopped, so the button goes back to Play. */
+	private play(video: HTMLVideoElement) {
+		video.play().catch((error: unknown) => {
+			// Pausing while a request is pending aborts it; that pause is already what the visitor or the page asked for.
+			if (error instanceof DOMException && error.name === "AbortError") return;
+			this.set({ playing: false });
+		});
 	}
 
 	private tick = () => {

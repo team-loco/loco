@@ -99,10 +99,10 @@ export function mergeVars(
 	base: readonly EnvRow[],
 	edited: readonly EnvRow[],
 ): Record<string, string> {
-	const before = Object.fromEntries(envVars([...base]));
-	const after = Object.fromEntries(envVars([...edited]));
-	const merged = { ...fresh };
-	for (const key of Object.keys(before)) if (!(key in after)) delete merged[key];
-	for (const [key, value] of Object.entries(after)) if (before[key] !== value) merged[key] = value;
-	return merged;
+	const before = new Map(envVars([...base]));
+	const after = new Map(envVars([...edited]));
+	const merged = new Map(Object.entries(fresh));
+	for (const key of before.keys()) if (!after.has(key)) merged.delete(key);
+	for (const [key, value] of after) if (before.get(key) !== value) merged.set(key, value);
+	return Object.fromEntries(merged);
 }

@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -15,6 +16,7 @@ import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
 import { CommandFields } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
+import { Button } from "@/components/design/Button";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
@@ -375,6 +377,24 @@ export function JobSettingsView({
 						</div>
 					</SettingsBlock>
 					<SettingsBlock id="set-region" title="Regions" hint="Where runs start. Most jobs need one.">
+						{regionsQuery.isError && ConnectError.from(regionsQuery.error).code !== Code.PermissionDenied && (
+							<Notice
+								tone="bad"
+								action={
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											void regionsQuery.refetch();
+										}}
+									>
+										Retry
+									</Button>
+								}
+							>
+								{getErrorMessage(regionsQuery.error, "Failed to load regions")}. Region health is unavailable.
+							</Notice>
+						)}
 						<RegionFields
 							value={form}
 							errors={errors}
