@@ -16,8 +16,6 @@
 
 Loco is an open-source application platform you can host on your own Kubernetes clusters. Deploy from a local directory, a [GitHub repository](https://docs.loco.build/deployment/loco-yaml/#deploy-from-github) or a public container image. Loco handles builds, HTTPS and rollouts across regions.
 
-When checkout slows down after a deploy, the dashboard shows which regions are running the new version. Trace a request through your services and roll back if you need to.
-
 <p align="center">
   <a href="https://staging.loco.build/media/loco-tour-v3.mp4">
     <img src="web/public/media/loco-tour-v3.jpg" width="720" alt="Loco dashboard comparing a storefront's services and jobs in production and staging">
