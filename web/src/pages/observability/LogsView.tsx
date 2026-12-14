@@ -47,7 +47,7 @@ import {
 } from "./query";
 import { QueryBar, QueryErrorLine } from "./QueryBar";
 import { logVolume } from "./log-volume";
-import { CLUSTER_ATTRIBUTE, type LogRow, toRows, visibleLogRows } from "./rows";
+import { CLUSTER_ATTRIBUTE, type LogRow, logAttributeKeys, toRows, visibleLogRows } from "./rows";
 import { PAGE_SIZES, VOLUME_BARS_HEIGHT, VolumeBars, type VolumeBucket } from "./shared";
 import { ViewHeader } from "./ViewHeader";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -338,6 +338,7 @@ export function LogsView() {
 				? pages - 1
 				: Math.min(page, pages - 1);
 	const pageRows = rows.slice(curPage * size, curPage * size + size);
+	const attributes = logAttributeKeys(pageRows);
 	const canOlder = curPage < pages - 1 || history.older.length > 0 || cutoffCursor !== null;
 	const canNewer = curPage > 0 || history.newer.length > 0 || newerCursor !== null;
 
@@ -468,7 +469,12 @@ export function LogsView() {
 		return (
 			<>
 				{header}
-				<QueryBar valueCounts={valueCounts} sampledKeys={SAMPLED_KEYS} onOpenChange={setSuggesting} />
+				<QueryBar
+					valueCounts={valueCounts}
+					sampledKeys={SAMPLED_KEYS}
+					attributes={attributes}
+					onOpenChange={setSuggesting}
+				/>
 				<QueryErrorLine error={rejected} />
 			</>
 		);
@@ -478,7 +484,12 @@ export function LogsView() {
 		return (
 			<>
 				{header}
-				<QueryBar valueCounts={valueCounts} sampledKeys={SAMPLED_KEYS} onOpenChange={setSuggesting} />
+				<QueryBar
+					valueCounts={valueCounts}
+					sampledKeys={SAMPLED_KEYS}
+					attributes={attributes}
+					onOpenChange={setSuggesting}
+				/>
 				<ErrorState error={logs.error} what="logs" rpc={queryLogs} onRetry={logs.refetch} />
 			</>
 		);
@@ -523,7 +534,12 @@ export function LogsView() {
 				/>
 			) : (
 				<>
-					<QueryBar valueCounts={valueCounts} sampledKeys={SAMPLED_KEYS} onOpenChange={setSuggesting} />
+					<QueryBar
+						valueCounts={valueCounts}
+						sampledKeys={SAMPLED_KEYS}
+						attributes={attributes}
+						onOpenChange={setSuggesting}
+					/>
 					<section aria-label="Log volume" className="flex flex-col gap-2.5 rounded-card bg-panel px-5 pt-4 pb-3.5">
 						<ToggleGroup
 							multiple
@@ -601,6 +617,7 @@ export function LogsView() {
 						)}
 						<LogTable
 							rows={pageRows}
+							attributes={attributes}
 							columns={columns}
 							dated={spanMs > DAY_MS}
 							selectedKey={selRow?.key ?? null}

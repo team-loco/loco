@@ -906,3 +906,30 @@ test("switching the environment drops attribute values read in the old one", asy
 	await expect.element(traceRow()).toMatchTextContent("staging-tenant");
 	expect(columnReads(api).at(-1)?.scope?.environmentId).toBe("env-staging");
 });
+
+test("the filter box suggests the attributes the column picker finds", async () => {
+	const { api, summaries } = traceApi();
+	api.on(ObservabilityService, {
+		listTraces: ({ params }) => ({
+			summaries: summaries.map((summary) => ({
+				...summary,
+				availableAttributeKeys: params!.includeAttributeKeys ? ["http.request.method", "tenant.id"] : [],
+				attributes: {},
+			})),
+		}),
+	});
+	await renderTraces(api);
+	await expect.element(traceRow()).toBeVisible();
+	const filter = page.getByRole("combobox", { name: "Search and filter" });
+	await filter.click();
+	await expect.element(page.getByRole("option", { name: /^tenant\.id/ })).toBeVisible();
+	await filter.fill("http.req");
+	await expect.element(page.getByRole("option", { name: /^http\.request\.method/ })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^tenant\.id/ })).not.toBeInTheDocument();
+	await page.getByRole("option", { name: /^http\.request\.method/ }).click();
+	await expect.element(filter).toHaveValue("http.request.method:");
+	await filter.fill("HTTP.REQ");
+	await expect.element(page.getByRole("option", { name: /^http\.request\.method/ })).toBeVisible();
+	await filter.fill("-");
+	await expect.element(page.getByRole("option", { name: /^-tenant\.id/ })).toBeVisible();
+});

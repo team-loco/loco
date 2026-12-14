@@ -18,6 +18,7 @@ import { Button } from "@/components/design/Button";
 import { Kbd } from "@/components/design/Kbd";
 import { formatCount } from "@/lib/format";
 import { formatRelative } from "@/lib/time";
+import { attributeGroup } from "@/lib/attribute-groups";
 import { useStoredJSON } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,7 @@ import {
 	parseQuery,
 	pinnedKey,
 	pinnedQueries,
+	queryKeyKind,
 	queryLevel,
 	queryStr,
 	quoteValue,
@@ -69,6 +71,8 @@ interface Group {
 const VALUE_WORD_RE = /^(-?)(\w+):(.*)$/;
 const MAX_VALUES = 10;
 const MAX_TEXT_VALUES = 3;
+const MAX_ATTRIBUTES = 10;
+const NO_ATTRIBUTES: readonly string[] = [];
 const TEXT_VALUE_KEYS = new Set<FieldKey>(["resource", "component", "cluster", "level", "region"]);
 const MAX_PINNED = 10;
 const RECENT_SAVE_MS = 1500;
@@ -116,6 +120,8 @@ interface QueryBarProps {
 	valueCounts: ValueCounts;
 	/** Fields whose counts come from the loaded lines, not the whole range. */
 	sampledKeys?: ReadonlySet<FieldKey>;
+	/** Attribute keys the view's data holds, suggested after the built-in fields. */
+	attributes?: readonly string[];
 	/** Called whenever the suggestion list opens or closes. */
 	onOpenChange?: (open: boolean) => void;
 }
@@ -141,7 +147,13 @@ export function QueryBar(props: QueryBarProps) {
 	);
 }
 
-export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: QueryBarProps & { state: QueryState }) {
+export function QueryInput({
+	state,
+	valueCounts,
+	sampledKeys,
+	attributes = NO_ATTRIBUTES,
+	onOpenChange,
+}: QueryBarProps & { state: QueryState }) {
 	const { orgId, workspaceId, installation = false, view, tokens, text: applied, setQuery, resourceByName } = state;
 	const [text, setText] = useState(applied);
 	const [synced, setSynced] = useState(applied);
@@ -171,6 +183,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 	}, [appliedRecent, updateRecent]);
 
 	const fields = viewFields(view, installation);
+	const attributeView = view === "logs" || view === "traces" ? view : null;
 	const support = tokenSupport(view, tokens);
 	const textIgnored = !searchesText(view) && applied !== "";
 	const words = text.split(" ");
@@ -208,18 +221,33 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 		setOpen(false);
 	};
 
-	const keyItem = (def: FieldDef, neg: boolean): Suggestion => ({
-		key: `f:${def.key}:${String(neg)}`,
-		main: `${neg ? "-" : ""}${def.key}`,
-		hint: def.label,
+	const keyItem = (key: string, hint: string, neg: boolean): Suggestion => ({
+		key: `f:${key}:${String(neg)}`,
+		main: `${neg ? "-" : ""}${key}`,
+		hint,
 		apply: () => {
 			const w = text.split(" ");
 			w.pop();
-			setText([...w, `${neg ? "-" : ""}${def.key}:`].join(" "));
+			setText([...w, `${neg ? "-" : ""}${key}:`].join(" "));
 			setOpen(true);
 			focusInput();
 		},
 	});
+	const fieldItems = (list: FieldDef[], neg: boolean) => list.map((f) => keyItem(f.key, f.label, neg));
+	// Attribute keys the data holds that a query can filter by and no field names, matching word anywhere in the key.
+	const attributeItems = (neg: boolean, word = "") =>
+		attributeView === null
+			? []
+			: [...new Set(attributes)]
+					.filter(
+						(k) =>
+							fieldDef(k) === undefined &&
+							queryKeyKind(k, attributeView) === "attribute" &&
+							k.toLowerCase().includes(word),
+					)
+					.toSorted()
+					.slice(0, MAX_ATTRIBUTES)
+					.map((k) => keyItem(k, attributeGroup(k), neg));
 
 	// value is the token as written; v is the value it matches, which the list shows.
 	const valueItem = (
@@ -279,7 +307,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 			items,
 		});
 	} else if (cur === "-") {
-		groups.push({ title: "Attributes", items: fields.map((f) => keyItem(f, true)) });
+		groups.push({ title: "Attributes", items: [...fieldItems(fields, true), ...attributeItems(true)] });
 	} else if (cur.trim() === "") {
 		if (pinnedList.length > 0) {
 			groups.push({
@@ -327,7 +355,7 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 				})),
 			});
 		}
-		groups.push({ title: "Filter by an attribute", items: fields.map((f) => keyItem(f, false)) });
+		groups.push({ title: "Filter by an attribute", items: [...fieldItems(fields, false), ...attributeItems(false)] });
 	} else {
 		if (searchesText(view)) {
 			groups.push({
@@ -355,7 +383,8 @@ export function QueryInput({ state, valueCounts, sampledKeys, onOpenChange }: Qu
 			);
 		if (values.length > 0) groups.push({ title: "Values", items: values });
 		const ks = word === "" ? fields : fields.filter((f) => f.key.startsWith(word));
-		if (ks.length > 0) groups.push({ title: "Attributes", items: ks.map((f) => keyItem(f, neg)) });
+		const keyItems = [...fieldItems(ks, neg), ...attributeItems(neg, word)];
+		if (keyItems.length > 0) groups.push({ title: "Attributes", items: keyItems });
 	}
 
 	const curQuery = queryStr(tokens, applied);

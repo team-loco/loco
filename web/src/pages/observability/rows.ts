@@ -102,3 +102,12 @@ export function logJson(row: LogRow, pref: TimePreferences): string {
 export function logMessageText(row: LogRow): string {
 	return row.json === null ? row.message : JSON.stringify(row.json, null, 2);
 }
+
+/** The resource and log attribute keys the rows carry, each once. */
+export function logAttributeKeys(rows: LogRow[]): string[] {
+	return [
+		...new Set(
+			rows.flatMap((row) => [...Object.keys(row.entry.resourceAttributes), ...Object.keys(row.entry.logAttributes)]),
+		),
+	];
+}
