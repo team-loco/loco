@@ -712,9 +712,8 @@ function ServiceForm({
 		args: edits.args ?? "",
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	// A service that exists, or whose attempt is creating it, owns the address it reserved.
-	const ownsAddress = created || resourceId !== undefined;
-	const own = ownsAddress ? [`${form.subdomain}.${form.appDomain}`] : [];
+	// A service from a repository that an attempt created owns the address it reserved.
+	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
