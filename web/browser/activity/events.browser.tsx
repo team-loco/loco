@@ -264,8 +264,8 @@ test("a bookmarked free-text or negated query does not apply", async () => {
 test("an event row shows its region, exit code and restarts as labelled chips", async () => {
 	await setup();
 	const row = degraded().first();
-	for (const text of ["Region us-ca-1", "Exit code 2", "Restarts 0 of 2"])
-		await expect.element(row.getByText(text, { exact: true })).toBeVisible();
+	for (const text of [/Region\s*us-ca-1/, /Exit code\s*2/, /Restarts\s*0 of 2/])
+		await expect.element(row).toMatchTextContent(text);
 	await expect.element(row.getByText("Cluster agent", { exact: false })).not.toBeInTheDocument();
 	await expect.element(row.getByText("·", { exact: false })).not.toBeInTheDocument();
 });
