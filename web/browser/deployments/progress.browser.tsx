@@ -15,6 +15,7 @@ import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
+import type { QueryClient } from "@tanstack/react-query";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { progressFixture, renderProgress, at, REGION } from "./progress-fixture";
 
@@ -333,77 +334,121 @@ test("a mounted failure preview follows a newer watched problem and requests its
 		.toBe(true);
 });
 
-const STACK_TRACE = "panic: boom\n\ngoroutine 1 [running]:\nmain.main()\n\t/app/main.go:12 +0x1d";
+const STACK_TRACE = Array.from({ length: 12 }, (_, i) => (i === 0 ? "panic: boom" : `\tframe ${i.toString()}`)).join(
+	"\n",
+);
 
-/** Answers the first log request with a stack trace and holds every later one until the test ends. */
-function holdLaterLogs(f: ReturnType<typeof progressFixture>) {
+function crashLog() {
+	return { timestamp: timestampFromMs(Date.now()), level: LogLevel.ERROR, body: STACK_TRACE };
+}
+
+/** The log queries in the cache, as their keys' JSON. */
+function logQueryKeys(client: QueryClient): string[] {
+	return client
+		.getQueryCache()
+		.findAll()
+		.map((query) => JSON.stringify(query.queryKey, (_, v: unknown) => (typeof v === "bigint" ? v.toString() : v)))
+		.filter((key) => /querylogs/i.test(key));
+}
+
+/** Answers log requests with a stack trace until `tick` moves the clock a minute, then holds every later request until the test ends. */
+function holdLogsAfterTick(f: ReturnType<typeof progressFixture>) {
 	const later = f.api.hold<{ entries: never[] }>();
 	onTestFinished(() => {
 		later.release({ entries: [] });
 	});
-	let calls = 0;
+	let ticked = false;
 	f.api.on(ObservabilityService, {
-		queryLogs: async () => {
-			calls += 1;
-			if (calls > 1) return await later.response;
-			return { entries: [{ timestamp: timestampFromMs(Date.now()), level: LogLevel.ERROR, body: STACK_TRACE }] };
-		},
+		queryLogs: async () => (ticked ? await later.response : { entries: [crashLog()] }),
 	});
+	return async () => {
+		const before = f.api.requests(ObservabilityService, "queryLogs").length;
+		ticked = true;
+		await vi.advanceTimersByTimeAsync(60_000);
+		await expect.poll(() => f.api.requests(ObservabilityService, "queryLogs").length).toBeGreaterThan(before);
+	};
 }
 
-/** Checks the stack trace shows on several lines, then that it stays while a reload is held. */
-async function expectLinesKeptThroughReload(f: ReturnType<typeof progressFixture>, lines: Locator, fallback: string) {
-	const message = lines.getByText(/^panic: boom/);
-	await expect.element(message).toBeVisible();
-	const style = getComputedStyle(message.element());
-	expect(style.whiteSpace).toBe("pre-wrap");
-	expect(style.webkitLineClamp).toBe("8");
-	expect(message.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(4 * parseFloat(style.lineHeight));
-	await vi.advanceTimersByTimeAsync(15_000);
-	await expect.poll(() => f.api.requests(ObservabilityService, "queryLogs").length).toBe(2);
-	await expect.element(message).toBeVisible();
-	await expect.element(lines.getByRole("row")).toHaveLength(2);
-	await expect.element(lines).not.toMatchTextContent(fallback);
-	await expect.element(lines).not.toMatchTextContent("Failed to load logs");
+/** Checks a failure's lines stay through a reload whose window still reaches the present: one cached query, no fixed end. */
+async function expectStableThroughReload(
+	f: ReturnType<typeof progressFixture>,
+	queryClient: QueryClient,
+	lines: Locator,
+	tick: () => Promise<void>,
+) {
+	await expect.element(lines).toMatchTextContent("panic: boom");
+	const keys = logQueryKeys(queryClient);
+	await tick();
+	await expect.element(lines).toMatchTextContent("panic: boom");
+	await expect.element(lines).not.toMatchTextContent(/No logs|Failed to load logs|Loading/);
+	expect(logQueryKeys(queryClient)).toEqual(keys);
+	for (const key of keys) expect(key).not.toContain("endTime");
+	const [first, ...later] = f.api.requests(ObservabilityService, "queryLogs");
+	for (const request of later) expect(request.params?.startTime).toEqual(first?.params?.startTime);
 }
 
-test("a failing rollout keeps its log lines on screen while newer lines load", async () => {
+function useFakeClock() {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	onTestFinished(() => {
 		vi.useRealTimers();
 	});
+}
+
+test("a failing rollout keeps its log lines on screen while newer lines load", async () => {
+	useFakeClock();
 	const f = progressFixture(DeploymentStatus.FAILED);
 	f.current.status = DeploymentStatus.DEPLOYING;
 	f.current.placements[0]!.status = PlacementStatus.DEPLOYING;
 	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
-	holdLaterLogs(f);
-	await renderProgress(f);
+	const tick = holdLogsAfterTick(f);
+	const { queryClient } = await renderProgress(f);
 	const lines = panel("Deploy failing").getByLabelText("Last log lines", { exact: true });
-	await expectLinesKeptThroughReload(f, lines, "No logs around this problem");
+	await expectStableThroughReload(f, queryClient, lines, tick);
 });
 
 test("the incident card keeps its log lines on screen while newer lines load", async () => {
-	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-	onTestFinished(() => {
-		vi.useRealTimers();
-	});
+	useFakeClock();
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
 	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
-	holdLaterLogs(f);
-	await renderProgress(f);
+	const tick = holdLogsAfterTick(f);
+	const { queryClient } = await renderProgress(f);
 	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).toBeVisible();
 	const lines = page.getByLabelText("Last log lines in us-ca-1", { exact: true });
-	await expectLinesKeptThroughReload(f, lines, "No logs around this failure");
+	await expectStableThroughReload(f, queryClient, lines, tick);
 });
 
-test("a log line opens its details on the Logs page", async () => {
+test("a failure's log lines read as Logs table rows with their line breaks, up to eight lines each", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	f.api.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: [crashLog(), { timestamp: timestampFromMs(Date.now() - 1000), level: LogLevel.WARN, body: "retrying" }],
+		}),
+	});
+	await renderProgress(f);
+	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
+	await expect.element(lines.getByRole("row")).toHaveLength(3);
+	await expect.element(lines.getByRole("columnheader")).toHaveLength(3);
+	await expect.element(lines.getByText("Error", { exact: true })).toBeVisible();
+	await expect.element(lines.getByText("Warning", { exact: true })).toBeVisible();
+	const message = lines.getByText(/^panic: boom/).element();
+	const style = getComputedStyle(message);
+	expect(style.whiteSpace).toBe("pre-wrap");
+	expect(style.webkitLineClamp).toBe("8");
+	const lineHeight = parseFloat(style.lineHeight);
+	expect(message.getBoundingClientRect().height).toBeGreaterThanOrEqual(7.5 * lineHeight);
+	expect(message.getBoundingClientRect().height).toBeLessThanOrEqual(8.5 * lineHeight);
+});
+
+test("a log line opens its details in the Logs drawer on the same page", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED);
 	const { router } = await renderProgress(f);
+	const path = router.state.location.pathname;
 	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
 	await lines.getByText("After failure", { exact: true }).click();
-	const params = new URLSearchParams(router.state.location.search);
-	expect(router.state.location.pathname).toMatch(/\/observability$/);
-	expect(params.get("q")).toBe("replica:progress-new-1");
-	expect(Number(params.get("at"))).toBe(at + 1000);
-	expect(params.get("log")).toMatch(new RegExp(`^${Math.floor((at + 1000) / 1000).toString()}\\.`));
+	const drawer = page.getByRole("dialog");
+	await expect.element(drawer).toBeVisible();
+	await expect.element(drawer).toMatchTextContent("After failure");
+	expect(router.state.location.pathname).toBe(path);
+	await userEvent.keyboard("{Escape}");
+	await expect.element(drawer).not.toBeInTheDocument();
 });
