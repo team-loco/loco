@@ -29,7 +29,6 @@ import (
 
 var (
 	ErrOrgNotFound                   = rpcerr.NewCoded(connect.CodeNotFound, "organization not found")
-	ErrOrgNameRequired               = rpcerr.NewCoded(connect.CodeInvalidArgument, "organization name is required")
 	ErrOrgHasWorkspacesWithResources = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"organization has workspaces with resources",
@@ -347,11 +346,7 @@ func (s *OrgServer) UpdateOrg(
 		return nil, err
 	}
 
-	message := req.ProtoReflect()
-	rename := message.Has(message.Descriptor().Fields().ByName(updateNameField))
-	if rename && req.GetName() == "" {
-		return nil, ErrOrgNameRequired
-	}
+	rename := req.Name != nil
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		org, loadErr := qtx.LockOrgForUpdate(ctx, orgID)

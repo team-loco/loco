@@ -12,7 +12,6 @@ import (
 
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 
-	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -108,9 +107,6 @@ func (s *ClusterAdminServer) CreateCluster(
 ) (*clusterv1.CreateClusterResponse, error) {
 	if err := authorizeSystem(ctx, s.authz, actions.ManageClusters); err != nil {
 		return nil, err
-	}
-	if err := protovalidate.Validate(req); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidClusterFields.Error()).WithCause(err)
 	}
 	requestID, err := uuid.Parse(req.GetRequestId())
 	if err != nil {

@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"connectrpc.com/connect/v2"
-
 	genDb "github.com/team-loco/loco/api/gen/db"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
@@ -27,9 +25,6 @@ func (s *ResourceServer) GetEnvironmentAllocation(
 	environmentID, err := s.workspaceEnvironment(ctx, wsID, "environment_id", req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
-	}
-	if environmentID == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "environment_id is required")
 	}
 	rows, err := s.queries.ListEnvironmentAllocation(ctx, genDb.ListEnvironmentAllocationParams{
 		EnvironmentID: *environmentID, WorkspaceID: wsID, ResourceIds: readable,

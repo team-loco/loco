@@ -19,7 +19,7 @@ func (s *ClusterAdminServer) ListTelemetryFreshness(
 	ctx context.Context,
 	req *clusterv1.ListTelemetryFreshnessRequest,
 ) (*clusterv1.ListTelemetryFreshnessResponse, error) {
-	if err := s.allocationRead(ctx, req); err != nil {
+	if err := s.allocationRead(ctx); err != nil {
 		return nil, err
 	}
 	rows, err := s.queries.ListAdminClusters(ctx)
@@ -56,9 +56,9 @@ func (s *ClusterAdminServer) ListTelemetryFreshness(
 // cluster not removed that reports a collection interval, against the nodes its agent last listed.
 func (s *ClusterAdminServer) ListCollectorFreshness(
 	ctx context.Context,
-	req *clusterv1.ListCollectorFreshnessRequest,
+	_ *clusterv1.ListCollectorFreshnessRequest,
 ) (*clusterv1.ListCollectorFreshnessResponse, error) {
-	if err := s.allocationRead(ctx, req); err != nil {
+	if err := s.allocationRead(ctx); err != nil {
 		return nil, err
 	}
 	rows, err := s.queries.ListAdminClusters(ctx)

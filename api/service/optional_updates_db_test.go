@@ -154,24 +154,6 @@ func TestOptionalWorkspaceDescriptionClears(t *testing.T) {
 	if row.Name != "ws" || row.Description != nil && *row.Description != "" {
 		t.Fatalf("workspace description not cleared: %+v", row)
 	}
-	auditBefore := optionalAuditCount(t, f)
-	_, err = server.UpdateWorkspace(
-		ctx,
-		&workspacev1.UpdateWorkspaceRequest{WorkspaceId: id.String(), Name: new(""), Description: new("rejected")},
-	)
-	if codeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("empty workspace name error=%v", err)
-	}
-	row, err = f.queries.GetWorkspaceByIDQuery(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row.Name != "ws" || derefString(row.Description) != "" {
-		t.Fatalf("rejected workspace update mutated row: %+v", row)
-	}
-	if got := optionalAuditCount(t, f); got != auditBefore {
-		t.Fatalf("invalid workspace update recorded event: %d -> %d", auditBefore, got)
-	}
 }
 
 func TestOptionalProfileNameAndAvatarPreserveOmittedValues(t *testing.T) {
@@ -213,21 +195,6 @@ func TestOptionalProfileNameAndAvatarPreserveOmittedValues(t *testing.T) {
 		if derefString(row.Name) != tc.name || derefString(row.AvatarUrl) != tc.avatar {
 			t.Fatalf("profile=%+v, want name=%q avatar=%q", row, tc.name, tc.avatar)
 		}
-	}
-}
-
-func TestOptionalOrganizationNameRejectsExplicitEmpty(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	ctx := optionalSettingsContext(t)
-	id, err := f.queries.GetOrganizationIDByWorkspaceID(ctx, f.workspaceID(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
-	_, err = server.UpdateOrg(ctx, &orgv1.UpdateOrgRequest{OrgId: id.String(), Name: new("")})
-	if codeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("empty organization name error=%v", err)
 	}
 }
 

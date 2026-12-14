@@ -27,7 +27,6 @@ import (
 
 var (
 	ErrWorkspaceNotFound     = rpcerr.NewCoded(connect.CodeNotFound, "workspace not found")
-	ErrWorkspaceNameRequired = rpcerr.NewCoded(connect.CodeInvalidArgument, "workspace name must not be empty")
 	ErrWorkspaceHasResources = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"workspace has resources, delete them first",
@@ -386,19 +385,7 @@ func (s *WorkspaceServer) UpdateWorkspace(
 		return nil, err
 	}
 
-	message := req.ProtoReflect()
-	fields := message.Descriptor().Fields()
-	params := genDb.UpdateWorkspaceParams{ID: wsID}
-	rename := message.Has(fields.ByName(updateNameField))
-	if rename {
-		if req.GetName() == "" {
-			return nil, ErrWorkspaceNameRequired
-		}
-		params.Name = new(req.GetName())
-	}
-	if message.Has(fields.ByName(updateDescriptionField)) {
-		params.Description = new(req.GetDescription())
-	}
+	params := genDb.UpdateWorkspaceParams{ID: wsID, Name: req.Name, Description: req.Description}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		row, lockErr := qtx.LockWorkspace(ctx, wsID)
@@ -416,7 +403,7 @@ func (s *WorkspaceServer) UpdateWorkspace(
 		}
 		// old and new hold only the fields the request sets.
 		previous, changed := map[string]any{}, map[string]any{}
-		if rename {
+		if params.Name != nil {
 			action.Data[events.FieldName] = req.GetName()
 			previous[events.FieldName], changed[events.FieldName] = row.Name, req.GetName()
 		}
