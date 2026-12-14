@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { ChevronRightIcon, CircleAlertIcon, PlusIcon, MinusIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
@@ -216,22 +216,24 @@ export function SpanPanel({
 							{tabs[tab].length === 0 ? (
 								<p className="py-3 text-[12px] text-fg3">No {tab.toLowerCase()} attributes recorded.</p>
 							) : (
-								<div className="flex flex-col gap-3.5">
+								<AttributeGrid>
 									{(tab === "Attributes" ? attributeGroups(tabs[tab]) : [["", tabs[tab]] as const]).map(
 										([title, rows]) => (
-											<div key={title} className="flex min-w-0 flex-col">
-												{title !== "" && <h5 className="m-0 pb-1 text-[12.5px] font-normal text-fg3">{title}</h5>}
-												<AttributeGrid>
-													{rows.map(([key, value]) => (
-														<AttributeRow key={key} name={key} value={value}>
-															<FilterActions field={key} value={value} reason={reason(key)} onFilter={filter} />
-														</AttributeRow>
-													))}
-												</AttributeGrid>
-											</div>
+											<Fragment key={title}>
+												{title !== "" && (
+													<h5 className="col-span-full m-0 pt-3.5 pb-1 text-[12.5px] font-normal text-fg3 first:pt-0">
+														{title}
+													</h5>
+												)}
+												{rows.map(([key, value]) => (
+													<AttributeRow key={key} name={key} value={value}>
+														<FilterActions field={key} value={value} reason={reason(key)} onFilter={filter} />
+													</AttributeRow>
+												))}
+											</Fragment>
 										),
 									)}
-								</div>
+								</AttributeGrid>
 							)}
 						</TabsContent>
 					))}
