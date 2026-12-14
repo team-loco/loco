@@ -37,9 +37,10 @@ const (
 )
 
 var (
-	payloadUUID = regexp.MustCompile(`"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"`)
+	payloadUUID      = regexp.MustCompile(`"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"`)
+	payloadTimestamp = regexp.MustCompile(`"\d{4}-\d{2}-\d{2}T[0-9:.]+(?:Z|[+-]\d{2}:\d{2})"`)
 	// payloadVolatile are the numbers that differ between runs, with the value each file holds instead.
-	payloadVolatile = map[string]float64{"seq": 1, events.FieldSilentSeconds: 600}
+	payloadVolatile = map[string]int{"seq": 1, events.FieldSilentSeconds: 600}
 )
 
 // payloadCase records events through the code that records them in production. Each of its types has a payload
@@ -289,7 +290,7 @@ WHERE coalesce(e.type, a.action) = $1`, eventType).Scan(&ids); err != nil {
 }
 
 // normalizePayload replaces what differs between runs: each distinct UUID by a numbered one, every timestamp by
-// payloadTime and the payloadVolatile numbers by their fixed values. Keys come out sorted.
+// payloadTime and the numbers in payloadVolatile by their fixed values. Keys come out sorted.
 func normalizePayload(t *testing.T, body []byte) []byte {
 	t.Helper()
 	var payload any
@@ -302,40 +303,19 @@ func normalizePayload(t *testing.T, body []byte) []byte {
 		t.Fatal(err)
 	}
 	ids := map[string]string{}
-	for _, match := range payloadUUID.FindAllSubmatch(sorted, -1) {
-		id := string(match[1])
-		if _, seen := ids[id]; !seen {
-			ids[id] = fmt.Sprintf("00000000-0000-4000-8000-%012d", len(ids)+1)
+	sorted = payloadUUID.ReplaceAllFunc(sorted, func(match []byte) []byte {
+		if _, seen := ids[string(match)]; !seen {
+			ids[string(match)] = fmt.Sprintf(`"00000000-0000-4000-8000-%012d"`, len(ids)+1)
 		}
+		return []byte(ids[string(match)])
+	})
+	sorted = payloadTimestamp.ReplaceAll(sorted, []byte(`"`+payloadTime+`"`))
+	for field, fixed := range payloadVolatile {
+		sorted = regexp.MustCompile(`"`+field+`":\d+`).ReplaceAll(sorted, fmt.Appendf(nil, `"%s":%d`, field, fixed))
 	}
-	var walk func(key string, v any) any
-	walk = func(key string, v any) any {
-		switch v := v.(type) {
-		case map[string]any:
-			for k := range v {
-				v[k] = walk(k, v[k])
-			}
-		case []any:
-			for i := range v {
-				v[i] = walk(key, v[i])
-			}
-		case string:
-			if id, ok := ids[v]; ok {
-				return id
-			}
-			if _, parseErr := time.Parse(time.RFC3339Nano, v); parseErr == nil {
-				return payloadTime
-			}
-		case float64:
-			if fixed, ok := payloadVolatile[key]; ok {
-				return fixed
-			}
-		}
-		return v
-	}
-	out, err := json.MarshalIndent(walk("", payload), "", "  ")
-	if err != nil {
+	var out bytes.Buffer
+	if err = json.Indent(&out, sorted, "", "  "); err != nil {
 		t.Fatal(err)
 	}
-	return append(out, '\n')
+	return append(out.Bytes(), '\n')
 }
