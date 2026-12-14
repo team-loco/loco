@@ -224,6 +224,20 @@ test("the edit dialog reopens from the address with unsaved changes after a page
 	await expect.element(dialog.getByLabelText("Folder")).toHaveValue("apps/web");
 });
 
+test("unsaved changes are dropped when the source changed during the round-trip", async () => {
+	await renderSource(githubApi().api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await expect.poll(() => location.search).toContain("source=edit");
+	const address = location.pathname + location.search;
+	await cleanup();
+	const changed = githubApi();
+	changed.state.revision = 4n;
+	await renderSource(changed.api, { route: address });
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue(".");
+});
+
 test("the address opens the source dialog only for someone who may change the source", async () => {
 	await renderSource(githubApi().api, { variant: "settings", canWrite: false, route: "/?source=edit" });
 	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();

@@ -411,7 +411,7 @@ function EditSourceDialog({
 	onSaved: () => Promise<void>;
 }) {
 	const [stored, updateForm, clearForm] = useSessionForm(
-		`loco:edit-source:${resourceId}:${environmentId}`,
+		`loco:edit-source:${resourceId}:${environmentId}:${revision.toString()}`,
 		parseSourceForm,
 	);
 	const form = stored ?? initial;
