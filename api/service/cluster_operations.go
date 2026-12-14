@@ -59,7 +59,7 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		}
 		message := row.Message
 		if row.ProblemReason != "" {
-			message = problemReportMessage(&agentv1.ProblemReport{Reason: row.ProblemReason, Detail: row.Message})
+			message = problemText(&agentv1.ProblemReport{Reason: row.ProblemReason, Detail: row.Message})
 		}
 		if len(row.UnservedDomains) > 0 {
 			domainMessage := regionMessageDomainsUnserved + strings.Join(row.UnservedDomains, ", ")

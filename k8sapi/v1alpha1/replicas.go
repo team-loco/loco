@@ -1,8 +1,6 @@
 package v1alpha1
 
 import (
-	"fmt"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -76,15 +74,15 @@ type ReplicaRestart struct {
 	ExitCode int32        `json:"exitCode"`
 }
 
-// After names what the replica restarted after, as in "Restarted after exit 1".
-func (r *ReplicaRestart) After() string {
+// Why names the cause of a restart that has no exit code of its own; empty after an exit.
+func (r *ReplicaRestart) Why() string {
 	switch r.Cause {
 	case RestartHealthCheck:
 		return "failing its health check"
 	case RestartOutOfMemory:
 		return "running out of memory"
 	default:
-		return fmt.Sprintf("exit %d", r.ExitCode)
+		return ""
 	}
 }
 
@@ -100,8 +98,9 @@ type StoppedRevision struct {
 	Restarts    int32           `json:"restarts,omitzero"`
 	LastRestart *ReplicaRestart `json:"lastRestart,omitempty"`
 	// +kubebuilder:validation:MaxLength=1024
-	Detail string      `json:"detail,omitempty"`
-	At     metav1.Time `json:"at"`
+	Detail string       `json:"detail,omitempty"`
+	Facts  ProblemFacts `json:"facts,omitzero"`
+	At     metav1.Time  `json:"at"`
 	// Rollout is set when a previous version took the stopped revision's place.
 	Rollout bool `json:"rollout,omitzero"`
 }

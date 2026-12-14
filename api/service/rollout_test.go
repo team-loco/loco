@@ -1,12 +1,16 @@
 package service
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/team-loco/loco/api/events"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -14,6 +18,8 @@ import (
 
 const activityReplicaUID = "activity-replica"
 const testServingMessage = "Serving traffic"
+const testOOMKilled = "OOMKilled"
+const testRestartingDetail = "restarting"
 
 func TestDiffRollout(t *testing.T) {
 	for _, tt := range []struct {
@@ -24,7 +30,7 @@ func TestDiffRollout(t *testing.T) {
 		{"first observation", "", loco.ReplicaServing, []string{testServingMessage}},
 		{"skipped", loco.ReplicaScheduling, loco.ReplicaServing, []string{testServingMessage}},
 		{"replay", loco.ReplicaServing, loco.ReplicaServing, nil},
-		{"missing", loco.ReplicaServing, "", []string{"Stopped · no exit code seen"}},
+		{"missing", loco.ReplicaServing, "", []string{"Stopped: no exit code seen"}},
 		{"terminal missing", loco.ReplicaKilled, "", nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -219,14 +225,14 @@ func TestDiffRolloutRecordsEachNewRestart(t *testing.T) {
 		return &agentv1.PlacementStatus{Replicas: []*deploymentv1.Replica{replica}}
 	}
 	entries := diffRollout(rolloutSnapshot{}, report(replica(string(loco.RestartExit), first)))
-	assertActivityMessages(t, entries, []string{"Restarted after exit 1 · 1 of 5", testServingMessage})
+	assertActivityMessages(t, entries, []string{"Restarted after exit 1 (restart 1 of 5)", testServingMessage})
 	if !entries[0].At.Equal(first.AsTime()) || entries[0].Severity != activityWarn {
 		t.Fatalf("restart entry = %+v", entries[0])
 	}
 	previous := rolloutSnapshot{Replicas: []*deploymentv1.Replica{replica(string(loco.RestartExit), first)}}
 	assertActivityMessages(t,
 		diffRollout(previous, report(replica(string(loco.RestartHealthCheck), first, second))),
-		[]string{"Restarted after failing its health check · 2 of 5"},
+		[]string{"Restarted after failing its health check (restart 2 of 5)"},
 	)
 	assertActivityMessages(t, diffRollout(previous, report(replica(string(loco.RestartExit), first))), nil)
 	for _, tt := range []struct {
@@ -235,11 +241,11 @@ func TestDiffRolloutRecordsEachNewRestart(t *testing.T) {
 	}{
 		{&deploymentv1.FailurePolicy{
 			RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_ON_FAILURE, MaxRestarts: 7,
-		}, "Restarted after exit 1 · 2 of 7"},
+		}, "Restarted after exit 1 (restart 2 of 7)"},
 		{&deploymentv1.FailurePolicy{
 			RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_ALWAYS,
-		}, "Restarted after exit 1 · 2"},
-		{nil, "Restarted after exit 1 · 2"},
+		}, "Restarted after exit 1 (restart 2)"},
+		{nil, "Restarted after exit 1 (restart 2)"},
 	} {
 		current := replica(string(loco.RestartExit), first, second)
 		current.FailurePolicy = tt.policy
@@ -253,10 +259,34 @@ func TestProblemReportFailureCauses(t *testing.T) {
 		{"reconcile_failed", "The controller could not reconcile the deployment resources."},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
-			got := problemReportMessage(&agentv1.ProblemReport{Reason: tc.reason, Detail: "permission denied"})
+			got := problemText(&agentv1.ProblemReport{Reason: tc.reason, Detail: "permission denied"})
 			if want := tc.message + " permission denied"; got != want {
 				t.Fatalf("message = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+func TestProblemDataAndTextCarryTheFacts(t *testing.T) {
+	sentence, _ := loco.ProblemMessage(loco.ProblemRestartsExhausted)
+	problem := &agentv1.ProblemReport{
+		Reason: string(loco.ProblemRestartsExhausted),
+		Detail: testOOMKilled,
+		Facts: &deploymentv1.ProblemFacts{
+			ExitCode: proto.Int32(137), Restarts: proto.Int32(0), MaxRestarts: proto.Int32(2),
+		},
+	}
+	want := map[string]any{
+		events.FieldDetail: testOOMKilled, events.FieldExitCode: int32(137),
+		events.FieldRestarts: int32(0), events.FieldMaxRestarts: int32(2),
+	}
+	if got := problemData(problem); !maps.Equal(got, want) {
+		t.Fatalf("data = %v, want %v", got, want)
+	}
+	if got := problemData(&agentv1.ProblemReport{}); len(got) != 0 {
+		t.Fatalf("data of a bare problem = %v", got)
+	}
+	if got, want := problemText(problem), sentence+" "+testOOMKilled+" (exit code 137, 0 of 2 restarts)"; got != want {
+		t.Fatalf("text = %q, want %q", got, want)
 	}
 }

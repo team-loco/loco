@@ -5,7 +5,7 @@ cd app
 ! exec loco deploy --yes --wait
 stdout '^us-ca-1 · running$'
 ! stdout 'is running'
-stderr 'deployment dep-api for api in us-ca-1 crashed: replicas crash on start · exit 1'
+stderr 'deployment dep-api for api in us-ca-1 crashed: replicas crash on start \(exit code 1\)'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

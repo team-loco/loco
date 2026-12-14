@@ -62,13 +62,15 @@ func exhaustedRevision(
 			last = *status.LastRestart
 		}
 		restarts := int32(len(status.RestartsAt))
+		cause, facts := restartProblemCause(&last, len(status.RestartsAt), policy)
 		return &loco.StoppedRevision{
 			PlacementRevision: revision,
 			Reason:            loco.ProblemRestartsExhausted,
 			Replica:           status.Name,
 			Restarts:          restarts,
 			LastRestart:       &last,
-			Detail:            fmt.Sprintf("%s · %d restarts", last.After(), restarts),
+			Detail:            cause,
+			Facts:             facts,
 			At:                metav1.NewTime(now),
 		}
 	}
@@ -84,13 +86,18 @@ func timedOutRevision(
 	now time.Time,
 ) *loco.StoppedRevision {
 	detail := "not healthy within " + deployTimeout(timeoutSeconds)
-	if problem != nil && problem.Detail != "" {
-		detail += " · " + problem.Detail
+	var facts loco.ProblemFacts
+	if problem != nil {
+		facts = problem.Facts
+		if problem.Detail != "" {
+			detail += ": " + problem.Detail
+		}
 	}
 	return &loco.StoppedRevision{
 		PlacementRevision: revision,
 		Reason:            loco.ProblemDeployTimeout,
 		Detail:            clip.Bytes(detail, 1024),
+		Facts:             facts,
 		At:                metav1.NewTime(now),
 	}
 }

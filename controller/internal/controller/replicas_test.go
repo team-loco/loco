@@ -415,8 +415,8 @@ func TestShutdownDetailNamesTheExitRelativeToTheDrain(t *testing.T) {
 		offset time.Duration
 		want   string
 	}{
-		{"before the drain ends", -10 * time.Second, "exit 2 · during the drain"},
-		{"after the drain ends", 3 * time.Second, "exit 2 · 3 s after the drain"},
+		{"before the drain ends", -10 * time.Second, "during the drain"},
+		{"after the drain ends", 3 * time.Second, "3 s after the drain"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &corev1.Pod{}

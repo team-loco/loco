@@ -249,6 +249,7 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 				Reason:      string(problem.Reason),
 				ReplicaName: problem.Replica,
 				Detail:      problem.Detail,
+				Facts:       problemFacts(problem.Facts),
 			}
 			if problem.Since != nil {
 				status.Problem.Since = timestamppb.New(problem.Since.Time)
@@ -256,6 +257,18 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 		}
 	}
 	w.feed.Publish(placementID, status)
+}
+
+// problemFacts is a problem's numbers on the wire; nil when it has none.
+func problemFacts(facts locoControllerV1.ProblemFacts) *deploymentv1.ProblemFacts {
+	if facts == (locoControllerV1.ProblemFacts{}) {
+		return nil
+	}
+	return &deploymentv1.ProblemFacts{
+		ExitCode:    facts.ExitCode,
+		Restarts:    facts.Restarts,
+		MaxRestarts: facts.MaxRestarts,
+	}
 }
 
 // stopReason maps the reason the controller stopped a revision to its proto value.

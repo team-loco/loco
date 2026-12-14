@@ -259,11 +259,15 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		region.ServingDeploymentId = row.PlacedDeploymentID.String()
 	}
 
-	if region.Message, err = regionMessage(regionCause{
+	explanation, err := regionMessage(regionCause{
 		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
 		status: status, placement: row.PlacementStatus,
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, err
+	}
+	if explanation != nil {
+		region.Message, region.Detail, region.Facts = &explanation.message, explanation.detail, explanation.facts
 	}
 	region.StatusSince = optionalTimestamp(row.StatusSince)
 	return region, nil
@@ -280,12 +284,12 @@ type regionCause struct {
 
 // regionMessage explains a region's status: its cluster, its unserved domains or its rollout's
 // problem; nil when nothing does.
-func regionMessage(c regionCause) (*string, error) {
+func regionMessage(c regionCause) (*regionExplanation, error) {
 	if message, ok := clusterCauseMessages[c.cause]; ok {
-		return new(message), nil
+		return &regionExplanation{message: message}, nil
 	}
 	if c.cause == statusCauseDomainsUnserved {
-		return new(regionMessageDomainsUnserved + strings.Join(c.unservedDomains, ", ")), nil
+		return &regionExplanation{message: regionMessageDomainsUnserved + strings.Join(c.unservedDomains, ", ")}, nil
 	}
 	var problem *agentv1.ProblemReport
 	if err := json.Unmarshal(c.problem, &problem); err != nil {
@@ -293,9 +297,18 @@ func regionMessage(c regionCause) (*string, error) {
 	}
 	if problem != nil && (c.status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
 		c.placement == genDb.PlacementStatusFailed) {
-		return new(problemReportMessage(problem)), nil
+		return &regionExplanation{
+			message: problemSentence(problem), detail: problem.GetDetail(), facts: problem.GetFacts(),
+		}, nil
 	}
 	return nil, nil
+}
+
+// regionExplanation is why a region has its status: a sentence, and for a rollout problem its cause and numbers.
+type regionExplanation struct {
+	message string
+	detail  string
+	facts   *deploymentv1.ProblemFacts
 }
 
 // parseResourceStatus reads a status name the status SQL functions return.

@@ -13378,11 +13378,16 @@
           "detail": {
             "type": "string",
             "title": "detail",
-            "maxLength": 1024
+            "maxLength": 1024,
+            "description": "The cause in plain words; empty when the reason says it all."
           },
           "since": {
             "title": "since",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "facts": {
+            "title": "facts",
+            "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
           }
         },
         "title": "ProblemReport",
@@ -17861,7 +17866,8 @@
           },
           "detail": {
             "type": "string",
-            "title": "detail"
+            "title": "detail",
+            "description": "The cause in plain words, such as \"OOMKilled\"; empty when the reason says it all."
           },
           "replicaName": {
             "type": "string",
@@ -17875,10 +17881,49 @@
             "type": "string",
             "title": "logs_query",
             "description": "A log query selecting the lines that explain the problem: the build's logs for a failed build,\n the replica's logs when the problem names one. Empty when no narrower selection exists, and\n the resource's logs are the place to look."
+          },
+          "facts": {
+            "title": "facts",
+            "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
           }
         },
         "title": "Problem",
         "additionalProperties": false
+      },
+      "loco.deployment.v1.ProblemFacts": {
+        "type": "object",
+        "properties": {
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "exit_code",
+            "format": "int32",
+            "description": "How the replica's container last exited."
+          },
+          "restarts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "restarts",
+            "format": "int32",
+            "description": "The replica's restarts since it last stayed up for the cluster's health window."
+          },
+          "maxRestarts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "max_restarts",
+            "format": "int32",
+            "description": "The restarts its restart policy allows; unset without a limit."
+          }
+        },
+        "title": "ProblemFacts",
+        "additionalProperties": false,
+        "description": "ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset."
       },
       "loco.deployment.v1.QueryDeploymentBucketsRequest": {
         "type": "object",
@@ -23802,6 +23847,15 @@
             "type": "boolean",
             "title": "has_problem",
             "description": "Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed\n placement, or unknown."
+          },
+          "detail": {
+            "type": "string",
+            "title": "detail",
+            "description": "The cause and numbers of the rollout problem that message explains."
+          },
+          "facts": {
+            "title": "facts",
+            "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
           }
         },
         "title": "RegionStatus",
@@ -24150,6 +24204,16 @@
             "title": "since",
             "description": "RegionStatus.status_since; unset when Loco has no time for it.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "detail": {
+            "type": "string",
+            "title": "detail",
+            "description": "RegionStatus.detail."
+          },
+          "facts": {
+            "title": "facts",
+            "description": "RegionStatus.facts.",
+            "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
           }
         },
         "title": "ResourceProblem",

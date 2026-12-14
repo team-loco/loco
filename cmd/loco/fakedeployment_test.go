@@ -170,7 +170,9 @@ func settle(deployment *deploymentv1.Deployment, placement *deploymentv1.Deploym
 		deployment.StartedAt = timestamppb.Now()
 	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
 		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED:
-		placement.Problem = &deploymentv1.Problem{Message: fakeFailedMessage, Detail: "exit 1"}
+		placement.Problem = &deploymentv1.Problem{
+			Message: fakeFailedMessage, Facts: &deploymentv1.ProblemFacts{ExitCode: proto.Int32(1)},
+		}
 	}
 }
 

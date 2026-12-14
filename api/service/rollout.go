@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,12 +9,15 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -91,7 +95,7 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 			entries = append(
 				entries,
 				activityEntry{
-					Message:     "Stopped · no exit code seen",
+					Message:     "Stopped: no exit code seen",
 					Severity:    activityInfo,
 					ReplicaUID:  replica.GetUid(),
 					ReplicaName: replica.GetName(),
@@ -112,11 +116,8 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 		message := "Problem cleared"
 		severity := activityOK
 		if problem := report.GetProblem(); problem != nil {
-			message, _ = loco.ProblemMessage(loco.ProblemReason(problem.GetReason()))
+			message = problemText(problem)
 			severity = activityError
-			if problem.GetDetail() != "" {
-				message += " · " + problem.GetDetail()
-			}
 		}
 		entries = append(entries, activityEntry{Message: message, Severity: severity})
 	}
@@ -162,15 +163,17 @@ func restartActivity(before, replica *deploymentv1.Replica) []activityEntry {
 	}
 	last := replica.GetLastRestart()
 	restart := loco.ReplicaRestart{Cause: loco.RestartCause(last.GetCause()), ExitCode: last.GetExitCode()}
+	after := cmp.Or(restart.Why(), fmt.Sprintf("exit %d", restart.ExitCode))
 	var entries []activityEntry
 	for i, at := range replica.GetRestartsAt() {
 		if !at.AsTime().After(seen) {
 			continue
 		}
-		message := fmt.Sprintf("Restarted after %s · %d", restart.After(), i+1)
+		message := fmt.Sprintf("Restarted after %s (restart %d", after, i+1)
 		if budget := replica.GetFailurePolicy().GetMaxRestarts(); budget > 0 {
 			message += fmt.Sprintf(" of %d", budget)
 		}
+		message += ")"
 		entries = append(entries, activityEntry{
 			Message:     message,
 			Severity:    activityWarn,
@@ -212,7 +215,7 @@ func replicaActivityMessage(replica *deploymentv1.Replica) (string, string) {
 		message, severity = "Replica state unknown", activityWarn
 	}
 	if replica.GetDetail() != "" {
-		message += " · " + replica.GetDetail()
+		message += ": " + replica.GetDetail()
 	}
 	return message, severity
 }
@@ -409,10 +412,55 @@ func writeDeploymentActivity(
 	return qtx.NotifyDeploymentActivity(ctx, deploymentID.String())
 }
 
-func problemReportMessage(problem *agentv1.ProblemReport) string {
-	message, _ := loco.ProblemMessage(loco.ProblemReason(problem.GetReason()))
+// problemSentence is what a problem's reason means.
+func problemSentence(problem *agentv1.ProblemReport) string {
+	sentence, _ := loco.ProblemMessage(loco.ProblemReason(problem.GetReason()))
+	return sentence
+}
+
+// problemData is a problem's cause and numbers as event data.
+func problemData(problem *agentv1.ProblemReport) map[string]any {
+	data := map[string]any{}
 	if problem.GetDetail() != "" {
-		message += " " + problem.GetDetail()
+		data[events.FieldDetail] = problem.GetDetail()
 	}
-	return message
+	facts := cmp.Or(problem.GetFacts(), &deploymentv1.ProblemFacts{})
+	if facts.ExitCode != nil {
+		data[events.FieldExitCode] = facts.GetExitCode()
+	}
+	if facts.Restarts != nil {
+		data[events.FieldRestarts] = facts.GetRestarts()
+	}
+	if facts.MaxRestarts != nil {
+		data[events.FieldMaxRestarts] = facts.GetMaxRestarts()
+	}
+	return data
+}
+
+// problemText is a problem as one line of text: its sentence, cause and numbers.
+func problemText(problem *agentv1.ProblemReport) string {
+	return joinProblemText(problemSentence(problem), problem.GetDetail(), problem.GetFacts())
+}
+
+func joinProblemText(sentence, cause string, facts *deploymentv1.ProblemFacts) string {
+	facts = cmp.Or(facts, &deploymentv1.ProblemFacts{})
+	text := sentence
+	if cause != "" {
+		text += " " + cause
+	}
+	var numbers []string
+	if facts.ExitCode != nil {
+		numbers = append(numbers, fmt.Sprintf("exit code %d", facts.GetExitCode()))
+	}
+	if facts.Restarts != nil {
+		restarts := strconv.Itoa(int(facts.GetRestarts()))
+		if facts.MaxRestarts != nil {
+			restarts += fmt.Sprintf(" of %d", facts.GetMaxRestarts())
+		}
+		numbers = append(numbers, restarts+" restarts")
+	}
+	if len(numbers) > 0 {
+		text += " (" + strings.Join(numbers, ", ") + ")"
+	}
+	return text
 }

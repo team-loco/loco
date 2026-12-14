@@ -9,6 +9,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/team-loco/loco/cmd/internal/problemfacts"
+
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
@@ -63,7 +65,7 @@ func (p *printer) print(events []*eventv1.Event) error {
 			resourceLabel(event),
 			event.GetType(),
 			event.GetProducer().GetType(),
-			event.GetMessage(),
+			messageWithFacts(event),
 		))
 	}
 	if err := w.Flush(); err != nil {
@@ -94,4 +96,21 @@ func resourceLabel(event *eventv1.Event) string {
 	default:
 		return "-"
 	}
+}
+
+// messageWithFacts is an event's message followed by the exit code and restarts its data carries,
+// such as "(exit code 2, 0 of 2 restarts)".
+func messageWithFacts(event *eventv1.Event) string {
+	fields := event.GetData().GetFields()
+	number := func(key string) *int32 {
+		value, ok := fields[key]
+		if !ok {
+			return nil
+		}
+		return new(int32(value.GetNumberValue()))
+	}
+	return problemfacts.Sentence(
+		event.GetMessage(),
+		problemfacts.Text(number("exitCode"), number("restarts"), number("maxRestarts")),
+	)
 }

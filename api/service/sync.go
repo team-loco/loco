@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -980,7 +981,8 @@ func (*AgentServer) applyPlacementReport(
 			}
 			if reason != "" {
 				observed.Type, observed.Reason = events.ResourceDegraded, reason
-				observed.Message = problemReportMessage(status.GetProblem())
+				observed.Message = problemSentence(status.GetProblem())
+				maps.Copy(observed.Data, problemData(status.GetProblem()))
 				if since := status.GetProblem().GetSince(); since != nil {
 					observed.OccurredAt = since.AsTime()
 				}
@@ -1083,6 +1085,8 @@ func advanceReportedPlacement(
 type transitionCause struct {
 	reason  string
 	message string
+	// problem is the cluster's report; its sentence replaces message.
+	problem *agentv1.ProblemReport
 	stopped *agentv1.StoppedRevision
 }
 
@@ -1093,11 +1097,14 @@ func reportCause(report *agentv1.PlacementStatus) transitionCause {
 	if stop := report.GetStopped().GetReason(); stop != agentv1.StopReason_STOP_REASON_UNSPECIFIED {
 		reason = strings.ToLower(strings.TrimPrefix(stop.String(), "STOP_REASON_"))
 	}
-	return transitionCause{
-		reason:  reason,
-		message: problemReportMessage(report.GetProblem()),
-		stopped: report.GetStopped(),
+	return transitionCause{reason: reason, problem: report.GetProblem(), stopped: report.GetStopped()}
+}
+
+func (c transitionCause) eventMessage() string {
+	if c.problem != nil {
+		return problemSentence(c.problem)
 	}
+	return c.message
 }
 
 // advancePlacementStatus moves one region of a deployment to status and records the
@@ -1204,6 +1211,9 @@ func recordDeploymentEvent(
 		events.FieldRegions:       regions,
 		events.FieldResourceName:  d.ResourceName,
 	}
+	if cause.problem != nil {
+		maps.Copy(data, problemData(cause.problem))
+	}
 	if restarts := cause.stopped.GetRestarts(); restarts > 0 {
 		data[events.FieldRestarts] = restarts
 	}
@@ -1217,7 +1227,7 @@ func recordDeploymentEvent(
 		SubjectType:   events.SubjectDeployment,
 		SubjectID:     &id,
 		Reason:        cause.reason,
-		Message:       cause.message,
+		Message:       cause.eventMessage(),
 		Data:          data,
 	}
 	if at := cause.stopped.GetAt(); at != nil {

@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/team-loco/loco/cmd/internal/problemfacts"
+
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
@@ -118,8 +120,10 @@ func placementProblems(deployment *deploymentv1.Deployment) string {
 			message = placement.GetRegion() + ": " + message
 		}
 		if problem.GetDetail() != "" {
-			message += " · " + problem.GetDetail()
+			message += " " + problem.GetDetail()
 		}
+		facts := problem.GetFacts()
+		message = problemfacts.Sentence(message, problemfacts.Text(facts.ExitCode, facts.Restarts, facts.MaxRestarts))
 		problems = append(problems, message)
 	}
 	if len(problems) == 0 {

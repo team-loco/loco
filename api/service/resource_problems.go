@@ -149,14 +149,14 @@ func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
 	if err != nil {
 		return nil, err
 	}
-	message, err := regionMessage(regionCause{
+	explanation, err := regionMessage(regionCause{
 		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
 		status: status, placement: row.PlacementStatus,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &resourcev1.ResourceProblem{
+	problem := &resourcev1.ResourceProblem{
 		ResourceId:      row.ResourceID.String(),
 		Name:            row.Name,
 		Slug:            row.Slug,
@@ -164,9 +164,12 @@ func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
 		Region:          row.Region,
 		Status:          status,
 		PlacementStatus: placementStatuses[row.PlacementStatus],
-		Message:         derefString(message),
 		Since:           optionalTimestamp(row.Since),
-	}, nil
+	}
+	if explanation != nil {
+		problem.Message, problem.Detail, problem.Facts = explanation.message, explanation.detail, explanation.facts
+	}
+	return problem, nil
 }
 
 // args are the query's key parameters; a zero key starts at the first problem.

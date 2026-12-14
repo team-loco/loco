@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"fmt"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -118,9 +117,20 @@ func restartedWithin(replica loco.ReplicaStatus, within time.Duration, now time.
 	return replica.LastRestart != nil && now.Sub(replica.LastRestart.At.Time) < within
 }
 
-func restartingDetail(restart *loco.ReplicaRestart, restarts int, policy loco.RestartPolicySpec) string {
+// restartProblemCause is what a restart reports as a problem: the cause in words when it is not an exit, and
+// the exit code, restarts and restart limit as facts.
+func restartProblemCause(
+	restart *loco.ReplicaRestart,
+	restarts int,
+	policy loco.RestartPolicySpec,
+) (string, loco.ProblemFacts) {
+	facts := loco.ProblemFacts{Restarts: new(int32(restarts))}
 	if policy.Mode == loco.RestartOnFailure {
-		return fmt.Sprintf("%s · %d of %d restarts", restart.After(), restarts, policy.MaxRestarts)
+		facts.MaxRestarts = new(policy.MaxRestarts)
 	}
-	return fmt.Sprintf("%s · %d restarts", restart.After(), restarts)
+	why := restart.Why()
+	if why == "" {
+		facts.ExitCode = new(restart.ExitCode)
+	}
+	return why, facts
 }

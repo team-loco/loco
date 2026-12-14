@@ -3,6 +3,8 @@ package service
 import (
 	"testing"
 
+	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
+
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 )
@@ -91,7 +93,7 @@ func TestDeploymentProblemLifecycle(t *testing.T) {
 	}
 	p := f.placement(t, f.clusterID)
 	report := &agentv1.PlacementStatus{PlacementId: p.ID.String(), ObservedRevision: p.DesiredRevision,
-		Problem: &agentv1.ProblemReport{Reason: "restarting", Detail: "exit 1"}}
+		Problem: &agentv1.ProblemReport{Reason: string(loco.ProblemRestarting), Detail: "exit 1"}}
 	server.recordStatus(ctx, f.clusterID, 0, report)
 	var detail string
 	if err := f.pool.QueryRow(ctx, `SELECT rollout->'problem'->>'detail' FROM placements WHERE deployment_id=$1`, id).

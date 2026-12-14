@@ -196,9 +196,9 @@ func shutdownOutcome(pod *corev1.Pod, now time.Time, result loco.ReplicaStatus) 
 				continue
 			}
 			result.StateSince = exit.FinishedAt.DeepCopy()
-			result.Detail = fmt.Sprintf("exit %d · during the drain", exit.ExitCode)
+			result.Detail = "during the drain"
 			if after := exit.FinishedAt.Sub(drainEnd); after >= 0 {
-				result.Detail = fmt.Sprintf("exit %d · %.0f s after the drain", exit.ExitCode, after.Seconds())
+				result.Detail = fmt.Sprintf("%.0f s after the drain", after.Seconds())
 			}
 			if exit.Reason == reasonOOMKilled {
 				result.Detail = reasonOOMKilled

@@ -208,6 +208,7 @@ func setPlacementRollout(
 			Reason:      report.GetReason(),
 			Message:     message,
 			Detail:      report.GetDetail(),
+			Facts:       report.GetFacts(),
 			ReplicaName: report.GetReplicaName(),
 			Since:       report.GetSince(),
 			LogsQuery:   problemLogsQuery(report, resourceID, buildID),

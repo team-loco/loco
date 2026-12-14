@@ -73,7 +73,7 @@ var _ = Describe("Placement whose new revision misses its deploy timeout", func(
 		stopped := app.Status.Rollout.Stopped
 		Expect(stopped).NotTo(BeNil())
 		Expect(stopped.Reason).To(Equal(locov1alpha1.ProblemDeployTimeout))
-		Expect(stopped.Detail).To(Equal("not healthy within 10 min · " + problem))
+		Expect(stopped.Detail).To(Equal("not healthy within 10 min: " + problem))
 		Expect(stopped.Detail).To(ContainSubstring(kubeletConfigMessage))
 		Expect(app.Status.Rollout.Problem.Detail).To(Equal(stopped.Detail))
 		Expect(*appDeployment(app).Spec.Replicas).To(BeZero())
@@ -111,7 +111,7 @@ var _ = Describe("Placement whose new revision misses its deploy timeout", func(
 		Expect(stopped.PlacementRevision).To(Equal(int64(2)))
 		Expect(stopped.Rollout).To(BeTrue())
 		Expect(app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemDeployTimeout))
-		Expect(app.Status.Rollout.Problem.Detail).To(Equal("not healthy within 10 min · " +
+		Expect(app.Status.Rollout.Problem.Detail).To(Equal("not healthy within 10 min: " +
 			"0/1 nodes are available: insufficient memory"))
 		dep := appDeployment(app)
 		Expect(dep.Spec.Paused).To(BeTrue())

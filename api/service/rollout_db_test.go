@@ -346,7 +346,7 @@ func TestRolloutRestartRecordsOnlyWhatChanged(t *testing.T) {
 		"pod-b " + string(loco.ReplicaStarting),
 		"pod-b Pulling image",
 		"pod-b " + testServingMessage,
-		"pod-a Stopped · no exit code seen",
+		"pod-a Stopped: no exit code seen",
 		" Previous version gone",
 	}
 	if !slices.Equal(got, want) {
