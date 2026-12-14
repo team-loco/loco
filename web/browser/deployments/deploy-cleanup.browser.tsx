@@ -13,26 +13,25 @@ import { githubBuild } from "../github/github-fixture";
 
 const deploy = () => page.getByRole("button", { name: "Deploy shop", exact: true });
 
-test("a deployment request that is rejected removes the new service", async () => {
-	const service = serviceFixture();
-	service.api.on(DeploymentService, {
-		createDeployment: () => {
-			throw new ConnectError("no capacity", Code.ResourceExhausted);
-		},
-	});
-	const { api } = await renderService(service, draft({ isPublic: false, port: "8080" }));
-	await deploy().click();
-	await expect.element(page.getByRole("alert")).toMatchTextContent(/^Couldn't deploy .*: No capacity\.$/);
-	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(1);
-});
+test.each([Code.ResourceExhausted, Code.Internal, Code.Aborted])(
+	"a deployment request the API answered with %s removes the new service",
+	async (code) => {
+		const service = serviceFixture();
+		service.api.on(DeploymentService, {
+			createDeployment: () => {
+				throw new ConnectError("no capacity", code);
+			},
+		});
+		const { api } = await renderService(service, draft({ isPublic: false, port: "8080" }));
+		await deploy().click();
+		await expect.element(page.getByRole("alert")).toMatchTextContent(/^Couldn't deploy .*: No capacity\.$/);
+		expect(api.requests(ResourceService, "deleteResource")).toHaveLength(1);
+	},
+);
 
 test("a deployment request whose reply is lost keeps the new service and tells the person to check it", async () => {
 	const service = serviceFixture();
-	service.api.on(DeploymentService, {
-		createDeployment: () => {
-			throw new ConnectError("network error", Code.Unavailable);
-		},
-	});
+	service.api.unreachable(DeploymentService, "createDeployment");
 	const { api } = await renderService(service, draft({ isPublic: false, port: "8080" }));
 	await deploy().click();
 	await expect
@@ -90,7 +89,7 @@ test("retrying a failed build keeps the regions the service was created with", a
 				return { deploymentId: `dep-${request.regions.join("+")}` };
 			},
 		});
-	const { api } = await renderService(service, {
+	const { api, queryClient } = await renderService(service, {
 		...draft(),
 		image: "",
 		edits: {
@@ -109,9 +108,9 @@ test("retrying a failed build keeps the regions the service was created with", a
 	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).toBeEnabled();
 	shifted = true;
 	const lookups = api.requests(ResourceService, "listRegions").length;
-	window.dispatchEvent(new Event("focus"));
-	document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+	await queryClient.invalidateQueries();
 	await expect.poll(() => api.requests(ResourceService, "listRegions").length).toBeGreaterThan(lookups);
+	await expect.element(page.getByText("Full", { exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(api.requests(DeploymentService, "createDeployment").map((r) => r.regions)).toEqual([[REGION], [REGION]]);

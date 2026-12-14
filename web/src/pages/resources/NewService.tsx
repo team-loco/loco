@@ -739,8 +739,6 @@ function ServiceForm({
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
 				if (blocker !== null || isPending || finished) return;
-				// A service from a repository is created once and retried; its regions stay those it was created with.
-				if (form.source !== undefined && edits.regions === undefined) set({ regions: selected });
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);

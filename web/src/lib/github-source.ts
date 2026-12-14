@@ -21,9 +21,16 @@ export interface SourceProgress {
 	resourceId: string | undefined;
 	sourceSaved: boolean;
 	buildId: string | undefined;
+	/** The regions the service was created with; a retry keeps them whatever availability becomes. */
+	regions?: string[] | undefined;
 }
 
-export const EMPTY_PROGRESS: SourceProgress = { resourceId: undefined, sourceSaved: false, buildId: undefined };
+export const EMPTY_PROGRESS: SourceProgress = {
+	resourceId: undefined,
+	sourceSaved: false,
+	buildId: undefined,
+	regions: undefined,
+};
 
 export const EMPTY_SOURCE: SourceForm = {
 	installationId: "",

@@ -69,7 +69,7 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 }
 
 export function draftRegions(draft: Draft, regions: readonly RegionInfo[], defaultRegion: string): string[] {
-	return draft.edits.regions ?? defaultRegions(regions, defaultRegion);
+	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(regions, defaultRegion);
 }
 
 /** The region a new resource starts in: the default when it has room, else the only available one. */

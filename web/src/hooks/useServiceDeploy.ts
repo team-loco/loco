@@ -12,7 +12,8 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
-import { getErrorMessage, rejectedByServer } from "@/lib/error-handler";
+import { getErrorMessage } from "@/lib/error-handler";
+import { settleFailedDeploy, unconfirmedDeployText } from "@/lib/first-deploy";
 import {
 	BUILD_OUTPUT_TYPE,
 	EMPTY_PROGRESS,
@@ -106,7 +107,6 @@ function deploymentRequest(
 	};
 }
 
-const UNCONFIRMED_TEXT = "The service was created and may have been deployed. Check it before deploying again.";
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
 /**
@@ -131,15 +131,6 @@ export function useServiceDeploy(
 	);
 	const [progress, setProgress] = useState<SourceProgress>({ ...EMPTY_PROGRESS, ...resumed });
 
-	const removed = async (resourceId: string) => {
-		try {
-			await createClient(ResourceService, transport).deleteResource({ resourceId });
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	const attempt = async (
 		form: NewResourceForm,
 		defaults: DefaultServiceConfig,
@@ -156,16 +147,18 @@ export function useServiceDeploy(
 			} catch (err) {
 				const message = getErrorMessage(err, "Couldn't start the deployment");
 				const field = apiFieldError(err);
-				if (!rejectedByServer(err)) {
-					return { error: { message: `${message} ${UNCONFIRMED_TEXT}`, field }, resourceId };
-				}
-				if (await removed(resourceId)) {
+				const outcome = await settleFailedDeploy(
+					err,
+					async () => await createClient(ResourceService, transport).deleteResource({ resourceId }),
+				);
+				if (outcome === "removed") {
 					return {
 						error: { message: `Couldn't deploy ${form.image.trim()}: ${message}`, field },
 						resourceId: undefined,
 					};
 				}
-				return { error: { message, field }, resourceId };
+				const text = outcome === "unconfirmed" ? `${message} ${unconfirmedDeployText("service")}` : message;
+				return { error: { message: text, field }, resourceId };
 			}
 			return { error: null, resourceId };
 		} catch (err) {
@@ -195,6 +188,7 @@ export function useServiceDeploy(
 					resourceRequest(workspaceId, env, form, size),
 				);
 				done.resourceId = created.resourceId;
+				done.regions = form.regions;
 				record();
 			}
 			const resourceId = done.resourceId;

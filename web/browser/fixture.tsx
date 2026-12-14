@@ -53,9 +53,16 @@ export class FakeApi {
 	readonly #implementations = new Map<DescService, Partial<ServiceImpl<DescService>>>();
 	readonly #pending: ((error: ConnectError) => void)[] = [];
 	readonly #recorded = new Map<string, unknown[]>();
+	readonly #unreachable = new Set<string>();
 
 	on<S extends DescService>(service: S, implementation: Partial<ServiceImpl<S>>): this {
 		this.#implementations.set(service, { ...this.#implementations.get(service), ...implementation });
+		return this;
+	}
+
+	/** Makes a method's requests fail the way a dropped connection does: the request is recorded and no answer arrives. */
+	unreachable<S extends DescService>(service: S, method: keyof Requests<S> & string): this {
+		this.#unreachable.add(`${service.typeName}/${method}`);
 		return this;
 	}
 
@@ -101,6 +108,9 @@ export class FakeApi {
 					})(),
 				};
 			} else calls.push(request.message);
+			if (this.#unreachable.has(`${request.service.typeName}/${request.method.localName}`)) {
+				throw ConnectError.from(new TypeError("Failed to fetch"));
+			}
 			return await next(request);
 		};
 		return createRouterTransport(

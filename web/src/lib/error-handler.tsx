@@ -39,21 +39,12 @@ export function getErrorMessage(error: unknown, fallback = "An error occurred"):
 	return formatErrorMessage(fallback);
 }
 
-const REJECTION_CODES: ReadonlySet<Code> = new Set([
-	Code.InvalidArgument,
-	Code.NotFound,
-	Code.AlreadyExists,
-	Code.PermissionDenied,
-	Code.Unauthenticated,
-	Code.ResourceExhausted,
-	Code.FailedPrecondition,
-	Code.OutOfRange,
-	Code.Unimplemented,
-]);
-
-/** The server answered and refused the request, so none of it was done. A network or unknown error says nothing about that. */
-export function rejectedByServer(error: unknown): boolean {
-	return error instanceof ConnectError && REJECTION_CODES.has(error.code);
+/**
+ * The server sent this error back. A fetch failure, a client timeout or abort, and a gateway's own 5xx
+ * (a non-Connect body) never reach the server's answer, so they leave it unknown whether the request ran.
+ */
+export function serverAnswered(error: unknown): boolean {
+	return error instanceof ConnectError && error.isWireError;
 }
 
 export function isUnimplemented(error: unknown): boolean {

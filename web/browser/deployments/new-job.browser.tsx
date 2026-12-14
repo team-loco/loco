@@ -24,6 +24,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { NewJob } from "@/pages/resources/NewJob";
@@ -276,4 +277,62 @@ test("a manual Job displays Manual and queues Run now", async () => {
 	await page.getByRole("button", { name: "Run now", exact: true }).click();
 	await page.getByRole("alertdialog").getByRole("button", { name: "Run now", exact: true }).click();
 	expect(triggered).toBe(true);
+});
+
+async function createJob(failDeployment: (api: FakeApi) => void) {
+	const api = jobApi().on(ResourceService, {
+		createResource: () => ({ resourceId: "job-new" }),
+		deleteResource: () => ({}),
+	});
+	failDeployment(api);
+	await form(api);
+	await field("Container image").fill("example.invalid/nightly:1");
+	await page.getByRole("button", { name: "Create job", exact: true }).click();
+	return api;
+}
+
+test("a job whose first deploy the API rejected is removed again", async () => {
+	const api = await createJob((fake) => {
+		fake.on(DeploymentService, {
+			createDeployment: () => {
+				throw new ConnectError("no capacity", Code.Internal);
+			},
+		});
+	});
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't create the job");
+	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(1);
+	await expect.element(page.getByRole("link", { name: "Open it", exact: true })).not.toBeInTheDocument();
+});
+
+test("a job whose first deploy got no answer is kept and cannot be created again", async () => {
+	const api = await createJob((fake) => {
+		fake.unreachable(DeploymentService, "createDeployment");
+	});
+	const alert = page.getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn't confirm the deployment");
+	await expect.element(alert).toMatchTextContent("The job was created and may have been deployed.");
+	await expect.element(alert).not.toMatchTextContent("exists without a deployment");
+	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(0);
+	await expect.element(page.getByRole("link", { name: "Open it", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Create job", exact: true })).toBeDisabled();
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
+});
+
+test("a job left behind by a rejected deploy whose removal failed says it has no deployment", async () => {
+	const api = jobApi()
+		.on(ResourceService, {
+			createResource: () => ({ resourceId: "job-new" }),
+			deleteResource: () => {
+				throw new ConnectError("down", Code.Unavailable);
+			},
+		})
+		.on(DeploymentService, {
+			createDeployment: () => {
+				throw new ConnectError("no capacity", Code.Internal);
+			},
+		});
+	await form(api);
+	await field("Container image").fill("example.invalid/nightly:1");
+	await page.getByRole("button", { name: "Create job", exact: true }).click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("The job exists without a deployment.");
 });
