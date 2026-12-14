@@ -14,6 +14,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -41,10 +42,18 @@ func (s *PlanServer) resolveSources(
 	if err != nil {
 		return nil, fmt.Errorf("get workspace organization: %w", err)
 	}
+	// Sources that name one branch differently, such as by omitting the default branch, build one commit.
+	commits := map[[2]string]githubapp.Commit{}
 	for _, source := range distinct {
 		result, err := s.resolveSource(ctx, orgID, source)
 		if err != nil {
 			return nil, err
+		}
+		branch := [2]string{result.Repository, result.Branch}
+		if commit, seen := commits[branch]; seen {
+			result.Commit = commit
+		} else if result.Err == nil {
+			commits[branch] = result.Commit
 		}
 		resolved[source] = result
 	}

@@ -1,11 +1,14 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -33,9 +36,10 @@ const (
     regions:
       us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
 `
-	nextBranch = "next"
-	acmeLogin  = "Acme"
-	shipIt     = "Ship it"
+	nextBranch  = "next"
+	movedCommit = "5555555555555555555555555555555555555555"
+	acmeLogin   = "Acme"
+	shipIt      = "Ship it"
 )
 
 // repoPlanFixture plans and applies files against an organization whose installation reads Acme/Web.
@@ -572,5 +576,50 @@ func TestApplyTurnsAutoDeployOffWithoutRedeploying(t *testing.T) {
 	productionOff := file + "    environments:\n      " + statusProduction + ":\n        autoDeploy: false\n"
 	if again, err := f.plan(t, productionOff); err != nil || len(again.GetOperations())+len(again.GetErrors()) != 0 {
 		t.Fatalf("plan with the same setting as an override = %v, %v; want nothing", again, err)
+	}
+}
+
+// movingBranch answers every second branch lookup with movedCommit, as if a push landed between
+// the two lookups of one plan.
+type movingBranch struct {
+	mu      sync.Mutex
+	lookups int
+}
+
+func (m *movingBranch) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil || !strings.Contains(req.URL.Path, "/branches/") {
+		return resp, err
+	}
+	m.mu.Lock()
+	m.lookups++
+	moved := m.lookups%2 == 0
+	m.mu.Unlock()
+	if !moved {
+		return resp, nil
+	}
+	body, err := io.ReadAll(resp.Body)
+	if closeErr := resp.Body.Close(); err != nil || closeErr != nil {
+		return nil, errors.Join(err, closeErr)
+	}
+	body = bytes.ReplaceAll(body, []byte(acmeCommit), []byte(movedCommit))
+	resp.Body, resp.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+	return resp, nil
+}
+
+func TestApplyBuildsOneCommitForTwoSpellingsOfABranch(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	app := githubapp.New(fakeConfig(f.github), &http.Client{Transport: &movingBranch{}})
+	f.server = repoPlanServer(t, f.deployFixture, app)
+	named := strings.NewReplacer(
+		"  worker:", "  named:", "    repo: acme/web\n", "    repo: Acme/Web\n    branch: main\n",
+	).Replace(repoFileWorker)
+	file := planFileHeader + repoFileWorker + named
+
+	resp := f.apply(t, file, &planv1.ApplyRequest{RepositoryBuilds: []string{"named", applyWorker}})
+	builds := resp.GetBuilds()
+	if len(builds) != 2 || builds[0].GetCommit() != builds[1].GetCommit() {
+		t.Fatalf("builds = %v, want both services built from one commit of %s", builds, defaultBranch)
 	}
 }
