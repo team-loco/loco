@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/team-loco/loco/controller/internal/rustfs"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -60,19 +61,7 @@ func syncBucket(
 			return fmt.Errorf("grant application keys: %w", err)
 		}
 	}
-	members, err := store.GroupMembers(ctx, policy)
-	if err != nil {
-		return fmt.Errorf("list application keys: %w", err)
-	}
-	for _, member := range members {
-		if isLive(member, pairs) {
-			continue
-		}
-		if err := store.RemoveUser(ctx, member); err != nil {
-			return fmt.Errorf("revoke old application keys: %w", err)
-		}
-	}
-	return nil
+	return revokeMembers(ctx, store, policy, live)
 }
 
 // claimBucket creates the bucket tagged with its owner, or checks that an existing one is the
@@ -104,12 +93,11 @@ func removeBucket(ctx context.Context, store *rustfs.Client, owner, bucket strin
 	if err := store.DeleteBucket(ctx, bucket); err != nil {
 		return fmt.Errorf("delete bucket: %w", err)
 	}
-	members, err := store.GroupMembers(ctx, policy)
-	if err != nil {
-		return fmt.Errorf("list application keys: %w", err)
+	if err := revokeMembers(ctx, store, policy, nil); err != nil {
+		return err
 	}
-	for _, member := range append(members, keys...) {
-		if err := store.RemoveUser(ctx, member); err != nil {
+	for _, key := range keys {
+		if err := store.RemoveUser(ctx, key); err != nil {
 			return fmt.Errorf("revoke application keys: %w", err)
 		}
 	}
@@ -148,11 +136,19 @@ func checkOwner(ctx context.Context, store *rustfs.Client, bucket, owner string)
 	return nil
 }
 
-func isLive(accessKey string, pairs []bucketKeyPair) bool {
-	for _, pair := range pairs {
-		if pair.accessKeyID == accessKey {
-			return true
+// revokeMembers removes every user of group whose access key keep does not hold.
+func revokeMembers(ctx context.Context, store *rustfs.Client, group string, keep []string) error {
+	members, err := store.GroupMembers(ctx, group)
+	if err != nil {
+		return fmt.Errorf("list application keys: %w", err)
+	}
+	for _, member := range members {
+		if slices.Contains(keep, member) {
+			continue
+		}
+		if err := store.RemoveUser(ctx, member); err != nil {
+			return fmt.Errorf("revoke application keys: %w", err)
 		}
 	}
-	return false
+	return nil
 }
