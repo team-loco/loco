@@ -6,9 +6,11 @@ interface TourSnapshot {
 }
 
 const VISIBLE_SHARE = 0.3;
+/** How far below the fold the recording starts downloading, so it is ready when it scrolls in. */
+const PRELOAD_MARGIN = "900px 0px";
 
 /**
- * Plays the tour recording while it is on screen and loops it. The recording streams from its URL as the page loads.
+ * Plays the tour recording while it is on screen and loops it. The recording downloads once it comes within a screen of view.
  * The line under each chapter fills from the recording's clock.
  */
 export class TourPlayer {
@@ -51,8 +53,18 @@ export class TourPlayer {
 			{ threshold: VISIBLE_SHARE },
 		);
 		inView.observe(video);
+		const near = new IntersectionObserver(
+			(entries) => {
+				if (!entries.some((e) => e.isIntersecting)) return;
+				video.preload = "auto";
+				near.disconnect();
+			},
+			{ rootMargin: PRELOAD_MARGIN },
+		);
+		if (this.snapshot.playing) near.observe(video);
 		return () => {
 			inView.disconnect();
+			near.disconnect();
 			video.removeEventListener("play", this.tick);
 			video.removeEventListener("seeked", this.paint);
 			cancelAnimationFrame(this.frame);

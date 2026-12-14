@@ -39,7 +39,6 @@ test("picking a chapter jumps the recording to its start and plays from there", 
 	const recording = stubRecording();
 	await renderApp(<Tour />);
 	await expect.element(page.getByRole("tab", { name: "Deploy" })).toHaveAttribute("aria-selected", "true");
-	expect(document.querySelector("video")?.preload).toBe("auto");
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await expect.element(page.getByRole("tab", { name: "Scale" })).toHaveAttribute("aria-selected", "true");
@@ -90,4 +89,55 @@ test("the play button and a click on the recording pause and resume it", async (
 
 	await page.getByLabelText(/A recording of Loco/).click();
 	await expect.element(page.getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+function prefersReducedMotion(reduce: boolean) {
+	const matchMedia = window.matchMedia.bind(window);
+	const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+		const result = matchMedia(query);
+		if (query === "(prefers-reduced-motion: reduce)") Object.defineProperty(result, "matches", { value: reduce });
+		return result;
+	});
+	onTestFinished(() => {
+		media.mockRestore();
+	});
+}
+
+async function renderFarBelow() {
+	await renderApp(
+		<>
+			<div style={{ height: "5000px" }} />
+			<Tour />
+		</>,
+	);
+	return document.querySelector("video")!;
+}
+
+test("the recording downloads only once it comes near the screen", async () => {
+	stubRecording();
+	prefersReducedMotion(false);
+	const video = await renderFarBelow();
+	expect(video.preload).toBe("none");
+
+	video.scrollIntoView();
+	await vi.waitFor(() => {
+		expect(video.preload).toBe("auto");
+	});
+});
+
+test("with reduced motion the recording waits for play before downloading", async () => {
+	stubRecording();
+	prefersReducedMotion(true);
+	const video = await renderFarBelow();
+
+	// Every observer has reported by two frames after this one sees the video.
+	const seen = new Promise<void>((resolve) => {
+		new IntersectionObserver((entries) => {
+			if (entries.some((e) => e.isIntersecting)) resolve();
+		}).observe(video);
+	});
+	video.scrollIntoView();
+	await seen;
+	await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
+	expect(video.preload).toBe("none");
 });

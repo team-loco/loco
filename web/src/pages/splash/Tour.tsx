@@ -53,7 +53,7 @@ export function Tour() {
 					ref={attach}
 					src={TOUR.src}
 					poster={TOUR.poster}
-					preload="auto"
+					preload="none"
 					muted
 					loop
 					playsInline
