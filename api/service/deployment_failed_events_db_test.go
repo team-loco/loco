@@ -215,7 +215,7 @@ func TestDeploymentFailedRecordedOnceAcrossRepeatedReports(t *testing.T) {
 		ev,
 		id,
 		"The new version did not become healthy within its deploy timeout, so Loco stopped it. "+
-			"Check its replicas and logs, then redeploy. "+failedDeployMessage,
+			"Check its replicas and logs, then redeploy.",
 	)
 }
 

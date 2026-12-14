@@ -1,6 +1,7 @@
 package deploywatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -122,7 +123,7 @@ func placementProblems(deployment *deploymentv1.Deployment) string {
 		if problem.GetDetail() != "" {
 			message += " " + problem.GetDetail()
 		}
-		facts := problem.GetFacts()
+		facts := cmp.Or(problem.GetFacts(), &deploymentv1.ProblemFacts{})
 		message = problemfacts.Sentence(message, problemfacts.Text(facts.ExitCode, facts.Restarts, facts.MaxRestarts))
 		problems = append(problems, message)
 	}
