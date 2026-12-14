@@ -1,5 +1,5 @@
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 
 export const segmentedGroupClass = "rounded-control bg-panel2 p-0.5 data-[variant=line]:rounded-control";
 export const segmentedItemClass =
@@ -23,7 +23,8 @@ const THUMB_SNAP = { duration: 0 } as const;
 /** A thumb slides into a newly selected segment. Once it has arrived it snaps, so a segment resizing under it, such as a count loading in, does not slide it. */
 export function SegmentedThumb({ value = "selection" }: { value?: string }) {
 	const [arriving, setArriving] = useState(true);
-	useEffect(() => {
+	const settleOnMount = useCallback((node: HTMLSpanElement | null) => {
+		if (node === null) return;
 		const settle = setTimeout(() => {
 			setArriving(false);
 		}, 0);
@@ -33,6 +34,7 @@ export function SegmentedThumb({ value = "selection" }: { value?: string }) {
 	}, []);
 	return (
 		<motion.span
+			ref={settleOnMount}
 			aria-hidden
 			data-slot="segmented-indicator"
 			layoutId={value}
