@@ -98,7 +98,7 @@ func TestValidateRejectsPartialConfig(t *testing.T) {
 
 func newTestBucket(t *testing.T, endpoint string) *Bucket {
 	t.Helper()
-	bucket := New(Config{
+	return New(Config{
 		Endpoint:        endpoint,
 		Bucket:          testBucket,
 		Region:          "auto",
@@ -106,7 +106,6 @@ func newTestBucket(t *testing.T, endpoint string) *Bucket {
 		SecretAccessKey: testSecretKey,
 		ForcePathStyle:  true,
 	})
-	return bucket
 }
 
 func TestBucketPropagatesTraceContext(t *testing.T) {
