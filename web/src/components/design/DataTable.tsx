@@ -482,6 +482,8 @@ export function DataTable<T extends RowData>({
 	renderExpanded,
 	className,
 	label,
+	showHeader = true,
+	ruled = false,
 }: {
 	table: ReactTable<Features, T>;
 	/** Content of the single row shown when there are no rows; null shows none. */
@@ -506,6 +508,10 @@ export function DataTable<T extends RowData>({
 	renderExpanded?: (row: Row<Features, T>) => ReactNode;
 	className?: string;
 	label?: string;
+	/** Whether the column headers show; a table without them has no column controls. */
+	showHeader?: boolean;
+	/** Whether a line separates the rows, in place of spaced bands. */
+	ruled?: boolean;
 }) {
 	const columns = table.getVisibleLeafColumns();
 	const ids = columns.map((column) => column.id);
@@ -554,34 +560,36 @@ export function DataTable<T extends RowData>({
 				)}
 				style={{ gridTemplateColumns: gridTracks(columns, sizing) }}
 			>
-				<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
-					{table.getHeaderGroups().map((group) => (
-						<TableRow
-							role="row"
-							key={group.id}
-							className={cn(ROW, "hover:bg-transparent has-aria-expanded:bg-transparent")}
-						>
-							<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
-								{group.headers.map((header, index) => (
-									<DataTableHead
-										key={header.id}
-										header={header}
-										sorted={header.column.getIsSorted()}
-										width={widthOf(header.column, sizing)}
-										pin={pinOf(header.column, index)}
-										bounds={fitBounds(header.column, sizing, index)}
-										grow={index === growIndex}
-										index={index}
-										movable={movableIds.includes(header.column.id)}
-										onPreview={(width) => {
-											setPreview(width === null ? null : { id: header.column.id, width });
-										}}
-									/>
-								))}
-							</SortableContext>
-						</TableRow>
-					))}
-				</TableHeader>
+				{showHeader && (
+					<TableHeader role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr]:border-line2">
+						{table.getHeaderGroups().map((group) => (
+							<TableRow
+								role="row"
+								key={group.id}
+								className={cn(ROW, "hover:bg-transparent has-aria-expanded:bg-transparent")}
+							>
+								<SortableContext items={movableIds} strategy={horizontalListSortingStrategy}>
+									{group.headers.map((header, index) => (
+										<DataTableHead
+											key={header.id}
+											header={header}
+											sorted={header.column.getIsSorted()}
+											width={widthOf(header.column, sizing)}
+											pin={pinOf(header.column, index)}
+											bounds={fitBounds(header.column, sizing, index)}
+											grow={index === growIndex}
+											index={index}
+											movable={movableIds.includes(header.column.id)}
+											onPreview={(width) => {
+												setPreview(width === null ? null : { id: header.column.id, width });
+											}}
+										/>
+									))}
+								</SortableContext>
+							</TableRow>
+						))}
+					</TableHeader>
+				)}
 				<TableBody role="rowgroup" className="col-span-full grid grid-cols-subgrid [&_tr:last-child]:border-0">
 					{loading &&
 						Array.from({ length: skeletonRows }, (_, i) => (
@@ -636,6 +644,7 @@ export function DataTable<T extends RowData>({
 									<TableRow
 										role="row"
 										data-state={selected ? "selected" : undefined}
+										data-ruled={ruled ? "" : undefined}
 										data-interactive={onRowClick === undefined ? undefined : ""}
 										aria-selected={activeRowId === undefined ? undefined : row.id === activeRowId}
 										aria-label={rowLabel?.(row)}

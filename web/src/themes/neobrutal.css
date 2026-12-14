@@ -725,6 +725,7 @@
 		color: var(--fg);
 	}
 	& [data-slot="log-preview"] {
+		--card-bg: var(--raise);
 		border: 2px solid var(--ink);
 		border-radius: 5px;
 		background: var(--raise);

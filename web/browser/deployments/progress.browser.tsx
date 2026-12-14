@@ -436,8 +436,7 @@ test("a failure's log lines read as Logs table rows with their line breaks, up t
 	});
 	await renderProgress(f);
 	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
-	await expect.element(lines.getByRole("row")).toHaveLength(3);
-	await expect.element(lines.getByRole("columnheader")).toHaveLength(3);
+	await expect.element(lines.getByRole("row")).toHaveLength(2);
 	await expect.element(lines.getByText("Error", { exact: true })).toBeVisible();
 	await expect.element(lines.getByText("Warning", { exact: true })).toBeVisible();
 	const message = lines.getByText(/^panic: boom/).element();

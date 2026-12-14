@@ -117,10 +117,15 @@ export function LogPreview({
 	const openedIndex = opened === null ? -1 : rows.findIndex((row) => row.key === opened.key);
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
-			<div data-slot="log-preview" className="overflow-hidden rounded-lg bg-background ring-1 ring-line">
+			<div
+				data-slot="log-preview"
+				className="overflow-hidden rounded-lg bg-background ring-1 ring-line [--card-bg:var(--bg)]"
+			>
 				<DataTable
 					table={table}
 					label={label}
+					showHeader={false}
+					ruled
 					className="text-[12px] [--row-h:30px] [&_td]:py-1"
 					loading={logs.isLoading}
 					skeleton={SKELETON}
