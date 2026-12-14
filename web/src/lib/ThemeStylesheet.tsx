@@ -5,8 +5,8 @@ import spaceGroteskLatinExt from "@fontsource-variable/space-grotesk/files/space
 import spaceGroteskLatin from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2" with { type: "file" };
 
 import catppuccin from "../themes/catppuccin.css" with { type: "file" };
-import solarized from "../themes/solarized.css" with { type: "file" };
 import mint from "../themes/mint.css" with { type: "file" };
+import solarized from "../themes/solarized.css" with { type: "file" };
 import neobrutal from "../themes/neobrutal.css" with { type: "file" };
 import paper from "../themes/paper.css" with { type: "file" };
 import rosePine from "../themes/rose-pine.css" with { type: "file" };

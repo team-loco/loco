@@ -132,10 +132,25 @@
 		background-color: var(--fg);
 		box-shadow: none;
 	}
-	& :is([data-slot="toggle-group-item"], [data-slot="tabs-trigger"]):has(> [data-slot="segmented-indicator"]),
-	& [data-slot="toggle-group-item"]:has(> [data-slot="segmented-indicator"]) > [data-slot="segmented-count"] {
+	& :is([data-slot="toggle-group-item"], [data-slot="tabs-trigger"]):has(> [data-slot="segmented-indicator"]) {
 		color: var(--bg);
 		font-weight: 600;
+	}
+	& [data-slot="segmented-count"] {
+		background: var(--mint);
+		color: var(--mint-ink);
+		font-weight: 600;
+	}
+	& .tv-stab:has(> [data-slot="segmented-indicator"]) {
+		color: var(--fg);
+		& > [data-slot="segmented-indicator"] {
+			background-color: transparent;
+			box-shadow: inset 0 -2px 0 var(--fg);
+		}
+	}
+	& [data-slot="data-table"] tr[data-state="selected"] {
+		outline: 1px solid var(--fg);
+		outline-offset: -1px;
 	}
 	& [data-segmented] {
 		border-color: var(--fg);
@@ -271,7 +286,7 @@
 	border-radius: 0;
 	background: var(--panel2);
 	box-shadow: none;
-	color: #0b0b10;
+	color: var(--mint-ink);
 	font-weight: 600;
 }
 [data-theme="mint"] [data-status-badge="ok"] {
@@ -298,7 +313,7 @@
 [data-theme="mint"] [data-level-badge] {
 	border-radius: 0;
 	font-weight: 600;
-	color: #0b0b10;
+	color: var(--mint-ink);
 }
 [data-theme="mint"] [data-level-badge="error"] {
 	background: var(--badge-err);
@@ -311,4 +326,22 @@
 }
 [data-theme="mint"] [data-level-badge="debug"] {
 	color: var(--fg3);
+}
+
+/* The palette, its items and the toast buttons set their radius with !important utilities; an important rule in an earlier layer outranks them. */
+@layer base {
+	[data-theme="mint"]
+		:is(
+			.cmd-palette,
+			.cmd-palette [data-slot="command-item"],
+			[data-sonner-toast] [data-button],
+			[data-sonner-toast] [data-close-button]
+		) {
+		border-radius: 0 !important;
+	}
+}
+
+[data-theme="mint"] [data-sonner-toast][data-styled="true"] {
+	--border-radius: 0px;
+	border: 1px solid var(--fg);
 }
