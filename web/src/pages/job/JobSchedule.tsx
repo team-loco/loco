@@ -4,6 +4,7 @@ import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 
 import { Notice } from "@/components/design/Notice";
 import { Button } from "@/components/design/Button";
+import { ImageRef } from "@/components/design/ImageRef";
 import { MULTI_REGION_NOTE, describeSchedule, isManualJob } from "@/lib/job";
 import { runsInSeveralRegions } from "@/lib/job-form";
 import { formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
@@ -32,7 +33,6 @@ export function JobSchedule({
 	schedule,
 	timeZone,
 	image,
-	imageTitle,
 	command,
 	regions,
 	paused,
@@ -48,7 +48,6 @@ export function JobSchedule({
 	/** The image the job runs, short. */
 	image: string;
 	/** The full image reference. */
-	imageTitle: string;
 	/** The start command in one line; empty when the image's own applies. */
 	command: string;
 	/** The regions the job is set to run in. */
@@ -139,9 +138,7 @@ export function JobSchedule({
 						<span className="font-mono">{regions.join(", ") || "—"}</span>
 					</Detail>
 					<Detail term="Image">
-						<span className="font-mono" title={imageTitle}>
-							{image === "" ? "—" : image}
-						</span>
+						<ImageRef image={image} />
 					</Detail>
 					{command !== "" && (
 						<Detail term="Start command">

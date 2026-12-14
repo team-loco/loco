@@ -1,4 +1,5 @@
 import { createContext, use } from "react";
+import { ImageRef } from "@/components/design/ImageRef";
 import { Link, useLocation } from "react-router";
 import type { Deployment, DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
@@ -169,7 +170,7 @@ function useLastDeployment(row: ListRow): Deployment | undefined {
 
 export function LastDeployCell({ row }: { row: ListRow }) {
 	const last = useLastDeployment(row);
-	if (isDraftRow(row)) return <Mono text={row.image} />;
+	if (isDraftRow(row)) return <ImageRef image={row.image} />;
 	if (last === undefined) return <span className="text-fg4">—</span>;
 	const message = deploymentMessage(last);
 	return (

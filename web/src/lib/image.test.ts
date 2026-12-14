@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { imageName, joinImage, shortImageRef, splitImage } from "./image";
+import { imageName, isLocoBuilt, joinImage, shortImageRef, splitImage } from "./image";
 
 describe("shortImageRef", () => {
 	test("keeps short image names and human-readable tags", () => {
@@ -49,5 +49,21 @@ describe("splitImage and joinImage", () => {
 			const { repository, reference } = splitImage(image);
 			expect(joinImage("ghcr.io/acme/shop", reference)).toBe(image.replace(repository, "ghcr.io/acme/shop"));
 		}
+	});
+});
+
+describe("Loco-built images", () => {
+	const workspace = "0199d1c2-0000-7000-8000-000000000001";
+	const resource = "0199d1c2-0000-7000-8000-000000000002";
+	const built = `registry.staging.loco.build/ws-${workspace}/${resource}@sha256:be42808f7afc${"0".repeat(52)}`;
+
+	test("are recognised by their workspace and resource path", () => {
+		expect(isLocoBuilt(built)).toBe(true);
+		expect(isLocoBuilt("ghcr.io/acme/api:v1")).toBe(false);
+		expect(isLocoBuilt(`ghcr.io/acme/ws-${workspace}/api:v1`)).toBe(false);
+	});
+
+	test("show only the short digest", () => {
+		expect(shortImageRef(built)).toBe("sha256:be42808f7afc");
 	});
 });

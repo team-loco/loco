@@ -12,7 +12,8 @@ import {
 	type FinishedRegion,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
-import { type ReactElement, useId, useState } from "react";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
@@ -166,10 +167,10 @@ function ProgressPanel({
 	const elapsed = deploymentElapsedMs(deployment, nowMs, feed.restart);
 	const headline = rolloutHeadline(deployment, elapsed);
 	const buildHref = buildId === "" ? undefined : buildLogsHref(buildId, build);
-	const { path, tag, digest } = parseImage(depImage(deployment));
-	const fields: [string, string][] = [];
+	const { digest } = parseImage(depImage(deployment));
+	const fields: [string, ReactNode][] = [];
 	const image = depImage(deployment);
-	if (image !== "") fields.push(["Image", tag === "" ? path : `${path}:${tag}`]);
+	if (image !== "") fields.push(["Image", <ImageRef key="image" image={image} />]);
 	if (digest !== "" || build?.imageDigest) fields.push(["Digest", digest !== "" ? digest : (build?.imageDigest ?? "")]);
 	if (size?.cpu !== undefined && size.memory !== undefined)
 		fields.push(["Size", `${formatCpu(parseCpuMilli(size.cpu))}, ${formatMemory(parseMemMi(size.memory))}`]);

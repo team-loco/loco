@@ -1,5 +1,6 @@
 import { type DataColumn } from "@/components/design/DataTable";
 import { SoonTag } from "@/components/design/SoonTag";
+import { ImageRef } from "@/components/design/ImageRef";
 
 import {
 	Created,
@@ -149,7 +150,7 @@ export function resourceColumns(): DataColumn<ListRow>[] {
 			minSize: 120,
 			maxSize: 360,
 			meta: { fit: true, defaultHidden: true },
-			cell: ({ row }) => <Mono text={row.original.image} />,
+			cell: ({ row }) => <ImageRef image={row.original.image} />,
 		},
 		{
 			id: "created",

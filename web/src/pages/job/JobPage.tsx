@@ -46,7 +46,6 @@ import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { deploymentImage, deploymentRegions, getJobSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
 import { toastConnectError } from "@/lib/error-handler";
-import { shortImageRef } from "@/lib/image";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { environmentStatus } from "@/lib/resource-status";
 import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/routes";
@@ -409,8 +408,7 @@ export function JobPage({
 							<JobSchedule
 								schedule={schedule}
 								timeZone={timeZone}
-								image={runningImage === "" ? "" : shortImageRef(runningImage)}
-								imageTitle={runningImage}
+								image={runningImage}
 								command={[...(version?.command ?? []), ...(version?.args ?? [])].join(" ")}
 								regions={configured}
 								paused={paused}

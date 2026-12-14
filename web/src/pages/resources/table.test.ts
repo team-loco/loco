@@ -143,7 +143,7 @@ describe("buildRows", () => {
 		expect(cell.deployedMs).toBe(2500);
 		expect(cell.note).toBe("Back-off restarting");
 		expect(row?.cells.has("e-stg")).toBe(false);
-		expect(row?.image).toBe("ghcr.io/acme/api");
+		expect(row?.image).toBe("ghcr.io/acme/api:v2");
 		expect(row === undefined ? null : replicasLabel(row)).toBe("1–3");
 	});
 

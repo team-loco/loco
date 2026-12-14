@@ -14,7 +14,7 @@ import {
 import { jobSchedule } from "@/lib/job";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
-import { imageName, imageVersion } from "@/lib/image";
+import { imageVersion } from "@/lib/image";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentDomain, environmentStatus, rolloutState, type Rollout } from "@/lib/resource-status";
@@ -173,7 +173,7 @@ export function buildRows(
 			deployments: mine,
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
 			address: environmentDomain(resource, activeEnvironmentId),
-			image: latest === undefined ? "" : imageName(deploymentImage(latest)),
+			image: latest === undefined ? "" : deploymentImage(latest),
 			createdMs: tsMs(resource.createdAt),
 		};
 	});
