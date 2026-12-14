@@ -51,8 +51,8 @@ const (
 	codeNoSuchTagSet = "NoSuchTagSet"
 	// ownerTag names the bucket tag that holds the resource ID of the Placement the bucket belongs to.
 	ownerTag = "loco-resource-id"
-	// AbortUploadDays is how many days an unfinished multipart upload lives; its parts count against no quota.
-	AbortUploadDays = 1
+	// abortUploadDays is how many days an unfinished multipart upload lives; its parts count against no quota.
+	abortUploadDays = 1
 )
 
 // errorCode is the shape of an S3 error code; anything else in a response is never repeated.
@@ -182,12 +182,12 @@ func (c *Client) SetQuota(ctx context.Context, bucket string, quotaBytes int64) 
 }
 
 // SetLifecycle makes the bucket expire exactly rules and abort uploads left unfinished for
-// AbortUploadDays.
+// abortUploadDays.
 func (c *Client) SetLifecycle(ctx context.Context, bucket string, rules []locov1alpha1.BucketExpiryRule) error {
 	config := lifecycleConfiguration{Rules: []lifecycleRule{{
 		ID:          abortRuleID,
 		Status:      ruleEnabled,
-		AbortUpload: &abortUpload{DaysAfterInitiation: AbortUploadDays},
+		AbortUpload: &abortUpload{DaysAfterInitiation: abortUploadDays},
 	}}}
 	for i, rule := range rules {
 		config.Rules = append(config.Rules, lifecycleRule{

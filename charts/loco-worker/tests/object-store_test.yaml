@@ -320,6 +320,36 @@ tests:
           path: spec.secretName
           value: loco-worker-s3-onloco.build-tls
 
+  - it: refuses an existing app certificate without one for the bucket hosts
+    set:
+      certManager.existingTLSSecret: apps-wildcard
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs objectStore.existingTLSSecret"
+        template: templates/gateway.yaml
+
+  - it: serves the bucket hosts from the operator's Secret
+    set:
+      certManager.existingTLSSecret: apps-wildcard
+      objectStore.existingTLSSecret: s3-wildcard
+    asserts:
+      - contains:
+          path: spec.listeners
+          content:
+            name: https-s3-0
+            hostname: "*.s3.local-1.onloco.app"
+            protocol: HTTPS
+            port: 443
+            allowedRoutes: {namespaces: {from: Same}}
+            tls:
+              mode: Terminate
+              certificateRefs: [{name: s3-wildcard, kind: Secret, group: ""}]
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: Gateway}
+      - hasDocuments:
+          count: 0
+        template: templates/cm-cert.yaml
+
   - it: refuses a region that is not one DNS label
     set:
       global.region: us.ca

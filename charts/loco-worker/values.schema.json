@@ -841,6 +841,9 @@
         "enabled": {
           "type": "boolean"
         },
+        "existingTLSSecret": {
+          "type": "string"
+        },
         "image": {
           "type": "object",
           "required": [

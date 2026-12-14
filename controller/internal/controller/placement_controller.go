@@ -66,8 +66,9 @@ const (
 	applicationPortName     = "http"
 	envSecretRequeue        = 5 * time.Second
 	maxConcurrentReconciles = 4
-	// bucketWorkers stays under RustFS's 8 concurrent bucket mutations.
-	bucketWorkers = 2
+	// bucketWorkers stays under RustFS's 8 concurrent bucket mutations. Four repaired 34.7 buckets
+	// a second against RustFS 1.0.7; 100,000 buckets over bucketRepairPeriod need 4.6.
+	bucketWorkers = 4
 
 	reconcileSpan       = "placement.reconcile"
 	namespaceSpan       = "placement.namespace"

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 )
 
 const (
@@ -33,6 +35,8 @@ type fakeRustFS struct {
 	groups    map[string]*fakeGroup
 	calls     []string
 	failCalls map[string]bool
+	// rivalOwner, when set, wins every owner tag written: it stands for a concurrent claim.
+	rivalOwner string
 }
 
 type fakeBucket struct {
@@ -47,14 +51,15 @@ type fakeGroup struct {
 	policy  string
 }
 
-func newFakeRustFS(t interface{ Cleanup(func()) }) (*fakeRustFS, string) {
+func newFakeRustFS(tb testing.TB) (*fakeRustFS, string) {
+	tb.Helper()
 	fake := &fakeRustFS{
 		root:    fakeRootAccessKey,
 		buckets: map[string]fakeBucket{}, policies: map[string]string{},
 		users: map[string]string{}, groups: map[string]*fakeGroup{}, failCalls: map[string]bool{},
 	}
 	server := httptest.NewServer(fake)
-	t.Cleanup(server.Close)
+	tb.Cleanup(server.Close)
 	return fake, server.URL
 }
 
@@ -112,7 +117,7 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s3Error(w, http.StatusBadRequest, "InvalidTag")
 			return
 		}
-		state.owner = tags.Tags[0].Value
+		state.owner = cmp.Or(f.rivalOwner, tags.Tags[0].Value)
 		f.buckets[bucket] = state
 	case "GET bucket?tagging":
 		switch {
@@ -322,4 +327,17 @@ func (f *fakeRustFS) putBucket(name, owner string, objects int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.buckets[name] = fakeBucket{owner: owner, objects: objects}
+}
+
+// dropBucket removes a bucket and nothing else, as another resource's delete in progress leaves it.
+func (f *fakeRustFS) dropBucket(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.buckets, name)
+}
+
+func (f *fakeRustFS) setRival(owner string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rivalOwner = owner
 }

@@ -386,6 +386,9 @@ objectStore:
   diskSize: 100Gi
   # StorageClass of the disks; empty uses the cluster's default class.
   storageClassName: ""
+  # A Secret in the release namespace with a certificate for *.s3.<global.region>.<apps domain> of every
+  # apps domain; empty issues one through certManager. Required with certManager.existingTLSSecret.
+  existingTLSSecret: ""
   # RustFS 1.0.7 grew by about 22 KB per bucket while creating them (349 MiB at 11,000) and held
   # 136 MiB at 10,000 after a restart: about 2.3 GiB at 100,000 buckets. The limit fits about
   # 170,000 buckets; past it a pod runs out of memory while it loads every bucket's keys.

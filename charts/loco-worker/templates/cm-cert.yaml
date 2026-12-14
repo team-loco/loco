@@ -30,7 +30,7 @@ spec:
         - {{ $name | quote }}
         {{- end }}
         {{- end }}
-{{- if $.Values.objectStore.enabled }}
+{{- if and $.Values.objectStore.enabled (not $.Values.objectStore.existingTLSSecret) }}
 {{- $wildcard := printf "*.%s" (include "loco-worker.objectStoreDomain" (list $ $domain)) }}
 ---
 apiVersion: cert-manager.io/v1

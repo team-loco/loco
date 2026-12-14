@@ -131,8 +131,10 @@ func objectStoreConfig() controller.ObjectStoreConfig {
 		RootSecret: os.Getenv(envObjectStoreRootSecret),
 		Region:     os.Getenv(envObjectStoreRegion),
 	}
-	if config.Endpoint != "" && (config.RootSecret == "" || config.Region == "") {
+	incomplete := config.RootSecret == "" || config.Region == ""
+	if config.Endpoint != "" && incomplete {
 		panic(errObjectStoreIncomplete)
 	}
+	config.HTTP = controller.NewObjectStoreHTTP()
 	return config
 }

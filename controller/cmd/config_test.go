@@ -182,7 +182,12 @@ func TestOperatorConfigReadsTheObjectStore(t *testing.T) {
 	want := controller.ObjectStoreConfig{
 		Endpoint: "http://loco-object-store.loco.svc:9000", RootSecret: "loco-object-store-root", Region: "us-ca-1",
 	}
-	if got := newOperatorConfig().ObjectStore; got != want {
+	got := newOperatorConfig().ObjectStore
+	if got.HTTP == nil {
+		t.Error("ObjectStore has no HTTP client")
+	}
+	got.HTTP = nil
+	if got != want {
 		t.Errorf("ObjectStore = %+v, want %+v", got, want)
 	}
 	t.Setenv(envObjectStoreRegion, "")

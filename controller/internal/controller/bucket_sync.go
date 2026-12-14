@@ -73,33 +73,42 @@ func claimBucket(ctx context.Context, store *rustfs.Client, bucket, owner string
 		return fmt.Errorf("create bucket: %w", err)
 	}
 	if !created {
-		if err := checkOwner(ctx, store, bucket, owner); err != nil {
+		if _, err = checkOwner(ctx, store, bucket, owner); err != nil {
 			return err
 		}
 	}
-	if err := store.SetBucketOwner(ctx, bucket, owner); err != nil {
+	if err = store.SetBucketOwner(ctx, bucket, owner); err != nil {
 		return fmt.Errorf("tag the bucket's owner: %w", err)
+	}
+	// Two claims of one untagged bucket can both tag it; the tag left standing names the winner.
+	current, err := store.BucketOwner(ctx, bucket)
+	if err != nil {
+		return fmt.Errorf("read the bucket's owner: %w", err)
+	}
+	if current != owner {
+		return errBucketTaken
 	}
 	return nil
 }
 
-// removeBucket deletes the owner's bucket with everything in it, then its users, group and policy,
-// and the users of keys, which may have missed the group. A bucket of another owner stays whole.
+// removeBucket revokes the users of keys, which may have missed the group, then removes the
+// owner's group, policy and bucket with everything in it. The bucket goes last: while it stands, its
+// owner tag shows the group and policy are the owner's, and once it is gone a bucket of that name,
+// with its own group and policy, may already belong to someone else. A bucket of another owner
+// stays whole.
 func removeBucket(ctx context.Context, store *rustfs.Client, owner, bucket string, keys []string) error {
-	policy := bucketPolicy(bucket)
-	if err := checkOwner(ctx, store, bucket, owner); err != nil {
-		return err
-	}
-	if err := store.DeleteBucket(ctx, bucket); err != nil {
-		return fmt.Errorf("delete bucket: %w", err)
-	}
-	if err := revokeMembers(ctx, store, policy, nil); err != nil {
-		return err
-	}
 	for _, key := range keys {
 		if err := store.RemoveUser(ctx, key); err != nil {
 			return fmt.Errorf("revoke application keys: %w", err)
 		}
+	}
+	exists, err := checkOwner(ctx, store, bucket, owner)
+	if err != nil || !exists {
+		return err
+	}
+	policy := bucketPolicy(bucket)
+	if err := revokeMembers(ctx, store, policy, nil); err != nil {
+		return err
 	}
 	if err := store.RemoveGroup(ctx, policy); err != nil {
 		return fmt.Errorf("remove the key group: %w", err)
@@ -107,33 +116,36 @@ func removeBucket(ctx context.Context, store *rustfs.Client, owner, bucket strin
 	if err := store.RemovePolicy(ctx, policy); err != nil {
 		return fmt.Errorf("remove the bucket policy: %w", err)
 	}
+	if err := store.DeleteBucket(ctx, bucket); err != nil {
+		return fmt.Errorf("delete bucket: %w", err)
+	}
 	return nil
 }
 
-// checkOwner refuses a bucket tagged for another owner, or untagged and holding objects; a missing
-// bucket is the owner's, already deleted.
-func checkOwner(ctx context.Context, store *rustfs.Client, bucket, owner string) error {
+// checkOwner reports whether the bucket exists, and refuses one tagged for another owner or
+// untagged and holding objects.
+func checkOwner(ctx context.Context, store *rustfs.Client, bucket, owner string) (bool, error) {
 	current, err := store.BucketOwner(ctx, bucket)
 	if refused, ok := errors.AsType[*rustfs.Error](err); ok && refused.Code == codeNoSuchBucket {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("read the bucket's owner: %w", err)
+		return false, fmt.Errorf("read the bucket's owner: %w", err)
 	}
 	if current != "" {
 		if current != owner {
-			return errBucketTaken
+			return true, errBucketTaken
 		}
-		return nil
+		return true, nil
 	}
 	empty, err := store.BucketEmpty(ctx, bucket)
 	if err != nil {
-		return fmt.Errorf("read the bucket's objects: %w", err)
+		return true, fmt.Errorf("read the bucket's objects: %w", err)
 	}
 	if !empty {
-		return errBucketTaken
+		return true, errBucketTaken
 	}
-	return nil
+	return true, nil
 }
 
 // revokeMembers removes every user of group whose access key keep does not hold.

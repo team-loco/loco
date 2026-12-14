@@ -181,6 +181,14 @@ loco-object-store
 {{- printf "%s-s3-%s" (index . 0).Release.Name (index . 1) -}}
 {{- end -}}
 
+{{/* The Secret of the bucket hosts' certificate: objectStore.existingTLSSecret, else the chart's own Certificate. certManager.existingTLSSecret covers the app wildcard only. */}}
 {{- define "loco-worker.objectStoreTLSSecret" -}}
-{{- default (printf "%s-tls" (include "loco-worker.objectStoreCertificate" .)) (index . 0).Values.certManager.existingTLSSecret -}}
+{{- $values := (index . 0).Values -}}
+{{- if $values.objectStore.existingTLSSecret -}}
+{{- $values.objectStore.existingTLSSecret -}}
+{{- else if $values.certManager.existingTLSSecret -}}
+{{- fail "objectStore.enabled with certManager.existingTLSSecret needs objectStore.existingTLSSecret, a Secret covering *.s3.<region>.<app domain>" -}}
+{{- else -}}
+{{- printf "%s-tls" (include "loco-worker.objectStoreCertificate" .) -}}
+{{- end -}}
 {{- end -}}

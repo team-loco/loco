@@ -23,6 +23,8 @@ import (
 
 const (
 	bucketRetry = 30 * time.Second
+	// bucketTakenRetry is how soon a bucket refused for another resource's bucket checks again.
+	bucketTakenRetry = 5 * time.Minute
 	// A pool that hangs holds a bucket worker for at most bucketSyncTimeout.
 	bucketHTTPTimeout = 10 * time.Second
 	bucketSyncTimeout = time.Minute
@@ -34,10 +36,7 @@ const (
 	bucketSyncSpan  = "placement.bucket.sync"
 )
 
-var (
-	errNoObjectStore = errors.New("this cluster runs no object store for buckets")
-	bucketHTTP       = &http.Client{Timeout: bucketHTTPTimeout}
-)
+var errNoObjectStore = errors.New("this cluster runs no object store for buckets")
 
 // ObjectStoreConfig is where the controller reaches the cluster's shared RustFS pool; a zero
 // Endpoint means the cluster has none.
@@ -47,6 +46,14 @@ type ObjectStoreConfig struct {
 	RootSecret string
 	// Region is the region the pool signs requests for.
 	Region string
+	// HTTP is the client of the pool's API.
+	HTTP *http.Client
+}
+
+// NewObjectStoreHTTP returns the client the controller reaches the pool with; a call that hangs
+// ends after ten seconds.
+func NewObjectStoreHTTP() *http.Client {
+	return &http.Client{Timeout: bucketHTTPTimeout}
 }
 
 // reconcileBucket makes the pool hold the bucket, its quota and expiry rules, its policy and the
@@ -85,7 +92,7 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	if errors.Is(err, errBucketTaken) {
 		setPlacementProblem(app, locov1alpha1.ProblemConfigError,
 			fmt.Sprintf("bucket name %q holds another resource's bucket", app.Spec.BucketSpec.BucketName))
-		return ctrl.Result{RequeueAfter: bucketRepairPeriod}, nil
+		return ctrl.Result{RequeueAfter: bucketTakenRetry}, nil
 	}
 	if err != nil {
 		serving := servesCurrentRevision(app)
@@ -99,10 +106,15 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 }
 
-// servesCurrentRevision reports whether the pool holds the revision the placement names.
-func servesCurrentRevision(app *locov1alpha1.Placement) bool {
+// revisionDeployed reports whether the pool holds the revision the placement names.
+func revisionDeployed(app *locov1alpha1.Placement) bool {
 	rollout := app.Status.Rollout
-	return rollout != nil && rollout.Available && rollout.DeployedRevision == app.Status.ObservedPlacementRevision
+	return rollout != nil && rollout.DeployedRevision == app.Status.ObservedPlacementRevision
+}
+
+// servesCurrentRevision reports whether the bucket is available at the revision the placement names.
+func servesCurrentRevision(app *locov1alpha1.Placement) bool {
+	return revisionDeployed(app) && app.Status.Rollout.Available
 }
 
 // deleteBucket removes the bucket with its objects, users and policy from the pool. A bucket of
@@ -112,6 +124,10 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 		return nil
 	}
 	if r.ObjectStore.Endpoint == "" {
+		if !revisionDeployed(app) {
+			// The pool never held it, so nothing outlives the Placement.
+			return nil
+		}
 		return errNoObjectStore
 	}
 	store, err := r.objectStore(ctx)
@@ -175,7 +191,7 @@ func (r *PlacementReconciler) objectStore(ctx context.Context) (*rustfs.Client, 
 		return nil, fmt.Errorf("read the object store's root keys: %w", err)
 	}
 	return rustfs.New(r.ObjectStore.Endpoint, r.ObjectStore.Region,
-		string(secret.Data[rootAccessKey]), string(secret.Data[rootSecretKey]), bucketHTTP), nil
+		string(secret.Data[rootAccessKey]), string(secret.Data[rootSecretKey]), r.ObjectStore.HTTP), nil
 }
 
 // ensureObjectStoreRoot generates the pool's root keys once; the pool's pods start with them.

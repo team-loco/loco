@@ -32,7 +32,9 @@ var _ = Describe("Bucket queue", func() {
 		Expect(err).NotTo(HaveOccurred())
 		r := &PlacementReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), Scheme: mgr.GetScheme(),
 			LocoNamespace: testNamespace, Gateway: testGateway, Telemetry: testTelemetry(),
-			ObjectStore: ObjectStoreConfig{Endpoint: hung.URL, RootSecret: testRootSecret, Region: testRegion}}
+			ObjectStore: ObjectStoreConfig{
+				Endpoint: hung.URL, RootSecret: testRootSecret, Region: testRegion, HTTP: NewObjectStoreHTTP(),
+			}}
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 		managerCtx, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)

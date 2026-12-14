@@ -23,7 +23,7 @@ const (
 func newTestStore(t *testing.T) (*fakeRustFS, *rustfs.Client) {
 	t.Helper()
 	fake, endpoint := newFakeRustFS(t)
-	return fake, rustfs.New(endpoint, testRegion, fakeRootAccessKey, fakeRootSecretKey, bucketHTTP)
+	return fake, rustfs.New(endpoint, testRegion, fakeRootAccessKey, fakeRootSecretKey, NewObjectStoreHTTP())
 }
 
 func TestSyncBucketSetsQuotaRulesPolicyAndLiveKeys(t *testing.T) {
@@ -202,5 +202,36 @@ func TestRemoveBucketRevokesKeysOutsideTheGroup(t *testing.T) {
 	}
 	if _, ok := fake.state().users["stranded"]; ok {
 		t.Error("a key the group missed outlived its bucket")
+	}
+}
+
+func TestSyncBucketLosesAConcurrentClaim(t *testing.T) {
+	fake, store := newTestStore(t)
+	fake.setRival(testOtherOwner)
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	err := syncBucket(t.Context(), store, testOwner, spec, []bucketKeyPair{{testCurrentKey, testCurrentSecret}})
+	if !errors.Is(err, errBucketTaken) {
+		t.Fatalf("sync error = %v, want errBucketTaken", err)
+	}
+	if users := fake.state().users; len(users) != 0 {
+		t.Errorf("the losing claim granted keys: %v", users)
+	}
+}
+
+func TestRemoveBucketLeavesASameNameGroupAndPolicyWithoutItsBucket(t *testing.T) {
+	fake, store := newTestStore(t)
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	otherKeys := []bucketKeyPair{{testOtherKey, "secret"}}
+	if err := syncBucket(t.Context(), store, testOtherOwner, spec, otherKeys); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	fake.dropBucket(testBucketName)
+	if err := removeBucket(t.Context(), store, testOwner, testBucketName, []string{testCurrentKey}); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	state := fake.state()
+	name := bucketPolicy(testBucketName)
+	if state.policies[name] == "" || len(state.groups[name].members) != 1 {
+		t.Errorf("removing a missing bucket touched the same-name group or policy: %+v", state)
 	}
 }

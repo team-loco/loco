@@ -15,8 +15,8 @@ const (
 	// Buckets fall due at slots spread evenly across the period by UID, so 100,000 buckets cost
 	// about five syncs a second.
 	bucketRepairPeriod = 6 * time.Hour
-	// bucketFirstLookWindow spreads a started controller's first read of each bucket's keys, so a
-	// restart with 100,000 buckets reads about 55 Secrets a second instead of all at once.
+	// bucketFirstLookWindow spreads a started controller's first read of each bucket's keys: a
+	// restart with 100,000 buckets reads about 55 Secrets a second.
 	bucketFirstLookWindow = 30 * time.Minute
 )
 
@@ -72,11 +72,9 @@ func (s *bucketSchedule) plan(app *locov1alpha1.Placement, now time.Time) bucket
 	last, synced := s.last[app.UID]
 	s.mu.Unlock()
 
-	rollout := app.Status.Rollout
-	deployed := rollout != nil && rollout.DeployedRevision == app.Status.ObservedPlacementRevision
-	failed := rollout != nil && rollout.Problem != nil
+	failed := app.Status.Rollout != nil && app.Status.Rollout.Problem != nil
 	switch {
-	case !deployed:
+	case !revisionDeployed(app):
 		plan.reason = syncUndeployed
 	case failed:
 		plan.reason = syncFailed

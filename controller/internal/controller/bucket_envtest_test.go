@@ -9,6 +9,7 @@ import (
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	testingclock "k8s.io/utils/clock/testing"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -77,12 +78,14 @@ func newBucketFixtureFor(name, bucket string) *bucketFixture {
 	DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, staged))).To(Succeed()) })
 	ensureTestRootSecret()
 
-	fake, endpoint := newFakeRustFS(GinkgoT())
+	fake, endpoint := newFakeRustFS(GinkgoTB())
 	clock := testingclock.NewFakePassiveClock(bucketStart)
 	r := &PlacementReconciler{
 		LocoNamespace: testNamespace, Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(),
 		Gateway: testGateway, Telemetry: testTelemetry(), Clock: clock, HealthyAfter: time.Minute,
-		ObjectStore: ObjectStoreConfig{Endpoint: endpoint, RootSecret: testRootSecret, Region: testRegion},
+		ObjectStore: ObjectStoreConfig{
+			Endpoint: endpoint, RootSecret: testRootSecret, Region: testRegion, HTTP: NewObjectStoreHTTP(),
+		},
 	}
 	f := &bucketFixture{app: app, r: r, fake: fake, clock: clock}
 	DeferCleanup(func() { f.delete() })
@@ -263,6 +266,28 @@ var _ = Describe("Bucket placements", func() {
 			To(Equal("cannot delete the bucket: " + errNoObjectStore.Error()))
 		Expect(f.fake.state().buckets).To(HaveKey("bucket-storeoff"))
 		f.r.ObjectStore = endpoint
+	})
+
+	It("lets a bucket the pool never held go on a cluster without an object store", func() {
+		f := newBucketFixture("neverheld")
+		f.fake.setFailing("PUT bucket", true)
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeZero())
+		f.r.ObjectStore = ObjectStoreConfig{}
+		f.delete()
+	})
+
+	It("gives an environment of buckets alone no network policies", func() {
+		f := newBucketFixture("policyless")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		_, err = f.r.reconcileEnvironment(ctx, ctrl.Request{Name: f.app.Namespace})
+		Expect(err).NotTo(HaveOccurred())
+		var policies networkingv1.NetworkPolicyList
+		Expect(k8sClient.List(ctx, &policies, client.InNamespace(f.app.Namespace))).To(Succeed())
+		Expect(policies.Items).To(BeEmpty())
 	})
 
 	It("generates the pool's root keys once", func() {
