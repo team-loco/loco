@@ -16,8 +16,8 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { deploysLabel, mergeMarkers } from "@/lib/deploy-markers";
-import { MarkerTag } from "@/components/design/MarkerTag";
+import { deploysLabel, mergeMarkers, type MarkerDetail } from "@/lib/deploy-markers";
+import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { formatPercent, quarterAxis } from "@/lib/compute-chart";
 import { type LimitStep, limitAt } from "@/lib/limit-history";
 import { trafficAxis } from "@/lib/traffic";
@@ -36,12 +36,9 @@ export interface ChartSeries {
 	points: { t: number; v: number }[];
 }
 
-export interface ChartMarker {
+export interface ChartMarker extends MarkerDetail {
 	t: number;
-	label: string;
-	count: number;
-	tip: string;
-	title: string;
+	titles: string[];
 	color: string;
 }
 
@@ -80,7 +77,18 @@ function DeployMarkers({ markers, from, to }: { markers: ChartMarker[]; from: nu
 			{mergeMarkers(spots, left, right).map((g) => (
 				<g key={g.t}>
 					<line x1={g.x} x2={g.x} y1={area.y} y2={area.y + area.height} stroke="var(--fg4)" strokeDasharray="3 3" />
-					<MarkerTag start={g.start} y={area.y} width={g.width} height={LABEL_HEIGHT_PX} label={g.label} tip={g.tip} />
+					{g.label === "" ? (
+						<MarkerHit x={g.x} y={area.y} height={area.height} tip={g.tip} />
+					) : (
+						<MarkerTag
+							start={g.start}
+							y={area.y}
+							width={g.width}
+							height={LABEL_HEIGHT_PX}
+							label={g.label}
+							tip={g.tip}
+						/>
+					)}
 				</g>
 			))}
 		</g>
@@ -123,7 +131,11 @@ function MetricEvents({
 							>
 								<span className="mt-1.5 size-2 shrink-0 rounded-[2px]" style={{ background: marker.color }} />
 								<span className="flex min-w-0 flex-col gap-0.5">
-									<span className="break-words whitespace-normal">{marker.title}</span>
+									<span className="flex flex-wrap gap-x-2 break-words whitespace-normal">
+										{marker.titles.map((name) => (
+											<span key={name}>{name}</span>
+										))}
+									</span>
 									<time dateTime={new Date(marker.t).toISOString()} className="text-sm text-fg3 tabular-nums">
 										{formatDateTime(marker.t, true, false, timePref)}
 									</time>

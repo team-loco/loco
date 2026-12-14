@@ -4,7 +4,7 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { CartesianGrid, ComposedChart, Line, XAxis, YAxis, usePlotArea } from "recharts";
 
-import { MarkerTag } from "@/components/design/MarkerTag";
+import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
@@ -63,9 +63,7 @@ function ChartAnnotations({
 	const yAt = (value: number) => area.y + area.height * (1 - value / max);
 	const xAt = (ms: number) => area.x + ((ms - from) / Math.max(1, to - from)) * area.width;
 	const inRange = mergeMarkers(
-		markers
-			.filter((m) => m.ms >= from && m.ms <= to)
-			.map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count, tip: m.tip })),
+		markers.filter((m) => m.ms >= from && m.ms <= to).map((m) => ({ ...m, x: xAt(m.ms) })),
 		area.x,
 		area.x + area.width,
 	);
@@ -98,17 +96,21 @@ function ChartAnnotations({
 					strokeDasharray="3 3"
 				/>
 			))}
-			{inRange.map((m) => (
-				<MarkerTag
-					key={m.x}
-					start={m.start}
-					y={area.y - MARKER_BAND}
-					width={m.width}
-					height={LABEL_HEIGHT}
-					label={m.label}
-					tip={m.tip}
-				/>
-			))}
+			{inRange.map((m) =>
+				m.label === "" ? (
+					<MarkerHit key={m.x} x={m.x} y={area.y - MARKER_BAND} height={area.height + MARKER_BAND} tip={m.tip} />
+				) : (
+					<MarkerTag
+						key={m.x}
+						start={m.start}
+						y={area.y - MARKER_BAND}
+						width={m.width}
+						height={LABEL_HEIGHT}
+						label={m.label}
+						tip={m.tip}
+					/>
+				),
+			)}
 			<path d={limitPath} fill="none" stroke={ERR_LINE} strokeDasharray="4 4" strokeWidth={1} />
 			{GRID_FRACTIONS.slice(0, -1).map((q) => (
 				<text key={q} x={area.x + 2} y={yAt(max * q) - 4} fill="var(--fg4)">

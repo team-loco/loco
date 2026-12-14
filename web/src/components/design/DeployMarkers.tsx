@@ -18,7 +18,7 @@ export function DeployMarkers({ markers }: { markers: DeployMarker[] }) {
 						<TooltipTrigger
 							render={<span />}
 							tabIndex={0}
-							aria-label={marker.tip.replace("\n", ", ")}
+							aria-label={marker.tip.replaceAll("\n\n", ". ").replaceAll("\n", " ")}
 							data-slot="deploy-marker"
 							data-failed={marker.failed ? "" : undefined}
 							className={cn(

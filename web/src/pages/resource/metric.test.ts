@@ -97,6 +97,6 @@ describe("deploymentMarkers", () => {
 			{ ms: NOW_MS, label: "3 deploys", count: 3 },
 			{ ms: NOW_MS, label: "01234567", count: 1 },
 		]);
-		expect(markers[0]?.tip).toContain("v2");
+		expect(markers[0]?.entries.flat()).toContain("Image v2");
 	});
 });
