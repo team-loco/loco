@@ -2,11 +2,8 @@ package apps
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
 	"testing"
-	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -37,37 +34,7 @@ func TestATimedOutDeployKeepsThePreviousVersionServing(t *testing.T) {
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	previous := regionStatus(t, w, app).GetDeploymentId()
 	resourceID := w.ResourceID(t, app)
-	gateway, err := p.GatewayService(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	const poller = "e2e-deploy-timeout-poller"
-	request := fmt.Sprintf(
-		`wget -q -T 2 -O /dev/null --header "Host: %s" "http://%s.%s.svc.cluster.local/"`,
-		host,
-		gateway,
-		p.Namespace,
-	)
-	p.StartPod(t, platform.ProbePod{Namespace: p.Namespace, Name: poller, Command: []string{
-		"sh",
-		"-c",
-		fmt.Sprintf(
-			`until %s; do sleep 1; done; while :; do if %s; then echo ok; else echo fail; fi; sleep 0.2; done`,
-			request,
-			request,
-		),
-	}})
-	p.DeleteOnCleanup(t, "-n", p.Namespace, "pod", poller)
-	platform.Eventually(t, time.Minute, "requests before the failed deploy", func(ctx context.Context) error {
-		logs, logErr := p.Kubectl(ctx, "-n", p.Namespace, "logs", poller)
-		if logErr != nil {
-			return logErr
-		}
-		if strings.Count(logs, "ok") < 10 {
-			return errors.New("waiting for ten successful requests")
-		}
-		return nil
-	})
+	requests := startPoller(t, p.Namespace, "e2e-deploy-timeout-poller", gatewayURL(t), host)
 	crashing := withImage(file.Services[app], p.CrashingImage)
 	crashing.Env = map[string]string{versionModeKey: "crashing"}
 	crashing.Deploy = &locofile.Deploy{Restart: locofile.RestartAlways, Timeout: new(int32(locofile.MinDeployTimeout))}
@@ -131,12 +98,8 @@ func TestATimedOutDeployKeepsThePreviousVersionServing(t *testing.T) {
 		previous,
 	)
 	requireServingReplicas(t, getDeployment(t, failed.GetId()), previous, 2)
-	logs, err := p.Kubectl(t.Context(), "-n", p.Namespace, "logs", poller)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(logs, "fail") {
-		t.Fatalf("requests failed during the failed deploy:\n%s", logs)
+	if lost := requests().failures; lost != 0 {
+		t.Fatalf("%d requests failed during the failed deploy", lost)
 	}
 }
 
