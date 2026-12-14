@@ -65,7 +65,7 @@ function ChartAnnotations({
 	const inRange = mergeMarkers(
 		markers
 			.filter((m) => m.ms >= from && m.ms <= to)
-			.map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count, tip: m.tip })),
+			.map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count, failed: m.failed, entries: m.entries })),
 		area.x,
 		area.x + area.width,
 	);

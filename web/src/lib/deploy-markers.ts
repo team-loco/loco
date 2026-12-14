@@ -28,7 +28,7 @@ export interface DeploySummary {
 	names: string[];
 	moreNames: number;
 	/** The bucket's deployment when it holds exactly one. */
-	only: { version: string; resource: string; createdMs: number; failed: boolean } | undefined;
+	only: { version: string; imageLabel: string; resource: string; createdMs: number; failed: boolean } | undefined;
 }
 
 /** The summary of each bucket with a mean creation time. */
@@ -49,6 +49,7 @@ export function deploySummaries(buckets: readonly DeploymentBucket[]): DeploySum
 						? undefined
 						: {
 								version: only.image === "" ? only.id.slice(0, SHORT_ID) : imageTag(only.image),
+								imageLabel: only.image === "" ? "Deployment" : "Image",
 								resource: only.resourceName,
 								createdMs: tsMs(only.createdAt),
 								failed: only.status === DeploymentStatus.FAILED,
@@ -68,44 +69,81 @@ export function deploysLabel(count: number): string {
 	return `${formatCount(count)} ${count === 1 ? "deploy" : "deploys"}`;
 }
 
+/** Lines describing one deployment in a marker's tip. */
+export type TipEntry = readonly string[];
+
+/** The most deployments a marker's tip lists. */
+export const TIP_ENTRIES = 3;
+
+/** Lines a bucket contributes to a marker's tip, most recent first. */
+function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
+	if (s.only === undefined) return s.names.map((name) => [`Resource ${name}`]);
+	const lines = [`Resource ${s.only.resource}`, `${s.only.imageLabel} ${s.only.version}`];
+	const verb = s.only.failed ? "Failed" : "Deployed";
+	return [[...lines, `${verb} ${formatRelative(s.only.createdMs, nowMs, { past: true })}`]];
+}
+
+/** What hovering a marker shows: the deployment count, then the first few deployments and how many more there are. */
+export function groupTip(count: number, failed: number, entries: readonly TipEntry[]): string {
+	const shown = entries.slice(0, TIP_ENTRIES);
+	const header = count === 1 ? [] : [deploysLabel(count), ...(failed > 0 ? [`${formatCount(failed)} failed`] : []), ""];
+	const rest = count - shown.length;
+	const more = rest > 0 ? ["", `and ${formatCount(rest)} more`] : [];
+	return [...header, ...shown.flatMap((entry, i) => (i === 0 ? entry : ["", ...entry])), ...more].join("\n");
+}
+
 export interface MarkerSpot {
 	/** The line's position in pixels. */
 	x: number;
 	label: string;
 	/** The deployments the marker stands for. */
 	count: number;
-	/** What hovering the marker shows. */
-	tip: string;
+	failed: number;
+	/** The deployments the tip lists, most recent first. */
+	entries: readonly TipEntry[];
 }
 
-/** A marker with the box its label fills. */
-export type PlacedMarker<T extends MarkerSpot> = T & { start: number; width: number };
+/** A marker with the box its label fills and what hovering it shows. A label that would cover the one before it is empty. */
+export type PlacedMarker<T extends MarkerSpot> = T & { start: number; width: number; tip: string };
 
-/** Merges markers whose labels would overlap into one at the first line, labelled with their deployment count and tipped with each one's tip. Each label sits right of its line, or left of it past three quarters of the plot, inside [left, right]. */
+/** Lines closer than this many pixels draw as one. */
+export const MERGE_PX = 3;
+
+/** Merges markers whose lines fall within MERGE_PX of the group's first line into one labelled with the combined deployment count. Each label sits right of its line, or left of it past three quarters of the plot, inside [left, right]. */
 export function mergeMarkers<T extends MarkerSpot>(
 	spots: readonly T[],
 	left: number,
 	right: number,
 ): PlacedMarker<T>[] {
-	const place = (spot: T): PlacedMarker<T> => {
-		const width = spot.label.length * LABEL_CHAR_PX + LABEL_PAD_PX * 2;
-		const flip = (spot.x - left) / Math.max(1, right - left) > FLIP_SHARE;
-		const at = flip ? spot.x - width - LABEL_OFFSET_PX : spot.x + LABEL_OFFSET_PX;
-		return { ...spot, width, start: Math.max(left, Math.min(at, right - width)) };
-	};
-	const merged: PlacedMarker<T>[] = [];
+	const groups: T[] = [];
 	for (const spot of spots.toSorted((a, b) => a.x - b.x)) {
-		let next = place(spot);
-		let prev = merged.at(-1);
-		while (prev !== undefined && prev.start + prev.width + LABEL_GAP_PX > Math.min(next.start, next.x)) {
-			merged.pop();
-			const count = prev.count + next.count;
-			next = place({ ...prev, count, label: deploysLabel(count), tip: `${prev.tip}\n\n${next.tip}` });
-			prev = merged.at(-1);
+		const prev = groups.at(-1);
+		if (prev === undefined || spot.x - prev.x >= MERGE_PX) {
+			groups.push(spot);
+			continue;
 		}
-		merged.push(next);
+		const count = prev.count + spot.count;
+		groups[groups.length - 1] = {
+			...prev,
+			count,
+			failed: prev.failed + spot.failed,
+			label: deploysLabel(count),
+			entries: [...spot.entries, ...prev.entries],
+		};
 	}
-	return merged;
+	let edge = -Infinity;
+	return groups.map((group) => {
+		const place = (label: string) => {
+			const width = label.length * LABEL_CHAR_PX + LABEL_PAD_PX * 2;
+			const flip = (group.x - left) / Math.max(1, right - left) > FLIP_SHARE;
+			const at = flip ? group.x - width - LABEL_OFFSET_PX : group.x + LABEL_OFFSET_PX;
+			return { label, width, start: Math.max(left, Math.min(at, right - width)) };
+		};
+		let box = place(group.label);
+		if (box.start < edge + LABEL_GAP_PX) box = place("");
+		else edge = box.start + box.width;
+		return { ...group, ...box, tip: groupTip(group.count, group.failed, group.entries) };
+	});
 }
 
 export interface DeployMarker {
@@ -133,11 +171,13 @@ export function deployMarkers(
 
 /** What hovering a bucket's marker shows. */
 export function markerTip(s: DeploySummary, nowMs: number): string {
-	if (s.only !== undefined) {
-		const verb = s.only.failed ? "failed" : "deployed";
-		return `${s.only.version}, ${s.only.resource}\n${verb} ${formatRelative(s.only.createdMs, nowMs, { past: true })}`;
-	}
-	const more = s.moreNames > 0 ? ` +${s.moreNames.toString()}` : "";
-	const failed = s.failed > 0 ? `, ${s.failed.toString()} failed` : "";
-	return `${s.count.toString()} deploys${failed}\n${s.names.join(", ")}${more}`;
+	return groupTip(s.count, s.failed, summaryEntries(s, nowMs));
+}
+
+/** The marker fields a chart merges: count, failed count and the tip's entries. */
+export function markerSpot(
+	s: DeploySummary,
+	nowMs: number,
+): Pick<MarkerSpot, "label" | "count" | "failed" | "entries"> {
+	return { label: summaryLabel(s), count: s.count, failed: s.failed, entries: summaryEntries(s, nowMs) };
 }

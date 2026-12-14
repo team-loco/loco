@@ -16,7 +16,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
-import { deploysLabel, mergeMarkers } from "@/lib/deploy-markers";
+import { deploysLabel, mergeMarkers, type TipEntry } from "@/lib/deploy-markers";
 import { MarkerTag } from "@/components/design/MarkerTag";
 import { formatPercent, quarterAxis } from "@/lib/compute-chart";
 import { type LimitStep, limitAt } from "@/lib/limit-history";
@@ -40,7 +40,8 @@ export interface ChartMarker {
 	t: number;
 	label: string;
 	count: number;
-	tip: string;
+	failed: number;
+	entries: readonly TipEntry[];
 	title: string;
 	color: string;
 }
