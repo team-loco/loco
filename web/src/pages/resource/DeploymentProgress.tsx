@@ -376,12 +376,13 @@ function ProgressPanel({
 				<Collapsible open={openStep !== null}>
 					<CollapsibleContent>
 						<div className="flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line ring-inset">
-							{(detailNote !== "" || (openRegion === undefined && detailLink !== null)) && (
-								<div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-									{detailNote !== "" && (
-										<p className="m-0 min-w-0 flex-1 text-[12.5px] text-fg2 [overflow-wrap:anywhere]">{detailNote}</p>
-									)}
-									{openRegion === undefined && detailLink}
+							{detailNote !== "" && (
+								<p className="m-0 min-w-0 text-[12.5px] text-fg2 [overflow-wrap:anywhere]">{detailNote}</p>
+							)}
+							{shownStep === "build" && (
+								<div className="flex items-center justify-between gap-3">
+									<h3 className="m-0 text-[12px] font-medium text-fg3">Build log</h3>
+									{detailLink}
 								</div>
 							)}
 							{shownStep === "build" && build !== undefined && <BuildLog build={build} workspaceId={workspaceId} />}
