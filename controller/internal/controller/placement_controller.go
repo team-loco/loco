@@ -201,6 +201,9 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	if err := tracing.Step(ctx, finalizerSpan, func(ctx context.Context) error {
 		return r.ensureFinalizer(ctx, app)
 	}); err != nil {
+		if apierrors.IsConflict(err) {
+			return ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
+		}
 		return ctrl.Result{}, err
 	}
 
@@ -488,7 +491,8 @@ func (r *PlacementReconciler) ensureFinalizer(ctx context.Context, app *locov1al
 	}
 	original := app.DeepCopy()
 	controllerutil.AddFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup)
-	patch := client.MergeFrom(original)
+	// The patch replaces the whole finalizers list; the lock turns a stale list into a conflict.
+	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, app, patch); err != nil {
 		return fmt.Errorf("add finalizer: %w", err)
 	}
@@ -518,8 +522,13 @@ func (r *PlacementReconciler) handleDeletion(
 
 	original := app.DeepCopy()
 	controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup)
-	patch := client.MergeFrom(original)
+	// The patch replaces the whole finalizers list; the lock turns a stale list (the garbage collector
+	// removing foregroundDeletion after our read) into a conflict instead of a refused write.
+	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, app, patch); err != nil {
+		if apierrors.IsConflict(err) {
+			return ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
+		}
 		return ctrl.Result{}, fmt.Errorf("remove finalizer: %w", err)
 	}
 	slog.InfoContext(ctx, "removed finalizer", "finalizer", locov1alpha1.FinalizerAppResourcesCleanup)
