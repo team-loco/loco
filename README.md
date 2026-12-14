@@ -1,71 +1,123 @@
 <p align="center">
-  <img src="web/public/logo.svg" alt="Loco" width="240">
-</p>
-
-<p align="center"><strong>Deploy from your terminal. Run on Kubernetes.</strong></p>
-
-<p align="center">
-Loco is an open-source, self-hostable platform that builds, deploys and scales containerized applications on Kubernetes. It is fully open source under the MIT license.
+  <img src="web/public/logo.svg" alt="Loco" width="180">
 </p>
 
 <p align="center">
+  <strong>Deploy to every region. Trace every request. Own every server.</strong>
+</p>
+
+<p align="center">
+  <a href="https://loco.build/">Website</a> ·
   <a href="https://docs.loco.build/">Docs</a> ·
-  <a href="#quick-start">Install</a> ·
-  <a href="#self-hosting">Self-host</a> ·
-  <a href="#contributing">Contributing</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#deploy-with-a-coding-agent">Coding agents</a> ·
+  <a href="#self-hosting">Self-hosting</a>
 </p>
 
-## About
+Loco is an open-source application platform you can host on your own Kubernetes clusters. Deploy from a local directory, a [GitHub repository](https://docs.loco.build/deployment/loco-yaml/#deploy-from-github) or a public container image. Loco handles builds, HTTPS and rollouts across regions.
 
-You deploy with the `loco` CLI from an application directory, then use the dashboard to inspect what is running. Loco turns each service into Kubernetes workloads, routing, certificates and telemetry, so a team ships containers without writing Kubernetes manifests. It suits application teams that want a deploy workflow on their own clusters, and operators who run that platform for them.
+When checkout slows down after a deploy, the dashboard shows which regions are running the new version. Trace a request through your services and roll back if you need to.
 
-Loco runs as multi-tenant SaaS, as a dedicated installation or self-hosted. See [deployment modes](https://docs.loco.build/deployment/modes/) for who operates each one.
-
-## Features
-
-- Deploy source with `loco deploy`, from a `Dockerfile` or with [Railpack](https://railpack.com) when there is none, from a GitHub repository with `--repo` or a `loco.yaml` `repo`, or deploy a public image with `--image`. See [install](https://docs.loco.build/getting-started/install/) and [connect](https://docs.loco.build/getting-started/connect/).
-- Keep services, regions, sizing and domains in a [`loco.yaml`](https://docs.loco.build/deployment/loco-yaml/) and preview changes with `loco infra plan`.
-- Run jobs on a schedule or on request from the same file's `jobs:` section; list their runs, start one now or pause the schedule with `loco resource runs`, `run` and `pause`.
-- Separate staging and production with [environments](https://docs.loco.build/deployment/environments/) that have their own configuration and secrets.
-- Give public services a hostname under an app domain, with HTTPS routing. Private services accept traffic only from inside their workspace.
-- Keep secrets per environment with `loco secret`; services read them through `${{ secrets.NAME }}` in their variables, and no command prints a value.
-- Scale replicas, CPU and memory with `loco resource scale`, or autoscale on CPU or memory.
-- Read logs, metrics and traces in the dashboard and the CLI. See [application operations](https://docs.loco.build/operations/applications/).
-- Control access with organizations, workspaces and roles, and deploy from CI with scoped API tokens. See [organizations and access](https://docs.loco.build/operations/access/).
-- Send platform events to your own HTTP endpoints with [webhooks](https://docs.loco.build/operations/webhooks/).
+<p align="center">
+  <a href="https://staging.loco.build/media/loco-tour-v3.mp4">
+    <img src="web/public/media/loco-tour-v3.jpg" width="720" alt="Loco dashboard comparing a storefront's services and jobs in production and staging">
+    <br>
+    Watch the storefront demo (1:08)
+  </a>
+</p>
 
 ## Quick start
 
-Install the CLI on Linux or macOS (amd64 or arm64), sign in, and deploy the application in the current directory. Loco builds it from its `Dockerfile`, or with Railpack when it has none.
+Use your team's Loco instance or [run one locally](#contributing). If your workspace has several environments, set `LOCO_ENV` to the one you want to deploy to.
 
-```sh
-curl -fsSL https://loco.build/install.sh | sh
-loco login
-loco deploy --name web --port 8080 --yes
+1. [Install the CLI](https://docs.loco.build/getting-started/install/) on macOS or Linux. Replace the example URLs with your instance's API and dashboard URLs.
+
+   ```sh
+   curl -fsSL https://loco.build/install.sh | sh
+   loco login --host https://api.example.com --web-host https://app.example.com
+   ```
+
+2. From an app directory without a `loco.yaml`, deploy a web service. Replace `8080` with your app's port.
+
+   ```sh
+   loco deploy --name web --port 8080 --wait
+   ```
+
+   Review the plan and confirm. Loco builds from your `Dockerfile` or uses [Railpack](https://railpack.com/) if you don't have one. The CLI prints the public URL and follows the rollout until the app is ready.
+
+3. Open the URL, check the deployment and follow the logs.
+
+   ```sh
+   loco resource status web
+   loco logs web --follow
+   ```
+
+## Deploy with a coding agent
+
+After signing in, open your app's repository in your coding agent and paste this prompt.
+
+```text
+Read https://loco.build/skills.md and deploy this app to my current Loco instance.
+Check which port the app listens on and show me the plan before deploying.
+After I confirm, check the rollout and give me the public URL.
 ```
 
-Run `loco help` to list the commands your installed release supports.
+Agents can also read the [documentation index](https://docs.loco.build/llms.txt) or the [full docs](https://docs.loco.build/llms-full.txt) as Markdown.
+
+## Run a private API in two regions
+
+To run a storefront's API close to its callers, put this `loco.yaml` in the API's source directory. Replace the example regions with codes from `loco region list`.
+
+```yaml
+version: 1
+partial: storefront
+services:
+  api:
+    port: 8080
+    regions:
+      us-ca-1: { cpu: 250m, memory: 512Mi, replicas: { min: 2, max: 2 } }
+      us-va-1: { cpu: 250m, memory: 512Mi, replicas: { min: 1, max: 1 } }
+```
+
+Preview the changes, then deploy to both regions.
+
+```sh
+loco infra plan
+loco deploy --wait
+```
+
+In this example, Loco builds one image and runs two replicas in California and one in Virginia. The API stays private because the file omits `domains`. In both regions, the storefront can call `http://api` to reach the replicas in its own environment and cluster.
+
+The same [`loco.yaml`](https://docs.loco.build/deployment/loco-yaml/) can define background workers, scheduled jobs and separate settings for staging and production.
+
+## Trace a slow checkout
+
+Open **Metrics** in the dashboard and compare response times by region. Select a spike and choose **View logs** to see what happened in that region at that time. For a closer look, use the CLI.
+
+| What to check | Command |
+| --- | --- |
+| Which services are using the most CPU or memory? | `loco metrics` |
+| What errors did the web service log? | `loco logs web --query 'level:error'` |
+| Which part of a request took the longest? | `loco trace list`, then `loco trace get <trace-id>` |
+| Which version was running before the slowdown? | `loco deployment list web` |
+
+To [roll back](https://docs.loco.build/operations/applications/), run `loco deployment rollback <id> --wait` with the earlier deployment's ID. Loco restores its image, settings and variables in the regions where it ran.
 
 ## Self-hosting
 
-Self-hosting puts the control plane and the worker clusters under your team's control. This repository has the Helm charts for the control plane and worker clusters. The [self-hosting guide](https://docs.loco.build/operations/self-hosting/) lists the supported Kubernetes versions, installation inputs and upgrade steps.
+Loco's control plane runs the platform API and dashboard. You can put it on the same Kubernetes cluster as your apps or connect worker clusters in multiple regions. Each region's gateway routes traffic directly to your apps. If the control plane goes offline, running apps keep serving requests while new deployments wait.
 
-## Documentation
-
-- [Documentation](https://docs.loco.build/)
-- [Architecture](https://docs.loco.build/reference/architecture/)
-- [`loco.yaml` reference](https://docs.loco.build/deployment/loco-yaml/)
-
-### For agents
-
-- [`AGENTS.md`](AGENTS.md): repository layout, commands, and rules for contributors
-- [`skills.md`](https://loco.build/skills.md): instructions for deploying an application to Loco
-- [`llms.txt`](https://docs.loco.build/llms.txt) and [`llms-full.txt`](https://docs.loco.build/llms-full.txt): the documentation as Markdown
+Check the [cluster requirements](https://docs.loco.build/operations/self-hosting/), then follow the [installation guide](https://docs.loco.build/reference/installation/). The operator CLI, `locoadm`, generates a Git repository that Flux uses to install Loco. See the [example repository](examples/gitops/) and [architecture guide](https://docs.loco.build/reference/architecture/).
 
 ## Contributing
 
-Issues and pull requests are welcome. Install [mise](https://mise.jdx.dev/getting-started.html), then run `mise run setup` to install the pinned tools, web dependencies and git hooks. `mise tasks` lists the build, test and lint tasks. [Local development](https://docs.loco.build/contributing/development/) covers running the platform on your machine.
+Install [mise](https://mise.jdx.dev/getting-started.html) and Docker or OrbStack. Clone this repository and start Loco from its root directory.
 
-## License
+```sh
+mise run setup
+mise run dev
+```
 
-Loco is released under the [MIT License](LICENSE).
+Run `mise run stack` to find the local URLs. See [local development](https://docs.loco.build/contributing/development/) for sign-in instructions and [AGENTS.md](AGENTS.md) for the repository layout and contribution guidelines.
+
+Loco is available under the [MIT License](LICENSE).
