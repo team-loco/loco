@@ -84,6 +84,11 @@ export function ProblemBanner({
 			<div className="flex min-w-0 flex-col gap-1">
 				<span className="text-[14px] font-[550]">{reason ?? problem.message}</span>
 				{sub !== "" && <span className="text-[13px] text-fg3">{sub}</span>}
+				{problem.detail !== "" && (
+					<span className="font-mono text-[12px] whitespace-pre-wrap text-fg2 [overflow-wrap:anywhere]">
+						{problem.detail}
+					</span>
+				)}
 			</div>
 			<LogPreview
 				label="Last log lines"
@@ -93,7 +98,7 @@ export function ProblemBanner({
 				query={problem.logsQuery}
 				at={maybeTsMs(problem.since)}
 				href={problemLogsHref(logsHref, deployment)}
-				empty={problem.detail === "" ? "No logs around this problem" : problem.detail}
+				empty="No logs around this problem"
 			/>
 		</div>
 	);

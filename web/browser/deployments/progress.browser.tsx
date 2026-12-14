@@ -379,7 +379,7 @@ test("a failing rollout keeps its log lines on screen while newer lines load", a
 	holdLaterLogs(f);
 	await renderProgress(f);
 	const lines = panel("Deploy failing").getByLabelText("Last log lines", { exact: true });
-	await expectLinesKeptThroughReload(f, lines, "Process exited with code 1");
+	await expectLinesKeptThroughReload(f, lines, "No logs around this problem");
 });
 
 test("the incident card keeps its log lines on screen while newer lines load", async () => {
