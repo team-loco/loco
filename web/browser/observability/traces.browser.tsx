@@ -223,13 +223,26 @@ test("recent trace searches persist per view and support pinning and individual 
 		await expect.element(hint).toBeVisible();
 		await expect
 			.element(page.elementLocator(hint.element().parentElement!))
-			.toMatchTextContent(/duration:>500\s*compare/);
+			.toMatchTextContent(/duration:>500\s*spans:>5\s*compare/);
 		await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
 		await search().fill("");
 		await userEvent.keyboard("{Escape}");
 		await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
 	} finally {
 		vi.useRealTimers();
+	}
+});
+
+test("the filter box offers span name and span count with count comparisons", async () => {
+	const { api } = traceApi();
+	await renderTraces(api);
+	await search().click();
+	const suggestions = page.getByRole("listbox", { name: "Suggestions" });
+	await expect.element(suggestions.getByRole("option", { name: /^span\s*Span name/ })).toBeVisible();
+	await expect.element(suggestions.getByRole("option", { name: /^spans\s*Span count/ })).toBeVisible();
+	await search().fill("spans:");
+	for (const value of [">5", ">20", ">50"]) {
+		await expect.element(suggestions.getByRole("option", { name: new RegExp(`^spans:"?${value}"?$`) })).toBeVisible();
 	}
 });
 
