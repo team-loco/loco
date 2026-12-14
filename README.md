@@ -39,7 +39,7 @@ curl -fsSL https://loco.build/install.sh | sh
 loco login
 ```
 
-For a web app without a `loco.yaml`, run this from the app's directory. Replace `8080` with the port your app listens on.
+For a web app without a [`loco.yaml`](https://docs.loco.build/deployment/loco-yaml/), run this from the app's directory. Replace `8080` with the port your app listens on.
 
 ```sh
 loco deploy --name web --port 8080 --wait
@@ -59,7 +59,7 @@ The agent follows the [deployment guide](https://loco.build/skills.md) to instal
 
 ## Run a private API in two regions
 
-To run a storefront's API close to its callers, put this `loco.yaml` in the API's source directory. Replace the example regions with codes from `loco region list`.
+To run a storefront's API close to its callers, put this [`loco.yaml`](https://docs.loco.build/deployment/loco-yaml/) in the API's source directory. Replace the example regions with codes from `loco region list`.
 
 ```yaml
 version: 1
