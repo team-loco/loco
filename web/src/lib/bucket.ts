@@ -90,6 +90,15 @@ export function regionEndpoint(domain: string | null): string | null {
 	return domain === null || dot < 0 ? null : `https://${domain.slice(dot + 1)}`;
 }
 
+/** The region's S3 endpoint a client connects to: the bucket's S3_ENDPOINT output when its outputs are loaded, else its address without the bucket's name. */
+export function s3Endpoint(outputs: readonly { key: string; value: string }[], domain: string | null): string | null {
+	const output = outputs.find((o) => o.key === "S3_ENDPOINT")?.value ?? "";
+	return output === "" ? regionEndpoint(domain) : output;
+}
+
+/** What the bucket's delete dialog and danger zone say it deletes. */
+export const BUCKET_DELETE_TEXT = "Deletes the bucket and its objects in every environment. This can't be undone.";
+
 /** The env block of a service that reads every variable of the bucket by reference. */
 export function locoYamlSnippet(slug: string): string {
 	const ref = (key: string) => `\${{ ${slug}.${key} }}`;

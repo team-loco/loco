@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
@@ -271,7 +272,8 @@ export function JobsGroup({
 		bucketCount: PAST_BUCKETS,
 		nowMs,
 	});
-	const activities = new Map((activity.data?.jobs ?? []).map((c) => [c.resourceId, c]));
+	const activityJobs = activity.data?.jobs;
+	const activities = useMemo(() => new Map((activityJobs ?? []).map((c) => [c.resourceId, c])), [activityJobs]);
 	const rows = buildRows(
 		resources,
 		resources.map(() => []),
@@ -279,8 +281,9 @@ export function JobsGroup({
 		environment.id,
 	);
 	const sorting = [view.state.sort];
+	const cols = useMemo(() => columns(environment, activities, nowMs, pref), [environment, activities, nowMs, pref]);
 	const table = useDataTable("dashboard-jobs", {
-		columns: columns(environment, activities, nowMs, pref),
+		columns: cols,
 		data: rows,
 		getRowId: (row) => row.resource.id,
 		...serverSorting(sorting, (sort) => void view.setState({ sort, page: null })),

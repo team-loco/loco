@@ -12,6 +12,7 @@ import {
 	maxSizeText,
 	parseMaxSize,
 	regionEndpoint,
+	s3Endpoint,
 	ttfbMillis,
 } from "./bucket";
 
@@ -73,4 +74,11 @@ test("stored bytes read in binary units like the limit", () => {
 	expect(formatBinary(1536)).toBe("1.5 KiB");
 	expect(formatBinary(10 * 2 ** 30)).toBe("10 GiB");
 	expect(formatBinary(1_000_000_000)).toBe("953.7 MiB");
+});
+
+test("the endpoint is the S3_ENDPOINT output, else the bucket's address without its name", () => {
+	const outputs = [{ key: "S3_ENDPOINT", value: "https://s3.us-ca-1.example.test" }];
+	expect(s3Endpoint(outputs, "uploads-3fa1.s3.us-ca-1.example.test")).toBe("https://s3.us-ca-1.example.test");
+	expect(s3Endpoint([], "uploads-3fa1.s3.us-ca-1.example.test")).toBe("https://s3.us-ca-1.example.test");
+	expect(s3Endpoint([{ key: "S3_ENDPOINT", value: "" }], null)).toBeNull();
 });

@@ -12,9 +12,14 @@ function fill(used: number): string {
 	return used >= WARN_AT ? "bg-warn" : "bg-foreground";
 }
 
+function noLimitText(first: boolean, failed: boolean): string {
+	const text = failed ? "couldn't read the limit" : "no limit set";
+	return first ? text.charAt(0).toUpperCase() + text.slice(1) : `, ${text}`;
+}
+
 /** What the bucket stores against its size limit. */
 export function StorageMeter({ storage }: { storage: BucketStorage }) {
-	const { sizeBytes, objects, limitBytes, loading, limitLoading } = storage;
+	const { sizeBytes, objects, limitBytes, loading, limitLoading, limitFailed } = storage;
 	if (loading || limitLoading)
 		return <Skeleton role="status" aria-label="Loading storage" className="h-[74px] w-full rounded-card" />;
 	const limit = limitBytes === undefined ? undefined : Number(limitBytes);
@@ -28,7 +33,7 @@ export function StorageMeter({ storage }: { storage: BucketStorage }) {
 				</span>
 				<span className="text-[13px] text-fg3">
 					{objects === undefined ? "" : `${formatCount(objects)} ${objects === 1 ? "object" : "objects"}`}
-					{limit === undefined && (objects === undefined ? "No limit set" : ", no limit set")}
+					{limit === undefined && noLimitText(objects === undefined, limitFailed)}
 				</span>
 			</div>
 			{used !== undefined && (

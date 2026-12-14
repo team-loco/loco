@@ -29,7 +29,7 @@ const COPY_KEY = "link";
 export function ObjectDrawer({
 	resourceId,
 	environmentId,
-	canDelete,
+	canDeleteObjects,
 	objectKey,
 	entry,
 	previous,
@@ -41,7 +41,7 @@ export function ObjectDrawer({
 	resourceId: string;
 	environmentId: string;
 	/** Whether the caller can delete objects, which needs write access; a link needs read. */
-	canDelete: boolean;
+	canDeleteObjects: boolean;
 	/** The open object's key; null keeps the drawer closed. */
 	objectKey: string | null;
 	/** The listed object with that key, when it is among the loaded entries. */
@@ -200,8 +200,8 @@ export function ObjectDrawer({
 							variant="destructive-outline"
 							size="sm"
 							className="self-start"
-							disabled={!canDelete}
-							title={canDelete ? undefined : NEEDS_WRITE}
+							disabled={!canDeleteObjects}
+							title={canDeleteObjects ? undefined : NEEDS_WRITE}
 							onClick={() => {
 								setConfirming(true);
 							}}

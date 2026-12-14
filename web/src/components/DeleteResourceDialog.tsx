@@ -1,5 +1,6 @@
 import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { BUCKET_DELETE_TEXT } from "@/lib/bucket";
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { InlineCode } from "@/components/design/InlineCode";
 
@@ -24,7 +25,7 @@ export function DeleteResourceDialog({
 	const running = resource.environmentStatuses.length > 0 ? "It is running. " : "";
 	const text =
 		resource.type === ResourceType.BUCKET
-			? "Deletes the bucket and its objects in every environment. This can't be undone."
+			? BUCKET_DELETE_TEXT
 			: `${running}Deleting it stops its compute right away and releases its domains in every environment. Its logs, metrics and traces may stay queryable for a while. This can't be undone.`;
 	return (
 		<ConfirmDeleteDialog

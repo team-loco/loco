@@ -75,3 +75,13 @@ test("a rule for a folder no live rule covers deletes what was never due, and a 
 		deletesSooner([create(BucketExpiryRuleSchema, { prefix: "", days: 5 })], [{ prefix: "a", days: "5" }]),
 	).toEqual([]);
 });
+
+test("a rule for every object names the folders whose own rule already expires as soon", () => {
+	const rules = [
+		create(BucketExpiryRuleSchema, { prefix: "tmp/", days: 3 }),
+		create(BucketExpiryRuleSchema, { prefix: "logs/", days: 30 }),
+	];
+	expect(deletesSooner(rules, [{ prefix: "", days: "10" }])).toEqual([
+		"Deletes every object older than 10 days, except under tmp/, which already expire as soon.",
+	]);
+});

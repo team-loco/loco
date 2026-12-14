@@ -148,10 +148,14 @@ export function VersionCell({ row }: { row: ListRow }) {
 	return cell === undefined || cell.image === "" ? <Mono text={null} /> : <ImageRef image={cell.image} />;
 }
 
+/** A job runs on a schedule and a bucket on no replicas, so neither has ready replicas to count. */
+function hasNoReplicaCount(cell: EnvCell): boolean {
+	return cell.schedule !== undefined || cell.bucketRegion !== undefined;
+}
+
 export function ReplicasCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
-	if (cell === undefined || cell.schedule !== undefined || cell.bucketRegion !== undefined)
-		return <Mono text={replicasLabel(row)} />;
+	if (cell === undefined || hasNoReplicaCount(cell)) return <Mono text={replicasLabel(row)} />;
 	return <Mono text={`${cell.ready.toString()}/${cell.desired.toString()}`} />;
 }
 

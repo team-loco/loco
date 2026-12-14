@@ -239,7 +239,9 @@ test("a bucket without metrics shows dashes", async () => {
 	});
 	await setup("dashboard", desktop, api);
 	const row = page.getByRole("table", { name: "Buckets", exact: true }).getByRole("row").filter({ hasText: "uploads" });
-	await expect.element(row.getByText("—", { exact: true }).first()).toBeVisible();
+	const dashes = row.getByText("—", { exact: true });
+	await expect.element(dashes).toHaveLength(3);
+	for (const dash of dashes.elements()) expect(dash.classList.contains("text-fg4")).toBe(true);
 	await expect.element(row.getByText("12.4 GiB")).not.toBeInTheDocument();
 });
 
@@ -269,14 +271,12 @@ test("the bucket row menu browses, copies the address and the endpoint and opens
 	}
 });
 
-test("a bucket without an address offers nothing to copy", async () => {
+test("a bucket without an address has nothing to copy", async () => {
 	await setup("dashboard", desktop, groupsApi([bucketResource("bkt-1", "uploads", "")]));
 	await page.getByRole("button", { name: "Actions for uploads", exact: true }).click();
 	await expect.element(page.getByRole("menuitem", { name: "Browse objects", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("menuitem", { name: "Copy S3 endpoint", exact: true })).not.toBeInTheDocument();
-	await expect
-		.element(page.getByRole("menuitem", { name: "Copy bucket address", exact: true }))
-		.not.toBeInTheDocument();
+	for (const name of ["Copy S3 endpoint", "Copy bucket address"])
+		await expect.element(page.getByRole("menuitem", { name, exact: true })).toHaveAttribute("aria-disabled", "true");
 });
 
 test("deleting a bucket from its row asks for the name and says what goes", async () => {
@@ -429,4 +429,17 @@ test("Browse objects in a bucket's row menu opens the bucket with its browser op
 	await page.getByRole("menuitem", { name: "Browse objects", exact: true }).click();
 	expect(router.state.location.pathname).toMatch(/\/resource\/bkt-1$/);
 	expect(new URLSearchParams(router.state.location.search).get("browse")).toBe("1");
+});
+
+test("returning to an earlier filter opens its first page, not the page it was left on", async () => {
+	await setup("dashboard", desktop, groupsApi([...manyServices, job, bucket]));
+	const services = page.getByRole("table", { name: "Services", exact: true });
+	await page.getByRole("button", { name: "Next page" }).first().click();
+	await expect.element(services.getByText("service-29", { exact: true })).toBeVisible();
+	const search = page.getByPlaceholder("Search name, image, version");
+	await search.fill("service-2");
+	await expect.element(services.getByText("service-20", { exact: true })).toBeVisible();
+	await search.fill("");
+	await expect.element(services.getByText("service-00", { exact: true })).toBeVisible();
+	await expect.element(services.getByText("service-29", { exact: true })).not.toBeInTheDocument();
 });

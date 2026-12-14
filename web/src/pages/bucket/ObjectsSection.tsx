@@ -1,3 +1,4 @@
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { FolderOpenIcon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
@@ -9,7 +10,6 @@ import { formatCount } from "@/lib/format";
 
 import { ObjectBrowser } from "./ObjectBrowser";
 import { folderPath } from "./object-path";
-import type { BucketSectionProps } from "./section-props";
 import { useBucketStorage } from "./useBucketStorage";
 
 const OBJECT_PARAMS = {
@@ -25,7 +25,15 @@ function gateTitle(count: number | undefined, sizeBytes: number | undefined): st
 }
 
 /** The bucket's objects: its size and count until you ask, then one folder at a time. */
-export function ObjectsSection({ resource, environmentId, canWrite }: BucketSectionProps) {
+export function ObjectsSection({
+	resource,
+	environmentId,
+	canWrite,
+}: {
+	resource: Resource;
+	environmentId: string;
+	canWrite: boolean;
+}) {
 	const [{ browse, path, obj }, setParams] = useQueryStates(OBJECT_PARAMS, { history: "replace" });
 	const gate = useBucketStorage(resource, environmentId);
 	const folder = folderPath(path);
@@ -49,7 +57,7 @@ export function ObjectsSection({ resource, environmentId, canWrite }: BucketSect
 					key={folder}
 					resource={resource}
 					environmentId={environmentId}
-					canDelete={canWrite}
+					canDeleteObjects={canWrite}
 					path={folder}
 					objectKey={obj}
 					onPath={(next) => {

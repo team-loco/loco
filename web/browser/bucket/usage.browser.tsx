@@ -147,7 +147,7 @@ test("data transfer reads bytes per step, with the time to first byte beside it"
 	const api = usageApi({ requests: 10, bytesOut: 1_800_000, bytesIn: 900_000, p50: 12, p95: 1500 });
 	await page.viewport(1400, 900);
 	await renderSections(api, { query: "?range=24h" });
-	const transfer = page.getByRole("group", { name: "Data transfer, last 24h" });
+	const transfer = page.getByRole("group", { name: "Data transfer (KB, MB, GB), last 24h" });
 	await expect.element(transfer.getByText("Out")).toBeVisible();
 	const element = transfer.element();
 	await expect.poll(() => timeLabels(element).length).toBe(4);

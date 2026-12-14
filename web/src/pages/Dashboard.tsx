@@ -153,7 +153,6 @@ export function Dashboard() {
 					<ResourceGroups
 						orgId={orgId}
 						workspaceId={workspaceId}
-						environment={active}
 						title="Resources"
 						actions={
 							<Button

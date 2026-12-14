@@ -1,6 +1,6 @@
 import type { BucketObject, ListBucketObjectsResponse } from "@gen/loco/resource/v1/resource_pb";
 
-import { formatBytes } from "@/lib/traffic";
+import { formatBinary } from "@/lib/bucket";
 import { formatCount, pluralize } from "@/lib/format";
 import { maybeTsMs } from "@/lib/time";
 
@@ -61,9 +61,9 @@ export function neighbours(entries: readonly ObjectEntry[], key: string): { prev
 	return { ...(previous === undefined ? {} : { previous }), ...(next === undefined ? {} : { next }) };
 }
 
-/** A size as "13.3 GB (13,300,000,000 bytes)". */
+/** A size as "12.4 GiB (13,300,000,000 bytes)". */
 export function sizeWithBytes(bytes: bigint): string {
-	return `${formatBytes(Number(bytes))} (${formatCount(Number(bytes))} bytes)`;
+	return `${formatBinary(Number(bytes))} (${formatCount(Number(bytes))} bytes)`;
 }
 
 /** How long a link made at `nowMs` works until `expiresMs`, such as "1 hour" or "15 minutes"; null when the API gave no expiry. */

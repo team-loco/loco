@@ -122,7 +122,12 @@ export function Connection({
 					outputs={outputs}
 					showHeading={false}
 					secretValue={
-						<SecretKey key={keysMadeAt} resourceId={resource.id} environmentId={environmentId} canWrite={canWrite} />
+						<SecretKey
+							key={`${environmentId}:${keysMadeAt ?? ""}`}
+							resourceId={resource.id}
+							environmentId={environmentId}
+							canWrite={canWrite}
+						/>
 					}
 				/>
 			)}

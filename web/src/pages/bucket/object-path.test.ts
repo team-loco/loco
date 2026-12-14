@@ -57,7 +57,7 @@ test("the neighbours of an object are the objects around it, skipping folders", 
 });
 
 test("a size reads in units and in bytes", () => {
-	expect(sizeWithBytes(1_234_567n)).toBe("1.2 MB (1,234,567 bytes)");
+	expect(sizeWithBytes(1_234_567n)).toBe("1.2 MiB (1,234,567 bytes)");
 	expect(sizeWithBytes(12n)).toBe("12 B (12 bytes)");
 });
 

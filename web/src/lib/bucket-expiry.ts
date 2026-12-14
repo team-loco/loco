@@ -83,13 +83,17 @@ function expiryAge(rules: readonly BucketExpiryRule[], folder: string): number |
 	return days.length === 0 ? undefined : Math.min(...days);
 }
 
-/** What the new rules delete that the live rules do not yet: a rule for a folder no live rule covers, or with fewer days than every live rule that covers its folder. Each is worded as the CLI's plan words it. Call only when `rulesValid`. */
+/** What the new rules delete that the live rules do not yet: a rule for a folder no live rule covers, or with fewer days than every live rule that covers its folder. Each is worded as the CLI's plan words it; a rule for every object names the folders whose own rule is already as short. Call only when `rulesValid`. */
 export function deletesSooner(live: readonly BucketExpiryRule[], rules: readonly RuleDraft[]): string[] {
 	return rulesToSpec(rules).flatMap((rule) => {
 		const before = expiryAge(live, rule.prefix);
 		if (before !== undefined && before <= rule.days) return [];
-		const what = rule.prefix === "" ? "every object" : `the objects under ${rule.prefix}`;
-		return [`Deletes ${what} older than ${pluralize(rule.days, "day")}.`];
+		const age = pluralize(rule.days, "day");
+		if (rule.prefix !== "") return [`Deletes the objects under ${rule.prefix} older than ${age}.`];
+		const covered = live.filter((liveRule) => liveRule.prefix !== "" && liveRule.days <= rule.days);
+		if (covered.length === 0) return [`Deletes every object older than ${age}.`];
+		const folders = covered.map((liveRule) => liveRule.prefix).join(", ");
+		return [`Deletes every object older than ${age}, except under ${folders}, which already expire as soon.`];
 	});
 }
 

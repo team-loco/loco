@@ -1,4 +1,3 @@
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { useEffect, type ReactNode } from "react";
@@ -54,26 +53,26 @@ function ServicesGroup({ view, group, drafts }: { view: ResourceView; group: Res
 export function ResourceGroups({
 	orgId,
 	workspaceId,
-	environment,
 	title,
 	actions,
 }: {
 	orgId: string;
 	workspaceId: string;
-	environment: Environment;
 	title: string;
 	actions?: ReactNode;
 }) {
 	const view = useResourceView(orgId, workspaceId);
+	const environment = view.cells.active;
 	const { type } = view.filter;
+	const wants = (kind: string) => type === ALL || type === kind;
 	const { setState } = view;
 	const stalePage = view.state.page.length > 0;
 	useEffect(() => {
 		if (stalePage) void setState({ page: null });
 	}, [stalePage, setState]);
-	const showServicesGroup = type === ALL || type === "service";
-	const showJobsGroup = (type === ALL || type === "job") && !view.draftsOnly;
-	const showBucketsGroup = type === ALL || type === "bucket";
+	const showServicesGroup = wants("service");
+	const showJobsGroup = wants("job") && !view.draftsOnly;
+	const showBucketsGroup = wants("bucket");
 	const services = useResourceGroup(
 		view.listInput(ResourceType.SERVICE, GROUP_PAGE_SIZES.service),
 		showServicesGroup && !view.draftsOnly,
@@ -101,7 +100,8 @@ export function ResourceGroups({
 	const failed = listed.some((group) => group.query.error !== null);
 	const rowCount = listed.reduce((sum, group) => sum + group.resources.length, drafts.length);
 	const count = listed.reduce((sum, group) => sum + (group.total ?? 0), drafts.length);
-	const nothingMatches = !loading && !failed && rowCount === 0;
+	const settled = !loading && !failed;
+	const nothingMatches = settled && rowCount === 0;
 	return (
 		<ResourcesCard
 			view={view}
@@ -114,8 +114,10 @@ export function ResourceGroups({
 			{!nothingMatches && (
 				<>
 					{showServicesGroup && <ServicesGroup view={view} group={services} drafts={serviceDrafts} />}
-					{showJobsGroup && <JobsGroup view={view} environment={environment} group={jobs} />}
-					{showBucketsGroup && (
+					{showJobsGroup && environment !== undefined && (
+						<JobsGroup view={view} environment={environment} group={jobs} />
+					)}
+					{showBucketsGroup && environment !== undefined && (
 						<BucketsGroup view={view} environment={environment} group={buckets} drafts={bucketDrafts} />
 					)}
 				</>

@@ -135,6 +135,8 @@ export type ResourceGroup = ReturnType<typeof useResourceGroup>;
 export function useResourceGroup(input: ResourcesInput, wanted: boolean, defaultSize: number) {
 	const resetKey = JSON.stringify(input);
 	const [paging, setPaging] = useState({ key: resetKey, tokens: [] as string[], size: defaultSize });
+	// A changed key drops the stored page, so coming back to an earlier filter opens its first page.
+	if (paging.key !== resetKey) setPaging({ key: resetKey, tokens: [], size: paging.size });
 	const { tokens, size } = paging.key === resetKey ? paging : { tokens: [] as string[], size: paging.size };
 	const query = useConnectQuery(
 		listWorkspaceResources,

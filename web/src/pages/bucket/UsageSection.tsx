@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { formatBytes, formatCompact } from "@/lib/traffic";
 
 import { USAGE_RANGES, USAGE_RANGE_VALUES, formatLatency, hasUsage, usageRows } from "./bucket-metrics";
-import type { BucketSectionProps } from "./section-props";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { StorageMeter } from "./StorageMeter";
 import { type ChartSeries, UsageChart } from "./UsageChart";
 import { useBucketStorage } from "./useBucketStorage";
@@ -63,7 +63,14 @@ const CHARTS: ChartSpec[] = [
 		format: formatLatency,
 		className: "",
 	},
-	{ title: "Data transfer", source: "traffic", series: TRANSFER, kind: "lines", format: formatBytes, className: "" },
+	{
+		title: "Data transfer (KB, MB, GB)",
+		source: "traffic",
+		series: TRANSFER,
+		kind: "lines",
+		format: formatBytes,
+		className: "",
+	},
 	{ title: "Stored size", source: "size", series: STORED_SIZE, kind: "lines", format: formatBinary, className: "" },
 	{ title: "Objects", source: "objects", series: STORED_OBJECTS, kind: "lines", format: formatCount, className: "" },
 ];
@@ -74,7 +81,7 @@ const metricsRpc = ObservabilityService.method.queryMetrics;
 const RANGE_PARAMS = { range: parseAsStringLiteral(USAGE_RANGE_VALUES).withDefault("7d") };
 
 /** Requests by outcome, latency and data transfer of the bucket over a range. */
-export function UsageSection({ resource, environmentId }: BucketSectionProps) {
+export function UsageSection({ resource, environmentId }: { resource: Resource; environmentId: string }) {
 	const [{ range }, setParams] = useQueryStates(RANGE_PARAMS, { history: "replace" });
 	const { spanMs, stepMs } = USAGE_RANGES.find((r) => r.value === range) ?? USAGE_RANGES[1];
 	const transport = useTransport();

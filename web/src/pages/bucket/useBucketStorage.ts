@@ -19,6 +19,8 @@ export interface BucketStorage {
 	limitBytes: bigint | undefined;
 	/** Whether the limit may still come from the current deployment, which is loading. */
 	limitLoading: boolean;
+	/** Whether the current deployment, the only other source of the limit, could not be read. */
+	limitFailed: boolean;
 }
 
 /** The bucket's stored size and object count from its usage gauges, and the size limit in force. */
@@ -59,5 +61,6 @@ export function useBucketStorage(resource: Resource, environmentId: string): Buc
 		objects: latestGauge(objects?.data),
 		limitBytes: own ?? deployed,
 		limitLoading: own === undefined && deployments.some((query) => query.isPending),
+		limitFailed: own === undefined && deployed === undefined && deployments.some((query) => query.isError),
 	};
 }

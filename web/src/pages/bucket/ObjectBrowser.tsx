@@ -14,7 +14,7 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { Spinner } from "@/components/design/Spinner";
 import { TimeAgo } from "@/components/design/TableCells";
 import { useNow } from "@/hooks/useNow";
-import { formatBytes } from "@/lib/traffic";
+import { formatBinary } from "@/lib/bucket";
 
 import { ObjectDrawer } from "./ObjectDrawer";
 import { ObjectIcon } from "./ObjectIcon";
@@ -43,7 +43,7 @@ function columns(nowMs: number): DataColumn<ObjectEntry>[] {
 			meta: { fit: true, align: "end" },
 			cell: ({ row }) => (
 				<span className="font-mono text-[12px] text-fg2">
-					{row.original.kind === "object" ? formatBytes(Number(row.original.sizeBytes)) : "—"}
+					{row.original.kind === "object" ? formatBinary(Number(row.original.sizeBytes)) : "—"}
 				</span>
 			),
 		},
@@ -68,7 +68,7 @@ function columns(nowMs: number): DataColumn<ObjectEntry>[] {
 export function ObjectBrowser({
 	resource,
 	environmentId,
-	canDelete,
+	canDeleteObjects,
 	path,
 	objectKey,
 	onPath,
@@ -77,7 +77,7 @@ export function ObjectBrowser({
 	resource: Resource;
 	environmentId: string;
 	/** Whether the caller can delete objects, which needs write access; listing and links need read. */
-	canDelete: boolean;
+	canDeleteObjects: boolean;
 	path: string;
 	objectKey: string | null;
 	onPath: (path: string) => void;
@@ -206,7 +206,7 @@ export function ObjectBrowser({
 			<ObjectDrawer
 				resourceId={resource.id}
 				environmentId={environmentId}
-				canDelete={canDelete}
+				canDeleteObjects={canDeleteObjects}
 				objectKey={objectKey}
 				entry={open?.kind === "object" ? open : undefined}
 				previous={around.previous}

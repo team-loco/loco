@@ -100,15 +100,13 @@ test("an object opens a drawer with its key, size and time and steps to its neig
 	await page.getByRole("row", { name: "Details for cat.png" }).click();
 	const drawer = page.getByRole("dialog");
 	await expect.element(drawer.getByText("photos/cat.png")).toBeVisible();
-	await expect.element(drawer.getByText("1.2 MB (1,234,567 bytes)")).toBeVisible();
+	await expect.element(drawer.getByText("1.2 MiB (1,234,567 bytes)")).toBeVisible();
 	await expect.element(drawer.getByText("Last modified")).toBeVisible();
 	await expect.element(drawer.getByText("3h ago", { exact: false })).toBeVisible();
-	await expect.element(drawer.getByText("Content type")).not.toBeInTheDocument();
-	await expect.element(drawer.getByText("ETag")).not.toBeInTheDocument();
 	expect(param("obj")).toBe("photos/cat.png");
 	await expect.element(drawer.getByRole("button", { name: "Previous object" })).toBeDisabled();
 	await drawer.getByRole("button", { name: "Next object" }).click();
-	await expect.element(drawer.getByText("2.0 KB (2,000 bytes)")).toBeVisible();
+	await expect.element(drawer.getByText("2 KiB (2,000 bytes)")).toBeVisible();
 	await expect.element(drawer.getByRole("button", { name: "Next object" })).toBeDisabled();
 });
 

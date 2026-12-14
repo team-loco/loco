@@ -5,7 +5,6 @@ import {
 	ArrowLeftIcon,
 	EllipsisIcon,
 	KeyRoundIcon,
-	CopyIcon,
 	PlugIcon,
 	Settings2Icon,
 	Trash2Icon,
@@ -33,13 +32,12 @@ import { Page } from "@/components/design/Page";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey } from "@/hooks/workspace-resources";
-import { bucketAddress, configuredBucket } from "@/lib/bucket";
+import { bucketAddress, configuredBucket, s3Endpoint } from "@/lib/bucket";
 import { describeRules } from "@/lib/bucket-expiry";
 import { toastConnectError } from "@/lib/error-handler";
 import { environmentDomain, environmentStatus } from "@/lib/resource-status";
@@ -50,7 +48,8 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 
 import { BucketSettingsView } from "./BucketSettings";
-import { dayLabel, failureMessage, s3Endpoint } from "./bucket-page";
+import { dayLabel, failureMessage } from "./bucket-page";
+import { BucketCopyItems } from "./BucketCopyItems";
 import { Connection } from "./Connection";
 import { FactsStrip } from "./FactsStrip";
 import { ObjectsSection } from "./ObjectsSection";
@@ -58,8 +57,6 @@ import { RotateKeysDialog } from "./RotateKeysDialog";
 import { UsageSection } from "./UsageSection";
 
 const CLOCK_TICK_MS = 60_000;
-const ENDPOINT_KEY = "endpoint";
-const ADDRESS_KEY = "address";
 
 type Modal = "rotate" | "delete";
 
@@ -88,7 +85,6 @@ export function BucketPage({
 	const [modal, setModal] = useState<Modal | null>(null);
 	const [settingsOpened, setSettingsOpened] = useState(tab === "settings");
 	if (tab === "settings" && !settingsOpened) setSettingsOpened(true);
-	const [, copy] = useCopy();
 	const envId = environmentId ?? "";
 	const { environments } = useEnvironments();
 	const envName = environments.find((e) => e.id === environmentId)?.name;
@@ -179,24 +175,7 @@ export function BucketPage({
 							<EllipsisIcon />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
-							<DropdownMenuItem
-								disabled={address === null}
-								onClick={() => {
-									if (address !== null) copy(ADDRESS_KEY, address, withCode`Copied ${address}`);
-								}}
-							>
-								<CopyIcon className="text-fg3" />
-								Copy bucket address
-							</DropdownMenuItem>
-							<DropdownMenuItem
-								disabled={endpoint === null}
-								onClick={() => {
-									if (endpoint !== null) copy(ENDPOINT_KEY, endpoint, withCode`Copied ${endpoint}`);
-								}}
-							>
-								<CopyIcon className="text-fg3" />
-								Copy S3 endpoint
-							</DropdownMenuItem>
+							<BucketCopyItems address={address} endpoint={endpoint} />
 							<DropdownMenuItem
 								disabled={!canWrite || bucket === undefined}
 								title={canWrite ? undefined : NEEDS_WRITE}
@@ -280,8 +259,8 @@ export function BucketPage({
 						expire={describeRules(bucket.expiryRules)}
 						created={dayLabel(maybeTsMs(resource.createdAt), nowMs, pref)}
 					/>
-					<ObjectsSection resource={resource} environmentId={environmentId} canWrite={canWrite} canDelete={canDelete} />
-					<UsageSection resource={resource} environmentId={environmentId} canWrite={canWrite} canDelete={canDelete} />
+					<ObjectsSection resource={resource} environmentId={environmentId} canWrite={canWrite} />
+					<UsageSection resource={resource} environmentId={environmentId} />
 					<Connection resource={resource} environmentId={environmentId} canWrite={canWrite} query={outputsQuery} />
 				</>
 			)}

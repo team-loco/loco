@@ -49,7 +49,7 @@ function RequestsCell({ id }: { id: string }) {
 				<Sparkline values={buckets.loading ? [] : requests} className="h-6.5 max-w-24 text-fg2" />
 			</span>
 			<span className="min-w-[62px] shrink-0 text-right font-mono text-[12px] whitespace-nowrap">
-				{buckets.loading ? "…" : rateLabel(requests)}
+				{buckets.loading ? "…" : rateLabel(requests) === "—" ? DASH : rateLabel(requests)}
 			</span>
 		</span>
 	);
@@ -65,13 +65,13 @@ function UsageOf({ row, children }: { row: ListRow; children: (id: string) => Re
 	return isDraftRow(row) ? DASH : children(row.resource.id);
 }
 
-function columns(): DataColumn<ListRow>[] {
+function columns(environmentId: string): DataColumn<ListRow>[] {
 	return [
 		{
 			id: "status",
 			header: "Status",
 			size: 120,
-			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.size),
+			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
 			meta: { fit: true, label: "Status" },
 			cell: ({ row }) => <StatusCell row={row.original} />,
 		},
@@ -149,7 +149,7 @@ export function BucketsGroup({
 	const usage = useBucketUsage(workspaceId, environment.id, environmentBucketIds(rows, environment.id));
 	const sorting = [view.state.sort];
 	const data: ListRow[] = [...rows, ...(group.pager.page === 0 ? drafts : [])];
-	const cols = useMemo(() => columns(), []);
+	const cols = useMemo(() => columns(environment.id), [environment.id]);
 	const table = useDataTable("dashboard-buckets", {
 		columns: cols,
 		data,

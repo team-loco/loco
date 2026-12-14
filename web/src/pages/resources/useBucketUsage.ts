@@ -1,5 +1,6 @@
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { BUCKET_METRICS, latestGauge } from "@/lib/bucket";
@@ -44,16 +45,26 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 			enabled: resourceIds.length > 0,
 		}),
 	);
-	const usage = new Map(
-		resourceIds.map((id) => [
-			id,
-			{
-				sizeBytes: latestGauge(size.data, id),
-				objects: latestGauge(objects.data, id),
-				requests: requestRates(gateway.data, id, intervalSeconds),
-				p95Ms: latestP95(gateway.data, id),
-			},
-		]),
+	const sizeData = size.data;
+	const objectsData = objects.data;
+	const gatewayData = gateway.data;
+	const idsKey = resourceIds.join(",");
+	const usage = useMemo(
+		() =>
+			new Map(
+				idsKey === ""
+					? []
+					: idsKey.split(",").map((id) => [
+							id,
+							{
+								sizeBytes: latestGauge(sizeData, id),
+								objects: latestGauge(objectsData, id),
+								requests: requestRates(gatewayData, id, intervalSeconds),
+								p95Ms: latestP95(gatewayData, id),
+							},
+						]),
+			),
+		[idsKey, sizeData, objectsData, gatewayData, intervalSeconds],
 	);
 	const queries = [size, objects, gateway];
 	return {

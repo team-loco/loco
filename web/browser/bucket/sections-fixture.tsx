@@ -108,13 +108,13 @@ export const object = (key: string, size = 1000, modifiedMs = Date.now() - 3 * 3
 });
 
 function Sections({ canWrite }: { canWrite: boolean }) {
-	const props = { resource: bucket, environmentId: "env-1", canWrite, canDelete: canWrite };
+	const props = { resource: bucket, environmentId: "env-1", canWrite };
 	return (
 		<ThemeContext value={staticTheme}>
 			<Toaster />
 			<div style={{ width: 900 }}>
 				<ObjectsSection {...props} />
-				<UsageSection {...props} />
+				<UsageSection resource={bucket} environmentId="env-1" />
 			</div>
 		</ThemeContext>
 	);

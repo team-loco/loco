@@ -73,7 +73,6 @@ test("the draft shows a region, a size limit, expiry rules and the variables the
 	await expect.element(page.getByRole("heading", { name: "Size limit", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Expire objects", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Variables it provides", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("heading", { name: "Networking", exact: true })).not.toBeInTheDocument();
 	const home = page.getByRole("button", { name: `Store in ${REGION}`, exact: true });
 	const east = page.getByRole("button", { name: `Store in ${EAST}`, exact: true });
 	await expect.element(home).toHaveAttribute("aria-pressed", "true");

@@ -2,16 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { EnvironmentStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "bun:test";
 
-import { dayLabel, failureMessage, s3Endpoint } from "./bucket-page";
+import { dayLabel, failureMessage } from "./bucket-page";
 
 const pref = { zone: "utc", clock: "24" } as const;
-
-test("the endpoint is the S3_ENDPOINT output, else the bucket's address without its name", () => {
-	const outputs = [{ key: "S3_ENDPOINT", value: "https://s3.us-ca-1.example.test" }];
-	expect(s3Endpoint(outputs, "uploads-3fa1.s3.us-ca-1.example.test")).toBe("https://s3.us-ca-1.example.test");
-	expect(s3Endpoint([], "uploads-3fa1.s3.us-ca-1.example.test")).toBe("https://s3.us-ca-1.example.test");
-	expect(s3Endpoint([{ key: "S3_ENDPOINT", value: "" }], null)).toBeNull();
-});
 
 test("only a degraded or unavailable bucket has a failure message", () => {
 	const status = (value: ResourceStatus) =>

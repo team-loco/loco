@@ -1,13 +1,23 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { useState } from "react";
 import { BucketExpiryRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceService, ResourceStatus, EnvironmentStatusSchema } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceService,
+	ResourceStatus,
+	EnvironmentStatusSchema,
+	type ListResourceOutputsResponse,
+	type Resource,
+} from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { locoYamlSnippet } from "@/lib/bucket";
+import { Connection } from "@/pages/bucket/Connection";
 import { StorageMeter } from "@/pages/bucket/StorageMeter";
 import { FakeApi, renderApp } from "../fixture";
 import { ADDRESS, bucketFixture, ENDPOINT, KEY_ID, NAME, REGION, renderBucket } from "./bucket-fixture";
@@ -93,7 +103,6 @@ test("the connection section names the endpoint, the region and the bucket an S3
 	await expect.element(connection.getByText(ADDRESS, { exact: true })).toBeVisible();
 	await expect.element(connection.getByText(NAME, { exact: true })).toBeVisible();
 	await expect.element(connection.getByText(REGION, { exact: true })).toBeVisible();
-	await expect.element(page.getByText("path-style", { exact: false })).not.toBeInTheDocument();
 });
 
 test("a reader cannot reveal the secret key", async () => {
@@ -427,7 +436,14 @@ test("rotating keys hides a revealed secret key", async () => {
 });
 
 test("the storage meter shows a loading state, not a missing limit, while the deployment loads", async () => {
-	const storage = { loading: false, limitLoading: true, sizeBytes: 3 * 2 ** 30, objects: 10, limitBytes: undefined };
+	const storage = {
+		loading: false,
+		limitLoading: true,
+		limitFailed: false,
+		sizeBytes: 3 * 2 ** 30,
+		objects: 10,
+		limitBytes: undefined,
+	};
 	await renderApp(<StorageMeter storage={storage} />, { api: new FakeApi() });
 	await expect.element(page.getByRole("status", { name: "Loading storage" })).toBeVisible();
 	await expect.element(page.getByText("No limit set")).not.toBeInTheDocument();
@@ -460,4 +476,60 @@ test("a size limit typed as the bytes it already holds is no edit, and zero is n
 	await expect
 		.element(page.getByText("Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti."))
 		.toBeVisible();
+});
+
+test("the storage meter says it could not read the limit, not that there is none", async () => {
+	const storage = {
+		loading: false,
+		limitLoading: false,
+		limitFailed: true,
+		sizeBytes: 3 * 2 ** 30,
+		objects: 10,
+		limitBytes: undefined,
+	};
+	await renderApp(<StorageMeter storage={storage} />, { api: new FakeApi() });
+	await expect.element(page.getByText("couldn't read the limit", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("no limit set", { exact: false })).not.toBeInTheDocument();
+});
+
+function ConnectionInEnvironments({ resource }: { resource: Resource }) {
+	const [environmentId, setEnvironmentId] = useState("env-1");
+	const query = {
+		data: {
+			resources: [
+				{
+					resourceId: resource.id,
+					outputs: [{ key: "S3_SECRET_ACCESS_KEY", value: "", builtIn: true, secret: true }],
+					keysCreatedAt: timestampFromMs(1000),
+				},
+			],
+		},
+		error: null,
+		isPending: false,
+		isSuccess: true,
+		refetch: vi.fn(),
+	} as unknown as UseQueryResult<ListResourceOutputsResponse, ConnectError>;
+	return (
+		<>
+			<button
+				type="button"
+				onClick={() => {
+					setEnvironmentId("env-2");
+				}}
+			>
+				Switch environment
+			</button>
+			<Connection resource={resource} environmentId={environmentId} canWrite query={query} />
+		</>
+	);
+}
+
+test("a revealed secret key never shows under another environment", async () => {
+	const fixture = bucketFixture();
+	await renderApp(<ConnectionInEnvironments resource={fixture.state.resource} />, { api: fixture.api });
+	await page.getByRole("button", { name: "Show value", exact: true }).click();
+	await expect.element(page.getByText("s3cr3t-value", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Switch environment", exact: true }).click();
+	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Show value", exact: true })).toBeVisible();
 });
