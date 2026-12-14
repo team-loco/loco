@@ -362,7 +362,7 @@ func TestRequestMetricsAuthorizesTheNamedResource(t *testing.T) {
 				callerContext(t, tc.caller),
 				&observabilityv1.QueryRequestMetricsRequest{
 					WorkspaceId:     tc.workspace,
-					ResourceId:      tc.resource,
+					ResourceIds:     []string{tc.resource},
 					EnvironmentId:   testEnvironmentIDForRequestMetrics,
 					StartTime:       timestamppb.New(end.Add(-time.Minute)),
 					EndTime:         timestamppb.New(end),
@@ -512,7 +512,7 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 		}},
 		{"request metrics", 3, func(ctx context.Context, _ string, start, end time.Time) error {
 			_, err := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
-				WorkspaceId: f.workspace.String(), ResourceId: f.resource.String(),
+				WorkspaceId: f.workspace.String(), ResourceIds: []string{f.resource.String()},
 				EnvironmentId: testEnvironmentIDForRequestMetrics, IntervalSeconds: 3600,
 				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
 			})

@@ -335,3 +335,35 @@ func traceIDs(count int) []string {
 	}
 	return ids
 }
+
+func TestRequestMetricsReadOneResourceByPath(t *testing.T) {
+	now := time.Now()
+	resource := "01a11886-e710-7fc9-a6e9-5e0c367f2cd1"
+	other := "01a11886-e710-7fc9-a6e9-5e0c367f2cd2"
+	for name, tc := range map[string]struct {
+		resources []string
+		combine   bool
+		want      error
+	}{
+		"one resource":  {resources: []string{resource}},
+		"no resource":   {want: errProtoRule},
+		"two resources": {resources: []string{resource, other}, want: errRequestMetricsShape},
+		"combine paths": {resources: []string{resource}, combine: true, want: errRequestMetricsShape},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := &observabilityv1.QueryRequestMetricsRequest{
+				WorkspaceId:     testWorkspaceID,
+				EnvironmentId:   testEnvironmentID,
+				ResourceIds:     tc.resources,
+				StartTime:       timestamppb.New(now.Add(-time.Minute)),
+				EndTime:         timestamppb.New(now),
+				IntervalSeconds: 60,
+				CombinePaths:    tc.combine,
+			}
+			err := validated(req, func() error { return ValidateRequestMetricsRequest(req, Limits{MaxBuckets: 1440}) })
+			if !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
+				t.Fatalf("validation = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}

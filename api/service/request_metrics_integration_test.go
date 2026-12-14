@@ -43,7 +43,7 @@ func TestPathBreakdownLimitReturnsAnActionableError(t *testing.T) {
 	}
 	request := &observabilityv1.QueryRequestMetricsRequest{
 		WorkspaceId:     f.workspace.String(),
-		ResourceId:      f.resource.String(),
+		ResourceIds:     []string{f.resource.String()},
 		EnvironmentId:   testEnvironmentIDForRequestMetrics,
 		StartTime:       timestamppb.New(start),
 		EndTime:         timestamppb.New(start.Add(time.Minute)),

@@ -107,7 +107,7 @@ func requestMetricsQuery(
 	b := &positionalBinder{}
 	filters := []string{
 		"WorkspaceId = " + b.str(req.GetWorkspaceId()),
-		"ResourceId = " + b.str(req.GetResourceId()),
+		"ResourceId = " + b.str(req.GetResourceIds()[0]),
 		"EnvironmentId = " + b.str(req.GetEnvironmentId()),
 		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
 		"Timestamp <= fromUnixTimestamp64Nano(" + b.num(req.GetEndTime().AsTime().UnixNano()) + ")",

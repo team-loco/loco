@@ -21284,10 +21284,16 @@
             "title": "environment_id",
             "format": "uuid"
           },
-          "resourceId": {
-            "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "minItems": 1,
+            "description": "Each resource keeps its own buckets in the response."
           },
           "startTime": {
             "title": "start_time",
@@ -21317,6 +21323,11 @@
             "title": "path",
             "maxLength": 256,
             "description": "Case-sensitive substring of the path, without its query string, or of its route template.\n Empty matches all paths."
+          },
+          "combinePaths": {
+            "type": "boolean",
+            "title": "combine_paths",
+            "description": "Merges every path into one bucket per resource, region and interval, whose path is empty."
           }
         },
         "title": "QueryRequestMetricsRequest",
@@ -21415,6 +21426,11 @@
       "loco.observability.v1.RequestMetricBucket": {
         "type": "object",
         "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "description": "The resource whose requests the bucket counts."
+          },
           "timestamp": {
             "title": "timestamp",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -21487,6 +21503,58 @@
               }
             ],
             "title": "p99_millis"
+          },
+          "clientErrors": {
+            "type": "string",
+            "title": "client_errors",
+            "format": "int64",
+            "description": "Responses with a 4xx status."
+          },
+          "bytesIn": {
+            "type": "string",
+            "title": "bytes_in",
+            "format": "int64",
+            "description": "Request and response body bytes."
+          },
+          "bytesOut": {
+            "type": "string",
+            "title": "bytes_out",
+            "format": "int64"
+          },
+          "ttfbP50Millis": {
+            "oneOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "title": "ttfb_p50_millis",
+            "description": "Time to the first byte of the upstream's response; NaN when no request got one."
+          },
+          "ttfbP95Millis": {
+            "oneOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "title": "ttfb_p95_millis"
           }
         },
         "title": "RequestMetricBucket",

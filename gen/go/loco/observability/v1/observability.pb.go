@@ -1633,10 +1633,11 @@ func (x *MetricPoint) GetValue() float64 {
 }
 
 type QueryRequestMetricsRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId     string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	EnvironmentId   string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	ResourceId      string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// Each resource keeps its own buckets in the response.
+	ResourceIds     []string               `protobuf:"bytes,10,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	StartTime       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	EndTime         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	IntervalSeconds int32                  `protobuf:"varint,6,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
@@ -1644,7 +1645,9 @@ type QueryRequestMetricsRequest struct {
 	Regions []string `protobuf:"bytes,7,rep,name=regions,proto3" json:"regions,omitempty"`
 	// Case-sensitive substring of the path, without its query string, or of its route template.
 	// Empty matches all paths.
-	Path          string `protobuf:"bytes,8,opt,name=path,proto3" json:"path,omitempty"`
+	Path string `protobuf:"bytes,8,opt,name=path,proto3" json:"path,omitempty"`
+	// Merges every path into one bucket per resource, region and interval, whose path is empty.
+	CombinePaths  bool `protobuf:"varint,9,opt,name=combine_paths,json=combinePaths,proto3" json:"combine_paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1693,11 +1696,11 @@ func (x *QueryRequestMetricsRequest) GetEnvironmentId() string {
 	return ""
 }
 
-func (x *QueryRequestMetricsRequest) GetResourceId() string {
+func (x *QueryRequestMetricsRequest) GetResourceIds() []string {
 	if x != nil {
-		return x.ResourceId
+		return x.ResourceIds
 	}
-	return ""
+	return nil
 }
 
 func (x *QueryRequestMetricsRequest) GetStartTime() *timestamppb.Timestamp {
@@ -1733,6 +1736,13 @@ func (x *QueryRequestMetricsRequest) GetPath() string {
 		return x.Path
 	}
 	return ""
+}
+
+func (x *QueryRequestMetricsRequest) GetCombinePaths() bool {
+	if x != nil {
+		return x.CombinePaths
+	}
+	return false
 }
 
 type QueryRequestMetricsResponse struct {
@@ -1782,15 +1792,25 @@ func (x *QueryRequestMetricsResponse) GetBuckets() []*RequestMetricBucket {
 // path is a route template: the URL path without its query string, with segments that look like
 // IDs (numbers, UUIDs, long hex strings, long letter-and-digit tokens containing a digit) replaced by :id.
 type RequestMetricBucket struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Region        string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
-	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
-	Requests      uint64                 `protobuf:"varint,4,opt,name=requests,proto3" json:"requests,omitempty"`
-	ServerErrors  uint64                 `protobuf:"varint,5,opt,name=server_errors,json=serverErrors,proto3" json:"server_errors,omitempty"`
-	P50Millis     float64                `protobuf:"fixed64,6,opt,name=p50_millis,json=p50Millis,proto3" json:"p50_millis,omitempty"`
-	P95Millis     float64                `protobuf:"fixed64,7,opt,name=p95_millis,json=p95Millis,proto3" json:"p95_millis,omitempty"`
-	P99Millis     float64                `protobuf:"fixed64,8,opt,name=p99_millis,json=p99Millis,proto3" json:"p99_millis,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The resource whose requests the bucket counts.
+	ResourceId   string                 `protobuf:"bytes,13,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Timestamp    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	Region       string                 `protobuf:"bytes,2,opt,name=region,proto3" json:"region,omitempty"`
+	Path         string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	Requests     uint64                 `protobuf:"varint,4,opt,name=requests,proto3" json:"requests,omitempty"`
+	ServerErrors uint64                 `protobuf:"varint,5,opt,name=server_errors,json=serverErrors,proto3" json:"server_errors,omitempty"`
+	P50Millis    float64                `protobuf:"fixed64,6,opt,name=p50_millis,json=p50Millis,proto3" json:"p50_millis,omitempty"`
+	P95Millis    float64                `protobuf:"fixed64,7,opt,name=p95_millis,json=p95Millis,proto3" json:"p95_millis,omitempty"`
+	P99Millis    float64                `protobuf:"fixed64,8,opt,name=p99_millis,json=p99Millis,proto3" json:"p99_millis,omitempty"`
+	// Responses with a 4xx status.
+	ClientErrors uint64 `protobuf:"varint,14,opt,name=client_errors,json=clientErrors,proto3" json:"client_errors,omitempty"`
+	// Request and response body bytes.
+	BytesIn  uint64 `protobuf:"varint,9,opt,name=bytes_in,json=bytesIn,proto3" json:"bytes_in,omitempty"`
+	BytesOut uint64 `protobuf:"varint,10,opt,name=bytes_out,json=bytesOut,proto3" json:"bytes_out,omitempty"`
+	// Time to the first byte of the upstream's response; NaN when no request got one.
+	TtfbP50Millis float64 `protobuf:"fixed64,11,opt,name=ttfb_p50_millis,json=ttfbP50Millis,proto3" json:"ttfb_p50_millis,omitempty"`
+	TtfbP95Millis float64 `protobuf:"fixed64,12,opt,name=ttfb_p95_millis,json=ttfbP95Millis,proto3" json:"ttfb_p95_millis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1823,6 +1843,13 @@ func (x *RequestMetricBucket) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RequestMetricBucket.ProtoReflect.Descriptor instead.
 func (*RequestMetricBucket) Descriptor() ([]byte, []int) {
 	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *RequestMetricBucket) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
 }
 
 func (x *RequestMetricBucket) GetTimestamp() *timestamppb.Timestamp {
@@ -1877,6 +1904,41 @@ func (x *RequestMetricBucket) GetP95Millis() float64 {
 func (x *RequestMetricBucket) GetP99Millis() float64 {
 	if x != nil {
 		return x.P99Millis
+	}
+	return 0
+}
+
+func (x *RequestMetricBucket) GetClientErrors() uint64 {
+	if x != nil {
+		return x.ClientErrors
+	}
+	return 0
+}
+
+func (x *RequestMetricBucket) GetBytesIn() uint64 {
+	if x != nil {
+		return x.BytesIn
+	}
+	return 0
+}
+
+func (x *RequestMetricBucket) GetBytesOut() uint64 {
+	if x != nil {
+		return x.BytesOut
+	}
+	return 0
+}
+
+func (x *RequestMetricBucket) GetTtfbP50Millis() float64 {
+	if x != nil {
+		return x.TtfbP50Millis
+	}
+	return 0
+}
+
+func (x *RequestMetricBucket) GetTtfbP95Millis() float64 {
+	if x != nil {
+		return x.TtfbP95Millis
 	}
 	return 0
 }
@@ -3489,22 +3551,25 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"]\n" +
 	"\vMetricPoint\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value\"\x94\x04\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"\xd7\x04\n" +
 	"\x1aQueryRequestMetricsRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12)\n" +
-	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
-	"resourceId\x12A\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x124\n" +
+	"\fresource_ids\x18\n" +
+	" \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12A\n" +
 	"\n" +
 	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
 	"\bend_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\aendTime\x122\n" +
 	"\x10interval_seconds\x18\x06 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\x0fintervalSeconds\x12&\n" +
 	"\aregions\x18\a \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02\x18?R\aregions\x12\x1c\n" +
-	"\x04path\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x04path:q\xbaHn\x1al\n" +
-	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\"c\n" +
+	"\x04path\x18\b \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x04path\x12#\n" +
+	"\rcombine_paths\x18\t \x01(\bR\fcombinePaths:q\xbaHn\x1al\n" +
+	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_timeJ\x04\b\x03\x10\x04R\vresource_id\"c\n" +
 	"\x1bQueryRequestMetricsResponse\x12D\n" +
-	"\abuckets\x18\x01 \x03(\v2*.loco.observability.v1.RequestMetricBucketR\abuckets\"\x99\x02\n" +
-	"\x13RequestMetricBucket\x128\n" +
+	"\abuckets\x18\x01 \x03(\v2*.loco.observability.v1.RequestMetricBucketR\abuckets\"\xe7\x03\n" +
+	"\x13RequestMetricBucket\x12\x1f\n" +
+	"\vresource_id\x18\r \x01(\tR\n" +
+	"resourceId\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x1a\n" +
@@ -3515,7 +3580,13 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\n" +
 	"p95_millis\x18\a \x01(\x01R\tp95Millis\x12\x1d\n" +
 	"\n" +
-	"p99_millis\x18\b \x01(\x01R\tp99Millis\"\x98\x01\n" +
+	"p99_millis\x18\b \x01(\x01R\tp99Millis\x12#\n" +
+	"\rclient_errors\x18\x0e \x01(\x04R\fclientErrors\x12\x19\n" +
+	"\bbytes_in\x18\t \x01(\x04R\abytesIn\x12\x1b\n" +
+	"\tbytes_out\x18\n" +
+	" \x01(\x04R\bbytesOut\x12&\n" +
+	"\x0fttfb_p50_millis\x18\v \x01(\x01R\rttfbP50Millis\x12&\n" +
+	"\x0fttfb_p95_millis\x18\f \x01(\x01R\rttfbP95Millis\"\x98\x01\n" +
 	"\x11ListTracesRequest\x12:\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1c.loco.observability.v1.ScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12G\n" +
 	"\x06params\x18\x02 \x01(\v2'.loco.observability.v1.ListTracesParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\"\xee\x06\n" +
