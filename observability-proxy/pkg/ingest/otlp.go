@@ -50,7 +50,7 @@ const (
 	feedbackLogAttribute  = "loco.telemetry.internal"
 
 	tracerName          = "github.com/team-loco/loco/observability-proxy"
-	insertSpanName      = "ingest.insert"
+	writeSpanName       = "ingest.write"
 	acceptedRecordsAttr = "loco.ingest.accepted_records"
 	rejectedReasonAttr  = "loco.ingest.rejected."
 )
@@ -197,7 +197,6 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	if rejected := filter.rejected(); rejected > 0 {
 		sig.reject(response, rejected, filter.message())
 	}
-	// The writer moves the payload into a shared insert, so its size is read first.
 	records, size := sig.count(payload), sig.size(payload)
 	// System telemetry may contain the proxy's own spans and is never rejected. Only batches
 	// with accepted or rejected workload records produce telemetry, so exporting a span back
@@ -214,8 +213,8 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	defer span.End()
 	if records > 0 {
 		started := time.Now()
-		err := insert(ctx, tracer, func(ctx context.Context) error { return sig.consume(ctx, payload) })
-		s.telemetry.inserted(ctx, admission.ClusterID, sig.signal, started, err)
+		err := write(ctx, tracer, func(ctx context.Context) error { return sig.consume(ctx, payload) })
+		s.telemetry.written(ctx, admission.ClusterID, sig.signal, started, err)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(otelcodes.Error, "telemetry storage unavailable")
@@ -227,9 +226,9 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	return response, nil
 }
 
-// insert runs consume, the storage write, in a child span tracer starts.
-func insert(ctx context.Context, tracer trace.Tracer, consume func(context.Context) error) error {
-	ctx, span := tracer.Start(ctx, insertSpanName)
+// write runs consume, the storage write, in a child span tracer starts.
+func write(ctx context.Context, tracer trace.Tracer, consume func(context.Context) error) error {
+	ctx, span := tracer.Start(ctx, writeSpanName)
 	defer span.End()
 	err := consume(ctx)
 	if err != nil {

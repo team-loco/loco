@@ -795,6 +795,24 @@ func TestIngestWorksWhenTheServerLocksLogQueries(t *testing.T) {
 	}
 }
 
+func TestAShutDownWriterRefusesRecordsWithARetryableError(t *testing.T) {
+	f := newIngestFixture(t)
+	writer := f.startedWriter(t)
+	if err := writer.Shutdown(t.Context()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), testQueryTimeout)
+	defer cancel()
+	err := writer.Consumers().Logs.ConsumeLogs(ctx, testLogs(time.Now().UTC()))
+	if !errors.Is(err, errWriterClosed) {
+		t.Fatalf("ConsumeLogs after Shutdown = %v, want %v", err, errWriterClosed)
+	}
+	if status, _, public := publicError(err); status != http.StatusServiceUnavailable ||
+		!errors.Is(public, errStorageUnavailable) {
+		t.Fatalf("answer = %d %v, want a retryable %d", status, public, http.StatusServiceUnavailable)
+	}
+}
+
 func TestSystemTelemetryIsStoredUnderTheSystemTenant(t *testing.T) {
 	f := newIngestFixture(t)
 	writer := f.startedWriter(t)

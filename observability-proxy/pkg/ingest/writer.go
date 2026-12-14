@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/exporter/clickhouseexporter"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/config/configoptional"
+	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/exporter"
 	"go.opentelemetry.io/collector/exporter/exporterhelper"
 	"go.opentelemetry.io/collector/pdata/pcommon"
+	"go.opentelemetry.io/collector/pdata/plog"
+	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.opentelemetry.io/otel/metric"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
@@ -23,7 +28,10 @@ const (
 	dialTimeoutParam = "dial_timeout"
 )
 
-var errExporterConfig = errors.New("clickhouse exporter returned an unexpected config type")
+var (
+	errExporterConfig = errors.New("clickhouse exporter returned an unexpected config type")
+	errWriterClosed   = errors.New("telemetry writer closed")
+)
 
 type Config struct {
 	DSN         string
@@ -43,11 +51,17 @@ type Config struct {
 	InsertWorkers int
 }
 
+// Writer inserts records into ClickHouse. Once shut down it refuses records with errWriterClosed.
 type Writer struct {
 	logs    exporter.Logs
 	traces  exporter.Traces
 	metrics exporter.Metrics
 	tables  []string
+
+	// mu is held for reading by every write and for writing by Shutdown, which waits out the
+	// writes in flight.
+	mu     sync.RWMutex
+	closed bool
 }
 
 type host struct{}
@@ -146,7 +160,32 @@ func (w *Writer) Tables() []string {
 }
 
 func (w *Writer) Consumers() Consumers {
-	return Consumers{Logs: w.logs, Traces: w.traces, Metrics: w.metrics}
+	return Consumers{Logs: w, Traces: w, Metrics: w}
+}
+
+func (*Writer) Capabilities() consumer.Capabilities {
+	return consumer.Capabilities{MutatesData: true}
+}
+
+func (w *Writer) ConsumeLogs(ctx context.Context, logs plog.Logs) error {
+	return w.whileOpen(func() error { return w.logs.ConsumeLogs(ctx, logs) })
+}
+
+func (w *Writer) ConsumeTraces(ctx context.Context, traces ptrace.Traces) error {
+	return w.whileOpen(func() error { return w.traces.ConsumeTraces(ctx, traces) })
+}
+
+func (w *Writer) ConsumeMetrics(ctx context.Context, metrics pmetric.Metrics) error {
+	return w.whileOpen(func() error { return w.metrics.ConsumeMetrics(ctx, metrics) })
+}
+
+func (w *Writer) whileOpen(write func() error) error {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return errWriterClosed
+	}
+	return write()
 }
 
 func (w *Writer) Start(ctx context.Context) error {
@@ -158,7 +197,14 @@ func (w *Writer) Start(ctx context.Context) error {
 	return nil
 }
 
+// Shutdown waits for the writes in flight, inserts what they queued and closes the exporters.
 func (w *Writer) Shutdown(ctx context.Context) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return nil
+	}
+	w.closed = true
 	var err error
 	for _, exp := range []component.Component{w.logs, w.traces, w.metrics} {
 		err = errors.Join(err, exp.Shutdown(ctx))

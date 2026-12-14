@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-telemetry/opentelemetry-collector-contrib/exporter/clickhouseexporter"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/config/configoptional"
 	"go.opentelemetry.io/collector/consumer/consumererror"
@@ -104,6 +105,30 @@ func consumeConcurrently(t *testing.T, logs exporter.Logs, requests int) []error
 	}
 	wg.Wait()
 	return results
+}
+
+func TestTheClickHouseExporterRunsTheGroupCommit(t *testing.T) {
+	cfg := groupCommitConfig(neverFlush, 1000)
+	exporterCfg, err := exporterConfig(clickhouseexporter.NewFactory(), Config{
+		DSN: "clickhouse://127.0.0.1:9000", Database: "otel", Timeout: time.Second, DialTimeout: time.Second,
+		FlushInterval: cfg.FlushInterval, BatchItems: cfg.BatchItems,
+		MaxQueuedBytes: cfg.MaxQueuedBytes, InsertWorkers: cfg.InsertWorkers,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := exporterCfg.QueueSettings.Get()
+	if queue == nil || !queue.WaitForResult || queue.BlockOnOverflow || !queue.Batch.HasValue() {
+		t.Fatalf("queue = %+v, want batches whose callers wait for the insert", queue)
+	}
+	if queue.NumConsumers != cfg.InsertWorkers || queue.QueueSize != cfg.MaxQueuedBytes {
+		t.Fatalf("workers, queued bytes = %d, %d, want %d, %d",
+			queue.NumConsumers, queue.QueueSize, cfg.InsertWorkers, cfg.MaxQueuedBytes)
+	}
+	// The exporter sizes its connection pool from the workers unless the DSN names a size.
+	if _, ok := exporterCfg.ConnectionParams["max_open_conns"]; ok {
+		t.Fatalf("connection params %v set max_open_conns", exporterCfg.ConnectionParams)
+	}
 }
 
 func TestConcurrentRequestsShareOneInsert(t *testing.T) {

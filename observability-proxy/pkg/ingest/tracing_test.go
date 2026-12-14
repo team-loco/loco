@@ -245,7 +245,7 @@ func TestOnlyWorkloadBatchesProduceSpans(t *testing.T) {
 			for _, span := range spans {
 				attrs := attribute.NewSet(span.Attributes()...)
 				rejected, _ := attrs.Value(rejectedMetric)
-				if span.Name() == insertSpanName || rejected.AsInt64() != 1 {
+				if span.Name() == writeSpanName || rejected.AsInt64() != 1 {
 					t.Errorf("all-rejected batch span %s has %d rejected records, want an ingest span with 1",
 						span.Name(), rejected.AsInt64())
 				}
@@ -320,7 +320,7 @@ func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
 		switch span.Name() {
 		case "ingest.logs":
 			ingest = span
-		case insertSpanName:
+		case writeSpanName:
 			insert = span
 		}
 	}
