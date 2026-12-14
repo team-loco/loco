@@ -1,0 +1,33 @@
+-- name: CreateBucket :execrows
+-- Inserts nothing when another bucket holds bucket_name.
+INSERT INTO buckets (resource_id, environment_id, bucket_name, access_key_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (bucket_name) DO NOTHING;
+
+-- name: GetBucket :one
+SELECT * FROM buckets WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: GetBucketWithAppDomain :one
+-- A bucket with the app domain of its region's cluster, which its S3 endpoint is under.
+SELECT sqlc.embed(b), d.app_domain::text AS app_domain
+FROM buckets b
+JOIN resource_domains d ON d.resource_id = b.resource_id AND d.environment_id = b.environment_id
+WHERE b.resource_id = $1 AND b.environment_id = $2;
+
+-- name: RotateBucketKeys :one
+-- Makes access_key_id the bucket's current key and its current key the previous one, which
+-- works until previous_expires_at.
+UPDATE buckets
+SET previous_access_key_id = buckets.access_key_id,
+    previous_expires_at = sqlc.arg(previous_expires_at),
+    access_key_id = sqlc.arg(access_key_id),
+    keys_created_at = NOW()
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+RETURNING *;
+
+-- name: ListEnvironmentBuckets :many
+-- The buckets among resource_ids in the environment, with the host each answers at.
+SELECT b.resource_id, b.bucket_name, d.domain AS host
+FROM buckets b
+JOIN resource_domains d ON d.resource_id = b.resource_id AND d.environment_id = b.environment_id
+WHERE b.environment_id = sqlc.arg(environment_id) AND b.resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);

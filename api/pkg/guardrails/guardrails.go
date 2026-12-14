@@ -16,12 +16,11 @@ import (
 )
 
 var (
-	errNonCanonicalID      = errors.New("IDs must be lowercase UUIDs")
-	errStartInFuture       = errors.New("start_time is in the future")
-	errTimestampRange      = errors.New("timestamp is outside nanosecond precision range")
-	errTooManyBuckets      = errors.New("time range holds too many buckets")
-	errPodLimitMetric      = errors.New("pod limit metrics exclude sum_pods, rate and sum")
-	errRequestMetricsShape = errors.New("request metrics read one resource and keep its paths apart")
+	errNonCanonicalID = errors.New("IDs must be lowercase UUIDs")
+	errStartInFuture  = errors.New("start_time is in the future")
+	errTimestampRange = errors.New("timestamp is outside nanosecond precision range")
+	errTooManyBuckets = errors.New("time range holds too many buckets")
+	errPodLimitMetric = errors.New("pod limit metrics exclude sum_pods, rate and sum")
 )
 
 // Limits bounds what one query may ask for.
@@ -68,9 +67,6 @@ func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsReque
 		req.GetResourceIds(),
 	); err != nil {
 		return err
-	}
-	if len(req.GetResourceIds()) > 1 || req.GetCombinePaths() {
-		return errRequestMetricsShape
 	}
 	return validateBuckets(req.GetStartTime(), req.GetEndTime(), req.GetIntervalSeconds(), limits)
 }

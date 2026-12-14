@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,8 +38,6 @@ const routeTemplate = `arrayStringConcat(arrayMap(s -> if(
 
 var ErrRequestMetricsTooBroad = errors.New("request metrics query exceeds its limits")
 
-var errRequestMetricsResource = errors.New("request metrics read exactly one resource")
-
 type RequestMetricsLimits struct {
 	MaxGroups      int32
 	MaxMemoryBytes int32
@@ -60,20 +60,20 @@ func requestMetricsError(ctx context.Context, err error) error {
 	return err
 }
 
-// QueryRequestMetrics reads the access logs Loco's gateway writes in the workspace on demand. It creates no path
-// metric series at ingest.
-// limits bounds the full region/path/time aggregation, not just rows returned after aggregation.
+// QueryRequestMetrics reads the access logs Loco's gateway writes on demand, keeping each resource's
+// buckets apart. It creates no path metric series at ingest. bucketHosts maps each bucket among the
+// request's resources to its host: the route every bucket shares writes their records outside every
+// workspace, so the host selects them.
+// limits bounds the full resource/region/path/time aggregation, not just rows returned after aggregation.
 func (c *Client) QueryRequestMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryRequestMetricsRequest,
+	bucketHosts map[string]string,
 	limits RequestMetricsLimits,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
-	if len(req.GetResourceIds()) != 1 {
-		return nil, errRequestMetricsResource
-	}
 	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)
 	defer cancel()
-	query, args := requestMetricsQuery(req, limits, int(math.Ceil(c.queryTimeout.Seconds())))
+	query, args := requestMetricsQuery(req, bucketHosts, limits, int(math.Ceil(c.queryTimeout.Seconds())))
 	rows, err := c.query(ctx, "QueryRequestMetrics", query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query request metrics: %w", requestMetricsError(ctx, err))
@@ -83,19 +83,25 @@ func (c *Client) QueryRequestMetrics(
 	for rows.Next() {
 		bucket := &observabilityv1.RequestMetricBucket{}
 		var at int64
-		var quantiles []float64
+		var quantiles, ttfb []float64
 		if err := rows.Scan(
+			&bucket.ResourceId,
 			&at,
 			&bucket.Region,
 			&bucket.Path,
 			&bucket.Requests,
+			&bucket.ClientErrors,
 			&bucket.ServerErrors,
 			&quantiles,
+			&bucket.BytesIn,
+			&bucket.BytesOut,
+			&ttfb,
 		); err != nil {
 			return nil, fmt.Errorf("scan request metrics: %w", err)
 		}
 		bucket.Timestamp = timestamppb.New(time.Unix(at, 0))
 		bucket.P50Millis, bucket.P95Millis, bucket.P99Millis = quantiles[0], quantiles[1], quantiles[2]
+		bucket.TtfbP50Millis, bucket.TtfbP95Millis = ttfb[0], ttfb[1]
 		response.Buckets = append(response.Buckets, bucket)
 	}
 	if err := rows.Err(); err != nil {
@@ -104,16 +110,20 @@ func (c *Client) QueryRequestMetrics(
 	return response, nil
 }
 
+// requestHost is the host a request named, without the default HTTPS port some clients send.
+const requestHost = `replaceRegexpOne(LogAttributes['authority'], ':443$', '')`
+
 func requestMetricsQuery(
 	req *observabilityv1.QueryRequestMetricsRequest,
+	bucketHosts map[string]string,
 	limits RequestMetricsLimits,
 	timeout int,
 ) (string, []any) {
 	b := &positionalBinder{}
+	// Positional arguments bind in the order the SQL names them: the resource column comes first.
+	resource := requestResource(bucketHosts, b)
 	filters := []string{
-		"WorkspaceId = " + b.str(req.GetWorkspaceId()),
-		"ResourceId = " + b.str(req.GetResourceIds()[0]),
-		"EnvironmentId = " + b.str(req.GetEnvironmentId()),
+		requestScope(req, bucketHosts, b),
 		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
 		"Timestamp <= fromUnixTimestamp64Nano(" + b.num(req.GetEndTime().AsTime().UnixNano()) + ")",
 		"ResourceAttributes['" + platformComponentAttribute + "'] != ''",
@@ -130,14 +140,22 @@ func requestMetricsQuery(
 		template := "position(" + routeTemplate + ", " + b.str(req.GetPath()) + ") > 0"
 		filters = append(filters, "("+raw+" OR "+template+")")
 	}
+	path := routeTemplate
+	if req.GetCombinePaths() {
+		path = "''"
+	}
 	query := fmt.Sprintf(
-		`SELECT toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
- ResourceAttributes['loco.region'] AS region, `+routeTemplate+` AS path,
- count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
- quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration']))
+		`SELECT `+resource+` AS resource,
+ toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
+ ResourceAttributes['loco.region'] AS region, `+path+` AS path,
+ count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 400 AND 499),
+ countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
+ quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration'])),
+ sum(toUInt64OrZero(LogAttributes['bytes_received'])), sum(toUInt64OrZero(LogAttributes['bytes_sent'])),
+ quantilesTDigest(0.5, 0.95)(toFloat64OrNull(LogAttributes['response_duration']))
  FROM otel_logs WHERE %s AND startsWith(LogAttributes['path'], '/')
  AND isFinite(toFloat64OrNull(LogAttributes['duration'])) AND toFloat64OrNull(LogAttributes['duration']) >= 0
- GROUP BY bucket, region, path ORDER BY bucket, region, path
+ GROUP BY resource, bucket, region, path ORDER BY resource, bucket, region, path
  SETTINGS max_execution_time = %d, max_rows_to_group_by = %d,
  max_memory_usage = %d, max_rows_to_read = %d, max_result_rows = %d,
  result_overflow_mode = 'throw', timeout_before_checking_execution_speed = 0, group_by_overflow_mode = 'throw'`,
@@ -150,4 +168,49 @@ func requestMetricsQuery(
 		limits.MaxGroups,
 	)
 	return query, b.args
+}
+
+// requestResource is the resource a record counts toward: its own, or the bucket whose host it named.
+func requestResource(bucketHosts map[string]string, b binder) string {
+	if len(bucketHosts) == 0 {
+		return resourceColumn
+	}
+	ids := slices.Sorted(maps.Keys(bucketHosts))
+	hosts, resources := make([]string, 0, len(ids)), make([]string, 0, len(ids))
+	// Positional arguments bind in the order the SQL names them: every host, then every resource.
+	for _, id := range ids {
+		hosts = append(hosts, b.str(bucketHosts[id]))
+	}
+	for _, id := range ids {
+		resources = append(resources, b.str(id))
+	}
+	return "if(" + resourceColumn + " = '', transform(" + requestHost + ", [" + strings.Join(hosts, ", ") +
+		"], [" + strings.Join(resources, ", ") + "], ''), " + resourceColumn + ")"
+}
+
+// requestScope selects the records of the request's resources: a service's carry its workspace,
+// environment and resource; a bucket's carry none of them and name its host in authority.
+func requestScope(req *observabilityv1.QueryRequestMetricsRequest, bucketHosts map[string]string, b binder) string {
+	var services []string
+	for _, id := range req.GetResourceIds() {
+		if _, bucket := bucketHosts[id]; !bucket {
+			services = append(services, id)
+		}
+	}
+	var scopes []string
+	if len(services) > 0 {
+		scopes = append(scopes, "("+workspaceColumn+" = "+b.str(req.GetWorkspaceId())+
+			" AND "+environmentColumn+" = "+b.str(req.GetEnvironmentId())+
+			" AND "+columnIn(resourceColumn, services, b)+")")
+	}
+	if len(bucketHosts) > 0 {
+		items := make([]string, 0, 2*len(bucketHosts))
+		for _, id := range slices.Sorted(maps.Keys(bucketHosts)) {
+			host := bucketHosts[id]
+			items = append(items, b.str("authority="+host), b.str("authority="+host+":443"))
+		}
+		scopes = append(scopes, "("+workspaceColumn+" = '' AND "+resourceColumn+" = '' AND hasAny(LogAttributeItems, ["+
+			strings.Join(items, ", ")+"]))")
+	}
+	return "(" + strings.Join(scopes, " OR ") + ")"
 }

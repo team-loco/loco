@@ -252,11 +252,82 @@ func (s *ObservabilityServer) queryMetrics(
 	if query.GroupBy != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED && query.TopGroups == 0 {
 		query.TopGroups = defaultTopGroups
 	}
+	var bucketIDs map[string]string
+	if !s.platform && slices.Contains(chClient.BucketUsageMetrics, params.GetMetricName()) {
+		if bucketIDs, err = s.bucketUsageQuery(ctx, &query); err != nil {
+			return nil, err
+		}
+	}
 	series, err := s.clickhouse.QueryMetrics(ctx, &query)
 	if err != nil {
 		return nil, fmt.Errorf("query metrics: %w", err)
 	}
+	for _, one := range series {
+		if id, ok := bucketIDs[one.GetResourceId()]; ok {
+			one.ResourceId = id
+		}
+	}
 	return &observabilityv1.QueryMetricsResponse{Series: series}, nil
+}
+
+var errBucketUsageShape = rpcerr.NewCoded(
+	connect.CodeInvalidArgument,
+	"bucket usage metrics read buckets of one environment by resource_ids, "+
+		"with avg, sum, min or max and without by_pod or sum_pods",
+)
+
+// bucketUsageQuery points query at the usage gauges of the buckets it names, which the object store
+// reports under the system tenant by bucket name, and returns each name's resource id.
+func (s *ObservabilityServer) bucketUsageQuery(
+	ctx context.Context,
+	query *chClient.MetricsQuery,
+) (map[string]string, error) {
+	gauge := slices.Contains([]string{"avg", "sum", "min", "max"}, query.GetAggregation())
+	if !gauge || query.ByPod || query.GetSumPods() || len(query.ResourceIDs) == 0 {
+		return nil, errBucketUsageShape
+	}
+	buckets, err := s.environmentBuckets(ctx, query.EnvironmentID, query.ResourceIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(buckets) != len(query.ResourceIDs) {
+		return nil, errBucketUsageShape
+	}
+	ids := make(map[string]string, len(buckets))
+	for _, bucket := range buckets {
+		ids[bucket.BucketName] = bucket.ResourceID.String()
+		query.BucketNames = append(query.BucketNames, bucket.BucketName)
+	}
+	return ids, nil
+}
+
+// environmentBuckets reads the buckets among resourceIDs in the environment. The caller has
+// authorized the resources, and a bucket row belongs to its resource's workspace.
+func (s *ObservabilityServer) environmentBuckets(
+	ctx context.Context,
+	rawEnvironmentID string,
+	rawResourceIDs []string,
+) ([]genDb.ListEnvironmentBucketsRow, error) {
+	if rawEnvironmentID == "" {
+		return nil, nil
+	}
+	environmentID, err := parseID("environment_id", rawEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	resourceIDs := make([]uuid.UUID, len(rawResourceIDs))
+	for i, raw := range rawResourceIDs {
+		if resourceIDs[i], err = parseID("resource_ids", raw); err != nil {
+			return nil, err
+		}
+	}
+	buckets, err := s.queries.ListEnvironmentBuckets(ctx, genDb.ListEnvironmentBucketsParams{
+		EnvironmentID: environmentID, ResourceIds: resourceIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list buckets: %w", err)
+	}
+	return buckets, nil
 }
 
 func (s *ObservabilityServer) QueryRequestMetrics(
@@ -280,8 +351,16 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if start.After(req.GetEndTime().AsTime()) {
 		return &observabilityv1.QueryRequestMetricsResponse{}, nil
 	}
+	buckets, err := s.environmentBuckets(ctx, req.GetEnvironmentId(), req.GetResourceIds())
+	if err != nil {
+		return nil, err
+	}
+	hosts := make(map[string]string, len(buckets))
+	for _, bucket := range buckets {
+		hosts[bucket.ResourceID.String()] = bucket.Host
+	}
 	req.StartTime = timestamppb.New(start)
-	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, s.cfg.RequestMetricsLimits)
+	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, hosts, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, publicPathBreakdownTooBroad).
 			WithCause(err)

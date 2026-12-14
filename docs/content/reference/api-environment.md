@@ -73,6 +73,13 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_APPLY_RETRY_DELAY` | `300` | Seconds between those sends. |
 | `LOCO_WORKSPACE_NAMESPACE_GRACE` | `24h` | How long an environment keeps its namespace after its last placement leaves a cluster. The agent deletes the namespace once its Applications finish cleanup. Deleted environments are excluded immediately. |
 
+## Buckets
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `LOCO_BUCKET_MAX_SIZE_BYTES` | `1099511627776` (1 TiB) | Most bytes a bucket may store. It is the limit of a bucket that sets none and the highest limit a bucket may set. |
+| `LOCO_BUCKET_LINK_TTL` | `1h` | How long a download link the console makes for a bucket object works. |
+
 ## Builds and images
 
 | Variable | Default | Effect |

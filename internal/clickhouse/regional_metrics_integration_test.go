@@ -116,6 +116,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	got, err := f.client.QueryRequestMetrics(
 		t.Context(),
 		req,
+		nil,
 		RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	)
 	if err != nil {
@@ -141,6 +142,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	got, err = f.client.QueryRequestMetrics(
 		t.Context(),
 		req,
+		nil,
 		RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	)
 	if err != nil {
@@ -153,6 +155,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	got, err = f.client.QueryRequestMetrics(
 		t.Context(),
 		req,
+		nil,
 		RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	)
 	if err != nil {
@@ -172,6 +175,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 		got, err = f.client.QueryRequestMetrics(
 			t.Context(),
 			req,
+			nil,
 			RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 		)
 		if err != nil {
@@ -186,6 +190,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 	if _, err = f.client.QueryRequestMetrics(
 		t.Context(),
 		req,
+		nil,
 		RequestMetricsLimits{MaxGroups: 1, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	); !errors.Is(
 		err,
@@ -271,12 +276,20 @@ func TestRequestMetricsDeadlineKeepsBudgetAndCallerCancellationDistinct(t *testi
 		StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IntervalSeconds: 60,
 	}
 	limits := RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000}
-	if _, err := f.client.QueryRequestMetrics(t.Context(), req, limits); !errors.Is(err, ErrRequestMetricsTooBroad) {
+	if _, err := f.client.QueryRequestMetrics(
+		t.Context(),
+		req,
+		nil,
+		limits,
+	); !errors.Is(
+		err,
+		ErrRequestMetricsTooBroad,
+	) {
 		t.Fatalf("local budget error=%v", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := f.client.QueryRequestMetrics(ctx, req, limits); !errors.Is(err, context.Canceled) {
+	if _, err := f.client.QueryRequestMetrics(ctx, req, nil, limits); !errors.Is(err, context.Canceled) {
 		t.Fatalf("caller cancellation=%v", err)
 	}
 }

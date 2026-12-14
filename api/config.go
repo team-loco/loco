@@ -73,6 +73,9 @@ const (
 	defaultSourceMaxContextBytes = 1 << 30
 	defaultSourceMaxContextFiles = 200000
 
+	defaultBucketMaxSizeBytes = 1 << 40
+	defaultBucketLinkTTL      = time.Hour
+
 	defaultServiceCPU         = "100m"
 	defaultServiceMemory      = "256Mi"
 	defaultServiceDisk        = "128Mi"
@@ -227,27 +230,29 @@ func (c RegistryAuthConfig) TokenMode() bool {
 }
 
 type APIConfig struct {
-	TargetPlatform        workloadplatform.Platform
-	ClickHouse            ClickHouseConfig
-	Observability         service.ObservabilityConfig
-	Agent                 service.AgentConfig
-	Ingest                IngestConfig
-	Purge                 PurgeConfig
-	Version               string
-	Env                   string // Environment (e.g., dev, prod)
-	Database              db.Config
-	DatabaseListenConfig  *pgx.ConnConfig
-	Tokens                tvm.Config
-	ImageResolveTimeout   time.Duration
-	PublicImageMaxBytes   int64
-	LogLevel              slog.Level
-	Port                  string
-	CORSAllowedOrigins    []string // CORS allowed origins (e.g., http://localhost:5173)
-	MinCLIVersion         string
-	DefaultRegion         string
-	DeploymentMode        configv1.DeploymentMode
-	PprofAddr             string
-	SourceBucket          sourcebucket.Config
+	TargetPlatform       workloadplatform.Platform
+	ClickHouse           ClickHouseConfig
+	Observability        service.ObservabilityConfig
+	Agent                service.AgentConfig
+	Ingest               IngestConfig
+	Purge                PurgeConfig
+	Version              string
+	Env                  string // Environment (e.g., dev, prod)
+	Database             db.Config
+	DatabaseListenConfig *pgx.ConnConfig
+	Tokens               tvm.Config
+	ImageResolveTimeout  time.Duration
+	PublicImageMaxBytes  int64
+	LogLevel             slog.Level
+	Port                 string
+	CORSAllowedOrigins   []string // CORS allowed origins (e.g., http://localhost:5173)
+	MinCLIVersion        string
+	DefaultRegion        string
+	DeploymentMode       configv1.DeploymentMode
+	PprofAddr            string
+	SourceBucket         sourcebucket.Config
+	// Buckets holds what buckets are created with; main adds the client that reaches them.
+	Buckets               service.BucketConfig
 	SourceMaxBytes        int64
 	SourceMaxContextBytes int64
 	SourceMaxContextFiles int32
@@ -378,6 +383,7 @@ func newAPIConfig() *APIConfig {
 		DeploymentMode:        newDeploymentMode(),
 		PprofAddr:             envconfig.String("PPROF_ADDR", ""),
 		SourceBucket:          sourceBucket,
+		Buckets:               newBucketConfig(),
 		SourceMaxBytes:        sourceMaxBytes,
 		SourceMaxContextBytes: envconfig.PositiveInt64("LOCO_SOURCE_MAX_CONTEXT_BYTES", defaultSourceMaxContextBytes),
 		SourceMaxContextFiles: envconfig.PositiveInt32("LOCO_SOURCE_MAX_CONTEXT_FILES", defaultSourceMaxContextFiles),
@@ -661,6 +667,13 @@ func applyAttemptsEnv() int32 {
 		panic(fmt.Errorf("LOCO_APPLY_ATTEMPTS %d exceeds %d", attempts, maxApplyAttempts))
 	}
 	return attempts
+}
+
+func newBucketConfig() service.BucketConfig {
+	return service.BucketConfig{
+		MaxSizeBytes: envconfig.PositiveInt64("LOCO_BUCKET_MAX_SIZE_BYTES", defaultBucketMaxSizeBytes),
+		LinkTTL:      envconfig.PositiveDuration("LOCO_BUCKET_LINK_TTL", defaultBucketLinkTTL),
+	}
 }
 
 func newServiceDefaults() servicedefaults.Defaults {

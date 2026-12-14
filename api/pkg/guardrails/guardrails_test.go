@@ -336,7 +336,7 @@ func traceIDs(count int) []string {
 	return ids
 }
 
-func TestRequestMetricsReadOneResourceByPath(t *testing.T) {
+func TestRequestMetricsReadSeveralResources(t *testing.T) {
 	now := time.Now()
 	resource := "01a11886-e710-7fc9-a6e9-5e0c367f2cd1"
 	other := "01a11886-e710-7fc9-a6e9-5e0c367f2cd2"
@@ -347,8 +347,8 @@ func TestRequestMetricsReadOneResourceByPath(t *testing.T) {
 	}{
 		"one resource":  {resources: []string{resource}},
 		"no resource":   {want: errProtoRule},
-		"two resources": {resources: []string{resource, other}, want: errRequestMetricsShape},
-		"combine paths": {resources: []string{resource}, combine: true, want: errRequestMetricsShape},
+		"two resources": {resources: []string{resource, other}},
+		"combine paths": {resources: []string{resource, other}, combine: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := &observabilityv1.QueryRequestMetricsRequest{

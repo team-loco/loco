@@ -49,10 +49,14 @@ func Check(domain string, clusters, targets []Cluster) (string, string, error) {
 	return matched, label, nil
 }
 
+// S3Label is the label of each app domain's S3 endpoint, which buckets live under; no service
+// takes it.
+const S3Label = "s3"
+
 // Match returns the app domain a service domain belongs to and the label in
 // front of it. When app domains nest, the longest suffix wins, so with loco.test and
 // stage.loco.test served, api.stage.loco.test is the label api under stage.loco.test. The
-// domain must be exactly one label under that app domain.
+// domain must be exactly one label under that app domain, other than S3Label.
 func Match(domain string, appDomains []string) (string, string, error) {
 	matched := ""
 	for _, served := range appDomains {
@@ -69,6 +73,9 @@ func Match(domain string, appDomains []string) (string, string, error) {
 	}
 	if len(validation.IsDNS1123Label(label)) > 0 {
 		return "", "", ErrInvalidLabel.Detail("%q", label)
+	}
+	if label == S3Label {
+		return "", "", ErrReservedLabel.Detail("%s", domain)
 	}
 	return matched, label, nil
 }
