@@ -8,8 +8,9 @@
 {{- $disks := int $store.disksPerNode }}
 {{- $port := include "loco-worker.objectStorePort" . }}
 {{- $peers := printf "%s-nodes" $name }}
-{{- $volumes := "/data0" }}
-{{- if or (gt $nodes 1) (gt $disks 1) }}
+{{- if and (eq $nodes 1) (eq $disks 1) }}
+{{- fail "objectStore with one node needs disksPerNode of at least 2: RustFS runs one node with one disk only as a plain path, and such a pool can never gain a second pool" }}
+{{- end }}
 {{- $hosts := printf "%s-0" $name }}
 {{- if gt $nodes 1 }}
 {{- $hosts = printf "%s-{0...%d}" $name (sub $nodes 1) }}
@@ -18,8 +19,8 @@
 {{- if gt $disks 1 }}
 {{- $paths = printf "/data{0...%d}" (sub $disks 1) }}
 {{- end }}
-{{- $volumes = printf "http://%s.%s.%s.svc.cluster.local:%s%s" $hosts $peers .Release.Namespace $port $paths }}
-{{- end }}
+{{- /* The URL form lets an operator append a second pool to RUSTFS_VOLUMES later. */}}
+{{- $volumes := printf "http://%s.%s.%s.svc.cluster.local:%s%s" $hosts $peers .Release.Namespace $port $paths }}
 {{- $domains := list }}
 {{- range .Values.global.domain.apps }}
 {{- $domains = append $domains (include "loco-worker.objectStoreDomain" (list $ .)) }}
@@ -133,6 +134,10 @@ spec:
               value: "false"
             - name: RUSTFS_WEBDAV_ENABLE
               value: "false"
+            {{- if $store.allowSharedDevice }}
+            - name: RUSTFS_UNSAFE_BYPASS_DISK_CHECK
+              value: "true"
+            {{- end }}
             - name: RUSTFS_API_STALE_UPLOADS_EXPIRY
               value: {{ $store.staleUploadsExpiry | quote }}
             - name: RUSTFS_API_STALE_UPLOADS_CLEANUP_INTERVAL

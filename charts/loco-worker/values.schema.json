@@ -831,6 +831,9 @@
     "objectStore": {
       "type": "object",
       "properties": {
+        "allowSharedDevice": {
+          "type": "boolean"
+        },
         "diskSize": {
           "type": "string"
         },

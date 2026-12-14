@@ -374,14 +374,17 @@ objectStore:
     repository: rustfs/rustfs
     # @schema required; minLength: 1
     tag: 1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
-  # Pods in the pool, one per node when the cluster has enough. Four pods with one disk each keep
-  # reading and writing with one pod down. One pod with one disk suits kind and small installs; such a
-  # pool can never grow and moves to a bigger one only by copying the data.
+  # Pods in the pool, one per node. Four pods with one disk each keep reading and writing with one
+  # pod down. One pod needs at least two disks: RustFS runs one disk alone only as a plain path,
+  # which can never gain a second pool.
   # @schema type: integer; minimum: 1
   nodes: 4
   # Disks per pod. Each disk is its own volume; RustFS refuses two disks on one device.
   # @schema type: integer; minimum: 1
   disksPerNode: 1
+  # Lets the disks share a device, which RustFS refuses otherwise. Only for kind and tests, where every
+  # volume is a directory on one disk; a real pool loses its redundancy with it.
+  allowSharedDevice: false
   # Size of each disk. A pool holds about nodes x disksPerNode x diskSize, less the erasure-code parity.
   diskSize: 100Gi
   # StorageClass of the disks; empty uses the cluster's default class.

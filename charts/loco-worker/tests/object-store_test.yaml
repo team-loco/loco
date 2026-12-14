@@ -89,18 +89,48 @@ tests:
           path: spec.template.spec.containers[0].volumeMounts
           content: {name: data3, mountPath: /data3}
 
-  - it: runs one pod with one disk for small installs
+  - it: runs one pod with two disks in the form that can gain a pool
     set:
       objectStore.nodes: 1
+      objectStore.disksPerNode: 2
     template: templates/object-store.yaml
     documentSelector: {path: kind, value: StatefulSet}
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: RUSTFS_VOLUMES, value: /data0}
+          content:
+            name: RUSTFS_VOLUMES
+            value: http://loco-object-store-0.loco-object-store-nodes.loco-system.svc.cluster.local:9000/data{0...1}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_UNSAFE_BYPASS_DISK_CHECK, value: "true"}
       - equal:
           path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
           value: ScheduleAnyway
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
+          value: ScheduleAnyway
+
+  - it: refuses one pod with one disk
+    set:
+      objectStore.nodes: 1
+      objectStore.disksPerNode: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "one node needs disksPerNode of at least 2"
+        template: templates/object-store.yaml
+
+  - it: lets kind's disks share a device
+    set:
+      objectStore.nodes: 1
+      objectStore.disksPerNode: 2
+      objectStore.allowSharedDevice: true
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_UNSAFE_BYPASS_DISK_CHECK, value: "true"}
 
   - it: meets Pod Security restricted
     template: templates/object-store.yaml
