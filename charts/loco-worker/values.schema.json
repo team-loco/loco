@@ -686,6 +686,9 @@
                 },
                 "queue_size": {
                   "type": "integer"
+                },
+                "sizer": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false
