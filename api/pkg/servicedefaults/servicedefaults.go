@@ -216,9 +216,10 @@ func (d Defaults) Validate() error {
 	}
 	if d.JobTimeout < locoControllerV1.MinJobTimeoutSeconds || d.JobTimeout > locoControllerV1.MaxJobTimeoutSeconds {
 		return fmt.Errorf(
-			"%w: timeout %d is outside 1 to %d seconds",
+			"%w: timeout %d is outside %d to %d seconds",
 			errInvalidJob,
 			d.JobTimeout,
+			locoControllerV1.MinJobTimeoutSeconds,
 			locoControllerV1.MaxJobTimeoutSeconds,
 		)
 	}
