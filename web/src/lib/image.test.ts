@@ -51,3 +51,21 @@ describe("splitImage and joinImage", () => {
 		}
 	});
 });
+
+describe("shortImageRef for Loco-built images", () => {
+	const workspace = "0199d1c2-0000-7000-8000-000000000001";
+	const resource = "0199d1c2-0000-7000-8000-000000000002";
+	const built = `registry.staging.loco.build/ws-${workspace}/${resource}@sha256:be42808f7afc${"0".repeat(52)}`;
+
+	test("show only the short digest", () => {
+		expect(shortImageRef(built)).toBe("sha256:be42808f7afc");
+	});
+
+	test("show only the tag when they have no digest", () => {
+		expect(shortImageRef(`registry.staging.loco.build/ws-${workspace}/${resource}:v7`)).toBe("v7");
+	});
+
+	test("are told apart from a user image whose path only looks similar", () => {
+		expect(shortImageRef(`ghcr.io/acme/ws-${workspace}/api:v1`)).toBe("api:v1");
+	});
+});

@@ -160,7 +160,7 @@ test("last deploy shows the newest deployment when regions run different ones", 
 		});
 	await setup("dashboard", desktop, api);
 	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
-	await expect.element(row.getByText("v2", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("application:v2", { exact: true })).toBeVisible();
 	await expect.element(row).toMatchTextContent(/1h ago/);
 });
 

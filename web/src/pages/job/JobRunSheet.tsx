@@ -16,7 +16,7 @@ import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { replicaOf } from "@/lib/replica";
 import { formatClock, formatDateTime, formatDuration, maybeTsMs, msToTimestamp } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
-import { shortImageRef } from "@/lib/image";
+import { ImageRef } from "@/components/design/ImageRef";
 import { cn, formatShortId } from "@/lib/utils";
 import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
@@ -187,9 +187,7 @@ function RunBody({
 					<span className="font-mono text-[12.5px]">{run.region}</span>
 				</Fact>
 				<Fact term="Image">
-					<span className="font-mono text-[12.5px]" title={image}>
-						{image === "" ? "—" : shortImageRef(image)}
-					</span>
+					<ImageRef image={image} />
 				</Fact>
 			</dl>
 			{isActiveOutcome(run.outcome) && (

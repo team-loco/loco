@@ -3,6 +3,8 @@ const SHORT_REPOSITORY_LENGTH = 24;
 const SHORT_TAG_LENGTH = 16;
 const SHORT_SUFFIX_LENGTH = 6;
 const IMPLICIT_TAG = "latest";
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const LOCO_BUILT_PATH = new RegExp(`/ws-${UUID}/${UUID}$`);
 
 interface ImageParts {
 	path: string;
@@ -70,7 +72,13 @@ export function shortImageParts(image: string): { repository: string; version: s
 	return { repository: shortRepository, version: "" };
 }
 
+/** An image for display: a Loco-built image is its short digest or tag; any other is name and tag without the registry. */
 export function shortImageRef(image: string): string {
+	const { path, tag, digest } = parseImage(image);
+	if (LOCO_BUILT_PATH.test(path)) {
+		if (digest !== "") return shortDigest(digest);
+		if (tag !== "") return tag;
+	}
 	const { repository, version } = shortImageParts(image);
 	return repository + version;
 }

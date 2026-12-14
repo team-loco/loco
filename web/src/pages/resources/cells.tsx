@@ -1,4 +1,5 @@
 import { createContext, use } from "react";
+import { ImageRef } from "@/components/design/ImageRef";
 import { Link, useLocation } from "react-router";
 import type { Deployment, DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
@@ -15,7 +16,6 @@ import { deploymentMessage } from "@/hooks/deployment-watch";
 import { deployMarkers } from "@/lib/deploy-markers";
 import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
-import { imageVersion } from "@/lib/image";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
@@ -93,9 +93,17 @@ export function StatusCell({ row }: { row: ListRow }) {
 	);
 }
 
+/** The image a row deploys; a draft from a repository shows the repository. */
+export function ImageCell({ row }: { row: ListRow }) {
+	if (isDraftRow(row)) {
+		return row.draft.edits.source === undefined ? <ImageRef image={row.draft.image} /> : <Mono text={row.image} />;
+	}
+	return <ImageRef image={row.image} />;
+}
+
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
-	return <Mono text={cell === undefined || cell.tag === "" ? null : cell.tag} />;
+	return cell === undefined || cell.image === "" ? <Mono text={null} /> : <ImageRef image={cell.image} />;
 }
 
 export function ReplicasCell({ row }: { row: ListRow }) {
@@ -169,12 +177,12 @@ function useLastDeployment(row: ListRow): Deployment | undefined {
 
 export function LastDeployCell({ row }: { row: ListRow }) {
 	const last = useLastDeployment(row);
-	if (isDraftRow(row)) return <Mono text={row.image} />;
+	if (isDraftRow(row)) return <ImageCell row={row} />;
 	if (last === undefined) return <span className="text-fg4">—</span>;
 	const message = deploymentMessage(last);
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<CellText text={imageVersion(deploymentImage(last))} className="font-mono text-[12px]" />
+			<ImageRef image={deploymentImage(last)} />
 			<CellText text={message !== "" ? message : "Running"} className="text-[12.5px] text-fg3" />
 		</div>
 	);

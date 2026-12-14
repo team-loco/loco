@@ -388,3 +388,16 @@ test("a writer can restart but resource deletion needs admin access", async () =
 	await router.navigate({ search: "?env=production&tab=settings" });
 	await expect.element(page.getByRole("button", { name: "Delete resource", exact: true })).toBeDisabled();
 });
+
+test("an image shows short and its copy button copies the full reference", async () => {
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	onTestFinished(() => {
+		copy.mockRestore();
+	});
+	await renderHistory();
+	await expect.element(section().getByText("1–10 of 121", { exact: false })).toBeVisible();
+	await section().getByRole("button", { name: "Copy image", exact: true }).first().click();
+	await expect.poll(() => copy.mock.calls.length).toBe(1);
+	expect(copy.mock.calls[0]?.[0]).toMatch(/^example\.invalid\/browser-pilot:release-\d{3}@sha256:\d+a+$/);
+	await expect.element(section().getByText("example.invalid/browser-pilot", { exact: false })).not.toBeInTheDocument();
+});

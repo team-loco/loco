@@ -139,11 +139,11 @@ describe("buildRows", () => {
 		const [row] = buildRows([api], [deps], envs, undefined);
 		const cell = row?.cells.get("e-prod");
 		if (cell === undefined) throw new Error("no production cell");
-		expect(cell.tag).toBe("v2");
+		expect(cell.image).toBe("ghcr.io/acme/api:v2");
 		expect(cell.deployedMs).toBe(2500);
 		expect(cell.note).toBe("Back-off restarting");
 		expect(row?.cells.has("e-stg")).toBe(false);
-		expect(row?.image).toBe("ghcr.io/acme/api");
+		expect(row?.image).toBe("ghcr.io/acme/api:v3");
 		expect(row === undefined ? null : replicasLabel(row)).toBe("1–3");
 	});
 

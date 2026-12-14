@@ -21,6 +21,7 @@ import { Pager } from "@/components/design/Pager";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
+import { ImageRef } from "@/components/design/ImageRef";
 import { deploymentImage, deploymentTrigger } from "@/lib/deployment-utils";
 import { getErrorMessage } from "@/lib/error-handler";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -153,9 +154,7 @@ function rolloutColumns({
 			size: 180,
 			minSize: 120,
 			meta: { fit: true, fitMax: 240 },
-			cell: ({ row: { original: rollout } }) => (
-				<CellText text={deploymentImage(lead(rollout))} className="font-mono text-[12px] text-fg2" />
-			),
+			cell: ({ row: { original: rollout } }) => <ImageRef image={deploymentImage(lead(rollout))} />,
 		},
 		{
 			id: "build",
