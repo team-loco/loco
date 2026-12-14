@@ -1,0 +1,38 @@
+{
+  "createdAt": "2026-01-02T03:04:05Z",
+  "data": {
+    "buildId": "00000000-0000-4000-8000-000000000001",
+    "deploymentId": "00000000-0000-4000-8000-000000000002",
+    "environmentId": "00000000-0000-4000-8000-000000000003",
+    "exitCode": 1,
+    "regions": [
+      "us-ca-1"
+    ],
+    "resourceId": "00000000-0000-4000-8000-000000000004",
+    "resource_name": "svc",
+    "restarts": 6
+  },
+  "environmentId": "00000000-0000-4000-8000-000000000003",
+  "id": "00000000-0000-4000-8000-000000000005",
+  "initiator": {
+    "email": "test@example.com",
+    "id": "00000000-0000-4000-8000-000000000006",
+    "name": "Deploy Owner",
+    "type": "user"
+  },
+  "message": "A replica restarted more often than its restart policy allows. A new version that does this while it rolls out is stopped. Check its logs.",
+  "orgId": "00000000-0000-4000-8000-000000000007",
+  "producer": {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "type": "agent"
+  },
+  "reason": "restarts_exhausted",
+  "resourceId": "00000000-0000-4000-8000-000000000004",
+  "seq": 1,
+  "subject": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "type": "deployment"
+  },
+  "type": "deployment.crashed",
+  "workspaceId": "00000000-0000-4000-8000-000000000009"
+}

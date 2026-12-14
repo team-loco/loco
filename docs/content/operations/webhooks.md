@@ -165,9 +165,10 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 | `resourceId` | Resource ID |
 | `resource_name` | Resource name |
 | `buildId` | Build ID; on `deployment.failed`, only when the deployment runs a build |
-| `message` | Failure message |
 
-`deployment.failed` also carries `deploymentId`, `environmentId` and `regions`, the regions that failed. `deployment.ready` carries the same fields, with every region the deployment runs in, and `deployment.created` carries `regions`, the regions it targets. `build.failed` also carries `reason`: `source_upload_expired` when the source was not uploaded before its upload URL expired, `source_download_failed` when the API could not download a GitHub build's commit, `push_refused` when the API refused to build and deploy a push, otherwise `build_failed`.
+The failure message and its machine-readable cause sit on the event itself, beside `data`: `message` is the failure message and `reason` the cause. A `build.failed` event's `reason` is `source_upload_expired` when the source was not uploaded before its upload URL expired, `source_download_failed` when the API could not download a GitHub build's commit, `push_refused` when the API refused to build and deploy a push, otherwise `build_failed`.
+
+`deployment.failed` also carries `deploymentId`, `environmentId` and `regions` in `data`, the regions that failed. `deployment.ready` carries the same fields, with every region the deployment runs in, and `deployment.created` carries `regions`, the regions it targets.
 
 ## Cancellation events
 
@@ -181,6 +182,10 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 | --- | --- |
 | `job.run.failed` | `runId`, `region`, `outcome`, `scheduledAt`, `message` |
 | `job.run.missed` | `region`, `from` and `to` (the first and last missed time the report adds, RFC3339), `count` |
+
+## Organization suspension
+
+`org.suspended` records a suspended organization. Its `subject.id` is the organization ID, `data.name` its name and `data.reason` the reason the system admin gave.
 
 ## User deletion
 
@@ -197,3 +202,7 @@ Cluster events belong to the installation, not to an organization, so install we
 | `cluster.health_changed` | The agent reports a different health than its previous heartbeat: `healthy`, `degraded` or `unhealthy` | `old`, `new` |
 
 Each transition records one event, whatever the number of API replicas or restarts. A cluster's first heartbeat records no `cluster.health_changed`.
+
+## Example payloads
+
+`api/service/testdata/webhook-payloads` in the repository holds one install webhook delivery of each of `build.failed`, `deployment.failed`, `deployment.crashed`, `cluster.silent`, `cluster.recovered`, `cluster.health_changed`, `invitation.created`, `invitation.resent`, `invitation.revoked`, `user.deleted` and `org.suspended`, plus a `build.failed` for an expired upload. The API's webhook writer renders them, with numbered IDs and a fixed time, from events the API's own code records. A test fails when that output stops matching the files, so a consumer can test its handlers against the files at the Loco commit it runs against.

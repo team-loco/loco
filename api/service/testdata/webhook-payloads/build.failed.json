@@ -1,0 +1,29 @@
+{
+  "createdAt": "2026-01-02T03:04:05Z",
+  "data": {
+    "buildId": "00000000-0000-4000-8000-000000000001",
+    "resourceId": "00000000-0000-4000-8000-000000000002",
+    "resource_name": "Build Service"
+  },
+  "id": "00000000-0000-4000-8000-000000000003",
+  "initiator": {
+    "email": "test@example.com",
+    "id": "00000000-0000-4000-8000-000000000004",
+    "type": "user"
+  },
+  "message": "the build failed exit status 2",
+  "orgId": "00000000-0000-4000-8000-000000000005",
+  "producer": {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "type": "builder"
+  },
+  "reason": "build_failed",
+  "resourceId": "00000000-0000-4000-8000-000000000002",
+  "seq": 1,
+  "subject": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "type": "build"
+  },
+  "type": "build.failed",
+  "workspaceId": "00000000-0000-4000-8000-000000000007"
+}

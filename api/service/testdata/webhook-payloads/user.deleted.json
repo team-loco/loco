@@ -1,0 +1,21 @@
+{
+  "actor": {
+    "email": "leaving@example.com",
+    "id": "00000000-0000-4000-8000-000000000001",
+    "type": "user"
+  },
+  "createdAt": "2026-01-02T03:04:05Z",
+  "data": {
+    "identity": {
+      "issuer": "https://auth.example.test",
+      "subject": "leaving-subject"
+    }
+  },
+  "id": "00000000-0000-4000-8000-000000000002",
+  "seq": 1,
+  "subject": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "type": "user"
+  },
+  "type": "user.deleted"
+}

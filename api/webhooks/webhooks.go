@@ -142,6 +142,15 @@ type Payload struct {
 	Changes   json.RawMessage `json:"changes,omitempty"`
 }
 
+// Body is the JSON a delivery of row sends.
+func Body(row genDb.GetWebhookDeliveryPayloadRow) ([]byte, error) {
+	body, err := json.Marshal(payloadFrom(row))
+	if err != nil {
+		return nil, fmt.Errorf("encode payload: %w", err)
+	}
+	return body, nil
+}
+
 func payloadFrom(row genDb.GetWebhookDeliveryPayloadRow) Payload {
 	p := Payload{
 		ID:            row.EventID,
@@ -370,9 +379,9 @@ func (w *Worker) send(
 	row genDb.GetWebhookDeliveryPayloadRow,
 	secrets []string,
 ) (int32, error) {
-	body, err := json.Marshal(payloadFrom(row))
+	body, err := Body(row)
 	if err != nil {
-		return 0, fmt.Errorf("encode payload: %w", err)
+		return 0, err
 	}
 	req, err := webhooksig.NewSignedRequest(ctx, row.Url, secrets, id.String(), body)
 	if err != nil {
