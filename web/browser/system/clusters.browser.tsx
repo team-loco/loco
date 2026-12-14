@@ -238,6 +238,8 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 							resourceName: "synthetic-build",
 							status: "failed",
 							message: "The build failed while installing dependencies.",
+							detail: "OOMKilled",
+							facts: { exitCode: 137, restarts: 3 },
 							orgId: "org-1",
 							workspaceId: "ws-1",
 							updatedAt: timestampFromMs(failureAt),
@@ -254,6 +256,8 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	failed = false;
 	await issues.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.element(issues).toMatchTextContent("The build failed while installing dependencies.");
+	await expect.element(issues).toMatchTextContent(/Exit code\s*137/);
+	await expect.element(issues).toMatchTextContent(/Restarts\s*3/);
 	const href = new URL(
 		issues.getByRole("link", { name: "synthetic-build", exact: true }).element().getAttribute("href")!,
 		location.origin,

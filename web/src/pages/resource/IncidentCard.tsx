@@ -40,7 +40,10 @@ export function IncidentCard({
 	const timePref = useTimePreferences();
 	const current = region.current;
 	const placementProblem = placementIn(current, region.name)?.problem;
-	const report = problem.message === placementProblem?.message ? placementProblem : undefined;
+	const report =
+		region.status?.deploymentId === current?.id && problem.message === placementProblem?.message
+			? placementProblem
+			: undefined;
 	const at = maybeTsMs(report?.since) ?? maybeTsMs(region.status?.statusSince);
 	const serving = region.serving;
 	const deploymentFailed = report !== undefined && current?.status === DeploymentStatus.FAILED;

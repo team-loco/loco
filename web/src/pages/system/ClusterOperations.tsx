@@ -5,9 +5,12 @@ import type { ClusterWorkloadAttention } from "@gen/loco/cluster/v1/cluster_pb";
 import { Link } from "react-router";
 
 import { Badge } from "@/components/design/Badge";
+import { FactChips } from "@/components/design/FactChips";
+import { InlineCode } from "@/components/design/InlineCode";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
+import { problemFacts } from "@/lib/facts";
 import { buildLogsPath, logsAtHref, resourcePath } from "@/lib/routes";
 import { auditEvent } from "@/pages/audit/model";
 import { producerLabel } from "@/pages/observability/events";
@@ -96,11 +99,19 @@ export function ClusterOperations({
 									>
 										{workload.resourceName}
 									</Link>
-									<span className="ml-2 text-[12px] text-fg3">
-										{workload.kind} · {workload.environmentSlug}
-									</span>
+									<FactChips
+										className="ml-2 inline-flex"
+										facts={[
+											{ label: "Kind", value: workload.kind },
+											{ label: "Environment", value: workload.environmentSlug },
+										]}
+									/>
 									{workload.message !== "" && (
-										<p className="mt-1 mb-0 break-words text-[12.5px] text-fg2">{workload.message}</p>
+										<p className="mt-1 mb-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] break-words text-fg2">
+											{workload.message}
+											{workload.detail !== "" && <InlineCode>{workload.detail}</InlineCode>}
+											<FactChips facts={problemFacts(workload.facts)} />
+										</p>
 									)}
 								</div>
 								<Badge tone="warn" size="sm">
