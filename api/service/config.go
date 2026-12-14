@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/team-loco/loco/api/auth"
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
@@ -25,7 +26,7 @@ type ConfigServer struct {
 	settings          ConfigSettings
 	webAuthEnabled    bool
 	orgLinks          []*configv1.OrgLink
-	regions           liveRegionChecker
+	regions           genDb.Querier
 	warnDefaultRegion sync.Once
 }
 
@@ -45,11 +46,7 @@ type ConfigSettings struct {
 	DeploymentMode      configv1.DeploymentMode
 }
 
-type liveRegionChecker interface {
-	IsLiveRegion(ctx context.Context, code string) (bool, error)
-}
-
-func NewConfigServer(settings ConfigSettings, regions liveRegionChecker) *ConfigServer {
+func NewConfigServer(settings ConfigSettings, regions genDb.Querier) *ConfigServer {
 	_, webAuthEnabled := auth.WebIssuer(settings.AuthIssuers)
 	return &ConfigServer{
 		settings:       settings,
