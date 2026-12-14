@@ -109,7 +109,7 @@ Check the [cluster requirements](https://docs.loco.build/operations/self-hosting
 
 ## Contributing
 
-Install [mise](https://mise.jdx.dev/getting-started.html) and Docker or OrbStack. Clone this repository and start Loco from its root directory.
+Install [mise](https://mise.jdx.dev/getting-started.html) and Docker. Clone this repository and start Loco from its root directory.
 
 ```sh
 mise run setup
