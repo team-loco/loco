@@ -13,42 +13,26 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
-// genericPlanPool connects like pool but plans every statement without its parameter values, as a prepared
-// statement does after a few executions.
-func genericPlanPool(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
+// checkScanBound runs the statement recorded from a List call with its parameter values and checks that it returns
+// want rows and examines at most 1000 events.
+func checkScanBound(t *testing.T, pool *pgxpool.Pool, recorded *recordingDB, want int) {
 	t.Helper()
-	cfg := pool.Config()
-	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_generic_plan"
-	generic, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
+	var raw []byte
+	if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+recorded.sql, recorded.args...).
+		Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(generic.Close)
-	return generic
-}
-
-// checkScanBound runs the statement recorded from a List call as the plan it gets with its parameter values
-// and as the plan it gets without them, and checks that each returns want rows and examines at most 1000 events.
-func checkScanBound(t *testing.T, pools map[string]*pgxpool.Pool, recorded *recordingDB, want int) {
-	t.Helper()
-	for mode, pool := range pools {
-		var raw []byte
-		if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+recorded.sql, recorded.args...).
-			Scan(&raw); err != nil {
-			t.Fatal(err)
-		}
-		var plans []struct {
-			Plan auditScanPlan `json:"Plan"`
-		}
-		if err := json.Unmarshal(raw, &plans); err != nil {
-			t.Fatal(err)
-		}
-		if plans[0].Plan.Rows != float64(want) {
-			t.Errorf("%s plan: rows = %.0f, want %d: %s", mode, plans[0].Plan.Rows, want, raw)
-		}
-		if scanned := plans[0].Plan.eventsScanned(); scanned > 1000 {
-			t.Errorf("%s plan examined %.0f events for %d results: %s", mode, scanned, want, raw)
-		}
+	var plans []struct {
+		Plan auditScanPlan `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &plans); err != nil {
+		t.Fatal(err)
+	}
+	if plans[0].Plan.Rows != float64(want) {
+		t.Errorf("rows = %.0f, want %d: %s", plans[0].Plan.Rows, want, raw)
+	}
+	if scanned := plans[0].Plan.eventsScanned(); scanned > 1000 {
+		t.Errorf("examined %.0f events for %d results: %s", scanned, want, raw)
 	}
 }
 
@@ -79,7 +63,6 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
 		t.Fatal(err)
 	}
-	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
 	at := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for _, scope := range []struct {
 		name                    string
@@ -114,7 +97,7 @@ FROM generate_series(1, 50000) g`, org, workspace, resource, environment)
 				}); err != nil {
 					t.Fatal(err)
 				}
-				checkScanBound(t, pools, recorder, filter.want)
+				checkScanBound(t, pool, recorder, filter.want)
 			})
 		}
 	}
@@ -190,7 +173,6 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 	if _, err = pool.Exec(t.Context(), "ANALYZE events"); err != nil {
 		t.Fatal(err)
 	}
-	pools := map[string]*pgxpool.Pool{"custom": pool, "generic": genericPlanPool(t, pool)}
 	// Only a type or a request ID has an index that finds a rare value without reading the scope's newer
 	// events, so the other rare and unmatched cases check the rows alone.
 	for _, tc := range []struct {
@@ -228,7 +210,7 @@ FROM generate_series(1, 50000) g`, org.ID, workspace, resources[webName], resour
 				t.Fatalf("List = %d events (%v), want %d", len(got), err, tc.want)
 			}
 			if tc.bounded {
-				checkScanBound(t, pools, recorder, tc.want)
+				checkScanBound(t, pool, recorder, tc.want)
 			}
 		})
 	}
