@@ -304,10 +304,17 @@ spec:
       backendRefs:
         - name: {{ $name }}
           port: {{ $port }}
-    # The admin API answers on the S3 port; only the controller, through the Service, reaches it.
+    # RustFS serves these paths itself, before any bucket: its admin API, node RPC, console,
+    # profiler and table catalog. Only the controller, through the Service, reaches the admin API.
     - matches:
-        - path: {type: PathPrefix, value: /rustfs/}
-        - path: {type: PathPrefix, value: /minio/admin/}
+        - path: {type: PathPrefix, value: /rustfs/admin}
+        - path: {type: PathPrefix, value: /minio/admin}
+        - path: {type: PathPrefix, value: /rustfs/rpc}
+        - path: {type: PathPrefix, value: /node_service.NodeService}
+        - path: {type: PathPrefix, value: /rustfs/console}
+        - path: {type: PathPrefix, value: /profile}
+        - path: {type: PathPrefix, value: /iceberg/v1}
+        - path: {type: PathPrefix, value: /_iceberg/v1}
       filters:
         - type: ExtensionRef
           extensionRef:

@@ -269,8 +269,14 @@ tests:
           path: spec.rules[1]
           value:
             matches:
-              - path: {type: PathPrefix, value: /rustfs/}
-              - path: {type: PathPrefix, value: /minio/admin/}
+              - path: {type: PathPrefix, value: /rustfs/admin}
+              - path: {type: PathPrefix, value: /minio/admin}
+              - path: {type: PathPrefix, value: /rustfs/rpc}
+              - path: {type: PathPrefix, value: /node_service.NodeService}
+              - path: {type: PathPrefix, value: /rustfs/console}
+              - path: {type: PathPrefix, value: /profile}
+              - path: {type: PathPrefix, value: /iceberg/v1}
+              - path: {type: PathPrefix, value: /_iceberg/v1}
             filters:
               - type: ExtensionRef
                 extensionRef: {group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: loco-object-store-not-found}
@@ -281,6 +287,19 @@ tests:
           value: {statusCode: 404}
         template: templates/object-store.yaml
         documentSelector: {path: kind, value: HTTPRouteFilter}
+
+  - it: routes objects under rustfs/ outside RustFS's own paths to the pool
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: HTTPRoute}
+    asserts:
+      - notContains:
+          path: spec.rules[1].matches
+          content: {path: {type: PathPrefix, value: /rustfs}}
+      - notContains:
+          path: spec.rules[1].matches
+          content: {path: {type: PathPrefix, value: /rustfs/}}
+      - notExists:
+          path: spec.rules[0].matches
 
   - it: lets transfers run while they keep moving
     template: templates/object-store.yaml

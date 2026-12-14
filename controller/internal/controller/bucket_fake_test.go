@@ -21,6 +21,7 @@ const (
 	fakeRootAccessKey = "fake-root"
 	fakeRootSecretKey = "fake-root-secret"
 	fakeAdminPrefix   = "/rustfs/admin/v3/"
+	forceDelete       = "true"
 )
 
 // fakeRustFS answers the S3 and admin requests the controller sends the way RustFS 1.0.7 was
@@ -142,7 +143,7 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s3Error(w, http.StatusNotFound, "NoSuchBucket")
 			return
 		}
-		if r.Header.Get("X-Rustfs-Force-Delete") != namespaceAppLabelValue {
+		if r.Header.Get("X-Rustfs-Force-Delete") != forceDelete {
 			s3Error(w, http.StatusConflict, "BucketNotEmpty")
 			return
 		}
