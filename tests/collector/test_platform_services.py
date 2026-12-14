@@ -164,8 +164,9 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
             }
         },
     }
+    gateway = "gateway.envoyproxy.io/owning-gateway-name"
     sent = {
-        "loco-gateway": [
+        "gateway": [
             "cluster.upstream_rq_completed",
             "cluster.upstream_rq_xx",
             "cluster.upstream_cx_rx_bytes_total",
@@ -175,11 +176,19 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
             "server.memory_allocated",
         ],
         "app": ["cluster.upstream_rq_retry"],
+        "self-named": ["cluster.upstream_rq_retry"],
+    }
+    resources = {
+        "gateway": {"service.name": "loco-gateway", gateway: "eg"},
+        "app": {"service.name": "app"},
+        "self-named": {"service.name": "loco-gateway"},
     }
     payload = {
         "resourceMetrics": [
             {
-                "resource": {"attributes": attributes({"service.name": service})},
+                "resource": {
+                    "attributes": attributes({**resources[sender], "sender": sender})
+                },
                 "scopeMetrics": [
                     {
                         "metrics": [
@@ -194,7 +203,7 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
                     }
                 ],
             }
-            for service, names in sent.items()
+            for sender, names in sent.items()
         ]
     }
     with run_collector(tmp_path, config, "workload-collector") as collector:
@@ -203,21 +212,22 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
             collector,
             lambda document: [
                 (
-                    flatten(resource["resource"]["attributes"])["service.name"],
+                    flatten(resource["resource"]["attributes"])["sender"],
                     metric["name"],
                 )
                 for resource in document["resourceMetrics"]
                 for scope in resource["scopeMetrics"]
                 for metric in scope["metrics"]
             ],
-            5,
+            6,
         )
     assert sorted(received) == sorted(
         [
             ("app", "cluster.upstream_rq_retry"),
-            ("loco-gateway", "cluster.upstream_rq_completed"),
-            ("loco-gateway", "cluster.upstream_rq_xx"),
-            ("loco-gateway", "cluster.upstream_cx_rx_bytes_total"),
-            ("loco-gateway", "cluster.upstream_rq_time"),
+            ("self-named", "cluster.upstream_rq_retry"),
+            ("gateway", "cluster.upstream_rq_completed"),
+            ("gateway", "cluster.upstream_rq_xx"),
+            ("gateway", "cluster.upstream_cx_rx_bytes_total"),
+            ("gateway", "cluster.upstream_rq_time"),
         ]
     )
