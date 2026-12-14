@@ -22,7 +22,6 @@ import { Input } from "@/components/design/Input";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Textarea } from "@/components/design/Textarea";
-import type { AccessLevel } from "@/hooks/useMyScopes";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
 import { workspacePath } from "@/lib/routes";
@@ -46,14 +45,16 @@ export function WorkspaceTab({
 	orgId,
 	workspaceId,
 	users,
-	level,
+	canWrite,
+	canAdmin,
 	draft,
 	onDraft,
 }: {
 	orgId: string;
 	workspaceId: string;
 	users: User[];
-	level: AccessLevel;
+	canWrite: boolean;
+	canAdmin: boolean;
 	draft: WorkspaceDraft | null;
 	onDraft: (draft: WorkspaceDraft | null) => void;
 }) {
@@ -75,8 +76,6 @@ export function WorkspaceTab({
 	const nameT = current.name.trim();
 	const dirty = current.name !== ws.name || current.desc !== ws.description;
 	const nameErr = nameT === "" || nameT.length > MAX_NAME ? `Use 1–${MAX_NAME.toString()} characters.` : null;
-	const canWrite = level >= 2;
-	const canAdmin = level >= 3;
 	const shownErr = dirty ? nameErr : null;
 	const creator = users.find((u) => u.id === ws.createdBy);
 	const createdDay = formatDate(maybeTsMs(ws.createdAt), timePref);

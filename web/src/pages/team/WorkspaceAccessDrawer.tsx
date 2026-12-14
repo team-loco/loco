@@ -13,7 +13,7 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { LEVEL_LABEL } from "@/hooks/useMyScopes";
+import { accessLabel, LEVEL_LABEL, presetOf, type ScopeName } from "@/lib/access";
 import { toastConnectError } from "@/lib/error-handler";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal, pagedRows, tokenPageLabel, tokenPager, type Paging } from "@/lib/paging";
@@ -21,7 +21,7 @@ import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "./MemberAvatar";
-import { LEVELS, levelBlocked, levelOf, levelPlan, type Level, type Member, type ScopeName } from "./model";
+import { LEVELS, levelBlocked, levelPlan, type Level, type Member } from "./model";
 
 const PAGE_SIZES = [25] as const;
 const PRESSED: Record<Level, string> = {
@@ -202,7 +202,7 @@ function AccessRows({
 				<ul className="m-0 flex list-none flex-col p-0">
 					{rows.map((w) => {
 						const current = member.workspaces.find((a) => a.id === w.id)?.scopes ?? [];
-						const level = levelOf(current);
+						const preset = presetOf(current);
 						const held = (s: ScopeName) => holds(w.id, s);
 						return (
 							<li
@@ -210,10 +210,11 @@ function AccessRows({
 								className="flex min-h-11 flex-wrap items-center gap-3 border-b border-line py-1.5 last:border-b-0"
 							>
 								<span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{w.name}</span>
+								{preset === null && <span className="text-[12px] text-fg2">{accessLabel(current)}</span>}
 								<ToggleGroup
 									variant="segmented"
 									aria-label={`Access to ${w.name}`}
-									value={[level.toString()]}
+									value={preset === null ? [] : [preset.toString()]}
 									onValueChange={(v: string[]) => {
 										const next = LEVELS.find((l) => l.toString() === v[0]);
 										if (next !== undefined) void apply(w.id, current, next);

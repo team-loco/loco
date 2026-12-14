@@ -1,5 +1,6 @@
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { getOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
@@ -56,7 +57,7 @@ export function Settings() {
 	const transport = useTransport();
 	const scopes = useMyScopes();
 	const canReadOrg = !scopes.isLoading && scopes.orgMember(orgId);
-	const readsWorkspace = (id: string) => !scopes.isLoading && scopes.workspaceLevel(orgId, id) >= 1;
+	const readsWorkspace = (id: string) => !scopes.isLoading && scopes.holds(orgId, id, Scope.READ);
 	const workspaceQuery = useQuery(
 		getWorkspace,
 		{ workspaceId },
@@ -157,7 +158,8 @@ export function Settings() {
 					orgId={orgId}
 					workspaceId={workspaceId}
 					users={users}
-					level={scopes.workspaceLevel(orgId, workspaceId)}
+					canWrite={scopes.holds(orgId, workspaceId, Scope.WRITE)}
+					canAdmin={scopes.holds(orgId, workspaceId, Scope.ADMIN)}
 					draft={wsDraft}
 					onDraft={(d) => {
 						setDrafts({ ...drafts, workspace: d === null ? null : { ...d, id: workspaceId } });
@@ -179,7 +181,8 @@ export function Settings() {
 					org={org}
 					currentWorkspace={currentWs}
 					users={users}
-					level={scopes.orgLevel(org.id)}
+					canWrite={scopes.holds(org.id, "", Scope.WRITE)}
+					canAdmin={scopes.holds(org.id, "", Scope.ADMIN)}
 					currentWorkspaceId={workspaceId}
 					memberCount={membersQuery.data?.members.length}
 					draft={orgDraft?.name ?? null}

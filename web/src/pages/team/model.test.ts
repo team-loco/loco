@@ -3,16 +3,8 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { InvitationSchema, OrgMemberSchema, OrgPersonSchema, UserSchema } from "@gen/loco/org/v1/org_pb";
 
-import {
-	inviteFailure,
-	levelBlocked,
-	levelPlan,
-	parseEmails,
-	roleOf,
-	teamRows,
-	untilLabel,
-	type ScopeName,
-} from "./model";
+import { inviteFailure, levelBlocked, levelPlan, parseEmails, roleOf, teamRows, untilLabel } from "./model";
+import type { ScopeName } from "@/lib/access";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -53,7 +45,12 @@ describe("levelPlan", () => {
 	});
 
 	test("picking the current level does nothing", () => {
-		expect(levelPlan(["admin"], 3)).toBeNull();
+		expect(levelPlan(["read", "write", "admin"], 3)).toBeNull();
+	});
+
+	test("a lone scope is not a level, so picking one adds what it lacks", () => {
+		expect(levelPlan(["admin"], 3)).toEqual({ revokeAll: false, grant: ["read", "write"] });
+		expect(levelPlan(["write"], 2)).toEqual({ revokeAll: false, grant: ["read"] });
 	});
 });
 

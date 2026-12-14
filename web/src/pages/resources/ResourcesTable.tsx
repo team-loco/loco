@@ -27,7 +27,7 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { workspaceMembersOptions } from "@/hooks/complete-members";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { MARKER_NAMES } from "@/lib/deploy-markers";
@@ -97,10 +97,10 @@ export function ResourcesTable({
 					configQuery.data?.defaultRegion ?? "",
 				);
 	const transport = useTransport();
-	const { workspaceLevel } = useMyScopes();
+	const { holds } = useMyScopes();
 	const members = useQuery({
 		...workspaceMembersOptions(transport, workspaceId),
-		enabled: workspaceLevel(orgId, workspaceId) >= scopeLevel(Scope.READ),
+		enabled: holds(orgId, workspaceId, Scope.READ),
 	});
 	const creators = new Map(
 		(members.data?.members ?? []).map((m) => [m.userId, userLabel({ name: m.userName, email: m.userEmail })]),

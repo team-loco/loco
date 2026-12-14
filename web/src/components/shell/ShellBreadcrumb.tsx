@@ -12,6 +12,7 @@ import { useState, type ReactNode } from "react";
 import { Link, matchPath, useLocation, useNavigate } from "react-router";
 
 import type { Organization } from "@gen/loco/org/v1/org_pb";
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
@@ -137,7 +138,7 @@ function WorkspaceSwitcher({
 	const { pathname, search } = useLocation();
 	const navigate = useNavigate();
 	const { activeWorkspaceId } = useOrgWorkspace();
-	const { orgLevel } = useMyScopes();
+	const { holds } = useMyScopes();
 	const listed = useQuery(listOrgWorkspaces, { orgId: org.id, pageSize: SWITCHER_WORKSPACES });
 	const newest = listed.data?.workspaces ?? [];
 	const workspaces = newest.some((w) => w.id === workspace.id) ? newest : [workspace, ...newest];
@@ -193,7 +194,7 @@ function WorkspaceSwitcher({
 							All workspaces
 						</DropdownMenuItem>
 					)}
-					{orgLevel(org.id) >= 2 && (
+					{holds(org.id, "", Scope.WRITE) && (
 						<>
 							<DropdownMenuSeparator />
 							<DropdownMenuItem onClick={onCreate}>

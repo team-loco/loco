@@ -46,7 +46,11 @@ function fixture(member = false, orgScope = true, nameless = false) {
 		.on(TokenService, {
 			getScopes: () => ({
 				scopes: orgScope
-					? [{ entityType: EntityType.ORGANIZATION, entityId: "org-1", scope: member ? Scope.READ : Scope.ADMIN }]
+					? (member ? [Scope.READ] : [Scope.READ, Scope.WRITE, Scope.ADMIN]).map((scope) => ({
+							entityType: EntityType.ORGANIZATION,
+							entityId: "org-1",
+							scope,
+						}))
 					: [{ entityType: EntityType.WORKSPACE, entityId: "ws-1", scope: Scope.READ }],
 			}),
 			listTokens: () => ({}),

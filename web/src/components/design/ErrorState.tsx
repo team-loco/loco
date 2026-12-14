@@ -23,7 +23,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { orgMembersOptions } from "@/hooks/complete-members";
 import { useCopy } from "@/hooks/useCopy";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { EntityType, Scope, type EntityScope } from "@gen/loco/token/v1/token_pb";
 import { errorKind, getErrorMessage, requestId } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
@@ -237,7 +237,7 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 	const { user } = useAuth();
 	const { activeOrgId, activeWorkspaceId, orgs } = useOrgWorkspace();
 	const { workspace } = useWorkspace(activeOrgId, activeWorkspaceId);
-	const { orgLevel, scopes } = useMyScopes();
+	const { holds, scopes } = useMyScopes();
 	const orgId = activeOrgId ?? "";
 	const orgRole = scope !== "org" && scope !== "installation";
 	const members = useQuery({ ...orgMembersOptions(transport, orgId), enabled: orgId !== "" && orgRole });
@@ -282,7 +282,7 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 							className="size-6"
 						/>
 						You
-						{orgRole && <Badge size="sm">{orgLevel(orgId) >= 3 ? "Admin" : "Member"}</Badge>}
+						{orgRole && <Badge size="sm">{holds(orgId, "", Scope.ADMIN) ? "Admin" : "Member"}</Badge>}
 						{scope === "installation" && <Badge size="sm">{systemRoleLabel(scopes)}</Badge>}
 						<LockIcon className="ml-0.5 size-[13px] text-err" />
 					</div>
@@ -312,9 +312,7 @@ function Denied({ scope, className }: { scope: DeniedScope; className: string | 
 
 /** The caller's installation role as the denied panel names it. */
 function systemRoleLabel(scopes: readonly EntityScope[]): string {
-	const admin = scopes.some(
-		(s) => s.entityType === EntityType.SYSTEM && scopeLevel(s.scope) >= scopeLevel(Scope.ADMIN),
-	);
+	const admin = scopes.some((s) => s.entityType === EntityType.SYSTEM && s.scope === Scope.ADMIN);
 	return admin ? "System admin" : "System reader";
 }
 

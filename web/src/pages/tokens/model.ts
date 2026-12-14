@@ -1,7 +1,8 @@
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 
-import { scopeLevel } from "@/hooks/useMyScopes";
+import { holdsOn, type EntityRef } from "@/hooks/useMyScopes";
+import { accessLabel, compareAccess, scopeNameOf, scopesFor, SCOPE_NAMES, type ScopeName } from "@/lib/access";
 import { pluralize } from "@/lib/format";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
@@ -84,12 +85,9 @@ export interface EntityNode {
 /** The entities the page knows, by nodeKey. */
 export type Entities = ReadonlyMap<string, EntityNode>;
 
-export interface HeldScopes {
-	scopes: Set<string>;
-	system: Set<Level>;
-}
+export type HeldScopes = readonly EntityScope[];
 
-export type Grants = Map<string, Level>;
+export type Grants = Map<string, ScopeName[]>;
 
 export function nodeKey(entityType: EntityType, id: string): string {
 	return `${entityType.toString()}:${id}`;
@@ -135,44 +133,48 @@ function levelScope(level: Level): Scope {
 	}
 }
 
-export function buildHeld(scopes: EntityScope[]): HeldScopes {
-	const held: HeldScopes = { scopes: new Set(), system: new Set() };
-	for (const s of scopes) {
-		const level = scopeLevel(s.scope);
-		if (level === 0) continue;
-		if (s.entityType === EntityType.SYSTEM) {
-			held.system.add(level);
-			continue;
-		}
-		const key = nodeKey(s.entityType, s.entityId);
-		held.scopes.add(`${key}#${level.toString()}`);
-	}
-	return held;
-}
-
+/** True when the caller holds the level's scope on the node or a parent of it. */
 export function holds(held: HeldScopes, node: EntityNode, level: Level): boolean {
-	if (held.system.has(level)) return true;
+	const chain: EntityRef[] = [];
 	for (let cur: EntityNode | null = node; cur !== null; cur = cur.parent) {
-		if (held.scopes.has(`${cur.key}#${level.toString()}`)) return true;
+		chain.push({ entityType: cur.entityType, entityId: cur.id });
 	}
-	return false;
+	return holdsOn(held, chain, levelScope(level));
 }
 
+/** The largest level the caller can hand out on the node: the one whose every scope (read through it) they hold. */
 export function heldLevel(held: HeldScopes, node: EntityNode): Level | 0 {
 	for (const level of [3, 2, 1] as const) {
-		if (holds(held, node, level)) return level;
+		if (LEVELS.filter((l) => l <= level).every((l) => holds(held, node, l))) return level;
 	}
 	return 0;
+}
+
+/** The largest preset the scopes contain (read, then write, then admin), or 0 when they do not hold read. */
+export function presetWithin(scopes: readonly ScopeName[]): Level | 0 {
+	for (const level of [3, 2, 1] as const) {
+		if (scopesFor(level).every((s) => scopes.includes(s))) return level;
+	}
+	return 0;
+}
+
+/** The level a duplicate asks for: a system admin grant covers read and write, so it stands for Admin on its own. */
+export function duplicateLevel(kind: NodeKind, scopes: readonly ScopeName[]): Level | 0 {
+	return kind === "system" && scopes.includes("admin") ? 3 : presetWithin(scopes);
 }
 
 export function tokenGrants(token: Token): Grants {
 	const grants: Grants = new Map();
 	for (const s of token.scopes) {
-		const level = scopeLevel(s.scope);
-		if (level === 0) continue;
+		const name = scopeNameOf(s.scope);
+		if (name === null) continue;
 		const key = nodeKey(s.entityType, s.entityId);
-		const prev = grants.get(key) ?? 0;
-		if (level > prev) grants.set(key, level);
+		const held = grants.get(key) ?? [];
+		if (!held.includes(name))
+			grants.set(
+				key,
+				SCOPE_NAMES.filter((n) => n === name || held.includes(n)),
+			);
 	}
 	return grants;
 }
@@ -231,7 +233,7 @@ export function sortKeys(entities: Entities, keys: string[]): string[] {
 
 export interface AccessChip {
 	key: string;
-	level: Level;
+	scopes: ScopeName[];
 	node: EntityNode;
 }
 
@@ -240,16 +242,21 @@ export interface Creator {
 	avatarUrl: string;
 }
 
-export interface LevelGroup {
-	level: Level;
+export interface ScopeGroup {
+	scopes: ScopeName[];
 	nodes: EntityNode[];
 }
 
-export function accessByLevel(chips: readonly AccessChip[]): LevelGroup[] {
-	return ([3, 2, 1] as const).flatMap((level) => {
-		const nodes = chips.filter((c) => c.level === level).map((c) => c.node);
-		return nodes.length === 0 ? [] : [{ level, nodes }];
-	});
+/** The chips with the same exact scopes, the groups holding the most scopes first. */
+export function accessByScopes(chips: readonly AccessChip[]): ScopeGroup[] {
+	const groups = new Map<string, ScopeGroup>();
+	for (const c of chips) {
+		const label = accessLabel(c.scopes);
+		const group = groups.get(label) ?? { scopes: c.scopes, nodes: [] };
+		group.nodes.push(c.node);
+		groups.set(label, group);
+	}
+	return [...groups.values()].toSorted((a, b) => compareAccess(a.scopes, b.scopes));
 }
 
 const CHIP_NAMES = 3;
@@ -270,8 +277,8 @@ export function collapsedNames(names: readonly string[]): string {
 export function accessChips(entities: Entities, token: Token): AccessChip[] {
 	const grants = tokenGrants(token);
 	return sortKeys(entities, [...grants.keys()])
-		.map((key) => ({ key, level: grants.get(key) ?? 1, node: resolveNode(entities, key) }))
-		.toSorted((a, b) => b.level - a.level);
+		.map((key) => ({ key, scopes: grants.get(key) ?? [], node: resolveNode(entities, key) }))
+		.toSorted((a, b) => compareAccess(a.scopes, b.scopes));
 }
 
 const ALLOWS_SCOPE: Record<NodeKind, string> = {

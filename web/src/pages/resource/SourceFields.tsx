@@ -13,7 +13,7 @@ import { SearchSelect } from "@/components/design/SearchSelect";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useConnectGitHub, useInstallations } from "@/hooks/useGitHubConnect";
 import { useBranches, useRepositories } from "@/hooks/useGitHubLists";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { getErrorMessage } from "@/lib/error-handler";
 import {
 	isGitHubUnavailable,
@@ -47,7 +47,7 @@ export function SourceFields({
 	const installations = useInstallations(orgId);
 	const connect = useConnectGitHub(orgId);
 	const scopes = useMyScopes();
-	const canConnect = scopes.orgLevel(orgId) >= scopeLevel(Scope.WRITE);
+	const canConnect = scopes.holds(orgId, "", Scope.WRITE);
 	const resolve = useMutation(resolveRepository);
 	const hintId = useId();
 	const list = installations.data?.installations ?? [];

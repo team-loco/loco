@@ -11,7 +11,7 @@ import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { NEEDS_ADMIN, scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { NEEDS_ADMIN, useMyScopes } from "@/hooks/useMyScopes";
 import { workspaceResourcesKey } from "@/hooks/workspace-resources";
 import { toastConnectError } from "@/lib/error-handler";
 import { withCode } from "@/components/design/InlineCode";
@@ -30,8 +30,8 @@ export function ResourceRowMenu({
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const deleteMutation = useMutation(deleteResource);
 	const { activeOrgId } = useOrgWorkspace();
-	const { resourceLevel } = useMyScopes();
-	const canDelete = resourceLevel(activeOrgId ?? "", workspaceId, resource.id) >= scopeLevel(Scope.ADMIN);
+	const { holds } = useMyScopes();
+	const canDelete = holds(activeOrgId ?? "", workspaceId, Scope.ADMIN, resource.id);
 
 	const confirmDelete = async () => {
 		try {

@@ -29,7 +29,6 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { Skeleton } from "@/components/design/Skeleton";
 import { CreateScopeDialog } from "@/components/shell/CreateScopeDialog";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import type { AccessLevel } from "@/hooks/useMyScopes";
 import { useOrgLimitDetails } from "@/hooks/useOrgLimits";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { toastConnectError } from "@/lib/error-handler";
@@ -182,7 +181,8 @@ export function OrgTab({
 	org,
 	currentWorkspace,
 	users,
-	level,
+	canWrite,
+	canAdmin,
 	currentWorkspaceId,
 	draft,
 	onDraft,
@@ -192,7 +192,8 @@ export function OrgTab({
 	org: Organization;
 	currentWorkspace: Workspace | undefined;
 	users: User[];
-	level: AccessLevel;
+	canWrite: boolean;
+	canAdmin: boolean;
 	currentWorkspaceId: string;
 	draft: string | null;
 	onDraft: (name: string | null) => void;
@@ -246,8 +247,6 @@ export function OrgTab({
 	const dirty = name !== org.name;
 	const nameErr = nameT === "" || nameT.length > MAX_NAME ? `Use 1–${MAX_NAME.toString()} characters.` : null;
 	const shownErr = dirty ? nameErr : null;
-	const canWrite = level >= 2;
-	const canAdmin = level >= 3;
 
 	const withResCount = withResources.data?.totalCount ?? 0;
 	const withResNames = (withResources.data?.workspaces ?? []).map((w) => w.name);

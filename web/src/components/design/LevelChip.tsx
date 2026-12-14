@@ -1,18 +1,18 @@
-import { LEVEL_LABEL, LEVEL_TEXT, type AccessLevel } from "@/hooks/useMyScopes";
+import { accessLabel, accessText, type ScopeName } from "@/lib/access";
 import { cn } from "@/lib/utils";
 
 export function LevelChip({
-	level,
+	scopes,
 	name,
 	nameFirst = false,
 	title,
 }: {
-	level: AccessLevel;
+	scopes: readonly ScopeName[];
 	name: string;
 	nameFirst?: boolean;
 	title?: string;
 }) {
-	const levelText = <span className={cn("font-medium", LEVEL_TEXT[level])}>{LEVEL_LABEL[level]}</span>;
+	const levelText = <span className={cn("font-medium", accessText(scopes))}>{accessLabel(scopes)}</span>;
 	const nameText = <span className="truncate font-mono text-[11.5px]">{name}</span>;
 	return (
 		<span

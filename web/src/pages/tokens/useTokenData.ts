@@ -11,7 +11,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { MAX_PAGE, useWorkspace } from "@/hooks/useWorkspace";
 
-import { buildHeld, entityNode, holds, withScopeEntities } from "./model";
+import { entityNode, holds, withScopeEntities } from "./model";
 import type { Entities, EntityNode, HeldScopes, OwnerKey } from "./model";
 
 export interface Owner {
@@ -79,7 +79,7 @@ export function useTokenData(): TokenData {
 			: activeWs?.id === activeWorkspaceId
 				? wsNode(activeWs)
 				: entityNode(EntityType.WORKSPACE, activeWorkspaceId, "Workspace", null);
-	const held = buildHeld(scopesQuery.data?.scopes ?? []);
+	const held = scopesQuery.data?.scopes ?? [];
 
 	const can = (node: EntityNode | null, level: 1 | 2 | 3): boolean => {
 		if (node === null || scopesQuery.data === undefined || activeWsQuery.isLoading) return false;

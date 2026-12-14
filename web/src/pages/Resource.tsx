@@ -26,7 +26,7 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Page, Section } from "@/components/design/Page";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { runtimeEventsOptions } from "@/hooks/runtime-events";
 import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
@@ -116,7 +116,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		error,
 		refresh,
 	} = useResourceData(resourceId);
-	const { resourceLevel, workspaceLevel } = useMyScopes();
+	const { holds } = useMyScopes();
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const configQuery = useQuery(getConfig, {});
 	const eventScope = {
@@ -130,10 +130,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		refetchInterval: EVENTS_REFRESH_MS,
 	});
 
-	const canListResources =
-		activeOrgId !== null &&
-		activeWorkspaceId !== null &&
-		workspaceLevel(activeOrgId, activeWorkspaceId) >= scopeLevel(Scope.READ);
+	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
+	const canListResources = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.READ);
 	const resourcesQuery = useTanstackQuery({
 		...workspaceResourcesOptions(transport, activeWorkspaceId ?? "", "workspace"),
 		enabled: canListResources,
@@ -243,10 +241,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		configuration?.failurePolicy,
 		configuration?.spec?.spec.case === "service" ? configuration.spec.spec.value.healthCheck : undefined,
 	);
-	const level =
-		activeOrgId !== null && activeWorkspaceId !== null ? resourceLevel(activeOrgId, activeWorkspaceId, resourceId) : 0;
-	const canWrite = level >= scopeLevel(Scope.WRITE);
-	const canDelete = level >= scopeLevel(Scope.ADMIN);
+	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resourceId);
+	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resourceId);
 	const staleSecrets = changedSecrets(secretsQuery.data?.secrets ?? [], resourceId, regions);
 	const secretsNotice = (id: string) => (
 		<SecretsChangedNotice
@@ -260,7 +256,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	);
 
 	const envParam: Record<string, string> = env !== null ? { env } : {};
-	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const buildLogsHref = (buildId: string, build?: Build) =>
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
 	const obsLink = (

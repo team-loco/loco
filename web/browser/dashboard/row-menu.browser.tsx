@@ -151,7 +151,13 @@ test("a region selection stays checked and deleting a running resource requires 
 test("a writer sees why deleting a resource from its row needs admin access", async () => {
 	const fixture = historyFixture();
 	fixture.api.on(TokenService, {
-		getScopes: () => ({ scopes: [{ scope: Scope.WRITE, entityType: EntityType.ORGANIZATION, entityId: "org-1" }] }),
+		getScopes: () => ({
+			scopes: [Scope.READ, Scope.WRITE].map((scope) => ({
+				scope,
+				entityType: EntityType.ORGANIZATION,
+				entityId: "org-1",
+			})),
+		}),
 	});
 	await setup("resources", desktop, fixture.api);
 	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();

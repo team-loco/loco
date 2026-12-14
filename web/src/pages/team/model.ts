@@ -1,16 +1,14 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { type Invitation, type OrgMember, OrgPeopleView, type OrgPerson, OrgRole } from "@gen/loco/org/v1/org_pb";
 
-import type { AccessLevel } from "@/hooks/useMyScopes";
+import { presetOf, scopesFor, type AccessLevel, type ScopeName } from "@/lib/access";
 import { getErrorMessage } from "@/lib/error-handler";
 import { formatRelative } from "@/lib/time";
 
-export type ScopeName = "read" | "write" | "admin";
 export type Level = AccessLevel;
 export type View = "all" | "members" | "invitations";
 export type Role = "Admin" | "Member";
 
-export const SCOPE_NAMES: ScopeName[] = ["read", "write", "admin"];
 export const LEVELS: Level[] = [0, 1, 2, 3];
 export const VIEWS: { key: View; label: string; view: OrgPeopleView }[] = [
 	{ key: "all", label: "All", view: OrgPeopleView.UNSPECIFIED },
@@ -59,24 +57,13 @@ export function roleOf(orgScopes: readonly string[]): Role {
 	return orgScopes.includes("admin") ? "Admin" : "Member";
 }
 
-export function levelOf(scopes: readonly ScopeName[]): Level {
-	if (scopes.includes("admin")) return 3;
-	if (scopes.includes("write")) return 2;
-	if (scopes.includes("read")) return 1;
-	return 0;
-}
-
-export function scopesFor(level: Level): ScopeName[] {
-	return SCOPE_NAMES.slice(0, level);
-}
-
 export interface LevelPlan {
 	revokeAll: boolean;
 	grant: ScopeName[];
 }
 
 export function levelPlan(current: readonly ScopeName[], level: Level): LevelPlan | null {
-	if (levelOf(current) === level) return null;
+	if (presetOf(current) === level) return null;
 	const next = scopesFor(level);
 	const added = next.filter((s) => !current.includes(s));
 	const removed = current.filter((s) => !next.includes(s));

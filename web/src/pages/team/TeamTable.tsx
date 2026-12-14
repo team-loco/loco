@@ -17,13 +17,14 @@ import { LevelChip } from "@/components/design/LevelChip";
 import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Skeleton } from "@/components/design/Skeleton";
+import { compareAccess, SCOPE_NAMES } from "@/lib/access";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatMonthYear, formatRelative, tsMs } from "@/lib/time";
 import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "./MemberAvatar";
-import { type Member, ROLE_HINT, type Role, type TeamRow, levelOf, roleLabel, roleOf, untilLabel } from "./model";
+import { type Member, ROLE_HINT, type Role, type TeamRow, roleLabel, roleOf, untilLabel } from "./model";
 
 export interface RowActions {
 	meId: string;
@@ -171,7 +172,7 @@ function Workspaces({
 	const granted = member.workspaces.toSorted(
 		(a, b) =>
 			Number(b.id === actions.workspaceFilter) - Number(a.id === actions.workspaceFilter) ||
-			levelOf(b.scopes) - levelOf(a.scopes) ||
+			compareAccess(a.scopes, b.scopes) ||
 			a.name.localeCompare(b.name),
 	);
 	const first = granted[0];
@@ -181,7 +182,7 @@ function Workspaces({
 	if (role === "Admin") {
 		return (
 			<span title="All workspaces, Admin" className="flex min-w-0">
-				<LevelChip level={3} name="All workspaces" nameFirst />
+				<LevelChip scopes={SCOPE_NAMES} name="All workspaces" nameFirst />
 			</span>
 		);
 	}
@@ -196,7 +197,7 @@ function Workspaces({
 	}
 	return (
 		<span className="flex min-w-0 items-center gap-1">
-			<LevelChip level={levelOf(first.scopes)} name={first.name} nameFirst />
+			<LevelChip scopes={first.scopes} name={first.name} nameFirst />
 			{granted.length > 1 && (
 				<Button
 					variant="outline"

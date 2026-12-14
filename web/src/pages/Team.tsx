@@ -28,6 +28,7 @@ import { Pager } from "@/components/design/Pager";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useMyScopes } from "@/hooks/useMyScopes";
+import { scopeOf } from "@/lib/access";
 import { useWorkspaceFilterChoices } from "@/hooks/useWorkspaceFilterChoices";
 import { useNow } from "@/hooks/useNow";
 import { useOpenInvitations } from "@/hooks/useOpenInvitations";
@@ -41,7 +42,7 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 
 import { DOCS_URL } from "./splash/links";
 import { InviteDrawer } from "./team/InviteDrawer";
-import { teamRows, VIEWS, type Member, type Role, type ScopeName, type View } from "./team/model";
+import { teamRows, VIEWS, type Member, type Role, type View } from "./team/model";
 import { RevokeInvitationDialog } from "./team/RevokeInvitationDialog";
 import { TeamTable } from "./team/TeamTable";
 import { useTeamData } from "./team/useTeamData";
@@ -51,7 +52,6 @@ import { InlineCode } from "@/components/design/InlineCode";
 const PAGE_SIZES = [25, 50, 100] as const;
 const NOW_TICK_MS = 60_000;
 const ACCESS_DOCS = `${DOCS_URL}/operations/access/`;
-const SCOPE_OF: Record<ScopeName, Scope> = { read: Scope.READ, write: Scope.WRITE, admin: Scope.ADMIN };
 
 const TEAM_PARAMS = {
 	view: parseAsStringLiteral(VIEWS.map((v) => v.key)).withDefault("all"),
@@ -370,7 +370,7 @@ export function Team() {
 			<WorkspaceAccessDrawer
 				orgId={orgId}
 				member={accessMember}
-				holds={(workspaceId, s) => scopes.holds(orgId, workspaceId, SCOPE_OF[s])}
+				holds={(workspaceId, s) => scopes.holds(orgId, workspaceId, scopeOf(s))}
 				onClose={() => {
 					void setParams({ access: null });
 				}}

@@ -48,7 +48,7 @@ import { useOrgWorkspace, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvide
 import { writeStorage } from "@/lib/storage";
 import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { scopeLevel, useMyScopes } from "@/hooks/useMyScopes";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
@@ -187,7 +187,8 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 	});
 	const items: PaletteItem[] = [...pageItems];
 
-	if (activeOrgId !== null && activeWorkspaceId !== null) {
+	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
+	if (inWorkspace) {
 		const orgId = activeOrgId;
 		const workspaceId = activeWorkspaceId;
 		items.push({
@@ -336,11 +337,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 		icon: <KeyRoundIcon />,
 		run: go("/tokens?new=1"),
 	});
-	if (
-		activeOrgId !== null &&
-		activeWorkspaceId !== null &&
-		scopes.workspaceLevel(activeOrgId, activeWorkspaceId) >= scopeLevel(Scope.ADMIN)
-	)
+	if (inWorkspace && scopes.holds(activeOrgId, activeWorkspaceId, Scope.ADMIN))
 		items.push({
 			id: "action-new-webhook",
 			group: "Actions",
