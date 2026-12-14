@@ -9,8 +9,6 @@ import { cleanup } from "vitest-browser-react";
 
 import { toast } from "@/lib/toast";
 
-import { toast } from "@/lib/toast";
-
 import {
 	BuildService,
 	COMMIT,
@@ -276,11 +274,11 @@ test("edits after a revision conflict are the ones a page load brings back", asy
 });
 
 test("the address opens the source dialog only for someone who may change the source", async () => {
-	await renderSource(githubApi().api, { variant: "settings", canWrite: false, route: "/?source=edit" });
+	await renderSource(githubApi().api, { canWrite: false, route: "/?source=edit" });
 	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("dialog", { name: "Edit the source" })).not.toBeInTheDocument();
 	await cleanup();
-	await renderSource(githubApi().api, { variant: "settings", managed: true, route: "/?source=edit" });
+	await renderSource(githubApi().api, { managed: true, route: "/?source=edit" });
 	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("dialog", { name: "Edit the source" })).not.toBeInTheDocument();
 });
