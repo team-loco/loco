@@ -9,9 +9,8 @@ import { useMultiTenant } from "@/hooks/useMultiTenant";
 
 import { Architecture } from "./splash/Architecture";
 import { Compare } from "./splash/Compare";
-import { End } from "./splash/End";
+import { Close } from "./splash/Close";
 import { Hero } from "./splash/Hero";
-import { OpenSource } from "./splash/OpenSource";
 import { SplashFooter } from "./splash/SplashFooter";
 import { SplashNav } from "./splash/SplashNav";
 import { Tour } from "./splash/Tour";
@@ -47,8 +46,7 @@ export function Splash() {
 			<Tour />
 			<Architecture />
 			<Compare />
-			<OpenSource />
-			<End onSignIn={startSignIn} redirecting={redirecting} />
+			<Close onSignIn={startSignIn} redirecting={redirecting} />
 			<SplashFooter />
 		</div>
 	);

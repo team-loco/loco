@@ -42,17 +42,9 @@ export function SplashNav({ onSignIn, redirecting }: { onSignIn: () => void; red
 					type="button"
 					onClick={onSignIn}
 					disabled={redirecting}
-					className="shrink-0 px-2 py-1.5 text-[14px] whitespace-nowrap text-fg2 transition-colors hover:text-foreground disabled:opacity-60"
-				>
-					Sign in
-				</button>
-				<button
-					type="button"
-					onClick={onSignIn}
-					disabled={redirecting}
 					className="h-[38px] shrink-0 rounded-full bg-primary px-4 text-[14px] font-medium whitespace-nowrap text-primary-foreground disabled:opacity-60"
 				>
-					Get started
+					Sign in
 				</button>
 			</div>
 		</header>

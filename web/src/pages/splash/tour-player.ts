@@ -8,7 +8,7 @@ interface TourSnapshot {
 const VISIBLE_SHARE = 0.3;
 
 /**
- * Plays the tour recording while it is on screen and loops it. The video downloads only when it first plays.
+ * Plays the tour recording while it is on screen and loops it. The recording streams from its URL as the page loads.
  * The line under each chapter fills from the recording's clock.
  */
 export class TourPlayer {

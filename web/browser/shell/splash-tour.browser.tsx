@@ -39,6 +39,7 @@ test("picking a chapter jumps the recording to its start and plays from there", 
 	const recording = stubRecording();
 	await renderApp(<Tour />);
 	await expect.element(page.getByRole("tab", { name: "Deploy" })).toHaveAttribute("aria-selected", "true");
+	expect(document.querySelector("video")?.preload).toBe("auto");
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await expect.element(page.getByRole("tab", { name: "Scale" })).toHaveAttribute("aria-selected", "true");
