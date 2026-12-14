@@ -58,10 +58,8 @@ interface Attribute {
 	filter: Omit<Token, "neg"> | string;
 	column?: ColumnKey | undefined;
 	/** Facts Loco sets; shown in the collapsed Loco section. */
-	loco?: true;
+	loco?: boolean;
 }
-
-const isLocoKey = (key: string) => key.startsWith("loco.");
 
 function attributes(row: LogRow): Attribute[] {
 	const e = row.entry;
@@ -101,7 +99,7 @@ function attributes(row: LogRow): Attribute[] {
 			value,
 			filter: queryKeyReason(key, "logs") ?? field(key, value),
 			column: ATTRIBUTE_PREFIX + key,
-			...(isLocoKey(key) ? { loco: true as const } : {}),
+			loco: key.startsWith("loco."),
 		});
 	}
 	const message = messagePaths(e.body).map(([path, value]): Attribute => ({
@@ -155,16 +153,11 @@ export function LogDetail({
 	const known = resourceById.get(e.resourceId);
 
 	const aq = attrQ.toLowerCase();
-	const matches = (a: Attribute, q: string) =>
-		q === "" || a.key.toLowerCase().includes(q) || a.value.toLowerCase().includes(q);
-	const all = attributes(row);
-	const attrs = all.filter((a) => a.loco !== true && matches(a, aq));
-	const locoAttrs = all.filter((a) => a.loco === true && matches(a, aq));
-	const searchAttrs = (q: string) => {
-		setAttrQ(q);
-		const lower = q.toLowerCase();
-		if (lower !== "" && all.some((a) => a.loco === true && matches(a, lower))) setLocoOpen(true);
-	};
+	const matches = (a: Attribute) => aq === "" || a.key.toLowerCase().includes(aq) || a.value.toLowerCase().includes(aq);
+	const all = attributes(row).filter(matches);
+	const attrs = all.filter((a) => !a.loco);
+	const locoAttrs = all.filter((a) => a.loco);
+	const locoShown = locoOpen || (aq !== "" && locoAttrs.length > 0);
 	const addTok = (t: Token) => {
 		if (onFilterToken !== undefined) {
 			onFilterToken(t);
@@ -404,7 +397,7 @@ export function LogDetail({
 							<SearchInput
 								value={attrQ}
 								onChange={(ev) => {
-									searchAttrs(ev.target.value);
+									setAttrQ(ev.target.value);
 								}}
 								aria-label="Filter attributes"
 								placeholder="Filter attributes"
@@ -434,9 +427,9 @@ export function LogDetail({
 							)}
 							<AttributeGrid>{attrs.map(renderRow)}</AttributeGrid>
 							{locoAttrs.length > 0 && (
-								<Collapsible open={locoOpen} onOpenChange={setLocoOpen} className="mt-2 flex flex-col">
+								<Collapsible open={locoShown} onOpenChange={setLocoOpen} className="mt-2 flex flex-col">
 									<CollapsibleTrigger className="flex h-7 w-full items-center gap-1.5 rounded-sm text-left text-[12.5px] text-fg3 focus-visible:ring-2 focus-visible:ring-fg3 focus-visible:outline-none">
-										{locoOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
+										{locoShown ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
 										Loco
 										<span className="font-mono text-[11.5px]">{locoAttrs.length}</span>
 									</CollapsibleTrigger>

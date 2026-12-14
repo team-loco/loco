@@ -185,4 +185,6 @@ test("log detail keeps Loco attributes in a collapsed section that a search expa
 	await expect.element(loco).toHaveAttribute("aria-expanded", "true");
 	await expect.element(detail().getByText("loco.workspace.id", { exact: true })).toBeVisible();
 	await expect.element(detail().getByText("log.iostream", { exact: true })).not.toBeInTheDocument();
+	await userEvent.clear(detail().getByRole("textbox", { name: "Filter attributes" }));
+	await expect.element(loco).toHaveAttribute("aria-expanded", "false");
 });
