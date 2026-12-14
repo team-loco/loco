@@ -21,6 +21,7 @@ import { defaultRegions } from "@/lib/drafts";
 import { getErrorMessage } from "@/lib/error-handler";
 import { jobSettingsErrors, type JobSettings } from "@/lib/job-form";
 import { envError, imageError, nameFromImage, suggestedNames, type EnvRow } from "@/lib/new-resource";
+import { unconfirmedDeployText } from "@/lib/first-deploy";
 import { resourcePath } from "@/lib/routes";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -197,12 +198,17 @@ function JobForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 				/>
 				<EnvSection env={env} rows={vars} open={varsOpen} onOpenChange={setVarsOpen} onChange={setVars} />
 				{create.error !== null && (
-					<Notice tone="bad" title="Couldn't create the job">
+					<Notice
+						tone="bad"
+						title={create.failure === "unconfirmed" ? "Couldn't confirm the deployment" : "Couldn't create the job"}
+					>
 						{create.error}
 						{create.retainedResourceId !== undefined && (
 							<>
 								{" "}
-								The job exists without a deployment.{" "}
+								{create.failure === "unconfirmed"
+									? unconfirmedDeployText("job")
+									: "The job exists without a deployment."}{" "}
 								<Link
 									to={resourcePath(orgId, workspaceId, create.retainedResourceId, { env: env.slug })}
 									className="underline"
@@ -216,7 +222,7 @@ function JobForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 			</DialogBody>
 			<DialogFooter>
 				<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-				<Button type="submit" disabled={create.isPending || !taken.ready}>
+				<Button type="submit" disabled={create.locked || !taken.ready}>
 					{create.isPending ? "Creating" : "Create job"}
 				</Button>
 			</DialogFooter>

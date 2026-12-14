@@ -39,6 +39,14 @@ export function getErrorMessage(error: unknown, fallback = "An error occurred"):
 	return formatErrorMessage(fallback);
 }
 
+/**
+ * The error was decoded from a Connect error body the server sent. A fetch failure, a client timeout or abort,
+ * and a gateway 5xx whose body is not a JSON object are unanswered.
+ */
+export function serverAnswered(error: unknown): boolean {
+	return error instanceof ConnectError && error.isWireError;
+}
+
 export function isUnimplemented(error: unknown): boolean {
 	return error instanceof ConnectError && error.code === Code.Unimplemented;
 }

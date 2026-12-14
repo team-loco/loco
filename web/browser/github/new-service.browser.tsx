@@ -10,7 +10,7 @@ import { page } from "vitest/browser";
 
 import type { Draft } from "@/lib/drafts";
 import { EMPTY_SOURCE } from "@/lib/github-source";
-import { draft as makeDraft, key, renderService, serviceFixture } from "../scaling/service-fixture";
+import { draft as makeDraft, key, REGION, renderService, serviceFixture } from "../scaling/service-fixture";
 import { githubBuild } from "./github-fixture";
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
@@ -196,6 +196,17 @@ test("a deployment that fails after the build keeps the service and retries with
 	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
 });
 
+test("a repository deploy whose reply is lost keeps the service and asks to check it before retrying", async () => {
+	const service = fixture();
+	service.api.unreachable(DeploymentService, "createDeployment");
+	await renderService(service, repositoryDraft());
+	await pickRepository("acme/web");
+	await deploy().click();
+	await expect
+		.element(page.getByRole("alert"))
+		.toMatchTextContent("The service was created and may have been deployed. Check it before deploying again.");
+});
+
 const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
 
 /** A repository service whose address reads as taken once its resource exists. */
@@ -339,7 +350,7 @@ test("each step of a repository deploy is kept as soon as it is done", async () 
 	await deploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
 	const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as Draft[];
-	expect(stored[0]?.progress).toEqual({ resourceId: "res-1", sourceSaved: false });
+	expect(stored[0]?.progress).toEqual({ resourceId: "res-1", sourceSaved: false, regions: [REGION] });
 	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
 });
 

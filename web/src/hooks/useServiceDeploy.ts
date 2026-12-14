@@ -12,7 +12,8 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
-import { getErrorMessage } from "@/lib/error-handler";
+import { getErrorMessage, serverAnswered } from "@/lib/error-handler";
+import { settleFailedDeploy, unconfirmedDeployText } from "@/lib/first-deploy";
 import {
 	BUILD_OUTPUT_TYPE,
 	EMPTY_PROGRESS,
@@ -130,15 +131,6 @@ export function useServiceDeploy(
 	);
 	const [progress, setProgress] = useState<SourceProgress>({ ...EMPTY_PROGRESS, ...resumed });
 
-	const removed = async (resourceId: string) => {
-		try {
-			await createClient(ResourceService, transport).deleteResource({ resourceId });
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	const attempt = async (
 		form: NewResourceForm,
 		defaults: DefaultServiceConfig,
@@ -150,36 +142,23 @@ export function useServiceDeploy(
 			const { resourceId } = await createClient(ResourceService, transport).createResource(
 				resourceRequest(workspaceId, env, form, size),
 			);
-			const result = await (async (): Promise<{ error: string | null; cause: unknown }> => {
-				try {
-					await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
-					return { error: null, cause: null };
-				} catch (err) {
-					return { error: getErrorMessage(err, "Couldn't start the deployment"), cause: err };
+			try {
+				await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
+			} catch (err) {
+				const message = getErrorMessage(err, "Couldn't start the deployment");
+				const field = apiFieldError(err);
+				const outcome = await settleFailedDeploy(
+					err,
+					async () => await createClient(ResourceService, transport).deleteResource({ resourceId }),
+				);
+				if (outcome === "removed") {
+					return {
+						error: { message: `Couldn't deploy ${form.image.trim()}: ${message}`, field },
+						resourceId: undefined,
+					};
 				}
-			})();
-			const regions = form.regions.map((region) => ({ region, ...result }));
-			const failures = regions.filter((r) => r.error !== null);
-			const first = failures[0];
-			if (
-				first !== undefined &&
-				first.error !== null &&
-				failures.length === regions.length &&
-				(await removed(resourceId))
-			) {
-				return {
-					error: { message: `Couldn't deploy ${form.image.trim()}: ${first.error}`, field: apiFieldError(first.cause) },
-					resourceId: undefined,
-				};
-			}
-			if (first !== undefined) {
-				return {
-					error: {
-						message: regions.length === 1 ? first.error! : failures.map((r) => `${r.region}: ${r.error}`).join(", "),
-						field: apiFieldError(first.cause),
-					},
-					resourceId,
-				};
+				const text = outcome === "unconfirmed" ? `${message} ${unconfirmedDeployText("service")}` : message;
+				return { error: { message: text, field }, resourceId };
 			}
 			return { error: null, resourceId };
 		} catch (err) {
@@ -209,6 +188,7 @@ export function useServiceDeploy(
 					resourceRequest(workspaceId, env, form, size),
 				);
 				done.resourceId = created.resourceId;
+				done.regions = form.regions;
 				record();
 			}
 			const resourceId = done.resourceId;
@@ -253,10 +233,12 @@ export function useServiceDeploy(
 			return { error: null, resourceId };
 		} catch (err) {
 			const reason = getErrorMessage(err, "Failed");
+			const unconfirmed =
+				step === "create the deployment" && !serverAnswered(err) ? ` ${unconfirmedDeployText("service")}` : "";
 			const message =
 				done.buildId === undefined
-					? `Couldn't ${step}: ${reason}`
-					: `The build started, but Loco couldn't ${step}: ${reason}`;
+					? `Couldn't ${step}: ${reason}${unconfirmed}`
+					: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
 			return { error: { message, field: apiFieldError(err) }, resourceId: done.resourceId };
 		}
 	};

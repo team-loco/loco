@@ -8,20 +8,26 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
+import { settleFailedDeploy, type FailedDeploy } from "@/lib/first-deploy";
 import { jobDeploymentSpec, regionSizes, type JobCreateForm } from "@/lib/job-form";
 import { envVars } from "@/lib/new-resource";
 
-/** Creates the job in the environment and deploys its first version; a failed deploy removes the job again. */
+/**
+ * Creates the job in the environment and deploys its first version. An error the API sent back for the deploy
+ * removes the job; a deploy with no answer keeps it.
+ */
 export function useJobCreate(workspaceId: string, env: Environment) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [retainedResourceId, setRetainedResourceId] = useState<string>();
+	const [failure, setFailure] = useState<Exclude<FailedDeploy, "removed">>();
 
 	const create = async (form: JobCreateForm): Promise<string | undefined> => {
+		if (retainedResourceId !== undefined) return undefined;
 		setError(null);
-		setRetainedResourceId(undefined);
+		setFailure(undefined);
 		setIsPending(true);
 		let resourceId: string | undefined;
 		try {
@@ -48,6 +54,7 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 					},
 				},
 			}));
+			const created = resourceId;
 			try {
 				await createClient(DeploymentService, transport).createDeployment({
 					resourceId,
@@ -61,12 +68,15 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 					},
 				});
 			} catch (err) {
-				const removed = await resources.deleteResource({ resourceId }).then(
-					() => true,
-					() => false,
+				const outcome = await settleFailedDeploy(
+					err,
+					async () => await resources.deleteResource({ resourceId: created }),
 				);
-				if (removed) resourceId = undefined;
-				else setRetainedResourceId(resourceId);
+				if (outcome === "removed") resourceId = undefined;
+				else {
+					setRetainedResourceId(resourceId);
+					setFailure(outcome);
+				}
 				throw err;
 			}
 			return resourceId;
@@ -81,11 +91,15 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 
 	return {
 		isPending,
+		/** A create is running or its job is kept. */
+		locked: isPending || retainedResourceId !== undefined,
 		error,
+		/** The job exists after a failed deploy; creating again would only find its name taken. */
 		retainedResourceId,
+		failure,
 		create,
 		clearError: () => {
-			setError(null);
+			if (retainedResourceId === undefined) setError(null);
 		},
 	};
 }
