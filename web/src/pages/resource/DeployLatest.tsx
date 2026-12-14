@@ -20,17 +20,19 @@ interface Scope {
 /** Builds the saved branch and replaces what runs now, for a service connected to a repository. */
 export function DeployLatest({ canWrite, ...scope }: Scope & { canWrite: boolean }) {
 	const saved = useQuery(getSource, { resourceId: scope.resourceId, environmentId: scope.environmentId });
-	if (!canWrite || saved.data?.source === undefined) return null;
-	// Deploy latest replaces what runs now, so it needs something running.
-	if (currentSources(scope.regions).length === 0) {
+	const source = saved.data?.source;
+	if (!canWrite || source === undefined) return null;
+	const somethingRuns = currentSources(scope.regions).length > 0;
+	if (!somethingRuns) {
 		return (
 			<span className="ml-auto text-[12.5px] text-fg3">
 				Deploy this service once to use Deploy latest. It replaces what runs now.
 			</span>
 		);
 	}
-	// A build kept for a retry belongs to the source as it was.
-	return <DeployLatestButton key={saved.data.revision.toString()} {...scope} />;
+	// A build kept for a retry belongs to the source it was built from.
+	const sourceKey = [source.repository, source.branch, source.folder, source.dockerfilePath].join("\n");
+	return <DeployLatestButton key={sourceKey} {...scope} />;
 }
 
 function DeployLatestButton({ workspaceId, resourceId, environmentId, regions }: Scope) {
