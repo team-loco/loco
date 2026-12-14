@@ -18,6 +18,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { BUCKET_KEYS, parseMaxSize } from "@/lib/bucket";
+import { blockedNotice } from "@/lib/new-resource";
 import { rulesValid, ruleProblems, type RuleDraft } from "@/lib/bucket-expiry";
 import { bucketRegion, type BucketDraft, type BucketEdits } from "@/lib/drafts";
 import { toast } from "@/lib/toast";
@@ -28,16 +29,6 @@ import { TypeChip } from "./TypeChip";
 
 const MAX_NAME_LENGTH = 63;
 const NO_RULES: readonly RuleDraft[] = [];
-
-function blockedNotice(canWrite: boolean, hasEnvironment: boolean): { title: string; body: string } | null {
-	if (!canWrite)
-		return {
-			title: "You can't create resources here",
-			body: "Creating a resource needs write access to this workspace.",
-		};
-	if (!hasEnvironment) return { title: "No environments yet", body: "Create an environment before adding a resource." };
-	return null;
-}
 
 export function NewBucket({
 	orgId,

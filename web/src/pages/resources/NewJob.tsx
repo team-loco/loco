@@ -20,7 +20,7 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { defaultRegions } from "@/lib/drafts";
 import { getErrorMessage } from "@/lib/error-handler";
 import { jobSettingsErrors, type JobSettings } from "@/lib/job-form";
-import { envError, imageError, nameFromImage, suggestedNames, type EnvRow } from "@/lib/new-resource";
+import { blockedNotice, envError, imageError, nameFromImage, suggestedNames, type EnvRow } from "@/lib/new-resource";
 import { unconfirmedDeployText } from "@/lib/first-deploy";
 import { resourcePath } from "@/lib/routes";
 import { sizeOptions } from "@/lib/sizing";
@@ -43,13 +43,7 @@ export function NewJob({
 }) {
 	const scopes = useMyScopes();
 	const waiting = scopes.isLoading || loading;
-	const notice = waiting
-		? null
-		: !scopes.holds(orgId, workspaceId, Scope.WRITE)
-			? { title: "You can't create resources here", body: "Creating a resource needs write access to this workspace." }
-			: env === undefined
-				? { title: "No environments yet", body: "Create an environment before adding a resource." }
-				: null;
+	const notice = waiting ? null : blockedNotice(scopes.holds(orgId, workspaceId, Scope.WRITE), env !== undefined);
 	return (
 		<Dialog
 			open

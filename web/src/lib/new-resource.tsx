@@ -297,3 +297,14 @@ export function apiFieldError(err: unknown): ApiFieldError | null {
 	}
 	return null;
 }
+
+/** Why a new resource cannot be started here, or null when it can: the caller needs write access to the workspace and an environment to create it in. */
+export function blockedNotice(canWrite: boolean, hasEnvironment: boolean): { title: string; body: string } | null {
+	if (!canWrite)
+		return {
+			title: "You can't create resources here",
+			body: "Creating a resource needs write access to this workspace.",
+		};
+	if (!hasEnvironment) return { title: "No environments yet", body: "Create an environment before adding a resource." };
+	return null;
+}

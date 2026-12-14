@@ -10,6 +10,7 @@ import {
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
+import { DetailFact } from "@/components/design/DetailFact";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { useCopy } from "@/hooks/useCopy";
@@ -23,15 +24,6 @@ import { ObjectIcon } from "./ObjectIcon";
 import { type ObjectEntry, baseName, linkLifetime, sizeWithBytes } from "./object-path";
 
 const COPY_KEY = "link";
-
-function Fact({ term, children }: { term: string; children: React.ReactNode }) {
-	return (
-		<div className="grid grid-cols-[110px_minmax(0,1fr)] items-baseline gap-x-4 py-1.5">
-			<dt className="text-fg3">{term}</dt>
-			<dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
-		</div>
-	);
-}
 
 /** One object of a bucket: its key, size and time, a signed link, and deleting it. */
 export function ObjectDrawer({
@@ -174,15 +166,15 @@ export function ObjectDrawer({
 					</SheetHeader>
 					<SheetBody>
 						<dl className="m-0 shrink-0 text-[13px]">
-							<Fact term="Key">
+							<DetailFact term="Key">
 								<span className="font-mono text-[12.5px]">{key}</span>
-							</Fact>
-							{entry !== undefined && <Fact term="Size">{sizeWithBytes(entry.sizeBytes)}</Fact>}
+							</DetailFact>
+							{entry !== undefined && <DetailFact term="Size">{sizeWithBytes(entry.sizeBytes)}</DetailFact>}
 							{entry?.modifiedMs !== undefined && (
-								<Fact term="Last modified">
+								<DetailFact term="Last modified">
 									{formatDateTime(entry.modifiedMs, false, false, pref)},{" "}
 									{formatRelative(entry.modifiedMs, nowMs, { past: true })}
-								</Fact>
+								</DetailFact>
 							)}
 						</dl>
 						<section className="flex flex-col gap-2">

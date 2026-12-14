@@ -1,16 +1,13 @@
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
-import { SearchXIcon, XIcon } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-
-import { Button } from "@/components/design/Button";
-import { EmptyState } from "@/components/design/EmptyState";
 
 import { ErrorState } from "@/components/design/ErrorState";
 
 import { BucketsGroup } from "./BucketRows";
 import { GroupHeading } from "./GroupHeading";
+import { NoResourcesMatch } from "./NoResourcesMatch";
 import { GroupPager } from "./GroupPager";
 import { JobsGroup } from "./JobRows";
 import { ResourceList } from "./ResourceList";
@@ -113,21 +110,7 @@ export function ResourceGroups({
 			actions={actions}
 			types={typeOptions(view.facets).filter((option) => GROUP_TYPES.has(option.value) || option.value === type)}
 		>
-			{nothingMatches && (
-				<EmptyState
-					icon={<SearchXIcon />}
-					title="No resources match"
-					query={view.filter.query.trim()}
-					action={
-						view.hasFilters && (
-							<Button variant="outline" onClick={view.clearFilters}>
-								<XIcon />
-								Clear filters
-							</Button>
-						)
-					}
-				/>
-			)}
+			{nothingMatches && <NoResourcesMatch view={view} />}
 			{!nothingMatches && (
 				<>
 					{showServicesGroup && <ServicesGroup view={view} group={services} drafts={serviceDrafts} />}

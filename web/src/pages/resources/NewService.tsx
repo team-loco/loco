@@ -67,6 +67,7 @@ import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
 	commandSummary,
+	blockedNotice,
 	firstError,
 	imageError,
 	envRowErrors,
@@ -289,16 +290,7 @@ function ImageStep({
 
 	const waiting = scopes.isLoading || loading;
 	const ready = !waiting && taken.ready && error === null && nameErr === null;
-	const notice = waiting
-		? null
-		: !scopes.holds(orgId, workspaceId, Scope.WRITE)
-			? {
-					title: "You can't create resources here",
-					body: "Creating a resource needs write access to this workspace.",
-				}
-			: env === undefined
-				? { title: "No environments yet", body: "Create an environment before adding a resource." }
-				: null;
+	const notice = waiting ? null : blockedNotice(scopes.holds(orgId, workspaceId, Scope.WRITE), env !== undefined);
 	if (notice !== null) {
 		return (
 			<>

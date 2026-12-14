@@ -4,13 +4,10 @@ import { listResourceAllocations } from "@gen/loco/resource/v1/resource-Resource
 import { type ListResourceAllocationsResponse, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
-import { SearchXIcon, XIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { Button } from "@/components/design/Button";
 import { DataTable, useDataTable } from "@/components/design/DataTable";
-import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
@@ -21,6 +18,7 @@ import { reservationLabel } from "@/lib/reservation";
 import { msToTimestamp } from "@/lib/time";
 import { TRAFFIC_METRICS, trafficPoints } from "@/lib/traffic";
 
+import { NoResourcesMatch } from "./NoResourcesMatch";
 import { ResourceCellContext, rowPath } from "./cells";
 import { resourceColumns } from "./columns";
 import { buildRows, environmentBucketIds, isDraftRow, type DraftRow, type ListRow } from "./table";
@@ -154,21 +152,7 @@ export function ResourceList({
 					onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, search))}
 					rowAction="navigate"
 					className="[--row-h:62px]"
-					empty={
-						<EmptyState
-							icon={<SearchXIcon />}
-							title="No resources match"
-							query={view.filter.query.trim()}
-							action={
-								view.hasFilters && (
-									<Button variant="outline" onClick={view.clearFilters}>
-										<XIcon />
-										Clear filters
-									</Button>
-								)
-							}
-						/>
-					}
+					empty={<NoResourcesMatch view={view} />}
 				/>
 			</ResourceCellContext>
 		</>
