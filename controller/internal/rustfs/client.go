@@ -48,6 +48,9 @@ const (
 	bucketARNFormat  = "arn:aws:s3:::%s"
 	codeNoSuchBucket = "NoSuchBucket"
 	codeOwnedByYou   = "BucketAlreadyOwnedByYou"
+	codeNoSuchTagSet = "NoSuchTagSet"
+	// ownerTag names the bucket tag that holds the resource ID of the Placement the bucket belongs to.
+	ownerTag = "loco-resource-id"
 	// AbortUploadDays is how many days an unfinished multipart upload lives; its parts count against no quota.
 	AbortUploadDays = 1
 )
@@ -92,13 +95,70 @@ func notFound(err error) bool {
 	return ok && refused.Status == http.StatusNotFound
 }
 
-// CreateBucket creates the bucket, or does nothing when it already exists.
-func (c *Client) CreateBucket(ctx context.Context, bucket string) error {
+// CreateBucket creates the bucket and reports whether this call created it; a bucket that
+// already exists is left as it is.
+func (c *Client) CreateBucket(ctx context.Context, bucket string) (bool, error) {
 	_, err := c.do(ctx, http.MethodPut, "/"+bucket, nil, "", nil)
 	if refused, ok := errors.AsType[*Error](err); ok && refused.Code == codeOwnedByYou {
-		return nil
+		return false, nil
 	}
+	return err == nil, err
+}
+
+// BucketOwner returns the owner tag of the bucket, empty when it has none.
+func (c *Client) BucketOwner(ctx context.Context, bucket string) (string, error) {
+	body, err := c.do(ctx, http.MethodGet, "/"+bucket+"?tagging", nil, "", nil)
+	if refused, ok := errors.AsType[*Error](err); ok && refused.Code == codeNoSuchTagSet {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var tagging tagging
+	if err := xml.Unmarshal(body, &tagging); err != nil {
+		return "", fmt.Errorf("decode tags: %w", err)
+	}
+	for _, tag := range tagging.Tags {
+		if tag.Key == ownerTag {
+			return tag.Value, nil
+		}
+	}
+	return "", nil
+}
+
+// SetBucketOwner replaces the bucket's tags with its owner; application keys cannot change them.
+func (c *Client) SetBucketOwner(ctx context.Context, bucket, owner string) error {
+	body, err := xml.Marshal(tagging{Tags: []tag{{Key: ownerTag, Value: owner}}})
+	if err != nil {
+		return fmt.Errorf("encode tags: %w", err)
+	}
+	_, err = c.do(ctx, http.MethodPut, "/"+bucket+"?tagging", body, typeXML, nil)
 	return err
+}
+
+type tagging struct {
+	XMLName xml.Name `xml:"Tagging"`
+	Tags    []tag    `xml:"TagSet>Tag"`
+}
+
+type tag struct {
+	Key   string `xml:"Key"`
+	Value string `xml:"Value"`
+}
+
+// BucketEmpty reports whether the bucket holds no objects.
+func (c *Client) BucketEmpty(ctx context.Context, bucket string) (bool, error) {
+	body, err := c.do(ctx, http.MethodGet, "/"+bucket+"?list-type=2&max-keys=1", nil, "", nil)
+	if err != nil {
+		return false, err
+	}
+	var listing struct {
+		KeyCount int `xml:"KeyCount"`
+	}
+	if err := xml.Unmarshal(body, &listing); err != nil {
+		return false, fmt.Errorf("decode listing: %w", err)
+	}
+	return listing.KeyCount == 0, nil
 }
 
 // DeleteBucket deletes the bucket with every object and unfinished upload in it.
@@ -205,6 +265,9 @@ type policyStatement struct {
 func (c *Client) RemovePolicy(ctx context.Context, name string) error {
 	target := adminPrefix + "/remove-canned-policy?" + url.Values{"name": {name}}.Encode()
 	_, err := c.do(ctx, http.MethodDelete, target, nil, "", nil)
+	if notFound(err) {
+		return nil
+	}
 	return err
 }
 

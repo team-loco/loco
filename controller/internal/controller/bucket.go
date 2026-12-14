@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -21,8 +22,10 @@ import (
 )
 
 const (
-	bucketRetry       = 30 * time.Second
-	bucketHTTPTimeout = 30 * time.Second
+	bucketRetry = 30 * time.Second
+	// A pool that hangs holds a bucket worker for at most bucketSyncTimeout.
+	bucketHTTPTimeout = 10 * time.Second
+	bucketSyncTimeout = time.Minute
 	// The root access key is 20 characters and the secret 40, the longest S3 servers accept.
 	rootAccessBytes = 10
 	rootSecretBytes = 20
@@ -47,10 +50,13 @@ type ObjectStoreConfig struct {
 }
 
 // reconcileBucket makes the pool hold the bucket, its quota and expiry rules, its policy and the
-// users of its live keys, when the placement changed, a key pair expired or the bucket's periodic
-// repair falls due.
+// users of its live keys, when its schedule says a sync is due.
 func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
+	plan := r.bucketSyncs.plan(app, now)
+	if plan.reason == syncNotDue {
+		return ctrl.Result{RequeueAfter: plan.next.Sub(now)}, nil
+	}
 	var keys bucketKeys
 	err := tracing.Wait(ctx, envSecretSpan, errEnvSecretPending, func(ctx context.Context) (err error) {
 		keys, err = r.readBucketKeys(ctx, app, now)
@@ -62,8 +68,9 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("read bucket keys: %w", err)
 	}
-	if due, next := r.bucketSyncs.due(app, keys.previousExpiry, now); !due {
-		return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
+	if plan.reason == syncFirstLook && !expiredSince(keys.previousExpiry, plan.lastSlot, now) {
+		r.bucketSyncs.record(app, plan.lastSlot, keys.previousExpiry)
+		return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 	}
 
 	store, err := r.objectStore(ctx)
@@ -71,34 +78,64 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		return ctrl.Result{}, err
 	}
 	err = tracing.Step(ctx, bucketSyncSpan, func(ctx context.Context) error {
-		return syncBucket(ctx, store, app.Spec.BucketSpec, keys.pairs)
+		ctx, cancel := context.WithTimeout(ctx, bucketSyncTimeout)
+		defer cancel()
+		return syncBucket(ctx, store, app.Spec.ResourceID, app.Spec.BucketSpec, keys.pairs)
 	})
+	if errors.Is(err, errBucketTaken) {
+		setPlacementProblem(app, locov1alpha1.ProblemConfigError,
+			fmt.Sprintf("bucket name %q holds another resource's bucket", app.Spec.BucketSpec.BucketName))
+		return ctrl.Result{RequeueAfter: bucketRepairPeriod}, nil
+	}
 	if err != nil {
-		rollout := app.Status.Rollout
-		serving := rollout != nil && rollout.Available &&
-			rollout.DeployedRevision == app.Status.ObservedPlacementRevision
+		serving := servesCurrentRevision(app)
 		setPlacementProblem(app, locov1alpha1.ProblemReconcileFailed, fmt.Sprintf("failed to set up bucket: %v", err))
 		// A bucket that serves this revision keeps serving it while a repair fails.
 		app.Status.Rollout.Available = serving
 		return ctrl.Result{RequeueAfter: bucketRetry}, nil
 	}
-	r.bucketSyncs.record(app, now)
+	r.bucketSyncs.record(app, now, keys.previousExpiry)
 	markBucketReady(app, now)
-	_, next := r.bucketSyncs.due(app, keys.previousExpiry, now)
-	return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
+	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 }
 
-// deleteBucket removes the bucket with its objects, users and policy from the pool.
+// servesCurrentRevision reports whether the pool holds the revision the placement names.
+func servesCurrentRevision(app *locov1alpha1.Placement) bool {
+	rollout := app.Status.Rollout
+	return rollout != nil && rollout.Available && rollout.DeployedRevision == app.Status.ObservedPlacementRevision
+}
+
+// deleteBucket removes the bucket with its objects, users and policy from the pool. A bucket of
+// another resource stays as it is.
 func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha1.Placement) error {
-	defer r.bucketSyncs.forget(app)
-	if r.ObjectStore.Endpoint == "" || app.Spec.BucketSpec == nil {
+	if app.Spec.BucketSpec == nil {
 		return nil
+	}
+	if r.ObjectStore.Endpoint == "" {
+		return errNoObjectStore
 	}
 	store, err := r.objectStore(ctx)
 	if err != nil {
 		return err
 	}
-	return removeBucket(ctx, store, app.Spec.BucketSpec.BucketName)
+	// The group holds every key the pool granted; the Secret adds any a failed sync left outside it.
+	keys, err := r.readBucketKeys(ctx, app, r.Clock.Now())
+	if err != nil {
+		slog.WarnContext(ctx, "deleting a bucket without its env Secret's keys", "error", err)
+	}
+	accessKeys := make([]string, 0, len(keys.pairs))
+	for _, pair := range keys.pairs {
+		accessKeys = append(accessKeys, pair.accessKeyID)
+	}
+	err = removeBucket(ctx, store, app.Spec.ResourceID, app.Spec.BucketSpec.BucketName, accessKeys)
+	if errors.Is(err, errBucketTaken) {
+		slog.WarnContext(ctx, "left a bucket of another resource in place", "resource", app.Spec.ResourceID)
+		err = nil
+	}
+	if err == nil {
+		r.bucketSyncs.forget(app)
+	}
+	return err
 }
 
 // markBucketReady records that the pool holds the revision the spec names.

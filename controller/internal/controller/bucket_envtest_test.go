@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -30,6 +31,12 @@ type bucketFixture struct {
 
 func newBucketFixture(name string) *bucketFixture {
 	GinkgoHelper()
+	return newBucketFixtureFor(name, "bucket-"+name)
+}
+
+// newBucketFixtureFor is a bucket Placement named for name that holds the bucket bucket.
+func newBucketFixtureFor(name, bucket string) *bucketFixture {
+	GinkgoHelper()
 	placementID := "p-bucket-" + name
 	app := &locov1alpha1.Placement{
 		Name: "resource-bucket-" + name, Namespace: testWorkspaceNamespacePrefix + "env-bucket-" + name,
@@ -42,7 +49,7 @@ func newBucketFixture(name string) *bucketFixture {
 			ResourceID: "bucket-" + name, Slug: name, OrganizationID: testOrganizationID, WorkspaceID: "ws-bucket",
 			EnvironmentID: "env-bucket-" + name, EnvironmentName: testEnvironmentName, DeploymentID: "d-" + name,
 			BucketSpec: &locov1alpha1.BucketSpec{
-				BucketName:   "bucket-" + name,
+				BucketName:   bucket,
 				QuotaBytes:   1 << 30,
 				ExpiryRules:  []locov1alpha1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
 				EnvSecretRef: &locov1alpha1.EnvSecretRef{Name: "env-" + placementID, Revision: 1},
@@ -150,10 +157,14 @@ var _ = Describe("Bucket placements", func() {
 		Expect(err).NotTo(HaveOccurred())
 		f.fake.takeCalls()
 
+		secretReads := &secretReadCounter{Reader: k8sClient}
+		f.r.APIReader = secretReads
 		f.clock.SetTime(bucketStart.Add(time.Minute))
 		_, err = f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(f.fake.takeCalls()).To(BeEmpty())
+		Expect(secretReads.reads).To(BeZero(), "a bucket with nothing due reads no Secret")
+		f.r.APIReader = k8sClient
 
 		f.app.Spec.BucketSpec.QuotaBytes = 2 << 30
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
@@ -214,6 +225,44 @@ var _ = Describe("Bucket placements", func() {
 		Expect(state.buckets).To(HaveKey("bucket-kept"))
 		Expect(state.users).To(HaveKey("current-kept"))
 		Expect(state.groups[bucketPolicy("bucket-kept")].members).To(ConsistOf("current-kept", "previous-kept"))
+	})
+
+	It("refuses a bucket name that holds another resource's bucket, and leaves that bucket whole", func() {
+		owner := newBucketFixture("owner")
+		_, err := owner.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		intruder := newBucketFixtureFor("intruder", "bucket-owner")
+		intruder.r, intruder.fake = owner.r, owner.fake
+		owner.fake.takeCalls()
+
+		_, err = intruder.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		problem := intruder.app.Status.Rollout.Problem
+		Expect(problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
+		Expect(problem.Detail).To(Equal(`bucket name "bucket-owner" holds another resource's bucket`))
+		Expect(intruder.app.Status.Rollout.Available).To(BeFalse())
+		Expect(owner.fake.state().users).NotTo(HaveKey("current-intruder"))
+
+		intruder.delete()
+		state := owner.fake.state()
+		Expect(state.buckets).To(HaveKey("bucket-owner"))
+		Expect(state.groups[bucketPolicy("bucket-owner")].members).To(ConsistOf("current-owner", "previous-owner"))
+	})
+
+	It("keeps a deleted bucket's finalizer while the cluster has no object store", func() {
+		f := newBucketFixture("storeoff")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		endpoint := f.r.ObjectStore
+		f.r.ObjectStore = ObjectStoreConfig{}
+		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+		Expect(f.app.Status.Rollout.Problem.Detail).
+			To(Equal("cannot delete the bucket: " + errNoObjectStore.Error()))
+		Expect(f.fake.state().buckets).To(HaveKey("bucket-storeoff"))
+		f.r.ObjectStore = endpoint
 	})
 
 	It("generates the pool's root keys once", func() {
@@ -293,3 +342,21 @@ var _ = Describe("Bucket Placement", func() {
 		Expect(k8sClient.Create(ctx, diskless)).To(MatchError(ContainSubstring("every other type needs one")))
 	})
 })
+
+// secretReadCounter counts the Secrets read through it.
+type secretReadCounter struct {
+	client.Reader
+	reads int
+}
+
+func (c *secretReadCounter) Get(
+	ctx context.Context,
+	key client.ObjectKey,
+	obj client.Object,
+	opts ...client.GetOption,
+) error {
+	if _, ok := obj.(*corev1.Secret); ok {
+		c.reads++
+	}
+	return c.Reader.Get(ctx, key, obj, opts...)
+}

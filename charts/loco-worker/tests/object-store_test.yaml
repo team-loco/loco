@@ -41,8 +41,12 @@ tests:
             name: RUSTFS_VOLUMES
             value: http://loco-object-store-{0...3}.loco-object-store-nodes.loco-system.svc.cluster.local:9000/data0
       - equal:
-          path: spec.template.spec.topologySpreadConstraints[0].topologyKey
-          value: kubernetes.io/hostname
+          path: spec.template.spec.topologySpreadConstraints[0]
+          value:
+            maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+            labelSelector: {matchLabels: {app.kubernetes.io/name: loco-object-store}}
       - equal:
           path: spec.persistentVolumeClaimRetentionPolicy
           value: {whenDeleted: Retain, whenScaled: Retain}
@@ -94,6 +98,9 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: RUSTFS_VOLUMES, value: /data0}
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
+          value: ScheduleAnyway
 
   - it: meets Pod Security restricted
     template: templates/object-store.yaml
@@ -255,6 +262,25 @@ tests:
       - equal:
           path: spec.rules[0].backendRefs
           value: [{name: loco-object-store, port: 9000}]
+
+  - it: answers 404 at the gateway for the admin API
+    asserts:
+      - equal:
+          path: spec.rules[1]
+          value:
+            matches:
+              - path: {type: PathPrefix, value: /rustfs/}
+              - path: {type: PathPrefix, value: /minio/admin/}
+            filters:
+              - type: ExtensionRef
+                extensionRef: {group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: loco-object-store-not-found}
+        template: templates/object-store.yaml
+        documentSelector: {path: kind, value: HTTPRoute}
+      - equal:
+          path: spec.directResponse
+          value: {statusCode: 404}
+        template: templates/object-store.yaml
+        documentSelector: {path: kind, value: HTTPRouteFilter}
 
   - it: lets transfers run while they keep moving
     template: templates/object-store.yaml

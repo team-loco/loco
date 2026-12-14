@@ -92,8 +92,14 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+      # A distributed pool keeps one pod per node, so losing a node takes one pod.
       topologySpreadConstraints:
-        {{- include "loco-worker.spreadByNode" (dict "app.kubernetes.io/name" $name) | nindent 8 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: {{ ternary "DoNotSchedule" "ScheduleAnyway" (gt $nodes 1) }}
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ $name }}
       containers:
         - name: rustfs
           image: {{ printf "%s:%s" $store.image.repository $store.image.tag | quote }}
@@ -298,6 +304,25 @@ spec:
       backendRefs:
         - name: {{ $name }}
           port: {{ $port }}
+    # The admin API answers on the S3 port; only the controller, through the Service, reaches it.
+    - matches:
+        - path: {type: PathPrefix, value: /rustfs/}
+        - path: {type: PathPrefix, value: /minio/admin/}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: {{ printf "%s-not-found" $name }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: {{ printf "%s-not-found" $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  directResponse:
+    statusCode: 404
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy

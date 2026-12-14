@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"maps"
@@ -37,6 +38,8 @@ type fakeRustFS struct {
 type fakeBucket struct {
 	quota     int64
 	lifecycle string
+	owner     string
+	objects   int
 }
 
 type fakeGroup struct {
@@ -80,8 +83,8 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	bucket := strings.Trim(r.URL.Path, "/")
 	call := r.Method + " bucket"
-	if query.Has("lifecycle") {
-		call += "?lifecycle"
+	if i := slices.IndexFunc([]string{"lifecycle", "tagging", "list-type"}, query.Has); i >= 0 {
+		call = fmt.Sprintf("%s?%s", call, []string{"lifecycle", "tagging", "list-type"}[i])
 	}
 	f.calls = append(f.calls, call)
 	if f.failCalls[call] {
@@ -97,6 +100,32 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		state.lifecycle = string(body)
 		f.buckets[bucket] = state
+	case "PUT bucket?tagging":
+		var tags struct {
+			Tags []struct {
+				Key   string `xml:"Key"`
+				Value string `xml:"Value"`
+			} `xml:"TagSet>Tag"`
+		}
+		ownerOnly := xml.Unmarshal(body, &tags) == nil && len(tags.Tags) == 1 && tags.Tags[0].Key == "loco-resource-id"
+		if !exists || !ownerOnly {
+			s3Error(w, http.StatusBadRequest, "InvalidTag")
+			return
+		}
+		state.owner = tags.Tags[0].Value
+		f.buckets[bucket] = state
+	case "GET bucket?tagging":
+		switch {
+		case !exists:
+			s3Error(w, http.StatusNotFound, "NoSuchBucket")
+		case state.owner == "":
+			s3Error(w, http.StatusNotFound, "NoSuchTagSet")
+		default:
+			const tags = "<Tagging><TagSet><Tag><Key>loco-resource-id</Key><Value>%s</Value></Tag></TagSet></Tagging>"
+			_, _ = fmt.Fprintf(w, tags, state.owner)
+		}
+	case "GET bucket?list-type":
+		_, _ = fmt.Fprintf(w, "<ListBucketResult><KeyCount>%d</KeyCount></ListBucketResult>", min(state.objects, 1))
 	case "PUT bucket":
 		if exists {
 			s3Error(w, http.StatusConflict, "BucketAlreadyOwnedByYou")
@@ -142,6 +171,10 @@ func (f *fakeRustFS) admin(w http.ResponseWriter, call string, query map[string]
 	case "PUT add-canned-policy":
 		f.policies[get("name")] = string(body)
 	case "DELETE remove-canned-policy":
+		if _, ok := f.policies[get("name")]; !ok {
+			s3Error(w, http.StatusNotFound, "NoSuchCannedPolicy")
+			return
+		}
 		delete(f.policies, get("name"))
 	case "PUT add-user":
 		var user struct {
@@ -282,4 +315,11 @@ func (f *fakeRustFS) setFailing(call string, failing bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failCalls[call] = failing
+}
+
+// putBucket stands in for a bucket another resource, or nobody, created with objects in it.
+func (f *fakeRustFS) putBucket(name, owner string, objects int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.buckets[name] = fakeBucket{owner: owner, objects: objects}
 }

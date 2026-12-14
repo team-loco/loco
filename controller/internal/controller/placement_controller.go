@@ -66,6 +66,8 @@ const (
 	applicationPortName     = "http"
 	envSecretRequeue        = 5 * time.Second
 	maxConcurrentReconciles = 4
+	// bucketWorkers stays under RustFS's 8 concurrent bucket mutations.
+	bucketWorkers = 2
 
 	reconcileSpan       = "placement.reconcile"
 	namespaceSpan       = "placement.namespace"
@@ -509,7 +511,11 @@ func (r *PlacementReconciler) handleDeletion(
 	if !controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerBucketCleanup) {
 		return ctrl.Result{}, nil
 	}
-	if err := r.deleteBucket(ctx, app); err != nil {
+	err := r.deleteBucket(ctx, app)
+	if errors.Is(err, errNoObjectStore) {
+		return r.failConfig(ctx, app, err, "cannot delete the bucket: "+err.Error())
+	}
+	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("delete bucket: %w", err)
 	}
 
@@ -1118,6 +1124,10 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		predicate.GenerationChangedPredicate{},
 		predicate.AnnotationChangedPredicate{},
 	)
+	isBucket := predicate.NewPredicateFuncs(func(obj client.Object) bool {
+		app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
+		return app.Spec.Type == locov1alpha1.ResourceTypeBucket
+	})
 	placementPredicates := builder.WithPredicates(placementChanged)
 	placementHandler := handler.EnqueueRequestsFromMapFunc(placementForObject)
 	// Gateways report attachment and acceptance in status. Only desired route changes need repair.
@@ -1137,7 +1147,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	)
 
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
-		For(&locov1alpha1.Placement{}, placementPredicates).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(isBucket))).
 		Watches(&appsv1.Deployment{}, placementHandler).
 		Watches(&batchv1.Job{}, placementHandler).
 		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
@@ -1155,9 +1165,18 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		pullSecretPredicates := builder.WithPredicates(pullSecretChanges)
 		controllerBuilder = controllerBuilder.Watches(&corev1.Secret{}, pullSecretHandler, pullSecretPredicates)
 	}
-	return controllerBuilder.
+	err := controllerBuilder.
 		WithOptions(options).
 		Named("placement").
+		Complete(r)
+	if err != nil {
+		return err
+	}
+	// Buckets have their own queue and workers, so a hung pool never delays an app's reconcile.
+	return ctrl.NewControllerManagedBy(mgr).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isBucket)).
+		WithOptions(crcontroller.Options{MaxConcurrentReconciles: bucketWorkers}).
+		Named("bucket-placement").
 		Complete(r)
 }
 
