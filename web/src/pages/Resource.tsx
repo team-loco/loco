@@ -33,7 +33,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { runtimeEventsOptions } from "@/hooks/runtime-events";
-import { workspaceResourcesKey } from "@/hooks/workspace-resources";
+import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { notFound, resourceMissing } from "@/lib/not-found";
@@ -137,10 +137,11 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const canListResources = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.READ);
 	// A failed load keeps the header from the workspace's list entry for this resource.
+	const needsHeaderFallback = error !== null && loaded === undefined;
 	const listedResource = useQuery(
 		listWorkspaceResources,
 		{ workspaceId: activeWorkspaceId ?? "", resourceIds: [resourceId] },
-		{ enabled: canListResources && error !== null && loaded === undefined },
+		{ enabled: canListResources && needsHeaderFallback },
 	);
 
 	const secretsQuery = useQuery(
@@ -168,7 +169,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const del = useMutation(deleteResource, {
 		onSuccess: async () => {
 			if (resource === undefined) throw new Error("Cannot delete an unloaded resource");
-			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
+			await invalidateWorkspaceResources(queryClient, transport, resource.workspaceId);
 		},
 	});
 

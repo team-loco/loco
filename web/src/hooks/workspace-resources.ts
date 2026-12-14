@@ -1,14 +1,14 @@
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import {
 	ListWorkspaceResourcesResponseSchema,
 	ResourceOrder,
 	ResourceService,
 } from "@gen/loco/resource/v1/resource_pb";
-import { useDebounced } from "@/hooks/useDebounced";
 import { collectPages } from "@/lib/collect-pages";
 import { SHARED_STALE_MS } from "@/lib/query-policy";
 
@@ -27,6 +27,24 @@ export function workspaceResourcesKey(transport: Transport, workspaceId: string)
 		transport,
 		cardinality: undefined,
 	});
+}
+
+/** The workspace's own record, which holds its resource count. */
+function workspaceCountKey(transport: Transport, workspaceId: string) {
+	return createConnectQueryKey({ schema: getWorkspace, input: { workspaceId }, transport, cardinality: undefined });
+}
+
+/** Refetches the workspace's resource lists and its resource count after a resource is created or deleted. */
+export async function invalidateWorkspaceResources(
+	queryClient: QueryClient,
+	transport: Transport,
+	workspaceId: string,
+) {
+	await Promise.all(
+		[workspaceResourcesKey(transport, workspaceId), workspaceCountKey(transport, workspaceId)].map(async (queryKey) => {
+			await queryClient.invalidateQueries({ queryKey });
+		}),
+	);
 }
 
 function allPagesKey(transport: Transport, workspaceId: string) {
@@ -58,12 +76,16 @@ export function workspaceResourcesOptions(transport: Transport, workspaceId: str
 	});
 }
 
-/** The workspace's resource with exactly this slug, or null when none has it. */
-export function resourceBySlugOptions(transport: Transport, workspaceId: string, slug: string) {
+/**
+ * The workspace's resource with exactly this slug, or null when none has it. A `debounceMs` waits
+ * that long before asking, so a lookup for text still being typed is cancelled by the next key.
+ */
+export function resourceBySlugOptions(transport: Transport, workspaceId: string, slug: string, debounceMs = 0) {
 	const client = createClient(ResourceService, transport);
 	return queryOptions({
 		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slug] as const,
 		queryFn: async ({ signal }) => {
+			await pause(debounceMs, signal);
 			try {
 				const response = await client.getResource(
 					{ key: { case: "slugKey", value: { workspaceId, slug } } },
@@ -78,6 +100,12 @@ export function resourceBySlugOptions(transport: Transport, workspaceId: string,
 		enabled: workspaceId !== "" && slug !== "",
 		staleTime: SHARED_STALE_MS,
 	});
+}
+
+async function pause(ms: number, signal: AbortSignal) {
+	if (ms === 0) return;
+	await new Promise((resolve) => setTimeout(resolve, ms));
+	signal.throwIfAborted();
 }
 
 /**
@@ -98,9 +126,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 export function useResourceSearch(workspaceId: string, text: string, pageSize: number, enabled = true) {
 	const transport = useTransport();
 	const client = createClient(ResourceService, transport);
-	const typed = text.trim();
-	const paused = useDebounced(typed, SEARCH_DEBOUNCE_MS);
-	const query = typed === "" ? "" : paused;
+	const query = text.trim();
 	const key = createConnectQueryKey({
 		schema: listWorkspaceResources,
 		input: { workspaceId, pageSize, query, orderBy: ResourceOrder.NAME },
@@ -109,8 +135,13 @@ export function useResourceSearch(workspaceId: string, text: string, pageSize: n
 	});
 	const result = useQuery({
 		queryKey: [...key, "search"],
-		queryFn: async ({ signal }) =>
-			await client.listWorkspaceResources({ workspaceId, pageSize, query, orderBy: ResourceOrder.NAME }, { signal }),
+		queryFn: async ({ signal }) => {
+			await pause(query === "" ? 0 : SEARCH_DEBOUNCE_MS, signal);
+			return await client.listWorkspaceResources(
+				{ workspaceId, pageSize, query, orderBy: ResourceOrder.NAME },
+				{ signal },
+			);
+		},
 		enabled: enabled && workspaceId !== "",
 		placeholderData: keepPreviousData,
 		staleTime: SHARED_STALE_MS,
@@ -119,7 +150,7 @@ export function useResourceSearch(workspaceId: string, text: string, pageSize: n
 		resources: result.data?.resources ?? [],
 		hasMore: (result.data?.nextPageToken ?? "") !== "",
 		isLoading: result.isLoading,
-		isSearching: result.isFetching || query !== typed,
+		isSearching: result.isFetching,
 		error: result.error,
 	};
 }

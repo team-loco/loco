@@ -90,6 +90,24 @@ test("a new image derives its draft name and looks up each candidate name once",
 	expect(slugs.every((s) => s === "shop" || /^shop-\d$/.test(s))).toBe(true);
 });
 
+test("Continue waits for the lookup of the current name", async () => {
+	const fixture = serviceFixture();
+	const lookup = fixture.api.hold<{ resource: undefined }>();
+	fixture.api.on(ResourceService, {
+		getResource: async (request) => {
+			if (request.key.case === "slugKey") return await lookup.response;
+			return {};
+		},
+	});
+	await renderService(fixture);
+	await field("Container image").fill(IMAGE);
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await expect.element(field("Name")).toHaveValue("shop");
+	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+	lookup.release({ resource: undefined });
+	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+});
+
 test("configuration loading hides replica controls until real defaults arrive", async () => {
 	const fixture = serviceFixture();
 	const held = fixture.api.hold<typeof config>();

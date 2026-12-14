@@ -175,6 +175,12 @@ function copyItem(copy: ReturnType<typeof useCopy>[1], what: string, id: string,
 	};
 }
 
+// A phrase such as "logs for catalog" mixes a command with a resource: the server is asked for its longest word.
+function resourceSearchTerm(text: string): string {
+	const words = text.trim().split(/\s+/);
+	return words.reduce((longest, word) => (word.length > longest.length ? word : longest), "");
+}
+
 // The palette's resource commands: the first resources, or those the typed text finds on the server,
 // plus the resource whose own commands are open.
 function useResourceItems(query: string, openResource: Resource | undefined): PaletteItem[] {
@@ -185,9 +191,10 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 	const { active: activeEnv } = useEnvironments();
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const scopes = useMyScopes();
+	const term = resourceSearchTerm(query);
 	const found = useResourceSearch(
 		activeWorkspaceId ?? "",
-		query,
+		term,
 		SEARCH_RESOURCES,
 		activeOrgId !== null && scopes.canListResources(activeOrgId, activeWorkspaceId ?? ""),
 	);
@@ -219,7 +226,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 		items.push({
 			id: `resource-${r.id}`,
 			searchOnly: true,
-			serverMatch: true,
+			serverMatch: term === query.trim(),
 			group: "Resources",
 			label: r.name,
 			keywords: `${r.slug} ${r.description ?? ""}`,
@@ -230,7 +237,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 		items.push({
 			id: `go-to-resource-${r.id}`,
 			list: RESOURCE_LIST.id,
-			serverMatch: true,
+			serverMatch: term === query.trim(),
 			group: "Resources",
 			label: r.name,
 			keywords: `${r.slug} ${r.description ?? ""}`,

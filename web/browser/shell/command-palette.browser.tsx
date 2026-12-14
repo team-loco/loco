@@ -316,3 +316,16 @@ test("a caller with only resource grants finds its resources through the list re
 		.poll(() => api.requests(ResourceService, "listWorkspaceResources").at(-1))
 		.toMatchObject({ workspaceId, query: "cat" });
 });
+
+test("a phrase that mixes a command and a resource asks the server for its longest word", async () => {
+	const { api } = await setup();
+	const query = await openPalette();
+	await query.fill("logs for product-catalog");
+	await expect.element(results().getByRole("option", { name: "Logs for product-catalog", exact: true })).toBeVisible();
+	const asked = () => api.requests(ResourceService, "listWorkspaceResources").map((request) => request.query);
+	await expect.poll(asked).toContain("product-catalog");
+	await query.fill("catalog id");
+	await expect.element(results().getByRole("option", { name: /^Copy product-catalog resource ID/ })).toBeVisible();
+	await expect.poll(asked).toContain("catalog");
+	expect(asked()).not.toContain("logs for product-catalog");
+});

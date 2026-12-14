@@ -41,7 +41,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
-import { workspaceResourcesKey } from "@/hooks/workspace-resources";
+import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { deploymentImage, deploymentRegions, getJobSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
@@ -117,7 +117,7 @@ export function JobPage({
 	const deploy = useMutation(createDeployment);
 	const del = useMutation(deleteResource, {
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
+			await invalidateWorkspaceResources(queryClient, transport, resource.workspaceId);
 		},
 	});
 

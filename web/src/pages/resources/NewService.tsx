@@ -284,7 +284,7 @@ function ImageStep({
 	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs) ?? taken.problem;
 
 	const waiting = scopes.isLoading || loading;
-	const ready = !waiting && error === null && nameErr === null;
+	const ready = !waiting && taken.ready && error === null && nameErr === null;
 	const notice = waiting
 		? null
 		: !scopes.holds(orgId, workspaceId, Scope.WRITE)
