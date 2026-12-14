@@ -78,6 +78,14 @@ interface RolloutMember {
 /** Step states the card opens by itself. */
 const IN_PROGRESS = new Set<FlowState>(["active", "retry", "failed"]);
 
+/** The step a rollout opens by itself: the build while it runs or failed, then the first region rolling out or failed. */
+function progressStepKey(steps: readonly RolloutStep[], lanes: readonly { node: FlowNode }[]): string | null {
+	const step = steps.find((s) => IN_PROGRESS.has(s.state));
+	if (step === undefined) return null;
+	if (step.key === "build") return "build";
+	return (lanes.find((lane) => IN_PROGRESS.has(lane.node.state)) ?? lanes[0])?.node.key ?? null;
+}
+
 const HEADLINE_GLYPH: Record<"run" | "ok" | "warn" | "err" | "off", Glyph> = {
 	run: "spin",
 	ok: "ok",
@@ -227,17 +235,16 @@ function ProgressPanel({
 			},
 		};
 	});
-	const progressStep = steps.find((step) => IN_PROGRESS.has(step.state));
-	const progressLane = lanes.find((lane) => IN_PROGRESS.has(lane.node.state)) ?? lanes[0];
-	const autoStep =
-		progressStep === undefined ? null : progressStep.key === "build" ? "build" : (progressLane?.node.key ?? null);
+	const autoStep = progressStepKey(steps, lanes);
 	// Until the user picks, the step in progress opens and stays open once the rollout ends.
 	const openStep = chosenStep === undefined ? (autoStep ?? shownStep) : chosenStep.key;
 	// The panel keeps showing the closed step while it animates shut.
 	if (openStep !== null && openStep !== shownStep) setShownStep(openStep);
+	// The open region is the selected one, so the card's note, replicas and links describe it.
+	if (openStep?.startsWith("rg:") === true && openStep.slice(3) !== selectedRegion)
+		setSelectedRegion(openStep.slice(3));
 	const toggleStep = (key: string) => {
 		setChosenStep({ key: openStep === key ? null : key });
-		if (key.startsWith("rg:")) setSelectedRegion(key.slice(3));
 	};
 	const stepNote = (step: RolloutStep | undefined): string => {
 		if (step === undefined || step.state === "pending") return "";

@@ -9,6 +9,7 @@ import {
 	DeploymentStatus,
 	DeploymentTrigger,
 	PlacementStatus,
+	ProblemSchema,
 	SourceCommitSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
@@ -530,4 +531,34 @@ test("a multi-region deploy opens the region still rolling out", async () => {
 		.element(p.getByRole("button", { name: /^Deploy\s*,/ }).first())
 		.toHaveAttribute("aria-expanded", "false");
 	await expect.element(p.getByText("progress-east-1", { exact: true })).toBeVisible();
+});
+
+test("an auto-opened region is the one the card describes", async () => {
+	const f = progressFixture();
+	const east = "us-va-1";
+	const west = f.current.placements[0]!;
+	west.status = PlacementStatus.RUNNING;
+	f.current.placements.push({
+		...west,
+		region: east,
+		status: PlacementStatus.DEPLOYING,
+		problem: create(ProblemSchema, {
+			reason: "restarting",
+			message: "A replica keeps restarting. Check its logs.",
+			detail: "exit 1",
+			replicaName: "progress-east-1",
+			logsQuery: "replica:progress-east-1",
+		}),
+		replicas: [{ ...west.replicas[0]!, name: "progress-east-1", uid: "east-1" }],
+	});
+	const regions = f.resource.environmentStatuses[0]!.regions;
+	regions[0]!.replicas = [];
+	regions.push({ ...regions[0]!, region: east, placementStatus: PlacementStatus.DEPLOYING, replicas: west.replicas });
+	const spec = f.current.spec!.spec;
+	if (spec.case !== "service") throw new Error("Expected service");
+	spec.value.regions[east] = spec.value.regions[REGION]!;
+	await renderProgress(f);
+	const p = panel("Deploy failing");
+	await expect.element(p.getByText("progress-east-1", { exact: true })).toBeVisible();
+	await expect.element(p.getByRole("alert")).toMatchTextContent("v1 is still serving on 1 replica.");
 });
