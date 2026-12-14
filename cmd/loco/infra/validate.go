@@ -73,6 +73,9 @@ func validateCmdFunc(cmd *cobra.Command, path string) error {
 	if len(file.Jobs) > 0 {
 		fmt.Printf("Jobs: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Jobs)), ", "))
 	}
+	if len(file.Buckets) > 0 {
+		fmt.Printf("Buckets: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Buckets)), ", "))
+	}
 	return warnMultiRegionJobs(os.Stderr, file, environments)
 }
 
