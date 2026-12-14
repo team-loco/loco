@@ -239,7 +239,8 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 							status: "failed",
 							message: "The build failed while installing dependencies.",
 							detail: "OOMKilled",
-							facts: { exitCode: 137, restarts: 3 },
+							facts: { exitCode: 137, restarts: 3, maxRestarts: 2 },
+							unservedDomains: ["web.apps.example.test"],
 							orgId: "org-1",
 							workspaceId: "ws-1",
 							updatedAt: timestampFromMs(failureAt),
@@ -258,6 +259,10 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	await expect.element(issues).toMatchTextContent("The build failed while installing dependencies.");
 	await expect.element(issues).toMatchTextContent(/Exit code\s*137/);
 	await expect.element(issues).toMatchTextContent(/Restarts\s*3/);
+	await expect.element(issues).toMatchTextContent(/Restart limit\s*2/);
+	await expect
+		.element(issues)
+		.toMatchTextContent("The cluster running this region does not serve web.apps.example.test.");
 	const href = new URL(
 		issues.getByRole("link", { name: "synthetic-build", exact: true }).element().getAttribute("href")!,
 		location.origin,
@@ -303,7 +308,7 @@ test("cluster audit and runtime events merge newest first with actor attribution
 	await expect.element(entries).toHaveLength(3);
 	for (const [i, title, actor] of [
 		[0, "Paused a cluster", "Olivia Ops"],
-		[1, "cluster.silent", "Loco scheduler"],
+		[1, "cluster.silent", "cluster.silent"],
 		[2, "Resumed a cluster", "Loco"],
 	] as const) {
 		await expect.element(entries.nth(i)).toMatchTextContent(title);

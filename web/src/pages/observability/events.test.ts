@@ -70,7 +70,8 @@ test("facts name the region, exit code and restarts, and a producer other than t
 	expect(eventFacts(runtimeEvent(degraded))).toEqual([
 		{ label: "Region", value: "us-ca-1" },
 		{ label: "Exit code", value: "2" },
-		{ label: "Restarts", value: "0 of 2" },
+		{ label: "Restarts", value: "0" },
+		{ label: "Restart limit", value: "2" },
 	]);
 	const build = create(EventSchema, { producer: { type: "builder", id: "" }, data: { restarts: 3 } });
 	expect(eventFacts(runtimeEvent(build))).toEqual([

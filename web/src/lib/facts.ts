@@ -10,13 +10,11 @@ interface ProblemNumbers {
 	maxRestarts?: number | undefined;
 }
 
-/** The exit code and restarts a problem or event reports; "0 of 2" under a restart limit. */
+/** The exit code, the restarts and the restart limit a problem or event reports, each its own chip. */
 export function problemFacts(numbers: ProblemNumbers | undefined): Fact[] {
 	const facts: Fact[] = [];
 	if (numbers?.exitCode !== undefined) facts.push({ label: "Exit code", value: String(numbers.exitCode) });
-	if (numbers?.restarts !== undefined) {
-		const limit = numbers.maxRestarts === undefined ? "" : ` of ${numbers.maxRestarts}`;
-		facts.push({ label: "Restarts", value: `${numbers.restarts}${limit}` });
-	}
+	if (numbers?.restarts !== undefined) facts.push({ label: "Restarts", value: String(numbers.restarts) });
+	if (numbers?.maxRestarts !== undefined) facts.push({ label: "Restart limit", value: String(numbers.maxRestarts) });
 	return facts;
 }
