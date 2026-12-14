@@ -39,7 +39,6 @@ test("picking a chapter jumps the recording to its start and plays from there", 
 	const recording = stubRecording();
 	await renderApp(<Tour />);
 	await expect.element(page.getByRole("tab", { name: "Deploy" })).toHaveAttribute("aria-selected", "true");
-	expect(document.querySelector("video")?.preload).toBe("auto");
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await expect.element(page.getByRole("tab", { name: "Scale" })).toHaveAttribute("aria-selected", "true");
@@ -90,4 +89,21 @@ test("the play button and a click on the recording pause and resume it", async (
 
 	await page.getByLabelText(/A recording of Loco/).click();
 	await expect.element(page.getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+test("the recording downloads only once it comes near the screen", async () => {
+	stubRecording();
+	await renderApp(
+		<>
+			<div style={{ height: "5000px" }} />
+			<Tour />
+		</>,
+	);
+	const video = document.querySelector("video")!;
+	expect(video.preload).toBe("none");
+
+	video.scrollIntoView();
+	await vi.waitFor(() => {
+		expect(video.preload).toBe("auto");
+	});
 });
