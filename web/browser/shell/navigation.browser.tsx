@@ -292,7 +292,8 @@ function holdingOnly(...scopes: Scope[]) {
 test("write held without read does not offer pages that need read", async () => {
 	const api = holdingOnly(Scope.WRITE);
 	await setup(<h1>Resources</h1>, api);
-	await expect.element(search()).toBeVisible();
+	await search().click();
+	await expect.element(query()).toBeVisible();
 	await expect.element(page.getByRole("link", { name: "Secrets", exact: true })).not.toBeInTheDocument();
 	expect(api.requests(ResourceService, "listWorkspaceResources")).toHaveLength(0);
 });
@@ -301,4 +302,7 @@ test("read held offers the pages that need read", async () => {
 	const api = holdingOnly(Scope.READ);
 	await setup(<h1>Resources</h1>, api);
 	await expect.element(page.getByRole("link", { name: "Secrets", exact: true })).toBeVisible();
+	await search().click();
+	await expect.element(query()).toBeVisible();
+	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
 });

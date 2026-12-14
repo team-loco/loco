@@ -158,6 +158,11 @@ export function presetWithin(scopes: readonly ScopeName[]): Level | 0 {
 	return 0;
 }
 
+/** The level a duplicate asks for: a system admin grant covers read and write, so it stands for Admin on its own. */
+export function duplicateLevel(kind: NodeKind, scopes: readonly ScopeName[]): Level | 0 {
+	return kind === "system" && scopes.includes("admin") ? 3 : presetWithin(scopes);
+}
+
 export function tokenGrants(token: Token): Grants {
 	const grants: Grants = new Map();
 	for (const s of token.scopes) {

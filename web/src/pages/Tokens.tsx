@@ -35,7 +35,7 @@ import {
 	matchesQuery,
 	OWNER_KEYS,
 	OWNER_TITLE,
-	presetWithin,
+	duplicateLevel,
 	tokenGrants,
 	tokenStatus,
 } from "./tokens/model";
@@ -137,7 +137,7 @@ export function Tokens() {
 		for (const [key, scopes] of tokenGrants(token)) {
 			const node = data.known.get(key);
 			if (node === undefined) continue;
-			const level = presetWithin(scopes);
+			const level = duplicateLevel(node.kind, scopes);
 			const max = heldLevel(data.held, node);
 			if (level === 0 || max === 0) continue;
 			items.push({ node, level: level > max ? max : level });

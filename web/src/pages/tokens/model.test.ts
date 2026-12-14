@@ -8,6 +8,7 @@ import { DAY_MS } from "@/lib/time";
 import {
 	allowsFor,
 	chipName,
+	duplicateLevel,
 	collapsedNames,
 	customExpiryError,
 	defaultExpirySeconds,
@@ -89,6 +90,12 @@ test("token names keep only lowercase letters, digits and dashes", () => {
 	expect(TOKEN_NAME_RE.test("ci-deploy")).toBe(true);
 	expect(TOKEN_NAME_RE.test("-ci")).toBe(false);
 	expect(TOKEN_NAME_RE.test("c")).toBe(false);
+});
+
+test("a system admin grant alone duplicates as Admin, an entity admin grant alone does not", () => {
+	expect(duplicateLevel("system", ["admin"])).toBe(3);
+	expect(duplicateLevel("ws", ["admin"])).toBe(0);
+	expect(duplicateLevel("ws", ["read", "write"])).toBe(2);
 });
 
 describe("held access", () => {
