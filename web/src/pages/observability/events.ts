@@ -57,7 +57,6 @@ export function severityStyle(s: Severity): SeverityStyle {
 }
 
 export interface EventItem extends WorkspaceEventWithResource {
-	detail: string;
 	severity: Severity;
 	ts: number;
 }
@@ -65,7 +64,6 @@ export interface EventItem extends WorkspaceEventWithResource {
 export function eventItem(e: WorkspaceEventWithResource): EventItem {
 	return {
 		...e,
-		detail: eventSummary(e),
 		severity: asSeverity(e.severity),
 		ts: tsMs(e.timestamp),
 	};
