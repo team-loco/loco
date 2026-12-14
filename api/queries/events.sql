@@ -70,7 +70,8 @@ WHERE k.key IS NOT NULL;
 -- name: ListEvents :many
 -- The events events_matching selects, newest first.
 SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
+    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+    COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
@@ -81,6 +82,7 @@ FROM events_matching(
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
     sqlc.narg('request_id')::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
+LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
@@ -90,7 +92,8 @@ LIMIT sqlc.arg('row_limit');
 -- name: StreamEvents :many
 -- The events events_matching selects, in stream order.
 SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
+    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+    COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
@@ -101,6 +104,7 @@ FROM events_matching(
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
     sqlc.narg('request_id')::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
+LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)

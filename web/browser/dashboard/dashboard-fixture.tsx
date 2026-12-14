@@ -163,7 +163,11 @@ export function dashboardApi() {
 				resources: request.type === ResourceType.JOB || request.query !== "" ? [] : resources,
 				totalCount: request.type === ResourceType.JOB ? 0 : 2,
 			}),
-			getResource: (request) => ({ resource: resources.find((resource) => resource.id === request.key.value) }),
+			getResource: (request) => ({
+				resource: resources.find((resource) =>
+					request.key.case === "slugKey" ? resource.slug === request.key.value.slug : resource.id === request.key.value,
+				),
+			}),
 			listEnvironmentProblems: () => ({}),
 			getEnvironmentAllocation: () => ({}),
 			getResourceEnv: () => ({}),

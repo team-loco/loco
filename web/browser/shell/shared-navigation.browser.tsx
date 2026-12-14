@@ -56,7 +56,7 @@ test("activity restores focus and shell navigation keeps workspace links, curren
 	const drawer = page.getByRole("dialog", { name: "Workspace activity", exact: true });
 	await expect.element(drawer).toMatchTextContent("Nothing here yet.");
 	await expect.element(drawer.getByRole("button", { name: "Warnings", exact: true })).toBeVisible();
-	await expect.element(drawer.getByRole("button", { name: "Resource: All resources", exact: true })).toBeVisible();
+	await expect.element(drawer.getByRole("button", { name: "Resource", exact: true })).toBeVisible();
 	await drawer.getByRole("button", { name: "Close workspace activity", exact: true }).click();
 	await expect.element(drawer).not.toBeInTheDocument();
 	await expect.element(activity).toHaveFocus();

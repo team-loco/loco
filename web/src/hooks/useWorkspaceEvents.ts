@@ -5,7 +5,6 @@ import { keepPreviousData } from "@tanstack/react-query";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { useHeldError } from "@/hooks/useHeldError";
 import { runtimeEvent, type RuntimeEvent } from "@/lib/runtime-events";
 import { msToTimestamp } from "@/lib/time";
 
@@ -17,7 +16,7 @@ export interface WorkspaceEventWithResource extends RuntimeEvent {
 	resourceName: string;
 }
 
-/** The events of `types` in the active environment, newest first, a page at a time, before any resource is named. */
+/** The events of `types` in the active environment, newest first, a page at a time. */
 export function useWorkspaceEventPages(
 	workspaceId: string,
 	{ types, resourceIds, startMs, endMs }: { types: string[]; resourceIds?: string[]; startMs?: number; endMs?: number },
@@ -56,28 +55,8 @@ export function useWorkspaceEventPages(
 }
 
 /** The events whose resource has a name; events of a deleted resource have none to show. */
-export function namedEvents(
-	events: readonly Event[],
-	names: ReadonlyMap<string, string>,
-): WorkspaceEventWithResource[] {
+export function namedEvents(events: readonly Event[]): WorkspaceEventWithResource[] {
 	return events
-		.filter((event) => names.has(event.resourceId))
-		.map((event) => ({
-			...runtimeEvent(event),
-			resourceId: event.resourceId,
-			resourceName: names.get(event.resourceId) ?? "",
-		}));
-}
-
-/** Events of `types` in the active environment, newest first, a page at a time, from the resources the caller reads. */
-export function useWorkspaceEvents(
-	workspaceId: string,
-	names: ReadonlyMap<string, string>,
-	options: { types: string[]; resourceIds?: string[]; startMs?: number; endMs?: number },
-	enabled = true,
-) {
-	const { query, events: raw } = useWorkspaceEventPages(workspaceId, options, enabled);
-	const events = namedEvents(raw, names);
-	const error = useHeldError(query.isFetchNextPageError ? null : query.error, query.isFetching);
-	return { events, query, error, isLoading: error === null && query.isLoading };
+		.filter((event) => event.resourceName !== "")
+		.map((event) => ({ ...runtimeEvent(event), resourceId: event.resourceId, resourceName: event.resourceName }));
 }

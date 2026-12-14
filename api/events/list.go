@@ -66,6 +66,8 @@ type Entry struct {
 	Region   string
 	// OrgName is the organization's name; empty when it is deleted or the event belongs to none.
 	OrgName string
+	// ResourceName and ResourceSlug are the resource's current ones; empty when it is deleted or the event has none.
+	ResourceName, ResourceSlug string
 	// Initiator is the audit_principals principal that requested the build or deployment the
 	// event is about; nil for other events and for pruned builds and deployments.
 	Initiator []byte
@@ -101,7 +103,7 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 				RequestID: r.RequestID, Traceparent: r.Traceparent, Data: r.Data, OccurredAt: r.OccurredAt,
 				RecordedAt: r.RecordedAt,
 			},
-			r.Title, r.Severity, r.Region, r.OrgName, r.Initiator,
+			r.Title, r.Severity, r.Region, r.OrgName, r.ResourceName, r.ResourceSlug, r.Initiator,
 		}
 	}
 	return out, nil

@@ -107,6 +107,8 @@ test("resource activity opens and closes through the URL, image builds are empty
 				{
 					id: "evt-1",
 					resourceId: "res-1",
+					resourceName: "Public Shop",
+					resourceSlug: "web",
 					workspaceId: "ws-1",
 					orgId: "org-1",
 					environmentId: "env-1",

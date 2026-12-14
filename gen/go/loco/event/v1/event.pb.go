@@ -116,7 +116,10 @@ type Event struct {
 	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,27,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
 	// For an event about a build or deployment, the principal of the audit record that requested
 	// it. Context for the event, never its actor.
-	Initiator     *v1.PrincipalSnapshot `protobuf:"bytes,28,opt,name=initiator,proto3" json:"initiator,omitempty"`
+	Initiator *v1.PrincipalSnapshot `protobuf:"bytes,28,opt,name=initiator,proto3" json:"initiator,omitempty"`
+	// The current name and slug of resource_id. Empty when the event has no resource or it is deleted.
+	ResourceName  string `protobuf:"bytes,29,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
+	ResourceSlug  string `protobuf:"bytes,30,opt,name=resource_slug,json=resourceSlug,proto3" json:"resource_slug,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -303,6 +306,20 @@ func (x *Event) GetInitiator() *v1.PrincipalSnapshot {
 		return x.Initiator
 	}
 	return nil
+}
+
+func (x *Event) GetResourceName() string {
+	if x != nil {
+		return x.ResourceName
+	}
+	return ""
+}
+
+func (x *Event) GetResourceSlug() string {
+	if x != nil {
+		return x.ResourceSlug
+	}
+	return ""
 }
 
 // EventFilter narrows the events a request's scope selects, and facets ignore it. It keeps the events whose
@@ -966,7 +983,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x19loco/event/v1/event.proto\x12\rloco.event.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\".\n" +
 	"\bProducer\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xf8\x05\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xc2\x06\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
@@ -995,7 +1012,9 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\amessage\x18\x1a \x01(\tR\amessage\x12;\n" +
 	"\voccurred_at\x18\x1b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12>\n" +
-	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiator\"\x98\x02\n" +
+	"\tinitiator\x18\x1c \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\tinitiator\x12#\n" +
+	"\rresource_name\x18\x1d \x01(\tR\fresourceName\x12#\n" +
+	"\rresource_slug\x18\x1e \x01(\tR\fresourceSlug\"\x98\x02\n" +
 	"\vEventFilter\x12\x1e\n" +
 	"\x05types\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12(\n" +
 	"\n" +

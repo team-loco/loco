@@ -49,6 +49,8 @@ function drawerApi() {
 			id: `event-${i}`,
 			type,
 			resourceId: "res-1",
+			resourceName: "svc-1",
+			resourceSlug: "svc-1",
 			environmentId: "env-1",
 			workspaceId: "wks-1",
 			orgId: "org-1",
@@ -61,7 +63,7 @@ function drawerApi() {
 	);
 	const api = eventsApi()
 		.on(ResourceService, {
-			listWorkspaceResources: () => ({ resources }),
+			listWorkspaceResources: (request) => ({ resources: resources.filter((r) => r.name.includes(request.query)) }),
 			getResource: (request) => ({
 				resource: resources.find((r) =>
 					request.key.case === "slugKey" ? r.slug === request.key.value.slug : r.id === request.key.value,
@@ -112,8 +114,11 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	expect(new URLSearchParams(router.state.location.search).get("activity-level")).toBe("warn");
 	await expect.element(drawer().getByText("Recovered in us-ca-1", { exact: true })).not.toBeInTheDocument();
 	await expect.element(drawer().getByText("Degraded in us-ca-1", { exact: true })).toBeVisible();
-	await drawer().getByRole("button", { name: "Resource: All resources", exact: true }).click();
-	await page.getByRole("menuitemradio", { name: "svc-2", exact: true }).click();
+	await drawer().getByRole("button", { name: "Resource", exact: true }).click();
+	await page.getByRole("combobox").fill("svc-2");
+	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").at(-1)?.query).toBe("svc-2");
+	await expect.element(page.getByRole("option", { name: "svc-1", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("option", { name: "svc-2", exact: true }).click();
 	const scoped = page.getByRole("dialog", { name: "svc-2 activity", exact: true });
 	await expect.element(scoped).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("activity")).toBe("svc-2");
@@ -164,8 +169,8 @@ test("the activity drawer counts and lists the environment's problems from the s
 	const second = drawer().getByRole("listitem").filter({ hasText: "svc-2 is unwell" });
 	await expect.element(second.getByText("Unavailable", { exact: true })).toBeVisible();
 	await expect.element(second.getByText("Update failed", { exact: false })).not.toBeInTheDocument();
-	await drawer().getByRole("button", { name: "Resource: All resources", exact: true }).click();
-	await page.getByRole("menuitemradio", { name: "svc-2", exact: true }).click();
+	await drawer().getByRole("button", { name: "Resource", exact: true }).click();
+	await page.getByRole("option", { name: "svc-2", exact: true }).click();
 	await expect.element(page.getByText("svc-1 is unwell", { exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByText("svc-2 is unwell", { exact: true })).toBeVisible();
 	expect(api.requests(ResourceService, "listEnvironmentProblems").at(-1)).toMatchObject({
@@ -173,7 +178,7 @@ test("the activity drawer counts and lists the environment's problems from the s
 	});
 });
 
-test("the activity drawer pages problems and names resources beyond the filter menu's first page", async () => {
+test("the activity drawer pages problems and names an event's resource beyond the first page of resources", async () => {
 	const { api, events } = drawerApi();
 	const many = Array.from({ length: 205 }, (_, i) => ({
 		id: `res-${i + 1}`,
@@ -187,6 +192,8 @@ test("the activity drawer pages problems and names resources beyond the filter m
 			id: "late",
 			type: "resource.degraded",
 			resourceId: late.id,
+			resourceName: late.name,
+			resourceSlug: late.slug,
 			environmentId: "env-1",
 			workspaceId: "wks-1",
 			orgId: "org-1",
@@ -206,11 +213,7 @@ test("the activity drawer pages problems and names resources beyond the filter m
 		message: `${many[i]!.name} is unwell`,
 	});
 	api.on(ResourceService, {
-		listWorkspaceResources: (request) => ({
-			resources: many
-				.filter((r) => request.resourceIds.length === 0 || request.resourceIds.includes(r.id))
-				.slice(0, request.pageSize),
-		}),
+		listWorkspaceResources: (request) => ({ resources: many.slice(0, request.pageSize) }),
 		listEnvironmentProblems: (request) => ({
 			resourceCount: 2,
 			problems: request.pageToken === "" ? [problem(0)] : [problem(1)],
@@ -232,21 +235,29 @@ test("the activity drawer pages problems and names resources beyond the filter m
 		.toHaveAttribute("href", expect.stringContaining("svc-205"));
 });
 
-test("the activity drawer's resource filter names a resource beyond the menu's first page", async () => {
+test("the activity drawer's resource filter names a resource beyond the first page of resources", async () => {
 	const { api } = drawerApi();
 	const many = Array.from({ length: 205 }, (_, i) => {
 		const slug = `svc-${String(i + 1).padStart(3, "0")}`;
 		return { id: `res-${i + 1}`, workspaceId: "wks-1", name: slug, slug };
 	});
 	api.on(ResourceService, {
-		listWorkspaceResources: (request) => ({ resources: many.slice(0, request.pageSize) }),
+		listWorkspaceResources: (request) => ({
+			resources: many.filter((r) => r.slug.includes(request.query)).slice(0, request.pageSize),
+		}),
 		getResource: (request) => ({
 			resource: many.find((r) => request.key.case === "slugKey" && r.slug === request.key.value.slug),
 		}),
 	});
 	await setup(api, "&activity=svc-205");
 	const scoped = page.getByRole("dialog", { name: "svc-205 activity", exact: true });
-	await expect.element(scoped.getByRole("button", { name: "Resource: svc-205", exact: true })).toBeVisible();
+	await expect.element(scoped.getByRole("button", { name: "svc-205", exact: true })).toBeVisible();
+	await scoped.getByRole("button", { name: "svc-205", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: "svc-205", exact: true })).toBeVisible();
+	await page.getByRole("combobox").fill("svc-001");
+	await expect.element(page.getByRole("option", { name: "svc-001", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "svc-205", exact: true })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
 	expect(api.requests(ResourceService, "listEnvironmentProblems").at(-1)).toMatchObject({ resourceId: "res-205" });
 });
 
@@ -278,6 +289,7 @@ test("warning toasts expire while failed deployments persist", async () => {
 					id: "degraded",
 					type: "resource.degraded",
 					resourceId: "res-3",
+					resourceName: "svc-3",
 					environmentId: "env-1",
 					reason: "out_of_memory",
 					message: "The service ran out of memory.",

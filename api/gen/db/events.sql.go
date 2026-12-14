@@ -255,7 +255,8 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 
 const listEvents = `-- name: ListEvents :many
 SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
+    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+    COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
@@ -266,6 +267,7 @@ FROM events_matching(
     $18::text[], $19::text[],
     $20::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
+LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
@@ -323,6 +325,8 @@ type ListEventsRow struct {
 	Region         string       `json:"region"`
 	OrgName        string       `json:"orgName"`
 	Initiator      []byte       `json:"initiator"`
+	ResourceName   string       `json:"resourceName"`
+	ResourceSlug   string       `json:"resourceSlug"`
 }
 
 // The events events_matching selects, newest first.
@@ -383,6 +387,8 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.Region,
 			&i.OrgName,
 			&i.Initiator,
+			&i.ResourceName,
+			&i.ResourceSlug,
 		); err != nil {
 			return nil, err
 		}
@@ -474,7 +480,8 @@ func (q *Queries) PublishEvents(ctx context.Context, arg PublishEventsParams) (i
 
 const streamEvents = `-- name: StreamEvents :many
 SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator
+    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+    COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
@@ -485,6 +492,7 @@ FROM events_matching(
     $18::text[], $19::text[],
     $20::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
+LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
@@ -542,6 +550,8 @@ type StreamEventsRow struct {
 	Region         string       `json:"region"`
 	OrgName        string       `json:"orgName"`
 	Initiator      []byte       `json:"initiator"`
+	ResourceName   string       `json:"resourceName"`
+	ResourceSlug   string       `json:"resourceSlug"`
 }
 
 // The events events_matching selects, in stream order.
@@ -602,6 +612,8 @@ func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]S
 			&i.Region,
 			&i.OrgName,
 			&i.Initiator,
+			&i.ResourceName,
+			&i.ResourceSlug,
 		); err != nil {
 			return nil, err
 		}

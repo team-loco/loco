@@ -16,7 +16,6 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -168,14 +167,12 @@ func show(ctx context.Context, cmd *cobra.Command, names []string, opts options)
 	if err != nil {
 		return fmt.Errorf("get workspace: %w", err)
 	}
-	resources := make([]*resourcev1.Resource, 0, len(names))
 	resourceIDs := make([]string, 0, len(names))
 	for _, name := range names {
 		resource, serviceErr := t.Service(ctx, name)
 		if serviceErr != nil {
 			return serviceErr
 		}
-		resources = append(resources, resource)
 		resourceIDs = append(resourceIDs, resource.GetId())
 	}
 	var start *timestamppb.Timestamp
@@ -196,12 +193,9 @@ func show(ctx context.Context, cmd *cobra.Command, names []string, opts options)
 		return err
 	}
 
-	out := &printer{out: cmd.OutOrStdout(), json: opts.json}
-	if len(names) != 1 {
-		out.resources = t.ResourceNames(resources)
-	}
+	out := &printer{out: cmd.OutOrStdout(), json: opts.json, named: len(names) != 1}
 	if !opts.follow {
-		return out.list(ctx, history)
+		return out.list(history)
 	}
 	return followAfter(ctx, t.Clients.Event, list, history, cursor, out)
 }
@@ -251,7 +245,7 @@ func followAfter(
 		seen[event.GetId()] = true
 	}
 	slices.Reverse(history)
-	if err := out.print(ctx, history); err != nil {
+	if err := out.print(history); err != nil {
 		return err
 	}
 	s := &stream{client: client, req: streamRequest(list, cursor), seen: seen, out: out}
@@ -312,7 +306,7 @@ func (s *stream) receive(ctx context.Context) error {
 			return s.seen[event.GetId()]
 		})
 		s.seen = nil
-		if err := s.out.print(ctx, fresh); err != nil {
+		if err := s.out.print(fresh); err != nil {
 			return errors.Join(err, conn.Close())
 		}
 		s.req.Cursor = msg.GetCursor()

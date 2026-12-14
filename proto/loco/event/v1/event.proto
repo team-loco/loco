@@ -58,6 +58,9 @@ message Event {
   // For an event about a build or deployment, the principal of the audit record that requested
   // it. Context for the event, never its actor.
   loco.audit.v1.PrincipalSnapshot initiator = 28;
+  // The current name and slug of resource_id. Empty when the event has no resource or it is deleted.
+  string resource_name = 29;
+  string resource_slug = 30;
 }
 
 // EventFilter narrows the events a request's scope selects, and facets ignore it. It keeps the events whose

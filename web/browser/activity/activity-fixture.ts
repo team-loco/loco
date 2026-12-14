@@ -28,6 +28,8 @@ export const events = [
 		orgId: "org-1",
 		workspaceId: "wks-1",
 		resourceId: "res-1",
+		resourceName: "web",
+		resourceSlug: "web",
 		environmentId: "env-1",
 		deploymentId: i === 0 || i === 2 ? deploymentId : "",
 		producer: { type: "agent" },
