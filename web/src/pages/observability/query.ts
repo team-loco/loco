@@ -63,6 +63,8 @@ export interface FieldDef {
 	label: string;
 	views: ObservabilityView[];
 	negate: ObservabilityView[];
+	/** Whether the field compares numbers, as in >100 or 100..500. */
+	number?: boolean;
 	/** Offered only in the workspace or the installation scope; unset means both. */
 	scope?: "workspace" | "installation";
 }
@@ -88,7 +90,7 @@ export const FIELDS: FieldDef[] = [
 	{ key: "type", label: "Event type", views: ["events"], negate: ["events"] },
 	{ key: "status", label: "Trace status", views: ["traces"], negate: ["traces"] },
 	{ key: "trace", label: "Trace ID", views: ["logs", "traces"], negate: ["logs"] },
-	{ key: "duration", label: "Duration (ms)", views: ["traces"], negate: [] },
+	{ key: "duration", label: "Duration (ms)", views: ["traces"], negate: [], number: true },
 ];
 
 const KEY_ALIASES: Record<string, string> = { pod: "replica", trace_id: "trace" };
@@ -204,11 +206,10 @@ export function quoteValue(value: string): string {
 }
 
 const COMPARISON_RE = /^(?:(?:>=?|<=?)-?\d+(?:\.\d+)?|-?\d+(?:\.\d+)?\.\.-?\d+(?:\.\d+)?)$/;
-const NUMBER_KEYS = new Set<FieldKey>(["duration"]);
 
 /** Writes a value of field key as the query reads it: a number field keeps a comparison (>N, >=N, <N, <=N, N..M) bare; every other value matches exactly, as quoteValue writes it. */
 export function fieldValue(key: FieldKey, value: string): string {
-	return NUMBER_KEYS.has(key) && COMPARISON_RE.test(value) ? value : quoteValue(value);
+	return fieldDef(key)?.number === true && COMPARISON_RE.test(value) ? value : quoteValue(value);
 }
 
 /** Reads a query value as the text it matches, without quotes. */
