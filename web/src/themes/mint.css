@@ -8,17 +8,17 @@
 	--radius-card: 0px;
 	--radius-overlay: 0px;
 	--band-radius: 0px;
-	--mint: #b8f5d0;
+	--mint: #ccf2da;
 	--mint-ink: #0b0b10;
-	--shell: #b8f5d0;
-	--shell-hover: #a3ecc0;
+	--shell: #e4f6ea;
+	--shell-hover: #d6efdf;
 	--shell-active: #0b0b10;
 	--bg: #ffffff;
-	--panel: #eefcf4;
-	--panel2: #dbf6e6;
+	--panel: #f7f8f7;
+	--panel2: #eff1ef;
 	--raise: #ffffff;
-	--line: #d6e6dc;
-	--line2: #a9bfb2;
+	--line: #e3e6e3;
+	--line2: #babfba;
 	--fg: #0b0b10;
 	--fg2: #2c2c33;
 	--fg3: #5a5a63;
@@ -42,8 +42,8 @@
 	--pop-shadow: 5px 5px 0 rgba(11, 11, 16, 0.16);
 	--overlay-shadow: 5px 5px 0 rgba(11, 11, 16, 0.16);
 	--toast-shadow: 5px 5px 0 rgba(11, 11, 16, 0.16);
-	--scrim: rgba(184, 245, 208, 0.6);
-	--row-hover: color-mix(in oklab, var(--mint) 35%, transparent);
+	--scrim: rgba(11, 11, 16, 0.3);
+	--row-hover: color-mix(in oklab, var(--mint) 30%, transparent);
 	--logo: var(--fg);
 	--theme-accent: var(--mint);
 	--badge-ok: #b8f5d0;
@@ -53,15 +53,15 @@
 }
 
 .dark[data-theme="mint"] {
-	--shell: #0d2318;
-	--shell-hover: #143424;
+	--shell: #111814;
+	--shell-hover: #18211b;
 	--shell-active: #b8f5d0;
 	--bg: #0b0b0b;
-	--panel: #101a14;
-	--panel2: #18291f;
-	--raise: #121c16;
-	--line: #1c2a22;
-	--line2: #34493d;
+	--panel: #121513;
+	--panel2: #1a1e1b;
+	--raise: #141815;
+	--line: #232825;
+	--line2: #3a413c;
 	--fg: #f2f2f2;
 	--fg2: #d4d4d8;
 	--fg3: #a8a8b0;
