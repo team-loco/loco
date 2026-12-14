@@ -375,7 +375,7 @@ with session(out) as browser:
             page.get_by_role("button", name="Events", exact=True).wait_for()
             environment_switcher = page.get_by_title("Switch environment", exact=True)
             environment_switcher.click()
-            page.get_by_role("menuitem", name="staging", exact=False).click()
+            page.get_by_role("menuitem", name="staging", exact=True).click()
             page.keyboard.press("Escape")
             # The app blanks a focused trigger's title while it shows the title as a tooltip.
             expect(
