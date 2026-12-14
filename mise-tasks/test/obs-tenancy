@@ -81,7 +81,7 @@ build_label_attributes() {
 now=$(date +%s)000000000
 
 payload() {
-	local signal=$1 resource="{\"attributes\": [$2]}" span_id=$3 attributes="[${4:-}]"
+	local signal=$1 resource="{\"attributes\": [$2]}" span_id=$3 attributes="[${4:-}]" metric=${5:-tenancy.gauge}
 	case $signal in
 	logs)
 		echo "{\"resourceLogs\": [{\"resource\": $resource, \"scopeLogs\": [{\"logRecords\": [
@@ -95,7 +95,7 @@ payload() {
 		;;
 	metrics)
 		echo "{\"resourceMetrics\": [{\"resource\": $resource, \"scopeMetrics\": [{\"metrics\": [
-			{\"name\": \"tenancy.gauge\", \"gauge\": {\"dataPoints\": [
+			{\"name\": \"$metric\", \"gauge\": {\"dataPoints\": [
 			{\"timeUnixNano\": \"$now\", \"startTimeUnixNano\": \"$now\", \"asDouble\": 1, \"attributes\": $attributes}]}}]}]}]}"
 		;;
 	*)
@@ -199,7 +199,8 @@ for signal in logs traces metrics; do
 		route_value="$route_cluster/match/0/app.example.test"
 	fi
 	route="$(attribute "$(route_attribute "$signal")" "$route_value")"
-	envoy_payload=$(payload "$signal" "$(attribute service.name "$envoy"), $gateway_labels" b7ad6b7169203333 "$route")
+	# The workload collector keeps only the Envoy metrics envoyProxy.metrics lists.
+	envoy_payload=$(payload "$signal" "$(attribute service.name "$envoy"), $gateway_labels" b7ad6b7169203333 "$route" cluster.upstream_rq_completed)
 	impostor_payload=$(payload "$signal" "$(attribute service.name "$impostor"), $client_gateway, $(forged_attributes)" b7ad6b7169203334 \
 		"$route, $(attribute loco.organization.id "$forged_organization"), $(attribute loco.workspace.id "$forged_workspace"), $(attribute loco.resource.id "$forged_resource")")
 	send "$otlp" "$signal" "$envoy_payload"

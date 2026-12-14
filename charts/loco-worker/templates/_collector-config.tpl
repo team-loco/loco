@@ -9,6 +9,21 @@
 {{- $_ := unset $config.processors "batch" -}}
 {{- if eq .name "workloadCollector" -}}
 {{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
+{{/* The gateway pod's label, which k8s_attributes/connection sets, marks Envoy's own metrics. */}}
+{{- $kept := list -}}
+{{- range .root.Values.envoyProxy.metrics -}}
+{{- $kept = append $kept (regexQuoteMeta .) -}}
+{{- end -}}
+{{- $condition := printf "resource.attributes[\"gateway.envoyproxy.io/owning-gateway-name\"] != nil and not IsMatch(metric.name, %s)" (printf "^(%s)$" (join "|" $kept) | toJson) -}}
+{{- $_ := set $config.processors "filter/gateway_metrics" (dict "error_mode" "propagate" "metric_conditions" (list $condition)) -}}
+{{- $processors := list -}}
+{{- range $config.service.pipelines.metrics.processors -}}
+{{- $processors = append $processors . -}}
+{{- if eq . "k8s_attributes/connection" -}}
+{{- $processors = append $processors "filter/gateway_metrics" -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $config.service.pipelines.metrics "processors" $processors -}}
 {{- end -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
@@ -89,10 +104,9 @@
 {{- $podIdentity := "k8s_attributes/platform" -}}
 {{- $receivers := list "k8s_cluster" -}}
 {{- if eq .name "nodeCollector" -}}
-{{- $receivers = list "kubeletstats/platform" -}}
-{{- $kubelet := deepCopy $config.receivers.kubeletstats -}}
-{{- $_ := set $kubelet "collection_interval" $settings.collectionInterval -}}
-{{- $_ := set $config.receivers "kubeletstats/platform" $kubelet -}}
+{{/* One kubelet receiver fans out to the disjoint platform and workload namespace filters. */}}
+{{- $receivers = list "kubeletstats" -}}
+{{- $_ := set $config.receivers.kubeletstats "collection_interval" $settings.collectionInterval -}}
 {{/* Checkpoints resume known files; new files include startup logs already on disk. */}}
 {{- $_ := set (index $config.receivers "file_log") "start_at" "beginning" -}}
 {{/* One file receiver fans out to disjoint platform and workload namespace filters. */}}

@@ -144,3 +144,90 @@ def test_service_names_are_templates_matched_literally(tmp_path):
         if MARK in flatten(resource["attributes"])
     }
     assert marked == {"edge", "a.b"}, marked
+
+
+def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
+    worker_relays, tmp_path
+):
+    step = "filter/gateway_metrics"
+    config = {
+        "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
+        "processors": {step: worker_relays["workload-collector"]["processors"][step]},
+        "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
+        "service": {
+            "pipelines": {
+                "metrics": {
+                    "receivers": ["otlp"],
+                    "processors": [step],
+                    "exporters": ["file"],
+                }
+            }
+        },
+    }
+    gateway = "gateway.envoyproxy.io/owning-gateway-name"
+    sent = {
+        "gateway": [
+            "cluster.upstream_rq_completed",
+            "cluster.upstream_rq_xx",
+            "cluster.upstream_cx_rx_bytes_total",
+            "cluster.upstream_rq_time",
+            "cluster.upstream_rq_retry",
+            "cluster.upstream_rq_xxx",
+            "server.memory_allocated",
+        ],
+        "app": ["cluster.upstream_rq_retry"],
+        "self-named": ["cluster.upstream_rq_retry"],
+    }
+    resources = {
+        "gateway": {"service.name": "loco-gateway", gateway: "eg"},
+        "app": {"service.name": "app"},
+        "self-named": {"service.name": "loco-gateway"},
+    }
+    payload = {
+        "resourceMetrics": [
+            {
+                "resource": {
+                    "attributes": attributes({**resources[sender], "sender": sender})
+                },
+                "scopeMetrics": [
+                    {
+                        "metrics": [
+                            {
+                                "name": name,
+                                "gauge": {
+                                    "dataPoints": [{"timeUnixNano": "1", "asDouble": 1}]
+                                },
+                            }
+                            for name in names
+                        ]
+                    }
+                ],
+            }
+            for sender, names in sent.items()
+        ]
+    }
+    with run_collector(tmp_path, config, "workload-collector") as collector:
+        post_otlp(collector, "metrics", payload)
+        received = read_output(
+            collector,
+            lambda document: [
+                (
+                    flatten(resource["resource"]["attributes"])["sender"],
+                    metric["name"],
+                )
+                for resource in document["resourceMetrics"]
+                for scope in resource["scopeMetrics"]
+                for metric in scope["metrics"]
+            ],
+            6,
+        )
+    assert sorted(received) == sorted(
+        [
+            ("app", "cluster.upstream_rq_retry"),
+            ("self-named", "cluster.upstream_rq_retry"),
+            ("gateway", "cluster.upstream_rq_completed"),
+            ("gateway", "cluster.upstream_rq_xx"),
+            ("gateway", "cluster.upstream_cx_rx_bytes_total"),
+            ("gateway", "cluster.upstream_rq_time"),
+        ]
+    )

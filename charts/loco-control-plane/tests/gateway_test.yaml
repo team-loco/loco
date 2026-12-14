@@ -79,6 +79,7 @@ tests:
         documentSelector: {path: kind, value: HTTPRoute}
       - equal: *chartGateway
         template: templates/obs-proxy-ingest-route.yaml
+        documentSelector: {path: kind, value: HTTPRoute}
 
   - it: runs the Gateway on the chart's EnvoyProxy with Envoy's default Service settings
     set:
@@ -372,6 +373,59 @@ tests:
     asserts:
       - notExists:
           path: spec.telemetry.tracing
+
+  - it: traces one in a hundred worker exports on the ingest route
+    set:
+      platformTelemetry.enabled: true
+      platformTelemetry.region: test-region
+      obsProxy.ingest.hostname: ingest.region.test
+    template: templates/obs-proxy-ingest-route.yaml
+    documentSelector: {path: kind, value: BackendTrafficPolicy}
+    asserts:
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: loco-control-plane-obs-proxy-ingest}]
+      - equal:
+          path: spec.telemetry.tracing.samplingFraction
+          value: {numerator: 1, denominator: 100}
+
+  - it: leaves the ingest route's sampling to Envoy without gateway tracing
+    set:
+      platformTelemetry.enabled: false
+      obsProxy.ingest.hostname: ingest.region.test
+    template: templates/obs-proxy-ingest-route.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: HTTPRoute
+
+  - it: access-logs only failed exports to the ingest hostname
+    set:
+      obsProxy.ingest.hostname: ingest.region.test
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: EnvoyProxy}
+    asserts:
+      - equal:
+          path: spec.telemetry.accessLog
+          value:
+            settings:
+              - matches:
+                  - '!has(request.host) || request.host != "ingest.region.test" || response.code >= 400'
+                sinks:
+                  - type: File
+                    file:
+                      path: /dev/stdout
+
+  - it: keeps Envoy's default access log without an ingest hostname
+    set:
+      platformTelemetry.enabled: false
+      obsProxy.ingest.hostname: ""
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: EnvoyProxy}
+    asserts:
+      - notExists:
+          path: spec.telemetry
 
   - it: rejects a gateway autoscaler CPU target that is not a CPU quantity
     template: templates/gateway.yaml

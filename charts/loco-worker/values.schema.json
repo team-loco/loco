@@ -552,6 +552,14 @@
         "http3": {
           "type": "boolean"
         },
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
         "replicas": {
           "type": "integer",
           "minimum": 0

@@ -92,7 +92,7 @@ SIGNALS = {
                         {
                             "metrics": [
                                 {
-                                    "name": "route",
+                                    "name": "cluster.upstream_rq_completed",
                                     "gauge": {
                                         "dataPoints": [
                                             {
