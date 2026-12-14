@@ -101,10 +101,13 @@ export class TourPlayer {
 
 	private async playFromMemory(video: HTMLVideoElement) {
 		try {
-			const blob = await (await fetch(TOUR.src)).blob();
+			const response = await fetch(TOUR.src);
+			if (!response.ok) throw new Error(`tour recording: ${String(response.status)}`);
+			const blob = await response.blob();
 			if (this.video !== video) return;
-			this.blobUrl = URL.createObjectURL(blob);
-			const ready = new Promise<void>((done) => {
+			const url = URL.createObjectURL(blob);
+			this.blobUrl = url;
+			await new Promise<void>((done, fail) => {
 				video.addEventListener(
 					"loadedmetadata",
 					() => {
@@ -112,11 +115,21 @@ export class TourPlayer {
 					},
 					{ once: true },
 				);
+				video.addEventListener(
+					"error",
+					() => {
+						fail(new Error("tour recording: not playable"));
+					},
+					{ once: true },
+				);
+				video.src = url;
 			});
-			video.src = this.blobUrl;
-			await ready;
 		} catch {
-			// The stream stays as it is and the jump goes where it can.
+			// The stream stays in place and a later chapter click tries the download again.
+			if (this.blobUrl !== null) URL.revokeObjectURL(this.blobUrl);
+			this.blobUrl = null;
+			if (this.video === video) video.src = TOUR.src;
+			this.wholeFile = null;
 		}
 	}
 

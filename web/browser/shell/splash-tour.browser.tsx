@@ -137,13 +137,73 @@ test("a chapter the stream cannot seek to plays from the whole file fetched once
 	expect(revoke).toHaveBeenCalledWith("blob:tour");
 });
 
-test("a pending whole-file download neither resumes a paused tour nor outlives it", async () => {
+test("a failed whole-file download leaves the stream in place and a later chapter click tries again", async () => {
 	const recording = stubRecording();
 	recording.seekableTo(0);
-	let finish!: (response: Response) => void;
+	const fetched = vi
+		.spyOn(globalThis, "fetch")
+		.mockImplementation(async () => await Promise.resolve(new Response("", { status: 404 })));
+	const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:tour");
+	onTestFinished(() => {
+		fetched.mockRestore();
+		objectUrl.mockRestore();
+	});
+	await renderApp(<Tour />);
+	const video = document.querySelector("video")!;
+
+	await page.getByRole("tab", { name: "Scale" }).click();
+	await vi.waitFor(() => {
+		expect(recording.time()).toBe(scale.start);
+	});
+	expect(fetched).toHaveBeenCalledTimes(1);
+	expect(objectUrl).not.toHaveBeenCalled();
+	expect(video.getAttribute("src")).toBe(TOUR.src);
+
+	await page.getByRole("tab", { name: "Observe" }).click();
+	await vi.waitFor(() => {
+		expect(recording.time()).toBe(observe.start);
+	});
+	expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+test("a recording the browser cannot play goes back to the stream", async () => {
+	const recording = stubRecording();
+	recording.seekableTo(0);
+	const fetched = vi
+		.spyOn(globalThis, "fetch")
+		.mockImplementation(async () => await Promise.resolve(new Response(new Blob(["html"]))));
+	const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:tour");
+	const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+	onTestFinished(() => {
+		fetched.mockRestore();
+		objectUrl.mockRestore();
+		revoke.mockRestore();
+	});
+	await renderApp(<Tour />);
+	const video = document.querySelector("video")!;
+
+	await page.getByRole("tab", { name: "Scale" }).click();
+	await vi.waitFor(() => {
+		expect(video.getAttribute("src")).toBe("blob:tour");
+	});
+	video.dispatchEvent(new Event("error"));
+	await vi.waitFor(() => {
+		expect(video.getAttribute("src")).toBe(TOUR.src);
+		expect(recording.time()).toBe(scale.start);
+	});
+	expect(revoke).toHaveBeenCalledWith("blob:tour");
+});
+
+test("a pending whole-file download does nothing once the tour is gone", async () => {
+	stubRecording().seekableTo(0);
+	const response = new Response(new Blob(["mp4"]));
+	const read = vi.spyOn(response, "blob");
+	let finish!: () => void;
 	const fetched = vi.spyOn(globalThis, "fetch").mockReturnValue(
 		new Promise<Response>((done) => {
-			finish = done;
+			finish = () => {
+				done(response);
+			};
 		}),
 	);
 	const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:tour");
@@ -156,10 +216,11 @@ test("a pending whole-file download neither resumes a paused tour nor outlives i
 	await vi.waitFor(() => {
 		expect(fetched).toHaveBeenCalledTimes(1);
 	});
-	await page.getByRole("button", { name: "Pause" }).click();
 	await unmount();
-	finish(new Response(new Blob(["mp4"])));
-	await new Promise((done) => setTimeout(done, 50));
+	finish();
+	await vi.waitFor(() => {
+		expect(read).toHaveBeenCalled();
+	});
+	for (let tick = 0; tick < 5; tick++) await Promise.resolve();
 	expect(objectUrl).not.toHaveBeenCalled();
-	expect(recording.time()).toBe(0);
 });

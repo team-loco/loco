@@ -130,6 +130,7 @@
 	transition-delay: 50ms;
 }
 .sp-agent-cp {
+	border-radius: 999px;
 	width: auto;
 	height: 32px;
 	min-width: 94px;

@@ -129,7 +129,9 @@ test("the comparison ends with the open source row and the top bar has one Sign 
 	await expect.element(rows.last()).toHaveTextContent("100% open source and self-hostable");
 	await expect.element(rows.last()).not.toHaveTextContent("MIT licensed");
 	await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Get started", exact: true }).first()).toBeVisible();
+	await expect
+		.element(page.getByRole("region", { name: "Own your cloud today." }).getByRole("button", { name: "Get started" }))
+		.toBeVisible();
 	expect(document.querySelectorAll("header button")).toHaveLength(1);
 });
 
