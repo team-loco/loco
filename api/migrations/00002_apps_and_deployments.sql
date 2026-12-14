@@ -316,6 +316,9 @@ CREATE TABLE buckets (
     CHECK ((previous_access_key_id IS NULL) = (previous_expires_at IS NULL))
 );
 
+-- ListEnvironmentTargets joins an environment's buckets.
+CREATE INDEX idx_buckets_environment ON buckets (environment_id);
+
 CREATE TABLE
     resource_domains (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
