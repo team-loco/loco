@@ -9,4 +9,6 @@ COPY . .
 
 USER 10001
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENV OTEL_PYTHON_FASTAPI_EXCLUDED_URLS="^https?://[^/]+/health$"
+
+CMD ["opentelemetry-instrument", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

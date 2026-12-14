@@ -9,42 +9,11 @@ from botocore.config import Config
 from botocore.exceptions import ClientError, ConnectionError, HTTPClientError
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
-from opentelemetry import metrics, trace
-from opentelemetry._logs import set_logger_provider
-from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.botocore import BotocoreInstrumentor
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry.instrumentation.logging.handler import LoggingHandler
-from opentelemetry.sdk.logs import LoggerProvider
-from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry import metrics
 
-# Endpoint, protocol, service name, resource attributes and sampler come from
-# the OTEL_* variables Loco injects; the SDK and exporters read them.
-resource = Resource.create()
-
-tracer_provider = TracerProvider(resource=resource)
-tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
-trace.set_tracer_provider(tracer_provider)
-
-meter_provider = MeterProvider(
-    resource=resource,
-    metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())],
-)
-metrics.set_meter_provider(meter_provider)
-
-logger_provider = LoggerProvider(resource=resource)
-logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
-set_logger_provider(logger_provider)
-
+# `opentelemetry-instrument` (see the Dockerfile) sets up the SDK from the OTEL_*
+# variables Loco injects and instruments FastAPI, botocore and logging.
 logging.basicConfig(level=logging.INFO)
-logging.getLogger().addHandler(LoggingHandler(logger_provider=logger_provider))
 log = logging.getLogger("bucket-otel")
 
 meter = metrics.get_meter("bucket-otel")
@@ -64,14 +33,12 @@ s3 = boto3.client(
     aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
     config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
 )
-BotocoreInstrumentor().instrument()
 
 app = FastAPI()
-FastAPIInstrumentor.instrument_app(app, excluded_urls="^https?://[^/]+/healthz$")
 
 
-@app.get("/healthz")
-def healthz():
+@app.get("/health")
+def health():
     return {"status": "ok"}
 
 
@@ -115,22 +82,13 @@ def list_files(
     }
 
 
-WRITE_OPERATIONS = {
-    "PutObject",
-    "CopyObject",
-    "CreateMultipartUpload",
-    "UploadPart",
-    "CompleteMultipartUpload",
-}
-
-
 @app.exception_handler(ClientError)
 def s3_error(_: Request, e: ClientError):
     code = e.response["Error"]["Code"]
     if code in ("404", "NoSuchKey", "NotFound"):
         return JSONResponse({"error": "not found"}, status_code=404)
-    if code == "AccessDenied" and e.operation_name in WRITE_OPERATIONS:
-        log.warning("%s refused with AccessDenied", e.operation_name)
+    if code == "AccessDenied" and e.operation_name == "PutObject":
+        log.warning("PutObject refused with AccessDenied")
         return JSONResponse(
             {
                 "error": "the write was refused: the bucket is full and its writes are "

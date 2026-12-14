@@ -22,7 +22,7 @@ A small FastAPI service that stores files in a Loco bucket and sends traces, met
 | `DELETE /files/{key}` | Deletes a file. |
 | `GET /link/{key}?expires=300` | Returns a presigned download link that works without credentials until it expires. |
 | `POST /load?count=50&size=4096` | Puts, gets and deletes `count` objects (at most 100), so the bucket's Usage charts have data. |
-| `GET /healthz` | Health check. |
+| `GET /health` | Health check. |
 
 ## Deploy
 
@@ -94,6 +94,6 @@ Expiry: objects under `tmp/` are deleted after 1 day, so list `tmp/` again the n
 ```sh
 pip install -r requirements.txt
 S3_ENDPOINT=... S3_REGION=... S3_BUCKET=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... \
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_SERVICE_NAME=bucket-otel \
-uvicorn main:app
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+OTEL_SERVICE_NAME=bucket-otel opentelemetry-instrument uvicorn main:app
 ```
