@@ -1,4 +1,4 @@
-import { createClient } from "@connectrpc/connect";
+import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -9,9 +9,12 @@ import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
 import { shortSha } from "@/lib/github-source";
+import { toast } from "@/lib/toast";
 
 import { planBuildDeploys, type BuildDeploy } from "./deploy-source";
 import type { RegionView } from "./model";
+
+const UP_TO_DATE_TEXT = "Already on the latest commit";
 
 interface Progress {
 	/** The build already created; a retry deploys it instead of building again. */
@@ -43,6 +46,11 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 					const created = await createClient(BuildService, transport).createGitHubBuild({ resourceId, environmentId });
 					build = created.build;
 				} catch (err) {
+					if (err instanceof ConnectError && err.code === Code.AlreadyExists) {
+						setProgress(START);
+						toast.info(UP_TO_DATE_TEXT);
+						return false;
+					}
 					setProgress({
 						...START,
 						failure: `Couldn't start the build: ${getErrorMessage(err, "Failed to start the build")}`,

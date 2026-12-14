@@ -49,6 +49,20 @@ var errNoGitHubSource = rpcerr.NewCoded(
 	connect.CodeFailedPrecondition, "the service has no saved GitHub source in this environment",
 )
 
+var errAlreadyOnLatestCommit = rpcerr.NewCoded(
+	connect.CodeAlreadyExists, "the service already runs the latest commit of the branch",
+)
+
+// runsCommit reports whether the environment runs the commit in every deployed region.
+func runsCommit(live []liveDeployment, sha string) bool {
+	for _, deployment := range live {
+		if deployment.CommitSha == nil || *deployment.CommitSha != sha {
+			return false
+		}
+	}
+	return len(live) > 0
+}
+
 func (s *BuildServer) CreateGitHubBuild(
 	ctx context.Context,
 	req *buildv1.CreateGitHubBuildRequest,
@@ -76,6 +90,13 @@ func (s *BuildServer) CreateGitHubBuild(
 	commit, err := s.github.Branch(ctx, source.InstallationID, source.Repository, source.Branch)
 	if err != nil {
 		return nil, gitHubCallError(err)
+	}
+	live, err := listLiveDeploymentsForEnvironment(ctx, s.queries, resource.ID, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	if runsCommit(live, commit.SHA) {
+		return nil, errAlreadyOnLatestCommit
 	}
 
 	var buildID uuid.UUID

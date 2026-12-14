@@ -194,6 +194,36 @@ func TestGitHubBuildNeedsASavedSource(t *testing.T) {
 	wantCode(t, err, connect.CodeFailedPrecondition)
 }
 
+func TestGitHubBuildRefusesTheCommitTheServiceRuns(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.saveSource(t, "app", nil)
+	run := func(sha string) {
+		t.Helper()
+		if err := f.deployWith(f.resourceID, 1, func(p *testDeploymentParams) { p.CommitSha = &sha }); err != nil {
+			t.Fatalf("deploy %s: %v", sha, err)
+		}
+	}
+	buildsQueued := func() int {
+		return f.count(t, `SELECT count(*) FROM builds WHERE resource_id = $1`)
+	}
+
+	run("0000000000000000000000000000000000000001")
+	f.createGitHubBuild(t)
+	if n := buildsQueued(); n != 1 {
+		t.Fatalf("builds after a deploy of an older commit = %d, want 1", n)
+	}
+
+	run(githubBuildSHA)
+	_, err := f.server.CreateGitHubBuild(f.ctx, &buildv1.CreateGitHubBuildRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+	})
+	wantCode(t, err, connect.CodeAlreadyExists)
+	if n := buildsQueued(); n != 1 {
+		t.Fatalf("builds after a deploy of the latest commit = %d, want 1", n)
+	}
+}
+
 func TestGitHubBuildDownloadQueuesTheBuildLikeAnUpload(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

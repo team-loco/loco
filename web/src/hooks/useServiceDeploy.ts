@@ -284,8 +284,10 @@ export function useServiceDeploy(
 	return {
 		isPending,
 		resourceId: retainedResourceId,
+		/** A service from a repository whose attempt created the service; deploying again continues it. */
+		created: progress.resourceId !== undefined,
 		/** A service from a repository whose deployment failed after it was created; deploying again continues it. */
-		retryable: progress.resourceId !== undefined,
+		retryable: progress.resourceId !== undefined && !isPending,
 		/** The repository is saved for the service; changing the form no longer changes what a retry builds. */
 		sourceLocked: progress.sourceSaved,
 		deployError,

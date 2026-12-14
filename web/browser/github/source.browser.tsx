@@ -178,6 +178,21 @@ test("a deployment that fails after the build keeps the build and retries only t
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
 
+test("Deploy latest says the service is already on the latest commit and creates nothing", async () => {
+	const { api } = githubApi({ builds: [githubBuild()] });
+	api.on(BuildService, {
+		createGitHubBuild: () => {
+			throw new ConnectError("the service already runs the latest commit of the branch", Code.AlreadyExists);
+		},
+	});
+	await renderSource(api);
+	await deployLatest().click();
+	await expect.element(page.getByText("Already on the latest commit", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	await expect.element(deployLatest()).toBeEnabled();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
 test("a build that cannot start says why and offers Deploy latest again", async () => {
 	const { api } = githubApi();
 	api.on(BuildService, {

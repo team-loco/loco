@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BuildService, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
@@ -196,6 +197,51 @@ test("a deployment that fails after the build keeps the service and retries with
 });
 
 const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
+
+test("while the first deployment is created the button keeps its name and the address is not reported as taken", async () => {
+	const service = fixture();
+	const held = service.api.hold<{ deploymentId: string }>();
+	let created = false;
+	service.api.on(ResourceService, {
+		createResource: () => {
+			created = true;
+			return { resourceId: "res-1" };
+		},
+	});
+	service.api.on(DomainService, { checkDomainAvailability: () => ({ isAvailable: !created }) });
+	service.api.on(DeploymentService, { createDeployment: async () => await held.response });
+	const { api } = await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
+	await deploy().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await expect.element(deploy()).toBeDisabled();
+	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("is taken")).not.toBeInTheDocument();
+	await expect.element(page.getByText("Already on this resource")).not.toBeInTheDocument();
+	held.release({ deploymentId: "dep-created" });
+});
+
+test("after a failed deployment the address is shown as the service's own and not as an error", async () => {
+	const service = fixture();
+	let created = false;
+	service.api.on(ResourceService, {
+		createResource: () => {
+			created = true;
+			return { resourceId: "res-1" };
+		},
+	});
+	service.api.on(DomainService, { checkDomainAvailability: () => ({ isAvailable: !created }) });
+	service.api.on(DeploymentService, {
+		createDeployment: () => {
+			throw new ConnectError("no capacity", Code.ResourceExhausted);
+		},
+	});
+	await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
+	await deploy().click();
+	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).toBeEnabled();
+	await expect.element(page.getByText("is on this resource")).toBeVisible();
+	await expect.element(page.getByText("Already on this resource")).not.toBeInTheDocument();
+	await expect.element(page.getByText("is taken")).not.toBeInTheDocument();
+});
 
 test("a draft that saved what an earlier attempt finished carries on after a reload", async () => {
 	const draft = repositoryDraft({ source: CHOSEN });
