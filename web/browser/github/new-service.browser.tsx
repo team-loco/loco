@@ -198,9 +198,9 @@ test("a deployment that fails after the build keeps the service and retries with
 
 const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
 
-test("while the first deployment is created the button keeps its name and the address is not reported as taken", async () => {
+/** A repository service whose address reads as taken once its resource exists. */
+function publicService() {
 	const service = fixture();
-	const held = service.api.hold<{ deploymentId: string }>();
 	let created = false;
 	service.api.on(ResourceService, {
 		createResource: () => {
@@ -209,27 +209,31 @@ test("while the first deployment is created the button keeps its name and the ad
 		},
 	});
 	service.api.on(DomainService, { checkDomainAvailability: () => ({ isAvailable: !created }) });
+	return service;
+}
+
+const retry = () => page.getByRole("button", { name: "Retry deployment", exact: true });
+
+async function expectOwnAddressIsNotAnError() {
+	await expect.element(page.getByText("is taken")).not.toBeInTheDocument();
+	await expect.element(page.getByText("Already on this resource")).not.toBeInTheDocument();
+}
+
+test("while the first deployment is created the button keeps its name and the address is not reported as taken", async () => {
+	const service = publicService();
+	const held = service.api.hold<{ deploymentId: string }>();
 	service.api.on(DeploymentService, { createDeployment: async () => await held.response });
 	const { api } = await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
 	await deploy().click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	await expect.element(deploy()).toBeDisabled();
-	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByText("is taken")).not.toBeInTheDocument();
-	await expect.element(page.getByText("Already on this resource")).not.toBeInTheDocument();
+	await expect.element(retry()).not.toBeInTheDocument();
+	await expectOwnAddressIsNotAnError();
 	held.release({ deploymentId: "dep-created" });
 });
 
 test("after a failed deployment the address is shown as the service's own and not as an error", async () => {
-	const service = fixture();
-	let created = false;
-	service.api.on(ResourceService, {
-		createResource: () => {
-			created = true;
-			return { resourceId: "res-1" };
-		},
-	});
-	service.api.on(DomainService, { checkDomainAvailability: () => ({ isAvailable: !created }) });
+	const service = publicService();
 	service.api.on(DeploymentService, {
 		createDeployment: () => {
 			throw new ConnectError("no capacity", Code.ResourceExhausted);
@@ -237,10 +241,30 @@ test("after a failed deployment the address is shown as the service's own and no
 	});
 	await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
 	await deploy().click();
-	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).toBeEnabled();
+	await expect.element(retry()).toBeEnabled();
 	await expect.element(page.getByText("is on this resource")).toBeVisible();
-	await expect.element(page.getByText("Already on this resource")).not.toBeInTheDocument();
-	await expect.element(page.getByText("is taken")).not.toBeInTheDocument();
+	await expectOwnAddressIsNotAnError();
+});
+
+test("while a retry is in flight the button keeps reading Retry deployment", async () => {
+	const service = publicService();
+	const held = service.api.hold<{ deploymentId: string }>();
+	let attempts = 0;
+	service.api.on(DeploymentService, {
+		createDeployment: async () => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("no capacity", Code.ResourceExhausted);
+			return await held.response;
+		},
+	});
+	const { api } = await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
+	await deploy().click();
+	await expect.element(retry()).toBeEnabled();
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	await expect.element(retry()).toBeDisabled();
+	await expect.element(deploy()).not.toBeInTheDocument();
+	held.release({ deploymentId: "dep-created" });
 });
 
 test("a draft that saved what an earlier attempt finished carries on after a reload", async () => {

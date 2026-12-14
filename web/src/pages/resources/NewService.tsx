@@ -679,7 +679,7 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId, created, retryable, sourceLocked } = deployment;
+	const { deployError, deploy, isPending, resourceId, created, retrying, sourceLocked } = deployment;
 	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
 	const finished = resourceId !== undefined && !created;
 	const [scalingOpen, setScalingOpen] = useState(false);
@@ -712,8 +712,9 @@ function ServiceForm({
 		args: edits.args ?? "",
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	// A service that exists owns the address it reserved.
-	const own = created || resourceId !== undefined ? [`${form.subdomain}.${form.appDomain}`] : [];
+	// A service that exists, or whose attempt is creating it, owns the address it reserved.
+	const ownsAddress = created || resourceId !== undefined;
+	const own = ownsAddress ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
@@ -1033,7 +1034,7 @@ function ServiceForm({
 				)}
 				<Button type="submit" className="max-w-full" disabled={isPending || finished}>
 					{isPending && <Spinner aria-hidden />}
-					<span className="truncate">{retryable ? "Retry deployment" : `Deploy ${name}`}</span>
+					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>

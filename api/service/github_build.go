@@ -30,6 +30,7 @@ import (
 
 const (
 	buildSourceTypeGitHub = buildsource.TypeGitHub
+	shortCommit           = 7
 	// GitHubSourceQueue downloads GitHub sources, GitHubSourceWorkers at once per replica.
 	GitHubSourceQueue   = "github_sources"
 	GitHubSourceWorkers = 2
@@ -53,14 +54,45 @@ var errAlreadyOnLatestCommit = rpcerr.NewCoded(
 	connect.CodeAlreadyExists, "the service already runs the latest commit of the branch",
 )
 
-// runsCommit reports whether the environment runs the commit in every deployed region.
-func runsCommit(live []liveDeployment, sha string) bool {
+// runsLatest reports whether the environment runs, in every deployed region, a build of the commit
+// from the saved source as it is now.
+func (s *BuildServer) runsLatest(
+	ctx context.Context,
+	source genDb.GithubSource,
+	commit githubapp.Commit,
+) (bool, error) {
+	live, err := listLiveDeploymentsForEnvironment(ctx, s.queries, source.ResourceID, source.EnvironmentID)
+	if err != nil || len(live) == 0 {
+		return false, err
+	}
 	for _, deployment := range live {
-		if deployment.CommitSha == nil || *deployment.CommitSha != sha {
-			return false
+		if deployment.BuildID == nil {
+			return false, nil
+		}
+		build, buildErr := s.queries.GetBuildByID(ctx, *deployment.BuildID)
+		if buildErr != nil {
+			return false, fmt.Errorf("get build %s: %w", deployment.BuildID, buildErr)
+		}
+		if !buildsSource(build, source, commit.SHA) {
+			return false, nil
 		}
 	}
-	return len(live) > 0
+	return true, nil
+}
+
+// buildsSource reports whether the build is of the commit from the repository, branch, folder and
+// Dockerfile the source names; a source without a Dockerfile takes the default one or none.
+func buildsSource(build genDb.Build, source genDb.GithubSource, sha string) bool {
+	if build.GitCommit == nil || *build.GitCommit != sha ||
+		build.GitRepository == nil || *build.GitRepository != source.Repository ||
+		build.GitBranch == nil || *build.GitBranch != source.Branch ||
+		build.Context != source.Folder {
+		return false
+	}
+	if source.DockerfilePath == nil {
+		return build.DockerfilePath == nil || *build.DockerfilePath == locofile.DefaultDockerfile
+	}
+	return build.DockerfilePath != nil && *build.DockerfilePath == *source.DockerfilePath
 }
 
 func (s *BuildServer) CreateGitHubBuild(
@@ -91,12 +123,12 @@ func (s *BuildServer) CreateGitHubBuild(
 	if err != nil {
 		return nil, gitHubCallError(err)
 	}
-	live, err := listLiveDeploymentsForEnvironment(ctx, s.queries, resource.ID, environmentID)
+	current, err := s.runsLatest(ctx, source, commit)
 	if err != nil {
 		return nil, err
 	}
-	if runsCommit(live, commit.SHA) {
-		return nil, errAlreadyOnLatestCommit
+	if current {
+		return nil, errAlreadyOnLatestCommit.Detail("%s", commit.SHA[:min(shortCommit, len(commit.SHA))])
 	}
 
 	var buildID uuid.UUID
