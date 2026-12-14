@@ -124,7 +124,7 @@ func (p *proxy) shutdown() error {
 
 func (p *proxy) run(ctx context.Context, cfg *config.Config, ln listeners) error {
 	if cfg.TracingEnabled {
-		provider, err := otelsetup.StartErrorKeeping(ctx, serviceName, buildinfo.Version(version), cfg.IngestTraceRatio)
+		provider, err := otelsetup.Start(ctx, serviceName, buildinfo.Version(version))
 		if err != nil {
 			return err
 		}

@@ -46,9 +46,6 @@ obsProxy:
   imagePullPolicy: Never
   ingest:
     hostname: ingest.e2e.test.local
-    env:
-      # TestProxyTelemetryReachesTheSystemTenant reads the span of one batch.
-      OTEL_TRACES_SAMPLER_ARG: "1"
 clickhouse:
   enabled: true
   clickhouse:

@@ -9,7 +9,6 @@ import (
 	"go.opentelemetry.io/contrib/propagators/autoprop"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -27,33 +26,14 @@ func Start(ctx context.Context, serviceName, version string) (*sdktrace.TracerPr
 	if err != nil {
 		return nil, fmt.Errorf("otlp trace exporter: %w", err)
 	}
-	return start(ctx, serviceName, version, Sampler(), sdktrace.NewBatchSpanProcessor(exporter))
-}
-
-// StartErrorKeeping is Start with parentless spans sampled at ratio; spans left unsampled are still
-// recorded, and exported when they end with an error status.
-func StartErrorKeeping(
-	ctx context.Context, serviceName, version string, ratio float64,
-) (*sdktrace.TracerProvider, error) {
-	exporter, err := otlptracehttp.New(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("otlp trace exporter: %w", err)
-	}
-	return start(ctx, serviceName, version, ErrorKeepingSampler(ratio),
-		ErrorSpans(sdktrace.NewBatchSpanProcessor(exporter)))
-}
-
-func start(
-	ctx context.Context, serviceName, version string, sampler sdktrace.Sampler, processor sdktrace.SpanProcessor,
-) (*sdktrace.TracerProvider, error) {
 	res, err := newResource(ctx, serviceName, version)
 	if err != nil {
 		return nil, err
 	}
 	provider := sdktrace.NewTracerProvider(
-		sdktrace.WithSpanProcessor(processor),
+		sdktrace.WithBatcher(exporter),
 		sdktrace.WithResource(res),
-		sdktrace.WithSampler(sampler),
+		sdktrace.WithSampler(Sampler()),
 	)
 	otel.SetTracerProvider(cancellationProvider{TracerProvider: provider})
 	otel.SetTextMapPropagator(autoprop.NewTextMapPropagator())
@@ -73,70 +53,6 @@ func Stop(provider *sdktrace.TracerProvider) error {
 // Sampler follows the parent's decision and drops client spans without one, such as background polls and watches.
 func Sampler() sdktrace.Sampler {
 	return sdktrace.ParentBased(rootSampler{})
-}
-
-// ErrorKeepingSampler follows a sampled parent, samples parentless spans at ratio and drops parentless
-// client spans; every other span is recorded without being sampled, for ErrorSpans.
-func ErrorKeepingSampler(ratio float64) sdktrace.Sampler {
-	return sdktrace.ParentBased(ratioRoot{ratio: sdktrace.TraceIDRatioBased(ratio)},
-		sdktrace.WithRemoteParentNotSampled(recordOnly{}),
-		sdktrace.WithLocalParentNotSampled(recordOnly{}))
-}
-
-// ErrorSpans passes processor every sampled span and every recorded span that ends with an error status.
-func ErrorSpans(processor sdktrace.SpanProcessor) sdktrace.SpanProcessor {
-	return errorSpans{SpanProcessor: processor}
-}
-
-type errorSpans struct {
-	sdktrace.SpanProcessor
-}
-
-func (p errorSpans) OnEnd(span sdktrace.ReadOnlySpan) {
-	if !span.SpanContext().IsSampled() && span.Status().Code == codes.Error {
-		span = sampledSpan{ReadOnlySpan: span}
-	}
-	p.SpanProcessor.OnEnd(span)
-}
-
-type sampledSpan struct {
-	sdktrace.ReadOnlySpan
-}
-
-func (s sampledSpan) SpanContext() trace.SpanContext {
-	spanContext := s.ReadOnlySpan.SpanContext()
-	return spanContext.WithTraceFlags(spanContext.TraceFlags().WithSampled(true))
-}
-
-type ratioRoot struct {
-	ratio sdktrace.Sampler
-}
-
-func (r ratioRoot) ShouldSample(p sdktrace.SamplingParameters) sdktrace.SamplingResult {
-	result := rootSampler{}.ShouldSample(p)
-	if result.Decision == sdktrace.Drop {
-		return result
-	}
-	if result = r.ratio.ShouldSample(p); result.Decision == sdktrace.Drop {
-		result.Decision = sdktrace.RecordOnly
-	}
-	return result
-}
-
-func (r ratioRoot) Description() string {
-	return "DropRootClientSpans+" + r.ratio.Description()
-}
-
-type recordOnly struct{}
-
-func (recordOnly) ShouldSample(p sdktrace.SamplingParameters) sdktrace.SamplingResult {
-	return sdktrace.SamplingResult{
-		Decision: sdktrace.RecordOnly, Tracestate: trace.SpanContextFromContext(p.ParentContext).TraceState(),
-	}
-}
-
-func (recordOnly) Description() string {
-	return "RecordOnly"
 }
 
 func newResource(ctx context.Context, serviceName, version string) (*resource.Resource, error) {
