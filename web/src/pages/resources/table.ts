@@ -14,7 +14,6 @@ import {
 import { jobSchedule } from "@/lib/job";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
-import { imageVersion } from "@/lib/image";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentDomain, environmentStatus, rolloutState, type Rollout } from "@/lib/resource-status";
@@ -58,7 +57,7 @@ export function visibleStatusFilters(counts: ReadonlyMap<string, number>, select
 export interface EnvCell {
 	status: ResourceStatus;
 	rollout: Rollout | undefined;
-	tag: string;
+	image: string;
 	ready: number;
 	desired: number;
 	regions: string[];
@@ -113,7 +112,7 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 	return {
 		status: status.status,
 		rollout: rolloutState(status.regions),
-		tag: image === "" ? "" : imageVersion(image),
+		image,
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
 		regions: status.regions.map((r) => r.region),

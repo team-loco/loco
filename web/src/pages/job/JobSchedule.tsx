@@ -45,9 +45,8 @@ export function JobSchedule({
 	schedule: string;
 	/** The IANA zone the schedule is read in. */
 	timeZone: string;
-	/** The image the job runs, short. */
+	/** The full reference of the image the job runs. */
 	image: string;
-	/** The full image reference. */
 	/** The start command in one line; empty when the image's own applies. */
 	command: string;
 	/** The regions the job is set to run in. */

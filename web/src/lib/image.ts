@@ -72,15 +72,13 @@ export function shortImageParts(image: string): { repository: string; version: s
 	return { repository: shortRepository, version: "" };
 }
 
-/** Whether Loco built the image: its repository is the workspace and resource IDs. */
-export function isLocoBuilt(image: string): boolean {
-	return LOCO_BUILT_PATH.test(parseImage(image).path);
-}
-
-/** An image for display: a Loco-built image is its short digest; any other is name and tag without the registry. */
+/** An image for display: a Loco-built image is its short digest or tag; any other is name and tag without the registry. */
 export function shortImageRef(image: string): string {
-	const { digest } = parseImage(image);
-	if (digest !== "" && isLocoBuilt(image)) return shortDigest(digest);
+	const { path, tag, digest } = parseImage(image);
+	if (LOCO_BUILT_PATH.test(path)) {
+		if (digest !== "") return shortDigest(digest);
+		if (tag !== "") return tag;
+	}
 	const { repository, version } = shortImageParts(image);
 	return repository + version;
 }
