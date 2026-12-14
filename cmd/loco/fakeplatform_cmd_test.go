@@ -58,11 +58,8 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		api.mu.Lock()
 		api.platform.sourceLimit = limit
 		api.mu.Unlock()
-	case "no-app-domain":
-		requireArgs(ts, neg, args, 1, "fakeapi no-app-domain")
-		api.mu.Lock()
-		api.platform.noAppDomain = true
-		api.mu.Unlock()
+	case "no-app-domain", "refuse-cancel":
+		setFakeFlag(ts, api, neg, args)
 	case "audit-record":
 		addFakeAuditRecord(ts, api, neg, args)
 	case "seed":
@@ -163,6 +160,19 @@ func setDeploymentOutcome(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 	api.platform.deploymentOutcomes[args[1]] = deploymentv1.DeploymentStatus(phase)
 	api.platform.deploymentPlacements[args[1]] = placements
 	api.platform.deploymentCanceledBy[args[1]] = canceledBy
+}
+
+// setFakeFlag turns on a switch of the fake platform: no-app-domain, or refuse-cancel, which makes
+// CancelDeployment fail as it does for a finished deployment.
+func setFakeFlag(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	requireArgs(ts, neg, args, 1, "fakeapi "+args[0])
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if args[0] == "refuse-cancel" {
+		api.platform.cancelRefused = true
+		return
+	}
+	api.platform.noAppDomain = true
 }
 
 // checkRecorded checks that the fake recorded the restart, scale or cancel the arguments name.

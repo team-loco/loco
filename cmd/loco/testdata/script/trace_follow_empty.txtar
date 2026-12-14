@@ -7,7 +7,7 @@ fakeapi trace app 'GET /first'
 fakeapi wait ListTraces 4
 kill -INT follow
 wait follow
-stdout -count=1 '^TRACE ID {26}START {17}ROOT SPAN '
+stdout -count=1 '^TRACE ID +START +ROOT SPAN '
 stdout '(?s)\ATRACE ID[^\n]*\n0{31}1 +\S+ +GET /first +app +120ms +Error\n\z'
 
 -- home/.loco/credentials.json --

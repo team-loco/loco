@@ -1,0 +1,18 @@
+# loco resource cancel says the deployment already finished when the API refuses to cancel it.
+fakeapi resource web
+fakeapi deployment dep-new deploying
+fakeapi refuse-cancel
+
+! exec loco resource cancel web
+stderr '(?i)deployment dep-new of web in production already finished'
+! stderr 'failed_precondition'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

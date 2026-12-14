@@ -429,6 +429,43 @@ func TestListWorkspaceResourcesRejectsATokenOfAnotherOrder(t *testing.T) {
 	}
 }
 
+func TestListWorkspaceResourcesSizeUsesTheRegionsOwnDeployment(t *testing.T) {
+	t.Parallel()
+	f := newResourceListFixture(t)
+	// svc runs 4 CPU in testRegion; a newer deployment in the second region leaves that region out of its spec.
+	f.deployResource(t, listSvc, f.regionCluster, f.envID, statusSecondRegion, 1)
+	req := &resourcev1.ListWorkspaceResourcesRequest{OrderBy: resourcev1.ResourceOrder_RESOURCE_ORDER_SIZE}
+	want := []string{listDelta, listEpsilon, listBeta, listAlpha, listGamma, listSvc}
+	for _, pageSize := range []int32{0, 1, 2} {
+		if got := f.names(t, req, pageSize); !slices.Equal(got, want) {
+			t.Errorf("size order, page size %d = %v, want %v", pageSize, got, want)
+		}
+	}
+}
+
+func TestListWorkspaceResourcesSizeFollowsTheConfiguredRegion(t *testing.T) {
+	t.Parallel()
+	f := newResourceListFixture(t)
+	// gamma is configured for statusSecondRegion (A) and live in A and testRegion (B). B sorts first by name, and
+	// its newer deployment names only B, so a size taken from either would put gamma first.
+	f.exec(t, `UPDATE resource_environments SET spec = jsonb_build_object('regions', jsonb_build_object($2::text,
+		jsonb_build_object('enabled', true, 'cpu', '2', 'memory', '1Gi'))) WHERE resource_id = $1`,
+		f.ids[listGamma], statusSecondRegion)
+	inA := f.deployResource(t, listGamma, f.regionCluster, f.envID, statusSecondRegion, 1)
+	f.exec(t, `UPDATE deployment_requests SET spec = jsonb_set(spec, ARRAY['regions', $2],
+		spec->'regions'->$2 || '{"cpu":"8","memory":"1Gi"}') WHERE id = $1`, inA, statusSecondRegion)
+	inB := f.deployResource(t, listGamma, f.clusterID, f.envID, testRegion, 1)
+	f.exec(t, `UPDATE deployment_requests SET spec = jsonb_set(spec, ARRAY['regions', $2],
+		spec->'regions'->$2 || '{"cpu":"100m","memory":"1Gi"}') WHERE id = $1`, inB, testRegion)
+	req := &resourcev1.ListWorkspaceResourcesRequest{OrderBy: resourcev1.ResourceOrder_RESOURCE_ORDER_SIZE}
+	want := []string{listDelta, listEpsilon, listBeta, listAlpha, listSvc, listGamma}
+	for _, pageSize := range []int32{0, 1, 2} {
+		if got := f.names(t, req, pageSize); !slices.Equal(got, want) {
+			t.Errorf("size order, page size %d = %v, want %v", pageSize, got, want)
+		}
+	}
+}
+
 func TestListWorkspaceResourcesNeedsTheWorkspace(t *testing.T) {
 	t.Parallel()
 	f := newResourceListFixture(t)

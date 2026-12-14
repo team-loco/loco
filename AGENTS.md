@@ -182,7 +182,7 @@ Read [charts/AGENTS.md](charts/AGENTS.md) before chart work.
   once and calls `PlanService.Apply`.
 - **Domains**: `domains` holds at most one full hostname under an app domain a cluster reports; without
   it the service is private. The app domain comes from the API, never from the CLI.
-- **Defaults and limits**: the API owns them (`GetConfig`, plan validation); the CLI hard-codes none.
+- **Defaults and limits**: the API owns them (`GetConfig`, plan validation); the CLI hard-codes no defaults. `loco infra validate` checks the bounds in `schemas/loco.v1.json` and `internal/locofile` offline.
 - **Reference**: `docs/content/deployment/loco-yaml.md` documents every field.
 
 ## Frontend

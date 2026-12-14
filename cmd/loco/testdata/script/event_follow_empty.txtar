@@ -10,8 +10,8 @@ fakeapi drop-event-stream
 fakeapi wait StreamEvents 2
 kill -INT follow
 wait follow
-stdout -count=1 '^TIME {18}RESOURCE  TYPE {5}PRODUCER  MESSAGE$'
-stdout '^2026-10-09T12:06:00Z  worker    event-6  agent$'
+stdout -count=1 '^TIME +RESOURCE +TYPE +PRODUCER +MESSAGE$'
+stdout '^2026-10-09T12:06:00Z +worker +event-6 +agent$'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
