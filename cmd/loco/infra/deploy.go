@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -419,18 +420,11 @@ func buildTargets(sources map[string]source, names []string) ([]buildTarget, err
 		targets = append(targets, buildTarget{
 			name:       name,
 			dockerfile: source.dockerfile,
-			context:    firstSet(source.context, locofile.DefaultContext),
+			context:    cmp.Or(source.context, locofile.DefaultContext),
 			repo:       source.repo,
 		})
 	}
 	return targets, nil
-}
-
-func firstSet(value, fallback string) string {
-	if value != "" {
-		return value
-	}
-	return fallback
 }
 
 func newTargets(operations []*planv1.PlanOperation, targets []buildTarget) []string {
