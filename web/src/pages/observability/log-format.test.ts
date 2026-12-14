@@ -44,3 +44,10 @@ test("structured log previews color scalar types and retain query matches", () =
 	expect(html).toContain(">GET</mark>");
 	expect(html).toContain(">status</mark>");
 });
+
+test("search highlights mark whole words, ignoring case", () => {
+	const html = renderBody("Timeout after timeouts; 100% of 1000%; café_東京", ["timeout", "100%", "東京"]);
+	expect(html).toBe(
+		'<mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">Timeout</mark> after timeouts; <mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">100%</mark> of 1000%; café_<mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">東京</mark>',
+	);
+});

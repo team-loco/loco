@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,6 +99,36 @@ func TestMessageWordsLeaveOutTextEncodersRewrite(t *testing.T) {
 		}
 		if got := strings.Join(messageWords(field), " "); got != want {
 			t.Errorf("messageWords(%s) = %q, want %q", query, got, want)
+		}
+	}
+}
+
+func TestLogFilterSQLMatchesTextAsWholeWords(t *testing.T) {
+	const boundary = `[^0-9a-z\x{80}-\x{10ffff}]`
+	for query, want := range map[string]struct {
+		sql  string
+		args []any
+	}{
+		"Timeout": {"(hasAllTokens(lower(Body), [?]))", []any{"timeout"}},
+		"Café":    {"(hasAllTokens(lower(Body), [?]))", []any{"café"}},
+		`"Connection reset"`: {
+			"(hasAllTokens(lower(Body), [?, ?]) AND match(lower(Body), ?))",
+			[]any{"connection", "reset", "(?:^|" + boundary + ")connection reset(?:" + boundary + "|$)"},
+		},
+		"100%": {
+			"(hasAllTokens(lower(Body), [?]) AND match(lower(Body), ?))",
+			[]any{"100", "(?:^|" + boundary + ")100%"},
+		},
+		`"a.b"`: {
+			"(hasAllTokens(lower(Body), [?, ?]) AND match(lower(Body), ?))",
+			[]any{"a", "b", "(?:^|" + boundary + `)a\.b(?:` + boundary + "|$)"},
+		},
+		"%": {"(match(lower(Body), ?))", []any{"%"}},
+	} {
+		b := &positionalBinder{}
+		sql := logFilterSQL(mustParse(t, query), LogNames{}, b)
+		if sql != want.sql || !slices.Equal(b.args, want.args) {
+			t.Errorf("%s compiled to %s %q, want %s %q", query, sql, b.args, want.sql, want.args)
 		}
 	}
 }
