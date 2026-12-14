@@ -463,6 +463,11 @@ message QueryDeploymentBucketsRequest {
     gte: 0
     lte: 20
   }];
+  // The most deployments a bucket lists, most recent first.
+  int32 max_deployments = 9 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 20
+  }];
 }
 
 // QueryDeploymentBucketsResponse holds the nonempty buckets, ordered by resource_id, then index.
@@ -487,6 +492,8 @@ message DeploymentBucket {
   repeated string resource_names = 7;
   // The bucket's deployment when it holds exactly one.
   DeploymentBucketEntry only_deployment = 8;
+  // Up to max_deployments of the bucket's deployments, most recent first.
+  repeated DeploymentBucketEntry deployments = 9;
 }
 
 message DeploymentStatusCount {

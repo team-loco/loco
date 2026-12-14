@@ -15,8 +15,17 @@ const LABEL_GAP_PX = 4;
 /** Space between a marker label's box edge and its text. */
 export const LABEL_PAD_PX = 3;
 
-/** The most resource names a marker's tip lists. */
-export const MARKER_NAMES = 3;
+/** The most deployments a marker's tip lists, and the most a bucket returns. */
+export const MARKER_DEPLOYMENTS = 3;
+
+/** One of a bucket's most recent deployments as charts show it. */
+export interface SummaryDeployment {
+	version: string;
+	imageLabel: string;
+	resource: string;
+	createdMs: number;
+	failed: boolean;
+}
 
 /** A bucket of deployments as charts show it. */
 export interface DeploySummary {
@@ -24,11 +33,8 @@ export interface DeploySummary {
 	ms: number;
 	count: number;
 	failed: number;
-	/** The resource names the bucket lists, and how many more it deployed. */
-	names: string[];
-	moreNames: number;
-	/** The bucket's deployment when it holds exactly one. */
-	only: { version: string; imageLabel: string; resource: string; createdMs: number; failed: boolean } | undefined;
+	/** The bucket's most recent deployments, newest first. */
+	deployments: SummaryDeployment[];
 }
 
 /** The summary of each bucket with a mean creation time. */
@@ -36,32 +42,31 @@ export function deploySummaries(buckets: readonly DeploymentBucket[]): DeploySum
 	return buckets.flatMap((bucket) => {
 		const ms = maybeTsMs(bucket.meanCreatedAt);
 		if (ms === undefined) return [];
-		const only = bucket.deploymentCount === 1 ? bucket.onlyDeployment : undefined;
 		return [
 			{
 				ms,
 				count: bucket.deploymentCount,
 				failed: bucket.statusCounts.find((c) => c.status === DeploymentStatus.FAILED)?.count ?? 0,
-				names: only === undefined ? bucket.resourceNames : [],
-				moreNames: only === undefined ? Math.max(0, bucket.resourceCount - bucket.resourceNames.length) : 0,
-				only:
-					only === undefined
-						? undefined
-						: {
-								version: only.image === "" ? only.id.slice(0, SHORT_ID) : imageTag(only.image),
-								imageLabel: only.image === "" ? "Deployment" : "Image",
-								resource: only.resourceName,
-								createdMs: tsMs(only.createdAt),
-								failed: only.status === DeploymentStatus.FAILED,
-							},
+				deployments: bucket.deployments.map((d) => ({
+					version: d.image === "" ? d.id.slice(0, SHORT_ID) : imageTag(d.image),
+					imageLabel: d.image === "" ? "Deployment" : "Image",
+					resource: d.resourceName,
+					createdMs: tsMs(d.createdAt),
+					failed: d.status === DeploymentStatus.FAILED,
+				})),
 			},
 		];
 	});
 }
 
+/** The bucket's deployment when it holds exactly one. */
+export function onlyDeployment(s: DeploySummary): SummaryDeployment | undefined {
+	return s.count === 1 ? s.deployments[0] : undefined;
+}
+
 /** A bucket's chart label: a lone deployment's version or short ID, else the deployment count. */
 export function summaryLabel(s: DeploySummary): string {
-	return s.only?.version ?? deploysLabel(s.count);
+	return onlyDeployment(s)?.version ?? deploysLabel(s.count);
 }
 
 /** The label of a marker holding several deployments. */
@@ -72,32 +77,21 @@ export function deploysLabel(count: number): string {
 /** Lines describing one deployment in a marker's tip. */
 export type TipEntry = readonly string[];
 
-/** Lines a lone deployment contributes to a marker's tip. */
-function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
-	if (s.only === undefined) return [];
-	const lines = [`Resource ${s.only.resource}`, `${s.only.imageLabel} ${s.only.version}`];
-	const verb = s.only.failed ? "Failed" : "Deployed";
-	return [[...lines, `${verb} ${formatRelative(s.only.createdMs, nowMs, { past: true })}`]];
+function deploymentLines(d: SummaryDeployment, nowMs: number): TipEntry {
+	const verb = d.failed ? "Failed" : "Deployed";
+	return [
+		`Resource ${d.resource}`,
+		`${d.imageLabel} ${d.version}`,
+		`${verb} ${formatRelative(d.createdMs, nowMs, { past: true })}`,
+	];
 }
 
-/** What hovering a marker shows: the deployment count, the first few lone deployments with how many more there are, then the resources of grouped deployments and how many more the API left out. */
-export function groupTip(
-	count: number,
-	failed: number,
-	entries: readonly TipEntry[],
-	resources: readonly string[],
-	moreResources: number,
-): string {
-	const shown = entries.slice(0, MARKER_NAMES);
+/** What hovering a marker shows: the deployment count, then the first few deployments and how many more there are. */
+export function groupTip(count: number, failed: number, entries: readonly TipEntry[]): string {
+	const shown = entries.slice(0, MARKER_DEPLOYMENTS);
 	const header = count === 1 ? [] : [[deploysLabel(count), ...(failed > 0 ? [`${formatCount(failed)} failed`] : [])]];
-	const more = entries.length > shown.length ? [[`and ${formatCount(entries.length - shown.length)} more`]] : [];
-	const names = [
-		...resources.map((name) => `Resource ${name}`),
-		...(moreResources > 0 ? [`and ${formatCount(moreResources)} more resources`] : []),
-	];
-	return [...header, ...shown, ...more, ...(names.length > 0 ? [names] : [])]
-		.map((block) => block.join("\n"))
-		.join("\n\n");
+	const more = count > shown.length ? [[`and ${formatCount(count - shown.length)} more`]] : [];
+	return [...header, ...shown, ...more].map((block) => block.join("\n")).join("\n\n");
 }
 
 export interface MarkerSpot {
@@ -107,11 +101,8 @@ export interface MarkerSpot {
 	/** The deployments the marker stands for. */
 	count: number;
 	failed: number;
-	/** The lone deployments the tip lists, most recent first. */
+	/** The deployments the tip lists, most recent first. */
 	entries: readonly TipEntry[];
-	/** The resources of grouped deployments the tip lists, and how many more the API left out. */
-	resources: readonly string[];
-	moreResources: number;
 }
 
 /** A marker with the box its label fills and what hovering it shows. A label that would cover the one before it is empty; draw such a marker as a hover target on its line (HIT_PX wide) and list it first so labelled markers draw above it. */
@@ -140,8 +131,6 @@ export function mergeMarkers<T extends MarkerSpot>(
 			failed: prev.failed + spot.failed,
 			label: deploysLabel(count),
 			entries: [...spot.entries, ...prev.entries],
-			resources: [...spot.resources, ...prev.resources],
-			moreResources: prev.moreResources + spot.moreResources,
 		};
 	}
 	let edge = -Infinity;
@@ -158,7 +147,7 @@ export function mergeMarkers<T extends MarkerSpot>(
 		return {
 			...group,
 			...box,
-			tip: groupTip(group.count, group.failed, group.entries, group.resources, group.moreResources),
+			tip: groupTip(group.count, group.failed, group.entries),
 		};
 	});
 	return [...placed.filter((m) => m.label === ""), ...placed.filter((m) => m.label !== "")];
@@ -181,23 +170,20 @@ export function deployMarkers(
 ): DeployMarker[] {
 	return deploySummaries(buckets).map((s) => ({
 		at: Math.min(1 - EDGE, Math.max(EDGE, (s.ms - startMs) / (endMs - startMs))),
-		failed: s.only === undefined ? s.failed / s.count >= BAD_SHARE : s.only.failed,
+		failed: onlyDeployment(s)?.failed ?? s.failed / s.count >= BAD_SHARE,
 		count: s.count,
-		tip: groupTip(s.count, s.failed, summaryEntries(s, nowMs), s.names, s.moreNames),
+		tip: groupTip(s.count, s.failed, summaryEntries(s, nowMs)),
 	}));
 }
 
 /** The marker fields a chart merges. */
-export type MarkerDetail = Pick<MarkerSpot, "label" | "count" | "failed" | "entries" | "resources" | "moreResources">;
+export type MarkerDetail = Pick<MarkerSpot, "label" | "count" | "failed" | "entries">;
 
 /** A bucket's marker fields. */
 export function markerSpot(s: DeploySummary, nowMs: number): MarkerDetail {
-	return {
-		label: summaryLabel(s),
-		count: s.count,
-		failed: s.failed,
-		entries: summaryEntries(s, nowMs),
-		resources: s.names,
-		moreResources: s.moreNames,
-	};
+	return { label: summaryLabel(s), count: s.count, failed: s.failed, entries: summaryEntries(s, nowMs) };
+}
+
+function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
+	return s.deployments.map((d) => deploymentLines(d, nowMs));
 }

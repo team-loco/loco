@@ -2,7 +2,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 
-import { MARKER_NAMES } from "@/lib/deploy-markers";
+import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { msToTimestamp } from "@/lib/time";
 
 import { deploymentMarkers, RANGE_MS, type ChartMarker, type MetricRange } from "./metric";
@@ -29,7 +29,7 @@ export function useDeploymentMarkers(target: {
 			startTime: msToTimestamp(target.nowMs - RANGE_MS[target.range]),
 			endTime: msToTimestamp(target.nowMs + MARKER_LEAD_MS),
 			bucketCount: MARKER_BUCKETS,
-			maxResourceNames: MARKER_NAMES,
+			maxDeployments: MARKER_DEPLOYMENTS,
 		},
 		{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
 	);

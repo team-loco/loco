@@ -30,7 +30,7 @@ import { workspaceMembersOptions } from "@/hooks/complete-members";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { useShownPage } from "@/hooks/useTokenPage";
-import { MARKER_NAMES } from "@/lib/deploy-markers";
+import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { HOUR_MS } from "@/lib/obs-time";
 import { tokenPageLabel } from "@/lib/paging";
 import { msToTimestamp } from "@/lib/time";
@@ -177,7 +177,7 @@ export function ResourcesTable({
 			startTime: msToTimestamp(nowMs - HOUR_MS),
 			endTime: msToTimestamp(nowMs),
 			bucketCount: ROW_BUCKETS,
-			maxResourceNames: MARKER_NAMES,
+			maxDeployments: MARKER_DEPLOYMENTS,
 		},
 		{ enabled: active !== undefined && pageIds.length > 0, placeholderData: keepPreviousData },
 	).data?.buckets;

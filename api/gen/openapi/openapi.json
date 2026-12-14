@@ -16975,6 +16975,14 @@
             "title": "only_deployment",
             "description": "The bucket's deployment when it holds exactly one.",
             "$ref": "#/components/schemas/loco.deployment.v1.DeploymentBucketEntry"
+          },
+          "deployments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.DeploymentBucketEntry"
+            },
+            "title": "deployments",
+            "description": "Up to max_deployments of the bucket's deployments, most recent first."
           }
         },
         "title": "DeploymentBucket",
@@ -17942,6 +17950,14 @@
             "minimum": 0,
             "format": "int32",
             "description": "The most resource names a bucket lists."
+          },
+          "maxDeployments": {
+            "type": "integer",
+            "title": "max_deployments",
+            "maximum": 20,
+            "minimum": 0,
+            "format": "int32",
+            "description": "The most deployments a bucket lists, most recent first."
           }
         },
         "title": "QueryDeploymentBucketsRequest",

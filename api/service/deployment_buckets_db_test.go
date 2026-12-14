@@ -18,6 +18,8 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
+const webName = "storefront"
+
 var bucketsBase = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type bucketsFixture struct {
@@ -39,7 +41,7 @@ func newBucketsFixture(t *testing.T) bucketsFixture {
 		deployFixture: f,
 		workspaceID:   resource.WorkspaceID,
 		name:          resource.Name,
-		web:           f.tenant.resource(t, resource.WorkspaceID, "storefront", &resourcev1.ServiceSpec{}),
+		web:           f.tenant.resource(t, resource.WorkspaceID, webName, &resourcev1.ServiceSpec{}),
 		worker:        f.tenant.resource(t, resource.WorkspaceID, "mailer", &resourcev1.ServiceSpec{}),
 		hidden:        f.tenant.resource(t, resource.WorkspaceID, "private", &resourcev1.ServiceSpec{}),
 	}
@@ -181,7 +183,7 @@ func TestQueryDeploymentBucketsSummarizesEachBucket(t *testing.T) {
 	if got := statusCounts(busy); !maps.Equal(got, wantCounts) {
 		t.Errorf("bucket 1 status counts = %v, want %v", got, wantCounts)
 	}
-	if busy.GetResourceCount() != 3 || !slices.Equal(busy.GetResourceNames(), []string{"mailer", "storefront"}) {
+	if busy.GetResourceCount() != 3 || !slices.Equal(busy.GetResourceNames(), []string{"mailer", webName}) {
 		t.Errorf(
 			"bucket 1 resources = %d %v, want 3 with the two newest names",
 			busy.GetResourceCount(),
@@ -338,7 +340,7 @@ func TestListDeploymentsFiltersByStatus(t *testing.T) {
 		page.GetDeployments()[1].GetResourceName(),
 	}; !slices.Equal(
 		names,
-		[]string{f.name, "storefront"},
+		[]string{f.name, webName},
 	) {
 		t.Errorf("resource names = %v, want [svc web]", names)
 	}
@@ -400,5 +402,44 @@ func TestListDeploymentsFiltersByBuild(t *testing.T) {
 		ResourceId: f.resourceID.String(), BuildId: "not-a-build",
 	}); err == nil {
 		t.Error("accepted a build ID that is not a UUID")
+	}
+}
+
+func TestQueryDeploymentBucketsListsRecentDeployments(t *testing.T) {
+	t.Parallel()
+	f := newBucketsFixture(t)
+	until := bucketsBase.Add(12 * time.Hour)
+	f.seed(t, f.resourceID, genDb.DeploymentStatusRunning, bucketsBase.Add(time.Hour), "nginx:1.1")
+	f.seed(t, f.web, genDb.DeploymentStatusFailed, bucketsBase.Add(90*time.Minute), "web:2")
+	f.seed(t, f.worker, genDb.DeploymentStatusDegraded, bucketsBase.Add(2*time.Hour-time.Microsecond), "worker:3")
+	f.seed(t, f.hidden, genDb.DeploymentStatusRunning, bucketsBase.Add(80*time.Minute), "hidden:1")
+	request := func(maxDeployments int32) *deploymentv1.QueryDeploymentBucketsRequest {
+		return &deploymentv1.QueryDeploymentBucketsRequest{
+			StartTime:      timestamppb.New(bucketsBase),
+			EndTime:        timestamppb.New(until),
+			BucketCount:    12,
+			MaxDeployments: maxDeployments,
+		}
+	}
+
+	bucket := f.query(t, request(2), f.readers())[0]
+	images := make([]string, 0, len(bucket.GetDeployments()))
+	for _, d := range bucket.GetDeployments() {
+		images = append(images, d.GetImage())
+	}
+	if bucket.GetDeploymentCount() != 3 || !slices.Equal(images, []string{"worker:3", "web:2"}) {
+		t.Errorf(
+			"deployments = %v of %d, want the two newest of three, newest first",
+			images,
+			bucket.GetDeploymentCount(),
+		)
+	}
+	if got := bucket.GetDeployments()[1]; got.GetResourceName() != webName ||
+		got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED ||
+		!got.GetCreatedAt().AsTime().Equal(bucketsBase.Add(90*time.Minute)) {
+		t.Errorf("second deployment = %v, want storefront, failed, 90 minutes in", got)
+	}
+	if got := f.query(t, request(0), f.readers())[0].GetDeployments(); len(got) != 0 {
+		t.Errorf("deployments without a cap = %v, want none", got)
 	}
 }

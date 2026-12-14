@@ -38,7 +38,7 @@ import { Section } from "@/components/design/Page";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useMultiTenant } from "@/hooks/useMultiTenant";
-import { deployMarkers, MARKER_NAMES } from "@/lib/deploy-markers";
+import { deployMarkers, MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { pluralize } from "@/lib/format";
 import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
 import { observabilityPath, resourcesPath } from "@/lib/routes";
@@ -548,7 +548,7 @@ export function Totals({
 			startTime: msToTimestamp(timeWindow.startMs),
 			endTime: msToTimestamp(timeWindow.endMs),
 			bucketCount: RANGE_BUCKETS[range],
-			maxResourceNames: MARKER_NAMES,
+			maxDeployments: MARKER_DEPLOYMENTS,
 		},
 		{ enabled: state === "ready" },
 	).data?.buckets;
