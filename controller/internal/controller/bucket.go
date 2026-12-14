@@ -33,7 +33,10 @@ const (
 	rootSecretBytes = 20
 	rootAccessKey   = "accessKey"
 	rootSecretKey   = "secretKey"
-	bucketSyncSpan  = "placement.bucket.sync"
+	// rootMasterKey encrypts every user's secret key on the pool's disks.
+	rootMasterKey      = "iamMasterKey"
+	rootMasterKeyBytes = 32
+	bucketSyncSpan     = "placement.bucket.sync"
 )
 
 var errNoObjectStore = errors.New("this cluster runs no object store for buckets")
@@ -194,7 +197,8 @@ func (r *PlacementReconciler) objectStore(ctx context.Context) (*rustfs.Client, 
 		string(secret.Data[rootAccessKey]), string(secret.Data[rootSecretKey]), r.ObjectStore.HTTP), nil
 }
 
-// ensureObjectStoreRoot generates the pool's root keys once; the pool's pods start with them.
+// ensureObjectStoreRoot generates the pool's root keys and IAM master key once; the pool's pods start
+// with them, and the pool's users cannot be read without the master key.
 func (r *PlacementReconciler) ensureObjectStoreRoot(ctx context.Context) error {
 	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: r.ObjectStore.RootSecret}
 	err := r.APIReader.Get(ctx, key, &corev1.Secret{})
@@ -209,10 +213,16 @@ func (r *PlacementReconciler) ensureObjectStoreRoot(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	masterKey, err := randomHex(rootMasterKeyBytes)
+	if err != nil {
+		return err
+	}
 	secret := &corev1.Secret{
 		Name: key.Name, Namespace: key.Namespace,
 		Type: corev1.SecretTypeOpaque,
-		Data: map[string][]byte{rootAccessKey: []byte(accessKey), rootSecretKey: []byte(secretKey)},
+		Data: map[string][]byte{
+			rootAccessKey: []byte(accessKey), rootSecretKey: []byte(secretKey), rootMasterKey: []byte(masterKey),
+		},
 	}
 	err = r.Create(ctx, secret)
 	if client.IgnoreAlreadyExists(err) != nil {

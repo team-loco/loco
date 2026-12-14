@@ -172,6 +172,11 @@ tests:
             valueFrom: {secretKeyRef: {name: loco-object-store-root, key: secretKey}}
       - contains:
           path: spec.template.spec.containers[0].env
+          content:
+            name: RUSTFS_IAM_MASTER_KEY
+            valueFrom: {secretKeyRef: {name: loco-object-store-root, key: iamMasterKey}}
+      - contains:
+          path: spec.template.spec.containers[0].env
           content: {name: RUSTFS_CONSOLE_ENABLE, value: "false"}
       - contains:
           path: spec.template.spec.containers[0].env

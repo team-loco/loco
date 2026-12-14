@@ -364,8 +364,10 @@ controller:
 
 # The cluster's shared S3 store: one RustFS pool that holds every bucket placed on this cluster,
 # served at <bucket>.s3.<global.region>.<apps domain>. Point the DNS wildcard *.s3.<region>.<apps
-# domain> at the gateway, as for *.<apps domain>. The controller generates the root credentials into
-# the Secret loco-object-store-root; they never leave the cluster.
+# domain> at the gateway, as for *.<apps domain>. The controller generates the root credentials and the
+# IAM master key, which encrypts every bucket's keys on the disks, into the Secret
+# loco-object-store-root; they never leave the cluster. Back that Secret up with the cluster: without
+# it the pool's users cannot be read.
 # @schema additionalProperties: false
 objectStore:
   enabled: false

@@ -123,6 +123,12 @@ spec:
                 secretKeyRef:
                   name: {{ printf "%s-root" $name }}
                   key: secretKey
+            # Encrypts every user's secret key on the disks; without it the users cannot be read.
+            - name: RUSTFS_IAM_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-root" $name }}
+                  key: iamMasterKey
             # S3 is the only way in: the console and the file protocols stay off.
             - name: RUSTFS_CONSOLE_ENABLE
               value: "false"

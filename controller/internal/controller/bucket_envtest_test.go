@@ -302,6 +302,7 @@ var _ = Describe("Bucket placements", func() {
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, root)).To(Succeed()) })
 		Expect(root.Data[rootAccessKey]).To(HaveLen(20))
 		Expect(root.Data[rootSecretKey]).To(HaveLen(40))
+		Expect(root.Data[rootMasterKey]).To(HaveLen(64))
 
 		Expect(r.ensureObjectStoreRoot(ctx)).To(Succeed())
 		again := &corev1.Secret{}
