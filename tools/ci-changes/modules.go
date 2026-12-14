@@ -24,12 +24,15 @@ var (
 		"observability-proxy": mustFilter(
 			"mise-tasks/test/counter-metrics", "mise-tasks/test/lib/testres.sh",
 			"charts/loco-worker/values.yaml", "charts/loco-control-plane/values.yaml",
+			// The task renders the collector's settings from these and mints its token with the tool.
+			"charts/loco-worker/templates/collectors/**", "tools/ingesttoken/**",
 			// The proxy's task also runs these root packages' tests against ClickHouse.
 			"internal/clickhouse/**",
 		),
 		"api": mustFilter(
 			"mise-tasks/test/api", "mise-tasks/test/lib/clickhouse.sh", "mise-tasks/test/lib/testres.sh",
 			"charts/loco-control-plane/values.yaml",
+			".github/compose.api-tests.yaml", ".github/pgbouncer.ini", ".github/pgbouncer-userlist.txt",
 			"docs/content/reference/api-environment.md", "web/src/pages/settings/audit-events.ts",
 		),
 	}
