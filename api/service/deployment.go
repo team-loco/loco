@@ -345,8 +345,8 @@ func (s *DeploymentServer) CreateDeployment(
 	if err != nil {
 		return nil, err
 	}
-	if resource.Type == genDb.ResourceTypeBucket {
-		return nil, errBucketDeploy
+	if err = rejectBucket(resource, errBucketDeploy); err != nil {
+		return nil, err
 	}
 	d := deploymentRequest{req: req, resource: resource, env: env, trigger: trigger, source: source}
 	d.input, err = s.loadInput(ctx, s.queries, d)
@@ -908,8 +908,8 @@ func (s *DeploymentServer) DeleteDeployment(
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
 	}
-	if resource.Type == genDb.ResourceTypeBucket {
-		return nil, errBucketDeploy
+	if err = rejectBucket(resource, errBucketDeploy); err != nil {
+		return nil, err
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {

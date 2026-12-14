@@ -42,6 +42,8 @@ type DeleteBucketSecretsExceptParams struct {
 
 // Deletes the keys a bucket owns in the environment except the names in keep and those a live
 // placement's secret_env still reads, so its next sync still renders.
+// It finds a reading placement by the text of varref.Ref.String, "secrets.<name> }}";
+// TestSecretRefEndsWithTheNameTheBucketKeyCleanupMatches pins that format.
 func (q *Queries) DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error {
 	_, err := q.db.Exec(ctx, deleteBucketSecretsExcept, arg.EnvironmentID, arg.ResourceID, arg.Keep)
 	return err

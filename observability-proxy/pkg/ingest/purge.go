@@ -22,9 +22,9 @@ const purgeFailed = "could not queue the telemetry purge"
 
 var errPurgeScope = errors.New("purge needs a resource, workspace or organization ID, or bucket names")
 
-// bucketGaugeTable holds the object store's per-bucket usage gauges, which belong to the system
+// bucketUsageTables hold the object store's per-bucket usage metrics, which belong to the system
 // tenant and name their bucket in Attributes['bucket'].
-const bucketGaugeTable = "otel_metrics_gauge"
+var bucketUsageTables = []string{"otel_metrics_gauge", "otel_metrics_sum"}
 
 // purgeTables is every table the ClickHouse migrations create that holds tenant telemetry.
 var purgeTables = []string{
@@ -79,8 +79,8 @@ func (s *purgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest)
 	}
 	for _, table := range purgeTables {
 		tableFilter, tableArgs := filter, args
-		if names := req.GetBuckets().GetNames(); len(names) > 0 && table == bucketGaugeTable {
-			tableFilter, tableArgs = bucketGaugeFilter(filter, args, names)
+		if names := req.GetBuckets().GetNames(); len(names) > 0 && slices.Contains(bucketUsageTables, table) {
+			tableFilter, tableArgs = bucketUsageFilter(filter, args, names)
 		}
 		query := fmt.Sprintf(
 			"DELETE FROM %s.%s WHERE %s SETTINGS lightweight_deletes_sync = 0", s.database, table, tableFilter,
@@ -124,8 +124,8 @@ func purgeFilter(req *telemetryv1.PurgeRequest) (string, []any, error) {
 	return "", nil, errPurgeScope
 }
 
-// bucketGaugeFilter adds the buckets' usage gauges, which the system tenant holds, to filter.
-func bucketGaugeFilter(filter string, args []any, names []string) (string, []any) {
+// bucketUsageFilter adds the buckets' usage metrics, which the system tenant holds, to filter.
+func bucketUsageFilter(filter string, args []any, names []string) (string, []any) {
 	gauges := "WorkspaceId = ? AND Attributes['bucket'] IN (" + placeholders(len(names)) + ")"
 	return "(" + filter + ") OR (" + gauges + ")", append(
 		append(slices.Clone(args), systemtenant.WorkspaceID),

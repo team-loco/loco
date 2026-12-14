@@ -144,6 +144,8 @@ WHERE secrets.resource_id = EXCLUDED.resource_id;
 -- name: DeleteBucketSecretsExcept :exec
 -- Deletes the keys a bucket owns in the environment except the names in keep and those a live
 -- placement's secret_env still reads, so its next sync still renders.
+-- It finds a reading placement by the text of varref.Ref.String, "secrets.<name> }}";
+-- TestSecretRefEndsWithTheNameTheBucketKeyCleanupMatches pins that format.
 DELETE FROM secrets s
 WHERE s.environment_id = sqlc.arg(environment_id) AND s.resource_id = sqlc.arg(resource_id)
   AND s.name <> ALL(sqlc.arg(keep)::text[])

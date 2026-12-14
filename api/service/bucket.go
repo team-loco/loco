@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -327,6 +328,7 @@ func (p *bucketPlacer) createBucket(
 		resource,
 		keys.env.ID,
 		placementTarget{region: cluster.Region, clusterID: cluster.ID},
+		false,
 	)
 }
 
@@ -360,6 +362,7 @@ func (p *bucketPlacer) placeBucket(
 	resource genDb.Resource,
 	environmentID uuid.UUID,
 	target placementTarget,
+	placed bool,
 ) error {
 	config, err := resourceEnvironment(ctx, qtx, resource.ID, environmentID)
 	if err != nil {
@@ -394,6 +397,7 @@ func (p *bucketPlacer) placeBucket(
 		},
 		targets: []placementTarget{target},
 		render:  render.payload,
+		placed:  placed,
 	})
 	if err != nil {
 		return err
@@ -404,7 +408,7 @@ func (p *bucketPlacer) placeBucket(
 	)
 }
 
-// replaceBucket places a bucket again on the cluster that holds it.
+// replaceBucket places a bucket again on the cluster that holds it, paused or not.
 func (p *bucketPlacer) replaceBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -421,7 +425,15 @@ func (p *bucketPlacer) replaceBucket(
 		return errBucketUnplaced
 	}
 	target := placementTarget{region: placements[0].Region, clusterID: placements[0].ClusterID}
-	return p.placeBucket(ctx, qtx, resource, environmentID, target)
+	return p.placeBucket(ctx, qtx, resource, environmentID, target, true)
+}
+
+// rejectBucket returns err for a bucket, whose deployments and address Loco alone manages.
+func rejectBucket(resource genDb.Resource, err error) error {
+	if resource.Type == genDb.ResourceTypeBucket {
+		return err
+	}
+	return nil
 }
 
 // purgeBuckets queues, in tx, the telemetry purge of the buckets among resourceIDs before they are
@@ -479,7 +491,9 @@ func (s *ResourceServer) updateBucket(
 		bucket.ExpiryRules = rules.GetRules()
 	}
 	if req.BucketMaxSizeBytes != nil {
-		changes[fieldMaxSize] = audit.Change{Before: bucket.GetMaxSizeBytes(), After: req.GetBucketMaxSizeBytes()}
+		changes[fieldMaxSize] = audit.Change{
+			Before: cmp.Or(bucket.GetMaxSizeBytes(), s.placer.maxSizeBytes), After: req.GetBucketMaxSizeBytes(),
+		}
 		bucket.MaxSizeBytes = req.BucketMaxSizeBytes
 	}
 	specJSON, err := deploymentSpecJSON(bucket)
@@ -659,14 +673,23 @@ func (s *ResourceServer) bucketTarget(
 	return bucketTarget{resource: resource, env: env, bucket: row.Bucket, appDomain: row.AppDomain}, nil
 }
 
-// bucketSecret is the secret key paired with the bucket's current access key id.
+// bucketSecret is the secret key paired with the bucket's current access key id. It reads the
+// ciphertext while holding the data key it unwrapped, so a rewrap can't land in between.
 func (s *ResourceServer) bucketSecret(ctx context.Context, target bucketTarget) (string, error) {
 	keys, err := s.placer.bucketKeys(ctx, target.env)
 	if err != nil {
 		return "", err
 	}
 	defer keys.zero()
-	secret, err := keys.open(ctx, s.queries, bucketSecretName(target.resource.ID, target.bucket.AccessKeyID))
+	var secret []byte
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if lockErr := keys.lock(ctx, qtx); lockErr != nil {
+			return lockErr
+		}
+		var openErr error
+		secret, openErr = keys.open(ctx, qtx, bucketSecretName(target.resource.ID, target.bucket.AccessKeyID))
+		return openErr
+	})
 	if err != nil {
 		return "", err
 	}

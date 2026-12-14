@@ -232,29 +232,28 @@ func (c RegistryAuthConfig) TokenMode() bool {
 }
 
 type APIConfig struct {
-	TargetPlatform       workloadplatform.Platform
-	ClickHouse           ClickHouseConfig
-	Observability        service.ObservabilityConfig
-	Agent                service.AgentConfig
-	Ingest               IngestConfig
-	Purge                PurgeConfig
-	Version              string
-	Env                  string // Environment (e.g., dev, prod)
-	Database             db.Config
-	DatabaseListenConfig *pgx.ConnConfig
-	Tokens               tvm.Config
-	ImageResolveTimeout  time.Duration
-	PublicImageMaxBytes  int64
-	LogLevel             slog.Level
-	Port                 string
-	CORSAllowedOrigins   []string // CORS allowed origins (e.g., http://localhost:5173)
-	MinCLIVersion        string
-	DefaultRegion        string
-	DeploymentMode       configv1.DeploymentMode
-	PprofAddr            string
-	SourceBucket         sourcebucket.Config
-	// Buckets holds what buckets are created with; main adds the client that reaches them.
-	Buckets               service.BucketConfig
+	TargetPlatform        workloadplatform.Platform
+	ClickHouse            ClickHouseConfig
+	Observability         service.ObservabilityConfig
+	Agent                 service.AgentConfig
+	Ingest                IngestConfig
+	Purge                 PurgeConfig
+	Version               string
+	Env                   string // Environment (e.g., dev, prod)
+	Database              db.Config
+	DatabaseListenConfig  *pgx.ConnConfig
+	Tokens                tvm.Config
+	ImageResolveTimeout   time.Duration
+	PublicImageMaxBytes   int64
+	LogLevel              slog.Level
+	Port                  string
+	CORSAllowedOrigins    []string // CORS allowed origins (e.g., http://localhost:5173)
+	MinCLIVersion         string
+	DefaultRegion         string
+	DeploymentMode        configv1.DeploymentMode
+	PprofAddr             string
+	SourceBucket          sourcebucket.Config
+	Buckets               service.BucketConfig // main adds the client that reaches buckets
 	SourceMaxBytes        int64
 	SourceMaxContextBytes int64
 	SourceMaxContextFiles int32

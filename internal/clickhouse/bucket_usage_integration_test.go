@@ -33,15 +33,15 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 		{"/media/b/c.txt", "404", "100", "20", "8"},
 		{"/media?list-type=2", "503", "0", "30", "-"},
 	} {
-		f.insertGatewayLog(t, tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID), map[string]string{
+		f.insertGatewayLog(t, bucketRecord(testBucketName), map[string]string{
 			gatewayPathAttribute: record.path, gatewayStatusAttribute: record.status, "bytes_received": record.in,
 			"bytes_sent": record.out, "response_duration": record.firstByte,
 		})
 	}
 	got, err := f.client.QueryRequestMetrics(
 		t.Context(),
-		f.requestMetrics(true, testResourceID),
-		nil,
+		f.requestMetrics(true, testBucketID),
+		map[string]string{testBucketID: testBucketName},
 		testRequestLimits,
 	)
 	if err != nil {
@@ -58,7 +58,7 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 		bucket.GetBytesIn(),
 		bucket.GetBytesOut(),
 	}
-	if bucket.GetPath() != "" || bucket.GetResourceId() != testResourceID ||
+	if bucket.GetPath() != "" || bucket.GetResourceId() != testBucketID ||
 		!slices.Equal(counts, []uint64{3, 1, 1, 100, 550}) {
 		t.Fatalf("bucket = %v, want 3 requests, 1 client and 1 server error, 100 bytes in and 550 out", bucket)
 	}
@@ -68,16 +68,39 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 	}
 }
 
+func TestRequestMetricsOfServicesAloneSkipBucketTraffic(t *testing.T) {
+	f := newQueryFixture(t)
+	f.insertGatewayLog(t, tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID), map[string]string{
+		gatewayPathAttribute: "/a", gatewayStatusAttribute: "404", "bytes_sent": "500", "response_duration": "4",
+	})
+	got, err := f.client.QueryRequestMetrics(
+		t.Context(),
+		f.requestMetrics(true, testResourceID),
+		nil,
+		testRequestLimits,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.GetBuckets()) != 1 || got.GetBuckets()[0].GetRequests() != 1 ||
+		got.GetBuckets()[0].GetClientErrors() != 0 || got.GetBuckets()[0].GetBytesOut() != 0 {
+		t.Fatalf("buckets = %v, want 1 request without bucket traffic", got.GetBuckets())
+	}
+}
+
+// bucketRecord is the resource of a record the gateway's shared S3 route writes: no workspace, and the
+// bucket's name as resource.
+func bucketRecord(name string) map[string]string {
+	return map[string]string{
+		componentAttribute:    gatewayComponent,
+		retentionAttributeKey: "7",
+		resourceAttributeKey:  name,
+	}
+}
+
 func TestRequestMetricsReadBucketsByNameAndKeepResourcesApart(t *testing.T) {
 	f := newQueryFixture(t)
-	// The gateway's shared S3 route writes records with no workspace and the bucket's name as resource.
-	shared := func(name string) map[string]string {
-		return map[string]string{
-			componentAttribute:    gatewayComponent,
-			retentionAttributeKey: "7",
-			resourceAttributeKey:  name,
-		}
-	}
+	shared := bucketRecord
 	for _, attrs := range []map[string]string{
 		shared(testBucketName),
 		shared(testBucketName),

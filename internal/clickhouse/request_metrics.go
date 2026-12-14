@@ -98,9 +98,9 @@ func (c *Client) QueryRequestMetrics(
 			&bucket.Region,
 			&bucket.Path,
 			&bucket.Requests,
-			&bucket.ClientErrors,
 			&bucket.ServerErrors,
 			&quantiles,
+			&bucket.ClientErrors,
 			&bucket.BytesIn,
 			&bucket.BytesOut,
 			&ttfb,
@@ -126,6 +126,16 @@ type requestScope struct {
 	workspaceID, environmentID string
 	resourceIDs                []string
 }
+
+// bucket reports whether the scope holds buckets, whose records carry no workspace.
+func (s requestScope) bucket() bool {
+	return s.workspaceID == ""
+}
+
+// bucketTraffic is the 4xx count, request and response bytes and time to first byte of a bucket's requests.
+const bucketTraffic = `countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 400 AND 499),
+ sum(toUInt64OrZero(LogAttributes['bytes_received'])), sum(toUInt64OrZero(LogAttributes['bytes_sent'])),
+ quantilesTDigest(0.5, 0.95)(toFloat64OrNull(LogAttributes['response_duration']))`
 
 // requestScopes are the request's services, whose records carry their workspace, environment and ID,
 // and its buckets, whose records carry neither workspace nor environment and their S3 name as ID.
@@ -179,15 +189,17 @@ func requestMetricsQuery(
 	if req.GetCombinePaths() {
 		path = "''"
 	}
+	// Only buckets report 4xx, bytes and time to first byte; a read of services alone skips their cost.
+	traffic := "toUInt64(0), toUInt64(0), toUInt64(0), [nan, nan]"
+	if slices.ContainsFunc(scopes, requestScope.bucket) {
+		traffic = bucketTraffic
+	}
 	query := fmt.Sprintf(
 		`SELECT ResourceId AS resource,
  toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
  ResourceAttributes['loco.region'] AS region, `+path+` AS path,
- count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 400 AND 499),
- countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
- quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration'])),
- sum(toUInt64OrZero(LogAttributes['bytes_received'])), sum(toUInt64OrZero(LogAttributes['bytes_sent'])),
- quantilesTDigest(0.5, 0.95)(toFloat64OrNull(LogAttributes['response_duration']))
+ count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
+ quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration'])), `+traffic+`
  FROM otel_logs WHERE %s AND startsWith(LogAttributes['path'], '/')
  AND isFinite(toFloat64OrNull(LogAttributes['duration'])) AND toFloat64OrNull(LogAttributes['duration']) >= 0
  GROUP BY resource, bucket, region, path ORDER BY resource, bucket, region, path

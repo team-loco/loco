@@ -51,8 +51,8 @@ func (s *DeploymentServer) CancelDeployment(
 		if getErr != nil {
 			return fmt.Errorf("get resource: %w", getErr)
 		}
-		if resource.Type == genDb.ResourceTypeBucket {
-			return errBucketDeploy
+		if bucketErr := rejectBucket(resource, errBucketDeploy); bucketErr != nil {
+			return bucketErr
 		}
 		var rollback *limits.Effective
 		if req.GetRollbackFinishedRegions() {

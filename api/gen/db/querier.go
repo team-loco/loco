@@ -108,6 +108,8 @@ type Querier interface {
 	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int32, error)
 	// Deletes the keys a bucket owns in the environment except the names in keep and those a live
 	// placement's secret_env still reads, so its next sync still renders.
+	// It finds a reading placement by the text of varref.Ref.String, "secrets.<name> }}";
+	// TestSecretRefEndsWithTheNameTheBucketKeyCleanupMatches pins that format.
 	DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error
 	DeleteClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) error
 	DeleteClusterRegistryCredentials(ctx context.Context, clusterID uuid.UUID) error

@@ -48,9 +48,21 @@ type newDeployment struct {
 	targets        []placementTarget
 	render         func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
 	restores       bool
+	// placed marks targets that already hold the resource, such as a bucket's cluster, which takes
+	// the new placement even while paused.
+	placed bool
 }
 
 const deploymentRenderSpan = "deployment.render"
+
+// lockTargetCluster refuses a target cluster that is paused or removed, unless it already holds
+// the resource.
+func lockTargetCluster(ctx context.Context, qtx *genDb.Queries, d newDeployment, target placementTarget) error {
+	if d.placed {
+		return nil
+	}
+	return lockAssignableCluster(ctx, qtx, target.clusterID, false, d.platform())
+}
 
 // createDeployment records one deployment with a placement per target region, places each
 // region (or waits for the build), cancels older placements that never ran there, and prunes
@@ -66,7 +78,7 @@ func createDeployment(
 		return uuid.UUID{}, err
 	}
 	for _, target := range d.targets {
-		if err := lockAssignableCluster(ctx, qtx, target.clusterID, false, d.platform()); err != nil {
+		if err := lockTargetCluster(ctx, qtx, d, target); err != nil {
 			return uuid.UUID{}, err
 		}
 	}

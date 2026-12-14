@@ -272,9 +272,15 @@ func (s *ObservabilityServer) queryMetrics(
 
 var errBucketUsageShape = rpcerr.NewCoded(
 	connect.CodeInvalidArgument,
-	"bucket usage metrics read buckets of one environment by resource_ids, "+
-		"with avg, min or max and without by_pod or sum_pods",
+	"bucket usage metrics read buckets of one environment by resource_ids, with max and without by_pod or sum_pods",
 )
+
+// readsBucketGauges reports whether query reads bucket usage gauges in the one way they hold: the
+// largest sample of each interval, which shows a gap in their pod's reports as a gap, per bucket.
+func readsBucketGauges(query *chClient.MetricsQuery) bool {
+	perPod := query.ByPod || query.GetSumPods()
+	return query.GetAggregation() == "max" && !perPod && len(query.ResourceIDs) > 0
+}
 
 // bucketUsageQuery points query at the usage gauges of the buckets it names, which the object store
 // reports under the system tenant by bucket name, and returns each name's resource id.
@@ -283,17 +289,15 @@ func (s *ObservabilityServer) bucketUsageQuery(
 	workspaceID string,
 	query *chClient.MetricsQuery,
 ) (map[string]string, error) {
-	// Every pod of the store reports each bucket's gauges, so a sum would count a bucket once per pod.
-	gauge := slices.Contains([]string{"avg", "min", "max"}, query.GetAggregation())
-	perPod := query.ByPod || query.GetSumPods()
-	if !gauge || perPod || len(query.ResourceIDs) == 0 {
+	if !readsBucketGauges(query) {
 		return nil, errBucketUsageShape
 	}
-	buckets, err := s.environmentBuckets(ctx, workspaceID, query.EnvironmentID, query.ResourceIDs)
+	requested := slices.Compact(slices.Sorted(slices.Values(query.ResourceIDs)))
+	buckets, err := s.environmentBuckets(ctx, workspaceID, query.EnvironmentID, requested)
 	if err != nil {
 		return nil, err
 	}
-	if len(buckets) != len(query.ResourceIDs) {
+	if len(buckets) != len(requested) {
 		return nil, errBucketUsageShape
 	}
 	ids := make(map[string]string, len(buckets))

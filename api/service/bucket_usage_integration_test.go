@@ -127,11 +127,13 @@ func TestBucketUsageOfAnotherWorkspaceReadsNothing(t *testing.T) {
 	})
 
 	requests, err := u.requests(intruder, other, u.bucketID.String())
-	if err == nil && len(requests.GetBuckets()) != 0 {
+	if err != nil {
+		t.Fatalf("another workspace's bucket requests: %v, want an empty answer", err)
+	}
+	if len(requests.GetBuckets()) != 0 {
 		t.Fatalf("another workspace's bucket requests = %v, want none", requests.GetBuckets())
 	}
-	usage, err := u.gauges(intruder, other, u.bucketID.String())
-	if err == nil && len(usage.GetSeries()) != 0 {
-		t.Fatalf("another workspace's bucket usage = %v, want none", usage.GetSeries())
+	if _, err = u.gauges(intruder, other, u.bucketID.String()); !errors.Is(err, errBucketUsageShape) {
+		t.Fatalf("another workspace's bucket usage: %v, want %v", err, errBucketUsageShape)
 	}
 }

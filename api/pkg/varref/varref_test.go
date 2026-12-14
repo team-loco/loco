@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -127,5 +128,12 @@ func TestRenderReplacesSecretReferences(t *testing.T) {
 	}
 	if got != "x=1;y=2" {
 		t.Errorf("Render() = %q, want %q", got, "x=1;y=2")
+	}
+}
+
+func TestSecretRefEndsWithTheNameTheBucketKeyCleanupMatches(t *testing.T) {
+	ref := varref.Ref{Source: varref.Secrets, Key: "LOCO_BUCKET_KEY"}.String()
+	if !strings.HasSuffix(ref, varref.Secrets+".LOCO_BUCKET_KEY }}") {
+		t.Fatalf("secret reference = %q, want it to end in %q", ref, varref.Secrets+".LOCO_BUCKET_KEY }}")
 	}
 }

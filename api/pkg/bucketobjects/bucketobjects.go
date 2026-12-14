@@ -108,7 +108,7 @@ func (c *Client) Link(ctx context.Context, key string, ttl time.Duration) (strin
 		ctx,
 		&s3.HeadObjectInput{Bucket: aws.String(c.name), Key: aws.String(key)},
 	); err != nil {
-		return "", classify(err)
+		return "", c.missing(ctx, classify(err))
 	}
 	signed, err := s3.NewPresignClient(c.s3).PresignGetObject(
 		ctx, &s3.GetObjectInput{Bucket: aws.String(c.name), Key: aws.String(key)}, s3.WithPresignExpires(ttl),
@@ -117,6 +117,18 @@ func (c *Client) Link(ctx context.Context, key string, ttl time.Duration) (strin
 		return "", err
 	}
 	return signed.URL, nil
+}
+
+// missing tells a missing bucket from a missing key after a 404, which a HEAD answers without
+// the S3 error code that would say which.
+func (c *Client) missing(ctx context.Context, err error) error {
+	if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if _, bucketErr := c.s3.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(c.name)}); bucketErr != nil {
+		return errors.Join(ErrNotReady, err)
+	}
+	return err
 }
 
 // Delete deletes key; a key the bucket does not hold is deleted already.

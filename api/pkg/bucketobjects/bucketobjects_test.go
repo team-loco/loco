@@ -23,6 +23,8 @@ const (
 type pool struct {
 	mu       sync.Mutex
 	requests []*http.Request
+	// noBucket answers as a store that does not hold the bucket yet.
+	noBucket bool
 }
 
 func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +41,7 @@ func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 </ListBucketResult>`)); err != nil {
 			panic(err)
 		}
-	case r.Method == http.MethodHead && strings.HasSuffix(r.URL.Path, "/missing"):
+	case r.Method == http.MethodHead && (strings.HasSuffix(r.URL.Path, "/missing") || p.noBucket):
 		w.WriteHeader(http.StatusNotFound)
 	default:
 		w.WriteHeader(http.StatusOK)
@@ -124,5 +126,13 @@ func TestLinkOfAMissingObjectIsNotFound(t *testing.T) {
 	client, _ := newTestClient(t)
 	if _, err := client.Link(t.Context(), "missing", time.Hour); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("link err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestLinkInABucketTheStoreLacksIsNotReady(t *testing.T) {
+	client, store := newTestClient(t)
+	store.noBucket = true
+	if _, err := client.Link(t.Context(), "docs/a.txt", time.Hour); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("link err = %v, want ErrNotReady", err)
 	}
 }

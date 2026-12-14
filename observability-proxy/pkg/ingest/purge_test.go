@@ -444,13 +444,15 @@ func TestPurgeDeletesTheBucketsRecordsAndUsage(t *testing.T) {
 		); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.admin.Exec(t.Context(),
-			"INSERT INTO "+f.database+".otel_metrics_gauge (ResourceAttributes, Attributes, MetricName, TimeUnix) "+
-				"VALUES (?, ?, 'rustfs_bucket_usage_usage_bytes', ?)",
-			map[string]string{"loco.workspace.id": systemtenant.WorkspaceID, retentionAttribute: "30"},
-			map[string]string{"bucket": name}, now,
-		); err != nil {
-			t.Fatal(err)
+		for _, table := range bucketUsageTables {
+			if err := f.admin.Exec(t.Context(),
+				"INSERT INTO "+f.database+"."+table+" (ResourceAttributes, Attributes, MetricName, TimeUnix) "+
+					"VALUES (?, ?, 'rustfs_bucket_usage_objects_total', ?)",
+				map[string]string{"loco.workspace.id": systemtenant.WorkspaceID, retentionAttribute: "30"},
+				map[string]string{"bucket": name}, now,
+			); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	cp := newControlPlane(t)
@@ -462,10 +464,11 @@ func TestPurgeDeletesTheBucketsRecordsAndUsage(t *testing.T) {
 	}
 	deadline := time.Now().Add(purgeWaitTimeout)
 	for {
-		var logs, gauges []string
+		var logs, gauges, sums []string
 		for query, into := range map[string]*[]string{
 			"SELECT ResourceId FROM " + f.database + ".otel_logs ORDER BY ResourceId":                  &logs,
 			"SELECT Attributes['bucket'] FROM " + f.database + ".otel_metrics_gauge ORDER BY TimeUnix": &gauges,
+			"SELECT Attributes['bucket'] FROM " + f.database + ".otel_metrics_sum ORDER BY TimeUnix":   &sums,
 		} {
 			rows, err := f.admin.Query(t.Context(), query)
 			if err != nil {
@@ -483,11 +486,11 @@ func TestPurgeDeletesTheBucketsRecordsAndUsage(t *testing.T) {
 			}
 		}
 		kept := []string{"kept-0a1b2c3d"}
-		if slices.Equal(logs, kept) && slices.Equal(gauges, kept) {
+		if slices.Equal(logs, kept) && slices.Equal(gauges, kept) && slices.Equal(sums, kept) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("after the purge, logs hold %v and gauges %v, want only %v", logs, gauges, kept)
+			t.Fatalf("after the purge, logs hold %v, gauges %v and sums %v, want only %v", logs, gauges, sums, kept)
 		}
 		time.Sleep(purgePollPeriod)
 	}

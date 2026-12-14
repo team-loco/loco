@@ -525,6 +525,8 @@ func (s *stubS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			`<Contents><Key>photos/</Key><Size>0</Size><LastModified>2026-12-01T00:00:00Z</LastModified></Contents>`+
 			`<Contents><Key>photos/cat.png</Key><Size>42</Size><LastModified>2026-12-01T00:00:00Z</LastModified></Contents>`+
 			`</ListBucketResult>`)
+	case r.Method == http.MethodHead && key == "":
+		w.WriteHeader(http.StatusOK)
 	case r.Method == http.MethodHead:
 		if _, ok := s.objects[key]; !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -846,5 +848,42 @@ func TestDeletingABucketQueuesItsTelemetryPurge(t *testing.T) {
 			}
 			t.Fatalf("queued purges = %+v, want one of %+v", queuedPurges(t, b.pool), want)
 		})
+	}
+}
+
+func TestAPausedClusterStillTakesItsBucketsChanges(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	if _, err := b.pool.Exec(
+		t.Context(),
+		`UPDATE clusters SET is_active = false WHERE id = $1`,
+		b.clusterID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	before := b.bucketPlacement(t).DesiredRevision
+	if _, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
+	}); err != nil {
+		t.Fatalf("rotate on a paused cluster: %v", err)
+	}
+	config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
+		ResourceID: b.bucketID, EnvironmentID: b.envID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := int64(1 << 20)
+	if _, err = b.resources.UpdateResource(b.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Revision: config.Revision,
+		BucketMaxSizeBytes: &limit,
+	}); err != nil {
+		t.Fatalf("resize on a paused cluster: %v", err)
+	}
+	if after := b.bucketPlacement(t).DesiredRevision; after < before+2 {
+		t.Fatalf("placement revision %d -> %d, want both changes placed", before, after)
+	}
+	if got := b.placedBucket(t, b.bucketID).QuotaBytes; got != limit {
+		t.Fatalf("placed quota = %d, want %d", got, limit)
 	}
 }
