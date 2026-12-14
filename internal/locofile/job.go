@@ -1,6 +1,6 @@
 package locofile
 
-// Job bounds; proto JobSpec holds the same, update both together.
+// Job bounds; k8sapi/v1alpha1 and proto JobSpec hold the same, update all three together.
 const (
 	MaxJobRetries = 5
 	MaxJobTimeout = 86400

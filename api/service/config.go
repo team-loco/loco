@@ -126,8 +126,8 @@ func (s *ConfigServer) GetConfig(
 			Memory:             s.settings.ServiceDefaults.Memory,
 			TimeoutSeconds:     s.settings.ServiceDefaults.JobTimeout,
 			MinIntervalSeconds: s.settings.ServiceDefaults.JobMinInterval,
-			MaxTimeoutSeconds:  servicedefaults.MaxJobTimeoutSeconds,
-			MaxRetries:         servicedefaults.MaxJobRetries,
+			MaxTimeoutSeconds:  locoControllerV1.MaxJobTimeoutSeconds,
+			MaxRetries:         locoControllerV1.MaxJobRetries,
 		},
 	}, nil
 }
