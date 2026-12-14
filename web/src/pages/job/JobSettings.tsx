@@ -16,7 +16,7 @@ import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
 import { CommandFields } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
-import { Button } from "@/components/design/Button";
+import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
@@ -193,6 +193,7 @@ export function JobSettingsView({
 	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions ?? [];
+	const regionsFailed = regionsQuery.isError && ConnectError.from(regionsQuery.error).code !== Code.PermissionDenied;
 	const existing = sizesOf(config, version);
 	const sizesDiffer = new Set(Object.values(existing).map((s) => `${s.cpu}/${s.memory}`)).size > 1;
 
@@ -377,23 +378,13 @@ export function JobSettingsView({
 						</div>
 					</SettingsBlock>
 					<SettingsBlock id="set-region" title="Regions" hint="Where runs start. Most jobs need one.">
-						{regionsQuery.isError && ConnectError.from(regionsQuery.error).code !== Code.PermissionDenied && (
-							<Notice
-								tone="bad"
-								action={
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => {
-											void regionsQuery.refetch();
-										}}
-									>
-										Retry
-									</Button>
-								}
-							>
-								{getErrorMessage(regionsQuery.error, "Failed to load regions")}. Region health is unavailable.
-							</Notice>
+						{regionsFailed && (
+							<PartialError
+								title="Couldn’t load the regions"
+								detail="Region health is unavailable."
+								error={regionsQuery.error}
+								onRetry={regionsQuery.refetch}
+							/>
 						)}
 						<RegionFields
 							value={form}

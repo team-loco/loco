@@ -67,7 +67,7 @@ function jobResource(job: { timeZone?: string; regions?: string[]; disabled?: st
  * an update is refused when its revision is not the stored one, and a deployment is refused for a region
  * the stored job does not enable.
  */
-async function renderJobSettings(initial: Resource, { regionsFail = false } = {}) {
+async function renderJobSettings(initial: Resource, { regionsFail = null }: { regionsFail?: Code | null } = {}) {
 	const state = { stored: clone(ResourceSchema, initial), deployFails: false, regionsFail };
 	const storedConfig = () => {
 		const config = state.stored.environments[0];
@@ -101,7 +101,7 @@ async function renderJobSettings(initial: Resource, { regionsFail = false } = {}
 		})
 		.on(ResourceService, {
 			listRegions: () => {
-				if (state.regionsFail) throw new ConnectError("region health unavailable", Code.Unavailable);
+				if (state.regionsFail !== null) throw new ConnectError("region health unavailable", state.regionsFail);
 				return {
 					regions: [WEST, EAST].map((region) => ({
 						region,
@@ -277,9 +277,15 @@ test("a failed deployment after the settings saved says so", async () => {
 });
 
 test("a failed region listing is reported and Retry restores the region health", async () => {
-	const { state } = await renderJobSettings(jobResource({}), { regionsFail: true });
-	await expect.element(page.getByText(/region health unavailable/i)).toBeVisible();
-	state.regionsFail = false;
+	const { state } = await renderJobSettings(jobResource({}), { regionsFail: Code.Unavailable });
+	await expect.element(page.getByText("Couldn’t load the regions")).toBeVisible();
+	state.regionsFail = null;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect.element(page.getByText(/region health unavailable/i)).not.toBeInTheDocument();
+	await expect.element(page.getByText("Couldn’t load the regions")).not.toBeInTheDocument();
+});
+
+test("a region listing the user may not read shows no error and the job's own regions stay editable", async () => {
+	await renderJobSettings(jobResource({}), { regionsFail: Code.PermissionDenied });
+	await expect.element(toggle(WEST)).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load the regions")).not.toBeInTheDocument();
 });

@@ -8,13 +8,14 @@ import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { parseAsNumberLiteral, parseAsString, useQueryStates } from "nuqs";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
+import { PartialError } from "@/components/design/ErrorState";
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { CopyId } from "@/components/design/CopyId";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -31,7 +32,7 @@ import { CreateScopeDialog } from "@/components/shell/CreateScopeDialog";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useOrgLimitDetails } from "@/hooks/useOrgLimits";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { formatCount, pluralize } from "@/lib/format";
 import { limitReason, limitUsage } from "@/lib/limits";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -137,20 +138,10 @@ export function WorkspaceTable({
 	rows: Workspace[];
 	hrefForWorkspace?: ((workspace: Workspace) => string) | undefined;
 	allocationColumns?: DataColumn<Workspace>[];
-	sort?: {
-		id: string;
-		desc: boolean;
-		onChange: (id: string, desc: boolean) => void;
-	};
+	sort?: { id: string; desc: boolean; onChange: (id: string, desc: boolean) => void };
 }) {
 	const timePref = useTimePreferences();
-	const base = workspaceColumns({
-		orgId,
-		currentWorkspaceId,
-		onOpenWorkspace,
-		hrefForWorkspace,
-		timePref,
-	});
+	const base = workspaceColumns({ orgId, currentWorkspaceId, onOpenWorkspace, hrefForWorkspace, timePref });
 	let columns = base;
 	if (allocationColumns !== undefined)
 		columns = [
@@ -158,12 +149,7 @@ export function WorkspaceTable({
 				.filter((column) => column.id === "name" || column.id === "resources")
 				.map((column) => {
 					if (column.id === "resources") return { ...column, meta: { ...column.meta, hideOnMobile: true } };
-					return {
-						...column,
-						size: 180,
-						minSize: 90,
-						meta: { ...column.meta, grow: true, fit: false },
-					};
+					return { ...column, size: 180, minSize: 90, meta: { ...column.meta, grow: true, fit: false } };
 				}),
 			...allocationColumns,
 		];
@@ -224,9 +210,7 @@ export function OrgTab({
 	const update = useMutation(updateOrg);
 	const remove = useMutation(deleteOrg);
 
-	const [params, setParams] = useQueryStates(PAGE_PARAMS, {
-		history: "replace",
-	});
+	const [params, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });
 	const listed = useTokenPage(
 		listOrgWorkspaces,
 		{ orgId: org.id, pageSize: params.size, query: params.q.trim() },
@@ -259,6 +243,34 @@ export function OrgTab({
 	const [newOpen, setNewOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 
+	const workspaceList = ((): ReactNode => {
+		if (listed.query.isError && rows.length === 0) {
+			return (
+				<div className="px-3 py-3">
+					<PartialError
+						title="Couldn’t load the workspaces"
+						detail="The list is missing, not empty."
+						error={listed.query.error}
+						onRetry={listed.query.refetch}
+					/>
+				</div>
+			);
+		}
+		if (rows.length === 0) {
+			return (
+				<div className="px-5 py-7 text-fg3">{workspaceCount === 0 ? "No workspaces yet." : "No workspaces match."}</div>
+			);
+		}
+		return (
+			<WorkspaceTable
+				orgId={org.id}
+				currentWorkspaceId={currentWorkspaceId}
+				onOpenWorkspace={onOpenWorkspace}
+				rows={rows}
+			/>
+		);
+	})();
+
 	const name = draft ?? org.name;
 	const nameT = name.trim();
 	const dirty = name !== org.name;
@@ -268,37 +280,24 @@ export function OrgTab({
 	const withResCount = withResources.data?.totalCount ?? 0;
 	const withResNames = (withResources.data?.workspaces ?? []).map((w) => w.name);
 	const unnamed = withResCount - withResNames.length;
-	const subtitle = withResources.isError ? (
-		<span role="alert" className="flex flex-wrap items-center gap-3 text-bad-fg">
-			{getErrorMessage(withResources.error, "Failed to check workspaces for resources")}
-			<Button
-				variant="outline"
-				size="sm"
-				onClick={() => {
-					void withResources.refetch();
-				}}
-			>
-				Retry
-			</Button>
-		</span>
-	) : withResCount > 0 ? (
-		<>
-			Delete the resources in{" "}
-			<InlineCodeList names={withResNames}>{unnamed > 0 ? `${formatCount(unnamed)} more` : undefined}</InlineCodeList>{" "}
-			first.
-		</>
-	) : (
-		"Empty workspaces are deleted with it."
-	);
-	const blockedReason = !canAdmin
-		? `Requires Admin on ${org.name}`
-		: withResources.isPending
-			? "Checking workspaces for resources"
-			: withResources.isError
-				? "Retry the workspace check before deleting"
-				: withResCount > 0
-					? "Workspaces still have resources"
-					: null;
+	const subtitle = (): ReactNode => {
+		if (withResources.isError) return "The workspaces could not be checked for resources.";
+		if (withResCount === 0) return "Empty workspaces are deleted with it.";
+		return (
+			<>
+				Delete the resources in{" "}
+				<InlineCodeList names={withResNames}>{unnamed > 0 ? `${formatCount(unnamed)} more` : undefined}</InlineCodeList>{" "}
+				first.
+			</>
+		);
+	};
+	const blockedReason = (): string | null => {
+		if (!canAdmin) return `Requires Admin on ${org.name}`;
+		if (withResources.isPending) return "Checking workspaces for resources";
+		if (withResources.isError) return "Retry the workspace check before deleting";
+		if (withResCount > 0) return "Workspaces still have resources";
+		return null;
+	};
 	const userName = (id: string) => {
 		const u = users.find((x) => x.id === id);
 		return u ? userLabel(u) : "";
@@ -434,30 +433,8 @@ export function OrgTab({
 						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-9 w-full" />
 					</div>
-				) : listed.query.isError && rows.length === 0 ? (
-					<div role="alert" className="flex flex-wrap items-center gap-3 px-5 py-7 text-bad-fg">
-						{getErrorMessage(listed.query.error, "Failed to load workspaces")}
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => {
-								void listed.query.refetch();
-							}}
-						>
-							Retry
-						</Button>
-					</div>
-				) : rows.length === 0 ? (
-					<div className="px-5 py-7 text-fg3">
-						{workspaceCount === 0 ? "No workspaces yet." : "No workspaces match."}
-					</div>
 				) : (
-					<WorkspaceTable
-						orgId={org.id}
-						currentWorkspaceId={currentWorkspaceId}
-						onOpenWorkspace={onOpenWorkspace}
-						rows={rows}
-					/>
+					workspaceList
 				)}
 				<Pager
 					{...shown}
@@ -465,10 +442,7 @@ export function OrgTab({
 					pageSizes={PAGE_SIZES}
 					pageSize={params.size}
 					onPageSize={(size) => {
-						void setParams({
-							size: PAGE_SIZES.find((n) => n === size) ?? null,
-							pages: null,
-						});
+						void setParams({ size: PAGE_SIZES.find((n) => n === size) ?? null, pages: null });
 					}}
 					onFirst={pager.onFirst}
 					onPrev={pager.onPrev}
@@ -488,16 +462,24 @@ export function OrgTab({
 			<GitHubSection orgId={org.id} canWrite={canWrite} />
 
 			<SettingsSection id="organization-danger" title="Danger zone">
+				{withResources.isError && (
+					<PartialError
+						title="Couldn’t check the workspaces"
+						detail="Whether any still have resources is unknown, so deletion is blocked."
+						error={withResources.error}
+						onRetry={withResources.refetch}
+					/>
+				)}
 				<DangerZone
 					title={
 						<>
 							Delete <InlineCode>{org.name}</InlineCode>
 						</>
 					}
-					description={subtitle}
+					description={subtitle()}
 					warn={withResCount > 0}
 					actionLabel="Delete organization"
-					blockedReason={blockedReason}
+					blockedReason={blockedReason()}
 					onAction={() => {
 						setDeleteOpen(true);
 					}}

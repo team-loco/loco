@@ -50,7 +50,7 @@ const deleteButton = () => page.getByRole("button", { name: "Delete organization
 
 test("a failed resource check blocks deletion with its error until Retry succeeds", async () => {
 	const state = await renderOrgSettings((request) => request.hasResources);
-	await expect.element(page.getByText(/Workspace lookup unavailable/).first()).toBeVisible();
+	await expect.element(page.getByText("Couldn’t check the workspaces")).toBeVisible();
 	await expect.element(deleteButton()).toBeDisabled();
 	await expect.element(page.getByText("Empty workspaces are deleted with it.")).not.toBeInTheDocument();
 
@@ -71,6 +71,6 @@ test("a failed workspace count is not worded as zero in the confirmation", async
 
 test("a workspace list that failed to load shows its error instead of No workspaces match", async () => {
 	await renderOrgSettings((request) => request.pageSize !== 1 && !request.hasResources);
-	await expect.element(page.getByText(/Workspace lookup unavailable/)).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load the workspaces")).toBeVisible();
 	await expect.element(page.getByText("No workspaces match.")).not.toBeInTheDocument();
 });

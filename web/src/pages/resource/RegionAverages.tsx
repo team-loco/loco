@@ -6,7 +6,7 @@ import { CartesianGrid, ComposedChart, Line, XAxis, YAxis, usePlotArea } from "r
 
 import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
-import { Button } from "@/components/design/Button";
+import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
@@ -182,10 +182,8 @@ export function RegionAverages({
 		),
 	});
 	const loading = results.some((r) => r.isLoading);
-	const failed = regions.flatMap((region, i) => {
-		const result = results[i];
-		return result?.isError ? [{ region, result }] : [];
-	});
+	const failedRegions = new Set(regions.filter((_, i) => results[i]?.isError));
+	const failedResults = results.filter((r) => r.isError);
 	const data = usageRows(
 		regions.map((region, i) => ({ region, values: results[i]?.data ?? [] })),
 		resourceId,
@@ -203,6 +201,12 @@ export function RegionAverages({
 	const limitNumber = limit === undefined ? "" : axisNumber(limit, axisScale);
 	const limitLabel = `limit ${limitNumber} ${axisScale.unit}`;
 	const latest = (region: string) => data.findLast((row) => row[region] !== undefined)?.[region];
+	const legendValue = (region: string, value: number | undefined) =>
+		failedRegions.has(region) ? (
+			<span className="ml-1.5 text-[12px] text-bad-fg">Failed to load</span>
+		) : (
+			<span className="ml-1.5 font-mono text-[12px] text-foreground">{value === undefined ? "—" : format(value)}</span>
+		);
 	const config = Object.fromEntries(
 		regions.map((region, i) => [region, { label: region, color: `var(--series-${i.toString()})` }]),
 	);
@@ -223,37 +227,24 @@ export function RegionAverages({
 								style={{ backgroundColor: `var(--series-${i.toString()})` }}
 							/>
 							<span className="font-mono">{region}</span>
-							{!loading &&
-								(results[i]?.isError ? (
-									<span className="ml-1.5 text-[12px] text-bad-fg">Failed to load</span>
-								) : (
-									<span className="ml-1.5 font-mono text-[12px] text-foreground">
-										{value === undefined ? "—" : format(value)}
-									</span>
-								))}
+							{!loading && legendValue(region, value)}
 						</span>
 					);
 				})}
 			</div>
-			{failed.length > 0 && (
-				<div role="alert" className="flex flex-wrap items-center gap-3 text-[12.5px] text-bad-fg">
-					<span>Failed to load metrics for {failed.map(({ region }) => region).join(", ")}.</span>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => {
-							for (const { result } of failed) void result.refetch();
-						}}
-					>
-						Retry
-					</Button>
-				</div>
+			{failedResults.length > 0 && (
+				<PartialError
+					title={`Couldn’t load metrics for ${[...failedRegions].join(", ")}`}
+					detail="Their values are missing or out of date."
+					error={failedResults[0]?.error}
+					onRetry={async () => await Promise.all(failedResults.map(async (r) => await r.refetch()))}
+				/>
 			)}
 			{loading ? (
 				<Skeleton className="h-[170px] w-full" />
 			) : data.length === 0 ? (
 				<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
-					{failed.length > 0 ? "Failed to load metrics" : "No data in this range"}
+					{results.some((r) => r.error !== null) ? "Failed to load metrics" : "No data in this range"}
 				</div>
 			) : (
 				<ChartContainer
