@@ -802,16 +802,12 @@ func newSourceSweepConfig() sweepers.SourceSweepConfig {
 	}
 }
 
-func newSourceBucket(cfg sourcebucket.Config) (service.SourceBucket, error) {
+func newSourceBucket(cfg sourcebucket.Config) service.SourceBucket {
 	if cfg.Bucket == "" {
 		slog.Warn("LOCO_SOURCE_BUCKET is not set; builds are disabled")
-		return nil, nil
+		return nil
 	}
-	bucket, err := sourcebucket.New(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("source bucket: %w", err)
-	}
-	return bucket, nil
+	return sourcebucket.New(cfg)
 }
 
 func newImageRegistry(cfg registryclient.Config, retention int32) (sweepers.ImageRegistry, error) {

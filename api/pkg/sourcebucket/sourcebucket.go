@@ -93,11 +93,7 @@ type Bucket struct {
 	bucket    string
 }
 
-func New(cfg Config) (*Bucket, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-
+func New(cfg Config) *Bucket {
 	creds := credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, "")
 	endpoint := cfg.Endpoint
 	httpClient := newTracedClient()
@@ -119,7 +115,7 @@ func New(cfg Config) (*Bucket, error) {
 		client:    client,
 		presigner: presigner,
 		bucket:    cfg.Bucket,
-	}, nil
+	}
 }
 
 func (b *Bucket) PresignPut(ctx context.Context, key string, size int64, ttl time.Duration) (string, error) {

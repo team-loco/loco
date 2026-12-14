@@ -402,10 +402,7 @@ func newDeps(
 	)
 	clusterSilentAfter := service.ClusterSilentAfter(ac.HeartbeatInterval)
 
-	sourceBucket, err := newSourceBucket(ac.SourceBucket)
-	if err != nil {
-		return nil, err
-	}
+	sourceBucket := newSourceBucket(ac.SourceBucket)
 	if ac.RegistryHost == "" {
 		slog.Warn("LOCO_REGISTRY_HOST is not set; builds are disabled")
 	}

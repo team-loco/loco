@@ -19,16 +19,13 @@ const (
 )
 
 func TestPresignPutUsesVirtualHostedStyle(t *testing.T) {
-	bucket, err := New(Config{
+	bucket := New(Config{
 		Endpoint:        "https://storage.example.com",
 		Bucket:          testBucket,
 		Region:          "auto",
 		AccessKeyID:     testAccessKeyID,
 		SecretAccessKey: testSecretKey,
 	})
-	if err != nil {
-		t.Fatalf("new bucket: %v", err)
-	}
 
 	ctx := context.Background()
 	raw, err := bucket.PresignPut(ctx, "sources/abc.tar.gz", 1234, 15*time.Minute)
@@ -62,7 +59,7 @@ func TestPresignPutUsesVirtualHostedStyle(t *testing.T) {
 }
 
 func TestPresignGetUsesPathStyleWhenForced(t *testing.T) {
-	bucket, err := New(Config{
+	bucket := New(Config{
 		Endpoint:        "http://10.0.0.5:7070",
 		Bucket:          testBucket,
 		Region:          "us-east-1",
@@ -70,9 +67,6 @@ func TestPresignGetUsesPathStyleWhenForced(t *testing.T) {
 		SecretAccessKey: testSecretKey,
 		ForcePathStyle:  true,
 	})
-	if err != nil {
-		t.Fatalf("new bucket: %v", err)
-	}
 
 	ctx := context.Background()
 	raw, err := bucket.PresignGet(ctx, "sources/abc.tar.gz", time.Hour)
@@ -96,15 +90,15 @@ func TestPresignGetUsesPathStyleWhenForced(t *testing.T) {
 	}
 }
 
-func TestNewRejectsPartialConfig(t *testing.T) {
-	if _, err := New(Config{Bucket: testBucket}); err == nil {
+func TestValidateRejectsPartialConfig(t *testing.T) {
+	if err := (Config{Bucket: testBucket}).Validate(); err == nil {
 		t.Fatal("a bucket without credentials was accepted")
 	}
 }
 
 func newTestBucket(t *testing.T, endpoint string) *Bucket {
 	t.Helper()
-	bucket, err := New(Config{
+	return New(Config{
 		Endpoint:        endpoint,
 		Bucket:          testBucket,
 		Region:          "auto",
@@ -112,10 +106,6 @@ func newTestBucket(t *testing.T, endpoint string) *Bucket {
 		SecretAccessKey: testSecretKey,
 		ForcePathStyle:  true,
 	})
-	if err != nil {
-		t.Fatalf("new bucket: %v", err)
-	}
-	return bucket
 }
 
 func TestBucketPropagatesTraceContext(t *testing.T) {
