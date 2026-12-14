@@ -45,18 +45,18 @@ test("structured log previews color scalar types and retain query matches", () =
 	expect(html).toContain(">status</mark>");
 });
 
+/** The body as text with each highlight in brackets. */
+function marked(body: string, words: string[]): string {
+	return renderBody(body, words).replace(/<mark[^>]*>(.*?)<\/mark>/g, "[$1]");
+}
+
 test("search highlights mark whole words, ignoring the case of A to Z only", () => {
-	expect(renderBody("CAFÉ café", ["café"])).toBe(
-		'CAFÉ <mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">café</mark>',
-	);
-	expect(renderBody("\u212A k", ["k"])).toBe(
-		'\u212A <mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">k</mark>',
-	);
+	expect(marked("CAFÉ café", ["café"])).toBe("CAFÉ [café]");
+	expect(marked("\u212A k", ["k"])).toBe("\u212A [k]");
 });
 
 test("search highlights mark whole words", () => {
-	const html = renderBody("Timeout after timeouts; 100% of 1000%; café_東京", ["timeout", "100%", "東京"]);
-	expect(html).toBe(
-		'<mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">Timeout</mark> after timeouts; <mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">100%</mark> of 1000%; café_<mark class="rounded-[2px] bg-[rgba(234,179,8,0.35)] px-px text-inherit">東京</mark>',
+	expect(marked("Timeout after timeouts; 100% of 1000%; café_東京", ["timeout", "100%", "東京"])).toBe(
+		"[Timeout] after timeouts; [100%] of 1000%; café_[東京]",
 	);
 });
