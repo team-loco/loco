@@ -92,8 +92,7 @@ Examples:
 	cmdutil.AddWorkspaceFlags(cmd)
 	cmdutil.AddEnvironmentFlag(cmd)
 	cmd.Flags().String("region", "", "Only runs in this region")
-	cmd.Flags().StringSlice("status", nil,
-		"Only runs with these results: pending, running, succeeded, failed, timed-out, canceled, missed")
+	cmd.Flags().StringSlice("status", nil, "Only runs with these results: "+strings.Join(runStatuses, ", "))
 	cmd.Flags().Int32("limit", defaultRunsLimit, "Most runs to list, up to 200")
 	cmdutil.AddOutputFlag(cmd)
 	return cmd
@@ -114,15 +113,35 @@ func listRunsRequest(cmd *cobra.Command) (*resourcev1.ListJobRunsRequest, error)
 	}
 	req := &resourcev1.ListJobRunsRequest{Region: region, PageSize: limit}
 	for _, status := range statuses {
-		name := outcomePrefix + strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(status), "-", "_"))
-		value, known := deploymentv1.JobRunOutcome_value[name]
-		if !known || value == 0 {
-			return nil, fmt.Errorf("%w %q: use pending, running, succeeded, failed, timed-out or canceled",
-				errUnknownOutcome, status)
+		outcome, err := parseOutcome(status)
+		if err != nil {
+			return nil, err
 		}
-		req.Outcomes = append(req.Outcomes, deploymentv1.JobRunOutcome(value))
+		req.Outcomes = append(req.Outcomes, outcome)
 	}
 	return req, nil
+}
+
+// runStatuses are the --status values, one per run outcome.
+var runStatuses = outcomeStatuses()
+
+func outcomeStatuses() []string {
+	values := deploymentv1.JobRunOutcome(0).Descriptor().Values()
+	statuses := make([]string, 0, values.Len()-1)
+	for i := 1; i < values.Len(); i++ {
+		name := strings.TrimPrefix(string(values.Get(i).Name()), outcomePrefix)
+		statuses = append(statuses, strings.ToLower(strings.ReplaceAll(name, "_", "-")))
+	}
+	return statuses
+}
+
+func parseOutcome(status string) (deploymentv1.JobRunOutcome, error) {
+	name := outcomePrefix + strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(status), "-", "_"))
+	value, known := deploymentv1.JobRunOutcome_value[name]
+	if !known || value == 0 {
+		return 0, fmt.Errorf("%w %q: use one of %s", errUnknownOutcome, status, strings.Join(runStatuses, ", "))
+	}
+	return deploymentv1.JobRunOutcome(value), nil
 }
 
 // getRun returns the run with its attempts, refusing a run of another resource.
