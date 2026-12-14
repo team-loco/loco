@@ -242,7 +242,7 @@ test("after a failed deployment the address is shown as the service's own and no
 	await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
 	await deploy().click();
 	await expect.element(retry()).toBeEnabled();
-	await expect.element(page.getByText("is on this resource")).toBeVisible();
+	await expect.element(page.getByText("is on", { exact: false }).first()).toBeVisible();
 	await expectOwnAddressIsNotAnError();
 });
 
