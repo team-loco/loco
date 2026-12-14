@@ -154,7 +154,10 @@
 {{- end -}}
 {{- $components := dict .root.Values.controller.name "loco-controller" "loco-build-controller" "loco-build-controller" -}}
 {{- $_ := set $config.processors "transform/platform_component" (include "loco-worker.componentTransform" $components | fromYaml) -}}
-{{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/platform" $podIdentity "transform/platform_component" "transform/replica" "resource/platform")) -}}
+{{/* The object store exports hundreds of series per bucket; Loco reads each bucket's usage and the pool's health. */}}
+{{- $objectStoreMetrics := "^rustfs_(bucket_usage_(usage_bytes|objects_total|quota_bytes)|cluster_health_drives_(online|offline)_count|cluster_erasure_set_(read|write)_health|cluster_capacity_(usable_total|free)_bytes)$" -}}
+{{- $_ := set $config.processors "filter/object_store" (dict "error_mode" "propagate" "metric_conditions" (list (printf "resource.attributes[\"rustfs.node\"] != nil and not IsMatch(metric.name, %s)" ($objectStoreMetrics | toJson)))) -}}
+{{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/object_store" "filter/platform" $podIdentity "transform/platform_component" "transform/replica" "resource/platform")) -}}
 {{- if eq $platformExporter $exporterName -}}
 {{/* The platform pipeline stores node, cluster and platform-namespace metrics; the application pipeline keeps the rest. */}}
 {{- $_ := set $config.processors "filter/platform_copies" (dict "error_mode" "propagate" "metric_conditions" (list (printf "resource.attributes[\"k8s.namespace.name\"] == nil or IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson)))) -}}

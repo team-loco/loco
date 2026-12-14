@@ -1,0 +1,341 @@
+// Package rustfs speaks the parts of the S3 and RustFS admin APIs that keep one bucket, its users
+// and its policy in a shared RustFS pool.
+package rustfs
+
+import (
+	"bytes"
+	"context"
+	"crypto/md5" //nolint:gosec // S3 requires Content-MD5 on lifecycle writes.
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+const (
+	adminPrefix      = "/rustfs/admin/v3"
+	signingService   = "s3"
+	headerSHA256     = "X-Amz-Content-Sha256"
+	headerMD5        = "Content-MD5"
+	headerType       = "Content-Type"
+	headerForce      = "X-Rustfs-Force-Delete"
+	typeJSON         = "application/json"
+	typeXML          = "application/xml"
+	enabled          = "enabled"
+	unknownCode      = "unknown"
+	policyVersion    = "2012-10-17"
+	statementAllow   = "Allow"
+	ruleEnabled      = "Enabled"
+	ruleIDFormat     = "expire-%d"
+	abortRuleID      = "abort-incomplete-uploads"
+	quotaHard        = "hard"
+	groupField       = "group"
+	bucketARNFormat  = "arn:aws:s3:::%s"
+	codeNoSuchBucket = "NoSuchBucket"
+	codeOwnedByYou   = "BucketAlreadyOwnedByYou"
+	// AbortUploadDays is how many days an unfinished multipart upload lives; its parts count against no quota.
+	AbortUploadDays = 1
+)
+
+// errorCode is the shape of an S3 error code; anything else in a response is never repeated.
+var errorCode = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
+
+// Client signs every request with one key pair, the pool's root credentials.
+type Client struct {
+	endpoint string
+	region   string
+	creds    aws.Credentials
+	signer   *v4.Signer
+	http     *http.Client
+}
+
+// New returns a client for the pool at endpoint, such as http://loco-object-store.loco.svc:9000.
+func New(endpoint, region, accessKey, secretKey string, httpClient *http.Client) *Client {
+	return &Client{
+		endpoint: strings.TrimSuffix(endpoint, "/"),
+		region:   region,
+		creds:    aws.Credentials{AccessKeyID: accessKey, SecretAccessKey: secretKey},
+		signer:   v4.NewSigner(func(o *v4.SignerOptions) { o.DisableURIPathEscaping = true }),
+		http:     httpClient,
+	}
+}
+
+// Error is a response the pool refused, with the S3 error code when it sent one. It carries no
+// path or body, so it never repeats a key into a status.
+type Error struct {
+	Status int
+	Code   string
+}
+
+func (e *Error) Error() string {
+	return strings.TrimSpace(fmt.Sprintf("rustfs answered %d %s", e.Status, e.Code))
+}
+
+// notFound reports whether err is the pool saying the thing is already gone.
+func notFound(err error) bool {
+	refused, ok := errors.AsType[*Error](err)
+	return ok && refused.Status == http.StatusNotFound
+}
+
+// CreateBucket creates the bucket, or does nothing when it already exists.
+func (c *Client) CreateBucket(ctx context.Context, bucket string) error {
+	_, err := c.do(ctx, http.MethodPut, "/"+bucket, nil, "", nil)
+	if refused, ok := errors.AsType[*Error](err); ok && refused.Code == codeOwnedByYou {
+		return nil
+	}
+	return err
+}
+
+// DeleteBucket deletes the bucket with every object and unfinished upload in it.
+func (c *Client) DeleteBucket(ctx context.Context, bucket string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/"+bucket, nil, "", http.Header{headerForce: {"true"}})
+	if refused, ok := errors.AsType[*Error](err); ok && refused.Code == codeNoSuchBucket {
+		return nil
+	}
+	return err
+}
+
+// SetQuota caps the bytes the bucket stores; a write past it is refused.
+func (c *Client) SetQuota(ctx context.Context, bucket string, quotaBytes int64) error {
+	body, err := json.Marshal(map[string]any{"quota": quotaBytes, "quotatype": quotaHard})
+	if err != nil {
+		return fmt.Errorf("encode quota: %w", err)
+	}
+	target := adminPrefix + "/set-bucket-quota?" + url.Values{"bucket": {bucket}}.Encode()
+	_, err = c.do(ctx, http.MethodPut, target, body, typeJSON, nil)
+	return err
+}
+
+// SetLifecycle makes the bucket expire exactly rules and abort uploads left unfinished for
+// AbortUploadDays.
+func (c *Client) SetLifecycle(ctx context.Context, bucket string, rules []locov1alpha1.BucketExpiryRule) error {
+	config := lifecycleConfiguration{Rules: []lifecycleRule{{
+		ID:          abortRuleID,
+		Status:      ruleEnabled,
+		AbortUpload: &abortUpload{DaysAfterInitiation: AbortUploadDays},
+	}}}
+	for i, rule := range rules {
+		config.Rules = append(config.Rules, lifecycleRule{
+			ID:         fmt.Sprintf(ruleIDFormat, i),
+			Prefix:     rule.Prefix,
+			Status:     ruleEnabled,
+			Expiration: &lifecycleExpiration{Days: rule.Days},
+		})
+	}
+	body, err := xml.Marshal(config)
+	if err != nil {
+		return fmt.Errorf("encode lifecycle: %w", err)
+	}
+	_, err = c.do(ctx, http.MethodPut, "/"+bucket+"?lifecycle", body, typeXML, nil)
+	return err
+}
+
+type lifecycleConfiguration struct {
+	XMLName xml.Name        `xml:"LifecycleConfiguration"`
+	Rules   []lifecycleRule `xml:"Rule"`
+}
+
+type lifecycleRule struct {
+	ID          string               `xml:"ID"`
+	Prefix      string               `xml:"Filter>Prefix"`
+	Status      string               `xml:"Status"`
+	Expiration  *lifecycleExpiration `xml:"Expiration,omitempty"`
+	AbortUpload *abortUpload         `xml:"AbortIncompleteMultipartUpload,omitempty"`
+}
+
+type lifecycleExpiration struct {
+	Days int32 `xml:"Days"`
+}
+
+type abortUpload struct {
+	DaysAfterInitiation int32 `xml:"DaysAfterInitiation"`
+}
+
+// PutPolicy stores the canned policy name, which allows object reads, writes, deletes, listing and
+// multipart uploads on bucket and nothing else.
+func (c *Client) PutPolicy(ctx context.Context, name, bucket string) error {
+	bucketARN := fmt.Sprintf(bucketARNFormat, bucket)
+	document := policyDocument{
+		Version: policyVersion,
+		Statement: []policyStatement{{
+			Effect: statementAllow,
+			Action: []string{
+				"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket",
+				"s3:AbortMultipartUpload", "s3:ListMultipartUploadParts", "s3:ListBucketMultipartUploads",
+			},
+			Resource: []string{bucketARN, bucketARN + "/*"},
+		}},
+	}
+	body, err := json.Marshal(document)
+	if err != nil {
+		return fmt.Errorf("encode policy: %w", err)
+	}
+	target := adminPrefix + "/add-canned-policy?" + url.Values{"name": {name}}.Encode()
+	_, err = c.do(ctx, http.MethodPut, target, body, typeJSON, nil)
+	return err
+}
+
+type policyDocument struct {
+	Version   string            `json:"Version"`
+	Statement []policyStatement `json:"Statement"`
+}
+
+type policyStatement struct {
+	Effect   string   `json:"Effect"`
+	Action   []string `json:"Action"`
+	Resource []string `json:"Resource"`
+}
+
+// RemovePolicy deletes the canned policy; a missing one is already gone.
+func (c *Client) RemovePolicy(ctx context.Context, name string) error {
+	target := adminPrefix + "/remove-canned-policy?" + url.Values{"name": {name}}.Encode()
+	_, err := c.do(ctx, http.MethodDelete, target, nil, "", nil)
+	return err
+}
+
+// PutUser creates the user or replaces its secret key.
+func (c *Client) PutUser(ctx context.Context, accessKey, secretKey string) error {
+	body, err := json.Marshal(map[string]string{"secretKey": secretKey, "status": enabled})
+	if err != nil {
+		return fmt.Errorf("encode user: %w", err)
+	}
+	target := adminPrefix + "/add-user?" + url.Values{"accessKey": {accessKey}}.Encode()
+	_, err = c.do(ctx, http.MethodPut, target, body, typeJSON, nil)
+	return err
+}
+
+// RemoveUser deletes the user, which also leaves its group; its keys stop working at once.
+func (c *Client) RemoveUser(ctx context.Context, accessKey string) error {
+	target := adminPrefix + "/remove-user?" + url.Values{"accessKey": {accessKey}}.Encode()
+	_, err := c.do(ctx, http.MethodDelete, target, nil, "", nil)
+	if notFound(err) {
+		return nil
+	}
+	return err
+}
+
+// AddGroupMembers adds the users to the group, creating it when it does not exist.
+func (c *Client) AddGroupMembers(ctx context.Context, group string, members []string) error {
+	return c.updateGroup(ctx, group, members, false)
+}
+
+// RemoveGroup deletes the group, which must have no members left.
+func (c *Client) RemoveGroup(ctx context.Context, group string) error {
+	err := c.updateGroup(ctx, group, []string{}, true)
+	if notFound(err) {
+		return nil
+	}
+	return err
+}
+
+func (c *Client) updateGroup(ctx context.Context, group string, members []string, remove bool) error {
+	body, err := json.Marshal(map[string]any{
+		groupField: group, "members": members, "groupStatus": enabled, "isRemove": remove,
+	})
+	if err != nil {
+		return fmt.Errorf("encode group: %w", err)
+	}
+	_, err = c.do(ctx, http.MethodPut, adminPrefix+"/update-group-members", body, typeJSON, nil)
+	return err
+}
+
+// GroupMembers returns the group's users; a missing group has none.
+func (c *Client) GroupMembers(ctx context.Context, group string) ([]string, error) {
+	target := adminPrefix + "/group?" + url.Values{groupField: {group}}.Encode()
+	body, err := c.do(ctx, http.MethodGet, target, nil, "", nil)
+	if notFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var description struct {
+		Members []string `json:"members"`
+	}
+	if err := json.Unmarshal(body, &description); err != nil {
+		return nil, fmt.Errorf("decode group: %w", err)
+	}
+	return description.Members, nil
+}
+
+// AttachGroupPolicy grants the group's users the canned policy.
+func (c *Client) AttachGroupPolicy(ctx context.Context, policy, group string) error {
+	body, err := json.Marshal(map[string]any{"policies": []string{policy}, groupField: group})
+	if err != nil {
+		return fmt.Errorf("encode attachment: %w", err)
+	}
+	_, err = c.do(ctx, http.MethodPost, adminPrefix+"/idp/builtin/policy/attach", body, typeJSON, nil)
+	return err
+}
+
+// do sends a request to path, which carries its query already encoded.
+func (c *Client) do(
+	ctx context.Context,
+	method, path string,
+	body []byte,
+	contentType string,
+	header http.Header,
+) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("build request: %w", err)
+	}
+	maps.Copy(req.Header, header)
+	if contentType != "" {
+		req.Header.Set(headerType, contentType)
+		digest := md5.Sum(body) //nolint:gosec // S3 requires Content-MD5 on lifecycle writes.
+		req.Header.Set(headerMD5, base64.StdEncoding.EncodeToString(digest[:]))
+	}
+	sum := sha256.Sum256(body)
+	payloadHash := hex.EncodeToString(sum[:])
+	req.Header.Set(headerSHA256, payloadHash)
+	err = c.signer.SignHTTP(ctx, c.creds, req, payloadHash, signingService, c.region, time.Now())
+	if err != nil {
+		return nil, fmt.Errorf("sign request: %w", err)
+	}
+	resp, err := c.http.Do(req)
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		// The request URL can hold an access key; keep only why it failed.
+		return nil, fmt.Errorf("reach rustfs: %w", failed.Err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reach rustfs: %w", err)
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read response: %w", err)
+	}
+	if resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, responseError(resp.StatusCode, respBody)
+	}
+	return respBody, nil
+}
+
+func responseError(status int, body []byte) *Error {
+	var s3 struct {
+		Code string `xml:"Code"`
+	}
+	if xml.Unmarshal(body, &s3) != nil || s3.Code == "" {
+		return &Error{Status: status}
+	}
+	if !errorCode.MatchString(s3.Code) {
+		return &Error{Status: status, Code: unknownCode}
+	}
+	return &Error{Status: status, Code: s3.Code}
+}

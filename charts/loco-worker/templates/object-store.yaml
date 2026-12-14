@@ -1,0 +1,315 @@
+{{- if .Values.objectStore.enabled }}
+{{- if not (include "loco-worker.runsApps" .) }}
+{{- fail "objectStore.enabled needs cluster.role apps or all: the Placement controller creates its buckets" }}
+{{- end }}
+{{- $store := .Values.objectStore }}
+{{- $name := include "loco-worker.objectStore" . }}
+{{- $nodes := int $store.nodes }}
+{{- $disks := int $store.disksPerNode }}
+{{- $port := include "loco-worker.objectStorePort" . }}
+{{- $peers := printf "%s-nodes" $name }}
+{{- $volumes := "/data0" }}
+{{- if or (gt $nodes 1) (gt $disks 1) }}
+{{- $hosts := printf "%s-0" $name }}
+{{- if gt $nodes 1 }}
+{{- $hosts = printf "%s-{0...%d}" $name (sub $nodes 1) }}
+{{- end }}
+{{- $paths := "/data0" }}
+{{- if gt $disks 1 }}
+{{- $paths = printf "/data{0...%d}" (sub $disks 1) }}
+{{- end }}
+{{- $volumes = printf "http://%s.%s.%s.svc.cluster.local:%s%s" $hosts $peers .Release.Namespace $port $paths }}
+{{- end }}
+{{- $domains := list }}
+{{- range .Values.global.domain.apps }}
+{{- $domains = append $domains (include "loco-worker.objectStoreDomain" (list $ .)) }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $peers }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "loco-worker.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  # Pool members find each other before any of them is ready.
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: s3
+      port: {{ $port }}
+      targetPort: s3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "loco-worker.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: s3
+      port: {{ $port }}
+      targetPort: s3
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "loco-worker.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  serviceName: {{ $peers }}
+  replicas: {{ $nodes }}
+  # A distributed pool forms only once every member is up, so all start together.
+  podManagementPolicy: Parallel
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "loco-worker.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ $name }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        {{- include "loco-worker.spreadByNode" (dict "app.kubernetes.io/name" $name) | nindent 8 }}
+      containers:
+        - name: rustfs
+          image: {{ printf "%s:%s" $store.image.repository $store.image.tag | quote }}
+          env:
+            - name: RUSTFS_VOLUMES
+              value: {{ $volumes | quote }}
+            - name: RUSTFS_ADDRESS
+              value: {{ printf ":%s" $port | quote }}
+            - name: RUSTFS_SERVER_DOMAINS
+              value: {{ join "," $domains | quote }}
+            - name: RUSTFS_REGION
+              value: {{ .Values.global.region | quote }}
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-root" $name }}
+                  key: accessKey
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-root" $name }}
+                  key: secretKey
+            # S3 is the only way in: the console and the file protocols stay off.
+            - name: RUSTFS_CONSOLE_ENABLE
+              value: "false"
+            - name: RUSTFS_FTP_ENABLE
+              value: "false"
+            - name: RUSTFS_FTPS_ENABLE
+              value: "false"
+            - name: RUSTFS_SFTP_ENABLE
+              value: "false"
+            - name: RUSTFS_WEBDAV_ENABLE
+              value: "false"
+            - name: RUSTFS_API_STALE_UPLOADS_EXPIRY
+              value: {{ $store.staleUploadsExpiry | quote }}
+            - name: RUSTFS_API_STALE_UPLOADS_CLEANUP_INTERVAL
+              value: {{ $store.staleUploadsCleanupInterval | quote }}
+            # An empty log directory sends logs to stdout, where the node collector reads them.
+            - name: RUSTFS_OBS_LOG_DIRECTORY
+              value: ""
+            - name: RUSTFS_OBS_LOGGER_LEVEL
+              value: {{ $store.logLevel | quote }}
+            - name: RUSTFS_OBS_LOGS_EXPORT_ENABLED
+              value: "false"
+            - name: RUSTFS_OBS_TRACES_EXPORT_ENABLED
+              value: "false"
+            - name: RUSTFS_OBS_SERVICE_NAME
+              value: {{ $name | quote }}
+            {{- if .Values.global.platformTelemetry.enabled }}
+            - name: RUSTFS_OBS_ENDPOINT
+              value: {{ include "loco-worker.platformOTLPEndpoint" . | quote }}
+            - name: RUSTFS_OBS_METER_INTERVAL
+              value: {{ $store.metricsIntervalSeconds | quote }}
+            {{- else }}
+            - name: RUSTFS_OBS_METRICS_EXPORT_ENABLED
+              value: "false"
+            {{- end }}
+          ports:
+            - name: s3
+              containerPort: {{ $port }}
+              protocol: TCP
+          # /health/ready waits for IAM to load every user, so a ready pod serves every bucket's keys.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: s3
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: s3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: s3
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml $store.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            {{- range $disk := until $disks }}
+            - name: {{ printf "data%d" $disk }}
+              mountPath: {{ printf "/data%d" $disk }}
+            {{- end }}
+  volumeClaimTemplates:
+    {{- range $disk := until $disks }}
+    - metadata:
+        name: {{ printf "data%d" $disk }}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with $store.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $store.diskSize | quote }}
+    {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+---
+# The admin API shares the S3 port, so the controller and the gateway reach the same port; the root
+# credentials, which only the controller reads, are what guard the admin API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: loco-controller
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ $name }}
+      ports:
+        - protocol: TCP
+          port: {{ $port }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ $name }}
+      ports:
+        - protocol: TCP
+          port: {{ $port }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- if .Values.global.platformTelemetry.enabled }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ index .Values "clusterCollector" "namespaceOverride" }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cluster-collector
+      ports:
+        - protocol: TCP
+          port: {{ include "loco-worker.platformOTLPPort" . }}
+    {{- end }}
+---
+# Every bucket's virtual-hosted name, <bucket>.s3.<region>.<apps domain>, reaches the pool over HTTPS only.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    {{- range $index, $domain := .Values.global.domain.apps }}
+    - name: {{ include "loco-worker.gateway" $ }}
+      sectionName: {{ printf "https-s3-%d" $index }}
+    {{- end }}
+  hostnames:
+    {{- range $domains }}
+    - {{ printf "*.%s" . | quote }}
+    {{- end }}
+  rules:
+    - filters:
+        # RustFS takes the bucket from the Host header, which Envoy passes on unchanged; a client's
+        # forwarding headers never reach it.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-Forwarded-Host, Forwarded]
+      backendRefs:
+        - name: {{ $name }}
+          port: {{ $port }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ $name }}
+  timeout:
+    http:
+      requestTimeout: {{ $store.route.requestTimeout | quote }}
+      streamIdleTimeout: {{ $store.route.streamIdleTimeout | quote }}
+{{- end }}

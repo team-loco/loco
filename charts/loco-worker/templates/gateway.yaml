@@ -53,6 +53,21 @@ spec:
               - key: loco.io/app
                 operator: In
                 values: ["true", fallback]
+    {{- if $.Values.objectStore.enabled }}
+    - name: https-s3-{{ $index }}
+      hostname: {{ printf "*.%s" (include "loco-worker.objectStoreDomain" (list $ $domain)) | quote }}
+      protocol: HTTPS
+      port: {{ include "loco-worker.gatewayHTTPSPort" $ }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ include "loco-worker.objectStoreTLSSecret" (list $ $domain) }}
+            kind: Secret
+            group: ""
+    {{- end }}
     {{- end }}
 {{- $collectorService := include "loco-worker.collectorService" . }}
 {{- $collectorNamespace := include "loco-worker.observabilityNamespace" . }}

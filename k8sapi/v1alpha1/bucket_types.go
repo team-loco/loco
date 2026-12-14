@@ -1,7 +1,11 @@
 package v1alpha1
 
-// ResourceTypeBucket is the Type of a Placement that serves one S3 bucket.
-const ResourceTypeBucket = "BUCKET"
+const (
+	// ResourceTypeBucket is the Type of a Placement that serves one S3 bucket.
+	ResourceTypeBucket = "BUCKET"
+	// FinalizerBucketCleanup holds a bucket Placement until the controller removes its pool state.
+	FinalizerBucketCleanup = "loco.io/bucket-cleanup"
+)
 
 // BucketSpec is one S3 bucket in the cluster's shared object store, with its own user whose
 // keys arrive in the env Secret EnvSecretRef names.

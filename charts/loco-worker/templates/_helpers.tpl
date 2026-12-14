@@ -158,3 +158,29 @@ app.kubernetes.io/name: loco-build-controller
   value: "service.instance.id=$(LOCO_POD_UID),loco.replica=$(LOCO_POD_NAME),k8s.namespace.name={{ .root.Release.Namespace }}"
 {{- end -}}
 {{- end -}}
+
+{{- define "loco-worker.objectStore" -}}
+loco-object-store
+{{- end -}}
+
+{{- define "loco-worker.objectStorePort" -}}
+9000
+{{- end -}}
+
+{{/* The pool's S3 domain under one apps domain: s3.<region>.<apps domain>; buckets are its subdomains. */}}
+{{- define "loco-worker.objectStoreDomain" -}}
+{{- $root := index . 0 -}}
+{{- $region := $root.Values.global.region -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $region) -}}
+{{- fail (printf "objectStore.enabled needs global.region to be one DNS label, such as us-ca-1; got %q" $region) -}}
+{{- end -}}
+{{- printf "s3.%s.%s" $region (index . 1) -}}
+{{- end -}}
+
+{{- define "loco-worker.objectStoreCertificate" -}}
+{{- printf "%s-s3-%s" (index . 0).Release.Name (index . 1) -}}
+{{- end -}}
+
+{{- define "loco-worker.objectStoreTLSSecret" -}}
+{{- default (printf "%s-tls" (include "loco-worker.objectStoreCertificate" .)) (index . 0).Values.certManager.existingTLSSecret -}}
+{{- end -}}

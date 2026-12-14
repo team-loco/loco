@@ -1,0 +1,161 @@
+import pytest
+from helpers import (
+    RELEASE_NAMESPACE,
+    collector_relays,
+    post_otlp,
+    read_output,
+    render_chart,
+    run_collector,
+)
+from test_route_tenancy import GATEWAY_LABEL, SIGNALS, TIME, attributes, flatten
+
+READ = [
+    "rustfs_bucket_usage_usage_bytes",
+    "rustfs_bucket_usage_objects_total",
+    "rustfs_bucket_usage_quota_bytes",
+    "rustfs_cluster_health_drives_online_count",
+    "rustfs_cluster_health_drives_offline_count",
+    "rustfs_cluster_erasure_set_write_health",
+    "rustfs_cluster_capacity_free_bytes",
+]
+UNREAD = [
+    "rustfs_cluster_usage_buckets_object_size_distribution",
+    "rustfs_scanner_buckets_scanned_total",
+    "rustfs_s3_http_requests_total",
+]
+POOL = {"service.name": "loco-object-store", "rustfs.node": "loco-object-store-0"}
+CONTROLLER = {"service.name": "loco-controller"}
+
+SIGNATURE = "906e110824e451ceb1e2c0142c254dbe2ae2ba0713cd76ca2c31897799e3229f"
+ACCESS_KEY = "appuserkey1"
+SIGNED_PATH = (
+    "/report.pdf?partNumber=2"
+    "&X-Amz-Algorithm=AWS4-HMAC-SHA256"
+    f"&X-Amz-Credential={ACCESS_KEY}%2F20261209%2Fus-ca-1%2Fs3%2Faws4_request"
+    "&X-Amz-Date=20261209T080046Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host"
+    f"&X-Amz-Signature={SIGNATURE}"
+)
+BUCKET_HOST = "uploads.s3.local-1.onloco.app"
+POOL_ROUTE = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/0/match/0/*_s3_local-1_onloco_app"
+APP_ROUTE = (
+    "httproute/loco-ws-env-a/resource-r1-route/rule/0/match/0/storefront_onloco_app"
+)
+
+
+def pipeline(signal, processors, names):
+    return {
+        "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
+        "processors": {name: processors[name] for name in names},
+        "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
+        "service": {
+            "pipelines": {
+                signal: {
+                    "receivers": ["otlp"],
+                    "processors": names,
+                    "exporters": ["file"],
+                }
+            }
+        },
+    }
+
+
+def resource_metrics(resource, names):
+    return {
+        "resource": {"attributes": attributes(resource)},
+        "scopeMetrics": [
+            {
+                "metrics": [
+                    {
+                        "name": name,
+                        "gauge": {"dataPoints": [{"asInt": "1", "timeUnixNano": TIME}]},
+                    }
+                    for name in names
+                ]
+            }
+        ],
+    }
+
+
+@pytest.fixture(scope="module")
+def kept_metrics(tmp_path_factory):
+    """Send the pool's read and unread metrics and a controller metric through the cluster collector's filter."""
+    relays = collector_relays(render_chart("loco-worker", {}))
+    processors = relays["cluster-collector"]["processors"]
+    config = pipeline("metrics", processors, ["filter/object_store"])
+    payload = {
+        "resourceMetrics": [
+            resource_metrics(POOL, READ + UNREAD),
+            resource_metrics(CONTROLLER, UNREAD[:1]),
+        ]
+    }
+    with run_collector(
+        tmp_path_factory.mktemp("object-store-metrics"), config, "cluster-collector"
+    ) as collector:
+        post_otlp(collector, "metrics", payload)
+        received = read_output(
+            collector,
+            lambda document: [
+                (
+                    flatten(resource["resource"]["attributes"])["service.name"],
+                    metric["name"],
+                )
+                for resource in document["resourceMetrics"]
+                for scope in resource["scopeMetrics"]
+                for metric in scope["metrics"]
+            ],
+            len(READ) + 1,
+        )
+    kept = {}
+    for service, name in received:
+        kept.setdefault(service, set()).add(name)
+    return kept
+
+
+def test_the_pool_keeps_only_bucket_usage_and_health(kept_metrics):
+    assert kept_metrics["loco-object-store"] == set(READ), kept_metrics
+
+
+def test_other_platform_metrics_pass_whatever_their_name(kept_metrics):
+    assert kept_metrics["loco-controller"] == set(UNREAD[:1]), kept_metrics
+
+
+@pytest.fixture(scope="module")
+def gateway_logs(worker_relays, tmp_path_factory):
+    """Send the gateway's access logs of a bucket request and an app request through tenancy."""
+    _, payload, records = SIGNALS["logs"]
+    processors = worker_relays["workload-collector"]["processors"]
+    config = pipeline(
+        "logs", processors, ["transform/envoy_tenancy", "groupbyattrs/tenancy"]
+    )
+    resource = {"attributes": attributes({GATEWAY_LABEL: "loco"})}
+    with run_collector(
+        tmp_path_factory.mktemp("gateway-logs"), config, "workload-collector"
+    ) as collector:
+        for route, host in [
+            (POOL_ROUTE, BUCKET_HOST),
+            (APP_ROUTE, "storefront.onloco.app"),
+        ]:
+            record = attributes(
+                {"route_name": route, "authority": host, "path": SIGNED_PATH}
+            )
+            post_otlp(collector, "logs", payload(resource, record))
+        received = read_output(collector, records, 2)
+    return {
+        flatten(record["attributes"])["authority"]: (
+            flatten(resource["attributes"]),
+            flatten(record["attributes"]),
+        )
+        for resource, record in received
+    }
+
+
+def test_bucket_access_logs_go_to_the_platform_with_their_host(gateway_logs):
+    resource, record = gateway_logs[BUCKET_HOST]
+    assert resource.get("loco.telemetry.scope") == "platform", resource
+    assert record["authority"] == BUCKET_HOST, record
+
+
+def test_app_access_logs_stay_with_their_workspace(gateway_logs):
+    resource, _ = gateway_logs["storefront.onloco.app"]
+    assert "loco.telemetry.scope" not in resource, resource
+    assert resource.get("loco.resource.id") == "r1", resource

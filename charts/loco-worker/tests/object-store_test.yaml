@@ -1,0 +1,302 @@
+suite: object store
+release:
+  name: loco-worker
+  namespace: loco-system
+values:
+  - ../ci/default-values.yaml
+set:
+  objectStore.enabled: true
+templates:
+  - templates/object-store.yaml
+  - templates/gateway.yaml
+  - templates/cm-cert.yaml
+  - templates/controller/deployment.yaml
+  - templates/collectors/platform-otlp.yaml
+tests:
+  - it: runs no pool unless enabled
+    set:
+      objectStore.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/object-store.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE_ENDPOINT, value: "http://loco-object-store.loco-system.svc:9000"}
+        template: templates/controller/deployment.yaml
+
+  - it: forms a four-node pool that starts together and spreads across nodes
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 4
+      - equal:
+          path: spec.podManagementPolicy
+          value: Parallel
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSTFS_VOLUMES
+            value: http://loco-object-store-{0...3}.loco-object-store-nodes.loco-system.svc.cluster.local:9000/data0
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].topologyKey
+          value: kubernetes.io/hostname
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value: {whenDeleted: Retain, whenScaled: Retain}
+
+  - it: lets pool members find each other before they are ready
+    template: templates/object-store.yaml
+    documentSelector: {path: metadata.name, value: loco-object-store-nodes}
+    asserts:
+      - equal:
+          path: spec.publishNotReadyAddresses
+          value: true
+      - equal:
+          path: spec.clusterIP
+          value: None
+
+  - it: gives each disk its own volume of the operator's size and class
+    set:
+      objectStore.nodes: 1
+      objectStore.disksPerNode: 4
+      objectStore.diskSize: 500Gi
+      objectStore.storageClassName: fast-ssd
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSTFS_VOLUMES
+            value: http://loco-object-store-0.loco-object-store-nodes.loco-system.svc.cluster.local:9000/data{0...3}
+      - lengthEqual:
+          path: spec.volumeClaimTemplates
+          count: 4
+      - equal:
+          path: spec.volumeClaimTemplates[3].spec
+          value:
+            accessModes: [ReadWriteOnce]
+            storageClassName: fast-ssd
+            resources: {requests: {storage: 500Gi}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: data3, mountPath: /data3}
+
+  - it: runs one pod with one disk for small installs
+    set:
+      objectStore.nodes: 1
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_VOLUMES, value: /data0}
+
+  - it: meets Pod Security restricted
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            fsGroup: 10001
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: {type: RuntimeDefault}
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: serves S3 only, with the root keys the controller generates
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSTFS_ACCESS_KEY
+            valueFrom: {secretKeyRef: {name: loco-object-store-root, key: accessKey}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSTFS_SECRET_KEY
+            valueFrom: {secretKeyRef: {name: loco-object-store-root, key: secretKey}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_CONSOLE_ENABLE, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_FTP_ENABLE, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_FTPS_ENABLE, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_SFTP_ENABLE, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_WEBDAV_ENABLE, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_SERVER_DOMAINS, value: "s3.local-1.onloco.app,s3.local-1.onloco.build"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_REGION, value: local-1}
+
+  - it: counts a pod ready only once it serves scoped keys
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health/ready
+
+  - it: deletes unfinished uploads within an hour
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_API_STALE_UPLOADS_EXPIRY, value: 45m}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_API_STALE_UPLOADS_CLEANUP_INTERVAL, value: 15m}
+
+  - it: exports metrics, not traces or logs, to the cluster collector
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_OBS_ENDPOINT, value: "http://cluster-collector-platform.loco-obs.svc:4318"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_OBS_TRACES_EXPORT_ENABLED, value: "false"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_OBS_LOGS_EXPORT_ENABLED, value: "false"}
+
+  - it: admits the pool's metrics to the cluster collector
+    template: templates/collectors/platform-otlp.yaml
+    documentSelector: {path: kind, value: NetworkPolicy}
+    asserts:
+      - contains:
+          path: spec.ingress[0].from[0].podSelector.matchExpressions[0].values
+          content: loco-object-store
+
+  - it: lets only the gateway, the controller and pool members reach the S3 port
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: NetworkPolicy}
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: proxy
+                      app.kubernetes.io/managed-by: envoy-gateway
+                - podSelector: {matchLabels: {app.kubernetes.io/name: loco-controller}}
+                - podSelector: {matchLabels: {app.kubernetes.io/name: loco-object-store}}
+              ports: [{protocol: TCP, port: 9000}]
+      - equal:
+          path: spec.egress[0]
+          value:
+            to: [{podSelector: {matchLabels: {app.kubernetes.io/name: loco-object-store}}}]
+            ports: [{protocol: TCP, port: 9000}]
+      - equal:
+          path: spec.egress[2].to[0].podSelector.matchLabels
+          value: {app.kubernetes.io/name: cluster-collector}
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+
+  - it: routes every bucket's host to the pool over HTTPS, dropping forwarded hosts
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: HTTPRoute}
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value: ["*.s3.local-1.onloco.app", "*.s3.local-1.onloco.build"]
+      - equal:
+          path: spec.parentRefs
+          value:
+            - {name: eg, sectionName: https-s3-0}
+            - {name: eg, sectionName: https-s3-1}
+      - equal:
+          path: spec.rules[0].filters[0].requestHeaderModifier.remove
+          value: [X-Forwarded-Host, Forwarded]
+      - equal:
+          path: spec.rules[0].backendRefs
+          value: [{name: loco-object-store, port: 9000}]
+
+  - it: lets transfers run while they keep moving
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: BackendTrafficPolicy}
+    asserts:
+      - equal:
+          path: spec.timeout.http
+          value: {requestTimeout: 0s, streamIdleTimeout: 5m}
+
+  - it: listens for bucket hosts on HTTPS with their own wildcard certificate
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: Gateway}
+    asserts:
+      - contains:
+          path: spec.listeners
+          content:
+            name: https-s3-0
+            hostname: "*.s3.local-1.onloco.app"
+            protocol: HTTPS
+            port: 443
+            allowedRoutes: {namespaces: {from: Same}}
+            tls:
+              mode: Terminate
+              certificateRefs: [{name: loco-worker-s3-onloco.app-tls, kind: Secret, group: ""}]
+      - lengthEqual:
+          path: spec.listeners
+          count: 6
+
+  - it: issues a wildcard certificate for each apps domain's bucket hosts
+    template: templates/cm-cert.yaml
+    documentSelector: {path: metadata.name, value: loco-worker-s3-onloco.build}
+    asserts:
+      - equal:
+          path: spec.dnsNames
+          value: ["*.s3.local-1.onloco.build"]
+      - equal:
+          path: spec.secretName
+          value: loco-worker-s3-onloco.build-tls
+
+  - it: refuses a region that is not one DNS label
+    set:
+      global.region: us.ca
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.region to be one DNS label"
+        template: templates/object-store.yaml
+
+  - it: tells the controller where the pool is
+    template: templates/controller/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE_ENDPOINT, value: "http://loco-object-store.loco-system.svc:9000"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE_ROOT_SECRET, value: loco-object-store-root}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE_REGION, value: local-1}

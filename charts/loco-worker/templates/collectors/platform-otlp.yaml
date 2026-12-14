@@ -40,7 +40,11 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/name
                 operator: In
-                values: [loco-agent, loco-controller, loco-build-controller]
+                {{- $senders := list "loco-agent" "loco-controller" "loco-build-controller" }}
+                {{- if .Values.objectStore.enabled }}
+                {{- $senders = append $senders (include "loco-worker.objectStore" .) }}
+                {{- end }}
+                values: {{ $senders | toJson }}
       ports:
         - protocol: TCP
           port: {{ include "loco-worker.platformOTLPPort" . }}

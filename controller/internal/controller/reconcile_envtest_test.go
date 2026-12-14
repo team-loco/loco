@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -339,7 +341,7 @@ var _ = Describe("Placement reconcile", func() {
 		rotated := []byte(`{"auths":{"registry.example.com":{}}}`)
 		pullSecret.Data = map[string][]byte{corev1.DockerConfigJsonKey: rotated}
 		Expect(k8sClient.Update(ctx, pullSecret)).To(Succeed())
-		requests := r.placementPerEnvironment(ctx, pullSecret)
+		requests := (&PlacementReconciler{Client: indexedPlacementClient()}).placementPerEnvironment(ctx, pullSecret)
 		var workspaceRequests []reconcile.Request
 		for _, req := range requests {
 			if req == firstReq || req == secondReq {
@@ -423,7 +425,8 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		Expect(r.isPullSecret(source)).To(BeTrue())
 		siblingReq := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(sibling)}
-		Expect(r.placementsForPullSecret(ctx, source)).To(ConsistOf(req, siblingReq))
+		fanout := &PlacementReconciler{Client: indexedPlacementClient(), RegistryTokenMode: true}
+		Expect(fanout.placementsForPullSecret(ctx, source)).To(ConsistOf(req, siblingReq))
 
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -636,3 +639,25 @@ var _ = Describe("Placement reconcile", func() {
 		}
 	})
 })
+
+// indexedPlacementClient reads Placements from a synced cache with the controller's index, as the
+// controller's own client does.
+func indexedPlacementClient() client.Client {
+	GinkgoHelper()
+	placements, err := cache.New(cfg, cache.Options{Scheme: k8sClient.Scheme()})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(indexPodPlacements(ctx, placements)).To(Succeed())
+	cacheCtx, stop := context.WithCancel(ctx)
+	DeferCleanup(stop)
+	go func() {
+		defer GinkgoRecover()
+		Expect(placements.Start(cacheCtx)).To(Succeed())
+	}()
+	Expect(placements.WaitForCacheSync(cacheCtx)).To(BeTrue())
+	indexed, err := client.New(cfg, client.Options{
+		Scheme: k8sClient.Scheme(),
+		Cache:  &client.CacheOptions{Reader: placements},
+	})
+	Expect(err).NotTo(HaveOccurred())
+	return indexed
+}
