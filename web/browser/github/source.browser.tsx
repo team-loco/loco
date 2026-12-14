@@ -9,6 +9,8 @@ import { cleanup } from "vitest-browser-react";
 
 import { toast } from "@/lib/toast";
 
+import { toast } from "@/lib/toast";
+
 import {
 	BuildService,
 	COMMIT,
