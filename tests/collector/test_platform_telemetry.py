@@ -627,26 +627,62 @@ def test_platform_log_backlog_resumes_without_replay(configured_relays, tmp_path
     )
 
 
-def test_capacity_collection_scrapes_the_agent_on_every_role(configured_relays):
-    cluster = configured_relays["cluster-collector"]
-    pipeline = cluster["service"]["pipelines"]["metrics/capacity"]
-    assert pipeline["receivers"] == ["prometheus/capacity"]
-    assert pipeline["processors"] == ["memory_limiter", "resource/platform"]
-    scrape = cluster["receivers"]["prometheus/capacity"]["config"]["scrape_configs"][0]
+def capacity_scrape(config):
+    return config["receivers"]["prometheus/capacity"]["config"]["scrape_configs"][0]
+
+
+def relabel_rules(scrape, key, source, action):
+    return [
+        rule
+        for rule in scrape[key]
+        if rule.get("source_labels") == [source]
+        and rule.get("action", "replace") == action
+    ]
+
+
+def assert_capacity_scrape_selects_agents(scrape):
     assert scrape["metrics_path"] == "/capacity"
     assert scrape["honor_timestamps"] is True
     assert scrape["kubernetes_sd_configs"][0]["namespaces"]["names"] == [
         RELEASE_NAMESPACE
     ]
-    assert scrape["relabel_configs"][0]["regex"] == "loco-agent"
-    assert scrape["relabel_configs"][2]["replacement"].endswith(":9465")
+    (agent,) = relabel_rules(
+        scrape,
+        "relabel_configs",
+        "__meta_kubernetes_pod_label_app_kubernetes_io_name",
+        "keep",
+    )
+    assert agent["regex"] == "loco-agent"
+    (running,) = relabel_rules(
+        scrape, "relabel_configs", "__meta_kubernetes_pod_phase", "keep"
+    )
+    assert running["regex"] == "Running"
+    addresses = relabel_rules(
+        scrape, "relabel_configs", "__meta_kubernetes_pod_ip", "replace"
+    )
+    assert addresses
+    for address in addresses:
+        assert address["target_label"] == "__address__"
+        assert address["replacement"].endswith(":9465")
+    (metrics,) = relabel_rules(scrape, "metric_relabel_configs", "__name__", "keep")
+    assert set(metrics["regex"].split("|")) == {
+        "loco_pod_cpu_request_cores",
+        "loco_pod_memory_request_bytes",
+        "loco_capacity_sample_pods",
+    }
+
+
+def test_capacity_collection_scrapes_the_agent_on_every_role(configured_relays):
+    cluster = configured_relays["cluster-collector"]
+    pipeline = cluster["service"]["pipelines"]["metrics/capacity"]
+    assert pipeline["receivers"] == ["prometheus/capacity"]
+    assert pipeline["processors"][0] == "memory_limiter"
+    assert "resource/platform" in pipeline["processors"]
+    assert_capacity_scrape_selects_agents(capacity_scrape(cluster))
     configs = collector_relays(
         render_chart("loco-worker", {**configured(), "cluster": {"role": "builds"}})
     )
-    build_scrape = configs["cluster-collector"]["receivers"]["prometheus/capacity"][
-        "config"
-    ]["scrape_configs"][0]
-    assert build_scrape["relabel_configs"][0]["regex"] == "loco-agent"
+    assert_capacity_scrape_selects_agents(capacity_scrape(configs["cluster-collector"]))
 
 
 def test_capacity_scrape_preserves_membership_and_timestamps(

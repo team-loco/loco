@@ -18,22 +18,8 @@ var notInDashboard = []string{
 	"cluster.removed", "cluster.restored",
 }
 
-// TestDashboardListsEveryAuditAction compares the actions actions.go declares with AUDIT_TYPES in the dashboard.
+// TestDashboardListsEveryAuditAction compares the actions Core accepts with AUDIT_TYPES in the dashboard.
 func TestDashboardListsEveryAuditAction(t *testing.T) {
-	source, err := os.ReadFile("actions.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	declared := regexp.MustCompile(`(?m)^\t[A-Z]\w* += ("[a-z_]+\.[a-z_]+")$`)
-	matches := declared.FindAllStringSubmatch(string(source), -1)
-	recorded := make([]string, 0, len(matches))
-	for _, m := range matches {
-		recorded = append(recorded, strings.Trim(m[1], `"`))
-	}
-	if len(recorded) < 40 {
-		t.Fatalf("found %d action constants in actions.go; the pattern matches too few", len(recorded))
-	}
-
 	web, err := os.ReadFile("../../web/src/pages/settings/audit-events.ts")
 	if err != nil {
 		t.Fatal(err)
@@ -52,13 +38,13 @@ func TestDashboardListsEveryAuditAction(t *testing.T) {
 		t.Fatalf("found %d keys in AUDIT_TYPES; the pattern no longer matches its entries", len(listed))
 	}
 
-	for _, eventType := range recorded {
+	for _, eventType := range Actions {
 		if !listed[eventType] && !slices.Contains(notInDashboard, eventType) {
 			t.Errorf("%s is an audit action but not in AUDIT_TYPES; add it there or to notInDashboard", eventType)
 		}
 		delete(listed, eventType)
 	}
 	for eventType := range listed {
-		t.Errorf("%s is in AUDIT_TYPES but actions.go declares no such action", eventType)
+		t.Errorf("%s is in AUDIT_TYPES but audit.Actions has no such action", eventType)
 	}
 }

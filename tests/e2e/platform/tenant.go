@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -191,16 +192,62 @@ func (r CLIResult) Output() string {
 
 // Loco runs the loco CLI as the application user in dir, scoped to the workspace, with env added.
 func (w *Workspace) Loco(ctx context.Context, dir string, env []string, args ...string) CLIResult {
-	cmd := exec.CommandContext(ctx, filepath.Join(w.p.binDir, "loco"), args...)
-	cmd.Dir = dir
-	cmd.Env = append(
-		append(append([]string{}, w.p.env...), "HOME="+w.Home, "LOCO_CREDENTIAL_STORE=file", "LOCO_HOST="+w.p.APIURL),
-		env...)
+	cmd := w.locoCommand(ctx, dir, env, args)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	return CLIResult{Stdout: stdout.String(), Stderr: stderr.String(), Err: err}
+}
+
+func (w *Workspace) locoCommand(ctx context.Context, dir string, env, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, filepath.Join(w.p.binDir, "loco"), args...)
+	cmd.Dir = dir
+	cmd.Env = append(
+		append(append([]string{}, w.p.env...), "HOME="+w.Home, "LOCO_CREDENTIAL_STORE=file", "LOCO_HOST="+w.p.APIURL),
+		env...)
+	return cmd
+}
+
+// Follower is a running loco command whose standard output arrives line by line.
+type Follower struct {
+	// Lines yields each line of standard output and closes when the command's output ends.
+	Lines <-chan string
+	// Done yields the command's result once it has exited.
+	Done <-chan CLIResult
+}
+
+// LocoFollow starts the loco CLI like Loco and returns before it exits. Cancel ctx to stop it.
+func (w *Workspace) LocoFollow(ctx context.Context, tb testing.TB, dir string, env []string, args ...string) *Follower {
+	tb.Helper()
+	cmd := w.locoCommand(ctx, dir, env, args)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		tb.Fatalf("loco %s: %v", strings.Join(args, " "), err)
+	}
+	if err := cmd.Start(); err != nil {
+		tb.Fatalf("loco %s: %v", strings.Join(args, " "), err)
+	}
+	lines := make(chan string, 64)
+	done := make(chan CLIResult, 1)
+	go func() {
+		var stdout strings.Builder
+		scanner := bufio.NewScanner(out)
+		scanner.Buffer(nil, 1<<20)
+		for scanner.Scan() {
+			stdout.WriteString(scanner.Text() + "\n")
+			select {
+			case lines <- scanner.Text():
+			case <-ctx.Done():
+			}
+		}
+		close(lines)
+		err := cmd.Wait()
+		done <- CLIResult{Stdout: stdout.String(), Stderr: stderr.String(), Err: err}
+	}()
+	return &Follower{Lines: lines, Done: done}
 }
 
 // MustLoco runs the loco CLI and fails the test unless it succeeds.
