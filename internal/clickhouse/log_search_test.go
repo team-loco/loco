@@ -2,16 +2,13 @@ package clickhouse
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
-
-	"github.com/team-loco/loco/internal/logquery"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 )
 
-func TestQueryLogsSearchMatchesLiteralText(t *testing.T) {
+func TestQueryLogsSearchMatchesWholeWords(t *testing.T) {
 	f := newQueryFixture(t)
 	bodies := []string{
 		`Payment 100% complete; status_ok; C:\temp\record`,
@@ -19,6 +16,12 @@ func TestQueryLogsSearchMatchesLiteralText(t *testing.T) {
 		`trailing\`,
 		"café_東京 50%",
 		"caféX東京 500",
+		"Connection reset by peer",
+		"connection was reset",
+		"TIMEOUT waiting for upstream",
+		"timeouts exceeded",
+		"“timeout” upstream",
+		"timeout… retrying",
 	}
 	batch, err := f.conn.PrepareBatch(t.Context(), "INSERT INTO otel_logs ("+logsInsertColumns+")")
 	if err != nil {
@@ -49,37 +52,43 @@ func TestQueryLogsSearchMatchesLiteralText(t *testing.T) {
 		observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST,
 	} {
 		t.Run(order.String(), func(t *testing.T) {
-			for _, tc := range []struct{ name, search string }{
-				{"percent", "%"},
-				{"percent phrase", "100%"},
-				{"underscore", "status_ok"},
-				{"backslash", `\`},
-				{"unicode", "café_東京"},
-				{"case sensitive", "CAFÉ"},
-				{"missing", "not-present"},
-				{"empty", ""},
-				{"ordinary", "record"},
+			for _, tc := range []struct {
+				name, query string
+				want        []int
+			}{
+				{"whole word ignoring case and non-ASCII neighbors", "timeout", []int{7}},
+				{"fragment", "time", nil},
+				{"upper case query", "PAYMENT", []int{0, 1}},
+				{"phrase", `"connection reset"`, []int{5}},
+				{"words of a phrase apart", "connection reset", []int{5, 6}},
+				{"word then punctuation", "100%", []int{0}},
+				{"underscore splits words", "status_ok", []int{0}},
+				{"word after a backslash", "record", []int{0}},
+				{"punctuation only", `\`, []int{0, 2}},
+				{"percent", "%", []int{0, 3}},
+				{"unicode word", "café", []int{3}},
+				{"unicode words", "café_東京", []int{3}},
+				{"case outside A to Z", "CAFÉ", nil},
+				{"missing", "not-present", nil},
+				{"negated word", "-reset -payment -timeout", []int{2, 3, 4, 8, 9, 10}},
+				{"non-ASCII punctuation is part of the word", "“timeout”", []int{9}},
+				{"word with trailing ellipsis", "timeout…", []int{10}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					var want []string
-					for _, body := range bodies {
-						if strings.Contains(body, tc.search) {
-							want = append(want, body)
-						}
+					for _, index := range tc.want {
+						want = append(want, bodies[index])
 					}
 					if order == observabilityv1.LogOrder_LOG_ORDER_NEWEST_FIRST {
 						slices.Reverse(want)
 					}
 					query := LogQuery{
 						WorkspaceID: testWorkspaceID, ResourceIDs: []string{testResourceID},
-						Limit: testPageSize, Order: order,
-					}
-					if tc.search != "" {
-						query.Filter = logquery.Text{Value: tc.search}
+						Limit: testPageSize, Order: order, Filter: mustParse(t, tc.query),
 					}
 					got := f.allPages(t, query)
 					if !slices.Equal(got, want) {
-						t.Fatalf("search=%q returned %q, want %q", tc.search, got, want)
+						t.Fatalf("query %s returned %q, want %q", tc.query, got, want)
 					}
 				})
 			}

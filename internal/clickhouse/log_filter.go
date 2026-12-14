@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -120,10 +121,37 @@ func fieldError(field logquery.Field, format string, args ...any) error {
 // A field a log lacks reads as an empty string or as no number, so a negated field keeps that log.
 func logFilterSQL(expr logquery.Expr, names LogNames, b binder) string {
 	return filterSQL(expr, func(text logquery.Text) string {
-		return "position(Body, " + b.str(text.Value) + ") > 0"
+		return textSQL(text.Value, b)
 	}, func(field logquery.Field) string {
 		return fieldSQL(field, names, b)
 	})
+}
+
+// wordBoundary is a character of lower(Body) that ends a word: ASCII and not a letter or digit.
+const wordBoundary = `[^0-9a-z\x{80}-\x{10ffff}]`
+
+// textSQL matches a line whose message holds text as whole words, ignoring the case of A to Z. The
+// hasAllTokens check lets the lower(Body) text index skip granules. Text that is more than one word,
+// such as a quoted phrase, must also appear as written, and text that starts or ends with a letter
+// or digit must not continue a word there.
+func textSQL(text string, b binder) string {
+	lower := asciiLower(text)
+	words := tokens(text)
+	var match []string
+	if len(words) > 0 {
+		match = append(match, hasAllTokensSQL(words, b))
+	}
+	if len(words) != 1 || words[0] != lower {
+		pattern := regexp.QuoteMeta(lower)
+		if isWordRune(rune(lower[0])) {
+			pattern = "(?:^|" + wordBoundary + ")" + pattern
+		}
+		if isWordRune(rune(lower[len(lower)-1])) {
+			pattern += "(?:" + wordBoundary + "|$)"
+		}
+		match = append(match, "match(lower(Body), "+b.str(pattern)+")")
+	}
+	return "(" + strings.Join(match, " AND ") + ")"
 }
 
 // filterSQL compiles the AND, OR and negation of a parsed query, with text and field compiling its

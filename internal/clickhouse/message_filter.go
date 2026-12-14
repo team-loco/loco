@@ -14,11 +14,7 @@ import (
 func messageSQL(field logquery.Field, b binder) string {
 	var match []string
 	if words := messageWords(field); len(words) > 0 {
-		bound := make([]string, len(words))
-		for i, word := range words {
-			bound[i] = b.str(word)
-		}
-		match = append(match, "hasAllTokens(lower(Body), ["+strings.Join(bound, ", ")+"])")
+		match = append(match, hasAllTokensSQL(words, b))
 	}
 	if field.Match == logquery.Equal && field.Value == "" {
 		match = append(match, "JSONType("+jsonPath(field.Path, b)+") = 'String'")
@@ -105,12 +101,33 @@ func isVerbatimRune(r rune) bool {
 	return isWordRune(r) || strings.ContainsRune(" -_.,:;/@=#", r)
 }
 
-// tokens splits text into lowercase words the way the splitByNonAlpha tokenizer of the lower(Body)
-// index does, for the ASCII text verbatim allows.
-func tokens(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !isWordRune(r) })
+// hasAllTokensSQL matches a line whose message holds every word, through the lower(Body) text index.
+func hasAllTokensSQL(words []string, b binder) string {
+	bound := make([]string, len(words))
+	for i, word := range words {
+		bound[i] = b.str(word)
+	}
+	return "hasAllTokens(lower(Body), [" + strings.Join(bound, ", ") + "])"
 }
 
+// tokens splits text into words the way the splitByNonAlpha tokenizer of the lower(Body) index does:
+// ASCII letters lowercased, split at every ASCII character that is not a letter or digit.
+func tokens(text string) []string {
+	return strings.FieldsFunc(asciiLower(text), func(r rune) bool { return !isWordRune(r) })
+}
+
+// asciiLower lowercases A to Z only, as ClickHouse's lower does.
+func asciiLower(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, text)
+}
+
+// isWordRune reports whether the splitByNonAlpha tokenizer keeps r in a word: an ASCII letter or
+// digit, or any character outside ASCII.
 func isWordRune(r rune) bool {
-	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r > unicode.MaxASCII
 }

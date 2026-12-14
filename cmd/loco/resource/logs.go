@@ -71,7 +71,8 @@ func logsCmd(use string, args cobra.PositionalArgs, long string) *cobra.Command 
 	cmd.Flags().BoolP("follow", "f", false, "Keep printing new log lines")
 	cmd.Flags().Int32P("lines", "n", defaultLogLines, "Number of recent lines to show (0 = every line in --since)")
 	cmd.Flags().Duration("since", defaultLogWindow, "How far back to look, up to 24h")
-	cmd.Flags().StringP("query", "q", "", "Only lines matching this log query, such as 'level:error timeout'")
+	cmd.Flags().StringP("query", "q", "",
+		"Only lines matching this log query, such as 'level:error timeout'; text matches whole words, ignoring case")
 	cmd.Flags().String("run", "", "ID of a job's run whose logs to show")
 	cmd.MarkFlagsMutuallyExclusive("run", "since")
 

@@ -8,11 +8,13 @@ A log query selects log lines by their text, their fields and their attributes. 
 level:error -path:/healthz (timeout OR "connection reset")
 ```
 
-This query matches error lines that are not for `/healthz` and that contain `timeout` or the phrase `connection reset`.
+This query matches error lines that are not for `/healthz` and that hold the word `timeout` or the phrase `connection reset`.
 
 ## Text
 
-A word, such as `timeout`, matches lines whose message contains it. A quoted phrase, such as `"payment failed"`, matches the whole phrase. Matching is case-sensitive and finds the text anywhere in the message. Inside quotes, write `\"` for a quote and `\\` for a backslash.
+A word, such as `timeout`, matches lines whose message holds it as a whole word, ignoring case: `timeout` matches `Timeout: upstream` but not `timeouts` or `requesttimeout`. A word is a run of ASCII letters and digits and of characters outside ASCII; every other ASCII character, such as a space, `_`, `-` or `.`, separates words. A character outside ASCII is part of the word next to it, whether it is a letter or punctuation: `“timeout”` and `timeout…` are words of their own, and `timeout` does not match them. Letters outside A to Z, such as `É`, match their case exactly.
+
+A quoted phrase, such as `"payment failed"`, matches lines that hold the phrase as written, ignoring case, with whole words at its ends: it matches `Payment failed: card declined` but not `payment failed2` or `payment was failed`. Text with punctuation, such as `status_ok`, `100%` or `user@example.com`, works the same way. Text with no letters or digits, such as `%`, matches anywhere in the message. Inside quotes, write `\"` for a quote and `\\` for a backslash.
 
 A word that starts with a key and a colon, such as `level:error`, is a [field](#fields); a key starts with a letter or `_` and holds letters, digits and `_.-/`. A word that ends at its colon stays text, so `Error: connection refused` searches for those three words. Other text of that shape, such as a URL or `localhost:8080`, needs quotes to stay text: `"http://example.com"`. A word that starts with `@` is a [message field](#message-fields).
 
@@ -86,7 +88,7 @@ The dashboard's traces view and the `query` field of `ListTraces` and `QueryTrac
 
 For a relative time range, open the time selector and choose **Live** to refresh the trace list, totals and histogram every five seconds. **Pause** holds the current time window. Moving to another results page or zooming the histogram to an absolute range pauses Live.
 
-Text matches the root span's name, ignoring case: `checkout` matches a trace whose root span is `POST /Checkout`.
+Text matches anywhere in the root span's name, ignoring case: `checkout` matches a trace whose root span is `POST /Checkout` or `checkoutItems`.
 
 | Field | Matches |
 | --- | --- |

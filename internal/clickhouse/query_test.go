@@ -98,7 +98,9 @@ func TestBuildTailLogQueryBindsEveryValueByName(t *testing.T) {
 	if got := parameters["tail_seen"]; got != `{"all_1/2":3}` {
 		t.Errorf("tail_seen = %q", got)
 	}
-	for _, value := range []string{testWorkspaceID, search, testUSPrefix, "loco.region", "app.loco.io/component", "1.5"} {
+	for _, value := range []string{
+		testWorkspaceID, "needle", testUSPrefix, "loco.region", "app.loco.io/component", "1.5",
+	} {
 		var found bool
 		for _, got := range parameters {
 			found = found || got == value

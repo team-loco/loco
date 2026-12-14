@@ -83,12 +83,12 @@ export type ValueCounts = (key: FieldKey) => [value: string, count: number, labe
 function placeholder(view: ObservabilityView, installation: boolean): string {
 	if (installation) {
 		return view === "logs"
-			? "Search messages, or filter as in component:loco-api or @user.id:42…"
+			? "Search messages by whole word, or filter as in component:loco-api or @user.id:42…"
 			: "Filter as in component:loco-api or cluster:…";
 	}
 	switch (view) {
 		case "logs":
-			return "Search messages, or filter as in level:error or @user.id:42…";
+			return "Search messages by whole word, or filter as in level:error or @user.id:42…";
 		case "metrics":
 		case "traces":
 		case "events":

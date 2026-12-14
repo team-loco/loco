@@ -44,3 +44,19 @@ test("structured log previews color scalar types and retain query matches", () =
 	expect(html).toContain(">GET</mark>");
 	expect(html).toContain(">status</mark>");
 });
+
+/** The body as text with each highlight in brackets. */
+function marked(body: string, words: string[]): string {
+	return renderBody(body, words).replace(/<mark[^>]*>(.*?)<\/mark>/g, "[$1]");
+}
+
+test("search highlights mark whole words, ignoring the case of A to Z only", () => {
+	expect(marked("CAFÉ café", ["café"])).toBe("CAFÉ [café]");
+	expect(marked("\u212A k", ["k"])).toBe("\u212A [k]");
+});
+
+test("search highlights mark whole words", () => {
+	expect(marked("Timeout after timeouts; 100% of 1000%; café_東京", ["timeout", "100%", "東京"])).toBe(
+		"[Timeout] after timeouts; [100%] of 1000%; café_[東京]",
+	);
+});
