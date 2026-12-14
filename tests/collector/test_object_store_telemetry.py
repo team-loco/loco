@@ -23,8 +23,19 @@ UNREAD = [
     "rustfs_scanner_buckets_scanned_total",
     "rustfs_s3_http_requests_total",
 ]
-POOL = {"service.name": "loco-object-store", "rustfs.node": "loco-object-store-0"}
-CONTROLLER = {"service.name": "loco-controller"}
+USAGE = [name for name in READ if name.startswith("rustfs_bucket_usage_")]
+
+
+def pool_pod(ordinal):
+    name = f"loco-object-store-{ordinal}"
+    return {
+        "service.name": "loco-object-store",
+        "rustfs.node": "10.0.0.7",
+        "k8s.pod.name": name,
+    }
+
+
+CONTROLLER = {"service.name": "loco-controller", "k8s.pod.name": "loco-controller-0"}
 
 SIGNATURE = "906e110824e451ceb1e2c0142c254dbe2ae2ba0713cd76ca2c31897799e3229f"
 ACCESS_KEY = "appuserkey1"
@@ -87,7 +98,8 @@ def kept_metrics(tmp_path_factory):
     config = pipeline("metrics", processors, ["filter/object_store"])
     payload = {
         "resourceMetrics": [
-            resource_metrics(POOL, READ + UNREAD),
+            resource_metrics(pool_pod(0), READ + UNREAD),
+            resource_metrics(pool_pod(1), READ + UNREAD),
             resource_metrics(CONTROLLER, UNREAD[:1]),
         ]
     }
@@ -99,14 +111,14 @@ def kept_metrics(tmp_path_factory):
             collector,
             lambda document: [
                 (
-                    flatten(resource["resource"]["attributes"])["service.name"],
+                    flatten(resource["resource"]["attributes"])["k8s.pod.name"],
                     metric["name"],
                 )
                 for resource in document["resourceMetrics"]
                 for scope in resource["scopeMetrics"]
                 for metric in scope["metrics"]
             ],
-            len(READ) + 1,
+            2 * len(READ) - len(USAGE) + 1,
         )
     kept = {}
     for service, name in received:
@@ -114,12 +126,16 @@ def kept_metrics(tmp_path_factory):
     return kept
 
 
-def test_the_pool_keeps_only_bucket_usage_and_health(kept_metrics):
-    assert kept_metrics["loco-object-store"] == set(READ), kept_metrics
+def test_the_first_pool_pod_keeps_bucket_usage_and_health(kept_metrics):
+    assert kept_metrics["loco-object-store-0"] == set(READ), kept_metrics
+
+
+def test_other_pool_pods_keep_only_health(kept_metrics):
+    assert kept_metrics["loco-object-store-1"] == set(READ) - set(USAGE), kept_metrics
 
 
 def test_other_platform_metrics_pass_whatever_their_name(kept_metrics):
-    assert kept_metrics["loco-controller"] == set(UNREAD[:1]), kept_metrics
+    assert kept_metrics["loco-controller-0"] == set(UNREAD[:1]), kept_metrics
 
 
 @pytest.fixture(scope="module")

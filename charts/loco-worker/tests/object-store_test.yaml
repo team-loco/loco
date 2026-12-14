@@ -237,6 +237,9 @@ tests:
           content: {name: RUSTFS_OBS_TRACES_EXPORT_ENABLED, value: "false"}
       - contains:
           path: spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.name=$(POD_NAME)"}
+      - contains:
+          path: spec.template.spec.containers[0].env
           content: {name: RUSTFS_OBS_LOGS_EXPORT_ENABLED, value: "false"}
 
   - it: admits the pool's metrics to the cluster collector

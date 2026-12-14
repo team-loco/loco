@@ -153,6 +153,13 @@ spec:
               value: "false"
             - name: RUSTFS_OBS_SERVICE_NAME
               value: {{ $name | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # The cluster collector keeps bucket usage from one pod; RustFS reads these resource attributes.
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "k8s.pod.name=$(POD_NAME)"
             {{- if .Values.global.platformTelemetry.enabled }}
             - name: RUSTFS_OBS_ENDPOINT
               value: {{ include "loco-worker.platformOTLPEndpoint" . | quote }}

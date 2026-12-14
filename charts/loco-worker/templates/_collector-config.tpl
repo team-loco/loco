@@ -156,7 +156,11 @@
 {{- $_ := set $config.processors "transform/platform_component" (include "loco-worker.componentTransform" $components | fromYaml) -}}
 {{/* The object store exports hundreds of series per bucket; Loco reads each bucket's usage and the pool's health. */}}
 {{- $objectStoreMetrics := "^rustfs_(bucket_usage_(usage_bytes|objects_total|quota_bytes)|cluster_health_drives_(online|offline)_count|cluster_erasure_set_(read|write)_health|cluster_capacity_(usable_total|free)_bytes)$" -}}
-{{- $_ := set $config.processors "filter/object_store" (dict "error_mode" "propagate" "metric_conditions" (list (printf "resource.attributes[\"rustfs.node\"] != nil and not IsMatch(metric.name, %s)" ($objectStoreMetrics | toJson)))) -}}
+{{/* Every pool pod exports every bucket's usage; the first pod's copy is kept. */}}
+{{- $firstPod := printf "%s-0" (include "loco-worker.objectStore" .root) -}}
+{{- $unread := printf "resource.attributes[\"rustfs.node\"] != nil and not IsMatch(metric.name, %s)" ($objectStoreMetrics | toJson) -}}
+{{- $copies := printf "IsMatch(metric.name, \"^rustfs_bucket_usage_\") and resource.attributes[\"k8s.pod.name\"] != %s" ($firstPod | toJson) -}}
+{{- $_ := set $config.processors "filter/object_store" (dict "error_mode" "propagate" "metric_conditions" (list $unread $copies)) -}}
 {{- $_ := set $config.service.pipelines "metrics/platform" (dict "receivers" $receivers "processors" (list "memory_limiter" "filter/object_store" "filter/platform" $podIdentity "transform/platform_component" "transform/replica" "resource/platform")) -}}
 {{- if eq $platformExporter $exporterName -}}
 {{/* The platform pipeline stores node, cluster and platform-namespace metrics; the application pipeline keeps the rest. */}}
