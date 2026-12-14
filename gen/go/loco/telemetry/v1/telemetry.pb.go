@@ -7,6 +7,7 @@
 package telemetryv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -28,6 +29,7 @@ type PurgeRequest struct {
 	//	*PurgeRequest_Resource
 	//	*PurgeRequest_WorkspaceId
 	//	*PurgeRequest_OrganizationId
+	//	*PurgeRequest_Buckets
 	Scope         isPurgeRequest_Scope `protobuf_oneof:"scope"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -97,6 +99,15 @@ func (x *PurgeRequest) GetOrganizationId() string {
 	return ""
 }
 
+func (x *PurgeRequest) GetBuckets() *BucketScope {
+	if x != nil {
+		if x, ok := x.Scope.(*PurgeRequest_Buckets); ok {
+			return x.Buckets
+		}
+	}
+	return nil
+}
+
 type isPurgeRequest_Scope interface {
 	isPurgeRequest_Scope()
 }
@@ -113,11 +124,63 @@ type PurgeRequest_OrganizationId struct {
 	OrganizationId string `protobuf:"bytes,3,opt,name=organization_id,json=organizationId,proto3,oneof"`
 }
 
+type PurgeRequest_Buckets struct {
+	// Deleted buckets, by S3 name: their records name no workspace.
+	Buckets *BucketScope `protobuf:"bytes,4,opt,name=buckets,proto3,oneof"`
+}
+
 func (*PurgeRequest_Resource) isPurgeRequest_Scope() {}
 
 func (*PurgeRequest_WorkspaceId) isPurgeRequest_Scope() {}
 
 func (*PurgeRequest_OrganizationId) isPurgeRequest_Scope() {}
+
+func (*PurgeRequest_Buckets) isPurgeRequest_Scope() {}
+
+// BucketScope names deleted buckets by their S3 name.
+type BucketScope struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Names         []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BucketScope) Reset() {
+	*x = BucketScope{}
+	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BucketScope) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BucketScope) ProtoMessage() {}
+
+func (x *BucketScope) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BucketScope.ProtoReflect.Descriptor instead.
+func (*BucketScope) Descriptor() ([]byte, []int) {
+	return file_loco_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *BucketScope) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
 
 // ResourceScope names one resource of a workspace.
 type ResourceScope struct {
@@ -130,7 +193,7 @@ type ResourceScope struct {
 
 func (x *ResourceScope) Reset() {
 	*x = ResourceScope{}
-	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[1]
+	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -142,7 +205,7 @@ func (x *ResourceScope) String() string {
 func (*ResourceScope) ProtoMessage() {}
 
 func (x *ResourceScope) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[1]
+	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -155,7 +218,7 @@ func (x *ResourceScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceScope.ProtoReflect.Descriptor instead.
 func (*ResourceScope) Descriptor() ([]byte, []int) {
-	return file_loco_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{1}
+	return file_loco_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ResourceScope) GetWorkspaceId() string {
@@ -180,7 +243,7 @@ type PurgeResponse struct {
 
 func (x *PurgeResponse) Reset() {
 	*x = PurgeResponse{}
-	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[2]
+	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -192,7 +255,7 @@ func (x *PurgeResponse) String() string {
 func (*PurgeResponse) ProtoMessage() {}
 
 func (x *PurgeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[2]
+	mi := &file_loco_telemetry_v1_telemetry_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -205,19 +268,22 @@ func (x *PurgeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PurgeResponse.ProtoReflect.Descriptor instead.
 func (*PurgeResponse) Descriptor() ([]byte, []int) {
-	return file_loco_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{2}
+	return file_loco_telemetry_v1_telemetry_proto_rawDescGZIP(), []int{3}
 }
 
 var File_loco_telemetry_v1_telemetry_proto protoreflect.FileDescriptor
 
 const file_loco_telemetry_v1_telemetry_proto_rawDesc = "" +
 	"\n" +
-	"!loco/telemetry/v1/telemetry.proto\x12\x11loco.telemetry.v1\"\xa7\x01\n" +
+	"!loco/telemetry/v1/telemetry.proto\x12\x11loco.telemetry.v1\x1a\x1bbuf/validate/validate.proto\"\xe3\x01\n" +
 	"\fPurgeRequest\x12>\n" +
 	"\bresource\x18\x01 \x01(\v2 .loco.telemetry.v1.ResourceScopeH\x00R\bresource\x12#\n" +
 	"\fworkspace_id\x18\x02 \x01(\tH\x00R\vworkspaceId\x12)\n" +
-	"\x0forganization_id\x18\x03 \x01(\tH\x00R\x0eorganizationIdB\a\n" +
-	"\x05scope\"S\n" +
+	"\x0forganization_id\x18\x03 \x01(\tH\x00R\x0eorganizationId\x12:\n" +
+	"\abuckets\x18\x04 \x01(\v2\x1e.loco.telemetry.v1.BucketScopeH\x00R\abucketsB\a\n" +
+	"\x05scope\"W\n" +
+	"\vBucketScope\x12H\n" +
+	"\x05names\x18\x01 \x03(\tB2\xbaH/\x92\x01,\b\x01\x10\xe8\a\"%r#2!^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$R\x05names\"S\n" +
 	"\rResourceScope\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -238,21 +304,23 @@ func file_loco_telemetry_v1_telemetry_proto_rawDescGZIP() []byte {
 	return file_loco_telemetry_v1_telemetry_proto_rawDescData
 }
 
-var file_loco_telemetry_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_loco_telemetry_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_loco_telemetry_v1_telemetry_proto_goTypes = []any{
 	(*PurgeRequest)(nil),  // 0: loco.telemetry.v1.PurgeRequest
-	(*ResourceScope)(nil), // 1: loco.telemetry.v1.ResourceScope
-	(*PurgeResponse)(nil), // 2: loco.telemetry.v1.PurgeResponse
+	(*BucketScope)(nil),   // 1: loco.telemetry.v1.BucketScope
+	(*ResourceScope)(nil), // 2: loco.telemetry.v1.ResourceScope
+	(*PurgeResponse)(nil), // 3: loco.telemetry.v1.PurgeResponse
 }
 var file_loco_telemetry_v1_telemetry_proto_depIdxs = []int32{
-	1, // 0: loco.telemetry.v1.PurgeRequest.resource:type_name -> loco.telemetry.v1.ResourceScope
-	0, // 1: loco.telemetry.v1.TelemetryService.Purge:input_type -> loco.telemetry.v1.PurgeRequest
-	2, // 2: loco.telemetry.v1.TelemetryService.Purge:output_type -> loco.telemetry.v1.PurgeResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 0: loco.telemetry.v1.PurgeRequest.resource:type_name -> loco.telemetry.v1.ResourceScope
+	1, // 1: loco.telemetry.v1.PurgeRequest.buckets:type_name -> loco.telemetry.v1.BucketScope
+	0, // 2: loco.telemetry.v1.TelemetryService.Purge:input_type -> loco.telemetry.v1.PurgeRequest
+	3, // 3: loco.telemetry.v1.TelemetryService.Purge:output_type -> loco.telemetry.v1.PurgeResponse
+	3, // [3:4] is the sub-list for method output_type
+	2, // [2:3] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_loco_telemetry_v1_telemetry_proto_init() }
@@ -264,6 +332,7 @@ func file_loco_telemetry_v1_telemetry_proto_init() {
 		(*PurgeRequest_Resource)(nil),
 		(*PurgeRequest_WorkspaceId)(nil),
 		(*PurgeRequest_OrganizationId)(nil),
+		(*PurgeRequest_Buckets)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -271,7 +340,7 @@ func file_loco_telemetry_v1_telemetry_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_telemetry_v1_telemetry_proto_rawDesc), len(file_loco_telemetry_v1_telemetry_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

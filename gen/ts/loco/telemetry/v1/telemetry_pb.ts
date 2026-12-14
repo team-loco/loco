@@ -4,13 +4,14 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file loco/telemetry/v1/telemetry.proto.
  */
 export const file_loco_telemetry_v1_telemetry: GenFile = /*@__PURE__*/
-  fileDesc("CiFsb2NvL3RlbGVtZXRyeS92MS90ZWxlbWV0cnkucHJvdG8SEWxvY28udGVsZW1ldHJ5LnYxIoABCgxQdXJnZVJlcXVlc3QSNAoIcmVzb3VyY2UYASABKAsyIC5sb2NvLnRlbGVtZXRyeS52MS5SZXNvdXJjZVNjb3BlSAASFgoMd29ya3NwYWNlX2lkGAIgASgJSAASGQoPb3JnYW5pemF0aW9uX2lkGAMgASgJSABCBwoFc2NvcGUiOgoNUmVzb3VyY2VTY29wZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSEwoLcmVzb3VyY2VfaWQYAiABKAkiDwoNUHVyZ2VSZXNwb25zZTJeChBUZWxlbWV0cnlTZXJ2aWNlEkoKBVB1cmdlEh8ubG9jby50ZWxlbWV0cnkudjEuUHVyZ2VSZXF1ZXN0GiAubG9jby50ZWxlbWV0cnkudjEuUHVyZ2VSZXNwb25zZUJAWj5naXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL3RlbGVtZXRyeS92MTt0ZWxlbWV0cnl2MWIGcHJvdG8z");
+  fileDesc("CiFsb2NvL3RlbGVtZXRyeS92MS90ZWxlbWV0cnkucHJvdG8SEWxvY28udGVsZW1ldHJ5LnYxIrMBCgxQdXJnZVJlcXVlc3QSNAoIcmVzb3VyY2UYASABKAsyIC5sb2NvLnRlbGVtZXRyeS52MS5SZXNvdXJjZVNjb3BlSAASFgoMd29ya3NwYWNlX2lkGAIgASgJSAASGQoPb3JnYW5pemF0aW9uX2lkGAMgASgJSAASMQoHYnVja2V0cxgEIAEoCzIeLmxvY28udGVsZW1ldHJ5LnYxLkJ1Y2tldFNjb3BlSABCBwoFc2NvcGUiUAoLQnVja2V0U2NvcGUSQQoFbmFtZXMYASADKAlCMrpIL5IBLAgBEOgHIiVyIzIhXlthLXowLTldW2EtejAtOS1dezEsNjF9W2EtejAtOV0kIjoKDVJlc291cmNlU2NvcGUSFAoMd29ya3NwYWNlX2lkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJIg8KDVB1cmdlUmVzcG9uc2UyXgoQVGVsZW1ldHJ5U2VydmljZRJKCgVQdXJnZRIfLmxvY28udGVsZW1ldHJ5LnYxLlB1cmdlUmVxdWVzdBogLmxvY28udGVsZW1ldHJ5LnYxLlB1cmdlUmVzcG9uc2VCQFo+Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby90ZWxlbWV0cnkvdjE7dGVsZW1ldHJ5djFiBnByb3RvMw", [file_buf_validate_validate]);
 
 /**
  * @generated from message loco.telemetry.v1.PurgeRequest
@@ -37,6 +38,14 @@ export type PurgeRequest = Message<"loco.telemetry.v1.PurgeRequest"> & {
      */
     value: string;
     case: "organizationId";
+  } | {
+    /**
+     * Deleted buckets, by S3 name: their records name no workspace.
+     *
+     * @generated from field: loco.telemetry.v1.BucketScope buckets = 4;
+     */
+    value: BucketScope;
+    case: "buckets";
   } | { case: undefined; value?: undefined };
 };
 
@@ -58,6 +67,13 @@ export type PurgeRequestJson = {
    * @generated from field: string organization_id = 3;
    */
   organizationId?: string;
+
+  /**
+   * Deleted buckets, by S3 name: their records name no workspace.
+   *
+   * @generated from field: loco.telemetry.v1.BucketScope buckets = 4;
+   */
+  buckets?: BucketScopeJson;
 };
 
 /**
@@ -66,6 +82,37 @@ export type PurgeRequestJson = {
  */
 export const PurgeRequestSchema: GenMessage<PurgeRequest, {jsonType: PurgeRequestJson}> = /*@__PURE__*/
   messageDesc(file_loco_telemetry_v1_telemetry, 0);
+
+/**
+ * BucketScope names deleted buckets by their S3 name.
+ *
+ * @generated from message loco.telemetry.v1.BucketScope
+ */
+export type BucketScope = Message<"loco.telemetry.v1.BucketScope"> & {
+  /**
+   * @generated from field: repeated string names = 1;
+   */
+  names: string[];
+};
+
+/**
+ * BucketScope names deleted buckets by their S3 name.
+ *
+ * @generated from message loco.telemetry.v1.BucketScope
+ */
+export type BucketScopeJson = {
+  /**
+   * @generated from field: repeated string names = 1;
+   */
+  names?: string[];
+};
+
+/**
+ * Describes the message loco.telemetry.v1.BucketScope.
+ * Use `create(BucketScopeSchema)` to create a new message.
+ */
+export const BucketScopeSchema: GenMessage<BucketScope, {jsonType: BucketScopeJson}> = /*@__PURE__*/
+  messageDesc(file_loco_telemetry_v1_telemetry, 1);
 
 /**
  * ResourceScope names one resource of a workspace.
@@ -106,7 +153,7 @@ export type ResourceScopeJson = {
  * Use `create(ResourceScopeSchema)` to create a new message.
  */
 export const ResourceScopeSchema: GenMessage<ResourceScope, {jsonType: ResourceScopeJson}> = /*@__PURE__*/
-  messageDesc(file_loco_telemetry_v1_telemetry, 1);
+  messageDesc(file_loco_telemetry_v1_telemetry, 2);
 
 /**
  * @generated from message loco.telemetry.v1.PurgeResponse
@@ -125,7 +172,7 @@ export type PurgeResponseJson = {
  * Use `create(PurgeResponseSchema)` to create a new message.
  */
 export const PurgeResponseSchema: GenMessage<PurgeResponse, {jsonType: PurgeResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_telemetry_v1_telemetry, 2);
+  messageDesc(file_loco_telemetry_v1_telemetry, 3);
 
 /**
  * TelemetryService runs on the observability proxy. Only the API calls it, with a purge token
