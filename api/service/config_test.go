@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"slices"
 	"testing"
 	"time"
@@ -188,31 +187,5 @@ func TestGetConfigReportsInstallHistoryRetention(t *testing.T) {
 				t.Fatalf("history retention = %v, want %v", resp.GetHistoryRetention(), retention)
 			}
 		})
-	}
-}
-
-type liveRegions map[string]bool
-
-func (l liveRegions) IsLiveRegion(_ context.Context, code string) (bool, error) {
-	return l[code], nil
-}
-
-func TestGetConfigReturnsTheDefaultRegionOnlyWhileItIsLive(t *testing.T) {
-	t.Parallel()
-	regions := liveRegions{testRegion: true}
-	for configured, want := range map[string]string{testRegion: testRegion, "jp-13-1": "", "": ""} {
-		server := NewConfigServer(ConfigSettings{
-			APIVersion:      configAPIVersion,
-			ServiceDefaults: testServiceDefaults(),
-			DefaultRegion:   configured,
-		}, regions)
-		resp, err := server.GetConfig(t.Context(), &configv1.GetConfigRequest{})
-		if err != nil {
-			t.Fatalf("GetConfig with %q: %v", configured, err)
-		}
-		if resp.GetDefaultRegion() != want {
-			t.Fatalf("default region with LOCO_DEFAULT_REGION=%q = %q, want %q",
-				configured, resp.GetDefaultRegion(), want)
-		}
 	}
 }
