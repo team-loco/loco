@@ -1,7 +1,7 @@
 import { attributeGroup } from "@/lib/attribute-groups";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { functionalUpdate } from "@tanstack/react-table";
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { RemoveColumnButton } from "@/components/design/ColumnPicker";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -94,6 +94,7 @@ function logColumns({
 
 export function LogTable({
 	rows,
+	attributes,
 	columns,
 	dated,
 	selectedKey,
@@ -107,6 +108,8 @@ export function LogTable({
 	onColumns,
 }: {
 	rows: LogRow[];
+	/** The attribute keys the picker offers. */
+	attributes: string[];
 	columns: ColumnKey[];
 	/** Whether the time column shows the date, for ranges longer than a day. */
 	dated: boolean;
@@ -122,14 +125,6 @@ export function LogTable({
 }) {
 	const { installation } = useObs();
 	const pickable = pickableColumns(installation);
-	const attributes = useMemo(
-		() => [
-			...new Set(
-				rows.flatMap((row) => [...Object.keys(row.entry.resourceAttributes), ...Object.keys(row.entry.logAttributes)]),
-			),
-		],
-		[rows],
-	);
 	const choices = [...new Set([...pickable, ...columns, ...attributes.map((key) => ATTRIBUTE_PREFIX + key)])];
 	const table = useDataTable("logs", {
 		columnPicker: {

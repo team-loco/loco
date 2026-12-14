@@ -163,3 +163,13 @@ test("a field-shaped word inside a quoted phrase stays part of the phrase", asyn
 		.toBe('"invalid level:error received"');
 	expect(document.querySelector('[data-slot="query-token"]')).toBeNull();
 });
+
+test("the logs filter box suggests the attributes of the loaded lines", async () => {
+	await renderControls(controlsApi(), "&view=logs&live=0");
+	await search().click();
+	await expect.element(page.getByRole("option", { name: /^cloud\.region/ })).toBeVisible();
+	await search().fill("clo");
+	await expect.element(page.getByRole("option", { name: /^cloud\.region/ })).toBeVisible();
+	await search().fill("zzz");
+	await expect.element(page.getByRole("option", { name: /^cloud\.region/ })).not.toBeInTheDocument();
+});

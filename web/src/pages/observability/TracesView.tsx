@@ -110,6 +110,7 @@ function TraceSession({
 	} = useObs();
 	const [params, setParams] = useQueryStates(TRACES_PARAMS);
 	const [pickerOpen, setPickerOpen] = useState(false);
+	const [suggesting, setSuggesting] = useState(false);
 	const visibleColumns = traceColumnKeys(params.traceCols);
 	const attributeKeys = visibleColumns.flatMap((key) =>
 		key.startsWith(ATTRIBUTE_PREFIX) ? [key.slice(ATTRIBUTE_PREFIX.length)] : [],
@@ -195,15 +196,17 @@ function TraceSession({
 	});
 
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
-	const wantsColumnData = pickerOpen || attributeKeys.length > 0;
+	const wantsNames = pickerOpen || suggesting;
+	const wantsColumnData = wantsNames || attributeKeys.length > 0;
 	const columns = useTraceColumns({
 		filters,
 		traces,
 		attributeKeys,
-		withNames: pickerOpen,
+		withNames: wantsNames,
 		enabled: runnable && wantsColumnData,
 	});
 	const attributeNames = traces.flatMap((trace) => columns.byId.get(trace.traceId)?.names ?? []);
+	const queryAttributes = attributeNames.filter(keyFits);
 	const columnsError =
 		columns.read.error === null ? undefined : getErrorMessage(columns.read.error, "Could not load columns.");
 	const attributeColumnsShown = attributeKeys.length > 0 && !pickerOpen;
@@ -315,7 +318,7 @@ function TraceSession({
 		return (
 			<>
 				{header}
-				<QueryBar valueCounts={valueCounts} />
+				<QueryBar valueCounts={valueCounts} attributes={queryAttributes} onOpenChange={setSuggesting} />
 				<ErrorState error={error} what="traces" rpc={listTraces} onRetry={browse.refetch} />
 			</>
 		);
@@ -336,7 +339,7 @@ function TraceSession({
 	return (
 		<>
 			{header}
-			<QueryBar valueCounts={valueCounts} />
+			<QueryBar valueCounts={valueCounts} attributes={queryAttributes} onOpenChange={setSuggesting} />
 			{rejected !== null && <QueryErrorLine error={rejected} />}
 			<Section
 				title="Overview"
