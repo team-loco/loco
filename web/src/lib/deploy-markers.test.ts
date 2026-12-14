@@ -78,12 +78,20 @@ describe("mergeMarkers", () => {
 	});
 
 	test("merges lines on the same pixel into the combined count and lists every deployment", () => {
-		const placed = mergeMarkers([spot(100, "v1"), spot(101, "v2"), spot(300, "v3")], 0, 1000);
+		const placed = mergeMarkers([spot(100, "v1"), spot(100.3, "v2"), spot(300, "v3")], 0, 1000);
 		expect(placed.map(({ label, count }) => ({ label, count }))).toEqual([
 			{ label: "2 deploys", count: 2 },
 			{ label: "v3", count: 1 },
 		]);
 		expect(placed[0]?.tip).toBe("2 deploys\n\nResource v2\n\nResource v1");
+	});
+
+	test("merges lines that round to the same pixel and keeps neighbouring pixels apart", () => {
+		const same = mergeMarkers([spot(100.6, "a"), spot(101.4, "b")], 0, 1000);
+		expect(same.map((p) => p.count)).toEqual([2]);
+		const apart = mergeMarkers([spot(100.4, "a"), spot(100.6, "b")], 0, 1000);
+		expect(apart.map((p) => p.count)).toEqual([1, 1]);
+		expect(mergeMarkers([spot(100, "a"), spot(102, "b")], 0, 1000)).toHaveLength(2);
 	});
 
 	test("keeps a lone deploy apart from a burst and counts each exactly", () => {
@@ -100,7 +108,7 @@ describe("mergeMarkers", () => {
 
 	test("label and tip state the same count when a burst and a deploy merge", () => {
 		const burst = spot(100, "22 deploys", 22, 2, [["Resource web"]]);
-		const lone = spot(101, "v9", 1, 0, [["Resource api", "Image v9", "Deployed 1m ago"]]);
+		const lone = spot(100.3, "v9", 1, 0, [["Resource api", "Image v9", "Deployed 1m ago"]]);
 		const [group] = mergeMarkers([burst, lone], 0, 1000);
 		expect(group?.label).toBe("23 deploys");
 		expect(group?.tip).toBe(
@@ -108,12 +116,10 @@ describe("mergeMarkers", () => {
 		);
 	});
 
-	test("empties a label that would cover the one before it", () => {
-		expect(labels(mergeMarkers([spot(100, "v1.4.2"), spot(110, "v1.4.3"), spot(160, "v1.4.4")], 0, 1000))).toEqual([
-			"v1.4.2",
-			"",
-			"v1.4.4",
-		]);
+	test("leaves out a label that would cover the one before it and keeps a hover target on its line", () => {
+		const placed = mergeMarkers([spot(100, "v1.4.2"), spot(110, "v1.4.3"), spot(160, "v1.4.4")], 0, 1000);
+		expect(labels(placed)).toEqual(["", "v1.4.2", "v1.4.4"]);
+		expect(placed[0]).toMatchObject({ x: 110, tip: "Resource v1.4.3" });
 	});
 
 	test("puts a label near the right edge left of its line and keeps it inside the plot", () => {
@@ -123,6 +129,10 @@ describe("mergeMarkers", () => {
 });
 
 describe("groupTip", () => {
+	test("gives only the count and the remainder when no deployment is listed", () => {
+		expect(groupTip(22, 0, [])).toBe("22 deploys\n\nand 22 more");
+	});
+
 	test("lists the first three deployments and the rest as a count", () => {
 		const entries = [["a"], ["b"], ["c"], ["d"]];
 		expect(groupTip(10, 0, entries)).toBe("10 deploys\n\na\n\nb\n\nc\n\nand 7 more");

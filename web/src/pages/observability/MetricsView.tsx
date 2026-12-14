@@ -288,7 +288,7 @@ export function MetricsView() {
 		return {
 			t: s.ms,
 			...spot,
-			title: s.only === undefined ? spot.label : `${s.only.resource} ${s.only.version}`,
+			titles: s.only !== undefined ? [s.only.resource, s.only.version] : s.names.length > 0 ? s.names : [spot.label],
 			color: "var(--fg3)",
 		};
 	});

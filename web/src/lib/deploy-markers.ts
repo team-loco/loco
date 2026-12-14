@@ -86,10 +86,10 @@ function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
 /** What hovering a marker shows: the deployment count, then the first few deployments and how many more there are. */
 export function groupTip(count: number, failed: number, entries: readonly TipEntry[]): string {
 	const shown = entries.slice(0, TIP_ENTRIES);
-	const header = count === 1 ? [] : [deploysLabel(count), ...(failed > 0 ? [`${formatCount(failed)} failed`] : []), ""];
+	const header = count === 1 ? [] : [[deploysLabel(count), ...(failed > 0 ? [`${formatCount(failed)} failed`] : [])]];
 	const rest = count - shown.length;
-	const more = rest > 0 ? ["", `and ${formatCount(rest)} more`] : [];
-	return [...header, ...shown.flatMap((entry, i) => (i === 0 ? entry : ["", ...entry])), ...more].join("\n");
+	const more = rest > 0 ? [[`and ${formatCount(rest)} more`]] : [];
+	return [...header, ...shown, ...more].map((block) => block.join("\n")).join("\n\n");
 }
 
 export interface MarkerSpot {
@@ -103,13 +103,13 @@ export interface MarkerSpot {
 	entries: readonly TipEntry[];
 }
 
-/** A marker with the box its label fills and what hovering it shows. A label that would cover the one before it is empty. */
+/** A marker with the box its label fills and what hovering it shows. A label that would cover the one before it is empty; draw such a marker as a hover target on its line (HIT_PX wide) and list it first so labelled markers draw above it. */
 export type PlacedMarker<T extends MarkerSpot> = T & { start: number; width: number; tip: string };
 
-/** Lines closer than this many pixels draw as one. */
-export const MERGE_PX = 3;
+/** Width of the hover target on a line whose label is left out. */
+export const HIT_PX = 6;
 
-/** Merges markers whose lines fall within MERGE_PX of the group's first line into one labelled with the combined deployment count. Each label sits right of its line, or left of it past three quarters of the plot, inside [left, right]. */
+/** Merges markers whose lines fall on the same whole pixel into one labelled with the combined deployment count. Each label sits right of its line, or left of it past three quarters of the plot, inside [left, right]. */
 export function mergeMarkers<T extends MarkerSpot>(
 	spots: readonly T[],
 	left: number,
@@ -118,7 +118,7 @@ export function mergeMarkers<T extends MarkerSpot>(
 	const groups: T[] = [];
 	for (const spot of spots.toSorted((a, b) => a.x - b.x)) {
 		const prev = groups.at(-1);
-		if (prev === undefined || spot.x - prev.x >= MERGE_PX) {
+		if (prev === undefined || Math.round(spot.x) !== Math.round(prev.x)) {
 			groups.push(spot);
 			continue;
 		}
@@ -132,7 +132,7 @@ export function mergeMarkers<T extends MarkerSpot>(
 		};
 	}
 	let edge = -Infinity;
-	return groups.map((group) => {
+	const placed = groups.map((group) => {
 		const place = (label: string) => {
 			const width = label.length * LABEL_CHAR_PX + LABEL_PAD_PX * 2;
 			const flip = (group.x - left) / Math.max(1, right - left) > FLIP_SHARE;
@@ -140,10 +140,11 @@ export function mergeMarkers<T extends MarkerSpot>(
 			return { label, width, start: Math.max(left, Math.min(at, right - width)) };
 		};
 		let box = place(group.label);
-		if (box.start < edge + LABEL_GAP_PX) box = place("");
+		if (box.start < edge + LABEL_GAP_PX) box = { label: "", width: 0, start: group.x };
 		else edge = box.start + box.width;
 		return { ...group, ...box, tip: groupTip(group.count, group.failed, group.entries) };
 	});
+	return [...placed.filter((m) => m.label === ""), ...placed.filter((m) => m.label !== "")];
 }
 
 export interface DeployMarker {
