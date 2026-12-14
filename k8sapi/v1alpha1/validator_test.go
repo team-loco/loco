@@ -71,6 +71,97 @@ func TestJobApplicationValidate(t *testing.T) {
 	}
 }
 
+func validBucket() *BucketSpec {
+	return &BucketSpec{
+		BucketName: "uploads",
+		QuotaBytes: 10 << 30,
+		ExpiryRules: []BucketExpiryRule{
+			{Prefix: "", Days: 365},
+			{Prefix: "tmp/", Days: 7},
+			{Prefix: "exports/2026/", Days: 30},
+		},
+	}
+}
+
+func TestBucketPlacementValidate(t *testing.T) {
+	spec := PlacementSpec{
+		ResourceID: "bucket-resource", WorkspaceID: "bucket-workspace", EnvironmentID: "environment",
+		Type: ResourceTypeBucket, BucketSpec: validBucket(),
+	}
+	valid := map[string]func(*PlacementSpec){
+		"as given":           func(*PlacementSpec) {},
+		"shortest name":      func(s *PlacementSpec) { s.BucketSpec.BucketName = "a1b" },
+		"longest name":       func(s *PlacementSpec) { s.BucketSpec.BucketName = strings.Repeat("a", 63) },
+		"hyphen inside name": func(s *PlacementSpec) { s.BucketSpec.BucketName = "my-uploads-2" },
+		"one byte quota":     func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 1 },
+	}
+	for name, change := range valid {
+		t.Run(name, func(t *testing.T) {
+			candidate := spec
+			candidate.BucketSpec = validBucket()
+			change(&candidate)
+			if err := candidate.Validate(); err != nil {
+				t.Errorf("%s rejected: %v", name, err)
+			}
+		})
+	}
+	invalid := map[string]func(*PlacementSpec){
+		"no bucket spec":          func(s *PlacementSpec) { s.BucketSpec = nil },
+		"job spec too":            func(s *PlacementSpec) { s.JobSpec = validJob() },
+		"bucket spec on job":      func(s *PlacementSpec) { s.Type = ResourceTypeJob; s.JobSpec = validJob() },
+		"short name":              func(s *PlacementSpec) { s.BucketSpec.BucketName = "db" },
+		"long name":               func(s *PlacementSpec) { s.BucketSpec.BucketName = strings.Repeat("a", 64) },
+		"uppercase name":          func(s *PlacementSpec) { s.BucketSpec.BucketName = "Uploads" },
+		"name ends with hyphen":   func(s *PlacementSpec) { s.BucketSpec.BucketName = "uploads-" },
+		"dotted name":             func(s *PlacementSpec) { s.BucketSpec.BucketName = "my.uploads" },
+		"name starts with hyphen": func(s *PlacementSpec) { s.BucketSpec.BucketName = "-uploads" },
+		"underscore in name":      func(s *PlacementSpec) { s.BucketSpec.BucketName = "my_uploads" },
+		"no quota":                func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 0 },
+		"negative quota":          func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = -1 },
+		"zero days":               func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 0 },
+		"too many days":           func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 10000 },
+		"prefix without slash":    func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp" },
+		"prefix leading slash":    func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "/tmp/" },
+		"prefix empty segment":    func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp//" },
+		"duplicate prefix":        func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[2].Prefix = "tmp/" },
+		"duplicate every object":  func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "" },
+	}
+	for name, change := range invalid {
+		t.Run(name, func(t *testing.T) {
+			candidate := spec
+			candidate.BucketSpec = validBucket()
+			change(&candidate)
+			if err := candidate.Validate(); err == nil {
+				t.Errorf("%s accepted", name)
+			}
+		})
+	}
+}
+
+func TestPlacementValidatesEnvSecretRef(t *testing.T) {
+	spec := PlacementSpec{
+		ResourceID: "secret-resource", WorkspaceID: "secret-workspace", EnvironmentID: "secret-environment",
+		Type: ResourceTypeJob, Disk: testDisk, JobSpec: validJob(),
+		EnvSecretRef: &EnvSecretRef{Name: "env-p1", Revision: 3},
+	}
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("valid envSecretRef rejected: %v", err)
+	}
+	invalid := map[string]EnvSecretRef{
+		"empty name":    {Revision: 3},
+		"zero revision": {Name: "env-p1"},
+	}
+	for name, ref := range invalid {
+		t.Run(name, func(t *testing.T) {
+			candidate := spec
+			candidate.EnvSecretRef = &ref
+			if err := candidate.Validate(); err == nil {
+				t.Errorf("%+v accepted", ref)
+			}
+		})
+	}
+}
+
 func TestResourcesSpecValidate(t *testing.T) {
 	at := func(cpuMillis int64, memory int64, maxReplicas int32) ResourcesSpec {
 		return ResourcesSpec{
@@ -123,31 +214,6 @@ func TestResourcesSpecValidate(t *testing.T) {
 			change(&resources)
 			if err := resources.Validate(); err == nil {
 				t.Errorf("%+v accepted", resources)
-			}
-		})
-	}
-}
-
-func TestServiceDeploymentSpecValidatesEnvSecretRef(t *testing.T) {
-	valid := ServiceDeploymentSpec{
-		Platform:     testPlatform,
-		Image:        "ghcr.io/team-loco/app:v1",
-		Port:         new(int32(8080)),
-		EnvSecretRef: &EnvSecretRef{Name: "env-p1", Revision: 3},
-	}
-	if err := validateServiceDeploymentSpec(&valid); err != nil {
-		t.Fatalf("valid envSecretRef rejected: %v", err)
-	}
-	invalid := map[string]EnvSecretRef{
-		"empty name":    {Revision: 3},
-		"zero revision": {Name: "env-p1"},
-	}
-	for name, ref := range invalid {
-		t.Run(name, func(t *testing.T) {
-			spec := valid
-			spec.EnvSecretRef = &ref
-			if err := validateServiceDeploymentSpec(&spec); err == nil {
-				t.Errorf("%+v accepted", ref)
 			}
 		})
 	}
@@ -294,7 +360,7 @@ func TestApplicationRequiresEnvironmentIdentity(t *testing.T) {
 }
 
 func TestApplicationAcceptsOnlyTheServiceType(t *testing.T) {
-	for _, kind := range []string{"DATABASE", "CACHE", "QUEUE", "BLOB"} {
+	for _, kind := range []string{"DATABASE", "CACHE", "QUEUE"} {
 		spec := PlacementSpec{
 			ResourceID: "resource", WorkspaceID: "workspace", EnvironmentID: "environment", Type: kind,
 			Disk: testDisk,

@@ -29,7 +29,7 @@ var _ = Describe("Placement ownership", func() {
 		app.Spec.ServiceSpec.Routing = testRouting()
 		app.Spec.ServiceSpec.Resources.Scalers = loco.ScalersSpec{Enabled: true, CPUTarget: 70}
 		name := loco.PlacementEnvSecretName(&app.Spec, 1)
-		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &loco.EnvSecretRef{
+		app.Spec.EnvSecretRef = &loco.EnvSecretRef{
 			Name:     loco.StagedEnvSecretName(app.Spec.PlacementID),
 			Revision: 1,
 		}
@@ -94,7 +94,7 @@ var _ = Describe("Placement ownership", func() {
 			source.Labels[loco.KeyPlacementRevision] = strconv.FormatInt(revision, 10)
 			Expect(k8sClient.Update(ctx, source)).To(Succeed())
 			app.Annotations = map[string]string{loco.KeyPlacementRevision: strconv.FormatInt(revision, 10)}
-			app.Spec.Container().EnvSecretRef = &loco.EnvSecretRef{Name: source.Name, Revision: revision}
+			app.Spec.EnvSecretRef = &loco.EnvSecretRef{Name: source.Name, Revision: revision}
 			mount, err := r.ensureEnvSecret(ctx, app)
 			Expect(err).NotTo(HaveOccurred())
 			_, err = r.ensureDeployment(ctx, app, mount)
@@ -137,7 +137,7 @@ var _ = Describe("Placement ownership", func() {
 		source := &corev1.Secret{Name: loco.StagedEnvSecretName(app.Spec.PlacementID), Namespace: testNamespace,
 			Labels: map[string]string{loco.KeyPlacementID: app.Spec.PlacementID, loco.KeyPlacementRevision: "1"},
 			Data:   map[string][]byte{testEnvSecretKey: []byte("old")}}
-		app.Spec.Container().EnvSecretRef = &loco.EnvSecretRef{Name: source.Name, Revision: 1}
+		app.Spec.EnvSecretRef = &loco.EnvSecretRef{Name: source.Name, Revision: 1}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
@@ -176,7 +176,7 @@ var _ = Describe("Placement ownership", func() {
 		Expect(k8sClient.Update(ctx, source)).To(Succeed())
 		Expect(k8sClient.Get(ctx, req.NamespacedName, app)).To(Succeed())
 		app.Annotations[loco.KeyPlacementRevision] = "2"
-		app.Spec.Container().EnvSecretRef.Revision = 2
+		app.Spec.EnvSecretRef.Revision = 2
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())

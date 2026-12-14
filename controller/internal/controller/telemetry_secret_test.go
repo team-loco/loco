@@ -36,7 +36,7 @@ func telemetrySecretFixture(
 		Data: map[string][]byte{name: []byte(testSecretTelemetryValue)},
 	}
 	app.Spec.PlacementID = testStagedPlacementID
-	app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
+	app.Spec.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: stage.Name, Revision: 1}
 	scheme := runtime.NewScheme()
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestStagedSecretAheadOfTheReferencedRevisionIsPending(t *testing.T) {
 	if _, err := r.ensureEnvSecret(t.Context(), app); !errors.Is(err, errEnvSecretPending) {
 		t.Fatalf("ahead revision = %v, want pending", err)
 	}
-	app.Spec.ServiceSpec.Deployment.EnvSecretRef.Revision = 2
+	app.Spec.EnvSecretRef.Revision = 2
 	dep := mountTelemetryDeployment(t, r, app)
 	requireNoEnv(t, dep, envOTelServiceName)
 }
