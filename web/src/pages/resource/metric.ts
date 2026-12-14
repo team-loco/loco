@@ -1,16 +1,12 @@
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
-import { deploySummaries, markerSpot, type MarkerSpot } from "@/lib/deploy-markers";
+import { deploySummaries, markerSpot, type MarkerDetail } from "@/lib/deploy-markers";
 import { maybeTsMs } from "@/lib/time";
 import type { LimitStep } from "@/lib/limit-history";
 
-export interface ChartMarker {
+export interface ChartMarker extends MarkerDetail {
 	ms: number;
-	label: string;
-	count: number;
-	failed: number;
-	entries: MarkerSpot["entries"];
 }
 
 export const METRIC_RANGES = ["1h", "6h", "24h", "7d"] as const;

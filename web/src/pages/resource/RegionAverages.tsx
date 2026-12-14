@@ -63,9 +63,7 @@ function ChartAnnotations({
 	const yAt = (value: number) => area.y + area.height * (1 - value / max);
 	const xAt = (ms: number) => area.x + ((ms - from) / Math.max(1, to - from)) * area.width;
 	const inRange = mergeMarkers(
-		markers
-			.filter((m) => m.ms >= from && m.ms <= to)
-			.map((m) => ({ x: xAt(m.ms), label: m.label, count: m.count, failed: m.failed, entries: m.entries })),
+		markers.filter((m) => m.ms >= from && m.ms <= to).map((m) => ({ ...m, x: xAt(m.ms) })),
 		area.x,
 		area.x + area.width,
 	);
