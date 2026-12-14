@@ -124,14 +124,10 @@ func newBucketName(slug string) string {
 	return slug + tag
 }
 
-// s3Host is the host of a region's S3 endpoint under an app domain its cluster serves; each
-// bucket is the label in front of it. App domains span regions, so the host names the region.
-func s3Host(region, appDomain string) string {
-	return appdomain.S3Label + "." + region + "." + appDomain
-}
-
+// s3Endpoint is the URL of a region's S3 endpoint under an app domain its cluster serves; each
+// bucket is the label in front of its host. App domains span regions, so the host names the region.
 func s3Endpoint(region, appDomain string) string {
-	return "https://" + s3Host(region, appDomain)
+	return "https://" + appdomain.S3Label + "." + region + "." + appDomain
 }
 
 // checkMaxSize refuses a bucket size limit above the platform cap.
@@ -565,7 +561,7 @@ func (s *ResourceServer) RevealBucketKeys(
 	if err != nil {
 		return nil, err
 	}
-	credentials, err := s.bucketCredentials(ctx, target)
+	secret, err := s.bucketSecret(ctx, target)
 	if err != nil {
 		return nil, err
 	}
@@ -583,7 +579,7 @@ func (s *ResourceServer) RevealBucketKeys(
 		return nil, err
 	}
 	return &resourcev1.RevealBucketKeysResponse{
-		AccessKeyId: credentials.accessKeyID, SecretAccessKey: credentials.secretAccessKey,
+		AccessKeyId: target.bucket.AccessKeyID, SecretAccessKey: secret,
 	}, nil
 }
 
@@ -645,22 +641,17 @@ func (s *ResourceServer) bucketTarget(
 	return bucketTarget{resource: resource, env: env, bucket: row.Bucket, appDomain: row.AppDomain}, nil
 }
 
-// bucketCredentials is a bucket's current key pair.
-type bucketCredentials struct {
-	accessKeyID     string
-	secretAccessKey string
-}
-
-func (s *ResourceServer) bucketCredentials(ctx context.Context, target bucketTarget) (bucketCredentials, error) {
+// bucketSecret is the secret key paired with the bucket's current access key id.
+func (s *ResourceServer) bucketSecret(ctx context.Context, target bucketTarget) (string, error) {
 	keys, err := s.placer.bucketKeys(ctx, target.env)
 	if err != nil {
-		return bucketCredentials{}, err
+		return "", err
 	}
 	defer keys.zero()
 	secret, err := keys.open(ctx, s.queries, bucketSecretName(target.resource.ID, target.bucket.AccessKeyID))
 	if err != nil {
-		return bucketCredentials{}, err
+		return "", err
 	}
 	defer secretkeys.Zero(secret)
-	return bucketCredentials{accessKeyID: target.bucket.AccessKeyID, secretAccessKey: string(secret)}, nil
+	return string(secret), nil
 }

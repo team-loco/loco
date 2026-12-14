@@ -120,7 +120,7 @@ func (s *ResourceServer) bucketObjects(
 	if err != nil {
 		return nil, bucketTarget{}, fmt.Errorf("decode bucket configuration: %w", err)
 	}
-	credentials, err := s.bucketCredentials(ctx, target)
+	secret, err := s.bucketSecret(ctx, target)
 	if err != nil {
 		return nil, bucketTarget{}, err
 	}
@@ -131,8 +131,8 @@ func (s *ResourceServer) bucketObjects(
 		),
 		Region:          spec.GetBucket().GetRegion(),
 		Name:            target.bucket.BucketName,
-		AccessKeyID:     credentials.accessKeyID,
-		SecretAccessKey: credentials.secretAccessKey,
+		AccessKeyID:     target.bucket.AccessKeyID,
+		SecretAccessKey: secret,
 	})
 	return client, target, nil
 }
