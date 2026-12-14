@@ -14,8 +14,9 @@ import (
 
 type traffic struct{ success, failures int }
 
-// startPoller runs a pod that requests url five times a second and returns a function that counts
-// its outcomes. A failed test logs the history, with wget's error for each failed request.
+// startPoller runs a pod that requests url five times a second and, once ten requests succeed,
+// returns a function that counts the outcomes since then. A failed test logs the history, with
+// wget's error for each failed request.
 func startPoller(t *testing.T, namespace, name, url, host string) func() traffic {
 	t.Helper()
 	header := ""
@@ -71,7 +72,11 @@ done`,
 		}
 		return nil
 	})
-	return count
+	warmUp := count()
+	return func() traffic {
+		current := count()
+		return traffic{current.success - warmUp.success, current.failures - warmUp.failures}
+	}
 }
 
 // gatewayURL addresses the gateway by its cluster IP, so no DNS lookup can fail a request.

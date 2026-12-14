@@ -98,8 +98,8 @@ func TestATimedOutDeployKeepsThePreviousVersionServing(t *testing.T) {
 		previous,
 	)
 	requireServingReplicas(t, getDeployment(t, failed.GetId()), previous, 2)
-	if failed := requests().failures; failed != 0 {
-		t.Fatalf("%d requests failed during the failed deploy", failed)
+	if lost := requests().failures; lost != 0 {
+		t.Fatalf("%d requests failed during the failed deploy", lost)
 	}
 }
 
