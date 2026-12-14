@@ -148,12 +148,14 @@ export function ClusterOperations({
 			) : (
 				<ul className="m-0 list-none divide-y divide-line p-0">
 					{entries.map((entry) => (
-						<li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
-							<div className="min-w-0">
+						<li key={entry.id} className="flex items-start justify-between gap-x-6 px-5 py-3">
+							<div className="min-w-0 flex-1">
 								<p className="m-0 text-[13px]">{entry.title}</p>
 								{entry.by}
 							</div>
-							<SystemTime ts={entry.at} />
+							<span className="shrink-0">
+								<SystemTime ts={entry.at} />
+							</span>
 						</li>
 					))}
 				</ul>
