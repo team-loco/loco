@@ -44,6 +44,9 @@ CREATE INDEX events_recorded_at_idx ON events (recorded_at);
 CREATE INDEX events_occurred_at_idx ON events (occurred_at);
 CREATE INDEX events_unpublished_seq_idx ON events (seq) WHERE stream_position IS NULL;
 CREATE UNIQUE INDEX events_stream_position_idx ON events (stream_position);
+CREATE INDEX events_org_stream_position_idx ON events (org_id, stream_position) WHERE stream_position IS NOT NULL;
+CREATE INDEX events_workspace_stream_position_idx ON events (workspace_id, stream_position) WHERE stream_position IS NOT NULL;
+CREATE INDEX events_resource_stream_position_idx ON events (resource_id, stream_position) WHERE stream_position IS NOT NULL;
 CREATE INDEX events_subject_seq_idx ON events (subject_type, subject_id, seq DESC) WHERE subject_id IS NOT NULL;
 CREATE INDEX events_deployment_seq_idx ON events (deployment_id, seq DESC) WHERE deployment_id IS NOT NULL;
 -- Functional dependencies between an event's organization, workspace, environment and resource.
