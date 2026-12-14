@@ -14,7 +14,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { switchResourcePath } from "@/lib/routes";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceStatus, type EnvironmentStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import type { EnvironmentStatus, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { CopyButton } from "@/components/design/CopyButton";
 import { ToggleChip } from "@/components/design/ToggleChip";
@@ -31,27 +31,59 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Pop
 import { ResourceStatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 
-import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
+import { useOrgWorkspace } from "@/context/ContextProvider";
+import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useWidth } from "@/hooks/useWidth";
+import { useResourceSearch } from "@/hooks/workspace-resources";
+import { environmentStatus } from "@/lib/resource-status";
 
 import { isDeployed, type RegionView } from "./model";
 
-interface SwitcherItem {
-	id: string;
-	name: string;
-	description: string;
-	status: ResourceStatus | undefined;
+const SWITCHER_PAGE = 25;
+
+function matchesText(resource: Resource, text: string): boolean {
+	const q = text.trim().toLowerCase();
+	return [resource.name, resource.slug, resource.description ?? ""].some((field) => field.toLowerCase().includes(q));
 }
 
-const SWITCHER_FILTER_FROM = 8;
-
-export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; currentId: string; offset: number }) {
+export function Switcher({
+	current,
+	environmentId,
+	offset,
+}: {
+	current: Resource;
+	environmentId: string;
+	offset: number;
+}) {
+	const workspaceId = current.workspaceId;
+	const currentId = current.id;
 	const [open, setOpen] = useState(false);
+	const [text, setText] = useState("");
 	const navigate = useNavigate();
 	const location = useLocation();
-	const sorted = items.toSorted((a, b) => a.name.localeCompare(b.name));
+	const { activeOrgId } = useOrgWorkspace();
+	const { canListResources } = useMyScopes();
+	const {
+		resources: found,
+		hasMore,
+		isSearching,
+		error,
+	} = useResourceSearch(
+		workspaceId,
+		text,
+		SWITCHER_PAGE,
+		open && activeOrgId !== null && canListResources(activeOrgId, workspaceId),
+	);
+	// The current resource stays in the list while it matches, even when it falls beyond the first page.
+	const resources = found.some((r) => r.id === currentId) || !matchesText(current, text) ? found : [current, ...found];
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				if (!next) setText("");
+			}}
+		>
 			<PopoverTrigger
 				render={<Button variant="ghost" size="icon-sm" aria-label="Switch resource" className="text-fg3" />}
 			>
@@ -63,29 +95,38 @@ export function Switcher({ items, currentId, offset }: { items: SwitcherItem[]; 
 				className="w-auto max-w-[340px] min-w-[220px] p-0"
 				aria-label="Resources"
 			>
-				<Command>
-					{sorted.length > SWITCHER_FILTER_FROM && (
-						<CommandInput compact placeholder="Filter resources" aria-label="Filter resources" />
+				<Command shouldFilter={false}>
+					{(hasMore || text !== "" || error !== null) && (
+						<CommandInput
+							compact
+							placeholder="Filter resources"
+							aria-label="Filter resources"
+							value={text}
+							onValueChange={setText}
+						/>
 					)}
 					<CommandList className="max-h-80 p-1">
-						<CommandEmpty>No resources match.</CommandEmpty>
-						{sorted.map((it) => (
+						{error !== null && <div className="px-3 py-3 text-[13px] text-fg3">Couldn’t load resources.</div>}
+						{!isSearching && error === null && <CommandEmpty>No resources match.</CommandEmpty>}
+						{resources.map((r) => (
 							<CommandItem
-								key={it.id}
-								value={`${it.name} ${it.description}`}
-								data-checked={it.id === currentId}
+								key={r.id}
+								value={r.id}
+								data-checked={r.id === currentId}
 								className="h-auto min-h-7.5 py-1 text-[13px]"
 								onSelect={() => {
 									setOpen(false);
-									void navigate(switchResourcePath(location, currentId, it.id));
+									void navigate(switchResourcePath(location, currentId, r.id));
 								}}
 							>
-								<StatusGlyph glyph={resourceStatusStyle(it.status).glyph} />
+								<StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, environmentId)?.status).glyph} />
 								<span className="flex min-w-0 flex-1 flex-col gap-px">
-									<span className="truncate">{it.name}</span>
-									{it.description !== "" && <span className="truncate text-[12px] text-fg3">{it.description}</span>}
+									<span className="truncate">{r.name}</span>
+									{(r.description ?? "") !== "" && (
+										<span className="truncate text-[12px] text-fg3">{r.description}</span>
+									)}
 								</span>
-								{it.id === currentId && <span className="sr-only">Current resource</span>}
+								{r.id === currentId && <span className="sr-only">Current resource</span>}
 							</CommandItem>
 						))}
 					</CommandList>
@@ -107,7 +148,6 @@ export function ResourceHeader({
 	telemetry,
 	environment,
 	regions,
-	switcher,
 	warnings,
 	isSettings,
 	canRedeploy,
@@ -127,7 +167,6 @@ export function ResourceHeader({
 	telemetry: Record<"logs" | "metrics" | "traces", string | undefined>;
 	environment: EnvironmentStatus | undefined;
 	regions: RegionView[];
-	switcher: SwitcherItem[];
 	warnings: number;
 	isSettings: boolean;
 	canRedeploy: boolean;
@@ -155,7 +194,7 @@ export function ResourceHeader({
 						<h1 ref={measureTitle} className="m-0 text-[28px] leading-[1.15] font-normal tracking-[-0.03em] break-all">
 							{resource.name}
 						</h1>
-						<Switcher items={switcher} currentId={resource.id} offset={titleWidth + 4} />
+						<Switcher current={resource} environmentId={environmentId} offset={titleWidth + 4} />
 					</div>
 					<ResourceStatusBadge status={environment?.status} />
 				</div>

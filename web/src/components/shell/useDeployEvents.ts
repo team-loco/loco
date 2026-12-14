@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { followEvents } from "@/lib/follow-events";
-import { workspaceResourcesKey } from "@/hooks/workspace-resources";
+import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { msToTimestamp } from "@/lib/time";
 
 const DEPLOY_EVENT_TYPES = [
@@ -44,7 +44,7 @@ export function useDeployEvents(
 				queryKey: createConnectQueryKey({ schema: listDeployments, cardinality: "finite" }),
 			});
 			if (events.some((e) => e.type === "deployment.created")) {
-				void queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, workspaceId) });
+				void invalidateWorkspaceResources(queryClient, transport, workspaceId);
 				void queryClient.invalidateQueries({
 					queryKey: createConnectQueryKey({ schema: listEnvironments, input: { workspaceId }, cardinality: "finite" }),
 				});

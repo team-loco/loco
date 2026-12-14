@@ -10,7 +10,7 @@ import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 export function useWorkspaceDetails(workspaceIds: readonly string[]) {
 	const transport = useTransport();
 	const resources = useQueries({
-		queries: workspaceIds.map((id) => workspaceResourcesOptions(transport, id, "workspace")),
+		queries: workspaceIds.map((id) => workspaceResourcesOptions(transport, id)),
 	});
 	const environments = useQueries({
 		queries: workspaceIds.map((id) => createQueryOptions(listEnvironments, { workspaceId: id }, { transport })),

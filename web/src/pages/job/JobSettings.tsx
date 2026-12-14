@@ -21,7 +21,6 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
@@ -155,10 +154,8 @@ export function JobSettingsView({
 }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
-	const { activeOrgId } = useOrgWorkspace();
 	const { environments } = useEnvironments();
 	const env = environments.find((candidate) => candidate.id === environmentId);
-	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, [], resource.id);
 	const configQuery = useQuery(getConfig, {});
 	// Listing regions needs workspace read; without it the form still edits the regions the job has.
 	const regionsQuery = useQuery(listRegions, { environmentId });
@@ -173,6 +170,7 @@ export function JobSettingsView({
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
 	const nameEdited = form.name.trim() !== base.name;
+	const taken = useTakenKeys(resource.workspaceId, nameEdited ? [form.name] : [], [], resource.id);
 	const descriptionEdited = form.description !== base.description;
 	const settingsChanges = differs(form, base, SETTINGS_KEYS);
 	const containerChanges = differs(form, base, CONTAINER_KEYS);
@@ -197,7 +195,8 @@ export function JobSettingsView({
 		nameProblem !== null,
 	];
 	let blocked: string | null = null;
-	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
+	if (taken.problem !== null) blocked = `${taken.problem}.`;
+	else if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions ?? [];

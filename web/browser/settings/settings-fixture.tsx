@@ -134,7 +134,11 @@ export function settingsFixture({
 		})
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(ResourceService, {
-			getResource: () => ({ resource: state.resource }),
+			getResource: (request) => {
+				if (request.key.case === "slugKey" && request.key.value.slug !== state.resource.slug)
+					throw new ConnectError("resource not found", Code.NotFound);
+				return { resource: state.resource };
+			},
 			listWorkspaceResources: () => ({ resources: [state.resource] }),
 			getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
 			listResourceOutputs: () => ({ resources: [] }),

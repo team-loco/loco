@@ -11,7 +11,11 @@ import { toast } from "@/lib/toast";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
-import { deleteResource, getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	deleteResource,
+	getResource,
+	listWorkspaceResources,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -29,7 +33,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { runtimeEventsOptions } from "@/hooks/runtime-events";
-import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { notFound, resourceMissing } from "@/lib/not-found";
@@ -131,11 +135,13 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const canListResources = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.READ);
-	const resourcesQuery = useTanstackQuery({
-		...workspaceResourcesOptions(transport, activeWorkspaceId ?? "", "workspace"),
-		enabled: canListResources,
-		refetchOnMount: false,
-	});
+	// A failed load keeps the header from the workspace's list entry for this resource.
+	const needsHeaderFallback = error !== null && loaded === undefined;
+	const listedResource = useQuery(
+		listWorkspaceResources,
+		{ workspaceId: activeWorkspaceId ?? "", resourceIds: [resourceId] },
+		{ enabled: canListResources && needsHeaderFallback },
+	);
 
 	const secretsQuery = useQuery(
 		listSecrets,
@@ -162,7 +168,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const del = useMutation(deleteResource, {
 		onSuccess: async () => {
 			if (resource === undefined) throw new Error("Cannot delete an unloaded resource");
-			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
+			await invalidateWorkspaceResources(queryClient, transport, resource.workspaceId);
 		},
 	});
 
@@ -206,9 +212,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	if (defaults === undefined) return <ResourceSkeleton />;
 
 	if (error !== null && resourceMissing(error, canListResources)) notFound();
-	// A failed load keeps the header from the workspace's resource list when it has this resource.
-	const resource =
-		loaded ?? (error === null ? undefined : resourcesQuery.data?.resources.find((r) => r.id === resourceId));
+	const resource = loaded ?? listedResource.data?.resources[0];
 	if (resource === undefined) {
 		if (error === null) notFound();
 		return (
@@ -266,14 +270,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 					q: filter === null ? null : queryStr([{ key: filter.key, value: quoteValue(filter.value), neg: false }], ""),
 				})
 			: undefined;
-	const switcher = hasWs
-		? (resourcesQuery.data?.resources ?? []).map((r) => ({
-				id: r.id,
-				name: r.name,
-				description: r.description ?? "",
-				status: environmentStatus(r, environmentId)?.status,
-			}))
-		: [];
 
 	const problemRegion = problemRegionOf(regions);
 	const problem = problemRegion === undefined ? undefined : regionProblem(problemRegion);
@@ -462,7 +458,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				telemetry={{ logs: obsLink("logs"), metrics: obsLink("metrics"), traces: obsLink("traces") }}
 				environment={environment}
 				regions={regions}
-				switcher={switcher}
 				warnings={recentWarningCount(events, nowMs)}
 				isSettings={view !== "overview"}
 				canRedeploy={canRedeploy}

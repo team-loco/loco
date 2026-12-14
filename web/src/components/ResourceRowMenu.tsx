@@ -12,7 +12,7 @@ import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, useMyScopes } from "@/hooks/useMyScopes";
-import { workspaceResourcesKey } from "@/hooks/workspace-resources";
+import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { toastConnectError } from "@/lib/error-handler";
 import { withCode } from "@/components/design/InlineCode";
 
@@ -36,7 +36,7 @@ export function ResourceRowMenu({
 	const confirmDelete = async () => {
 		try {
 			await deleteMutation.mutateAsync({ resourceId: resource.id });
-			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, workspaceId) });
+			await invalidateWorkspaceResources(queryClient, transport, workspaceId);
 			toast.success(withCode`Deleted ${resource.name}`);
 			setConfirmOpen(false);
 		} catch (err) {

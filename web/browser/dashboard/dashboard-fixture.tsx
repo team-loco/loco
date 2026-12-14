@@ -135,6 +135,7 @@ export function dashboardApi() {
 					id: "wks-1",
 					orgId: "org-1",
 					name: "shared",
+					resourceCount: resources.length,
 					effectiveRetention: { logDays: 7, metricDays: 7, traceDays: 7 },
 				},
 			}),

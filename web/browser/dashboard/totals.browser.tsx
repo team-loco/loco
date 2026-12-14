@@ -34,6 +34,7 @@ function apiForDays(metricDays = 30) {
 					id: "wks-1",
 					orgId: "org-1",
 					name: "shared",
+					resourceCount: 2,
 					effectiveRetention: { metricDays },
 				},
 			}),

@@ -77,7 +77,6 @@ def check_transport(state, browser):
         "ListEnvironments",
         "GetOrg",
         "GetResource",
-        "ListWorkspaceResources",
         "GetDeployment",
     )
     url = (
@@ -281,48 +280,10 @@ def check_outside_changes(state, browser):
     page.get_by_role("button", name="Delete resource", exact=True).click()
     dialog = page.get_by_role("alertdialog")
     dialog.get_by_role("textbox").fill("own-delete")
-    held_lists = []
-    list_rpc = "**/loco.resource.v1.ResourceService/ListWorkspaceResources"
-
-    def hold_complete_list(route):
-        if route.request.post_data_json.get("pageSize") == 200:
-            held_lists.append(route)
-        else:
-            route.continue_()
-
-    context.route(list_rpc, hold_complete_list)
     confirm = dialog.get_by_role(
         "button", name=re.compile(r"^(Delete own-delete|Deleting…)$")
     )
-    with page.expect_request(
-        lambda request: (
-            request.url.endswith("/ListWorkspaceResources")
-            and request.post_data_json.get("pageSize") == 200
-        )
-    ):
-        confirm.click()
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-    )
-    expect(confirm).to_be_disabled()
-    expect(dialog.get_by_role("textbox")).to_be_disabled()
-    expect(dialog.get_by_role("button", name="Cancel", exact=True)).to_be_disabled()
-    page.keyboard.press("Escape")
-    expect(dialog).to_be_visible()
-    with expect_rpc(
-        page,
-        "ListWorkspaceResources",
-        lambda body: (
-            body.get("workspaceId") == workspace and body.get("pageSize") == 200
-        ),
-    ) as refreshed_resources:
-        held_lists.pop().continue_()
-    context.unroute(list_rpc)
-    assert refreshed_resources.value.status == 200
-    deleted_id = resources["acme/shared/own-delete"]
-    assert deleted_id not in {
-        item["id"] for item in refreshed_resources.value.json().get("resources", [])
-    }
+    confirm.click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Resources")
     expect(row("own-delete")).to_have_count(0)
     assert not errors, errors

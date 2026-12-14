@@ -243,6 +243,10 @@ def check_scoped_user(browser):
             page.goto(origin + path)
         visible(page)
         refused = [request for request in recorded if request["status"] >= 400]
+        if scene == "sibling":
+            # None of the caller's grants is in this workspace, so the server refuses its list.
+            refused = [r for r in refused if r["method"] != "ListWorkspaceResources"]
+            errors = [e for e in errors if "403" not in e]
         assert not refused, (scene, refused)
         assert not errors, (scene, errors)
         if scene in ("logs", "metrics", "traces"):

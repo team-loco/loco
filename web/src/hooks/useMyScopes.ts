@@ -71,11 +71,18 @@ export function useMyScopes({ enabled = true }: { enabled?: boolean } = {}) {
 		return [...new Set(ids.map((s) => s.entityId))];
 	};
 
+	/** True when the caller reads the workspace or holds a grant on a resource, so listing its resources can succeed. */
+	const canListResources = (orgId: string, workspaceId: string): boolean => {
+		const grants = resourceGrants(orgId, workspaceId);
+		return grants === "workspace" || (grants !== undefined && grants.length > 0);
+	};
+
 	return {
 		isLoading,
 		scopes,
 		holds,
 		resourceGrants,
+		canListResources,
 		orgMember: (orgId: string) => hasOrganizationMembership(scopes, orgId),
 	};
 }

@@ -72,6 +72,7 @@ import {
 	envRowErrors,
 	mergeEnv,
 	nameFromImage,
+	suggestedNames,
 	servedDomains,
 	validateForm,
 	type ApiField,
@@ -175,7 +176,8 @@ export function NewService({
 		updateForm((current) => ({ ...current, ...patch(current) }));
 	};
 	const continuedRef = useRef(false);
-	const taken = useTakenKeys(orgId, workspaceId, store.drafts);
+	const suggestions = suggestedNames(kind === "image" ? image : source.repository);
+	const taken = useTakenKeys(workspaceId, editedName === null ? suggestions : [editedName], store.drafts);
 	const name =
 		editedName ??
 		nameFromImage(kind === "image" ? image : source.repository, new Set([...taken.names, ...taken.slugs]));
@@ -279,10 +281,10 @@ function ImageStep({
 	const error = fromImage ? imageErr : firstSourceError(sourceErrors(source));
 	const imageTyped = edited && image.trim() !== "";
 	const shown = imageTyped && imageErr !== null ? "Use registry/repository:tag or an @sha256 digest." : null;
-	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
+	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs) ?? taken.problem;
 
 	const waiting = scopes.isLoading || loading;
-	const ready = !waiting && error === null && nameErr === null;
+	const ready = !waiting && taken.ready && error === null && nameErr === null;
 	const notice = waiting
 		? null
 		: !scopes.holds(orgId, workspaceId, Scope.WRITE)
@@ -433,7 +435,6 @@ function DraftPanel({
 	close: () => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env.id);
-	const taken = useTakenKeys(orgId, workspaceId);
 	const configQuery = useRpcQuery(getConfig, {});
 	const regionsQuery = useRpcQuery(
 		listRegions,
@@ -442,6 +443,7 @@ function DraftPanel({
 	);
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const draft = store.drafts.find((d) => d.id === draftId);
+	const taken = useTakenKeys(workspaceId, draft === undefined ? [] : [draft.name]);
 	const deployment = useServiceDeploy(workspaceId, env, {
 		resumed: draft?.progress,
 		onProgress: (progress) => {

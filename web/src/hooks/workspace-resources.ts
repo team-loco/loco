@@ -1,20 +1,22 @@
-import { queryOptions, skipToken } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ListWorkspaceResourcesResponseSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { useMyScopes, type ResourceGrants } from "@/hooks/useMyScopes";
+import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
+import {
+	ListWorkspaceResourcesResponseSchema,
+	ResourceOrder,
+	ResourceService,
+} from "@gen/loco/resource/v1/resource_pb";
 import { collectPages } from "@/lib/collect-pages";
 import { SHARED_STALE_MS } from "@/lib/query-policy";
 
 const RESOURCE_PAGE_SIZE = 200;
 
-/** workspaceResourcesOptions with the signed-in user's grants on the workspace. */
-export function useWorkspaceResourcesOptions(orgId: string, workspaceId: string) {
-	const transport = useTransport();
-	const { resourceGrants } = useMyScopes();
-	return workspaceResourcesOptions(transport, workspaceId, resourceGrants(orgId, workspaceId));
+/** workspaceResourcesOptions for the active transport. */
+export function useWorkspaceResourcesOptions(workspaceId: string) {
+	return workspaceResourcesOptions(useTransport(), workspaceId);
 }
 
 /** Prefix of every list of this workspace's resources, for invalidating them after a change. */
@@ -27,6 +29,24 @@ export function workspaceResourcesKey(transport: Transport, workspaceId: string)
 	});
 }
 
+/** The workspace's own record, which holds its resource count. */
+function workspaceCountKey(transport: Transport, workspaceId: string) {
+	return createConnectQueryKey({ schema: getWorkspace, input: { workspaceId }, transport, cardinality: undefined });
+}
+
+/** Refetches the workspace's resource lists and its resource count after a resource is created or deleted. */
+export async function invalidateWorkspaceResources(
+	queryClient: QueryClient,
+	transport: Transport,
+	workspaceId: string,
+) {
+	await Promise.all(
+		[workspaceResourcesKey(transport, workspaceId), workspaceCountKey(transport, workspaceId)].map(async (queryKey) => {
+			await queryClient.invalidateQueries({ queryKey });
+		}),
+	);
+}
+
 function allPagesKey(transport: Transport, workspaceId: string) {
 	const input = { workspaceId, pageSize: RESOURCE_PAGE_SIZE };
 	const key = createConnectQueryKey({ schema: listWorkspaceResources, input, transport, cardinality: "finite" });
@@ -34,49 +54,103 @@ function allPagesKey(transport: Transport, workspaceId: string) {
 }
 
 /**
- * Lists the workspace's resources the caller can read. A caller who cannot read the workspace
- * gets the resources its grants name, one GetResource each, since ListWorkspaceResources
- * refuses it. The query waits while grants is undefined.
+ * Lists every resource of the workspace the caller can read, page by page; the server limits a
+ * caller without workspace access to its granted resources.
  */
-export function workspaceResourcesOptions(
-	transport: Transport,
-	workspaceId: string,
-	grants: ResourceGrants | undefined,
-) {
+export function workspaceResourcesOptions(transport: Transport, workspaceId: string) {
 	const client = createClient(ResourceService, transport);
-	const listAll = async ({ signal }: { signal: AbortSignal }) => {
-		const resources = await collectPages(async (pageToken) => {
-			const page = await client.listWorkspaceResources(
-				{ workspaceId, pageSize: RESOURCE_PAGE_SIZE, pageToken },
-				{ signal },
-			);
-			return { items: page.resources, nextPageToken: page.nextPageToken };
-		});
-		return create(ListWorkspaceResourcesResponseSchema, { resources });
-	};
-	const listGranted =
-		(ids: readonly string[]) =>
-		async ({ signal }: { signal: AbortSignal }) => {
-			const fetched = await Promise.all(
-				ids.map(async (id) => {
-					try {
-						return (await client.getResource({ key: { case: "resourceId", value: id } }, { signal })).resource;
-					} catch (error) {
-						// A grant can outlive its resource or its access; the other grants still list.
-						if (error instanceof ConnectError && (error.code === Code.NotFound || error.code === Code.PermissionDenied))
-							return undefined;
-						throw error;
-					}
-				}),
-			);
-			const resources = fetched.flatMap((r) => (r?.workspaceId === workspaceId ? [r] : []));
-			return create(ListWorkspaceResourcesResponseSchema, { resources });
-		};
-	const prefix = allPagesKey(transport, workspaceId);
 	return queryOptions({
-		queryKey: grants === undefined || grants === "workspace" ? prefix : [...prefix, ...grants],
-		queryFn: grants === undefined ? skipToken : grants === "workspace" ? listAll : listGranted(grants),
+		queryKey: allPagesKey(transport, workspaceId),
+		queryFn: async ({ signal }) => {
+			const resources = await collectPages(async (pageToken) => {
+				const page = await client.listWorkspaceResources(
+					{ workspaceId, pageSize: RESOURCE_PAGE_SIZE, pageToken },
+					{ signal },
+				);
+				return { items: page.resources, nextPageToken: page.nextPageToken };
+			});
+			return create(ListWorkspaceResourcesResponseSchema, { resources });
+		},
 		enabled: workspaceId !== "",
 		staleTime: SHARED_STALE_MS,
 	});
+}
+
+/**
+ * The workspace's resource with exactly this slug, or null when none has it. A `debounceMs` waits
+ * that long before asking, so a lookup for text still being typed is cancelled by the next key.
+ */
+export function resourceBySlugOptions(transport: Transport, workspaceId: string, slug: string, debounceMs = 0) {
+	const client = createClient(ResourceService, transport);
+	return queryOptions({
+		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slug] as const,
+		queryFn: async ({ signal }) => {
+			await pause(debounceMs, signal);
+			try {
+				const response = await client.getResource(
+					{ key: { case: "slugKey", value: { workspaceId, slug } } },
+					{ signal },
+				);
+				return response.resource ?? null;
+			} catch (error) {
+				if (error instanceof ConnectError && error.code === Code.NotFound) return null;
+				throw error;
+			}
+		},
+		enabled: workspaceId !== "" && slug !== "",
+		staleTime: SHARED_STALE_MS,
+	});
+}
+
+async function pause(ms: number, signal: AbortSignal) {
+	if (ms === 0) return;
+	await new Promise((resolve) => setTimeout(resolve, ms));
+	signal.throwIfAborted();
+}
+
+/**
+ * The error of a list a caller with only resource grants asked for, left out when the server refuses
+ * it because none of the grants is in the workspace: that caller sees no resources there.
+ */
+export function listFailure(error: Error | null, grantsOnly: boolean): Error | null {
+	return grantsOnly && error !== null && ConnectError.from(error).code === Code.PermissionDenied ? null : error;
+}
+
+const SEARCH_DEBOUNCE_MS = 250;
+
+/**
+ * One page of the workspace's resources whose name, slug or description holds `text`, by name;
+ * the first page while `text` is empty. Typing waits for a pause before it asks the server, and the
+ * previous page stays up meanwhile.
+ */
+export function useResourceSearch(workspaceId: string, text: string, pageSize: number, enabled = true) {
+	const transport = useTransport();
+	const client = createClient(ResourceService, transport);
+	const query = text.trim();
+	const key = createConnectQueryKey({
+		schema: listWorkspaceResources,
+		input: { workspaceId, pageSize, query, orderBy: ResourceOrder.NAME },
+		transport,
+		cardinality: "finite",
+	});
+	const result = useQuery({
+		queryKey: [...key, "search"],
+		queryFn: async ({ signal }) => {
+			await pause(query === "" ? 0 : SEARCH_DEBOUNCE_MS, signal);
+			return await client.listWorkspaceResources(
+				{ workspaceId, pageSize, query, orderBy: ResourceOrder.NAME },
+				{ signal },
+			);
+		},
+		enabled: enabled && workspaceId !== "",
+		placeholderData: keepPreviousData,
+		staleTime: SHARED_STALE_MS,
+	});
+	return {
+		resources: result.data?.resources ?? [],
+		hasMore: (result.data?.nextPageToken ?? "") !== "",
+		isLoading: result.isLoading,
+		isSearching: result.isFetching,
+		error: result.error,
+	};
 }

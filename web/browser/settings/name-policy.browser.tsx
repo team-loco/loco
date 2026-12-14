@@ -5,20 +5,57 @@ import { ResourceService, type Resource } from "@gen/loco/resource/v1/resource_p
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { discard, field, renderResource, settingsFixture } from "./settings-fixture";
 
-test("renaming waits for names and rejects a case-insensitive duplicate without sending an update", async () => {
+test("renaming waits for the name lookup and rejects a case-insensitive duplicate without sending an update", async () => {
 	const fixture = settingsFixture();
-	const names = fixture.api.hold<{ resources: Resource[] }>();
-	fixture.api.on(ResourceService, { listWorkspaceResources: async () => await names.response });
+	const lookup = fixture.api.hold<{ resource: Resource }>();
+	fixture.api.on(ResourceService, {
+		getResource: async (request) => {
+			if (request.key.case !== "slugKey") return { resource: fixture.state.resource };
+			if (request.key.value.slug === "taken-name") return await lookup.response;
+			throw new ConnectError("resource not found", Code.NotFound);
+		},
+	});
 	await renderResource(fixture);
 	const name = field("Name");
 	await expect.element(name).toHaveValue("Public Shop");
 	await name.fill("TAKEN NAME");
 	const save = page.getByRole("button", { name: "Save", exact: true });
 	await expect.element(save).toBeDisabled();
-	names.release({ resources: [{ ...fixture.state.resource, id: "res-taken", name: "Taken Name" }] });
+	lookup.release({ resource: { ...fixture.state.resource, id: "res-taken", name: "Taken Name", slug: "taken-name" } });
 	await expect.element(save).toBeEnabled();
 	await save.click();
 	await expect.element(page.getByText("TAKEN NAME already exists in this workspace", { exact: true })).toBeVisible();
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
+test("a name is checked by looking up its slug, never by listing the workspace", async () => {
+	const fixture = settingsFixture();
+	await renderResource(fixture);
+	await field("Name").fill("Fresh Name");
+	await expect
+		.poll(() =>
+			fixture.api
+				.requests(ResourceService, "getResource")
+				.some((request) => request.key.case === "slugKey" && request.key.value.slug === "fresh-name"),
+		)
+		.toBe(true);
+	expect(
+		fixture.api.requests(ResourceService, "listWorkspaceResources").filter((r) => r.pageSize === 200),
+	).toHaveLength(0);
+});
+
+test("a failed name lookup blocks saving and says so", async () => {
+	const fixture = settingsFixture();
+	fixture.api.on(ResourceService, {
+		getResource: (request) => {
+			if (request.key.case === "slugKey") throw new ConnectError("down", Code.Unavailable);
+			return { resource: fixture.state.resource };
+		},
+	});
+	await renderResource(fixture);
+	await field("Name").fill("Another Name");
+	const save = page.getByRole("button", { name: "Save", exact: true });
+	await expect.element(save).toBeDisabled();
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
 

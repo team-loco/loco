@@ -2,8 +2,10 @@ import { useQueryState } from "nuqs";
 import { useInSystem } from "@/hooks/useInSystem";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
+import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import {
 	ArrowRightIcon,
 	Building2Icon,
@@ -50,7 +52,7 @@ import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { useResourceSearch } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
 import { environmentStatus } from "@/lib/resource-status";
 import {
@@ -101,6 +103,8 @@ const BROWSE_LIMIT = 8;
 const SEARCH_LIMIT = 6;
 // Searching lists this many of the newest workspaces and this many that match the typed text.
 const PALETTE_WORKSPACES = 20;
+// The resources the palette asks the server for: the first page, or the matches for the typed text.
+const SEARCH_RESOURCES = 25;
 
 // A list of commands that replaces the main one, such as the modes or one resource's commands.
 interface SubList {
@@ -108,6 +112,8 @@ interface SubList {
 	crumb: string;
 	heading: string;
 	placeholder: string;
+	/** The resource whose commands the list holds. */
+	resource?: Resource;
 }
 
 interface PaletteItem {
@@ -121,6 +127,8 @@ interface PaletteItem {
 	list?: string;
 	// Shown only once the person types, so browsing lists each resource once.
 	searchOnly?: boolean;
+	// Found by the server for the typed text, so the palette's own matching does not drop it.
+	serverMatch?: boolean;
 }
 
 export type PageCommand = Omit<PaletteItem, "group" | "list" | "searchOnly">;
@@ -155,6 +163,150 @@ const RESOURCE_LIST: SubList = {
 	placeholder: "Search resources",
 };
 
+function copyItem(copy: ReturnType<typeof useCopy>[1], what: string, id: string, keywords: string) {
+	return {
+		label: `Copy ${what}`,
+		keywords: `id uuid ${keywords}`,
+		meta: <span className="font-mono">{formatShortId(id)}</span>,
+		icon: <CopyIcon />,
+		run: () => {
+			copy(id, id, `Copied ${what}`, id);
+		},
+	};
+}
+
+// A phrase such as "logs for catalog" mixes a command with a resource: the server is asked for its longest word.
+function resourceSearchTerm(text: string): string {
+	const words = text.trim().split(/\s+/);
+	return words.reduce((longest, word) => (word.length > longest.length ? word : longest), "");
+}
+
+// The palette's resource commands: the first resources, or those the typed text finds on the server,
+// plus the resource whose own commands are open.
+function useResourceItems(query: string, openResource: Resource | undefined): PaletteItem[] {
+	const navigate = useNavigate();
+	const [, copy] = useCopy();
+	const { pathname } = useLocation();
+	const [env] = useQueryState("env");
+	const { active: activeEnv } = useEnvironments();
+	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
+	const scopes = useMyScopes();
+	const term = resourceSearchTerm(query);
+	const found = useResourceSearch(
+		activeWorkspaceId ?? "",
+		term,
+		SEARCH_RESOURCES,
+		activeOrgId !== null && scopes.canListResources(activeOrgId, activeWorkspaceId ?? ""),
+	);
+	if (activeOrgId === null || activeWorkspaceId === null) return [];
+	const orgId = activeOrgId;
+	const workspaceId = activeWorkspaceId;
+	const hereId = /\/resource\/([^/]+)/.exec(pathname)?.[1] ?? "";
+	const envParams: Record<string, string> = env !== null ? { env } : {};
+	const go = (to: string) => () => {
+		void navigate(to);
+	};
+	const copyEnv =
+		activeEnv === undefined
+			? undefined
+			: copyItem(copy, `${activeEnv.name} environment ID`, activeEnv.id, "environment env");
+	const resourceList =
+		openResource === undefined || found.resources.some((r) => r.id === openResource.id)
+			? found.resources
+			: [...found.resources, openResource];
+	const items: PaletteItem[] = [];
+	for (const r of resourceList) {
+		const list: SubList = {
+			id: `resource:${r.id}`,
+			resource: r,
+			crumb: r.name,
+			heading: "Resource",
+			placeholder: `What do you want to do with ${r.name}?`,
+		};
+		items.push({
+			id: `resource-${r.id}`,
+			searchOnly: true,
+			serverMatch: term === query.trim(),
+			group: "Resources",
+			label: r.name,
+			keywords: `${r.slug} ${r.description ?? ""}`,
+			meta: r.description,
+			icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
+			run: list,
+		});
+		items.push({
+			id: `go-to-resource-${r.id}`,
+			list: RESOURCE_LIST.id,
+			serverMatch: term === query.trim(),
+			group: "Resources",
+			label: r.name,
+			keywords: `${r.slug} ${r.description ?? ""}`,
+			icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
+			run: go(resourcePath(orgId, workspaceId, r.id, { env })),
+		});
+		for (const v of RESOURCE_VIEWS) {
+			items.push({
+				id: `resource-${r.id}-${v.view}`,
+				group: "Resources",
+				label: `${v.label} for ${r.name}`,
+				keywords: `${v.view} ${r.slug}`,
+				icon: v.icon,
+				run: go(
+					observabilityPath(orgId, workspaceId, v.view, {
+						...envParams,
+						r: [r.slug],
+					}),
+				),
+				searchOnly: true,
+			});
+		}
+		if (r.id !== hereId)
+			items.push({
+				id: `resource-${r.id}-copy`,
+				group: "Resources",
+				...copyItem(copy, `${r.name} resource ID`, r.id, r.slug),
+				searchOnly: true,
+			});
+		const sub = (key: string, item: Omit<PaletteItem, "id" | "group" | "list">) => {
+			items.push({
+				id: `resource-${r.id}-sub-${key}`,
+				group: "Resources",
+				list: list.id,
+				...item,
+			});
+		};
+		sub("open", {
+			label: `Open ${r.name}`,
+			keywords: "overview",
+			icon: <ArrowRightIcon />,
+			run: go(resourcePath(orgId, workspaceId, r.id, { env })),
+		});
+		for (const v of RESOURCE_VIEWS)
+			sub(v.view, {
+				label: v.label,
+				icon: v.icon,
+				run: go(
+					observabilityPath(orgId, workspaceId, v.view, {
+						...envParams,
+						r: [r.slug],
+					}),
+				),
+			});
+		sub("settings", {
+			label: "Settings",
+			keywords: "variables env scaling",
+			icon: <Settings2Icon />,
+			run: go(resourcePath(orgId, workspaceId, r.id, { tab: "settings", env })),
+		});
+		sub("copy-id", {
+			...copyItem(copy, `${r.name} resource ID`, r.id, ""),
+			label: "Copy resource ID",
+		});
+		if (copyEnv !== undefined) sub("copy-environment-id", copyEnv);
+	}
+	return items;
+}
+
 function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): PaletteItem[] {
 	const navigate = useNavigate();
 	const [, copy] = useCopy();
@@ -167,24 +319,18 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 	const { workspace } = useWorkspace(activeOrgId, activeWorkspaceId);
 	const navPages = useNavSections().flatMap((section) => section.pages);
 	const scopes = useMyScopes();
-	const resources = useQuery({
-		...useWorkspaceResourcesOptions(activeOrgId ?? "", activeWorkspaceId ?? ""),
-		enabled: open && activeOrgId !== null && activeWorkspaceId !== null,
-	});
+	const hereId = /\/resource\/([^/]+)/.exec(pathname)?.[1] ?? "";
+	const here = useConnectQuery(
+		getResource,
+		{ key: { case: "resourceId", value: hereId } },
+		{ enabled: open && hereId !== "" },
+	).data?.resource;
 
 	const envParams: Record<string, string> = env !== null ? { env } : {};
 	const go = (to: string) => () => {
 		void navigate(to);
 	};
-	const copyItem = (what: string, id: string, keywords: string) => ({
-		label: `Copy ${what}`,
-		keywords: `id uuid ${keywords}`,
-		meta: <span className="font-mono">{formatShortId(id)}</span>,
-		icon: <CopyIcon />,
-		run: () => {
-			copy(id, id, `Copied ${what}`, id);
-		},
-	});
+	const copyOf = (what: string, id: string, keywords: string) => copyItem(copy, what, id, keywords);
 	const items: PaletteItem[] = [...pageItems];
 
 	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
@@ -199,17 +345,13 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			icon: <PlusIcon />,
 			run: go(newResourcePath(orgId, workspaceId, envParams)),
 		});
-		const resourceList = resources.data?.resources ?? [];
-		const here = resourceList.find((r) => pathname === resourcePath(orgId, workspaceId, r.id));
 		const copyEnv =
-			activeEnv === undefined
-				? undefined
-				: copyItem(`${activeEnv.name} environment ID`, activeEnv.id, "environment env");
+			activeEnv === undefined ? undefined : copyOf(`${activeEnv.name} environment ID`, activeEnv.id, "environment env");
 		if (here !== undefined)
 			items.push({
 				id: "copy-resource-id",
 				group: "Copy",
-				...copyItem(`${here.name} resource ID`, here.id, `resource service ${here.slug}`),
+				...copyOf(`${here.name} resource ID`, here.id, `resource service ${here.slug}`),
 			});
 		if (copyEnv !== undefined) items.push({ id: "copy-environment-id", group: "Copy", ...copyEnv });
 		const workspaceName = workspace?.name;
@@ -218,7 +360,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			{
 				id: "copy-workspace-id",
 				group: "Copy",
-				...copyItem(
+				...copyOf(
 					workspaceName === undefined ? "workspace ID" : `${workspaceName} workspace ID`,
 					workspaceId,
 					"workspace project",
@@ -227,11 +369,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			{
 				id: "copy-organization-id",
 				group: "Copy",
-				...copyItem(
-					orgName === undefined ? "organization ID" : `${orgName} organization ID`,
-					orgId,
-					"organization org",
-				),
+				...copyOf(orgName === undefined ? "organization ID" : `${orgName} organization ID`, orgId, "organization org"),
 			},
 		);
 		items.push({
@@ -242,92 +380,6 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			icon: <LayersIcon />,
 			run: RESOURCE_LIST,
 		});
-		for (const r of resourceList) {
-			const list: SubList = {
-				id: `resource:${r.id}`,
-				crumb: r.name,
-				heading: "Resource",
-				placeholder: `What do you want to do with ${r.name}?`,
-			};
-			items.push({
-				id: `resource-${r.id}`,
-				searchOnly: true,
-				group: "Resources",
-				label: r.name,
-				keywords: `${r.slug} ${r.description ?? ""}`,
-				meta: r.description,
-				icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
-				run: list,
-			});
-			items.push({
-				id: `go-to-resource-${r.id}`,
-				list: RESOURCE_LIST.id,
-				group: "Resources",
-				label: r.name,
-				keywords: `${r.slug} ${r.description ?? ""}`,
-				icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
-				run: go(resourcePath(orgId, workspaceId, r.id, { env })),
-			});
-			for (const v of RESOURCE_VIEWS) {
-				items.push({
-					id: `resource-${r.id}-${v.view}`,
-					group: "Resources",
-					label: `${v.label} for ${r.name}`,
-					keywords: `${v.view} ${r.slug}`,
-					icon: v.icon,
-					run: go(
-						observabilityPath(orgId, workspaceId, v.view, {
-							...envParams,
-							r: [r.slug],
-						}),
-					),
-					searchOnly: true,
-				});
-			}
-			if (r.id !== here?.id)
-				items.push({
-					id: `resource-${r.id}-copy`,
-					group: "Resources",
-					...copyItem(`${r.name} resource ID`, r.id, r.slug),
-					searchOnly: true,
-				});
-			const sub = (key: string, item: Omit<PaletteItem, "id" | "group" | "list">) => {
-				items.push({
-					id: `resource-${r.id}-sub-${key}`,
-					group: "Resources",
-					list: list.id,
-					...item,
-				});
-			};
-			sub("open", {
-				label: `Open ${r.name}`,
-				keywords: "overview",
-				icon: <ArrowRightIcon />,
-				run: go(resourcePath(orgId, workspaceId, r.id, { env })),
-			});
-			for (const v of RESOURCE_VIEWS)
-				sub(v.view, {
-					label: v.label,
-					icon: v.icon,
-					run: go(
-						observabilityPath(orgId, workspaceId, v.view, {
-							...envParams,
-							r: [r.slug],
-						}),
-					),
-				});
-			sub("settings", {
-				label: "Settings",
-				keywords: "variables env scaling",
-				icon: <Settings2Icon />,
-				run: go(resourcePath(orgId, workspaceId, r.id, { tab: "settings", env })),
-			});
-			sub("copy-id", {
-				...copyItem(`${r.name} resource ID`, r.id, ""),
-				label: "Copy resource ID",
-			});
-			if (copyEnv !== undefined) sub("copy-environment-id", copyEnv);
-		}
 	}
 	items.push({
 		id: "action-new-token",
@@ -513,9 +565,10 @@ function useWorkspaceItems(query: string): PaletteItem[] {
 function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem[]; onClose: () => void }) {
 	const [query, setQuery] = useState("");
 	const workspaceItems = useWorkspaceItems(query);
-	const items = [...commands, ...workspaceItems];
 	const [selected, setSelected] = useState("");
 	const [list, setList] = useState<SubList | null>(null);
+	const resourceItems = useResourceItems(list?.resource === undefined ? query : "", list?.resource);
+	const items = [...commands, ...resourceItems, ...workspaceItems];
 	const inputRef = useRef<HTMLInputElement>(null);
 	const placeholder = list?.placeholder ?? PLACEHOLDER;
 	const back = () => {
@@ -537,15 +590,17 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 					group,
 					items: list === null && group !== "Appearance" ? inGroup.slice(0, BROWSE_LIMIT) : inGroup,
 				};
-			if (list !== null) return { group, items: inGroup };
 			const scored = inGroup.map((item) => ({
 				item,
 				score: scorePaletteItem(item.id, query, [item.label, item.keywords ?? ""]),
 			}));
-			const best = scored.filter((entry) => entry.score > 0).toSorted((a, b) => b.score - a.score);
+			const best = scored
+				.filter((entry) => entry.score > 0 || entry.item.serverMatch === true)
+				.toSorted((a, b) => b.score - a.score)
+				.map((entry) => entry.item);
 			return {
 				group,
-				items: best.slice(0, SEARCH_LIMIT).map((entry) => entry.item),
+				items: list === null ? best.slice(0, SEARCH_LIMIT) : best,
 			};
 		});
 
@@ -554,7 +609,7 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 			value={selected}
 			onValueChange={setSelected}
 			label={placeholder}
-			filter={scorePaletteItem}
+			shouldFilter={false}
 			onKeyDownCapture={(event) => {
 				if (list !== null && (event.key === "Escape" || (event.key === "Backspace" && query === ""))) {
 					event.preventDefault();

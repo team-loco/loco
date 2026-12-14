@@ -20,7 +20,7 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { defaultRegions } from "@/lib/drafts";
 import { getErrorMessage } from "@/lib/error-handler";
 import { jobSettingsErrors, type JobSettings } from "@/lib/job-form";
-import { envError, imageError, nameFromImage, type EnvRow } from "@/lib/new-resource";
+import { envError, imageError, nameFromImage, suggestedNames, type EnvRow } from "@/lib/new-resource";
 import { resourcePath } from "@/lib/routes";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -83,10 +83,10 @@ function JobForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 	const navigate = useNavigate();
 	const configQuery = useQuery(getConfig, {});
 	const regionsQuery = useQuery(listRegions, { environmentId: env.id });
-	const taken = useTakenKeys(orgId, workspaceId);
 	const create = useJobCreate(workspaceId, env);
 	const [image, setImage] = useState("");
 	const [editedName, setEditedName] = useState<string | null>(null);
+	const taken = useTakenKeys(workspaceId, editedName === null ? suggestedNames(image) : [editedName]);
 	const [edits, setEdits] = useState<Partial<JobSettings>>({});
 	const [vars, setVars] = useState<EnvRow[]>([]);
 	const [varsOpen, setVarsOpen] = useState(false);
@@ -129,7 +129,7 @@ function JobForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 	const name = editedName ?? nameFromImage(image, new Set([...taken.names, ...taken.slugs]));
 	const errors = jobSettingsErrors(settings, defaults);
 	const imageProblem = imageError(image);
-	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
+	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs) ?? taken.problem;
 	const problems = [
 		Object.keys(errors).length > 0,
 		envError(vars) !== null,

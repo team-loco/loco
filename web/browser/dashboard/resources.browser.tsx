@@ -7,6 +7,9 @@ import {
 	PlacementStatus,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { expect, test, vi } from "vitest";
@@ -257,10 +260,17 @@ test("clearing a no-match filter restores the dashboard resources", async () => 
 
 test("resource-list failure retries the dashboard", async () => {
 	let failing = true;
-	const api = dashboardApi().on(ResourceService, {
-		listWorkspaceResources: () => {
+	const api = dashboardApi().on(WorkspaceService, {
+		getWorkspace: () => {
 			if (failing) throw new ConnectError("boom", Code.Internal);
-			return { resources, totalCount: resources.length };
+			return {
+				workspace: {
+					id: "wks-1",
+					orgId: "org-1",
+					name: "shared",
+					resourceCount: resources.length,
+				},
+			};
 		},
 	});
 	await setup("dashboard", desktop, api);
@@ -310,6 +320,16 @@ test("an empty environment omits its label and keeps the creation environment an
 				],
 			}),
 		})
+		.on(WorkspaceService, {
+			getWorkspace: () => ({
+				workspace: {
+					id: "wks-1",
+					orgId: "org-1",
+					name: "shared",
+					resourceCount: 0,
+				},
+			}),
+		})
 		.on(ResourceService, {
 			listWorkspaceResources: () => ({ resources: [], totalCount: 0 }),
 		});
@@ -324,4 +344,45 @@ test("an empty environment omits its label and keeps the creation environment an
 	const createLink = page.getByRole("link", { name: "New resource", exact: true }).element();
 	expect(new URL(createLink.getAttribute("href") ?? "", location.origin).searchParams.get("env")).toBe("staging");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
+});
+
+test("the resource total comes from the workspace's resource count, not a counting list request", async () => {
+	const api = dashboardApi()
+		.on(WorkspaceService, {
+			getWorkspace: () => ({
+				workspace: {
+					id: "wks-1",
+					orgId: "org-1",
+					name: "shared",
+					resourceCount: 120,
+				},
+			}),
+		})
+		.on(OrgService, {
+			getOrgLimits: () => ({
+				limits: { limits: { resourcesPerWorkspace: 120 } },
+			}),
+		});
+	await setup("resources", desktop, api);
+	await expect.element(page.getByRole("link", { name: /Workspace limit reached/ })).toBeVisible();
+	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
+	expect(api.requests(WorkspaceService, "getWorkspace").length).toBeGreaterThan(0);
+});
+
+test("a caller whose grants are in another workspace sees no resources, not an error", async () => {
+	const api = dashboardApi()
+		.on(TokenService, {
+			getScopes: () => ({
+				scopes: [{ entityType: EntityType.RESOURCE, entityId: "res-elsewhere", scope: Scope.READ }],
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: () => {
+				throw new ConnectError("permission denied", Code.PermissionDenied);
+			},
+		});
+	await setup("dashboard", desktop, api);
+	await expect
+		.element(page.getByText("You have access to 0 resources in this workspace", { exact: true }))
+		.toBeVisible();
 });

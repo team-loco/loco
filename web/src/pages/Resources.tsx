@@ -2,6 +2,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
@@ -14,7 +15,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useOrgLimits } from "@/hooks/useOrgLimits";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { listFailure, useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
 import { DRAFT_PARAM, NEW_JOB, NEW_REPOSITORY, NEW_RESOURCE_PARAM, newJobPath, newResourcePath } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
@@ -39,36 +40,49 @@ export function Resources() {
 	const grants = useMyScopes().resourceGrants(orgId, workspaceId);
 	const scoped = grants !== undefined && grants !== "workspace";
 	const counted = useQuery(
-		listWorkspaceResources,
-		{ workspaceId, pageSize: 1, includeTotalCount: true },
+		getWorkspace,
+		{ workspaceId },
 		{
 			enabled: grants === "workspace" && workspaceId !== "",
 			refetchInterval: TOTAL_POLL_MS,
 		},
 	);
 	const granted = useTanstackQuery({
-		...useWorkspaceResourcesOptions(orgId, workspaceId),
+		...useWorkspaceResourcesOptions(workspaceId),
 		enabled: scoped,
 	});
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 
 	const data = scoped ? granted : counted;
+	const failure = listFailure(data.error, scoped);
 	const loading = envsLoading || grants === undefined || data.isPending;
 	const limits = useOrgLimits(orgId);
 	const usage =
 		loading || scoped || counted.error !== null
 			? null
-			: limitUsage(counted.data?.totalCount ?? 0, limits?.resourcesPerWorkspace, "resources", "workspace");
+			: limitUsage(
+					counted.data?.workspace?.resourceCount ?? 0,
+					limits?.resourcesPerWorkspace,
+					"resources",
+					"workspace",
+				);
 	const createBlocked = limitReason(usage);
-	const total = (counted.data?.totalCount ?? 0) + drafts.length;
+	const total = (counted.data?.workspace?.resourceCount ?? 0) + drafts.length;
 	const { [DRAFT_PARAM]: draftId } = params;
 	const envParam = active === undefined ? {} : { env: active.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
 	const jobHref = newJobPath(orgId, workspaceId, envParam);
 
 	const body = (() => {
-		if (data.error !== null) {
-			return <ErrorState error={data.error} what="resources" rpc={listWorkspaceResources} onRetry={data.refetch} />;
+		if (failure !== null) {
+			return (
+				<ErrorState
+					error={failure}
+					what="resources"
+					rpc={scoped ? listWorkspaceResources : getWorkspace}
+					onRetry={data.refetch}
+				/>
+			);
 		}
 		if (loading) {
 			return (
@@ -93,7 +107,7 @@ export function Resources() {
 				title={
 					<>
 						Resources
-						{!loading && !scoped && data.error === null && <LimitCount usage={usage} />}
+						{!loading && !scoped && failure === null && <LimitCount usage={usage} />}
 					</>
 				}
 				actions={

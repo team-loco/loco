@@ -1,6 +1,7 @@
 import { useQueryState } from "nuqs";
 import { useQuery } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
@@ -17,6 +18,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
+import { listFailure } from "@/hooks/workspace-resources";
 import { DRAFT_PARAM, newJobPath, newResourcePath, resourcePath, resourcesPath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
@@ -54,14 +56,15 @@ export function Dashboard() {
 	const workspaceId = activeWorkspaceId ?? "";
 	const scoped = grants !== undefined && grants !== "workspace";
 	const counted = useQuery(
-		listWorkspaceResources,
-		{ workspaceId, pageSize: 1, includeTotalCount: true },
+		getWorkspace,
+		{ workspaceId },
 		{ enabled: grants === "workspace" && active !== undefined, refetchInterval: TOTAL_POLL_MS },
 	);
-	const granted = usePollingWorkspaceResources(activeOrgId, activeWorkspaceId, scoped);
+	const granted = usePollingWorkspaceResources(activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
+	const failure = listFailure(data.error, scoped);
 	// The table lists the whole workspace, so the empty state waits on the workspace total.
-	const total = counted.data?.totalCount ?? 0;
+	const total = counted.data?.workspace?.resourceCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 	const [draftId] = useQueryState(DRAFT_PARAM);
 	const hrefFor = (id: string) => resourcePath(orgId, workspaceId, id, { env: active?.slug ?? null });
@@ -70,11 +73,16 @@ export function Dashboard() {
 	const loading = envsLoading || grants === undefined || data.isLoading;
 	const heading = <h1 className="sr-only">Dashboard</h1>;
 
-	if (data.error !== null) {
+	if (failure !== null) {
 		return (
 			<Page>
 				{heading}
-				<ErrorState error={data.error} what="the dashboard" rpc={listWorkspaceResources} onRetry={data.refetch} />
+				<ErrorState
+					error={failure}
+					what="the dashboard"
+					rpc={scoped ? listWorkspaceResources : getWorkspace}
+					onRetry={data.refetch}
+				/>
 			</Page>
 		);
 	}

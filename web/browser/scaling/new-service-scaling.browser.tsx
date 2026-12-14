@@ -64,7 +64,7 @@ test("the draft keeps an increase made right before autoscaling and deploys with
 	}
 });
 
-test("a new image derives its draft name and loads workspace names only once", async () => {
+test("a new image derives its draft name and looks up each candidate name once", async () => {
 	const { api, router } = await renderService();
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
 	const image = field("Container image");
@@ -82,7 +82,30 @@ test("a new image derives its draft name and loads workspace names only once", a
 	await expect.element(field("Container image")).toHaveValue(IMAGE);
 	await expect.element(page.getByRole("button", { name: REGION, exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("draft")).toBe(saved()[0]?.id);
-	expect(api.requests(ResourceService, "listWorkspaceResources").filter((r) => r.pageSize === 200)).toHaveLength(1);
+	expect(api.requests(ResourceService, "listWorkspaceResources").filter((r) => r.pageSize === 200)).toHaveLength(0);
+	const slugs = api
+		.requests(ResourceService, "getResource")
+		.flatMap((r) => (r.key.case === "slugKey" ? [r.key.value.slug] : []));
+	expect(new Set(slugs).size).toBe(slugs.length);
+	expect(slugs.every((s) => s === "shop" || /^shop-\d$/.test(s))).toBe(true);
+});
+
+test("Continue waits for the lookup of the current name", async () => {
+	const fixture = serviceFixture();
+	const lookup = fixture.api.hold<{ resource: undefined }>();
+	fixture.api.on(ResourceService, {
+		getResource: async (request) => {
+			if (request.key.case === "slugKey") return await lookup.response;
+			return {};
+		},
+	});
+	await renderService(fixture);
+	await field("Container image").fill(IMAGE);
+	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
+	await expect.element(field("Name")).toHaveValue("shop");
+	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+	lookup.release({ resource: undefined });
+	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
 });
 
 test("configuration loading hides replica controls until real defaults arrive", async () => {

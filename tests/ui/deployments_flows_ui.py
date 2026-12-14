@@ -1328,16 +1328,10 @@ def service(browser):
     draft_row(page, name).get_by_role("link", name=name, exact=True).click()
     expect(page).to_have_url(DRAFT_URL)
     drawer.get_by_role("textbox", name="Description").fill("Takes checkout payments")
-    with (
-        expect_rpc(page, "CreateDeployment", lambda body: "spec" in body) as deployed,
-        expect_rpc(
-            page, "ListWorkspaceResources", lambda body: body.get("pageSize") == 200
-        ) as refreshed,
-    ):
+    with expect_rpc(page, "CreateDeployment", lambda body: "spec" in body) as deployed:
         drawer.get_by_role("button", name=f"Deploy {name}", exact=True).click()
     expect(page).to_have_url(re.compile(r"/resource/[0-9a-f-]+\?env=production$"))
     resource = urlparse(page.url).path.rsplit("/", 1)[-1]
-    assert any(row["id"] == resource for row in refreshed.value.json()["resources"])
     assert sql(state, f"SELECT name FROM resources WHERE id='{resource}';") == name
     assert (
         sql(state, f"SELECT description FROM resources WHERE id='{resource}';")

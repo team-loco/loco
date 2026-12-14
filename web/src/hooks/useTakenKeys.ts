@@ -1,27 +1,44 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
+import { useTransport } from "@connectrpc/connect-query";
 
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { resourceBySlugOptions } from "@/hooks/workspace-resources";
 import type { Draft } from "@/lib/drafts";
+import { slug } from "@/lib/slug";
+
+const TAKEN_DEBOUNCE_MS = 300;
 
 export interface TakenKeys {
+	/** True once every candidate has been checked, with no check failed. */
 	ready: boolean;
+	/** Set when a check failed, so a clash can't be ruled out. */
+	problem: string | null;
 	names: ReadonlySet<string>;
 	slugs: ReadonlySet<string>;
 	/** The name of the resource that holds a draft's name or slug, ignoring case in names. */
 	holder: (draft: Draft) => string | null;
 }
 
-/** The names and slugs the workspace's resources and drafts hold, leaving out resource `except`. */
+/**
+ * The names and slugs of the workspace's resources that clash with `candidates`, leaving out
+ * resource `except`, plus the names and slugs of `drafts`. Each candidate costs one lookup of the
+ * resource holding its slug, so the check does not depend on how many resources the workspace has.
+ */
 export function useTakenKeys(
-	orgId: string,
 	workspaceId: string,
+	candidates: readonly string[],
 	drafts: readonly Draft[] = [],
 	except?: string,
 ): TakenKeys {
-	const resourcesQuery = useQuery(useWorkspaceResourcesOptions(orgId, workspaceId));
-	const resources = (resourcesQuery.data?.resources ?? []).filter((r) => r.id !== except);
+	const transport = useTransport();
+	const slugs = [...new Set(candidates.map(slug).filter((s) => s !== ""))];
+	const lookups = useQueries({
+		queries: slugs.map((s) => resourceBySlugOptions(transport, workspaceId, s, TAKEN_DEBOUNCE_MS)),
+	});
+	const resources = lookups.flatMap((q) => (q.data == null || q.data.id === except ? [] : [q.data]));
+	const failed = lookups.some((q) => q.isError);
 	return {
-		ready: !resourcesQuery.isPending,
+		ready: !failed && lookups.every((q) => !q.isPending),
+		problem: failed ? "Couldn't check whether this name is taken" : null,
 		names: new Set([...resources.map((r) => r.name), ...drafts.map((d) => d.name)]),
 		slugs: new Set([...resources.map((r) => r.slug), ...drafts.map((d) => d.slug)]),
 		holder: (draft) =>

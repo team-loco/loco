@@ -1,7 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { type Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
-import { useQuery as useTanstackQuery } from "@tanstack/react-query";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useQueryState } from "nuqs";
 import { useEffect } from "react";
 import { useLocation } from "react-router";
@@ -9,7 +9,6 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { useStoredValue } from "@/lib/storage";
 
 const storageKey = (workspaceId: string) => `loco:env:v1:${workspaceId}`;
@@ -25,21 +24,20 @@ export function useEnvironments(enabled = true) {
 			: undefined;
 	// GetScopes does not say which workspace a granted resource is in; only a grant in this
 	// workspace lets the user list its environments.
-	const listGranted = typeof grants === "object" && grants.length > 0;
-	const granted = useTanstackQuery({
-		...useWorkspaceResourcesOptions(activeOrgId ?? "", activeWorkspaceId ?? ""),
-		enabled: enabled && listGranted,
-	});
+	const hasResourceGrants = typeof grants === "object" && grants.length > 0;
+	const grantedResources = useQuery(
+		listWorkspaceResources,
+		{ workspaceId: activeWorkspaceId ?? "", pageSize: 1 },
+		{ enabled: enabled && hasResourceGrants && activeWorkspaceId !== null },
+	);
+	const grantedInWorkspace = (grantedResources.data?.resources.length ?? 0) > 0;
+	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
+	const canListEnvironments =
+		inWorkspace && (scopes.holds(activeOrgId, activeWorkspaceId, Scope.READ) || grantedInWorkspace);
 	const { data, isLoading: environmentsLoading } = useQuery(
 		listEnvironments,
 		{ workspaceId: activeWorkspaceId ?? "" },
-		{
-			enabled:
-				enabled &&
-				activeOrgId !== null &&
-				activeWorkspaceId !== null &&
-				(scopes.holds(activeOrgId, activeWorkspaceId, Scope.READ) || (granted.data?.resources.length ?? 0) > 0),
-		},
+		{ enabled: enabled && canListEnvironments },
 	);
 	const environments = data?.environments ?? [];
 
@@ -59,7 +57,7 @@ export function useEnvironments(enabled = true) {
 		requested,
 		setActive,
 		// A disabled query reports loading while another view fetches the same list.
-		isLoading: scopes.isLoading || (listGranted && granted.isLoading) || environmentsLoading,
+		isLoading: scopes.isLoading || (hasResourceGrants && grantedResources.isLoading) || environmentsLoading,
 	};
 }
 
