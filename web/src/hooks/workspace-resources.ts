@@ -80,6 +80,14 @@ export function resourceBySlugOptions(transport: Transport, workspaceId: string,
 	});
 }
 
+/**
+ * The error of a list a caller with only resource grants asked for, left out when the server refuses
+ * it because none of the grants is in the workspace: that caller sees no resources there.
+ */
+export function listFailure(error: Error | null, grantsOnly: boolean): Error | null {
+	return grantsOnly && error !== null && ConnectError.from(error).code === Code.PermissionDenied ? null : error;
+}
+
 const SEARCH_DEBOUNCE_MS = 250;
 
 /**

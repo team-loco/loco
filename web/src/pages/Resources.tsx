@@ -15,7 +15,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useOrgLimits } from "@/hooks/useOrgLimits";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { listFailure, useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
 import { DRAFT_PARAM, NEW_JOB, NEW_REPOSITORY, NEW_RESOURCE_PARAM, newJobPath, newResourcePath } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
@@ -54,6 +54,7 @@ export function Resources() {
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 
 	const data = scoped ? granted : counted;
+	const failure = listFailure(data.error, scoped);
 	const loading = envsLoading || grants === undefined || data.isPending;
 	const limits = useOrgLimits(orgId);
 	const usage =
@@ -73,10 +74,10 @@ export function Resources() {
 	const jobHref = newJobPath(orgId, workspaceId, envParam);
 
 	const body = (() => {
-		if (data.error !== null) {
+		if (failure !== null) {
 			return (
 				<ErrorState
-					error={data.error}
+					error={failure}
 					what="resources"
 					rpc={scoped ? listWorkspaceResources : getWorkspace}
 					onRetry={data.refetch}
@@ -106,7 +107,7 @@ export function Resources() {
 				title={
 					<>
 						Resources
-						{!loading && !scoped && data.error === null && <LimitCount usage={usage} />}
+						{!loading && !scoped && failure === null && <LimitCount usage={usage} />}
 					</>
 				}
 				actions={

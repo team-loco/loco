@@ -8,6 +8,7 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
@@ -366,4 +367,22 @@ test("the resource total comes from the workspace's resource count, not a counti
 	await expect.element(page.getByRole("link", { name: /Workspace limit reached/ })).toBeVisible();
 	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 	expect(api.requests(WorkspaceService, "getWorkspace").length).toBeGreaterThan(0);
+});
+
+test("a caller whose grants are in another workspace sees no resources, not an error", async () => {
+	const api = dashboardApi()
+		.on(TokenService, {
+			getScopes: () => ({
+				scopes: [{ entityType: EntityType.RESOURCE, entityId: "res-elsewhere", scope: Scope.READ }],
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: () => {
+				throw new ConnectError("permission denied", Code.PermissionDenied);
+			},
+		});
+	await setup("dashboard", desktop, api);
+	await expect
+		.element(page.getByText("You have access to 0 resources in this workspace", { exact: true }))
+		.toBeVisible();
 });
