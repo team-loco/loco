@@ -5,6 +5,14 @@ fakeapi plan plan.json
 cd app
 exec loco infra validate
 stdout '^Buckets: uploads$'
+exec loco infra validate -o json
+stdout '"buckets":\s*\[\s*"uploads"\s*\]'
+exec loco infra validate buckets-only.yaml
+stdout '^Buckets: uploads$'
+! stdout 'Services'
+
+! exec loco deploy uploads --yes
+stderr '(?i)uploads is a bucket, and buckets have no deploys'
 
 exec loco deploy --yes --wait
 stdout '^  \+ uploads  \(bucket\)$'
@@ -32,7 +40,7 @@ fakeapi plan delete.json
 cd app
 ! exec loco deploy --yes
 stdout '^  - uploads  \(bucket, destructive\)$'
-stdout '^      deletes every object in the bucket$'
+stdout '^      deletes every object in the bucket; they cannot be recovered$'
 stderr '  uploads is destructive and needs --confirm-destructive'
 
 -- home/.loco/credentials.json --
@@ -62,6 +70,12 @@ buckets:
     expire:
       - folder: tmp/
         days: 7
+-- app/buckets-only.yaml --
+version: 1
+partial: storage
+buckets:
+  uploads:
+    region: us-ca-1
 -- plan.json --
 {
   "revision": "7",

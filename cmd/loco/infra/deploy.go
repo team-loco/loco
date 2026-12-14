@@ -31,6 +31,9 @@ var (
 	errServiceNotInFile = errors.New("the file does not run the service or job in this environment")
 	errServiceHasImage  = errors.New("the service or job runs a public image and is not built")
 	errLocalWithoutFile = errors.New("only a deploy of loco.yaml takes --local")
+	errBucketDeploy     = errors.New(
+		"is a bucket, and buckets have no deploys; loco deploy without names or loco infra apply applies its settings",
+	)
 )
 
 // buildTarget is a service or job the deploy builds; repo is set for one the API builds from its repository.
@@ -359,6 +362,11 @@ func deployTargets(
 	environment string,
 	quickDeploy bool,
 ) (resolvedFile, []buildTarget, []byte, error) {
+	for _, name := range names {
+		if _, isBucket := file.Buckets[name]; isBucket {
+			return resolvedFile{}, nil, nil, fmt.Errorf("%s %w", name, errBucketDeploy)
+		}
+	}
 	if cmd.Flags().Changed("image") && !quickDeploy {
 		image, err := cmd.Flags().GetString("image")
 		if err != nil {

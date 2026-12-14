@@ -15,9 +15,6 @@ import (
 	k8sresource "k8s.io/apimachinery/pkg/api/resource"
 )
 
-// secretAccessKey is the bucket output that holds its secret key; the API owns the name.
-const secretAccessKey = "S3_SECRET_ACCESS_KEY"
-
 var errRevealNotBucket = errors.New("--reveal shows a bucket's keys; it has no keys to reveal")
 
 func newRotateKeysCmd() *cobra.Command {
@@ -146,22 +143,25 @@ func writeOutputs(stdout, stderr io.Writer, outputs []*resourcev1.ResourceOutput
 		_, err := fmt.Fprintln(stderr, "No outputs in this environment.")
 		return err
 	}
-	hidden := false
+	var hidden []string
 	for _, output := range outputs {
 		value := output.GetValue()
 		if output.GetSecret() {
 			value = secret
-			hidden = hidden || secret == ""
+			if secret == "" {
+				hidden = append(hidden, output.GetKey())
+			}
 		}
 		if _, err := fmt.Fprintf(stdout, "%s=%s\n", output.GetKey(), value); err != nil {
 			return err
 		}
 	}
-	if !hidden {
-		return nil
+	for _, key := range hidden {
+		if _, err := fmt.Fprintf(stderr, "%s is hidden; pass --reveal to print it.\n", key); err != nil {
+			return err
+		}
 	}
-	_, err := fmt.Fprintf(stderr, "%s is hidden; pass --reveal to print it.\n", secretAccessKey)
-	return err
+	return nil
 }
 
 // renderBucketStatus prints a bucket's state, region, address, size limit and expiry rules in
@@ -208,9 +208,10 @@ func bucketSpec(resource *resourcev1.Resource, environmentID string) *deployment
 	return nil
 }
 
-// maxSizeLabel is the bucket's size limit in binary units, such as 10Gi.
+// maxSizeLabel is the bucket's size limit in binary units, such as 10Gi. A limit is above zero,
+// so zero is a bucket, or a spec, without one.
 func maxSizeLabel(spec *deploymentv1.BucketSpec) string {
-	if spec.MaxSizeBytes == nil {
+	if spec.GetMaxSizeBytes() == 0 {
 		return "the platform's limit"
 	}
 	return k8sresource.NewQuantity(spec.GetMaxSizeBytes(), k8sresource.BinarySI).String()

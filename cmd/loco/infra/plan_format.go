@@ -110,7 +110,8 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 		b.WriteString(changeIndent + formatChange(change) + "\n")
 	}
 	if deletesBucket(op) {
-		warning := lipgloss.NewStyle().Foreground(ui.Bad).Render("deletes every object in the bucket")
+		warning := lipgloss.NewStyle().Foreground(ui.Bad).Bold(true).
+			Render("deletes every object in the bucket; they cannot be recovered")
 		b.WriteString(changeIndent + warning + "\n")
 	}
 }

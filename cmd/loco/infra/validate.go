@@ -69,17 +69,20 @@ func validateCmdFunc(cmd *cobra.Command, path string) error {
 	style := lipgloss.NewStyle().Foreground(ui.Ok).Bold(true)
 	fmt.Printf("%s %s is valid\n", style.Render("✓"), path)
 	fmt.Printf("Partial: %s\n", file.Partial)
-	fmt.Printf("Services: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Services)), ", "))
-	if len(file.Jobs) > 0 {
-		fmt.Printf("Jobs: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Jobs)), ", "))
-	}
-	if len(file.Buckets) > 0 {
-		fmt.Printf("Buckets: %s\n", strings.Join(slices.Sorted(maps.Keys(file.Buckets)), ", "))
-	}
+	printNames("Services", slices.Sorted(maps.Keys(file.Services)))
+	printNames("Jobs", slices.Sorted(maps.Keys(file.Jobs)))
+	printNames("Buckets", slices.Sorted(maps.Keys(file.Buckets)))
 	return warnMultiRegionJobs(os.Stderr, file, environments)
 }
 
-// writeValidJSON prints the checked file's path, partial, service names and job names as one object.
+// printNames prints the file's names of one kind on one line after label, and nothing when it has none.
+func printNames(label string, names []string) {
+	if len(names) > 0 {
+		fmt.Printf("%s: %s\n", label, strings.Join(names, ", "))
+	}
+}
+
+// writeValidJSON prints the checked file's path, partial, and service, job and bucket names as one object.
 func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error {
 	names := func(declared []string) []any {
 		list := make([]any, len(declared))
@@ -93,6 +96,7 @@ func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error 
 		"partial":  file.Partial,
 		"services": names(slices.Sorted(maps.Keys(file.Services))),
 		"jobs":     names(slices.Sorted(maps.Keys(file.Jobs))),
+		"buckets":  names(slices.Sorted(maps.Keys(file.Buckets))),
 	})
 	if err != nil {
 		return fmt.Errorf("encode validation result: %w", err)

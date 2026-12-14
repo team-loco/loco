@@ -120,7 +120,7 @@ func TestFormatPlanWarnsThatDeletingABucketDeletesItsObjects(t *testing.T) {
 	got := plainPlan(t, plan)
 	for _, want := range []string{
 		"  + uploads  (bucket)\n      region: us-ca-1\n",
-		"  - exports  (bucket, destructive)\n      deletes every object in the bucket\n",
+		"  - exports  (bucket, destructive)\n      deletes every object in the bucket; they cannot be recovered\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("formatPlan() lacks %q:\n%s", want, got)

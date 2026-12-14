@@ -1,9 +1,11 @@
 package resource
 
 import (
+	"strings"
 	"testing"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 func TestMaxSizeLabel(t *testing.T) {
@@ -20,5 +22,22 @@ func TestMaxSizeLabel(t *testing.T) {
 		if got := maxSizeLabel(&deploymentv1.BucketSpec{MaxSizeBytes: tt.limit}); got != tt.want {
 			t.Errorf("maxSizeLabel(%v) = %q, want %q", tt.limit, got, tt.want)
 		}
+	}
+	if got := maxSizeLabel(nil); got != "the platform's limit" {
+		t.Errorf("maxSizeLabel(nil) = %q, want the platform's limit", got)
+	}
+}
+
+func TestWriteOutputsNamesTheHiddenOutput(t *testing.T) {
+	var stdout, stderr strings.Builder
+	outputs := []*resourcev1.ResourceOutput{{Key: "S3_BUCKET", Value: "uploads-1a2b3c4d"}, {Key: "TOKEN", Secret: true}}
+	if err := writeOutputs(&stdout, &stderr, outputs, ""); err != nil {
+		t.Fatal(err)
+	}
+	if stdout.String() != "S3_BUCKET=uploads-1a2b3c4d\nTOKEN=\n" {
+		t.Errorf("stdout = %q", stdout.String())
+	}
+	if stderr.String() != "TOKEN is hidden; pass --reveal to print it.\n" {
+		t.Errorf("stderr = %q, want the note to name TOKEN", stderr.String())
 	}
 }
