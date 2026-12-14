@@ -975,3 +975,28 @@ func TestOnlyABucketsOwnSecretNeedsWriteOnTheBucket(t *testing.T) {
 		t.Fatalf("deploy a reference to a people's secret named like a bucket key: %v", err)
 	}
 }
+
+func TestABucketReportedReadyIsHealthy(t *testing.T) {
+	t.Parallel()
+	for name, ready := range map[string]int32{"ready": 1, "not ready": 0} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := newBucketFixture(t)
+			placement := b.bucketPlacement(t)
+			b.agent.recordStatus(t.Context(), b.clusterID, 0, &agentv1.PlacementStatus{
+				PlacementId: placement.ID.String(), ObservedRevision: placement.DesiredRevision,
+				Available: ready == 1, Healthy: ready == 1, Deployed: true,
+				ReadyReplicas: ready, DesiredReplicas: 1,
+			})
+			statuses, err := b.resources.environmentStatuses(t.Context(), []uuid.UUID{b.bucketID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			healthy := statuses[b.bucketID][0].GetStatus() == resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY
+			if healthy != (ready == 1) {
+				t.Fatalf("bucket reported %d of 1 ready = %s, want healthy %v",
+					ready, statuses[b.bucketID][0].GetStatus(), ready == 1)
+			}
+		})
+	}
+}
