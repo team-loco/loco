@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { ACTIVITY_EVENT_TYPES, runtimeEvent } from "@/lib/runtime-events";
 import { formatHourMinute, msToTimestamp, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { eventSummary } from "./events";
+import { EventBody } from "./EventBody";
 import { useObs } from "./context";
 
 export function MetricActivity({
@@ -59,7 +59,7 @@ export function MetricActivity({
 		content = (
 			<ul className="m-0 list-none divide-y divide-line2 p-0">
 				{query.data?.events.map((event) => {
-					const detail = eventSummary(runtimeEvent(event));
+					const item = runtimeEvent(event);
 					return (
 						<li key={event.id}>
 							<button
@@ -74,7 +74,7 @@ export function MetricActivity({
 								</time>
 								<span className="min-w-0 flex-1">
 									<span className="block">{event.title}</span>
-									{detail !== "" && <span className="mt-0.5 block break-words text-[11px] text-fg3">{detail}</span>}
+									<EventBody event={item} className="mt-0.5 text-[11px] text-fg3" />
 								</span>
 								<ArrowUpRightIcon className="mt-0.5 size-3 shrink-0 text-fg3" />
 							</button>

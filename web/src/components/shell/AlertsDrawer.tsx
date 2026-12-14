@@ -13,7 +13,7 @@ import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_p
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { RotateCwIcon, ScrollTextIcon, XIcon } from "lucide-react";
-import { withCode } from "@/components/design/InlineCode";
+import { InlineCode, withCode } from "@/components/design/InlineCode";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -24,6 +24,8 @@ import { Kbd } from "@/components/design/Kbd";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { ROLLOUT_STYLE, StatusBadge, type StatusStyle, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { NavArrow } from "@/components/design/NavArrow";
+import { FactChips } from "@/components/design/FactChips";
+import { problemFacts } from "@/lib/facts";
 import { PlacementChips, RegionChip } from "@/components/design/PlacementChips";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -53,6 +55,7 @@ import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 import { asSeverity, eventItem, severityStyle } from "@/pages/observability/events";
+import { EventBody } from "@/pages/observability/EventBody";
 import { PROBLEM_REASONS, problemLogsHref } from "@/pages/resource/deployment-progress";
 
 import { type DeployToast, degradedToast, deployToasts } from "./deploy-toasts";
@@ -202,10 +205,17 @@ function AlertCard({
 				<RegionChip>{problem.region}</RegionChip>
 			</div>
 			{problem.message !== "" && (
-				<p className="m-0 rounded-[6px] bg-background px-3 py-2.5 font-mono text-[12px] leading-[1.55] break-words text-foreground">
+				<p className="m-0 rounded-[6px] bg-background px-3 py-2.5 text-[12px] leading-[1.55] break-words text-foreground">
 					{problem.message}
+					{problem.detail !== "" && (
+						<>
+							{" "}
+							<InlineCode>{problem.detail}</InlineCode>
+						</>
+					)}
 				</p>
 			)}
+			<FactChips facts={problemFacts(problem.facts)} />
 			<CardActions name={problem.name} resourceHref={resourceHref} logsHref={logsHref} onNavigate={onNavigate} />
 		</ActivityCard>
 	);
@@ -249,7 +259,7 @@ function EventCards({
 					<span className="font-mono text-[12px] text-fg3">{formatRelative(e.ts, nowMs, { past: true })}</span>
 				</div>
 				<CardName name={e.resourceName} href={resourceHref(e.resourceId)} note={e.title} onNavigate={onNavigate} />
-				{e.detail !== "" && <span className="font-mono text-[12px] break-words text-fg2">{e.detail}</span>}
+				<EventBody event={e} className="text-[12px] text-fg2" />
 				<div className="mt-0.5 flex">
 					<Button
 						variant="outline"
@@ -337,6 +347,7 @@ function DeployCard({
 					) : (
 						problem.detail !== "" && <span className="text-fg2">{problem.detail}</span>
 					)}
+					<FactChips facts={problemFacts(problem.facts)} className="mt-1" />
 				</div>
 			) : (
 				deployment.status !== DeploymentStatus.FAILED &&

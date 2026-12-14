@@ -23,7 +23,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { useObs } from "./context";
 import { PlainCode } from "./shared";
-import { type EventItem, eventDataLabel, eventJson, eventValue, producerText, severityStyle } from "./events";
+import { type EventItem, eventDataLabel, eventJson, eventValue, producerLabel, severityStyle } from "./events";
 import { quoteValue, withToken } from "./query";
 
 export function EventIcon({ item }: { item: EventItem }) {
@@ -84,7 +84,7 @@ function EventBody({ item, onPrev, onNext, onClose }: Omit<Props, "item" | "onKe
 		{
 			key: "producer",
 			value: eventValue(item, "producer"),
-			shown: producerText(item.event, item.region),
+			shown: producerLabel(item.event),
 			filter: true,
 		},
 		{ key: "cluster", value: item.event.producer?.id ?? "", filter: false },

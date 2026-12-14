@@ -161,7 +161,8 @@ test("an old failure with a removed replica shows its bounded logs without inven
 test("reported exit/restart details remain visible and a reader cannot roll back", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, {
 		historical: true,
-		details: "exit 1 · 3 restarts · Back-off restarting failed container",
+		details: "Back-off restarting failed container",
+		facts: { exitCode: 1, restarts: 3 },
 	});
 	f.api.on(TokenService, {
 		getScopes: () => ({ scopes: [{ scope: Scope.READ, entityType: EntityType.ORGANIZATION, entityId: "org-1" }] }),
@@ -171,8 +172,8 @@ test("reported exit/restart details remain visible and a reader cannot roll back
 	onTestFinished(async () => {
 		await page.viewport(1280, 720);
 	});
-	for (const text of ["Exit code", "Restarts", "Back-off restarting failed container"])
-		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
+	for (const text of ["Exit code", "1", "Restarts", "3", "Back-off restarting failed container"])
+		await expect.element(page.getByText(text, { exact: true }).first()).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Roll back", exact: true })).toBeDisabled();
 	expect(f.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });

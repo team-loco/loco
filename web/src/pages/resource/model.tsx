@@ -4,7 +4,12 @@ import { formatShortId } from "@/lib/utils";
 import { createQueryOptions, skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { getDeployment, listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import { DeploymentListView, DeploymentStatus, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import {
+	DeploymentListView,
+	DeploymentStatus,
+	type Deployment,
+	type ProblemFacts,
+} from "@gen/loco/deployment/v1/deployment_pb";
 import type { Secret } from "@gen/loco/secret/v1/secret_pb";
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
@@ -115,19 +120,23 @@ export interface RegionProblem {
 	region: string;
 	title: ReactNode;
 	message: string;
+	/** The problem's cause in plain words. */
+	detail: string;
+	facts: ProblemFacts | undefined;
 }
 
 export function regionProblem(region: RegionView): RegionProblem | undefined {
 	const status = region.status;
 	if (!status?.hasProblem) return undefined;
 	const message = status.message ?? "";
+	const { detail, facts } = status;
 	switch (status.status) {
 		case ResourceStatus.UNAVAILABLE:
-			return { region: region.name, title: "Service unavailable", message };
+			return { region: region.name, title: "Service unavailable", message, detail, facts };
 		case ResourceStatus.DEGRADED:
-			return { region: region.name, title: "Service degraded", message };
+			return { region: region.name, title: "Service degraded", message, detail, facts };
 		case ResourceStatus.UNKNOWN:
-			return { region: region.name, title: "Not reporting", message };
+			return { region: region.name, title: "Not reporting", message, detail, facts };
 		case ResourceStatus.HEALTHY:
 			break;
 		case ResourceStatus.DEPLOYING:
@@ -141,6 +150,8 @@ export function regionProblem(region: RegionView): RegionProblem | undefined {
 		region: region.name,
 		title: withCode`Deployment ${formatShortId(status.deploymentId)} failed in ${region.name}`,
 		message,
+		detail,
+		facts,
 	};
 }
 

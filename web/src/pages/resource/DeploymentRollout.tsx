@@ -1,3 +1,6 @@
+import { FactChips } from "@/components/design/FactChips";
+import { InlineCode } from "@/components/design/InlineCode";
+import { problemFacts } from "@/lib/facts";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import type { ReactNode } from "react";
@@ -74,11 +77,10 @@ export function ProblemBanner({
 			<div className="flex min-w-0 flex-col gap-1">
 				<span className="text-[14px] font-[550]">{reason ?? problem.message}</span>
 				{sub !== "" && <span className="text-[13px] text-fg3">{sub}</span>}
-				{problem.detail !== "" && (
-					<span className="font-mono text-[12px] whitespace-pre-wrap text-fg2 [overflow-wrap:anywhere]">
-						{problem.detail}
-					</span>
-				)}
+				<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+					{problem.detail !== "" && <InlineCode className="whitespace-pre-wrap">{problem.detail}</InlineCode>}
+					<FactChips facts={problemFacts(problem.facts)} />
+				</span>
 			</div>
 			<LogPreview
 				label="Last log lines"
