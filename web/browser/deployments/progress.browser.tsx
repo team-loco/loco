@@ -15,7 +15,7 @@ import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { type Locator, page, userEvent } from "vitest/browser";
 import { progressFixture, renderProgress, at, REGION } from "./progress-fixture";
 
 const panel = (name: string) => page.getByRole("region", { name, exact: true });
@@ -109,7 +109,7 @@ test("an old failure with a removed replica shows its bounded logs without inven
 	const incident = page.elementLocator(
 		page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!,
 	);
-	const link = incident.getByRole("link", { name: "Open in Logs", exact: true });
+	const link = incident.getByRole("link", { name: /^Open in Logs/ });
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("q")).toBe("replica:progress-new-1");
 	expect(Number(query.get("at"))).toBe(at);
@@ -333,6 +333,40 @@ test("a mounted failure preview follows a newer watched problem and requests its
 		.toBe(true);
 });
 
+const STACK_TRACE = "panic: boom\n\ngoroutine 1 [running]:\nmain.main()\n\t/app/main.go:12 +0x1d";
+
+/** Answers the first log request with a stack trace and holds every later one until the test ends. */
+function holdLaterLogs(f: ReturnType<typeof progressFixture>) {
+	const later = f.api.hold<{ entries: never[] }>();
+	onTestFinished(() => {
+		later.release({ entries: [] });
+	});
+	let calls = 0;
+	f.api.on(ObservabilityService, {
+		queryLogs: async () => {
+			calls += 1;
+			if (calls > 1) return await later.response;
+			return { entries: [{ timestamp: timestampFromMs(Date.now()), level: LogLevel.ERROR, body: STACK_TRACE }] };
+		},
+	});
+}
+
+/** Checks the stack trace shows on several lines, then that it stays while a reload is held. */
+async function expectLinesKeptThroughReload(f: ReturnType<typeof progressFixture>, lines: Locator, fallback: string) {
+	const message = lines.getByText(/^panic: boom/);
+	await expect.element(message).toBeVisible();
+	const style = getComputedStyle(message.element());
+	expect(style.whiteSpace).toBe("pre-wrap");
+	expect(style.webkitLineClamp).toBe("8");
+	expect(message.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(4 * parseFloat(style.lineHeight));
+	await vi.advanceTimersByTimeAsync(15_000);
+	await expect.poll(() => f.api.requests(ObservabilityService, "queryLogs").length).toBe(2);
+	await expect.element(message).toBeVisible();
+	await expect.element(lines.getByRole("row")).toHaveLength(2);
+	await expect.element(lines).not.toMatchTextContent(fallback);
+	await expect.element(lines).not.toMatchTextContent("Failed to load logs");
+}
+
 test("a failing rollout keeps its log lines on screen while newer lines load", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	onTestFinished(() => {
@@ -342,27 +376,24 @@ test("a failing rollout keeps its log lines on screen while newer lines load", a
 	f.current.status = DeploymentStatus.DEPLOYING;
 	f.current.placements[0]!.status = PlacementStatus.DEPLOYING;
 	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
-	const newer = f.api.hold<never>();
-	f.api.on(ObservabilityService, {
-		queryLogs: async () => {
-			if (f.api.requests(ObservabilityService, "queryLogs").length > 1) return await newer.response;
-			return {
-				entries: [
-					{
-						timestamp: timestampFromMs(Date.now()),
-						level: LogLevel.ERROR,
-						body: "panic: boom\n\ngoroutine 1 [running]:\nmain.main()",
-					},
-				],
-			};
-		},
-	});
+	holdLaterLogs(f);
 	await renderProgress(f);
 	const lines = panel("Deploy failing").getByLabelText("Last log lines", { exact: true });
-	await expect.element(lines).toMatchTextContent("goroutine 1 [running]:");
-	await vi.advanceTimersByTimeAsync(15_000);
-	await expect.poll(() => f.api.requests(ObservabilityService, "queryLogs").length).toBe(2);
-	await expect.element(lines).toMatchTextContent("goroutine 1 [running]:");
+	await expectLinesKeptThroughReload(f, lines, "Process exited with code 1");
+});
+
+test("the incident card keeps its log lines on screen while newer lines load", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
+	holdLaterLogs(f);
+	await renderProgress(f);
+	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).toBeVisible();
+	const lines = page.getByLabelText("Last log lines in us-ca-1", { exact: true });
+	await expectLinesKeptThroughReload(f, lines, "No logs around this failure");
 });
 
 test("a log line opens its details on the Logs page", async () => {
@@ -374,5 +405,5 @@ test("a log line opens its details on the Logs page", async () => {
 	expect(router.state.location.pathname).toMatch(/\/observability$/);
 	expect(params.get("q")).toBe("replica:progress-new-1");
 	expect(Number(params.get("at"))).toBe(at + 1000);
-	expect(params.get("log")).toMatch(/\|res-0\|/);
+	expect(params.get("log")).toMatch(new RegExp(`^${Math.floor((at + 1000) / 1000).toString()}\\.`));
 });

@@ -6,7 +6,7 @@ import { type DataColumn, DataTable, useDataTable } from "@/components/design/Da
 import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { aroundWindow, HOUR_MS, windowSpan } from "@/lib/obs-time";
+import { AROUND_MS, HOUR_MS } from "@/lib/obs-time";
 import { logsAtHref } from "@/lib/routes";
 import { msToTimestamp } from "@/lib/time";
 
@@ -16,6 +16,7 @@ import { MessageCell, TimeCell } from "./LogTable";
 import { type LogRow, toRows } from "./rows";
 
 const PREVIEW_LINES = 4;
+const REFRESH_MS = 15_000;
 const NO_RESOURCES = new Map<string, ObsResource>();
 
 const COLUMNS: DataColumn<LogRow>[] = [
@@ -87,16 +88,17 @@ export function LogPreview({
 	empty: ReactNode;
 }) {
 	const navigate = useNavigate();
-	const nowMs = useNow(15_000).getTime();
-	const around = at === undefined ? undefined : aroundWindow(at, nowMs);
+	const nowMs = useNow(REFRESH_MS).getTime();
+	const end = at === undefined ? undefined : at + AROUND_MS;
+	// A window that reaches the present keeps one query key and reloads to pick up new lines.
+	const open = end === undefined || end > nowMs;
 	const logs = useQueryLogs({
 		workspaceId,
 		environmentId,
 		resourceIds: [resourceId],
-		spanMs: around === undefined ? HOUR_MS : windowSpan(around),
-		...(around?.kind === "absolute"
-			? { startTime: msToTimestamp(around.from), endTime: msToTimestamp(around.to) }
-			: {}),
+		spanMs: at === undefined ? HOUR_MS : 2 * AROUND_MS,
+		...(at === undefined ? {} : { startTime: msToTimestamp(at - AROUND_MS) }),
+		...(open ? { refetchMs: REFRESH_MS } : { endTime: msToTimestamp(end) }),
 		query,
 		limit: PREVIEW_LINES,
 		enabled: query !== "",

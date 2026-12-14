@@ -26,6 +26,8 @@ interface UseQueryLogsOptions {
 	around?: number | undefined;
 	enabled?: boolean;
 	keepPrevious?: boolean;
+	/** Reloads the lines this often; a window without an end reaches the current time on each load. */
+	refetchMs?: number;
 }
 
 export function logsQueryOptions(transport: Transport, options: UseQueryLogsOptions) {
@@ -119,6 +121,7 @@ export function useQueryLogs(options: UseQueryLogsOptions) {
 	const query = useQuery({
 		...logsQueryOptions(transport, options),
 		...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
+		...(options.refetchMs === undefined ? {} : { refetchInterval: options.refetchMs }),
 	});
 	return {
 		entries: query.data?.entries ?? [],
