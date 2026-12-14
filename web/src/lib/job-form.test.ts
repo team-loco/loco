@@ -56,6 +56,25 @@ describe("mergeVars", () => {
 		expect(mergeVars(fresh, base, edited)).toEqual({ A: "9", C: "3", D: "4" });
 	});
 
+	test("removes, edits and adds names that Object.prototype also has", () => {
+		const names = ["toString", "constructor", "hasOwnProperty", "__proto__"];
+		const fresh = Object.fromEntries(names.map((n) => [n, "old"]));
+		expect(
+			mergeVars(
+				fresh,
+				names.map((n) => row(n, "old")),
+				[],
+			),
+		).toEqual({});
+		expect(
+			mergeVars(
+				{},
+				[],
+				names.map((n) => row(n, "new")),
+			),
+		).toEqual(Object.fromEntries(names.map((n) => [n, "new"])));
+	});
+
 	test("changes nothing when nothing was edited", () => {
 		const base = [row("A", "1")];
 		expect(mergeVars({ A: "7" }, base, base)).toEqual({ A: "7" });

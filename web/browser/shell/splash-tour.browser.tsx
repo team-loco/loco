@@ -11,12 +11,16 @@ const [, scale, observe, rollback] = TOUR.chapters;
 /** Headless Chromium has no H.264 decoder, so the recording is a clock the test sets. */
 function stubRecording() {
 	let time = 0;
+	let refused = false;
 	const stubs = [
 		vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(() => time),
 		vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation((next) => {
 			time = next;
 		}),
-		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(),
+		vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async () => {
+			await Promise.resolve();
+			if (refused) throw new DOMException("blocked", "NotAllowedError");
+		}),
 		vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined),
 	];
 	onTestFinished(() => {
@@ -32,6 +36,10 @@ function stubRecording() {
 			document.querySelector("video")!.dispatchEvent(new Event("seeked"));
 		},
 		time: () => time,
+		/** Makes the browser refuse (or allow) the next play request. */
+		refusePlay(refuse: boolean) {
+			refused = refuse;
+		},
 	};
 }
 
@@ -140,4 +148,20 @@ test("with reduced motion the recording waits for play before downloading", asyn
 	await seen;
 	await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
 	expect(video.preload).toBe("none");
+});
+
+test("the button reads Play when the browser refuses to start the recording", async () => {
+	const recording = stubRecording();
+	recording.refusePlay(true);
+	await renderApp(<Tour />);
+
+	await page.getByRole("button", { name: "Play" }).click();
+	await vi.waitFor(() => {
+		expect(recording.play).toHaveBeenCalledTimes(1);
+	});
+	await expect.element(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+	recording.refusePlay(false);
+	await page.getByRole("button", { name: "Play" }).click();
+	await expect.element(page.getByRole("button", { name: "Pause" })).toBeVisible();
 });

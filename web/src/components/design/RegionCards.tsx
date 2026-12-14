@@ -15,9 +15,14 @@ export function RegionCards({ className, ...props }: ComponentProps<typeof Toggl
 	return <ToggleGroup multiple variant="outline" className={cn("reg-cards w-full", className)} {...props} />;
 }
 
+function noHealthNote(healthUnknown: boolean): string | undefined {
+	return healthUnknown ? undefined : "No cluster in this region";
+}
+
 export function RegionCard({
 	name,
 	health,
+	healthUnknown = false,
 	configured = false,
 	note,
 	noteTone,
@@ -27,11 +32,13 @@ export function RegionCard({
 }: Omit<ComponentProps<typeof ToggleGroupItem>, "children"> & {
 	name: string;
 	health: RegionInfo | undefined;
+	/** The region list failed to load, so a missing `health` says nothing about the region. */
+	healthUnknown?: boolean;
 	configured?: boolean;
 	note?: ReactNode;
 	noteTone?: "add" | "rm" | "warn" | undefined;
 }) {
-	const unavailable = health === undefined ? "No cluster in this region" : unavailableNotes[health.availability];
+	const unavailable = health === undefined ? noHealthNote(healthUnknown) : unavailableNotes[health.availability];
 	const warn = unavailable !== undefined && noteTone !== "rm";
 	return (
 		<ToggleGroupItem

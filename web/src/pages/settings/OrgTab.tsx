@@ -8,13 +8,14 @@ import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { parseAsNumberLiteral, parseAsString, useQueryStates } from "nuqs";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
+import { PartialError } from "@/components/design/ErrorState";
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { CopyId } from "@/components/design/CopyId";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -242,6 +243,34 @@ export function OrgTab({
 	const [newOpen, setNewOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 
+	const workspaceList = ((): ReactNode => {
+		if (listed.query.isError && rows.length === 0) {
+			return (
+				<div className="px-3 py-3">
+					<PartialError
+						title="Couldn’t load the workspaces"
+						detail="The list is missing, not empty."
+						error={listed.query.error}
+						onRetry={listed.query.refetch}
+					/>
+				</div>
+			);
+		}
+		if (rows.length === 0) {
+			return (
+				<div className="px-5 py-7 text-fg3">{workspaceCount === 0 ? "No workspaces yet." : "No workspaces match."}</div>
+			);
+		}
+		return (
+			<WorkspaceTable
+				orgId={org.id}
+				currentWorkspaceId={currentWorkspaceId}
+				onOpenWorkspace={onOpenWorkspace}
+				rows={rows}
+			/>
+		);
+	})();
+
 	const name = draft ?? org.name;
 	const nameT = name.trim();
 	const dirty = name !== org.name;
@@ -251,23 +280,24 @@ export function OrgTab({
 	const withResCount = withResources.data?.totalCount ?? 0;
 	const withResNames = (withResources.data?.workspaces ?? []).map((w) => w.name);
 	const unnamed = withResCount - withResNames.length;
-	const subtitle =
-		withResCount > 0 ? (
+	const subtitle = (): ReactNode => {
+		if (withResources.isError) return "The workspaces could not be checked for resources.";
+		if (withResCount === 0) return "Empty workspaces are deleted with it.";
+		return (
 			<>
 				Delete the resources in{" "}
 				<InlineCodeList names={withResNames}>{unnamed > 0 ? `${formatCount(unnamed)} more` : undefined}</InlineCodeList>{" "}
 				first.
 			</>
-		) : (
-			"Empty workspaces are deleted with it."
 		);
-	const blockedReason = !canAdmin
-		? `Requires Admin on ${org.name}`
-		: withResources.isPending
-			? "Checking workspaces for resources"
-			: withResCount > 0
-				? "Workspaces still have resources"
-				: null;
+	};
+	const blockedReason = (): string | null => {
+		if (!canAdmin) return `Requires Admin on ${org.name}`;
+		if (withResources.isPending) return "Checking workspaces for resources";
+		if (withResources.isError) return "Retry the workspace check before deleting";
+		if (withResCount > 0) return "Workspaces still have resources";
+		return null;
+	};
 	const userName = (id: string) => {
 		const u = users.find((x) => x.id === id);
 		return u ? userLabel(u) : "";
@@ -403,17 +433,8 @@ export function OrgTab({
 						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-9 w-full" />
 					</div>
-				) : rows.length === 0 ? (
-					<div className="px-5 py-7 text-fg3">
-						{workspaceCount === 0 ? "No workspaces yet." : "No workspaces match."}
-					</div>
 				) : (
-					<WorkspaceTable
-						orgId={org.id}
-						currentWorkspaceId={currentWorkspaceId}
-						onOpenWorkspace={onOpenWorkspace}
-						rows={rows}
-					/>
+					workspaceList
 				)}
 				<Pager
 					{...shown}
@@ -441,16 +462,24 @@ export function OrgTab({
 			<GitHubSection orgId={org.id} canWrite={canWrite} />
 
 			<SettingsSection id="organization-danger" title="Danger zone">
+				{withResources.isError && (
+					<PartialError
+						title="Couldn’t check the workspaces"
+						detail="Whether any still have resources is unknown, so deletion is blocked."
+						error={withResources.error}
+						onRetry={withResources.refetch}
+					/>
+				)}
 				<DangerZone
 					title={
 						<>
 							Delete <InlineCode>{org.name}</InlineCode>
 						</>
 					}
-					description={subtitle}
+					description={subtitle()}
 					warn={withResCount > 0}
 					actionLabel="Delete organization"
-					blockedReason={blockedReason}
+					blockedReason={blockedReason()}
 					onAction={() => {
 						setDeleteOpen(true);
 					}}
@@ -479,7 +508,8 @@ export function OrgTab({
 				text={
 					<>
 						This permanently deletes <InlineCode>{org.name}</InlineCode>, its{" "}
-						{pluralize(workspaceCount ?? 0, "empty workspace")} and all members.
+						{workspaceCount === undefined ? "empty workspaces" : pluralize(workspaceCount, "empty workspace")} and all
+						members.
 					</>
 				}
 				target={org.name}
