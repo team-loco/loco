@@ -38,10 +38,14 @@ func TestListedAndStreamedEventsNameTheirResource(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), "DELETE FROM resources WHERE id=$1", gone); err != nil {
 		t.Fatal(err)
 	}
+	rename := "UPDATE resources SET name='Gateway', slug='gateway' WHERE id=$1"
+	if _, err := pool.Exec(t.Context(), rename, live); err != nil {
+		t.Fatal(err)
+	}
 	if err := events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][2]string{live.String(): {"API server", "api"}, gone.String(): {"", ""}, "": {"", ""}}
+	want := map[string][2]string{live.String(): {"Gateway", "gateway"}, gone.String(): {"", ""}, "": {"", ""}}
 	for _, stream := range []bool{false, true} {
 		rows, err := events.List(t.Context(), pool, events.Query{OrgID: orgID, Stream: stream, Limit: 10})
 		if err != nil {

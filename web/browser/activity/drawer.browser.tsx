@@ -242,7 +242,9 @@ test("the activity drawer's resource filter names a resource beyond the first pa
 		return { id: `res-${i + 1}`, workspaceId: "wks-1", name: slug, slug };
 	});
 	api.on(ResourceService, {
-		listWorkspaceResources: (request) => ({ resources: many.slice(0, request.pageSize) }),
+		listWorkspaceResources: (request) => ({
+			resources: many.filter((r) => r.slug.includes(request.query)).slice(0, request.pageSize),
+		}),
 		getResource: (request) => ({
 			resource: many.find((r) => request.key.case === "slugKey" && r.slug === request.key.value.slug),
 		}),
@@ -250,6 +252,12 @@ test("the activity drawer's resource filter names a resource beyond the first pa
 	await setup(api, "&activity=svc-205");
 	const scoped = page.getByRole("dialog", { name: "svc-205 activity", exact: true });
 	await expect.element(scoped.getByRole("button", { name: "svc-205", exact: true })).toBeVisible();
+	await scoped.getByRole("button", { name: "svc-205", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: "svc-205", exact: true })).toBeVisible();
+	await page.getByRole("combobox").fill("svc-001");
+	await expect.element(page.getByRole("option", { name: "svc-001", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "svc-205", exact: true })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
 	expect(api.requests(ResourceService, "listEnvironmentProblems").at(-1)).toMatchObject({ resourceId: "res-205" });
 });
 

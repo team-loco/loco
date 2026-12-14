@@ -28,7 +28,10 @@ export function ActivityResourceFilter({
 		{ pageParamKey: "pageToken", getNextPageParam: (last) => last.nextPageToken || undefined },
 	);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
-	const pinned = selected !== undefined && !listed.some((r) => r.id === selected.id) ? [selected] : [];
+	const pinned =
+		selected !== undefined && matchesSearch(selected, query) && !listed.some((r) => r.id === selected.id)
+			? [selected]
+			: [];
 	const option = (resource: Resource, close: () => void) => (
 		<CommandItem
 			key={resource.id}
@@ -92,4 +95,9 @@ export function ActivityResourceFilter({
 			)}
 		</FilterPopover>
 	);
+}
+
+function matchesSearch(resource: Resource, text: string) {
+	const needle = text.trim().toLowerCase();
+	return needle === "" || [resource.name, resource.slug].some((value) => value.toLowerCase().includes(needle));
 }
