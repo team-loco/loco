@@ -15388,6 +15388,15 @@
           "updatedAt": {
             "title": "updated_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "detail": {
+            "type": "string",
+            "title": "detail",
+            "description": "The cause in plain words and the numbers of the problem that message explains."
+          },
+          "facts": {
+            "title": "facts",
+            "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
           }
         },
         "title": "ClusterWorkloadAttention",
@@ -16652,6 +16661,15 @@
             "type": "string",
             "title": "region",
             "description": "The region the entry is about; empty for the whole deployment, such as its build."
+          },
+          "detail": {
+            "type": "string",
+            "title": "detail",
+            "description": "The cause in plain words; empty when the message says it all."
+          },
+          "facts": {
+            "title": "facts",
+            "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
           }
         },
         "title": "Activity",

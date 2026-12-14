@@ -94,7 +94,7 @@ func TestRolloutActivityReports(t *testing.T) {
 		if index >= len(states) {
 			t.Fatal("extra replica activity")
 		}
-		want, _ := replicaActivityMessage(&deploymentv1.Replica{State: string(states[index])})
+		want := replicaActivity(&deploymentv1.Replica{State: string(states[index])}).Message
 		if message != want || !timestamp.Equal(at) {
 			t.Fatalf("transition %d = %q at %v", index, message, timestamp)
 		}
@@ -346,7 +346,7 @@ func TestRolloutRestartRecordsOnlyWhatChanged(t *testing.T) {
 		"pod-b " + string(loco.ReplicaStarting),
 		"pod-b Pulling image",
 		"pod-b " + testServingMessage,
-		"pod-a Stopped: no exit code seen",
+		"pod-a Stopped",
 		" Previous version gone",
 	}
 	if !slices.Equal(got, want) {

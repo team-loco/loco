@@ -9,8 +9,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -45,7 +43,10 @@ type rolloutSnapshot struct {
 }
 
 type activityEntry struct {
-	Message     string
+	Message string
+	// Detail is the cause in plain words and Facts its numbers.
+	Detail      string
+	Facts       *deploymentv1.ProblemFacts
 	Severity    string
 	ReplicaUID  string
 	ReplicaName string
@@ -78,13 +79,7 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 			restarts == replica.GetRestarts() {
 			continue
 		}
-		message, severity := replicaActivityMessage(replica)
-		entry := activityEntry{
-			Message:     message,
-			Severity:    severity,
-			ReplicaUID:  uid,
-			ReplicaName: replica.GetName(),
-		}
+		entry := replicaActivity(replica)
 		if replica.GetStateSince() != nil {
 			entry.At = replica.GetStateSince().AsTime()
 		}
@@ -95,7 +90,8 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 			entries = append(
 				entries,
 				activityEntry{
-					Message:     "Stopped: no exit code seen",
+					Message:     "Stopped",
+					Detail:      "no exit code seen",
 					Severity:    activityInfo,
 					ReplicaUID:  replica.GetUid(),
 					ReplicaName: replica.GetName(),
@@ -113,13 +109,16 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 		)
 	}
 	if previous.Problem.GetReason() != report.GetProblem().GetReason() {
-		message := "Problem cleared"
-		severity := activityOK
+		entry := activityEntry{Message: "Problem cleared", Severity: activityOK}
 		if problem := report.GetProblem(); problem != nil {
-			message = problemText(problem)
-			severity = activityError
+			entry = activityEntry{
+				Message:  problemSentence(problem),
+				Detail:   problem.GetDetail(),
+				Facts:    problem.GetFacts(),
+				Severity: activityError,
+			}
 		}
-		entries = append(entries, activityEntry{Message: message, Severity: severity})
+		entries = append(entries, entry)
 	}
 	if hadPrevious && !livePrevious {
 		entries = append(entries, activityEntry{Message: "Previous version gone", Severity: activityOK})
@@ -163,19 +162,25 @@ func restartActivity(before, replica *deploymentv1.Replica) []activityEntry {
 	}
 	last := replica.GetLastRestart()
 	restart := loco.ReplicaRestart{Cause: loco.RestartCause(last.GetCause()), ExitCode: last.GetExitCode()}
-	after := cmp.Or(restart.Why(), fmt.Sprintf("exit %d", restart.ExitCode))
+	message := "Restarted"
+	if why := restart.Why(); why != "" {
+		message += " after " + why
+	}
 	var entries []activityEntry
 	for i, at := range replica.GetRestartsAt() {
 		if !at.AsTime().After(seen) {
 			continue
 		}
-		message := fmt.Sprintf("Restarted after %s (restart %d", after, i+1)
-		if budget := replica.GetFailurePolicy().GetMaxRestarts(); budget > 0 {
-			message += fmt.Sprintf(" of %d", budget)
+		facts := &deploymentv1.ProblemFacts{Restarts: new(int32(i + 1))}
+		if restart.Why() == "" {
+			facts.ExitCode = new(restart.ExitCode)
 		}
-		message += ")"
+		if budget := replica.GetFailurePolicy().GetMaxRestarts(); budget > 0 {
+			facts.MaxRestarts = new(budget)
+		}
 		entries = append(entries, activityEntry{
 			Message:     message,
+			Facts:       facts,
 			Severity:    activityWarn,
 			ReplicaUID:  replica.GetUid(),
 			ReplicaName: replica.GetName(),
@@ -189,35 +194,44 @@ func terminalReplica(replica *deploymentv1.Replica) bool {
 	return replica.GetState() == string(loco.ReplicaStopped) || replica.GetState() == string(loco.ReplicaKilled)
 }
 
-func replicaActivityMessage(replica *deploymentv1.Replica) (string, string) {
-	var message, severity string
+// replicaActivity is the entry for a replica's new state: what it is, why, and the numbers that explain it.
+func replicaActivity(replica *deploymentv1.Replica) activityEntry {
+	entry := activityEntry{
+		Detail: replica.GetDetail(), ReplicaUID: replica.GetUid(), ReplicaName: replica.GetName(),
+	}
+	if replica.GetStateSince() != nil {
+		entry.At = replica.GetStateSince().AsTime()
+	}
 	switch loco.ReplicaState(replica.GetState()) {
 	case loco.ReplicaScheduling:
-		message, severity = "Waiting for a node", activityInfo
+		entry.Message, entry.Severity = "Waiting for a node", activityInfo
 	case loco.ReplicaPulling:
-		message, severity = "Pulling image", activityInfo
+		entry.Message, entry.Severity = "Pulling image", activityInfo
 	case loco.ReplicaStarting:
-		message, severity = "Starting", activityInfo
+		entry.Message, entry.Severity = "Starting", activityInfo
 	case loco.ReplicaServing:
-		return "Serving traffic", activityOK
+		entry.Message, entry.Severity = "Serving traffic", activityOK
 	case loco.ReplicaFailing:
-		message, severity = "Failing", activityError
+		entry.Message, entry.Severity = "Failing", activityError
+		if restarts := replica.GetRestarts(); restarts > 0 {
+			entry.Facts = &deploymentv1.ProblemFacts{Restarts: new(restarts)}
+		}
 	case loco.ReplicaStopping:
-		message, severity = "Stopping", activityInfo
+		entry.Message, entry.Severity = "Stopping", activityInfo
 	case loco.ReplicaStopped:
-		message, severity = "Stopped", activityOK
-		if code := replica.GetLastExit().GetExitCode(); code != 0 && code != exitSIGTERM {
-			severity = activityWarn
+		entry.Message, entry.Severity = "Stopped", activityOK
+		if exit := replica.GetLastExit(); exit != nil {
+			entry.Facts = &deploymentv1.ProblemFacts{ExitCode: new(exit.GetExitCode())}
+			if code := exit.GetExitCode(); code != 0 && code != exitSIGTERM {
+				entry.Severity = activityWarn
+			}
 		}
 	case loco.ReplicaKilled:
-		message, severity = "Killed", activityWarn
+		entry.Message, entry.Severity = "Killed", activityWarn
 	case loco.ReplicaUnknown:
-		message, severity = "Replica state unknown", activityWarn
+		entry.Message, entry.Severity = "Replica state unknown", activityWarn
 	}
-	if replica.GetDetail() != "" {
-		message += ": " + replica.GetDetail()
-	}
-	return message, severity
+	return entry
 }
 
 func ingestRollout(
@@ -386,6 +400,7 @@ func writeDeploymentActivity(
 	}
 	seq := last - count
 	for _, entry := range entries {
+		facts := cmp.Or(entry.Facts, &deploymentv1.ProblemFacts{})
 		at := entry.At
 		if at.IsZero() {
 			at = now
@@ -402,6 +417,10 @@ func writeDeploymentActivity(
 				ReplicaUid:   entry.ReplicaUID,
 				ReplicaName:  entry.ReplicaName,
 				Message:      entry.Message,
+				Detail:       entry.Detail,
+				ExitCode:     facts.ExitCode,
+				Restarts:     facts.Restarts,
+				MaxRestarts:  facts.MaxRestarts,
 				ClusterID:    scope.clusterID,
 				Region:       scope.region,
 			},
@@ -435,32 +454,4 @@ func problemData(problem *agentv1.ProblemReport) map[string]any {
 		data[events.FieldMaxRestarts] = facts.GetMaxRestarts()
 	}
 	return data
-}
-
-// problemText is a problem as one line of text: its sentence, cause and numbers.
-func problemText(problem *agentv1.ProblemReport) string {
-	return joinProblemText(problemSentence(problem), problem.GetDetail(), problem.GetFacts())
-}
-
-func joinProblemText(sentence, cause string, facts *deploymentv1.ProblemFacts) string {
-	facts = cmp.Or(facts, &deploymentv1.ProblemFacts{})
-	text := sentence
-	if cause != "" {
-		text += " " + cause
-	}
-	var numbers []string
-	if facts.ExitCode != nil {
-		numbers = append(numbers, fmt.Sprintf("exit code %d", facts.GetExitCode()))
-	}
-	if facts.Restarts != nil {
-		restarts := strconv.Itoa(int(facts.GetRestarts()))
-		if facts.MaxRestarts != nil {
-			restarts += fmt.Sprintf(" of %d", facts.GetMaxRestarts())
-		}
-		numbers = append(numbers, restarts+" restarts")
-	}
-	if len(numbers) > 0 {
-		text += " (" + strings.Join(numbers, ", ") + ")"
-	}
-	return text
 }

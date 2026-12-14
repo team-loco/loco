@@ -196,6 +196,7 @@ SELECT l.deployment_id AS id, 'deployment'::text AS kind, l.resource_id, r.name 
        CASE WHEN l.status = 'running' AND cardinality(rr.unserved_domains) > 0 THEN 'degraded' ELSE l.status::text END AS status,
        COALESCE(NULLIF(rr.problem->>'detail', ''), p.applied_error, '')::text AS message,
        COALESCE(rr.problem->>'reason', p.problem_reason, '')::text AS problem_reason,
+       COALESCE(rr.problem->'facts', '{}'::jsonb)::jsonb AS problem_facts,
        COALESCE(rr.unserved_domains, ARRAY[]::text[]) AS unserved_domains, COALESCE(p.status_updated_at, d.created_at)::timestamptz AS updated_at
 FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
@@ -205,10 +206,10 @@ JOIN environments e ON e.id = l.environment_id
 LEFT JOIN placements p ON p.deployment_id = l.deployment_id AND p.cluster_id = l.cluster_id
 LEFT JOIN resource_region_inputs rr ON rr.deployment_id = l.deployment_id AND rr.cluster_id = l.cluster_id
 WHERE l.cluster_id = sqlc.arg(cluster_id)
-  AND (l.status IN ('failed', 'crashed', 'degraded') OR p.problem_reason <> '' OR p.apply_failed OR cardinality(rr.unserved_domains) > 0 OR (rr.problem IS NOT NULL AND rr.problem <> 'null'::jsonb))
+  AND (l.status IN ('failed', 'crashed', 'degraded') OR p.problem_reason <> '' OR p.apply_failed OR cardinality(rr.unserved_domains) > 0 OR rr.problem <> 'null'::jsonb)
 UNION ALL
 SELECT b.id, 'build'::text, b.resource_id, r.name, w.org_id, r.workspace_id, COALESCE(b.origin_environment_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       COALESCE(e.slug, '')::text, b.status::text, b.message, ''::text, ARRAY[]::text[], COALESCE(b.finished_at, b.started_at, b.created_at)::timestamptz
+       COALESCE(e.slug, '')::text, b.status::text, b.message, ''::text, '{}'::jsonb, ARRAY[]::text[], COALESCE(b.finished_at, b.started_at, b.created_at)::timestamptz
 FROM builds b
 JOIN resources r ON r.id = b.resource_id
 JOIN workspaces w ON w.id = r.workspace_id

@@ -52,7 +52,7 @@ func finishedBuildActivity(build genDb.Build) activityEntry {
 	case genDb.BuildStatusSucceeded:
 		entry.Message, entry.Severity = "Build succeeded", activityOK
 	case genDb.BuildStatusFailed:
-		entry.Message, entry.Severity = "Build failed · "+build.Message, activityError
+		entry.Message, entry.Detail, entry.Severity = "Build failed", build.Message, activityError
 	case genDb.BuildStatusCanceled:
 		entry.Message, entry.Severity = "Build canceled", activityWarn
 	}

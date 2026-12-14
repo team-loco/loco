@@ -1,10 +1,12 @@
-// Package problemfacts words the numbers a problem or event reports.
+// Package problemfacts words a problem for the terminal: its message, its cause and the numbers it reports.
 package problemfacts
 
 import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
 // Text is the numbers as one phrase, such as "exit code 2, 0 of 2 restarts"; empty when none is set.
@@ -23,10 +25,27 @@ func Text(exitCode, restarts, maxRestarts *int32) string {
 	return strings.Join(facts, ", ")
 }
 
-// Sentence appends the numbers to a message in parentheses.
-func Sentence(message, facts string) string {
-	if facts == "" {
-		return message
+// Of is the numbers of a problem or activity entry as one phrase; empty when it has none.
+func Of(facts *deploymentv1.ProblemFacts) string {
+	if facts == nil {
+		return ""
 	}
-	return strings.TrimSpace(message + " (" + facts + ")")
+	return Text(facts.ExitCode, facts.Restarts, facts.MaxRestarts)
+}
+
+// Line is a message followed by its cause and, in parentheses, its numbers. A message that ends in a
+// full stop is followed by the cause as it is; any other message takes a colon first.
+func Line(message, cause, numbers string) string {
+	line := message
+	switch {
+	case cause == "":
+	case strings.HasSuffix(message, "."):
+		line += " " + cause
+	default:
+		line += ": " + cause
+	}
+	if numbers != "" {
+		line += " (" + numbers + ")"
+	}
+	return line
 }

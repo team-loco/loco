@@ -7,6 +7,7 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 import "loco/capacity/v1/capacity.proto";
+import "loco/deployment/v1/deployment.proto";
 import "loco/event/v1/event.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/cluster/v1;clusterv1";
@@ -218,6 +219,9 @@ message ClusterWorkloadAttention {
   string status = 9;
   string message = 10;
   google.protobuf.Timestamp updated_at = 11;
+  // The cause in plain words and the numbers of the problem that message explains.
+  string detail = 12;
+  loco.deployment.v1.ProblemFacts facts = 13;
 }
 
 // NodeCapacity combines independently sampled native node capacity and complete pod reservations.

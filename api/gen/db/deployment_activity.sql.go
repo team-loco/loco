@@ -30,8 +30,10 @@ func (q *Queries) AllocateActivitySeq(ctx context.Context, arg AllocateActivityS
 }
 
 const insertDeploymentActivity = `-- name: InsertDeploymentActivity :exec
-INSERT INTO deployment_activity(deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, cluster_id, region)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO deployment_activity(
+    deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, detail,
+    exit_code, restarts, max_restarts, cluster_id, region)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertDeploymentActivityParams struct {
@@ -43,6 +45,10 @@ type InsertDeploymentActivityParams struct {
 	ReplicaUid   string     `json:"replicaUid"`
 	ReplicaName  string     `json:"replicaName"`
 	Message      string     `json:"message"`
+	Detail       string     `json:"detail"`
+	ExitCode     *int32     `json:"exitCode"`
+	Restarts     *int32     `json:"restarts"`
+	MaxRestarts  *int32     `json:"maxRestarts"`
 	ClusterID    *uuid.UUID `json:"clusterId"`
 	Region       string     `json:"region"`
 }
@@ -57,6 +63,10 @@ func (q *Queries) InsertDeploymentActivity(ctx context.Context, arg InsertDeploy
 		arg.ReplicaUid,
 		arg.ReplicaName,
 		arg.Message,
+		arg.Detail,
+		arg.ExitCode,
+		arg.Restarts,
+		arg.MaxRestarts,
 		arg.ClusterID,
 		arg.Region,
 	)
@@ -64,7 +74,7 @@ func (q *Queries) InsertDeploymentActivity(ctx context.Context, arg InsertDeploy
 }
 
 const listDeploymentActivity = `-- name: ListDeploymentActivity :many
-SELECT deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, cluster_id, region FROM deployment_activity WHERE deployment_id = $1 AND seq > $2
+SELECT deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, detail, exit_code, restarts, max_restarts, cluster_id, region FROM deployment_activity WHERE deployment_id = $1 AND seq > $2
 ORDER BY seq LIMIT $3
 `
 
@@ -92,6 +102,10 @@ func (q *Queries) ListDeploymentActivity(ctx context.Context, arg ListDeployment
 			&i.ReplicaUid,
 			&i.ReplicaName,
 			&i.Message,
+			&i.Detail,
+			&i.ExitCode,
+			&i.Restarts,
+			&i.MaxRestarts,
 			&i.ClusterID,
 			&i.Region,
 		); err != nil {

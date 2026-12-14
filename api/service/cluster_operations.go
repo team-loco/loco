@@ -9,6 +9,8 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
@@ -16,6 +18,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -57,9 +60,13 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		if row.EnvironmentID == uuid.Nil {
 			environment = ""
 		}
-		message := row.Message
+		message, detail := row.Message, ""
 		if row.ProblemReason != "" {
-			message = problemText(&agentv1.ProblemReport{Reason: row.ProblemReason, Detail: row.Message})
+			message, detail = problemSentence(&agentv1.ProblemReport{Reason: row.ProblemReason}), row.Message
+		}
+		facts, factsErr := decodeProblemFacts(row.ProblemFacts)
+		if factsErr != nil {
+			return nil, fmt.Errorf("decode problem facts of %s: %w", row.ID, factsErr)
 		}
 		if len(row.UnservedDomains) > 0 {
 			domainMessage := regionMessageDomainsUnserved + strings.Join(row.UnservedDomains, ", ")
@@ -72,7 +79,7 @@ func (s *ClusterAdminServer) GetClusterOperations(
 			Id: row.ID.String(), Kind: row.Kind, ResourceId: row.ResourceID.String(), ResourceName: row.ResourceName,
 			OrgId: row.OrgID.String(), WorkspaceId: row.WorkspaceID.String(), EnvironmentId: environment,
 			EnvironmentSlug: row.EnvironmentSlug, Status: row.Status, Message: message,
-			UpdatedAt: timestamppb.New(row.UpdatedAt),
+			UpdatedAt: timestamppb.New(row.UpdatedAt), Detail: detail, Facts: facts,
 		})
 	}
 	entries, err := s.queries.ListClusterEvents(ctx, &id)
@@ -101,4 +108,16 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		out.Records = append(out.Records, auditRecordProto(audit.Entry(record)))
 	}
 	return out, nil
+}
+
+// decodeProblemFacts reads the facts a stored problem carries; nil when it has none.
+func decodeProblemFacts(stored []byte) (*deploymentv1.ProblemFacts, error) {
+	facts := &deploymentv1.ProblemFacts{}
+	if err := protojson.Unmarshal(stored, facts); err != nil {
+		return nil, err
+	}
+	if proto.Size(facts) == 0 {
+		return nil, nil //nolint:nilnil // no facts is not an error
+	}
+	return facts, nil
 }

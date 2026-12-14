@@ -1,11 +1,11 @@
 package deploywatch
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/team-loco/loco/cmd/internal/problemfacts"
@@ -30,13 +30,8 @@ func Wait(
 	states := map[string]deploymentv1.PlacementStatus{}
 	current, err := Follow(ctx, client, id, func(event *deploymentv1.WatchDeploymentResponse) error {
 		for _, entry := range event.GetActivity() {
-			var prefix strings.Builder
-			for _, part := range []string{entry.GetRegion(), entry.GetReplicaName()} {
-				if part != "" {
-					prefix.WriteString(part + " · ")
-				}
-			}
-			if _, err := fmt.Fprintf(w, "%s%s\n", prefix.String(), entry.GetMessage()); err != nil {
+			line := problemfacts.Line(entry.GetMessage(), entry.GetDetail(), problemfacts.Of(entry.GetFacts()))
+			if _, err := fmt.Fprintln(w, withSource(line, entry.GetRegion(), entry.GetReplicaName())); err != nil {
 				return err
 			}
 		}
@@ -90,7 +85,7 @@ func writePlacementChanges(
 		if status == deploymentv1.PlacementStatus_PLACEMENT_STATUS_PENDING {
 			label = "waiting for the build"
 		}
-		if _, err := fmt.Fprintf(w, "%s · %s\n", region, label); err != nil {
+		if _, err := fmt.Fprintln(w, withSource(label, region)); err != nil {
 			return err
 		}
 	}
@@ -116,19 +111,23 @@ func placementProblems(deployment *deploymentv1.Deployment) string {
 		if problem == nil {
 			continue
 		}
-		message := problem.GetMessage()
+		message := problemfacts.Line(problem.GetMessage(), problem.GetDetail(), problemfacts.Of(problem.GetFacts()))
 		if len(deployment.GetPlacements()) > 1 {
 			message = placement.GetRegion() + ": " + message
 		}
-		if problem.GetDetail() != "" {
-			message += " " + problem.GetDetail()
-		}
-		facts := cmp.Or(problem.GetFacts(), &deploymentv1.ProblemFacts{})
-		message = problemfacts.Sentence(message, problemfacts.Text(facts.ExitCode, facts.Restarts, facts.MaxRestarts))
 		problems = append(problems, message)
 	}
 	if len(problems) == 0 {
 		return ""
 	}
 	return ": " + strings.Join(problems, "; ")
+}
+
+// withSource prefixes a line with the region and replica it is about, such as "us-ca-1 web-1: Serving traffic".
+func withSource(line string, source ...string) string {
+	source = slices.DeleteFunc(source, func(part string) bool { return part == "" })
+	if len(source) == 0 {
+		return line
+	}
+	return strings.Join(source, " ") + ": " + line
 }

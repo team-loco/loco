@@ -17,3 +17,16 @@ func TestText(t *testing.T) {
 		}
 	}
 }
+
+func TestLine(t *testing.T) {
+	for _, tc := range []struct{ message, cause, numbers, want string }{
+		{"Stopped", "", "", "Stopped"},
+		{"Failing", "restarting", "3 restarts", "Failing: restarting (3 restarts)"},
+		{"The build failed.", "RUN go build", "", "The build failed. RUN go build"},
+		{"A replica restarted.", "", "exit code 2", "A replica restarted. (exit code 2)"},
+	} {
+		if got := Line(tc.message, tc.cause, tc.numbers); got != tc.want {
+			t.Errorf("Line = %q, want %q", got, tc.want)
+		}
+	}
+}

@@ -109,8 +109,9 @@ func messageWithFacts(event *eventv1.Event) string {
 		}
 		return new(int32(value.GetNumberValue()))
 	}
-	return problemfacts.Sentence(
+	return problemfacts.Line(
 		event.GetMessage(),
+		"",
 		problemfacts.Text(number("exitCode"), number("restarts"), number("maxRestarts")),
 	)
 }

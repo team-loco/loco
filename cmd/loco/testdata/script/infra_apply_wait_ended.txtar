@@ -2,8 +2,8 @@
 fakeapi plan plan.json
 fakeapi deployment dep-web deploying
 exec loco infra apply --yes --wait
-stdout -count=1 'dep-web · Starting'
-stdout -count=1 'dep-web · Serving traffic'
+stdout -count=1 'dep-web: Starting'
+stdout -count=1 'dep-web: Serving traffic'
 stdout 'Deployment dep-web for web in us-ca-1 is running\.'
 
 -- home/.loco/credentials.json --

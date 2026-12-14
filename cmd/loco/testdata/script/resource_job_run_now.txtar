@@ -11,13 +11,13 @@ fakeapi job-triggered ''
 
 exec loco resource run backup --region us-ca-1 --wait
 stdout 'Queued run \S+ of backup in us-ca-1'
-stdout '^us-ca-1 · succeeded$'
+stdout '^us-ca-1: succeeded$'
 ! stderr '(?i)Warning'
 fakeapi job-triggered us-ca-1
 
 fakeapi job-outcome failed
 ! exec loco resource run backup --region us-va-1 --wait
-stdout '^us-va-1 · failed$'
+stdout '^us-va-1: failed$'
 stderr '(?i)run did not succeed: us-va-1: failed'
 
 -- home/.loco/credentials.json --

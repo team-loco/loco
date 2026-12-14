@@ -90,7 +90,7 @@ mise exec -- uv run --script "$E" <command>
    overrides the deployment status for that region. A deployment with `"started": false` and its placements have no start time, as a deployment
    that runs before it was ever ready. A top-level `events` list seeds workspace
    events: each has a `type` (such as `resource.degraded` or `deployment.ready`), a `resource`
-   (`org/workspace/name`) or a `workspace`, an optional `environment` slug, `actor_type`
+   (`org/workspace/name`) or a `workspace`, an optional `environment` slug, an optional `deployment_id` (an operational event's deployment), `actor_type`
    (default `agent`), `data` and `at` (a time placeholder such as `{now-5m}`; default now).
 2. Write a shot spec JSON. Each shot names a path, a `ready_selector`, an optional user, optional steps
    (`{"click": selector}`, `{"hover": selector}`, `{"wait": selector}`,

@@ -19,6 +19,8 @@ import (
 const activityReplicaUID = "activity-replica"
 const testServingMessage = "Serving traffic"
 const testOOMKilled = "OOMKilled"
+const testRestarted = "Restarted"
+const testStopped = "Stopped"
 const testRestartingDetail = "restarting"
 
 func TestDiffRollout(t *testing.T) {
@@ -30,7 +32,7 @@ func TestDiffRollout(t *testing.T) {
 		{"first observation", "", loco.ReplicaServing, []string{testServingMessage}},
 		{"skipped", loco.ReplicaScheduling, loco.ReplicaServing, []string{testServingMessage}},
 		{"replay", loco.ReplicaServing, loco.ReplicaServing, nil},
-		{"missing", loco.ReplicaServing, "", []string{"Stopped: no exit code seen"}},
+		{"missing", loco.ReplicaServing, "", []string{testStopped}},
 		{"terminal missing", loco.ReplicaKilled, "", nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -174,14 +176,14 @@ func TestReplicaActivityMessages(t *testing.T) {
 		{loco.ReplicaServing, "Serving traffic", activityOK},
 		{loco.ReplicaFailing, "Failing", activityError},
 		{loco.ReplicaStopping, "Stopping", activityInfo},
-		{loco.ReplicaStopped, "Stopped", activityOK},
+		{loco.ReplicaStopped, testStopped, activityOK},
 		{loco.ReplicaKilled, "Killed", activityWarn},
 		{loco.ReplicaUnknown, "Replica state unknown", activityWarn},
 	} {
 		t.Run(string(tt.state), func(t *testing.T) {
-			message, severity := replicaActivityMessage(&deploymentv1.Replica{State: string(tt.state)})
-			if message != tt.message || severity != tt.severity {
-				t.Fatalf("message=%q severity=%q", message, severity)
+			entry := replicaActivity(&deploymentv1.Replica{State: string(tt.state)})
+			if entry.Message != tt.message || entry.Severity != tt.severity {
+				t.Fatalf("message=%q severity=%q", entry.Message, entry.Severity)
 			}
 		})
 	}
@@ -201,8 +203,8 @@ func TestStoppedReplicaWarnsOnlyForAnUncleanExit(t *testing.T) {
 			State:    string(loco.ReplicaStopped),
 			LastExit: &deploymentv1.ReplicaExit{ExitCode: tt.exit},
 		}
-		if _, severity := replicaActivityMessage(replica); severity != tt.severity {
-			t.Errorf("exit %d severity = %q, want %q", tt.exit, severity, tt.severity)
+		if entry := replicaActivity(replica); entry.Severity != tt.severity {
+			t.Errorf("exit %d severity = %q, want %q", tt.exit, entry.Severity, tt.severity)
 		}
 	}
 }
@@ -225,14 +227,14 @@ func TestDiffRolloutRecordsEachNewRestart(t *testing.T) {
 		return &agentv1.PlacementStatus{Replicas: []*deploymentv1.Replica{replica}}
 	}
 	entries := diffRollout(rolloutSnapshot{}, report(replica(string(loco.RestartExit), first)))
-	assertActivityMessages(t, entries, []string{"Restarted after exit 1 (restart 1 of 5)", testServingMessage})
+	assertActivityMessages(t, entries, []string{testRestarted, testServingMessage})
 	if !entries[0].At.Equal(first.AsTime()) || entries[0].Severity != activityWarn {
 		t.Fatalf("restart entry = %+v", entries[0])
 	}
 	previous := rolloutSnapshot{Replicas: []*deploymentv1.Replica{replica(string(loco.RestartExit), first)}}
 	assertActivityMessages(t,
 		diffRollout(previous, report(replica(string(loco.RestartHealthCheck), first, second))),
-		[]string{"Restarted after failing its health check (restart 2 of 5)"},
+		[]string{"Restarted after failing its health check"},
 	)
 	assertActivityMessages(t, diffRollout(previous, report(replica(string(loco.RestartExit), first))), nil)
 	for _, tt := range []struct {
@@ -241,11 +243,11 @@ func TestDiffRolloutRecordsEachNewRestart(t *testing.T) {
 	}{
 		{&deploymentv1.FailurePolicy{
 			RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_ON_FAILURE, MaxRestarts: 7,
-		}, "Restarted after exit 1 (restart 2 of 7)"},
+		}, testRestarted},
 		{&deploymentv1.FailurePolicy{
 			RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_ALWAYS,
-		}, "Restarted after exit 1 (restart 2)"},
-		{nil, "Restarted after exit 1 (restart 2)"},
+		}, testRestarted},
+		{nil, testRestarted},
 	} {
 		current := replica(string(loco.RestartExit), first, second)
 		current.FailurePolicy = tt.policy
@@ -253,22 +255,21 @@ func TestDiffRolloutRecordsEachNewRestart(t *testing.T) {
 	}
 }
 
-func TestProblemReportFailureCauses(t *testing.T) {
+func TestProblemSentenceNamesTheFailure(t *testing.T) {
 	for _, tc := range []struct{ reason, message string }{
 		{"apply_failed", "Loco could not apply the deployment to the cluster."},
 		{"reconcile_failed", "The controller could not reconcile the deployment resources."},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
-			got := problemText(&agentv1.ProblemReport{Reason: tc.reason, Detail: "permission denied"})
-			if want := tc.message + " permission denied"; got != want {
-				t.Fatalf("message = %q, want %q", got, want)
+			got := problemSentence(&agentv1.ProblemReport{Reason: tc.reason, Detail: "permission denied"})
+			if got != tc.message {
+				t.Fatalf("message = %q, want %q", got, tc.message)
 			}
 		})
 	}
 }
 
-func TestProblemDataAndTextCarryTheFacts(t *testing.T) {
-	sentence, _ := loco.ProblemMessage(loco.ProblemRestartsExhausted)
+func TestProblemDataCarriesTheCauseAndFacts(t *testing.T) {
 	problem := &agentv1.ProblemReport{
 		Reason: string(loco.ProblemRestartsExhausted),
 		Detail: testOOMKilled,
@@ -286,7 +287,22 @@ func TestProblemDataAndTextCarryTheFacts(t *testing.T) {
 	if got := problemData(&agentv1.ProblemReport{}); len(got) != 0 {
 		t.Fatalf("data of a bare problem = %v", got)
 	}
-	if got, want := problemText(problem), sentence+" "+testOOMKilled+" (exit code 137, 0 of 2 restarts)"; got != want {
-		t.Fatalf("text = %q, want %q", got, want)
+}
+
+func TestRestartActivityCarriesTheRestartCountAndExit(t *testing.T) {
+	first := timestamppb.New(time.Now().Add(-time.Minute))
+	replica := &deploymentv1.Replica{
+		Uid:           activityReplicaUID,
+		RestartsAt:    []*timestamppb.Timestamp{first},
+		LastRestart:   &deploymentv1.ReplicaRestart{Cause: string(loco.RestartExit), ExitCode: 2},
+		FailurePolicy: &deploymentv1.FailurePolicy{MaxRestarts: 5},
+	}
+	entries := restartActivity(nil, replica)
+	if len(entries) != 1 || entries[0].Message != testRestarted {
+		t.Fatalf("entries = %+v", entries)
+	}
+	facts := entries[0].Facts
+	if facts.GetExitCode() != 2 || facts.GetRestarts() != 1 || facts.GetMaxRestarts() != 5 {
+		t.Fatalf("facts = %v, want exit 2, restart 1 of 5", facts)
 	}
 }

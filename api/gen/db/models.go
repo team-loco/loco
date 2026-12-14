@@ -1169,6 +1169,10 @@ type DeploymentActivity struct {
 	ReplicaUid   string     `json:"replicaUid"`
 	ReplicaName  string     `json:"replicaName"`
 	Message      string     `json:"message"`
+	Detail       string     `json:"detail"`
+	ExitCode     *int32     `json:"exitCode"`
+	Restarts     *int32     `json:"restarts"`
+	MaxRestarts  *int32     `json:"maxRestarts"`
 	ClusterID    *uuid.UUID `json:"clusterId"`
 	Region       string     `json:"region"`
 }

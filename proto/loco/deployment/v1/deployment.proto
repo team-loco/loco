@@ -598,6 +598,9 @@ message Activity {
   string message = 6;
   // The region the entry is about; empty for the whole deployment, such as its build.
   string region = 7;
+  // The cause in plain words; empty when the message says it all.
+  string detail = 8;
+  ProblemFacts facts = 9;
 }
 
 message WatchDeploymentRequest {
