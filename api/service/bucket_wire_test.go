@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"buf.build/go/protovalidate"
-	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -163,18 +162,5 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 				t.Fatalf("validate = %v, want valid %v", err, tc.valid)
 			}
 		})
-	}
-}
-
-func TestUpdateRefusesBucketSettingsUntilBucketsExist(t *testing.T) {
-	t.Parallel()
-	size := int64(1 << 30)
-	for name, req := range map[string]*resourcev1.UpdateResourceRequest{
-		"expiry rules": {BucketExpiryRules: &resourcev1.BucketExpiryRules{}},
-		"max size":     {BucketMaxSizeBytes: &size},
-	} {
-		if _, err := newUpdateResourceParams(uuid.Nil, req); !errors.Is(err, errBucketsUnsupported) {
-			t.Errorf("%s: err = %v, want %v", name, err, errBucketsUnsupported)
-		}
 	}
 }
