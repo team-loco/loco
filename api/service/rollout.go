@@ -79,11 +79,7 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 			restarts == replica.GetRestarts() {
 			continue
 		}
-		entry := replicaActivity(replica)
-		if replica.GetStateSince() != nil {
-			entry.At = replica.GetStateSince().AsTime()
-		}
-		entries = append(entries, entry)
+		entries = append(entries, replicaActivity(replica))
 	}
 	for _, replica := range previous.Replicas {
 		if !current[replica.GetUid()] && !terminalReplica(replica) {

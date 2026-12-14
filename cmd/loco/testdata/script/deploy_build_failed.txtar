@@ -5,7 +5,7 @@ fakeapi plan plan.json
 cd app
 ! exec loco deploy --yes --wait
 stdout '^Building image$'
-stdout '^Build failed · RUN go build exited with code 1$'
+stdout '^Build failed: RUN go build exited with code 1$'
 stderr 'The build failed. RUN go build exited with'
 stderr 'code 1'
 fakeapi applied 7

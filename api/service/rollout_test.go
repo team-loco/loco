@@ -21,7 +21,6 @@ const testServingMessage = "Serving traffic"
 const testOOMKilled = "OOMKilled"
 const testRestarted = "Restarted"
 const testStopped = "Stopped"
-const testRestartingDetail = "restarting"
 
 func TestDiffRollout(t *testing.T) {
 	for _, tt := range []struct {

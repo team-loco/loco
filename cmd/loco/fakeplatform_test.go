@@ -696,7 +696,7 @@ func (f *fakeAPI) advance(build *buildv1.Build) {
 		build.FinishedAt = timestamppb.Now()
 	case outcomeFailed:
 		build.Status = buildv1.BuildStatus_BUILD_STATUS_FAILED
-		build.Message = "RUN go build exited with code 1"
+		build.Message = fakeBuildFailure
 		build.FinishedAt = timestamppb.Now()
 	default:
 	}
