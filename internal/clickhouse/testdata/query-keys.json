@@ -51,5 +51,9 @@
 	{"input": {"key": "status", "view": "traces"}, "want": "builtin"},
 	{"input": {"key": "status", "view": "logs"}, "want": "attribute"},
 	{"input": {"key": "duration", "view": "traces"}, "want": "builtin"},
-	{"input": {"key": "duration", "view": "logs"}, "want": "attribute"}
+	{"input": {"key": "duration", "view": "logs"}, "want": "attribute"},
+	{"input": {"key": "span", "view": "traces"}, "want": "builtin"},
+	{"input": {"key": "span", "view": "logs"}, "want": "attribute"},
+	{"input": {"key": "spans", "view": "traces"}, "want": "builtin"},
+	{"input": {"key": "spans", "view": "logs"}, "want": "attribute"}
 ]

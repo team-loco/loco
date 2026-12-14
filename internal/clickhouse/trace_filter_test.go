@@ -15,6 +15,7 @@ func FuzzTraceSummaryQueryBindsEveryValue(f *testing.F) {
 		`http.route:"/a:b" OR -status:error`, "duration:100..250 (resource:ap* OR checkout)",
 		`"'; DROP TABLE otel_traces; --"`, "trace:ABC* -user.id:42 team:shared",
 		`user.name:"o'brien" @roles[0]:admin http.response.status_code:>=500`,
+		`span:"GET /a" OR -span:po* spans:2..10`,
 	} {
 		f.Add(seed)
 	}
@@ -56,6 +57,7 @@ func TestValidateTraceFilter(t *testing.T) {
 	for query, want := range map[string]string{
 		"checkout status:ERROR duration:>100 duration:1..2 trace:ab* resource:web": "",
 		"http.response.status_code:>=500 level:1..2 region:x":                      "",
+		"span:checkout span:GET* -span:\"GET /a\" spans:>5 spans:2..10":            "",
 
 		"a (loco.workspace.id:w)": "loco.workspace.id is reserved; filter by resource at position 4",
 		"status:failed":           "status is ok or error at position 1",
@@ -64,6 +66,9 @@ func TestValidateTraceFilter(t *testing.T) {
 		"duration:100":            "duration compares milliseconds, as in >100 or 100..500 at position 1",
 		"duration:1*":             "duration compares milliseconds, as in >100 or 100..500 at position 1",
 		"trace:>1":                "trace does not compare numbers at position 1",
+		"span:1..2":               "span does not compare numbers at position 1",
+		"spans:3":                 "spans compares a span count, as in >5 or 2..10 at position 1",
+		"spans:1*":                "spans compares a span count, as in >5 or 2..10 at position 1",
 		"x OR resource:1..2":      "resource does not compare numbers at position 6",
 		"a -@user.id:42":          "spans have no message; write span attributes as key:value at position 4",
 	} {
