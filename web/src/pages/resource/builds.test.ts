@@ -9,8 +9,6 @@ import {
 	buildImageLabel,
 	buildLogSource,
 	buildMessage,
-	buildNote,
-	buildStageNote,
 	buildStatusStyle,
 	buildStarter,
 	buildTookMs,
@@ -28,15 +26,6 @@ function build(status: BuildStatus, fields: MessageInitShape<typeof BuildSchema>
 }
 
 describe("builds", () => {
-	test("names the stage a running build is in", () => {
-		expect(buildStageNote("Fetch")).toBe("Fetching source");
-		expect(buildStageNote("Prepare")).toBe("Preparing");
-		expect(buildStageNote("Build")).toBe("Building the image");
-		expect(buildStageNote("Push")).toBe("Pushing the image");
-		expect(buildStageNote("")).toBe("Building the image");
-		expect(buildStageNote(undefined)).toBe("Building the image");
-	});
-
 	test("allows cancel only before a build finishes", () => {
 		expect(canCancelBuild(BuildStatus.AWAITING_UPLOAD)).toBe(true);
 		expect(canCancelBuild(BuildStatus.QUEUED)).toBe(true);
@@ -97,10 +86,6 @@ describe("builds", () => {
 	});
 
 	test("a build of a repository is fetching its source while it awaits the download", () => {
-		const fetching = build(BuildStatus.AWAITING_UPLOAD, { sourceType: "github" });
-		expect(buildNote(fetching)).toBe("Fetching source");
-		expect(buildNote(build(BuildStatus.RUNNING, { sourceType: "github", stage: "Prepare" }))).toBe("Preparing");
-		expect(buildNote(build(BuildStatus.AWAITING_UPLOAD, { sourceType: "cli" }))).toBe("Building the image");
 		expect(buildStatusStyle(BuildStatus.AWAITING_UPLOAD, "github").label).toBe("Fetching source");
 		expect(buildStatusStyle(BuildStatus.AWAITING_UPLOAD).label).toBe("Awaiting upload");
 		expect(emptyBuildLogText(BuildStatus.AWAITING_UPLOAD, "github")).toBe("Downloading the source from GitHub.");

@@ -1121,7 +1121,7 @@ export function EnvEditor({
 						rows={5}
 						value={pasteText}
 						aria-label="Paste .env"
-						className="font-mono"
+						className="font-mono focus-visible:ring-inset"
 						placeholder="KEY=value"
 						spellCheck={false}
 						onChange={(e) => {

@@ -23,7 +23,7 @@ export function CollapsibleRow({
 				<span className="min-w-0 flex-1 truncate text-[12.5px] text-fg3">{summary}</span>
 				{open ? <ChevronDownIcon className="size-3.5 text-fg3" /> : <ChevronRightIcon className="size-3.5 text-fg3" />}
 			</CollapsibleTrigger>
-			<CollapsibleContent className="overflow-hidden [--radix-collapsible-content-height:var(--collapsible-panel-height)] motion-safe:transition-opacity motion-safe:duration-180 motion-safe:data-open:animate-collapsible-down motion-safe:data-closed:animate-collapsible-up motion-safe:data-starting-style:opacity-0 motion-safe:data-ending-style:opacity-0">
+			<CollapsibleContent>
 				<div className="flex flex-col gap-3 pt-3">{children}</div>
 			</CollapsibleContent>
 		</Collapsible>

@@ -66,8 +66,8 @@ func crashedReplica(name, node string, started, exited time.Time) *deploymentv1.
 	return &deploymentv1.Replica{
 		Uid: "uid-" + name, Name: name, Node: node, Restarts: 3,
 		State: string(loco.ReplicaFailing), StateSince: timestamppb.New(exited),
-		StartedAt: timestamppb.New(started), Detail: "restarting · 3 restarts",
-		LastExit: &deploymentv1.ReplicaExit{Reason: "OOMKilled", ExitCode: 137, FinishedAt: timestamppb.New(exited)},
+		StartedAt: timestamppb.New(started),
+		LastExit:  &deploymentv1.ReplicaExit{Reason: "OOMKilled", ExitCode: 137, FinishedAt: timestamppb.New(exited)},
 	}
 }
 
