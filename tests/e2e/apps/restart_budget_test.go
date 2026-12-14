@@ -19,7 +19,7 @@ import (
 )
 
 // budgetService is a service serving on two replicas behind the gateway, with a poller that
-// records each request's outcome.
+// counts each request's outcome.
 type budgetService struct {
 	w          *platform.Workspace
 	app        string
@@ -29,12 +29,12 @@ type budgetService struct {
 	selector   string
 	oldHash    string
 	deployment string
-	poller     string
+	traffic    func() traffic
 }
 
 func newBudgetService(t *testing.T, app string) *budgetService {
 	t.Helper()
-	s := &budgetService{w: p.NewTenant(t), app: app, dir: t.TempDir(), poller: app + "-poller"}
+	s := &budgetService{w: p.NewTenant(t), app: app, dir: t.TempDir()}
 	host := s.w.Host(app)
 	service := platform.ImageService(p.PublicImage, host)
 	service.Health = nil
@@ -52,27 +52,7 @@ func newBudgetService(t *testing.T, app string) *budgetService {
 	}
 	s.oldHash = sets.Items[0].Labels["pod-template-hash"]
 	s.waitProven(t)
-
-	gateway, err := p.GatewayService(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	request := fmt.Sprintf(
-		`wget -q -T 2 -O /dev/null --header "Host: %s" "http://%s.%s.svc.cluster.local/"`,
-		host, gateway, p.Namespace,
-	)
-	p.StartPod(t, platform.ProbePod{Namespace: p.Namespace, Name: s.poller, Command: []string{
-		"sh", "-c",
-		fmt.Sprintf(`until %s; do sleep 1; done; while :; do if %s; then echo ok; else echo fail; fi; sleep 0.2; done`,
-			request, request),
-	}})
-	p.DeleteOnCleanup(t, "-n", p.Namespace, "pod", s.poller)
-	platform.Eventually(t, 2*time.Minute, "requests to reach "+app, func(context.Context) error {
-		if served := s.count(t, "ok"); served < 10 {
-			return fmt.Errorf("%d requests served", served)
-		}
-		return nil
-	})
+	s.traffic = startPoller(t, p.Namespace, app+"-poller", gatewayURL(t), host)
 	return s
 }
 
@@ -90,27 +70,6 @@ func (s *budgetService) waitProven(t *testing.T) {
 		}
 		return nil
 	})
-}
-
-// results lists the poller's request outcomes, oldest first.
-func (s *budgetService) results(t *testing.T) []string {
-	t.Helper()
-	logs, err := p.Kubectl(t.Context(), "-n", p.Namespace, "logs", s.poller)
-	if err != nil {
-		t.Log(err)
-	}
-	return strings.Fields(logs)
-}
-
-func (s *budgetService) count(t *testing.T, result string) int {
-	t.Helper()
-	n := 0
-	for _, outcome := range s.results(t) {
-		if outcome == result {
-			n++
-		}
-	}
-	return n
 }
 
 // deploy rolls out image with a budget of one restart.
@@ -253,14 +212,15 @@ func TestRestartBudgetStopsTheRevision(t *testing.T) {
 	deployment := s.deploy(t, p.CrashingImage)
 	s.waitStopped(t, true, 1)
 	s.waitDeploymentStatus(t, deployment, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED, "deployment.failed")
-	servedBefore := s.count(t, "ok")
+	before := s.traffic()
 	s.holdsPreviousVersion(t)
-	if served := s.count(t, "ok"); served <= servedBefore {
+	after := s.traffic()
+	if after.success <= before.success {
 		t.Errorf("requests stopped reaching %s after the stop (%d served before, %d after)",
-			s.app, servedBefore, served)
+			s.app, before.success, after.success)
 	}
-	if failed := s.count(t, "fail"); failed != 0 {
-		t.Errorf("%d requests failed across the stopped rollout", failed)
+	if after.failures != 0 {
+		t.Errorf("%d requests failed across the stopped rollout", after.failures)
 	}
 }
 
@@ -288,10 +248,17 @@ func TestRestartBudgetBringsBackThePreviousVersion(t *testing.T) {
 		}
 		return nil
 	})
+	ready := s.traffic()
+	platform.Eventually(t, time.Minute, "a request to reach the old version", func(context.Context) error {
+		if s.traffic().success == ready.success {
+			return errors.New("no request served since the old version became ready")
+		}
+		return nil
+	})
+	before := s.traffic()
 	s.holdsPreviousVersion(t)
-	const recent = 50
-	if results := s.results(t); len(results) < recent || slices.Contains(results[len(results)-recent:], "fail") {
-		t.Errorf("the last %d requests did not all succeed once the old version served again", recent)
+	if after := s.traffic(); after.failures != before.failures {
+		t.Errorf("%d requests failed once the old version served again", after.failures-before.failures)
 	}
 }
 

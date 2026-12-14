@@ -178,37 +178,8 @@ func (s *status) failedRolloutKeepsServing(t *testing.T) {
 	p.MustGet(t, &replicaSets, "-n", w.Namespace, "replicasets", "-l", selector)
 	oldHash := replicaSets.Items[0].Labels["pod-template-hash"]
 
-	gateway, err := p.GatewayService(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	const poller = "e2e-rollout-poller"
-	p.StartPod(t, platform.ProbePod{Namespace: p.Namespace, Name: poller, Command: []string{
-		"sh",
-		"-c",
-		fmt.Sprintf(
-			`while :; do if wget -q -T 2 -O /dev/null --header "Host: %s" "http://%s.%s.svc.cluster.local/"; `+
-				`then echo ok; else echo fail; fi; sleep 0.2; done`,
-			host,
-			gateway,
-			p.Namespace,
-		),
-	}})
-	p.DeleteOnCleanup(t, "-n", p.Namespace, "pod", poller)
-	count := func(result string) int {
-		logs, err := p.Kubectl(t.Context(), "-n", p.Namespace, "logs", poller)
-		if err != nil {
-			t.Log(err)
-		}
-		return strings.Count("\n"+logs, "\n"+result+"\n")
-	}
-	platform.Eventually(t, 2*time.Minute, "requests through the gateway to reach "+app, func(context.Context) error {
-		if served := count("ok"); served < 10 {
-			return fmt.Errorf("%d requests served", served)
-		}
-		return nil
-	})
-	servedBefore := count("ok")
+	requests := startPoller(t, p.Namespace, "e2e-rollout-poller", gatewayURL(t), host)
+	servedBefore := requests().success
 	samples := sampleReplicaSets(t, w.Namespace, selector)
 
 	crashingService := withImage(file.Services[app], p.CrashingImage)
@@ -231,16 +202,16 @@ func (s *status) failedRolloutKeepsServing(t *testing.T) {
 		return nil
 	})
 	recorded := samples.stop()
-	served, failed := count("ok"), count("fail")
-	if served <= servedBefore {
+	after := requests()
+	if after.success <= servedBefore {
 		t.Errorf(
 			"requests stopped reaching the app during the failed rollout (%d served before, %d after)",
 			servedBefore,
-			served,
+			after.success,
 		)
 	}
-	if failed != 0 {
-		t.Errorf("%d requests failed during the failed rollout", failed)
+	if after.failures != 0 {
+		t.Errorf("%d requests failed during the failed rollout", after.failures)
 	}
 	newSamples := 0
 	for _, sample := range recorded {
