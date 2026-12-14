@@ -17,6 +17,7 @@ func TestMaxSizeLabel(t *testing.T) {
 		{limit: new(int64(10 << 30)), want: "10Gi"},
 		{limit: new(int64(500 << 20)), want: "500Mi"},
 		{limit: new(int64(2 << 40)), want: "2Ti"},
+		{limit: new(int64(1_000_000_000)), want: "953.7 MiB"},
 	}
 	for _, tt := range tests {
 		if got := maxSizeLabel(&deploymentv1.BucketSpec{MaxSizeBytes: tt.limit}); got != tt.want {

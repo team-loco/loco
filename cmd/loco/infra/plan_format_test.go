@@ -102,7 +102,7 @@ func TestFormatPlanErrors(t *testing.T) {
 	}
 }
 
-func TestFormatPlanWarnsThatDeletingABucketDeletesItsObjects(t *testing.T) {
+func TestFormatPlanPrintsEachOperationsWarnings(t *testing.T) {
 	plan := &planv1.PlanResponse{Operations: []*planv1.PlanOperation{
 		{
 			Kind:    planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE,
@@ -115,6 +115,7 @@ func TestFormatPlanWarnsThatDeletingABucketDeletesItsObjects(t *testing.T) {
 			Service:     "exports",
 			Destructive: true,
 			Type:        resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+			Warnings:    []string{"deletes every object in the bucket; they cannot be recovered"},
 		},
 	}}
 	got := plainPlan(t, plan)
@@ -127,6 +128,6 @@ func TestFormatPlanWarnsThatDeletingABucketDeletesItsObjects(t *testing.T) {
 		}
 	}
 	if strings.Count(got, "deletes every object") != 1 {
-		t.Fatalf("formatPlan() warns about objects outside the bucket delete:\n%s", got)
+		t.Fatalf("formatPlan() prints a warning the operations do not carry:\n%s", got)
 	}
 }

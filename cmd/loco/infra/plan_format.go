@@ -109,16 +109,13 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 	for _, change := range op.GetChanges() {
 		b.WriteString(changeIndent + formatChange(change) + "\n")
 	}
-	if deletesBucket(op) {
-		warning := lipgloss.NewStyle().Foreground(ui.Bad).Bold(true).
-			Render("deletes every object in the bucket; they cannot be recovered")
-		b.WriteString(changeIndent + warning + "\n")
+	warningStyle := lipgloss.NewStyle().Foreground(ui.Warn).Bold(true)
+	if op.GetDestructive() {
+		warningStyle = warningStyle.Foreground(ui.Bad)
 	}
-}
-
-func deletesBucket(op *planv1.PlanOperation) bool {
-	return op.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET &&
-		op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_DELETE
+	for _, warning := range op.GetWarnings() {
+		b.WriteString(changeIndent + warningStyle.Render(warning) + "\n")
+	}
 }
 
 func formatChange(change *planv1.FieldChange) string {

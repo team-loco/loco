@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -208,16 +209,29 @@ func bucketSpec(resource *resourcev1.Resource, environmentID string) *deployment
 	return nil
 }
 
-// maxSizeLabel is the bucket's size limit in binary units, such as 10Gi. A limit is above zero,
-// so zero is a bucket, or a spec, without one.
+// maxSizeLabel is the bucket's size limit as loco.yaml writes it, such as 10Gi, or rounded, such
+// as 953.7 MiB, when it is no whole number of a binary unit; the API's plan (configplan.SizeLabel)
+// prints sizes the same way. A limit is above zero, so zero is a bucket, or a spec, without one.
 func maxSizeLabel(spec *deploymentv1.BucketSpec) string {
-	if spec.GetMaxSizeBytes() == 0 {
+	bytes := spec.GetMaxSizeBytes()
+	if bytes == 0 {
 		return "the platform's limit"
 	}
-	return k8sresource.NewQuantity(spec.GetMaxSizeBytes(), k8sresource.BinarySI).String()
+	if quantity := k8sresource.NewQuantity(bytes, k8sresource.BinarySI).String(); strings.HasSuffix(quantity, "i") {
+		return quantity
+	}
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	value := float64(bytes)
+	unit := 0
+	for value >= 1024 && unit < len(units)-1 {
+		value /= 1024
+		unit++
+	}
+	return strconv.FormatFloat(value, 'f', 1, 64) + " " + units[unit]
 }
 
-// expiryLabel lists the expiry rules, such as "tmp/ after 7 days, every object after 365 days".
+// expiryLabel lists the expiry rules, such as "tmp/ after 7 days, every object after 365 days",
+// each as the API's plan (configplan.flattenBucket) shows a rule.
 func expiryLabel(rules []*deploymentv1.BucketExpiryRule) string {
 	if len(rules) == 0 {
 		return "none; objects stay until deleted"
