@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -792,6 +793,28 @@ func TestIngestWorksWhenTheServerLocksLogQueries(t *testing.T) {
 	writer := f.startedWriter(t)
 	if err := writer.Consumers().Logs.ConsumeLogs(t.Context(), testLogs(time.Now().UTC())); err != nil {
 		t.Fatalf("ConsumeLogs: %v", err)
+	}
+}
+
+func TestEveryRequestOfAFailedInsertGetsARetryableError(t *testing.T) {
+	const requests = 5
+	f := newIngestFixture(t)
+	writer := f.startedWriter(t)
+	if err := f.admin.Exec(t.Context(), "DROP TABLE "+f.database+"."+writer.Tables()[0]); err != nil {
+		t.Fatalf("drop the logs table: %v", err)
+	}
+	results := make([]error, requests)
+	var wg sync.WaitGroup
+	for i := range requests {
+		wg.Go(func() { results[i] = writer.Consumers().Logs.ConsumeLogs(t.Context(), testLogs(time.Now().UTC())) })
+	}
+	wg.Wait()
+	for i, err := range results {
+		status, _, public := publicError(err)
+		if err == nil || status != http.StatusServiceUnavailable || !errors.Is(public, errStorageUnavailable) {
+			t.Errorf("request %d: %v answered %d %v, want a retryable %d", i, err, status, public,
+				http.StatusServiceUnavailable)
+		}
 	}
 }
 

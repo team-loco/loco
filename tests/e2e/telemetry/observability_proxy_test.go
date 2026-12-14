@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ const (
 	otherWorkspace      = "00000000-0000-7000-8000-999999999999"
 	queryWindow         = time.Hour
 	ingestTokenTimeout  = time.Minute
+	concurrentExports   = 20
 )
 
 // TestObservabilityProxy checks the observability reads and the OTLP ingest proxy: health, token
@@ -232,6 +234,74 @@ func TestObservabilityProxy(t *testing.T) {
 			)
 		}
 	})
+
+	t.Run("concurrent OTLP exports are stored before they are acknowledged", func(t *testing.T) {
+		concurrentExportsAreStored(t, w, token)
+	})
+}
+
+// concurrentExportsAreStored sends concurrent OTLP exports of w's logs and reads every
+// acknowledged record back at once.
+func concurrentExportsAreStored(t *testing.T, w *platform.Workspace, token string) {
+	t.Helper()
+	batch := "e2e-otlp-concurrent-" + rand.Text()[:8]
+	statuses := make([]int, concurrentExports)
+	errs := make([]error, concurrentExports)
+	payloads := make([][]byte, concurrentExports)
+	for i := range payloads {
+		payloads[i] = platform.OTLPLogs(t, w.ID, "", batchLog(batch, i))
+	}
+	var wg sync.WaitGroup
+	for i, payload := range payloads {
+		wg.Go(func() { statuses[i], errs[i] = exportLogs(t.Context(), payload, token) })
+	}
+	wg.Wait()
+	for i := range concurrentExports {
+		if errs[i] != nil || statuses[i] != http.StatusOK {
+			t.Fatalf("export %d: HTTP %d, %v", i, statuses[i], errs[i])
+		}
+	}
+	query := p.Clients(w.MintToken(t, "e2e-proxy-concurrent", tokenv1.Scope_SCOPE_READ))
+	request := queryLogsRequest(w.ID)
+	request.Params.Query = "@batch:" + batch
+	request.Params.PageSize = 2 * concurrentExports
+	logs, err := query.Observability.QueryLogs(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := map[string]bool{}
+	for _, entry := range logs.GetEntries() {
+		stored[entry.GetBody()] = true
+	}
+	for i := range concurrentExports {
+		if !stored[batchLog(batch, i)] {
+			t.Errorf("acknowledged export %d is not stored (%d of %d found)", i, len(stored), concurrentExports)
+		}
+	}
+}
+
+func batchLog(batch string, i int) string {
+	return fmt.Sprintf(`{"msg":%q,"batch":%q}`, fmt.Sprintf("%s-%d", batch, i), batch)
+}
+
+// exportLogs posts an OTLP/HTTP protobuf logs payload with the ingest token and returns the HTTP
+// status; it is safe to call from several goroutines.
+func exportLogs(ctx context.Context, payload []byte, token string) (int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, p.OTLPURL+"/v1/logs", bytes.NewReader(payload))
+	if err != nil {
+		return 0, err
+	}
+	request.Header.Set(contentType, protobufContentType)
+	request.Header.Set(authorizationHeader, "Bearer "+token)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+		return 0, err
+	}
+	return response.StatusCode, nil
 }
 
 func queryLogsRequest(workspaceID string) *observabilityv1.QueryLogsRequest {
