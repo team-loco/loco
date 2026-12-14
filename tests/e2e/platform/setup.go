@@ -516,13 +516,9 @@ exec nginx -c /tmp/e2e-nginx.conf -g 'daemon off;'`,
 		}
 	}
 	if p.Buckets {
-		p.AWSCLIImage, err = p.mirrorUpstream(
-			ctx,
-			fromImage(p.root, "tests/e2e/fixtures/aws-cli/Dockerfile"),
-			host,
-			target,
-		)
-		if err != nil {
+		p.AWSCLIImage = host + "/aws-cli:e2e"
+		cli := fromImage(p.root, "tests/e2e/fixtures/aws-cli/Dockerfile")
+		if err = mirrorImage(ctx, cli, p.AWSCLIImage, target, nil); err != nil {
 			return err
 		}
 	}
