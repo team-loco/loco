@@ -1447,6 +1447,12 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
             f"1,{q(deployment.get('trigger', 'deploy'))},{q(audit_id)},{canceled_by},"
             f"{created},{started},{q(build_id) if build_id else 'NULL'},{q(repository)},{q(digest)},{q(tag)});"
         )
+        if "finished_age" in deployment:
+            finished = f"NOW()-{q(deployment['finished_age'])}::interval"
+            then = [
+                *then,
+                f"UPDATE deployment_requests SET updated_at={finished},completed_at={finished} WHERE id={q(deployment_id)};",
+            ]
         for region, sizing in runtime["regions"].items():
             placement = deployment.get("placements", {}).get(region, {})
             cluster = placement.get("cluster")
