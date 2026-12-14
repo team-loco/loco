@@ -534,6 +534,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						</Section>
 					)}
 					<DeploymentsSection
+						sourceConfigured={configuration !== undefined}
 						resourceName={resource.name}
 						environmentId={environmentId}
 						nowMs={nowMs}

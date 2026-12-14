@@ -307,9 +307,12 @@ export function DeploymentsSection({
 	onCompareSpec,
 	nowMs,
 	runs,
+	sourceConfigured = false,
 }: {
 	/** A job's runs, shown as the first tab and the one open by default. */
 	runs?: React.ReactNode;
+	/** The resource is configured in the selected environment, so it can have a saved source. */
+	sourceConfigured?: boolean;
 	resourceId: string;
 	resourceName: string;
 	workspaceId: string;
@@ -462,7 +465,7 @@ export function DeploymentsSection({
 							<XIcon className="text-fg3" />
 						</Button>
 					)}
-					{environmentId !== undefined && (
+					{sourceConfigured && environmentId !== undefined && (
 						<DeployLatest
 							workspaceId={workspaceId}
 							resourceId={resourceId}

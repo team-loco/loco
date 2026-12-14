@@ -375,9 +375,12 @@ test("a read-only viewer sees the source without actions", async () => {
 	await expect.element(autoDeploy()).toBeDisabled();
 });
 
-test("a service with nothing running has no Deploy latest", async () => {
+test("a service with nothing running says why it has no Deploy latest", async () => {
 	const { api } = githubApi();
 	await renderSource(api, { running: false });
+	await expect
+		.element(page.getByText("Deploy this service once to use Deploy latest.", { exact: false }))
+		.toBeVisible();
 	await expect.element(deployLatest()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
 	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(0);
