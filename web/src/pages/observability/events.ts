@@ -1,4 +1,6 @@
 import type { Event } from "@gen/loco/event/v1/event_pb";
+import type { Fact } from "@/lib/facts";
+import { problemFacts } from "@/lib/facts";
 import type { Glyph } from "@/components/design/StatusGlyph";
 import type { WorkspaceEventWithResource } from "@/hooks/useWorkspaceEvents";
 import type { RuntimeEvent } from "@/lib/runtime-events";
@@ -55,7 +57,6 @@ export function severityStyle(s: Severity): SeverityStyle {
 }
 
 export interface EventItem extends WorkspaceEventWithResource {
-	detail: string;
 	severity: Severity;
 	ts: number;
 }
@@ -63,7 +64,6 @@ export interface EventItem extends WorkspaceEventWithResource {
 export function eventItem(e: WorkspaceEventWithResource): EventItem {
 	return {
 		...e,
-		detail: eventSummary(e),
 		severity: asSeverity(e.severity),
 		ts: tsMs(e.timestamp),
 	};
@@ -83,10 +83,32 @@ export function producerLabel(event: Event): string {
 	return PRODUCERS[type] ?? type;
 }
 
-/** The producer with its place, such as "Cluster agent on us-ca-1". */
-export function producerText(event: Event, region: string): string {
-	const label = producerLabel(event);
-	return event.producer?.type === "agent" && region !== "" ? `${label} on ${region}` : label;
+function dataNumber(event: Event, key: string): number | undefined {
+	const value = event.data?.[key];
+	return typeof value === "number" ? value : undefined;
+}
+
+/** The facts an event row shows as labelled chips: its region, its exit code and restarts, and a builder or controller as the source. */
+export function eventFacts(e: RuntimeEvent): Fact[] {
+	const facts: Fact[] = [];
+	if (e.region !== "") facts.push({ label: "Region", value: e.region });
+	const producer = e.event.producer?.type ?? "";
+	if (producer === "builder" || producer === "controller")
+		facts.push({ label: "Source", value: producerLabel(e.event) });
+	return [
+		...facts,
+		...problemFacts({
+			exitCode: dataNumber(e.event, "exitCode"),
+			restarts: dataNumber(e.event, "restarts"),
+			maxRestarts: dataNumber(e.event, "maxRestarts"),
+		}),
+	];
+}
+
+/** The cause a problem event reports in plain words; empty when the sentence says it all. */
+export function eventCause(e: RuntimeEvent): string {
+	const cause = e.event.data?.["detail"];
+	return typeof cause === "string" ? cause : "";
 }
 
 export function eventValue(e: EventItem, key: string): string {

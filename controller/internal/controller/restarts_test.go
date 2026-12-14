@@ -172,15 +172,23 @@ func TestLastRestartCause(t *testing.T) {
 	}
 }
 
-func TestRestartAfterText(t *testing.T) {
-	for restart, want := range map[loco.ReplicaRestart]string{
-		{Cause: loco.RestartExit, ExitCode: 1}:          "exit 1",
-		{Cause: loco.RestartHealthCheck, ExitCode: 137}: "failing its health check",
-		{Cause: loco.RestartOutOfMemory, ExitCode: 137}: "running out of memory",
-	} {
-		if got := restart.After(); got != want {
-			t.Errorf("%+v after = %q, want %q", restart, got, want)
-		}
+func TestRestartProblemCause(t *testing.T) {
+	policy := loco.RestartPolicySpec{Mode: loco.RestartOnFailure, MaxRestarts: 2}
+	cause, facts := restartProblemCause(&loco.ReplicaRestart{Cause: loco.RestartExit, ExitCode: 1}, 3, policy)
+	if cause != "" || *facts.ExitCode != 1 || *facts.Restarts != 3 || *facts.MaxRestarts != 2 {
+		t.Errorf("exit restart = %q, %+v", cause, facts)
+	}
+	cause, facts = restartProblemCause(
+		&loco.ReplicaRestart{Cause: loco.RestartHealthCheck, ExitCode: 137},
+		1,
+		loco.RestartPolicySpec{},
+	)
+	if cause != "failing its health check" || facts.ExitCode != nil || facts.MaxRestarts != nil {
+		t.Errorf("health check restart = %q, %+v", cause, facts)
+	}
+	cause, _ = restartProblemCause(&loco.ReplicaRestart{Cause: loco.RestartOutOfMemory}, 1, loco.RestartPolicySpec{})
+	if cause != "running out of memory" {
+		t.Errorf("out of memory restart = %q", cause)
 	}
 	if got := deployTimeout(600); got != "10 min" {
 		t.Errorf("timeout = %q", got)
@@ -310,8 +318,9 @@ func TestObserveReplicasStopsTheRevisionPastTheBudget(t *testing.T) {
 	if rollout.Stopped != nil || rollout.Problem == nil || rollout.Problem.Reason != loco.ProblemRestarting {
 		t.Fatalf("within budget = %+v, want restarting and not stopped", rollout)
 	}
-	if want := "exit 1 · 2 of 2 restarts"; rollout.Problem.Detail != want {
-		t.Fatalf("restarting detail = %q, want %q", rollout.Problem.Detail, want)
+	if facts := rollout.Problem.Facts; rollout.Problem.Detail != "" || *facts.ExitCode != 1 || *facts.Restarts != 2 ||
+		*facts.MaxRestarts != 2 {
+		t.Fatalf("restarting problem = %+v, want exit 1 after 2 of 2 restarts", rollout.Problem)
 	}
 	if !rollout.Available || rollout.Healthy || rollout.HealthyAt == nil {
 		t.Fatalf("restarted rollout = %+v, want available but not healthy", rollout)
@@ -325,7 +334,7 @@ func TestObserveReplicasStopsTheRevisionPastTheBudget(t *testing.T) {
 		t.Fatalf("stopped = %+v, want revision 2 stopped after 3 restarts", stopped)
 	}
 	if rollout.Problem == nil || rollout.Problem.Reason != loco.ProblemRestartsExhausted ||
-		rollout.Problem.Detail != "exit 1 · 3 restarts" {
+		rollout.Problem.Detail != "" || *rollout.Problem.Facts.ExitCode != 1 || *rollout.Problem.Facts.Restarts != 3 {
 		t.Fatalf("problem = %+v, want restarts_exhausted", rollout.Problem)
 	}
 	if rollout.Available || rollout.Healthy {

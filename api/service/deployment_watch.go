@@ -176,6 +176,8 @@ func activityToProto(rows []genDb.DeploymentActivity) []*deploymentv1.Activity {
 				ReplicaName: row.ReplicaName,
 				Message:     row.Message,
 				Region:      row.Region,
+				Detail:      row.Detail,
+				Facts:       storedFacts(row.ExitCode, row.Restarts, row.MaxRestarts),
 			},
 		)
 	}
@@ -208,6 +210,7 @@ func setPlacementRollout(
 			Reason:      report.GetReason(),
 			Message:     message,
 			Detail:      report.GetDetail(),
+			Facts:       report.GetFacts(),
 			ReplicaName: report.GetReplicaName(),
 			Since:       report.GetSince(),
 			LogsQuery:   problemLogsQuery(report, resourceID, buildID),
@@ -233,4 +236,12 @@ func problemLogsQuery(report *agentv1.ProblemReport, resourceID, buildID string)
 	default:
 		return ""
 	}
+}
+
+// storedFacts is the numbers a row stores as proto facts; nil when it stores none.
+func storedFacts(exitCode, restarts, maxRestarts *int32) *deploymentv1.ProblemFacts {
+	if exitCode == nil && restarts == nil && maxRestarts == nil {
+		return nil
+	}
+	return &deploymentv1.ProblemFacts{ExitCode: exitCode, Restarts: restarts, MaxRestarts: maxRestarts}
 }

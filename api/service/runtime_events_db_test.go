@@ -30,7 +30,7 @@ func (f *deployFixture) eventCount(t *testing.T, kind string) int {
 
 const (
 	restartDetail  = "container exited with code 42"
-	restartMessage = "A replica keeps restarting. Check its logs. " + restartDetail
+	restartMessage = "A replica keeps restarting. Check its logs."
 )
 
 func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
@@ -124,7 +124,8 @@ func TestRuntimeEventsTransitionsAndConcurrentReplay(t *testing.T) {
 		if !proto.Equal(event.GetProducer(), agent) {
 			t.Fatalf("producer = %v, want the agent on %s", event.GetProducer(), f.clusterID)
 		}
-		if event.GetReason() == string(locov1alpha1.ProblemRestarting) && event.GetMessage() != restartMessage {
+		if event.GetReason() == string(locov1alpha1.ProblemRestarting) &&
+			(event.GetMessage() != restartMessage || event.GetData().GetFields()["detail"].GetStringValue() != restartDetail) {
 			t.Fatalf("degradation message = %v, want %q", event, restartMessage)
 		}
 	}

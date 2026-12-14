@@ -151,7 +151,9 @@ func (f *deployFixture) apiToken(t *testing.T) uuid.UUID {
 	return id
 }
 
-func wantDeploymentFailedData(t *testing.T, f *deployFixture, got deploymentFailedEvent, id uuid.UUID, message string) {
+func wantDeploymentFailedData(
+	t *testing.T, f *deployFixture, got deploymentFailedEvent, id uuid.UUID, message, detail string,
+) {
 	t.Helper()
 	if got.producer != genDb.ProducerTypeAgent || !sameID(got.producerID, &f.clusterID) {
 		t.Fatalf("deployment.failed producer %s/%v, want the agent on %s", got.producer, got.producerID, f.clusterID)
@@ -166,6 +168,9 @@ func wantDeploymentFailedData(t *testing.T, f *deployFixture, got deploymentFail
 		events.FieldBuildID:       failedDeployBuild,
 		events.FieldRegions:       []any{f.paramsFor(f.clusterID).Region},
 		events.FieldResourceName:  planSvc,
+	}
+	if detail != "" {
+		want[events.FieldDetail] = detail
 	}
 	if !reflect.DeepEqual(got.data, want) {
 		t.Fatalf("deployment.failed data = %v, want %v", got.data, want)
@@ -215,7 +220,8 @@ func TestDeploymentFailedRecordedOnceAcrossRepeatedReports(t *testing.T) {
 		ev,
 		id,
 		"The new version did not become healthy within its deploy timeout, so Loco stopped it. "+
-			"Check its replicas and logs, then redeploy. "+failedDeployMessage,
+			"Check its replicas and logs, then redeploy.",
+		failedDeployMessage,
 	)
 }
 
@@ -239,7 +245,7 @@ func TestDeploymentFailedFromApplyErrorNamesTheAgentNotTheToken(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("deployment.failed events = %d, want 1", len(got))
 	}
-	wantDeploymentFailedData(t, f, got[0], id, failedDeployMessage)
+	wantDeploymentFailedData(t, f, got[0], id, failedDeployMessage, "")
 	if got[0].reason != string(loco.ProblemApplyFailed) {
 		t.Fatalf("deployment.failed reason %q, want %s", got[0].reason, loco.ProblemApplyFailed)
 	}

@@ -565,9 +565,20 @@ message ReplicaExit {
   google.protobuf.Timestamp finished_at = 3;
 }
 
+// ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset.
+message ProblemFacts {
+  // How the replica's container last exited.
+  optional int32 exit_code = 1;
+  // The replica's restarts since it last stayed up for the cluster's health window.
+  optional int32 restarts = 2;
+  // The restarts its restart policy allows; unset without a limit.
+  optional int32 max_restarts = 3;
+}
+
 message Problem {
   string reason = 1;
   string message = 2;
+  // The cause in plain words, such as "OOMKilled"; empty when the reason says it all.
   string detail = 3;
   string replica_name = 4;
   google.protobuf.Timestamp since = 5;
@@ -575,6 +586,7 @@ message Problem {
   // the replica's logs when the problem names one. Empty when no narrower selection exists, and
   // the resource's logs are the place to look.
   string logs_query = 6;
+  ProblemFacts facts = 7;
 }
 
 message Activity {
@@ -586,6 +598,9 @@ message Activity {
   string message = 6;
   // The region the entry is about; empty for the whole deployment, such as its build.
   string region = 7;
+  // The cause in plain words; empty when the message says it all.
+  string detail = 8;
+  ProblemFacts facts = 9;
 }
 
 message WatchDeploymentRequest {

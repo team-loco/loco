@@ -250,8 +250,10 @@ message StoppedRevision {
 message ProblemReport {
   string reason = 1;
   string replica_name = 2;
+  // The cause in plain words; empty when the reason says it all.
   string detail = 3 [(buf.validate.field).string.max_len = 1024];
   google.protobuf.Timestamp since = 4;
+  loco.deployment.v1.ProblemFacts facts = 5;
 }
 
 message SyncResponse {

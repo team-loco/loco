@@ -3,7 +3,6 @@ package controller
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"sort"
 	"time"
 
@@ -88,10 +87,12 @@ func replicaProblem(
 		if best == nil || locov1alpha1.ProblemHigherPriority(reason, best.Reason) ||
 			reason == best.Reason && replica.pod.Name < best.Replica {
 			at := metav1.NewTime(now)
+			detail, facts := replicaProblemCause(replica, reason, policy)
 			best = &locov1alpha1.Problem{
 				Reason:  reason,
 				Replica: replica.pod.Name,
-				Detail:  clip.Bytes(replicaProblemDetail(replica, reason, policy), 1024),
+				Detail:  clip.Bytes(detail, 1024),
+				Facts:   facts,
 				Since:   &at,
 			}
 		}
@@ -173,6 +174,7 @@ func (r *PlacementReconciler) observeReplicas(
 			Reason:  stopped.Reason,
 			Replica: stopped.Replica,
 			Detail:  stopped.Detail,
+			Facts:   stopped.Facts,
 			Since:   stopped.At.DeepCopy(),
 		}
 	}
@@ -329,11 +331,11 @@ func (r *PlacementReconciler) observeHealth(
 	}
 }
 
-func replicaProblemDetail(
+func replicaProblemCause(
 	replica observedReplica,
 	reason locov1alpha1.ProblemReason,
 	policy locov1alpha1.RestartPolicySpec,
-) string {
+) (string, locov1alpha1.ProblemFacts) {
 	pod := replica.pod
 	if reason == locov1alpha1.ProblemRestarting {
 		restart := replica.status.LastRestart
@@ -343,44 +345,47 @@ func replicaProblemDetail(
 			}
 		}
 		if restart != nil {
-			return restartingDetail(restart, len(replica.status.RestartsAt), policy)
+			return restartProblemCause(restart, len(replica.status.RestartsAt), policy)
 		}
 	}
 	if reason == locov1alpha1.ProblemHealthCheckFailing {
-		return cmp.Or(replica.healthCheck, detailWaitingForReadiness)
+		return cmp.Or(replica.healthCheck, detailWaitingForReadiness), locov1alpha1.ProblemFacts{}
 	}
 	if reason == locov1alpha1.ProblemUnschedulable {
 		for _, condition := range pod.Status.Conditions {
 			if condition.Type == corev1.PodScheduled {
-				return condition.Message
+				return condition.Message, locov1alpha1.ProblemFacts{}
 			}
 		}
 	}
 	for _, status := range pod.Status.ContainerStatuses {
+		restarts := locov1alpha1.ProblemFacts{Restarts: new(status.RestartCount)}
 		if reason == locov1alpha1.ProblemOutOfMemory {
 			for _, exit := range []*corev1.ContainerStateTerminated{
 				status.State.Terminated,
 				status.LastTerminationState.Terminated,
 			} {
 				if exit != nil && exit.Reason == reasonOOMKilled {
-					return fmt.Sprintf("%s · exit %d · %d restarts", exit.Reason, exit.ExitCode, status.RestartCount)
+					restarts.ExitCode = new(exit.ExitCode)
+					return exit.Reason, restarts
 				}
 			}
 			continue
 		}
 		if waiting := status.State.Waiting; waiting != nil {
-			return fmt.Sprintf("%s: %s · %d restarts", waiting.Reason, waiting.Message, status.RestartCount)
+			return waiting.Reason + ": " + waiting.Message, restarts
 		}
 		for _, exit := range []*corev1.ContainerStateTerminated{
 			status.State.Terminated,
 			status.LastTerminationState.Terminated,
 		} {
 			if exit != nil {
-				return fmt.Sprintf("%s · exit %d · %d restarts", exit.Reason, exit.ExitCode, status.RestartCount)
+				restarts.ExitCode = new(exit.ExitCode)
+				return exit.Reason, restarts
 			}
 		}
 	}
-	return detailWaitingForReadiness
+	return detailWaitingForReadiness, locov1alpha1.ProblemFacts{}
 }
 
 // observationDeadline describes the next state transition that can occur without a watch event.

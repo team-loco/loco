@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { EventSchema } from "@gen/loco/event/v1/event_pb";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { expect, test } from "bun:test";
-import { eventDataLabel, eventItem, eventJson, eventSummary, asSeverity, eventValue, producerText } from "./events";
+import { eventDataLabel, eventItem, eventJson, eventSummary, asSeverity, eventValue, eventFacts } from "./events";
 test("unknown severities show as normal", () => {
 	expect(asSeverity("warning")).toBe("warning");
 	expect(asSeverity("error")).toBe("error");
@@ -60,9 +60,22 @@ test("shows a degraded event's message, or its raw reason without one", () => {
 	expect(eventDataLabel("actor_type")).toBe("actor_type");
 });
 
-test("an agent's producer names the region it reported from", () => {
-	const agent = create(EventSchema, { producer: { type: "agent", id: "c1" } });
-	expect(producerText(agent, "us-ca-1")).toBe("Cluster agent on us-ca-1");
-	expect(producerText(agent, "")).toBe("Cluster agent");
-	expect(producerText(create(EventSchema, { producer: { type: "builder", id: "" } }), "us-ca-1")).toBe("Builder");
+test("facts name the region, exit code and restarts, and a producer other than the agent", () => {
+	const degraded = create(EventSchema, {
+		type: "resource.degraded",
+		region: "us-ca-1",
+		producer: { type: "agent", id: "c1" },
+		data: { exitCode: 2, restarts: 0, maxRestarts: 2 },
+	});
+	expect(eventFacts(runtimeEvent(degraded))).toEqual([
+		{ label: "Region", value: "us-ca-1" },
+		{ label: "Exit code", value: "2" },
+		{ label: "Restarts", value: "0" },
+		{ label: "Restart limit", value: "2" },
+	]);
+	const build = create(EventSchema, { producer: { type: "builder", id: "" }, data: { restarts: 3 } });
+	expect(eventFacts(runtimeEvent(build))).toEqual([
+		{ label: "Source", value: "Builder" },
+		{ label: "Restarts", value: "3" },
+	]);
 });

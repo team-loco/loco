@@ -257,6 +257,9 @@ message RegionStatus {
   // Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed
   // placement, or unknown.
   bool has_problem = 16;
+  // The cause and numbers of the rollout problem that message explains.
+  string detail = 18;
+  deployment.v1.ProblemFacts facts = 17;
 }
 
 // JobRegionStatus is a job's schedule and newest runs in one region.
@@ -654,6 +657,10 @@ message ResourceProblem {
   string message = 8;
   // RegionStatus.status_since; unset when Loco has no time for it.
   google.protobuf.Timestamp since = 9;
+  // RegionStatus.detail.
+  string detail = 11;
+  // RegionStatus.facts.
+  deployment.v1.ProblemFacts facts = 10;
 }
 
 // ListRegionsRequest names the environment whose clusters' regions to list.

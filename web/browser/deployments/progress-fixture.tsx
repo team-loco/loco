@@ -17,7 +17,13 @@ export const at = Date.now() - 6 * 3600000;
 /** Canned snapshots used by the real resource page; live database changes stay in Python. */
 export function progressFixture(
 	status = DeploymentStatus.DEPLOYING,
-	{ historical = false, details = "Process exited with code 1", removed = false, started = false } = {},
+	{
+		historical = false,
+		details = "Process exited with code 1",
+		facts = undefined as { exitCode?: number; restarts?: number } | undefined,
+		removed = false,
+		started = false,
+	} = {},
 ) {
 	const previous = create(DeploymentSchema, {
 		id: "deployment-previous",
@@ -81,6 +87,7 @@ export function progressFixture(
 							reason: "restarting",
 							message: "A replica keeps restarting. Check its logs.",
 							detail: details,
+							facts,
 							replicaName: "progress-new-1",
 							logsQuery: "replica:progress-new-1",
 							since: timestampFromMs(at),
@@ -164,7 +171,9 @@ export function progressFixture(
 						status: failed ? ResourceStatus.DEGRADED : ResourceStatus.DEPLOYING,
 						hasProblem: failed,
 						statusSince: timestampFromMs(at),
-						message: placement.problem === undefined ? "" : `${placement.problem.message} ${placement.problem.detail}`,
+						message: placement.problem?.message ?? "",
+						detail: placement.problem?.detail ?? "",
+						facts: placement.problem?.facts,
 						placementStatus: placement.status,
 						desiredReplicas: 2,
 						readyReplicas: 1,

@@ -17,6 +17,7 @@ import (
 )
 
 const fakeFailedMessage = "replicas crash on start"
+const fakeBuildFailure = "RUN go build exited with code 1"
 
 type fakeDeploymentService struct {
 	deploymentv1connect.UnimplementedDeploymentServiceHandler
@@ -62,7 +63,7 @@ func (s *fakeDeploymentService) WatchDeployment(
 		offset = 4
 		messages := []string{"Fetching source", "Building image", "Pushing image", "Build succeeded"}
 		if buildOutcome == outcomeFailed {
-			messages = []string{"Fetching source", "Building image", "Build failed · RUN go build exited with code 1"}
+			messages = []string{"Fetching source", "Building image", "Build failed"}
 		}
 		if buildOutcome == outcomeRunning {
 			messages = messages[:1]
@@ -72,7 +73,11 @@ func (s *fakeDeploymentService) WatchDeployment(
 		var activity []*deploymentv1.Activity
 		for i, message := range messages {
 			if seq := int64(i + 1); seq > req.GetAfterSeq() {
-				activity = append(activity, &deploymentv1.Activity{Seq: seq, Message: message})
+				entry := &deploymentv1.Activity{Seq: seq, Message: message}
+				if message == "Build failed" {
+					entry.Detail = fakeBuildFailure
+				}
+				activity = append(activity, entry)
 			}
 		}
 		if buildOutcome == outcomeFailed {
@@ -81,7 +86,7 @@ func (s *fakeDeploymentService) WatchDeployment(
 			placement.Problem = &deploymentv1.Problem{
 				Reason:  "build_failed",
 				Message: "The build failed.",
-				Detail:  "RUN go build exited with code 1",
+				Detail:  fakeBuildFailure,
 			}
 		}
 		if err := stream.Send(
@@ -170,7 +175,9 @@ func settle(deployment *deploymentv1.Deployment, placement *deploymentv1.Deploym
 		deployment.StartedAt = timestamppb.Now()
 	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
 		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED:
-		placement.Problem = &deploymentv1.Problem{Message: fakeFailedMessage, Detail: "exit 1"}
+		placement.Problem = &deploymentv1.Problem{
+			Message: fakeFailedMessage, Facts: &deploymentv1.ProblemFacts{ExitCode: proto.Int32(1)},
+		}
 	}
 }
 

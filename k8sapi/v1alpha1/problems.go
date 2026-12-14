@@ -44,11 +44,23 @@ var problems = []struct {
 	{ProblemUncleanShutdown, "A replica didn't stop after SIGTERM and was killed."},
 }
 
+// ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset.
+type ProblemFacts struct {
+	// ExitCode is how the replica's container last exited.
+	ExitCode *int32 `json:"exitCode,omitempty"`
+	// Restarts is the replica's restarts since it last stayed up for the health window.
+	Restarts *int32 `json:"restarts,omitempty"`
+	// MaxRestarts is the restarts the restart policy allows; unset without a limit.
+	MaxRestarts *int32 `json:"maxRestarts,omitempty"`
+}
+
 type Problem struct {
 	Reason  ProblemReason `json:"reason"`
 	Replica string        `json:"replica,omitempty"`
+	// Detail is the cause in plain words; the facts hold its numbers.
 	// +kubebuilder:validation:MaxLength=1024
 	Detail string       `json:"detail,omitempty"`
+	Facts  ProblemFacts `json:"facts,omitzero"`
 	Since  *metav1.Time `json:"since,omitempty"`
 }
 

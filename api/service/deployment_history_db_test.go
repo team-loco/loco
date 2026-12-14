@@ -19,7 +19,7 @@ func TestDeploymentHistoryKeepsDiagnosticsAfterItsPlacementIsReplaced(t *testing
 	replica := &deploymentv1.Replica{
 		Uid: "failed-pod", Name: "resource-" + f.resourceID.String() + "-5c9d7f456b-m7bpt",
 		DeploymentId:      first.GetDeploymentId(),
-		PlacementRevision: report.GetObservedRevision(), State: "Stopped", Detail: "exit code 23",
+		PlacementRevision: report.GetObservedRevision(), State: testStopped, Detail: "exit code 23",
 	}
 	report.Stopped = deployTimedOut()
 	report.Replicas = []*deploymentv1.Replica{replica}

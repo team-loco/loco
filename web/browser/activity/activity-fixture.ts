@@ -46,7 +46,12 @@ export const events = [
 		region: "us-ca-1",
 		reason: i === 0 ? "restarting" : "out_of_memory",
 		message: eventMessage(i),
-		data: { region: "us-ca-1", environmentId: "env-1", ...(i === 2 || i === 3 ? { deploymentId } : {}) },
+		data: {
+			region: "us-ca-1",
+			environmentId: "env-1",
+			...(i === 0 ? { exitCode: 2, restarts: 0, maxRestarts: 2 } : {}),
+			...(i === 2 || i === 3 ? { deploymentId } : {}),
+		},
 	}),
 );
 export function eventsApi() {

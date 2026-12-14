@@ -10,6 +10,7 @@ import { LogPreview } from "@/pages/observability/LogPreview";
 
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 
+import { problemFacts } from "@/lib/facts";
 import { type RegionProblem, type RegionView, depTag } from "./model";
 
 export function IncidentCard({
@@ -40,24 +41,18 @@ export function IncidentCard({
 	const current = region.current;
 	const placementProblem = placementIn(current, region.name)?.problem;
 	const report =
-		placementProblem !== undefined &&
-		problem.message === [placementProblem.message, placementProblem.detail].filter(Boolean).join(" ")
+		region.status?.deploymentId === current?.id && problem.message === placementProblem?.message
 			? placementProblem
 			: undefined;
 	const at = maybeTsMs(report?.since) ?? maybeTsMs(region.status?.statusSince);
 	const serving = region.serving;
 	const deploymentFailed = report !== undefined && current?.status === DeploymentStatus.FAILED;
 	const title = deploymentFailed ? "Deployment failed" : problem.title;
-	const diagnostics = (report?.detail ?? "")
-		.split(" · ")
-		.filter(Boolean)
-		.map((detail) => {
-			const exit = /^exit (-?\d+)$/.exec(detail);
-			if (exit !== null) return { label: "Exit code", value: exit[1] };
-			const restarts = /^(\d+) restarts?$/.exec(detail);
-			if (restarts !== null) return { label: "Restarts", value: restarts[1] };
-			return { label: "Details", value: detail };
-		});
+	const cause = report?.detail ?? problem.detail;
+	const diagnostics = [
+		...(cause === "" ? [] : [{ label: "Details", value: cause }]),
+		...problemFacts(report?.facts ?? problem.facts),
+	];
 	const goodMs = lastGood === undefined ? undefined : readyMs(lastGood);
 	const servingMs = serving === undefined ? undefined : (maybeTsMs(serving.startedAt) ?? tsMs(serving.createdAt));
 	const explanation = report?.message ?? problem.message;

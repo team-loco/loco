@@ -342,7 +342,7 @@ func TestRolloutForwarding(t *testing.T) {
 			Replica:           currentReplicaName,
 			Restarts:          3,
 			LastRestart:       &restart,
-			Detail:            "failing its health check · 3 restarts",
+			Detail:            "failing its health check",
 			At:                at,
 			Rollout:           true,
 		},

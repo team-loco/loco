@@ -5,12 +5,16 @@ import type { ClusterWorkloadAttention } from "@gen/loco/cluster/v1/cluster_pb";
 import { Link } from "react-router";
 
 import { Badge } from "@/components/design/Badge";
+import { FactChips } from "@/components/design/FactChips";
+import { InlineCode, InlineCodeList } from "@/components/design/InlineCode";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
+import { problemFacts } from "@/lib/facts";
 import { buildLogsPath, logsAtHref, resourcePath } from "@/lib/routes";
+import { runtimeEvent } from "@/lib/runtime-events";
 import { auditEvent } from "@/pages/audit/model";
-import { producerLabel } from "@/pages/observability/events";
+import { EventBody } from "@/pages/observability/EventBody";
 import { auditActor, auditLabel } from "@/pages/settings/audit-events";
 
 import { SystemTime } from "./shared";
@@ -63,13 +67,13 @@ export function ClusterOperations({
 		...(result.data?.events ?? []).map((event) => ({
 			id: event.id,
 			title: event.title || event.type,
-			by: producerLabel(event),
+			by: <EventBody event={runtimeEvent(event)} className="mt-1 text-[12px] text-fg3" />,
 			at: event.occurredAt,
 		})),
 		...(result.data?.records ?? []).map(auditEvent).map((record) => ({
 			id: record.id,
 			title: auditLabel(record.type, record.data),
-			by: auditActor(record).name,
+			by: <span className="mt-1 block text-[12px] text-fg3">{auditActor(record).name}</span>,
 			at: record.createdAt,
 		})),
 	].toSorted((a, b) => tsMs(b.at) - tsMs(a.at));
@@ -96,11 +100,25 @@ export function ClusterOperations({
 									>
 										{workload.resourceName}
 									</Link>
-									<span className="ml-2 text-[12px] text-fg3">
-										{workload.kind} · {workload.environmentSlug}
-									</span>
+									<FactChips
+										className="ml-2 inline-flex"
+										facts={[
+											{ label: "Kind", value: workload.kind },
+											{ label: "Environment", value: workload.environmentSlug },
+										]}
+									/>
 									{workload.message !== "" && (
-										<p className="mt-1 mb-0 break-words text-[12.5px] text-fg2">{workload.message}</p>
+										<p className="mt-1 mb-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] break-words text-fg2">
+											{workload.message}
+											{workload.detail !== "" && <InlineCode>{workload.detail}</InlineCode>}
+											<FactChips facts={problemFacts(workload.facts)} />
+										</p>
+									)}
+									{workload.unservedDomains.length > 0 && (
+										<p className="mt-1 mb-0 text-[12.5px] break-words text-fg2">
+											The cluster running this region does not serve <InlineCodeList names={workload.unservedDomains} />
+											.
+										</p>
 									)}
 								</div>
 								<Badge tone="warn" size="sm">
@@ -130,12 +148,14 @@ export function ClusterOperations({
 			) : (
 				<ul className="m-0 list-none divide-y divide-line p-0">
 					{entries.map((entry) => (
-						<li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
-							<div className="min-w-0">
+						<li key={entry.id} className="flex items-start justify-between gap-x-6 px-5 py-3">
+							<div className="min-w-0 flex-1">
 								<p className="m-0 text-[13px]">{entry.title}</p>
-								<p className="mt-1 mb-0 text-[12px] text-fg3">{entry.by}</p>
+								{entry.by}
 							</div>
-							<SystemTime ts={entry.at} />
+							<span className="shrink-0">
+								<SystemTime ts={entry.at} />
+							</span>
 						</li>
 					))}
 				</ul>

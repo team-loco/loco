@@ -1301,8 +1301,9 @@ def seed_events(state, events):
             fields = dict(event.get("data", {}))
             reason, message = fields.pop("reason", ""), fields.pop("message", "")
             rows.append(
-                "INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,reason,message,data,occurred_at) "
-                f"VALUES({q(event['type'])},{scope},{q(producer)},{q(reason)},{q(message)},{q(json.dumps(fields))},{at});"
+                "INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,deployment_id,producer_type,reason,message,data,occurred_at) "
+                f"VALUES({q(event['type'])},{scope},{q(event['deployment_id']) if 'deployment_id' in event else 'NULL'},"
+                f"{q(producer)},{q(reason)},{q(message)},{q(json.dumps(fields))},{at});"
             )
         elif actor:
             rows.append(

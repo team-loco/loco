@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -189,7 +188,7 @@ func TestClusterOperationsShowsDeployingSchedulingProblemsAndRelatedEvents(t *te
 		work.GetWorkspaceId() == "" ||
 		work.GetOrgId() != f.tenant.orgID.String() ||
 		work.GetEnvironmentId() != f.envID.String() ||
-		!strings.Contains(work.GetMessage(), detail) {
+		work.GetDetail() != detail {
 		t.Fatalf("work lacks link or scheduler reason: %v", work)
 	}
 	if len(response.GetEvents()) == 0 || response.GetEvents()[0].GetTitle() == "" {
@@ -321,8 +320,8 @@ VALUES ($1, $2, $3, 'app', 'app', $4)`, f.resourceID, f.envID, domainsServedHost
 		t.Fatalf("unserved hostname missing from attention: %v", after.GetWorkloads())
 	}
 	work := after.GetWorkloads()[0]
-	if work.GetStatus() != string(genDb.PlacementStatusDegraded) ||
-		work.GetMessage() != regionMessageDomainsUnserved+domainsServedHostname {
+	if work.GetStatus() != string(genDb.PlacementStatusDegraded) || work.GetMessage() != "" ||
+		!slices.Equal(work.GetUnservedDomains(), []string{domainsServedHostname}) {
 		t.Fatalf("unserved hostname explanation = %v", work)
 	}
 	reportCapabilities(t, f.agentServer(), f.clusterID, &agentv1.Heartbeat{

@@ -3,8 +3,10 @@ UPDATE deployment_requests SET activity_seq = activity_seq + sqlc.arg(count)::bi
 WHERE id = sqlc.arg(deployment_id) RETURNING activity_seq;
 
 -- name: InsertDeploymentActivity :exec
-INSERT INTO deployment_activity(deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, cluster_id, region)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO deployment_activity(
+    deployment_id, seq, revision, at, severity, replica_uid, replica_name, message, detail,
+    exit_code, restarts, max_restarts, cluster_id, region)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: StorePlacementObservation :exec
 -- A report switches attribution only after freezing the outgoing version's last report.

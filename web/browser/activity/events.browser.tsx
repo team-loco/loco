@@ -75,7 +75,7 @@ test("warning filters send their filter and drawer keys select adjacent events",
 		.not.toBeInTheDocument();
 	await degraded().first().click();
 	const attributes = drawer().getByRole("region", { name: "Attributes" });
-	for (const text of ["production", "Cluster agent on us-ca-1", "restarting"])
+	for (const text of ["production", "Cluster agent", "restarting"])
 		await expect.element(attributes).toMatchTextContent(text);
 	await expect.element(attributes.getByRole("link")).toHaveLength(1);
 	for (const key of ["environmentId", "environment_id"])
@@ -259,4 +259,11 @@ test("a bookmarked free-text or negated query does not apply", async () => {
 		.toBe(true);
 	expect(api.requests(EventService, "listEvents").every((r) => (r.filter?.reasons.length ?? 0) === 0)).toBe(true);
 	await expect.element(page.getByRole("button", { name: "Reason", exact: true })).toBeVisible();
+});
+
+test("an event row shows its region, exit code and restarts as labelled chips", async () => {
+	await setup();
+	const row = degraded().first();
+	for (const text of [/Region\s*us-ca-1/, /Exit code\s*2/, /Restarts\s*0/, /Restart limit\s*2/])
+		await expect.element(row).toMatchTextContent(text);
 });

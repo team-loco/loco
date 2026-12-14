@@ -7,18 +7,19 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
 	stoppedRestarts = 6
-	stoppedDetail   = "exit 1 · 6 restarts"
 	stoppedReplica  = "web-stopped"
-	timeoutDetail   = "not healthy within 10 min · 0/1 nodes are available: insufficient memory"
+	timeoutDetail   = "not healthy within 10 min: 0/1 nodes are available: insufficient memory"
 )
 
 // eventsOf returns the data of the deployment's events of kind, with each event's message under
@@ -87,7 +88,8 @@ func stoppedReport() *agentv1.PlacementStatus {
 			Restarts:    stoppedRestarts,
 		},
 		Problem: &agentv1.ProblemReport{
-			Reason: string(loco.ProblemRestartsExhausted), ReplicaName: stoppedReplica, Detail: stoppedDetail,
+			Reason: string(loco.ProblemRestartsExhausted), ReplicaName: stoppedReplica,
+			Facts: &deploymentv1.ProblemFacts{ExitCode: proto.Int32(1), Restarts: proto.Int32(stoppedRestarts)},
 		},
 	}
 }
@@ -140,7 +142,7 @@ func TestARunningServiceStoppedForRestartsCrashesOnceAndRestartsAgain(t *testing
 	message, _ := loco.ProblemMessage(loco.ProblemRestartsExhausted)
 	data := crashed[0]
 	if data[events.FieldRestarts] != float64(stoppedRestarts) ||
-		data[events.FieldMessage] != message+" "+stoppedDetail {
+		data[events.FieldExitCode] != float64(1) || data[events.FieldMessage] != message {
 		t.Fatalf("deployment.crashed data = %v", data)
 	}
 	if failed := f.eventsOf(t, events.DeploymentFailed, id); len(failed) != 0 {
@@ -201,7 +203,7 @@ func TestARolloutStoppedAtItsDeployTimeoutFailsWithoutAFallback(t *testing.T) {
 	}
 	failed := f.eventsOf(t, events.DeploymentFailed, id)
 	message, _ := loco.ProblemMessage(loco.ProblemDeployTimeout)
-	if len(failed) != 1 || failed[0][events.FieldMessage] != message+" "+timeoutDetail {
+	if len(failed) != 1 || failed[0][events.FieldMessage] != message || failed[0][events.FieldDetail] != timeoutDetail {
 		t.Fatalf("deployment.failed events = %v, want one with the timeout", failed)
 	}
 	if _, counted := failed[0][events.FieldRestarts]; counted {
@@ -227,7 +229,8 @@ func TestAStartupFailureFailsWithoutAFallback(t *testing.T) {
 	}
 	failed := f.eventsOf(t, events.DeploymentFailed, id)
 	message, _ := loco.ProblemMessage(loco.ProblemConfigError)
-	if len(failed) != 1 || failed[0][events.FieldMessage] != message+" secret app-env not found" {
+	if len(failed) != 1 || failed[0][events.FieldMessage] != message ||
+		failed[0][events.FieldDetail] != "secret app-env not found" {
 		t.Fatalf("deployment.failed events = %v, want one with the startup failure", failed)
 	}
 	if _, counted := failed[0][events.FieldRestarts]; counted {

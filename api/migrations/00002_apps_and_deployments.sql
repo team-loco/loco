@@ -393,6 +393,11 @@ CREATE TABLE deployment_activity (
     replica_uid TEXT NOT NULL DEFAULT '',
     replica_name TEXT NOT NULL DEFAULT '',
     message TEXT NOT NULL,
+    -- The cause in plain words and the numbers the entry reports; unset facts are NULL.
+    detail TEXT NOT NULL DEFAULT '',
+    exit_code INTEGER,
+    restarts INTEGER,
+    max_restarts INTEGER,
     -- NULL for an entry about the whole deployment, such as its build
     cluster_id UUID REFERENCES clusters (id) ON DELETE RESTRICT,
     region TEXT NOT NULL DEFAULT '',

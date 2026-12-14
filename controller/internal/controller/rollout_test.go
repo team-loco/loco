@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -220,20 +221,21 @@ func TestEvictedReplicaIsGone(t *testing.T) {
 func TestReplicaProblemDetail(t *testing.T) {
 	now := time.Now()
 	for _, tt := range []struct {
-		name string
-		pod  corev1.Pod
-		want string
+		name  string
+		pod   corev1.Pod
+		want  string
+		facts locov1alpha1.ProblemFacts
 	}{
 		{"scheduler", corev1.Pod{Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{
 			Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: corev1.PodReasonUnschedulable,
 			Message: "insufficient cpu",
-		}}}}, "insufficient cpu"},
+		}}}}, "insufficient cpu", locov1alpha1.ProblemFacts{}},
 		{"memory exhaustion", corev1.Pod{Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
 			RestartCount: 3,
 			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
 				Reason: reasonOOMKilled, ExitCode: 137,
 			}},
-		}}}}, "OOMKilled · exit 137 · 3 restarts"},
+		}}}}, "OOMKilled", locov1alpha1.ProblemFacts{ExitCode: new(int32(137)), Restarts: new(int32(3))}},
 		{"between restarts", corev1.Pod{Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
 			RestartCount: 2,
 			State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{
@@ -242,17 +244,17 @@ func TestReplicaProblemDetail(t *testing.T) {
 			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
 				ExitCode: 1, FinishedAt: metav1.NewTime(now.Add(-time.Second)),
 			}},
-		}}}}, "exit 1 · 1 of 2 restarts"},
+		}}}}, "", locov1alpha1.ProblemFacts{ExitCode: new(int32(1)), Restarts: new(int32(1)), MaxRestarts: new(int32(2))}},
 		{"exited before its first restart", corev1.Pod{Status: corev1.PodStatus{
 			ContainerStatuses: []corev1.ContainerStatus{{State: corev1.ContainerState{
 				Terminated: &corev1.ContainerStateTerminated{ExitCode: 3},
 			}}},
-		}}, "exit 3 · 0 of 2 restarts"},
+		}}, "", locov1alpha1.ProblemFacts{ExitCode: new(int32(3)), Restarts: new(int32(0)), MaxRestarts: new(int32(2))}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := replicaProblem(observed(now, tt.pod), testRestartPolicy, testHealthyAfter, now)
-			if got == nil || got.Detail != tt.want {
-				t.Fatalf("detail = %+v", got)
+			if got == nil || got.Detail != tt.want || !reflect.DeepEqual(got.Facts, tt.facts) {
+				t.Fatalf("problem = %+v", got)
 			}
 		})
 	}

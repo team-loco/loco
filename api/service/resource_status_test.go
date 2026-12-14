@@ -88,6 +88,7 @@ func TestRegionStatus(t *testing.T) {
 		row     func() regionStatusRow
 		want    resourcev1.ResourceStatus
 		message string
+		detail  string
 	}{
 		{
 			name: "source build before placement",
@@ -185,7 +186,8 @@ func TestRegionStatus(t *testing.T) {
 			},
 			want: healthy,
 			message: "The new version did not become healthy within its deploy timeout, so Loco stopped it. " +
-				"Check its replicas and logs, then redeploy. " + testFailureMessage,
+				"Check its replicas and logs, then redeploy.",
+			detail: testFailureMessage,
 		},
 		{
 			name: "failed deployment with nothing serving",
@@ -198,7 +200,8 @@ func TestRegionStatus(t *testing.T) {
 			},
 			want: unavailable,
 			message: "The new version did not become healthy within its deploy timeout, so Loco stopped it. " +
-				"Check its replicas and logs, then redeploy. " + testFailureMessage,
+				"Check its replicas and logs, then redeploy.",
+			detail: testFailureMessage,
 		},
 		{
 			name:    "cluster that stopped heartbeating",
@@ -246,6 +249,9 @@ func TestRegionStatus(t *testing.T) {
 			}
 			if got.GetMessage() != tt.message {
 				t.Errorf("message = %q, want %q", got.GetMessage(), tt.message)
+			}
+			if got.GetDetail() != tt.detail {
+				t.Errorf("detail = %q, want %q", got.GetDetail(), tt.detail)
 			}
 			ready := min(row.ReadyReplicas, row.DesiredReplicas)
 			if got.GetDesiredReplicas() != row.DesiredReplicas || got.GetReadyReplicas() != ready {

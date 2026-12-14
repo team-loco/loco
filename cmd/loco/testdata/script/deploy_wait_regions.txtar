@@ -3,9 +3,9 @@ fakeapi plan plan.json
 fakeapi deployment dep-api failed us-ca-1=running us-va-1=failed
 cd app
 ! exec loco deploy --yes --wait
-stdout '^us-ca-1 · deploying$'
-stdout '^us-ca-1 · running$'
-stdout '^us-va-1 · failed$'
+stdout '^us-ca-1: deploying$'
+stdout '^us-ca-1: running$'
+stdout '^us-va-1: failed$'
 stderr 'dep-api for api in us-ca-1 failed: us-va-1: replicas crash on'
 
 -- home/.loco/credentials.json --

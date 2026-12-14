@@ -573,8 +573,30 @@ spec:
                   problem:
                     properties:
                       detail:
+                        description: Detail is the cause in plain words; the facts
+                          hold its numbers.
                         maxLength: 1024
                         type: string
+                      facts:
+                        description: ProblemFacts are the numbers a problem reports;
+                          a fact the problem does not have is unset.
+                        properties:
+                          exitCode:
+                            description: ExitCode is how the replica's container last
+                              exited.
+                            format: int32
+                            type: integer
+                          maxRestarts:
+                            description: MaxRestarts is the restarts the restart policy
+                              allows; unset without a limit.
+                            format: int32
+                            type: integer
+                          restarts:
+                            description: Restarts is the replica's restarts since
+                              it last stayed up for the health window.
+                            format: int32
+                            type: integer
+                        type: object
                       reason:
                         enum:
                         - build_failed
@@ -735,6 +757,26 @@ spec:
                       detail:
                         maxLength: 1024
                         type: string
+                      facts:
+                        description: ProblemFacts are the numbers a problem reports;
+                          a fact the problem does not have is unset.
+                        properties:
+                          exitCode:
+                            description: ExitCode is how the replica's container last
+                              exited.
+                            format: int32
+                            type: integer
+                          maxRestarts:
+                            description: MaxRestarts is the restarts the restart policy
+                              allows; unset without a limit.
+                            format: int32
+                            type: integer
+                          restarts:
+                            description: Restarts is the replica's restarts since
+                              it last stayed up for the health window.
+                            format: int32
+                            type: integer
+                        type: object
                       lastRestart:
                         properties:
                           at:

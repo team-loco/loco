@@ -305,7 +305,7 @@ func waitRuns(ctx context.Context, t cmdutil.Target, w io.Writer, runs []*deploy
 			}
 			run := resp.GetRun()
 			if run.GetOutcome() != pending[id].GetOutcome() {
-				fmt.Fprintf(w, "%s · %s\n", run.GetRegion(), outcomeLabel(run))
+				fmt.Fprintf(w, "%s: %s\n", run.GetRegion(), outcomeLabel(run))
 			}
 			pending[id] = run
 			if !finished(run.GetOutcome()) {

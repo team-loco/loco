@@ -10,7 +10,7 @@ stderr 'dockerfile not found in the build context'
 # The new service is provisioned, then its building deployment and the image update are applied.
 cp ../Dockerfile.web Dockerfile
 ! exec loco deploy --yes --wait
-stderr 'The build failed. · RUN go build exited with'
+stderr 'The build failed. RUN go build exited with'
 stderr 'code 1'
 fakeapi provisioned 7 web
 fakeapi applied 8

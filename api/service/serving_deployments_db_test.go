@@ -89,7 +89,7 @@ func TestServingDeploymentFollowsAcceptedObservation(t *testing.T) {
 	report.Healthy = false
 	report.ReadyReplicas = 1
 	report.Stopped = deployTimedOut()
-	report.Problem = &agentv1.ProblemReport{Reason: "restarting"}
+	report.Problem = &agentv1.ProblemReport{Reason: string(loco.ProblemRestarting)}
 	report.Replicas = []*deploymentv1.Replica{
 		{
 			Uid:               "pod-second",

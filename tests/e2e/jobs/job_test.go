@@ -121,7 +121,7 @@ func TestRunNowRetriesAFailedRunAndCancelsARunningOne(t *testing.T) {
 	resourceID := w.ResourceID(t, app)
 
 	result := w.Loco(t.Context(), dir, nil, "resource", "run", app, "--wait")
-	if result.Err == nil || !strings.Contains(result.Stdout, "· failed") {
+	if result.Err == nil || !strings.Contains(result.Stdout, ": failed") {
 		t.Fatalf("Run now of a failing job: %v\n%s", result.Err, result.Output())
 	}
 	failed := waitRun(t, resourceID, w.EnvironmentID, "the failed manual run", func(run *deploymentv1.JobRun) bool {
