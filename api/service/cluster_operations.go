@@ -23,7 +23,7 @@ import (
 
 const (
 	clusterAttentionLimit = 50
-	// clusterRecordLimit matches the events ListClusterEvents returns.
+	// clusterRecordLimit caps the events and audit records the operations page lists.
 	clusterRecordLimit = 20
 )
 
@@ -86,7 +86,10 @@ func (s *ClusterAdminServer) GetClusterOperations(
 			UnservedDomains: row.UnservedDomains,
 		})
 	}
-	entries, err := s.queries.ListClusterEvents(ctx, &id)
+	entries, err := s.queries.ListClusterEvents(
+		ctx,
+		genDb.ListClusterEventsParams{ClusterID: &id, RowLimit: clusterRecordLimit},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("list cluster events: %w", err)
 	}

@@ -95,7 +95,10 @@ SELECT 'cluster.health_changed', 'agent', 'cluster', $1 FROM generate_series(1, 
 		t.Fatal(err)
 	}
 	plan := explainQuery(t, f.pool, func(q *genDb.Queries) error {
-		rows, err := q.ListClusterEvents(t.Context(), &f.clusterID)
+		rows, err := q.ListClusterEvents(
+			t.Context(),
+			genDb.ListClusterEventsParams{ClusterID: &f.clusterID, RowLimit: clusterRecordLimit},
+		)
 		if err == nil && len(rows) != 0 {
 			t.Fatalf("quiet cluster events = %v", rows)
 		}
