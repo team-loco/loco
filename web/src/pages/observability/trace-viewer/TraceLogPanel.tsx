@@ -207,6 +207,7 @@ export function TraceLogPanel({
 							{opened !== null ? (
 								<aside aria-label="Log line" className="flex h-full min-w-0 flex-col">
 									<LogDetail
+										key={opened.key}
 										row={opened}
 										title="h3"
 										onFilterToken={(token) => {
