@@ -17,3 +17,8 @@ export function spanAttributes(span: TraceSpan): Record<AttributeTab, [string, s
 	if (span.scopeVersion !== "") result.Telemetry.push(["scope.version", span.scopeVersion]);
 	return result;
 }
+
+/** Whether the span or its resource carries an attribute with this exact name. */
+export function hasAttribute(span: TraceSpan, key: string): boolean {
+	return Object.hasOwn(span.spanAttributes, key) || Object.hasOwn(span.resourceAttributes, key);
+}

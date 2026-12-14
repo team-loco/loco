@@ -25,7 +25,7 @@ import {
 import { useTraceResources } from "./TraceColors";
 import { attributeGroups } from "@/lib/attribute-groups";
 import { AttrAction, AttributeGrid, AttributeRow } from "../AttributeRow";
-import { spanAttributes, ATTRIBUTE_TABS } from "./attributes";
+import { hasAttribute, spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
 type DetailFilter = { key: string; value: string };
 
@@ -58,9 +58,7 @@ export function SpanPanel({
 		void setOpen({ trace: null, span: null });
 	};
 	const reason = (key: string) =>
-		key in selected.spanAttributes || key in selected.resourceAttributes
-			? queryKeyReason(key, "traces")
-			: `${key} isn't an attribute`;
+		hasAttribute(selected, key) ? queryKeyReason(key, "traces") : `${key} isn't an attribute`;
 	const cause = useMemo(() => failingSpan(trace, selected), [trace, selected]);
 	const tabs = spanAttributes(selected);
 	const causeMessages = cause === undefined ? [] : spanDiagnostics(cause);

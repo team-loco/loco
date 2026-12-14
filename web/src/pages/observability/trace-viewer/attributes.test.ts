@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
 import { attributeGroups } from "@/lib/attribute-groups";
-import { spanAttributes } from "./attributes";
+import { hasAttribute, spanAttributes } from "./attributes";
 
 test("attribute tabs put loco resource fields under Loco and the rest under Telemetry", () => {
 	const span = create(TraceSpanSchema, {
@@ -65,4 +65,15 @@ test("attribute groups follow namespaces in first-seen order and collect the res
 			],
 		],
 	]);
+});
+
+test("an attribute is only found under the name the span carries, not under Object.prototype names", () => {
+	const span = create(TraceSpanSchema, {
+		spanAttributes: { "http.route": "/checkout" },
+		resourceAttributes: { "service.name": "api", constructor: "mine" },
+	});
+	expect(hasAttribute(span, "http.route")).toBe(true);
+	expect(hasAttribute(span, "service.name")).toBe(true);
+	expect(hasAttribute(span, "constructor")).toBe(true);
+	for (const key of ["toString", "hasOwnProperty", "__proto__"]) expect(hasAttribute(span, key)).toBe(false);
 });
