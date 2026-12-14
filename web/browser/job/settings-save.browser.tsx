@@ -279,6 +279,8 @@ test("a failed deployment after the settings saved says so", async () => {
 test("a failed region listing is reported and Retry restores the region health", async () => {
 	const { state } = await renderJobSettings(jobResource({}), { regionsFail: Code.Unavailable });
 	await expect.element(page.getByText("Couldn’t load the regions")).toBeVisible();
+	await expect.element(toggle(WEST)).toBeVisible();
+	await expect.element(page.getByText("No cluster in this region")).not.toBeInTheDocument();
 	state.regionsFail = null;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.element(page.getByText("Couldn’t load the regions")).not.toBeInTheDocument();
@@ -288,4 +290,5 @@ test("a region listing the user may not read shows no error and the job's own re
 	await renderJobSettings(jobResource({}), { regionsFail: Code.PermissionDenied });
 	await expect.element(toggle(WEST)).toBeVisible();
 	await expect.element(page.getByText("Couldn’t load the regions")).not.toBeInTheDocument();
+	await expect.element(page.getByText("No cluster in this region")).not.toBeInTheDocument();
 });

@@ -387,6 +387,7 @@ export function JobSettingsView({
 							/>
 						)}
 						<RegionFields
+							healthUnknown={regionsQuery.isError}
 							value={form}
 							errors={errors}
 							regions={regions}

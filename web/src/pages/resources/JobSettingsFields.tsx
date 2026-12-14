@@ -28,7 +28,8 @@ export function RegionFields({
 	envName,
 	disabled = false,
 	onChange,
-}: FieldsProps & { regions: readonly RegionInfo[]; envName: string }) {
+	healthUnknown = false,
+}: FieldsProps & { regions: readonly RegionInfo[]; envName: string; healthUnknown?: boolean }) {
 	const regionNames = [...new Set([...regions.map((r) => r.region), ...value.regions])].toSorted();
 	return (
 		<>
@@ -51,6 +52,7 @@ export function RegionFields({
 								name={name}
 								value={name}
 								health={regions.find((r) => r.region === name)}
+								healthUnknown={healthUnknown}
 								configured={value.regions.includes(name)}
 								aria-disabled={last || undefined}
 								title={last ? "A job needs at least one region" : undefined}
