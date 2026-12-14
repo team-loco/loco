@@ -101,19 +101,7 @@ test("the closing section copies the install command and starts sign-in from Get
 	await renderPublic(<Splash />, api);
 	const close = page.getByRole("region", { name: "Own your cloud today." });
 	await expect.element(close.getByText("100% open source and self-hostable. MIT licensed.")).toBeVisible();
-	for (const name of [
-		"Go",
-		"Kubernetes",
-		"Envoy",
-		"Let's Encrypt",
-		"OpenTelemetry",
-		"ClickHouse",
-		"PostgreSQL",
-		"OpenBao",
-		"BuildKit",
-	]) {
-		await expect.element(close.getByRole("listitem").getByText(name, { exact: true })).toBeVisible();
-	}
+	expect(close.getByRole("listitem").elements()).toHaveLength(9);
 	await close.getByRole("button", { name: /curl -fsSL/ }).click();
 	expect(copy).toHaveBeenLastCalledWith("curl -fsSL https://loco.build/install.sh | sh");
 

@@ -47,17 +47,8 @@ export function AgentPrompt() {
 					</svg>
 				</span>
 				<span className="sp-agent-ic sp-agent-cp">
-					{done ? (
-						<>
-							<CheckIcon key="icon-done" className="size-[13px]" />
-							<span key="text-done">Copied</span>
-						</>
-					) : (
-						<>
-							<CopyIcon key="icon" className="size-[13px]" />
-							<span key="text">Copy</span>
-						</>
-					)}
+					{done ? <CheckIcon className="size-[13px]" /> : <CopyIcon className="size-[13px]" />}
+					<span key={String(done)}>{done ? "Copied" : "Copy"}</span>
 				</span>
 			</span>
 			<span className="sr-only" aria-live="polite">
