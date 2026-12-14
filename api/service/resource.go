@@ -215,7 +215,7 @@ func newUpdateResourceParams(
 	resourceID uuid.UUID,
 	req *resourcev1.UpdateResourceRequest,
 ) (genDb.UpdateResourceParams, error) {
-	if req.GetBucketExpiryRules() != nil || req.BucketMaxSizeBytes != nil {
+	if req.GetBucketExpiryRules() != nil || req.GetBucketMaxSizeBytes() != 0 {
 		return genDb.UpdateResourceParams{}, errBucketsUnsupported
 	}
 	params := genDb.UpdateResourceParams{ID: resourceID, Description: req.Description, Slug: req.Slug}

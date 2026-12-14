@@ -101,8 +101,8 @@ func TestWireRefusesADomainForABucket(t *testing.T) {
 	for _, violation := range invalid.Violations {
 		rules = append(rules, violation.Proto.GetRuleId())
 	}
-	if !slices.Contains(rules, "create_resource.domain_only_on_service") {
-		t.Fatalf("violated rules = %v, want create_resource.domain_only_on_service", rules)
+	if !slices.Equal(rules, []string{"create_resource.domain_only_on_service"}) {
+		t.Fatalf("violated rules = %v, want only create_resource.domain_only_on_service", rules)
 	}
 }
 

@@ -11,6 +11,7 @@ type BucketSpec struct {
 	// or digit. A dot would put the hostname outside the wildcard certificate.
 	// +required
 	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="bucketName is immutable"
 	BucketName string `json:"bucketName"`
 
 	// QuotaBytes is the most bytes the bucket may store.
@@ -26,6 +27,7 @@ type BucketSpec struct {
 	// +listMapKey=prefix
 	ExpiryRules []BucketExpiryRule `json:"expiryRules,omitempty"`
 
+	// EnvSecretRef names the staged Secret that holds the bucket user's keys.
 	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
 

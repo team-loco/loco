@@ -74,6 +74,7 @@ type RoutingSpec struct {
 const ResourceTypeService = "SERVICE"
 
 // PlacementSpec defines the desired state of Placement
+// +kubebuilder:validation:XValidation:rule="self.type == 'BUCKET' ? !has(self.disk) : has(self.disk)",message="a bucket takes no disk and every other type needs one"
 type PlacementSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="placementId is immutable"
@@ -96,6 +97,7 @@ type PlacementSpec struct {
 	// Disk is the local disk, writable layer and logs, each container of a service or job requests
 	// and is evicted past. A bucket has no container.
 	// +optional
+	// +kubebuilder:validation:MinLength=1
 	Disk string `json:"disk,omitempty"`
 
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`

@@ -25,7 +25,6 @@ var (
 		"bucketName must be 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit",
 	)
 	errBucketQuotaNotPositive = errors.New("quotaBytes must be positive")
-	errBucketDisk             = errors.New("a bucket has no container and takes no disk")
 	errExpiryPrefixNotFolder  = errors.New(
 		`expiry rule prefix must be a folder such as "tmp/", or empty for every object`,
 	)
@@ -128,8 +127,10 @@ func (spec *PlacementSpec) Validate() error {
 	if err := spec.validateTypeSpec(); err != nil {
 		return err
 	}
-	if err := spec.validateDisk(); err != nil {
-		return err
+	if spec.Type != ResourceTypeBucket {
+		if err := ValidateDisk(spec.Disk); err != nil {
+			return err
+		}
 	}
 	switch spec.Type {
 	case ResourceTypeService:
@@ -143,20 +144,9 @@ func (spec *PlacementSpec) Validate() error {
 	}
 }
 
-// validateDisk checks that a bucket, which has no container, sets no disk and every other type sets one.
-func (spec *PlacementSpec) validateDisk() error {
-	if spec.Type != ResourceTypeBucket {
-		return ValidateDisk(spec.Disk)
-	}
-	if spec.Disk != "" {
-		return errBucketDisk
-	}
-	return nil
-}
-
 // validateTypeSpec checks that the spec of the placement's type is set and no other is.
 func (spec *PlacementSpec) validateTypeSpec() error {
-	specs := []struct {
+	specs := [...]struct {
 		resourceType string
 		field        string
 		set          bool

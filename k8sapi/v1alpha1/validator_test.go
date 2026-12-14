@@ -121,7 +121,6 @@ func TestBucketPlacementValidate(t *testing.T) {
 		"underscore in name":      func(s *PlacementSpec) { s.BucketSpec.BucketName = "my_uploads" },
 		"no quota":                func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 0 },
 		"negative quota":          func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = -1 },
-		"disk":                    func(s *PlacementSpec) { s.Disk = testDisk },
 		"prefix too long": func(s *PlacementSpec) {
 			s.BucketSpec.ExpiryRules[1].Prefix = strings.Repeat("桶", 1024) + "/"
 		},
@@ -149,14 +148,15 @@ func TestPlacementValidatesEnvSecretRef(t *testing.T) {
 	ids := PlacementSpec{
 		ResourceID: "secret-resource", WorkspaceID: "secret-workspace", EnvironmentID: "secret-environment",
 	}
-	job, bucket := ids, ids
+	service, job, bucket := ids, ids, ids
+	service.Type, service.Disk, service.ServiceSpec = ResourceTypeService, testDisk, portlessService()
 	job.Type, job.Disk, job.JobSpec = ResourceTypeJob, testDisk, validJob()
 	bucket.Type, bucket.BucketSpec = ResourceTypeBucket, validBucket()
 	invalid := map[string]EnvSecretRef{
 		"empty name":    {Revision: 3},
 		"zero revision": {Name: "env-p1"},
 	}
-	for kind, spec := range map[string]PlacementSpec{"job": job, "bucket": bucket} {
+	for kind, spec := range map[string]PlacementSpec{"service": service, "job": job, "bucket": bucket} {
 		t.Run(kind, func(t *testing.T) {
 			if !spec.SetEnvSecretRef(&EnvSecretRef{Name: "env-p1", Revision: 3}) {
 				t.Fatal("no spec holds the reference")
@@ -231,16 +231,18 @@ func TestResourcesSpecValidate(t *testing.T) {
 	}
 }
 
+func portlessService() *ServiceSpec {
+	return &ServiceSpec{
+		Deployment:           &ServiceDeploymentSpec{Platform: testPlatform, Image: "ghcr.io/team-loco/worker:v1"},
+		Resources:            &ResourcesSpec{CPU: "100m", Memory: "64Mi", Replicas: ReplicasSpec{Min: 1, Max: 1}},
+		RestartPolicy:        RestartPolicySpec{Mode: RestartOnFailure, MaxRestarts: 5},
+		DeployTimeoutSeconds: 600,
+	}
+}
+
 func TestPortlessServiceTakesNoTrafficOrHealthCheck(t *testing.T) {
 	health := &HealthCheckSpec{Path: "/healthz", Interval: 5, Timeout: 1, FailThreshold: 1}
-	worker := func() *ServiceSpec {
-		return &ServiceSpec{
-			Deployment:           &ServiceDeploymentSpec{Platform: testPlatform, Image: "ghcr.io/team-loco/worker:v1"},
-			Resources:            &ResourcesSpec{CPU: "100m", Memory: "64Mi", Replicas: ReplicasSpec{Min: 1, Max: 1}},
-			RestartPolicy:        RestartPolicySpec{Mode: RestartOnFailure, MaxRestarts: 5},
-			DeployTimeoutSeconds: 600,
-		}
-	}
+	worker := portlessService
 	if err := validateServiceSpec(worker()); err != nil {
 		t.Fatalf("portless service rejected: %v", err)
 	}

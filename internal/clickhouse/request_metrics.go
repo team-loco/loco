@@ -36,6 +36,8 @@ const routeTemplate = `arrayStringConcat(arrayMap(s -> if(
 
 var ErrRequestMetricsTooBroad = errors.New("request metrics query exceeds its limits")
 
+var errRequestMetricsResource = errors.New("request metrics read exactly one resource")
+
 type RequestMetricsLimits struct {
 	MaxGroups      int32
 	MaxMemoryBytes int32
@@ -66,6 +68,9 @@ func (c *Client) QueryRequestMetrics(
 	req *observabilityv1.QueryRequestMetricsRequest,
 	limits RequestMetricsLimits,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
+	if len(req.GetResourceIds()) != 1 {
+		return nil, errRequestMetricsResource
+	}
 	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)
 	defer cancel()
 	query, args := requestMetricsQuery(req, limits, int(math.Ceil(c.queryTimeout.Seconds())))

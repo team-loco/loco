@@ -5777,7 +5777,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x11last_finished_run\x18\x02 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x0flastFinishedRun\x129\n" +
 	"\n" +
 	"active_run\x18\x03 \x01(\v2\x1a.loco.deployment.v1.JobRunR\tactiveRunB\x0e\n" +
-	"\f_next_run_at\"\xf2\a\n" +
+	"\f_next_run_at\"\x84\b\n" +
 	"\x15CreateResourceRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12@\n" +
@@ -5786,8 +5786,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x04spec\x18\x05 \x01(\v2\x1e.loco.resource.v1.ResourceSpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x12/\n" +
 	"\vdescription\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02H\x01R\vdescription\x88\x01\x01\x12/\n" +
 	"\x0eenvironment_id\x18\a \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x17\n" +
-	"\x04slug\x18\b \x01(\tH\x02R\x04slug\x88\x01\x01:\xc0\x04\xbaH\xbc\x04\x1a\xb6\x01\n" +
-	"$create_resource.domain_requires_port\x12Tdomain needs spec.service.routing.port: a service without a port receives no traffic\x1a8!has(this.domain) || has(this.spec.service.routing.port)\x1a\xa8\x01\n" +
+	"\x04slug\x18\b \x01(\tH\x02R\x04slug\x88\x01\x01:\xd2\x04\xbaH\xce\x04\x1a\xc8\x01\n" +
+	"$create_resource.domain_requires_port\x12Tdomain needs spec.service.routing.port: a service without a port receives no traffic\x1aJ!has(this.domain) || this.type != 1 || has(this.spec.service.routing.port)\x1a\xa8\x01\n" +
 	"&create_resource.domain_only_on_service\x12Yonly services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint\x1a#!has(this.domain) || this.type == 1\x1a\xd5\x01\n" +
 	"!create_resource.spec_matches_type\x12Ispec must match type: service for SERVICE, job for JOB, bucket for BUCKET\x1aethis.type == 1 ? has(this.spec.service) : this.type == 7 ? has(this.spec.job) : has(this.spec.bucket)B\t\n" +
 	"\a_domainB\x0e\n" +
