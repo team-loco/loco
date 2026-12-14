@@ -27,7 +27,7 @@ import { useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
-import { deploySummaries, MARKER_DEPLOYMENTS, markerSpot } from "@/lib/deploy-markers";
+import { deploySummaries, MARKER_DEPLOYMENTS, markerSpot, onlyDeployment } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -285,10 +285,12 @@ export function MetricsView() {
 	const buckets = deploymentQuery.data?.buckets ?? [];
 	const markers: ChartMarker[] = deploySummaries(buckets).map((s) => {
 		const spot = markerSpot(s, now);
+		const only = onlyDeployment(s);
+		const resources = [...new Set(s.deployments.map((d) => d.resource))];
 		return {
 			t: s.ms,
 			...spot,
-			titles: [...new Set(s.deployments.map((d) => d.resource))],
+			titles: only !== undefined ? [only.resource, only.version] : resources.length > 0 ? resources : [spot.label],
 			color: "var(--fg3)",
 		};
 	});
@@ -304,7 +306,7 @@ export function MetricsView() {
 				},
 			},
 		];
-		const deployment = near?.onlyDeployment;
+		const deployment = near?.deploymentCount === 1 ? near.deployments[0] : undefined;
 		if (deployment !== undefined)
 			result.push({
 				key: "deployment",

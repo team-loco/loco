@@ -77,20 +77,11 @@ export function deploysLabel(count: number): string {
 /** Lines describing one deployment in a marker's tip. */
 export type TipEntry = readonly string[];
 
-function deploymentLines(d: SummaryDeployment, nowMs: number): TipEntry {
-	const verb = d.failed ? "Failed" : "Deployed";
-	return [
-		`Resource ${d.resource}`,
-		`${d.imageLabel} ${d.version}`,
-		`${verb} ${formatRelative(d.createdMs, nowMs, { past: true })}`,
-	];
-}
-
 /** What hovering a marker shows: the deployment count, then the first few deployments and how many more there are. */
 export function groupTip(count: number, failed: number, entries: readonly TipEntry[]): string {
 	const shown = entries.slice(0, MARKER_DEPLOYMENTS);
 	const header = count === 1 ? [] : [[deploysLabel(count), ...(failed > 0 ? [`${formatCount(failed)} failed`] : [])]];
-	const more = count > shown.length ? [[`and ${formatCount(count - shown.length)} more`]] : [];
+	const more = shown.length > 0 && count > shown.length ? [[`and ${formatCount(count - shown.length)} more`]] : [];
 	return [...header, ...shown, ...more].map((block) => block.join("\n")).join("\n\n");
 }
 
@@ -185,5 +176,9 @@ export function markerSpot(s: DeploySummary, nowMs: number): MarkerDetail {
 }
 
 function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
-	return s.deployments.map((d) => deploymentLines(d, nowMs));
+	return s.deployments.map((d) => [
+		`Resource ${d.resource}`,
+		`${d.imageLabel} ${d.version}`,
+		`${d.failed ? "Failed" : "Deployed"} ${formatRelative(d.createdMs, nowMs, { past: true })}`,
+	]);
 }

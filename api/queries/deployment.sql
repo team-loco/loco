@@ -220,45 +220,31 @@ statuses AS (
   FROM (SELECT group_id, bucket, status, COUNT(*) AS n FROM matched GROUP BY group_id, bucket, status) s
   GROUP BY group_id, bucket
 ),
-names AS (
-  SELECT group_id, bucket, COUNT(*) AS resource_count,
-         array_agg(resource_name ORDER BY latest DESC, resource_name) AS resource_names
-  FROM (SELECT group_id, bucket, resource_name, MAX(created_at) AS latest
-        FROM matched GROUP BY group_id, bucket, resource_name) n
-  GROUP BY group_id, bucket
-),
 totals AS (
-  SELECT *, recent_ids[1] AS latest_id
-  FROM (SELECT group_id, bucket, COUNT(*) AS deployment_count,
-               to_timestamp(AVG(EXTRACT(EPOCH FROM created_at))::float8) AS mean_created_at,
-               (array_agg(id ORDER BY created_at DESC, id DESC))[1:GREATEST(sqlc.arg('max_deployments')::int, 1)] AS recent_ids
-        FROM matched
-        GROUP BY group_id, bucket) g
+  SELECT group_id, bucket, COUNT(*) AS deployment_count,
+         to_timestamp(AVG(EXTRACT(EPOCH FROM created_at))::float8) AS mean_created_at,
+         (array_agg(id ORDER BY created_at DESC, id DESC))[1:sqlc.arg('max_deployments')::int] AS recent_ids
+  FROM matched
+  GROUP BY group_id, bucket
 ),
 listed AS MATERIALIZED (
   SELECT t.group_id, t.bucket, i.id, i.ord
   FROM totals t CROSS JOIN LATERAL unnest(t.recent_ids) WITH ORDINALITY i(id, ord)
-  WHERE i.ord <= sqlc.arg('max_deployments')::int
 ),
 recent AS (
   SELECT l.group_id, l.bucket,
          jsonb_agg(jsonb_build_object('id', md.id, 'resource_id', md.resource_id, 'resource_name', md.resource_name,
-                                      'status', md.status, 'created_at', md.created_at, 'image', md.image) ORDER BY l.ord) AS deployments
+                                      'status', md.status, 'created_at', md.created_at,
+                                      'image', COALESCE(md.image, '')) ORDER BY l.ord) AS deployments
   FROM listed l JOIN matched md ON md.id = l.id
   GROUP BY l.group_id, l.bucket
 )
 SELECT t.group_id, t.bucket::int AS bucket, t.deployment_count::int AS deployment_count,
        t.mean_created_at::timestamptz AS mean_created_at, s.counts::jsonb AS status_counts,
-       n.resource_count::int AS resource_count,
-       n.resource_names[1:sqlc.arg('max_resource_names')::int]::text[] AS resource_names,
-       COALESCE(r.deployments, '[]'::jsonb)::jsonb AS deployments,
-       m.id AS latest_id, m.resource_id AS latest_resource_id, m.resource_name AS latest_resource_name,
-       m.status AS latest_status, m.created_at AS latest_created_at, m.image::text AS latest_image
+       COALESCE(r.deployments, '[]'::jsonb)::jsonb AS deployments
 FROM totals t
 JOIN statuses s ON s.group_id = t.group_id AND s.bucket = t.bucket
-JOIN names n ON n.group_id = t.group_id AND n.bucket = t.bucket
 LEFT JOIN recent r ON r.group_id = t.group_id AND r.bucket = t.bucket
-JOIN matched m ON m.id = t.latest_id
 ORDER BY t.group_id, t.bucket;
 
 -- name: GetDeploymentView :one

@@ -66,7 +66,7 @@ test("summary help and ranges work, keyboard focus reveals the remaining allocat
 		.poll(() =>
 			api
 				.requests(DeploymentService, "queryDeploymentBuckets")
-				.some((r) => r.bucketCount === 12 && r.maxResourceNames === 3),
+				.some((r) => r.bucketCount === 12 && r.maxDeployments === 3),
 		)
 		.toBe(true);
 	await ranges().getByRole("button", { name: "30d", exact: true }).click();

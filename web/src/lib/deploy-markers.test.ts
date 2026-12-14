@@ -16,7 +16,6 @@ function single(hoursIn: number, status = DeploymentStatus.RUNNING) {
 		deploymentCount: 1,
 		meanCreatedAt: createdAt,
 		statusCounts: [{ status, count: 1 }],
-		resourceCount: 1,
 		deployments: [{ resourceName: "web", status, createdAt, image: "ghcr.io/acme/web:v2" }],
 	});
 }
@@ -38,7 +37,6 @@ describe("deployMarkers", () => {
 						{ status: DeploymentStatus.RUNNING, count: 2 },
 						{ status: DeploymentStatus.FAILED, count: 1 },
 					],
-					resourceCount: 5,
 					deployments: [
 						{
 							resourceName: "web",
@@ -149,8 +147,22 @@ describe("mergeMarkers", () => {
 });
 
 describe("groupTip", () => {
-	test("gives the count and the remainder when no deployment is listed", () => {
-		expect(groupTip(22, 0, [])).toBe("22 deploys\n\nand 22 more");
+	test("counts the unlisted deployments of two merged bursts", () => {
+		const burst = (x: number, names: string[]) =>
+			spot(
+				x,
+				"burst",
+				3,
+				0,
+				names.map((n) => [`Resource ${n}`]),
+			);
+		const [group] = mergeMarkers([burst(100, ["a", "b", "c"]), burst(100.2, ["d", "e", "f"])], 0, 1000);
+		expect(group?.count).toBe(6);
+		expect(group?.tip).toBe("6 deploys\n\nResource d\n\nResource e\n\nResource f\n\nand 3 more");
+	});
+
+	test("gives only the count when no deployment is listed", () => {
+		expect(groupTip(22, 0, [])).toBe("22 deploys");
 	});
 
 	test("lists the first three deployments and counts the rest", () => {

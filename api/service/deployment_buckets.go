@@ -45,7 +45,6 @@ func (s *DeploymentServer) QueryDeploymentBuckets(
 		Until:             req.GetEndTime().AsTime(),
 		BucketCount:       req.GetBucketCount(),
 		GroupByResource:   req.GetGroupByResource(),
-		MaxResourceNames:  req.GetMaxResourceNames(),
 		MaxDeployments:    req.GetMaxDeployments(),
 		SystemRead:        readable.System,
 		OrganizationIds:   readable.Organizations,
@@ -89,8 +88,6 @@ func deploymentBucketToProto(
 		DeploymentCount: row.DeploymentCount,
 		MeanCreatedAt:   timestamppb.New(row.MeanCreatedAt),
 		StatusCounts:    statusCounts,
-		ResourceCount:   row.ResourceCount,
-		ResourceNames:   row.ResourceNames,
 	}
 	var recent []bucketDeployment
 	if err := json.Unmarshal(row.Deployments, &recent); err != nil {
@@ -108,16 +105,6 @@ func deploymentBucketToProto(
 	}
 	if grouped {
 		bucket.ResourceId = row.GroupID.String()
-	}
-	if row.DeploymentCount == 1 {
-		bucket.OnlyDeployment = &deploymentv1.DeploymentBucketEntry{
-			Id:           row.LatestID.String(),
-			ResourceId:   row.LatestResourceID.String(),
-			ResourceName: row.LatestResourceName,
-			Status:       deploymentStatuses[row.LatestStatus],
-			CreatedAt:    timestamppb.New(row.LatestCreatedAt),
-			Image:        row.LatestImage,
-		}
 	}
 	return bucket, nil
 }
