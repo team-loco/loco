@@ -3,6 +3,7 @@
 package archivepath
 
 import (
+	"archive/tar"
 	"errors"
 	"fmt"
 	"path"
@@ -56,6 +57,18 @@ const (
 	Dir
 	Symlink
 )
+
+// TarKind returns the kind of entry a tar header's type flag creates.
+func TarKind(typeflag byte) Kind {
+	switch typeflag {
+	case tar.TypeDir:
+		return Dir
+	case tar.TypeSymlink:
+		return Symlink
+	default:
+		return File
+	}
+}
 
 // Tree checks each entry of an archive against the entries before it, so no entry lands below a
 // symlink of the archive and no symlink and directory take each other's place.
