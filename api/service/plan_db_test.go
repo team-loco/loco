@@ -107,6 +107,8 @@ func newPlanServer(f *deployFixture) *PlanServer {
 		limits.Defaults(),
 		mustPurgeQueue(f.pool),
 		nil,
+		BuildConfig{},
+		nil,
 	)
 }
 

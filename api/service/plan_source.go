@@ -14,6 +14,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -41,10 +42,18 @@ func (s *PlanServer) resolveSources(
 	if err != nil {
 		return nil, fmt.Errorf("get workspace organization: %w", err)
 	}
+	// Sources that name one branch differently, such as by omitting the default branch, build one commit.
+	commits := map[[2]string]githubapp.Commit{}
 	for _, source := range distinct {
 		result, err := s.resolveSource(ctx, orgID, source)
 		if err != nil {
 			return nil, err
+		}
+		branch := [2]string{result.Repository, result.Branch}
+		if commit, seen := commits[branch]; seen {
+			result.Commit = commit
+		} else if result.Err == nil {
+			commits[branch] = result.Commit
 		}
 		resolved[source] = result
 	}
@@ -61,14 +70,17 @@ func (s *PlanServer) resolveSource(
 		return sourceFailure(err)
 	}
 	branch := cmp.Or(source.Branch, repo.DefaultBranch)
-	if _, err = s.github.Branch(ctx, installationID, repo.FullName, branch); err != nil {
+	commit, err := s.github.Branch(ctx, installationID, repo.FullName, branch)
+	if err != nil {
 		result, failErr := sourceFailure(gitHubCallError(err))
 		if result.Err != nil {
 			result.Err = fmt.Errorf("branch %s: %w", branch, result.Err)
 		}
 		return result, failErr
 	}
-	return configplan.SourceResult{Repository: repo.FullName, Branch: branch, InstallationID: installationID}, nil
+	return configplan.SourceResult{
+		Repository: repo.FullName, Branch: branch, InstallationID: installationID, Commit: commit,
+	}, nil
 }
 
 // sourceFailure makes a public GitHub answer a plan error, and fails the plan on anything else.
@@ -137,14 +149,14 @@ func (a *applier) syncSource(
 	if desired.Dockerfile != "" {
 		dockerfile = &desired.Dockerfile
 	}
-	installationID, err := a.installationOf(desired.Repository)
+	resolved, err := resolvedSource(a.sources, desired)
 	if err != nil {
 		return err
 	}
 	saved, err := qtx.UpsertGitHubSource(ctx, genDb.UpsertGitHubSourceParams{
 		ResourceID:     res.ID,
 		EnvironmentID:  a.env.ID,
-		InstallationID: installationID,
+		InstallationID: resolved.InstallationID,
 		Repository:     desired.Repository,
 		Branch:         desired.Branch,
 		Folder:         desired.Context,
@@ -161,29 +173,14 @@ func (a *applier) syncSource(
 	return recordSourceChange(ctx, qtx, res, key, previous, after)
 }
 
-// installationOf is the installation the plan resolved the repository through.
-func (a *applier) installationOf(repository string) (int64, error) {
-	for _, result := range a.sources {
-		if result.Repository == repository {
-			return result.InstallationID, nil
+// resolvedSource is how the plan resolved the desired state's repository and branch.
+func resolvedSource(
+	sources map[configplan.Source]configplan.SourceResult, desired configplan.State,
+) (configplan.SourceResult, error) {
+	for _, result := range sources {
+		if result.Repository == desired.Repository && result.Branch == desired.Branch {
+			return result, nil
 		}
 	}
-	return 0, fmt.Errorf("%w: %s", configplan.ErrRepoUnresolved, repository)
-}
-
-// provisionSource saves only an existing service's source; one new to the environment gets its whole unbuilt update.
-func (a *applier) provisionSource(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
-	res := a.live.resources[op.Service]
-	config, configured := a.live.configurations[res.ID]
-	if !configured {
-		return a.update(ctx, qtx, op)
-	}
-	if err := a.syncSource(ctx, qtx, res, op.Desired); err != nil {
-		return err
-	}
-	key := genDb.GetGitHubSourceParams{ResourceID: res.ID, EnvironmentID: a.env.ID}
-	if _, err := bumpRevisionIf(ctx, qtx, key, config.Revision); err != nil {
-		return err
-	}
-	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
+	return configplan.SourceResult{}, fmt.Errorf("%w: %s", configplan.ErrRepoUnresolved, desired.Repository)
 }

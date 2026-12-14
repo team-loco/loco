@@ -45,7 +45,7 @@ var (
 	)
 	errImagesMoved         = errors.New("an image reference resolves to another digest than the plan showed")
 	errProvisionWithBuilds = errors.New("an apply provisions services or deploys builds, not both")
-	errProvisionNotPlanned = errors.New("the plan neither creates the service nor builds it from a repository")
+	errProvisionNotPlanned = errors.New("the plan does not create the service")
 )
 
 // Apply re-plans the file against the environment and performs the plan's operations in one
@@ -72,7 +72,8 @@ func (s *PlanServer) Apply(
 	if !maps.Equal(planned.images, req.GetImages()) {
 		return nil, applyRefused(errImagesMoved, &planv1.ApplyRefusal{Images: planned.images})
 	}
-	operations, err := selectOperations(plan.Operations, plan.Desired, req.GetProvision(), req.GetBuilds())
+	deploysBuilds := len(req.GetBuilds()) > 0 || len(req.GetRepositoryBuilds()) > 0
+	operations, err := selectOperations(plan.Operations, req.GetProvision(), deploysBuilds)
 	if err != nil {
 		return nil, err
 	}
@@ -88,6 +89,10 @@ func (s *PlanServer) Apply(
 	if err != nil {
 		return nil, err
 	}
+	repositoryBuilds, err := s.repositoryBuilds(ctx, planned, req)
+	if err != nil {
+		return nil, err
+	}
 
 	organizationID, err := s.queries.GetOrganizationIDByWorkspaceID(ctx, planned.env.WorkspaceID)
 	if err != nil {
@@ -96,6 +101,7 @@ func (s *PlanServer) Apply(
 
 	var a *applier
 	var revision int64
+	var started []*planv1.StartedBuild
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
 		if lockErr := lockOrganization(ctx, qtx, planned.env.WorkspaceID); lockErr != nil {
@@ -118,6 +124,7 @@ func (s *PlanServer) Apply(
 		a.desired = plan.Desired
 		a.resolved = plan.Resolved
 		a.builds = builds
+		a.repositoryBuilds = repositoryBuilds
 		a.sources = planned.sources
 		a.keepSavedSources = req.GetKeepSavedSources()
 		a.appDomains = planned.appDomains
@@ -136,11 +143,8 @@ func (s *PlanServer) Apply(
 		if locked != req.GetRevision() {
 			return errRevisionMoved
 		}
-		if _, lockErr := lockResources(
-			ctx,
-			qtx,
-			planned.touchedResources(operations, req.GetBuilds()),
-		); lockErr != nil {
+		built := slices.Concat(slices.Collect(maps.Keys(req.GetBuilds())), req.GetRepositoryBuilds())
+		if _, lockErr := lockResources(ctx, qtx, planned.touchedResources(operations, built)); lockErr != nil {
 			return lockErr
 		}
 		for _, op := range operations {
@@ -151,7 +155,11 @@ func (s *PlanServer) Apply(
 				return opErr
 			}
 		}
-		if buildErr := a.deployBuilds(ctx, qtx); buildErr != nil {
+		var buildErr error
+		if started, buildErr = s.startRepositoryBuilds(ctx, tx, a); buildErr != nil {
+			return buildErr
+		}
+		if buildErr = a.deployBuilds(ctx, qtx); buildErr != nil {
 			return buildErr
 		}
 		for _, resourceID := range a.deleted {
@@ -185,6 +193,7 @@ func (s *PlanServer) Apply(
 		Revision:    revision,
 		Operations:  planOperationsToProto(operations),
 		Deployments: a.started,
+		Builds:      started,
 	}, nil
 }
 
@@ -229,15 +238,15 @@ func checkCreatedResources(
 }
 
 // touchedResources are the existing resources the apply writes: those of the operations it
-// performs and of the services the request deploys from a build.
-func (p *plannedFile) touchedResources(operations []configplan.Operation, builds map[string]string) []uuid.UUID {
-	ids := make([]uuid.UUID, 0, len(operations)+len(builds))
+// performs and of the services it deploys from a build.
+func (p *plannedFile) touchedResources(operations []configplan.Operation, built []string) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(operations)+len(built))
 	for _, op := range operations {
 		if res, exists := p.live.resources[op.Service]; exists {
 			ids = append(ids, res.ID)
 		}
 	}
-	for service := range builds {
+	for _, service := range built {
 		if res, exists := p.live.resources[service]; exists {
 			ids = append(ids, res.ID)
 		}
@@ -245,36 +254,27 @@ func (p *plannedFile) touchedResources(operations []configplan.Operation, builds
 	return ids
 }
 
-// selectOperations returns the named creates, and the named operations that change a repository source.
+// selectOperations returns the plan's operations, or only the creates of the named services when provision names any.
 func selectOperations(
 	operations []configplan.Operation,
-	desired map[string]configplan.State,
 	provision []string,
-	builds map[string]string,
+	deploysBuilds bool,
 ) ([]configplan.Operation, error) {
 	if len(provision) == 0 {
 		return operations, nil
 	}
-	if len(builds) > 0 {
+	if deploysBuilds {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, errProvisionWithBuilds)
 	}
 	var selected []configplan.Operation
 	for _, op := range operations {
-		if !slices.Contains(provision, op.Service) {
-			continue
-		}
-		createsService := op.Kind == configplan.KindCreate
-		savesSource := op.Kind != configplan.KindDelete && configplan.ChangesSource(op)
-		if createsService || savesSource {
+		if op.Kind == configplan.KindCreate && slices.Contains(provision, op.Service) {
 			selected = append(selected, op)
 		}
 	}
 	var refused []*planv1.PlanError
 	for _, service := range provision {
-		created := slices.ContainsFunc(selected, func(op configplan.Operation) bool {
-			return op.Service == service && op.Kind == configplan.KindCreate
-		})
-		if !created && desired[service].Repository == "" {
+		if !slices.ContainsFunc(selected, func(op configplan.Operation) bool { return op.Service == service }) {
 			refused = append(refused, &planv1.PlanError{Service: service, Message: errProvisionNotPlanned.Error()})
 		}
 	}

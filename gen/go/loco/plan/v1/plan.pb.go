@@ -106,16 +106,19 @@ type ApplyRequest struct {
 	// deploys the service from that build's image, whether or not the plan lists an operation
 	// for it.
 	Builds map[string]string `protobuf:"bytes,7,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// provision names services the plan creates, and services the file builds from a GitHub
-	// repository. When it is set, the apply creates only the named new services' resources,
-	// without deployments, saves the named services' repository sources as the file sets them,
-	// and performs no other operation of the plan, so a source service can be built before the
-	// file is applied. Every plan error still refuses the apply. A request sets provision or
-	// builds, not both.
+	// provision names services the plan creates. When it is set, the apply creates only the named
+	// services' resources, without deployments, and performs no other operation of the plan, so a
+	// service built from an upload can be built before the file is applied. Every plan error still
+	// refuses the apply. A request sets provision, or builds and repository_builds, not both.
 	Provision []string         `protobuf:"bytes,8,rep,name=provision,proto3" json:"provision,omitempty"`
 	Commit    *v1.SourceCommit `protobuf:"bytes,9,opt,name=commit,proto3" json:"commit,omitempty"`
 	// keep_saved_sources leaves the saved repository source of each service or job without repo alone.
 	KeepSavedSources bool `protobuf:"varint,10,opt,name=keep_saved_sources,json=keepSavedSources,proto3" json:"keep_saved_sources,omitempty"`
+	// repository_builds names services and jobs the file builds from a GitHub repository. The apply
+	// builds the latest commit of each one's branch, and deploys the service from that build once
+	// it succeeds, whether or not the plan lists an operation for it. A name in builds, or one the
+	// file does not build from a repository, is invalid.
+	RepositoryBuilds []string `protobuf:"bytes,11,rep,name=repository_builds,json=repositoryBuilds,proto3" json:"repository_builds,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -220,6 +223,13 @@ func (x *ApplyRequest) GetKeepSavedSources() bool {
 	return false
 }
 
+func (x *ApplyRequest) GetRepositoryBuilds() []string {
+	if x != nil {
+		return x.RepositoryBuilds
+	}
+	return nil
+}
+
 type ApplyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// revision is the environment revision after the apply.
@@ -227,7 +237,9 @@ type ApplyResponse struct {
 	// operations are the operations performed, in service name order.
 	Operations []*PlanOperation `protobuf:"bytes,2,rep,name=operations,proto3" json:"operations,omitempty"`
 	// deployments are the deployments the apply started, one per service.
-	Deployments   []*StartedDeployment `protobuf:"bytes,3,rep,name=deployments,proto3" json:"deployments,omitempty"`
+	Deployments []*StartedDeployment `protobuf:"bytes,3,rep,name=deployments,proto3" json:"deployments,omitempty"`
+	// builds are the builds the apply started for repository_builds, in service name order.
+	Builds        []*StartedBuild `protobuf:"bytes,4,rep,name=builds,proto3" json:"builds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -283,6 +295,101 @@ func (x *ApplyResponse) GetDeployments() []*StartedDeployment {
 	return nil
 }
 
+func (x *ApplyResponse) GetBuilds() []*StartedBuild {
+	if x != nil {
+		return x.Builds
+	}
+	return nil
+}
+
+// StartedBuild is a build of a repository commit an apply started for a service.
+type StartedBuild struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Service string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
+	BuildId string                 `protobuf:"bytes,2,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
+	// repository is the GitHub repository as OWNER/REPO.
+	Repository string `protobuf:"bytes,3,opt,name=repository,proto3" json:"repository,omitempty"`
+	Branch     string `protobuf:"bytes,4,opt,name=branch,proto3" json:"branch,omitempty"`
+	// commit is the full SHA of the branch's commit the build builds.
+	Commit string `protobuf:"bytes,5,opt,name=commit,proto3" json:"commit,omitempty"`
+	// folder is the build context inside the repository.
+	Folder        string `protobuf:"bytes,6,opt,name=folder,proto3" json:"folder,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartedBuild) Reset() {
+	*x = StartedBuild{}
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartedBuild) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartedBuild) ProtoMessage() {}
+
+func (x *StartedBuild) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartedBuild.ProtoReflect.Descriptor instead.
+func (*StartedBuild) Descriptor() ([]byte, []int) {
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *StartedBuild) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *StartedBuild) GetBuildId() string {
+	if x != nil {
+		return x.BuildId
+	}
+	return ""
+}
+
+func (x *StartedBuild) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *StartedBuild) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *StartedBuild) GetCommit() string {
+	if x != nil {
+		return x.Commit
+	}
+	return ""
+}
+
+func (x *StartedBuild) GetFolder() string {
+	if x != nil {
+		return x.Folder
+	}
+	return ""
+}
+
 // StartedDeployment is a deployment an apply created for a runtime change.
 type StartedDeployment struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -295,7 +402,7 @@ type StartedDeployment struct {
 
 func (x *StartedDeployment) Reset() {
 	*x = StartedDeployment{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[2]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -307,7 +414,7 @@ func (x *StartedDeployment) String() string {
 func (*StartedDeployment) ProtoMessage() {}
 
 func (x *StartedDeployment) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[2]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -320,7 +427,7 @@ func (x *StartedDeployment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartedDeployment.ProtoReflect.Descriptor instead.
 func (*StartedDeployment) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{2}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *StartedDeployment) GetService() string {
@@ -361,7 +468,7 @@ type ApplyRefusal struct {
 
 func (x *ApplyRefusal) Reset() {
 	*x = ApplyRefusal{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[3]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -373,7 +480,7 @@ func (x *ApplyRefusal) String() string {
 func (*ApplyRefusal) ProtoMessage() {}
 
 func (x *ApplyRefusal) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[3]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -386,7 +493,7 @@ func (x *ApplyRefusal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyRefusal.ProtoReflect.Descriptor instead.
 func (*ApplyRefusal) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{3}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ApplyRefusal) GetErrors() []*PlanError {
@@ -430,7 +537,7 @@ type PlanRequest struct {
 
 func (x *PlanRequest) Reset() {
 	*x = PlanRequest{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[4]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -442,7 +549,7 @@ func (x *PlanRequest) String() string {
 func (*PlanRequest) ProtoMessage() {}
 
 func (x *PlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[4]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -455,7 +562,7 @@ func (x *PlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanRequest.ProtoReflect.Descriptor instead.
 func (*PlanRequest) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{4}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PlanRequest) GetFile() []byte {
@@ -497,7 +604,7 @@ type PlanResponse struct {
 
 func (x *PlanResponse) Reset() {
 	*x = PlanResponse{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[5]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -509,7 +616,7 @@ func (x *PlanResponse) String() string {
 func (*PlanResponse) ProtoMessage() {}
 
 func (x *PlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[5]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -522,7 +629,7 @@ func (x *PlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanResponse.ProtoReflect.Descriptor instead.
 func (*PlanResponse) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{5}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PlanResponse) GetRevision() int64 {
@@ -570,7 +677,7 @@ type PlanOperation struct {
 
 func (x *PlanOperation) Reset() {
 	*x = PlanOperation{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[6]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -582,7 +689,7 @@ func (x *PlanOperation) String() string {
 func (*PlanOperation) ProtoMessage() {}
 
 func (x *PlanOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[6]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -595,7 +702,7 @@ func (x *PlanOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanOperation.ProtoReflect.Descriptor instead.
 func (*PlanOperation) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{6}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PlanOperation) GetKind() PlanOperationKind {
@@ -653,7 +760,7 @@ type FieldChange struct {
 
 func (x *FieldChange) Reset() {
 	*x = FieldChange{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[7]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +772,7 @@ func (x *FieldChange) String() string {
 func (*FieldChange) ProtoMessage() {}
 
 func (x *FieldChange) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[7]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -678,7 +785,7 @@ func (x *FieldChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FieldChange.ProtoReflect.Descriptor instead.
 func (*FieldChange) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{7}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *FieldChange) GetPath() string {
@@ -715,7 +822,7 @@ type PlanError struct {
 
 func (x *PlanError) Reset() {
 	*x = PlanError{}
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[8]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +834,7 @@ func (x *PlanError) String() string {
 func (*PlanError) ProtoMessage() {}
 
 func (x *PlanError) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_plan_v1_plan_proto_msgTypes[8]
+	mi := &file_loco_plan_v1_plan_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +847,7 @@ func (x *PlanError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanError.ProtoReflect.Descriptor instead.
 func (*PlanError) Descriptor() ([]byte, []int) {
-	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{8}
+	return file_loco_plan_v1_plan_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PlanError) GetService() string {
@@ -768,7 +875,7 @@ var File_loco_plan_v1_plan_proto protoreflect.FileDescriptor
 
 const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x17loco/plan/v1/plan.proto\x12\floco.plan.v1\x1a\x1bbuf/validate/validate.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1floco/resource/v1/resource.proto\"\x87\x05\n" +
+	"\x17loco/plan/v1/plan.proto\x12\floco.plan.v1\x1a\x1bbuf/validate/validate.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1floco/resource/v1/resource.proto\"\xc8\x05\n" +
 	"\fApplyRequest\x12\x1f\n" +
 	"\x04file\x18\x01 \x01(\fB\v\xbaH\bz\x06\x10\x01\x18\x80\x80@R\x04file\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x1a\n" +
@@ -780,19 +887,30 @@ const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\tprovision\x18\b \x03(\tB\x12\xbaH\x0f\x92\x01\f\x10d\x18\x01\"\x06r\x04\x10\x01\x18?R\tprovision\x128\n" +
 	"\x06commit\x18\t \x01(\v2 .loco.deployment.v1.SourceCommitR\x06commit\x12,\n" +
 	"\x12keep_saved_sources\x18\n" +
-	" \x01(\bR\x10keepSavedSources\x1a9\n" +
+	" \x01(\bR\x10keepSavedSources\x12?\n" +
+	"\x11repository_builds\x18\v \x03(\tB\x12\xbaH\x0f\x92\x01\f\x10d\x18\x01\"\x06r\x04\x10\x01\x18?R\x10repositoryBuilds\x1a9\n" +
 	"\vImagesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a9\n" +
 	"\vBuildsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xab\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xdf\x01\n" +
 	"\rApplyResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12;\n" +
 	"\n" +
 	"operations\x18\x02 \x03(\v2\x1b.loco.plan.v1.PlanOperationR\n" +
 	"operations\x12A\n" +
-	"\vdeployments\x18\x03 \x03(\v2\x1f.loco.plan.v1.StartedDeploymentR\vdeployments\"l\n" +
+	"\vdeployments\x18\x03 \x03(\v2\x1f.loco.plan.v1.StartedDeploymentR\vdeployments\x122\n" +
+	"\x06builds\x18\x04 \x03(\v2\x1a.loco.plan.v1.StartedBuildR\x06builds\"\xab\x01\n" +
+	"\fStartedBuild\x12\x18\n" +
+	"\aservice\x18\x01 \x01(\tR\aservice\x12\x19\n" +
+	"\bbuild_id\x18\x02 \x01(\tR\abuildId\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x03 \x01(\tR\n" +
+	"repository\x12\x16\n" +
+	"\x06branch\x18\x04 \x01(\tR\x06branch\x12\x16\n" +
+	"\x06commit\x18\x05 \x01(\tR\x06commit\x12\x16\n" +
+	"\x06folder\x18\x06 \x01(\tR\x06folder\"l\n" +
 	"\x11StartedDeployment\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x12#\n" +
 	"\rdeployment_id\x18\x03 \x01(\tR\fdeploymentId\x12\x18\n" +
@@ -857,49 +975,51 @@ func file_loco_plan_v1_plan_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_plan_v1_plan_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_plan_v1_plan_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_loco_plan_v1_plan_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_loco_plan_v1_plan_proto_goTypes = []any{
 	(PlanOperationKind)(0),    // 0: loco.plan.v1.PlanOperationKind
 	(*ApplyRequest)(nil),      // 1: loco.plan.v1.ApplyRequest
 	(*ApplyResponse)(nil),     // 2: loco.plan.v1.ApplyResponse
-	(*StartedDeployment)(nil), // 3: loco.plan.v1.StartedDeployment
-	(*ApplyRefusal)(nil),      // 4: loco.plan.v1.ApplyRefusal
-	(*PlanRequest)(nil),       // 5: loco.plan.v1.PlanRequest
-	(*PlanResponse)(nil),      // 6: loco.plan.v1.PlanResponse
-	(*PlanOperation)(nil),     // 7: loco.plan.v1.PlanOperation
-	(*FieldChange)(nil),       // 8: loco.plan.v1.FieldChange
-	(*PlanError)(nil),         // 9: loco.plan.v1.PlanError
-	nil,                       // 10: loco.plan.v1.ApplyRequest.ImagesEntry
-	nil,                       // 11: loco.plan.v1.ApplyRequest.BuildsEntry
-	nil,                       // 12: loco.plan.v1.ApplyRefusal.ImagesEntry
-	nil,                       // 13: loco.plan.v1.PlanResponse.ImagesEntry
-	(*v1.SourceCommit)(nil),   // 14: loco.deployment.v1.SourceCommit
-	(v11.ResourceType)(0),     // 15: loco.resource.v1.ResourceType
+	(*StartedBuild)(nil),      // 3: loco.plan.v1.StartedBuild
+	(*StartedDeployment)(nil), // 4: loco.plan.v1.StartedDeployment
+	(*ApplyRefusal)(nil),      // 5: loco.plan.v1.ApplyRefusal
+	(*PlanRequest)(nil),       // 6: loco.plan.v1.PlanRequest
+	(*PlanResponse)(nil),      // 7: loco.plan.v1.PlanResponse
+	(*PlanOperation)(nil),     // 8: loco.plan.v1.PlanOperation
+	(*FieldChange)(nil),       // 9: loco.plan.v1.FieldChange
+	(*PlanError)(nil),         // 10: loco.plan.v1.PlanError
+	nil,                       // 11: loco.plan.v1.ApplyRequest.ImagesEntry
+	nil,                       // 12: loco.plan.v1.ApplyRequest.BuildsEntry
+	nil,                       // 13: loco.plan.v1.ApplyRefusal.ImagesEntry
+	nil,                       // 14: loco.plan.v1.PlanResponse.ImagesEntry
+	(*v1.SourceCommit)(nil),   // 15: loco.deployment.v1.SourceCommit
+	(v11.ResourceType)(0),     // 16: loco.resource.v1.ResourceType
 }
 var file_loco_plan_v1_plan_proto_depIdxs = []int32{
-	10, // 0: loco.plan.v1.ApplyRequest.images:type_name -> loco.plan.v1.ApplyRequest.ImagesEntry
-	11, // 1: loco.plan.v1.ApplyRequest.builds:type_name -> loco.plan.v1.ApplyRequest.BuildsEntry
-	14, // 2: loco.plan.v1.ApplyRequest.commit:type_name -> loco.deployment.v1.SourceCommit
-	7,  // 3: loco.plan.v1.ApplyResponse.operations:type_name -> loco.plan.v1.PlanOperation
-	3,  // 4: loco.plan.v1.ApplyResponse.deployments:type_name -> loco.plan.v1.StartedDeployment
-	9,  // 5: loco.plan.v1.ApplyRefusal.errors:type_name -> loco.plan.v1.PlanError
-	7,  // 6: loco.plan.v1.ApplyRefusal.unconfirmed:type_name -> loco.plan.v1.PlanOperation
-	12, // 7: loco.plan.v1.ApplyRefusal.images:type_name -> loco.plan.v1.ApplyRefusal.ImagesEntry
-	7,  // 8: loco.plan.v1.PlanResponse.operations:type_name -> loco.plan.v1.PlanOperation
-	9,  // 9: loco.plan.v1.PlanResponse.errors:type_name -> loco.plan.v1.PlanError
-	13, // 10: loco.plan.v1.PlanResponse.images:type_name -> loco.plan.v1.PlanResponse.ImagesEntry
-	0,  // 11: loco.plan.v1.PlanOperation.kind:type_name -> loco.plan.v1.PlanOperationKind
-	8,  // 12: loco.plan.v1.PlanOperation.changes:type_name -> loco.plan.v1.FieldChange
-	15, // 13: loco.plan.v1.PlanOperation.type:type_name -> loco.resource.v1.ResourceType
-	5,  // 14: loco.plan.v1.PlanService.Plan:input_type -> loco.plan.v1.PlanRequest
-	1,  // 15: loco.plan.v1.PlanService.Apply:input_type -> loco.plan.v1.ApplyRequest
-	6,  // 16: loco.plan.v1.PlanService.Plan:output_type -> loco.plan.v1.PlanResponse
-	2,  // 17: loco.plan.v1.PlanService.Apply:output_type -> loco.plan.v1.ApplyResponse
-	16, // [16:18] is the sub-list for method output_type
-	14, // [14:16] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	11, // 0: loco.plan.v1.ApplyRequest.images:type_name -> loco.plan.v1.ApplyRequest.ImagesEntry
+	12, // 1: loco.plan.v1.ApplyRequest.builds:type_name -> loco.plan.v1.ApplyRequest.BuildsEntry
+	15, // 2: loco.plan.v1.ApplyRequest.commit:type_name -> loco.deployment.v1.SourceCommit
+	8,  // 3: loco.plan.v1.ApplyResponse.operations:type_name -> loco.plan.v1.PlanOperation
+	4,  // 4: loco.plan.v1.ApplyResponse.deployments:type_name -> loco.plan.v1.StartedDeployment
+	3,  // 5: loco.plan.v1.ApplyResponse.builds:type_name -> loco.plan.v1.StartedBuild
+	10, // 6: loco.plan.v1.ApplyRefusal.errors:type_name -> loco.plan.v1.PlanError
+	8,  // 7: loco.plan.v1.ApplyRefusal.unconfirmed:type_name -> loco.plan.v1.PlanOperation
+	13, // 8: loco.plan.v1.ApplyRefusal.images:type_name -> loco.plan.v1.ApplyRefusal.ImagesEntry
+	8,  // 9: loco.plan.v1.PlanResponse.operations:type_name -> loco.plan.v1.PlanOperation
+	10, // 10: loco.plan.v1.PlanResponse.errors:type_name -> loco.plan.v1.PlanError
+	14, // 11: loco.plan.v1.PlanResponse.images:type_name -> loco.plan.v1.PlanResponse.ImagesEntry
+	0,  // 12: loco.plan.v1.PlanOperation.kind:type_name -> loco.plan.v1.PlanOperationKind
+	9,  // 13: loco.plan.v1.PlanOperation.changes:type_name -> loco.plan.v1.FieldChange
+	16, // 14: loco.plan.v1.PlanOperation.type:type_name -> loco.resource.v1.ResourceType
+	6,  // 15: loco.plan.v1.PlanService.Plan:input_type -> loco.plan.v1.PlanRequest
+	1,  // 16: loco.plan.v1.PlanService.Apply:input_type -> loco.plan.v1.ApplyRequest
+	7,  // 17: loco.plan.v1.PlanService.Plan:output_type -> loco.plan.v1.PlanResponse
+	2,  // 18: loco.plan.v1.PlanService.Apply:output_type -> loco.plan.v1.ApplyResponse
+	17, // [17:19] is the sub-list for method output_type
+	15, // [15:17] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_loco_plan_v1_plan_proto_init() }
@@ -913,7 +1033,7 @@ func file_loco_plan_v1_plan_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_plan_v1_plan_proto_rawDesc), len(file_loco_plan_v1_plan_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

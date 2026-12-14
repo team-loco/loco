@@ -16,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -33,25 +34,27 @@ const (
 
 var errNoBuildToDeploy = errors.New("the service has no build to deploy")
 
-// applier performs the operations of one plan inside one transaction. builds are the builds the
-// request named per service; deployed records the services the operations have deployed;
+// applier performs the operations of one plan inside one transaction. builds are the builds it
+// deploys per service; repositoryBuilds are the services whose builds start after the operations,
+// which deploy them only then; deployed records the services the operations have deployed;
 // provisioning creates services without deploying them.
 type applier struct {
-	regionTargets  *resourcev1.RegionTargets
-	env            genDb.Environment
-	organizationID uuid.UUID
-	partial        string
-	live           liveEnvironment
-	desired        map[string]configplan.State
-	resolved       map[string]varref.Resolved
-	builds         map[string]*deploymentv1.BuildSource
-	deployed       map[string]bool
-	appDomains     []string
-	defaults       servicedefaults.Defaults
-	started        []*planv1.StartedDeployment
-	provisioning   bool
-	silentAfter    time.Duration
-	commit         *deploymentv1.SourceCommit
+	regionTargets    *resourcev1.RegionTargets
+	env              genDb.Environment
+	organizationID   uuid.UUID
+	partial          string
+	live             liveEnvironment
+	desired          map[string]configplan.State
+	resolved         map[string]varref.Resolved
+	builds           map[string]*deploymentv1.BuildSource
+	repositoryBuilds map[string]githubapp.Commit
+	deployed         map[string]bool
+	appDomains       []string
+	defaults         servicedefaults.Defaults
+	started          []*planv1.StartedDeployment
+	provisioning     bool
+	silentAfter      time.Duration
+	commit           *deploymentv1.SourceCommit
 	// sources are the file's resolved repositories; nil leaves saved sources alone.
 	sources map[configplan.Source]configplan.SourceResult
 	// keepSavedSources leaves the saved source of each service without a repository alone.
@@ -81,9 +84,6 @@ func newApplier(
 }
 
 func (a *applier) apply(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
-	if a.provisioning && op.Kind != configplan.KindCreate {
-		return a.provisionSource(ctx, qtx, op)
-	}
 	switch op.Kind {
 	case configplan.KindCreate:
 		return a.create(ctx, qtx, op)
@@ -140,6 +140,7 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if err != nil {
 		return fmt.Errorf("get resource: %w", err)
 	}
+	a.live.resources[op.Service] = res
 	if sourceErr := a.syncSource(ctx, qtx, res, op.Desired); sourceErr != nil {
 		return sourceErr
 	}
@@ -163,10 +164,19 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	}); eventErr != nil {
 		return eventErr
 	}
-	if op.NeedsDeploy || a.provisioning {
+	if a.defersDeploy(op) {
 		return nil
 	}
 	return a.deploy(ctx, qtx, res, op.Desired, regions)
+}
+
+// defersDeploy reports whether the operation leaves its service undeployed: provisioning deploys
+// nothing, a repository build deploys the service after the operations, and a source service
+// without a build waits for one.
+func (a *applier) defersDeploy(op configplan.Operation) bool {
+	_, building := a.repositoryBuilds[op.Service]
+	unbuilt := op.NeedsDeploy && a.builds[op.Service] == nil
+	return a.provisioning || building || unbuilt
 }
 
 func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {

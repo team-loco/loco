@@ -9,10 +9,9 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 
-	"github.com/team-loco/loco/cmd/internal/sourcebuild"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
-	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
+	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpc"
 )
@@ -67,25 +66,12 @@ func installationRequired(ctx context.Context, t cmdutil.Target, cause error, ou
 	return errRepoNotInstalled
 }
 
-// buildFromRepo builds the branch the apply saved as the target's source in the environment.
-func buildFromRepo(ctx context.Context, t cmdutil.Target, target buildTarget, out io.Writer) (*buildv1.Build, error) {
-	res, err := t.Service(ctx, target.name)
-	if err != nil {
-		return nil, err
+// writeRepositoryBuilds names the commit each repository build of the apply builds.
+func writeRepositoryBuilds(out io.Writer, builds []*planv1.StartedBuild) {
+	for _, build := range builds {
+		fmt.Fprintf(out, "%s: building %s %s at %s in %s\n", build.GetService(), build.GetRepository(),
+			build.GetBranch(), build.GetCommit()[:min(shortSHA, len(build.GetCommit()))], build.GetFolder())
 	}
-	created, err := t.Clients.Build.CreateGitHubBuild(ctx, &buildv1.CreateGitHubBuildRequest{
-		ResourceId: res.GetId(), EnvironmentId: t.Environment.GetId(),
-	})
-	if unavailable := sourcebuild.BuildsUnavailable(err); unavailable != nil {
-		return nil, unavailable
-	}
-	if err != nil {
-		return nil, fmt.Errorf("build %s from %s: %w", target.name, target.repo, err)
-	}
-	build := created.GetBuild()
-	fmt.Fprintf(out, "%s: building %s %s at %s in %s\n", target.name, build.GetGitRepository(), build.GetGitBranch(),
-		build.GetGitCommit()[:min(shortSHA, len(build.GetGitCommit()))], build.GetContext())
-	return build, nil
 }
 
 func connectMessage(err error) string {

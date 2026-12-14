@@ -474,17 +474,16 @@ func checkBuilt(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string
 	if len(api.platform.applies) == 0 {
 		ts.Fatalf("fakeapi: Apply was not called")
 	}
-	last := api.platform.applies[len(api.platform.applies)-1]
-	buildID, named := last.GetBuilds()[args[1]]
+	buildID, named := api.platform.deployedBuilds[args[1]]
 	if neg {
 		if named {
-			ts.Fatalf("fakeapi: the last apply named build %s for %s", buildID, args[1])
+			ts.Fatalf("fakeapi: the last apply deployed build %s for %s", buildID, args[1])
 		}
 		return
 	}
 	build := api.findBuild(buildID)
 	if !named || build == nil {
-		ts.Fatalf("fakeapi: the last apply named no build for %s: %v", args[1], last.GetBuilds())
+		ts.Fatalf("fakeapi: the last apply deployed no build for %s: %v", args[1], api.platform.deployedBuilds)
 	}
 	builder := railpackBuilder
 	if build.DockerfilePath != nil {

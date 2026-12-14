@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/internal/locofile"
 )
 
@@ -28,11 +29,13 @@ type Source struct {
 	Branch string
 }
 
-// SourceResult is a Source resolved through an installation of the organization, or why it was not.
+// SourceResult is a Source resolved through an installation of the organization, with the
+// branch's latest commit, or why it was not.
 type SourceResult struct {
 	Repository     string
 	Branch         string
 	InstallationID int64
+	Commit         githubapp.Commit
 	Err            error
 }
 
@@ -69,16 +72,5 @@ func insideRepository(path string) bool {
 	}
 	return !slices.ContainsFunc(strings.Split(path, "/"), func(segment string) bool {
 		return segment == "" || segment == "." || segment == ".."
-	})
-}
-
-// ChangesSource reports whether an operation changes the repository, branch, folder or Dockerfile.
-func ChangesSource(op Operation) bool {
-	return slices.ContainsFunc(op.Changes, func(change Change) bool {
-		switch change.Path {
-		case pathRepo, pathBranch, pathContext, pathDockerfile:
-			return true
-		}
-		return false
 	})
 }

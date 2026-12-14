@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/cmd/internal/gitsource"
+	"github.com/team-loco/loco/cmd/internal/sourcebuild"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 
 	"charm.land/lipgloss/v2"
@@ -45,8 +46,10 @@ type applyRequest struct {
 	confirm   confirmations
 	builds    map[string]string
 	provision []string
-	commit    gitsource.Commit
-	keepSaved bool
+	// repositoryBuilds are the services the API builds from their repository before deploying them.
+	repositoryBuilds []string
+	commit           gitsource.Commit
+	keepSaved        bool
 }
 
 type confirmations struct {
@@ -209,11 +212,15 @@ func requestApply(ctx context.Context, apply applyRequest) (*planv1.ApplyRespons
 		Images:             apply.images,
 		Builds:             apply.builds,
 		Provision:          apply.provision,
+		RepositoryBuilds:   apply.repositoryBuilds,
 		Commit:             commit,
 		KeepSavedSources:   apply.keepSaved,
 	}
 
 	resp, err := apply.target.Clients.Plan.Apply(ctx, req)
+	if unavailable := sourcebuild.BuildsUnavailable(err); unavailable != nil {
+		return nil, unavailable
+	}
 	if err != nil {
 		connectErr, isConnect := errors.AsType[*connect.Error](err)
 		if isConnect && connectErr.Code() == connect.CodeFailedPrecondition {
