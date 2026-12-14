@@ -22,7 +22,9 @@ test("workspace allocation sorting resets paging and resource search preserves w
 			getOrgLimits: () => ({}),
 			listOrgMembers: () => ({ members: [] }),
 		})
-		.on(WorkspaceService, { getWorkspace: () => ({ workspace: { id: "ws-0", orgId: "org-1", name: "shared" } }) })
+		.on(WorkspaceService, {
+			getWorkspace: () => ({ workspace: { id: "ws-0", orgId: "org-1", name: "shared", resourceCount: 1 } }),
+		})
 		.on(EnvironmentService, {
 			listEnvironments: () => ({ environments: [{ id: "env-1", name: "production", slug: "production" }] }),
 		})

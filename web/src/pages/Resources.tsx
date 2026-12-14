@@ -2,6 +2,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
@@ -39,15 +40,15 @@ export function Resources() {
 	const grants = useMyScopes().resourceGrants(orgId, workspaceId);
 	const scoped = grants !== undefined && grants !== "workspace";
 	const counted = useQuery(
-		listWorkspaceResources,
-		{ workspaceId, pageSize: 1, includeTotalCount: true },
+		getWorkspace,
+		{ workspaceId },
 		{
 			enabled: grants === "workspace" && workspaceId !== "",
 			refetchInterval: TOTAL_POLL_MS,
 		},
 	);
 	const granted = useTanstackQuery({
-		...useWorkspaceResourcesOptions(orgId, workspaceId),
+		...useWorkspaceResourcesOptions(workspaceId),
 		enabled: scoped,
 	});
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
@@ -58,9 +59,14 @@ export function Resources() {
 	const usage =
 		loading || scoped || counted.error !== null
 			? null
-			: limitUsage(counted.data?.totalCount ?? 0, limits?.resourcesPerWorkspace, "resources", "workspace");
+			: limitUsage(
+					counted.data?.workspace?.resourceCount ?? 0,
+					limits?.resourcesPerWorkspace,
+					"resources",
+					"workspace",
+				);
 	const createBlocked = limitReason(usage);
-	const total = (counted.data?.totalCount ?? 0) + drafts.length;
+	const total = (counted.data?.workspace?.resourceCount ?? 0) + drafts.length;
 	const { [DRAFT_PARAM]: draftId } = params;
 	const envParam = active === undefined ? {} : { env: active.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
@@ -68,7 +74,14 @@ export function Resources() {
 
 	const body = (() => {
 		if (data.error !== null) {
-			return <ErrorState error={data.error} what="resources" rpc={listWorkspaceResources} onRetry={data.refetch} />;
+			return (
+				<ErrorState
+					error={data.error}
+					what="resources"
+					rpc={scoped ? listWorkspaceResources : getWorkspace}
+					onRetry={data.refetch}
+				/>
+			);
 		}
 		if (loading) {
 			return (

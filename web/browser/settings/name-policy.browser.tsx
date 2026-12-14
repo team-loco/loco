@@ -22,6 +22,26 @@ test("renaming waits for names and rejects a case-insensitive duplicate without 
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
 
+test("a name clash is found by asking the server for the typed name, whatever the workspace size", async () => {
+	const fixture = settingsFixture();
+	const taken = { ...fixture.state.resource, id: "res-taken", name: "Taken Name", slug: "taken-name" };
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources: request.query !== "" && taken.name.toLowerCase().includes(request.query.toLowerCase()) ? [taken] : [],
+		}),
+	});
+	await renderResource(fixture);
+	await field("Name").fill("taken name");
+	const save = page.getByRole("button", { name: "Save", exact: true });
+	await expect.element(save).toBeEnabled();
+	await save.click();
+	await expect.element(page.getByText("taken name already exists in this workspace", { exact: true })).toBeVisible();
+	const queries = fixture.api.requests(ResourceService, "listWorkspaceResources").map((request) => request.query);
+	expect(queries).not.toContain("");
+	expect(queries).toContain("taken name");
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
 test("deployment policy validates seconds, reports server bounds and changes without a deployment", async () => {
 	const fixture = settingsFixture();
 	let reject = true;

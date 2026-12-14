@@ -41,7 +41,7 @@ export function shellApi() {
 			listOrgPeople: () => ({ people: [] }),
 		})
 		.on(WorkspaceService, {
-			getWorkspace: () => ({ workspace: { id: workspaceId, orgId, name: "shared" } }),
+			getWorkspace: () => ({ workspace: { id: workspaceId, orgId, name: "shared", resourceCount: resources.length } }),
 			listOrgWorkspaces: () => ({ workspaces: [{ id: workspaceId, orgId, name: "shared" }] }),
 		})
 		.on(EnvironmentService, {

@@ -1,5 +1,5 @@
 import { useMutation, useTransport } from "@connectrpc/connect-query";
-import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
 	ArrowLeftIcon,
 	CalendarIcon,
@@ -41,7 +41,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { useWidth } from "@/hooks/useWidth";
-import { workspaceResourcesKey, workspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { workspaceResourcesKey } from "@/hooks/workspace-resources";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { deploymentImage, deploymentRegions, getJobSpec, principalLabel } from "@/lib/deployment-utils";
 import { windowValues } from "@/lib/obs-time";
@@ -120,11 +120,6 @@ export function JobPage({
 			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
 		},
 	});
-	const resourcesQuery = useTanstackQuery({
-		...workspaceResourcesOptions(transport, activeWorkspaceId ?? "", "workspace"),
-		enabled: activeWorkspaceId !== null,
-		refetchOnMount: false,
-	});
 
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const environment = environmentStatus(resource, environmentId);
@@ -154,14 +149,6 @@ export function JobPage({
 	const runLogsLink = (id: string, from: number, to: number) => logsLink(runLogQuery(id), { from, to });
 	const buildLogsHref = (buildId: string, build?: Build) =>
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
-	const switcher = hasWs
-		? (resourcesQuery.data?.resources ?? []).map((r) => ({
-				id: r.id,
-				name: r.name,
-				description: r.description ?? "",
-				status: environmentStatus(r, environmentId)?.status,
-			}))
-		: [];
 	const regionNames = regions.map((r) => r.name);
 	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], [], regions);
 	const rollbackOptions = (target: Deployment) => rollbackChoices(target, regions, specDeployments);
@@ -234,7 +221,12 @@ export function JobPage({
 							>
 								{resource.name}
 							</h1>
-							<Switcher items={switcher} currentId={resource.id} offset={titleWidth + 4} />
+							<Switcher
+								workspaceId={resource.workspaceId}
+								environmentId={envId}
+								currentId={resource.id}
+								offset={titleWidth + 4}
+							/>
 						</div>
 						<span
 							data-slot="job-type"

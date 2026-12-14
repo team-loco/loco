@@ -5,7 +5,6 @@ import { EntityType } from "@gen/loco/token/v1/token_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
 
 import { entityNode } from "./model";
 import type { EntityNode } from "./model";
@@ -90,32 +89,18 @@ export function useAccessChoices({
 			.toSorted((a, b) => exact(a) - exact(b))
 			.slice(0, SEARCHED_WORKSPACES);
 	})();
-	const grants = targets.map((w) => scopes.resourceGrants(w.parent?.id ?? orgId, w.id));
-
 	const resourceQueries = useQueries({
-		queries: targets.map((w, i) => {
-			const granted = grants[i];
-			if (granted === undefined || granted === "workspace") {
-				return {
-					...createQueryOptions(
-						listWorkspaceResources,
-						{ workspaceId: w.id, pageSize: CHOICE_PAGE, query: resText, includeTotalCount: true },
-						{ transport },
-					),
-					enabled: granted !== undefined,
-				};
-			}
-			return workspaceResourcesOptions(transport, w.id, granted);
-		}),
+		queries: targets.map((w) =>
+			createQueryOptions(
+				listWorkspaceResources,
+				{ workspaceId: w.id, pageSize: CHOICE_PAGE, query: resText, includeTotalCount: true },
+				{ transport },
+			),
+		),
 	});
-	const resources = targets.flatMap((w, i) => {
-		const listedResources = resourceQueries[i]?.data?.resources ?? [];
-		// A caller who cannot read the workspace gets just its granted resources, searched here.
-		const matching = Array.isArray(grants[i])
-			? listedResources.filter((r) => r.name.toLowerCase().includes(resText.toLowerCase()))
-			: listedResources;
-		return matching.map((r) => entityNode(EntityType.RESOURCE, r.id, r.name, w));
-	});
+	const resources = targets.flatMap((w, i) =>
+		(resourceQueries[i]?.data?.resources ?? []).map((r) => entityNode(EntityType.RESOURCE, r.id, r.name, w)),
+	);
 	const resourcesMore = [searchesOrg ? orgResQuery.data : undefined, ...resourceQueries.map((q) => q.data)].reduce(
 		(sum, page) => sum + (page === undefined ? 0 : Math.max(0, page.totalCount - page.resources.length)),
 		0,

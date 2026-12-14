@@ -154,37 +154,49 @@ test("resource activity opens and closes through the URL, image builds are empty
 		.toHaveTextContent("30m ago");
 });
 
-for (const many of [false, true])
-	test(`resource switcher identifies the current resource and filters only large lists (${String(many)})`, async () => {
-		const fixture = resourceFixture();
-		const resources = [fixture.state.resource];
-		if (many)
-			for (const fruit of ["pear", "apple", "mango", "plum", "fig", "kiwi", "lime", "date"])
-				resources.push(create(ResourceSchema, { id: fruit, name: `zzq-${fruit}` }));
-		fixture.api.on(ResourceService, { listWorkspaceResources: () => ({ resources }) });
-		await renderResource(fixture);
-		await page.getByRole("button", { name: "Switch resource", exact: true }).click();
-		const current = page.getByRole("option", { name: /^Public Shop/ });
-		await expect.element(current.getByText("Ranks products for each shopper", { exact: true })).toBeVisible();
-		await expect.element(current.getByText("Current resource", { exact: true })).toBeInTheDocument();
-		await expect.element(current).toHaveAttribute("data-checked", "true");
-		const filter = page.getByPlaceholder("Filter resources", { exact: true });
-		if (!many) {
-			await expect.element(filter).not.toBeInTheDocument();
-			return;
-		}
-		const names = page
-			.getByRole("option")
-			.elements()
-			.map((el) => el.textContent.split("Ranks")[0]);
-		expect(names).toHaveLength(9);
-		expect(names).toEqual(names.toSorted());
-		await filter.fill("zzq-ma");
-		await expect.element(page.getByRole("option")).toHaveLength(1);
-		await expect.element(page.getByRole("option", { name: "zzq-mango", exact: true })).toBeVisible();
-		await filter.fill("zzq-none");
-		await expect.element(page.getByText("No resources match.", { exact: true })).toBeVisible();
+test("the resource switcher lists the workspace's resources and has no filter when they all fit", async () => {
+	const fixture = resourceFixture();
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: [fixture.state.resource] }),
 	});
+	await renderResource(fixture);
+	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
+	const current = page.getByRole("option", { name: /^Public Shop/ });
+	await expect.element(current.getByText("Ranks products for each shopper", { exact: true })).toBeVisible();
+	await expect.element(current.getByText("Current resource", { exact: true })).toBeInTheDocument();
+	await expect.element(current).toHaveAttribute("data-checked", "true");
+	await expect.element(page.getByPlaceholder("Filter resources", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a long resource list shows its first page and the filter finds a resource beyond it on the server", async () => {
+	const fixture = resourceFixture();
+	const many = Array.from({ length: 30 }, (_, i) =>
+		create(ResourceSchema, {
+			id: `zzq-${String(i)}`,
+			name: `zzq-${String(i).padStart(2, "0")}`,
+		}),
+	);
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: (request) => {
+			const matching = many.filter((r) => r.name.includes(request.query));
+			return {
+				resources: matching.slice(0, request.pageSize),
+				nextPageToken: matching.length > request.pageSize ? "more" : "",
+			};
+		},
+	});
+	await renderResource(fixture);
+	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
+	await expect.element(page.getByRole("option", { name: "zzq-00", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: "zzq-29", exact: true })).not.toBeInTheDocument();
+	const filter = page.getByPlaceholder("Filter resources", { exact: true });
+	await filter.fill("zzq-29");
+	await expect.element(page.getByRole("option")).toHaveLength(1);
+	await expect.element(page.getByRole("option", { name: "zzq-29", exact: true })).toBeVisible();
+	expect(fixture.api.requests(ResourceService, "listWorkspaceResources").at(-1)).toMatchObject({ query: "zzq-29" });
+	await filter.fill("zzq-none");
+	await expect.element(page.getByText("No resources match.", { exact: true })).toBeVisible();
+});
 
 test("restart cancellation sends nothing, confirmation sends the source once and failure is shown", async () => {
 	const fixture = resourceFixture();

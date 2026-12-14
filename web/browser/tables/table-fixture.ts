@@ -92,6 +92,7 @@ export function tableApi() {
 					id: "wks-1",
 					orgId: "org-1",
 					name: "shared",
+					resourceCount: 2,
 					effectiveRetention: { logDays: 7, metricDays: 7, traceDays: 7 },
 				},
 			}),

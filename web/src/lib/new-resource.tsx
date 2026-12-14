@@ -82,8 +82,13 @@ export function commandText(entries: readonly string[]): string {
 	return entries.join("\n");
 }
 
+/** The name an image suggests before any clash is resolved. */
+export function suggestedName(image: string): string {
+	return slug(parseImage(image.trim()).repository);
+}
+
 export function nameFromImage(image: string, taken: ReadonlySet<string>): string {
-	const base = slug(parseImage(image.trim()).repository);
+	const base = suggestedName(image);
 	if (base === "") return "";
 	let name = base;
 	for (let i = 2; taken.has(name); i++) name = `${base}-${i.toString()}`;

@@ -21,10 +21,10 @@ export function resourcesPollMs(resources: readonly Resource[] | undefined): num
 }
 
 /** The workspace's resources the caller can read, polled faster while one rolls out. */
-export function usePollingWorkspaceResources(orgId: string | null, workspaceId: string | null, enabled = true) {
+export function usePollingWorkspaceResources(workspaceId: string | null, enabled = true) {
 	return useQuery({
-		...useWorkspaceResourcesOptions(orgId ?? "", workspaceId ?? ""),
-		enabled: enabled && orgId !== null && workspaceId !== null,
+		...useWorkspaceResourcesOptions(workspaceId ?? ""),
+		enabled: enabled && workspaceId !== null,
 		refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
 	});
 }

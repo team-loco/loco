@@ -12,6 +12,7 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceSchema, ResourceService, ResourceType, RegionAvailability } from "@gen/loco/resource/v1/resource_pb";
 import { draftsKey, type Draft } from "@/lib/drafts";
@@ -81,11 +82,25 @@ export function serviceFixture() {
 	const api = dashboardApi();
 	const stream = api.hold<never>();
 	api
+		.on(WorkspaceService, {
+			getWorkspace: () => ({
+				workspace: {
+					id: WORKSPACE,
+					orgId: ORG,
+					name: "shared",
+					resourceCount: state.resources.length,
+					effectiveRetention: { logDays: 7, metricDays: 7, traceDays: 7 },
+				},
+			}),
+		})
 		.on(ConfigService, { getConfig: () => config })
 		.on(ResourceService, {
 			listRegions: () => ({ regions: regionInventory }),
 			listWorkspaceResources: (request) => {
-				const resources = state.resources.filter((item) => item.type === request.type);
+				const resources = state.resources.filter(
+					(item) =>
+						item.type === request.type && (item.name.includes(request.query) || item.slug.includes(request.query)),
+				);
 				return { resources, totalCount: resources.length };
 			},
 			createResource: () => {

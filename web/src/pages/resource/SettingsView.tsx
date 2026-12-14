@@ -204,10 +204,15 @@ export function SettingsView({
 	const served = servedDomains(domainsQuery.data?.appDomains ?? [], onRegions);
 	const { activeOrgId } = useOrgWorkspace();
 	const drafts = useDrafts(activeOrgId ?? "", resource.workspaceId, environmentId).drafts;
-	const taken = useTakenKeys(activeOrgId ?? "", resource.workspaceId, drafts, resource.id);
 	const replicaLimit = sizes.replicas?.max ?? Number.POSITIVE_INFINITY;
 	// Raw input stays in the draft; validation and the plan read the changes the pending list names.
 	const effective = effectiveDraft(draft, base);
+	const taken = useTakenKeys(
+		resource.workspaceId,
+		effective.name === undefined ? [] : [effective.name],
+		drafts,
+		resource.id,
+	);
 	const validate = (variables: Record<string, string>, hasDeployments: boolean) =>
 		validateDraft(effective, base, regions, served, replicaLimit, variables, hasDeployments, taken.names);
 	const planned = planSave(regions, effective, base, plainEnv(env, effective));

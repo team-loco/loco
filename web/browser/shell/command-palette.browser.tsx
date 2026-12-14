@@ -73,17 +73,21 @@ async function openPalette() {
 const palette = () => page.getByRole("dialog", { name: "Command palette" });
 const results = () => palette().getByRole("listbox", { name: "Results" });
 
-async function setup(route = `${base}/resources?env=production`) {
+const orgScopes = [Scope.READ, Scope.WRITE, Scope.ADMIN].map((scope) => ({
+	entityType: EntityType.ORGANIZATION,
+	entityId: orgId,
+	scope,
+}));
+
+async function setup(
+	route = `${base}/resources?env=production`,
+	listed: typeof resources = resources,
+	scopes: typeof orgScopes = orgScopes,
+) {
 	const api = new FakeApi()
 		.on(UserService, { whoAmI: () => ({ user: { id: "user-owner", name: "Owner" } }) })
 		.on(TokenService, {
-			getScopes: () => ({
-				scopes: [Scope.READ, Scope.WRITE, Scope.ADMIN].map((scope) => ({
-					entityType: EntityType.ORGANIZATION,
-					entityId: orgId,
-					scope,
-				})),
-			}),
+			getScopes: () => ({ scopes }),
 		})
 		.on(OrgService, {
 			listUserOrgs: () => ({ orgs: [{ id: orgId, name: "acme" }] }),
@@ -106,7 +110,14 @@ async function setup(route = `${base}/resources?env=production`) {
 			}),
 		})
 		.on(ResourceService, {
-			listWorkspaceResources: () => ({ resources }),
+			listWorkspaceResources: (request) => {
+				const matching = listed.filter((r) => r.name.includes(request.query) || r.slug.includes(request.query));
+				const pageSize = request.pageSize === 0 ? 50 : request.pageSize;
+				return {
+					resources: matching.slice(0, pageSize),
+					nextPageToken: matching.length > pageSize ? "more" : "",
+				};
+			},
 			getResource: () => ({ resource: resources[0] }),
 		})
 		.on(DeploymentService, {
@@ -128,10 +139,11 @@ async function setup(route = `${base}/resources?env=production`) {
 test("pages rank before six resource matches, word prefixes match and missing commands explain how to search", async () => {
 	await setup();
 	const query = await openPalette();
-	await query.fill("log");
+	await query.fill("bulk");
 	await expect
 		.element(results().getByRole("group", { name: "Resources", exact: true }).getByRole("option"))
 		.toHaveLength(6);
+	await query.fill("log");
 	await expect.element(results().getByRole("option").first()).toHaveAccessibleName(/^Logs/);
 	await expect.element(results().getByRole("group").first()).toHaveAccessibleName("Go to");
 	await expect.element(results().getByRole("option", { name: "product-catalog", exact: true })).not.toBeInTheDocument();
@@ -248,4 +260,59 @@ test("resources stay out of the default commands and Go to resource opens a sear
 	expect(router.state.location.pathname).toBe(`${base}/resource/${catalogId}`);
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
 	await expect.element(palette()).not.toBeInTheDocument();
+});
+
+test("the palette asks the server for the typed text and shows a resource beyond the first page", async () => {
+	const many = Array.from({ length: 40 }, (_, i) =>
+		create(ResourceSchema, {
+			id: `res-many-${String(i)}`,
+			workspaceId,
+			name: `svc-${String(i).padStart(2, "0")}`,
+			slug: `svc-${String(i).padStart(2, "0")}`,
+		}),
+	);
+	const { api } = await setup(`${base}/resources?env=production`, many);
+	const query = await openPalette();
+	await results().getByRole("option", { name: "Go to resource…", exact: true }).click();
+	const resourceQuery = palette().getByRole("combobox", {
+		name: "Search resources",
+		exact: true,
+	});
+	await expect.element(results().getByRole("option", { name: "svc-00", exact: true })).toBeVisible();
+	await expect.element(results().getByRole("option", { name: "svc-39", exact: true })).not.toBeInTheDocument();
+	expect(api.requests(ResourceService, "listWorkspaceResources").every((request) => request.query === "")).toBe(true);
+	await resourceQuery.fill("svc-39");
+	await expect.element(results().getByRole("option", { name: "svc-39", exact: true })).toBeVisible();
+	expect(api.requests(ResourceService, "listWorkspaceResources").at(-1)).toMatchObject({
+		query: "svc-39",
+		workspaceId,
+	});
+	expect(query).toBeDefined();
+});
+
+test("typing sends one request after a pause, not one per key", async () => {
+	const { api } = await setup();
+	const query = await openPalette();
+	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	const before = api.requests(ResourceService, "listWorkspaceResources").length;
+	await query.click();
+	await userEvent.keyboard("catalog");
+	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").at(-1)?.query).toBe("catalog");
+	const typed = api
+		.requests(ResourceService, "listWorkspaceResources")
+		.slice(before)
+		.map((r) => r.query);
+	expect(typed).toEqual(["catalog"]);
+});
+
+test("a caller with only resource grants finds its resources through the list request, one request per search", async () => {
+	const grant = { entityType: EntityType.RESOURCE, entityId: catalogId, scope: Scope.READ };
+	const { api } = await setup(`${base}/resources?env=production`, resources.slice(0, 1), [grant]);
+	const query = await openPalette();
+	await query.fill("cat");
+	await expect.element(results().getByRole("option", { name: "product-catalog", exact: true })).toBeVisible();
+	expect(api.requests(ResourceService, "getResource")).toHaveLength(0);
+	await expect
+		.poll(() => api.requests(ResourceService, "listWorkspaceResources").at(-1))
+		.toMatchObject({ workspaceId, query: "cat" });
 });

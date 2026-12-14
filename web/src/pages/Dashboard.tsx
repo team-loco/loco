@@ -1,6 +1,7 @@
 import { useQueryState } from "nuqs";
 import { useQuery } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
@@ -54,14 +55,14 @@ export function Dashboard() {
 	const workspaceId = activeWorkspaceId ?? "";
 	const scoped = grants !== undefined && grants !== "workspace";
 	const counted = useQuery(
-		listWorkspaceResources,
-		{ workspaceId, pageSize: 1, includeTotalCount: true },
+		getWorkspace,
+		{ workspaceId },
 		{ enabled: grants === "workspace" && active !== undefined, refetchInterval: TOTAL_POLL_MS },
 	);
-	const granted = usePollingWorkspaceResources(activeOrgId, activeWorkspaceId, scoped);
+	const granted = usePollingWorkspaceResources(activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
 	// The table lists the whole workspace, so the empty state waits on the workspace total.
-	const total = counted.data?.totalCount ?? 0;
+	const total = counted.data?.workspace?.resourceCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 	const [draftId] = useQueryState(DRAFT_PARAM);
 	const hrefFor = (id: string) => resourcePath(orgId, workspaceId, id, { env: active?.slug ?? null });
@@ -74,7 +75,12 @@ export function Dashboard() {
 		return (
 			<Page>
 				{heading}
-				<ErrorState error={data.error} what="the dashboard" rpc={listWorkspaceResources} onRetry={data.refetch} />
+				<ErrorState
+					error={data.error}
+					what="the dashboard"
+					rpc={scoped ? listWorkspaceResources : getWorkspace}
+					onRetry={data.refetch}
+				/>
 			</Page>
 		);
 	}

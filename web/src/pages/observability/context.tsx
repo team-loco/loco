@@ -189,7 +189,7 @@ export function ObsProvider({
 	// The metrics view pages resources from the server and needs no workspace inventory.
 	const loadsInventory = view !== "metrics";
 	const { data: resourcesData, isLoading: resourcesLoading } = useQuery({
-		...workspaceResourcesOptions(transport, workspaceId, grants),
+		...workspaceResourcesOptions(transport, workspaceId),
 		enabled: loadsInventory,
 	});
 	const { active: environment, isLoading: environmentLoading } = useEnvironments();

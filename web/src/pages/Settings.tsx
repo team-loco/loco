@@ -216,7 +216,7 @@ export function Settings() {
 }
 
 function GrantedResources({ orgId, workspaceId }: { orgId: string; workspaceId: string }) {
-	const { data, isLoading } = useTanstackQuery(useWorkspaceResourcesOptions(orgId, workspaceId));
+	const { data, isLoading } = useTanstackQuery(useWorkspaceResourcesOptions(workspaceId));
 	if (isLoading) return <SettingsSkeleton />;
 	return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={data?.resources ?? []} />;
 }
