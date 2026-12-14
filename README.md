@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Deploy to every region. Trace every request. Own every server.</strong>
+  <strong>Next generation of infrastructure.</strong>
 </p>
 
 <p align="center">
