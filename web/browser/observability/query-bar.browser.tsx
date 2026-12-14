@@ -190,19 +190,25 @@ test("the logs filter box offers attributes negated and lists an attribute named
 	await expect.element(page.getByRole("option", { name: /^method/ })).toBeVisible();
 	await search().fill("HTTP.R");
 	await expect.element(page.getByRole("option", { name: /^http\.route/ })).toBeVisible();
+});
 
-test("a duration comparison becomes a chip the server reads as a comparison", async () => {
+test("a duration comparison picked from the attribute list stays a comparison", async () => {
 	const { router } = await renderControls(controlsApi(), "&view=traces&live=0");
-	await search().fill("dur");
+	const query = () => new URLSearchParams(router.state.location.search).get("q");
+	await search().click();
 	await page.getByRole("option", { name: /^duration/ }).click();
 	await expect.element(search()).toHaveValue("duration:");
-	await search().fill("duration:>100");
-	await userEvent.keyboard("{Enter}");
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("duration:>100");
+	await userEvent.keyboard(">100{Enter}");
+	await expect.poll(query).toBe("duration:>100");
 	await expect.element(page.getByText("duration compares milliseconds")).not.toBeInTheDocument();
 	await search().fill("duration:");
 	await page.getByRole("option", { name: /^duration:>500/ }).click();
-	await expect
-		.poll(() => new URLSearchParams(router.state.location.search).get("q"))
-		.toBe("duration:>100 duration:>500");
+	await expect.poll(query).toBe("duration:>100 duration:>500");
+});
+
+test("a typed wildcard stays a prefix match", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=traces&live=0");
+	await search().fill("resource:controls-*");
+	await userEvent.keyboard("{Tab}");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("resource:controls-*");
 });

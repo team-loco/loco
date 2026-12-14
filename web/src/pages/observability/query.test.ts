@@ -21,8 +21,8 @@ import {
 	withToken,
 	queryStr,
 	searchWords,
+	fieldValue,
 	quoteValue,
-	typedValue,
 	QUERY_PARSERS,
 	queryValues,
 	recentKey,
@@ -189,12 +189,15 @@ describe("log queries", () => {
 		expect(queryStr([token], "timeout")).toBe("trace:abc timeout");
 	});
 
-	test("writes number comparisons bare and quotes other typed values", () => {
-		for (const value of [">100", ">=0.5", "<3", "<=-2", "100..500", "1.5..2.5"]) expect(typedValue(value)).toBe(value);
-		expect(typedValue(">abc")).toBe('">abc"');
-		expect(typedValue("1..x")).toBe('"1..x"');
-		expect(typedValue("GET")).toBe("GET");
-		const token: Token = { neg: false, key: "duration", value: typedValue(">100") };
+	test("a number field keeps comparisons bare and every other value exact", () => {
+		for (const value of [">100", ">=0.5", "<3", "<=-2", "100..500", "1.5..2.5"]) {
+			expect(fieldValue("duration", value)).toBe(value);
+			expect(fieldValue("resource", value)).toBe(quoteValue(value));
+		}
+		expect(fieldValue("duration", ">abc")).toBe('">abc"');
+		expect(fieldValue("duration", "1..x")).toBe('"1..x"');
+		expect(fieldValue("resource", "web")).toBe("web");
+		const token: Token = { neg: false, key: "duration", value: fieldValue("duration", ">100") };
 		const written = createSerializer(QUERY_PARSERS)("", queryValues([token], ""));
 		expect(readQuery(written)).toEqual({ tokens: [token], text: "" });
 		expect(queryStr([token], "")).toBe("duration:>100");

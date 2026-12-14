@@ -204,10 +204,11 @@ export function quoteValue(value: string): string {
 }
 
 const COMPARISON_RE = /^(?:(?:>=?|<=?)-?\d+(?:\.\d+)?|-?\d+(?:\.\d+)?\.\.-?\d+(?:\.\d+)?)$/;
+const NUMBER_KEYS = new Set<FieldKey>(["duration"]);
 
-/** Writes a value the user typed: a number comparison (>N, >=N, <N, <=N, N..M) stays bare, any other value is quoted as quoteValue does. */
-export function typedValue(value: string): string {
-	return COMPARISON_RE.test(value) ? value : quoteValue(value);
+/** Writes a value of field key as the query reads it: a number field keeps a comparison (>N, >=N, <N, <=N, N..M) bare; every other value matches exactly, as quoteValue writes it. */
+export function fieldValue(key: FieldKey, value: string): string {
+	return NUMBER_KEYS.has(key) && COMPARISON_RE.test(value) ? value : quoteValue(value);
 }
 
 /** Reads a query value as the text it matches, without quotes. */
