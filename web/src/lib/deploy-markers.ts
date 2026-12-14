@@ -72,9 +72,6 @@ export function deploysLabel(count: number): string {
 /** Lines describing one deployment in a marker's tip. */
 export type TipEntry = readonly string[];
 
-/** The most deployments a marker's tip lists. */
-export const TIP_ENTRIES = 3;
-
 /** Lines a bucket contributes to a marker's tip, most recent first. */
 function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
 	if (s.only === undefined) return s.names.map((name) => [`Resource ${name}`]);
@@ -85,7 +82,7 @@ function summaryEntries(s: DeploySummary, nowMs: number): TipEntry[] {
 
 /** What hovering a marker shows: the deployment count, then the first few deployments and how many more there are. */
 export function groupTip(count: number, failed: number, entries: readonly TipEntry[]): string {
-	const shown = entries.slice(0, TIP_ENTRIES);
+	const shown = entries.slice(0, MARKER_NAMES);
 	const header = count === 1 ? [] : [[deploysLabel(count), ...(failed > 0 ? [`${formatCount(failed)} failed`] : [])]];
 	const rest = count - shown.length;
 	const more = rest > 0 ? [[`and ${formatCount(rest)} more`]] : [];
@@ -166,13 +163,8 @@ export function deployMarkers(
 		at: Math.min(1 - EDGE, Math.max(EDGE, (s.ms - startMs) / (endMs - startMs))),
 		failed: s.only === undefined ? s.failed / s.count >= BAD_SHARE : s.only.failed,
 		count: s.count,
-		tip: markerTip(s, nowMs),
+		tip: groupTip(s.count, s.failed, summaryEntries(s, nowMs)),
 	}));
-}
-
-/** What hovering a bucket's marker shows. */
-export function markerTip(s: DeploySummary, nowMs: number): string {
-	return groupTip(s.count, s.failed, summaryEntries(s, nowMs));
 }
 
 /** The marker fields a chart merges: count, failed count and the tip's entries. */
