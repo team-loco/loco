@@ -4,11 +4,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"connectrpc.com/connect/v2"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/team-loco/loco/api/pkg/appdomain"
@@ -31,15 +29,13 @@ const PathMaxSize = "maxSize"
 const BucketSecretKeyBytes = 40
 
 // plannedBucketKeyRow is the secrets row a reference to a bucket the apply has yet to create resolves
-// to in the plan. It lacks the LOCO_BUCKET_ prefix of a real bucket key's row, so no check reads
-// it as one.
+// to in the plan. Unlike a real bucket key's row, it has no LOCO_BUCKET_ prefix.
 const plannedBucketKeyRow = "LOCO_PLANNED_BUCKET_KEY"
 
 var (
 	ErrBucketRegionFixed = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
-		"a bucket's region is fixed once it exists, as moving it would leave its objects behind; "+
-			"keep the region, or declare a bucket under a new name",
+		"a bucket's region is fixed once it exists; keep the region, or declare a bucket under a new name",
 	)
 	ErrBucketNoAppDomain = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
@@ -59,10 +55,14 @@ type Bucket struct {
 	MaxSizeBytes *int64
 }
 
-func bucketFileState(bucket locofile.Bucket) State {
+func bucketFileState(bucket locofile.Bucket) (State, error) {
+	maxSize, err := bucket.MaxSizeBytes()
+	if err != nil {
+		return State{}, err
+	}
 	return State{Bucket: &Bucket{
-		Region: bucket.Region, Expire: SortedExpiryRules(bucket.Expire), MaxSizeBytes: bucket.MaxSizeBytes(),
-	}}
+		Region: bucket.Region, Expire: SortedExpiryRules(bucket.Expire), MaxSizeBytes: maxSize,
+	}}, nil
 }
 
 // SortedExpiryRules returns the rules ordered by folder, so two lists of the same rules compare equal.
@@ -72,49 +72,22 @@ func SortedExpiryRules(rules []locofile.BucketExpiryRule) []locofile.BucketExpir
 	return sorted
 }
 
-// flattenBucket writes the bucket's fields as the plan shows them. An expiry rule reads like
-// "tmp/ after 7 days", as loco resource status (cmd/loco/resource/bucket.go expiryLabel) prints it.
 func flattenBucket(bucket *Bucket, fields map[string]string) {
 	fields[PathRegion] = bucket.Region
 	rules := make([]string, 0, len(bucket.Expire))
 	for _, rule := range bucket.Expire {
-		rules = append(rules, ruleFolder(rule.Folder)+" after "+daysLabel(rule.Days))
+		rules = append(rules, locofile.ExpiryRuleLabel(rule))
 	}
 	fields[PathExpire] = formatList(rules)
 	if bucket.MaxSizeBytes != nil {
-		fields[PathMaxSize] = SizeLabel(*bucket.MaxSizeBytes)
+		fields[PathMaxSize] = locofile.SizeLabel(*bucket.MaxSizeBytes)
 	}
-}
-
-// ruleFolder names the objects an expiry rule covers: its folder, or every object.
-func ruleFolder(folder string) string {
-	if folder == "" {
-		return "every object"
-	}
-	return folder
-}
-
-// SizeLabel is a byte count as loco.yaml writes it, such as 10Gi, or, when it is no whole number
-// of a binary unit, rounded, such as 953.7 MiB. loco resource status (cmd/loco/resource/bucket.go
-// maxSizeLabel) prints sizes the same way.
-func SizeLabel(bytes int64) string {
-	if quantity := resource.NewQuantity(bytes, resource.BinarySI).String(); strings.HasSuffix(quantity, "i") {
-		return quantity
-	}
-	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
-	value := float64(bytes)
-	unit := 0
-	for value >= 1024 && unit < len(units)-1 {
-		value /= 1024
-		unit++
-	}
-	return strconv.FormatFloat(value, 'f', 1, 64) + " " + units[unit]
 }
 
 // bucketWarnings says what a change of a bucket's expiry rules or size limit does to its objects,
 // and reports whether it deletes objects sooner than the bucket does now: a declared rule with
 // fewer days than every live rule that covers its folder, or a rule where none did. A bucket the
-// environment does not hold yet is empty, so its rules delete nothing.
+// environment does not hold yet gets no warnings.
 func bucketWarnings(live, declared *Bucket) ([]string, bool) {
 	if live == nil || declared == nil {
 		return nil, false
@@ -125,13 +98,15 @@ func bucketWarnings(live, declared *Bucket) ([]string, bool) {
 			continue
 		}
 		warnings = append(warnings, fmt.Sprintf(
-			"deletes %s older than %s; they cannot be recovered", expiredObjects(rule.Folder), daysLabel(rule.Days),
+			"deletes %s older than %s; they cannot be recovered",
+			expiredObjects(rule.Folder),
+			locofile.DaysLabel(rule.Days),
 		))
 	}
 	deletesSooner := len(warnings) > 0
 	if lowersMaxSize(live.MaxSizeBytes, declared.MaxSizeBytes) {
 		warnings = append(warnings, fmt.Sprintf(
-			"refuses writes while the bucket holds more than %s", SizeLabel(*declared.MaxSizeBytes),
+			"refuses writes while the bucket holds more than %s", locofile.SizeLabel(*declared.MaxSizeBytes),
 		))
 	}
 	return warnings, deletesSooner
@@ -149,13 +124,6 @@ func expiryAge(rules []locofile.BucketExpiryRule, folder string) (days int32, co
 		}
 	}
 	return days, covered
-}
-
-func daysLabel(days int32) string {
-	if days == 1 {
-		return "1 day"
-	}
-	return fmt.Sprintf("%d days", days)
 }
 
 // expiredObjects names the objects an expiry rule deletes.
@@ -207,7 +175,7 @@ func validateBucketRegion(name string, bucket *Bucket, clusters []appdomain.Clus
 }
 
 // withPlannedBucketSecret returns sizes with the planned bucket secret at a secret key's length,
-// so a service that refers to a bucket the apply creates counts the key it will get.
+// the size a service that refers to a bucket the apply creates counts for its key.
 func withPlannedBucketSecret(sizes map[string]int64) map[string]int64 {
 	planned := maps.Clone(sizes)
 	if planned == nil {

@@ -305,7 +305,10 @@ func unknownEnvironments(in Input) []Error {
 // errors that stop it.
 func declaredState(name string, in Input) (State, []Error, error) {
 	if bucket, isBucket := in.Buckets[name]; isBucket {
-		desired := bucketFileState(bucket)
+		desired, err := bucketFileState(bucket)
+		if err != nil {
+			return State{}, nil, fmt.Errorf("bucket %s: %w", name, err)
+		}
 		return desired, validateBucketRegion(name, desired.Bucket, in.Clusters), nil
 	}
 	service, isService := in.Services[name]
@@ -370,7 +373,7 @@ func checkImage(name, image string, in Input) []Error {
 }
 
 // withEnabled adds the enabled change of a service or job that does not run here. A bucket has no
-// enabled: Loco places it once, so it changes only when a field does.
+// enabled change.
 func withEnabled(current Service, changes []Change) []Change {
 	if current.Running() || current.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 		return changes

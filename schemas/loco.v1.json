@@ -916,7 +916,7 @@
           },
           "type": "array",
           "maxItems": 100,
-          "description": "Expiry rules, at most one per folder. Where rules overlap, the one with fewer days wins. Loco deletes expired objects in the background, so they can stay readable for a while after they expire."
+          "description": "Expiry rules, at most one per folder. Where rules overlap, the one with fewer days wins. An expired object can stay readable for a while after it expires."
         },
         "maxSize": {
           "type": "string",
@@ -964,7 +964,7 @@
             "null"
           ],
           "pattern": "^[1-9][0-9]{0,5}(Mi|Gi|Ti)$",
-          "description": "Size limit of the bucket in this environment. null removes it, so the platform's limit applies."
+          "description": "Size limit of the bucket in this environment. null removes it, and the platform's limit applies."
         }
       },
       "additionalProperties": false,

@@ -89,11 +89,9 @@ type BucketConfig struct {
 // BucketPlacer creates buckets and places them, for the RPCs and loco.yaml apply alike.
 type BucketPlacer struct {
 	queries            genDb.Querier
-	provider           secretkeys.Provider
 	defaults           servicedefaults.Defaults
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
-	maxSizeBytes       int64
 	config             BucketConfig
 }
 
@@ -106,8 +104,7 @@ func NewBucketPlacer(
 	config BucketConfig,
 ) *BucketPlacer {
 	return &BucketPlacer{
-		queries: queries, provider: config.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
-		counts: counts, maxSizeBytes: config.MaxSizeBytes, config: config,
+		queries: queries, defaults: defaults, clusterSilentAfter: clusterSilentAfter, counts: counts, config: config,
 	}
 }
 
@@ -143,9 +140,9 @@ func s3Endpoint(region, appDomain string) string {
 
 // checkMaxSize refuses a bucket size limit above the platform cap.
 func (p *BucketPlacer) checkMaxSize(limit *int64) error {
-	if limit != nil && *limit > p.maxSizeBytes {
+	if limit != nil && *limit > p.config.MaxSizeBytes {
 		requested := k8sresource.NewQuantity(*limit, k8sresource.BinarySI)
-		maximum := k8sresource.NewQuantity(p.maxSizeBytes, k8sresource.BinarySI)
+		maximum := k8sresource.NewQuantity(p.config.MaxSizeBytes, k8sresource.BinarySI)
 		return errBucketTooLarge.Detail("%s is above the platform cap of %s", requested, maximum)
 	}
 	return nil
@@ -245,7 +242,7 @@ type bucketKeys struct {
 }
 
 func (p *BucketPlacer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
-	key, dek, err := environmentDEK(ctx, p.queries, p.provider, env.ID)
+	key, dek, err := environmentDEK(ctx, p.queries, p.config.Provider, env.ID)
 	if err != nil {
 		return bucketKeys{}, err
 	}
@@ -436,7 +433,7 @@ func (p *BucketPlacer) placeBucket(
 	}
 	bucket := spec.GetBucket()
 	if bucket.MaxSizeBytes == nil {
-		bucket.MaxSizeBytes = new(p.maxSizeBytes)
+		bucket.MaxSizeBytes = new(p.config.MaxSizeBytes)
 	}
 	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
@@ -546,7 +543,7 @@ func (s *ResourceServer) updateBucket(
 	}
 	if req.BucketMaxSizeBytes != nil {
 		changes[fieldMaxSize] = audit.Change{
-			Before: cmp.Or(bucket.GetMaxSizeBytes(), s.placer.maxSizeBytes), After: req.GetBucketMaxSizeBytes(),
+			Before: cmp.Or(bucket.GetMaxSizeBytes(), s.placer.config.MaxSizeBytes), After: req.GetBucketMaxSizeBytes(),
 		}
 		bucket.MaxSizeBytes = req.BucketMaxSizeBytes
 	}

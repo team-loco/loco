@@ -32,7 +32,7 @@ A bucket provides five outputs. A service or job reads them as `${{ uploads.KEY 
 | `S3_ACCESS_KEY_ID` | the access key |
 | `S3_SECRET_ACCESS_KEY` | the secret key, which reaches the container as a secret and never appears in a plan, a deployment record or `ListResourceOutputs` |
 
-Loco picks the S3 name when it creates the bucket, as every workspace's buckets share one store, and the name never changes. Read it from `S3_BUCKET` instead of writing the slug into code.
+Loco picks the S3 name when it creates the bucket, and the name never changes. Read it from `S3_BUCKET` instead of writing the slug into code.
 
 The bucket answers at its own address, `https://<S3_BUCKET>.s3.<region>.<apps domain>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com`. S3 clients call this virtual-hosted addressing: give the client `S3_ENDPOINT` and `S3_REGION`, leave path-style addressing off, and name the bucket in each request. Path-style requests, `https://s3.<region>.<apps domain>/<bucket>/<key>`, do not reach the bucket. With boto3, which needs virtual-hosted addressing set for an endpoint outside AWS:
 
@@ -82,7 +82,7 @@ loco resource outputs uploads --env staging --reveal > .env
 
 `maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the platform's limit applies, 1Ti unless the operator sets [`LOCO_BUCKET_MAX_SIZE_BYTES`](../reference/api-environment.md#buckets). That limit is also the highest `maxSize` a bucket may set; the plan refuses a larger one and names the limit.
 
-Once a bucket holds its limit, the store refuses each write that would pass it with HTTP 400 and the S3 error code `InvalidRequest`. Reads, lists and deletes keep working, so deleting objects or raising `maxSize` makes room again. Lowering `maxSize` below what the bucket holds keeps every object and refuses new writes until the bucket is under the limit; the plan warns about it.
+Once a bucket holds its limit, the store refuses each write that would pass it with HTTP 400 and the S3 error code `InvalidRequest`. Reads, lists and deletes keep working, and deleting objects or raising `maxSize` makes room again. Lowering `maxSize` below what the bucket holds keeps every object and refuses new writes until the bucket is under the limit; the plan warns about it.
 
 ## Rotate keys
 
@@ -90,13 +90,13 @@ Once a bucket holds its limit, the store refuses each write that would pass it w
 loco resource rotate-keys uploads --env production
 ```
 
-Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops; rotating again inside that day stops the old pair at once. Services and jobs that refer to the keys get the new pair on their next deploy, so deploy them within the day.
+Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops; rotating again inside that day stops the old pair at once. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day.
 
 ## Status and logs
 
 `loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address, its size limit and its expiry rules. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
 
-A bucket's usage numbers, its stored size and object count, come from a background scan of the bucket, so they lag behind writes by a few minutes.
+A bucket's usage numbers, its stored size and object count, lag behind writes by a few minutes.
 
 ## Delete a bucket
 
@@ -106,6 +106,6 @@ Deleting a bucket deletes every object in it, and they cannot be recovered. Remo
 
 - **The region is fixed.** A bucket stays in the region it was created in. A plan that changes `region` is an error; to move objects, create a bucket under a new name in the new region and copy them.
 - **No backups.** The region's store keeps each object on several disks of that region, with no copy in another region and no backup. Keep a copy of anything you cannot recreate.
-- **Expiry runs in the background.** Expiry rules delete objects in a periodic background pass, so an expired object can stay readable for a while after its expiry time. A rule change that deletes objects sooner needs `--confirm-destructive`, and the plan names the folder and its new age.
+- **Expiry runs in the background.** An expired object can stay readable for a while after its expiry time. A rule change that deletes objects sooner needs `--confirm-destructive`, and the plan names the folder and its new age.
 - **Unfinished uploads are deleted.** A multipart upload that is not completed within 1 day is deleted with its parts. Until then its parts do not count toward the size limit.
-- **Some keys are out of reach.** The store answers some paths itself, so an object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `minio/health`, `version`, `license`, `favicon.ico` or the Apple touch icons.
+- **Some keys are out of reach.** An object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `minio/health`, `version`, `license`, `favicon.ico` or the Apple touch icons.

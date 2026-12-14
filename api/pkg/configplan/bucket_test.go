@@ -111,8 +111,9 @@ func TestBucketSizeLimitChangeIsAnUpdate(t *testing.T) {
 			if !reflect.DeepEqual(op.Changes, []Change{tt.want}) {
 				t.Fatalf("changes = %+v, want %+v", op.Changes, []Change{tt.want})
 			}
-			if !reflect.DeepEqual(op.Desired.Bucket.MaxSizeBytes, bucket.MaxSizeBytes()) {
-				t.Fatalf("desired limit = %v, want %v", op.Desired.Bucket.MaxSizeBytes, bucket.MaxSizeBytes())
+			want, err := bucket.MaxSizeBytes()
+			if err != nil || !reflect.DeepEqual(op.Desired.Bucket.MaxSizeBytes, want) {
+				t.Fatalf("desired limit = %v, want %v (%v)", op.Desired.Bucket.MaxSizeBytes, want, err)
 			}
 		})
 	}
@@ -181,15 +182,6 @@ func TestDeletingABucketWarnsThatItsObjectsGo(t *testing.T) {
 	want := []string{"deletes every object in the bucket; they cannot be recovered"}
 	if op.Kind != KindDelete || !op.Destructive || !reflect.DeepEqual(op.Warnings, want) {
 		t.Fatalf("operation = %+v, want a destructive delete warning %v", op, want)
-	}
-}
-
-func TestSizeLabel(t *testing.T) {
-	labels := map[int64]string{10 << 30: tenGi, 500 << 20: "500Mi", 1_000_000_000: "953.7 MiB", 512: "512.0 B"}
-	for bytes, want := range labels {
-		if got := SizeLabel(bytes); got != want {
-			t.Errorf("SizeLabel(%d) = %q, want %q", bytes, got, want)
-		}
 	}
 }
 

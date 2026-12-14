@@ -88,7 +88,7 @@ func TestApplyCreatesABucketBeforeTheServiceThatReadsIt(t *testing.T) {
 		t.Fatalf("the bucket's one deployment: %v", err)
 	}
 	if len(started) != 2 || started[applyBucket] != bucketDeployment || started["api"] == "" {
-		t.Fatalf("deployments = %v, want the service's and the bucket's %s, so --wait waits for both",
+		t.Fatalf("deployments = %v, want the service's and the bucket's %s",
 			resp.GetDeployments(), bucketDeployment)
 	}
 	deployment, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(started["api"]))
@@ -259,12 +259,8 @@ func TestApplyDeletesADroppedBucketOnlyOnConfirmation(t *testing.T) {
 	).Scan(&retired); err != nil || !retired {
 		t.Fatalf("bucket placements retired = %v (%v), want every placement marked deleted", retired, err)
 	}
-	var purges int
-	if err = f.pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM river_job WHERE kind = $1 AND args->'bucket_names' ? $2`,
-		purge.Args{}.Kind(), name,
-	).Scan(&purges); err != nil || purges != 1 {
-		t.Fatalf("queued telemetry purges of bucket %s = %d (%v), want 1", name, purges, err)
+	if purges := f.bucketPurges(t, name); purges != 1 {
+		t.Fatalf("queued telemetry purges of bucket %s = %d, want 1", name, purges)
 	}
 }
 
@@ -399,7 +395,7 @@ func TestApplyRemovesABucketWithoutARowInTheEnvironment(t *testing.T) {
 		"    regions:\n      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }\n"
 	applyOK(t, f, dropped, applyOptions{environmentID: stagingID, confirmDestructive: true})
 	if f.bucketPurges(t, staging) != 0 {
-		t.Fatalf("queued a purge of %s, which the environment no longer held", staging)
+		t.Fatalf("queued purges of %s = %d, want 0", staging, f.bucketPurges(t, staging))
 	}
 }
 

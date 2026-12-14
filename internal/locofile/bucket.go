@@ -1,6 +1,7 @@
 package locofile
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 )
@@ -48,21 +49,62 @@ func ResolveBuckets(file *File, env string) (map[string]Bucket, error) {
 	return resolve(file, env, keyBuckets, validateBucket)
 }
 
-// MaxSizeBytes is the bucket's size limit in bytes, or nil when the file sets none. It reads a
-// bucket ResolveBuckets has validated.
-func (b Bucket) MaxSizeBytes() *int64 {
+// MaxSizeBytes is the bucket's size limit in bytes, or nil when the file sets none.
+func (b Bucket) MaxSizeBytes() (*int64, error) {
 	if b.MaxSize == "" {
-		return nil
+		return nil, nil
 	}
 	match := bucketMaxSizePattern.FindStringSubmatch(b.MaxSize)
 	if match == nil {
-		panic("locofile: unvalidated bucket maxSize " + b.MaxSize)
+		return nil, fmt.Errorf("maxSize %q: %w", b.MaxSize, ErrBucketMaxSize)
 	}
 	count, err := strconv.ParseInt(match[1], 10, 64)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("maxSize %q: %w", b.MaxSize, err)
 	}
-	return new(count << bucketSizeShifts[match[2]])
+	return new(count << bucketSizeShifts[match[2]]), nil
+}
+
+// SizeLabel writes a byte count the way loco.yaml writes sizes, such as 10Gi, or rounded, such as
+// 953.7 MiB, when it is no whole number of a binary unit.
+func SizeLabel(bytes int64) string {
+	for _, unit := range []struct {
+		suffix string
+		shift  int
+	}{{"Ti", 40}, {"Gi", 30}, {"Mi", 20}, {"Ki", 10}} {
+		if size := int64(1) << unit.shift; bytes >= size && bytes%size == 0 {
+			return strconv.FormatInt(bytes/size, 10) + unit.suffix
+		}
+	}
+	names := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	value := float64(bytes)
+	unit := 0
+	for value >= 1024 && unit < len(names)-1 {
+		value /= 1024
+		unit++
+	}
+	return strconv.FormatFloat(value, 'f', 1, 64) + " " + names[unit]
+}
+
+// ExpiryRuleLabel reads like "tmp/ after 7 days" or "every object after 1 day".
+func ExpiryRuleLabel(rule BucketExpiryRule) string {
+	return ruleScope(rule.Folder) + " after " + DaysLabel(rule.Days)
+}
+
+// ruleScope names the objects a rule for folder covers: the folder, or every object.
+func ruleScope(folder string) string {
+	if folder == "" {
+		return "every object"
+	}
+	return folder
+}
+
+// DaysLabel reads like "1 day" or "7 days".
+func DaysLabel(days int32) string {
+	if days == 1 {
+		return "1 day"
+	}
+	return strconv.FormatInt(int64(days), 10) + " days"
 }
 
 func validateBucket(path string, bucket Bucket) []error {

@@ -77,9 +77,13 @@ func TestBucketMaxSizeReadsInBytesAndEnvironmentsCanChangeIt(t *testing.T) {
 	for env, want := range sizes {
 		buckets, resolveErr := ResolveBuckets(parsed, env)
 		require.NoError(t, resolveErr)
-		assert.Equal(t, want, buckets["uploads"].MaxSizeBytes(), env)
+		got, sizeErr := buckets["uploads"].MaxSizeBytes()
+		require.NoError(t, sizeErr)
+		assert.Equal(t, want, got, env)
 	}
-	assert.Equal(t, new(int64(999999<<40)), Bucket{MaxSize: "999999Ti"}.MaxSizeBytes())
+	largest, err := Bucket{MaxSize: "999999Ti"}.MaxSizeBytes()
+	require.NoError(t, err)
+	assert.Equal(t, new(int64(999999<<40)), largest)
 }
 
 func TestParseRejectsBuckets(t *testing.T) {
@@ -220,4 +224,28 @@ func TestBucketBoundsMatchTheProto(t *testing.T) {
 	assert.EqualValues(t, 1, days.GetGte())
 	assert.EqualValues(t, MaxBucketExpiryDays, days.GetLte())
 	assert.EqualValues(t, maxBucketFolder, rules(&deploymentv1.BucketExpiryRule{}, "prefix").GetString().GetMaxLen())
+}
+
+func TestSizeLabel(t *testing.T) {
+	labels := map[int64]string{
+		10 << 30:      "10Gi",
+		500 << 20:     "500Mi",
+		1536 << 20:    "1536Mi",
+		2 << 40:       "2Ti",
+		1_000_000_000: "953.7 MiB",
+		512:           "512.0 B",
+	}
+	for bytes, want := range labels {
+		assert.Equal(t, want, SizeLabel(bytes), "%d bytes", bytes)
+	}
+}
+
+func TestExpiryRuleLabel(t *testing.T) {
+	assert.Equal(t, "tmp/ after 7 days", ExpiryRuleLabel(BucketExpiryRule{Folder: "tmp/", Days: 7}))
+	assert.Equal(t, "every object after 1 day", ExpiryRuleLabel(BucketExpiryRule{Days: 1}))
+}
+
+func TestMaxSizeBytesRefusesAnUnvalidatedSize(t *testing.T) {
+	_, err := Bucket{MaxSize: "10G"}.MaxSizeBytes()
+	assert.ErrorIs(t, err, ErrBucketMaxSize)
 }
