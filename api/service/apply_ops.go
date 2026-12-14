@@ -16,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -46,7 +47,7 @@ type applier struct {
 	desired          map[string]configplan.State
 	resolved         map[string]varref.Resolved
 	builds           map[string]*deploymentv1.BuildSource
-	repositoryBuilds map[string]repositoryBuild
+	repositoryBuilds map[string]githubapp.Commit
 	deployed         map[string]bool
 	appDomains       []string
 	defaults         servicedefaults.Defaults
@@ -163,10 +164,19 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 	}); eventErr != nil {
 		return eventErr
 	}
-	if _, building := a.repositoryBuilds[op.Service]; building || op.NeedsDeploy || a.provisioning {
+	if a.defersDeploy(op) {
 		return nil
 	}
 	return a.deploy(ctx, qtx, res, op.Desired, regions)
+}
+
+// defersDeploy reports whether the operation leaves its service undeployed: provisioning deploys
+// nothing, a repository build deploys the service after the operations, and a source service
+// without a build waits for one.
+func (a *applier) defersDeploy(op configplan.Operation) bool {
+	_, building := a.repositoryBuilds[op.Service]
+	unbuilt := op.NeedsDeploy && a.builds[op.Service] == nil
+	return a.provisioning || building || unbuilt
 }
 
 func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {

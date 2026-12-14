@@ -72,8 +72,7 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if a.builds[res.Slug] != nil {
 		affected = regions
 	}
-	_, building := a.repositoryBuilds[res.Slug]
-	if building || (op.NeedsDeploy && a.builds[res.Slug] == nil) {
+	if a.defersDeploy(op) {
 		affected = nil
 	}
 	if len(affected) > 0 {

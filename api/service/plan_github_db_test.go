@@ -270,8 +270,12 @@ func TestApplyBuildsARepositoryServiceAndDeploysTheBuild(t *testing.T) {
 	if second := f.requireRepositoryBuild(t, updated); second == first {
 		t.Fatalf("the second apply deployed the first build %s again", first)
 	}
-	if planned, err := f.plan(t, portFile); err != nil || len(planned.GetOperations()) != 0 {
-		t.Fatalf("plan after the build = %v, %v; want nothing", planned, err)
+	planned, err := f.plan(t, portFile)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if op := onlyPlanOperation(t, planned); len(op.GetChanges()) != 0 || !op.GetNeedsDeploy() {
+		t.Fatalf("operation = %v, want only the build the download has yet to finish", op)
 	}
 }
 
