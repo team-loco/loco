@@ -61,7 +61,7 @@ export class TourPlayer {
 			},
 			{ rootMargin: PRELOAD_MARGIN },
 		);
-		near.observe(video);
+		if (this.snapshot.playing) near.observe(video);
 		return () => {
 			inView.disconnect();
 			near.disconnect();
