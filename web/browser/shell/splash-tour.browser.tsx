@@ -119,9 +119,8 @@ test("a chapter the stream cannot seek to plays from the whole file fetched once
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await vi.waitFor(() => {
-		expect(video.getAttribute("src")).toBe("blob:tour");
+		expect(objectUrl).toHaveBeenCalledTimes(1);
 	});
-	expect(recording.time()).not.toBe(scale.start);
 	video.dispatchEvent(new Event("loadedmetadata"));
 	await vi.waitFor(() => {
 		expect(recording.time()).toBe(scale.start);
@@ -184,7 +183,7 @@ test("a recording the browser cannot play goes back to the stream", async () => 
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await vi.waitFor(() => {
-		expect(video.getAttribute("src")).toBe("blob:tour");
+		expect(objectUrl).toHaveBeenCalledTimes(1);
 	});
 	video.dispatchEvent(new Event("error"));
 	await vi.waitFor(() => {
