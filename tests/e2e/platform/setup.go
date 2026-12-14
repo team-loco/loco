@@ -515,6 +515,17 @@ exec nginx -c /tmp/e2e-nginx.conf -g 'daemon off;'`,
 			return err
 		}
 	}
+	if p.Buckets {
+		p.AWSCLIImage, err = p.mirrorUpstream(
+			ctx,
+			fromImage(p.root, "tests/e2e/fixtures/aws-cli/Dockerfile"),
+			host,
+			target,
+		)
+		if err != nil {
+			return err
+		}
+	}
 	alias := p.composeProject + "-public-image:5000"
 	if p.Builds {
 		if err = p.mirrorBaseImages(ctx, host, alias, target); err != nil {

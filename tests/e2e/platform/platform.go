@@ -37,7 +37,8 @@ type Features struct {
 	ApplicationFallback bool
 	// FakeGitHub points the API's GitHub App at a fake host the tests seed through GitHub.
 	FakeGitHub bool
-	// Buckets makes bucket endpoints under the app domain reachable from pods and the API.
+	// Buckets runs the shared object store and makes bucket endpoints under the app domain reachable
+	// from pods and the API.
 	Buckets bool
 }
 
@@ -84,6 +85,8 @@ type Platform struct {
 	CrashingImage      string
 	LateCrashingImage  string
 	WorkerImage        string
+	// AWSCLIImage is the AWS CLI's image; with Buckets only.
+	AWSCLIImage string
 
 	// User and Admin call the API as the application user and the configured system admin.
 	User      *rpc.Clients

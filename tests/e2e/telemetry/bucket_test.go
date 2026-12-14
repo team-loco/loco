@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
@@ -27,158 +30,164 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
-	"github.com/team-loco/loco/k8sapi/v1alpha1"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
 const (
 	bucket = "files"
-	// linkedKey is the object the API links and deletes.
+	// linkedKey is the object the API links and deletes; sharedKey is the object each bucket of
+	// the isolation checks holds.
 	linkedKey    = "top.txt"
+	sharedKey    = "shared.txt"
 	bucketClient = "e2e-bucket-client"
-	// bucketReadyTimeout covers the volume, RustFS's first start and the controller's setup.
+	// bucketReadyTimeout covers the controller's setup of the bucket in the shared object store.
 	bucketReadyTimeout = 5 * time.Minute
+	// usageTimeout covers RustFS's 300-second recompute of bucket usage and its export.
+	usageTimeout = 8 * time.Minute
 	// tmpExpiryDays is the expiry rule every test bucket holds for tmp/.
 	tmpExpiryDays = 7
-	// emptyPayload is the SHA-256 of an empty request body.
+	// abortUploadDays is the age at which every bucket aborts an unfinished multipart upload.
+	abortUploadDays = 1
+	// previousKeysLeft is how long the previous keys keep working once the test shortens their grace.
+	previousKeysLeft = time.Minute
 	// bucketLogPage is the most log entries the e2e API returns in one page.
 	bucketLogPage = 1000
-	emptyPayload  = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	// emptyPayload is the SHA-256 of an empty request body.
+	emptyPayload = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	// The shared object store's Service, port and root keys' Secret in the worker's namespace.
+	objectStore       = "loco-object-store"
+	objectStorePort   = 9000
+	objectStoreSecret = objectStore + "-root"
+	// quotaFits is written into a bucket of quotaSize; quotaOverflow then passes its limit.
+	quotaSize     = "1Mi"
+	quotaFits     = 512 << 10
+	quotaOverflow = 1 << 20
+	usageMetric   = "rustfs_bucket_usage_usage_bytes"
 )
 
 var (
 	errBucketNotReady = errors.New("the bucket is not ready")
-	errBucketRemains  = errors.New("the bucket's objects remain")
+	errBucketRemains  = errors.New("the bucket remains")
 	errNoServicePod   = errors.New("no running pod of the service")
 	errOldKeys        = errors.New("the client still holds the old keys")
 	errNotForbidden   = errors.New("want 403")
+	errKeysWork       = errors.New("the keys still work")
 	errSignatureInLog = errors.New("a log entry holds the signed URL's signature")
 	errNoDownloadLog  = errors.New("no access log of the signed download")
-	errNoRequestCount = errors.New("no request count of the bucket's server")
+	errNoUsage        = errors.New("no usage of the bucket")
 	errNoTraffic      = errors.New("the gateway reports no traffic of the bucket")
+	errReadsBucket    = errors.New("another workspace reads the bucket")
+	errAdminStatus    = errors.New("the object store's admin API refused")
 )
 
-// clientScript puts, gets, lists and deletes an object through the endpoint the service's
-// bucket outputs name, path-style, signed with its keys.
+// clientScript puts, gets, lists and deletes an object with the AWS CLI, virtual-hosted, through
+// the endpoint, region, bucket and keys of the service's bucket outputs.
 const clientScript = `printf '%s\n' "$E2E_GATEWAY_CA" > /tmp/e2e-ca.pem
-s3() {
-  curl -sS --cacert /tmp/e2e-ca.pem --aws-sigv4 "aws:amz:$S3_REGION:s3" \
-    --user "$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY" "$@"
-}
-object="$S3_ENDPOINT/$S3_BUCKET/e2e/$E2E_KEY"
-s3 --fail-with-body -X PUT --data-binary "$E2E_KEY" "$object"
-[ "$(s3 --fail-with-body "$object")" = "$E2E_KEY" ]
-s3 --fail-with-body "$S3_ENDPOINT/$S3_BUCKET?list-type=2&prefix=e2e/" | grep -q "<Key>e2e/$E2E_KEY</Key>"
-s3 --fail-with-body -X DELETE "$object"
-[ "$(s3 -o /dev/null -w '%{http_code}' "$object")" = 404 ]
+printf '[default]\ns3 =\n  addressing_style = virtual\n' > /tmp/e2e-aws-config
+export AWS_CONFIG_FILE=/tmp/e2e-aws-config AWS_CA_BUNDLE=/tmp/e2e-ca.pem \
+  AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
+  AWS_REGION="$S3_REGION" AWS_ENDPOINT_URL_S3="$S3_ENDPOINT"
+object="s3://$S3_BUCKET/e2e/$E2E_KEY"
+printf '%s' "$E2E_KEY" > /tmp/e2e-object
+aws s3 cp --only-show-errors /tmp/e2e-object "$object"
+[ "$(aws s3 cp --only-show-errors "$object" -)" = "$E2E_KEY" ]
+aws s3 ls "s3://$S3_BUCKET/e2e/" | grep -q " $E2E_KEY\$"
+aws s3 rm --only-show-errors "$object"
+[ -z "$(aws s3 ls "s3://$S3_BUCKET/e2e/$E2E_KEY" || true)" ]
 echo ok`
 
-// TestABucketServesTheServiceThatReadsItsOutputs checks a deployed bucket serves the service that
-// reads its outputs through its public endpoint, holds its expiry rule, refuses its keys anything
-// but objects, keeps old keys working after a rotation, is unreachable from outside its workspace,
-// and leaves nothing behind once deleted.
+// TestABucketServesTheServiceThatReadsItsOutputs checks a bucket in the shared object store serves
+// the service that reads its outputs, holds its rules, refuses its keys anything but its own
+// objects, keeps another workspace's bucket apart, hides the store's admin API, retires rotated
+// keys after their grace, and leaves the other bucket whole once deleted.
 func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	platform.WriteLocoFile(t, dir, bucketFile(t, "1", true))
+	platform.WriteLocoFile(t, dir, bucketFile(t, "1", "2Gi", true))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	bucketID := w.ResourceID(t, bucket)
 	clientID := w.ResourceID(t, bucketClient)
 
 	other := w.NewWorkspace(t, "e2e-bucket-other")
 	otherDir := t.TempDir()
-	platform.WriteLocoFile(t, otherDir, locofile.File{Partial: "other", Services: map[string]locofile.Service{
-		"other": platform.ImageService(p.PublicImage),
-	}})
+	platform.WriteLocoFile(t, otherDir, locofile.File{
+		Partial:  "other",
+		Services: map[string]locofile.Service{"other": platform.ImageService(p.PublicImage)},
+		Buckets:  map[string]locofile.Bucket{bucket: bucketSpec("")},
+	})
 	other.MustLoco(t, otherDir, "deploy", "--yes", "--wait")
+	otherBucketID := other.ResourceID(t, bucket)
 
 	waitBucketReady(t, w, bucketID)
-	t.Logf("bucket ready %s after the deploy started", time.Since(started).Round(time.Second))
+	waitBucketReady(t, other, otherBucketID)
+	t.Logf("buckets ready %s after the deploy started", time.Since(started).Round(time.Second))
 	outputs := bucketOutputs(t, w, dir)
+	otherOutputs := bucketOutputs(t, other, otherDir)
+	store := newRootStore(t)
+
+	t.Run("the outputs name the bucket's regional endpoint", func(t *testing.T) {
+		endpoint := "https://s3." + p.Region + "." + p.Domain
+		if outputs["S3_ENDPOINT"] != endpoint || outputs["S3_REGION"] != p.Region {
+			t.Errorf("S3_ENDPOINT %q, S3_REGION %q, want %q, %q",
+				outputs["S3_ENDPOINT"], outputs["S3_REGION"], endpoint, p.Region)
+		}
+		if outputs["S3_BUCKET"] == otherOutputs["S3_BUCKET"] {
+			t.Errorf("two workspaces' buckets named %s share the S3 name %s", bucket, outputs["S3_BUCKET"])
+		}
+	})
 
 	t.Run("the service reaches the bucket through its outputs", func(t *testing.T) {
 		runClient(t, w, clientID, "")
 	})
 
-	t.Run("the bucket holds its expiry rule", func(t *testing.T) {
-		root := rootClient(t, w, bucketID, outputs)
-		lifecycle, err := root.GetBucketLifecycleConfiguration(t.Context(),
-			&s3.GetBucketLifecycleConfigurationInput{Bucket: aws.String(outputs["S3_BUCKET"])})
-		if err != nil {
-			t.Fatal(err)
-		}
-		rules := lifecycle.Rules
-		if len(rules) != 1 || aws.ToString(rules[0].Filter.Prefix) != "tmp/" ||
-			aws.ToInt32(rules[0].Expiration.Days) != tmpExpiryDays {
-			t.Errorf("lifecycle rules = %+v, want tmp/ after %d days", rules, tmpExpiryDays)
-		}
+	t.Run("the bucket holds its expiry rule and aborts unfinished uploads", func(t *testing.T) {
+		holdsRules(t, store, outputs["S3_BUCKET"])
 	})
 
 	t.Run("the keys reach objects only", func(t *testing.T) {
-		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
-		name := aws.String(outputs["S3_BUCKET"])
-		for call, err := range map[string]error{
-			"CreateBucket": func() error {
-				_, err := keys.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String("e2e-another")})
-				return err
-			}(),
-			"DeleteBucket": func() error {
-				_, err := keys.DeleteBucket(t.Context(), &s3.DeleteBucketInput{Bucket: name})
-				return err
-			}(),
-			"GetBucketLifecycleConfiguration": func() error {
-				_, err := keys.GetBucketLifecycleConfiguration(t.Context(),
-					&s3.GetBucketLifecycleConfigurationInput{Bucket: name})
-				return err
-			}(),
-			"PutBucketLifecycleConfiguration": func() error {
-				_, err := keys.PutBucketLifecycleConfiguration(t.Context(), &s3.PutBucketLifecycleConfigurationInput{
-					Bucket: name,
-					LifecycleConfiguration: &s3types.BucketLifecycleConfiguration{Rules: []s3types.LifecycleRule{{
-						ID: aws.String("e2e"), Status: s3types.ExpirationStatusEnabled,
-						Filter:     &s3types.LifecycleRuleFilter{Prefix: aws.String("")},
-						Expiration: &s3types.LifecycleExpiration{Days: aws.Int32(1)},
-					}}},
-				})
-				return err
-			}(),
+		refusesBucketCalls(t, s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"]),
+			outputs["S3_BUCKET"])
+	})
+
+	t.Run("the gateway hides the object store's admin API", func(t *testing.T) {
+		host := outputs["S3_BUCKET"] + ".s3." + p.Region + "." + p.Domain
+		for _, path := range []string{
+			"/rustfs/admin/v3/list-users", "/minio/admin/v3/list-users", "/rustfs/rpc/read_file",
+			"/node_service.NodeService/Ping", "/rustfs/console/", "/profile", "/iceberg/v1/config",
+			"/_iceberg/v1/config",
 		} {
-			if !isForbidden(err) {
-				t.Errorf("%s with the application keys: %v, %v", call, err, errNotForbidden)
+			if status := signedStatus(t, "https://"+host+path, store); status != http.StatusNotFound {
+				t.Errorf("%s through the gateway with the root keys: HTTP %d, want 404", path, status)
 			}
 		}
-		status := adminStatus(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
-		if status != http.StatusForbidden {
-			t.Errorf("the admin API with the application keys: HTTP %d, %v", status, errNotForbidden)
-		}
-		root := rootKeys(t, w, bucketID)
-		if status := adminStatus(t, outputs, root[0], root[1]); status != http.StatusOK {
-			t.Errorf("the admin API with the root keys: HTTP %d, want 200", status)
+		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
+		object := "rustfs/e2e.txt"
+		put(t, keys, outputs["S3_BUCKET"], object, object)
+		if got := get(t, keys, outputs["S3_BUCKET"], object); got != object {
+			t.Errorf("object %s reads %q", object, got)
 		}
 	})
 
-	t.Run("only the bucket's environment reaches its server", func(t *testing.T) {
-		server := fmt.Sprintf("http://%s.%s.svc/health", v1alpha1.PlacementName(bucketID), w.Namespace)
-		if !reachesServer(t, w.Namespace, runningPod(t, w.Namespace, clientID), server) {
-			t.Error("a pod of the bucket's environment cannot reach its server")
-		}
-		stranger := runningPod(t, other.Namespace, other.ResourceID(t, "other"))
-		if reachesServer(t, other.Namespace, stranger, server) {
-			t.Error("a pod of another workspace reaches the bucket's server")
-		}
-		open := "e2e-bucket-open-" + platform.RandomHex(4)
-		p.MustKubectl(t, "create", "namespace", open)
-		p.DeleteOnCleanup(t, "namespace", open)
-		p.StartPod(t, platform.ProbePod{Namespace: open, Name: "e2e-bucket-open", Image: p.WorkerImage})
-		p.MustKubectl(t, "-n", open, "wait", "--for=condition=Ready", "pod/e2e-bucket-open", "--timeout=2m")
-		if reachesServer(t, open, "e2e-bucket-open", server) {
-			t.Error("a pod of a namespace without policies reaches the bucket's server")
+	t.Run("no workload pod reaches the object store but through the gateway", func(t *testing.T) {
+		server := fmt.Sprintf("http://%s.%s.svc:%d/health", objectStore, p.Namespace, objectStorePort)
+		pod := runningPod(t, other.Namespace, other.ResourceID(t, "other"))
+		if reachesServer(t, other.Namespace, pod, server) {
+			t.Error("a workload pod reaches the object store's Service")
 		}
 	})
 
-	t.Run("rotated keys work at once and old keys until they expire", func(t *testing.T) {
+	t.Run("each workspace's keys are refused on the other's bucket", func(t *testing.T) {
+		for _, held := range []map[string]string{outputs, otherOutputs} {
+			keys := s3Client(t, held, held["S3_ACCESS_KEY_ID"], held["S3_SECRET_ACCESS_KEY"])
+			put(t, keys, held["S3_BUCKET"], sharedKey, held["S3_BUCKET"])
+		}
+		refusedOnBucket(t, outputs, otherOutputs)
+		refusedOnBucket(t, otherOutputs, outputs)
+	})
+
+	t.Run("rotated keys work at once and old keys until their grace ends", func(t *testing.T) {
 		w.MustLoco(t, dir, "resource", "rotate-keys", bucket, "--yes")
 		rotated := bucketOutputs(t, w, dir)
 		if rotated["S3_ACCESS_KEY_ID"] == outputs["S3_ACCESS_KEY_ID"] {
@@ -186,55 +195,153 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		}
 		fresh := s3Client(t, rotated, rotated["S3_ACCESS_KEY_ID"], rotated["S3_SECRET_ACCESS_KEY"])
 		platform.Eventually(t, bucketReadyTimeout, "the rotated keys to list the bucket",
-			func(ctx context.Context) error {
-				_, err := fresh.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: aws.String(rotated["S3_BUCKET"])})
-				return err
-			})
+			func(ctx context.Context) error { return listBucket(ctx, fresh, rotated["S3_BUCKET"]) })
 		old := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
-		if _, err := old.ListObjectsV2(t.Context(),
-			&s3.ListObjectsV2Input{Bucket: aws.String(outputs["S3_BUCKET"])}); err != nil {
+		if err := listBucket(t.Context(), old, outputs["S3_BUCKET"]); err != nil {
 			t.Errorf("the old keys after rotating: %v", err)
 		}
-		platform.WriteLocoFile(t, dir, bucketFile(t, "2", true))
+		// The API's grace is a day and no setting shortens it, so the test ends it in the
+		// database; the size change below places the bucket again with that expiry.
+		shortenKeyGrace(t, bucketID, w.EnvironmentID)
+		platform.WriteLocoFile(t, dir, bucketFile(t, "2", "3Gi", true))
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 		runClient(t, w, clientID, rotated["S3_ACCESS_KEY_ID"])
+		platform.Eventually(t, bucketReadyTimeout, "the old keys to stop", func(ctx context.Context) error {
+			err := listBucket(ctx, old, outputs["S3_BUCKET"])
+			if isForbidden(err) {
+				return nil
+			}
+			return fmt.Errorf("%w: %w", errKeysWork, err)
+		})
+		if err := listBucket(t.Context(), fresh, rotated["S3_BUCKET"]); err != nil {
+			t.Errorf("the rotated keys after the old keys stopped: %v", err)
+		}
+		outputs = rotated
 	})
 
-	t.Run("deleting the bucket removes it and everything named after it", func(t *testing.T) {
+	t.Run("deleting the bucket removes its data and keys and leaves the other bucket", func(t *testing.T) {
 		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
-		platform.WriteLocoFile(t, dir, bucketFile(t, "3", false))
+		name := outputs["S3_BUCKET"]
+		members, err := store.groupMembers(t.Context(), name)
+		if err != nil || !slices.Contains(members, outputs["S3_ACCESS_KEY_ID"]) {
+			t.Fatalf("the bucket's group holds %v (%v), want its access key", members, err)
+		}
+		platform.WriteLocoFile(t, dir, bucketFile(t, "3", "", false))
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
-		platform.Eventually(t, bucketReadyTimeout, "the bucket and its objects to be deleted",
-			func(ctx context.Context) error {
-				if _, err := w.Resource(ctx, bucket); !platform.IsNotFound(err) {
-					return fmt.Errorf("%w: get resource: %w", errBucketRemains, err)
-				}
-				objects, err := p.Kubectl(ctx, "-n", w.Namespace, "get", "statefulsets,pvc,secrets,services",
-					"-o", "name")
-				if err != nil {
-					return err
-				}
-				if strings.Contains(objects, bucketID) {
-					return fmt.Errorf("%w:\n%s", errBucketRemains, objects)
-				}
-				if _, err := keys.ListObjectsV2(ctx,
-					&s3.ListObjectsV2Input{Bucket: aws.String(outputs["S3_BUCKET"])}); err == nil {
-					return fmt.Errorf("%w: its endpoint still lists objects", errBucketRemains)
-				}
-				return nil
-			})
+		platform.Eventually(t, bucketReadyTimeout, "the bucket, its objects and its keys to be deleted",
+			func(ctx context.Context) error { return bucketGone(ctx, w, store, keys, name) })
+		otherKeys := s3Client(t, otherOutputs, otherOutputs["S3_ACCESS_KEY_ID"], otherOutputs["S3_SECRET_ACCESS_KEY"])
+		if got := get(t, otherKeys, otherOutputs["S3_BUCKET"], sharedKey); got != otherOutputs["S3_BUCKET"] {
+			t.Errorf("the other bucket's object reads %q after the delete", got)
+		}
 	})
 }
 
+// holdsRules checks the bucket expires tmp/ after tmpExpiryDays and aborts unfinished uploads after
+// abortUploadDays, and holds no other rule.
+func holdsRules(t *testing.T, store rootStore, name string) {
+	t.Helper()
+	lifecycle, err := store.s3().GetBucketLifecycleConfiguration(t.Context(),
+		&s3.GetBucketLifecycleConfigurationInput{Bucket: aws.String(name)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expires, aborts := false, false
+	for _, rule := range lifecycle.Rules {
+		prefix := ""
+		if rule.Filter != nil {
+			prefix = aws.ToString(rule.Filter.Prefix)
+		}
+		if rule.Expiration != nil && aws.ToInt32(rule.Expiration.Days) == tmpExpiryDays && prefix == "tmp/" {
+			expires = true
+		}
+		if rule.AbortIncompleteMultipartUpload != nil &&
+			aws.ToInt32(rule.AbortIncompleteMultipartUpload.DaysAfterInitiation) == abortUploadDays {
+			aborts = true
+		}
+	}
+	if !expires || !aborts || len(lifecycle.Rules) != 2 {
+		t.Errorf("lifecycle rules = %s, want tmp/ after %d days and unfinished uploads aborted after %d",
+			describe(lifecycle.Rules), tmpExpiryDays, abortUploadDays)
+	}
+}
+
+// refusesBucketCalls checks keys get 403 on every call to the bucket but its objects.
+func refusesBucketCalls(t *testing.T, keys *s3.Client, bucketName string) {
+	t.Helper()
+	name := aws.String(bucketName)
+	for call, err := range map[string]error{
+		"CreateBucket": func() error {
+			_, err := keys.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String("e2e-another")})
+			return err
+		}(),
+		"DeleteBucket": func() error {
+			_, err := keys.DeleteBucket(t.Context(), &s3.DeleteBucketInput{Bucket: name})
+			return err
+		}(),
+		"GetBucketLifecycleConfiguration": func() error {
+			_, err := keys.GetBucketLifecycleConfiguration(t.Context(),
+				&s3.GetBucketLifecycleConfigurationInput{Bucket: name})
+			return err
+		}(),
+		"PutBucketLifecycleConfiguration": func() error {
+			_, err := keys.PutBucketLifecycleConfiguration(t.Context(), &s3.PutBucketLifecycleConfigurationInput{
+				Bucket: name,
+				LifecycleConfiguration: &s3types.BucketLifecycleConfiguration{Rules: []s3types.LifecycleRule{{
+					ID: aws.String("e2e"), Status: s3types.ExpirationStatusEnabled,
+					Filter:     &s3types.LifecycleRuleFilter{Prefix: aws.String("")},
+					Expiration: &s3types.LifecycleExpiration{Days: aws.Int32(1)},
+				}}},
+			})
+			return err
+		}(),
+		"PutBucketTagging": func() error {
+			_, err := keys.PutBucketTagging(t.Context(), &s3.PutBucketTaggingInput{
+				Bucket:  name,
+				Tagging: &s3types.Tagging{TagSet: []s3types.Tag{{Key: aws.String("e2e"), Value: aws.String("e2e")}}},
+			})
+			return err
+		}(),
+	} {
+		if !isForbidden(err) {
+			t.Errorf("%s with the application keys: %v, %v", call, err, errNotForbidden)
+		}
+	}
+}
+
+// bucketGone returns nil once the bucket's resource, its bucket in the object store, its group and
+// its keys are gone.
+func bucketGone(ctx context.Context, w *platform.Workspace, store rootStore, keys *s3.Client, name string) error {
+	if _, err := w.Resource(ctx, bucket); !platform.IsNotFound(err) {
+		return fmt.Errorf("%w: get resource: %w", errBucketRemains, err)
+	}
+	_, err := store.s3().HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(name)})
+	if !isNotFound(err) {
+		return fmt.Errorf("%w in the object store: %w", errBucketRemains, err)
+	}
+	members, err := store.groupMembers(ctx, name)
+	if err != nil {
+		return err
+	}
+	if members != nil {
+		return fmt.Errorf("%w: its group holds %v", errBucketRemains, members)
+	}
+	if err := listBucket(ctx, keys, name); !isForbidden(err) {
+		return fmt.Errorf("%w: listing it with its keys: %w", errBucketRemains, err)
+	}
+	return nil
+}
+
 // TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry checks the object RPCs list, link and
-// delete a bucket's objects, that a link downloads without credentials and its signature reaches
-// no log, and that the bucket's request metrics reach QueryMetrics and QueryRequestMetrics.
+// delete a bucket's objects, that a link downloads from the bucket's own host without credentials
+// and its signature reaches no log, that the size limit refuses a write past it, and that the
+// bucket's logs, request metrics and usage reach its workspace and no other.
 func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec()}}
+	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec(quotaSize)}}
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "deploy", "--yes")
 	bucketID := w.ResourceID(t, bucket)
@@ -244,11 +351,7 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
 	marker := platform.RandomHex(8)
 	for _, key := range []string{linkedKey, "docs/a.txt", "docs/2026/b.txt"} {
-		if _, err := keys.PutObject(t.Context(), &s3.PutObjectInput{
-			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String(key), Body: strings.NewReader(marker),
-		}); err != nil {
-			t.Fatalf("put %s: %v", key, err)
-		}
+		put(t, keys, outputs["S3_BUCKET"], key, marker)
 	}
 	t.Run("ListBucketObjects lists one folder at a time", func(t *testing.T) {
 		for prefix, want := range map[string][2][]string{
@@ -263,7 +366,7 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	})
 
 	var signature string
-	t.Run("GetBucketObjectURL links a download that needs no credentials", func(t *testing.T) {
+	t.Run("GetBucketObjectURL links a download from the bucket's host that needs no credentials", func(t *testing.T) {
 		link, err := p.User.Resource.GetBucketObjectURL(t.Context(), &resourcev1.GetBucketObjectURLRequest{
 			ResourceId: bucketID, EnvironmentId: w.EnvironmentID, Key: linkedKey,
 		})
@@ -273,6 +376,10 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		parsed, err := url.Parse(link.GetUrl())
 		if err != nil {
 			t.Fatal(err)
+		}
+		if host := outputs["S3_BUCKET"] + ".s3." + p.Region + "." + p.Domain; parsed.Host != host ||
+			parsed.Path != "/"+linkedKey {
+			t.Errorf("link %s, want https://%s/%s", parsed.Redacted(), host, linkedKey)
 		}
 		signature = parsed.Query().Get("X-Amz-Signature")
 		if signature == "" {
@@ -305,6 +412,24 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		}
 	})
 
+	t.Run("a write past the size limit is refused", func(t *testing.T) {
+		put(t, keys, outputs["S3_BUCKET"], "fits.bin", strings.Repeat("f", quotaFits))
+		_, err := keys.PutObject(t.Context(), &s3.PutObjectInput{
+			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("overflow.bin"),
+			Body: strings.NewReader(strings.Repeat("o", quotaOverflow)),
+		})
+		if !isClientError(err) {
+			t.Errorf("a %d-byte write after %d bytes into a %s bucket: %v, want refused", quotaOverflow, quotaFits,
+				quotaSize, err)
+		}
+		_, err = keys.HeadObject(t.Context(), &s3.HeadObjectInput{
+			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("overflow.bin"),
+		})
+		if !isNotFound(err) {
+			t.Errorf("the refused write's object: %v, want not found", err)
+		}
+	})
+
 	t.Run("the signed download's signature reaches no log", func(t *testing.T) {
 		if signature == "" {
 			t.Skip("no signed link")
@@ -320,22 +445,41 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 			return bucketTraffic(ctx, w, bucketID, started)
 		})
 	})
+
+	t.Run("the bucket's usage reaches its metrics", func(t *testing.T) {
+		platform.Eventually(t, usageTimeout, "the bucket's usage", func(ctx context.Context) error {
+			return bucketUsage(ctx, w, bucketID, started)
+		})
+	})
+
+	t.Run("another workspace naming the bucket reads nothing of it", func(t *testing.T) {
+		stranger := w.NewWorkspace(t, "e2e-bucket-stranger")
+		if err := strangerReadsNothing(t.Context(), stranger, bucketID, started); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
-// bucketSpec is a bucket in the run's region that expires tmp/ after tmpExpiryDays.
-func bucketSpec() locofile.Bucket {
+// bucketSpec is a bucket in the run's region that expires tmp/ after tmpExpiryDays, with maxSize
+// when set.
+func bucketSpec(maxSize string) locofile.Bucket {
 	return locofile.Bucket{
-		Region: p.Region,
-		Expire: []locofile.BucketExpiryRule{{Folder: "tmp/", Days: tmpExpiryDays}},
+		Region:  p.Region,
+		MaxSize: maxSize,
+		Expire:  []locofile.BucketExpiryRule{{Folder: "tmp/", Days: tmpExpiryDays}},
 	}
 }
 
-// bucketFile is the bucket, when withBucket, and a client service that reads its outputs; round
-// changes the service so each round deploys it again.
-func bucketFile(t *testing.T, round string, withBucket bool) locofile.File {
+// bucketFile is the bucket of maxSize, when withBucket, and a client service with the AWS CLI that
+// reads its outputs; round changes the service so each round deploys it again.
+func bucketFile(t *testing.T, round, maxSize string, withBucket bool) locofile.File {
 	t.Helper()
-	service := platform.ImageService(p.PublicImage)
-	service.Env = map[string]string{"E2E_ROUND": round}
+	service := locofile.Service{
+		Image:   p.AWSCLIImage,
+		Command: []string{"sh", "-c", `trap "exit 0" TERM; while :; do sleep 1; done`},
+		Regions: map[string]locofile.Region{p.Region: platform.OneReplica()},
+		Env:     map[string]string{"E2E_ROUND": round},
+	}
 	file := locofile.File{Partial: bucketClient, Services: map[string]locofile.Service{bucketClient: service}}
 	if !withBucket {
 		return file
@@ -344,7 +488,7 @@ func bucketFile(t *testing.T, round string, withBucket bool) locofile.File {
 		service.Env[key] = "${{ " + bucket + "." + key + " }}"
 	}
 	service.Env["E2E_GATEWAY_CA"] = p.GatewayCA(t)
-	file.Buckets = map[string]locofile.Bucket{bucket: bucketSpec()}
+	file.Buckets = map[string]locofile.Bucket{bucket: bucketSpec(maxSize)}
 	return file
 }
 
@@ -412,6 +556,63 @@ func runClient(t *testing.T, w *platform.Workspace, clientID, accessKey string) 
 	})
 }
 
+// refusedOnBucket checks own's keys get 403 on theirs's bucket for get, put, list, a copy out of it
+// and a link they sign for it.
+func refusedOnBucket(t *testing.T, own, theirs map[string]string) {
+	t.Helper()
+	keys := s3Client(t, own, own["S3_ACCESS_KEY_ID"], own["S3_SECRET_ACCESS_KEY"])
+	target := aws.String(theirs["S3_BUCKET"])
+	ctx := t.Context()
+	for call, err := range map[string]error{
+		"GetObject": func() error {
+			_, err := keys.GetObject(ctx, &s3.GetObjectInput{Bucket: target, Key: aws.String(sharedKey)})
+			return err
+		}(),
+		"PutObject": func() error {
+			_, err := keys.PutObject(ctx, &s3.PutObjectInput{
+				Bucket: target, Key: aws.String("intruder.txt"), Body: strings.NewReader("intruder"),
+			})
+			return err
+		}(),
+		"ListObjectsV2": listBucket(ctx, keys, theirs["S3_BUCKET"]),
+		"CopyObject": func() error {
+			_, err := keys.CopyObject(ctx, &s3.CopyObjectInput{
+				Bucket: aws.String(own["S3_BUCKET"]), Key: aws.String("copied.txt"),
+				CopySource: aws.String(theirs["S3_BUCKET"] + "/" + sharedKey),
+			})
+			return err
+		}(),
+	} {
+		if !isForbidden(err) {
+			t.Errorf("%s on %s with the keys of %s: %v, %v", call, theirs["S3_BUCKET"], own["S3_BUCKET"], err,
+				errNotForbidden)
+		}
+	}
+	link, err := s3.NewPresignClient(keys).PresignGetObject(ctx,
+		&s3.GetObjectInput{Bucket: target, Key: aws.String(sharedKey)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := download(t, link.URL); status != http.StatusForbidden {
+		t.Errorf("a link to %s signed with the keys of %s: HTTP %d, want 403", theirs["S3_BUCKET"], own["S3_BUCKET"],
+			status)
+	}
+}
+
+// shortenKeyGrace makes the bucket's previous keys expire previousKeysLeft from now.
+func shortenKeyGrace(t *testing.T, bucketID, environmentID string) {
+	t.Helper()
+	tag, err := p.DB.Exec(t.Context(), `UPDATE buckets SET previous_expires_at = now() + make_interval(secs => $3)
+WHERE resource_id = $1 AND environment_id = $2 AND previous_expires_at IS NOT NULL`,
+		bucketID, environmentID, previousKeysLeft.Seconds())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag.RowsAffected() != 1 {
+		t.Fatalf("shortened the grace of %d buckets, want 1", tag.RowsAffected())
+	}
+}
+
 // runningPod names a running pod of a service, failing the test without one.
 func runningPod(t *testing.T, namespace, serviceID string) string {
 	t.Helper()
@@ -455,55 +656,133 @@ func servicePod(ctx context.Context, namespace, serviceID string) (string, error
 	return "", errNoServicePod
 }
 
-// s3Client reaches the bucket's endpoint through the gateway with a key pair.
+// s3Client reaches buckets through the gateway at their own hosts under the outputs' endpoint, with
+// the SDK's defaults and a key pair.
 func s3Client(t *testing.T, outputs map[string]string, accessKey, secretKey string) *s3.Client {
 	t.Helper()
 	return s3.New(s3.Options{
-		HTTPClient:                 p.AppsClient(t),
-		Region:                     outputs["S3_REGION"],
-		BaseEndpoint:               aws.String(outputs["S3_ENDPOINT"]),
-		Credentials:                credentials.NewStaticCredentialsProvider(accessKey, secretKey, ""),
-		UsePathStyle:               true,
-		RetryMaxAttempts:           1,
-		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
-		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
+		HTTPClient:       p.AppsClient(t),
+		Region:           outputs["S3_REGION"],
+		BaseEndpoint:     aws.String(outputs["S3_ENDPOINT"]),
+		Credentials:      credentials.NewStaticCredentialsProvider(accessKey, secretKey, ""),
+		RetryMaxAttempts: 1,
 	})
 }
 
-// rootKeys reads the bucket server's root keys from the Secret the controller keeps them in.
-func rootKeys(t *testing.T, w *platform.Workspace, bucketID string) [2]string {
+func put(t *testing.T, client *s3.Client, name, key, body string) {
 	t.Helper()
-	var keys [2]string
-	for i, key := range []string{"RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"} {
-		encoded := p.MustKubectl(t, "-n", w.Namespace, "get", "secret", v1alpha1.PlacementName(bucketID)+"-root",
+	if _, err := client.PutObject(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String(name), Key: aws.String(key), Body: strings.NewReader(body),
+	}); err != nil {
+		t.Fatalf("put %s/%s: %v", name, key, err)
+	}
+}
+
+func get(t *testing.T, client *s3.Client, name, key string) string {
+	t.Helper()
+	object, err := client.GetObject(t.Context(), &s3.GetObjectInput{Bucket: aws.String(name), Key: aws.String(key)})
+	if err != nil {
+		t.Fatalf("get %s/%s: %v", name, key, err)
+	}
+	defer object.Body.Close()
+	body, err := io.ReadAll(object.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+func listBucket(ctx context.Context, client *s3.Client, name string) error {
+	_, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: aws.String(name)})
+	return err
+}
+
+// rootStore reaches the shared object store's Service with its root keys, as the controller does.
+type rootStore struct {
+	endpoint  string
+	accessKey string
+	secretKey string
+}
+
+func newRootStore(t *testing.T) rootStore {
+	t.Helper()
+	port := p.PortForward(t, p.Namespace, "service/"+objectStore, objectStorePort)
+	keys := map[string]string{}
+	for _, key := range []string{"accessKey", "secretKey"} {
+		encoded := p.MustKubectl(t, "-n", p.Namespace, "get", "secret", objectStoreSecret,
 			"-o", "jsonpath={.data."+key+"}")
 		decoded, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil {
 			t.Fatal(err)
 		}
-		keys[i] = string(decoded)
+		keys[key] = string(decoded)
 	}
-	return keys
+	return rootStore{
+		endpoint:  "http://127.0.0.1:" + strconv.Itoa(port),
+		accessKey: keys["accessKey"],
+		secretKey: keys["secretKey"],
+	}
 }
 
-func rootClient(t *testing.T, w *platform.Workspace, bucketID string, outputs map[string]string) *s3.Client {
-	t.Helper()
-	root := rootKeys(t, w, bucketID)
-	return s3Client(t, outputs, root[0], root[1])
+// s3 is an S3 client of the object store with its root keys, path-style at its Service.
+func (r rootStore) s3() *s3.Client {
+	return s3.New(s3.Options{
+		Region:           p.Region,
+		BaseEndpoint:     aws.String(r.endpoint),
+		Credentials:      credentials.NewStaticCredentialsProvider(r.accessKey, r.secretKey, ""),
+		UsePathStyle:     true,
+		RetryMaxAttempts: 1,
+	})
 }
 
-// adminStatus is the status of listing the server's users through its admin API with a key pair.
-func adminStatus(t *testing.T, outputs map[string]string, accessKey, secretKey string) int {
-	t.Helper()
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		outputs["S3_ENDPOINT"]+"/rustfs/admin/v3/list-users", nil)
+// groupMembers returns the users of the bucket's group in the object store, nil when it has none.
+func (r rootStore) groupMembers(ctx context.Context, name string) ([]string, error) {
+	target := r.endpoint + "/rustfs/admin/v3/group?" + url.Values{"group": {"bucket-" + name}}.Encode()
+	request, err := r.signed(ctx, target)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, err
+	}
+	switch response.StatusCode {
+	case http.StatusNotFound:
+		return nil, nil
+	case http.StatusOK:
+	default:
+		return nil, fmt.Errorf("%w: group bucket-%s: HTTP %d %s", errAdminStatus, name, response.StatusCode, body)
+	}
+	var group struct {
+		Members []string `json:"members"`
+	}
+	if err := json.Unmarshal(body, &group); err != nil {
+		return nil, err
+	}
+	return group.Members, nil
+}
+
+// signed is a GET of target signed with the root keys.
+func (r rootStore) signed(ctx context.Context, target string) (*http.Request, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
 	}
 	request.Header.Set("X-Amz-Content-Sha256", emptyPayload)
-	signing := aws.Credentials{AccessKeyID: accessKey, SecretAccessKey: secretKey}
-	if err = v4.NewSigner().SignHTTP(t.Context(), signing, request, emptyPayload, "s3",
-		outputs["S3_REGION"], time.Now()); err != nil {
+	signing := aws.Credentials{AccessKeyID: r.accessKey, SecretAccessKey: r.secretKey}
+	return request, v4.NewSigner().SignHTTP(ctx, signing, request, emptyPayload, "s3", p.Region, time.Now())
+}
+
+// signedStatus is the status of a GET of target through the gateway, signed with the root keys.
+func signedStatus(t *testing.T, target string, store rootStore) int {
+	t.Helper()
+	request, err := store.signed(t.Context(), target)
+	if err != nil {
 		t.Fatal(err)
 	}
 	response, err := p.AppsClient(t).Do(request)
@@ -514,9 +793,29 @@ func adminStatus(t *testing.T, outputs map[string]string, accessKey, secretKey s
 	return response.StatusCode
 }
 
-func isForbidden(err error) bool {
-	response, ok := errors.AsType[*awshttp.ResponseError](err)
-	return ok && response.HTTPStatusCode() == http.StatusForbidden
+func isForbidden(err error) bool { return responseStatus(err) == http.StatusForbidden }
+func isNotFound(err error) bool  { return responseStatus(err) == http.StatusNotFound }
+
+// isClientError reports whether the store refused a request for the request itself, with a 4xx.
+func isClientError(err error) bool {
+	status := responseStatus(err)
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError
+}
+
+func responseStatus(err error) int {
+	if response, ok := errors.AsType[*awshttp.ResponseError](err); ok {
+		return response.HTTPStatusCode()
+	}
+	return 0
+}
+
+// describe prints lifecycle rules with their pointers followed.
+func describe(rules []s3types.LifecycleRule) string {
+	data, err := json.Marshal(rules)
+	if err != nil {
+		return err.Error()
+	}
+	return string(data)
 }
 
 // listObjects lists one folder through ListBucketObjects, waiting while the API finds the
@@ -556,6 +855,19 @@ func download(t *testing.T, link string) (int, string) {
 	return response.StatusCode, body.String()
 }
 
+func bucketLogs(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) (
+	*observabilityv1.QueryLogsResponse, error,
+) {
+	return p.User.Observability.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
+		Scope: &observabilityv1.Scope{WorkspaceId: w.ID, ResourceIds: []string{bucketID}},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(since.Add(-time.Minute)),
+			EndTime:   timestamppb.Now(),
+			PageSize:  bucketLogPage,
+		},
+	})
+}
+
 // signedDownloadLogged returns nil once the bucket's logs hold the signed download's access log
 // and fails at once when any log of the bucket holds the signature.
 func signedDownloadLogged(
@@ -565,14 +877,7 @@ func signedDownloadLogged(
 	since time.Time,
 	signature string,
 ) error {
-	logs, err := p.User.Observability.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-		Scope: &observabilityv1.Scope{WorkspaceId: w.ID, ResourceIds: []string{bucketID}},
-		Params: &observabilityv1.QueryLogsParams{
-			StartTime: timestamppb.New(since.Add(-time.Minute)),
-			EndTime:   timestamppb.Now(),
-			PageSize:  bucketLogPage,
-		},
-	})
+	logs, err := bucketLogs(ctx, w, bucketID, since)
 	if err != nil {
 		return err
 	}
@@ -591,33 +896,19 @@ func signedDownloadLogged(
 	return nil
 }
 
-// bucketTraffic returns nil once RustFS's request count and the gateway's request metrics of the
-// bucket report its traffic.
+func requestMetrics(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) (
+	*observabilityv1.QueryRequestMetricsResponse, error,
+) {
+	return p.User.Observability.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, ResourceIds: []string{bucketID},
+		StartTime: timestamppb.New(since.Add(-time.Minute)), EndTime: timestamppb.Now(),
+		IntervalSeconds: metricInterval, CombinePaths: true,
+	})
+}
+
+// bucketTraffic returns nil once the gateway's request metrics of the bucket report its traffic.
 func bucketTraffic(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) error {
-	start, end := timestamppb.New(since.Add(-time.Minute)), timestamppb.Now()
-	series, err := p.User.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
-		Scope: &observabilityv1.Scope{WorkspaceId: w.ID, ResourceIds: []string{bucketID}},
-		Params: &observabilityv1.QueryMetricsParams{
-			MetricName: "rustfs_s3_http_requests_total", StartTime: start, EndTime: end,
-			IntervalSeconds: metricInterval, Aggregation: maxAggregation,
-		},
-	})
-	if err != nil {
-		return err
-	}
-	counted := false
-	for _, s := range series.GetSeries() {
-		for _, point := range s.GetPoints() {
-			counted = counted || point.GetValue() > 0
-		}
-	}
-	if !counted {
-		return errNoRequestCount
-	}
-	requests, err := p.User.Observability.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
-		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, ResourceId: bucketID,
-		StartTime: start, EndTime: end, IntervalSeconds: metricInterval, CombinePaths: true,
-	})
+	requests, err := requestMetrics(ctx, w, bucketID, since)
 	if err != nil {
 		return err
 	}
@@ -630,6 +921,71 @@ func bucketTraffic(ctx context.Context, w *platform.Workspace, bucketID string, 
 	if total == 0 || in == 0 || out == 0 || !timed {
 		return fmt.Errorf("%w: requests %d, bytes in %d, bytes out %d, time to first byte measured %t",
 			errNoTraffic, total, in, out, timed)
+	}
+	return nil
+}
+
+func bucketUsageSeries(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) (
+	*observabilityv1.QueryMetricsResponse, error,
+) {
+	return p.User.Observability.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+		Scope: &observabilityv1.Scope{
+			WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, ResourceIds: []string{bucketID},
+		},
+		Params: &observabilityv1.QueryMetricsParams{
+			MetricName: usageMetric, StartTime: timestamppb.New(since.Add(-time.Minute)), EndTime: timestamppb.Now(),
+			IntervalSeconds: metricInterval, Aggregation: maxAggregation,
+		},
+	})
+}
+
+// bucketUsage returns nil once the bucket's usage gauge reports bytes under its resource.
+func bucketUsage(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) error {
+	usage, err := bucketUsageSeries(ctx, w, bucketID, since)
+	if err != nil {
+		return err
+	}
+	for _, s := range usage.GetSeries() {
+		for _, point := range s.GetPoints() {
+			if s.GetResourceId() == bucketID && point.GetValue() > 0 {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("%w: %d series", errNoUsage, len(usage.GetSeries()))
+}
+
+// strangerReadsNothing returns an error when the bucket's logs, request metrics or usage reach a
+// workspace that does not hold it.
+func strangerReadsNothing(ctx context.Context, stranger *platform.Workspace, bucketID string, since time.Time) error {
+	logs, err := bucketLogs(ctx, stranger, bucketID, since)
+	if err = readNothing(err, len(logs.GetEntries()) > 0); err != nil {
+		return fmt.Errorf("logs: %w", err)
+	}
+	requests, err := requestMetrics(ctx, stranger, bucketID, since)
+	counted := slices.ContainsFunc(requests.GetBuckets(),
+		func(b *observabilityv1.RequestMetricBucket) bool { return b.GetRequests() > 0 })
+	if err = readNothing(err, counted); err != nil {
+		return fmt.Errorf("request metrics: %w", err)
+	}
+	usage, err := bucketUsageSeries(ctx, stranger, bucketID, since)
+	if err = readNothing(err, len(usage.GetSeries()) > 0); err != nil {
+		return fmt.Errorf("usage: %w", err)
+	}
+	return nil
+}
+
+// readNothing accepts a read that returned no rows, or that the API refused for the caller's input.
+func readNothing(err error, read bool) error {
+	switch connect.CodeOf(err) {
+	case connect.CodeInvalidArgument, connect.CodeNotFound, connect.CodePermissionDenied:
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if read {
+		return errReadsBucket
 	}
 	return nil
 }

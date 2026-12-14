@@ -195,6 +195,10 @@ func (p *Platform) installWorker(ctx context.Context, images *images, collectors
 	if p.Observability {
 		args = append(args, setFlag, "global.exporter.ingestToken.enabled=true")
 	}
+	if p.Buckets {
+		args = append(args, "--values", filepath.Join(p.root, "tests", "e2e", "bucket-values.yaml"),
+			setFlag, "objectStore.existingTLSSecret="+gatewayTLSSecret)
+	}
 	if p.RegistryToken {
 		args = append(
 			args,
@@ -277,7 +281,7 @@ func (p *Platform) gatewayTLSSecret(ctx context.Context) error {
 	cert := filepath.Join(p.dir, "gateway-tls.crt")
 	if _, err := p.Command(ctx, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
 		"-subj", "/CN=*."+appDomain,
-		"-addext", "subjectAltName=DNS:*."+appDomain,
+		"-addext", "subjectAltName=DNS:*."+appDomain+",DNS:*.s3."+clusterRegion+"."+appDomain,
 		"-keyout", key, "-out", cert); err != nil {
 		return err
 	}
