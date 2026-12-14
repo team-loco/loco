@@ -46,6 +46,19 @@ function stubRecording() {
 	};
 }
 
+/** Records what the player assigns to the video's src without loading it, so no real load or error event follows. */
+function holdSource(video: HTMLVideoElement) {
+	let src = video.getAttribute("src") ?? "";
+	Object.defineProperty(video, "src", {
+		configurable: true,
+		get: () => src,
+		set: (next: string) => {
+			src = next;
+		},
+	});
+	return () => src;
+}
+
 test("picking a chapter jumps the recording to its start and plays from there", async () => {
 	const recording = stubRecording();
 	await renderApp(<Tour />);
@@ -115,12 +128,14 @@ test("a chapter the stream cannot seek to plays from the whole file fetched once
 	});
 	const { unmount } = await renderApp(<Tour />);
 	const video = document.querySelector("video")!;
+	const source = holdSource(video);
 	expect(video.preload).toBe("auto");
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await vi.waitFor(() => {
-		expect(objectUrl).toHaveBeenCalledTimes(1);
+		expect(source()).toBe("blob:tour");
 	});
+	expect(recording.time()).not.toBe(scale.start);
 	video.dispatchEvent(new Event("loadedmetadata"));
 	await vi.waitFor(() => {
 		expect(recording.time()).toBe(scale.start);
@@ -180,14 +195,15 @@ test("a recording the browser cannot play goes back to the stream", async () => 
 	});
 	await renderApp(<Tour />);
 	const video = document.querySelector("video")!;
+	const source = holdSource(video);
 
 	await page.getByRole("tab", { name: "Scale" }).click();
 	await vi.waitFor(() => {
-		expect(objectUrl).toHaveBeenCalledTimes(1);
+		expect(source()).toBe("blob:tour");
 	});
 	video.dispatchEvent(new Event("error"));
 	await vi.waitFor(() => {
-		expect(video.getAttribute("src")).toBe(TOUR.src);
+		expect(source()).toBe(TOUR.src);
 		expect(recording.time()).toBe(scale.start);
 	});
 	expect(revoke).toHaveBeenCalledWith("blob:tour");
