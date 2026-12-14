@@ -48,6 +48,7 @@ import {
 	searchesText,
 	shownRecent,
 	tokenSupport,
+	typedValue,
 	viewFields,
 } from "./query";
 import type { ObservabilityView } from "@/lib/routes";
@@ -296,7 +297,7 @@ export function QueryInput({
 			: [];
 		const knownValue = vals.some(([v, , label]) => v.toLowerCase() === pref || label?.toLowerCase().includes(pref));
 		const typed: [string, number, string, string | undefined][] =
-			part !== "" && !knownValue ? [[part, 0, part, undefined]] : [];
+			part !== "" && !knownValue ? [[part, 0, typedValue(part), undefined]] : [];
 		const entries = [
 			...typed,
 			...vals.map(([v, c, label]): [string, number, string, string | undefined] => [v, c, quoteValue(v), label]),

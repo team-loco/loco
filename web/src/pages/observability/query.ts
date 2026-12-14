@@ -203,6 +203,13 @@ export function quoteValue(value: string): string {
 		: `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
+const COMPARISON_RE = /^(?:(?:>=?|<=?)-?\d+(?:\.\d+)?|-?\d+(?:\.\d+)?\.\.-?\d+(?:\.\d+)?)$/;
+
+/** Writes a value the user typed: a number comparison (>N, >=N, <N, <=N, N..M) stays bare, any other value is quoted as quoteValue does. */
+export function typedValue(value: string): string {
+	return COMPARISON_RE.test(value) ? value : quoteValue(value);
+}
+
 /** Reads a query value as the text it matches, without quotes. */
 export function unquoteValue(value: string): string {
 	return value.startsWith('"') ? value.slice(1, -1).replace(/\\(["\\])/g, "$1") : value;

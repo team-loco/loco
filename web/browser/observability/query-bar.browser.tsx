@@ -190,4 +190,14 @@ test("the logs filter box offers attributes negated and lists an attribute named
 	await expect.element(page.getByRole("option", { name: /^method/ })).toBeVisible();
 	await search().fill("HTTP.R");
 	await expect.element(page.getByRole("option", { name: /^http\.route/ })).toBeVisible();
+
+test("a duration comparison becomes a chip the server reads as a comparison", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=traces&live=0");
+	await search().fill("dur");
+	await page.getByRole("option", { name: /^duration/ }).click();
+	await expect.element(search()).toHaveValue("duration:");
+	await search().fill("duration:>100");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("duration:>100");
+	await expect.element(page.getByText("duration compares milliseconds")).not.toBeInTheDocument();
 });
