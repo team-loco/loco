@@ -94,12 +94,14 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	const links = p.getByRole("link", { name: /^Open in Logs/ });
 	const failing = p.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true });
 	await expect.element(failing).toBeVisible();
+	await expect.element(links).toHaveLength(1);
+	await expect.element(p.getByRole("alert").getByRole("link", { name: /^Open in Logs/ })).not.toBeInTheDocument();
+	await p.getByRole("button", { name: /^Build\s*,/ }).click();
+	await expect.element(failing).not.toBeInTheDocument();
 	await expect.element(links).toHaveLength(2);
 	let query = new URL(links.first().element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("r")).toBe("progress-ui");
 	expect(query.get("q")).toBe("replica:progress-new-1");
-	await p.getByRole("button", { name: /^Build\s*,/ }).click();
-	await expect.element(failing).not.toBeInTheDocument();
 	await expect.element(links.last()).toHaveAttribute("href", expect.stringContaining("q=build"));
 	await p.getByRole("button", { name: /^Build\s*,/ }).click();
 	await expect.element(links).toHaveLength(1);

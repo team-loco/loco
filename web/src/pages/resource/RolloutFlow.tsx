@@ -77,12 +77,13 @@ function FlowStep({ node, open, onToggle }: { node: FlowNode; open: boolean; onT
 	);
 }
 
+/** A connector between steps; hidden where the flow is too narrow to keep its steps on one row. */
 function Line() {
-	return <span aria-hidden className="h-px w-6 flex-none bg-line2" />;
+	return <span aria-hidden className="hidden h-px w-6 flex-none bg-line2 @3xl/flow:block" />;
 }
 
 const FAN_BRANCH =
-	"relative before:absolute before:top-1/2 before:-left-[18px] before:h-px before:w-[18px] before:bg-line2 after:absolute after:top-0 after:-bottom-0.5 after:-left-[18px] after:w-px after:bg-line2 first:after:top-1/2 last:after:bottom-1/2";
+	"relative @max-3xl/flow:before:hidden @max-3xl/flow:after:hidden before:absolute before:top-1/2 before:-left-[18px] before:h-px before:w-[18px] before:bg-line2 after:absolute after:top-0 after:-bottom-0.5 after:-left-[18px] after:w-px after:bg-line2 first:after:top-1/2 last:after:bottom-1/2";
 
 /** The rollout as a graph: the deployment, its build, and one deploy step per region. A step opens its details. */
 export function RolloutFlow({
@@ -103,28 +104,33 @@ export function RolloutFlow({
 }): ReactNode {
 	const multi = lanes.length > 1;
 	return (
-		<div role="group" aria-label="Rollout" className="flex flex-wrap items-center justify-center gap-y-1.5 py-1.5">
-			<div className="flex min-w-0 flex-col gap-0.5 px-1 text-[13px]">
-				<span>{triggeredBy}</span>
-				<CopyId
-					value={deploymentId}
-					title="Copy deployment ID"
-					className="-ml-1.5 self-start font-mono text-[12px] font-normal text-fg3"
+		<div role="group" aria-label="Rollout" className="@container/flow">
+			<div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 py-1.5 @3xl/flow:gap-x-0">
+				<div className="flex min-w-0 flex-col gap-0.5 px-1 text-[13px]">
+					<span>{triggeredBy}</span>
+					<CopyId
+						value={deploymentId}
+						title="Copy deployment ID"
+						className="-ml-1.5 self-start font-mono text-[12px] font-normal text-fg3"
+					>
+						{formatShortId(deploymentId)}
+					</CopyId>
+				</div>
+				<Line />
+				<FlowStep node={build} open={open === build.key} onToggle={onToggle} />
+				<Line />
+				<ul
+					aria-label="Regions"
+					className={cn("m-0 flex list-none flex-col p-0", multi ? "gap-2 @3xl/flow:pl-[18px]" : "gap-0.5")}
 				>
-					{formatShortId(deploymentId)}
-				</CopyId>
+					{lanes.map(({ region, node }) => (
+						<li key={region} className={cn("flex items-center", multi && FAN_BRANCH)}>
+							{multi && <span className="w-[13ch] flex-none pl-1 font-mono text-[12.5px] text-fg2">{region}</span>}
+							<FlowStep node={node} open={open === node.key} onToggle={onToggle} />
+						</li>
+					))}
+				</ul>
 			</div>
-			<Line />
-			<FlowStep node={build} open={open === build.key} onToggle={onToggle} />
-			<Line />
-			<ul aria-label="Regions" className={cn("m-0 flex list-none flex-col p-0", multi ? "gap-2 pl-[18px]" : "gap-0.5")}>
-				{lanes.map(({ region, node }) => (
-					<li key={region} className={cn("flex items-center", multi && FAN_BRANCH)}>
-						{multi && <span className="w-[13ch] flex-none pl-1 font-mono text-[12.5px] text-fg2">{region}</span>}
-						<FlowStep node={node} open={open === node.key} onToggle={onToggle} />
-					</li>
-				))}
-			</ul>
 		</div>
 	);
 }

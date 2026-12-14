@@ -577,12 +577,13 @@ test("a failed first rollout preserves the failure detail, replica, log links an
 		.element(panel.getByRole("alert").getByText("ImagePullBackOff: manifest unknown", { exact: false }).first())
 		.toBeVisible();
 	await expect
-		.element(panel.getByRole("alert").getByRole("link", { name: /^Open in Logs/ }))
-		.toHaveAttribute("href", expect.stringContaining("q=replica%3Aservice-new-1"));
-	await expect
 		.element(panel.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
 		.toBeVisible();
-	await expect.element(panel.getByRole("link", { name: /^Open in Logs/ })).toHaveLength(2);
+	await expect.element(panel.getByRole("link", { name: /^Open in Logs/ })).toHaveLength(1);
+	await panel.getByRole("button", { name: /^Deploy\s*,/ }).click();
+	await expect
+		.element(panel.getByRole("alert").getByRole("link", { name: /^Open in Logs/ }))
+		.toHaveAttribute("href", expect.stringContaining("q=replica%3Aservice-new-1"));
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { regions: { [REGION]: { minReplicas: 2, maxReplicas: 3, scalers: { enabled: true, cpuTarget: 70 } } } },

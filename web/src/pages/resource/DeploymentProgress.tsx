@@ -250,11 +250,11 @@ function ProgressPanel({
 		if (step === undefined || step.state === "pending") return "";
 		if (step.key === "build") {
 			if (step.state === "done") return build?.imageDigest ? build.imageDigest.slice(0, 15) : "Image ready";
-			return step.state === "failed"
-				? (problem?.message ?? (build === undefined ? undefined : buildMessage(build)) ?? "Build failed")
-				: "";
+			// The problem banner above already says why a failed step failed.
+			if (step.state !== "failed" || problem !== undefined) return "";
+			return (build === undefined ? undefined : buildMessage(build)) ?? "Build failed";
 		}
-		if (step.state === "failed") return problem?.message ?? "Rollout failed";
+		if (step.state === "failed") return problem === undefined ? "Rollout failed" : "";
 		if (step.state === "stopped") return "Canceled";
 		return step.state === "done" ? "Ready" : "";
 	};
@@ -262,6 +262,12 @@ function ProgressPanel({
 	const detailNote =
 		shownStep === "build" ? stepNote(buildStep) : stepNote(steps.find((step) => step.key === "deploy"));
 	const detailHref = shownStep === "build" ? buildHref : regionLogsHref(openRegion ?? "");
+	const detailLink =
+		detailHref === undefined ? null : (
+			<Button variant="link" className="ml-auto" nativeButton={false} render={<Link to={detailHref} />}>
+				Open in Logs
+			</Button>
+		);
 	return (
 		<section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4 rounded-card bg-panel px-5 py-[18px]">
 			<div className="flex flex-wrap items-start gap-3">
@@ -354,7 +360,7 @@ function ProgressPanel({
 			<ProblemBanner
 				deployment={deployment}
 				workspaceId={workspaceId}
-				logsHref={logsHref}
+				logsHref={openStep?.startsWith("rg:") === true ? undefined : logsHref}
 				serving={servingNow}
 				deployTimeoutSeconds={spec?.failurePolicy?.deployTimeoutSeconds}
 			/>
@@ -370,22 +376,18 @@ function ProgressPanel({
 				<Collapsible open={openStep !== null}>
 					<CollapsibleContent>
 						<div className="flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line ring-inset">
-							{(detailNote !== "" || detailHref !== undefined) && (
+							{(detailNote !== "" || (openRegion === undefined && detailLink !== null)) && (
 								<div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
 									{detailNote !== "" && (
-										<p className="m-0 min-w-0 flex-1 font-mono text-[12px] text-fg2 [overflow-wrap:anywhere]">
-											{detailNote}
-										</p>
+										<p className="m-0 min-w-0 flex-1 text-[12.5px] text-fg2 [overflow-wrap:anywhere]">{detailNote}</p>
 									)}
-									{detailHref !== undefined && (
-										<Button variant="link" className="ml-auto" nativeButton={false} render={<Link to={detailHref} />}>
-											Open in Logs
-										</Button>
-									)}
+									{openRegion === undefined && detailLink}
 								</div>
 							)}
 							{shownStep === "build" && build !== undefined && <BuildLog build={build} workspaceId={workspaceId} />}
-							{openRegion !== undefined && <ReplicaGroups deployment={deployment} region={openRegion} />}
+							{openRegion !== undefined && (
+								<ReplicaGroups deployment={deployment} region={openRegion} action={detailLink} />
+							)}
 						</div>
 					</CollapsibleContent>
 				</Collapsible>

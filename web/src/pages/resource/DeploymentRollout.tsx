@@ -1,5 +1,6 @@
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import type { ReactNode } from "react";
 
 import { Badge, type BadgeTone } from "@/components/design/Badge";
 import { CopyId } from "@/components/design/CopyId";
@@ -106,7 +107,16 @@ const CELL_TONE: Record<BadgeTone, string> = {
 	pill: "bg-line2",
 };
 
-export function ReplicaGroups({ deployment, region }: { deployment: Deployment; region: string }) {
+/** A region's replicas by version; `action` sits beside the first group's heading. */
+export function ReplicaGroups({
+	deployment,
+	region,
+	action,
+}: {
+	deployment: Deployment;
+	region: string;
+	action: ReactNode;
+}) {
 	const placement = placementIn(deployment, region);
 	const replicas = placement?.replicas ?? [];
 	const now = useNow(replicas.some((r) => r.state === "Stopping") ? 1000 : undefined).getTime();
@@ -114,9 +124,12 @@ export function ReplicaGroups({ deployment, region }: { deployment: Deployment; 
 		<div className="grid min-w-0 gap-3">
 			{groupReplicas(replicas, placement?.currentRevision ?? 0n, deployment.id)
 				.filter((group, i) => i === 0 || group.replicas.length > 0)
-				.map((group) => (
+				.map((group, i) => (
 					<section key={group.label} aria-label={group.label}>
-						<h3 className="mt-0 mb-1.5 text-[12px] font-medium text-fg3">{group.label}</h3>
+						<div className="mb-1.5 flex items-center justify-between gap-3">
+							<h3 className="m-0 text-[12px] font-medium text-fg3">{group.label}</h3>
+							{i === 0 && action}
+						</div>
 						{group.replicas.length > LISTED_REPLICAS && (
 							<div className="mb-1.5 flex flex-col gap-1.5">
 								<ul aria-label={`${group.label} replica states`} className="m-0 flex list-none flex-wrap gap-1 p-0">
