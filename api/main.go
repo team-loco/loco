@@ -624,6 +624,7 @@ func newDeps(
 			gitHubApp,
 			buildConfig,
 			builds.Jobs,
+			buckets,
 		),
 		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits),
 		secret: service.NewSecretServer(

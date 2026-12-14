@@ -53,6 +53,11 @@ type testKeyProvider struct {
 
 func newTestKeyProvider(t *testing.T, ids ...string) secretkeys.Provider {
 	t.Helper()
+	return testKeys(ids...)
+}
+
+// testKeys is a provider of fixed keys, the first of ids current.
+func testKeys(ids ...string) secretkeys.Provider {
 	keys := make(map[string][]byte, len(ids))
 	for _, id := range ids {
 		keys[id] = bytes.Repeat([]byte(id[len(id)-1:]), secretkeys.KeySize)
