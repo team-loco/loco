@@ -412,6 +412,10 @@ tests:
             settings:
               - matches:
                   - '!has(request.host) || request.host != "ingest.region.test" || response.code >= 400'
+                sinks:
+                  - type: File
+                    file:
+                      path: /dev/stdout
 
   - it: keeps Envoy's default access log without an ingest hostname
     set:

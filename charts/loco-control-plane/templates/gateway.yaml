@@ -53,10 +53,15 @@ spec:
   telemetry:
     {{- if $ingestRouted }}
     # Successful worker exports to the ingest hostname leave no access log; failed ones and other hosts do.
+    # Without a format, the stdout sink writes Envoy Gateway's default JSON access log.
     accessLog:
       settings:
         - matches:
             - {{ printf "!has(request.host) || request.host != %s || response.code >= 400" (toJson .Values.obsProxy.ingest.hostname) | squote }}
+          sinks:
+            - type: File
+              file:
+                path: /dev/stdout
     {{- end }}
     {{- if $gatewayTracing }}
     tracing:
