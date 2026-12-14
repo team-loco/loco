@@ -6,8 +6,8 @@ from typing import Annotated
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
-from fastapi import FastAPI, File, Form, Query, Request, UploadFile
+from botocore.exceptions import ClientError, ConnectionError, HTTPClientError
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from opentelemetry import metrics, trace
 from opentelemetry._logs import set_logger_provider
@@ -67,7 +67,7 @@ s3 = boto3.client(
 BotocoreInstrumentor().instrument()
 
 app = FastAPI()
-FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz")
+FastAPIInstrumentor.instrument_app(app, excluded_urls="^https?://[^/]+/healthz$")
 
 
 @app.get("/healthz")
@@ -130,15 +130,31 @@ def s3_error(_: Request, e: ClientError):
     if code in ("404", "NoSuchKey", "NotFound"):
         return JSONResponse({"error": "not found"}, status_code=404)
     if code == "AccessDenied" and e.operation_name in WRITE_OPERATIONS:
-        log.warning("%s refused: the bucket is over its size limit", e.operation_name)
+        log.warning("%s refused with AccessDenied", e.operation_name)
         return JSONResponse(
             {
-                "error": "the bucket is full: writes are paused until objects are deleted"
+                "error": "the write was refused: the bucket is full and its writes are "
+                "paused, or the keys cannot write"
             },
             status_code=507,
         )
     log.error("S3 error %s", code)
     return JSONResponse({"error": f"S3 error {code}"}, status_code=502)
+
+
+@app.exception_handler(ConnectionError)
+@app.exception_handler(HTTPClientError)
+def s3_connection_error(_: Request, e: Exception):
+    log.error("S3 connection failed: %s", type(e).__name__)
+    return JSONResponse(
+        {"error": f"S3 connection failed: {type(e).__name__}"}, status_code=502
+    )
+
+
+def _key(key: str) -> str:
+    if not key:
+        raise HTTPException(status_code=400, detail="a key is required")
+    return key
 
 
 def _stream(body):
@@ -150,6 +166,7 @@ def _stream(body):
 
 @app.get("/files/{key:path}")
 def download(key: str):
+    _key(key)
     obj = s3.get_object(Bucket=BucketName, Key=key)
     return StreamingResponse(
         _stream(obj["Body"]),
@@ -160,6 +177,7 @@ def download(key: str):
 
 @app.delete("/files/{key:path}")
 def delete(key: str):
+    _key(key)
     s3.delete_object(Bucket=BucketName, Key=key)
     log.info("deleted %s", key)
     return {"deleted": key}
@@ -168,6 +186,7 @@ def delete(key: str):
 @app.get("/link/{key:path}")
 def link(key: str, expires: int = Query(300, ge=1, le=3600)):
     """Presigned download link that works without credentials until it expires."""
+    _key(key)
     s3.head_object(Bucket=BucketName, Key=key)
     url = s3.generate_presigned_url(
         "get_object", Params={"Bucket": BucketName, "Key": key}, ExpiresIn=expires
