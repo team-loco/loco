@@ -62,7 +62,7 @@ s3 = boto3.client(
     region_name=os.environ["S3_REGION"],
     aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
     aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
-    config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
 )
 BotocoreInstrumentor().instrument()
 
@@ -115,11 +115,28 @@ def list_files(
     }
 
 
+WRITE_OPERATIONS = {
+    "PutObject",
+    "CopyObject",
+    "CreateMultipartUpload",
+    "UploadPart",
+    "CompleteMultipartUpload",
+}
+
+
 @app.exception_handler(ClientError)
 def s3_error(_: Request, e: ClientError):
     code = e.response["Error"]["Code"]
     if code in ("404", "NoSuchKey", "NotFound"):
         return JSONResponse({"error": "not found"}, status_code=404)
+    if code == "AccessDenied" and e.operation_name in WRITE_OPERATIONS:
+        log.warning("%s refused: the bucket is over its size limit", e.operation_name)
+        return JSONResponse(
+            {
+                "error": "the bucket is full: writes are paused until objects are deleted"
+            },
+            status_code=507,
+        )
     log.error("S3 error %s", code)
     return JSONResponse({"error": f"S3 error {code}"}, status_code=502)
 

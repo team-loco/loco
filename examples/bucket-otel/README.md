@@ -4,8 +4,9 @@ A small FastAPI service that stores files in a Loco bucket and sends traces, met
 
 ## What it shows
 
-- A bucket named `files` with one expiry rule: objects under `tmp/` are deleted after 1 day.
-- S3 access with `boto3`, path-style, against the bucket's `S3_ENDPOINT` using the application keys Loco puts in the service's environment (`S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
+- A bucket named `files` with a 100Mi size limit (`maxSize`) and one expiry rule: objects under `tmp/` are deleted after 1 day.
+- S3 access with `boto3` and virtual-hosted addressing. `S3_ENDPOINT` is the region's S3 address and names no bucket; `boto3` adds the bucket name (`S3_BUCKET`) to the host of each request. The client signs for `S3_REGION` with the keys Loco puts in the service's environment (`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
+- A refused write answers `507` with a message that the bucket is full. A bucket over its limit refuses writes with S3's `AccessDenied`; the app reports that for write calls only.
 - Traces: every request is a span, and every S3 call is a child span (`S3.PutObject`, `S3.GetObject`, ...).
 - Metrics: `bucket_otel.uploads` (counter, by folder), `bucket_otel.upload.size` (histogram, bytes) and the HTTP server metrics of the FastAPI instrumentation.
 - Logs: Python `logging` records, linked to the active trace.
@@ -25,7 +26,7 @@ A small FastAPI service that stores files in a Loco bucket and sends traces, met
 
 ## Deploy
 
-The bucket stack must be merged and running on the target cluster. From this folder:
+The target region must run buckets. From this folder:
 
 ```sh
 loco deploy
@@ -42,6 +43,18 @@ curl "$H/files"
 curl -X POST "$H/load?count=100"
 ```
 
+Look at the bucket from the CLI:
+
+```sh
+loco resource status files          # region, address, max size, expiry
+loco resource outputs files         # S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID
+loco resource logs files            # the requests the bucket answered
+loco resource events files          # resource.degraded and resource.recovered
+loco resource logs bucket-otel      # the app's own log lines
+```
+
+`loco resource outputs` hides the secret key; `--reveal` prints it and needs write access to the bucket.
+
 ## What to look at in the console
 
 - Bucket page, Objects: `hello.txt` in the root and a `tmp/` folder.
@@ -49,6 +62,17 @@ curl -X POST "$H/load?count=100"
 - The `bucket-otel` service, Traces: open a `POST /files` trace and see the `S3.PutObject` and `S3.HeadObject` child spans.
 - The service's Metrics view shows CPU, memory and request metrics. `bucket_otel.uploads` and `bucket_otel.upload.size` reach Loco's telemetry store with the other metrics but have no chart in the console.
 - The `bucket-otel` service, Logs: `uploaded ...` and `load finished ...` lines.
+
+## Check the size limit
+
+The bucket stores at most 100Mi. Loco checks sizes every 5 minutes and then pauses writes on a bucket at or over its limit, so fill it and wait:
+
+```sh
+head -c 30000000 /dev/zero > big.bin
+for i in 1 2 3 4; do curl -F file=@big.bin -F tmp=true $H/files; done
+```
+
+After the next check, `loco resource events files` shows `resource.degraded` ("Writes are paused because the bucket is over its size limit."), the bucket page shows that it is full, and uploads and `/load` answer `507`. Reads, listing and deletes keep working. Delete the files (`curl -X DELETE $H/files/tmp/big.bin`) and writes resume at the next check with `resource.recovered`.
 
 ## Check signed links and expiry
 
