@@ -364,6 +364,7 @@ type Querier interface {
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
+	ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error)
 	ListResourceDeployments(ctx context.Context, arg ListResourceDeploymentsParams) ([]ListResourceDeploymentsRow, error)
 	ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error)
 	ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error)

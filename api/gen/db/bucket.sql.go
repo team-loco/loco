@@ -137,6 +137,30 @@ func (q *Queries) ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmen
 	return items, nil
 }
 
+const listResourceBucketNames = `-- name: ListResourceBucketNames :many
+SELECT bucket_name FROM buckets WHERE resource_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listResourceBucketNames, resourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var bucket_name string
+		if err := rows.Scan(&bucket_name); err != nil {
+			return nil, err
+		}
+		items = append(items, bucket_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rotateBucketKeys = `-- name: RotateBucketKeys :one
 UPDATE buckets
 SET previous_access_key_id = buckets.access_key_id,

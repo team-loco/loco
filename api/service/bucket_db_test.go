@@ -22,11 +22,13 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/api/purge"
 	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
+	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -809,5 +811,40 @@ func TestABucketNameNeverLandsOnTwoBuckets(t *testing.T) {
 	})
 	if err != nil || inserted != 0 {
 		t.Fatalf("insert a taken name: %d rows (%v), want none", inserted, err)
+	}
+}
+
+func TestDeletingABucketQueuesItsTelemetryPurge(t *testing.T) {
+	t.Parallel()
+	for name, remove := range map[string]func(b *bucketFixture) error{
+		"delete the bucket": func(b *bucketFixture) error {
+			_, err := b.resources.DeleteResource(b.as(t, genDb.ScopeAdmin), &resourcev1.DeleteResourceRequest{
+				ResourceId: b.bucketID.String(),
+			})
+			return err
+		},
+		"delete its workspace": func(b *bucketFixture) error {
+			workspaces := NewWorkspaceServer(b.pool, b.queries, limits.Defaults(), b.resources.purges)
+			_, err := workspaces.DeleteWorkspace(b.as(t, genDb.ScopeAdmin), &workspacev1.DeleteWorkspaceRequest{
+				WorkspaceId: b.workspaceID(t).String(), ConfirmDeleteApps: true,
+			})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := newBucketFixture(t)
+			b.resources.purges = mustPurgeQueue(b.pool)
+			if err := remove(b); err != nil {
+				t.Fatalf("delete: %v", err)
+			}
+			want := purge.Buckets([]string{b.name})[0]
+			for _, queued := range queuedPurges(t, b.pool) {
+				if reflect.DeepEqual(queued.Args, want) {
+					return
+				}
+			}
+			t.Fatalf("queued purges = %+v, want one of %+v", queuedPurges(t, b.pool), want)
+		})
 	}
 }

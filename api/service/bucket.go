@@ -25,6 +25,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -421,6 +422,23 @@ func (p *bucketPlacer) replaceBucket(
 	}
 	target := placementTarget{region: placements[0].Region, clusterID: placements[0].ClusterID}
 	return p.placeBucket(ctx, qtx, resource, environmentID, target)
+}
+
+// purgeBuckets queues, in tx, the telemetry purge of the buckets among resourceIDs before they are
+// deleted: their records name no workspace or resource ID that a workspace or resource purge reaches.
+func purgeBuckets(
+	ctx context.Context, tx pgx.Tx, qtx *genDb.Queries, purges *purge.Queue, resourceIDs []uuid.UUID,
+) error {
+	names, err := qtx.ListResourceBucketNames(ctx, resourceIDs)
+	if err != nil {
+		return fmt.Errorf("list bucket names: %w", err)
+	}
+	for _, job := range purge.Buckets(names) {
+		if err = purges.Enqueue(ctx, tx, job); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // changesBucket reports whether an UpdateResource sets a bucket's expiry rules or size limit.

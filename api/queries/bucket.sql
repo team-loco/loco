@@ -32,3 +32,6 @@ FROM buckets b
 JOIN resources r ON r.id = b.resource_id
 WHERE r.workspace_id = sqlc.arg(workspace_id) AND b.environment_id = sqlc.arg(environment_id)
   AND b.resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);
+
+-- name: ListResourceBucketNames :many
+SELECT bucket_name FROM buckets WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);

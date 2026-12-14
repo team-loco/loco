@@ -5,6 +5,7 @@ package purge
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -24,11 +25,13 @@ const (
 	tokenLifetime = time.Minute
 )
 
-// Args names the scope a job purges: an organization, a workspace, or a resource of a workspace.
+// Args names the scope a job purges: an organization, a workspace, a resource of a workspace, or
+// deleted buckets by their S3 names.
 type Args struct {
 	OrganizationID uuid.UUID `json:"organization_id,omitzero"`
 	WorkspaceID    uuid.UUID `json:"workspace_id,omitzero"`
 	ResourceID     uuid.UUID `json:"resource_id,omitzero"`
+	BucketNames    []string  `json:"bucket_names,omitempty"`
 }
 
 func (Args) Kind() string { return "telemetry_purge" }
@@ -45,8 +48,25 @@ func Org(orgID uuid.UUID) Args {
 	return Args{OrganizationID: orgID}
 }
 
+// maxBucketsPerPurge is the most bucket names one purge request takes.
+const maxBucketsPerPurge = 1000
+
+// Buckets purges the telemetry of deleted buckets, which no workspace or resource scope reaches:
+// one job per maxBucketsPerPurge names.
+func Buckets(names []string) []Args {
+	var jobs []Args
+	for chunk := range slices.Chunk(names, maxBucketsPerPurge) {
+		jobs = append(jobs, Args{BucketNames: chunk})
+	}
+	return jobs
+}
+
 func (a Args) request() *telemetryv1.PurgeRequest {
 	switch {
+	case len(a.BucketNames) > 0:
+		return &telemetryv1.PurgeRequest{Scope: &telemetryv1.PurgeRequest_Buckets{
+			Buckets: &telemetryv1.BucketScope{Names: a.BucketNames},
+		}}
 	case a.ResourceID != uuid.Nil:
 		return &telemetryv1.PurgeRequest{Scope: &telemetryv1.PurgeRequest_Resource{Resource: &telemetryv1.ResourceScope{
 			WorkspaceId: a.WorkspaceID.String(), ResourceId: a.ResourceID.String(),

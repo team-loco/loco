@@ -1,6 +1,7 @@
 package service
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func queuedPurges(t *testing.T, pool *pgxpool.Pool) []queuedPurge {
 func assertPurgeQueued(t *testing.T, pool *pgxpool.Pool, want purge.Args, from time.Time) {
 	t.Helper()
 	purges := queuedPurges(t, pool)
-	if len(purges) != 1 || purges[0].Args != want {
+	if len(purges) != 1 || !reflect.DeepEqual(purges[0].Args, want) {
 		t.Fatalf("queued purges = %+v, want one of %+v", purges, want)
 	}
 	scheduled := purges[0].ScheduledAt

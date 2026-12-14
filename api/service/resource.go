@@ -745,6 +745,9 @@ func (s *ResourceServer) DeleteResource(
 		if removeErr := removeResourcePlacements(ctx, qtx, res.ID); removeErr != nil {
 			return removeErr
 		}
+		if purgeErr := purgeBuckets(ctx, tx, qtx, s.purges, []uuid.UUID{resourceID}); purgeErr != nil {
+			return purgeErr
+		}
 		if bumpErr := bumpResourceEnvironmentRevisions(ctx, qtx, resourceID); bumpErr != nil {
 			return bumpErr
 		}
