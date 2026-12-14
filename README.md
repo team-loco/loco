@@ -22,13 +22,7 @@ Loco is an open-source application platform built on Kubernetes. Deploy your app
 - Background workers that process queues or consume events.
 - Cron jobs that run on a schedule and one-off jobs you start on demand.
 
-<p align="center">
-  <a href="https://staging.loco.build/media/loco-tour-v3.mp4">
-    <img src="web/public/media/loco-tour-v3.jpg" width="720" alt="Loco dashboard comparing a storefront's services and jobs in production and staging">
-    <br>
-    Watch the storefront demo (1:08)
-  </a>
-</p>
+https://github.com/user-attachments/assets/52a08258-84e0-461f-8307-90045b831271
 
 ## Quick start
 
