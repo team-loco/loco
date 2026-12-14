@@ -36,11 +36,14 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          for entry in api "cmd test:cli" ". test:shared" "controller test:controller" "agent test:agent" \
-            "builder test:builder" "k8sapi test:k8sapi" "observability-proxy test:counter-metrics" tests/e2e \
-            tools/terminal-evidence; do
-            read -r module task <<<"$entry"
-            jq -e --arg module "$module" 'any(.[]; . == $module)' <<<"$MODULES" >/dev/null || continue
+          while IFS= read -r module <&3; do
+            case $module in
+            cmd) task=test:cli ;;
+            .) task=test:shared ;;
+            controller | agent | builder | k8sapi) task=test:$module ;;
+            observability-proxy) task=test:counter-metrics ;;
+            *) task="" ;;
+            esac
             echo "::group::Lint $module"
             mise run lint:go "$module" || { echo "::error::golangci-lint failed in $module"; status=1; }
             echo "::endgroup::"
@@ -49,7 +52,7 @@ jobs:
               mise run "$task" || { echo "::error::$task failed"; status=1; }
               echo "::endgroup::"
             fi
-          done
+          done 3< <(jq -r '.[]' <<<"$MODULES")
           exit "$status"
 
       - name: Check the API docs scripts against the files their URLs serve
