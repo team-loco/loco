@@ -1,12 +1,12 @@
 package configplan
 
 import (
+	"cmp"
 	"maps"
 	"strconv"
 	"time"
 
 	"github.com/team-loco/loco/api/pkg/converter"
-	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -51,7 +51,7 @@ func jobFileState(job locofile.Job, pinnedImage string) State {
 		Regions:       make(map[string]Region, len(job.Regions)),
 		Job: &Job{
 			Schedule: job.Schedule,
-			Timezone: servicedefaults.FirstSet(job.Timezone, converter.JobTimeZoneUTC),
+			Timezone: cmp.Or(job.Timezone, converter.JobTimeZoneUTC),
 			Timeout:  job.Timeout,
 			Retries:  job.Retries,
 			Paused:   job.Paused,
@@ -59,7 +59,7 @@ func jobFileState(job locofile.Job, pinnedImage string) State {
 	}
 	if pinnedImage == "" {
 		state.Dockerfile = job.Dockerfile
-		state.Context = servicedefaults.FirstSet(job.Context, locofile.DefaultContext)
+		state.Context = cmp.Or(job.Context, locofile.DefaultContext)
 	}
 	for name, region := range job.Regions {
 		state.Regions[name] = JobRegion(region.CPU, region.Memory)

@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -27,7 +28,7 @@ func pinBuilders(dir string, file *locofile.File, data []byte, environment strin
 		if source.image != "" || source.dockerfile != "" || source.repo != "" {
 			continue
 		}
-		context := firstSet(source.context, locofile.DefaultContext)
+		context := cmp.Or(source.context, locofile.DefaultContext)
 		if sourcepack.IsRegularFile(filepath.Join(dir, context, locofile.DefaultDockerfile)) {
 			detected[name] = locofile.DefaultDockerfile
 		}

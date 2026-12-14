@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -64,7 +65,7 @@ func MergeJobDeploymentSpec(
 		size := defaults.Fill(target, request.GetRegions()[region])
 		targets[region] = &deploymentv1.RegionDeploymentTarget{Cpu: &size.CPU, Memory: &size.Memory}
 	}
-	timeout := servicedefaults.FirstSet(request.GetTimeoutSeconds(), config.GetTimeoutSeconds(), defaults.JobTimeout)
+	timeout := cmp.Or(request.GetTimeoutSeconds(), config.GetTimeoutSeconds(), defaults.JobTimeout)
 	retries := config.GetRetries()
 	if request.Retries != nil {
 		retries = request.GetRetries()
@@ -78,11 +79,11 @@ func MergeJobDeploymentSpec(
 		Env:            request.GetEnv(),
 		Command:        request.GetCommand(),
 		Args:           request.GetArgs(),
-		Platform:       servicedefaults.FirstSet(request.GetPlatform(), string(defaults.TargetPlatform)),
+		Platform:       cmp.Or(request.GetPlatform(), string(defaults.TargetPlatform)),
 		Observability:  observabilityconfig.Resolve(config.GetObservability(), request.GetObservability()).Proto(),
 		Regions:        targets,
 		Schedule:       &schedule,
-		TimeZone:       servicedefaults.FirstSet(request.GetTimeZone(), config.GetTimeZone(), JobTimeZoneUTC),
+		TimeZone:       cmp.Or(request.GetTimeZone(), config.GetTimeZone(), JobTimeZoneUTC),
 		TimeoutSeconds: &timeout,
 		Retries:        &retries,
 	}

@@ -1,6 +1,7 @@
 package servicedefaults
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 
@@ -71,10 +72,10 @@ type Resources struct {
 // the minimum.
 func (d Defaults) Fill(region *resourcev1.RegionTarget, request *deploymentv1.RegionDeploymentTarget) Resources {
 	filled := Resources{
-		CPU:         FirstSet(request.GetCpu(), region.GetCpu(), d.CPU),
-		Memory:      FirstSet(request.GetMemory(), region.GetMemory(), d.Memory),
-		MinReplicas: FirstSet(request.GetMinReplicas(), region.GetMinReplicas(), d.MinReplicas),
-		MaxReplicas: FirstSet(request.GetMaxReplicas(), region.GetMaxReplicas()),
+		CPU:         cmp.Or(request.GetCpu(), region.GetCpu(), d.CPU),
+		Memory:      cmp.Or(request.GetMemory(), region.GetMemory(), d.Memory),
+		MinReplicas: cmp.Or(request.GetMinReplicas(), region.GetMinReplicas(), d.MinReplicas),
+		MaxReplicas: cmp.Or(request.GetMaxReplicas(), region.GetMaxReplicas()),
 		Scalers:     request.GetScalers(),
 	}
 	if filled.MaxReplicas == 0 {
@@ -100,7 +101,7 @@ func (r Resources) Proto() *deploymentv1.RegionDeploymentTarget {
 // Routing returns the path prefix and idle timeout of a route, with the defaults for the ones
 // it leaves unset.
 func (d Defaults) Routing(pathPrefix string, idleTimeout int32) (string, int32) {
-	return FirstSet(pathPrefix, d.PathPrefix), FirstSet(idleTimeout, d.IdleTimeout)
+	return cmp.Or(pathPrefix, d.PathPrefix), cmp.Or(idleTimeout, d.IdleTimeout)
 }
 
 // Health is the default health check.
@@ -253,15 +254,4 @@ func ParseMemory(value string) (resource.Quantity, error) {
 		return resource.Quantity{}, fmt.Errorf("%w %q: %w", ErrInvalidMemory, value, err)
 	}
 	return quantity, nil
-}
-
-// FirstSet returns the first value that is not the zero value.
-func FirstSet[T comparable](values ...T) T {
-	var zero T
-	for _, value := range values {
-		if value != zero {
-			return value
-		}
-	}
-	return zero
 }

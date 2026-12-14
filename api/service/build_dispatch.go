@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -529,7 +530,7 @@ func (s *AgentServer) recordBuildStatus(
 				genDb.MarkBuildRunningParams{
 					ID:        buildID,
 					ClusterID: &clusterID,
-					Message:   messageOr(status.GetMessage(), buildRunningMessage),
+					Message:   cmp.Or(status.GetMessage(), buildRunningMessage),
 				},
 			); err != nil {
 				return err
@@ -591,13 +592,6 @@ func lockBuildForStatus(ctx context.Context, qtx *genDb.Queries, buildID uuid.UU
 	return qtx.LockBuildResource(ctx, buildID)
 }
 
-func messageOr(message, fallback string) string {
-	if message == "" {
-		return fallback
-	}
-	return message
-}
-
 // observeBuildOutcome records the builder's report that a build succeeded or failed.
 func observeBuildOutcome(
 	ctx context.Context,
@@ -629,7 +623,7 @@ func buildFinishParams(status *agentv1.BuildStatus) (genDb.FinishBuildParams, st
 		if digest := status.GetImageDigest(); digest != "" {
 			params.Status = genDb.BuildStatusSucceeded
 			params.ImageDigest = &digest
-			params.Message = messageOr(status.GetMessage(), buildSucceededMessage)
+			params.Message = cmp.Or(status.GetMessage(), buildSucceededMessage)
 			if cache := status.GetCacheDigest(); cache != "" {
 				params.CacheDigest = &cache
 			}
@@ -640,13 +634,13 @@ func buildFinishParams(status *agentv1.BuildStatus) (genDb.FinishBuildParams, st
 		}
 	case agentv1.BuildPhase_BUILD_PHASE_FAILED:
 		params.Status = genDb.BuildStatusFailed
-		params.Message = messageOr(status.GetMessage(), buildFailedMessage)
+		params.Message = cmp.Or(status.GetMessage(), buildFailedMessage)
 		if detail := status.GetMessage(); detail != "" {
 			publicFailure = buildFailedMessage + " " + detail
 		}
 	case agentv1.BuildPhase_BUILD_PHASE_CANCELED:
 		params.Status = genDb.BuildStatusCanceled
-		params.Message = messageOr(status.GetMessage(), buildCanceledMessage)
+		params.Message = cmp.Or(status.GetMessage(), buildCanceledMessage)
 	}
 	return params, publicFailure
 }

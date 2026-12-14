@@ -1,6 +1,7 @@
 package configplan
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -127,7 +128,7 @@ func fileState(service locofile.Service, pinnedImage string, defaults servicedef
 	}
 	if pinnedImage == "" {
 		state.Dockerfile = service.Dockerfile
-		state.Context = servicedefaults.FirstSet(service.Context, locofile.DefaultContext)
+		state.Context = cmp.Or(service.Context, locofile.DefaultContext)
 	}
 	if service.Health != nil {
 		health := fileHealth(*service.Health, defaults)

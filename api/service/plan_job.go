@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -8,7 +9,6 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
-	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/observabilityconfig"
@@ -28,7 +28,7 @@ func liveJobState(
 		Regions:       make(map[string]configplan.Region, len(spec.GetRegions())),
 		Job: &configplan.Job{
 			Schedule: spec.GetSchedule(),
-			Timezone: servicedefaults.FirstSet(spec.GetTimeZone(), converter.JobTimeZoneUTC),
+			Timezone: cmp.Or(spec.GetTimeZone(), converter.JobTimeZoneUTC),
 			Timeout:  spec.TimeoutSeconds,
 			Retries:  spec.Retries,
 			Paused:   spec.GetPaused(),
@@ -64,7 +64,7 @@ func liveJobState(
 // unset; the pause belongs to the environment, not the version.
 func deployedSchedule(state *configplan.Job, version *deploymentv1.JobDeploymentSpec) {
 	state.Schedule = version.GetSchedule()
-	state.Timezone = servicedefaults.FirstSet(version.GetTimeZone(), converter.JobTimeZoneUTC)
+	state.Timezone = cmp.Or(version.GetTimeZone(), converter.JobTimeZoneUTC)
 	if state.Timeout != nil {
 		state.Timeout = version.TimeoutSeconds
 	}

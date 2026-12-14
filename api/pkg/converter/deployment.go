@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -159,7 +160,7 @@ func MergeDeploymentSpec(
 	path, timeout := defaults.Routing(routing.GetPathPrefix(), routing.GetIdleTimeout())
 	mergedServiceSpec := &deploymentv1.ServiceDeploymentSpec{
 		Routing:       &deploymentv1.ServiceRouting{PathPrefix: path, IdleTimeout: timeout},
-		Platform:      servicedefaults.FirstSet(requestServiceSpec.GetPlatform(), string(defaults.TargetPlatform)),
+		Platform:      cmp.Or(requestServiceSpec.GetPlatform(), string(defaults.TargetPlatform)),
 		Observability: observability.Proto(),
 		Build:         requestServiceSpec.GetBuild(),
 		Command:       requestServiceSpec.GetCommand(),
