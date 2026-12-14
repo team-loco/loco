@@ -29,10 +29,15 @@ type eventBatch struct {
 type countedQuery struct {
 	genDb.DBTX
 	reads atomic.Int64
+	read  chan struct{}
 }
 
 func (q *countedQuery) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	q.reads.Add(1)
+	select {
+	case q.read <- struct{}{}:
+	default:
+	}
 	return q.DBTX.Query(ctx, sql, args...)
 }
 
@@ -92,15 +97,34 @@ func receiveBatch(t *testing.T, batches <-chan eventBatch) eventBatch {
 	}
 }
 
-// currentCursor publishes the fixture's own records and returns the stream cursor after them.
+// currentCursor publishes the fixture's own records, waits for their notifications and returns the stream cursor
+// after them.
 func currentCursor(t *testing.T, f *scopedAuditFixture) string {
 	t.Helper()
 	publishEvents(t, f.pool)
+	settleEventNotifications(t, f)
 	position, err := f.queries.GetEventStreamPosition(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return eventPosition(position).encode()
+}
+
+// settleEventNotifications returns once the events listener has dispatched every notification committed before it;
+// Postgres delivers notifications in commit order.
+func settleEventNotifications(t *testing.T, f *scopedAuditFixture) {
+	t.Helper()
+	key := uuid.New()
+	marker := f.events.notifier.Listen(key)
+	defer marker.Close()
+	if _, err := f.pool.Exec(t.Context(), "SELECT pg_notify($1, $2)", events.EventsChannel, key.String()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-marker.Wake():
+	case <-time.After(notifiedWait):
+		t.Fatalf("marker notification not dispatched within %s", notifiedWait)
+	}
 }
 
 func workspaceQuery(f *scopedAuditFixture, workspaceID uuid.UUID) events.Query {
@@ -134,23 +158,29 @@ func TestEventStreamIsNotWokenByAnotherWorkspace(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
 	otherReader := f.events.eventReader
-	counted := &countedQuery{DBTX: f.pool}
+	counted := &countedQuery{DBTX: f.pool, read: make(chan struct{}, 1)}
 	otherReader.db = counted
 	cursor := currentCursor(t, f)
-	other := openEventStream(t, f.eventFixture, otherReader, workspaceQuery(f, f.otherWorkspaceID), cursor)
-	deadline := time.Now().Add(notifiedWait)
-	for counted.reads.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	otherQuery := workspaceQuery(f, f.otherWorkspaceID)
+	other := openEventStream(t, f.eventFixture, otherReader, otherQuery, cursor)
+	select {
+	case <-counted.read:
+	case <-time.After(notifiedWait):
+		t.Fatalf("no first read within %s", notifiedWait)
 	}
-	if counted.reads.Load() != 1 {
-		t.Fatalf("reads before any publish = %d, want the stream's first read", counted.reads.Load())
-	}
+	otherWake := f.events.notifier.Listen(otherQuery.StreamKey())
+	defer otherWake.Close()
 	primary := openEventStream(t, f.eventFixture, f.events.eventReader, workspaceQuery(f, f.workspaceID), cursor)
 
 	observeIn(t, f, f.workspaceID, events.BuildCreated)
 	publishEvents(t, f.pool)
 	receiveBatch(t, primary)
-	time.Sleep(300 * time.Millisecond)
+	settleEventNotifications(t, f)
+	select {
+	case <-otherWake.Wake():
+		t.Fatal("a publish in another workspace woke the other workspace's stream key")
+	default:
+	}
 	if reads := counted.reads.Load(); reads != 1 {
 		t.Fatalf("other workspace's stream read %d times after a publish elsewhere, want 1", reads)
 	}
