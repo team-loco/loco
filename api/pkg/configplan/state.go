@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -71,14 +73,14 @@ type State struct {
 }
 
 // Type is the kind of resource the state describes.
-func (s State) Type() ResourceType {
+func (s State) Type() resourcev1.ResourceType {
 	switch {
 	case s.Job != nil:
-		return TypeJob
+		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
 	case s.Bucket != nil:
-		return TypeBucket
+		return resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
 	default:
-		return TypeService
+		return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 	}
 }
 

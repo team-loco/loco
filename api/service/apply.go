@@ -154,6 +154,8 @@ func (s *PlanServer) Apply(
 		a.commit = req.GetCommit()
 		a.placer = s.placer
 		a.bucketKeys = keys
+		a.tx = tx
+		a.purges = s.purges
 		// Operations can change resources every environment shares; deploying builds changes only this one.
 		if len(operations) > 0 {
 			if lockErr := lockWorkspaceEnvironments(ctx, qtx, planned.env.WorkspaceID); lockErr != nil {
@@ -369,15 +371,10 @@ func applyRefused(reason error, refusal *planv1.ApplyRefusal) error {
 	return withDetail(refused, refusal)
 }
 
-// purgeDeleted queues, in tx, the telemetry purge of the resources the apply deleted, and of the
-// deleted buckets by name, which their records carry in place of a workspace and resource ID.
+// purgeDeleted queues, in tx, the telemetry purge of the resources the apply deleted.
 func (s *PlanServer) purgeDeleted(ctx context.Context, tx pgx.Tx, workspaceID uuid.UUID, a *applier) error {
-	jobs := purge.Buckets(a.deletedBuckets)
 	for _, resourceID := range a.deleted {
-		jobs = append(jobs, purge.Resource(workspaceID, resourceID))
-	}
-	for _, job := range jobs {
-		if err := s.purges.Enqueue(ctx, tx, job); err != nil {
+		if err := s.purges.Enqueue(ctx, tx, purge.Resource(workspaceID, resourceID)); err != nil {
 			return err
 		}
 	}

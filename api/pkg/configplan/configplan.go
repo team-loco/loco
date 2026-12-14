@@ -9,19 +9,12 @@ import (
 	"strings"
 	"time"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/internal/locofile"
-)
-
-// ResourceType is the kind of resource a service of the plan is; the zero value is a service.
-type ResourceType int
-
-const (
-	TypeService ResourceType = iota
-	TypeJob
-	TypeBucket
 )
 
 // Kind is what an operation does to a service.
@@ -42,7 +35,7 @@ const (
 // operation here.
 type Service struct {
 	Name           string
-	Type           ResourceType
+	Type           resourcev1.ResourceType
 	Partial        string
 	Built          bool
 	RunningRegions []string
@@ -75,7 +68,7 @@ type Input struct {
 	Services         map[string]locofile.Service
 	Jobs             map[string]locofile.Job
 	Buckets          map[string]locofile.Bucket
-	Disabled         map[string]ResourceType
+	Disabled         map[string]resourcev1.ResourceType
 	FileEnvironments []string
 	Environments     []string
 	Clusters         []appdomain.Cluster
@@ -105,7 +98,9 @@ type Operation struct {
 	Destructive bool
 	NeedsDeploy bool
 	Desired     State
-	Type        ResourceType
+	Type        resourcev1.ResourceType
+	// Warnings say what the operation does to data that its changes do not show.
+	Warnings []string
 }
 
 // Error is one reason the plan cannot be applied.
@@ -166,15 +161,9 @@ func Compute(in Input) (Plan, error) {
 				plan.Operations = append(plan.Operations, op)
 			}
 		case current.Partial == "":
-			plan.Operations = append(plan.Operations, Operation{
-				Kind:        KindImport,
-				Service:     name,
-				Changes:     withEnabled(current, diff(&current.State, &desired)),
-				Destructive: stopsRunningRegion(current, desired),
-				NeedsDeploy: needsBuild(current, desired),
-				Desired:     desired,
-				Type:        current.Type,
-			})
+			op := Update(current, desired)
+			op.Kind = KindImport
+			plan.Operations = append(plan.Operations, op)
 		default:
 			owned := fmt.Errorf("%w: %s", ErrOwnedByOtherPartial, current.Partial)
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: owned})
@@ -222,10 +211,9 @@ func Compute(in Input) (Plan, error) {
 		if service.Elsewhere && !service.Running() && len(service.State.Domains) == 0 {
 			continue
 		}
-		plan.Operations = append(
-			plan.Operations,
-			Operation{Kind: KindDelete, Service: name, Destructive: true, Type: service.Type},
-		)
+		plan.Operations = append(plan.Operations, Operation{
+			Kind: KindDelete, Service: name, Destructive: true, Type: service.Type, Warnings: deleteWarnings(service),
+		})
 	}
 	slices.SortFunc(plan.Operations, func(a, b Operation) int {
 		return strings.Compare(a.Service, b.Service)
@@ -359,11 +347,11 @@ func kindChanged(current Service) error {
 	return fmt.Errorf("%w: %s is a %s", ErrKindChanged, current.Name, typeName(current.Type))
 }
 
-func typeName(resourceType ResourceType) string {
+func typeName(resourceType resourcev1.ResourceType) string {
 	switch resourceType {
-	case TypeJob:
+	case resourcev1.ResourceType_RESOURCE_TYPE_JOB:
 		return "job"
-	case TypeBucket:
+	case resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
 		return "bucket"
 	default:
 		return "service"
@@ -381,8 +369,10 @@ func checkImage(name, image string, in Input) []Error {
 	return errs
 }
 
+// withEnabled adds the enabled change of a service or job that does not run here. A bucket has no
+// enabled: Loco places it once, so it changes only when a field does.
 func withEnabled(current Service, changes []Change) []Change {
-	if current.Running() {
+	if current.Running() || current.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 		return changes
 	}
 	changes = append(changes, enabledChange)
@@ -428,14 +418,16 @@ func pinnedImage(image string, images map[string]ImageResult) (string, error) {
 }
 
 func Update(current Service, desired State) Operation {
+	warnings, deletesSooner := bucketWarnings(current.State.Bucket, desired.Bucket)
 	return Operation{
 		Kind:        KindUpdate,
 		Service:     current.Name,
 		Changes:     withEnabled(current, diff(&current.State, &desired)),
-		Destructive: stopsRunningRegion(current, desired),
+		Destructive: stopsRunningRegion(current, desired) || deletesSooner,
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
 		Type:        current.Type,
+		Warnings:    warnings,
 	}
 }
 

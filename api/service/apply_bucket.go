@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/audit"
@@ -13,7 +15,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/configplan"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
-	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/tracespan"
 )
 
@@ -26,7 +27,7 @@ func (a *applier) applyAll(
 	maxSecretBytes int64,
 ) error {
 	for _, op := range bucketsFirst(operations) {
-		if op.Type != configplan.TypeBucket {
+		if op.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 			if err := a.refreshReferences(ctx, qtx, maxSecretBytes); err != nil {
 				return err
 			}
@@ -203,7 +204,7 @@ func (a *applier) refreshReferences(ctx context.Context, qtx *genDb.Queries, max
 // the environment's data key for the bucket's keys.
 func addsBuckets(operations []configplan.Operation, live liveEnvironment) bool {
 	return slices.ContainsFunc(operations, func(op configplan.Operation) bool {
-		if op.Type != configplan.TypeBucket || op.Kind == configplan.KindDelete {
+		if op.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET || op.Kind == configplan.KindDelete {
 			return false
 		}
 		_, here := live.configurations[live.resources[op.Service].ID]
@@ -213,7 +214,7 @@ func addsBuckets(operations []configplan.Operation, live liveEnvironment) bool {
 
 // bucketsFirst orders the operations so buckets exist before the services that refer to them deploy.
 func bucketsFirst(operations []configplan.Operation) []configplan.Operation {
-	isBucket := func(op configplan.Operation) bool { return op.Type == configplan.TypeBucket }
+	isBucket := func(op configplan.Operation) bool { return op.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET }
 	ordered := slices.DeleteFunc(slices.Clone(operations), func(op configplan.Operation) bool { return !isBucket(op) })
 	return append(ordered, slices.DeleteFunc(slices.Clone(operations), isBucket)...)
 }
@@ -224,17 +225,4 @@ func bucketSpecFor(bucket *configplan.Bucket) *deploymentv1.BucketSpec {
 		rules = append(rules, &deploymentv1.BucketExpiryRule{Prefix: rule.Folder, Days: rule.Days})
 	}
 	return &deploymentv1.BucketSpec{Region: bucket.Region, ExpiryRules: rules, MaxSizeBytes: bucket.MaxSizeBytes}
-}
-
-// liveBucketState is a bucket as the environment holds it.
-func liveBucketState(spec *deploymentv1.BucketSpec) configplan.State {
-	rules := make([]locofile.BucketExpiryRule, 0, len(spec.GetExpiryRules()))
-	for _, rule := range spec.GetExpiryRules() {
-		rules = append(rules, locofile.BucketExpiryRule{Folder: rule.GetPrefix(), Days: rule.GetDays()})
-	}
-	return configplan.State{
-		Bucket: &configplan.Bucket{
-			Region: spec.GetRegion(), Expire: configplan.SortedExpiryRules(rules), MaxSizeBytes: spec.MaxSizeBytes,
-		},
-	}
 }

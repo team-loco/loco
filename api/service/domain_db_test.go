@@ -567,7 +567,7 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndDomain(t *testing.T) {
 					limits.Defaults(),
 					nil,
 					nil,
-					BucketConfig{},
+					nil,
 				)
 				response, getErr := resources.GetResource(
 					f.tenant.owner(t),

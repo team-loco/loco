@@ -321,13 +321,13 @@ func (s *PlanServer) bucketSizeErrors(operations []configplan.Operation) []confi
 }
 
 // disabledKinds maps each name the file turns off in env to its resource type.
-func disabledKinds(file *locofile.File, env string) map[string]configplan.ResourceType {
-	disabled := map[string]configplan.ResourceType{}
+func disabledKinds(file *locofile.File, env string) map[string]resourcev1.ResourceType {
+	disabled := map[string]resourcev1.ResourceType{}
 	for _, name := range locofile.Disabled(file, env) {
 		if _, isJob := file.Jobs[name]; isJob {
-			disabled[name] = configplan.TypeJob
+			disabled[name] = resourcev1.ResourceType_RESOURCE_TYPE_JOB
 		} else {
-			disabled[name] = configplan.TypeService
+			disabled[name] = resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 		}
 	}
 	return disabled
@@ -521,10 +521,14 @@ func (s *PlanServer) liveEnvironment(
 			state.Dockerfile = derefString(source.DockerfilePath)
 			built = built && builtFrom(latest, source)
 		}
+		resourceType, typeErr := resourceTypeProto(string(res.Type))
+		if typeErr != nil {
+			return liveEnvironment{}, typeErr
+		}
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
-			Type:           planResourceType(res.Type),
+			Type:           resourceType,
 			Partial:        derefString(res.Partial),
 			Built:          built,
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
@@ -735,32 +739,11 @@ func planOperationsToProto(operations []configplan.Operation) []*planv1.PlanOper
 			Changes:     changes,
 			Destructive: op.Destructive,
 			NeedsDeploy: op.NeedsDeploy,
-			Type:        operationType(op),
+			Type:        op.Type,
+			Warnings:    op.Warnings,
 		})
 	}
 	return result
-}
-
-func operationType(op configplan.Operation) resourcev1.ResourceType {
-	switch op.Type {
-	case configplan.TypeJob:
-		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
-	case configplan.TypeBucket:
-		return resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
-	default:
-		return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
-	}
-}
-
-func planResourceType(resourceType genDb.ResourceType) configplan.ResourceType {
-	switch resourceType {
-	case genDb.ResourceTypeJob:
-		return configplan.TypeJob
-	case genDb.ResourceTypeBucket:
-		return configplan.TypeBucket
-	default:
-		return configplan.TypeService
-	}
 }
 
 func planKindToProto(kind configplan.Kind) planv1.PlanOperationKind {

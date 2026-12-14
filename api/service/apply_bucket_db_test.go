@@ -2,11 +2,13 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
@@ -124,13 +126,13 @@ func TestApplyReplacesABucketsExpiryRules(t *testing.T) {
 	bucket, _ := f.resourceByName(t, applyBucket)
 	name := f.bucketPayload(t, bucket).BucketName
 
-	changed := strings.Replace(applyBucketFile, "{ folder: tmp/, days: 7 }", "{ days: 30 }", 1)
+	changed := strings.Replace(applyBucketFile, "{ folder: tmp/, days: 7 }", "{ folder: tmp/, days: 30 }", 1)
 	f.planOneBucketUpdate(t, changed, configplan.PathExpire)
 	if _, err := applyFile(t, f, changed, applyOptions{}, f.applyScopes(t)); err != nil {
 		t.Fatalf("Apply changed rules: %v", err)
 	}
 	spec := f.bucketPayload(t, bucket)
-	want := []locoControllerV1.BucketExpiryRule{{Prefix: "", Days: 30}}
+	want := []locoControllerV1.BucketExpiryRule{{Prefix: applyBucketFolder, Days: 30}}
 	if !slices.Equal(spec.ExpiryRules, want) || spec.BucketName != name {
 		t.Fatalf("bucket spec = %+v, want rules %v on the same bucket %s", spec, want, name)
 	}
@@ -179,7 +181,7 @@ func TestPlanRefusesABucketSizeLimitAboveTheCap(t *testing.T) {
 	}
 	refused := slices.ContainsFunc(planned.GetErrors(), func(planErr *planv1.PlanError) bool {
 		return planErr.GetService() == applyBucket && planErr.GetPath() == configplan.PathMaxSize &&
-			strings.Contains(planErr.GetMessage(), "6442450944 bytes is above 5Gi (5368709120 bytes)")
+			strings.Contains(planErr.GetMessage(), "6Gi is above the platform cap of 5Gi")
 	})
 	if !refused || len(planned.GetOperations()) != 0 {
 		t.Fatalf("plan = %v, want the size limit refused with the cap", planned)
@@ -306,4 +308,120 @@ func TestPlanImportsABucketOutsideThePartialOnlyWhenTheFileDeclaresIt(t *testing
 	if derefString(bucket.Partial) != planPartial || b.placedBucket(t, bucket.ID).BucketName != b.name {
 		t.Fatalf("bucket = %+v, want the same bucket %s owned by %s", bucket, b.name, planPartial)
 	}
+}
+
+// bucketNameIn is the S3 name of res's bucket in environmentID, or "" when it has none there.
+func (f *deployFixture) bucketNameIn(t *testing.T, res genDb.Resource, environmentID uuid.UUID) string {
+	t.Helper()
+	bucket, err := f.queries.GetBucket(
+		t.Context(), genDb.GetBucketParams{ResourceID: res.ID, EnvironmentID: environmentID},
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ""
+	}
+	if err != nil {
+		t.Fatalf("get bucket: %v", err)
+	}
+	return bucket.BucketName
+}
+
+// bucketPurges counts the queued telemetry purges that name the bucket called name.
+func (f *deployFixture) bucketPurges(t *testing.T, name string) int {
+	t.Helper()
+	var purges int
+	if err := f.pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM river_job WHERE kind = $1 AND args->'bucket_names' ? $2`, purge.Args{}.Kind(), name,
+	).Scan(&purges); err != nil {
+		t.Fatal(err)
+	}
+	return purges
+}
+
+func TestApplyAddsAnExistingBucketToASecondEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	stagingID := f.prepareStaging(t)
+	applyOK(t, f, applyBucketFile, applyOptions{})
+	bucket, _ := f.resourceByName(t, applyBucket)
+
+	applyOK(t, f, applyBucketFile, applyOptions{environmentID: stagingID})
+	production, staging := f.bucketNameIn(t, bucket, f.envID), f.bucketNameIn(t, bucket, stagingID)
+	if staging == "" || staging == production {
+		t.Fatalf("staging bucket = %q, production %q, want a bucket of its own in staging", staging, production)
+	}
+	wantCleanPlanIn(t, f, stagingID, applyBucketFile)
+	wantCleanPlanIn(t, f, f.envID, applyBucketFile)
+}
+
+func TestApplyRemovesABucketFromOneEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	stagingID := f.prepareStaging(t)
+	applyOK(t, f, applyBucketFile, applyOptions{})
+	applyOK(t, f, applyBucketFile, applyOptions{environmentID: stagingID})
+	bucket, _ := f.resourceByName(t, applyBucket)
+	production, staging := f.bucketNameIn(t, bucket, f.envID), f.bucketNameIn(t, bucket, stagingID)
+
+	dropped := planFileHeader + "  api:\n    image: nginx:1.27\n" +
+		"    regions:\n      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }\n"
+	applyOK(t, f, dropped, applyOptions{environmentID: stagingID, confirmDestructive: true})
+
+	if name := f.bucketNameIn(t, bucket, stagingID); name != "" {
+		t.Fatalf("staging still holds bucket %s", name)
+	}
+	if f.bucketNameIn(t, bucket, f.envID) != production {
+		t.Fatalf("production lost bucket %s", production)
+	}
+	if f.bucketPurges(t, staging) != 1 || f.bucketPurges(t, production) != 0 {
+		t.Fatalf("purges of %s = %d and of %s = %d, want only staging's bucket purged",
+			staging, f.bucketPurges(t, staging), production, f.bucketPurges(t, production))
+	}
+}
+
+func TestApplyRemovesABucketWithoutARowInTheEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	stagingID := f.prepareStaging(t)
+	applyOK(t, f, applyBucketFile, applyOptions{})
+	applyOK(t, f, applyBucketFile, applyOptions{environmentID: stagingID})
+	bucket, _ := f.resourceByName(t, applyBucket)
+	staging := f.bucketNameIn(t, bucket, stagingID)
+	if _, err := f.pool.Exec(t.Context(),
+		`DELETE FROM buckets WHERE resource_id = $1 AND environment_id = $2`, bucket.ID, stagingID,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	dropped := planFileHeader + "  api:\n    image: nginx:1.27\n" +
+		"    regions:\n      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }\n"
+	applyOK(t, f, dropped, applyOptions{environmentID: stagingID, confirmDestructive: true})
+	if f.bucketPurges(t, staging) != 0 {
+		t.Fatalf("queued a purge of %s, which the environment no longer held", staging)
+	}
+}
+
+func TestApplyNeedsConfirmationToDeleteObjectsSooner(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	applyOK(t, f, applyBucketFile, applyOptions{})
+
+	sooner := strings.Replace(applyBucketFile, "{ folder: tmp/, days: 7 }", "{ folder: tmp/, days: 1 }", 1)
+	planned, err := plan(t, f, sooner, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	ops := planned.GetOperations()
+	want := []string{"deletes the objects under tmp/ older than 1 day; they cannot be recovered"}
+	if len(ops) != 1 || !ops[0].GetDestructive() || !slices.Equal(ops[0].GetWarnings(), want) {
+		t.Fatalf("operations = %v, want one destructive bucket update warning %v", ops, want)
+	}
+	_, err = applyFile(t, f, sooner, applyOptions{}, f.adminScopes(t))
+	if unconfirmed := wantRefusal(t, err).GetUnconfirmed(); len(unconfirmed) != 1 {
+		t.Fatalf("unconfirmed = %v, want the bucket update", unconfirmed)
+	}
+	applyOK(t, f, sooner, applyOptions{confirmDestructive: true})
 }

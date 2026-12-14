@@ -98,11 +98,11 @@ type ResourceServer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
-	buckets            BucketConfig
 	placer             *BucketPlacer
 }
 
-// NewResourceServer creates a new ResourceServer instance
+// NewResourceServer creates a new ResourceServer instance; placer creates and changes its buckets
+// and reaches their objects.
 func NewResourceServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -111,7 +111,7 @@ func NewResourceServer(
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
-	buckets BucketConfig,
+	placer *BucketPlacer,
 ) *ResourceServer {
 	return &ResourceServer{
 		clickhouse:         clickhouse,
@@ -122,17 +122,8 @@ func NewResourceServer(
 		defaults:           defaults,
 		clusterSilentAfter: clusterSilentAfter,
 		counts:             counts,
-		buckets:            buckets,
-		placer: &BucketPlacer{
-			queries: queries, provider: buckets.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
-			counts: counts, maxSizeBytes: buckets.MaxSizeBytes,
-		},
+		placer:             placer,
 	}
-}
-
-// BucketPlacer is the placer the server creates and changes buckets with, which loco.yaml apply shares.
-func (s *ResourceServer) BucketPlacer() *BucketPlacer {
-	return s.placer
 }
 
 // CreateResource creates a new resource

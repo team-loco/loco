@@ -182,6 +182,9 @@ message PlanOperation {
   // RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
   // operation acts on.
   loco.resource.v1.ResourceType type = 6;
+  // warnings say what the operation does to data that its changes do not show, such as the
+  // objects a bucket delete or a shorter expiry rule deletes.
+  repeated string warnings = 7;
 }
 
 // FieldChange is one field the apply would change. Secret values never appear here.

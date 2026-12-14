@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/internal/locofile"
@@ -17,18 +19,25 @@ const (
 	bucketKeyName = "LOCO_BUCKET_KEY"
 	// fileBucketRules is how a plan shows fileBucket's expiry rules.
 	fileBucketRules = "[every object after 365 days, tmp/ after 7 days]"
+	tmpFolder       = "tmp/"
+	tenGi           = "10Gi"
+	// tmpSooner is the warning of fileBucket's tmp/ rule where it deletes sooner.
+	tmpSooner = "deletes the objects under tmp/ older than 7 days; they cannot be recovered"
 )
 
 func fileBucket() locofile.Bucket {
 	return locofile.Bucket{Region: testRegion, Expire: []locofile.BucketExpiryRule{
-		{Days: 365}, {Folder: "tmp/", Days: 7},
+		{Days: 365}, {Folder: tmpFolder, Days: 7},
 	}}
 }
 
 func liveBucket(region string, rules ...locofile.BucketExpiryRule) Service {
 	return Service{
-		Name: uploadsBucket, Type: TypeBucket, Partial: testPartial, RunningRegions: []string{region},
-		State: State{Bucket: &Bucket{Region: region, Expire: rules}},
+		Name:           uploadsBucket,
+		Type:           resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+		Partial:        testPartial,
+		RunningRegions: []string{region},
+		State:          State{Bucket: &Bucket{Region: region, Expire: rules}},
 	}
 }
 
@@ -40,7 +49,8 @@ func bucketInput(buckets map[string]locofile.Bucket, live ...Service) Input {
 
 func TestNewBucketIsACreateOfItsRegionAndRules(t *testing.T) {
 	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()})))
-	if op.Kind != KindCreate || op.Type != TypeBucket || op.NeedsDeploy || op.Destructive {
+	if op.Kind != KindCreate || op.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET || op.NeedsDeploy ||
+		op.Destructive {
 		t.Fatalf("operation = %+v, want a bucket create", op)
 	}
 	want := []Change{
@@ -56,7 +66,7 @@ func TestBucketMatchingTheFileIsNoOperation(t *testing.T) {
 	live := liveBucket(
 		testRegion,
 		locofile.BucketExpiryRule{Days: 365},
-		locofile.BucketExpiryRule{Folder: "tmp/", Days: 7},
+		locofile.BucketExpiryRule{Folder: tmpFolder, Days: 7},
 	)
 	plan := compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live))
 	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
@@ -65,13 +75,13 @@ func TestBucketMatchingTheFileIsNoOperation(t *testing.T) {
 }
 
 func TestBucketRuleChangeIsAnUpdateThatKeepsTheBucket(t *testing.T) {
-	live := liveBucket(testRegion, locofile.BucketExpiryRule{Days: 30})
+	live := liveBucket(testRegion, locofile.BucketExpiryRule{Days: 3})
 	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)))
-	if op.Kind != KindUpdate || op.Destructive {
-		t.Fatalf("operation = %+v, want a non-destructive update", op)
+	if op.Kind != KindUpdate || op.Destructive || len(op.Warnings) != 0 {
+		t.Fatalf("operation = %+v, want a non-destructive update that deletes nothing sooner", op)
 	}
 	want := []Change{{
-		Path: PathExpire, Before: "[every object after 30 days]",
+		Path: PathExpire, Before: "[every object after 3 days]",
 		After: fileBucketRules,
 	}}
 	if !reflect.DeepEqual(op.Changes, want) {
@@ -87,8 +97,8 @@ func TestBucketSizeLimitChangeIsAnUpdate(t *testing.T) {
 		maxSize string
 		want    Change
 	}{
-		{name: "raised", maxSize: "2Ti", want: Change{Path: PathMaxSize, Before: "10Gi", After: "2Ti"}},
-		{name: "unset", maxSize: "", want: Change{Path: PathMaxSize, Before: "10Gi"}},
+		{name: "raised", maxSize: "2Ti", want: Change{Path: PathMaxSize, Before: tenGi, After: "2Ti"}},
+		{name: "unset", maxSize: "", want: Change{Path: PathMaxSize, Before: tenGi}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -108,6 +118,81 @@ func TestBucketSizeLimitChangeIsAnUpdate(t *testing.T) {
 	}
 }
 
+func TestBucketThatIsNotRunningChangesOnlyWithItsFields(t *testing.T) {
+	live := liveBucket(testRegion, fileBucket().Expire...)
+	live.RunningRegions = nil
+	plan := compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live))
+	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
+		t.Fatalf("plan = %+v, want nothing to do for a matching bucket whose placement is not running", plan)
+	}
+}
+
+func TestBucketRuleThatDeletesSoonerIsDestructive(t *testing.T) {
+	tests := []struct {
+		name string
+		live []locofile.BucketExpiryRule
+		want []string
+	}{
+		{
+			name: "new rule",
+			live: nil,
+			want: []string{
+				"deletes every object older than 365 days; they cannot be recovered",
+				tmpSooner,
+			},
+		},
+		{
+			name: "fewer days for a folder",
+			live: []locofile.BucketExpiryRule{{Days: 365}, {Folder: tmpFolder, Days: 30}},
+			want: []string{tmpSooner},
+		},
+		{
+			name: "a folder under a rule with more days",
+			live: []locofile.BucketExpiryRule{{Days: 365}},
+			want: []string{tmpSooner},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			live := liveBucket(testRegion, tt.live...)
+			in := bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)
+			op := onlyOperation(t, compute(t, in))
+			if !op.Destructive || !reflect.DeepEqual(op.Warnings, tt.want) {
+				t.Fatalf("operation = %+v, want a destructive update warning %v", op, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoweringABucketsSizeLimitWarnsButKeepsObjects(t *testing.T) {
+	live := liveBucket(testRegion, fileBucket().Expire...)
+	live.State.Bucket.MaxSizeBytes = new(int64(50 << 30))
+	bucket := fileBucket()
+	bucket.MaxSize = tenGi
+	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: bucket}, live)))
+	want := []string{"refuses writes while the bucket holds more than 10Gi"}
+	if op.Destructive || !reflect.DeepEqual(op.Warnings, want) {
+		t.Fatalf("operation = %+v, want a non-destructive update warning %v", op, want)
+	}
+}
+
+func TestDeletingABucketWarnsThatItsObjectsGo(t *testing.T) {
+	op := onlyOperation(t, compute(t, bucketInput(nil, liveBucket(testRegion))))
+	want := []string{"deletes every object in the bucket; they cannot be recovered"}
+	if op.Kind != KindDelete || !op.Destructive || !reflect.DeepEqual(op.Warnings, want) {
+		t.Fatalf("operation = %+v, want a destructive delete warning %v", op, want)
+	}
+}
+
+func TestSizeLabel(t *testing.T) {
+	labels := map[int64]string{10 << 30: tenGi, 500 << 20: "500Mi", 1_000_000_000: "953.7 MiB", 512: "512.0 B"}
+	for bytes, want := range labels {
+		if got := SizeLabel(bytes); got != want {
+			t.Errorf("SizeLabel(%d) = %q, want %q", bytes, got, want)
+		}
+	}
+}
+
 func TestMovingABucketToAnotherRegionIsAnError(t *testing.T) {
 	in := bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, liveBucket(otherRegion))
 	in.Clusters = append(in.Clusters, testCluster(otherRegion))
@@ -118,13 +203,17 @@ func TestMovingABucketToAnotherRegionIsAnError(t *testing.T) {
 }
 
 func TestBucketOfAnotherEnvironmentIsAddedToThisOne(t *testing.T) {
-	live := Service{Name: uploadsBucket, Type: TypeBucket, Partial: testPartial, Elsewhere: true}
+	live := Service{
+		Name:      uploadsBucket,
+		Type:      resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+		Partial:   testPartial,
+		Elsewhere: true,
+	}
 	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)))
 	if op.Kind != KindUpdate || op.Destructive {
 		t.Fatalf("operation = %+v, want an update that adds the bucket here", op)
 	}
 	want := []Change{
-		enabledChange,
 		{Path: PathExpire, After: fileBucketRules},
 		{Path: PathRegion, After: testRegion},
 	}
@@ -135,7 +224,7 @@ func TestBucketOfAnotherEnvironmentIsAddedToThisOne(t *testing.T) {
 
 func TestDroppedBucketIsADestructiveDelete(t *testing.T) {
 	op := onlyOperation(t, compute(t, bucketInput(nil, liveBucket(testRegion))))
-	if op.Kind != KindDelete || !op.Destructive || op.Type != TypeBucket {
+	if op.Kind != KindDelete || !op.Destructive || op.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 		t.Fatalf("operation = %+v, want a destructive bucket delete", op)
 	}
 }
@@ -150,7 +239,12 @@ func TestBucketRegionNeedsAClusterWithAnAppDomain(t *testing.T) {
 	onlyError(t, compute(t, in), ErrUnknownRegion)
 
 	in.Clusters = append(in.Clusters, appdomain.Cluster{Name: "bare", Region: otherRegion})
-	onlyError(t, compute(t, in), ErrBucketNoEndpoint)
+	onlyError(t, compute(t, in), ErrBucketNoAppDomain)
+
+	const dotted = "us.ca"
+	in = bucketInput(map[string]locofile.Bucket{uploadsBucket: {Region: dotted}})
+	in.Clusters = append(in.Clusters, testCluster(dotted))
+	onlyError(t, compute(t, in), ErrBucketRegionNotDNS)
 }
 
 func TestReferencesToABucketResolve(t *testing.T) {

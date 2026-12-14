@@ -11,8 +11,22 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
 )
+
+// liveBucketState is a bucket as the environment holds it.
+func liveBucketState(spec *deploymentv1.BucketSpec) configplan.State {
+	rules := make([]locofile.BucketExpiryRule, 0, len(spec.GetExpiryRules()))
+	for _, rule := range spec.GetExpiryRules() {
+		rules = append(rules, locofile.BucketExpiryRule{Folder: rule.GetPrefix(), Days: rule.GetDays()})
+	}
+	return configplan.State{
+		Bucket: &configplan.Bucket{
+			Region: spec.GetRegion(), Expire: configplan.SortedExpiryRules(rules), MaxSizeBytes: spec.MaxSizeBytes,
+		},
+	}
+}
 
 // liveJobState is a job as the environment runs it: its configuration, and the container
 // of its newest live deployment.

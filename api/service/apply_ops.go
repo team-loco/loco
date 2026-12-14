@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -19,6 +20,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/api/purge"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -61,15 +63,15 @@ type applier struct {
 	keepSavedSources bool
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
-	// deletedBuckets lists the S3 names of the buckets the operations deleted, whose telemetry is
-	// filed by name with no workspace, so a resource purge misses it.
-	deletedBuckets []string
-	counts         limits.Effective
-	placer         *BucketPlacer
+	counts  limits.Effective
+	placer  *BucketPlacer
 	// bucketKeys is the environment's data key, unwrapped when the operations add buckets.
 	bucketKeys bucketKeys
 	// referencesStale is set once an operation adds a bucket, whose outputs resolved lacks.
 	referencesStale bool
+	// tx is the apply's transaction, which queues the telemetry purge of the buckets it deletes.
+	tx     pgx.Tx
+	purges *purge.Queue
 }
 
 // newApplier returns an applier for one environment with the organization's limits; the caller
@@ -218,11 +220,9 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 		}
 	}
 	if res.Type == genDb.ResourceTypeBucket {
-		names, listErr := qtx.ListResourceBucketNames(ctx, []uuid.UUID{res.ID})
-		if listErr != nil {
-			return fmt.Errorf("list bucket names: %w", listErr)
+		if err := purgeBuckets(ctx, a.tx, qtx, a.purges, []uuid.UUID{res.ID}); err != nil {
+			return err
 		}
-		a.deletedBuckets = append(a.deletedBuckets, names...)
 	}
 	if err := removeResourcePlacements(ctx, qtx, res.ID); err != nil {
 		return err
@@ -245,11 +245,9 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 // still runs: its deployments and placements and its domains. The resource stays.
 func (a *applier) removeFromEnvironment(ctx context.Context, qtx *genDb.Queries, res genDb.Resource) error {
 	if res.Type == genDb.ResourceTypeBucket {
-		bucket, err := qtx.GetBucket(ctx, genDb.GetBucketParams{ResourceID: res.ID, EnvironmentID: a.env.ID})
-		if err != nil {
-			return fmt.Errorf("get bucket: %w", err)
+		if err := a.purgeBucketHere(ctx, qtx, res); err != nil {
+			return err
 		}
-		a.deletedBuckets = append(a.deletedBuckets, bucket.BucketName)
 	}
 	for _, deployment := range a.live.deployments[res.ID] {
 		if err := retireDeployment(ctx, qtx, res, deployment); err != nil {
@@ -278,6 +276,25 @@ func (a *applier) removeFromEnvironment(ctx context.Context, qtx *genDb.Queries,
 		return fmt.Errorf("delete resource environment: %w", err)
 	}
 	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
+}
+
+// purgeBucketHere queues the telemetry purge of the bucket res has in the apply's environment, by
+// its S3 name, which the bucket's records carry in place of a workspace and resource ID. A bucket
+// with no row here has nothing to purge.
+func (a *applier) purgeBucketHere(ctx context.Context, qtx *genDb.Queries, res genDb.Resource) error {
+	bucket, err := qtx.GetBucket(ctx, genDb.GetBucketParams{ResourceID: res.ID, EnvironmentID: a.env.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get bucket: %w", err)
+	}
+	for _, job := range purge.Buckets([]string{bucket.BucketName}) {
+		if err = a.purges.Enqueue(ctx, a.tx, job); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *applier) createDomain(

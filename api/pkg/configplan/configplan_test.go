@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -90,7 +92,13 @@ const (
 	testMaxSecretBytes = 1024
 )
 
+// input plans services against live, whose entries without a type are services.
 func input(services map[string]locofile.Service, live ...Service) Input {
+	for i := range live {
+		if live[i].Type == resourcev1.ResourceType_RESOURCE_TYPE_UNSPECIFIED {
+			live[i].Type = resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+		}
+	}
 	return Input{
 		Partial:        testPartial,
 		Services:       services,
@@ -636,7 +644,7 @@ func TestDisabledRunningServiceIsADestructiveStop(t *testing.T) {
 		State:          liveState(),
 	}
 	in := input(map[string]locofile.Service{}, live)
-	in.Disabled = map[string]ResourceType{webService: TypeService}
+	in.Disabled = map[string]resourcev1.ResourceType{webService: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE}
 	op := onlyOperation(t, compute(t, in))
 	if op.Kind != KindUpdate || !op.Destructive || op.NeedsDeploy {
 		t.Fatalf("operation = %+v, want a destructive update", op)
@@ -649,7 +657,7 @@ func TestDisabledRunningServiceIsADestructiveStop(t *testing.T) {
 func TestDisabledStoppedServiceIsNotAnOperation(t *testing.T) {
 	live := Service{Name: webService, Partial: testPartial, Built: true, State: liveState()}
 	in := input(map[string]locofile.Service{}, live)
-	in.Disabled = map[string]ResourceType{webService: TypeService}
+	in.Disabled = map[string]resourcev1.ResourceType{webService: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE}
 	plan := compute(t, in)
 	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
 		t.Fatalf("plan = %+v, want nothing for a disabled service that is not running", plan)

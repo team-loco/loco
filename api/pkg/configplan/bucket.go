@@ -4,13 +4,16 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"connectrpc.com/connect/v2"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/varref"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -37,9 +40,13 @@ var (
 		"a bucket's region is fixed once it exists, as moving it would leave its objects behind; "+
 			"keep the region, or declare a bucket under a new name",
 	)
-	ErrBucketNoEndpoint = rpcerr.NewCoded(
+	ErrBucketNoAppDomain = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
-		"the region's cluster serves no app domain, so a bucket there would have no endpoint",
+		"the region's cluster serves no app domain for the bucket's endpoint",
+	)
+	ErrBucketRegionNotDNS = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the region's code is not a DNS label, which its S3 endpoint's host needs",
 	)
 )
 
@@ -64,20 +71,115 @@ func SortedExpiryRules(rules []locofile.BucketExpiryRule) []locofile.BucketExpir
 	return sorted
 }
 
+// flattenBucket writes the bucket's fields as the plan shows them. An expiry rule reads like
+// "tmp/ after 7 days", as loco resource status (cmd/loco/resource/bucket.go expiryLabel) prints it.
 func flattenBucket(bucket *Bucket, fields map[string]string) {
 	fields[PathRegion] = bucket.Region
 	rules := make([]string, 0, len(bucket.Expire))
 	for _, rule := range bucket.Expire {
-		folder := rule.Folder
-		if folder == "" {
-			folder = "every object"
-		}
-		rules = append(rules, fmt.Sprintf("%s after %d days", folder, rule.Days))
+		rules = append(rules, fmt.Sprintf("%s after %d days", ruleFolder(rule.Folder), rule.Days))
 	}
 	fields[PathExpire] = formatList(rules)
 	if bucket.MaxSizeBytes != nil {
-		fields[PathMaxSize] = resource.NewQuantity(*bucket.MaxSizeBytes, resource.BinarySI).String()
+		fields[PathMaxSize] = SizeLabel(*bucket.MaxSizeBytes)
 	}
+}
+
+// ruleFolder names the objects an expiry rule covers: its folder, or every object.
+func ruleFolder(folder string) string {
+	if folder == "" {
+		return "every object"
+	}
+	return folder
+}
+
+// SizeLabel is a byte count as loco.yaml writes it, such as 10Gi, or, when it is no whole number
+// of a binary unit, rounded, such as 953.7 MiB. loco resource status (cmd/loco/resource/bucket.go
+// maxSizeLabel) prints sizes the same way.
+func SizeLabel(bytes int64) string {
+	if quantity := resource.NewQuantity(bytes, resource.BinarySI).String(); strings.HasSuffix(quantity, "i") {
+		return quantity
+	}
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	value := float64(bytes)
+	unit := 0
+	for value >= 1024 && unit < len(units)-1 {
+		value /= 1024
+		unit++
+	}
+	return strconv.FormatFloat(value, 'f', 1, 64) + " " + units[unit]
+}
+
+// bucketWarnings says what a change of a bucket's expiry rules or size limit does to its objects,
+// and reports whether it deletes objects sooner than the bucket does now: a declared rule with
+// fewer days than every live rule that covers its folder, or a rule where none did. A bucket the
+// environment does not hold yet is empty, so its rules delete nothing.
+func bucketWarnings(live, declared *Bucket) ([]string, bool) {
+	if live == nil || declared == nil {
+		return nil, false
+	}
+	var warnings []string
+	for _, rule := range declared.Expire {
+		if before, covered := expiryAge(live.Expire, rule.Folder); covered && before <= rule.Days {
+			continue
+		}
+		warnings = append(warnings, fmt.Sprintf(
+			"deletes %s older than %s; they cannot be recovered", expiredObjects(rule.Folder), daysLabel(rule.Days),
+		))
+	}
+	deletesSooner := len(warnings) > 0
+	if lowersMaxSize(live.MaxSizeBytes, declared.MaxSizeBytes) {
+		warnings = append(warnings, fmt.Sprintf(
+			"refuses writes while the bucket holds more than %s", SizeLabel(*declared.MaxSizeBytes),
+		))
+	}
+	return warnings, deletesSooner
+}
+
+// expiryAge is the fewest days after which rules delete the objects under folder, from the rules
+// for that folder or a folder that holds it; covered is false when no rule does.
+func expiryAge(rules []locofile.BucketExpiryRule, folder string) (days int32, covered bool) {
+	for _, rule := range rules {
+		if !strings.HasPrefix(folder, rule.Folder) {
+			continue
+		}
+		if !covered || rule.Days < days {
+			days, covered = rule.Days, true
+		}
+	}
+	return days, covered
+}
+
+func daysLabel(days int32) string {
+	if days == 1 {
+		return "1 day"
+	}
+	return fmt.Sprintf("%d days", days)
+}
+
+// expiredObjects names the objects an expiry rule deletes.
+func expiredObjects(folder string) string {
+	if folder == "" {
+		return "every object"
+	}
+	return "the objects under " + folder
+}
+
+// lowersMaxSize reports whether declared sets a lower limit than live, where nil is the platform's
+// limit, the highest a bucket may set.
+func lowersMaxSize(live, declared *int64) bool {
+	if declared == nil {
+		return false
+	}
+	return live == nil || *declared < *live
+}
+
+// deleteWarnings says what deleting service does to its data: a bucket's objects go with it.
+func deleteWarnings(service Service) []string {
+	if service.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
+		return nil
+	}
+	return []string{"deletes every object in the bucket; they cannot be recovered"}
 }
 
 // movesBucket reports whether the file puts a bucket that exists in the environment in another region.
@@ -96,7 +198,9 @@ func validateBucketRegion(name string, bucket *Bucket, clusters []appdomain.Clus
 	case index < 0:
 		return []Error{{Service: name, Path: PathRegion, Err: fmt.Errorf("%w: %s", ErrUnknownRegion, bucket.Region)}}
 	case len(clusters[index].Domains) == 0:
-		return []Error{{Service: name, Path: PathRegion, Err: ErrBucketNoEndpoint.Detail("%s", bucket.Region)}}
+		return []Error{{Service: name, Path: PathRegion, Err: ErrBucketNoAppDomain.Detail("%s", bucket.Region)}}
+	case len(validation.IsDNS1123Label(bucket.Region)) > 0:
+		return []Error{{Service: name, Path: PathRegion, Err: ErrBucketRegionNotDNS.Detail("%s", bucket.Region)}}
 	}
 	return nil
 }

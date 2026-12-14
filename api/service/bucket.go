@@ -51,14 +51,6 @@ var (
 		connect.CodeFailedPrecondition,
 		"the bucket has no cluster in this environment",
 	)
-	errBucketNoAppDomain = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"the region's cluster serves no app domain for the bucket's endpoint",
-	)
-	errBucketRegionNotDNS = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"the region's code is not a DNS label, which its S3 endpoint's host needs",
-	)
 	errBucketDomain = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"Loco assigns a bucket's endpoint; a bucket takes no other domain",
@@ -102,6 +94,21 @@ type BucketPlacer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	maxSizeBytes       int64
+	config             BucketConfig
+}
+
+// NewBucketPlacer returns the placer the resource and plan servers create and change buckets with.
+func NewBucketPlacer(
+	queries genDb.Querier,
+	defaults servicedefaults.Defaults,
+	clusterSilentAfter time.Duration,
+	counts *configv1.CountLimits,
+	config BucketConfig,
+) *BucketPlacer {
+	return &BucketPlacer{
+		queries: queries, provider: config.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
+		counts: counts, maxSizeBytes: config.MaxSizeBytes, config: config,
+	}
 }
 
 // reservedBucketPrefixes are the name prefixes S3 keeps for itself. Its reserved suffixes
@@ -331,10 +338,10 @@ func (p *BucketPlacer) createBucket(
 		return uuid.Nil, errNoActiveCluster.Detail("%s", spec.GetRegion())
 	}
 	if len(cluster.Domains) == 0 {
-		return uuid.Nil, errBucketNoAppDomain.Detail("%s", spec.GetRegion())
+		return uuid.Nil, configplan.ErrBucketNoAppDomain.Detail("%s", spec.GetRegion())
 	}
 	if len(validation.IsDNS1123Label(cluster.Region)) > 0 {
-		return uuid.Nil, errBucketRegionNotDNS.Detail("%s", cluster.Region)
+		return uuid.Nil, configplan.ErrBucketRegionNotDNS.Detail("%s", cluster.Region)
 	}
 	if err = p.checkMaxSize(spec.MaxSizeBytes); err != nil {
 		return uuid.Nil, err

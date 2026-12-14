@@ -26,7 +26,7 @@ func TestDeleteResourceAndStatusReportDoNotDeadlock(t *testing.T) {
 	resourceServer := NewResourceServer(
 		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil,
 		nil,
-		BucketConfig{},
+		nil,
 	)
 	admin := reqctx.WithPrincipal(t.Context(), reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
 

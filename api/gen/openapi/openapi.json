@@ -23141,6 +23141,14 @@
             "title": "type",
             "description": "RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the\n operation acts on.",
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "warnings",
+            "description": "warnings say what the operation does to data that its changes do not show, such as the\n objects a bucket delete or a shorter expiry rule deletes."
           }
         },
         "title": "PlanOperation",
