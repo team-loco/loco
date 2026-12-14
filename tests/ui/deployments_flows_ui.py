@@ -805,7 +805,9 @@ jsonb_build_object('region','us-ca-1'));""",
     )
     phase("failed")
     expect(
-        panel.get_by_text("A replica keeps restarting. Check its logs.", exact=False)
+        panel.get_by_role("alert").get_by_text(
+            "A replica keeps restarting. Check its logs.", exact=False
+        )
     ).to_be_visible(timeout=25000)
     expect(
         panel.get_by_text(
