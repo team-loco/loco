@@ -93,24 +93,6 @@ export function jobDeploymentSpec(
 	};
 }
 
-/** What one settings save does: a deploy for container changes, else an update of the configuration. */
-export interface SavePlan {
-	deploy: boolean;
-	update: boolean;
-	/** Whether the update carries the job configuration, not only the name and description. */
-	configure: boolean;
-}
-
-export function jobSavePlan(changes: {
-	metadata: boolean;
-	settings: boolean;
-	container: boolean;
-	regionsRemoved: boolean;
-}): SavePlan {
-	const configure = changes.container ? changes.regionsRemoved : changes.settings;
-	return { deploy: changes.container, update: changes.metadata || configure, configure };
-}
-
 /** Applies the variable edits between `base` and `edited` to the variables as they are now. */
 export function mergeVars(
 	fresh: Readonly<Record<string, string>>,

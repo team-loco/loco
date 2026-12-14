@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-	jobSavePlan,
-	jobSettingsErrors,
-	mergeVars,
-	regionSizes,
-	runsInSeveralRegions,
-	type JobSettings,
-} from "./job-form";
+import { jobSettingsErrors, mergeVars, regionSizes, runsInSeveralRegions, type JobSettings } from "./job-form";
 
 const limits = { maxRetries: 5, maxTimeoutSeconds: 86_400 };
 
@@ -78,33 +71,5 @@ describe("regionSizes", () => {
 			b: { cpu: "250m", memory: "256Mi" },
 		});
 		expect(regionSizes(form, existing, true)["a"]).toEqual({ cpu: "250m", memory: "256Mi" });
-	});
-});
-
-describe("jobSavePlan", () => {
-	const none = { metadata: false, settings: false, container: false, regionsRemoved: false };
-
-	test("a schedule or region change only updates the configuration", () => {
-		expect(jobSavePlan({ ...none, settings: true })).toEqual({ deploy: false, update: true, configure: true });
-	});
-
-	test("an image change is one deploy", () => {
-		expect(jobSavePlan({ ...none, container: true, settings: true })).toEqual({
-			deploy: true,
-			update: false,
-			configure: false,
-		});
-	});
-
-	test("removing a region after a deploy updates the configuration", () => {
-		expect(jobSavePlan({ ...none, container: true, regionsRemoved: true })).toEqual({
-			deploy: true,
-			update: true,
-			configure: true,
-		});
-	});
-
-	test("a name change alone only updates", () => {
-		expect(jobSavePlan({ ...none, metadata: true })).toEqual({ deploy: false, update: true, configure: false });
 	});
 });
