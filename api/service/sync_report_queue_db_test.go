@@ -220,6 +220,10 @@ func TestHeartbeatsFlowWhileAStatusReportWaitsForAWrite(t *testing.T) {
 	}
 	p := f.placement(t, f.clusterID)
 	stream := openReportStream(t, startSyncServer(t, f), f.clusterID)
+	if _, err := f.pool.Exec(t.Context(),
+		`DELETE FROM cluster_heartbeats WHERE cluster_id = $1`, f.clusterID); err != nil {
+		t.Fatal(err)
+	}
 
 	release := holdResource(t, f)
 	report(stream, statusReport(p.ID, p.DesiredRevision, 1), statusReport(p.ID, p.DesiredRevision, 2),
@@ -620,7 +624,7 @@ func TestSupersededStreamReportWaitingForAWriteIsRefused(t *testing.T) {
 			PlacementId: p.ID.String(), ObservedRevision: p.DesiredRevision, ReadyReplicas: 1,
 		})
 	}()
-	time.Sleep(200 * time.Millisecond)
+	dbtest.WaitForLockWaiters(t, f.pool, 1)
 
 	superseded := make(chan error, 1)
 	go func() {

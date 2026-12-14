@@ -2,8 +2,6 @@ package apps
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -29,34 +27,48 @@ func TestEventsCLI(t *testing.T) {
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	followed := make(chan platform.CLIResult, 1)
-	go func() {
-		followed <- w.Loco(ctx, t.TempDir(), nil, "event", "list", "--follow", "-o", "json")
-	}()
+	follower := w.LocoFollow(ctx, t, t.TempDir(), nil, "event", "list", "--follow", "-o", "json")
+	var streamed []*eventv1.Event
+	awaitStreamed := func(resourceID string) {
+		t.Helper()
+		timeout := time.After(time.Minute)
+		for readyEvents(streamed, resourceID) == 0 {
+			select {
+			case line, ok := <-follower.Lines:
+				if !ok {
+					result := <-follower.Done
+					t.Fatalf("--follow ended before printing a %s event of resource %s: %v\n%s",
+						deploymentReady, resourceID, result.Err, result.Output())
+				}
+				event := &eventv1.Event{}
+				if err := protojson.Unmarshal([]byte(line), event); err != nil {
+					t.Fatalf("followed line %q: %v", line, err)
+				}
+				streamed = append(streamed, event)
+			case <-timeout:
+				t.Fatalf("--follow printed no %s event of resource %s within a minute", deploymentReady, resourceID)
+			}
+		}
+	}
+
+	// The first service's event is history, so printing it shows the follower has read its history.
+	awaitStreamed(firstID)
 	deployService(t, w, second)
 	secondID := w.ResourceID(t, second)
-	platform.Eventually(t, time.Minute, second+" to have a "+deploymentReady+" event", func(context.Context) error {
-		if readyEvents(listedEvents(t, w, second), secondID) == 0 {
-			return errors.New("no " + deploymentReady + " event")
-		}
-		return nil
-	})
+	awaitStreamed(secondID)
 	time.Sleep(streamMargin)
 	stop()
-	result := <-followed
-
-	var streamed []*eventv1.Event
-	for line := range strings.Lines(result.Stdout) {
+	for line := range follower.Lines {
 		event := &eventv1.Event{}
 		if err := protojson.Unmarshal([]byte(line), event); err != nil {
-			t.Fatalf("followed line %q: %v\n%s", line, err, result.Stderr)
+			t.Fatalf("followed line %q: %v", line, err)
 		}
 		streamed = append(streamed, event)
 	}
+	<-follower.Done
 	for _, id := range []string{firstID, secondID} {
 		if got := readyEvents(streamed, id); got != 1 {
-			t.Errorf("--follow printed %d %s events of resource %s, want 1:\n%s",
-				got, deploymentReady, id, result.Output())
+			t.Errorf("--follow printed %d %s events of resource %s, want 1", got, deploymentReady, id)
 		}
 	}
 
