@@ -82,7 +82,7 @@ loco resource outputs uploads --env staging --reveal > .env
 
 `maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the platform's limit applies, 1Ti unless the operator sets [`LOCO_BUCKET_MAX_SIZE_BYTES`](../reference/api-environment.md#buckets). That limit is also the highest `maxSize` a bucket may set; the plan refuses a larger one and names the limit.
 
-Once a bucket holds its limit, the store refuses each write that would pass it with HTTP 400 and the S3 error code `InvalidRequest`. Reads, lists and deletes keep working, so deleting objects or raising `maxSize` makes room again. Lowering `maxSize` below what the bucket holds keeps every object and refuses new writes until the bucket is under the limit.
+Once a bucket holds its limit, the store refuses each write that would pass it with HTTP 400 and the S3 error code `InvalidRequest`. Reads, lists and deletes keep working, so deleting objects or raising `maxSize` makes room again. Lowering `maxSize` below what the bucket holds keeps every object and refuses new writes until the bucket is under the limit; the plan warns about it.
 
 ## Rotate keys
 
@@ -106,6 +106,6 @@ Deleting a bucket deletes every object in it, and they cannot be recovered. Remo
 
 - **The region is fixed.** A bucket stays in the region it was created in. A plan that changes `region` is an error; to move objects, create a bucket under a new name in the new region and copy them.
 - **No backups.** The region's store keeps each object on several disks of that region, with no copy in another region and no backup. Keep a copy of anything you cannot recreate.
-- **Expiry runs in the background.** Expiry rules delete objects in a periodic background pass, so an expired object can stay readable for a while after its expiry time.
+- **Expiry runs in the background.** Expiry rules delete objects in a periodic background pass, so an expired object can stay readable for a while after its expiry time. A rule change that deletes objects sooner needs `--confirm-destructive`, and the plan names the folder and its new age.
 - **Unfinished uploads are deleted.** A multipart upload that is not completed within 1 day is deleted with its parts. Until then its parts do not count toward the size limit.
 - **Some keys are out of reach.** The store answers some paths itself, so an object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `minio/health`, `version`, `license`, `favicon.ico` or the Apple touch icons.
