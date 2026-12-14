@@ -7,14 +7,10 @@ import { Button } from "@/components/design/Button";
 import { CopyId } from "@/components/design/CopyId";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { useNow } from "@/hooks/useNow";
-import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { deploymentProblem, placementIn } from "@/lib/deployment-utils";
-import { aroundWindow, HOUR_MS, windowSpan } from "@/lib/obs-time";
-import { formatClock, maybeTsMs, msToTimestamp } from "@/lib/time";
-import { useTimePreferences } from "@/lib/useTimePreferences";
+import { maybeTsMs } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
-import { LevelBadge } from "@/pages/observability/format";
-import { logLevel, type Level } from "@/pages/observability/query";
+import { LogPreview } from "@/pages/observability/LogPreview";
 
 import {
 	groupReplicas,
@@ -51,16 +47,6 @@ function problemNote(deployment: Deployment, reason: string, deployTimeoutSecond
 	}
 }
 
-const PROBLEM_LOG_LINES = 4;
-
-interface Line {
-	ms: number | undefined;
-	level: Level;
-	message: string;
-	/** The replica a line is about. */
-	replica?: string;
-}
-
 export function LogsLink({ href, className }: { href: string; className?: string }) {
 	return (
 		<span className={cn("absolute top-2.5 right-3.5 flex items-center gap-3 font-sans", className)}>
@@ -68,75 +54,6 @@ export function LogsLink({ href, className }: { href: string; className?: string
 				Open in Logs
 			</Button>
 		</span>
-	);
-}
-
-/** The latest lines of the problem's logs, or the problem's own detail while there are none. */
-function ProblemLog({
-	deployment,
-	workspaceId,
-	query,
-	detail,
-	replica,
-	failed,
-	href,
-}: {
-	deployment: Deployment;
-	workspaceId: string;
-	query: string;
-	detail: string;
-	replica: string;
-	failed: boolean;
-	href: string | undefined;
-}) {
-	const timePref = useTimePreferences();
-	const at = maybeTsMs(deploymentProblem(deployment)?.since);
-	const nowMs = useNow(15_000).getTime();
-	const window = at === undefined ? undefined : aroundWindow(at, nowMs);
-	const logs = useQueryLogs({
-		workspaceId,
-		environmentId: deployment.environmentId,
-		resourceIds: [deployment.resourceId],
-		spanMs: window === undefined ? HOUR_MS : windowSpan(window),
-		...(window?.kind === "absolute"
-			? { startTime: msToTimestamp(window.from), endTime: msToTimestamp(window.to) }
-			: {}),
-		query,
-		limit: PROBLEM_LOG_LINES,
-		enabled: query !== "",
-	});
-	const found: Line[] = logs.entries
-		.toReversed()
-		.map((entry) => ({ ms: maybeTsMs(entry.timestamp), level: logLevel(entry.level), message: entry.body }));
-	const lines: Line[] =
-		found.length > 0 || detail === ""
-			? found
-			: [{ ms: undefined, level: failed ? "error" : "warn", message: detail, replica }];
-	if (lines.length === 0 && href === undefined) return null;
-	return (
-		<div
-			aria-label="Last log lines"
-			className="relative flex min-h-9 flex-col rounded-lg bg-background py-2.5 font-mono text-[11.5px] leading-normal ring-1 ring-line"
-		>
-			{lines.map((line, i) => (
-				<div
-					key={`${String(line.ms)}-${i.toString()}`}
-					className="grid grid-cols-[62px_72px_minmax(0,1fr)] items-center gap-2.5 px-3 py-[3px]"
-				>
-					<span className="text-fg3">{line.ms === undefined ? "" : formatClock(line.ms, false, timePref)}</span>
-					<span>
-						<LevelBadge level={line.level} />
-					</span>
-					<span className="[overflow-wrap:anywhere] whitespace-pre-wrap">
-						<span>{line.message}</span>
-						{line.replica !== undefined && line.replica !== "" && <span className="ml-2 text-fg3">{line.replica}</span>}
-					</span>
-				</div>
-			))}
-			{href !== undefined && (
-				<LogsLink href={href} className="static justify-end px-3 pt-1 sm:absolute sm:px-0 sm:pt-0" />
-			)}
-		</div>
 	);
 }
 
@@ -162,21 +79,26 @@ export function ProblemBanner({
 			? ""
 			: `${depTag(serving.deployment)} is still serving on ${serving.readyReplicas.toString()} ${serving.readyReplicas === 1 ? "replica" : "replicas"}.`;
 	const sub = [reason === undefined ? "" : problem.message, note, servingNote].filter((part) => part !== "").join(" ");
-	const failed = deployment.status === DeploymentStatus.FAILED || deployment.status === DeploymentStatus.CRASHED;
 	return (
 		<div role="alert" className="flex flex-col gap-2.5">
 			<div className="flex min-w-0 flex-col gap-1">
 				<span className="text-[14px] font-[550]">{reason ?? problem.message}</span>
 				{sub !== "" && <span className="text-[13px] text-fg3">{sub}</span>}
+				{problem.detail !== "" && (
+					<span className="font-mono text-[12px] whitespace-pre-wrap text-fg2 [overflow-wrap:anywhere]">
+						{problem.detail}
+					</span>
+				)}
 			</div>
-			<ProblemLog
-				deployment={deployment}
+			<LogPreview
+				label="Last log lines"
 				workspaceId={workspaceId}
+				environmentId={deployment.environmentId}
+				resourceId={deployment.resourceId}
 				query={problem.logsQuery}
-				detail={problem.detail}
-				replica={problem.replicaName}
-				failed={failed}
+				at={maybeTsMs(problem.since)}
 				href={problemLogsHref(logsHref, deployment)}
+				empty="No logs around this problem"
 			/>
 		</div>
 	);

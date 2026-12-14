@@ -724,7 +724,7 @@
 		background: var(--raise);
 		color: var(--fg);
 	}
-	& :is([data-slot="incident-log"], [data-slot="replica-detail"]) {
+	& [data-slot="log-preview"] {
 		border: 2px solid var(--ink);
 		border-radius: 5px;
 		background: var(--raise);

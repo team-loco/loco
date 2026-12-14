@@ -15,7 +15,8 @@ import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import type { QueryClient } from "@tanstack/react-query";
+import { type Locator, page, userEvent } from "vitest/browser";
 import { progressFixture, renderProgress, at, REGION } from "./progress-fixture";
 
 const panel = (name: string) => page.getByRole("region", { name, exact: true });
@@ -101,12 +102,15 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	await userEvent.keyboard("{Escape}");
 });
 
-test("an old failure with a removed replica shows bounded before/after logs without invented diagnostics", async () => {
+test("an old failure with a removed replica shows its bounded logs without invented diagnostics", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true, removed: true });
 	await renderProgress(f);
 	await expect.element(page.getByText(/^Serving deployment v1 in us-ca-1, deployed /)).toBeVisible();
 	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
-	const link = page.getByRole("link", { name: "View logs", exact: true });
+	const incident = page.elementLocator(
+		page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!,
+	);
+	const link = incident.getByRole("link", { name: /^Open in Logs/ });
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("q")).toBe("replica:progress-new-1");
 	expect(Number(query.get("at"))).toBe(at);
@@ -115,27 +119,17 @@ test("an old failure with a removed replica shows bounded before/after logs with
 	for (const text of ["Process exited with code 1", "Since", "Affected regions"])
 		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Exit code", { exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByText("Before failure", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("After failure", { exact: true })).toBeVisible();
-	const incident = page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!;
-	const preview = incident.querySelector('[data-slot="incident-log"]')!;
-	expect(preview.textContent.indexOf("Before failure")).toBeLessThan(preview.textContent.indexOf("After failure"));
+	await expect
+		.element(incident.getByRole("table", { name: "Last log lines in us-ca-1", exact: true }))
+		.toMatchTextContent("After failure");
 	const requests = f.api.requests(ObservabilityService, "queryLogs");
-	expect(requests).toHaveLength(2);
-	for (const r of requests) {
-		expect(r).toMatchObject({
-			scope: { environmentId: "env-1", resourceIds: ["res-0"] },
-			params: { query: "replica:progress-new-1" },
-		});
-		expect(Number(r.params!.startTime!.seconds) * 1000).toBeGreaterThanOrEqual(Math.floor((at - 300000) / 1000) * 1000);
-		expect(Number(r.params!.endTime!.seconds) * 1000).toBeLessThanOrEqual(at + 300000);
-	}
-	expect(Math.min(...requests.map((r) => Number(r.params!.startTime!.seconds) * 1000))).toBe(
-		Math.floor((at - 300000) / 1000) * 1000,
-	);
-	expect(Math.max(...requests.map((r) => Number(r.params!.endTime!.seconds) * 1000))).toBe(
-		Math.floor((at + 300000) / 1000) * 1000,
-	);
+	expect(requests).toHaveLength(1);
+	expect(requests[0]).toMatchObject({
+		scope: { environmentId: "env-1", resourceIds: ["res-0"] },
+		params: { query: "replica:progress-new-1" },
+	});
+	expect(Number(requests[0]!.params!.startTime!.seconds) * 1000).toBe(Math.floor((at - 300000) / 1000) * 1000);
+	expect(Number(requests[0]!.params!.endTime!.seconds) * 1000).toBe(Math.floor((at + 300000) / 1000) * 1000);
 	await page.getByRole("button", { name: "Roll back", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Roll back progress-ui", exact: true });
 	await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
@@ -338,4 +332,123 @@ test("a mounted failure preview follows a newer watched problem and requests its
 				.some((request) => Number(request.params!.startTime?.seconds) * 1000 === latestFailure - 5 * 60000),
 		)
 		.toBe(true);
+});
+
+const STACK_TRACE = Array.from({ length: 12 }, (_, i) => (i === 0 ? "panic: boom" : `\tframe ${i.toString()}`)).join(
+	"\n",
+);
+
+function crashLog() {
+	return { timestamp: timestampFromMs(Date.now()), level: LogLevel.ERROR, body: STACK_TRACE };
+}
+
+/** The log queries in the cache, as their keys' JSON. */
+function logQueryKeys(client: QueryClient): string[] {
+	return client
+		.getQueryCache()
+		.findAll()
+		.map((query) => JSON.stringify(query.queryKey, (_, v: unknown) => (typeof v === "bigint" ? v.toString() : v)))
+		.filter((key) => /querylogs/i.test(key));
+}
+
+/** Answers log requests with a stack trace until `tick` moves the clock a minute, then holds every later request until the test ends. */
+function holdLogsAfterTick(f: ReturnType<typeof progressFixture>) {
+	const later = f.api.hold<{ entries: never[] }>();
+	onTestFinished(() => {
+		later.release({ entries: [] });
+	});
+	let ticked = false;
+	f.api.on(ObservabilityService, {
+		queryLogs: async () => (ticked ? await later.response : { entries: [crashLog()] }),
+	});
+	return async () => {
+		const before = f.api.requests(ObservabilityService, "queryLogs").length;
+		ticked = true;
+		await vi.advanceTimersByTimeAsync(60_000);
+		await expect.poll(() => f.api.requests(ObservabilityService, "queryLogs").length).toBeGreaterThan(before);
+	};
+}
+
+/** Checks a failure's lines stay through a reload whose window still reaches the present: one cached query, no fixed end. */
+async function expectStableThroughReload(
+	f: ReturnType<typeof progressFixture>,
+	queryClient: QueryClient,
+	lines: Locator,
+	tick: () => Promise<void>,
+) {
+	await expect.element(lines).toMatchTextContent("panic: boom");
+	const keys = logQueryKeys(queryClient);
+	await tick();
+	await expect.element(lines).toMatchTextContent("panic: boom");
+	await expect.element(lines).not.toMatchTextContent(/No logs|Failed to load logs|Loading/);
+	expect(logQueryKeys(queryClient)).toEqual(keys);
+	for (const key of keys) expect(key).not.toContain("endTime");
+	const [first, ...later] = f.api.requests(ObservabilityService, "queryLogs");
+	for (const request of later) expect(request.params?.startTime).toEqual(first?.params?.startTime);
+}
+
+function useFakeClock() {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+}
+
+test("a failing rollout keeps its log lines on screen while newer lines load", async () => {
+	useFakeClock();
+	const f = progressFixture(DeploymentStatus.FAILED);
+	f.current.status = DeploymentStatus.DEPLOYING;
+	f.current.placements[0]!.status = PlacementStatus.DEPLOYING;
+	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
+	const tick = holdLogsAfterTick(f);
+	const { queryClient } = await renderProgress(f);
+	const lines = panel("Deploy failing").getByLabelText("Last log lines", { exact: true });
+	await expectStableThroughReload(f, queryClient, lines, tick);
+});
+
+test("the incident card keeps its log lines on screen while newer lines load", async () => {
+	useFakeClock();
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
+	const tick = holdLogsAfterTick(f);
+	const { queryClient } = await renderProgress(f);
+	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).toBeVisible();
+	const lines = page.getByLabelText("Last log lines in us-ca-1", { exact: true });
+	await expectStableThroughReload(f, queryClient, lines, tick);
+});
+
+test("a failure's log lines read as Logs table rows with their line breaks, up to eight lines each", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	f.api.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: [crashLog(), { timestamp: timestampFromMs(Date.now() - 1000), level: LogLevel.WARN, body: "retrying" }],
+		}),
+	});
+	await renderProgress(f);
+	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
+	await expect.element(lines.getByRole("row")).toHaveLength(3);
+	await expect.element(lines.getByRole("columnheader")).toHaveLength(3);
+	await expect.element(lines.getByText("Error", { exact: true })).toBeVisible();
+	await expect.element(lines.getByText("Warning", { exact: true })).toBeVisible();
+	const message = lines.getByText(/^panic: boom/).element();
+	const style = getComputedStyle(message);
+	expect(style.whiteSpace).toBe("pre-wrap");
+	expect(style.webkitLineClamp).toBe("8");
+	const lineHeight = parseFloat(style.lineHeight);
+	expect(message.getBoundingClientRect().height).toBeGreaterThanOrEqual(7.5 * lineHeight);
+	expect(message.getBoundingClientRect().height).toBeLessThanOrEqual(8.5 * lineHeight);
+});
+
+test("a log line opens its details in the Logs drawer on the same page", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	const { router } = await renderProgress(f);
+	const path = router.state.location.pathname;
+	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
+	await lines.getByText("After failure", { exact: true }).click();
+	const drawer = page.getByRole("dialog");
+	await expect.element(drawer).toBeVisible();
+	await expect.element(drawer).toMatchTextContent("After failure");
+	expect(router.state.location.pathname).toBe(path);
+	await userEvent.keyboard("{Escape}");
+	await expect.element(drawer).not.toBeInTheDocument();
 });

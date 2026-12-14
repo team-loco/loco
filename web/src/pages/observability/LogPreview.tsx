@@ -1,0 +1,218 @@
+import { functionalUpdate } from "@tanstack/react-table";
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
+
+import { Button } from "@/components/design/Button";
+import { type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
+import { Sheet, SheetContent, SheetTitle } from "@/components/design/Sheet";
+import { Skeleton } from "@/components/design/Skeleton";
+import { useOrgWorkspace } from "@/context/ContextProvider";
+import { useNow } from "@/hooks/useNow";
+import { useQueryLogs } from "@/hooks/useQueryLogs";
+import { AROUND_MS, aroundWindow, HOUR_MS } from "@/lib/obs-time";
+import { msToTimestamp } from "@/lib/time";
+
+import { ObsProvider, type ObsResource, useObs } from "./context";
+import { LevelBadge } from "./format";
+import { LogDetail } from "./LogDetail";
+import { MessageCell, TimeCell } from "./LogTable";
+import { parseQuery, type Token } from "./query";
+import { type LogRow, toRows } from "./rows";
+
+const PREVIEW_LINES = 4;
+const REFRESH_MS = 15_000;
+const NO_RESOURCES = new Map<string, ObsResource>();
+
+const COLUMNS: DataColumn<LogRow>[] = [
+	{
+		id: "time",
+		header: "Time",
+		size: 120,
+		enableHiding: false,
+		meta: { fit: true, locked: true, cellClassName: "items-start" },
+		cell: ({ row }) => <TimeCell row={row.original} dated={false} />,
+	},
+	{
+		id: "level",
+		header: "Level",
+		size: 80,
+		enableHiding: false,
+		meta: { fit: true, locked: true, hideOnMobile: true, cellClassName: "items-start" },
+		cell: ({ row }) => <LevelBadge level={row.original.level} />,
+	},
+	{
+		id: "message",
+		header: "Message",
+		size: 160,
+		minSize: 160,
+		enableHiding: false,
+		meta: { grow: true, locked: true, cellClassName: "items-start" },
+		cell: ({ row }) => <MessageCell row={row.original} words={[]} wrap />,
+	},
+];
+
+const SKELETON = (
+	<div className="grid w-full grid-cols-[112px_72px_minmax(0,1fr)] items-center gap-3">
+		<Skeleton className="h-3 w-[84px]" />
+		<Skeleton className="h-3 w-11" />
+		<Skeleton className="h-3 w-[70%]" />
+	</div>
+);
+
+/**
+ * The newest lines of a log query in the Logs table's rows: within five minutes of `at`, or the last hour without
+ * it. Lines stay on screen while newer ones load, and a row opens its details in the Logs page's drawer.
+ */
+export function LogPreview({
+	label,
+	workspaceId,
+	environmentId,
+	resourceId,
+	query,
+	at,
+	href,
+	empty,
+}: {
+	label: string;
+	workspaceId: string;
+	environmentId: string;
+	resourceId: string;
+	query: string;
+	at: number | undefined;
+	/** The query's lines on the Logs page. */
+	href: string | undefined;
+	/** Shown when the query has no lines. */
+	empty: ReactNode;
+}) {
+	const { activeOrgId } = useOrgWorkspace();
+	const [opened, setOpened] = useState<LogRow | null>(null);
+	// Column widths stay with this table; the preview's columns are fixed, so nothing is stored.
+	const [widths, setWidths] = useState<Record<string, number>>({});
+	const nowMs = useNow(REFRESH_MS).getTime();
+	const end = at === undefined ? undefined : at + AROUND_MS;
+	// A window that reaches the present keeps one query key and reloads to pick up new lines.
+	const reachesNow = end === undefined || end > nowMs;
+	const logs = useQueryLogs({
+		workspaceId,
+		environmentId,
+		resourceIds: [resourceId],
+		spanMs: at === undefined ? HOUR_MS : 2 * AROUND_MS,
+		...(at === undefined ? {} : { startTime: msToTimestamp(at - AROUND_MS) }),
+		...(reachesNow ? { refetchMs: REFRESH_MS } : { endTime: msToTimestamp(end) }),
+		query,
+		limit: PREVIEW_LINES,
+		enabled: query !== "",
+		keepPrevious: true,
+	});
+	const rows = toRows(logs.entries.toReversed(), NO_RESOURCES);
+	const table = useDataTable("log-preview", {
+		columns: COLUMNS,
+		data: rows,
+		getRowId: (row) => row.key,
+		state: { columnSizing: widths },
+		onColumnSizingChange: (updater) => {
+			setWidths(functionalUpdate(updater, widths));
+		},
+	});
+	const openedIndex = opened === null ? -1 : rows.findIndex((row) => row.key === opened.key);
+	return (
+		<div className="flex min-w-0 flex-col gap-1.5">
+			<div data-slot="log-preview" className="overflow-hidden rounded-lg bg-background ring-1 ring-line">
+				<DataTable
+					table={table}
+					label={label}
+					className="text-[12px] [--row-h:30px] [&_td]:py-1"
+					loading={logs.isLoading}
+					skeleton={SKELETON}
+					skeletonRows={2}
+					empty={
+						<div className="px-3 py-2.5 font-mono text-[11.5px] whitespace-pre-wrap text-fg3 [overflow-wrap:anywhere]">
+							{logs.error === null ? empty : "Failed to load logs"}
+						</div>
+					}
+					activeRowId={opened?.key ?? null}
+					onRowClick={(row) => {
+						setOpened(row.original);
+					}}
+				/>
+			</div>
+			{href !== undefined && (
+				<Button variant="link" className="self-end" nativeButton={false} render={<Link to={href} />}>
+					Open in Logs
+				</Button>
+			)}
+			<Sheet
+				open={opened !== null}
+				onOpenChange={(open) => {
+					if (!open) setOpened(null);
+				}}
+			>
+				<SheetContent size="wide" resizeKey="log" showCloseButton={false}>
+					{opened !== null && activeOrgId !== null && (
+						<ObsProvider orgId={activeOrgId} workspaceId={workspaceId} view="logs">
+							<PreviewLogDetail
+								row={opened}
+								query={query}
+								onPrev={
+									openedIndex > 0
+										? () => {
+												setOpened(rows[openedIndex - 1] ?? null);
+											}
+										: null
+								}
+								onNext={
+									openedIndex >= 0 && openedIndex < rows.length - 1
+										? () => {
+												setOpened(rows[openedIndex + 1] ?? null);
+											}
+										: null
+								}
+								onClose={() => {
+									setOpened(null);
+								}}
+							/>
+						</ObsProvider>
+					)}
+				</SheetContent>
+			</Sheet>
+		</div>
+	);
+}
+
+/** The Logs page's drawer for one preview line; its filters and jumps open the Logs page around the line. */
+function PreviewLogDetail({
+	row,
+	query,
+	onPrev,
+	onNext,
+	onClose,
+}: {
+	row: LogRow;
+	query: string;
+	onPrev: (() => void) | null;
+	onNext: (() => void) | null;
+	onClose: () => void;
+}) {
+	const { goTo } = useObs();
+	const openLogs = (tokens: Token[]) => {
+		goTo("logs", { range: aroundWindow(row.ts, Date.now()), tokens, focusTs: row.ts });
+	};
+	return (
+		<LogDetail
+			key={row.key}
+			row={row}
+			title={SheetTitle}
+			words={[]}
+			columns={[]}
+			onPrev={onPrev}
+			onNext={onNext}
+			onClose={onClose}
+			onFilterToken={(token) => {
+				openLogs([...parseQuery(query).tokens, token]);
+			}}
+			onAround={() => {
+				openLogs(parseQuery(query).tokens);
+			}}
+		/>
+	);
+}
