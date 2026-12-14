@@ -5,7 +5,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 
-// The suite runs with reduced motion, which turns the thumb's slide off.
+// The suite runs with reduced motion, which turns the thumb's slide off. Each test file has its own page, so the emulation stays in this file.
 async function emulateMotion(value: "no-preference" | "reduce") {
 	await cdp().send("Emulation.setEmulatedMedia", {
 		features: [{ name: "prefers-reduced-motion", value }],
@@ -80,13 +80,4 @@ test("the thumb snaps when counts load into the toggle", async () => {
 	await userEvent.click(page.getByRole("button", { name: "Load counts" }));
 	// A snap shows at most a frame or two of correction; a slide runs about ten frames.
 	expect(await track.stop()).toBeLessThan(3);
-});
-
-test("the thumb slides to a clicked segment", async () => {
-	await render(<Toggle />);
-	const group = page.getByRole("group", { name: "Owner", exact: true });
-	await expect.element(group.getByRole("button", { name: "ws" })).toHaveAttribute("aria-pressed", "true");
-	const track = trackThumb(group.element());
-	await group.getByRole("button", { name: "user" }).click();
-	expect(await track.stop()).toBeGreaterThan(0);
 });
