@@ -36,7 +36,7 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          while IFS= read -r module; do
+          while IFS= read -r module <&3; do
             case $module in
             cmd) task=test:cli ;;
             .) task=test:shared ;;
@@ -52,7 +52,7 @@ jobs:
               mise run "$task" || { echo "::error::$task failed"; status=1; }
               echo "::endgroup::"
             fi
-          done < <(jq -r '.[]' <<<"$MODULES")
+          done 3< <(jq -r '.[]' <<<"$MODULES")
           exit "$status"
 
       - name: Check the API docs scripts against the files their URLs serve

@@ -24,8 +24,9 @@ var (
 		"observability-proxy": mustFilter(
 			"mise-tasks/test/counter-metrics", "mise-tasks/test/lib/testres.sh",
 			"charts/loco-worker/values.yaml", "charts/loco-control-plane/values.yaml",
-			// The task renders the collector's settings from these and mints its token with the tool.
-			"charts/loco-worker/templates/collectors/**", "tools/ingesttoken/**",
+			// The task renders the whole worker chart to get the collector's settings and mints its token with the tool.
+			"charts/loco-worker/templates/**", "charts/loco-worker/Chart.yaml", "charts/loco-worker/Chart.lock",
+			"tools/ingesttoken/**",
 			// The proxy's task also runs these root packages' tests against ClickHouse.
 			"internal/clickhouse/**",
 		),
