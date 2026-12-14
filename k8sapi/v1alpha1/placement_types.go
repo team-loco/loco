@@ -101,10 +101,6 @@ type PlacementSpec struct {
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
 	JobSpec     *JobSpec     `json:"jobSpec,omitempty"`
 	BucketSpec  *BucketSpec  `json:"bucketSpec,omitempty"`
-
-	// EnvSecretRef names the staged Secret holding the placement's secret values; without it the
-	// placement has none.
-	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
 
 // Container returns the container of the spec Type names, or nil when that spec is missing.
@@ -120,6 +116,39 @@ func (spec *PlacementSpec) Container() *ContainerSpec {
 			return nil
 		}
 		return &spec.JobSpec.Container
+	}
+	return nil
+}
+
+// EnvSecretRef returns the env Secret reference of the spec Type names: the container's for a
+// service or job, the bucket's for a bucket.
+func (spec *PlacementSpec) EnvSecretRef() *EnvSecretRef {
+	if field := spec.envSecretRefField(); field != nil {
+		return *field
+	}
+	return nil
+}
+
+// SetEnvSecretRef sets the env Secret reference of the spec Type names and reports false when
+// that spec is missing.
+func (spec *PlacementSpec) SetEnvSecretRef(ref *EnvSecretRef) bool {
+	field := spec.envSecretRefField()
+	if field == nil {
+		return false
+	}
+	*field = ref
+	return true
+}
+
+func (spec *PlacementSpec) envSecretRefField() **EnvSecretRef {
+	if spec.Type == ResourceTypeBucket {
+		if spec.BucketSpec == nil {
+			return nil
+		}
+		return &spec.BucketSpec.EnvSecretRef
+	}
+	if container := spec.Container(); container != nil {
+		return &container.EnvSecretRef
 	}
 	return nil
 }
@@ -206,7 +235,8 @@ type ContainerSpec struct {
 	// +kubebuilder:validation:MaxItems=100
 	Args []string `json:"args,omitempty"`
 
-	Env map[string]string `json:"env,omitempty"`
+	Env          map[string]string `json:"env,omitempty"`
+	EnvSecretRef *EnvSecretRef     `json:"envSecretRef,omitempty"`
 }
 
 // ServiceDeploymentSpec is a service's container and the port it listens on.

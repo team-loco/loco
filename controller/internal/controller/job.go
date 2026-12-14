@@ -703,7 +703,7 @@ func (r *PlacementReconciler) pruneJobEnvSecrets(
 	jobs []batchv1.Job,
 ) error {
 	used := map[string]bool{}
-	if ref := app.Spec.EnvSecretRef; ref != nil {
+	if ref := app.Spec.Container().EnvSecretRef; ref != nil {
 		used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
 	}
 	for i := range jobs {

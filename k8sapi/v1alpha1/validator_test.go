@@ -94,6 +94,9 @@ func TestBucketPlacementValidate(t *testing.T) {
 		"longest name":       func(s *PlacementSpec) { s.BucketSpec.BucketName = strings.Repeat("a", 63) },
 		"hyphen inside name": func(s *PlacementSpec) { s.BucketSpec.BucketName = "my-uploads-2" },
 		"one byte quota":     func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 1 },
+		"longest multibyte prefix": func(s *PlacementSpec) {
+			s.BucketSpec.ExpiryRules[1].Prefix = strings.Repeat("桶", 1023) + "/"
+		},
 	}
 	for name, change := range valid {
 		t.Run(name, func(t *testing.T) {
@@ -118,13 +121,17 @@ func TestBucketPlacementValidate(t *testing.T) {
 		"underscore in name":      func(s *PlacementSpec) { s.BucketSpec.BucketName = "my_uploads" },
 		"no quota":                func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 0 },
 		"negative quota":          func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = -1 },
-		"zero days":               func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 0 },
-		"too many days":           func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 10000 },
-		"prefix without slash":    func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp" },
-		"prefix leading slash":    func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "/tmp/" },
-		"prefix empty segment":    func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp//" },
-		"duplicate prefix":        func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[2].Prefix = "tmp/" },
-		"duplicate every object":  func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "" },
+		"disk":                    func(s *PlacementSpec) { s.Disk = testDisk },
+		"prefix too long": func(s *PlacementSpec) {
+			s.BucketSpec.ExpiryRules[1].Prefix = strings.Repeat("桶", 1024) + "/"
+		},
+		"zero days":              func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 0 },
+		"too many days":          func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Days = 10000 },
+		"prefix without slash":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp" },
+		"prefix leading slash":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "/tmp/" },
+		"prefix empty segment":   func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "tmp//" },
+		"duplicate prefix":       func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[2].Prefix = "tmp/" },
+		"duplicate every object": func(s *PlacementSpec) { s.BucketSpec.ExpiryRules[1].Prefix = "" },
 	}
 	for name, change := range invalid {
 		t.Run(name, func(t *testing.T) {
@@ -139,24 +146,29 @@ func TestBucketPlacementValidate(t *testing.T) {
 }
 
 func TestPlacementValidatesEnvSecretRef(t *testing.T) {
-	spec := PlacementSpec{
+	ids := PlacementSpec{
 		ResourceID: "secret-resource", WorkspaceID: "secret-workspace", EnvironmentID: "secret-environment",
-		Type: ResourceTypeJob, Disk: testDisk, JobSpec: validJob(),
-		EnvSecretRef: &EnvSecretRef{Name: "env-p1", Revision: 3},
 	}
-	if err := spec.Validate(); err != nil {
-		t.Fatalf("valid envSecretRef rejected: %v", err)
-	}
+	job, bucket := ids, ids
+	job.Type, job.Disk, job.JobSpec = ResourceTypeJob, testDisk, validJob()
+	bucket.Type, bucket.BucketSpec = ResourceTypeBucket, validBucket()
 	invalid := map[string]EnvSecretRef{
 		"empty name":    {Revision: 3},
 		"zero revision": {Name: "env-p1"},
 	}
-	for name, ref := range invalid {
-		t.Run(name, func(t *testing.T) {
-			candidate := spec
-			candidate.EnvSecretRef = &ref
-			if err := candidate.Validate(); err == nil {
-				t.Errorf("%+v accepted", ref)
+	for kind, spec := range map[string]PlacementSpec{"job": job, "bucket": bucket} {
+		t.Run(kind, func(t *testing.T) {
+			if !spec.SetEnvSecretRef(&EnvSecretRef{Name: "env-p1", Revision: 3}) {
+				t.Fatal("no spec holds the reference")
+			}
+			if err := spec.Validate(); err != nil {
+				t.Fatalf("valid envSecretRef rejected: %v", err)
+			}
+			for name, ref := range invalid {
+				spec.SetEnvSecretRef(&ref)
+				if err := spec.Validate(); err == nil {
+					t.Errorf("%s accepted", name)
+				}
 			}
 		})
 	}

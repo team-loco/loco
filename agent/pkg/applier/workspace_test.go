@@ -510,8 +510,9 @@ func TestKeepWorkspacesKeepsWhatALiveListShowsTheCacheMissed(t *testing.T) {
 	namespace := workspaceNamespace("fresh", droppedWorkspace)
 	fresh := workspaceApplication("fresh", droppedWorkspace, droppedWorkspace, true)
 	fresh.Spec.Type = locov1alpha1.ResourceTypeService
-	fresh.Spec.ServiceSpec = &locov1alpha1.ServiceSpec{Deployment: &locov1alpha1.ServiceDeploymentSpec{}}
-	fresh.Spec.EnvSecretRef = &locov1alpha1.EnvSecretRef{Name: "fresh-env", Revision: 1}
+	fresh.Spec.ServiceSpec = &locov1alpha1.ServiceSpec{Deployment: &locov1alpha1.ServiceDeploymentSpec{
+		EnvSecretRef: &locov1alpha1.EnvSecretRef{Name: "fresh-env", Revision: 1},
+	}}
 	staged := &corev1.Secret{Name: "fresh-env", Namespace: testAgentNamespace,
 		Labels: map[string]string{locov1alpha1.KeyPlacementID: fresh.Name}}
 	a := newTestApplier(t, namespace, fresh, staged)

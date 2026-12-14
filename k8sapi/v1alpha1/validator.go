@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -24,6 +25,7 @@ var (
 		"bucketName must be 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit",
 	)
 	errBucketQuotaNotPositive = errors.New("quotaBytes must be positive")
+	errBucketDisk             = errors.New("a bucket has no container and takes no disk")
 	errExpiryPrefixNotFolder  = errors.New(
 		`expiry rule prefix must be a folder such as "tmp/", or empty for every object`,
 	)
@@ -123,31 +125,33 @@ func (spec *PlacementSpec) Validate() error {
 		return errTypeMissing
 	}
 
-	if spec.EnvSecretRef != nil {
-		if err := validateEnvSecretRef(spec.EnvSecretRef); err != nil {
-			return err
-		}
-	}
-
 	if err := spec.validateTypeSpec(); err != nil {
+		return err
+	}
+	if err := spec.validateDisk(); err != nil {
 		return err
 	}
 	switch spec.Type {
 	case ResourceTypeService:
-		if err := ValidateDisk(spec.Disk); err != nil {
-			return err
-		}
 		return validateServiceSpec(spec.ServiceSpec)
 	case ResourceTypeJob:
-		if err := ValidateDisk(spec.Disk); err != nil {
-			return err
-		}
 		return spec.JobSpec.Validate()
 	case ResourceTypeBucket:
 		return spec.BucketSpec.Validate()
 	default:
 		return fmt.Errorf("unknown resource type: %s", spec.Type)
 	}
+}
+
+// validateDisk checks that a bucket, which has no container, sets no disk and every other type sets one.
+func (spec *PlacementSpec) validateDisk() error {
+	if spec.Type != ResourceTypeBucket {
+		return ValidateDisk(spec.Disk)
+	}
+	if spec.Disk != "" {
+		return errBucketDisk
+	}
+	return nil
 }
 
 // validateTypeSpec checks that the spec of the placement's type is set and no other is.
@@ -173,7 +177,7 @@ func (spec *PlacementSpec) validateTypeSpec() error {
 	return nil
 }
 
-// Validate checks a bucket's name, quota and expiry rules.
+// Validate checks a bucket's name, quota, expiry rules and env Secret reference.
 func (spec *BucketSpec) Validate() error {
 	if !bucketNamePattern.MatchString(spec.BucketName) {
 		return fmt.Errorf("%w, got %q", errBucketNameInvalid, spec.BucketName)
@@ -186,7 +190,8 @@ func (spec *BucketSpec) Validate() error {
 	}
 	prefixes := make(map[string]bool, len(spec.ExpiryRules))
 	for _, rule := range spec.ExpiryRules {
-		if len(rule.Prefix) > maxBucketPrefixLength || !expiryPrefixPattern.MatchString(rule.Prefix) {
+		tooLong := utf8.RuneCountInString(rule.Prefix) > maxBucketPrefixLength
+		if tooLong || !expiryPrefixPattern.MatchString(rule.Prefix) {
 			return fmt.Errorf("%w, got %q", errExpiryPrefixNotFolder, rule.Prefix)
 		}
 		if rule.Days < minBucketExpiryDays || rule.Days > maxBucketExpiryDays {
@@ -197,6 +202,9 @@ func (spec *BucketSpec) Validate() error {
 			return fmt.Errorf("two expiry rules cover the prefix %q", rule.Prefix)
 		}
 		prefixes[rule.Prefix] = true
+	}
+	if spec.EnvSecretRef != nil {
+		return validateEnvSecretRef(spec.EnvSecretRef)
 	}
 	return nil
 }
@@ -370,7 +378,14 @@ func validateContainerSpec(spec *ContainerSpec) error {
 		return err
 	}
 
-	return ValidateEnv(spec.Env)
+	if err := ValidateEnv(spec.Env); err != nil {
+		return err
+	}
+
+	if spec.EnvSecretRef != nil {
+		return validateEnvSecretRef(spec.EnvSecretRef)
+	}
+	return nil
 }
 
 // ValidatePort checks the container port a service listens on.

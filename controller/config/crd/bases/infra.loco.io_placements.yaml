@@ -42,7 +42,7 @@ spec:
               bucketSpec:
                 description: |-
                   BucketSpec is one S3 bucket in the cluster's shared object store, with its own user whose
-                  keys arrive in the placement's env Secret.
+                  keys arrive in the env Secret EnvSecretRef names.
                 properties:
                   bucketName:
                     description: |-
@@ -51,6 +51,22 @@ spec:
                       or digit. A dot would put the hostname outside the wildcard certificate.
                     pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
                     type: string
+                  envSecretRef:
+                    description: |-
+                      EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                      placement revision whose values it must carry.
+                    properties:
+                      name:
+                        minLength: 1
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - name
+                    - revision
+                    type: object
                   expiryRules:
                     description: |-
                       ExpiryRules delete objects a number of days after they were written. Where rules overlap,
@@ -95,22 +111,6 @@ spec:
                   Disk is the local disk, writable layer and logs, each container of a service or job requests
                   and is evicted past. A bucket has no container.
                 type: string
-              envSecretRef:
-                description: |-
-                  EnvSecretRef names the staged Secret holding the placement's secret values; without it the
-                  placement has none.
-                properties:
-                  name:
-                    minLength: 1
-                    type: string
-                  revision:
-                    format: int64
-                    minimum: 1
-                    type: integer
-                required:
-                - name
-                - revision
-                type: object
               environmentId:
                 minLength: 1
                 type: string
@@ -164,6 +164,22 @@ spec:
                       env:
                         additionalProperties:
                           type: string
+                        type: object
+                      envSecretRef:
+                        description: |-
+                          EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                          placement revision whose values it must carry.
+                        properties:
+                          name:
+                            minLength: 1
+                            type: string
+                          revision:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        required:
+                        - name
+                        - revision
                         type: object
                       image:
                         minLength: 1
@@ -300,6 +316,22 @@ spec:
                       env:
                         additionalProperties:
                           type: string
+                        type: object
+                      envSecretRef:
+                        description: |-
+                          EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                          placement revision whose values it must carry.
+                        properties:
+                          name:
+                            minLength: 1
+                            type: string
+                          revision:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        required:
+                        - name
+                        - revision
                         type: object
                       healthCheck:
                         description: HealthCheckSpec describes readiness/liveness

@@ -4,7 +4,7 @@ package v1alpha1
 const ResourceTypeBucket = "BUCKET"
 
 // BucketSpec is one S3 bucket in the cluster's shared object store, with its own user whose
-// keys arrive in the placement's env Secret.
+// keys arrive in the env Secret EnvSecretRef names.
 type BucketSpec struct {
 	// BucketName is the bucket's name in S3 requests and the first label of its virtual-hosted
 	// hostname: 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter
@@ -25,6 +25,8 @@ type BucketSpec struct {
 	// +listType=map
 	// +listMapKey=prefix
 	ExpiryRules []BucketExpiryRule `json:"expiryRules,omitempty"`
+
+	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
 
 // BucketExpiryRule deletes the objects under Prefix Days after they were written.

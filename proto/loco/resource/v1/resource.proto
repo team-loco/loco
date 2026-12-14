@@ -310,7 +310,7 @@ message CreateResourceRequest {
   option (buf.validate.message).cel = {
     id: "create_resource.spec_matches_type"
     message: "spec must match type: service for SERVICE, job for JOB, bucket for BUCKET"
-    expression: "(this.type == 1 && has(this.spec.service)) || (this.type == 7 && has(this.spec.job)) || (this.type == 6 && has(this.spec.bucket))"
+    expression: "this.type == 1 ? has(this.spec.service) : this.type == 7 ? has(this.spec.job) : has(this.spec.bucket)"
   };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
