@@ -117,7 +117,7 @@ function ProgressPanel({
 	const { activeOrgId } = useOrgWorkspace();
 	const [selectedRegion, setSelectedRegion] = useState(members[0].region.name);
 	// The step the user opened or closed.
-	const [chosenStep, setChosenStep] = useState<{ key: string | null } | undefined>(undefined);
+	const [chosenStep, setChosenStep] = useState<string | null | undefined>(undefined);
 	const [shownStep, setShownStep] = useState<string | null>(null);
 	const member = members.find((m) => m.region.name === selectedRegion) ?? members[0];
 	const { region, deployment, previous, activity, connectionError } = member;
@@ -237,14 +237,14 @@ function ProgressPanel({
 	});
 	const autoStep = progressStepKey(steps, lanes);
 	// Until the user picks, the step in progress opens and stays open once the rollout ends.
-	const openStep = chosenStep === undefined ? (autoStep ?? shownStep) : chosenStep.key;
+	const openStep = chosenStep === undefined ? (autoStep ?? shownStep) : chosenStep;
 	// The panel keeps showing the closed step while it animates shut.
 	if (openStep !== null && openStep !== shownStep) setShownStep(openStep);
 	// The open region is the selected one, so the card's note, replicas and links describe it.
 	if (openStep?.startsWith("rg:") === true && openStep.slice(3) !== selectedRegion)
 		setSelectedRegion(openStep.slice(3));
 	const toggleStep = (key: string) => {
-		setChosenStep({ key: openStep === key ? null : key });
+		setChosenStep(openStep === key ? null : key);
 	};
 	const stepNote = (step: RolloutStep | undefined): string => {
 		if (step === undefined || step.state === "pending") return "";
@@ -372,11 +372,13 @@ function ProgressPanel({
 						<div className="flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line ring-inset">
 							{(detailNote !== "" || detailHref !== undefined) && (
 								<div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-									<p className="m-0 min-w-0 flex-1 font-mono text-[12px] text-fg2 [overflow-wrap:anywhere]">
-										{detailNote}
-									</p>
+									{detailNote !== "" && (
+										<p className="m-0 min-w-0 flex-1 font-mono text-[12px] text-fg2 [overflow-wrap:anywhere]">
+											{detailNote}
+										</p>
+									)}
 									{detailHref !== undefined && (
-										<Button variant="link" nativeButton={false} render={<Link to={detailHref} />}>
+										<Button variant="link" className="ml-auto" nativeButton={false} render={<Link to={detailHref} />}>
 											Open in Logs
 										</Button>
 									)}
