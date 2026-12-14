@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/logquery"
@@ -144,10 +143,10 @@ func textSQL(text string, b binder) string {
 	}
 	if len(words) != 1 || words[0] != lower {
 		pattern := regexp.QuoteMeta(lower)
-		if first, _ := utf8.DecodeRuneInString(lower); isWordRune(first) {
+		if isWordRune(rune(lower[0])) {
 			pattern = "(?:^|" + wordBoundary + ")" + pattern
 		}
-		if last, _ := utf8.DecodeLastRuneInString(lower); isWordRune(last) {
+		if isWordRune(rune(lower[len(lower)-1])) {
 			pattern += "(?:" + wordBoundary + "|$)"
 		}
 		match = append(match, "match(lower(Body), "+b.str(pattern)+")")

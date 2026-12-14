@@ -20,6 +20,8 @@ func TestQueryLogsSearchMatchesWholeWords(t *testing.T) {
 		"connection was reset",
 		"TIMEOUT waiting for upstream",
 		"timeouts exceeded",
+		"“timeout” upstream",
+		"timeout… retrying",
 	}
 	batch, err := f.conn.PrepareBatch(t.Context(), "INSERT INTO otel_logs ("+logsInsertColumns+")")
 	if err != nil {
@@ -54,7 +56,7 @@ func TestQueryLogsSearchMatchesWholeWords(t *testing.T) {
 				name, query string
 				want        []int
 			}{
-				{"whole word ignoring case", "timeout", []int{7}},
+				{"whole word ignoring case and non-ASCII neighbors", "timeout", []int{7}},
 				{"fragment", "time", nil},
 				{"upper case query", "PAYMENT", []int{0, 1}},
 				{"phrase", `"connection reset"`, []int{5}},
@@ -68,7 +70,9 @@ func TestQueryLogsSearchMatchesWholeWords(t *testing.T) {
 				{"unicode words", "café_東京", []int{3}},
 				{"case outside A to Z", "CAFÉ", nil},
 				{"missing", "not-present", nil},
-				{"negated word", "-reset -payment -timeout", []int{2, 3, 4, 8}},
+				{"negated word", "-reset -payment -timeout", []int{2, 3, 4, 8, 9, 10}},
+				{"non-ASCII punctuation is part of the word", "“timeout”", []int{9}},
+				{"word with trailing ellipsis", "timeout…", []int{10}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					var want []string

@@ -12,7 +12,7 @@ This query matches error lines that are not for `/healthz` and that hold the wor
 
 ## Text
 
-A word, such as `timeout`, matches lines whose message holds it as a whole word, ignoring case: `timeout` matches `Timeout: upstream` but not `timeouts` or `requesttimeout`. A word is a run of letters and digits; every other ASCII character, such as a space, `_`, `-` or `.`, separates words. Letters outside A to Z, such as `É`, match their case exactly.
+A word, such as `timeout`, matches lines whose message holds it as a whole word, ignoring case: `timeout` matches `Timeout: upstream` but not `timeouts` or `requesttimeout`. A word is a run of ASCII letters and digits and of characters outside ASCII; every other ASCII character, such as a space, `_`, `-` or `.`, separates words. A character outside ASCII is part of the word next to it, whether it is a letter or punctuation: `“timeout”` and `timeout…` are words of their own, and `timeout` does not match them. Letters outside A to Z, such as `É`, match their case exactly.
 
 A quoted phrase, such as `"payment failed"`, matches lines that hold the phrase as written, ignoring case, with whole words at its ends: it matches `Payment failed: card declined` but not `payment failed2` or `payment was failed`. Text with punctuation, such as `status_ok`, `100%` or `user@example.com`, works the same way. Text with no letters or digits, such as `%`, matches anywhere in the message. Inside quotes, write `\"` for a quote and `\\` for a backslash.
 

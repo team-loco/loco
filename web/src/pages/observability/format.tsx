@@ -83,21 +83,21 @@ function escapeRe(w: string): string {
 
 let wordsRe: { key: string; re: RegExp } | null = null;
 
-// A letter or digit of a word as log search reads it: ASCII letters and digits and any character outside ASCII.
+// A character of a word as log search reads it: an ASCII letter or digit, or any character outside ASCII.
 const WORD_CHAR = String.raw`[0-9A-Za-z\u{80}-\u{10FFFF}]`;
 const STARTS_WORD = new RegExp(`^${WORD_CHAR}`, "u");
 const ENDS_WORD = new RegExp(`${WORD_CHAR}$`, "u");
 
-/** A search term as log search matches it: whole words at each end that is a letter or digit. */
+/** A search term as log search matches it: whole words at each end that is a word character, ignoring the case of A to Z only. */
 function wordPattern(word: string): string {
 	const start = STARTS_WORD.test(word) ? `(?<!${WORD_CHAR})` : "";
 	const end = ENDS_WORD.test(word) ? `(?!${WORD_CHAR})` : "";
-	return start + escapeRe(word) + end;
+	return start + escapeRe(word).replace(/[A-Za-z]/g, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`) + end;
 }
 
 function wordsRegExp(words: string[]): RegExp {
 	const key = words.join("\n");
-	if (wordsRe?.key !== key) wordsRe = { key, re: new RegExp(`(${words.map(wordPattern).join("|")})`, "giu") };
+	if (wordsRe?.key !== key) wordsRe = { key, re: new RegExp(`(${words.map(wordPattern).join("|")})`, "gu") };
 	return wordsRe.re;
 }
 
