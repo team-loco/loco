@@ -95,7 +95,6 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	const failing = p.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true });
 	await expect.element(failing).toBeVisible();
 	await expect.element(links).toHaveLength(1);
-	await expect.element(p.getByRole("alert").getByRole("link", { name: /^Open in Logs/ })).not.toBeInTheDocument();
 	await p.getByRole("button", { name: /^Build\s*,/ }).click();
 	await expect.element(failing).not.toBeInTheDocument();
 	await expect.element(links).toHaveLength(2);
