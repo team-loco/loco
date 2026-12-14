@@ -31,6 +31,8 @@ type fakeEvents struct {
 	wake chan struct{}
 	// cursors holds the cursor of each StreamEvents request.
 	cursors []string
+	// deletedResources makes every event name a resource that no longer exists, so the API names none.
+	deletedResources bool
 }
 
 func cmdFakeEvents(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
@@ -42,6 +44,9 @@ func cmdFakeEvents(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		requireArgs(ts, neg, args, 1, "fakeapi publish-event")
 		events.published++
 		events.notify()
+	case "delete-event-resources":
+		requireArgs(ts, neg, args, 1, "fakeapi delete-event-resources")
+		events.deletedResources = true
 	case "drop-event-stream":
 		requireArgs(ts, neg, args, 1, "fakeapi drop-event-stream")
 		events.drop = true
@@ -64,14 +69,18 @@ func (e *fakeEvents) notify() {
 
 // event returns the event with sequence number seq; the workspace's resources take turns.
 func (p *fakePlatform) event(seq int64) *eventv1.Event {
-	resourceID := ""
+	resourceID, slug := "", ""
 	if len(p.resources) > 0 {
-		resourceID = p.resources[int(seq-1)%len(p.resources)].GetId()
+		resource := p.resources[int(seq-1)%len(p.resources)]
+		resourceID, slug = resource.GetId(), resource.GetSlug()
+	}
+	if p.events.deletedResources {
+		slug = ""
 	}
 	return &eventv1.Event{
 		Id: fmt.Sprintf("event-id-%d", seq), Seq: seq, Type: fmt.Sprintf("event-%d", seq),
 		Message: p.message, Producer: &eventv1.Producer{Type: "agent"}, RequestId: fmt.Sprintf("request-%d", seq),
-		ResourceId: resourceID, EnvironmentId: fakeEnvironmentID,
+		ResourceId: resourceID, ResourceSlug: slug, EnvironmentId: fakeEnvironmentID,
 		OccurredAt: timestamppb.New(fakeEventEpoch.Add(time.Duration(seq) * time.Minute)),
 	}
 }

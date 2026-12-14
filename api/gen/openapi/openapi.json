@@ -18988,6 +18988,15 @@
             "title": "initiator",
             "description": "For an event about a build or deployment, the principal of the audit record that requested\n it. Context for the event, never its actor.",
             "$ref": "#/components/schemas/loco.audit.v1.PrincipalSnapshot"
+          },
+          "resourceName": {
+            "type": "string",
+            "title": "resource_name",
+            "description": "The current name and slug of resource_id. Empty when the event has no resource or it is deleted."
+          },
+          "resourceSlug": {
+            "type": "string",
+            "title": "resource_slug"
           }
         },
         "title": "Event",

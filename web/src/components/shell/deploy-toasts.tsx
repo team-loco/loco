@@ -53,10 +53,10 @@ function standing(d: Deployment, name: string): { state: string; toast?: Shown }
 	};
 }
 
-/** The warning toast for a resource.degraded event, such as "api: out of memory"; null for other events or unknown resources. */
-export function degradedToast(event: Event, names: ReadonlyMap<string, string>): DeployToast | null {
-	const name = names.get(event.resourceId);
-	if (event.type !== "resource.degraded" || name === undefined) return null;
+/** The warning toast for a resource.degraded event, such as "api: out of memory"; null for other events or deleted resources. */
+export function degradedToast(event: Event): DeployToast | null {
+	const name = event.resourceName;
+	if (event.type !== "resource.degraded" || name === "") return null;
 	const { reason, message } = runtimeEvent(event);
 	const short = PROBLEM_REASONS[reason];
 	return {

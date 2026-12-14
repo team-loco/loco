@@ -128,12 +128,11 @@ export function EventsView() {
 	const allCount = useSeverityCount(counted, null);
 	const warningCount = useSeverityCount(counted, "warning");
 	const errorCount = useSeverityCount(counted, "error");
-	const names = new Map(resources.map((r) => [r.id, r.slug]));
 	const items = (page.query.data?.events ?? [])
 		.map((e) => ({
 			...runtimeEvent(e),
 			resourceId: e.resourceId,
-			resourceName: names.get(e.resourceId) ?? "",
+			resourceName: e.resourceSlug,
 		}))
 		.filter((e) => followsDeployment || eventInEnvironment(e, environment?.id ?? ""))
 		.map(eventItem);

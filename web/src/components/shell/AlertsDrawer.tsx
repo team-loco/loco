@@ -8,14 +8,10 @@ import {
 } from "@connectrpc/connect-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import {
-	getResource,
-	listEnvironmentProblems,
-	listWorkspaceResources,
-} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getResource, listEnvironmentProblems } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { keepPreviousData, useQueries, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { RotateCwIcon, ScrollTextIcon, XIcon } from "lucide-react";
 import { withCode } from "@/components/design/InlineCode";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -25,7 +21,6 @@ import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
 import { Kbd } from "@/components/design/Kbd";
-import { FilterMenu } from "@/components/design/FilterMenu";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { ROLLOUT_STYLE, StatusBadge, type StatusStyle, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { NavArrow } from "@/components/design/NavArrow";
@@ -61,7 +56,7 @@ import { asSeverity, eventItem, severityStyle } from "@/pages/observability/even
 import { PROBLEM_REASONS, problemLogsHref } from "@/pages/resource/deployment-progress";
 
 import { type DeployToast, degradedToast, deployToasts } from "./deploy-toasts";
-import { useActivityResources } from "./useActivityResources";
+import { ActivityResourceFilter } from "./ActivityResourceFilter";
 import { useDeployEvents } from "./useDeployEvents";
 
 const EMPTY_RESOURCES: Resource[] = [];
@@ -70,7 +65,6 @@ const LEVEL_PARSER = parseAsStringLiteral(["all", "warn"] as const satisfies rea
 	"all",
 );
 const PROBLEMS_PAGE = 200;
-const EVENT_RESOURCES_PAGE = 200;
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 15_000;
 const STEP_NAMES = { build: "Build image", deploy: "Deploy replicas" } as const;
@@ -243,15 +237,7 @@ function EventCards({
 		...(resourceId === undefined ? {} : { resourceIds: [resourceId] }),
 		startMs: sinceMs,
 	});
-	const eventResourceIds = [...new Set(raw.map((event) => event.resourceId))];
-	const eventResources = useConnectQuery(
-		listWorkspaceResources,
-		{ workspaceId, resourceIds: eventResourceIds, pageSize: EVENT_RESOURCES_PAGE },
-		{ enabled: eventResourceIds.length > 0, placeholderData: keepPreviousData },
-	);
-	const resources = new Map((eventResources.data?.resources ?? []).map((r) => [r.id, r]));
-	const events = namedEvents(raw, new Map([...resources].map(([id, r]) => [id, r.name])));
-	return activityEvents(events.map(eventItem), level).map((e) => {
+	return activityEvents(namedEvents(raw).map(eventItem), level).map((e) => {
 		const severity = asSeverity(e.severity);
 		return (
 			<ActivityCard key={e.id}>
@@ -268,7 +254,7 @@ function EventCards({
 					<Button
 						variant="outline"
 						nativeButton={false}
-						render={<Link to={logsHref(resources.get(e.resourceId)?.slug ?? "")} onClick={onNavigate} />}
+						render={<Link to={logsHref(e.event.resourceSlug)} onClick={onNavigate} />}
 						className="h-7 bg-background px-2.5 text-[12.5px]"
 					>
 						<ScrollTextIcon className="text-fg3" />
@@ -372,7 +358,6 @@ function DeployCard({
 
 export function AlertsDrawer({ environment: active }: { environment: Environment }) {
 	const transport = useTransport();
-	const queryClient = useQueryClient();
 	// The drawer is open while the page's address carries the activity parameter, whose value names the resource it shows.
 	const [activity, setActivity] = useQueryState(ACTIVITY_PARAM, parseAsString);
 	const open = activity !== null;
@@ -402,19 +387,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	};
 	const showDeploymentToasts = useEffectEvent(show);
 	const heard = useDeployEvents(activeOrgId, activeWorkspaceId, active.id, watchedSinceMs, (events) => {
-		void Promise.allSettled(
-			events
-				.filter((event) => event.type === "resource.degraded")
-				.map(async (event) => {
-					const response = await queryClient.query(
-						createQueryOptions(getResource, { key: { case: "resourceId", value: event.resourceId } }, { transport }),
-					);
-					if (response.resource !== undefined) {
-						const notification = degradedToast(event, new Map([[event.resourceId, response.resource.name]]));
-						if (notification !== null) show([notification]);
-					}
-				}),
-		);
+		show(events.flatMap((event) => degradedToast(event) ?? []));
 	});
 	const openedTickMs = Math.floor((openedAtMs || watchedSinceMs) / CLOCK_TICK_MS) * CLOCK_TICK_MS;
 	const sinceMs = openedTickMs - RECENT_MS;
@@ -446,16 +419,20 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 			createQueryOptions(getResource, { key: { case: "resourceId", value: resourceId } }, { transport }),
 		),
 	});
-	const { resources: namedResources, menu } = useActivityResources({
-		workspaceId: activeWorkspaceId ?? "",
-		slug: activity ?? "",
-		enabled: open,
-	});
-	const drawerResources = open
-		? [...new Map([...namedResources, ...toastResources].map((r) => [r.id, r])).values()]
-		: EMPTY_RESOURCES;
-	const shownResource = drawerResources.find((r) => r.slug === activity);
 	const scoped = activity !== null && activity !== "";
+	const named = useConnectQuery(
+		getResource,
+		{ key: { case: "slugKey", value: { workspaceId: activeWorkspaceId ?? "", slug: activity ?? "" } } },
+		{ enabled: scoped && activeWorkspaceId !== null },
+	);
+	const shownResource = scoped && named.data?.resource?.slug === activity ? named.data.resource : undefined;
+	const drawerResources = open
+		? [
+				...new Map(
+					[...(shownResource === undefined ? [] : [shownResource]), ...toastResources].map((r) => [r.id, r]),
+				).values(),
+			]
+		: EMPTY_RESOURCES;
 	const problemPages = useInfiniteQuery(
 		listEnvironmentProblems,
 		{
@@ -507,12 +484,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	const levelMatches = (d: Deployment) => level === "all" || ["warn", "err"].includes(deployPhase(d).glyph);
 	const shownDeployments = deployments.filter((d) => matches(d.resourceId) && levelMatches(d));
 	const finishedShown = shownDeployments.filter((d) => !isInFlight(d.status));
-	const menuResources =
-		shownResource === undefined || menu.some((r) => r.id === shownResource.id) ? menu : [...menu, shownResource];
-	const resourceOptions = [
-		{ value: "", label: "All resources" },
-		...menuResources.map((r) => ({ value: r.slug, label: r.name })),
-	];
 	const envParams = { env: active.slug };
 	const openChange = (next: boolean) => {
 		if (next) setOpenedAtMs(Date.now());
@@ -620,13 +591,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 							<ToggleGroupItem value="all">All</ToggleGroupItem>
 							<ToggleGroupItem value="warn">Warnings</ToggleGroupItem>
 						</ToggleGroup>
-						<FilterMenu
-							label="Resource"
-							value={shownResource?.slug ?? ""}
-							allValue=""
-							options={resourceOptions}
-							onChange={pickResource}
-						/>
+						<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
 					</div>
 					<SheetBody className="p-4">
 						<ul className="flex flex-col gap-2.5">

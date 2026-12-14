@@ -67,16 +67,17 @@ test("a new resource's first deploy toasts once its name loads", () => {
 });
 
 test("a degraded event toasts the problem, whatever the deployment's age", () => {
-	const degraded = (reason: string) =>
+	const degraded = (reason: string, resourceName = "api") =>
 		create(EventSchema, {
 			id: "e1",
 			type: "resource.degraded",
 			resourceId: "r1",
+			resourceName,
 			deploymentId: "d-yesterday",
 			reason,
 			message: "The service ran out of memory.",
 		});
-	const oom = degradedToast(degraded("out_of_memory"), NAMES);
+	const oom = degradedToast(degraded("out_of_memory"));
 	expect(oom).toMatchObject({
 		deploymentId: "d-yesterday",
 		resourceId: "r1",
@@ -84,9 +85,9 @@ test("a degraded event toasts the problem, whatever the deployment's age", () =>
 		description: "The service ran out of memory.",
 	});
 	expect(textOf(oom?.title)).toBe("api: out of memory");
-	expect(textOf(degradedToast(degraded("something_new"), NAMES)?.title)).toBe("api has a problem");
-	expect(degradedToast(degraded("out_of_memory"), new Map())).toBeNull();
-	expect(degradedToast({ ...degraded("out_of_memory"), type: "resource.recovered" }, NAMES)).toBeNull();
+	expect(textOf(degradedToast(degraded("something_new"))?.title)).toBe("api has a problem");
+	expect(degradedToast(degraded("out_of_memory", ""))).toBeNull();
+	expect(degradedToast({ ...degraded("out_of_memory"), type: "resource.recovered" })).toBeNull();
 });
 
 test("a deploy toasts when it starts, fails and retries, and goes live, once per change; a live problem leaves it live", () => {

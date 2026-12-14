@@ -2,7 +2,6 @@ package event
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"io"
 	"slices"
@@ -21,13 +20,13 @@ const noEventsMessage = "No events found."
 type printer struct {
 	out  io.Writer
 	json bool
-	// resources names each event's resource in a RESOURCE column; nil leaves the column out.
-	resources *cmdutil.ResourceNames
-	headed    bool
+	// named adds a RESOURCE column with each event's resource slug.
+	named  bool
+	headed bool
 }
 
 // list prints a listing's events: the API's response in JSON, the table oldest first in text.
-func (p *printer) list(ctx context.Context, events []*eventv1.Event) error {
+func (p *printer) list(events []*eventv1.Event) error {
 	if p.json {
 		return cmdutil.WriteJSON(p.out, &eventv1.ListEventsResponse{Events: events})
 	}
@@ -36,11 +35,11 @@ func (p *printer) list(ctx context.Context, events []*eventv1.Event) error {
 		return err
 	}
 	slices.Reverse(events)
-	return p.print(ctx, events)
+	return p.print(events)
 }
 
 // print writes events in order, the header with the first rows it prints.
-func (p *printer) print(ctx context.Context, events []*eventv1.Event) error {
+func (p *printer) print(events []*eventv1.Event) error {
 	if p.json {
 		for _, event := range events {
 			if err := cmdutil.WriteJSON(p.out, event); err != nil {
@@ -59,16 +58,9 @@ func (p *printer) print(ctx context.Context, events []*eventv1.Event) error {
 		p.headed = true
 	}
 	for _, event := range events {
-		resource := ""
-		if p.resources != nil {
-			var err error
-			if resource, err = p.resources.Slug(ctx, event.GetResourceId()); err != nil {
-				return err
-			}
-		}
 		fmt.Fprintln(w, p.row(
 			event.GetOccurredAt().AsTime().UTC().Format(time.RFC3339),
-			resource,
+			resourceLabel(event),
 			event.GetType(),
 			event.GetProducer().GetType(),
 			event.GetMessage(),
@@ -86,8 +78,20 @@ func (p *printer) print(ctx context.Context, events []*eventv1.Event) error {
 }
 
 func (p *printer) row(at, resource, kind, producer, message string) string {
-	if p.resources == nil {
+	if !p.named {
 		return strings.Join([]string{at, kind, producer, message}, "\t")
 	}
 	return strings.Join([]string{at, resource, kind, producer, message}, "\t")
+}
+
+// resourceLabel is the event's resource slug, its ID once the resource is deleted, or "-" for no resource.
+func resourceLabel(event *eventv1.Event) string {
+	switch {
+	case event.GetResourceSlug() != "":
+		return event.GetResourceSlug()
+	case event.GetResourceId() != "":
+		return event.GetResourceId()
+	default:
+		return "-"
+	}
 }

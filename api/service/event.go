@@ -380,7 +380,7 @@ func entriesProto(rows []events.Entry) ([]*eventv1.Event, error) {
 	for i, row := range rows {
 		out[i] = eventToProto(row.Event)
 		out[i].Title, out[i].Severity, out[i].Region = row.Title, row.Severity, row.Region
-		out[i].OrgName = row.OrgName
+		out[i].OrgName, out[i].ResourceName, out[i].ResourceSlug = row.OrgName, row.ResourceName, row.ResourceSlug
 		if row.Initiator == nil {
 			continue
 		}
