@@ -443,7 +443,7 @@ test("telemetry pipeline charts group queues by pod and the rest by cluster", as
 		"Collector refused records",
 		"Ingested records",
 		"Refused export requests",
-		"Insert latency",
+		"Write latency",
 	])
 		await expect.element(page.getByRole("region", { name, exact: true })).toBeVisible();
 	const queues = new Set(["otelcol_exporter_queue_size", "otelcol_exporter_queue_capacity"]);

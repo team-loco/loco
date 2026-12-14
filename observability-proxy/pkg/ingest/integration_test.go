@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,6 +46,10 @@ const (
 	testTTL              = 24 * time.Hour
 	testIngestTimeout    = time.Minute // a first insert into new tables under load outlasts the production default
 	testDialTimeout      = 10 * time.Second
+	testFlushInterval    = 10 * time.Millisecond
+	testBatchItems       = 8192
+	testMaxQueuedBytes   = 32 << 20
+	testInsertWorkers    = 2
 	testQueryTimeout     = 10 * time.Second
 	testQueryLimit       = int32(10)
 	testMaxConns         = 2
@@ -159,6 +164,11 @@ func (f *ingestFixture) writer(t *testing.T) *Writer {
 		Timeout:     testIngestTimeout,
 		DialTimeout: testDialTimeout,
 		Version:     "test",
+
+		FlushInterval:  testFlushInterval,
+		BatchItems:     testBatchItems,
+		MaxQueuedBytes: testMaxQueuedBytes,
+		InsertWorkers:  testInsertWorkers,
 	}
 	writer, err := NewWriter(t.Context(), cfg, zaptest.NewLogger(t), metricnoop.NewMeterProvider())
 	if err != nil {
@@ -783,6 +793,46 @@ func TestIngestWorksWhenTheServerLocksLogQueries(t *testing.T) {
 	writer := f.startedWriter(t)
 	if err := writer.Consumers().Logs.ConsumeLogs(t.Context(), testLogs(time.Now().UTC())); err != nil {
 		t.Fatalf("ConsumeLogs: %v", err)
+	}
+}
+
+func TestEveryRequestOfAFailedInsertGetsARetryableError(t *testing.T) {
+	const requests = 5
+	f := newIngestFixture(t)
+	writer := f.startedWriter(t)
+	if err := f.admin.Exec(t.Context(), "DROP TABLE "+f.database+"."+writer.Tables()[0]); err != nil {
+		t.Fatalf("drop the logs table: %v", err)
+	}
+	results := make([]error, requests)
+	var wg sync.WaitGroup
+	for i := range requests {
+		wg.Go(func() { results[i] = writer.Consumers().Logs.ConsumeLogs(t.Context(), testLogs(time.Now().UTC())) })
+	}
+	wg.Wait()
+	for i, err := range results {
+		status, _, public := publicError(err)
+		if err == nil || status != http.StatusServiceUnavailable || !errors.Is(public, errStorageUnavailable) {
+			t.Errorf("request %d: %v answered %d %v, want a retryable %d", i, err, status, public,
+				http.StatusServiceUnavailable)
+		}
+	}
+}
+
+func TestAShutDownWriterRefusesRecordsWithARetryableError(t *testing.T) {
+	f := newIngestFixture(t)
+	writer := f.startedWriter(t)
+	if err := writer.Shutdown(t.Context()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), testQueryTimeout)
+	defer cancel()
+	err := writer.Consumers().Logs.ConsumeLogs(ctx, testLogs(time.Now().UTC()))
+	if !errors.Is(err, errWriterClosed) {
+		t.Fatalf("ConsumeLogs after Shutdown = %v, want %v", err, errWriterClosed)
+	}
+	if status, _, public := publicError(err); status != http.StatusServiceUnavailable ||
+		!errors.Is(public, errStorageUnavailable) {
+		t.Fatalf("answer = %d %v, want a retryable %d", status, public, http.StatusServiceUnavailable)
 	}
 }
 

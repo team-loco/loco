@@ -48,7 +48,7 @@ test("each cluster's line adds up the signals' failures and takes the cluster's 
 });
 
 test("insert latency shows in milliseconds, and a request refused before it named a cluster has its own line", () => {
-	const latency = pipelineLines(chart("insert-latency"), [[[series("7f3c", [[0, 0.25]])]]], scopes, names);
+	const latency = pipelineLines(chart("write-latency"), [[[series("7f3c", [[0, 0.25]])]]], scopes, names);
 	expect(latency[0]?.points).toEqual([{ t: 0, v: 250 }]);
 	const refused = pipelineLines(chart("refused-requests"), [[[series("unauthenticated", [[0, 1]])]]], scopes, names);
 	expect(refused.map((l) => l.name)).toEqual(["Unauthenticated sender"]);

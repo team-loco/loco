@@ -17,7 +17,7 @@ const (
 	bytesMetric        = "loco.ingest.bytes"
 	rejectedMetric     = "loco.ingest.rejected_records"
 	failedMetric       = "loco.ingest.failed_requests"
-	insertDuration     = "loco.ingest.insert.duration"
+	writeDuration      = "loco.ingest.write.duration"
 	insertErrorsMetric = "loco.ingest.insert.errors"
 
 	signalKey = "signal"
@@ -48,7 +48,7 @@ type Telemetry struct {
 	bytes        metric.Int64Counter
 	rejected     metric.Int64Counter
 	failed       metric.Int64Counter
-	insert       metric.Float64Histogram
+	write        metric.Float64Histogram
 	insertErrors metric.Int64Counter
 }
 
@@ -64,8 +64,9 @@ func NewTelemetry(meter metric.Meter) (*Telemetry, error) {
 		metric.WithDescription("Records dropped at ingest, by reason and sending cluster."))
 	t.failed, errs[3] = meter.Int64Counter(failedMetric, metric.WithUnit("{request}"),
 		metric.WithDescription("Export requests refused, by reason."))
-	t.insert, errs[4] = meter.Float64Histogram(insertDuration, metric.WithUnit("s"),
-		metric.WithDescription("Time to write one export request's records to ClickHouse."),
+	t.write, errs[4] = meter.Float64Histogram(writeDuration, metric.WithUnit("s"),
+		metric.WithDescription("Time from handing one export request's records to the writer until "+
+			"the ClickHouse insert holding them finished, the wait for its batch included."),
 		metric.WithExplicitBucketBoundaries(insertBuckets...))
 	t.insertErrors, errs[5] = meter.Int64Counter(insertErrorsMetric, metric.WithUnit("{request}"),
 		metric.WithDescription("Export requests whose ClickHouse write failed."))
@@ -81,9 +82,9 @@ func (t *Telemetry) accepted(ctx context.Context, cluster, signal string, record
 	t.bytes.Add(ctx, int64(bytes), attrs)
 }
 
-func (t *Telemetry) inserted(ctx context.Context, cluster, signal string, started time.Time, err error) {
+func (t *Telemetry) written(ctx context.Context, cluster, signal string, started time.Time, err error) {
 	attrs := metric.WithAttributes(senderKey.String(cluster), attribute.String(signalKey, signal))
-	t.insert.Record(ctx, time.Since(started).Seconds(), attrs)
+	t.write.Record(ctx, time.Since(started).Seconds(), attrs)
 	if err != nil {
 		t.insertErrors.Add(ctx, 1, attrs)
 	}
