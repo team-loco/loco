@@ -65,6 +65,7 @@ func (s *BuildServer) runsLatest(
 	if err != nil || len(live) == 0 {
 		return false, err
 	}
+	want := sourceOfSaved(source, commit.SHA)
 	for _, deployment := range live {
 		if deployment.BuildID == nil {
 			return false, nil
@@ -73,26 +74,45 @@ func (s *BuildServer) runsLatest(
 		if buildErr != nil {
 			return false, fmt.Errorf("get build %s: %w", deployment.BuildID, buildErr)
 		}
-		if !buildsSource(build, source, commit.SHA) {
+		if sourceOfBuild(build) != want {
 			return false, nil
 		}
 	}
 	return true, nil
 }
 
-// buildsSource reports whether the build is of the commit from the repository, branch, folder and
-// Dockerfile the source names; a source without a Dockerfile takes the default one or none.
-func buildsSource(build genDb.Build, source genDb.GithubSource, sha string) bool {
-	if build.GitCommit == nil || *build.GitCommit != sha ||
-		build.GitRepository == nil || *build.GitRepository != source.Repository ||
-		build.GitBranch == nil || *build.GitBranch != source.Branch ||
-		build.Context != source.Folder {
-		return false
+// buildSourceKey is what a GitHub build is made from; builds of equal values build the same source.
+type buildSourceKey struct {
+	commit, repository, branch, folder, dockerfile string
+}
+
+// sourceOfBuild reads a build's source. A build without a Dockerfile uses the default one.
+func sourceOfBuild(build genDb.Build) buildSourceKey {
+	return buildSourceKey{
+		commit:     derefString(build.GitCommit),
+		repository: derefString(build.GitRepository),
+		branch:     derefString(build.GitBranch),
+		folder:     build.Context,
+		dockerfile: dockerfileOrDefault(build.DockerfilePath),
 	}
-	if source.DockerfilePath == nil {
-		return build.DockerfilePath == nil || *build.DockerfilePath == locofile.DefaultDockerfile
+}
+
+// sourceOfSaved reads the source a build of commit would be made from.
+func sourceOfSaved(source genDb.GithubSource, commit string) buildSourceKey {
+	return buildSourceKey{
+		commit:     commit,
+		repository: source.Repository,
+		branch:     source.Branch,
+		folder:     source.Folder,
+		dockerfile: dockerfileOrDefault(source.DockerfilePath),
 	}
-	return build.DockerfilePath != nil && *build.DockerfilePath == *source.DockerfilePath
+}
+
+func dockerfileOrDefault(dockerfile *string) string {
+	if dockerfile == nil {
+		return locofile.DefaultDockerfile
+	}
+	return *dockerfile
 }
 
 func (s *BuildServer) CreateGitHubBuild(
