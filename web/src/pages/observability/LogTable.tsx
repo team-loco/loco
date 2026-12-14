@@ -180,7 +180,7 @@ export function LogTable({
 	);
 }
 
-function TimeCell({ row, dated }: { row: LogRow; dated: boolean }) {
+export function TimeCell({ row, dated }: { row: LogRow; dated: boolean }) {
 	const timePref = useTimePreferences();
 	return (
 		<span className="font-mono whitespace-nowrap text-fg3">
@@ -189,9 +189,16 @@ function TimeCell({ row, dated }: { row: LogRow; dated: boolean }) {
 	);
 }
 
-function MessageCell({ row, words }: { row: LogRow; words: string[] }) {
+/** A line's message, on one truncated line or wrapped to show every line of a multi-line body. */
+export function MessageCell({ row, words, wrap = false }: { row: LogRow; words: string[]; wrap?: boolean }) {
 	return (
-		<span className={cn("min-w-0 truncate font-mono", levelStyle(row.level).body)}>
+		<span
+			className={cn(
+				"min-w-0 font-mono",
+				wrap ? "line-clamp-8 whitespace-pre-wrap [overflow-wrap:anywhere]" : "truncate",
+				levelStyle(row.level).body,
+			)}
+		>
 			{row.json !== null ? jsonPreview(row.json, words) : bodyParts(row.message, words)}
 		</span>
 	);

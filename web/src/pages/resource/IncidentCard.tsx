@@ -1,93 +1,16 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { ScrollTextIcon, Undo2Icon } from "lucide-react";
-import { Link } from "react-router";
+import { Undo2Icon } from "lucide-react";
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { Button } from "@/components/design/Button";
 import { InlineCode } from "@/components/design/InlineCode";
-import { useQueryLogs } from "@/hooks/useQueryLogs";
-import { HOUR_MS, aroundWindow, windowSpan } from "@/lib/obs-time";
 import { placementIn } from "@/lib/deployment-utils";
-import { formatClock, formatDateTime, formatRelative, maybeTsMs, msToTimestamp, readyMs, tsMs } from "@/lib/time";
-
-import { LevelBadge } from "@/pages/observability/format";
-import { logLevel } from "@/pages/observability/query";
+import { formatDateTime, formatRelative, maybeTsMs, readyMs, tsMs } from "@/lib/time";
+import { LogPreview } from "@/pages/observability/LogPreview";
 
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 
 import { type RegionProblem, type RegionView, depTag } from "./model";
-
-const LOG_LINES = 3;
-
-function RegionLogs({
-	workspaceId,
-	environmentId,
-	resourceId,
-	region,
-	query,
-	at,
-	nowMs,
-}: {
-	workspaceId: string;
-	environmentId: string;
-	resourceId: string;
-	region: string;
-	query: string;
-	at: number | undefined;
-	nowMs: number;
-}) {
-	const timePref = useTimePreferences();
-	const window = at === undefined ? { kind: "relative" as const, spanMs: HOUR_MS } : aroundWindow(at, nowMs);
-	const logs = useQueryLogs({
-		workspaceId,
-		environmentId,
-		resourceIds: [resourceId],
-		spanMs: windowSpan(window),
-		query,
-		...(window.kind === "absolute"
-			? {
-					startTime: msToTimestamp(window.from),
-					endTime: msToTimestamp(window.to),
-				}
-			: {}),
-		around: at,
-		limit: LOG_LINES,
-	});
-	const lines = logs.entries.toSorted((a, b) => tsMs(a.timestamp) - tsMs(b.timestamp));
-	return (
-		<div
-			aria-label={`Last log lines in ${region}`}
-			data-slot="incident-log"
-			className="flex min-w-0 flex-1 basis-48 flex-col font-mono text-[11.5px] leading-normal"
-		>
-			{logs.isLoading && <span className="text-fg3">Loading…</span>}
-			{!logs.isLoading && lines.length === 0 && (
-				<span className="text-fg3">
-					{logs.error !== null
-						? "Failed to load logs"
-						: `No logs ${at === undefined ? "in this region in the last hour" : "around this failure"}`}
-				</span>
-			)}
-			{lines.map((l, i) => {
-				const ms = maybeTsMs(l.timestamp);
-				return (
-					<div
-						key={`${String(ms)}-${i.toString()}`}
-						className="grid grid-cols-[62px_72px_minmax(0,1fr)] items-center gap-2.5 py-[3px]"
-					>
-						<span className="text-fg3">{ms === undefined ? "" : formatClock(ms, false, timePref)}</span>
-						<span>
-							<LevelBadge level={logLevel(l.level)} />
-						</span>
-						<span className="truncate" title={l.body}>
-							{l.body}
-						</span>
-					</div>
-				);
-			})}
-		</div>
-	);
-}
 
 export function IncidentCard({
 	problem,
@@ -139,7 +62,6 @@ export function IncidentCard({
 	const servingMs = serving === undefined ? undefined : (maybeTsMs(serving.startedAt) ?? tsMs(serving.createdAt));
 	const explanation = report?.message ?? problem.message;
 	const query = report === undefined || report.logsQuery === "" ? `region:${region.name}` : report.logsQuery;
-	const logs = logsHref(query, at);
 
 	return (
 		<section
@@ -160,23 +82,16 @@ export function IncidentCard({
 							</p>
 						)}
 					</div>
-					<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 ring-1 ring-line">
-						<RegionLogs
-							workspaceId={workspaceId}
-							environmentId={environmentId}
-							resourceId={resourceId}
-							region={region.name}
-							query={query}
-							at={at}
-							nowMs={nowMs}
-						/>
-						{logs !== undefined && (
-							<Button size="sm" nativeButton={false} render={<Link to={logs} />}>
-								<ScrollTextIcon />
-								View logs
-							</Button>
-						)}
-					</div>
+					<LogPreview
+						label={`Last log lines in ${region.name}`}
+						workspaceId={workspaceId}
+						environmentId={environmentId}
+						resourceId={resourceId}
+						query={query}
+						at={at}
+						href={logsHref(query, at)}
+						empty={at === undefined ? "No logs in this region in the last hour" : "No logs around this failure"}
+					/>
 				</div>
 				<dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line pt-2.5 text-[12px] text-fg2 sm:max-w-[280px] sm:self-center sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
 					<dt className="text-fg3">Affected regions</dt>
