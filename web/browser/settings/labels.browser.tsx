@@ -442,7 +442,7 @@ test("direct organization settings resolve their own workspace without an organi
 	expect(next.router.state.location.pathname).toBe("/organizations");
 });
 
-for (const color of ["neobrutal", "catppuccin"] as const) {
+for (const color of ["neobrutal", "catppuccin", "mint"] as const) {
 	test(`account mode selection applies Dark in ${color}`, async () => {
 		localStorage.setItem("loco:color:v1", color);
 		localStorage.setItem("loco:mode:v1", "light");

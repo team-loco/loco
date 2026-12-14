@@ -47,6 +47,7 @@ describe("colour theme", () => {
 	test("reads a stored colour theme", () => {
 		expect(parseColorTheme("solarized")).toBe("solarized");
 		expect(parseColorTheme("rose-pine")).toBe("rose-pine");
+		expect(parseColorTheme("mint")).toBe("mint");
 	});
 
 	test("falls back to the Loco theme without a known stored theme", () => {

@@ -15,6 +15,7 @@ export const colorThemes = [
 	{ id: "solarized", name: "Solarized" },
 	{ id: "neobrutal", name: "Neobrutalism" },
 	{ id: "paper", name: "GitHub" },
+	{ id: "mint", name: "Mint" },
 ] as const;
 export type ColorTheme = (typeof colorThemes)[number]["id"];
 export const defaultColorTheme = "loco" satisfies ColorTheme;
