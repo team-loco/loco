@@ -101,13 +101,14 @@ const listEnvironmentBuckets = `-- name: ListEnvironmentBuckets :many
 SELECT b.resource_id, b.bucket_name
 FROM buckets b
 JOIN resources r ON r.id = b.resource_id
-WHERE r.workspace_id = $1 AND b.environment_id = $2
+WHERE r.workspace_id = $1
+  AND ($2::uuid IS NULL OR b.environment_id = $2)
   AND b.resource_id = ANY($3::uuid[])
 `
 
 type ListEnvironmentBucketsParams struct {
 	WorkspaceID   uuid.UUID   `json:"workspaceId"`
-	EnvironmentID uuid.UUID   `json:"environmentId"`
+	EnvironmentID *uuid.UUID  `json:"environmentId"`
 	ResourceIds   []uuid.UUID `json:"resourceIds"`
 }
 
@@ -116,7 +117,7 @@ type ListEnvironmentBucketsRow struct {
 	BucketName string    `json:"bucketName"`
 }
 
-// The buckets among resource_ids in one environment of the workspace.
+// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 func (q *Queries) ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentBuckets, arg.WorkspaceID, arg.EnvironmentID, arg.ResourceIds)
 	if err != nil {

@@ -26,11 +26,12 @@ WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environm
 RETURNING *;
 
 -- name: ListEnvironmentBuckets :many
--- The buckets among resource_ids in one environment of the workspace.
+-- The buckets among resource_ids in one environment of the workspace, or in every one without it.
 SELECT b.resource_id, b.bucket_name
 FROM buckets b
 JOIN resources r ON r.id = b.resource_id
-WHERE r.workspace_id = sqlc.arg(workspace_id) AND b.environment_id = sqlc.arg(environment_id)
+WHERE r.workspace_id = sqlc.arg(workspace_id)
+  AND (sqlc.narg(environment_id)::uuid IS NULL OR b.environment_id = sqlc.narg(environment_id))
   AND b.resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);
 
 -- name: ListResourceBucketNames :many

@@ -27,17 +27,17 @@ func (s tenancyScope) where(b binder) string {
 
 // tenancyScopes splits a read of resourceIDs, or of the whole workspace when there are none, into
 // the workspace's own records and the records of the buckets among them, which bucketNames maps
-// from resource ID to S3 name.
+// from resource ID to S3 names, one per environment that holds the bucket.
 func tenancyScopes(
 	workspaceID, environmentID string,
 	resourceIDs []string,
-	bucketNames map[string]string,
+	bucketNames map[string][]string,
 ) []tenancyScope {
 	own := tenancyScope{workspaceID: workspaceID, environmentID: environmentID}
 	var buckets tenancyScope
 	for _, id := range resourceIDs {
-		if name, ok := bucketNames[id]; ok {
-			buckets.resourceIDs = append(buckets.resourceIDs, name)
+		if names, ok := bucketNames[id]; ok {
+			buckets.resourceIDs = append(buckets.resourceIDs, names...)
 		} else {
 			own.resourceIDs = append(own.resourceIDs, id)
 		}
@@ -64,10 +64,12 @@ func tenancyWhere(scopes []tenancyScope, b binder) string {
 }
 
 // bucketResources maps each bucket's S3 name back to its resource ID.
-func bucketResources(bucketNames map[string]string) map[string]string {
+func bucketResources(bucketNames map[string][]string) map[string]string {
 	resources := make(map[string]string, len(bucketNames))
-	for id, name := range bucketNames {
-		resources[name] = id
+	for id, names := range bucketNames {
+		for _, name := range names {
+			resources[name] = id
+		}
 	}
 	return resources
 }

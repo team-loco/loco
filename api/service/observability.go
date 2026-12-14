@@ -150,16 +150,19 @@ func (s *ObservabilityServer) logQuery(
 	if err != nil {
 		return chClient.LogQuery{}, err
 	}
-	query.BucketNames = make(map[string]string, len(buckets))
-	for _, bucket := range buckets {
-		query.BucketNames[bucket.ResourceID.String()] = bucket.BucketName
-	}
+	query.BucketNames = bucketNamesByResource(buckets)
 	// A bucket's rows name it by its S3 name, which the resource field must match too.
-	for i, resource := range query.Names.Resources {
-		if name, ok := query.BucketNames[resource.ID]; ok {
-			query.Names.Resources[i].ID = name
+	named := make([]chClient.ResourceName, 0, len(query.Names.Resources))
+	for _, resource := range query.Names.Resources {
+		names, bucket := query.BucketNames[resource.ID]
+		if !bucket {
+			named = append(named, resource)
+		}
+		for _, name := range names {
+			named = append(named, chClient.ResourceName{ID: name, Name: resource.Name})
 		}
 	}
+	query.Names.Resources = named
 	return query, nil
 }
 
@@ -315,7 +318,7 @@ func (s *ObservabilityServer) bucketUsageQuery(
 	if err != nil {
 		return nil, err
 	}
-	if len(buckets) != len(requested) {
+	if len(bucketNamesByResource(buckets)) != len(requested) {
 		return nil, errBucketUsageShape
 	}
 	ids := make(map[string]string, len(buckets))
@@ -329,22 +332,27 @@ func (s *ObservabilityServer) bucketUsageQuery(
 }
 
 // environmentBuckets reads the buckets among resourceIDs in one environment of the workspace the
-// caller is authorized for; a resource of another workspace is no bucket of it.
+// caller is authorized for, or in every one when rawEnvironmentID is empty; a resource of another
+// workspace is no bucket of it.
 func (s *ObservabilityServer) environmentBuckets(
 	ctx context.Context,
 	rawWorkspaceID, rawEnvironmentID string,
 	rawResourceIDs []string,
 ) ([]genDb.ListEnvironmentBucketsRow, error) {
-	if rawEnvironmentID == "" || len(rawResourceIDs) == 0 {
+	if len(rawResourceIDs) == 0 {
 		return nil, nil
 	}
 	workspaceID, err := parseID("workspace_id", rawWorkspaceID)
 	if err != nil {
 		return nil, err
 	}
-	environmentID, err := parseID("environment_id", rawEnvironmentID)
-	if err != nil {
-		return nil, err
+	var environmentID *uuid.UUID
+	if rawEnvironmentID != "" {
+		id, parseErr := parseID("environment_id", rawEnvironmentID)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		environmentID = &id
 	}
 	resourceIDs := make([]uuid.UUID, len(rawResourceIDs))
 	for i, raw := range rawResourceIDs {
@@ -359,6 +367,16 @@ func (s *ObservabilityServer) environmentBuckets(
 		return nil, fmt.Errorf("list buckets: %w", err)
 	}
 	return buckets, nil
+}
+
+// bucketNamesByResource is the S3 names of each bucket, one per environment it holds, by resource ID.
+func bucketNamesByResource(buckets []genDb.ListEnvironmentBucketsRow) map[string][]string {
+	names := make(map[string][]string, len(buckets))
+	for _, bucket := range buckets {
+		id := bucket.ResourceID.String()
+		names[id] = append(names[id], bucket.BucketName)
+	}
+	return names
 }
 
 func (s *ObservabilityServer) QueryRequestMetrics(
@@ -386,10 +404,7 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if err != nil {
 		return nil, err
 	}
-	names := make(map[string]string, len(buckets))
-	for _, bucket := range buckets {
-		names[bucket.ResourceID.String()] = bucket.BucketName
-	}
+	names := bucketNamesByResource(buckets)
 	req.StartTime = timestamppb.New(start)
 	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, names, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {

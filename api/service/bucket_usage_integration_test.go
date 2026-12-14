@@ -139,10 +139,17 @@ func TestBucketUsageOfAnotherWorkspaceReadsNothing(t *testing.T) {
 }
 
 func (u *bucketUsage) logs(ctx context.Context, workspaceID uuid.UUID) (*observabilityv1.QueryLogsResponse, error) {
+	return u.logsIn(ctx, workspaceID, u.envID.String())
+}
+
+// logsIn reads the bucket's log lines in environmentID, or in every environment when it is empty.
+func (u *bucketUsage) logsIn(
+	ctx context.Context, workspaceID uuid.UUID, environmentID string,
+) (*observabilityv1.QueryLogsResponse, error) {
 	return u.server.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
 		Scope: &observabilityv1.Scope{
 			WorkspaceId:   workspaceID.String(),
-			EnvironmentId: u.envID.String(),
+			EnvironmentId: environmentID,
 			ResourceIds:   []string{u.bucketID.String()},
 		},
 		Params: &observabilityv1.QueryLogsParams{
@@ -216,5 +223,33 @@ func TestBucketLogsReadAndTailOnlyTheCallersBucket(t *testing.T) {
 	}
 	if tailed := u.tail(t, intruder, other); len(tailed) != 0 {
 		t.Fatalf("another workspace's tailed bucket lines = %v, want none", tailed)
+	}
+}
+
+func TestBucketLogsWithoutAnEnvironmentReadEveryEnvironment(t *testing.T) {
+	t.Parallel()
+	u := newBucketUsage(t)
+	logs, err := u.logsIn(u.as(t, genDb.ScopeRead), u.workspaceID(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs.GetEntries()) != 2 || logs.GetEntries()[0].GetResourceId() != u.bucketID.String() {
+		t.Fatalf("bucket logs in every environment = %v, want its own 2 lines", logs.GetEntries())
+	}
+	other := u.tenant.workspace(t, "intruder")
+	intruder := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: u.userID,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeWorkspace, EntityID: other, Scope: genDb.ScopeRead},
+		},
+		ActorType: genDb.DeploymentActorTypeUser,
+		Method:    genDb.DeploymentMethodWeb,
+	})
+	logs, err = u.logsIn(intruder, other, "")
+	if err != nil {
+		t.Fatalf("another workspace's bucket logs in every environment: %v, want an empty answer", err)
+	}
+	if len(logs.GetEntries()) != 0 {
+		t.Fatalf("another workspace's bucket logs in every environment = %v, want none", logs.GetEntries())
 	}
 }

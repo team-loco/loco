@@ -61,13 +61,13 @@ func requestMetricsError(ctx context.Context, err error) error {
 
 // QueryRequestMetrics reads the access logs Loco's gateway writes on demand, keeping each resource's
 // buckets apart. It creates no path metric series at ingest. bucketNames maps each bucket among the
-// request's resources to its S3 name: the route every bucket shares writes their records outside every
+// request's resources to its S3 names: the route every bucket shares writes their records outside every
 // workspace, with the bucket's name as their resource.
 // limits bounds the full resource/region/path/time aggregation, not just rows returned after aggregation.
 func (c *Client) QueryRequestMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryRequestMetricsRequest,
-	bucketNames map[string]string,
+	bucketNames map[string][]string,
 	limits RequestMetricsLimits,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)

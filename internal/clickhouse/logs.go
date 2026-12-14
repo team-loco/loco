@@ -34,9 +34,10 @@ type LogQuery struct {
 	WorkspaceID   string
 	EnvironmentID string
 	ResourceIDs   []string
-	// BucketNames maps the buckets among ResourceIDs to their S3 names: the gateway files a bucket's
-	// records with no workspace and the name as their resource.
-	BucketNames map[string]string
+	// BucketNames maps the buckets among ResourceIDs to their S3 names, one per environment that
+	// holds the bucket: the gateway files a bucket's records with no workspace and the name as their
+	// resource.
+	BucketNames map[string][]string
 	Start       time.Time
 	End         time.Time
 	Filter      logquery.Expr
@@ -258,10 +259,8 @@ func logScope(q LogQuery, b binder) []string {
 
 // resourceID is the resource a row's ResourceId names: a bucket's name maps back to its ID.
 func (q LogQuery) resourceID(stored string) string {
-	for id, name := range q.BucketNames {
-		if name == stored {
-			return id
-		}
+	if id, ok := bucketResources(q.BucketNames)[stored]; ok {
+		return id
 	}
 	return stored
 }

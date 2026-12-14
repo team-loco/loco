@@ -18,6 +18,9 @@ const (
 	testBucketOther   = "other-0a1b2c3d"
 )
 
+// testObjectPath is the path of the object a test request reads.
+const testObjectPath = "/a.png"
+
 // gatewayComponent and gatewayPathAttribute are the component and path field of a gateway access log record.
 const (
 	gatewayComponent       = "loco-gateway"
@@ -42,7 +45,7 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 	got, err := f.client.QueryRequestMetrics(
 		t.Context(),
 		f.requestMetrics(true, testBucketID),
-		map[string]string{testBucketID: testBucketName},
+		map[string][]string{testBucketID: {testBucketName}},
 		testRequestLimits,
 	)
 	if err != nil {
@@ -111,10 +114,14 @@ func TestRequestMetricsReadBucketsByNameAndKeepResourcesApart(t *testing.T) {
 		tenantAttributes(testOtherWorkspaceID, "", testBucketName),
 		tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID),
 	} {
-		f.insertGatewayLog(t, attrs, map[string]string{gatewayPathAttribute: "/a.png", gatewayStatusAttribute: "200"})
+		f.insertGatewayLog(
+			t,
+			attrs,
+			map[string]string{gatewayPathAttribute: testObjectPath, gatewayStatusAttribute: "200"},
+		)
 	}
 	req := f.requestMetrics(true, testResourceID, testBucketID, testOtherBucketID)
-	names := map[string]string{testBucketID: testBucketName, testOtherBucketID: testBucketOther}
+	names := map[string][]string{testBucketID: {testBucketName}, testOtherBucketID: {testBucketOther}}
 	got, err := f.client.QueryRequestMetrics(t.Context(), req, names, testRequestLimits)
 	if err != nil {
 		t.Fatal(err)
@@ -207,11 +214,15 @@ func TestLogsReadBucketsByNameUnderTheirResourceID(t *testing.T) {
 		// A workspace's own record never counts toward a bucket, whatever resource it names.
 		tenantAttributes(testOtherWorkspaceID, "", testBucketName),
 	} {
-		f.insertGatewayLog(t, attrs, map[string]string{gatewayPathAttribute: "/a.png", gatewayStatusAttribute: "200"})
+		f.insertGatewayLog(
+			t,
+			attrs,
+			map[string]string{gatewayPathAttribute: testObjectPath, gatewayStatusAttribute: "200"},
+		)
 	}
 	query := LogQuery{
 		WorkspaceID: testWorkspaceID, EnvironmentID: testEnvironmentID, ResourceIDs: []string{testBucketID},
-		BucketNames: map[string]string{testBucketID: testBucketName},
+		BucketNames: map[string][]string{testBucketID: {testBucketName}},
 		Start:       f.start.Add(-time.Minute), End: f.end, Limit: 10,
 	}
 	logs, err := f.client.QueryLogs(t.Context(), query)
@@ -226,5 +237,29 @@ func TestLogsReadBucketsByNameUnderTheirResourceID(t *testing.T) {
 		if len(entries) != 1 || entries[0].GetResourceId() != testBucketID {
 			t.Fatalf("%s = %v, want the bucket's one line under its resource ID", name, entries)
 		}
+	}
+}
+
+func TestLogsReadABucketInEveryEnvironmentUnderOneResourceID(t *testing.T) {
+	f := newQueryFixture(t)
+	// The same bucket resource holds one S3 bucket per environment.
+	for _, name := range []string{testBucketName, testBucketOther} {
+		f.insertGatewayLog(
+			t,
+			bucketRecord(name),
+			map[string]string{gatewayPathAttribute: testObjectPath, gatewayStatusAttribute: "200"},
+		)
+	}
+	logs, err := f.client.QueryLogs(t.Context(), LogQuery{
+		WorkspaceID: testWorkspaceID, ResourceIDs: []string{testBucketID},
+		BucketNames: map[string][]string{testBucketID: {testBucketName, testBucketOther}},
+		Start:       f.start.Add(-time.Minute), End: f.end, Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs.GetEntries()) != 2 || logs.GetEntries()[0].GetResourceId() != testBucketID ||
+		logs.GetEntries()[1].GetResourceId() != testBucketID {
+		t.Fatalf("logs = %v, want both environments' lines under the bucket's resource ID", logs.GetEntries())
 	}
 }
