@@ -71,13 +71,13 @@ export function accountSettingsPath(orgId: string | null, workspaceId: string | 
 	return orgId !== null && workspaceId !== null ? settingsPath(orgId, workspaceId, "personal") : PROFILE_PATH;
 }
 
-const serializeResourceLink = createSerializer({ tab: parseAsString, env: parseAsString });
+const serializeResourceLink = createSerializer({ tab: parseAsString, env: parseAsString, browse: parseAsString });
 
 export function resourcePath(
 	orgId: string,
 	workspaceId: string,
 	resourceId: string,
-	link: { tab?: string; env?: string | null } = {},
+	link: { tab?: string; env?: string | null; browse?: string } = {},
 ): string {
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }

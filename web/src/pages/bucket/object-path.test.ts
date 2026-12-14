@@ -9,6 +9,7 @@ import {
 	fileKind,
 	folderCrumbs,
 	folderPath,
+	linkLifetime,
 	listingEntries,
 	neighbours,
 	sizeWithBytes,
@@ -42,10 +43,10 @@ const page = (folders: string[], keys: string[], next = "") =>
 		nextPageToken: next,
 	});
 
-test("loaded pages list every folder before every object", () => {
+test("loaded pages list each page's folders then its objects, in the order served", () => {
 	const entries = listingEntries([page(["a/x/"], ["a/1"], "t"), page(["a/y/"], ["a/2"])], "a/");
-	expect(entries.map((e) => `${e.kind}:${e.name}`)).toEqual(["folder:x/", "folder:y/", "object:1", "object:2"]);
-	expect(entries[2]).toMatchObject({ sizeBytes: 1n, modifiedMs: 1000 });
+	expect(entries.map((e) => `${e.kind}:${e.name}`)).toEqual(["folder:x/", "object:1", "folder:y/", "object:2"]);
+	expect(entries[1]).toMatchObject({ sizeBytes: 1n, modifiedMs: 1000 });
 });
 
 test("the neighbours of an object are the objects around it, skipping folders", () => {
@@ -65,4 +66,20 @@ test("an object's icon follows its extension", () => {
 	expect(fileKind("rows.csv")).toBe("sheet");
 	expect(fileKind("backup.tar")).toBe("archive");
 	expect(fileKind("README")).toBe("file");
+});
+
+test("a link says how long it works from the expiry the API gave", () => {
+	const now = 1_000_000;
+	expect(linkLifetime(now + 3_600_000, now)).toBe("1 hour");
+	expect(linkLifetime(now + 7_200_000, now)).toBe("2 hours");
+	expect(linkLifetime(now + 15 * 60_000, now)).toBe("15 minutes");
+	expect(linkLifetime(now + 60_000, now)).toBe("1 minute");
+	expect(linkLifetime(undefined, now)).toBeNull();
+});
+
+test("a later page never moves the rows of an earlier one", () => {
+	const first = page(["a/"], ["x"]);
+	const second = page(["b/"], ["y"]);
+	expect(listingEntries([first, second], "").map((entry) => entry.key)).toEqual(["a/", "x", "b/", "y"]);
+	expect(listingEntries([first], "").map((entry) => entry.key)).toEqual(["a/", "x"]);
 });

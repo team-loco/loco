@@ -120,14 +120,22 @@ export function ImageCell({ row }: { row: ListRow }) {
 	return <ImageRef image={row.image} />;
 }
 
-/** A bucket's stored size and object count. */
-function BucketSizeCell({ id }: { id: string }) {
+const DASH = <span className="text-fg4">—</span>;
+
+/** A bucket usage value: a skeleton while the usage loads and a muted dash for a value the bucket has none of. */
+export function UsageText({ text, className }: { text: string; className: string }) {
 	const { buckets } = useCells();
 	if (buckets.loading) return <Skeleton className="h-3 w-14" />;
+	return text === "—" ? DASH : <CellText text={text} className={className} />;
+}
+
+/** A bucket's stored size and object count. */
+export function BucketSizeCell({ id }: { id: string }) {
+	const { buckets } = useCells();
 	const usage = buckets.usage.get(id);
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<CellText text={sizeLabel(usage)} className="font-mono text-[12.5px] text-foreground" />
+			<UsageText text={sizeLabel(usage)} className="font-mono text-[12.5px] text-foreground" />
 			<CellText text={objectsLabel(usage)} className="text-[12px] text-fg3" />
 		</div>
 	);

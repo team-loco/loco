@@ -257,7 +257,7 @@ export function BucketForm({
 						aria-invalid={maxSize !== "" && parseMaxSize(maxSize) === null}
 						value={maxSize}
 						onChange={(e) => {
-							edit({ maxSize: e.target.value.replace(/\s/g, "") });
+							edit({ maxSize: e.target.value });
 						}}
 					/>
 					<span className="text-[12.5px] text-fg3">Such as 500Mi, 10Gi or 2Ti.</span>

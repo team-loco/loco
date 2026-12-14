@@ -6,10 +6,12 @@ import { useEffect, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
+
 import { ErrorState } from "@/components/design/ErrorState";
 
 import { BucketsGroup } from "./BucketRows";
 import { GroupHeading } from "./GroupHeading";
+import { GroupPager } from "./GroupPager";
 import { JobsGroup } from "./JobRows";
 import { ResourceList } from "./ResourceList";
 import { ResourcesCard } from "./ResourcesCard";
@@ -23,27 +25,31 @@ function ServicesGroup({ view, group, drafts }: { view: ResourceView; group: Res
 	const { query, resources, total } = group;
 	const { orgId, workspaceId } = view.cells;
 	const loading = query.isPending && !view.draftsOnly;
+	const firstPage = group.pager.page === 0;
 	if (query.error !== null)
 		return <ErrorState error={query.error} what="the services" rpc={listWorkspaceResources} onRetry={query.refetch} />;
 	if (!loading && resources.length + drafts.length === 0) return null;
 	return (
-		<ResourceList
-			view={view}
-			resources={resources}
-			drafts={drafts}
-			ready={query.isSuccess}
-			loading={loading}
-			label="Services"
-			nameHeader="Service"
-			heading={
-				<GroupHeading
-					kind="service"
-					count={loading ? undefined : (total ?? 0) + drafts.length}
-					orgId={orgId}
-					workspaceId={workspaceId}
-				/>
-			}
-		/>
+		<>
+			<ResourceList
+				view={view}
+				resources={resources}
+				drafts={firstPage ? drafts : []}
+				ready={query.isSuccess}
+				loading={loading}
+				label="Services"
+				nameHeader="Service"
+				heading={
+					<GroupHeading
+						kind="service"
+						count={loading ? undefined : (total ?? 0) + drafts.length}
+						orgId={orgId}
+						workspaceId={workspaceId}
+					/>
+				}
+			/>
+			<GroupPager group={group} defaultSize={GROUP_PAGE_SIZES.service} extra={firstPage ? drafts.length : 0} />
+		</>
 	);
 }
 
@@ -70,18 +76,29 @@ export function ResourceGroups({
 	}, [stalePage, setState]);
 	const showServicesGroup = type === ALL || type === "service";
 	const showJobsGroup = (type === ALL || type === "job") && !view.draftsOnly;
-	const showBucketsGroup = (type === ALL || type === "bucket") && !view.draftsOnly;
+	const showBucketsGroup = type === ALL || type === "bucket";
 	const services = useResourceGroup(
 		view.listInput(ResourceType.SERVICE, GROUP_PAGE_SIZES.service),
 		showServicesGroup && !view.draftsOnly,
+		GROUP_PAGE_SIZES.service,
 	);
-	const jobs = useResourceGroup(view.listInput(ResourceType.JOB, GROUP_PAGE_SIZES.job), showJobsGroup);
-	const buckets = useResourceGroup(view.listInput(ResourceType.BUCKET, GROUP_PAGE_SIZES.bucket), showBucketsGroup);
-	const drafts = showServicesGroup ? shownDrafts(view.drafts, view.filter) : [];
+	const jobs = useResourceGroup(
+		view.listInput(ResourceType.JOB, GROUP_PAGE_SIZES.job),
+		showJobsGroup,
+		GROUP_PAGE_SIZES.job,
+	);
+	const buckets = useResourceGroup(
+		view.listInput(ResourceType.BUCKET, GROUP_PAGE_SIZES.bucket),
+		showBucketsGroup && !view.draftsOnly,
+		GROUP_PAGE_SIZES.bucket,
+	);
+	const drafts = shownDrafts(view.drafts, view.filter);
+	const serviceDrafts = drafts.filter((row) => row.draft.type === "service");
+	const bucketDrafts = drafts.filter((row) => row.draft.type === "bucket");
 	const listed = [
 		showServicesGroup && !view.draftsOnly && services,
 		showJobsGroup && jobs,
-		showBucketsGroup && buckets,
+		showBucketsGroup && !view.draftsOnly && buckets,
 	].filter((group) => group !== false);
 	const loading = listed.some((group) => group.query.isPending);
 	const failed = listed.some((group) => group.query.error !== null);
@@ -113,9 +130,11 @@ export function ResourceGroups({
 			)}
 			{!nothingMatches && (
 				<>
-					{showServicesGroup && <ServicesGroup view={view} group={services} drafts={drafts} />}
+					{showServicesGroup && <ServicesGroup view={view} group={services} drafts={serviceDrafts} />}
 					{showJobsGroup && <JobsGroup view={view} environment={environment} group={jobs} />}
-					{showBucketsGroup && <BucketsGroup view={view} environment={environment} group={buckets} />}
+					{showBucketsGroup && (
+						<BucketsGroup view={view} environment={environment} group={buckets} drafts={bucketDrafts} />
+					)}
 				</>
 			)}
 		</ResourcesCard>

@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { BucketExpiryRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService, ResourceStatus, EnvironmentStatusSchema } from "@gen/loco/resource/v1/resource_pb";
@@ -7,6 +8,8 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { locoYamlSnippet } from "@/lib/bucket";
+import { StorageMeter } from "@/pages/bucket/StorageMeter";
+import { FakeApi, renderApp } from "../fixture";
 import { ADDRESS, bucketFixture, ENDPOINT, KEY_ID, NAME, REGION, renderBucket } from "./bucket-fixture";
 
 const more = () => page.getByRole("button", { name: "More actions", exact: true });
@@ -132,7 +135,9 @@ test("deleting needs the typed name", async () => {
 	await renderBucket(fixture);
 	await more().click();
 	await page.getByRole("menuitem", { name: "Delete resource", exact: true }).click();
-	await expect.element(page.getByText("Deletes the bucket and its objects.", { exact: true })).toBeVisible();
+	await expect
+		.element(page.getByText("Deletes the bucket and its objects in every environment", { exact: false }).first())
+		.toBeVisible();
 	const confirm = page.getByRole("button", { name: "Delete Uploads", exact: true });
 	await expect.element(confirm).toBeDisabled();
 	await page.getByRole("textbox").fill("Uploads");
@@ -265,7 +270,10 @@ test("renaming saves the name and leaves the bucket configuration alone", async 
 test("the danger zone lists Rotate keys above Delete and the region is read only", async () => {
 	await renderBucket(bucketFixture(), "&tab=settings");
 	const rotate = page.getByText("Makes a new key pair.", { exact: false }).element();
-	const remove = page.getByText("Deletes the bucket and its objects.", { exact: true }).element();
+	const remove = page
+		.getByText("Deletes the bucket and its objects in every environment", { exact: false })
+		.first()
+		.element();
 	expect(rotate.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	await expect.element(page.getByText("Last rotated", { exact: false })).toBeVisible();
 	await expect.element(page.getByRole("textbox", { name: "Region" })).not.toBeInTheDocument();
@@ -403,4 +411,53 @@ test("an environment without the bucket says so instead of reading usage that do
 	await expect.element(page.getByText("Not in this environment")).toBeVisible();
 	expect(fixture.api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
 	await expect.element(page.getByText("Usage", { exact: true })).not.toBeInTheDocument();
+});
+
+test("rotating keys hides a revealed secret key", async () => {
+	const fixture = bucketFixture();
+	await renderBucket(fixture);
+	await page.getByRole("button", { name: "Show value", exact: true }).click();
+	await expect.element(page.getByText("s3cr3t-value", { exact: true })).toBeVisible();
+	await more().click();
+	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
+	await page.getByRole("button", { name: "Rotate keys", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "rotateBucketKeys")).toHaveLength(1);
+	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Show value", exact: true })).toBeVisible();
+});
+
+test("the storage meter shows a loading state, not a missing limit, while the deployment loads", async () => {
+	const storage = { loading: false, limitLoading: true, sizeBytes: 3 * 2 ** 30, objects: 10, limitBytes: undefined };
+	await renderApp(<StorageMeter storage={storage} />, { api: new FakeApi() });
+	await expect.element(page.getByRole("status", { name: "Loading storage" })).toBeVisible();
+	await expect.element(page.getByText("No limit set")).not.toBeInTheDocument();
+});
+
+test("a bucket whose keys are not made yet says when they appear", async () => {
+	const fixture = bucketFixture();
+	fixture.api.on(ResourceService, {
+		listResourceOutputs: () => ({ resources: [{ resourceId: "res-1", resourceSlug: "uploads", outputs: [] }] }),
+	});
+	await renderBucket(fixture);
+	await expect.element(page.getByText("The keys appear once the bucket is ready.")).toBeVisible();
+});
+
+test("a one day rule reads in the singular", async () => {
+	const fixture = bucketFixture();
+	const spec = fixture.state.resource.environments[0]!.spec!.spec;
+	if (spec.case !== "bucket") throw new Error("Expected bucket");
+	spec.value.expiryRules = [create(BucketExpiryRuleSchema, { prefix: "tmp/", days: 1 })];
+	await renderBucket(fixture, "&tab=settings");
+	await expect.element(page.getByText("Deletes objects under tmp/ 1 day after they were written.")).toBeVisible();
+});
+
+test("a size limit typed as the bytes it already holds is no edit, and zero is no size", async () => {
+	const fixture = bucketFixture({ maxSizeBytes: 10n * 2n ** 30n });
+	await renderBucket(fixture, "&tab=settings");
+	await page.getByRole("textbox", { name: "Limit", exact: true }).fill("10240Mi");
+	await expect.element(page.getByRole("button", { name: "Save", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("textbox", { name: "Limit", exact: true }).fill("0Gi");
+	await expect
+		.element(page.getByText("Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti."))
+		.toBeVisible();
 });

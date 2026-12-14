@@ -23,9 +23,10 @@ import { useJobActivity } from "@/pages/job/useJobActivity";
 
 import { plainCells, Regions, ResourceCellContext } from "./cells";
 import { GroupHeading } from "./GroupHeading";
+import { GroupPager } from "./GroupPager";
 import { RowActions } from "./RowActions";
 import type { ResourceGroup } from "./query";
-import { buildRows, regionNames, serverSorting, type ResourceRow } from "./table";
+import { buildRows, GROUP_PAGE_SIZES, regionNames, serverSorting, type ResourceRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -308,6 +309,7 @@ export function JobsGroup({
 					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }));
 				}}
 			/>
+			<GroupPager group={group} defaultSize={GROUP_PAGE_SIZES.job} />
 		</ResourceCellContext>
 	);
 }

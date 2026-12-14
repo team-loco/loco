@@ -61,11 +61,12 @@ export function formatBinary(bytes: number): string {
 const SIZE_UNITS = { Mi: 2n ** 20n, Gi: 2n ** 30n, Ti: 2n ** 40n } as const;
 const SIZE_TEXT = /^(\d{1,6})(Mi|Gi|Ti)$/;
 
-/** A size limit as loco.yaml writes it: whole Mi, Gi or Ti, up to six digits, such as 500Mi, 10Gi or 2Ti; null for other text. */
+/** A size limit as loco.yaml writes it: whole Mi, Gi or Ti above zero, up to six digits, such as 500Mi, 10Gi or 2Ti; null for other text. */
 export function parseMaxSize(text: string): bigint | null {
 	const match = SIZE_TEXT.exec(text.trim());
 	const unit = match?.[2] as keyof typeof SIZE_UNITS | undefined;
-	return match === null || unit === undefined ? null : BigInt(match[1] ?? "0") * SIZE_UNITS[unit];
+	const bytes = match === null || unit === undefined ? 0n : BigInt(match[1] ?? "0") * SIZE_UNITS[unit];
+	return bytes === 0n ? null : bytes;
 }
 
 /** A size limit as the field shows it: loco.yaml's text when the size is whole in a unit, else readable. */

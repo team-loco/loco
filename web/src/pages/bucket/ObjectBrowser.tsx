@@ -68,6 +68,7 @@ function columns(nowMs: number): DataColumn<ObjectEntry>[] {
 export function ObjectBrowser({
 	resource,
 	environmentId,
+	canDelete,
 	path,
 	objectKey,
 	onPath,
@@ -75,6 +76,8 @@ export function ObjectBrowser({
 }: {
 	resource: Resource;
 	environmentId: string;
+	/** Whether the caller can delete objects, which needs write access; listing and links need read. */
+	canDelete: boolean;
 	path: string;
 	objectKey: string | null;
 	onPath: (path: string) => void;
@@ -82,7 +85,7 @@ export function ObjectBrowser({
 }) {
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const [filter, setFilter] = useState("");
-	const prefix = path + useDeferredValue(filter);
+	const prefix = path + useDeferredValue(filter).replace(/^\/+/, "");
 	const query = useInfiniteQuery(
 		listBucketObjects,
 		{ resourceId: resource.id, environmentId, prefix, pageSize: OBJECT_PAGE_SIZE, pageToken: "" },
@@ -203,6 +206,7 @@ export function ObjectBrowser({
 			<ObjectDrawer
 				resourceId={resource.id}
 				environmentId={environmentId}
+				canDelete={canDelete}
 				objectKey={objectKey}
 				entry={open?.kind === "object" ? open : undefined}
 				previous={around.previous}

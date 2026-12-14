@@ -24,7 +24,7 @@ export function DeleteResourceDialog({
 	const running = resource.environmentStatuses.length > 0 ? "It is running. " : "";
 	const text =
 		resource.type === ResourceType.BUCKET
-			? "Deletes the bucket and its objects."
+			? "Deletes the bucket and its objects in every environment. This can't be undone."
 			: `${running}Deleting it stops its compute right away and releases its domains in every environment. Its logs, metrics and traces may stay queryable for a while. This can't be undone.`;
 	return (
 		<ConfirmDeleteDialog

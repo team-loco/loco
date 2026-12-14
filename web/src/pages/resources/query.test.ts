@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
 import { ResourceFacetsSchema, ResourceOrder, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 
-import type { ServiceDraft } from "@/lib/drafts";
+import type { Draft, ServiceDraft } from "@/lib/drafts";
 
 import { resourcesOrder, shownDrafts, statusCounts, statusInput } from "./query";
 import { ALL, DRAFT, NOT_DEPLOYED } from "./table";
@@ -55,7 +55,7 @@ describe("statusCounts", () => {
 });
 
 describe("shownDrafts", () => {
-	const drafts = [
+	const drafts: { draft: Draft; regions: string[] }[] = [
 		{ draft: draft("web"), regions: ["us-va-1"] },
 		{ draft: draft("queue"), regions: ["us-ca-1"] },
 	];
@@ -74,6 +74,18 @@ describe("shownDrafts", () => {
 		expect(shownDrafts(drafts, { ...everything, status: NOT_DEPLOYED })).toEqual([]);
 		expect(shownDrafts(drafts, { ...everything, type: "database" })).toEqual([]);
 		expect(names(shownDrafts(drafts, { ...everything, type: "service" }))).toEqual(["web", "queue"]);
+	});
+
+	test("are listed under their own type: a bucket draft under bucket, never under service", () => {
+		const bucketDraft = {
+			draft: { type: "bucket" as const, id: "d-media", name: "media", slug: "media", createdMs: 1, edits: {} },
+			regions: [],
+		};
+		const mixed = [...drafts, bucketDraft];
+		expect(names(shownDrafts(mixed, { ...everything, type: "bucket" }))).toEqual(["media"]);
+		expect(names(shownDrafts(mixed, { ...everything, type: "service" }))).toEqual(["web", "queue"]);
+		expect(names(shownDrafts(mixed, everything))).toEqual(["web", "queue", "media"]);
+		expect(shownDrafts(mixed, { ...everything, type: "job" })).toEqual([]);
 	});
 
 	test("match a region filter and a region search by the regions given, none by default", () => {

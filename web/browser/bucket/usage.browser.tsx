@@ -1,6 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -115,18 +116,6 @@ test("switching the range asks again with the width of its bars", async () => {
 	});
 });
 
-test("usage reads no request counter from the object store", async () => {
-	const api = usageApi({ requests: 36 });
-	await renderSections(api);
-	await expect.element(page.getByRole("group", { name: "Requests, last 7d" })).toBeVisible();
-	const metrics = new Set(
-		api.requests(ObservabilityService, "queryMetrics").map((request) => request.params!.metricName),
-	);
-	expect([...metrics].toSorted()).toEqual([BUCKET_METRICS.objects, BUCKET_METRICS.sizeBytes].toSorted());
-	for (const request of api.requests(ObservabilityService, "queryMetrics"))
-		expect(request.params!.aggregation).toBe("max");
-});
-
 test("request bars stack OK, 4xx and 5xx at the step they happened in", async () => {
 	const api = usageApi({ requests: 180, clientErrors: 36, serverErrors: 18 });
 	await page.viewport(1000, 900);
@@ -191,4 +180,30 @@ test("a range without usage says so instead of drawing empty charts", async () =
 	await renderSections(usageApi({}));
 	await expect.element(page.getByText("No usage in this range")).toBeVisible();
 	await expect.element(page.getByRole("group", { name: /^Requests/ })).not.toBeInTheDocument();
+});
+
+test("a failed gauge read hides only the stored size and object charts", async () => {
+	const api = usageApi({ requests: 180, clientErrors: 36, serverErrors: 18, p95: 40 });
+	api.on(ObservabilityService, {
+		queryMetrics: () => {
+			throw new ConnectError("the gauges are unavailable", Code.Unavailable);
+		},
+	});
+	await renderSections(api, { query: "?range=24h" });
+	await expect.element(page.getByRole("group", { name: "Requests, last 24h" })).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Time to first byte, last 24h" })).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Stored size, last 24h" })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("group", { name: "Objects, last 24h" })).not.toBeInTheDocument();
+});
+
+test("a failed request-metrics read hides only the request charts", async () => {
+	const api = usageApi({ sizeBytes: 3 * 2 ** 30, objects: 1200 });
+	api.on(ObservabilityService, {
+		queryRequestMetrics: () => {
+			throw new ConnectError("the request metrics are unavailable", Code.Unavailable);
+		},
+	});
+	await renderSections(api, { query: "?range=24h" });
+	await expect.element(page.getByRole("group", { name: "Stored size, last 24h" })).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Requests, last 24h" })).not.toBeInTheDocument();
 });

@@ -52,15 +52,15 @@ function baseline(resource: Resource, environmentId: string): BucketForm {
 }
 
 /** What is wrong with the size limit text, or null; a limit that was set can be changed but not removed. */
-function sizeProblem(text: string, base: string): string | null {
+function sizeProblem(text: string): string | null {
 	const typed = text.trim();
-	if (typed === base) return null;
 	if (typed === "") return "A limit can't be removed here. Set another size, or remove it with loco.yaml.";
 	return parseMaxSize(typed) === null ? "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti." : null;
 }
 
-function limitHint(own: string, effective: bigint | undefined): string {
+function limitHint(own: string, effective: bigint | undefined, loading: boolean): string {
 	if (own !== "") return "Such as 500Mi, 10Gi or 2Ti.";
+	if (loading) return "Checking the platform's limit.";
 	return effective === undefined
 		? "Such as 500Mi, 10Gi or 2Ti. The bucket has no limit of its own."
 		: `The bucket has no limit of its own; the platform's limit of ${formatBinary(Number(effective))} applies.`;
@@ -102,8 +102,10 @@ export function BucketSettingsView({
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description.trim() !== base.description;
 	const rulesEdited = !sameRules(form.rules, base.rules);
-	const sizeEdited = form.maxSize.trim() !== base.maxSize;
-	const sizeError = sizeProblem(form.maxSize, base.maxSize);
+	const typedBytes = parseMaxSize(form.maxSize);
+	const ownLimit = configuredBucket(resource, environmentId)?.maxSizeBytes;
+	const sizeEdited = form.maxSize.trim() !== base.maxSize && (typedBytes === null || typedBytes !== ownLimit);
+	const sizeError = sizeEdited ? sizeProblem(form.maxSize) : null;
 	const names = [
 		...(nameEdited ? ["Name"] : []),
 		...(descriptionEdited ? ["Description"] : []),
@@ -119,7 +121,7 @@ export function BucketSettingsView({
 		blocked = "Fix the highlighted fields first.";
 
 	// What saving does to the objects stored now: rules that delete sooner, and a limit below what is stored.
-	const newLimit = sizeEdited ? parseMaxSize(form.maxSize) : null;
+	const newLimit = sizeEdited ? typedBytes : null;
 	const deletions =
 		rulesEdited && rulesValid(form.rules)
 			? deletesSooner(configuredBucket(resource, environmentId)?.expiryRules ?? [], form.rules)
@@ -182,7 +184,11 @@ export function BucketSettingsView({
 						title="Size limit"
 						hint="The most the bucket may store. A write past it is refused. Without a limit of its own, the platform's limit applies."
 					>
-						<Field label="Limit" hint={limitHint(base.maxSize, storage.limitBytes)} error={sizeError}>
+						<Field
+							label="Limit"
+							hint={limitHint(base.maxSize, storage.limitBytes, storage.limitLoading)}
+							error={sizeError}
+						>
 							<Input
 								value={form.maxSize}
 								className="max-w-48 font-mono"
@@ -191,7 +197,7 @@ export function BucketSettingsView({
 								disabled={disabled}
 								aria-invalid={sizeError !== null}
 								onChange={(e) => {
-									patch({ maxSize: e.target.value.replace(/\s/g, "") });
+									patch({ maxSize: e.target.value });
 								}}
 							/>
 						</Field>
@@ -259,7 +265,7 @@ export function BucketSettingsView({
 										Delete <InlineCode>{resource.name}</InlineCode>
 									</>
 								}
-								description="Deletes the bucket and its objects."
+								description="Deletes the bucket and its objects in every environment."
 								actionLabel="Delete resource"
 								blockedReason={canDelete ? null : NEEDS_ADMIN}
 								onAction={onDelete}

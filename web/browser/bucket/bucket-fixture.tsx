@@ -66,6 +66,7 @@ export function bucketFixture({
 			},
 		],
 	});
+	const keys = { createdMs: Date.now() - 3 * 86_400_000 };
 	const outputs = [
 		{ key: "S3_ENDPOINT", value: ENDPOINT, builtIn: true },
 		{ key: "S3_REGION", value: REGION, builtIn: true },
@@ -82,7 +83,7 @@ export function bucketFixture({
 					resourceId: "res-1",
 					resourceSlug: "uploads",
 					outputs,
-					keysCreatedAt: timestampFromMs(Date.now() - 3 * 86_400_000),
+					keysCreatedAt: timestampFromMs(keys.createdMs),
 				},
 			],
 		}),
@@ -108,7 +109,10 @@ export function bucketFixture({
 			}
 			return { resourceId: request.resourceId };
 		},
-		rotateBucketKeys: () => ({}),
+		rotateBucketKeys: () => {
+			keys.createdMs = Date.now();
+			return {};
+		},
 		revealBucketKeys: () => ({ accessKeyId: KEY_ID, secretAccessKey: "s3cr3t-value" }),
 		deleteResource: () => ({}),
 	});

@@ -10,6 +10,7 @@ import { Section } from "@/components/design/Page";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Skeleton } from "@/components/design/Skeleton";
 import { maskSecret } from "@/components/design/SecretValue";
+import { maybeTsMs } from "@/lib/time";
 import { useCopy } from "@/hooks/useCopy";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useEnvironments } from "@/hooks/useEnvironment";
@@ -69,6 +70,7 @@ export function Connection({
 	const envName = environments.find((env) => env.id === environmentId)?.name ?? "this environment";
 	const address = bucketAddress(environmentDomain(resource, environmentId));
 	const mine = query.data?.resources.find((r) => r.resourceId === resource.id);
+	const keysMadeAt = maybeTsMs(mine?.keysCreatedAt);
 	const outputs = BUCKET_KEYS.flatMap((key) => mine?.outputs.find((o) => o.key === key) ?? []);
 	return (
 		<Section
@@ -111,12 +113,17 @@ export function Connection({
 				/>
 			)}
 			{query.isPending && <Skeleton className="h-40 w-full rounded-card" />}
-			{mine !== undefined && (
+			{query.isSuccess && outputs.length === 0 && (
+				<p className="m-0 text-[13px] text-fg3">The keys appear once the bucket is ready.</p>
+			)}
+			{outputs.length > 0 && (
 				<ConnectionVariables
 					resourceSlug={resource.slug}
 					outputs={outputs}
 					showHeading={false}
-					secretValue={<SecretKey resourceId={resource.id} environmentId={environmentId} canWrite={canWrite} />}
+					secretValue={
+						<SecretKey key={keysMadeAt} resourceId={resource.id} environmentId={environmentId} canWrite={canWrite} />
+					}
 				/>
 			)}
 		</Section>

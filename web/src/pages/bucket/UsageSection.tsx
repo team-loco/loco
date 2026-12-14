@@ -11,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { BUCKET_METRICS, formatBinary } from "@/lib/bucket";
 import { formatCount } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { formatBytes, formatCompact } from "@/lib/traffic";
 
 import { USAGE_RANGES, USAGE_RANGE_VALUES, formatLatency, hasUsage, usageRows } from "./bucket-metrics";
@@ -34,6 +35,41 @@ const TRANSFER: ChartSeries[] = [
 	{ key: "bytesOut", label: "Out", color: "var(--info)" },
 	{ key: "bytesIn", label: "In", color: "var(--ok)" },
 ];
+
+interface ChartSpec {
+	title: string;
+	/** The read the chart draws from; a failed read replaces only its own charts. */
+	source: "traffic" | "size" | "objects";
+	series: ChartSeries[];
+	kind: "bars" | "lines";
+	format: (value: number) => string;
+	className: string;
+}
+
+const CHARTS: ChartSpec[] = [
+	{
+		title: "Requests",
+		source: "traffic",
+		series: REQUESTS,
+		kind: "bars",
+		format: formatCompact,
+		className: "min-[1100px]:col-span-2",
+	},
+	{
+		title: "Time to first byte",
+		source: "traffic",
+		series: FIRST_BYTE,
+		kind: "lines",
+		format: formatLatency,
+		className: "",
+	},
+	{ title: "Data transfer", source: "traffic", series: TRANSFER, kind: "lines", format: formatBytes, className: "" },
+	{ title: "Stored size", source: "size", series: STORED_SIZE, kind: "lines", format: formatBinary, className: "" },
+	{ title: "Objects", source: "objects", series: STORED_OBJECTS, kind: "lines", format: formatCount, className: "" },
+];
+
+const requestMetricsRpc = ObservabilityService.method.queryRequestMetrics;
+const metricsRpc = ObservabilityService.method.queryMetrics;
 
 const RANGE_PARAMS = { range: parseAsStringLiteral(USAGE_RANGE_VALUES).withDefault("7d") };
 
@@ -68,7 +104,6 @@ export function UsageSection({ resource, environmentId }: BucketSectionProps) {
 	});
 	const results = [traffic, size, objects];
 	const loading = results.some((result) => result.isLoading);
-	const error = results.find((result) => result.error !== null)?.error ?? null;
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));
 	const rows = usageRows(traffic.data, size.data, objects.data, stepMs, { startMs: endMs - spanMs, endMs });
 	const toggle = (
@@ -88,21 +123,14 @@ export function UsageSection({ resource, environmentId }: BucketSectionProps) {
 			))}
 		</ToggleGroup>
 	);
+	const queries = { traffic, size, objects };
+	const anyFailed = results.some((result) => result.error !== null);
 	return (
 		<Section title="Usage" actions={toggle} card={false}>
 			<StorageMeter storage={storage} />
-			{error !== null ? (
-				<div className="rounded-card bg-panel">
-					<ErrorState
-						error={error}
-						what="usage"
-						rpc={ObservabilityService.method.queryRequestMetrics}
-						onRetry={async () => await Promise.all(results.map(async (result) => await result.refetch()))}
-					/>
-				</div>
-			) : loading ? (
+			{loading ? (
 				<Skeleton role="status" aria-label="Loading usage" className="h-[230px] w-full rounded-card" />
-			) : !hasUsage(rows) ? (
+			) : !anyFailed && !hasUsage(rows) ? (
 				<div className="rounded-card bg-panel">
 					<EmptyState title="No usage in this range">
 						Charts fill in once something reads or writes the bucket.
@@ -110,47 +138,30 @@ export function UsageSection({ resource, environmentId }: BucketSectionProps) {
 				</div>
 			) : (
 				<div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2">
-					<UsageChart
-						title="Requests"
-						rows={rows}
-						series={REQUESTS}
-						kind="bars"
-						range={range}
-						format={formatCompact}
-						className="min-[1100px]:col-span-2"
-					/>
-					<UsageChart
-						title="Time to first byte"
-						rows={rows}
-						series={FIRST_BYTE}
-						kind="lines"
-						range={range}
-						format={formatLatency}
-					/>
-					<UsageChart
-						title="Data transfer"
-						rows={rows}
-						series={TRANSFER}
-						kind="lines"
-						range={range}
-						format={formatBytes}
-					/>
-					<UsageChart
-						title="Stored size"
-						rows={rows}
-						series={STORED_SIZE}
-						kind="lines"
-						range={range}
-						format={formatBinary}
-					/>
-					<UsageChart
-						title="Objects"
-						rows={rows}
-						series={STORED_OBJECTS}
-						kind="lines"
-						range={range}
-						format={formatCount}
-					/>
+					{CHARTS.map((chart) => {
+						const query = queries[chart.source];
+						return query.error === null ? (
+							<UsageChart
+								key={chart.title}
+								title={chart.title}
+								rows={rows}
+								series={chart.series}
+								kind={chart.kind}
+								range={range}
+								format={chart.format}
+								className={chart.className}
+							/>
+						) : (
+							<div key={chart.title} className={cn("rounded-card bg-panel", chart.className)}>
+								<ErrorState
+									error={query.error}
+									what={chart.title.toLowerCase()}
+									rpc={chart.source === "traffic" ? requestMetricsRpc : metricsRpc}
+									onRetry={async () => await query.refetch()}
+								/>
+							</div>
+						);
+					})}
 				</div>
 			)}
 		</Section>

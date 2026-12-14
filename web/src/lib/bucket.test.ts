@@ -56,7 +56,7 @@ test("a size limit is whole Mi, Gi or Ti of at most six digits", () => {
 	expect(parseMaxSize("10Gi")).toBe(10n * 2n ** 30n);
 	expect(parseMaxSize(" 500Mi ")).toBe(500n * 2n ** 20n);
 	expect(parseMaxSize("2Ti")).toBe(2n * 2n ** 40n);
-	for (const text of ["", "10", "10G", "1.5Gi", "10gi", "1000000Gi", "-1Gi", "10GiB"])
+	for (const text of ["", "0Gi", "0Mi", "10", "10G", "1.5Gi", "10gi", "1000000Gi", "-1Gi", "10GiB"])
 		expect(parseMaxSize(text)).toBeNull();
 });
 

@@ -1,7 +1,7 @@
 import type { BucketObject, ListBucketObjectsResponse } from "@gen/loco/resource/v1/resource_pb";
 
 import { formatBytes } from "@/lib/traffic";
-import { formatCount } from "@/lib/format";
+import { formatCount, pluralize } from "@/lib/format";
 import { maybeTsMs } from "@/lib/time";
 
 export const OBJECT_PAGE_SIZE = 50;
@@ -43,12 +43,12 @@ function objectEntry(object: BucketObject, folder: string): ObjectEntry {
 	};
 }
 
-/** The loaded pages of a folder as rows: every subfolder first, then every object, each in the order served. */
+/** The loaded pages of a folder as rows, each page's subfolders then its objects, in the order served, so loading more rows never moves the rows already shown. */
 export function listingEntries(pages: readonly ListBucketObjectsResponse[], folder: string): ObjectEntry[] {
-	const folders = pages.flatMap((page) =>
-		page.folders.map((key): ObjectEntry => ({ kind: "folder", key, name: entryName(key, folder) })),
-	);
-	return [...folders, ...pages.flatMap((page) => page.objects.map((object) => objectEntry(object, folder)))];
+	return pages.flatMap((page) => [
+		...page.folders.map((key): ObjectEntry => ({ kind: "folder", key, name: entryName(key, folder) })),
+		...page.objects.map((object) => objectEntry(object, folder)),
+	]);
 }
 
 /** The key before and after `key` among the listed objects. */
@@ -64,6 +64,13 @@ export function neighbours(entries: readonly ObjectEntry[], key: string): { prev
 /** A size as "13.3 GB (13,300,000,000 bytes)". */
 export function sizeWithBytes(bytes: bigint): string {
 	return `${formatBytes(Number(bytes))} (${formatCount(Number(bytes))} bytes)`;
+}
+
+/** How long a link made at `nowMs` works until `expiresMs`, such as "1 hour" or "15 minutes"; null when the API gave no expiry. */
+export function linkLifetime(expiresMs: number | undefined, nowMs: number): string | null {
+	if (expiresMs === undefined) return null;
+	const minutes = Math.max(1, Math.round((expiresMs - nowMs) / 60_000));
+	return minutes % 60 === 0 ? pluralize(minutes / 60, "hour") : pluralize(minutes, "minute");
 }
 
 /** The name of the last path segment of a key. */

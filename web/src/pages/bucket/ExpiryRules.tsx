@@ -3,6 +3,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/design/Button";
 import { Input } from "@/components/design/Input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/design/InputGroup";
+import { pluralize } from "@/lib/format";
 import { newRule, normalizePrefix, ruleProblems, type RuleDraft } from "@/lib/bucket-expiry";
 
 function ruleName(prefix: string): string {
@@ -10,11 +11,11 @@ function ruleName(prefix: string): string {
 }
 
 function hint(rule: RuleDraft): string {
-	const days = /^\d+$/.test(rule.days) && Number(rule.days) > 0 ? rule.days : "?";
+	const days = /^\d+$/.test(rule.days) && Number(rule.days) > 0 ? pluralize(Number(rule.days), "day") : "? days";
 	const prefix = normalizePrefix(rule.prefix);
 	return prefix === ""
-		? `Deletes every object ${days} days after it was written.`
-		: `Deletes objects under ${prefix} ${days} days after they were written.`;
+		? `Deletes every object ${days} after it was written.`
+		: `Deletes objects under ${prefix} ${days} after they were written.`;
 }
 
 /** The expiry rule list shared by the create drawer and the bucket settings; `hints` adds each rule's one-line summary. */

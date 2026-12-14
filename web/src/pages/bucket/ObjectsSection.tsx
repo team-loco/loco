@@ -4,7 +4,6 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Button } from "@/components/design/Button";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
-import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { formatBinary } from "@/lib/bucket";
 import { formatCount } from "@/lib/format";
 
@@ -30,7 +29,7 @@ export function ObjectsSection({ resource, environmentId, canWrite }: BucketSect
 	const [{ browse, path, obj }, setParams] = useQueryStates(OBJECT_PARAMS, { history: "replace" });
 	const gate = useBucketStorage(resource, environmentId);
 	const folder = folderPath(path);
-	const listing = browse !== null && canWrite;
+	const listing = browse !== null;
 	const empty = gate.objects === 0;
 	const close = (
 		<Button
@@ -50,6 +49,7 @@ export function ObjectsSection({ resource, environmentId, canWrite }: BucketSect
 					key={folder}
 					resource={resource}
 					environmentId={environmentId}
+					canDelete={canWrite}
 					path={folder}
 					objectKey={obj}
 					onPath={(next) => {
@@ -74,8 +74,6 @@ export function ObjectsSection({ resource, environmentId, canWrite }: BucketSect
 						</span>
 					</div>
 					<Button
-						disabled={!canWrite}
-						title={canWrite ? undefined : NEEDS_WRITE}
 						onClick={() => {
 							void setParams({ browse: "1" });
 						}}

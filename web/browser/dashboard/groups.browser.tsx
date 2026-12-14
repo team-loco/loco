@@ -86,8 +86,11 @@ function groupsApi(all: Resource[] = everything) {
 					type,
 					count: all.filter((r) => r.type === type).length,
 				}));
+				const start = request.pageToken === "" ? 0 : Number(request.pageToken);
+				const end = start + request.pageSize;
 				return {
-					resources: matching.slice(0, request.pageSize),
+					resources: matching.slice(start, end),
+					nextPageToken: end < matching.length ? String(end) : "",
 					totalCount: matching.length,
 					facets: request.includeFacets ? { types } : undefined,
 				};
@@ -281,7 +284,7 @@ test("deleting a bucket from its row asks for the name and says what goes", asyn
 	await page.getByRole("button", { name: "Actions for uploads", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
-	await expect.element(dialog).toMatchTextContent(/Deletes the bucket and its objects\./);
+	await expect.element(dialog).toMatchTextContent(/Deletes the bucket and its objects in every environment\./);
 	const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
 	await expect.element(confirm).toBeDisabled();
 	await dialog.getByRole("textbox").fill("uploads");
@@ -351,4 +354,79 @@ test("a type without a dashboard group shows the empty state", async () => {
 test("the card title counts the rows its groups show", async () => {
 	await setup("dashboard", desktop, groupsApi());
 	await expect.element(card()).toMatchTextContent(/^Resources\s*4/);
+});
+
+test("each group has its own pager, so services past the first page stay reachable", async () => {
+	const { api } = await setup("dashboard", desktop, groupsApi([...manyServices, job, bucket]));
+	await expect.element(card().getByRole("heading", { level: 3, name: /^Services\s*30$/ })).toBeVisible();
+	const services = page.getByRole("table", { name: "Services", exact: true });
+	await expect.element(services.getByRole("row")).toHaveLength(26);
+	const next = page.getByRole("button", { name: "Next page" }).first();
+	await expect.element(next).toBeEnabled();
+	await next.click();
+	await expect.element(services.getByText("service-29", { exact: true })).toBeVisible();
+	await expect.element(services.getByText("service-00", { exact: true })).not.toBeInTheDocument();
+	const sent = api.requests(ResourceService, "listWorkspaceResources").filter((r) => r.type === ResourceType.SERVICE);
+	expect(sent.some((r) => r.pageToken === "25" && r.pageSize === 25)).toBe(true);
+	await expect.element(page.getByRole("table", { name: "Jobs", exact: true })).toBeVisible();
+});
+
+test("a group's page size starts at its preview size and the pager offers larger ones", async () => {
+	const many = Array.from({ length: 12 }, (_, i) => bucketResource(`bkt-${String(i)}`, `bucket-${String(i)}`, ""));
+	const { api } = await setup("dashboard", desktop, groupsApi(many));
+	await expect.element(card().getByRole("heading", { level: 3, name: /^Buckets\s*12$/ })).toBeVisible();
+	const buckets = page.getByRole("table", { name: "Buckets", exact: true });
+	await expect.element(buckets.getByRole("row")).toHaveLength(11);
+	const rows = page.getByRole("group", { name: "Rows per page" }).first();
+	for (const size of ["10", "25", "50", "100"])
+		await expect.element(rows.getByRole("button", { name: size, exact: true })).toBeVisible();
+	await rows.getByRole("button", { name: "25", exact: true }).click();
+	await expect.element(buckets.getByRole("row")).toHaveLength(13);
+	expect(
+		api
+			.requests(ResourceService, "listWorkspaceResources")
+			.some((r) => r.type === ResourceType.BUCKET && r.pageSize === 25),
+	).toBe(true);
+});
+
+function saveBucketDraft() {
+	localStorage.setItem(
+		draftsKey("org-1", "wks-1", "env-1"),
+		JSON.stringify([
+			{ id: "draft-b", name: "draft-bucket", slug: "draft-bucket", type: "bucket", createdMs: Date.now(), edits: {} },
+		]),
+	);
+}
+
+test("a bucket draft shows under Buckets, not Services", async () => {
+	saveBucketDraft();
+	await setup("dashboard", desktop, groupsApi([]));
+	await expect
+		.element(page.getByRole("table", { name: "Buckets", exact: true }).getByText("draft-bucket"))
+		.toBeVisible();
+	await expect.element(card().getByRole("heading", { level: 3, name: /^Buckets\s*1$/ })).toBeVisible();
+	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
+});
+
+test("the bucket type filter lists bucket drafts and the service type filter does not", async () => {
+	saveBucketDraft();
+	await setup("dashboard", desktop, groupsApi([]), "?env=production&type=bucket");
+	await expect
+		.element(page.getByRole("table", { name: "Buckets", exact: true }).getByText("draft-bucket"))
+		.toBeVisible();
+});
+
+test("the service type filter leaves a bucket draft out", async () => {
+	saveBucketDraft();
+	await setup("dashboard", desktop, groupsApi([]), "?env=production&type=service");
+	await expect.element(page.getByText("No resources match")).toBeVisible();
+	await expect.element(page.getByText("draft-bucket")).not.toBeInTheDocument();
+});
+
+test("Browse objects in a bucket's row menu opens the bucket with its browser open", async () => {
+	const { router } = await setup("dashboard", desktop, groupsApi());
+	await page.getByRole("button", { name: "Actions for uploads", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Browse objects", exact: true }).click();
+	expect(router.state.location.pathname).toMatch(/\/resource\/bkt-1$/);
+	expect(new URLSearchParams(router.state.location.search).get("browse")).toBe("1");
 });

@@ -74,7 +74,10 @@ export function bucketApi(stored: StoredObject[], gauges?: { objects: number; si
 	const api = new FakeApi();
 	api.on(ResourceService, {
 		listBucketObjects: (request) => listPage(stored, request),
-		getBucketObjectURL: (request) => ({ url: `https://s3.test/${request.key}?signature=abc` }),
+		getBucketObjectURL: (request) => ({
+			url: `https://s3.test/${request.key}?signature=abc`,
+			expiresAt: timestampFromMs(Date.now() + 3_600_000),
+		}),
 		deleteBucketObject: (request) => {
 			const at = stored.findIndex((object) => object.key === request.key);
 			if (at !== -1) stored.splice(at, 1);

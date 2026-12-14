@@ -252,7 +252,7 @@ function BucketActions({ row }: { row: ResourceRow }) {
 	const address = bucketAddress(domain);
 	const endpoint = regionEndpoint(domain);
 	const envSlug = env?.slug ?? null;
-	const objects = resourcePath(orgId, workspaceId, resource.id, { env: envSlug });
+	const objects = resourcePath(orgId, workspaceId, resource.id, { env: envSlug, browse: "1" });
 	const settings = resourcePath(orgId, workspaceId, resource.id, { tab: "settings", env: envSlug });
 	return (
 		<ResourceRowMenu resource={resource} workspaceId={workspaceId}>

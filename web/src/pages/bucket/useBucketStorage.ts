@@ -2,7 +2,7 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
+import { currentDeploymentOptions } from "@/hooks/useWorkspaceDeployments";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { BUCKET_METRICS, configuredBucket, latestGauge } from "@/lib/bucket";
 import { getBucketSpec } from "@/lib/deployment-utils";
@@ -15,8 +15,10 @@ export interface BucketStorage {
 	loading: boolean;
 	sizeBytes: number | undefined;
 	objects: number | undefined;
-	/** The size limit in force: the bucket's own, else the one its current deployment carries; undefined while neither is known. */
+	/** The size limit in force: the bucket's own, else the one its current deployment carries; undefined when neither is known. */
 	limitBytes: bigint | undefined;
+	/** Whether the limit may still come from the current deployment, which is loading. */
+	limitLoading: boolean;
 }
 
 /** The bucket's stored size and object count from its usage gauges, and the size limit in force. */
@@ -34,12 +36,28 @@ export function useBucketStorage(resource: Resource, environmentId: string): Buc
 			}),
 		),
 	});
-	const [deployments] = useCurrentDeployments([resource], environmentId);
-	const deployed = deployments?.flatMap((d) => getBucketSpec(d)?.maxSizeBytes ?? []).at(0);
+	const own = configuredBucket(resource, environmentId)?.maxSizeBytes;
+	const deploymentIds = new Set(
+		resource.environmentStatuses
+			.filter((status) => status.environmentId === environmentId)
+			.flatMap((status) => status.regions.map((region) => region.deploymentId))
+			.filter((id) => id !== ""),
+	);
+	const deployments = useQueries({
+		queries: [...deploymentIds].map((id) => ({
+			...currentDeploymentOptions(transport, id),
+			enabled: own === undefined,
+		})),
+	});
+	const deployed = deployments.flatMap((query) => {
+		const deployment = query.data?.deployment;
+		return deployment === undefined ? [] : (getBucketSpec(deployment)?.maxSizeBytes ?? []);
+	})[0];
 	return {
 		loading: size?.isLoading === true || objects?.isLoading === true,
 		sizeBytes: latestGauge(size?.data),
 		objects: latestGauge(objects?.data),
-		limitBytes: configuredBucket(resource, environmentId)?.maxSizeBytes ?? deployed,
+		limitBytes: own ?? deployed,
+		limitLoading: own === undefined && deployments.some((query) => query.isPending),
 	};
 }

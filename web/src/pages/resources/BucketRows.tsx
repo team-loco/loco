@@ -1,31 +1,44 @@
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
-import { Link, useNavigate } from "react-router";
+import { useMemo, type ReactElement } from "react";
+import { useLocation, useNavigate } from "react-router";
 
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
-import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { resourcePath } from "@/lib/routes";
 
-import { latencyLabel, objectsLabel, rateLabel, sizeLabel } from "./bucket-row";
-import { plainCells, Regions, ResourceCellContext, useCells } from "./cells";
+import { latencyLabel, rateLabel } from "./bucket-row";
+import {
+	BucketSizeCell,
+	NameCell,
+	plainCells,
+	Regions,
+	ResourceCellContext,
+	rowPath,
+	StatusCell,
+	UsageText,
+	useCells,
+} from "./cells";
 import { GroupHeading } from "./GroupHeading";
+import { GroupPager } from "./GroupPager";
 import { RowActions } from "./RowActions";
 import type { ResourceGroup } from "./query";
-import { buildRows, environmentBucketIds, regionNames, serverSorting, type ResourceRow } from "./table";
+import {
+	buildRows,
+	environmentBucketIds,
+	GROUP_PAGE_SIZES,
+	isDraftRow,
+	regionNames,
+	rowName,
+	serverSorting,
+	type DraftRow,
+	type ListRow,
+} from "./table";
 import { useBucketUsage } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
 const DASH = <span className="text-fg4">—</span>;
-
-function UsageText({ text, className }: { text: string; className: string }) {
-	const { buckets } = useCells();
-	if (buckets.loading) return <Skeleton className="h-3 w-14" />;
-	return text === "—" ? DASH : <CellText text={text} className={className} />;
-}
 
 function RequestsCell({ id }: { id: string }) {
 	const { buckets } = useCells();
@@ -42,53 +55,33 @@ function RequestsCell({ id }: { id: string }) {
 	);
 }
 
-function SizeCell({ id }: { id: string }) {
-	const { buckets } = useCells();
-	const usage = buckets.usage.get(id);
-	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<UsageText text={sizeLabel(usage)} className="font-mono text-[12.5px] text-foreground" />
-			<CellText text={objectsLabel(usage)} className="text-[12px] text-fg3" />
-		</div>
-	);
-}
-
-function NameCell({ resource }: { resource: Resource }) {
-	const { orgId, workspaceId } = useCells();
-	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<CellText
-				text={resource.name}
-				render={<Link to={resourcePath(orgId, workspaceId, resource.id)} />}
-				className="text-[14.5px] font-medium text-foreground"
-			/>
-			<CellText text={resource.description ?? ""} className="text-[12.5px] text-fg3" />
-		</div>
-	);
-}
-
 function LatencyCell({ id }: { id: string }) {
 	const { buckets } = useCells();
 	return <UsageText text={latencyLabel(buckets.usage.get(id))} className="font-mono text-[12.5px] text-foreground" />;
 }
 
-function columns(environment: Environment): DataColumn<ResourceRow>[] {
+/** A usage cell of a bucket's row; a draft has no usage. */
+function UsageOf({ row, children }: { row: ListRow; children: (id: string) => ReactElement }) {
+	return isDraftRow(row) ? DASH : children(row.resource.id);
+}
+
+function columns(): DataColumn<ListRow>[] {
 	return [
 		{
 			id: "status",
 			header: "Status",
 			size: 120,
-			accessorFn: (row) => row.cells.get(environment.id)?.status,
+			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.size),
 			meta: { fit: true, label: "Status" },
-			cell: ({ row }) => <ResourceStatusBadge status={row.original.cells.get(environment.id)?.status} />,
+			cell: ({ row }) => <StatusCell row={row.original} />,
 		},
 		{
 			id: "name",
 			header: "Bucket",
 			size: 230,
-			accessorFn: (row) => row.resource.name,
+			accessorFn: rowName,
 			meta: { primary: true },
-			cell: ({ row }) => <NameCell resource={row.original.resource} />,
+			cell: ({ row }) => <NameCell row={row.original} />,
 		},
 		{
 			id: "regions",
@@ -104,7 +97,7 @@ function columns(environment: Environment): DataColumn<ResourceRow>[] {
 			size: 220,
 			enableSorting: false,
 			meta: { grow: true },
-			cell: ({ row }) => <RequestsCell id={row.original.resource.id} />,
+			cell: ({ row }) => <UsageOf row={row.original}>{(id) => <RequestsCell id={id} />}</UsageOf>,
 		},
 		{
 			id: "size",
@@ -112,7 +105,7 @@ function columns(environment: Environment): DataColumn<ResourceRow>[] {
 			size: 120,
 			enableSorting: false,
 			meta: { fit: true },
-			cell: ({ row }) => <SizeCell id={row.original.resource.id} />,
+			cell: ({ row }) => <UsageOf row={row.original}>{(id) => <BucketSizeCell id={id} />}</UsageOf>,
 		},
 		{
 			id: "latency",
@@ -120,7 +113,7 @@ function columns(environment: Environment): DataColumn<ResourceRow>[] {
 			size: 110,
 			enableSorting: false,
 			meta: { fit: true },
-			cell: ({ row }) => <LatencyCell id={row.original.resource.id} />,
+			cell: ({ row }) => <UsageOf row={row.original}>{(id) => <LatencyCell id={id} />}</UsageOf>,
 		},
 		{
 			id: "actions",
@@ -131,18 +124,21 @@ function columns(environment: Environment): DataColumn<ResourceRow>[] {
 	];
 }
 
-/** The first buckets matching the view with their status, region, request rate, size and latency; nothing while there are none. */
+/** The buckets matching the view, and its bucket drafts, with their status, region, request rate, size and latency; nothing while there are none. */
 export function BucketsGroup({
 	view,
 	environment,
 	group,
+	drafts,
 }: {
 	view: ResourceView;
 	environment: Environment;
 	group: ResourceGroup;
+	drafts: DraftRow[];
 }) {
 	const { orgId, workspaceId, environments } = view.cells;
 	const navigate = useNavigate();
+	const { search } = useLocation();
 	const { query: listed, resources, total } = group;
 	const rows = buildRows(
 		resources,
@@ -152,27 +148,43 @@ export function BucketsGroup({
 	);
 	const usage = useBucketUsage(workspaceId, environment.id, environmentBucketIds(rows, environment.id));
 	const sorting = [view.state.sort];
+	const data: ListRow[] = [...rows, ...(group.pager.page === 0 ? drafts : [])];
+	const cols = useMemo(() => columns(), []);
 	const table = useDataTable("dashboard-buckets", {
-		columns: columns(environment),
-		data: rows,
-		getRowId: (row) => row.resource.id,
+		columns: cols,
+		data,
+		getRowId: (row) => (isDraftRow(row) ? row.draft.id : row.resource.id),
 		...serverSorting(sorting, (sort) => void view.setState({ sort, page: null })),
 	});
 	if (listed.error !== null)
 		return <ErrorState error={listed.error} what="the buckets" rpc={listWorkspaceResources} onRetry={listed.refetch} />;
-	const loading = listed.isPending;
-	if (!loading && rows.length === 0) return null;
+	const loading = listed.isPending && !view.draftsOnly;
+	if (!loading && data.length === 0) return null;
 	return (
 		<ResourceCellContext value={plainCells(view.cells, usage)}>
-			<GroupHeading kind="bucket" count={loading ? undefined : total} orgId={orgId} workspaceId={workspaceId} />
+			<GroupHeading
+				kind="bucket"
+				count={loading ? undefined : (total ?? 0) + drafts.length}
+				orgId={orgId}
+				workspaceId={workspaceId}
+			/>
 			<DataTable
 				table={table}
 				label="Buckets"
 				loading={loading}
 				rowAction="navigate"
 				onRowClick={(row) => {
-					void navigate(resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }));
+					void navigate(
+						isDraftRow(row.original)
+							? rowPath(row.original, orgId, workspaceId, search)
+							: resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }),
+					);
 				}}
+			/>
+			<GroupPager
+				group={group}
+				defaultSize={GROUP_PAGE_SIZES.bucket}
+				extra={group.pager.page === 0 ? drafts.length : 0}
 			/>
 		</ResourceCellContext>
 	);

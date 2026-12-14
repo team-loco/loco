@@ -1,5 +1,6 @@
 import { createConnectQueryKey, useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
+import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, LinkIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import {
@@ -12,13 +13,14 @@ import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { useCopy } from "@/hooks/useCopy";
+import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { toastConnectError } from "@/lib/error-handler";
-import { formatDateTime, formatRelative } from "@/lib/time";
+import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { ObjectIcon } from "./ObjectIcon";
-import { type ObjectEntry, baseName, sizeWithBytes } from "./object-path";
+import { type ObjectEntry, baseName, linkLifetime, sizeWithBytes } from "./object-path";
 
 const COPY_KEY = "link";
 
@@ -31,10 +33,11 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 	);
 }
 
-/** One object of a bucket: its key, size and time, a link that works for an hour, and deleting it. */
+/** One object of a bucket: its key, size and time, a signed link, and deleting it. */
 export function ObjectDrawer({
 	resourceId,
 	environmentId,
+	canDelete,
 	objectKey,
 	entry,
 	previous,
@@ -45,6 +48,8 @@ export function ObjectDrawer({
 }: {
 	resourceId: string;
 	environmentId: string;
+	/** Whether the caller can delete objects, which needs write access; a link needs read. */
+	canDelete: boolean;
 	/** The open object's key; null keeps the drawer closed. */
 	objectKey: string | null;
 	/** The listed object with that key, when it is among the loaded entries. */
@@ -67,17 +72,26 @@ export function ObjectDrawer({
 	const request = { resourceId, environmentId, key };
 
 	const download = async () => {
+		// The window opens in the click, before the link is made, so a browser does not block it.
+		const target = window.open("about:blank", "_blank");
 		try {
 			const { url } = await link.mutateAsync(request);
-			window.open(url, "_blank", "noopener,noreferrer");
+			if (target === null) {
+				window.open(url, "_blank", "noopener,noreferrer");
+				return;
+			}
+			target.opener = null;
+			target.location.replace(url);
 		} catch (error) {
+			target?.close();
 			toastConnectError(error, "Couldn't create a link to download this object");
 		}
 	};
 	const copyLink = async () => {
 		try {
-			const { url } = await link.mutateAsync(request);
-			copy(COPY_KEY, url, "Copied a link that works for one hour");
+			const { url, expiresAt } = await link.mutateAsync(request);
+			const lifetime = linkLifetime(maybeTsMs(expiresAt), Date.now());
+			copy(COPY_KEY, url, lifetime === null ? "Copied a link" : `Copied a link that works for ${lifetime}`);
 		} catch (error) {
 			toastConnectError(error, "Couldn't create a link to this object");
 		}
@@ -92,9 +106,18 @@ export function ObjectDrawer({
 		toast.success(`Deleted ${name}`);
 		setConfirming(false);
 		onClose();
-		await queryClient.invalidateQueries({
-			queryKey: createConnectQueryKey({ schema: listBucketObjects, cardinality: undefined, transport }),
-		});
+		await Promise.all([
+			queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: listBucketObjects, cardinality: undefined, transport }),
+			}),
+			queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({
+					schema: ObservabilityService.method.queryMetrics,
+					cardinality: undefined,
+					transport,
+				}),
+			}),
+		]);
 	};
 	return (
 		<>
@@ -164,7 +187,7 @@ export function ObjectDrawer({
 						</dl>
 						<section className="flex flex-col gap-2">
 							<h3 className="m-0 text-[13px] font-normal text-fg3">Link</h3>
-							<span className="text-[13px]">A signed link that works for one hour</span>
+							<span className="text-[13px]">A signed link that expires on its own</span>
 							<Button
 								variant="outline"
 								size="sm"
@@ -185,6 +208,8 @@ export function ObjectDrawer({
 							variant="destructive-outline"
 							size="sm"
 							className="self-start"
+							disabled={!canDelete}
+							title={canDelete ? undefined : NEEDS_WRITE}
 							onClick={() => {
 								setConfirming(true);
 							}}

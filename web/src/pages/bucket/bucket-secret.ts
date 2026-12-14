@@ -8,6 +8,7 @@ import { toastConnectError } from "@/lib/error-handler";
 export function useSecretKey(resourceId: string, environmentId: string) {
 	const [shown, setShown] = useState(false);
 	const reveal = useMutation(revealBucketKeys, {
+		gcTime: 0,
 		onSuccess: () => {
 			setShown(true);
 		},

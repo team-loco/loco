@@ -112,19 +112,24 @@ test("an object opens a drawer with its key, size and time and steps to its neig
 	await expect.element(drawer.getByRole("button", { name: "Next object" })).toBeDisabled();
 });
 
-test("Download and Copy link ask the API for a link that works for an hour", async () => {
+test("Download opens its window in the click and sends it to the link, and Copy link says how long the link works", async () => {
 	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
-	const open = vi.spyOn(window, "open").mockReturnValue(null);
+	const replace = vi.fn();
+	const popup = { opener: {}, location: { replace }, close: vi.fn() } as unknown as Window;
+	const open = vi.spyOn(window, "open").mockReturnValue(popup);
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
 	const drawer = page.getByRole("dialog");
 	await drawer.getByRole("button", { name: "Download" }).click();
-	await expect.poll(() => open.mock.calls.length).toBe(1);
-	expect(open.mock.calls[0]?.[0]).toBe("https://s3.test/readme.txt?signature=abc");
+	await expect.poll(() => replace.mock.calls.length).toBe(1);
+	expect(open).toHaveBeenCalledTimes(1);
+	expect(open.mock.calls[0]?.[0]).toBe("about:blank");
+	expect(replace).toHaveBeenCalledWith("https://s3.test/readme.txt?signature=abc");
+	expect(popup.opener).toBeNull();
 	await drawer.getByRole("button", { name: "Copy link" }).click();
 	await expect.poll(() => copy.mock.calls.length).toBe(1);
 	expect(copy).toHaveBeenCalledWith("https://s3.test/readme.txt?signature=abc");
-	await expect.element(page.getByText("Copied a link that works for one hour")).toBeVisible();
+	await expect.element(page.getByText("Copied a link that works for 1 hour")).toBeVisible();
 	expect(api.requests(ResourceService, "getBucketObjectURL")).toEqual([
 		expect.objectContaining({ resourceId: "res-bucket", environmentId: "env-1", key: "readme.txt" }),
 		expect.objectContaining({ key: "readme.txt" }),
@@ -163,9 +168,33 @@ test("an empty bucket says there are no objects", async () => {
 	expect(page.getByRole("row", { name: /^Details for/ }).elements()).toHaveLength(0);
 });
 
-test("without write access Browse objects stays off", async () => {
+test("a reader browses objects and gets links, and cannot delete", async () => {
 	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
-	await renderSections(api, { canWrite: false, query: "?browse=1" });
-	await expect.element(page.getByRole("button", { name: "Browse objects" })).toBeDisabled();
-	expect(api.requests(ResourceService, "listBucketObjects")).toHaveLength(0);
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	await renderSections(api, { canWrite: false });
+	await page.getByRole("button", { name: "Browse objects" }).click();
+	await page.getByRole("row", { name: "Details for readme.txt" }).click();
+	const drawer = page.getByRole("dialog");
+	await expect.element(drawer.getByRole("button", { name: "Delete object" })).toBeDisabled();
+	await drawer.getByRole("button", { name: "Copy link" }).click();
+	await expect.poll(() => copy.mock.calls.length).toBe(1);
+	expect(api.requests(ResourceService, "listBucketObjects")).not.toHaveLength(0);
+	expect(api.requests(ResourceService, "deleteBucketObject")).toHaveLength(0);
+});
+
+test("a leading slash in the filter is dropped before the prefix is sent", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { query: "?browse=1" });
+	await page.getByRole("textbox", { name: "Filter this folder" }).fill("/rea");
+	await expect.poll(() => requestedPrefixes(api).at(-1)).toBe("rea");
+});
+
+test("deleting an object refreshes the stored size and count", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(0);
+	const before = api.requests(ObservabilityService, "queryMetrics").length;
+	await page.getByRole("dialog").getByRole("button", { name: "Delete object" }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete object" }).click();
+	await expect.poll(() => api.requests(ObservabilityService, "queryMetrics").length).toBeGreaterThan(before);
 });

@@ -1,6 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { skipToken, useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
+import { useState } from "react";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	ResourceOrder,
@@ -51,16 +52,16 @@ export interface DraftFilter {
 	type?: string;
 }
 
-/** The drafts a filter shows: drafts are services with no status, matched by name, image and regions. */
+/** The drafts a filter shows: a draft is a service or a bucket with no status, matched by name, image and regions. */
 export function shownDrafts<T extends { draft: Draft }>(
 	drafts: readonly T[],
 	filter: DraftFilter,
 	regions: (draft: T) => readonly string[] = () => [],
 ): T[] {
 	if (filter.status !== ALL && filter.status !== DRAFT) return [];
-	if (filter.type !== undefined && filter.type !== ALL && filter.type !== "service") return [];
 	const q = filter.query.trim().toLowerCase();
 	return drafts.filter((d) => {
+		if (filter.type !== undefined && filter.type !== ALL && filter.type !== d.draft.type) return false;
 		const names = regions(d);
 		if (filter.region !== ALL && !names.includes(filter.region)) return false;
 		return q === "" || [d.draft.name, ...draftSearchFields(d.draft), ...names].some((f) => f.toLowerCase().includes(q));
@@ -125,13 +126,35 @@ export function useResourceList(
 	return { listed, pager };
 }
 
-/** One type's first page of resources with that type's own total, polled like the resources list; nothing while not wanted. */
 export type ResourceGroup = ReturnType<typeof useResourceGroup>;
 
-export function useResourceGroup(input: ResourcesInput, wanted: boolean) {
-	const query = useConnectQuery(listWorkspaceResources, wanted ? { ...input, includeTotalCount: true } : skipToken, {
-		placeholderData: keepPreviousData,
-		refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
+/**
+ * One type's page of resources with that type's own total and its own pager, polled like the resources list; nothing while not wanted.
+ * The page and page size belong to the group, which goes back to the first page when `input` changes.
+ */
+export function useResourceGroup(input: ResourcesInput, wanted: boolean, defaultSize: number) {
+	const resetKey = JSON.stringify(input);
+	const [paging, setPaging] = useState({ key: resetKey, tokens: [] as string[], size: defaultSize });
+	const { tokens, size } = paging.key === resetKey ? paging : { tokens: [] as string[], size: paging.size };
+	const query = useConnectQuery(
+		listWorkspaceResources,
+		wanted ? { ...input, pageSize: size, pageToken: tokens.at(-1) ?? "", includeTotalCount: true } : skipToken,
+		{
+			placeholderData: keepPreviousData,
+			refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
+		},
+	);
+	const pager = tokenPager(tokens, query.data?.nextPageToken ?? "", (next) => {
+		if (!query.isPlaceholderData) setPaging({ key: resetKey, tokens: next ?? [], size });
 	});
-	return { query, resources: query.data?.resources ?? [], total: query.data?.totalCount };
+	return {
+		query,
+		resources: query.data?.resources ?? [],
+		total: query.data?.totalCount,
+		pager,
+		size,
+		setSize: (next: number) => {
+			setPaging({ key: resetKey, tokens: [], size: next });
+		},
+	};
 }
