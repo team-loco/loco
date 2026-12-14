@@ -353,13 +353,14 @@ controller:
     readOnlyRootFilesystem: true
 
   # @schema skipProperties
+  # The controller caches every Placement, about 2.5 KB each: 235 MiB with 100,000 buckets.
   resources:
     requests:
       cpu: 150m
       memory: 128Mi
     limits:
       cpu: "2"
-      memory: 256Mi
+      memory: 1Gi
 
 # The cluster's shared S3 store: one RustFS pool that holds every bucket placed on this cluster,
 # served at <bucket>.s3.<global.region>.<apps domain>. Point the DNS wildcard *.s3.<region>.<apps
