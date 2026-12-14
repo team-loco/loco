@@ -24,7 +24,7 @@ test("incident logs, public URL copy and telemetry links stay scoped to the reso
 	});
 	await renderResource(fixture);
 	const incident = page.elementLocator(document.querySelector('section[aria-labelledby="incident-title"]')!);
-	await expect.element(incident.getByRole("link", { name: "View logs", exact: true })).toBeVisible();
+	await expect.element(incident.getByRole("link", { name: "Open in Logs", exact: true })).toBeVisible();
 	await expect.element(incident.getByLabelText(`Last log lines in ${WEST}`, { exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Copy resource URL", exact: true }).click();
 	expect(copy).toHaveBeenLastCalledWith("https://web.apps.example.test");

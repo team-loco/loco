@@ -101,12 +101,15 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	await userEvent.keyboard("{Escape}");
 });
 
-test("an old failure with a removed replica shows bounded before/after logs without invented diagnostics", async () => {
+test("an old failure with a removed replica shows its bounded logs without invented diagnostics", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true, removed: true });
 	await renderProgress(f);
 	await expect.element(page.getByText(/^Serving deployment v1 in us-ca-1, deployed /)).toBeVisible();
 	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
-	const link = page.getByRole("link", { name: "View logs", exact: true });
+	const incident = page.elementLocator(
+		page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!,
+	);
+	const link = incident.getByRole("link", { name: "Open in Logs", exact: true });
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("q")).toBe("replica:progress-new-1");
 	expect(Number(query.get("at"))).toBe(at);
@@ -115,27 +118,17 @@ test("an old failure with a removed replica shows bounded before/after logs with
 	for (const text of ["Process exited with code 1", "Since", "Affected regions"])
 		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Exit code", { exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByText("Before failure", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("After failure", { exact: true })).toBeVisible();
-	const incident = page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!;
-	const preview = incident.querySelector('[data-slot="incident-log"]')!;
-	expect(preview.textContent.indexOf("Before failure")).toBeLessThan(preview.textContent.indexOf("After failure"));
+	await expect
+		.element(incident.getByRole("table", { name: "Last log lines in us-ca-1", exact: true }))
+		.toMatchTextContent("After failure");
 	const requests = f.api.requests(ObservabilityService, "queryLogs");
-	expect(requests).toHaveLength(2);
-	for (const r of requests) {
-		expect(r).toMatchObject({
-			scope: { environmentId: "env-1", resourceIds: ["res-0"] },
-			params: { query: "replica:progress-new-1" },
-		});
-		expect(Number(r.params!.startTime!.seconds) * 1000).toBeGreaterThanOrEqual(Math.floor((at - 300000) / 1000) * 1000);
-		expect(Number(r.params!.endTime!.seconds) * 1000).toBeLessThanOrEqual(at + 300000);
-	}
-	expect(Math.min(...requests.map((r) => Number(r.params!.startTime!.seconds) * 1000))).toBe(
-		Math.floor((at - 300000) / 1000) * 1000,
-	);
-	expect(Math.max(...requests.map((r) => Number(r.params!.endTime!.seconds) * 1000))).toBe(
-		Math.floor((at + 300000) / 1000) * 1000,
-	);
+	expect(requests).toHaveLength(1);
+	expect(requests[0]).toMatchObject({
+		scope: { environmentId: "env-1", resourceIds: ["res-0"] },
+		params: { query: "replica:progress-new-1" },
+	});
+	expect(Number(requests[0]!.params!.startTime!.seconds) * 1000).toBe(Math.floor((at - 300000) / 1000) * 1000);
+	expect(Number(requests[0]!.params!.endTime!.seconds) * 1000).toBe(Math.floor((at + 300000) / 1000) * 1000);
 	await page.getByRole("button", { name: "Roll back", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Roll back progress-ui", exact: true });
 	await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
@@ -338,4 +331,48 @@ test("a mounted failure preview follows a newer watched problem and requests its
 				.some((request) => Number(request.params!.startTime?.seconds) * 1000 === latestFailure - 5 * 60000),
 		)
 		.toBe(true);
+});
+
+test("a failing rollout keeps its log lines on screen while newer lines load", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const f = progressFixture(DeploymentStatus.FAILED);
+	f.current.status = DeploymentStatus.DEPLOYING;
+	f.current.placements[0]!.status = PlacementStatus.DEPLOYING;
+	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
+	const newer = f.api.hold<never>();
+	f.api.on(ObservabilityService, {
+		queryLogs: async () => {
+			if (f.api.requests(ObservabilityService, "queryLogs").length > 1) return await newer.response;
+			return {
+				entries: [
+					{
+						timestamp: timestampFromMs(Date.now()),
+						level: LogLevel.ERROR,
+						body: "panic: boom\n\ngoroutine 1 [running]:\nmain.main()",
+					},
+				],
+			};
+		},
+	});
+	await renderProgress(f);
+	const lines = panel("Deploy failing").getByLabelText("Last log lines", { exact: true });
+	await expect.element(lines).toMatchTextContent("goroutine 1 [running]:");
+	await vi.advanceTimersByTimeAsync(15_000);
+	await expect.poll(() => f.api.requests(ObservabilityService, "queryLogs").length).toBe(2);
+	await expect.element(lines).toMatchTextContent("goroutine 1 [running]:");
+});
+
+test("a log line opens its details on the Logs page", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	const { router } = await renderProgress(f);
+	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
+	await lines.getByText("After failure", { exact: true }).click();
+	const params = new URLSearchParams(router.state.location.search);
+	expect(router.state.location.pathname).toMatch(/\/observability$/);
+	expect(params.get("q")).toBe("replica:progress-new-1");
+	expect(Number(params.get("at"))).toBe(at + 1000);
+	expect(params.get("log")).toMatch(/\|res-0\|/);
 });
