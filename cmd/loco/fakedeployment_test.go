@@ -232,6 +232,10 @@ func (s *fakeDeploymentService) CancelDeployment(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.platform.cancelRefused {
+		return nil, connect.NewError(connect.CodeFailedPrecondition,
+			"the deployment finished or already runs in every region; roll back or redeploy instead")
+	}
 	f.platform.canceledDeployments = append(f.platform.canceledDeployments, req.GetDeploymentId())
 	return &deploymentv1.CancelDeploymentResponse{}, nil
 }

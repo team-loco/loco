@@ -122,6 +122,8 @@ type fakePlatform struct {
 	deploymentPlacements map[string][]*deploymentv1.DeploymentPlacement
 	// deploymentCanceledBy holds who canceled a deployment per deployment ID.
 	deploymentCanceledBy map[string]string
+	// cancelRefused makes CancelDeployment fail as the API does for a deployment that already finished.
+	cancelRefused bool
 	// canceledDeployments lists the IDs CancelDeployment accepted.
 	canceledDeployments []string
 	// createdDeployments lists the requests CreateDeployment accepted.

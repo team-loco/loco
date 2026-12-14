@@ -844,8 +844,6 @@ CREATE FUNCTION deployment_regions_json (deployment UUID) RETURNS JSONB LANGUAGE
     ) ORDER BY dp.region, dp.cluster_id), '[]'::jsonb)
     FROM deployment_regions dp
     JOIN deployments d ON d.id = dp.deployment_id
-    LEFT JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
-        AND p.cluster_id = dp.cluster_id AND NOT p.desired_deleted
     CROSS JOIN LATERAL (SELECT EXISTS (
         SELECT 1 FROM live_regions l
         WHERE l.resource_id = d.resource_id AND l.environment_id = d.environment_id

@@ -87,19 +87,17 @@ const resourceSizeSQL = `
            memory_bytes(sized.target->>'memory') AS memory
     FROM resource_environments config
     LEFT JOIN LATERAL (
-      SELECT min(l.region) AS first_region,
-        (array_agg(d.spec ORDER BY d.created_at DESC, d.id DESC))[1] AS live_spec
-      FROM live_regions l JOIN deployments d ON d.id = l.deployment_id
-      WHERE l.resource_id = config.resource_id AND l.environment_id = config.environment_id
-    ) env ON true
-    LEFT JOIN LATERAL (
       SELECT t.key AS region, t.value AS target FROM jsonb_each(config.spec->'regions') t
       WHERE t.value->>'enabled' = 'true' ORDER BY t.key LIMIT 1
     ) desired ON true
-    CROSS JOIN LATERAL (
-      SELECT COALESCE(env.live_spec->'regions'->desired.region,
-                      env.live_spec->'regions'->env.first_region, desired.target) AS target
-    ) sized
+    LEFT JOIN LATERAL (
+      SELECT d.spec->'regions'->l.region AS target
+      FROM live_regions l JOIN deployments d ON d.id = l.deployment_id
+      WHERE l.resource_id = config.resource_id AND l.environment_id = config.environment_id
+        AND d.spec->'regions' ? l.region
+      ORDER BY COALESCE(l.region = desired.region, false) DESC, l.region, d.created_at DESC, d.id DESC LIMIT 1
+    ) live ON true
+    CROSS JOIN LATERAL (SELECT COALESCE(live.target, desired.target) AS target) sized
     WHERE config.resource_id = m.id AND ($10::uuid IS NULL OR config.environment_id = $10::uuid)
     ORDER BY cpu DESC, memory DESC, config.environment_id LIMIT 1
   ) size ON true`

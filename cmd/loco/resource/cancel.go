@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -69,6 +70,10 @@ Examples:
 			canceled, err := target.Clients.Deployment.CancelDeployment(ctx, &deploymentv1.CancelDeploymentRequest{
 				DeploymentId: inFlight.GetId(),
 			})
+			if connect.CodeOf(err) == connect.CodeFailedPrecondition {
+				return fmt.Errorf("deployment %s of %s in %s already finished or runs in every region, "+
+					"so there is nothing to cancel", inFlight.GetId(), args[0], target.Environment.GetSlug())
+			}
 			if err != nil {
 				return fmt.Errorf("cancel deployment %s: %w", inFlight.GetId(), err)
 			}
@@ -89,7 +94,8 @@ Examples:
 }
 
 // cancelable is whether a deployment still builds or rolls out, or serves without ever having been ready.
-// The API's inFlight (api/service/deployment_cancel.go) owns this rule and the placement check behind it.
+// The API's inFlight (api/service/deployment_cancel.go) owns this rule; its placement check can still refuse
+// a deployment this accepts once every region runs it.
 func cancelable(deployment *deploymentv1.Deployment) bool {
 	switch deployment.GetStatus() {
 	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_BUILDING,
