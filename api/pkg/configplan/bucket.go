@@ -30,9 +30,10 @@ const PathMaxSize = "maxSize"
 // BucketSecretKeyBytes is the length of a bucket's secret access key, which the API makes.
 const BucketSecretKeyBytes = 40
 
-// plannedBucketSecret is the secret a reference to a bucket the apply has yet to create
-// resolves to in the plan; the zero resource ID in it belongs to no bucket.
-const plannedBucketSecret = "LOCO_BUCKET_00000000000000000000000000000000_PLANNED"
+// plannedBucketKeyRow is the secrets row a reference to a bucket the apply has yet to create resolves
+// to in the plan. It lacks the LOCO_BUCKET_ prefix of a real bucket key's row, so no check reads
+// it as one.
+const plannedBucketKeyRow = "LOCO_PLANNED_BUCKET_KEY"
 
 var (
 	ErrBucketRegionFixed = rpcerr.NewCoded(
@@ -77,7 +78,7 @@ func flattenBucket(bucket *Bucket, fields map[string]string) {
 	fields[PathRegion] = bucket.Region
 	rules := make([]string, 0, len(bucket.Expire))
 	for _, rule := range bucket.Expire {
-		rules = append(rules, fmt.Sprintf("%s after %d days", ruleFolder(rule.Folder), rule.Days))
+		rules = append(rules, ruleFolder(rule.Folder)+" after "+daysLabel(rule.Days))
 	}
 	fields[PathExpire] = formatList(rules)
 	if bucket.MaxSizeBytes != nil {
@@ -212,7 +213,7 @@ func withPlannedBucketSecret(sizes map[string]int64) map[string]int64 {
 	if planned == nil {
 		planned = map[string]int64{}
 	}
-	planned[plannedBucketSecret] = BucketSecretKeyBytes
+	planned[plannedBucketKeyRow] = BucketSecretKeyBytes
 	return planned
 }
 
@@ -224,6 +225,6 @@ func bucketTarget(name string, bucket *Bucket, live varref.Target, exists bool) 
 		return live
 	}
 	return varref.Target{
-		Bucket: &varref.Bucket{Name: name, Region: bucket.Region, SecretKeyName: plannedBucketSecret},
+		Bucket: &varref.Bucket{Name: name, Region: bucket.Region, SecretKeyName: plannedBucketKeyRow},
 	}
 }

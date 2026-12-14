@@ -242,7 +242,11 @@ func expiryLabel(rules []*deploymentv1.BucketExpiryRule) string {
 		if folder == "" {
 			folder = "every object"
 		}
-		labels = append(labels, fmt.Sprintf("%s after %d days", folder, rule.GetDays()))
+		days := fmt.Sprintf("%d days", rule.GetDays())
+		if rule.GetDays() == 1 {
+			days = "1 day"
+		}
+		labels = append(labels, folder+" after "+days)
 	}
 	return strings.Join(labels, ", ")
 }
