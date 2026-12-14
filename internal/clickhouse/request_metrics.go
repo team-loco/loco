@@ -74,7 +74,7 @@ func (c *Client) QueryRequestMetrics(
 	defer cancel()
 	query, args := requestMetricsQuery(
 		req,
-		requestScopes(req, bucketNames),
+		tenancyScopes(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds(), bucketNames),
 		limits,
 		int(math.Ceil(c.queryTimeout.Seconds())),
 	)
@@ -83,10 +83,7 @@ func (c *Client) QueryRequestMetrics(
 		return nil, fmt.Errorf("query request metrics: %w", requestMetricsError(ctx, err))
 	}
 	defer rows.Close()
-	resources := make(map[string]string, len(bucketNames))
-	for id, name := range bucketNames {
-		resources[name] = id
-	}
+	resources := bucketResources(bucketNames)
 	response := &observabilityv1.QueryRequestMetricsResponse{}
 	for rows.Next() {
 		bucket := &observabilityv1.RequestMetricBucket{}
@@ -121,54 +118,20 @@ func (c *Client) QueryRequestMetrics(
 	return response, nil
 }
 
-// requestScope selects the gateway records of some resources by the tenancy they carry.
-type requestScope struct {
-	workspaceID, environmentID string
-	resourceIDs                []string
-}
-
-// bucket reports whether the scope holds buckets, whose records carry no workspace.
-func (s requestScope) bucket() bool {
-	return s.workspaceID == ""
-}
-
 // bucketTraffic is the 4xx count, request and response bytes and time to first byte of a bucket's requests.
 const bucketTraffic = `countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 400 AND 499),
  sum(toUInt64OrZero(LogAttributes['bytes_received'])), sum(toUInt64OrZero(LogAttributes['bytes_sent'])),
  quantilesTDigest(0.5, 0.95)(toFloat64OrNull(LogAttributes['response_duration']))`
 
-// requestScopes are the request's services, whose records carry their workspace, environment and ID,
-// and its buckets, whose records carry neither workspace nor environment and their S3 name as ID.
-func requestScopes(req *observabilityv1.QueryRequestMetricsRequest, bucketNames map[string]string) []requestScope {
-	services := requestScope{workspaceID: req.GetWorkspaceId(), environmentID: req.GetEnvironmentId()}
-	var buckets requestScope
-	for _, id := range req.GetResourceIds() {
-		if name, ok := bucketNames[id]; ok {
-			buckets.resourceIDs = append(buckets.resourceIDs, name)
-		} else {
-			services.resourceIDs = append(services.resourceIDs, id)
-		}
-	}
-	return slices.DeleteFunc([]requestScope{services, buckets}, func(scope requestScope) bool {
-		return len(scope.resourceIDs) == 0
-	})
-}
-
 func requestMetricsQuery(
 	req *observabilityv1.QueryRequestMetricsRequest,
-	scopes []requestScope,
+	scopes []tenancyScope,
 	limits RequestMetricsLimits,
 	timeout int,
 ) (string, []any) {
 	b := &positionalBinder{}
-	tenancy := make([]string, 0, len(scopes))
-	for _, scope := range scopes {
-		tenancy = append(tenancy, "("+workspaceColumn+" = "+b.str(scope.workspaceID)+
-			" AND "+environmentColumn+" = "+b.str(scope.environmentID)+
-			" AND "+columnIn(resourceColumn, scope.resourceIDs, b)+")")
-	}
 	filters := []string{
-		"(" + strings.Join(tenancy, " OR ") + ")",
+		tenancyWhere(scopes, b),
 		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
 		"Timestamp <= fromUnixTimestamp64Nano(" + b.num(req.GetEndTime().AsTime().UnixNano()) + ")",
 		"ResourceAttributes['" + platformComponentAttribute + "'] != ''",
@@ -191,7 +154,7 @@ func requestMetricsQuery(
 	}
 	// Only buckets report 4xx, bytes and time to first byte; a read of services alone skips their cost.
 	traffic := "toUInt64(0), toUInt64(0), toUInt64(0), [nan, nan]"
-	if slices.ContainsFunc(scopes, requestScope.bucket) {
+	if slices.ContainsFunc(scopes, tenancyScope.bucket) {
 		traffic = bucketTraffic
 	}
 	query := fmt.Sprintf(

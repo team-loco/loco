@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/systemtenant"
@@ -195,5 +196,35 @@ func (f *queryFixture) insertGatewayLog(t *testing.T, attrs, fields map[string]s
 		f.start, attrs, fields,
 	); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLogsReadBucketsByNameUnderTheirResourceID(t *testing.T) {
+	f := newQueryFixture(t)
+	for _, attrs := range []map[string]string{
+		bucketRecord(testBucketName),
+		bucketRecord(testBucketOther),
+		// A workspace's own record never counts toward a bucket, whatever resource it names.
+		tenantAttributes(testOtherWorkspaceID, "", testBucketName),
+	} {
+		f.insertGatewayLog(t, attrs, map[string]string{gatewayPathAttribute: "/a.png", gatewayStatusAttribute: "200"})
+	}
+	query := LogQuery{
+		WorkspaceID: testWorkspaceID, EnvironmentID: testEnvironmentID, ResourceIDs: []string{testBucketID},
+		BucketNames: map[string]string{testBucketID: testBucketName},
+		Start:       f.start.Add(-time.Minute), End: f.end, Limit: 10,
+	}
+	logs, err := f.client.QueryLogs(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail, err := f.client.QueryTailLogPage(t.Context(), query, TailLogCursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, entries := range map[string][]*observabilityv1.LogEntry{"logs": logs.GetEntries(), "tail": tail.Entries} {
+		if len(entries) != 1 || entries[0].GetResourceId() != testBucketID {
+			t.Fatalf("%s = %v, want the bucket's one line under its resource ID", name, entries)
+		}
 	}
 }

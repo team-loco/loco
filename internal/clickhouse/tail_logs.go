@@ -24,7 +24,7 @@ func (c *Client) QueryTailLogPage(ctx context.Context, q LogQuery, cursor *TailC
 		return TailLogPage{}, err
 	}
 	ctx = ch.Context(ctx, ch.WithParameters(parameters))
-	page, err := c.queryLogPage(ctx, "QueryTailLogs", query, nil, q.Limit)
+	page, err := c.queryLogPage(ctx, "QueryTailLogs", query, nil, q)
 	if err != nil {
 		return TailLogPage{}, err
 	}

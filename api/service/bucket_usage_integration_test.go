@@ -137,3 +137,84 @@ func TestBucketUsageOfAnotherWorkspaceReadsNothing(t *testing.T) {
 		t.Fatalf("another workspace's bucket usage: %v, want %v", err, errBucketUsageShape)
 	}
 }
+
+func (u *bucketUsage) logs(ctx context.Context, workspaceID uuid.UUID) (*observabilityv1.QueryLogsResponse, error) {
+	return u.server.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
+		Scope: &observabilityv1.Scope{
+			WorkspaceId:   workspaceID.String(),
+			EnvironmentId: u.envID.String(),
+			ResourceIds:   []string{u.bucketID.String()},
+		},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(u.start), EndTime: timestamppb.New(u.start.Add(time.Minute)), PageSize: 10,
+		},
+	})
+}
+
+// tail returns the first log lines a tail of the bucket sends.
+func (u *bucketUsage) tail(t *testing.T, ctx context.Context, workspaceID uuid.UUID) []*observabilityv1.LogEntry {
+	t.Helper()
+	query, err := u.server.logQuery(ctx, &observabilityv1.Scope{
+		WorkspaceId: workspaceID.String(), EnvironmentId: u.envID.String(), ResourceIds: []string{u.bucketID.String()},
+	}, "")
+	if err != nil {
+		t.Fatalf("tail query: %v", err)
+	}
+	query.Start, query.Limit = u.start, tailPageSize
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var entries []*observabilityv1.LogEntry
+	if err = u.server.tailLoop(ctx, query, func(response *observabilityv1.TailLogsResponse) error {
+		if entry := response.GetEntry(); entry != nil {
+			entries = append(entries, entry)
+			if len(entries) == 2 {
+				cancel()
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("tail: %v", err)
+	}
+	return entries
+}
+
+func TestBucketLogsReadAndTailOnlyTheCallersBucket(t *testing.T) {
+	t.Parallel()
+	u := newBucketUsage(t)
+	logs, err := u.logs(u.as(t, genDb.ScopeRead), u.workspaceID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs.GetEntries()) != 2 {
+		t.Fatalf("bucket logs = %v, want its own 2 lines", logs.GetEntries())
+	}
+	for _, entry := range logs.GetEntries() {
+		if entry.GetResourceId() != u.bucketID.String() {
+			t.Fatalf("log line of resource %q, want the bucket %s", entry.GetResourceId(), u.bucketID)
+		}
+	}
+	if tailed := u.tail(t, u.as(t, genDb.ScopeRead), u.workspaceID(t)); len(tailed) != 2 ||
+		tailed[0].GetResourceId() != u.bucketID.String() {
+		t.Fatalf("tailed bucket lines = %v, want its own 2", tailed)
+	}
+
+	other := u.tenant.workspace(t, "intruder")
+	intruder := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: u.userID,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeWorkspace, EntityID: other, Scope: genDb.ScopeRead},
+		},
+		ActorType: genDb.DeploymentActorTypeUser,
+		Method:    genDb.DeploymentMethodWeb,
+	})
+	logs, err = u.logs(intruder, other)
+	if err != nil {
+		t.Fatalf("another workspace's bucket logs: %v, want an empty answer", err)
+	}
+	if len(logs.GetEntries()) != 0 {
+		t.Fatalf("another workspace's bucket logs = %v, want none", logs.GetEntries())
+	}
+	if tailed := u.tail(t, intruder, other); len(tailed) != 0 {
+		t.Fatalf("another workspace's tailed bucket lines = %v, want none", tailed)
+	}
+}

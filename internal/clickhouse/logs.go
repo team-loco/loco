@@ -34,13 +34,16 @@ type LogQuery struct {
 	WorkspaceID   string
 	EnvironmentID string
 	ResourceIDs   []string
-	Start         time.Time
-	End           time.Time
-	Filter        logquery.Expr
-	Names         LogNames
-	Limit         int32
-	Cursor        string
-	Order         observabilityv1.LogOrder
+	// BucketNames maps the buckets among ResourceIDs to their S3 names: the gateway files a bucket's
+	// records with no workspace and the name as their resource.
+	BucketNames map[string]string
+	Start       time.Time
+	End         time.Time
+	Filter      logquery.Expr
+	Names       LogNames
+	Limit       int32
+	Cursor      string
+	Order       observabilityv1.LogOrder
 	// CountMatches sets the response's total_count.
 	CountMatches bool
 }
@@ -60,7 +63,7 @@ func (c *Client) QueryLogs(ctx context.Context, q LogQuery) (*observabilityv1.Qu
 	response := &observabilityv1.QueryLogsResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		page, err := c.queryLogPage(groupCtx, "QueryLogs", query, args, q.Limit)
+		page, err := c.queryLogPage(groupCtx, "QueryLogs", query, args, q)
 		response.Entries, response.NextPageToken = page.entries, page.nextCursor
 		return err
 	})
@@ -93,7 +96,7 @@ func (c *Client) queryLogPage(
 	ctx context.Context,
 	summary, query string,
 	args []any,
-	limit int32,
+	q LogQuery,
 ) (logPage, error) {
 	rows, err := c.query(ctx, summary, query, args...)
 	if err != nil {
@@ -147,7 +150,7 @@ func (c *Client) queryLogPage(
 			Timestamp:          timestamppb.New(ts),
 			Level:              observabilityv1.LogLevel(level),
 			Body:               body,
-			ResourceId:         resourceID,
+			ResourceId:         q.resourceID(resourceID),
 			TraceId:            traceID,
 			SpanId:             spanID,
 			ResourceAttributes: resourceAttrs,
@@ -161,10 +164,10 @@ func (c *Client) queryLogPage(
 	}
 
 	page := logPage{entries: entries, positions: positions}
-	if int32(len(entries)) > limit {
-		page.entries = entries[:limit]
-		page.positions = positions[:limit]
-		page.nextCursor = positions[limit-1].encode()
+	if int32(len(entries)) > q.Limit {
+		page.entries = entries[:q.Limit]
+		page.positions = positions[:q.Limit]
+		page.nextCursor = positions[q.Limit-1].encode()
 	}
 	return page, nil
 }
@@ -249,14 +252,18 @@ func logFilters(q LogQuery, b binder) []string {
 
 // logScope selects the rows of q's workspace, environment and resources from q.Start onward.
 func logScope(q LogQuery, b binder) []string {
-	whereParts := []string{workspaceColumn + " = " + b.str(q.WorkspaceID)}
-	if q.EnvironmentID != "" {
-		whereParts = append(whereParts, environmentColumn+" = "+b.str(q.EnvironmentID))
+	scopes := tenancyScopes(q.WorkspaceID, q.EnvironmentID, q.ResourceIDs, q.BucketNames)
+	return []string{tenancyWhere(scopes, b), "Timestamp >= fromUnixTimestamp64Nano(" + b.num(q.Start.UnixNano()) + ")"}
+}
+
+// resourceID is the resource a row's ResourceId names: a bucket's name maps back to its ID.
+func (q LogQuery) resourceID(stored string) string {
+	for id, name := range q.BucketNames {
+		if name == stored {
+			return id
+		}
 	}
-	if len(q.ResourceIDs) > 0 {
-		whereParts = append(whereParts, columnIn(resourceColumn, q.ResourceIDs, b))
-	}
-	return append(whereParts, "Timestamp >= fromUnixTimestamp64Nano("+b.num(q.Start.UnixNano())+")")
+	return stored
 }
 
 func columnIn(column string, values []string, b binder) string {

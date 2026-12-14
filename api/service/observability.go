@@ -136,13 +136,31 @@ func (s *ObservabilityServer) logQuery(
 	if err != nil {
 		return chClient.LogQuery{}, err
 	}
-	return chClient.LogQuery{
+	query := chClient.LogQuery{
 		WorkspaceID:   queryWorkspace(scope.GetWorkspaceId(), s.platform),
 		EnvironmentID: scope.GetEnvironmentId(),
 		ResourceIDs:   scope.GetResourceIds(),
 		Filter:        filter,
 		Names:         chClient.LogNames{Resources: resources},
-	}, nil
+	}
+	if s.platform {
+		return query, nil
+	}
+	buckets, err := s.environmentBuckets(ctx, scope.GetWorkspaceId(), scope.GetEnvironmentId(), scope.GetResourceIds())
+	if err != nil {
+		return chClient.LogQuery{}, err
+	}
+	query.BucketNames = make(map[string]string, len(buckets))
+	for _, bucket := range buckets {
+		query.BucketNames[bucket.ResourceID.String()] = bucket.BucketName
+	}
+	// A bucket's rows name it by its S3 name, which the resource field must match too.
+	for i, resource := range query.Names.Resources {
+		if name, ok := query.BucketNames[resource.ID]; ok {
+			query.Names.Resources[i].ID = name
+		}
+	}
+	return query, nil
 }
 
 // parseQuery parses text and checks it with validate, authorizes the caller to read the scope and
@@ -317,7 +335,7 @@ func (s *ObservabilityServer) environmentBuckets(
 	rawWorkspaceID, rawEnvironmentID string,
 	rawResourceIDs []string,
 ) ([]genDb.ListEnvironmentBucketsRow, error) {
-	if rawEnvironmentID == "" {
+	if rawEnvironmentID == "" || len(rawResourceIDs) == 0 {
 		return nil, nil
 	}
 	workspaceID, err := parseID("workspace_id", rawWorkspaceID)
