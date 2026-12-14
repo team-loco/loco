@@ -600,7 +600,7 @@ export function QueryInput({
 						)}
 						{view === "traces" && (
 							<>
-								<Kbd>duration:&gt;500</Kbd> compare
+								<Kbd>duration:&gt;500</Kbd> <Kbd>spans:&gt;5</Kbd> compare
 							</>
 						)}
 					</div>

@@ -254,6 +254,12 @@ function TraceSession({
 				[">500", 0],
 				[">1000", 0],
 			];
+		if (key === "spans")
+			return [
+				[">5", 0],
+				[">20", 0],
+				[">50", 0],
+			];
 		return [];
 	};
 

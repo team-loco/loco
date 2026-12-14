@@ -97,7 +97,8 @@ func traceFieldSQL(field logquery.Field, resources []ResourceName, spans func() 
 	case SpanCountField:
 		return numberSQL("span_count", field, b)
 	case SpanNameField:
-		return "countIf(" + stringMatch("SpanName", field, b) + ") > 0"
+		field.Value = strings.ToLower(field.Value)
+		return "countIf(" + stringMatch("lowerUTF8(SpanName)", field, b) + ") > 0"
 	case TraceField:
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("TraceId", field, b)

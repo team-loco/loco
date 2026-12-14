@@ -185,8 +185,9 @@ func TestTraceSummaries(t *testing.T) {
 		{name: "unknown resource", query: "resource:missing"},
 		{name: "groups", query: "(status:error OR duration:<1500) -post", want: []int{2, 1}},
 		{name: "span name on a child span", query: `span:"child operation"`, want: []int{1}},
-		{name: "span name is whole and exact", query: `span:child OR span:"get /cart"`},
-		{name: "span name prefix", query: "span:GET*", want: []int{2, 1}},
+		{name: "span name is whole", query: "span:child"},
+		{name: "span name ignores case", query: `span:"get /CART"`, want: []int{1}},
+		{name: "span name prefix", query: "span:get*", want: []int{2, 1}},
 		{name: "span name absent from every span", query: `-span:"GET /cart"`, want: []int{2, 3}},
 		{
 			name:  "span name outside the resource scope",
