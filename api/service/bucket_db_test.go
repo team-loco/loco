@@ -743,8 +743,17 @@ func TestBucketSizeLimitIsCappedAndCanChange(t *testing.T) {
 		"huge",
 		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(testBucketCap + 1))},
 	)
-	if !errors.Is(err, errBucketTooLarge) || !strings.Contains(err.Error(), "5Gi") {
-		t.Fatalf("create above the cap: %v, want %v naming 5Gi", err, errBucketTooLarge)
+	if !errors.Is(err, errBucketTooLarge) ||
+		!strings.HasSuffix(err.Error(), ": 5368709121 is above the platform cap of 5Gi") {
+		t.Fatalf("create above the cap: %v, want %v naming the size and the 5Gi cap", err, errBucketTooLarge)
+	}
+	_, err = b.createBucket(
+		t,
+		"double",
+		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(2 * testBucketCap))},
+	)
+	if !strings.HasSuffix(err.Error(), ": 10Gi is above the platform cap of 5Gi") {
+		t.Fatalf("create at twice the cap: %v, want 10Gi is above the platform cap of 5Gi", err)
 	}
 	limited, err := b.createBucket(
 		t,

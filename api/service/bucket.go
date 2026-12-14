@@ -72,7 +72,7 @@ var (
 	)
 	errBucketTooLarge = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"the bucket's max size is above the platform cap",
+		"the bucket's max size is too large",
 	)
 )
 
@@ -136,8 +136,12 @@ func s3Endpoint(region, appDomain string) string {
 func (p *bucketPlacer) checkMaxSize(limit *int64) error {
 	if limit != nil && *limit > p.maxSizeBytes {
 		return errBucketTooLarge.Detail(
-			"%d bytes is above %s (%d bytes)",
-			*limit, k8sresource.NewQuantity(p.maxSizeBytes, k8sresource.BinarySI), p.maxSizeBytes,
+			"%s is above the platform cap of %s",
+			k8sresource.NewQuantity(
+				*limit,
+				k8sresource.BinarySI,
+			),
+			k8sresource.NewQuantity(p.maxSizeBytes, k8sresource.BinarySI),
 		)
 	}
 	return nil
