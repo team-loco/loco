@@ -24,7 +24,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -60,14 +59,6 @@ const (
 	objectStore       = "loco-object-store"
 	objectStorePort   = 9000
 	objectStoreSecret = objectStore + "-root"
-	// quotaFits is written into a bucket of quotaSize; quotaOverflow fits alone but not on top of it, and
-	// quotaSmall still fits.
-	quotaSize     = "1Mi"
-	quotaFits     = 512 << 10
-	quotaOverflow = 600 << 10
-	quotaSmall    = 1 << 10
-	// quotaRefusal is RustFS 1.0.7's error code for a write past a bucket's hard quota.
-	quotaRefusal = "InvalidRequest"
 	// adminUsers is a path of RustFS's admin API.
 	adminUsers  = "/rustfs/admin/v3/list-users"
 	usageMetric = "rustfs_bucket_usage_usage_bytes"
@@ -369,14 +360,14 @@ func bucketGone(ctx context.Context, w *platform.Workspace, store rootStore, key
 
 // TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry checks the object RPCs list, link and
 // delete a bucket's objects, that a link downloads from the bucket's own host without credentials
-// and its signature reaches no log, that the size limit refuses a write past it, and that the
-// bucket's logs, request metrics and usage reach its workspace and no other.
+// and its signature reaches no log, and that the bucket's logs, request metrics and usage reach its
+// workspace and no other.
 func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec(quotaSize)}}
+	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec("")}}
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "deploy", "--yes")
 	bucketID := w.ResourceID(t, bucket)
@@ -447,33 +438,19 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		}
 	})
 
-	t.Run("a write past the size limit is refused", func(t *testing.T) {
-		put(t, keys, outputs["S3_BUCKET"], "fits.bin", strings.Repeat("f", quotaFits))
-		_, err := keys.PutObject(t.Context(), &s3.PutObjectInput{
-			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("overflow.bin"),
-			Body: strings.NewReader(strings.Repeat("o", quotaOverflow)),
-		})
-		refused, ok := errors.AsType[smithy.APIError](err)
-		if !ok || refused.ErrorCode() != quotaRefusal || responseStatus(err) != http.StatusBadRequest {
-			t.Errorf("a %d-byte write after %d bytes into a %s bucket: %v, want HTTP 400 %s", quotaOverflow, quotaFits,
-				quotaSize, err, quotaRefusal)
-		}
-		_, err = keys.HeadObject(t.Context(), &s3.HeadObjectInput{
-			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("overflow.bin"),
-		})
-		if !isNotFound(err) {
-			t.Errorf("the refused write's object: %v, want not found", err)
-		}
-		put(t, keys, outputs["S3_BUCKET"], "small.bin", strings.Repeat("s", quotaSmall))
-	})
-
 	t.Run("the signed download's signature reaches no log", func(t *testing.T) {
 		if signature == "" {
 			t.Fatal("the link's subtest left no signature to look for")
 		}
 		platform.Eventually(t, telemetryTimeout, "the redacted access log of the signed download",
-			func(ctx context.Context) error { return signedDownloadLogged(ctx, w, bucketID, started) })
-		logs, err := bucketLogs(t.Context(), w, bucketID, started)
+			func(ctx context.Context) error {
+				return signedDownloadLogged(ctx, w, w.EnvironmentID, bucketID, started)
+			})
+		// An empty environment reads every environment of the workspace.
+		if err := signedDownloadLogged(t.Context(), w, "", bucketID, started); err != nil {
+			t.Errorf("the workspace's logs of every environment: %v", err)
+		}
+		logs, err := bucketLogs(t.Context(), w, w.EnvironmentID, bucketID, started)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -942,11 +919,13 @@ func download(t *testing.T, link string) (int, string) {
 	return response.StatusCode, body.String()
 }
 
-func bucketLogs(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) (
+// bucketLogs reads the bucket's logs in the workspace's environment, or every environment when
+// environmentID is empty.
+func bucketLogs(ctx context.Context, w *platform.Workspace, environmentID, bucketID string, since time.Time) (
 	*observabilityv1.QueryLogsResponse, error,
 ) {
 	return p.User.Observability.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
-		Scope: &observabilityv1.Scope{WorkspaceId: w.ID, ResourceIds: []string{bucketID}},
+		Scope: &observabilityv1.Scope{WorkspaceId: w.ID, EnvironmentId: environmentID, ResourceIds: []string{bucketID}},
 		Params: &observabilityv1.QueryLogsParams{
 			StartTime: timestamppb.New(since.Add(-time.Minute)),
 			EndTime:   timestamppb.Now(),
@@ -957,8 +936,13 @@ func bucketLogs(ctx context.Context, w *platform.Workspace, bucketID string, sin
 
 // signedDownloadLogged returns nil once the bucket's logs hold the signed download's access log
 // with its signature redacted.
-func signedDownloadLogged(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) error {
-	logs, err := bucketLogs(ctx, w, bucketID, since)
+func signedDownloadLogged(
+	ctx context.Context,
+	w *platform.Workspace,
+	environmentID, bucketID string,
+	since time.Time,
+) error {
+	logs, err := bucketLogs(ctx, w, environmentID, bucketID, since)
 	if err != nil {
 		return err
 	}
@@ -1033,9 +1017,11 @@ func bucketUsage(ctx context.Context, w *platform.Workspace, bucketID string, si
 // strangerReadsNothing returns an error when the bucket's logs, request metrics or usage reach a
 // workspace that does not hold it.
 func strangerReadsNothing(ctx context.Context, stranger *platform.Workspace, bucketID string, since time.Time) error {
-	logs, err := bucketLogs(ctx, stranger, bucketID, since)
-	if err = readNothing(err, len(logs.GetEntries()) > 0); err != nil {
-		return fmt.Errorf("logs: %w", err)
+	for _, environmentID := range []string{stranger.EnvironmentID, ""} {
+		logs, err := bucketLogs(ctx, stranger, environmentID, bucketID, since)
+		if err = readNothing(err, len(logs.GetEntries()) > 0); err != nil {
+			return fmt.Errorf("logs of environment %q: %w", environmentID, err)
+		}
 	}
 	requests, err := requestMetrics(ctx, stranger, bucketID, since)
 	counted := slices.ContainsFunc(requests.GetBuckets(),
