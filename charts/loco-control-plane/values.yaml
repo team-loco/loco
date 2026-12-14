@@ -836,11 +836,11 @@ nodeCollector:
         node: ${env:OTEL_K8S_NODE_NAME}
         metric_groups: [node, pod, container]
         k8s_api_config: {auth_type: serviceAccount}
-        collect_all_network_interfaces: {pod: true}
         metrics:
           k8s.node.uptime: {enabled: true}
           k8s.node.network.io: {enabled: true}
           k8s.pod.network.io: {enabled: true}
+          k8s.pod.network.errors: {enabled: false}
           k8s.pod.uptime: {enabled: true}
           container.uptime: {enabled: true}
       file_log:
@@ -969,7 +969,10 @@ clusterCollector:
     zipkin: {enabled: false}
   alternateConfig:
     receivers:
-      k8s_cluster: {}
+      k8s_cluster:
+        metrics:
+          k8s.replicaset.desired: {enabled: false}
+          k8s.replicaset.available: {enabled: false}
     extensions:
       health_check: {endpoint: "${env:MY_POD_IP}:13133"}
       file_storage/exporter: {directory: /var/lib/otelcol-exporter}

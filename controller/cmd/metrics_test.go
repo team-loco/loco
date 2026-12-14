@@ -114,7 +114,7 @@ func containsAll(body string, names []string) bool {
 	return true
 }
 
-func TestOTLPMetricsCarryTheControllerRuntimeRegistry(t *testing.T) {
+func TestOTLPMetricsCarryTheControllerRuntimeRegistryWithoutRuntimeCollectors(t *testing.T) {
 	const name = "loco_test_registry_metric_total"
 	counter := prometheus.NewCounter(prometheus.CounterOpts{Name: name, Help: "test"})
 	metrics.Registry.MustRegister(counter)
@@ -127,12 +127,16 @@ func TestOTLPMetricsCarryTheControllerRuntimeRegistry(t *testing.T) {
 	if err := reader.Collect(t.Context(), &collected); err != nil {
 		t.Fatal(err)
 	}
+	found := false
 	for _, scope := range collected.ScopeMetrics {
 		for _, metric := range scope.Metrics {
-			if metric.Name == name {
-				return
+			found = found || metric.Name == name
+			if strings.HasPrefix(metric.Name, "go_") || strings.HasPrefix(metric.Name, "process_") {
+				t.Errorf("collected %s, which otelsetup's runtime metrics already cover", metric.Name)
 			}
 		}
 	}
-	t.Fatalf("collected %v, want %s from the controller-runtime registry", collected.ScopeMetrics, name)
+	if !found {
+		t.Fatalf("collected %v, want %s from the controller-runtime registry", collected.ScopeMetrics, name)
+	}
 }

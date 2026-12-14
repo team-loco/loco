@@ -9,6 +9,15 @@
 {{- $_ := unset $config.processors "batch" -}}
 {{- if eq .name "workloadCollector" -}}
 {{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
+{{- $gateway := .root.Values.envoyProxy -}}
+{{- $kept := list -}}
+{{- range $gateway.metrics -}}
+{{- $kept = append $kept (regexQuoteMeta .) -}}
+{{- end -}}
+{{- $condition := printf "resource.attributes[\"service.name\"] == %s and not IsMatch(metric.name, %s)" ($gateway.serviceName | toJson) (printf "^(%s)$" (join "|" $kept) | toJson) -}}
+{{- $_ := set $config.processors "filter/gateway_metrics" (dict "error_mode" "propagate" "metric_conditions" (list $condition)) -}}
+{{- $metrics := $config.service.pipelines.metrics -}}
+{{- $_ := set $metrics "processors" (concat (list (first $metrics.processors) "filter/gateway_metrics") (rest $metrics.processors)) -}}
 {{- end -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
@@ -89,10 +98,9 @@
 {{- $podIdentity := "k8s_attributes/platform" -}}
 {{- $receivers := list "k8s_cluster" -}}
 {{- if eq .name "nodeCollector" -}}
-{{- $receivers = list "kubeletstats/platform" -}}
-{{- $kubelet := deepCopy $config.receivers.kubeletstats -}}
-{{- $_ := set $kubelet "collection_interval" $settings.collectionInterval -}}
-{{- $_ := set $config.receivers "kubeletstats/platform" $kubelet -}}
+{{/* One kubelet receiver fans out to the disjoint platform and workload namespace filters. */}}
+{{- $receivers = list "kubeletstats" -}}
+{{- $_ := set $config.receivers.kubeletstats "collection_interval" $settings.collectionInterval -}}
 {{/* Checkpoints resume known files; new files include startup logs already on disk. */}}
 {{- $_ := set (index $config.receivers "file_log") "start_at" "beginning" -}}
 {{/* One file receiver fans out to disjoint platform and workload namespace filters. */}}

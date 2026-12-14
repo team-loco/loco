@@ -18,6 +18,7 @@ var (
 	ErrInvalidInt32    = errors.New("is not a 32-bit integer")
 	ErrInvalidDuration = errors.New("is not a duration")
 	ErrNotPositive     = errors.New("must be positive")
+	ErrNotFraction     = errors.New("is not a number from 0 to 1")
 )
 
 func String(name, fallback string) string {
@@ -65,6 +66,19 @@ func PositiveInt64(name string, fallback int64) int64 {
 		panic(fmt.Errorf("%s %q %w", name, raw, ErrInvalidInt))
 	}
 	return positive(name, parsed)
+}
+
+// Fraction reads a number from 0 to 1.
+func Fraction(name string, fallback float64) float64 {
+	raw := String(name, "")
+	if raw == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseFloat(raw, 64)
+	if err != nil || parsed < 0 || parsed > 1 {
+		panic(fmt.Errorf("%s %q %w", name, raw, ErrNotFraction))
+	}
+	return parsed
 }
 
 func RequiredInt(name string) int {

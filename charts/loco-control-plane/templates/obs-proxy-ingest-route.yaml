@@ -25,4 +25,23 @@ spec:
       backendRefs:
         - name: {{ .Release.Name }}-obs-proxy-ingest
           port: {{ .Values.obsProxy.ingest.port }}
+{{- if include "loco-control-plane.gatewayTracing" . }}
+---
+# The gateway traces one in a hundred worker exports; the proxy follows its decision.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ .Release.Name }}-obs-proxy-ingest
+  namespace: {{ .Release.Namespace }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ .Release.Name }}-obs-proxy-ingest
+  telemetry:
+    tracing:
+      samplingFraction:
+        numerator: 1
+        denominator: 100
+{{- end }}
 {{- end }}

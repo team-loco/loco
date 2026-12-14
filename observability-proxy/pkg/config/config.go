@@ -31,10 +31,13 @@ const (
 	defaultIngestMaxRecordLateness   = 6 * time.Hour
 	defaultIngestRetryAfter          = 30 * time.Second
 	defaultSystemRetentionDays       = 30
+	// Share of workload batches the proxy traces without a sampled gateway parent; failed ones are always kept.
+	defaultIngestTraceRatio = 0.01
 )
 
 type Config struct {
 	TracingEnabled   bool
+	IngestTraceRatio float64
 	TrustTraceParent bool
 	MetricsEnabled   bool
 	Port             int
@@ -72,6 +75,7 @@ func Load() *Config {
 	metricsEndpoint := envconfig.String("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 	cfg := &Config{
 		TracingEnabled:   endpoint != "" || tracesEndpoint != "",
+		IngestTraceRatio: envconfig.Fraction("OTEL_TRACES_SAMPLER_ARG", defaultIngestTraceRatio),
 		TrustTraceParent: envconfig.Bool("LOCO_TRUST_TRACE_PARENT", false),
 		MetricsEnabled:   endpoint != "" || metricsEndpoint != "",
 		Port:             envconfig.RequiredInt("PORT"),

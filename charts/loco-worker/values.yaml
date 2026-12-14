@@ -91,7 +91,7 @@ global:
     # optional environment of this cluster (deployment.environment.name), such as staging or production.
     environment: ""
     # duration between node scrapes and cluster metric emissions; 60s limits collection load.
-    # also sets the interval of the cluster receiver the application pipeline shares.
+    # also sets the interval of the kubelet and cluster receivers the application pipelines share.
     # Kubernetes events arrive through a watch and do not wait for this interval.
     # at most 5m, whole seconds or minutes.
     # @schema pattern: ^((300|[12][0-9]{2}|[1-9][0-9]?)s|[1-5]m)$
@@ -215,6 +215,14 @@ envoyProxy:
     limits:
       memory: 1Gi
   statsFlushInterval: 60s
+  # Envoy metric names the workload collector stores; it drops the gateway's other stats.
+  # The console's traffic charts and loco metrics read these.
+  # @schema minItems: 1; uniqueItems: true
+  metrics:
+    - cluster.upstream_rq_completed
+    - cluster.upstream_rq_xx
+    - cluster.upstream_cx_rx_bytes_total
+    - cluster.upstream_rq_time
   # @schema additionalProperties: false
   tracing:
     samplingRate: 10
@@ -640,8 +648,6 @@ nodeCollector:
         node: "${env:OTEL_K8S_NODE_NAME}"
         k8s_api_config:
           auth_type: serviceAccount
-        collect_all_network_interfaces:
-          pod: true
         metrics:
           k8s.pod.uptime:
             enabled: true
@@ -653,6 +659,8 @@ nodeCollector:
             enabled: true
           k8s.pod.network.io:
             enabled: true
+          k8s.pod.network.errors:
+            enabled: false
     processors:
       memory_limiter:
         check_interval: 1s
@@ -1169,6 +1177,11 @@ clusterCollector:
     receivers:
       k8s_cluster:
         collection_interval: *collectionInterval
+        metrics:
+          k8s.replicaset.desired:
+            enabled: false
+          k8s.replicaset.available:
+            enabled: false
     extensions:
       health_check:
         endpoint: ${env:MY_POD_IP}:13133

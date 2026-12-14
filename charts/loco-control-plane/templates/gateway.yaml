@@ -48,8 +48,17 @@ spec:
       envoyService:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-  {{- if $gatewayTracing }}
+  {{- $ingestRouted := include "loco-control-plane.ingestRouted" . }}
+  {{- if or $gatewayTracing $ingestRouted }}
   telemetry:
+    {{- if $ingestRouted }}
+    # Successful worker exports to the ingest hostname leave no access log; failed ones and other hosts do.
+    accessLog:
+      settings:
+        - matches:
+            - {{ printf "!has(request.host) || request.host != %s || response.code >= 400" (toJson .Values.obsProxy.ingest.hostname) | squote }}
+    {{- end }}
+    {{- if $gatewayTracing }}
     tracing:
       samplingRate: {{ .Values.gateway.tracing.samplingRate }}
       provider:
@@ -63,6 +72,7 @@ spec:
           resourceAttributes:
             loco.telemetry.scope: platform
             loco.region: {{ required "platformTelemetry.region is required when platform telemetry is enabled" .Values.platformTelemetry.region | quote }}
+    {{- end }}
   {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1

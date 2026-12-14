@@ -117,6 +117,19 @@ def test_platform_log_opt_out_retains_workloads_metrics_events_and_traces():
     ].keys()
 
 
+def test_one_kubelet_receiver_feeds_both_node_metrics_pipelines():
+    config = collector_relays(
+        render_chart("loco-worker", configured(collectionInterval="30s"))
+    )["node-collector-agent"]
+    pipelines = config["service"]["pipelines"]
+    assert pipelines["metrics"]["receivers"] == ["kubeletstats"]
+    assert pipelines["metrics/platform"]["receivers"] == ["kubeletstats"]
+    assert [
+        name for name in config["receivers"] if name.startswith("kubeletstats")
+    ] == ["kubeletstats"]
+    assert config["receivers"]["kubeletstats"]["collection_interval"] == "30s"
+
+
 def test_platform_identity_is_exported(configured_relays):
     for name in ("node-collector-agent", "cluster-collector"):
         attributes = {

@@ -144,3 +144,80 @@ def test_service_names_are_templates_matched_literally(tmp_path):
         if MARK in flatten(resource["attributes"])
     }
     assert marked == {"edge", "a.b"}, marked
+
+
+def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
+    worker_relays, tmp_path
+):
+    step = "filter/gateway_metrics"
+    config = {
+        "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
+        "processors": {step: worker_relays["workload-collector"]["processors"][step]},
+        "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
+        "service": {
+            "pipelines": {
+                "metrics": {
+                    "receivers": ["otlp"],
+                    "processors": [step],
+                    "exporters": ["file"],
+                }
+            }
+        },
+    }
+    sent = {
+        "loco-gateway": [
+            "cluster.upstream_rq_completed",
+            "cluster.upstream_rq_xx",
+            "cluster.upstream_cx_rx_bytes_total",
+            "cluster.upstream_rq_time",
+            "cluster.upstream_rq_retry",
+            "cluster.upstream_rq_xxx",
+            "server.memory_allocated",
+        ],
+        "app": ["cluster.upstream_rq_retry"],
+    }
+    payload = {
+        "resourceMetrics": [
+            {
+                "resource": {"attributes": attributes({"service.name": service})},
+                "scopeMetrics": [
+                    {
+                        "metrics": [
+                            {
+                                "name": name,
+                                "gauge": {
+                                    "dataPoints": [{"timeUnixNano": "1", "asDouble": 1}]
+                                },
+                            }
+                            for name in names
+                        ]
+                    }
+                ],
+            }
+            for service, names in sent.items()
+        ]
+    }
+    with run_collector(tmp_path, config, "workload-collector") as collector:
+        post_otlp(collector, "metrics", payload)
+        received = read_output(
+            collector,
+            lambda document: [
+                (
+                    flatten(resource["resource"]["attributes"])["service.name"],
+                    metric["name"],
+                )
+                for resource in document["resourceMetrics"]
+                for scope in resource["scopeMetrics"]
+                for metric in scope["metrics"]
+            ],
+            5,
+        )
+    assert sorted(received) == sorted(
+        [
+            ("app", "cluster.upstream_rq_retry"),
+            ("loco-gateway", "cluster.upstream_rq_completed"),
+            ("loco-gateway", "cluster.upstream_rq_xx"),
+            ("loco-gateway", "cluster.upstream_cx_rx_bytes_total"),
+            ("loco-gateway", "cluster.upstream_rq_time"),
+        ]
+    )

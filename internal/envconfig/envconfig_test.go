@@ -136,3 +136,20 @@ func TestRequiredInt(t *testing.T) {
 		}
 	}
 }
+
+func TestFraction(t *testing.T) {
+	t.Setenv(testEnvName, "")
+	if got := Fraction(testEnvName, 0.25); got != 0.25 {
+		t.Errorf("unset = %v, want the fallback", got)
+	}
+	t.Setenv(testEnvName, "1")
+	if got := Fraction(testEnvName, 0.25); got != 1 {
+		t.Errorf("1 = %v, want 1", got)
+	}
+	for _, raw := range []string{"1.5", "-0.1", "half"} {
+		t.Setenv(testEnvName, raw)
+		if err := panicValue(t, func() { Fraction(testEnvName, 0.25) }); !errors.Is(err, ErrNotFraction) {
+			t.Errorf("%q: %v, want ErrNotFraction", raw, err)
+		}
+	}
+}
