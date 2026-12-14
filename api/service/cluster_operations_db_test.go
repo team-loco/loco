@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -189,7 +188,7 @@ func TestClusterOperationsShowsDeployingSchedulingProblemsAndRelatedEvents(t *te
 		work.GetWorkspaceId() == "" ||
 		work.GetOrgId() != f.tenant.orgID.String() ||
 		work.GetEnvironmentId() != f.envID.String() ||
-		!strings.Contains(work.GetMessage(), detail) {
+		work.GetDetail() != detail {
 		t.Fatalf("work lacks link or scheduler reason: %v", work)
 	}
 	if len(response.GetEvents()) == 0 || response.GetEvents()[0].GetTitle() == "" {
