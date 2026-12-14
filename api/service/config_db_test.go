@@ -16,9 +16,9 @@ func TestGetConfigReturnsTheDefaultRegionOnlyWhileItIsLive(t *testing.T) {
 		dbtest.SeedRegion(t, pool, region)
 	}
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO clusters (platforms, name, region, provider, is_active, is_default, removed_at)
-VALUES (ARRAY['linux/amd64'], 'live', $1, 'kubernetes', true, false, NULL),
-       (ARRAY['linux/amd64'], 'removed', $2, 'kubernetes', false, false, now())`,
+INSERT INTO clusters (name, region, provider, is_active, is_default, removed_at)
+VALUES ('live', $1, 'kubernetes', true, false, NULL),
+       ('removed', $2, 'kubernetes', false, false, now())`,
 		testRegion, removedRegion); err != nil {
 		t.Fatal(err)
 	}
