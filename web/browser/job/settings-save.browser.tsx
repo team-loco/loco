@@ -1,0 +1,274 @@
+import { clone, create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import { DeploymentService, JobDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
+import {
+	JobSpecSchema,
+	RegionAvailability,
+	ResourceSchema,
+	ResourceSpecSchema,
+	ResourceService,
+	type Resource,
+} from "@gen/loco/resource/v1/resource_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { Toaster } from "@/components/design/Sonner";
+import { ContextProvider } from "@/context/ContextProvider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { JobSettingsView } from "@/pages/job/JobSettings";
+import { FakeApi, renderApp } from "../fixture";
+
+const WEST = "us-ca-1";
+const EAST = "us-va-1";
+const noop = async () => {};
+const IMAGE = "registry.example.com/report:1";
+const DIGEST = `sha256:${"a".repeat(64)}`;
+
+function jobResource(job: { timeZone?: string; regions?: string[]; disabled?: string[]; schedule?: string }): Resource {
+	const target = (enabled: boolean) => ({ enabled, cpu: "100m", memory: "128Mi" });
+	return create(ResourceSchema, {
+		id: "res-1",
+		workspaceId: "ws-1",
+		slug: "report",
+		name: "Report",
+		environments: [
+			{
+				environmentId: "env-1",
+				revision: 1n,
+				spec: {
+					spec: {
+						case: "job",
+						value: create(JobSpecSchema, {
+							schedule: job.schedule ?? "0 9 * * *",
+							timeZone: job.timeZone ?? "",
+							paused: true,
+							retries: 0,
+							timeoutSeconds: 3600,
+							regions: {
+								...Object.fromEntries((job.regions ?? [WEST]).map((region) => [region, target(true)])),
+								...Object.fromEntries((job.disabled ?? []).map((region) => [region, target(false)])),
+							},
+						}),
+					},
+				},
+			},
+		],
+	});
+}
+
+/**
+ * A job's settings with fakes of the two calls a save makes. `state.stored` is the resource the API holds:
+ * an update is refused when its revision is not the stored one, and a deployment is refused for a region
+ * the stored job does not enable.
+ */
+async function renderJobSettings(initial: Resource) {
+	const state = { stored: clone(ResourceSchema, initial), deployFails: false };
+	const storedConfig = () => {
+		const config = state.stored.environments[0];
+		if (config === undefined) throw new Error("no environment");
+		return config;
+	};
+	const api = new FakeApi()
+		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "Acme" }] }) })
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", email: "tester@example.test" } }) })
+		.on(WorkspaceService, {
+			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "Shared", slug: "shared" } }),
+		})
+		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
+			}),
+		})
+		.on(ConfigService, {
+			getConfig: () => ({
+				jobDefaults: { maxRetries: 5, maxTimeoutSeconds: 86400 },
+				sizeLimits: {
+					minReplicas: 1,
+					maxReplicas: 10,
+					minCpuMillis: 100,
+					maxCpuMillis: 4000,
+					minMemoryBytes: 134217728n,
+					maxMemoryBytes: 8589934592n,
+				},
+			}),
+		})
+		.on(ResourceService, {
+			listRegions: () => ({
+				regions: [WEST, EAST].map((region) => ({
+					region,
+					healthStatus: "healthy",
+					availability: RegionAvailability.AVAILABLE,
+				})),
+			}),
+			getResourceEnv: () => ({ env: {} }),
+			listWorkspaceResources: () => ({ resources: [state.stored] }),
+			updateResource: (request) => {
+				const config = storedConfig();
+				if (request.revision !== config.revision)
+					throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+				if (request.job !== undefined) {
+					config.spec = create(ResourceSpecSchema, { spec: { case: "job", value: request.job } });
+					config.revision += 1n;
+				}
+				return {};
+			},
+		})
+		.on(DeploymentService, {
+			resolveImage: ({ image }) => ({ image: `${image}@${DIGEST}` }),
+			createDeployment: (request) => {
+				if (state.deployFails) throw new ConnectError("no cluster accepts the deployment", Code.Unavailable);
+				const stored = storedConfig().spec?.spec;
+				const regions = stored?.case === "job" ? stored.value.regions : {};
+				for (const region of request.regions) {
+					if (regions[region]?.enabled !== true)
+						throw new ConnectError(`region not enabled: ${region}`, Code.InvalidArgument);
+				}
+				return { deploymentId: "dep-2" };
+			},
+		});
+	const config = initial.environments[0]?.spec?.spec;
+	if (config?.case !== "job") throw new Error("not a job");
+	const version = create(JobDeploymentSpecSchema, {
+		build: { type: "image", image: `${IMAGE}@${DIGEST}` },
+		regions: Object.fromEntries(
+			Object.keys(config.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
+		),
+	});
+	await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<Toaster />
+				<ContextProvider>
+					<JobSettingsView
+						resource={initial}
+						environmentId="env-1"
+						config={config.value}
+						version={version}
+						image={IMAGE}
+						build={version.build}
+						canWrite
+						canDelete
+						onDelete={() => undefined}
+						onSaved={noop}
+						nextMs={[]}
+						nowMs={Date.now()}
+					/>
+				</ContextProvider>
+			</ThemeProvider>
+		</AuthProvider>,
+		{
+			api,
+			route: "/org/org-1/wks/ws-1/resource/res-1?env=production",
+			path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
+		},
+	);
+	return { api, state };
+}
+
+const toggle = (region: string) =>
+	page.getByRole("region", { name: "Regions", exact: true }).getByRole("button", { name: new RegExp(region) });
+const tag = () => page.getByRole("textbox", { name: "Tag or digest", exact: true });
+const zone = () => page.getByRole("combobox", { name: "Time zone" });
+const save = () => page.getByRole("button", { name: "Save", exact: true });
+
+async function saveAndSettle(api: FakeApi) {
+	await expect.element(save()).toBeEnabled();
+	// A toast left by an earlier test can cover the button, so click the element itself.
+	(save().element() as HTMLElement).click();
+	await expect
+		.poll(
+			() =>
+				api.requests(ResourceService, "updateResource").length +
+				api.requests(DeploymentService, "createDeployment").length,
+		)
+		.toBeGreaterThan(0);
+}
+
+const deployedJob = (api: FakeApi, index = 0) => {
+	const spec = api.requests(DeploymentService, "createDeployment")[index]?.spec?.spec;
+	if (spec?.case !== "job") throw new Error("not a job deployment");
+	return spec.value;
+};
+
+test("clearing the time zone saves the job in UTC and the deployment sends no zone", async () => {
+	const { api, state } = await renderJobSettings(jobResource({ timeZone: "Europe/Berlin" }));
+	await expect.element(zone()).toHaveValue("Europe/Berlin");
+	await zone().fill("");
+	await tag().fill("2");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.job?.timeZone).toBe("UTC");
+	const spec = deployedJob(api);
+	expect(spec.timeZone).toBe("");
+	expect(spec.schedule).toBeUndefined();
+	expect(spec.retries).toBeUndefined();
+	expect(spec.timeoutSeconds).toBeUndefined();
+	expect(spec.regions).toEqual({});
+	const stored = state.stored.environments[0]?.spec?.spec;
+	expect(stored?.case === "job" ? stored.value.timeZone : undefined).toBe("UTC");
+});
+
+test("adding a region and changing the image in one save succeeds", async () => {
+	const { api } = await renderJobSettings(jobResource({}));
+	await toggle(EAST).click();
+	await tag().fill("2");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(Object.keys(update?.job?.regions ?? {}).toSorted()).toEqual([WEST, EAST]);
+	expect(api.requests(DeploymentService, "createDeployment")[0]?.regions.toSorted()).toEqual([WEST, EAST]);
+});
+
+test("enabling a disabled region and changing the image in one save succeeds", async () => {
+	const { api } = await renderJobSettings(jobResource({ disabled: [EAST] }));
+	await toggle(EAST).click();
+	await tag().fill("2");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.job?.regions[EAST]?.enabled).toBe(true);
+	expect(api.requests(DeploymentService, "createDeployment")[0]?.regions.toSorted()).toEqual([WEST, EAST]);
+});
+
+test("a change a teammate saved after the page loaded is a conflict, not an overwrite", async () => {
+	const { api, state } = await renderJobSettings(jobResource({}));
+	const teammate = state.stored.environments[0];
+	if (teammate === undefined) throw new Error("no environment");
+	teammate.revision = 2n;
+	await toggle(EAST).click();
+	await tag().fill("2");
+	await saveAndSettle(api);
+	await expect.element(page.getByText(/resource changed since it was loaded/i)).toBeVisible();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	const stored = teammate.spec?.spec;
+	expect(stored?.case === "job" ? Object.keys(stored.value.regions) : []).toEqual([WEST]);
+});
+
+test("an image change alone sends no settings update", async () => {
+	const { api } = await renderJobSettings(jobResource({}));
+	await tag().fill("2");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(0);
+	expect(deployedJob(api).timeZone).toBe("");
+});
+
+test("a failed deployment after the settings saved says so", async () => {
+	const { api, state } = await renderJobSettings(jobResource({ timeZone: "Europe/Berlin" }));
+	state.deployFails = true;
+	await zone().fill("");
+	await tag().fill("2");
+	await saveAndSettle(api);
+	await expect
+		.element(page.getByText("The settings saved, but the new version did not deploy.", { exact: false }))
+		.toBeVisible();
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
+});

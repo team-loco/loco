@@ -5,7 +5,6 @@ import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { BuildSource, JobDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
-	getResource,
 	getResourceEnv,
 	listRegions,
 	updateResource,
@@ -25,18 +24,10 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
-import {
-	jobDeploymentSpec,
-	jobSavePlan,
-	jobSettingsErrors,
-	mergeVars,
-	regionSizes,
-	type JobCreateForm,
-	type JobSize,
-} from "@/lib/job-form";
+import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
 import { getErrorMessage } from "@/lib/error-handler";
-import { commandText, envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
+import { commandEntries, commandText, envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -222,16 +213,37 @@ export function JobSettingsView({
 	const save = async () => {
 		setSaving(true);
 		setError(null);
-		let deployed = false;
+		const containerChanged = containerChanges.length > 0 || varsChanged;
+		let updated = false;
 		try {
-			const plan = jobSavePlan({
-				metadata: nameEdited || descriptionEdited,
-				settings: settingsChanges.length > 0,
-				container: containerChanges.length > 0 || varsChanged,
-				regionsRemoved: base.regions.some((region) => !form.regions.includes(region)),
-			});
+			const settingsChanged = settingsChanges.length > 0;
 			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
-			if (plan.deploy) {
+			if (nameEdited || descriptionEdited || settingsChanged) {
+				await update.mutateAsync({
+					resourceId: resource.id,
+					...(nameEdited ? { name: form.name.trim() } : {}),
+					...(descriptionEdited ? { description: form.description.trim() } : {}),
+					...(settingsChanged
+						? {
+								environmentId,
+								revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
+								job: {
+									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
+									schedule: form.schedule.trim(),
+									timeZone: form.timeZone.trim() === "" ? "UTC" : form.timeZone.trim(),
+									timeoutSeconds: Number(form.timeoutSeconds),
+									retries: Number(form.retries),
+									regions: Object.fromEntries(
+										Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
+									),
+								},
+							}
+						: {}),
+				});
+				updated = true;
+				await onSaved();
+			}
+			if (containerChanged) {
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
 				const source =
 					imageEdited || build === undefined
@@ -248,41 +260,13 @@ export function JobSettingsView({
 						spec: {
 							case: "job",
 							value: {
-								...jobDeploymentSpec(form, source, mergeVars(fresh.env, base.vars, form.vars), sizes),
-								...(form.command === base.command ? { command: version?.command ?? [] } : {}),
-								...(form.args === base.args ? { args: version?.args ?? [] } : {}),
+								build: source,
+								env: mergeVars(fresh.env, base.vars, form.vars),
+								command: form.command === base.command ? (version?.command ?? []) : commandEntries(form.command),
+								args: form.args === base.args ? (version?.args ?? []) : commandEntries(form.args),
 							},
 						},
 					},
-				});
-				deployed = true;
-				await onSaved();
-			}
-			if (plan.update) {
-				const latest = deployed
-					? await callUnaryMethod(transport, getResource, { key: { case: "resourceId", value: resource.id } })
-					: undefined;
-				const current = latest?.resource ?? resource;
-				await update.mutateAsync({
-					resourceId: resource.id,
-					...(nameEdited ? { name: form.name.trim() } : {}),
-					...(descriptionEdited ? { description: form.description.trim() } : {}),
-					...(plan.configure
-						? {
-								environmentId,
-								revision: resourceConfiguration(current, environmentId)?.revision ?? 0n,
-								job: {
-									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
-									schedule: form.schedule.trim(),
-									timeZone: form.timeZone.trim(),
-									timeoutSeconds: Number(form.timeoutSeconds),
-									retries: Number(form.retries),
-									regions: Object.fromEntries(
-										Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
-									),
-								},
-							}
-						: {}),
 				});
 				await onSaved();
 			}
@@ -290,7 +274,9 @@ export function JobSettingsView({
 			setEdits({});
 		} catch (err) {
 			const message = getErrorMessage(err, "Couldn't save the settings");
-			setError(deployed ? `The new version deployed, but the other settings did not save. ${message}` : message);
+			setError(
+				updated && containerChanged ? `The settings saved, but the new version did not deploy. ${message}` : message,
+			);
 		} finally {
 			setSaving(false);
 		}
