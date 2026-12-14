@@ -5,6 +5,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
 
 import {
 	BuildService,
@@ -209,6 +210,77 @@ test("the source form needs a valid folder and Dockerfile path and explains the 
 	await expect.element(dialog).toMatchTextContent("The folder can't contain empty, . or .. parts");
 	await expect.element(dialog).toMatchTextContent("The Dockerfile path must be relative to the repository");
 	expect(api.requests(GitHubService, "setSource")).toHaveLength(0);
+});
+
+test("the edit dialog reopens from the address with unsaved changes after a page load", async () => {
+	await renderSource(githubApi().api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await expect.poll(() => location.search).toContain("source=edit");
+	const address = location.pathname + location.search;
+	await cleanup();
+	await renderSource(githubApi().api, { route: address });
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue("apps/web");
+});
+
+test("unsaved changes are dropped when the source changed during the round-trip", async () => {
+	await renderSource(githubApi().api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await expect.poll(() => location.search).toContain("source=edit");
+	const address = location.pathname + location.search;
+	await cleanup();
+	const changed = githubApi();
+	changed.state.revision = 4n;
+	await renderSource(changed.api, { route: address });
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue(".");
+});
+
+test("edits after a revision conflict are the ones a page load brings back", async () => {
+	const { api, state } = githubApi();
+	api.on(GitHubService, {
+		setSource: () => {
+			state.revision = 4n;
+			throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+		},
+	});
+	await renderSource(api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(dialog).toMatchTextContent("This service's source changed after you opened it.");
+	await dialog.getByLabelText("Dockerfile path").fill("ci/Dockerfile");
+	const address = location.pathname + location.search;
+	await cleanup();
+	const reloaded = githubApi();
+	reloaded.state.revision = 4n;
+	await renderSource(reloaded.api, { route: address });
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue("apps/web");
+	await expect.element(dialog.getByLabelText("Dockerfile path")).toHaveValue("ci/Dockerfile");
+});
+
+test("the address opens the source dialog only for someone who may change the source", async () => {
+	await renderSource(githubApi().api, { variant: "settings", canWrite: false, route: "/?source=edit" });
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("dialog", { name: "Edit the source" })).not.toBeInTheDocument();
+	await cleanup();
+	await renderSource(githubApi().api, { variant: "settings", managed: true, route: "/?source=edit" });
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("dialog", { name: "Edit the source" })).not.toBeInTheDocument();
+});
+
+test("cancelling the edit dialog forgets its unsaved changes", async () => {
+	await renderSource(githubApi().api);
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Edit the source" });
+	await dialog.getByLabelText("Folder").fill("apps/web");
+	await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Edit", exact: true }).click();
+	await expect.element(dialog.getByLabelText("Folder")).toHaveValue(".");
 });
 
 test("saving sends the form with the loaded revision", async () => {

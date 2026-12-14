@@ -118,6 +118,7 @@ export function Resources() {
 			)}
 			{params[NEW_RESOURCE_PARAM] !== null && params[NEW_RESOURCE_PARAM] !== NEW_JOB && (
 				<NewService
+					key={workspaceId}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
