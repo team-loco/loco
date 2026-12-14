@@ -136,3 +136,30 @@ test("a chapter the stream cannot seek to plays from the whole file fetched once
 	await unmount();
 	expect(revoke).toHaveBeenCalledWith("blob:tour");
 });
+
+test("a pending whole-file download neither resumes a paused tour nor outlives it", async () => {
+	const recording = stubRecording();
+	recording.seekableTo(0);
+	let finish!: (response: Response) => void;
+	const fetched = vi.spyOn(globalThis, "fetch").mockReturnValue(
+		new Promise<Response>((done) => {
+			finish = done;
+		}),
+	);
+	const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:tour");
+	onTestFinished(() => {
+		fetched.mockRestore();
+		objectUrl.mockRestore();
+	});
+	const { unmount } = await renderApp(<Tour />);
+	await page.getByRole("tab", { name: "Scale" }).click();
+	await vi.waitFor(() => {
+		expect(fetched).toHaveBeenCalledTimes(1);
+	});
+	await page.getByRole("button", { name: "Pause" }).click();
+	await unmount();
+	finish(new Response(new Blob(["mp4"])));
+	await new Promise((done) => setTimeout(done, 50));
+	expect(objectUrl).not.toHaveBeenCalled();
+	expect(recording.time()).toBe(0);
+});

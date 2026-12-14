@@ -75,8 +75,9 @@ export class TourPlayer {
 		this.set({ chapter: index, playing: true });
 		const go = () => {
 			void this.seekable(video, chapter.start).then(() => {
+				if (this.video !== video) return;
 				video.currentTime = chapter.start;
-				void video.play().catch(() => undefined);
+				this.sync();
 			});
 		};
 		if (video.readyState >= 1) go();
@@ -101,6 +102,7 @@ export class TourPlayer {
 	private async playFromMemory(video: HTMLVideoElement) {
 		try {
 			const blob = await (await fetch(TOUR.src)).blob();
+			if (this.video !== video) return;
 			this.blobUrl = URL.createObjectURL(blob);
 			const ready = new Promise<void>((done) => {
 				video.addEventListener(
