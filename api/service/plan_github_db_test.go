@@ -11,6 +11,8 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -47,6 +49,7 @@ func newRepoPlanFixture(t *testing.T) *repoPlanFixture {
 	t.Helper()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
+	f.markClustersHealthy(t)
 	fake := githubtest.New(t)
 	fake.AddInstallation(acmeInstallation, "Acme", &githubtest.Repo{
 		FullName: acmeRepo, DefaultBranch: defaultBranch,
@@ -62,15 +65,28 @@ func newRepoPlanFixture(t *testing.T) *repoPlanFixture {
 	}
 	return &repoPlanFixture{
 		deployFixture: f,
-		server:        repoPlanServer(f, githubapp.New(fakeConfig(fake), http.DefaultClient)),
+		server:        repoPlanServer(t, f, githubapp.New(fakeConfig(fake), http.DefaultClient)),
 		github:        fake,
 	}
 }
 
-func repoPlanServer(f *deployFixture, app *githubapp.App) *PlanServer {
+// repoPlanServer plans with app and builds repositories; without app it neither resolves nor builds them.
+func repoPlanServer(t *testing.T, f *deployFixture, app *githubapp.App) *PlanServer {
+	t.Helper()
+	var jobs *river.Client[pgx.Tx]
+	if app != nil {
+		var err error
+		if jobs, err = river.NewClient(riverpgxv5.New(f.pool), &river.Config{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	builds := BuildConfig{
+		TargetPlatform: testPlatform, ClusterSilentAfter: testClusterSilentAfter,
+		RegistryHost: testRegistryHost, RegistryPrefix: "builds",
+	}
 	return NewPlanServer(
 		f.pool, f.queries, &fakeResolver{digest: testDigest}, testRegistryHost, testServiceDefaults(),
-		testSecretConfig(), testClusterSilentAfter, limits.Defaults(), mustPurgeQueue(f.pool), app,
+		testSecretConfig(), testClusterSilentAfter, limits.Defaults(), mustPurgeQueue(f.pool), app, builds, jobs,
 	)
 }
 
@@ -81,6 +97,18 @@ func (f *repoPlanFixture) plan(t *testing.T, file string) (*planv1.PlanResponse,
 }
 
 func (f *repoPlanFixture) apply(t *testing.T, file string, req *planv1.ApplyRequest) *planv1.ApplyResponse {
+	t.Helper()
+	resp, err := f.tryApply(t, file, req)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	return resp
+}
+
+// tryApply plans the file and applies the plan with req.
+func (f *repoPlanFixture) tryApply(
+	t *testing.T, file string, req *planv1.ApplyRequest,
+) (*planv1.ApplyResponse, error) {
 	t.Helper()
 	planned, err := f.plan(t, file)
 	if err != nil {
@@ -99,11 +127,7 @@ func (f *repoPlanFixture) apply(t *testing.T, file string, req *planv1.ApplyRequ
 		UserID: f.userID, ActorType: genDb.DeploymentActorTypeUser,
 		Method: genDb.DeploymentMethodWeb, Scopes: f.adminScopes(t),
 	})
-	resp, err := f.server.Apply(ctx, req)
-	if err != nil {
-		t.Fatalf("apply: %v", err)
-	}
-	return resp
+	return f.server.Apply(ctx, req)
 }
 
 // source returns the worker's saved source in the environment, or false without one.
@@ -230,34 +254,105 @@ func TestApplyRemovesADashboardSourceFromAFileManagedService(t *testing.T) {
 	}
 }
 
-func TestApplyProvisionSavesOnlyTheSourceOfAnExistingService(t *testing.T) {
+func TestApplyBuildsARepositoryServiceAndDeploysTheBuild(t *testing.T) {
 	t.Parallel()
 	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
+
+	created := f.apply(t, file, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
+	first := f.requireRepositoryBuild(t, created)
+	if source, saved := f.source(t); !saved || source.Repository != acmeRepo || source.Folder != sourceFolder {
+		t.Fatalf("source = %+v (saved %v), want %s in %s", source, saved, acmeRepo, sourceFolder)
+	}
+
+	portFile := strings.Replace(file, "    port: 8080\n", "    port: 9090\n", 1)
+	updated := f.apply(t, portFile, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
+	if second := f.requireRepositoryBuild(t, updated); second == first {
+		t.Fatalf("the second apply deployed the first build %s again", first)
+	}
+	if planned, err := f.plan(t, portFile); err != nil || len(planned.GetOperations()) != 0 {
+		t.Fatalf("plan after the build = %v, %v; want nothing", planned, err)
+	}
+}
+
+// requireRepositoryBuild checks the apply started one build of the branch's commit, queued its
+// download, and deployed the worker from it once, and returns the build's ID.
+func (f *repoPlanFixture) requireRepositoryBuild(t *testing.T, resp *planv1.ApplyResponse) string {
+	t.Helper()
+	builds := resp.GetBuilds()
+	if len(builds) != 1 || builds[0].GetService() != applyWorker || builds[0].GetRepository() != acmeRepo ||
+		builds[0].GetBranch() != defaultBranch || builds[0].GetCommit() != acmeCommit ||
+		builds[0].GetFolder() != sourceFolder {
+		t.Fatalf("builds = %v, want one of %s %s at %s in %s",
+			builds, acmeRepo, defaultBranch, acmeCommit, sourceFolder)
+	}
+	buildID := builds[0].GetBuildId()
+	build, err := f.queries.GetBuildByID(t.Context(), uuid.MustParse(buildID))
+	if err != nil {
+		t.Fatalf("get build: %v", err)
+	}
+	if build.Status != genDb.BuildStatusAwaitingUpload || build.SourceType != buildSourceTypeGitHub ||
+		build.GitCommit == nil || *build.GitCommit != acmeCommit || *build.OriginEnvironmentID != f.envID {
+		t.Fatalf("build = %+v, want a GitHub build of %s awaiting its download", build, acmeCommit)
+	}
+	var queued int
+	if err = f.pool.QueryRow(t.Context(), "SELECT count(*) FROM river_job WHERE kind = $1 AND args->>'build_id' = $2",
+		GitHubSourceArgs{}.Kind(), buildID).Scan(&queued); err != nil || queued != 1 {
+		t.Fatalf("queued downloads = %d (%v), want 1", queued, err)
+	}
+	deployments := resp.GetDeployments()
+	if len(deployments) != 1 || f.deployedBuild(t, deployments[0]) != buildID {
+		t.Fatalf("deployments = %v, want one from build %s", deployments, buildID)
+	}
+	return buildID
+}
+
+func TestApplyRefusesARepositoryBuildItCannotStart(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
 	uploadFile := planFileHeader + strings.Replace(repoFileWorker, "    repo: acme/web\n", "", 1)
-	f.apply(t, uploadFile, nil)
-	res, _ := f.resourceByName(t, applyWorker)
-	before := testResourceConfiguration(t, f.queries, res.ID, f.envID)
 
-	file := strings.Replace(planFileHeader+repoFileWorker, "    port: 8080\n", "    port: 9090\n", 1)
-	f.apply(t, file, &planv1.ApplyRequest{Provision: []string{applyWorker}})
+	_, err := f.tryApply(t, uploadFile, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
+	requireCode(t, err, connect.CodeInvalidArgument, "a repository build of an uploaded service")
+	_, err = f.tryApply(t, file, &planv1.ApplyRequest{
+		RepositoryBuilds: []string{applyWorker}, Provision: []string{applyWorker},
+	})
+	requireCode(t, err, connect.CodeInvalidArgument, "a repository build with provision")
 
-	if source, saved := f.source(t); !saved || source.Repository != acmeRepo {
-		t.Fatalf("source = %+v (saved %v), want %s", source, saved, acmeRepo)
+	app := githubapp.New(fakeConfig(f.github), http.DefaultClient)
+	unbuilt := &repoPlanFixture{deployFixture: f.deployFixture, server: repoPlanServer(t, f.deployFixture, app)}
+	unbuilt.server.jobs = nil
+	_, err = unbuilt.tryApply(t, file, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
+	wantBuildsUnavailable(t, err, ErrBuildsNotEnabled.Error())
+	if f.hasResource(t, applyWorker) {
+		t.Fatal("a refused apply created the service")
 	}
-	after := testResourceConfiguration(t, f.queries, res.ID, f.envID)
-	if string(after.Spec) != string(before.Spec) {
-		t.Fatalf("spec = %s, want the port change left for the deploy (%s)", after.Spec, before.Spec)
-	}
+}
+
+func TestApplyRefusedForAMovedRevisionStartsNoRepositoryBuild(t *testing.T) {
+	t.Parallel()
+	f := newRepoPlanFixture(t)
+	file := planFileHeader + repoFileWorker
+	f.apply(t, file, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
 	planned, err := f.plan(t, file)
 	if err != nil {
 		t.Fatalf("plan: %v", err)
 	}
-	if op := onlyPlanOperation(
-		t,
-		planned,
-	); !hasChange(op, "port", "8080", "9090") ||
-		hasChange(op, "repo", "", acmeRepo) {
-		t.Fatalf("operation = %v, want only the port change left", op)
+	f.apply(t, file, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
+
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{
+		UserID: f.userID, ActorType: genDb.DeploymentActorTypeUser,
+		Method: genDb.DeploymentMethodWeb, Scopes: f.adminScopes(t),
+	})
+	_, err = f.server.Apply(ctx, &planv1.ApplyRequest{
+		File: []byte(file), EnvironmentId: f.envID.String(), Revision: planned.GetRevision(),
+		Images: planned.GetImages(), RepositoryBuilds: []string{applyWorker},
+	})
+	requireCode(t, err, connect.CodeFailedPrecondition, "an apply of a moved revision")
+	var builds int
+	if err = f.pool.QueryRow(t.Context(), "SELECT count(*) FROM builds").Scan(&builds); err != nil || builds != 2 {
+		t.Fatalf("builds = %d (%v), want the two of the applies that went through", builds, err)
 	}
 }
 
@@ -275,7 +370,7 @@ func TestPlanNeedsAnInstallationThatReadsTheRepository(t *testing.T) {
 		t.Fatal("the plan created the service")
 	}
 
-	_, err = repoPlanServer(f.deployFixture, nil).Plan(
+	_, err = repoPlanServer(t, f.deployFixture, nil).Plan(
 		reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)}),
 		&planv1.PlanRequest{File: []byte(planFileHeader + repoFileWorker), EnvironmentId: f.envID.String()},
 	)
@@ -332,23 +427,6 @@ func TestApplyRecordsTheCommitOfAGitHubBuild(t *testing.T) {
 	}
 	if deployment.CommitSha == nil || *deployment.CommitSha != acmeCommit {
 		t.Fatalf("commit = %v, want the build's %s", deployment.CommitSha, acmeCommit)
-	}
-}
-
-func TestApplyProvisionSavesTheSourceOfAServiceNewToTheEnvironment(t *testing.T) {
-	t.Parallel()
-	f := newRepoPlanFixture(t)
-	f.apply(t, planFileHeader+strings.Replace(repoFileWorker, "    repo: acme/web\n", "", 1), nil)
-	staging := *f.deployFixture
-	staging.envID = f.addEnvironment(t, "staging")
-	inStaging := &repoPlanFixture{deployFixture: &staging, server: f.server}
-
-	inStaging.apply(t, planFileHeader+repoFileWorker, &planv1.ApplyRequest{Provision: []string{applyWorker}})
-	if source, saved := inStaging.source(t); !saved || source.Repository != acmeRepo {
-		t.Fatalf("staging source = %+v (saved %v), want %s", source, saved, acmeRepo)
-	}
-	if _, saved := f.source(t); saved {
-		t.Fatal("the production service gained a source")
 	}
 }
 
@@ -428,7 +506,7 @@ func TestQuickDeployKeepsTheSavedSourceWithoutCallingGitHub(t *testing.T) {
 	t.Parallel()
 	f := newRepoPlanFixture(t)
 	f.apply(t, planFileHeader+repoFileWorker, nil)
-	offline := &repoPlanFixture{deployFixture: f.deployFixture, server: repoPlanServer(f.deployFixture, nil)}
+	offline := &repoPlanFixture{deployFixture: f.deployFixture, server: repoPlanServer(t, f.deployFixture, nil)}
 	uploadFile := planFileHeader + strings.Replace(repoFileWorker, "    repo: acme/web\n    context: app\n", "", 1)
 
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})

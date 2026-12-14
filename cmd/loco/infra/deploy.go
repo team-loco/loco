@@ -92,16 +92,16 @@ service builds from its own context. A service with a dockerfile builds with it,
 deploy stops when that file is missing. A service without one builds with the Dockerfile at
 the root of its context when there is one, and with Railpack (https://railpack.com)
 otherwise. The archive honors the .dockerignore in that directory, keeps every Dockerfile it
-builds, and never contains .git, .env or .env.* files. A new source service is created
-first so it can be built; every other change of the plan is applied with the builds. With
+builds, and never contains .git, .env or .env.* files. A new service built from the upload is
+created first so it can be built; every other change of the plan is applied with the builds. With
 --wait, Ctrl-C detaches without canceling builds or deployments.
 Image services are applied without a build. Without service names, every source service the
 file runs in the environment is built. Jobs under jobs: build and deploy the same way;
 name one like a service.
 
 A service or job with repo builds from a GitHub repository instead: the apply saves its repo,
-branch, context and dockerfile as its source in the environment, and the API builds the
-branch's latest commit, choosing the builder from that commit. Nothing is uploaded for it, and
+branch, context and dockerfile as its source in the environment, builds the branch's latest
+commit, choosing the builder from that commit, and deploys the build once it succeeds. Nothing is uploaded for it, and
 other source services of the file still build from the upload. The organization needs the Loco
 GitHub App installed with access to the repository; without it, the command prints the page that
 installs it and changes nothing. --local builds those services from this directory as uploads
@@ -246,43 +246,42 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	}
 
 	revision := plan.GetRevision()
-	created := newTargets(plan.GetOperations(), targets)
-	if provision := provisionTargets(plan.GetOperations(), created, repoTargets); len(provision) > 0 {
+	if created := newTargets(plan.GetOperations(), uploadTargets); len(created) > 0 {
 		provisioned, applyErr := requestApply(ctx, applyRequest{
 			target:    t,
 			file:      data,
 			revision:  revision,
 			images:    plan.GetImages(),
 			confirm:   confirm,
-			provision: provision,
+			provision: created,
 			keepSaved: keepSavedSources,
 		})
 		if applyErr != nil {
 			return applyErr
 		}
-		if len(created) > 0 {
-			fmt.Fprintf(os.Stdout, "Created %s before building.\n", strings.Join(created, ", "))
-		}
+		fmt.Fprintf(os.Stdout, "Created %s before building.\n", strings.Join(created, ", "))
 		revision = provisioned.GetRevision()
 	}
 
-	builds, err := startBuilds(ctx, t, archive, commit, uploadTargets, repoTargets)
+	builds, err := buildServices(ctx, t, archive, commit, uploadTargets, os.Stdout)
 	if err != nil {
 		return err
 	}
 	applied, err := requestApply(ctx, applyRequest{
-		target:    t,
-		file:      data,
-		revision:  revision,
-		images:    plan.GetImages(),
-		confirm:   confirm,
-		builds:    builds,
-		commit:    commit,
-		keepSaved: keepSavedSources,
+		target:           t,
+		file:             data,
+		revision:         revision,
+		images:           plan.GetImages(),
+		confirm:          confirm,
+		builds:           builds,
+		repositoryBuilds: targetNames(repoTargets),
+		commit:           commit,
+		keepSaved:        keepSavedSources,
 	})
 	if err != nil {
 		return err
 	}
+	writeRepositoryBuilds(os.Stdout, applied.GetBuilds())
 	if writeErr := writeApplied(os.Stdout, applied); writeErr != nil {
 		return writeErr
 	}
@@ -330,56 +329,12 @@ func splitTargets(targets []buildTarget) (repo, upload []buildTarget) {
 	return repo, upload
 }
 
-// provisionTargets names the created services and the repository targets whose source the plan changes.
-func provisionTargets(operations []*planv1.PlanOperation, created []string, repoTargets []buildTarget) []string {
-	provision := slices.Clone(created)
-	for _, op := range operations {
-		if !changesSource(op) || slices.Contains(provision, op.GetService()) {
-			continue
-		}
-		if slices.ContainsFunc(repoTargets, func(target buildTarget) bool { return target.name == op.GetService() }) {
-			provision = append(provision, op.GetService())
-		}
+func targetNames(targets []buildTarget) []string {
+	names := make([]string, 0, len(targets))
+	for _, target := range targets {
+		names = append(names, target.name)
 	}
-	return provision
-}
-
-// changesSource mirrors configplan.ChangesSource in the API; update both together.
-func changesSource(op *planv1.PlanOperation) bool {
-	return slices.ContainsFunc(op.GetChanges(), func(change *planv1.FieldChange) bool {
-		switch change.GetPath() {
-		case "repo", "branch", "context", "dockerfile":
-			return true
-		}
-		return false
-	})
-}
-
-// startBuilds builds the upload targets from the archive and the repository targets through the
-// API, and returns the builds by service.
-func startBuilds(
-	ctx context.Context,
-	t cmdutil.Target,
-	archive *sourcepack.Archive,
-	commit gitsource.Commit,
-	uploadTargets, repoTargets []buildTarget,
-) (map[string]string, error) {
-	builds := map[string]string{}
-	if len(uploadTargets) > 0 {
-		uploaded, err := buildServices(ctx, t, archive, commit, uploadTargets, os.Stdout)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(builds, uploaded)
-	}
-	for _, target := range repoTargets {
-		build, err := buildFromRepo(ctx, t, target, os.Stdout)
-		if err != nil {
-			return nil, err
-		}
-		builds[target.name] = build.GetId()
-	}
-	return builds, nil
+	return names
 }
 
 func resolveFile(file *locofile.File, filePath, environment string) (resolvedFile, error) {

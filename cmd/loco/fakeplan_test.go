@@ -30,10 +30,9 @@ var (
 	errFakeApplyRefused       = errors.New("fakeapi: apply refused")
 	errFakeBuildNotSucceeded  = errors.New("fakeapi: the build has not succeeded")
 	errFakeProvisionMixed     = errors.New("fakeapi: an apply provisions services or deploys builds, not both")
-	errFakeNotProvisionable   = errors.New(
-		"fakeapi: the plan neither creates the service nor builds it from a repository",
-	)
-	errFakeClusterHeld = errors.New(
+	errFakeNotProvisionable   = errors.New("fakeapi: the plan does not create the service")
+	errFakeNoRepository       = errors.New("fakeapi: the file does not build the service from a repository")
+	errFakeClusterHeld        = errors.New(
 		"each environment needs its own cluster, and this cluster already runs the service for another environment",
 	)
 )
@@ -139,14 +138,9 @@ func (s *fakePlanService) Apply(
 	if f.platform.clusterHeld {
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, errFakeClusterHeld)
 	}
-	builds := req.GetBuilds()
-	for _, service := range slices.Sorted(maps.Keys(builds)) {
-		build := f.findBuild(builds[service])
-		if build == nil ||
-			build.GetStatus() == buildv1.BuildStatus_BUILD_STATUS_FAILED ||
-			build.GetStatus() == buildv1.BuildStatus_BUILD_STATUS_CANCELED {
-			return nil, rpcerr.New(connect.CodeFailedPrecondition, errFakeBuildNotSucceeded)
-		}
+	builds, err := f.checkBuilds(req, sources)
+	if err != nil {
+		return nil, err
 	}
 	var unconfirmed []*planv1.PlanOperation
 	var deployments []*planv1.StartedDeployment
@@ -163,7 +157,8 @@ func (s *fakePlanService) Apply(
 		if op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE {
 			f.platform.addResource(op.GetService())
 		}
-		if op.GetNeedsDeploy() && builds[op.GetService()] == "" {
+		repositoryBuild := slices.Contains(req.GetRepositoryBuilds(), op.GetService())
+		if repositoryBuild || (op.GetNeedsDeploy() && builds[op.GetService()] == "") {
 			continue
 		}
 		deployed[op.GetService()] = true
@@ -172,18 +167,58 @@ func (s *fakePlanService) Apply(
 	if len(unconfirmed) > 0 {
 		return nil, fakeApplyRefused(&planv1.ApplyRefusal{Unconfirmed: unconfirmed})
 	}
+	f.platform.saveSources(sources, slices.Collect(maps.Keys(sources)))
+	started := f.platform.startRepositoryBuilds(req.GetRepositoryBuilds(), builds)
 	for _, service := range slices.Sorted(maps.Keys(builds)) {
 		if !deployed[service] {
 			deployments = append(deployments, fakeStartedDeployment(service))
 		}
 	}
-	f.platform.saveSources(sources, slices.Collect(maps.Keys(sources)))
+	f.platform.deployedBuilds = builds
 	f.platform.applies = append(f.platform.applies, req)
 	return &planv1.ApplyResponse{
 		Revision:    revision + 1,
 		Operations:  plan.GetOperations(),
 		Deployments: deployments,
+		Builds:      started,
 	}, nil
+}
+
+// checkBuilds refuses a repository build of a service without repo and an uploaded build that
+// cannot deploy, and returns the uploaded builds by service.
+func (f *fakeAPI) checkBuilds(
+	req *planv1.ApplyRequest, sources map[string]*githubv1.SetSourceRequest,
+) (map[string]string, error) {
+	for _, service := range req.GetRepositoryBuilds() {
+		if sources[service] == nil {
+			return nil, rpcerr.New(connect.CodeInvalidArgument, errFakeNoRepository)
+		}
+	}
+	builds := map[string]string{}
+	for service, buildID := range req.GetBuilds() {
+		build := f.findBuild(buildID)
+		if build == nil ||
+			build.GetStatus() == buildv1.BuildStatus_BUILD_STATUS_FAILED ||
+			build.GetStatus() == buildv1.BuildStatus_BUILD_STATUS_CANCELED {
+			return nil, rpcerr.New(connect.CodeFailedPrecondition, errFakeBuildNotSucceeded)
+		}
+		builds[service] = buildID
+	}
+	return builds, nil
+}
+
+// startRepositoryBuilds builds each named service from its saved source and adds the build to builds.
+func (p *fakePlatform) startRepositoryBuilds(services []string, builds map[string]string) []*planv1.StartedBuild {
+	started := make([]*planv1.StartedBuild, 0, len(services))
+	for _, service := range slices.Sorted(slices.Values(services)) {
+		build := p.repositoryBuild(service)
+		builds[service] = build.GetId()
+		started = append(started, &planv1.StartedBuild{
+			Service: service, BuildId: build.GetId(), Repository: build.GetGitRepository(),
+			Branch: build.GetGitBranch(), Commit: build.GetGitCommit(), Folder: build.GetContext(),
+		})
+	}
+	return started
 }
 
 func (p *fakePlatform) currentImages(plan *planv1.PlanResponse) map[string]string {
@@ -203,7 +238,7 @@ func (f *fakeAPI) provision(
 	revision int64,
 	sources map[string]*githubv1.SetSourceRequest,
 ) (*planv1.ApplyResponse, error) {
-	if len(req.GetBuilds()) > 0 {
+	if len(req.GetBuilds()) > 0 || len(req.GetRepositoryBuilds()) > 0 {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, errFakeProvisionMixed)
 	}
 	var operations []*planv1.PlanOperation
@@ -211,14 +246,12 @@ func (f *fakeAPI) provision(
 		index := slices.IndexFunc(plan.GetOperations(), func(op *planv1.PlanOperation) bool {
 			return op.GetService() == service && op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE
 		})
-		if index < 0 && sources[service] == nil {
+		if index < 0 {
 			refused := &planv1.PlanError{Service: service, Message: errFakeNotProvisionable.Error()}
 			return nil, fakeApplyRefused(&planv1.ApplyRefusal{Errors: []*planv1.PlanError{refused}})
 		}
-		if index >= 0 {
-			operations = append(operations, plan.GetOperations()[index])
-			f.platform.addResource(service)
-		}
+		operations = append(operations, plan.GetOperations()[index])
+		f.platform.addResource(service)
 	}
 	f.platform.saveSources(sources, req.GetProvision())
 	f.platform.applies = append(f.platform.applies, req)

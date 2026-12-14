@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -14,7 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
-	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/gen/go/loco/github/v1/githubv1connect"
 	"github.com/team-loco/loco/internal/locofile"
@@ -154,25 +152,15 @@ func (s *fakeGitHubService) StartInstallation(
 	return &githubv1.StartInstallationResponse{InstallUrl: fakeInstallURL}, nil
 }
 
-func (s *fakeBuildService) CreateGitHubBuild(
-	ctx context.Context,
-	req *buildv1.CreateGitHubBuildRequest,
-) (*buildv1.CreateGitHubBuildResponse, error) {
-	f := s.api
-	if err := f.call(ctx, buildv1connect.BuildServiceCreateGitHubBuildProcedure); err != nil {
-		return nil, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	source, ok := f.platform.github.sources[req.GetResourceId()]
-	if !ok {
-		return nil, rpcerr.New(connect.CodeFailedPrecondition, errors.New("no saved GitHub source"))
-	}
+// repositoryBuild records a build of the fake commit from the service's saved source, as an apply starts one.
+func (p *fakePlatform) repositoryBuild(service string) *buildv1.Build {
+	id, _ := p.resourceID(service)
+	source := p.github.sources[id]
 	build := &buildv1.Build{
-		Id:                  fmt.Sprintf("0199b6c4-5d1e-7f00-8000-%012d", len(f.platform.builds)+1),
-		ResourceId:          req.GetResourceId(),
-		OriginEnvironmentId: &req.EnvironmentId,
-		Status:              buildv1.BuildStatus_BUILD_STATUS_QUEUED,
+		Id:                  fmt.Sprintf("0199b6c4-5d1e-7f00-8000-%012d", len(p.builds)+1),
+		ResourceId:          id,
+		OriginEnvironmentId: new(fakeEnvironmentID),
+		Status:              buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD,
 		SourceType:          sourceTypeRepo,
 		DockerfilePath:      source.DockerfilePath,
 		Context:             source.GetFolder(),
@@ -183,8 +171,8 @@ func (s *fakeBuildService) CreateGitHubBuild(
 		GitBranch:           &source.Branch,
 		GitCommitMessage:    new("Ship it"),
 	}
-	f.platform.builds = append(f.platform.builds, build)
-	return &buildv1.CreateGitHubBuildResponse{Build: build}, nil
+	p.builds = append(p.builds, build)
+	return build
 }
 
 // cmdFakeGitHub handles github-repo, which lets the installation read a repository, github-saved,

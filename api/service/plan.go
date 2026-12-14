@@ -12,7 +12,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -64,11 +66,14 @@ type PlanServer struct {
 	purges       *purge.Queue
 	// github is nil on a server without the GitHub App.
 	github *githubapp.App
+	builds buildRecorder
+	// jobs queues the downloads of repository builds; nil on a server that does not build GitHub sources.
+	jobs *river.Client[pgx.Tx]
 }
 
 // NewPlanServer creates a PlanServer; secrets supplies the per-placement size limit the plan
-// checks each service's declared secrets against, and github resolves the repositories services
-// build from.
+// checks each service's declared secrets against, github resolves the repositories services
+// build from, and builds starts their builds.
 func NewPlanServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -80,9 +85,13 @@ func NewPlanServer(
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
 	github *githubapp.App,
+	builds BuildConfig,
+	jobs *river.Client[pgx.Tx],
 ) *PlanServer {
 	return &PlanServer{
 		github:       github,
+		builds:       buildRecorder{config: builds, counts: counts},
+		jobs:         jobs,
 		purges:       purges,
 		db:           db,
 		queries:      queries,

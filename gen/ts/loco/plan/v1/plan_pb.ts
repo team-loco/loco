@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/plan/v1/plan.proto.
  */
 export const file_loco_plan_v1_plan: GenFile = /*@__PURE__*/
-  fileDesc("Chdsb2NvL3BsYW4vdjEvcGxhbi5wcm90bxIMbG9jby5wbGFuLnYxIvgDCgxBcHBseVJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDEhsKE2NvbmZpcm1fZGVzdHJ1Y3RpdmUYBCABKAgSFgoOY29uZmlybV9pbXBvcnQYBSABKAgSQAoGaW1hZ2VzGAYgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5JbWFnZXNFbnRyeUIIukgFmgECEGQSTwoGYnVpbGRzGAcgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5CdWlsZHNFbnRyeUIXukgUmgEREGQiBnIEEAEYPyoFcgOwAQESJQoJcHJvdmlzaW9uGAggAygJQhK6SA+SAQwQZBgBIgZyBBABGD8SMAoGY29tbWl0GAkgASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlNvdXJjZUNvbW1pdBIaChJrZWVwX3NhdmVkX3NvdXJjZXMYCiABKAgaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARotCgtCdWlsZHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIogBCg1BcHBseVJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhI0CgtkZXBsb3ltZW50cxgDIAMoCzIfLmxvY28ucGxhbi52MS5TdGFydGVkRGVwbG95bWVudCJMChFTdGFydGVkRGVwbG95bWVudBIPCgdzZXJ2aWNlGAEgASgJEhUKDWRlcGxveW1lbnRfaWQYAyABKAkSDwoHcmVnaW9ucxgEIAMoCSLiAQoMQXBwbHlSZWZ1c2FsEicKBmVycm9ycxgBIAMoCzIXLmxvY28ucGxhbi52MS5QbGFuRXJyb3ISMAoLdW5jb25maXJtZWQYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhIQCghyZXZpc2lvbhgDIAEoAxI2CgZpbWFnZXMYBCADKAsyJi5sb2NvLnBsYW4udjEuQXBwbHlSZWZ1c2FsLkltYWdlc0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoLUGxhblJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhoKEmtlZXBfc2F2ZWRfc291cmNlcxgDIAEoCCLhAQoMUGxhblJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhInCgZlcnJvcnMYAyADKAsyFy5sb2NvLnBsYW4udjEuUGxhbkVycm9yEjYKBmltYWdlcxgEIAMoCzImLmxvY28ucGxhbi52MS5QbGFuUmVzcG9uc2UuSW1hZ2VzRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLUAQoNUGxhbk9wZXJhdGlvbhItCgRraW5kGAEgASgOMh8ubG9jby5wbGFuLnYxLlBsYW5PcGVyYXRpb25LaW5kEg8KB3NlcnZpY2UYAiABKAkSKgoHY2hhbmdlcxgDIAMoCzIZLmxvY28ucGxhbi52MS5GaWVsZENoYW5nZRITCgtkZXN0cnVjdGl2ZRgEIAEoCBIUCgxuZWVkc19kZXBsb3kYBSABKAgSLAoEdHlwZRgGIAEoDjIeLmxvY28ucmVzb3VyY2UudjEuUmVzb3VyY2VUeXBlIjoKC0ZpZWxkQ2hhbmdlEgwKBHBhdGgYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJIjsKCVBsYW5FcnJvchIPCgdzZXJ2aWNlGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSq4AQoRUGxhbk9wZXJhdGlvbktpbmQSIwofUExBTl9PUEVSQVRJT05fS0lORF9VTlNQRUNJRklFRBAAEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfQ1JFQVRFEAESHgoaUExBTl9PUEVSQVRJT05fS0lORF9VUERBVEUQAhIeChpQTEFOX09QRVJBVElPTl9LSU5EX0RFTEVURRADEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfSU1QT1JUEAQyjgEKC1BsYW5TZXJ2aWNlEj0KBFBsYW4SGS5sb2NvLnBsYW4udjEuUGxhblJlcXVlc3QaGi5sb2NvLnBsYW4udjEuUGxhblJlc3BvbnNlEkAKBUFwcGx5EhoubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdBobLmxvY28ucGxhbi52MS5BcHBseVJlc3BvbnNlQjZaNGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vcGxhbi92MTtwbGFudjFiBnByb3RvMw", [file_buf_validate_validate, file_loco_deployment_v1_deployment, file_loco_resource_v1_resource]);
+  fileDesc("Chdsb2NvL3BsYW4vdjEvcGxhbi5wcm90bxIMbG9jby5wbGFuLnYxIqcECgxBcHBseVJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDEhsKE2NvbmZpcm1fZGVzdHJ1Y3RpdmUYBCABKAgSFgoOY29uZmlybV9pbXBvcnQYBSABKAgSQAoGaW1hZ2VzGAYgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5JbWFnZXNFbnRyeUIIukgFmgECEGQSTwoGYnVpbGRzGAcgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5CdWlsZHNFbnRyeUIXukgUmgEREGQiBnIEEAEYPyoFcgOwAQESJQoJcHJvdmlzaW9uGAggAygJQhK6SA+SAQwQZBgBIgZyBBABGD8SMAoGY29tbWl0GAkgASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlNvdXJjZUNvbW1pdBIaChJrZWVwX3NhdmVkX3NvdXJjZXMYCiABKAgSLQoRcmVwb3NpdG9yeV9idWlsZHMYCyADKAlCErpID5IBDBBkGAEiBnIEEAEYPxotCgtJbWFnZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi0KC0J1aWxkc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEitAEKDUFwcGx5UmVzcG9uc2USEAoIcmV2aXNpb24YASABKAMSLwoKb3BlcmF0aW9ucxgCIAMoCzIbLmxvY28ucGxhbi52MS5QbGFuT3BlcmF0aW9uEjQKC2RlcGxveW1lbnRzGAMgAygLMh8ubG9jby5wbGFuLnYxLlN0YXJ0ZWREZXBsb3ltZW50EioKBmJ1aWxkcxgEIAMoCzIaLmxvY28ucGxhbi52MS5TdGFydGVkQnVpbGQidQoMU3RhcnRlZEJ1aWxkEg8KB3NlcnZpY2UYASABKAkSEAoIYnVpbGRfaWQYAiABKAkSEgoKcmVwb3NpdG9yeRgDIAEoCRIOCgZicmFuY2gYBCABKAkSDgoGY29tbWl0GAUgASgJEg4KBmZvbGRlchgGIAEoCSJMChFTdGFydGVkRGVwbG95bWVudBIPCgdzZXJ2aWNlGAEgASgJEhUKDWRlcGxveW1lbnRfaWQYAyABKAkSDwoHcmVnaW9ucxgEIAMoCSLiAQoMQXBwbHlSZWZ1c2FsEicKBmVycm9ycxgBIAMoCzIXLmxvY28ucGxhbi52MS5QbGFuRXJyb3ISMAoLdW5jb25maXJtZWQYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhIQCghyZXZpc2lvbhgDIAEoAxI2CgZpbWFnZXMYBCADKAsyJi5sb2NvLnBsYW4udjEuQXBwbHlSZWZ1c2FsLkltYWdlc0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoLUGxhblJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhoKEmtlZXBfc2F2ZWRfc291cmNlcxgDIAEoCCLhAQoMUGxhblJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhInCgZlcnJvcnMYAyADKAsyFy5sb2NvLnBsYW4udjEuUGxhbkVycm9yEjYKBmltYWdlcxgEIAMoCzImLmxvY28ucGxhbi52MS5QbGFuUmVzcG9uc2UuSW1hZ2VzRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLUAQoNUGxhbk9wZXJhdGlvbhItCgRraW5kGAEgASgOMh8ubG9jby5wbGFuLnYxLlBsYW5PcGVyYXRpb25LaW5kEg8KB3NlcnZpY2UYAiABKAkSKgoHY2hhbmdlcxgDIAMoCzIZLmxvY28ucGxhbi52MS5GaWVsZENoYW5nZRITCgtkZXN0cnVjdGl2ZRgEIAEoCBIUCgxuZWVkc19kZXBsb3kYBSABKAgSLAoEdHlwZRgGIAEoDjIeLmxvY28ucmVzb3VyY2UudjEuUmVzb3VyY2VUeXBlIjoKC0ZpZWxkQ2hhbmdlEgwKBHBhdGgYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJIjsKCVBsYW5FcnJvchIPCgdzZXJ2aWNlGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSq4AQoRUGxhbk9wZXJhdGlvbktpbmQSIwofUExBTl9PUEVSQVRJT05fS0lORF9VTlNQRUNJRklFRBAAEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfQ1JFQVRFEAESHgoaUExBTl9PUEVSQVRJT05fS0lORF9VUERBVEUQAhIeChpQTEFOX09QRVJBVElPTl9LSU5EX0RFTEVURRADEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfSU1QT1JUEAQyjgEKC1BsYW5TZXJ2aWNlEj0KBFBsYW4SGS5sb2NvLnBsYW4udjEuUGxhblJlcXVlc3QaGi5sb2NvLnBsYW4udjEuUGxhblJlc3BvbnNlEkAKBUFwcGx5EhoubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdBobLmxvY28ucGxhbi52MS5BcHBseVJlc3BvbnNlQjZaNGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vcGxhbi92MTtwbGFudjFiBnByb3RvMw", [file_buf_validate_validate, file_loco_deployment_v1_deployment, file_loco_resource_v1_resource]);
 
 /**
  * @generated from message loco.plan.v1.ApplyRequest
@@ -76,12 +76,10 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
   builds: { [key: string]: string };
 
   /**
-   * provision names services the plan creates, and services the file builds from a GitHub
-   * repository. When it is set, the apply creates only the named new services' resources,
-   * without deployments, saves the named services' repository sources as the file sets them,
-   * and performs no other operation of the plan, so a source service can be built before the
-   * file is applied. Every plan error still refuses the apply. A request sets provision or
-   * builds, not both.
+   * provision names services the plan creates. When it is set, the apply creates only the named
+   * services' resources, without deployments, and performs no other operation of the plan, so a
+   * service built from an upload can be built before the file is applied. Every plan error still
+   * refuses the apply. A request sets provision, or builds and repository_builds, not both.
    *
    * @generated from field: repeated string provision = 8;
    */
@@ -98,6 +96,16 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
    * @generated from field: bool keep_saved_sources = 10;
    */
   keepSavedSources: boolean;
+
+  /**
+   * repository_builds names services and jobs the file builds from a GitHub repository. The apply
+   * builds the latest commit of each one's branch, and deploys the service from that build once
+   * it succeeds, whether or not the plan lists an operation for it. A name in builds, or one the
+   * file does not build from a repository, is invalid.
+   *
+   * @generated from field: repeated string repository_builds = 11;
+   */
+  repositoryBuilds: string[];
 };
 
 /**
@@ -159,12 +167,10 @@ export type ApplyRequestJson = {
   builds?: { [key: string]: string };
 
   /**
-   * provision names services the plan creates, and services the file builds from a GitHub
-   * repository. When it is set, the apply creates only the named new services' resources,
-   * without deployments, saves the named services' repository sources as the file sets them,
-   * and performs no other operation of the plan, so a source service can be built before the
-   * file is applied. Every plan error still refuses the apply. A request sets provision or
-   * builds, not both.
+   * provision names services the plan creates. When it is set, the apply creates only the named
+   * services' resources, without deployments, and performs no other operation of the plan, so a
+   * service built from an upload can be built before the file is applied. Every plan error still
+   * refuses the apply. A request sets provision, or builds and repository_builds, not both.
    *
    * @generated from field: repeated string provision = 8;
    */
@@ -181,6 +187,16 @@ export type ApplyRequestJson = {
    * @generated from field: bool keep_saved_sources = 10;
    */
   keepSavedSources?: boolean;
+
+  /**
+   * repository_builds names services and jobs the file builds from a GitHub repository. The apply
+   * builds the latest commit of each one's branch, and deploys the service from that build once
+   * it succeeds, whether or not the plan lists an operation for it. A name in builds, or one the
+   * file does not build from a repository, is invalid.
+   *
+   * @generated from field: repeated string repository_builds = 11;
+   */
+  repositoryBuilds?: string[];
 };
 
 /**
@@ -214,6 +230,13 @@ export type ApplyResponse = Message<"loco.plan.v1.ApplyResponse"> & {
    * @generated from field: repeated loco.plan.v1.StartedDeployment deployments = 3;
    */
   deployments: StartedDeployment[];
+
+  /**
+   * builds are the builds the apply started for repository_builds, in service name order.
+   *
+   * @generated from field: repeated loco.plan.v1.StartedBuild builds = 4;
+   */
+  builds: StartedBuild[];
 };
 
 /**
@@ -240,6 +263,13 @@ export type ApplyResponseJson = {
    * @generated from field: repeated loco.plan.v1.StartedDeployment deployments = 3;
    */
   deployments?: StartedDeploymentJson[];
+
+  /**
+   * builds are the builds the apply started for repository_builds, in service name order.
+   *
+   * @generated from field: repeated loco.plan.v1.StartedBuild builds = 4;
+   */
+  builds?: StartedBuildJson[];
 };
 
 /**
@@ -248,6 +278,99 @@ export type ApplyResponseJson = {
  */
 export const ApplyResponseSchema: GenMessage<ApplyResponse, {jsonType: ApplyResponseJson}> = /*@__PURE__*/
   messageDesc(file_loco_plan_v1_plan, 1);
+
+/**
+ * StartedBuild is a build of a repository commit an apply started for a service.
+ *
+ * @generated from message loco.plan.v1.StartedBuild
+ */
+export type StartedBuild = Message<"loco.plan.v1.StartedBuild"> & {
+  /**
+   * @generated from field: string service = 1;
+   */
+  service: string;
+
+  /**
+   * @generated from field: string build_id = 2;
+   */
+  buildId: string;
+
+  /**
+   * repository is the GitHub repository as OWNER/REPO.
+   *
+   * @generated from field: string repository = 3;
+   */
+  repository: string;
+
+  /**
+   * @generated from field: string branch = 4;
+   */
+  branch: string;
+
+  /**
+   * commit is the full SHA of the branch's commit the build builds.
+   *
+   * @generated from field: string commit = 5;
+   */
+  commit: string;
+
+  /**
+   * folder is the build context inside the repository.
+   *
+   * @generated from field: string folder = 6;
+   */
+  folder: string;
+};
+
+/**
+ * StartedBuild is a build of a repository commit an apply started for a service.
+ *
+ * @generated from message loco.plan.v1.StartedBuild
+ */
+export type StartedBuildJson = {
+  /**
+   * @generated from field: string service = 1;
+   */
+  service?: string;
+
+  /**
+   * @generated from field: string build_id = 2;
+   */
+  buildId?: string;
+
+  /**
+   * repository is the GitHub repository as OWNER/REPO.
+   *
+   * @generated from field: string repository = 3;
+   */
+  repository?: string;
+
+  /**
+   * @generated from field: string branch = 4;
+   */
+  branch?: string;
+
+  /**
+   * commit is the full SHA of the branch's commit the build builds.
+   *
+   * @generated from field: string commit = 5;
+   */
+  commit?: string;
+
+  /**
+   * folder is the build context inside the repository.
+   *
+   * @generated from field: string folder = 6;
+   */
+  folder?: string;
+};
+
+/**
+ * Describes the message loco.plan.v1.StartedBuild.
+ * Use `create(StartedBuildSchema)` to create a new message.
+ */
+export const StartedBuildSchema: GenMessage<StartedBuild, {jsonType: StartedBuildJson}> = /*@__PURE__*/
+  messageDesc(file_loco_plan_v1_plan, 2);
 
 /**
  * StartedDeployment is a deployment an apply created for a runtime change.
@@ -298,7 +421,7 @@ export type StartedDeploymentJson = {
  * Use `create(StartedDeploymentSchema)` to create a new message.
  */
 export const StartedDeploymentSchema: GenMessage<StartedDeployment, {jsonType: StartedDeploymentJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 2);
+  messageDesc(file_loco_plan_v1_plan, 3);
 
 /**
  * ApplyRefusal is the detail of a FAILED_PRECONDITION error from Apply.
@@ -375,7 +498,7 @@ export type ApplyRefusalJson = {
  * Use `create(ApplyRefusalSchema)` to create a new message.
  */
 export const ApplyRefusalSchema: GenMessage<ApplyRefusal, {jsonType: ApplyRefusalJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 3);
+  messageDesc(file_loco_plan_v1_plan, 4);
 
 /**
  * @generated from message loco.plan.v1.PlanRequest
@@ -430,7 +553,7 @@ export type PlanRequestJson = {
  * Use `create(PlanRequestSchema)` to create a new message.
  */
 export const PlanRequestSchema: GenMessage<PlanRequest, {jsonType: PlanRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 4);
+  messageDesc(file_loco_plan_v1_plan, 5);
 
 /**
  * @generated from message loco.plan.v1.PlanResponse
@@ -507,7 +630,7 @@ export type PlanResponseJson = {
  * Use `create(PlanResponseSchema)` to create a new message.
  */
 export const PlanResponseSchema: GenMessage<PlanResponse, {jsonType: PlanResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 5);
+  messageDesc(file_loco_plan_v1_plan, 6);
 
 /**
  * @generated from message loco.plan.v1.PlanOperation
@@ -596,7 +719,7 @@ export type PlanOperationJson = {
  * Use `create(PlanOperationSchema)` to create a new message.
  */
 export const PlanOperationSchema: GenMessage<PlanOperation, {jsonType: PlanOperationJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 6);
+  messageDesc(file_loco_plan_v1_plan, 7);
 
 /**
  * FieldChange is one field the apply would change. Secret values never appear here.
@@ -651,7 +774,7 @@ export type FieldChangeJson = {
  * Use `create(FieldChangeSchema)` to create a new message.
  */
 export const FieldChangeSchema: GenMessage<FieldChange, {jsonType: FieldChangeJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 7);
+  messageDesc(file_loco_plan_v1_plan, 8);
 
 /**
  * @generated from message loco.plan.v1.PlanError
@@ -706,7 +829,7 @@ export type PlanErrorJson = {
  * Use `create(PlanErrorSchema)` to create a new message.
  */
 export const PlanErrorSchema: GenMessage<PlanError, {jsonType: PlanErrorJson}> = /*@__PURE__*/
-  messageDesc(file_loco_plan_v1_plan, 8);
+  messageDesc(file_loco_plan_v1_plan, 9);
 
 /**
  * @generated from enum loco.plan.v1.PlanOperationKind
@@ -778,7 +901,9 @@ export const PlanService: GenService<{
    * transaction. It fails with FAILED_PRECONDITION when the environment revision differs from
    * the one the plan was computed against, when the plan has errors, or when a destructive or
    * import operation lacks its confirmation, or when a provision name is not a service the plan
-   * creates; the error carries an ApplyRefusal detail.
+   * creates; the error carries an ApplyRefusal detail. It also fails with FAILED_PRECONDITION and a
+   * loco.build.v1.BuildsUnavailable detail when repository_builds names services and the
+   * installation cannot build.
    *
    * @generated from rpc loco.plan.v1.PlanService.Apply
    */

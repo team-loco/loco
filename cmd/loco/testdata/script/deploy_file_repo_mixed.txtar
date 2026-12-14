@@ -1,5 +1,5 @@
 # In a file with a repo service and an upload service, only the upload service builds from the
-# packed directory; the repo service is created first, then built through the API.
+# packed directory; the one apply creates the repo service and builds it.
 fakeapi github-repo Acme/Web next
 fakeapi resource worker
 fakeapi plan plan.json
@@ -7,9 +7,10 @@ cd app
 exec loco deploy --yes
 stdout '^Packed 3 files from \. \('
 stdout '^worker: building with Dockerfile Dockerfile in worker$'
-stdout '^Created web before building\.$'
+! stdout 'Created'
 stdout '^web: building Acme/Web release at 3333333 in \.$'
-fakeapi provisioned 7 web
+fakeapi applied 7
+! fakeapi applied 8
 fakeapi github-source web Acme/Web release . -
 fakeapi built worker Dockerfile worker
 fakeapi built web railpack .

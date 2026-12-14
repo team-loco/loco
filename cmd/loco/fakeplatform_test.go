@@ -106,14 +106,16 @@ type fakePlatform struct {
 	plan              *planv1.PlanResponse
 	planned           [][]byte
 	applies           []*planv1.ApplyRequest
-	revisionMoves     bool
-	imagesMove        bool
-	clusterHeld       bool
-	noAppDomain       bool
-	secrets           map[fakeSecretKey]fakeSecret
-	revision          int64
-	restarts          []*resourcev1.RestartResourceRequest
-	scales            []*resourcev1.ScaleResourceRequest
+	// deployedBuilds are the builds the last apply deployed by service, uploaded or from a repository.
+	deployedBuilds map[string]string
+	revisionMoves  bool
+	imagesMove     bool
+	clusterHeld    bool
+	noAppDomain    bool
+	secrets        map[fakeSecretKey]fakeSecret
+	revision       int64
+	restarts       []*resourcev1.RestartResourceRequest
+	scales         []*resourcev1.ScaleResourceRequest
 	// deploymentOutcomes holds the last status WatchDeployment sends per deployment ID.
 	deploymentOutcomes map[string]deploymentv1.DeploymentStatus
 	// deploymentPlacements holds the final placements WatchDeployment sends per deployment ID.

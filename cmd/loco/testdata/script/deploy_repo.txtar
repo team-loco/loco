@@ -1,13 +1,14 @@
-# --repo provisions the service from an empty directory, saves the repository as its source and
-# deploys the API's build of the branch.
+# --repo creates the service from an empty directory in one apply, which saves the repository as
+# its source, builds the branch and deploys the build.
 fakeapi github-repo Acme/Web main
 fakeapi plan plan.json
 mkdir empty
 cd empty
 exec loco deploy --repo https://github.com/acme/web --root app --name web --port 8080 --yes
-stdout '^Created web before building\.$'
+! stdout 'Created'
 stdout '^web: building Acme/Web main at 3333333 in app$'
-fakeapi provisioned 7 web
+fakeapi applied 7
+! fakeapi applied 8
 fakeapi github-source web Acme/Web main app -
 fakeapi built web railpack app
 ! fakeapi called CreateBuild

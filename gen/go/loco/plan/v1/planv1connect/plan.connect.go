@@ -55,7 +55,9 @@ type PlanServiceClient interface {
 	// transaction. It fails with FAILED_PRECONDITION when the environment revision differs from
 	// the one the plan was computed against, when the plan has errors, or when a destructive or
 	// import operation lacks its confirmation, or when a provision name is not a service the plan
-	// creates; the error carries an ApplyRefusal detail.
+	// creates; the error carries an ApplyRefusal detail. It also fails with FAILED_PRECONDITION and a
+	// loco.build.v1.BuildsUnavailable detail when repository_builds names services and the
+	// installation cannot build.
 	Apply(context.Context, *v1.ApplyRequest) (*v1.ApplyResponse, error)
 }
 
@@ -73,7 +75,9 @@ type PlanServiceHandler interface {
 	// transaction. It fails with FAILED_PRECONDITION when the environment revision differs from
 	// the one the plan was computed against, when the plan has errors, or when a destructive or
 	// import operation lacks its confirmation, or when a provision name is not a service the plan
-	// creates; the error carries an ApplyRefusal detail.
+	// creates; the error carries an ApplyRefusal detail. It also fails with FAILED_PRECONDITION and a
+	// loco.build.v1.BuildsUnavailable detail when repository_builds names services and the
+	// installation cannot build.
 	Apply(context.Context, *v1.ApplyRequest) (*v1.ApplyResponse, error)
 }
 
