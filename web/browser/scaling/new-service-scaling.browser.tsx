@@ -579,7 +579,6 @@ test("a failed first rollout preserves the failure detail, replica, log links an
 	await expect
 		.element(panel.getByRole("alert").getByRole("link", { name: /^Open in Logs/ }))
 		.toHaveAttribute("href", expect.stringContaining("q=replica%3Aservice-new-1"));
-	await panel.getByRole("button", { name: /^Deploy\s*,/ }).click();
 	await expect
 		.element(panel.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
 		.toBeVisible();
@@ -604,10 +603,9 @@ test("one deployment request opens two rollout lanes for a multi-region service"
 	expect(requests).toHaveLength(1);
 	expect(requests[0]?.regions.toSorted()).toEqual([REGION, EAST].toSorted());
 	expect(requests[0]?.environmentId).toBe(env.id);
-	await panel
-		.getByRole("button", { name: /^Deploy\s*,/ })
-		.first()
-		.click();
+	await expect
+		.element(panel.getByRole("button", { name: /^Deploy\s*,/ }).first())
+		.toHaveAttribute("aria-expanded", "true");
 	const version = panel.getByRole("region", { name: "New version", exact: true });
 	await expect.element(version.getByText("service-new-1", { exact: true })).toBeVisible();
 	await expect.element(version.getByText("worker-east-1", { exact: true })).toBeVisible();

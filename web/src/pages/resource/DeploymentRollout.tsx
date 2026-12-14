@@ -1,9 +1,7 @@
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { Link } from "react-router";
 
 import { Badge, type BadgeTone } from "@/components/design/Badge";
-import { Button } from "@/components/design/Button";
 import { CopyId } from "@/components/design/CopyId";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { useNow } from "@/hooks/useNow";
@@ -20,6 +18,7 @@ import {
 	stoppingCountdown,
 } from "./deployment-progress";
 import { depTag } from "./model";
+import { restartCount } from "./replicas";
 
 /** A deadline as "10-minute" or "90-second". */
 function deadlineLabel(seconds: number): string {
@@ -45,16 +44,6 @@ function problemNote(deployment: Deployment, reason: string, deployTimeoutSecond
 		case DeploymentStatus.UNSPECIFIED:
 			return "";
 	}
-}
-
-export function LogsLink({ href, className }: { href: string; className?: string }) {
-	return (
-		<span className={cn("absolute top-2.5 right-3.5 flex items-center gap-3 font-sans", className)}>
-			<Button variant="link" nativeButton={false} render={<Link to={href} />}>
-				Open in Logs
-			</Button>
-		</span>
-	);
 }
 
 export function ProblemBanner({
@@ -170,6 +159,11 @@ export function ReplicaGroups({ deployment, region }: { deployment: Deployment; 
 												{replica.state === "Stopping" && <StatusGlyph glyph="spin" className="size-3 text-warn" />}
 												{state.label}
 											</Badge>
+											{replica.restarts > 0 && (
+												<Badge size="sm" tone="muted">
+													{restartCount(replica)}
+												</Badge>
+											)}
 											{countdown !== undefined && (
 												<span className="font-mono text-[11px] text-fg3">{countdown.seconds}s left</span>
 											)}

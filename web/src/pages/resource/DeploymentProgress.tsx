@@ -11,7 +11,8 @@ import {
 	DeploymentStatus,
 	type FinishedRegion,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
+import { BellIcon, ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
+import { Link } from "react-router";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
@@ -21,6 +22,7 @@ import { Checkbox } from "@/components/design/Checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { type Glyph, StatusGlyph } from "@/components/design/StatusGlyph";
+import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDeploymentWatch } from "@/hooks/useDeploymentWatch";
 import { useNow } from "@/hooks/useNow";
 import { cancelable, canceledNote, placementReadyLabel } from "@/lib/activity-deploys";
@@ -34,12 +36,14 @@ import {
 } from "@/lib/deployment-utils";
 import { shortSha } from "@/lib/github-source";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { observabilityPath } from "@/lib/routes";
 import { formatCpu, formatMemory, parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { formatDuration, formatFullTime, maybeTsMs, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
-import { buildMessage, buildNote, buildTookMs, isBuildFinished } from "./builds";
+import { buildMessage, buildTookMs, isBuildFinished } from "./builds";
+import { BuildLog } from "./BuildsTable";
 import {
 	type RolloutStep,
 	deploymentElapsedMs,
@@ -52,8 +56,7 @@ import {
 	showsCard,
 	triggeredByLabel,
 } from "./deployment-progress";
-import { DeploymentEvents } from "./DeploymentEvents";
-import { LogsLink, ProblemBanner, ReplicaGroups } from "./DeploymentRollout";
+import { ProblemBanner, ReplicaGroups } from "./DeploymentRollout";
 import { type RegionView, depImage, depTag, regionDeployment, tookMs } from "./model";
 import { type FlowNode, RolloutFlow } from "./RolloutFlow";
 import { withCode } from "@/components/design/InlineCode";
@@ -99,8 +102,11 @@ function ProgressPanel({
 	onCompare: (from: Deployment, to: Deployment) => void;
 }) {
 	const titleId = useId();
+	const { activeOrgId } = useOrgWorkspace();
 	const [selectedRegion, setSelectedRegion] = useState(members[0].region.name);
-	const [openStep, setOpenStep] = useState<string | null>(null);
+	// The step the user opened or closed; until they do, the step in progress is open.
+	const [chosenStep, setChosenStep] = useState<{ key: string | null } | undefined>(undefined);
+	const [shownStep, setShownStep] = useState<string | null>(null);
 	const member = members.find((m) => m.region.name === selectedRegion) ?? members[0];
 	const { region, deployment, previous, activity, connectionError } = member;
 	const phase = deployment.status;
@@ -217,15 +223,19 @@ function ProgressPanel({
 			},
 		};
 	});
+	const progressStep = steps.find((step) => step.state === "active" || step.state === "failed");
+	const autoStep = progressStep === undefined ? null : progressStep.key === "build" ? "build" : `rg:${region.name}`;
+	const openStep = chosenStep === undefined ? autoStep : chosenStep.key;
+	// The panel keeps showing the closed step while it animates shut.
+	if (openStep !== null && openStep !== shownStep) setShownStep(openStep);
 	const toggleStep = (key: string) => {
-		setOpenStep(openStep === key ? null : key);
+		setChosenStep({ key: openStep === key ? null : key });
 		if (key.startsWith("rg:")) setSelectedRegion(key.slice(3));
 	};
 	const stepNote = (step: RolloutStep | undefined): string => {
 		if (step === undefined || step.state === "pending") return "";
 		if (step.key === "build") {
 			if (step.state === "done") return build?.imageDigest ? build.imageDigest.slice(0, 15) : "Image ready";
-			if (step.state === "active") return buildNote(build);
 			return step.state === "failed"
 				? (problem?.message ?? (build === undefined ? undefined : buildMessage(build)) ?? "Build failed")
 				: "";
@@ -234,9 +244,10 @@ function ProgressPanel({
 		if (step.state === "stopped") return "Canceled";
 		return step.state === "done" ? "Ready" : "";
 	};
-	const openRegion = openStep?.startsWith("rg:") === true ? openStep.slice(3) : undefined;
-	const detailNote = openStep === "build" ? stepNote(buildStep) : stepNote(steps.find((step) => step.key === "deploy"));
-	const detailHref = openStep === "build" ? buildHref : regionLogsHref(openRegion ?? "");
+	const openRegion = shownStep?.startsWith("rg:") === true ? shownStep.slice(3) : undefined;
+	const detailNote =
+		shownStep === "build" ? stepNote(buildStep) : stepNote(steps.find((step) => step.key === "deploy"));
+	const detailHref = shownStep === "build" ? buildHref : regionLogsHref(openRegion ?? "");
 	return (
 		<section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4 rounded-card bg-panel px-5 py-[18px]">
 			<div className="flex flex-wrap items-start gap-3">
@@ -267,6 +278,21 @@ function ProgressPanel({
 					)}
 				</div>
 				<div className="flex shrink-0 flex-wrap items-center gap-1.5">
+					{activeOrgId !== null && (
+						<Button
+							variant="outline"
+							size="sm"
+							nativeButton={false}
+							render={
+								<Link
+									to={observabilityPath(activeOrgId, workspaceId, "events", { q: `deployment:${deployment.id}` })}
+								/>
+							}
+						>
+							<BellIcon />
+							Events
+						</Button>
+					)}
 					{previous !== undefined && previous.id !== deployment.id && (
 						<Button
 							variant="outline"
@@ -327,15 +353,27 @@ function ProgressPanel({
 					open={openStep}
 					onToggle={toggleStep}
 				/>
-				{openStep !== null && (
-					<div className="relative flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
-						{detailNote !== "" && <p className="m-0 pr-56 font-mono text-[12px] text-fg2">{detailNote}</p>}
-						{openRegion !== undefined && <ReplicaGroups deployment={deployment} region={openRegion} />}
-						{detailHref !== undefined && <LogsLink href={detailHref} />}
-					</div>
-				)}
+				<Collapsible open={openStep !== null}>
+					<CollapsibleContent>
+						<div className="flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line ring-inset">
+							{(detailNote !== "" || detailHref !== undefined) && (
+								<div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+									<p className="m-0 min-w-0 flex-1 font-mono text-[12px] text-fg2 [overflow-wrap:anywhere]">
+										{detailNote}
+									</p>
+									{detailHref !== undefined && (
+										<Button variant="link" nativeButton={false} render={<Link to={detailHref} />}>
+											Open in Logs
+										</Button>
+									)}
+								</div>
+							)}
+							{shownStep === "build" && build !== undefined && <BuildLog build={build} workspaceId={workspaceId} />}
+							{openRegion !== undefined && <ReplicaGroups deployment={deployment} region={openRegion} />}
+						</div>
+					</CollapsibleContent>
+				</Collapsible>
 			</div>
-			<DeploymentEvents deployment={deployment} workspaceId={workspaceId} />
 			{fields.length > 0 && (
 				<Collapsible>
 					<CollapsibleTrigger className="group flex items-center gap-1 text-[12.5px] text-fg3 hover:text-foreground">

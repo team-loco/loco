@@ -40,7 +40,7 @@ export interface BuildDeploymentLink {
 	onOpen: () => void;
 }
 
-function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
+export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
 	const log = useBuildLog(workspaceId, build.id, buildLogSource(build));
 	if (log.error !== null) {
 		return (

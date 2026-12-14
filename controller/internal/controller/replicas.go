@@ -86,7 +86,6 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 		}
 		if status.State.Terminated != nil || waiting != nil && waiting.Reason == reasonCrashLoopBackOff {
 			result.State = loco.ReplicaFailing
-			result.Detail = fmt.Sprintf("restarting · %d restarts", result.Restarts)
 			return result
 		}
 	}

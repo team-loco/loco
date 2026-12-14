@@ -12,6 +12,7 @@ import {
 	SourceCommitSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
+import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -28,7 +29,12 @@ test("building shows its saved spec and copyable ID before replicas can expand",
 	const p = panel("Building");
 	await expect.element(p.getByRole("group", { name: "Rollout", exact: true })).toMatchTextContent("Triggered by");
 	await expect.element(p.getByRole("button", { name: /^Deploy\s*,/ })).toBeDisabled();
-	await expect.element(p.getByText("No events yet.", { exact: true })).toBeVisible();
+	const events = new URL(
+		p.getByRole("link", { name: "Events", exact: true }).element().getAttribute("href")!,
+		location.origin,
+	);
+	expect(events.pathname).toMatch(/\/observability$/);
+	expect(events.searchParams.get("q")).toBe(`deployment:${f.current.id}`);
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	onTestFinished(() => {
 		copy.mockRestore();
@@ -58,7 +64,7 @@ test("deploy replicas expose starting, serving and draining state with a live co
 	});
 	await renderProgress();
 	const p = panel("Deploying");
-	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
+	await expect.element(p.getByRole("button", { name: /^Deploy\s*,/ })).toHaveAttribute("aria-expanded", "true");
 	const current = p.getByRole("region", { name: "New version", exact: true });
 	const previous = p.getByRole("region", { name: "Previous version", exact: true });
 	for (const text of ["progress-new-1", "worker-east-3", "Starting", "Waiting for readiness"])
@@ -81,19 +87,23 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	await expect
 		.element(p.getByText("The rollout stopped. v1 is still serving on 1 replica.", { exact: false }))
 		.toBeVisible();
-	await expect.element(p.getByText("A replica keeps restarting. Check its logs.", { exact: false })).toBeVisible();
+	await expect
+		.element(p.getByRole("alert").getByText("A replica keeps restarting. Check its logs.", { exact: false }))
+		.toBeVisible();
 	const links = p.getByRole("link", { name: /^Open in Logs/ });
-	await expect.element(links).toHaveLength(1);
+	const failing = p.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true });
+	await expect.element(failing).toBeVisible();
+	await expect.element(links).toHaveLength(2);
 	let query = new URL(links.first().element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("r")).toBe("progress-ui");
 	expect(query.get("q")).toBe("replica:progress-new-1");
 	await p.getByRole("button", { name: /^Build\s*,/ }).click();
-	await expect.element(links).toHaveLength(2);
+	await expect.element(failing).not.toBeInTheDocument();
 	await expect.element(links.last()).toHaveAttribute("href", expect.stringContaining("q=build"));
+	await p.getByRole("button", { name: /^Build\s*,/ }).click();
+	await expect.element(links).toHaveLength(1);
 	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
-	await expect
-		.element(p.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
-		.toBeVisible();
+	await expect.element(failing).toBeVisible();
 	await page.getByRole("button", { name: "1, Failing", exact: true }).click();
 	const replica = page.getByRole("link", { name: "Replica logs", exact: true });
 	query = new URL(replica.element().getAttribute("href")!, location.origin).searchParams;
@@ -188,7 +198,6 @@ test("a finished placement cannot be canceled", async () => {
 	await renderProgress(f);
 	const p = panel("Deploying");
 	await expect.element(p).toBeVisible();
-	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
 	await expect
 		.element(p.getByRole("region", { name: "New version", exact: true }).getByText("Starting", { exact: true }))
 		.toBeVisible();
@@ -254,7 +263,6 @@ test("a restart groups current-revision replicas separately and counts readiness
 	f.resource.environmentStatuses[0]!.regions[0]!.replicas = placement.replicas;
 	await renderProgress(f);
 	const p = panel("Deploying");
-	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
 	await expect
 		.element(p.getByRole("region", { name: "New version", exact: true }).getByRole("listitem"))
 		.toHaveLength(1);
@@ -451,4 +459,48 @@ test("a log line opens its details in the Logs drawer on the same page", async (
 	expect(router.state.location.pathname).toBe(path);
 	await userEvent.keyboard("{Escape}");
 	await expect.element(drawer).not.toBeInTheDocument();
+});
+
+test("a building deploy opens its Build step with the live build log, and a closed step stays closed", async () => {
+	const f = progressFixture(DeploymentStatus.BUILDING);
+	f.current.placements[0]!.status = PlacementStatus.PENDING;
+	const end = f.api.hold<never>();
+	f.api.on(BuildService, {
+		getBuild: () => ({
+			build: {
+				id: "build-1",
+				resourceId: "res-0",
+				status: BuildStatus.RUNNING,
+				createdAt: timestampFromMs(Date.now()),
+			},
+		}),
+	});
+	f.api.on(ObservabilityService, {
+		async *tailLogs() {
+			yield await Promise.resolve({
+				event: { case: "entry", value: { timestamp: timestampFromMs(Date.now()), body: "#5 RUN go build ./..." } },
+			});
+			await end.response;
+		},
+	});
+	await renderProgress(f);
+	const p = panel("Building");
+	const build = p.getByRole("button", { name: /^Build\s*,/ });
+	await expect.element(build).toHaveAttribute("aria-expanded", "true");
+	await expect.element(p.getByText("#5 RUN go build ./...", { exact: true })).toBeVisible();
+	expect(f.api.requests(ObservabilityService, "tailLogs")[0]?.params?.query).toBe("build:build-1");
+	await build.click();
+	await expect.element(p.getByText("#5 RUN go build ./...", { exact: true })).not.toBeInTheDocument();
+	await expect.element(build).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a restarting replica shows its state and restart count as separate chips", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	const replica = f.current.placements[0]!.replicas[0]!;
+	replica.restarts = 2;
+	replica.detail = "";
+	await renderProgress(f);
+	const current = panel("Deploy failed").getByRole("region", { name: "New version", exact: true });
+	await expect.element(current.getByText("Failing", { exact: true })).toBeVisible();
+	await expect.element(current.getByText("2 restarts", { exact: true })).toBeVisible();
 });

@@ -35,25 +35,6 @@ export function buildStatusStyle(status: BuildStatus, sourceType = ""): BuildSta
 	}
 }
 
-const STAGE_NOTES: Record<string, string> = {
-	Fetch: "Fetching source",
-	Prepare: "Preparing",
-	Build: "Building the image",
-	Push: "Pushing the image",
-};
-
-/** What a running build is doing, from the stage the API reports. */
-export function buildStageNote(stage: string | undefined): string {
-	return STAGE_NOTES[stage ?? ""] ?? "Building the image";
-}
-
-/** What an unfinished build is doing: downloading its repository, or the stage the API reports. */
-export function buildNote(build: Build | undefined): string {
-	if (build?.status === BuildStatus.AWAITING_UPLOAD && build.sourceType === GITHUB_SOURCE)
-		return STAGE_NOTES["Fetch"] ?? "";
-	return buildStageNote(build?.stage);
-}
-
 export function isBuildFinished(status: BuildStatus): boolean {
 	return status === BuildStatus.SUCCEEDED || status === BuildStatus.FAILED || status === BuildStatus.CANCELED;
 }
