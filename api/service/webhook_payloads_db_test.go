@@ -57,7 +57,10 @@ var payloadCases = map[string]payloadCase{
 		suffix: "." + events.BuildFailureUploadExpired,
 		types:  []string{events.BuildFailed},
 	},
-	"deployment failed":  {record: payloadDeploymentFailed, types: []string{events.DeploymentFailed}},
+	"deployment failed": {record: payloadDeploymentFailed, types: []string{events.DeploymentFailed}},
+	"deployment by token failed": {
+		record: payloadTokenDeploymentFailed, suffix: ".api_token", types: []string{events.DeploymentFailed},
+	},
 	"deployment crashed": {record: payloadDeploymentCrashed, types: []string{events.DeploymentCrashed}},
 	"cluster heartbeats": {record: payloadClusterEvents, types: []string{
 		events.ClusterSilent, events.ClusterRecovered, events.ClusterHealthChanged,
@@ -141,9 +144,26 @@ func payloadBuildUploadExpired(t *testing.T) *pgxpool.Pool {
 func payloadDeploymentFailed(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	f := newDeployFixture(t)
-	seedInstallReceiver(t, f.pool)
 	f.nameUser(t)
-	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	return failDeployment(t, f, genDb.DeploymentActorTypeUser, f.userID)
+}
+
+// payloadTokenDeploymentFailed is a deployment an API token requested, so its initiator has no email.
+func payloadTokenDeploymentFailed(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	f := newDeployFixture(t)
+	return failDeployment(t, f, genDb.DeploymentActorTypeApiToken, f.apiToken(t))
+}
+
+func failDeployment(
+	t *testing.T,
+	f *deployFixture,
+	actorType genDb.DeploymentActorType,
+	actorID uuid.UUID,
+) *pgxpool.Pool {
+	t.Helper()
+	seedInstallReceiver(t, f.pool)
+	f.deployAs(t, actorType, actorID)
 	f.reportStatus(t, &agentv1.PlacementStatus{
 		Problem: &agentv1.ProblemReport{Reason: string(loco.ProblemDeployTimeout), Detail: failedDeployMessage},
 		Stopped: deployTimedOut(),
