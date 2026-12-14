@@ -2,15 +2,17 @@ import { useQueries } from "@tanstack/react-query";
 import { useTransport } from "@connectrpc/connect-query";
 
 import { useDebounced } from "@/hooks/useDebounced";
-import { workspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { resourceBySlugOptions } from "@/hooks/workspace-resources";
 import type { Draft } from "@/lib/drafts";
 import { slug } from "@/lib/slug";
 
 const TAKEN_DEBOUNCE_MS = 300;
-const MAX_QUERY = 256;
 
 export interface TakenKeys {
+	/** True once every candidate has been checked, with no check failed. */
 	ready: boolean;
+	/** Set when a check failed, so a clash can't be ruled out. */
+	problem: string | null;
 	names: ReadonlySet<string>;
 	slugs: ReadonlySet<string>;
 	/** The name of the resource that holds a draft's name or slug, ignoring case in names. */
@@ -18,9 +20,9 @@ export interface TakenKeys {
 }
 
 /**
- * The names and slugs of the workspace's resources and drafts that could clash with `candidates`,
- * leaving out resource `except`. The server finds the resources whose name or slug holds a
- * candidate or its slug, so a clash is found however many resources the workspace has.
+ * The names and slugs of the workspace's resources that clash with `candidates`, leaving out
+ * resource `except`, plus the names and slugs of `drafts`. Each candidate costs one lookup of the
+ * resource holding its slug, so the check does not depend on how many resources the workspace has.
  */
 export function useTakenKeys(
 	workspaceId: string,
@@ -29,21 +31,15 @@ export function useTakenKeys(
 	except?: string,
 ): TakenKeys {
 	const transport = useTransport();
-	const wanted = [
-		...new Set(
-			candidates.flatMap((c) => [c.trim(), slug(c)]).flatMap((t) => (t === "" ? [] : [t.slice(0, MAX_QUERY)])),
-		),
-	];
-	const settled = useDebounced(wanted.join("\n"), TAKEN_DEBOUNCE_MS);
-	const terms = settled === "" ? [] : settled.split("\n");
-	const queries = useQueries({
-		queries: terms.map((term) => workspaceResourcesOptions(transport, workspaceId, term)),
-	});
-	const resources = queries
-		.flatMap((q) => q.data?.resources ?? [])
-		.filter((r, i, all) => r.id !== except && all.findIndex((other) => other.id === r.id) === i);
+	const wanted = [...new Set(candidates.map(slug).filter((s) => s !== ""))].join("\n");
+	const settled = useDebounced(wanted, TAKEN_DEBOUNCE_MS);
+	const slugs = settled === "" ? [] : settled.split("\n");
+	const lookups = useQueries({ queries: slugs.map((s) => resourceBySlugOptions(transport, workspaceId, s)) });
+	const resources = lookups.flatMap((q) => (q.data == null || q.data.id === except ? [] : [q.data]));
+	const failed = lookups.some((q) => q.isError);
 	return {
-		ready: settled === wanted.join("\n") && queries.every((q) => !q.isPending),
+		ready: settled === wanted && !failed && lookups.every((q) => !q.isPending),
+		problem: failed ? "Couldn't check whether this name is taken" : null,
 		names: new Set([...resources.map((r) => r.name), ...drafts.map((d) => d.name)]),
 		slugs: new Set([...resources.map((r) => r.slug), ...drafts.map((d) => d.slug)]),
 		holder: (draft) =>

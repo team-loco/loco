@@ -41,29 +41,41 @@ import { isDeployed, type RegionView } from "./model";
 
 const SWITCHER_PAGE = 25;
 
+function matchesText(resource: Resource, text: string): boolean {
+	const q = text.trim().toLowerCase();
+	return [resource.name, resource.slug, resource.description ?? ""].some((field) => field.toLowerCase().includes(q));
+}
+
 export function Switcher({
-	workspaceId,
+	current,
 	environmentId,
-	currentId,
 	offset,
 }: {
-	workspaceId: string;
+	current: Resource;
 	environmentId: string;
-	currentId: string;
 	offset: number;
 }) {
+	const workspaceId = current.workspaceId;
+	const currentId = current.id;
 	const [open, setOpen] = useState(false);
 	const [text, setText] = useState("");
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { activeOrgId } = useOrgWorkspace();
 	const { canListResources } = useMyScopes();
-	const { resources, hasMore, isSearching } = useResourceSearch(
+	const {
+		resources: found,
+		hasMore,
+		isSearching,
+		error,
+	} = useResourceSearch(
 		workspaceId,
 		text,
 		SWITCHER_PAGE,
 		open && activeOrgId !== null && canListResources(activeOrgId, workspaceId),
 	);
+	// The current resource stays in the list while it matches, even when it falls beyond the first page.
+	const resources = found.some((r) => r.id === currentId) || !matchesText(current, text) ? found : [current, ...found];
 	return (
 		<Popover
 			open={open}
@@ -84,7 +96,7 @@ export function Switcher({
 				aria-label="Resources"
 			>
 				<Command shouldFilter={false}>
-					{(hasMore || text !== "") && (
+					{(hasMore || text !== "" || error !== null) && (
 						<CommandInput
 							compact
 							placeholder="Filter resources"
@@ -94,7 +106,8 @@ export function Switcher({
 						/>
 					)}
 					<CommandList className="max-h-80 p-1">
-						{!isSearching && <CommandEmpty>No resources match.</CommandEmpty>}
+						{error !== null && <div className="px-3 py-3 text-[13px] text-fg3">Couldn’t load resources.</div>}
+						{!isSearching && error === null && <CommandEmpty>No resources match.</CommandEmpty>}
 						{resources.map((r) => (
 							<CommandItem
 								key={r.id}
@@ -181,12 +194,7 @@ export function ResourceHeader({
 						<h1 ref={measureTitle} className="m-0 text-[28px] leading-[1.15] font-normal tracking-[-0.03em] break-all">
 							{resource.name}
 						</h1>
-						<Switcher
-							workspaceId={resource.workspaceId}
-							environmentId={environmentId}
-							currentId={resource.id}
-							offset={titleWidth + 4}
-						/>
+						<Switcher current={resource} environmentId={environmentId} offset={titleWidth + 4} />
 					</div>
 					<ResourceStatusBadge status={environment?.status} />
 				</div>

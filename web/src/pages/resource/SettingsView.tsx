@@ -220,7 +220,8 @@ export function SettingsView({
 	const errors = validate(env, planned.length > 0);
 	const errorCount = Object.keys(errors).length;
 	let disabledReason: string | null = null;
-	if (namesUnavailable) disabledReason = "Resource names must load before saving";
+	if (taken.problem !== null) disabledReason = taken.problem;
+	else if (namesUnavailable) disabledReason = "Resource names must load before saving";
 	else if (tried && errorCount > 0)
 		disabledReason = `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`;
 	const changes = changeNames(draft, base);

@@ -1,4 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import {
@@ -111,7 +112,13 @@ export function serviceFixture() {
 				state.resources = [];
 				return {};
 			},
-			getResource: () => ({ resource }),
+			getResource: (request) => {
+				const lookup = request.key;
+				if (lookup.case !== "slugKey") return { resource };
+				const found = state.resources.find((item) => item.slug === lookup.value.slug);
+				if (found === undefined) throw new ConnectError("resource not found", Code.NotFound);
+				return { resource: found };
+			},
 		})
 		.on(DomainService, {
 			listAppDomains: () => ({ appDomains: [{ domain: DOMAIN, regions: [REGION] }] }),

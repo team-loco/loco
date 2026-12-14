@@ -87,6 +87,12 @@ export function suggestedName(image: string): string {
 	return slug(parseImage(image.trim()).repository);
 }
 
+/** The names nameFromImage tries, in order, before it gives up on finding a free one. */
+export function suggestedNames(image: string): string[] {
+	const base = suggestedName(image);
+	return base === "" ? [] : [base, ...[2, 3, 4, 5].map((i) => `${base}-${i.toString()}`)];
+}
+
 export function nameFromImage(image: string, taken: ReadonlySet<string>): string {
 	const base = suggestedName(image);
 	if (base === "") return "";

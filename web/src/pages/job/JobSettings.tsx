@@ -195,7 +195,8 @@ export function JobSettingsView({
 		nameProblem !== null,
 	];
 	let blocked: string | null = null;
-	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
+	if (taken.problem !== null) blocked = `${taken.problem}.`;
+	else if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions ?? [];

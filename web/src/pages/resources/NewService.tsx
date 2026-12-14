@@ -72,7 +72,7 @@ import {
 	envRowErrors,
 	mergeEnv,
 	nameFromImage,
-	suggestedName,
+	suggestedNames,
 	servedDomains,
 	validateForm,
 	type ApiField,
@@ -176,8 +176,8 @@ export function NewService({
 		updateForm((current) => ({ ...current, ...patch(current) }));
 	};
 	const continuedRef = useRef(false);
-	const suggestion = suggestedName(kind === "image" ? image : source.repository);
-	const taken = useTakenKeys(workspaceId, [editedName ?? suggestion], store.drafts);
+	const suggestions = suggestedNames(kind === "image" ? image : source.repository);
+	const taken = useTakenKeys(workspaceId, editedName === null ? suggestions : [editedName], store.drafts);
 	const name =
 		editedName ??
 		nameFromImage(kind === "image" ? image : source.repository, new Set([...taken.names, ...taken.slugs]));
@@ -281,7 +281,7 @@ function ImageStep({
 	const error = fromImage ? imageErr : firstSourceError(sourceErrors(source));
 	const imageTyped = edited && image.trim() !== "";
 	const shown = imageTyped && imageErr !== null ? "Use registry/repository:tag or an @sha256 digest." : null;
-	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
+	const nameErr = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs) ?? taken.problem;
 
 	const waiting = scopes.isLoading || loading;
 	const ready = !waiting && error === null && nameErr === null;

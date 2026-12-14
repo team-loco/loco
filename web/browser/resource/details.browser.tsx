@@ -188,6 +188,7 @@ test("a long resource list shows its first page and the filter finds a resource 
 	await renderResource(fixture);
 	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
 	await expect.element(page.getByRole("option", { name: "zzq-00", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^Public Shop/ })).toHaveAttribute("data-checked", "true");
 	await expect.element(page.getByRole("option", { name: "zzq-29", exact: true })).not.toBeInTheDocument();
 	const filter = page.getByPlaceholder("Filter resources", { exact: true });
 	await filter.fill("zzq-29");
@@ -196,6 +197,19 @@ test("a long resource list shows its first page and the filter finds a resource 
 	expect(fixture.api.requests(ResourceService, "listWorkspaceResources").at(-1)).toMatchObject({ query: "zzq-29" });
 	await filter.fill("zzq-none");
 	await expect.element(page.getByText("No resources match.", { exact: true })).toBeVisible();
+});
+
+test("the resource switcher keeps its filter when the list fails to load", async () => {
+	const fixture = resourceFixture();
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: () => {
+			throw new ConnectError("down", Code.Unavailable);
+		},
+	});
+	await renderResource(fixture);
+	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
+	await expect.element(page.getByText("Couldn’t load resources.", { exact: true })).toBeVisible();
+	await expect.element(page.getByPlaceholder("Filter resources", { exact: true })).toBeVisible();
 });
 
 test("restart cancellation sends nothing, confirmation sends the source once and failure is shown", async () => {

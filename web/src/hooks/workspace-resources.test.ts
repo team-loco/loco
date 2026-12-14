@@ -9,7 +9,7 @@ import {
 	type ListWorkspaceResourcesRequest,
 } from "@gen/loco/resource/v1/resource_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { workspaceResourcesOptions } from "./workspace-resources";
+import { resourceBySlugOptions, workspaceResourcesOptions } from "./workspace-resources";
 
 const clientOptions = { defaultOptions: { queries: { retry: false } } };
 
@@ -47,23 +47,20 @@ describe("complete workspace resources", () => {
 		}
 	});
 
-	test("sends the query on every page and keeps each query's list apart", async () => {
-		const queries: string[] = [];
+	test("looks a resource up by exact slug and reads NotFound as free", async () => {
 		const transport = createRouterTransport((router) => {
 			router.service(ResourceService, {
-				listWorkspaceResources(request) {
-					queries.push(request.query);
-					return {};
+				getResource(request) {
+					if (request.key.case !== "slugKey" || request.key.value.slug !== "taken")
+						throw new ConnectError("no such resource", Code.NotFound);
+					return { resource: { id: "res-taken", slug: "taken", workspaceId: request.key.value.workspaceId } };
 				},
 			});
 		});
 		const client = new QueryClient(clientOptions);
 		try {
-			await client.query(workspaceResourcesOptions(transport, "workspace", "api"));
-			expect(queries).toEqual(["api"]);
-			expect(workspaceResourcesOptions(transport, "workspace", "api").queryKey).not.toEqual(
-				workspaceResourcesOptions(transport, "workspace").queryKey,
-			);
+			expect((await client.query(resourceBySlugOptions(transport, "workspace", "taken")))?.id).toBe("res-taken");
+			expect(await client.query(resourceBySlugOptions(transport, "workspace", "free"))).toBeNull();
 		} finally {
 			client.clear();
 		}

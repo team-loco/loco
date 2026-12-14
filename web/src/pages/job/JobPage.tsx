@@ -221,12 +221,7 @@ export function JobPage({
 							>
 								{resource.name}
 							</h1>
-							<Switcher
-								workspaceId={resource.workspaceId}
-								environmentId={envId}
-								currentId={resource.id}
-								offset={titleWidth + 4}
-							/>
+							<Switcher current={resource} environmentId={envId} offset={titleWidth + 4} />
 						</div>
 						<span
 							data-slot="job-type"
