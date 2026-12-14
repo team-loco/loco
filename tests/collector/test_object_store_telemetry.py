@@ -154,11 +154,11 @@ def gateway_logs(worker_relays, tmp_path_factory):
     }
 
 
-def test_bucket_access_logs_go_to_the_platform_under_their_bucket(gateway_logs):
+def test_bucket_access_logs_carry_their_bucket_and_no_workspace(gateway_logs):
     resource, record = gateway_logs[BUCKET_HOST]
-    assert resource.get("loco.telemetry.scope") == "platform", resource
     assert resource.get("loco.resource.id") == "uploads", resource
     assert "loco.workspace.id" not in resource, resource
+    assert "loco.telemetry.scope" not in resource, resource
     assert record["authority"] == BUCKET_HOST, record
 
 
@@ -167,10 +167,8 @@ def test_only_the_object_store_route_names_a_bucket(gateway_logs):
     assert app.get("loco.resource.id") == "r1", app
     fallback, _ = gateway_logs["receipts.s3.local-1.onloco.app"]
     assert "loco.resource.id" not in fallback, fallback
-    assert "loco.telemetry.scope" not in fallback, fallback
 
 
-def test_app_access_logs_stay_with_their_workspace(gateway_logs):
+def test_app_access_logs_stay_with_their_route(gateway_logs):
     resource, _ = gateway_logs["storefront.onloco.app"]
-    assert "loco.telemetry.scope" not in resource, resource
     assert resource.get("loco.resource.id") == "r1", resource

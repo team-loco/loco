@@ -1115,11 +1115,10 @@ workloadCollector:
               - *setResource
               - *setNamespace
               - replace_pattern(attributes["path"], "(?i)([?&](x-amz-[^=&]*|signature|awsaccesskeyid)=)[^&]*", "$${1}REDACTED")
-              # The object store's route serves every bucket. Its records go to the platform tenant with
-              # the bucket, the first label of the host, as their resource; no other route sets cache["bucket"].
+              # The object store's route serves every bucket. Its records carry the bucket, the first label
+              # of the host, as their resource and no workspace; no other route sets cache["bucket"].
               - merge_maps(cache, ExtractPatterns(attributes["authority"], "^(?P<bucket>[a-z0-9][a-z0-9-]{1,61}[a-z0-9])\\.s3\\."), "upsert") where IsMatch(cache["cluster"], "^httproute/{{ regexQuoteMeta .Release.Namespace }}/loco-object-store/")
               - set(attributes["loco.resource.id"], cache["bucket"]) where cache["bucket"] != nil
-              - set(attributes["loco.telemetry.scope"], "platform") where IsMatch(cache["cluster"], "^httproute/{{ regexQuoteMeta .Release.Namespace }}/loco-object-store/")
         metric_statements:
           - context: datapoint
             statements: *dropRecordTenancy
@@ -1156,7 +1155,6 @@ workloadCollector:
               tag_name: loco.environment.id
       groupbyattrs/tenancy:
         keys:
-          - loco.telemetry.scope
           - loco.workspace.id
           - loco.resource.id
           - k8s.namespace.name
