@@ -30,6 +30,7 @@ import (
 
 const (
 	buildSourceTypeGitHub = buildsource.TypeGitHub
+	shortCommit           = 7
 	// GitHubSourceQueue downloads GitHub sources, GitHubSourceWorkers at once per replica.
 	GitHubSourceQueue   = "github_sources"
 	GitHubSourceWorkers = 2
@@ -48,6 +49,71 @@ const (
 var errNoGitHubSource = rpcerr.NewCoded(
 	connect.CodeFailedPrecondition, "the service has no saved GitHub source in this environment",
 )
+
+var errAlreadyOnLatestCommit = rpcerr.NewCoded(
+	connect.CodeAlreadyExists, "the service already runs the latest commit of the branch",
+)
+
+// runsLatest reports whether the environment runs, in every deployed region, a build of the commit
+// from the saved source as it is now.
+func (s *BuildServer) runsLatest(
+	ctx context.Context,
+	source genDb.GithubSource,
+	commit githubapp.Commit,
+) (bool, error) {
+	live, err := listLiveDeploymentsForEnvironment(ctx, s.queries, source.ResourceID, source.EnvironmentID)
+	if err != nil || len(live) == 0 {
+		return false, err
+	}
+	want := sourceOfSaved(source, commit.SHA)
+	for _, deployment := range live {
+		if deployment.BuildID == nil {
+			return false, nil
+		}
+		build, buildErr := s.queries.GetBuildByID(ctx, *deployment.BuildID)
+		if buildErr != nil {
+			return false, fmt.Errorf("get build %s: %w", deployment.BuildID, buildErr)
+		}
+		if sourceOfBuild(build) != want {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// buildSourceKey is what a GitHub build is made from; builds of equal values build the same source.
+type buildSourceKey struct {
+	commit, repository, branch, folder, dockerfile string
+}
+
+// sourceOfBuild reads a build's source. A build without a Dockerfile uses the default one.
+func sourceOfBuild(build genDb.Build) buildSourceKey {
+	return buildSourceKey{
+		commit:     derefString(build.GitCommit),
+		repository: derefString(build.GitRepository),
+		branch:     derefString(build.GitBranch),
+		folder:     build.Context,
+		dockerfile: dockerfileOrDefault(build.DockerfilePath),
+	}
+}
+
+// sourceOfSaved reads the source a build of commit would be made from.
+func sourceOfSaved(source genDb.GithubSource, commit string) buildSourceKey {
+	return buildSourceKey{
+		commit:     commit,
+		repository: source.Repository,
+		branch:     source.Branch,
+		folder:     source.Folder,
+		dockerfile: dockerfileOrDefault(source.DockerfilePath),
+	}
+}
+
+func dockerfileOrDefault(dockerfile *string) string {
+	if dockerfile == nil {
+		return locofile.DefaultDockerfile
+	}
+	return *dockerfile
+}
 
 func (s *BuildServer) CreateGitHubBuild(
 	ctx context.Context,
@@ -76,6 +142,13 @@ func (s *BuildServer) CreateGitHubBuild(
 	commit, err := s.github.Branch(ctx, source.InstallationID, source.Repository, source.Branch)
 	if err != nil {
 		return nil, gitHubCallError(err)
+	}
+	current, err := s.runsLatest(ctx, source, commit)
+	if err != nil {
+		return nil, err
+	}
+	if current {
+		return nil, errAlreadyOnLatestCommit.Detail("%s", commit.SHA[:min(shortCommit, len(commit.SHA))])
 	}
 
 	var buildID uuid.UUID

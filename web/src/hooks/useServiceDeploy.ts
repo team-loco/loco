@@ -123,6 +123,7 @@ export function useServiceDeploy(
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
+	const [continuing, setContinuing] = useState(false);
 	const [retainedResourceId, setRetainedResourceId] = useState<string | undefined>(resumed?.resourceId);
 	const [deployError, setDeployError] = useState<DeployError | null>(
 		resumed?.resourceId === undefined ? null : { message: RESUMED_TEXT, field: null },
@@ -263,6 +264,7 @@ export function useServiceDeploy(
 	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
 		setDeployError(null);
 		setIsPending(true);
+		setContinuing(progress.resourceId !== undefined);
 		const done = { ...progress };
 		const result =
 			form.source === undefined
@@ -284,8 +286,10 @@ export function useServiceDeploy(
 	return {
 		isPending,
 		resourceId: retainedResourceId,
-		/** A service from a repository whose deployment failed after it was created; deploying again continues it. */
-		retryable: progress.resourceId !== undefined,
+		/** The service exists from an attempt, so its fields and address no longer change. */
+		created: progress.resourceId !== undefined,
+		/** The next or running attempt continues one that created the service; its button reads Retry deployment. */
+		retrying: progress.resourceId !== undefined && (isPending ? continuing : true),
 		/** The repository is saved for the service; changing the form no longer changes what a retry builds. */
 		sourceLocked: progress.sourceSaved,
 		deployError,

@@ -472,7 +472,7 @@ function DraftPanel({
 						<SheetTitle className="m-0 flex min-w-0 text-[22px] font-normal tracking-[-0.02em]">
 							<InlineInput
 								aria-label="Name"
-								disabled={deployment.retryable}
+								disabled={deployment.created}
 								value={nameText ?? draft.name}
 								size={Math.max(6, (nameText ?? draft.name).length + 1)}
 								maxLength={MAX_NAME_LENGTH}
@@ -503,7 +503,7 @@ function DraftPanel({
 				{draft !== undefined && (
 					<InlineInput
 						aria-label="Description"
-						disabled={deployment.retryable}
+						disabled={deployment.created}
 						placeholder="Add a description"
 						value={draft.edits.description ?? ""}
 						autoComplete="off"
@@ -679,9 +679,9 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId, retryable, sourceLocked } = deployment;
+	const { deployError, deploy, isPending, resourceId, created, retrying, sourceLocked } = deployment;
 	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
-	const finished = resourceId !== undefined && !retryable;
+	const finished = resourceId !== undefined && !created;
 	const [scalingOpen, setScalingOpen] = useState(false);
 	const [sizeOpen, setSizeOpen] = useState(false);
 	const [varsOpen, setVarsOpen] = useState(false);
@@ -712,8 +712,8 @@ function ServiceForm({
 		args: edits.args ?? "",
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	// A service from a repository that is waiting for its retry owns the address it reserved.
-	const own = retryable ? [`${form.subdomain}.${form.appDomain}`] : [];
+	// A service from a repository that an attempt created owns the address it reserved.
+	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
@@ -798,7 +798,7 @@ function ServiceForm({
 					</div>
 				)}
 				<div
-					inert={retryable}
+					inert={created}
 					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
 				>
 					<DrawerSection title="Regions">
@@ -1033,7 +1033,7 @@ function ServiceForm({
 				)}
 				<Button type="submit" className="max-w-full" disabled={isPending || finished}>
 					{isPending && <Spinner aria-hidden />}
-					<span className="truncate">{retryable ? "Retry deployment" : `Deploy ${name}`}</span>
+					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>

@@ -3,9 +3,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { SourceSchema } from "@gen/loco/github/v1/github_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
+
+import { toast } from "@/lib/toast";
 
 import {
 	BuildService,
@@ -176,6 +178,25 @@ test("a deployment that fails after the build keeps the build and retries only t
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
+test("Deploy latest says the service is already on the latest commit and creates nothing", async () => {
+	const info = vi.spyOn(toast, "info");
+	onTestFinished(() => {
+		info.mockRestore();
+	});
+	const { api } = githubApi({ builds: [githubBuild()] });
+	api.on(BuildService, {
+		createGitHubBuild: () => {
+			throw new ConnectError("the service already runs the latest commit of the branch", Code.AlreadyExists);
+		},
+	});
+	await renderSource(api);
+	await deployLatest().click();
+	await expect.poll(() => info).toHaveBeenCalledWith("Already on the latest commit");
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	await expect.element(deployLatest()).toBeEnabled();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
 
 test("a build that cannot start says why and offers Deploy latest again", async () => {

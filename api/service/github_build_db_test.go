@@ -194,6 +194,51 @@ func TestGitHubBuildNeedsASavedSource(t *testing.T) {
 	wantCode(t, err, connect.CodeFailedPrecondition)
 }
 
+func TestGitHubBuildRefusesOnlyTheCommitAndSourceTheServiceRuns(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.saveSource(t, "app", nil)
+	buildsQueued := func() int {
+		return f.count(t, `SELECT count(*) FROM builds WHERE resource_id = $1`)
+	}
+	refused := func() {
+		t.Helper()
+		_, err := f.server.CreateGitHubBuild(f.ctx, &buildv1.CreateGitHubBuildRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		})
+		wantCode(t, err, connect.CodeAlreadyExists)
+	}
+
+	built := f.createGitHubBuild(t)
+	if err := f.deployBuilt(f.resourceID, 1, built.GetId()); err != nil {
+		t.Fatalf("deploy the build: %v", err)
+	}
+	refused()
+	if n := buildsQueued(); n != 1 {
+		t.Fatalf("builds after a refusal = %d, want 1", n)
+	}
+
+	f.saveSource(t, "other", nil)
+	f.createGitHubBuild(t)
+	if n := buildsQueued(); n != 2 {
+		t.Fatalf("builds after the folder changed = %d, want 2", n)
+	}
+	f.saveSource(t, "app", new("Dockerfile.prod"))
+	f.createGitHubBuild(t)
+	if n := buildsQueued(); n != 3 {
+		t.Fatalf("builds after the Dockerfile changed = %d, want 3", n)
+	}
+	f.saveSource(t, "app", nil)
+	refused()
+	f.repo.Branches[githubBuildBranch] = githubtest.Commit{
+		SHA: "3333333333333333333333333333333333333333", Message: "Next",
+	}
+	f.createGitHubBuild(t)
+	if n := buildsQueued(); n != 4 {
+		t.Fatalf("builds after a newer commit = %d, want 4", n)
+	}
+}
+
 func TestGitHubBuildDownloadQueuesTheBuildLikeAnUpload(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
