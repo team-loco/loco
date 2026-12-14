@@ -11,11 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -120,8 +122,12 @@ type Platform struct {
 	buildEgress     []egressRule
 	buildkitdConfig string
 	agentEnv        []corev1.EnvVar
-	// appsProxy tunnels the API's requests to app domain hosts to the gateway.
-	appsProxy string
+	// appsProxy tunnels the API's requests to app domain hosts to the gateway at appsProxyURL.
+	appsProxy    *http.Server
+	appsProxyURL string
+	// appsTransport is AppsClient's transport, made on first use.
+	appsTransport   func() (*http.Transport, error)
+	gatewayCertMade bool
 }
 
 type ports struct {
@@ -173,6 +179,7 @@ func New(features Features) *Platform {
 	p.BuildNamespace = p.values.buildNamespace
 	p.Domain = appDomain
 	p.Region = clusterRegion
+	p.appsTransport = sync.OnceValues(p.newAppsTransport)
 	p.APIURL = "http://127.0.0.1:" + strconv.Itoa(p.ports.api)
 	p.ObsProxyURL = "http://127.0.0.1:" + strconv.Itoa(p.ports.obsProxy)
 	p.OTLPURL = "http://127.0.0.1:" + strconv.Itoa(p.ports.otlpHTTP)
@@ -201,6 +208,11 @@ func (p *Platform) Run(m *testing.M) int {
 	}
 	code := p.runTests(ctx, m)
 	p.stopProcesses()
+	if p.appsProxy != nil {
+		if err := p.appsProxy.Close(); err != nil {
+			logf("apps proxy: %v", err)
+		}
+	}
 	if p.DB != nil {
 		p.DB.Close()
 	}

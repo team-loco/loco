@@ -145,8 +145,9 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 			"LOCO_GITHUB_URL="+p.GitHub.URL,
 			"LOCO_GITHUB_WEBHOOK_SECRET="+githubtest.WebhookSecret)
 	}
-	if p.appsProxy != "" {
-		env = append(env, "HTTPS_PROXY="+p.appsProxy, "SSL_CERT_FILE="+p.gatewayCertificate())
+	if p.appsProxyURL != "" {
+		// SSL_CERT_DIR adds the gateway's certificate to the system roots, which SSL_CERT_FILE would replace.
+		env = append(env, "HTTPS_PROXY="+p.appsProxyURL, "SSL_CERT_DIR="+filepath.Dir(p.gatewayCertificate()))
 	}
 	if p.Observability {
 		env = append(env,
@@ -283,9 +284,6 @@ func (p *Platform) startObsProxy(ctx context.Context) error {
 		"OTLP_GRPC_PORT=" + strconv.Itoa(p.ports.otlpGRPC),
 		"OTLP_HTTP_PORT=" + strconv.Itoa(p.ports.otlpHTTP),
 		"SYSTEM_INGEST_TOKEN=" + SystemIngestToken,
-	}
-	if p.appsProxy != "" {
-		env = append(env, "HTTPS_PROXY="+p.appsProxy, "SSL_CERT_FILE="+p.gatewayCertificate())
 	}
 	if p.Observability {
 		env = append(env,

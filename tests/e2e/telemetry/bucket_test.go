@@ -24,6 +24,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -39,6 +40,7 @@ const (
 	// the isolation checks holds.
 	linkedKey    = "top.txt"
 	sharedKey    = "shared.txt"
+	keptKey      = "kept.txt"
 	bucketClient = "e2e-bucket-client"
 	// bucketReadyTimeout covers the controller's setup of the bucket in the shared object store.
 	bucketReadyTimeout = 5 * time.Minute
@@ -58,11 +60,17 @@ const (
 	objectStore       = "loco-object-store"
 	objectStorePort   = 9000
 	objectStoreSecret = objectStore + "-root"
-	// quotaFits is written into a bucket of quotaSize; quotaOverflow then passes its limit.
+	// quotaFits is written into a bucket of quotaSize; quotaOverflow fits alone but not on top of it, and
+	// quotaSmall still fits.
 	quotaSize     = "1Mi"
 	quotaFits     = 512 << 10
-	quotaOverflow = 1 << 20
-	usageMetric   = "rustfs_bucket_usage_usage_bytes"
+	quotaOverflow = 600 << 10
+	quotaSmall    = 1 << 10
+	// quotaRefusal is RustFS 1.0.7's error code for a write past a bucket's hard quota.
+	quotaRefusal = "InvalidRequest"
+	// adminUsers is a path of RustFS's admin API.
+	adminUsers  = "/rustfs/admin/v3/list-users"
+	usageMetric = "rustfs_bucket_usage_usage_bytes"
 )
 
 var (
@@ -152,14 +160,34 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	})
 
 	t.Run("the gateway hides the object store's admin API", func(t *testing.T) {
-		host := outputs["S3_BUCKET"] + ".s3." + p.Region + "." + p.Domain
+		if status, body := store.get(t, store.endpoint+adminUsers); status != http.StatusOK {
+			t.Fatalf(
+				"%s at the object store's Service with the root keys: HTTP %d %s, want 200",
+				adminUsers,
+				status,
+				body,
+			)
+		}
+		host := "https://" + outputs["S3_BUCKET"] + ".s3." + p.Region + "." + p.Domain
+		if status, body := store.get(t, host+"/e2e-missing.txt"); status != http.StatusNotFound ||
+			!strings.Contains(body, "<Code>NoSuchKey</Code>") {
+			t.Errorf("a missing object through the gateway: HTTP %d %s, want the store's 404 NoSuchKey", status, body)
+		}
 		for _, path := range []string{
-			"/rustfs/admin/v3/list-users", "/minio/admin/v3/list-users", "/rustfs/rpc/read_file",
-			"/node_service.NodeService/Ping", "/rustfs/console/", "/profile", "/iceberg/v1/config",
-			"/_iceberg/v1/config",
+			adminUsers, "/minio/admin/v3/list-users", "/rustfs/rpc/read_file", "/node_service.NodeService/Ping",
+			"/rustfs/console/", "/profile", "/iceberg/v1/config", "/_iceberg/v1/config",
 		} {
-			if status := signedStatus(t, "https://"+host+path, store); status != http.StatusNotFound {
-				t.Errorf("%s through the gateway with the root keys: HTTP %d, want 404", path, status)
+			if status, body := store.get(
+				t,
+				host+path,
+			); status != http.StatusNotFound ||
+				strings.Contains(body, "<Error>") {
+				t.Errorf(
+					"%s through the gateway with the root keys: HTTP %d %s, want the gateway's 404",
+					path,
+					status,
+					body,
+				)
 			}
 		}
 		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
@@ -172,9 +200,12 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 
 	t.Run("no workload pod reaches the object store but through the gateway", func(t *testing.T) {
 		server := fmt.Sprintf("http://%s.%s.svc:%d/health", objectStore, p.Namespace, objectStorePort)
-		pod := runningPod(t, other.Namespace, other.ResourceID(t, "other"))
-		if reachesServer(t, other.Namespace, pod, server) {
-			t.Error("a workload pod reaches the object store's Service")
+		for _, workload := range []struct{ namespace, serviceID string }{
+			{w.Namespace, clientID}, {other.Namespace, other.ResourceID(t, "other")},
+		} {
+			if reachesServer(t, workload.namespace, runningPod(t, workload.namespace, workload.serviceID), server) {
+				t.Errorf("a pod of %s reaches the object store's Service", workload.namespace)
+			}
 		}
 	})
 
@@ -200,12 +231,15 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		if err := listBucket(t.Context(), old, outputs["S3_BUCKET"]); err != nil {
 			t.Errorf("the old keys after rotating: %v", err)
 		}
-		// The API's grace is a day and no setting shortens it, so the test ends it in the
-		// database; the size change below places the bucket again with that expiry.
-		shortenKeyGrace(t, bucketID, w.EnvironmentID)
-		platform.WriteLocoFile(t, dir, bucketFile(t, "2", "3Gi", true))
-		w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+		// Each size change places the bucket again with the keys and grace the API holds.
+		redeployBucket(t, w, dir, bucketID, "2", "3Gi")
 		runClient(t, w, clientID, rotated["S3_ACCESS_KEY_ID"])
+		if err := listBucket(t.Context(), old, outputs["S3_BUCKET"]); err != nil {
+			t.Errorf("the old keys after the bucket was placed again within their grace: %v", err)
+		}
+		// The API's grace is a day and no setting shortens it, so the test ends it in the database.
+		shortenKeyGrace(t, bucketID, w.EnvironmentID)
+		redeployBucket(t, w, dir, bucketID, "3", "4Gi")
 		platform.Eventually(t, bucketReadyTimeout, "the old keys to stop", func(ctx context.Context) error {
 			err := listBucket(ctx, old, outputs["S3_BUCKET"])
 			if isForbidden(err) {
@@ -216,22 +250,23 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		if err := listBucket(t.Context(), fresh, rotated["S3_BUCKET"]); err != nil {
 			t.Errorf("the rotated keys after the old keys stopped: %v", err)
 		}
-		outputs = rotated
 	})
 
 	t.Run("deleting the bucket removes its data and keys and leaves the other bucket", func(t *testing.T) {
-		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
-		name := outputs["S3_BUCKET"]
+		current := bucketOutputs(t, w, dir)
+		keys := s3Client(t, current, current["S3_ACCESS_KEY_ID"], current["S3_SECRET_ACCESS_KEY"])
+		name := current["S3_BUCKET"]
 		members, err := store.groupMembers(t.Context(), name)
-		if err != nil || !slices.Contains(members, outputs["S3_ACCESS_KEY_ID"]) {
+		if err != nil || !slices.Contains(members, current["S3_ACCESS_KEY_ID"]) {
 			t.Fatalf("the bucket's group holds %v (%v), want its access key", members, err)
 		}
-		platform.WriteLocoFile(t, dir, bucketFile(t, "3", "", false))
+		otherKeys := s3Client(t, otherOutputs, otherOutputs["S3_ACCESS_KEY_ID"], otherOutputs["S3_SECRET_ACCESS_KEY"])
+		put(t, otherKeys, otherOutputs["S3_BUCKET"], keptKey, keptKey)
+		platform.WriteLocoFile(t, dir, bucketFile(t, "4", "", false))
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
 		platform.Eventually(t, bucketReadyTimeout, "the bucket, its objects and its keys to be deleted",
 			func(ctx context.Context) error { return bucketGone(ctx, w, store, keys, name) })
-		otherKeys := s3Client(t, otherOutputs, otherOutputs["S3_ACCESS_KEY_ID"], otherOutputs["S3_SECRET_ACCESS_KEY"])
-		if got := get(t, otherKeys, otherOutputs["S3_BUCKET"], sharedKey); got != otherOutputs["S3_BUCKET"] {
+		if got := get(t, otherKeys, otherOutputs["S3_BUCKET"], keptKey); got != keptKey {
 			t.Errorf("the other bucket's object reads %q after the delete", got)
 		}
 	})
@@ -418,9 +453,10 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("overflow.bin"),
 			Body: strings.NewReader(strings.Repeat("o", quotaOverflow)),
 		})
-		if !isClientError(err) {
-			t.Errorf("a %d-byte write after %d bytes into a %s bucket: %v, want refused", quotaOverflow, quotaFits,
-				quotaSize, err)
+		refused, ok := errors.AsType[smithy.APIError](err)
+		if !ok || refused.ErrorCode() != quotaRefusal || responseStatus(err) != http.StatusBadRequest {
+			t.Errorf("a %d-byte write after %d bytes into a %s bucket: %v, want HTTP 400 %s", quotaOverflow, quotaFits,
+				quotaSize, err, quotaRefusal)
 		}
 		_, err = keys.HeadObject(t.Context(), &s3.HeadObjectInput{
 			Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("overflow.bin"),
@@ -428,16 +464,31 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		if !isNotFound(err) {
 			t.Errorf("the refused write's object: %v, want not found", err)
 		}
+		put(t, keys, outputs["S3_BUCKET"], "small.bin", strings.Repeat("s", quotaSmall))
 	})
 
 	t.Run("the signed download's signature reaches no log", func(t *testing.T) {
 		if signature == "" {
-			t.Skip("no signed link")
+			t.Fatal("the link's subtest left no signature to look for")
 		}
-		platform.Eventually(t, telemetryTimeout, "the access log of the signed download",
-			func(ctx context.Context) error {
-				return signedDownloadLogged(ctx, w, bucketID, started, signature)
-			})
+		platform.Eventually(t, telemetryTimeout, "the redacted access log of the signed download",
+			func(ctx context.Context) error { return signedDownloadLogged(ctx, w, bucketID, started) })
+		logs, err := bucketLogs(t.Context(), w, bucketID, started)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range logs.GetEntries() {
+			if text := fmt.Sprint(
+				entry.GetBody(),
+				entry.GetLogAttributes(),
+				entry.GetResourceAttributes(),
+			); strings.Contains(
+				text,
+				signature,
+			) {
+				t.Errorf("%v: %s", errSignatureInLog, text)
+			}
+		}
 	})
 
 	t.Run("the bucket's requests reach its metrics", func(t *testing.T) {
@@ -597,6 +648,44 @@ func refusedOnBucket(t *testing.T, own, theirs map[string]string) {
 		t.Errorf("a link to %s signed with the keys of %s: HTTP %d, want 403", theirs["S3_BUCKET"], own["S3_BUCKET"],
 			status)
 	}
+}
+
+// redeployBucket deploys the bucket with maxSize and waits for its cluster to apply the placement.
+func redeployBucket(t *testing.T, w *platform.Workspace, dir, bucketID, round, maxSize string) {
+	t.Helper()
+	before := deployedRevision(t, t.Context(), bucketID, w.EnvironmentID)
+	platform.WriteLocoFile(t, dir, bucketFile(t, round, maxSize, true))
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	platform.Eventually(
+		t,
+		bucketReadyTimeout,
+		"the bucket's new placement to be applied",
+		func(ctx context.Context) error {
+			placement, err := p.Placement(ctx, bucketID, w.EnvironmentID)
+			if err != nil {
+				return err
+			}
+			rollout := placement.Status.Rollout
+			if rollout == nil || rollout.DeployedRevision <= before ||
+				rollout.DeployedRevision != placement.Status.ObservedPlacementRevision {
+				return fmt.Errorf("%w: deployed revision %v, observed %d, was %d", errBucketNotReady, rollout,
+					placement.Status.ObservedPlacementRevision, before)
+			}
+			return nil
+		},
+	)
+}
+
+func deployedRevision(t *testing.T, ctx context.Context, bucketID, environmentID string) int64 {
+	t.Helper()
+	placement, err := p.Placement(ctx, bucketID, environmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if placement.Status.Rollout == nil {
+		t.Fatalf("the bucket's placement %s has no rollout", placement.Name)
+	}
+	return placement.Status.Rollout.DeployedRevision
 }
 
 // shortenKeyGrace makes the bucket's previous keys expire previousKeysLeft from now.
@@ -778,10 +867,10 @@ func (r rootStore) signed(ctx context.Context, target string) (*http.Request, er
 	return request, v4.NewSigner().SignHTTP(ctx, signing, request, emptyPayload, "s3", p.Region, time.Now())
 }
 
-// signedStatus is the status of a GET of target through the gateway, signed with the root keys.
-func signedStatus(t *testing.T, target string, store rootStore) int {
+// get GETs target, at the object store's Service or through the gateway, signed with the root keys.
+func (r rootStore) get(t *testing.T, target string) (int, string) {
 	t.Helper()
-	request, err := store.signed(t.Context(), target)
+	request, err := r.signed(t.Context(), target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -790,17 +879,15 @@ func signedStatus(t *testing.T, target string, store rootStore) int {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	return response.StatusCode
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response.StatusCode, string(body)
 }
 
 func isForbidden(err error) bool { return responseStatus(err) == http.StatusForbidden }
 func isNotFound(err error) bool  { return responseStatus(err) == http.StatusNotFound }
-
-// isClientError reports whether the store refused a request for the request itself, with a 4xx.
-func isClientError(err error) bool {
-	status := responseStatus(err)
-	return status >= http.StatusBadRequest && status < http.StatusInternalServerError
-}
 
 func responseStatus(err error) int {
 	if response, ok := errors.AsType[*awshttp.ResponseError](err); ok {
@@ -869,31 +956,19 @@ func bucketLogs(ctx context.Context, w *platform.Workspace, bucketID string, sin
 }
 
 // signedDownloadLogged returns nil once the bucket's logs hold the signed download's access log
-// and fails at once when any log of the bucket holds the signature.
-func signedDownloadLogged(
-	ctx context.Context,
-	w *platform.Workspace,
-	bucketID string,
-	since time.Time,
-	signature string,
-) error {
+// with its signature redacted.
+func signedDownloadLogged(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) error {
 	logs, err := bucketLogs(ctx, w, bucketID, since)
 	if err != nil {
 		return err
 	}
-	logged := false
 	for _, entry := range logs.GetEntries() {
-		text := fmt.Sprint(entry.GetBody(), entry.GetLogAttributes(), entry.GetResourceAttributes())
-		if strings.Contains(text, signature) {
-			return fmt.Errorf("%w: %s", errSignatureInLog, text)
-		}
 		path := entry.GetLogAttributes()["path"]
-		logged = logged || strings.Contains(path, "/"+linkedKey+"?") && strings.Contains(path, "X-Amz-Signature=")
+		if strings.Contains(path, "/"+linkedKey+"?") && strings.Contains(path, "X-Amz-Signature=REDACTED") {
+			return nil
+		}
 	}
-	if !logged {
-		return errNoDownloadLog
-	}
-	return nil
+	return errNoDownloadLog
 }
 
 func requestMetrics(ctx context.Context, w *platform.Workspace, bucketID string, since time.Time) (

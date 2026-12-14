@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,20 +25,31 @@ const (
 	dnsTimeout    = 3 * time.Minute
 )
 
+var errNotPEM = errors.New("the gateway certificate is not PEM")
+
 // AppsClient reaches https://<host>.<app domain> through the gateway and trusts only its certificate.
 func (p *Platform) AppsClient(tb testing.TB) *http.Client {
 	tb.Helper()
+	transport, err := p.appsTransport()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return &http.Client{Timeout: 30 * time.Second, Transport: transport}
+}
+
+func (p *Platform) newAppsTransport() (*http.Transport, error) {
+	pem, err := os.ReadFile(p.gatewayCertificate())
+	if err != nil {
+		return nil, err
+	}
 	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(p.GatewayCA(tb))) {
-		tb.Fatal("the gateway certificate is not PEM")
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errNotPEM
 	}
-	return &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			DialContext:     p.dialApps,
-			TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
-		},
-	}
+	return &http.Transport{
+		DialContext:     p.dialApps,
+		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+	}, nil
 }
 
 // GatewayCA is the PEM certificate the gateway serves the app domain with.
@@ -50,8 +62,10 @@ func (p *Platform) GatewayCA(tb testing.TB) string {
 	return string(data)
 }
 
+// gatewayCertificate is the gateway's certificate, alone in its directory so the directory can be a
+// process's SSL_CERT_DIR.
 func (p *Platform) gatewayCertificate() string {
-	return filepath.Join(p.dir, "gateway-tls.crt")
+	return filepath.Join(p.dir, "gateway-roots", "gateway-tls.crt")
 }
 
 // reachBuckets lets pods and the API reach bucket endpoints when the shard runs buckets.
@@ -62,9 +76,7 @@ func (p *Platform) reachBuckets(ctx context.Context) error {
 	if err := p.resolveAppsDomain(ctx); err != nil {
 		return err
 	}
-	proxy, err := p.startAppsProxy()
-	p.appsProxy = proxy
-	return err
+	return p.startAppsProxy()
 }
 
 // resolveAppsDomain makes pods resolve every name under the app domain to the gateway's Service,
@@ -88,9 +100,16 @@ func (p *Platform) resolveAppsDomain(ctx context.Context) error {
 		core = before + after
 	}
 	// musl fails a lookup whose AAAA query answers NXDOMAIN, so AAAA answers empty.
-	zone := fmt.Sprintf("%s    template IN A %[2]s {\n        answer \"{{ .Name }} 30 IN A %[3]s\"\n    }\n"+
-		"    template IN AAAA %[2]s {\n        rcode NOERROR\n    }\n%[4]s",
-		appsZoneBegin, appDomain, strings.TrimSpace(address), appsZoneEnd)
+	match := `\.` + regexp.QuoteMeta(appDomain) + `\.$`
+	zone := fmt.Sprintf(
+		"%s    template IN A %[2]s {\n        match %[5]s\n        answer \"{{ .Name }} 30 IN A %[3]s\"\n    }\n"+
+			"    template IN AAAA %[2]s {\n        match %[5]s\n        rcode NOERROR\n    }\n%[4]s",
+		appsZoneBegin,
+		appDomain,
+		strings.TrimSpace(address),
+		appsZoneEnd,
+		match,
+	)
 	core = strings.Replace(core, "    kubernetes cluster.local", zone+"    kubernetes cluster.local", 1)
 	patch, err := json.Marshal(map[string]any{"data": map[string]string{"Corefile": core}})
 	if err != nil {
@@ -109,19 +128,20 @@ func (p *Platform) resolveAppsDomain(ctx context.Context) error {
 }
 
 // startAppsProxy starts an HTTPS proxy that tunnels app domain hosts to the gateway, for the API
-// on the host to reach bucket endpoints.
-func (p *Platform) startAppsProxy() (string, error) {
+// on the host to reach bucket endpoints; Run closes it.
+func (p *Platform) startAppsProxy() error {
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
-		return "", err
+		return err
 	}
-	server := &http.Server{Handler: http.HandlerFunc(p.tunnel), ReadHeaderTimeout: 10 * time.Second}
+	p.appsProxy = &http.Server{Handler: http.HandlerFunc(p.tunnel), ReadHeaderTimeout: 10 * time.Second}
+	p.appsProxyURL = "http://" + listener.Addr().String()
 	go func() {
-		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		if err := p.appsProxy.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 			logf("apps proxy: %v", err)
 		}
 	}()
-	return "http://" + listener.Addr().String(), nil
+	return nil
 }
 
 func (p *Platform) tunnel(w http.ResponseWriter, r *http.Request) {
