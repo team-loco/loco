@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/team-loco/loco/internal/locofile"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -167,5 +168,14 @@ func TestFailurePolicyFillsWhatTheServiceLeavesOut(t *testing.T) {
 				t.Errorf("policy = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLocofileJobBoundsMatchController(t *testing.T) {
+	if locofile.MaxJobRetries != locoControllerV1.MaxJobRetries {
+		t.Errorf("locofile.MaxJobRetries = %d, want %d", locofile.MaxJobRetries, locoControllerV1.MaxJobRetries)
+	}
+	if locofile.MaxJobTimeout != locoControllerV1.MaxJobTimeoutSeconds {
+		t.Errorf("locofile.MaxJobTimeout = %d, want %d", locofile.MaxJobTimeout, locoControllerV1.MaxJobTimeoutSeconds)
 	}
 }

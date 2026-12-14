@@ -22,13 +22,6 @@ var (
 	errInvalidJob       = errors.New("the job defaults are not accepted by the controller")
 )
 
-// MaxJobTimeoutSeconds is the longest a job's run may take, retries included, and
-// MaxJobRetries the most times a failed run may start again; JobSpec's rules enforce both.
-const (
-	MaxJobTimeoutSeconds = 86400
-	MaxJobRetries        = 5
-)
-
 // minJobIntervalSeconds is the shortest interval a schedule can express.
 const minJobIntervalSeconds = 60
 
@@ -221,12 +214,13 @@ func (d Defaults) Validate() error {
 	if err := d.FailurePolicy(nil, nil, nil).Validate(); err != nil {
 		return fmt.Errorf("%w: %w", errInvalidRestarts, err)
 	}
-	if d.JobTimeout < 1 || d.JobTimeout > MaxJobTimeoutSeconds {
+	if d.JobTimeout < locoControllerV1.MinJobTimeoutSeconds || d.JobTimeout > locoControllerV1.MaxJobTimeoutSeconds {
 		return fmt.Errorf(
-			"%w: timeout %d is outside 1 to %d seconds",
+			"%w: timeout %d is outside %d to %d seconds",
 			errInvalidJob,
 			d.JobTimeout,
-			MaxJobTimeoutSeconds,
+			locoControllerV1.MinJobTimeoutSeconds,
+			locoControllerV1.MaxJobTimeoutSeconds,
 		)
 	}
 	if d.JobMinInterval < minJobIntervalSeconds {
