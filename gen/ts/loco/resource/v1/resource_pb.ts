@@ -1915,7 +1915,7 @@ export type UpdateResourceRequest = Message<"loco.resource.v1.UpdateResourceRequ
   bucketExpiryRules?: BucketExpiryRules | undefined;
 
   /**
-   * bucket_max_size_bytes replaces a bucket's storage quota in this environment, checked against
+   * bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
    * revision like regions.
    *
    * @generated from field: optional int64 bucket_max_size_bytes = 11;
@@ -1999,7 +1999,7 @@ export type UpdateResourceRequestJson = {
   bucketExpiryRules?: BucketExpiryRulesJson;
 
   /**
-   * bucket_max_size_bytes replaces a bucket's storage quota in this environment, checked against
+   * bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
    * revision like regions.
    *
    * @generated from field: optional int64 bucket_max_size_bytes = 11;

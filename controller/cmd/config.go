@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/team-loco/loco/controller/internal/builds"
 	"github.com/team-loco/loco/controller/internal/controller"
@@ -26,6 +27,7 @@ const (
 	envObjectStoreEndpoint    = "LOCO_OBJECT_STORE_ENDPOINT"
 	envObjectStoreRootSecret  = "LOCO_OBJECT_STORE_ROOT_SECRET" //nolint:gosec // The name of a Secret.
 	envObjectStoreRegion      = "LOCO_OBJECT_STORE_REGION"
+	envObjectStoreUsage       = "LOCO_OBJECT_STORE_USAGE_INTERVAL"
 	envOTLPEndpoint           = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	envOTLPTracesEndpoint     = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
 	envOTLPMetricsEndpoint    = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
@@ -136,5 +138,16 @@ func objectStoreConfig() controller.ObjectStoreConfig {
 		panic(errObjectStoreIncomplete)
 	}
 	config.HTTP = controller.NewObjectStoreHTTP()
+	if config.Endpoint == "" {
+		return config
+	}
+	interval, err := time.ParseDuration(os.Getenv(envObjectStoreUsage))
+	if err != nil {
+		panic(fmt.Errorf("%s: %w", envObjectStoreUsage, err))
+	}
+	if interval <= 0 {
+		panic(fmt.Errorf("%s must be positive, got %s", envObjectStoreUsage, interval))
+	}
+	config.UsageInterval = interval
 	return config
 }

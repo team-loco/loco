@@ -82,7 +82,9 @@ loco resource outputs uploads --env staging --reveal > .env
 
 `maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the platform's limit applies, 1Ti unless the operator sets [`LOCO_BUCKET_MAX_SIZE_BYTES`](../reference/api-environment.md#buckets). That limit is also the highest `maxSize` a bucket may set; the plan refuses a larger one and names the limit.
 
-Once a bucket holds its limit, the store refuses each write that would pass it with HTTP 400 and the S3 error code `InvalidRequest`. Reads, lists and deletes keep working, and deleting objects or raising `maxSize` makes room again. Lowering `maxSize` below what the bucket holds keeps every object and refuses new writes until the bucket is under the limit; the plan warns about it.
+Loco checks every bucket's size every 5 minutes, unless the operator sets another interval. Once a bucket stores its limit or more, Loco pauses its writes: each write, copy and multipart upload fails with HTTP 403 and the S3 error code `AccessDenied`, and Loco records a `resource.degraded` event with the message "Writes are paused because the bucket is over its size limit.", which `loco resource events` and [webhooks](webhooks.md) show. Reads, lists and deletes keep working. When deletes bring the bucket under its limit, or `maxSize` rises above what it stores, writes resume at the next check and Loco records `resource.recovered`. Lowering `maxSize` below what the bucket holds keeps every object and pauses writes at the next check; the plan warns about it.
+
+Between two checks, writes run at full speed and nothing counts them against the limit, so a bucket can pass its limit by what it writes in that time. The store also counts a write a minute or more after it lands, and later on a store with many objects.
 
 ## Rotate keys
 
@@ -107,5 +109,5 @@ Deleting a bucket deletes every object in it, and they cannot be recovered. Remo
 - **The region is fixed.** A bucket stays in the region it was created in. A plan that changes `region` is an error; to move objects, create a bucket under a new name in the new region and copy them.
 - **No backups.** The region's store keeps each object on several disks of that region, with no copy in another region and no backup. Keep a copy of anything you cannot recreate.
 - **Expiry runs in the background.** An expired object can stay readable for a while after its expiry time. A rule change that deletes objects sooner needs `--confirm-destructive`, and the plan names the folder and its new age.
-- **Unfinished uploads are deleted.** A multipart upload that is not completed within 1 day is deleted with its parts. Until then its parts do not count toward the size limit.
+- **Unfinished uploads are deleted.** A multipart upload that is not completed within 1 day is deleted with its parts. Until then its parts do not count toward the bucket's size.
 - **Some keys are out of reach.** An object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `minio/health`, `version`, `license`, `favicon.ico` or the Apple touch icons.

@@ -30,8 +30,9 @@ type BucketSpec struct {
 	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
 	// At most one rule per prefix. Where rules overlap, the one with fewer days wins.
 	ExpiryRules []*BucketExpiryRule `protobuf:"bytes,2,rep,name=expiry_rules,json=expiryRules,proto3" json:"expiry_rules,omitempty"`
-	// The most bytes the bucket may store; a write past it fails. Unset takes the platform
-	// default, and the API refuses a value above the platform's cap.
+	// The most bytes the bucket may store; once it stores this much, its writes pause until it is
+	// back under. Unset takes the platform default, and the API refuses a value above the platform's
+	// cap.
 	MaxSizeBytes  *int64 `protobuf:"varint,3,opt,name=max_size_bytes,json=maxSizeBytes,proto3,oneof" json:"max_size_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

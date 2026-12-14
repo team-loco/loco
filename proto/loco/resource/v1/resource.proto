@@ -529,7 +529,7 @@ message UpdateResourceRequest {
   // bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against
   // revision like regions. A bucket's region never changes.
   optional BucketExpiryRules bucket_expiry_rules = 10;
-  // bucket_max_size_bytes replaces a bucket's storage quota in this environment, checked against
+  // bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
   // revision like regions.
   optional int64 bucket_max_size_bytes = 11 [(buf.validate.field).int64.gt = 0];
 }

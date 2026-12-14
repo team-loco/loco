@@ -408,12 +408,22 @@ objectStore:
   # @schema enum: [error, warn, info, debug]
   logLevel: warn
   # Seconds between RustFS's metric exports to the cluster collector. Every pod exports three gauges
-  # per bucket, which RustFS recomputes every 300 seconds, and the collector keeps the first pod's:
-  # 8.6 million data points a day for 10,000 buckets and 86 million for 100,000.
+  # per bucket, which RustFS recomputes every 300 seconds, and the collector keeps the first pod's
+  # size and object count: 5.8 million data points a day for 10,000 buckets and 58 million for 100,000.
   # @schema type: integer; minimum: 1
   metricsIntervalSeconds: 300
+  # How often the controller reads every bucket's size from the pool, in one call, and pauses the
+  # writes of each bucket at or over its limit until deletes bring it back under. A bucket can pass its
+  # limit by what it writes in one interval plus one pass of RustFS's scanner, which publishes the
+  # sizes: about a minute on a small pool and 10 minutes at 10,000 buckets. One pool enforces limits
+  # for about 10,000 buckets, with up to about 15 minutes of writes past a limit at that size; larger
+  # pools are not supported. Sizes older than twice the longest pass seen, and at least 30 minutes,
+  # change no bucket.
+  # @schema pattern: ^[1-9][0-9]*(s|m|h)$
+  usageInterval: 5m
   # A multipart upload this old is deleted, finished or not, the same day each bucket's lifecycle rule
-  # aborts it. Parts of an unfinished upload take disk space until then, so watch the pool's disk usage.
+  # aborts it. Parts of an unfinished upload count toward no bucket's size until then, so watch the
+  # pool's disk usage.
   # @schema pattern: ^[1-9][0-9]*(s|m|h)$
   staleUploadsExpiry: 24h
   # How often RustFS looks for stale uploads.
