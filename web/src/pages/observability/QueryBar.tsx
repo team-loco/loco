@@ -48,6 +48,7 @@ import {
 	searchesText,
 	shownRecent,
 	tokenSupport,
+	fieldValue,
 	viewFields,
 } from "./query";
 import type { ObservabilityView } from "@/lib/routes";
@@ -299,7 +300,12 @@ export function QueryInput({
 			part !== "" && !knownValue ? [[part, 0, part, undefined]] : [];
 		const entries = [
 			...typed,
-			...vals.map(([v, c, label]): [string, number, string, string | undefined] => [v, c, quoteValue(v), label]),
+			...vals.map(([v, c, label]): [string, number, string, string | undefined] => [
+				v,
+				c,
+				fieldValue(vmDef.key, v),
+				label,
+			]),
 		];
 		const items = entries.map(([v, c, written, label]) => valueItem(vmDef.key, v, c, neg, written, label));
 		groups.push({
