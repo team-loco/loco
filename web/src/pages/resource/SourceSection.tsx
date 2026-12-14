@@ -8,7 +8,6 @@ import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
-import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Spinner } from "@/components/design/Spinner";
 import { StatusBadge } from "@/components/design/StatusBadge";
@@ -30,16 +29,12 @@ import {
 	UNAVAILABLE_TEXT,
 	type SourceForm,
 } from "@/lib/github-source";
-import { toast } from "@/lib/toast";
 import { KeyValues } from "@/pages/settings/parts";
 
 import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
 import { SourceFields } from "./SourceFields";
 import { SettingsBlock } from "./SettingsSections";
-import type { RegionView } from "./model";
-import { currentSources } from "./redeploy";
 import { useResourceBuilds } from "./useBuilds";
-import { useDeployLatest } from "./useDeployLatest";
 
 const RECENT_BUILDS = 10;
 const CONFLICT_TEXT =
@@ -57,17 +52,12 @@ interface SourceScope {
 	environmentId: string;
 }
 
-/** The repository a service builds from in one environment, with Deploy latest, Edit and Disconnect. */
+/** The repository a service builds from in one environment, with Edit and Disconnect. */
 export function SourceSection({
-	variant,
-	regions,
 	canWrite,
 	managed,
 	...scope
 }: SourceScope & {
-	/** The overview shows a saved source only; settings also offers to connect one. */
-	variant: "overview" | "settings";
-	regions: RegionView[];
 	canWrite: boolean;
 	/** A `loco.yaml` owns the source: it is shown read-only and changes only through the file. */
 	managed: boolean;
@@ -80,15 +70,13 @@ export function SourceSection({
 		await saved.refetch();
 	};
 
-	if (saved.isPending && variant === "settings") {
+	if (saved.isPending) {
 		return (
 			<SettingsBlock id="set-source" title="Source">
 				<Skeleton className="h-24 w-full" />
 			</SettingsBlock>
 		);
 	}
-	if (source === undefined && variant === "overview") return null;
-
 	let body: ReactNode;
 	if (saved.error !== null) {
 		body = <Notice tone="bad">{getErrorMessage(saved.error, "Couldn't load the source")}</Notice>;
@@ -102,19 +90,13 @@ export function SourceSection({
 				{...scope}
 				source={source}
 				revision={revision}
-				regions={regions}
 				canWrite={canWrite}
 				managed={managed}
-				showManagedLine={managed && variant === "overview"}
 				reload={reload}
 			/>
 		);
 	}
-	return variant === "overview" ? (
-		<Section title="Source" className="max-w-[960px]">
-			<div className="px-5 py-[18px]">{body}</div>
-		</Section>
-	) : (
+	return (
 		<SettingsBlock id="set-source" title="Source" hint="Build this service from a repository on GitHub.">
 			{body}
 		</SettingsBlock>
@@ -184,38 +166,23 @@ function NoSource({
 	);
 }
 
-function ManagedSourceLine() {
-	return (
-		<span className="text-[13px] text-fg3">
-			Set in <InlineCode>loco.yaml</InlineCode>. Change it in the file and run <InlineCode>loco infra apply</InlineCode>
-			.
-		</span>
-	);
-}
-
 function SavedSource({
 	source,
 	revision,
-	regions,
 	canWrite,
 	managed,
-	showManagedLine,
 	reload,
 	...scope
 }: SourceScope & {
 	source: Source;
 	revision: bigint;
-	regions: RegionView[];
 	canWrite: boolean;
 	managed: boolean;
-	/** Settings already opens with the managed notice; the overview has none. */
-	showManagedLine: boolean;
 	reload: () => Promise<void>;
 }) {
-	const { orgId, workspaceId, resourceId, environmentId } = scope;
+	const { orgId, resourceId, environmentId } = scope;
 	const installations = useInstallations(orgId);
 	const builds = useResourceBuilds(resourceId, environmentId, RECENT_BUILDS, []);
-	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	const remove = useMutation(deleteSource);
 	const locked = !canWrite || managed;
 	const [editing, setEditing] = useSourceDialog(!locked);
@@ -224,8 +191,6 @@ function SavedSource({
 	const saveAutoDeploy = useMutation(setSource, { onSuccess: reload });
 	const [autoDeployError, setAutoDeployError] = useState<string | null>(null);
 	const lastBuild = builds.builds.find((build) => build.sourceType === GITHUB_SOURCE);
-	// Deploy latest replaces what runs now, so it needs something running.
-	const running = currentSources(regions).length > 0;
 	const saving = saveAutoDeploy.isPending;
 	const setAutoDeploy = (autoDeploy: boolean) => {
 		setAutoDeployError(null);
@@ -280,59 +245,30 @@ function SavedSource({
 				/>
 			</div>
 			{autoDeployError !== null && <Notice tone="bad">{autoDeployError}</Notice>}
-			{latest.failure !== null && (
-				<Notice tone="bad" title="Deploy latest didn't finish">
-					{latest.failure}
-				</Notice>
-			)}
 			{disconnectError !== null && <Notice tone="bad">{disconnectError}</Notice>}
-			{showManagedLine && <ManagedSourceLine />}
-			{canWrite && !running && (
-				<span className="text-[12.5px] text-fg3">
-					Deploy this service once to use Deploy latest. It replaces what runs now.
-				</span>
-			)}
-			{canWrite && (
+			{!locked && (
 				<div className="flex flex-wrap gap-2">
-					{running && (
-						<Button
-							type="button"
-							disabled={latest.pending}
-							onClick={() => {
-								void latest.deployLatest().then((deployed) => {
-									if (deployed) toast.success("Building and deploying the latest commit");
-								});
-							}}
-						>
-							{latest.pending && <Spinner aria-hidden />}
-							{latest.retrying ? "Retry deployment" : "Deploy latest"}
-						</Button>
-					)}
-					{!locked && (
-						<Button
-							type="button"
-							variant="outline"
-							disabled={latest.pending || saving}
-							onClick={() => {
-								setEditing(true);
-							}}
-						>
-							Edit
-						</Button>
-					)}
-					{!locked && (
-						<Button
-							type="button"
-							variant="destructive-outline"
-							disabled={latest.pending || saving}
-							onClick={() => {
-								setDisconnectError(null);
-								setDisconnecting(true);
-							}}
-						>
-							Disconnect
-						</Button>
-					)}
+					<Button
+						type="button"
+						variant="outline"
+						disabled={saving}
+						onClick={() => {
+							setEditing(true);
+						}}
+					>
+						Edit
+					</Button>
+					<Button
+						type="button"
+						variant="destructive-outline"
+						disabled={saving}
+						onClick={() => {
+							setDisconnectError(null);
+							setDisconnecting(true);
+						}}
+					>
+						Disconnect
+					</Button>
 				</div>
 			)}
 			{editing && (
@@ -347,8 +283,6 @@ function SavedSource({
 					}}
 					onConflict={reload}
 					onSaved={async () => {
-						// A build kept for a retry belongs to the source as it was.
-						latest.reset();
 						setAutoDeployError(null);
 						await reload();
 						setEditing(false);
