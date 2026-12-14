@@ -42,6 +42,8 @@ A variable can also refer to an output of another resource in the workspace as `
 | `PRIVATE_URL` | `http://<slug>:<port>`; only a resource with a port provides it |
 | `PUBLIC_URL` | `https://` and its domain in the environment; only a resource with a domain provides it |
 
+A [bucket](buckets.md#connect-to-a-bucket) provides `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in place of these. `S3_SECRET_ACCESS_KEY` reaches the container as a secret, like a `${{ secrets.NAME }}` reference.
+
 Any other key names one of that resource's variables, as its latest deployment in the environment runs them. In the dashboard, **Add reference** picks a secret or an output, and each value shows what it resolves to, or why it does not resolve, as you type. There is no escape for `${{`: every `${{ … }}` in a value is a reference.
 
 References resolve when a deployment is created. A variable whose resolved value contains a secret reaches the container through a Kubernetes Secret; the deployment record keeps the reference, never the value. A deployment is refused when a reference names a secret the environment does not have, a resource the workspace does not have, a key the resource does not provide, or when references form a cycle. Deploying a resource whose variables refer to another resource needs read access to that resource, not to the resources it refers to in turn. Deploying a resource whose variables read a secret needs read access to the workspace.
