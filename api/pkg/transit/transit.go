@@ -196,9 +196,6 @@ func (t *Client) Renew(ctx context.Context) {
 // newClient returns a client for cfg. It makes no request and neither logs in nor renews
 // its token; New logs in and Renew renews.
 func newClient(cfg Config) (*Client, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
 	base, err := url.Parse(cfg.Address)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrAddress, err)
