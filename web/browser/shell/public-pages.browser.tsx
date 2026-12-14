@@ -7,6 +7,7 @@ import { AuthService } from "@gen/loco/auth/v1/auth_pb";
 import { ConfigService, DeploymentMode } from "@gen/loco/config/v1/config_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { AuthProvider } from "@/auth/AuthProvider";
+import { authClient } from "@/auth/connect-transport";
 import { AppLoaderProvider } from "@/context/AppLoader";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { Splash } from "@/pages/Splash";
@@ -85,6 +86,51 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	expect(copy).toHaveBeenLastCalledWith(prompt);
 	await expect.poll(() => copy.mock.calls.length).toBe(2);
 	await expect.element(onboard).toBeVisible();
+});
+
+test("the closing section copies the install command and starts sign-in from Get started", async () => {
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	onTestFinished(() => {
+		copy.mockRestore();
+	});
+	const api = signedOutApi();
+	const startWebLogin = vi.spyOn(authClient, "startWebLogin").mockReturnValue(new Promise<never>(() => undefined));
+	onTestFinished(() => {
+		startWebLogin.mockRestore();
+	});
+	await renderPublic(<Splash />, api);
+	const close = page.getByRole("region", { name: "Own your cloud today." });
+	await expect.element(close.getByText("100% open source and self-hostable. MIT licensed.")).toBeVisible();
+	for (const name of [
+		"Go",
+		"Kubernetes",
+		"Envoy",
+		"Let's Encrypt",
+		"OpenTelemetry",
+		"ClickHouse",
+		"PostgreSQL",
+		"OpenBao",
+		"BuildKit",
+	]) {
+		await expect.element(close.getByRole("listitem").getByText(name, { exact: true })).toBeVisible();
+	}
+	await close.getByRole("button", { name: /curl -fsSL/ }).click();
+	expect(copy).toHaveBeenLastCalledWith("curl -fsSL https://loco.build/install.sh | sh");
+
+	await close.getByRole("button", { name: "Get started" }).click();
+	await expect.element(close.getByRole("button", { name: "Get started" })).toBeDisabled();
+	await expect.element(page.getByRole("banner").getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+	expect(startWebLogin).toHaveBeenCalledTimes(1);
+});
+
+test("the comparison ends with the open source row and the top bar has one Sign in", async () => {
+	await renderPublic(<Splash />, signedOutApi());
+	const rows = page.getByRole("rowheader");
+	await expect.element(rows.last()).toHaveTextContent("100% open source and self-hostable");
+	await expect.element(rows.last()).not.toHaveTextContent("MIT licensed");
+	await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Get started", exact: true }).first()).toBeVisible();
+	expect(document.querySelectorAll("header button")).toHaveLength(1);
 });
 
 test("a linked device code becomes the only exposed status when account loading ends", async () => {

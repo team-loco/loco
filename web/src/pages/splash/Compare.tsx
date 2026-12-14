@@ -20,9 +20,9 @@ const ROWS: readonly { name: string; note: string; marks: readonly Mark[] }[] = 
 		note: "No add-on, no second vendor",
 		marks: ["y", "p", "p", "y", "p", "p"],
 	},
-	{ name: "Open source, self-hosted with every feature", note: "MIT licensed", marks: ["y", "x", "x", "x", "x", "p"] },
 	{ name: "Deploy on git push", note: "", marks: ["y", "y", "y", "y", "y", "y"] },
 	{ name: "Managed Postgres", note: "", marks: ["s", "y", "y", "y", "y", "y"] },
+	{ name: "100% open source and self-hostable", note: "", marks: ["y", "x", "x", "x", "x", "p"] },
 ];
 
 function Marker({ mark, className }: { mark: "y" | "p" | "x"; className?: string }) {
@@ -33,7 +33,7 @@ const CELL = "border-b border-line px-2.5 py-3.5 text-center align-middle font-n
 
 export function Compare() {
 	return (
-		<Section id="compare">
+		<Section id="compare" className="pb-16">
 			<Eyebrow>Compare</Eyebrow>
 			<SectionTitle>Competition? What competition?</SectionTitle>
 			<div className="relative mt-11 overflow-x-auto">

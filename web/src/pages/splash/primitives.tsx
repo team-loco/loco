@@ -49,11 +49,23 @@ export function Sub({ children, className }: { children: ReactNode; className?: 
 const MORE_LINK_CLASS =
 	"inline-flex items-center gap-1.5 text-[14px] text-brand [&>svg]:transition-transform [&>svg]:duration-150 hover:[&>svg]:translate-x-[3px]";
 
-export function MoreLink({ href, children }: { href: string; children: string }) {
+export function MoreLink({
+	href,
+	children,
+	className,
+}: {
+	href: string;
+	children: string;
+	className?: string | undefined;
+}) {
 	return (
-		<a href={href} target="_blank" rel="noopener" className={MORE_LINK_CLASS}>
+		<a href={href} target="_blank" rel="noopener" className={cn(MORE_LINK_CLASS, className)}>
 			{children}
 			<ArrowRight aria-hidden="true" className="size-[15px]" />
 		</a>
 	);
 }
+
+/** The design draws its closing section and footer on a fixed dark page, whatever the theme. */
+export const DARK_SCOPE =
+	"[--bg:#141416] [--fg:#f4f4f2] [--fg2:#c9c9c4] [--fg3:#8f8f8a] [--fg4:#6b6b67] [--panel:#1d1d20] [--raise:#1d1d20] [--line:#2a2a2e] [--line2:#36363b] [--brand:#7c9cff] [--ok:oklch(0.75_0.14_150)] [--btn:#f4f4f2] [--btn-fg:#141416] [--logo:#f4f4f2]";

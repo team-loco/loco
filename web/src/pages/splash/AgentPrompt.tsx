@@ -38,16 +38,26 @@ export function AgentPrompt() {
 				</span>
 				<span className="sp-agent-ic">
 					<svg viewBox="0 0 24 24" width={15} height={15}>
-						<path fillRule="evenodd" clipRule="evenodd" fill="var(--fg)" d={CODEX_PATH} />
+						<path fillRule="evenodd" clipRule="evenodd" fill="#f4f4f2" d={CODEX_PATH} />
 					</svg>
 				</span>
 				<span className="sp-agent-ic">
 					<svg viewBox="0 0 466.73 532.09" width={14} height={14}>
-						<path fill="var(--fg)" d={CURSOR_PATH} />
+						<path fill="#f4f4f2" d={CURSOR_PATH} />
 					</svg>
 				</span>
 				<span className="sp-agent-ic sp-agent-cp">
-					{done ? <CheckIcon className="size-[13px]" /> : <CopyIcon className="size-[13px]" />}
+					{done ? (
+						<>
+							<CheckIcon key="icon-done" className="size-[13px]" />
+							<span key="text-done">Copied</span>
+						</>
+					) : (
+						<>
+							<CopyIcon key="icon" className="size-[13px]" />
+							<span key="text">Copy</span>
+						</>
+					)}
 				</span>
 			</span>
 			<span className="sr-only" aria-live="polite">

@@ -11,6 +11,7 @@ const [, scale, observe, rollback] = TOUR.chapters;
 /** Headless Chromium has no H.264 decoder, so the recording is a clock the test sets. */
 function stubRecording() {
 	let time = 0;
+	let seekableTo: number = TOUR.duration;
 	const stubs = [
 		vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(() => time),
 		vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation((next) => {
@@ -18,6 +19,12 @@ function stubRecording() {
 		}),
 		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(),
 		vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined),
+		vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(1),
+		vi.spyOn(HTMLMediaElement.prototype, "seekable", "get").mockImplementation(() => ({
+			length: seekableTo > 0 ? 1 : 0,
+			start: () => 0,
+			end: () => seekableTo,
+		})),
 	];
 	onTestFinished(() => {
 		for (const stub of stubs) stub.mockRestore();
@@ -32,6 +39,10 @@ function stubRecording() {
 			document.querySelector("video")!.dispatchEvent(new Event("seeked"));
 		},
 		time: () => time,
+		/** How far into the recording the stream can seek; 0 is a host that serves no byte ranges. */
+		seekableTo(next: number) {
+			seekableTo = next;
+		},
 	};
 }
 
@@ -89,4 +100,39 @@ test("the play button and a click on the recording pause and resume it", async (
 
 	await page.getByLabelText(/A recording of Loco/).click();
 	await expect.element(page.getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+test("a chapter the stream cannot seek to plays from the whole file fetched once", async () => {
+	const recording = stubRecording();
+	recording.seekableTo(0);
+	const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Blob(["mp4"])));
+	const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:tour");
+	const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+	onTestFinished(() => {
+		fetched.mockRestore();
+		objectUrl.mockRestore();
+		revoke.mockRestore();
+	});
+	const { unmount } = await renderApp(<Tour />);
+	const video = document.querySelector("video")!;
+	expect(video.preload).toBe("auto");
+
+	await page.getByRole("tab", { name: "Scale" }).click();
+	await vi.waitFor(() => {
+		expect(video.getAttribute("src")).toBe("blob:tour");
+	});
+	expect(recording.time()).not.toBe(scale.start);
+	video.dispatchEvent(new Event("loadedmetadata"));
+	await vi.waitFor(() => {
+		expect(recording.time()).toBe(scale.start);
+		expect(recording.play).toHaveBeenCalled();
+	});
+
+	await page.getByRole("tab", { name: "Observe" }).click();
+	await vi.waitFor(() => {
+		expect(recording.time()).toBe(observe.start);
+	});
+	expect(fetched).toHaveBeenCalledTimes(1);
+	await unmount();
+	expect(revoke).toHaveBeenCalledWith("blob:tour");
 });

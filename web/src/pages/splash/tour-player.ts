@@ -8,7 +8,8 @@ interface TourSnapshot {
 const VISIBLE_SHARE = 0.3;
 
 /**
- * Plays the tour recording while it is on screen and loops it. The video downloads only when it first plays.
+ * Plays the tour recording while it is on screen and loops it. The recording streams from its URL as the page loads.
+ * A chapter whose start the stream cannot seek to (a host without byte ranges) fetches the whole file once and plays it from memory.
  * The line under each chapter fills from the recording's clock.
  */
 export class TourPlayer {
@@ -18,6 +19,8 @@ export class TourPlayer {
 	private video: HTMLVideoElement | null = null;
 	private visible = false;
 	private frame = 0;
+	private blobUrl: string | null = null;
+	private wholeFile: Promise<void> | null = null;
 
 	/** `still` starts the tour paused, for visitors who prefer reduced motion. */
 	constructor(still: boolean) {
@@ -56,6 +59,9 @@ export class TourPlayer {
 			video.removeEventListener("play", this.tick);
 			video.removeEventListener("seeked", this.paint);
 			cancelAnimationFrame(this.frame);
+			if (this.blobUrl !== null) URL.revokeObjectURL(this.blobUrl);
+			this.blobUrl = null;
+			this.wholeFile = null;
 			this.video = null;
 		};
 	};
@@ -67,8 +73,14 @@ export class TourPlayer {
 		if (video === null || chapter === undefined) return;
 		this.visible = true;
 		this.set({ chapter: index, playing: true });
-		video.currentTime = chapter.start;
-		void video.play().catch(() => undefined);
+		const go = () => {
+			void this.seekable(video, chapter.start).then(() => {
+				video.currentTime = chapter.start;
+				void video.play().catch(() => undefined);
+			});
+		};
+		if (video.readyState >= 1) go();
+		else video.addEventListener("loadedmetadata", go, { once: true });
 	};
 
 	toggle = () => {
@@ -77,6 +89,34 @@ export class TourPlayer {
 		if (playing) this.visible = true;
 		this.sync();
 	};
+
+	private async seekable(video: HTMLVideoElement, time: number): Promise<void> {
+		for (let i = 0; i < video.seekable.length; i++) {
+			if (time >= video.seekable.start(i) && time <= video.seekable.end(i)) return;
+		}
+		this.wholeFile ??= this.playFromMemory(video);
+		await this.wholeFile;
+	}
+
+	private async playFromMemory(video: HTMLVideoElement) {
+		try {
+			const blob = await (await fetch(TOUR.src)).blob();
+			this.blobUrl = URL.createObjectURL(blob);
+			const ready = new Promise<void>((done) => {
+				video.addEventListener(
+					"loadedmetadata",
+					() => {
+						done();
+					},
+					{ once: true },
+				);
+			});
+			video.src = this.blobUrl;
+			await ready;
+		} catch {
+			// The stream stays as it is and the jump goes where it can.
+		}
+	}
 
 	private sync() {
 		const video = this.video;
