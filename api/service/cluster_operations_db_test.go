@@ -320,8 +320,8 @@ VALUES ($1, $2, $3, 'app', 'app', $4)`, f.resourceID, f.envID, domainsServedHost
 		t.Fatalf("unserved hostname missing from attention: %v", after.GetWorkloads())
 	}
 	work := after.GetWorkloads()[0]
-	if work.GetStatus() != string(genDb.PlacementStatusDegraded) ||
-		work.GetMessage() != regionMessageDomainsUnserved+domainsServedHostname {
+	if work.GetStatus() != string(genDb.PlacementStatusDegraded) || work.GetMessage() != "" ||
+		!slices.Equal(work.GetUnservedDomains(), []string{domainsServedHostname}) {
 		t.Fatalf("unserved hostname explanation = %v", work)
 	}
 	reportCapabilities(t, f.agentServer(), f.clusterID, &agentv1.Heartbeat{

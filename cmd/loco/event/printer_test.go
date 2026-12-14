@@ -21,7 +21,7 @@ func TestMessageWithFacts(t *testing.T) {
 		{
 			"exit code and restarts",
 			&eventv1.Event{Message: "A replica restarted.", Data: data},
-			"A replica restarted. (exit code 2, 0 of 2 restarts)",
+			"A replica restarted. (exit code 2, 0 restarts, limit 2)",
 		},
 		{"no facts", &eventv1.Event{Message: "Recovered"}, "Recovered"},
 	} {

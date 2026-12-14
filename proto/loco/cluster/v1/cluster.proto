@@ -222,6 +222,8 @@ message ClusterWorkloadAttention {
   // The cause in plain words and the numbers of the problem that message explains.
   string detail = 12;
   loco.deployment.v1.ProblemFacts facts = 13;
+  // The application domains the workload has but its cluster does not serve.
+  repeated string unserved_domains = 14;
 }
 
 // NodeCapacity combines independently sampled native node capacity and complete pod reservations.

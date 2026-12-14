@@ -99,7 +99,7 @@ func resourceLabel(event *eventv1.Event) string {
 }
 
 // messageWithFacts is an event's message followed by the exit code and restarts its data carries,
-// such as "(exit code 2, 0 of 2 restarts)".
+// such as "(exit code 2, 0 restarts, limit 2)".
 func messageWithFacts(event *eventv1.Event) string {
 	fields := event.GetData().GetFields()
 	number := func(key string) *int32 {

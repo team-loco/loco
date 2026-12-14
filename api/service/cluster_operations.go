@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -68,18 +67,23 @@ func (s *ClusterAdminServer) GetClusterOperations(
 		if factsErr != nil {
 			return nil, fmt.Errorf("decode problem facts of %s: %w", row.ID, factsErr)
 		}
-		if len(row.UnservedDomains) > 0 {
-			domainMessage := regionMessageDomainsUnserved + strings.Join(row.UnservedDomains, ", ")
-			if message != "" {
-				message += " "
-			}
-			message += domainMessage
-		}
 		out.Workloads = append(out.Workloads, &clusterv1.ClusterWorkloadAttention{
-			Id: row.ID.String(), Kind: row.Kind, ResourceId: row.ResourceID.String(), ResourceName: row.ResourceName,
-			OrgId: row.OrgID.String(), WorkspaceId: row.WorkspaceID.String(), EnvironmentId: environment,
-			EnvironmentSlug: row.EnvironmentSlug, Status: row.Status, Message: message,
-			UpdatedAt: timestamppb.New(row.UpdatedAt), Detail: detail, Facts: facts,
+			Id:              row.ID.String(),
+			Kind:            row.Kind,
+			ResourceId:      row.ResourceID.String(),
+			ResourceName:    row.ResourceName,
+			OrgId:           row.OrgID.String(),
+			WorkspaceId:     row.WorkspaceID.String(),
+			EnvironmentId:   environment,
+			EnvironmentSlug: row.EnvironmentSlug,
+			Status:          row.Status,
+			Message:         message,
+			UpdatedAt: timestamppb.New(
+				row.UpdatedAt,
+			),
+			Detail:          detail,
+			Facts:           facts,
+			UnservedDomains: row.UnservedDomains,
 		})
 	}
 	entries, err := s.queries.ListClusterEvents(ctx, &id)

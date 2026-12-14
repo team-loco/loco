@@ -9,18 +9,21 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
-// Text is the numbers as one phrase, such as "exit code 2, 0 of 2 restarts"; empty when none is set.
+// Text is the numbers as one phrase, such as "exit code 2, 3 restarts, limit 2"; empty when none is set.
 func Text(exitCode, restarts, maxRestarts *int32) string {
 	var facts []string
 	if exitCode != nil {
 		facts = append(facts, fmt.Sprintf("exit code %d", *exitCode))
 	}
 	if restarts != nil {
-		count := strconv.Itoa(int(*restarts))
-		if maxRestarts != nil {
-			count += fmt.Sprintf(" of %d", *maxRestarts)
+		noun := " restarts"
+		if *restarts == 1 {
+			noun = " restart"
 		}
-		facts = append(facts, count+" restarts")
+		facts = append(facts, strconv.Itoa(int(*restarts))+noun)
+	}
+	if maxRestarts != nil {
+		facts = append(facts, "limit "+strconv.Itoa(int(*maxRestarts)))
 	}
 	return strings.Join(facts, ", ")
 }

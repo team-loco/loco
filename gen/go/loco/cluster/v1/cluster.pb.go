@@ -1548,10 +1548,12 @@ type ClusterWorkloadAttention struct {
 	Message         string                 `protobuf:"bytes,10,opt,name=message,proto3" json:"message,omitempty"`
 	UpdatedAt       *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// The cause in plain words and the numbers of the problem that message explains.
-	Detail        string            `protobuf:"bytes,12,opt,name=detail,proto3" json:"detail,omitempty"`
-	Facts         *v12.ProblemFacts `protobuf:"bytes,13,opt,name=facts,proto3" json:"facts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Detail string            `protobuf:"bytes,12,opt,name=detail,proto3" json:"detail,omitempty"`
+	Facts  *v12.ProblemFacts `protobuf:"bytes,13,opt,name=facts,proto3" json:"facts,omitempty"`
+	// The application domains the workload has but its cluster does not serve.
+	UnservedDomains []string `protobuf:"bytes,14,rep,name=unserved_domains,json=unservedDomains,proto3" json:"unserved_domains,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ClusterWorkloadAttention) Reset() {
@@ -1671,6 +1673,13 @@ func (x *ClusterWorkloadAttention) GetDetail() string {
 func (x *ClusterWorkloadAttention) GetFacts() *v12.ProblemFacts {
 	if x != nil {
 		return x.Facts
+	}
+	return nil
+}
+
+func (x *ClusterWorkloadAttention) GetUnservedDomains() []string {
+	if x != nil {
+		return x.UnservedDomains
 	}
 	return nil
 }
@@ -3164,7 +3173,7 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\tworkloads\x18\x01 \x03(\v2).loco.cluster.v1.ClusterWorkloadAttentionR\tworkloads\x12,\n" +
 	"\x12has_more_workloads\x18\x02 \x01(\bR\x10hasMoreWorkloads\x12,\n" +
 	"\x06events\x18\x03 \x03(\v2\x14.loco.event.v1.EventR\x06events\x124\n" +
-	"\arecords\x18\x04 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\"\xcd\x03\n" +
+	"\arecords\x18\x04 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\"\xf8\x03\n" +
 	"\x18ClusterWorkloadAttention\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -3181,7 +3190,8 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x16\n" +
 	"\x06detail\x18\f \x01(\tR\x06detail\x126\n" +
-	"\x05facts\x18\r \x01(\v2 .loco.deployment.v1.ProblemFactsR\x05facts\"\xc1\x04\n" +
+	"\x05facts\x18\r \x01(\v2 .loco.deployment.v1.ProblemFactsR\x05facts\x12)\n" +
+	"\x10unserved_domains\x18\x0e \x03(\tR\x0funservedDomains\"\xc1\x04\n" +
 	"\fNodeCapacity\x12\x1e\n" +
 	"\x04name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xfd\x01R\x04name\x12\x19\n" +

@@ -15397,6 +15397,14 @@
           "facts": {
             "title": "facts",
             "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
+          },
+          "unservedDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "unserved_domains",
+            "description": "The application domains the workload has but its cluster does not serve."
           }
         },
         "title": "ClusterWorkloadAttention",
