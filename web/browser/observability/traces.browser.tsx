@@ -928,4 +928,8 @@ test("the filter box suggests the attributes the column picker finds", async () 
 	await expect.element(page.getByRole("option", { name: /^tenant\.id/ })).not.toBeInTheDocument();
 	await page.getByRole("option", { name: /^http\.request\.method/ }).click();
 	await expect.element(filter).toHaveValue("http.request.method:");
+	await filter.fill("HTTP.REQ");
+	await expect.element(page.getByRole("option", { name: /^http\.request\.method/ })).toBeVisible();
+	await filter.fill("-");
+	await expect.element(page.getByRole("option", { name: /^-tenant\.id/ })).toBeVisible();
 });

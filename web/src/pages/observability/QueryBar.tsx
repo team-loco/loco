@@ -183,6 +183,7 @@ export function QueryInput({
 	}, [appliedRecent, updateRecent]);
 
 	const fields = viewFields(view, installation);
+	const attributeView = view === "logs" || view === "traces" ? view : null;
 	const support = tokenSupport(view, tokens);
 	const textIgnored = !searchesText(view) && applied !== "";
 	const words = text.split(" ");
@@ -233,12 +234,17 @@ export function QueryInput({
 		},
 	});
 	const fieldItems = (list: FieldDef[], neg: boolean) => list.map((f) => keyItem(f.key, f.label, neg));
-	// Attribute keys the data holds that a query can filter by, matching word anywhere in the key.
+	// Attribute keys the data holds that a query can filter by and no field names, matching word anywhere in the key.
 	const attributeItems = (neg: boolean, word = "") =>
-		view !== "logs" && view !== "traces"
+		attributeView === null
 			? []
 			: [...new Set(attributes)]
-					.filter((k) => queryKeyKind(k, view) === "attribute" && k.toLowerCase().includes(word))
+					.filter(
+						(k) =>
+							fieldDef(k) === undefined &&
+							queryKeyKind(k, attributeView) === "attribute" &&
+							k.toLowerCase().includes(word),
+					)
 					.toSorted()
 					.slice(0, MAX_ATTRIBUTES)
 					.map((k) => keyItem(k, attributeGroup(k), neg));

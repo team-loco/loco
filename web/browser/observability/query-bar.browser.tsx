@@ -1,7 +1,7 @@
 import { LogBucketGroup, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { controlsApi, renderControls } from "./controls-fixture";
+import { controlsApi, entries, renderControls } from "./controls-fixture";
 
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
 
@@ -172,4 +172,22 @@ test("the logs filter box suggests the attributes of the loaded lines", async ()
 	await expect.element(page.getByRole("option", { name: /^cloud\.region/ })).toBeVisible();
 	await search().fill("zzz");
 	await expect.element(page.getByRole("option", { name: /^cloud\.region/ })).not.toBeInTheDocument();
+});
+
+test("the logs filter box offers attributes negated and lists an attribute named like a field once", async () => {
+	const api = controlsApi();
+	api.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: entries.map((entry) => ({ ...entry, logAttributes: { method: "GET", "http.route": "/cart" } })),
+		}),
+	});
+	await renderControls(api, "&view=logs&live=0");
+	await search().fill("-");
+	await expect.element(page.getByRole("option", { name: /^-cloud\.region/ })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^-http\.route/ })).toBeVisible();
+	await expect.element(page.getByRole("option", { name: /^-method/ })).toBeVisible();
+	await search().fill("");
+	await expect.element(page.getByRole("option", { name: /^method/ })).toBeVisible();
+	await search().fill("HTTP.R");
+	await expect.element(page.getByRole("option", { name: /^http\.route/ })).toBeVisible();
 });
