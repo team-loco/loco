@@ -246,8 +246,8 @@ func TestBucketSecretKeysAreHiddenFromTheSecretsPage(t *testing.T) {
 	_, err = secrets.SetSecrets(ctx, &secretv1.SetSecretsRequest{
 		EnvironmentId: b.envID.String(), Values: map[string]string{name: "mine"},
 	})
-	if !errors.Is(err, errSecretOwned) {
-		t.Fatalf("set the bucket's key: %v, want %v", err, errSecretOwned)
+	if !errors.Is(err, errSecretPrefixReserved) {
+		t.Fatalf("set the bucket's key: %v, want %v", err, errSecretPrefixReserved)
 	}
 	_, err = secrets.DeleteSecrets(ctx, &secretv1.DeleteSecretsRequest{
 		EnvironmentId: b.envID.String(), Names: []string{name},
@@ -944,5 +944,34 @@ func TestReadingABucketsSecretKeyNeedsWriteOnTheBucket(t *testing.T) {
 		consumerKeyVar: ref(testBucketSlug, varref.S3AccessKeyID),
 	}); err != nil {
 		t.Fatalf("the access key id with read on the bucket: %v", err)
+	}
+}
+
+func TestOnlyABucketsOwnSecretNeedsWriteOnTheBucket(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	secrets := NewSecretServer(b.pool, b.queries, b.provider, testSecretConfig(), limits.Defaults())
+	ctx := b.as(t, genDb.ScopeWrite)
+	const lookalike = bucketSecretPrefix + "00000000000000000000000000000000_X"
+	_, err := secrets.SetSecrets(ctx, &secretv1.SetSecretsRequest{
+		EnvironmentId: b.envID.String(), Values: map[string]string{lookalike: plaintextValue},
+	})
+	if !errors.Is(err, errSecretPrefixReserved) {
+		t.Fatalf("set %s: %v, want %v", lookalike, err, errSecretPrefixReserved)
+	}
+	if _, err = secrets.SetSecrets(ctx, &secretv1.SetSecretsRequest{
+		EnvironmentId: b.envID.String(), Values: map[string]string{"MINE": plaintextValue},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A row people own keeps its owner whatever its name, as one written before the prefix was reserved.
+	if _, err = b.pool.Exec(t.Context(), `UPDATE secrets SET name = $1 WHERE environment_id = $2 AND name = 'MINE'`,
+		lookalike, b.envID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.deployConsumer(t, genDb.ScopeRead, map[string]string{
+		consumerSecretVar: varref.Ref{Source: varref.Secrets, Key: lookalike}.String(),
+	}); err != nil {
+		t.Fatalf("deploy a reference to a people's secret named like a bucket key: %v", err)
 	}
 }

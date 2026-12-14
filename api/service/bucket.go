@@ -136,14 +136,9 @@ func s3Endpoint(region, appDomain string) string {
 // checkMaxSize refuses a bucket size limit above the platform cap.
 func (p *bucketPlacer) checkMaxSize(limit *int64) error {
 	if limit != nil && *limit > p.maxSizeBytes {
-		return errBucketTooLarge.Detail(
-			"%s is above the platform cap of %s",
-			k8sresource.NewQuantity(
-				*limit,
-				k8sresource.BinarySI,
-			),
-			k8sresource.NewQuantity(p.maxSizeBytes, k8sresource.BinarySI),
-		)
+		requested := k8sresource.NewQuantity(*limit, k8sresource.BinarySI)
+		maximum := k8sresource.NewQuantity(p.maxSizeBytes, k8sresource.BinarySI)
+		return errBucketTooLarge.Detail("%s is above the platform cap of %s", requested, maximum)
 	}
 	return nil
 }
@@ -157,45 +152,41 @@ func bucketSecretName(resourceID uuid.UUID, accessKeyID string) string {
 	return bucketSecretPrefix + hex.EncodeToString(resourceID[:]) + "_" + accessKeyID
 }
 
-// secretBucket is the bucket whose secret key the secrets row name holds, if it holds one.
-func secretBucket(name string) (uuid.UUID, bool) {
-	rest, ok := strings.CutPrefix(name, bucketSecretPrefix)
-	if !ok {
-		return uuid.Nil, false
-	}
-	encoded, _, ok := strings.Cut(rest, "_")
-	if !ok {
-		return uuid.Nil, false
-	}
-	raw, err := hex.DecodeString(encoded)
-	if err != nil || len(raw) != len(uuid.Nil) {
-		return uuid.Nil, false
-	}
-	return uuid.UUID(raw), true
-}
-
 var errBucketKeysDenied = rpcerr.NewCoded(
 	connect.CodePermissionDenied,
 	"reading a bucket's secret key needs write on the bucket",
 )
 
-// authorizeBucketKeys refuses variables that read a bucket's secret key, through the bucket's
-// output or the secret's name, unless the caller may reveal that bucket's keys.
-func authorizeBucketKeys(ctx context.Context, q genDb.Querier, secretEnv map[string]string) error {
+// authorizeBucketKeys refuses variables that read a bucket's secret key in the environment, through
+// the bucket's output or the secret's name, unless the caller may reveal that bucket's keys. A secrets
+// row a bucket owns names its bucket.
+func authorizeBucketKeys(
+	ctx context.Context, q genDb.Querier, environmentID uuid.UUID, secretEnv map[string]string,
+) error {
+	names := varref.SecretNames(secretEnv)
+	if len(names) == 0 {
+		return nil
+	}
+	rows, err := q.ListSecretCiphertexts(
+		ctx,
+		genDb.ListSecretCiphertextsParams{EnvironmentID: environmentID, Names: names},
+	)
+	if err != nil {
+		return fmt.Errorf("read secret owners: %w", err)
+	}
 	authorizer := authz.New(q)
-	for _, name := range varref.SecretNames(secretEnv) {
-		bucketID, ok := secretBucket(name)
-		if !ok {
+	for _, row := range rows {
+		if row.ResourceID == nil {
 			continue
 		}
-		err := authorize(ctx, authorizer, actions.RevealBucketKeys, bucketID)
+		err = authorize(ctx, authorizer, actions.RevealBucketKeys, *row.ResourceID)
 		if err == nil {
 			continue
 		}
 		if !accessDenied(err) {
 			return err
 		}
-		bucket, getErr := q.GetResourceByID(ctx, bucketID)
+		bucket, getErr := q.GetResourceByID(ctx, *row.ResourceID)
 		if getErr != nil {
 			return fmt.Errorf("get bucket: %w", getErr)
 		}

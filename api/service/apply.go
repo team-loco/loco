@@ -50,9 +50,9 @@ var (
 
 // authorizePlannedBucketKeys refuses a plan whose variables read a bucket's secret key the caller may
 // not reveal.
-func (s *PlanServer) authorizePlannedBucketKeys(ctx context.Context, plan configplan.Plan) error {
-	for _, name := range slices.Sorted(maps.Keys(plan.Resolved)) {
-		if err := authorizeBucketKeys(ctx, s.queries, plan.Resolved[name].Secret); err != nil {
+func (s *PlanServer) authorizePlannedBucketKeys(ctx context.Context, planned *plannedFile) error {
+	for _, name := range slices.Sorted(maps.Keys(planned.plan.Resolved)) {
+		if err := authorizeBucketKeys(ctx, s.queries, planned.env.ID, planned.plan.Resolved[name].Secret); err != nil {
 			return err
 		}
 	}
@@ -77,7 +77,7 @@ func (s *PlanServer) Apply(
 	if len(plan.Errors) > 0 {
 		return nil, applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(plan.Errors)})
 	}
-	if keysErr := s.authorizePlannedBucketKeys(ctx, plan); keysErr != nil {
+	if keysErr := s.authorizePlannedBucketKeys(ctx, planned); keysErr != nil {
 		return nil, keysErr
 	}
 	if planned.env.Revision != req.GetRevision() {

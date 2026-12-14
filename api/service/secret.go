@@ -52,10 +52,10 @@ var (
 		connect.CodeFailedPrecondition,
 		"the secret values a placement reads exceed the size limit",
 	)
-	ErrUnknownSecretFormat = errors.New("secret has a format version this binary does not know")
-	errSecretOwned         = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"the name holds a bucket's key; rotate the bucket's keys to change it",
+	ErrUnknownSecretFormat  = errors.New("secret has a format version this binary does not know")
+	errSecretPrefixReserved = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"secret names starting with "+bucketSecretPrefix+" hold buckets' keys",
 	)
 
 	ErrNewDEKNeedsEnvironment = errors.New("a new data key requires an environment id")
@@ -164,6 +164,9 @@ func (s *SecretServer) SetSecrets(
 	}
 	names := slices.Sorted(maps.Keys(values))
 	for _, name := range names {
+		if strings.HasPrefix(name, bucketSecretPrefix) {
+			return nil, errSecretPrefixReserved.Detail("%s", name)
+		}
 		if int64(len(values[name])) > int64(s.config.MaxValueBytes) {
 			tooLarge := fmt.Errorf("%w: %s", ErrSecretValueTooLarge, name)
 			return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(tooLarge)
@@ -226,9 +229,6 @@ func (s *SecretServer) setSecretsOnce(
 		}
 		current := make(map[string]genDb.ListSecretCiphertextsRow, len(existing))
 		for _, row := range existing {
-			if row.ResourceID != nil {
-				return errSecretOwned.Detail("%s", row.Name)
-			}
 			current[row.Name] = row
 		}
 
