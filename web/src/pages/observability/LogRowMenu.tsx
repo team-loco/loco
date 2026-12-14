@@ -10,7 +10,7 @@ import {
 import { useCopy } from "@/hooks/useCopy";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
-import { logJson, logMessageText, type LogRow } from "./rows";
+import { logJson, logMessageSource, type LogRow } from "./rows";
 
 export function LogRowMenu({ row }: { row: LogRow }) {
 	const timePref = useTimePreferences();
@@ -33,7 +33,7 @@ export function LogRowMenu({ row }: { row: LogRow }) {
 			<DropdownMenuContent align="end" className="w-[200px]">
 				<DropdownMenuItem
 					onClick={() => {
-						copy("msg", logMessageText(row), "Copied message");
+						copy("msg", logMessageSource(row), "Copied message");
 					}}
 				>
 					Copy message

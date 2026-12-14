@@ -332,3 +332,37 @@ func TestTailKeepsTheSameLineFromTwoPods(t *testing.T) {
 		t.Fatalf("pods = %v, want %v", pods, want)
 	}
 }
+
+func TestBackfillKeepsTheNewestOfTiedLines(t *testing.T) {
+	const newest = "new"
+	old, newer := entry(5, "old"), entry(5, newest)
+	proxy := &fakeProxy{entries: []*observabilityv1.LogEntry{entry(1, "before"), old, newer}, pageSize: 1}
+	client := newClient(proxy)
+	filter := BuildFilter("ws", "build-1")
+	for limit, want := range map[int32][]string{1: {newest}, 2: {"old", newest}, 0: {"before", "old", newest}} {
+		var got []string
+		if err := client.Backfill(t.Context(), filter, base, base.Add(time.Hour), limit, collect(&got)); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("limit %d: entries = %v, want %v", limit, got, want)
+		}
+	}
+}
+
+func TestTailKeepsLinesThatDifferOnlyInRequest(t *testing.T) {
+	a, b := entry(3, "handled"), entry(3, "handled")
+	a.LogAttributes = map[string]string{"request_id": "A"}
+	b.LogAttributes = map[string]string{"request_id": "B"}
+	c := entry(3, "handled")
+	c.TraceId = "t1"
+	seen := newOverlap(base)
+	for _, e := range []*observabilityv1.LogEntry{a, b, c} {
+		if !seen.fresh(e) {
+			t.Fatalf("%v dropped as a repeat", e)
+		}
+	}
+	if seen.fresh(a) {
+		t.Fatal("repeat of a kept")
+	}
+}

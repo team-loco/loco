@@ -5,14 +5,19 @@ declare global {
 	}
 }
 
-function parsedContainer(text: string): unknown {
+function parseKeepingNumbers(text: string): unknown {
+	return JSON.parse(text, (_key: string, value: unknown, context?: { source?: string }) => {
+		if (typeof value === "number" && context?.source !== undefined) return JSON.rawJSON(context.source);
+		return value;
+	}) as unknown;
+}
+
+/** The object or array a text holds with every number kept as written, or null when it holds none. */
+export function parsedContainer(text: string): unknown {
 	const trimmed = text.trim();
 	if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
 	try {
-		return JSON.parse(trimmed, (_key: string, value: unknown, context?: { source?: string }) => {
-			if (typeof value === "number" && context?.source !== undefined) return JSON.rawJSON(context.source);
-			return value;
-		}) as unknown;
+		return parseKeepingNumbers(trimmed);
 	} catch {
 		return null;
 	}
@@ -20,7 +25,7 @@ function parsedContainer(text: string): unknown {
 
 /** An optional display projection. The original log and its filter values stay untouched. */
 export function parsedLogJson(original: string): string | null {
-	const log = JSON.parse(original) as Record<string, unknown>;
+	const log = parseKeepingNumbers(original) as Record<string, unknown>;
 	let found = false;
 	for (const field of ["resource_attributes", "log_attributes"]) {
 		const attributes = log[field] as Record<string, string>;

@@ -22,7 +22,7 @@ const (
 	overlapWindow = 5 * time.Second
 	retryBackoff  = 2 * time.Second
 
-	entryKeyFields = 4
+	entryKeyFields = 8
 )
 
 // Filter selects the logs in Scope that match Query.
@@ -81,6 +81,10 @@ func (c *Client) Backfill(
 		return err
 	}
 
+	if limit > 0 {
+		// The newest-first query returns tied timestamps with the later line first; reversing puts it last.
+		slices.Reverse(entries)
+	}
 	slices.SortStableFunc(entries, compareEntries)
 	if limit > 0 && len(entries) > int(limit) {
 		entries = entries[len(entries)-int(limit):]
@@ -212,7 +216,12 @@ func entryKey(entry *observabilityv1.LogEntry) string {
 	for _, name := range slices.Sorted(maps.Keys(attributes)) {
 		parts = append(parts, name+"="+attributes[name])
 	}
-	parts = append(parts, entry.GetBody())
+	logAttributes := entry.GetLogAttributes()
+	for _, name := range slices.Sorted(maps.Keys(logAttributes)) {
+		parts = append(parts, name+"="+logAttributes[name])
+	}
+	parts = append(parts, entry.GetTraceId(), entry.GetSpanId())
+	parts = append(parts, entry.GetScopeName(), entry.GetScopeVersion(), entry.GetBody())
 	return strings.Join(parts, "\x00")
 }
 

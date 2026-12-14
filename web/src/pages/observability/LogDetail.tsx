@@ -43,7 +43,7 @@ import { ATTRIBUTE_PREFIX, type ColumnKey } from "./columns";
 import { useObs } from "./context";
 import { bodyParts, LEVEL_LABEL, levelStyle } from "./format";
 import { messagePaths, queryKeyReason, quoteValue, withToken, type Token } from "./query";
-import { CLUSTER_ATTRIBUTE, COMPONENT_ATTRIBUTE, logJson, logMessageText, type LogRow } from "./rows";
+import { CLUSTER_ATTRIBUTE, COMPONENT_ATTRIBUTE, logJson, logMessageSource, logMessageText, type LogRow } from "./rows";
 import { parsedLogJson } from "./parsed-log-json";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 import { AttrAction, AttributeGrid, AttributeRow } from "./AttributeRow";
@@ -322,7 +322,7 @@ export function LogDetail({
 							<DropdownMenuSeparator />
 							<DropdownMenuItem
 								onClick={() => {
-									copy("msg", msgText, "Copied message");
+									copy("msg", logMessageSource(row), "Copied message");
 								}}
 							>
 								<CopyIcon />
@@ -349,7 +349,7 @@ export function LogDetail({
 							copied={copied === "msg"}
 							copyLabel="Copy message"
 							onCopy={() => {
-								copy("msg", msgText, "Copied message");
+								copy("msg", logMessageSource(row), "Copied message");
 							}}
 							className={cn(!structured && style.body, !msgText.includes("\n") && "min-h-9 py-[9px]")}
 						>

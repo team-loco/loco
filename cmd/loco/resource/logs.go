@@ -14,12 +14,15 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 const (
 	defaultLogLines  = 100
 	defaultLogWindow = time.Hour
 )
+
+var errRunOfOtherEnvironment = errors.New("run of another environment")
 
 var errRunNeedsOneJob = errors.New("--run takes exactly one job name")
 
@@ -168,6 +171,44 @@ func runLogScope(run *deploymentv1.JobRun, opts logOptions, now time.Time) (stri
 	return query, window, nil
 }
 
+// resolveRunScope scopes logs to the job and the environment the run belongs to; an environment chosen
+// with --env or LOCO_ENV must be that one.
+func resolveRunScope(
+	ctx context.Context,
+	cmd *cobra.Command,
+	name, runID string,
+) (cmdutil.TelemetryScope, *deploymentv1.JobRun, error) {
+	t, err := cmdutil.ResolveTarget(ctx, cmd)
+	if err != nil {
+		return cmdutil.TelemetryScope{}, nil, err
+	}
+	job, err := t.Service(ctx, name)
+	if err != nil {
+		return cmdutil.TelemetryScope{}, nil, err
+	}
+	run, err := getRun(ctx, t, job, runID)
+	if err != nil {
+		return cmdutil.TelemetryScope{}, nil, err
+	}
+	if cmdutil.EnvironmentChosen(cmd) {
+		chosen, envErr := t.WithEnvironment(ctx, cmd, false)
+		if envErr != nil {
+			return cmdutil.TelemetryScope{}, nil, envErr
+		}
+		if chosen.Environment.GetId() != run.GetEnvironmentId() {
+			return cmdutil.TelemetryScope{}, nil, fmt.Errorf(
+				"%w: run %s is not in environment %s", errRunOfOtherEnvironment, runID, chosen.Environment.GetSlug(),
+			)
+		}
+	}
+	scope := &observabilityv1.Scope{
+		WorkspaceId:   t.WorkspaceID,
+		EnvironmentId: run.GetEnvironmentId(),
+		ResourceIds:   []string{job.GetId()},
+	}
+	return cmdutil.TelemetryScope{Target: t, Resources: []*resourcev1.Resource{job}, Scope: scope}, run, nil
+}
+
 func runLogs(cmd *cobra.Command, names []string) error {
 	opts, err := readLogOptions(cmd)
 	if err != nil {
@@ -183,7 +224,13 @@ func runLogs(cmd *cobra.Command, names []string) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
 
-	s, err := cmdutil.ResolveTelemetryScope(ctx, cmd, names)
+	var s cmdutil.TelemetryScope
+	var run *deploymentv1.JobRun
+	if runID == "" {
+		s, err = cmdutil.ResolveTelemetryScope(ctx, cmd, names)
+	} else {
+		s, run, err = resolveRunScope(ctx, cmd, names[0], runID)
+	}
 	if err != nil {
 		return err
 	}
@@ -191,11 +238,7 @@ func runLogs(cmd *cobra.Command, names []string) error {
 	filter := logstream.Filter{Scope: s.Scope, Query: opts.query}
 	end := time.Now()
 	window := logstream.Window{Start: end.Add(-opts.since), End: end, Limit: opts.lines, Follow: opts.follow}
-	if runID != "" {
-		run, runErr := getRun(ctx, s.Target, s.Resources[0], runID)
-		if runErr != nil {
-			return runErr
-		}
+	if run != nil {
 		if filter.Query, window, err = runLogScope(run, opts, end); err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@ import { formatShortId } from "@/lib/utils";
 import type { ObsResource } from "./context";
 import { parseJsonMsg, type JsonObject } from "./format";
 import { renderTemplate } from "./message-template";
+import { parsedContainer } from "./parsed-log-json";
 import { BUILD_ID_LABEL, logLevel, type Level } from "./query";
 
 export interface LogRow {
@@ -28,6 +29,10 @@ export interface LogRow {
 	json: JsonObject | null;
 }
 
+function attributesKey(attributes: Record<string, string>): string {
+	return JSON.stringify(Object.entries(attributes).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
 function hashString(s: string): string {
 	let h = 0;
 	for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
@@ -45,7 +50,7 @@ export function toRows(entries: LogEntry[], resourceById: Map<string, ObsResourc
 		const ts = tsMs(entry.timestamp);
 		const replica = entry.resourceAttributes[REPLICA_ATTRIBUTE] ?? "";
 		const scope = JSON.stringify([entry.scopeName, entry.scopeVersion]);
-		const base = `${entry.timestamp?.seconds.toString() ?? "0"}.${String(entry.timestamp?.nanos ?? 0)}|${entry.resourceId}|${replica}|${hashString(entry.body)}|${scope}`;
+		const base = `${entry.timestamp?.seconds.toString() ?? "0"}.${String(entry.timestamp?.nanos ?? 0)}|${entry.resourceId}|${replica}|${hashString(entry.body)}|${scope}|${hashString(attributesKey(entry.resourceAttributes))}|${hashString(attributesKey(entry.logAttributes))}|${entry.traceId}|${entry.spanId}`;
 		const n = seen.get(base) ?? 0;
 		seen.set(base, n + 1);
 		const res = resourceById.get(entry.resourceId);
@@ -83,7 +88,7 @@ export function logJson(row: LogRow, pref: TimePreferences): string {
 		{
 			timestamp: formatIsoTimestamp(row.ts, pref),
 			level: row.level,
-			message: row.json ?? row.message,
+			message: (row.json === null ? null : parsedContainer(row.entry.body)) ?? row.message,
 			[row.installation ? "component" : "resource"]: row.resourceName,
 			replica: row.replica,
 			region: row.region,
@@ -99,8 +104,15 @@ export function logJson(row: LogRow, pref: TimePreferences): string {
 	);
 }
 
+/** The message as the detail view shows it: a JSON body indented, its numbers as written. */
 export function logMessageText(row: LogRow): string {
-	return row.json === null ? row.message : JSON.stringify(row.json, null, 2);
+	if (row.json === null) return row.message;
+	return JSON.stringify(parsedContainer(row.entry.body) ?? row.json, null, 2);
+}
+
+/** The message as the copy actions write it: the body exactly as the line carried it. */
+export function logMessageSource(row: LogRow): string {
+	return row.json === null ? row.message : row.entry.body;
 }
 
 /** The resource and log attribute keys the rows carry, each once. */
