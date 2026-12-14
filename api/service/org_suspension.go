@@ -93,7 +93,7 @@ func (s *OrgServer) SuspendOrg(
 			Name:   audit.OrgSuspended,
 			OrgID:  new(orgID),
 			Target: audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
-			Data:   map[string]any{events.FieldReason: req.GetReason()},
+			Data:   map[string]any{events.FieldName: org.Name, events.FieldReason: req.GetReason()},
 		})
 	})
 	if err != nil {

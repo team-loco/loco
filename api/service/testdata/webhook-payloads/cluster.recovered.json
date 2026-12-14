@@ -1,0 +1,19 @@
+{
+  "createdAt": "2026-01-02T03:04:05Z",
+  "data": {
+    "name": "c1",
+    "region": "us-ca-1",
+    "silentSeconds": 600
+  },
+  "id": "00000000-0000-4000-8000-000000000001",
+  "producer": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "type": "agent"
+  },
+  "seq": 1,
+  "subject": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "type": "cluster"
+  },
+  "type": "cluster.recovered"
+}

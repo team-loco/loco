@@ -1,0 +1,36 @@
+{
+  "createdAt": "2026-01-02T03:04:05Z",
+  "data": {
+    "buildId": "00000000-0000-4000-8000-000000000001",
+    "deploymentId": "00000000-0000-4000-8000-000000000002",
+    "detail": "the new version stopped before it became ready",
+    "environmentId": "00000000-0000-4000-8000-000000000003",
+    "regions": [
+      "us-ca-1"
+    ],
+    "resourceId": "00000000-0000-4000-8000-000000000004",
+    "resource_name": "svc"
+  },
+  "environmentId": "00000000-0000-4000-8000-000000000003",
+  "id": "00000000-0000-4000-8000-000000000005",
+  "initiator": {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "name": "ci",
+    "type": "api_token"
+  },
+  "message": "The new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.",
+  "orgId": "00000000-0000-4000-8000-000000000007",
+  "producer": {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "type": "agent"
+  },
+  "reason": "deploy_timeout",
+  "resourceId": "00000000-0000-4000-8000-000000000004",
+  "seq": 1,
+  "subject": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "type": "deployment"
+  },
+  "type": "deployment.failed",
+  "workspaceId": "00000000-0000-4000-8000-000000000009"
+}
