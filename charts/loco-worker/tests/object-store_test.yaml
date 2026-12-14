@@ -214,16 +214,16 @@ tests:
           path: spec.maxUnavailable
           value: 1
 
-  - it: deletes unfinished uploads within an hour
+  - it: deletes unfinished uploads after the day their lifecycle rule allows
     template: templates/object-store.yaml
     documentSelector: {path: kind, value: StatefulSet}
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: RUSTFS_API_STALE_UPLOADS_EXPIRY, value: 45m}
+          content: {name: RUSTFS_API_STALE_UPLOADS_EXPIRY, value: 24h}
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: RUSTFS_API_STALE_UPLOADS_CLEANUP_INTERVAL, value: 15m}
+          content: {name: RUSTFS_API_STALE_UPLOADS_CLEANUP_INTERVAL, value: 1h}
 
   - it: exports metrics, not traces or logs, to the cluster collector
     template: templates/object-store.yaml
