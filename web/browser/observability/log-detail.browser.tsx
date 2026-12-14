@@ -154,3 +154,35 @@ test("log detail filters by a field of the JSON message with its @path", async (
 	await expect.element(lines.getByRole("columnheader", { name: "@user.id", exact: true })).toBeVisible();
 	await expect.element(lines.getByRole("cell", { name: "42", exact: true })).toBeVisible();
 });
+
+test("log detail keeps Loco attributes in a collapsed section that a search expands", async () => {
+	const api = withLogs([
+		create(LogEntrySchema, {
+			timestamp: stamp(5000),
+			level: LogLevel.INFO,
+			body: "Grouped line",
+			resourceId: pilot.id,
+			scopeName: "stdout-collector",
+			scopeVersion: "1.4.0",
+			resourceAttributes: { "loco.workspace.id": "ws-77", "loco.retention.days": "30" },
+			logAttributes: { "log.iostream": "stdout" },
+		}),
+	]);
+	await renderControls(api);
+	await page.getByRole("region", { name: "Log lines" }).getByRole("row").filter({ hasText: "Grouped line" }).click();
+	await expect.element(detail().getByText("log.iostream", { exact: true })).toBeVisible();
+	const loco = detail().getByRole("button", { name: /^Loco \d+$/ });
+	await expect.element(loco).toHaveAttribute("aria-expanded", "false");
+	for (const key of ["loco.workspace.id", "loco.retention.days", "source", "source version"])
+		await expect.element(detail().getByText(key, { exact: true })).not.toBeInTheDocument();
+	await loco.click();
+	for (const key of ["loco.workspace.id", "source", "source version"])
+		await expect.element(detail().getByText(key, { exact: true })).toBeVisible();
+	await expect.element(detail().getByRole("button", { name: "Add loco.workspace.id as a column" })).toBeEnabled();
+	await loco.click();
+	await expect.element(loco).toHaveAttribute("aria-expanded", "false");
+	await userEvent.type(detail().getByRole("textbox", { name: "Filter attributes" }), "ws-77");
+	await expect.element(loco).toHaveAttribute("aria-expanded", "true");
+	await expect.element(detail().getByText("loco.workspace.id", { exact: true })).toBeVisible();
+	await expect.element(detail().getByText("log.iostream", { exact: true })).not.toBeInTheDocument();
+});

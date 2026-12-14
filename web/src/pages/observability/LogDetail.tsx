@@ -5,6 +5,8 @@ import { useState, type ElementType, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
 	BoxIcon,
+	ChevronDownIcon,
+	ChevronRightIcon,
 	ChartLineIcon,
 	ClockIcon,
 	Columns3Icon,
@@ -19,6 +21,7 @@ import {
 
 import { Button } from "@/components/design/Button";
 import { Code } from "@/components/design/CodeBlock";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -43,9 +46,9 @@ import { messagePaths, queryKeyReason, quoteValue, withToken, type Token } from 
 import { CLUSTER_ATTRIBUTE, COMPONENT_ATTRIBUTE, logJson, logMessageText, type LogRow } from "./rows";
 import { parsedLogJson } from "./parsed-log-json";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
+import { AttrAction, AttributeGrid, AttributeRow } from "./AttributeRow";
 import { CopyButton, PanelNav, PlainCode } from "./shared";
 
-const NUMERIC_RE = /^\d+(\.\d+)?$/;
 const AROUND_LABEL = `±${String(AROUND_MS / MINUTE_MS)} minutes`;
 
 interface Attribute {
@@ -54,7 +57,11 @@ interface Attribute {
 	/** The query term matching this value, or why the value can't be filtered. */
 	filter: Omit<Token, "neg"> | string;
 	column?: ColumnKey | undefined;
+	/** Facts Loco sets; shown in the collapsed Loco section. */
+	loco?: true;
 }
+
+const isLocoKey = (key: string) => key.startsWith("loco.");
 
 function attributes(row: LogRow): Attribute[] {
 	const e = row.entry;
@@ -69,8 +76,21 @@ function attributes(row: LogRow): Attribute[] {
 		{ key: "replica", value: row.replica, filter: field("replica", row.replica), column: "replica" },
 		{ key: "region", value: row.region, filter: field("region", row.region), column: "region" },
 		{ key: "level", value: row.level, filter: field("level", row.level), column: "level" },
-		{ key: "source", value: e.scopeName, filter: "The OpenTelemetry instrumentation scope", column: "source" },
-		{ key: "source version", value: e.scopeVersion, filter: "The OpenTelemetry instrumentation scope version" },
+	];
+	const source: Attribute[] = [
+		{
+			key: "source",
+			value: e.scopeName,
+			filter: "The OpenTelemetry instrumentation scope",
+			column: "source",
+			loco: true,
+		},
+		{
+			key: "source version",
+			value: e.scopeVersion,
+			filter: "The OpenTelemetry instrumentation scope version",
+			loco: true,
+		},
 	];
 	const extra = new Map<string, Attribute>();
 	for (const [key, value] of Object.entries({ ...e.resourceAttributes, ...e.logAttributes })) {
@@ -81,6 +101,7 @@ function attributes(row: LogRow): Attribute[] {
 			value,
 			filter: queryKeyReason(key, "logs") ?? field(key, value),
 			column: ATTRIBUTE_PREFIX + key,
+			...(isLocoKey(key) ? { loco: true as const } : {}),
 		});
 	}
 	const message = messagePaths(e.body).map(([path, value]): Attribute => ({
@@ -93,7 +114,7 @@ function attributes(row: LogRow): Attribute[] {
 	const span: Attribute = { key: "span", value: e.spanId, filter: "Logs cannot be searched by span" };
 	const template: Attribute[] =
 		row.message === e.body ? [] : [{ key: "template", value: e.body, filter: "Search the message text instead" }];
-	return [...list, ...extra.values(), ...message, ...template, trace, span].filter((a) => a.value !== "");
+	return [...list, ...extra.values(), ...message, ...template, trace, span, ...source].filter((a) => a.value !== "");
 }
 
 export function LogDetail({
@@ -122,6 +143,7 @@ export function LogDetail({
 	const timePref = useTimePreferences();
 	const { tokens, text, setQuery, goTo, orgId, workspaceId, resourceById } = useObs();
 	const [attrQ, setAttrQ] = useState("");
+	const [locoOpen, setLocoOpen] = useState(false);
 	const { parsedJson: preferParsedJson, setParsedJson } = useLogPreferences();
 	const [view, setView] = useStoredValue("loco:log-drawer-view", "attributes");
 	const [wrapJson, setWrapJson] = useStoredValue("loco:log-drawer-json-wrap", "on");
@@ -133,9 +155,16 @@ export function LogDetail({
 	const known = resourceById.get(e.resourceId);
 
 	const aq = attrQ.toLowerCase();
-	const attrs = attributes(row).filter(
-		(a) => aq === "" || a.key.toLowerCase().includes(aq) || a.value.toLowerCase().includes(aq),
-	);
+	const matches = (a: Attribute, q: string) =>
+		q === "" || a.key.toLowerCase().includes(q) || a.value.toLowerCase().includes(q);
+	const all = attributes(row);
+	const attrs = all.filter((a) => a.loco !== true && matches(a, aq));
+	const locoAttrs = all.filter((a) => a.loco === true && matches(a, aq));
+	const searchAttrs = (q: string) => {
+		setAttrQ(q);
+		const lower = q.toLowerCase();
+		if (lower !== "" && all.some((a) => a.loco === true && matches(a, lower))) setLocoOpen(true);
+	};
 	const addTok = (t: Token) => {
 		if (onFilterToken !== undefined) {
 			onFilterToken(t);
@@ -148,6 +177,55 @@ export function LogDetail({
 	const showParsed = preferParsedJson && parsedJson !== null;
 	const json = showParsed ? parsedJson : originalJson;
 	const msgText = logMessageText(row);
+
+	const renderRow = (a: Attribute) => {
+		const reason = typeof a.filter === "string" ? a.filter : null;
+		const isColumn = a.column !== undefined && columns.includes(a.column);
+		return (
+			<AttributeRow key={a.column ?? a.key} name={a.key} value={a.value}>
+				<AttrAction
+					label={reason ?? `Only ${a.key} ${a.value}`}
+					tip={reason ?? "Only this value"}
+					disabled={reason !== null}
+					onClick={() => {
+						if (typeof a.filter !== "string") addTok({ neg: false, ...a.filter });
+					}}
+				>
+					<PlusIcon />
+				</AttrAction>
+				<AttrAction
+					label={reason ?? `Hide ${a.key} ${a.value}`}
+					tip={reason ?? "Hide this value"}
+					disabled={reason !== null}
+					onClick={() => {
+						if (typeof a.filter !== "string") addTok({ neg: true, ...a.filter });
+					}}
+				>
+					<MinusIcon />
+				</AttrAction>
+				{onColumns !== undefined && (
+					<AttrAction
+						label={isColumn ? "Already a column" : `Add ${a.key} as a column`}
+						tip={isColumn ? "Already a column" : "Add as a column"}
+						disabled={a.column === undefined || isColumn}
+						onClick={() => {
+							if (a.column !== undefined && !isColumn) onColumns([...columns, a.column]);
+						}}
+					>
+						<Columns3Icon />
+					</AttrAction>
+				)}
+				<CopyButton
+					copied={copied === `a:${a.key}`}
+					onCopy={() => {
+						copy(`a:${a.key}`, a.value, withCode`Copied ${a.key}`);
+					}}
+					title={`Copy ${a.key}`}
+					className="size-5"
+				/>
+			</AttributeRow>
+		);
+	};
 
 	return (
 		<>
@@ -326,7 +404,7 @@ export function LogDetail({
 							<SearchInput
 								value={attrQ}
 								onChange={(ev) => {
-									setAttrQ(ev.target.value);
+									searchAttrs(ev.target.value);
 								}}
 								aria-label="Filter attributes"
 								placeholder="Filter attributes"
@@ -350,30 +428,24 @@ export function LogDetail({
 							<Code code={json} language="json" />
 						</PlainCode>
 					) : (
-						<div className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)_auto]">
-							{attrs.length === 0 && <div className="py-2 text-sm text-fg3">No attributes match.</div>}
-							{attrs.map((a) => (
-								<AttributeRow
-									key={a.column ?? a.key}
-									attribute={a}
-									copied={copied === `a:${a.key}`}
-									isColumn={a.column !== undefined && columns.includes(a.column)}
-									onCopy={() => {
-										copy(`a:${a.key}`, a.value, withCode`Copied ${a.key}`);
-									}}
-									onFilter={(neg) => {
-										if (typeof a.filter !== "string") addTok({ neg, ...a.filter });
-									}}
-									onColumn={
-										onColumns === undefined
-											? undefined
-											: () => {
-													if (a.column !== undefined && !columns.includes(a.column)) onColumns([...columns, a.column]);
-												}
-									}
-								/>
-							))}
-						</div>
+						<>
+							{attrs.length === 0 && locoAttrs.length === 0 && (
+								<div className="py-2 text-sm text-fg3">No attributes match.</div>
+							)}
+							<AttributeGrid>{attrs.map(renderRow)}</AttributeGrid>
+							{locoAttrs.length > 0 && (
+								<Collapsible open={locoOpen} onOpenChange={setLocoOpen} className="mt-2 flex flex-col">
+									<CollapsibleTrigger className="flex h-7 w-full items-center gap-1.5 rounded-sm text-left text-[12.5px] text-fg3 focus-visible:ring-2 focus-visible:ring-fg3 focus-visible:outline-none">
+										{locoOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
+										Loco
+										<span className="font-mono text-[11.5px]">{locoAttrs.length}</span>
+									</CollapsibleTrigger>
+									<CollapsibleContent>
+										<AttributeGrid>{locoAttrs.map(renderRow)}</AttributeGrid>
+									</CollapsibleContent>
+								</Collapsible>
+							)}
+						</>
 					)}
 				</div>
 			</div>
@@ -387,100 +459,5 @@ function ItemText({ label, sub }: { label: string; sub: string }) {
 			<span className="truncate">{label}</span>
 			<span className="truncate text-[12px] text-fg3">{sub}</span>
 		</span>
-	);
-}
-
-function AttributeRow({
-	attribute,
-	copied,
-	isColumn,
-	onCopy,
-	onFilter,
-	onColumn,
-}: {
-	attribute: Attribute;
-	copied: boolean;
-	isColumn: boolean;
-	onCopy: () => void;
-	onFilter: (neg: boolean) => void;
-	onColumn: (() => void) | undefined;
-}) {
-	const { key, value, filter } = attribute;
-	const reason = typeof filter === "string" ? filter : null;
-	return (
-		<div className="group/attr grid grid-cols-subgrid col-span-full items-start gap-2.5 border-b border-line py-1.5 last:border-b-0">
-			<span className="font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg3" title={key}>
-				{key}
-			</span>
-			<span
-				className={cn(
-					"font-mono text-[12px] [overflow-wrap:anywhere]",
-					NUMERIC_RE.test(value) ? "text-info-fg" : "text-foreground",
-				)}
-			>
-				{value}
-			</span>
-			<span className="flex gap-px self-center opacity-40 group-focus-within/attr:opacity-100 group-hover/attr:opacity-100">
-				<AttrAction
-					label={reason ?? `Only ${key} ${value}`}
-					tip={reason ?? "Only this value"}
-					disabled={reason !== null}
-					onClick={() => {
-						onFilter(false);
-					}}
-				>
-					<PlusIcon />
-				</AttrAction>
-				<AttrAction
-					label={reason ?? `Hide ${key} ${value}`}
-					tip={reason ?? "Hide this value"}
-					disabled={reason !== null}
-					onClick={() => {
-						onFilter(true);
-					}}
-				>
-					<MinusIcon />
-				</AttrAction>
-				{onColumn !== undefined && (
-					<AttrAction
-						label={isColumn ? "Already a column" : `Add ${key} as a column`}
-						tip={isColumn ? "Already a column" : "Add as a column"}
-						disabled={attribute.column === undefined || isColumn}
-						onClick={onColumn}
-					>
-						<Columns3Icon />
-					</AttrAction>
-				)}
-				<CopyButton copied={copied} onCopy={onCopy} title={`Copy ${key}`} className="size-5" />
-			</span>
-		</div>
-	);
-}
-
-function AttrAction({
-	label,
-	tip,
-	disabled,
-	onClick,
-	children,
-}: {
-	label: string;
-	tip: string;
-	disabled: boolean;
-	onClick: () => void;
-	children: React.ReactNode;
-}) {
-	return (
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			aria-label={label}
-			title={tip}
-			disabled={disabled}
-			onClick={onClick}
-			className="size-5 text-fg2 hover:text-foreground [&_svg]:size-3"
-		>
-			{children}
-		</Button>
 	);
 }

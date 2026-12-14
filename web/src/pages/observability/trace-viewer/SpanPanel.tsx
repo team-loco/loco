@@ -3,7 +3,6 @@ import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { ChevronRightIcon, CircleAlertIcon, PlusIcon, MinusIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { Badge } from "@/components/design/Badge";
-import { Button } from "@/components/design/Button";
 import { CopyButton } from "@/components/design/CopyButton";
 import { CopyId } from "@/components/design/CopyId";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/design/Tabs";
@@ -25,6 +24,7 @@ import {
 } from "../traces";
 import { useTraceResources } from "./TraceColors";
 import { attributeGroups } from "@/lib/attribute-groups";
+import { AttrAction, AttributeGrid, AttributeRow } from "../AttributeRow";
 import { spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
 type DetailFilter = { key: string; value: string };
@@ -221,25 +221,13 @@ export function SpanPanel({
 										([title, rows]) => (
 											<div key={title} className="flex min-w-0 flex-col">
 												{title !== "" && <h5 className="m-0 pb-1 text-[12.5px] font-normal text-fg3">{title}</h5>}
-												<dl className="m-0">
-													{rows.map(([key, value]) => {
-														const why = reason(key);
-														return (
-															<div
-																key={key}
-																className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 border-b border-line py-2 text-[11.5px] last:border-0"
-															>
-																<dt className="min-w-0 truncate font-mono text-fg3" title={key}>
-																	{key}
-																</dt>
-																<dd className="m-0 min-w-0 font-mono [overflow-wrap:anywhere]">{value}</dd>
-																<dd className="m-0 flex items-center gap-0.5">
-																	<FilterActions field={key} value={value} reason={why} onFilter={filter} />
-																</dd>
-															</div>
-														);
-													})}
-												</dl>
+												<AttributeGrid>
+													{rows.map(([key, value]) => (
+														<AttributeRow key={key} name={key} value={value}>
+															<FilterActions field={key} value={value} reason={reason(key)} onFilter={filter} />
+														</AttributeRow>
+													))}
+												</AttributeGrid>
 											</div>
 										),
 									)}
@@ -264,24 +252,17 @@ function FilterActions({
 	reason?: string | null;
 	onFilter: (neg: boolean, key: string, value: string) => void;
 }) {
-	return (
-		<span className="flex gap-px text-fg2">
-			{[false, true].map((neg) => (
-				<Button
-					key={String(neg)}
-					variant="ghost"
-					size="icon-xs"
-					className="size-5 [&_svg]:size-3"
-					disabled={reason !== null}
-					title={reason ?? (neg ? "Hide this value" : "Only this value")}
-					aria-label={`${neg ? "Hide" : "Only"} traces with this value: ${field}`}
-					onClick={() => {
-						onFilter(neg, field, value);
-					}}
-				>
-					{neg ? <MinusIcon /> : <PlusIcon />}
-				</Button>
-			))}
-		</span>
-	);
+	return [false, true].map((neg) => (
+		<AttrAction
+			key={String(neg)}
+			disabled={reason !== null}
+			tip={reason ?? (neg ? "Hide this value" : "Only this value")}
+			label={`${neg ? "Hide" : "Only"} traces with this value: ${field}`}
+			onClick={() => {
+				onFilter(neg, field, value);
+			}}
+		>
+			{neg ? <MinusIcon /> : <PlusIcon />}
+		</AttrAction>
+	));
 }
