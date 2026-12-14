@@ -101,7 +101,7 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		serving := servesCurrentRevision(app)
 		setPlacementProblem(app, locov1alpha1.ProblemReconcileFailed, fmt.Sprintf("failed to set up bucket: %v", err))
 		// A bucket that serves this revision keeps serving it while a repair fails.
-		app.Status.Rollout.Available = serving
+		setBucketReady(app, serving)
 		return ctrl.Result{RequeueAfter: bucketRetry}, nil
 	}
 	r.bucketSyncs.record(app, now, keys.previousExpiry)
@@ -166,9 +166,21 @@ func markBucketReady(app *locov1alpha1.Placement, now time.Time) {
 	if !rollout.Healthy || rollout.HealthyAt == nil {
 		rollout.HealthyAt = &metav1.Time{Time: now}
 	}
-	rollout.Available, rollout.Healthy = true, true
+	rollout.Healthy = true
 	rollout.DeployedRevision = app.Status.ObservedPlacementRevision
 	rollout.Problem = nil
+	setBucketReady(app, true)
+}
+
+// setBucketReady reports the bucket as one replica, ready when the pool serves it, as the agent
+// and API read every placement's readiness.
+func setBucketReady(app *locov1alpha1.Placement, ready bool) {
+	app.Status.Rollout.DesiredReplicas = 1
+	app.Status.Rollout.Available = ready
+	app.Status.ReadyReplicas = 0
+	if ready {
+		app.Status.ReadyReplicas = 1
+	}
 }
 
 func (r *PlacementReconciler) readBucketKeys(

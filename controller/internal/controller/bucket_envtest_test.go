@@ -131,6 +131,8 @@ var _ = Describe("Bucket placements", func() {
 		Expect(rollout.Healthy).To(BeTrue())
 		Expect(rollout.DeployedRevision).To(BeEquivalentTo(1))
 		Expect(rollout.Problem).To(BeNil())
+		Expect(rollout.DesiredReplicas).To(BeEquivalentTo(1))
+		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1))
 		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
 
 		state := f.fake.state()
@@ -191,6 +193,8 @@ var _ = Describe("Bucket placements", func() {
 		Expect(result.RequeueAfter).To(Equal(bucketRetry))
 		rollout := f.app.Status.Rollout
 		Expect(rollout.Available).To(BeFalse(), "revision 2 never reached the pool")
+		Expect(f.app.Status.ReadyReplicas).To(BeZero())
+		Expect(rollout.DesiredReplicas).To(BeEquivalentTo(1))
 		Expect(rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemReconcileFailed))
 		Expect(rollout.Problem.Detail).To(Equal("failed to set up bucket: create bucket: rustfs answered 503 SlowDown"))
 
@@ -206,6 +210,7 @@ var _ = Describe("Bucket placements", func() {
 		Expect(err).NotTo(HaveOccurred())
 		rollout = f.app.Status.Rollout
 		Expect(rollout.Available).To(BeTrue(), "the pool still serves revision 2 while its repair fails")
+		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1))
 		Expect(rollout.Problem.Detail).To(Equal("failed to set up bucket: set quota: rustfs answered 503 SlowDown"))
 	})
 
