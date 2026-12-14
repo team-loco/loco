@@ -553,7 +553,9 @@ test("a failed first rollout preserves the failure detail, replica, log links an
 	await expect
 		.element(panel.getByRole("alert").getByText("ImagePullBackOff: manifest unknown", { exact: false }).first())
 		.toBeVisible();
-	await expect.element(panel.getByRole("alert").getByText("service-new-1", { exact: true })).toBeVisible();
+	await expect
+		.element(panel.getByRole("alert").getByRole("link", { name: /^Open in Logs/ }))
+		.toHaveAttribute("href", expect.stringContaining("q=replica%3Aservice-new-1"));
 	await panel.getByRole("button", { name: /^Deploy\s*,/ }).click();
 	await expect
 		.element(panel.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
