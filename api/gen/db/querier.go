@@ -311,7 +311,7 @@ type Querier interface {
 	// its regions, desired replicas times the CPU and memory of the region in its live deployment.
 	// resource_ids limits the resources; NULL reads every resource of the workspace.
 	ListEnvironmentAllocation(ctx context.Context, arg ListEnvironmentAllocationParams) ([]ListEnvironmentAllocationRow, error)
-	// The buckets among resource_ids in the environment, with the host each answers at.
+	// The buckets among resource_ids in one environment of the workspace.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)

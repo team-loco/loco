@@ -504,7 +504,7 @@ func (s *ResourceServer) UpdateResource(
 			}
 			maps.Copy(changes, jobChanges)
 		}
-		if req.GetBucketExpiryRules() != nil || req.BucketMaxSizeBytes != nil {
+		if changesBucket(req) {
 			bucketChanges, updateErr := s.updateBucket(ctx, qtx, resource, environmentID, req)
 			if updateErr != nil {
 				return updateErr
@@ -634,8 +634,7 @@ func lockResourceUpdate(
 	req *resourcev1.UpdateResourceRequest,
 	metadataChanged bool,
 ) (uuid.UUID, error) {
-	changesBucket := req.GetBucketExpiryRules() != nil || req.BucketMaxSizeBytes != nil
-	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil || changesBucket
+	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil || changesBucket(req)
 	if changesPlacements {
 		if err := ensureOrganizationActive(ctx, qtx, resourceID); err != nil {
 			return uuid.Nil, err

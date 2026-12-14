@@ -26,8 +26,9 @@ WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environm
 RETURNING *;
 
 -- name: ListEnvironmentBuckets :many
--- The buckets among resource_ids in the environment, with the host each answers at.
-SELECT b.resource_id, b.bucket_name, d.domain AS host
+-- The buckets among resource_ids in one environment of the workspace.
+SELECT b.resource_id, b.bucket_name
 FROM buckets b
-JOIN resource_domains d ON d.resource_id = b.resource_id AND d.environment_id = b.environment_id
-WHERE b.environment_id = sqlc.arg(environment_id) AND b.resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);
+JOIN resources r ON r.id = b.resource_id
+WHERE r.workspace_id = sqlc.arg(workspace_id) AND b.environment_id = sqlc.arg(environment_id)
+  AND b.resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);

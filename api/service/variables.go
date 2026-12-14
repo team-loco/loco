@@ -50,7 +50,7 @@ func listEnvironmentTargets(
 	}
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
-		if row.Type == genDb.ResourceTypeBucket && row.BucketName == nil {
+		if row.Type == genDb.ResourceTypeBucket && (row.BucketName == nil || row.AppDomain == nil) {
 			continue
 		}
 		target := varref.Target{}

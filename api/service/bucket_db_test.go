@@ -578,6 +578,15 @@ func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {
 		t.Fatalf("list before the bucket exists: %v, want Unavailable without the S3 cause", err)
 	}
 
+	if _, err = b.pool.Exec(t.Context(),
+		`UPDATE buckets SET keys_created_at = NOW() - interval '10 minutes' WHERE resource_id = $1`, b.bucketID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.resources.ListBucketObjects(ctx, list); err == nil || connect.CodeOf(err) == connect.CodeUnavailable {
+		t.Fatalf("list of a missing bucket long after its keys: %v, want a failure, not Unavailable", err)
+	}
+
 	stub.ready = true
 	page, err := b.resources.ListBucketObjects(ctx, list)
 	if err != nil {

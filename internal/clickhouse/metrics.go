@@ -52,12 +52,12 @@ type MetricsQuery struct {
 	WorkspaceID   string
 	EnvironmentID string
 	ResourceIDs   []string
-	// BucketNames, for a BucketUsageMetrics read, selects those buckets' series in place of the
-	// workspace's resources; each series' ResourceId is its bucket's name.
-	BucketNames []string
-	ByPod       bool
-	GroupBy     observabilityv1.MetricGroup
-	TopGroups   int32
+	// ByBucket reads ResourceIDs as the S3 names in BucketAttribute, which BucketUsageMetrics
+	// carry under the system tenant in place of a resource ID.
+	ByBucket  bool
+	ByPod     bool
+	GroupBy   observabilityv1.MetricGroup
+	TopGroups int32
 }
 
 func (c *Client) QueryMetrics(
@@ -220,13 +220,11 @@ func buildMetricsQuery(req *MetricsQuery, queryTimeout time.Duration) (string, [
 	if req.GetCombineResources() {
 		resource = "''"
 	}
-	series := seriesResource(
-		req,
-	) + " AS " + resourceColumn + ", " + groupColumn(
-		req,
-	) + " AS SeriesGroup, " + metricRegionColumn(
-		req,
-	) + " AS Region"
+	series := strings.Join([]string{
+		seriesResource(req) + " AS " + resourceColumn,
+		groupColumn(req) + " AS SeriesGroup",
+		metricRegionColumn(req) + " AS Region",
+	}, ", ")
 	if isPodLimit {
 		series += ", ClusterId, ResourceAttributes['k8s.pod.uid'] AS PodUID"
 	}
@@ -423,9 +421,9 @@ func metricsFilters(req *MetricsQuery, b binder) []string {
 	return whereParts
 }
 
-// seriesResource is the column each series is kept apart by: the resource, or a bucket's name.
+// seriesResource is the column that holds a sample's resource: its ID, or a bucket's name.
 func seriesResource(req *MetricsQuery) string {
-	if len(req.BucketNames) > 0 {
+	if req.ByBucket {
 		return bucketColumn
 	}
 	return resourceColumn
@@ -433,25 +431,17 @@ func seriesResource(req *MetricsQuery) string {
 
 const bucketColumn = "Attributes['" + BucketAttribute + "']"
 
-// metricsScope selects the request's workspace, environment, regions and resources, or its buckets.
+// metricsScope selects the request's workspace, environment, regions and resources.
 func metricsScope(req *MetricsQuery, b binder) []string {
-	var whereParts []string
-	if len(req.BucketNames) > 0 {
-		whereParts = []string{
-			workspaceColumn + " = " + b.str(systemtenant.WorkspaceID),
-			columnIn(bucketColumn, req.BucketNames, b),
-		}
-	} else {
-		whereParts = []string{workspaceColumn + " = " + b.str(req.WorkspaceID)}
-	}
-	if req.EnvironmentID != "" && len(req.BucketNames) == 0 {
+	whereParts := []string{workspaceColumn + " = " + b.str(req.WorkspaceID)}
+	if req.EnvironmentID != "" {
 		whereParts = append(whereParts, environmentColumn+" = "+b.str(req.EnvironmentID))
 	}
 	if req.GetRegion() != "" {
 		whereParts = append(whereParts, "ResourceAttributes["+b.str(regionAttribute)+"] = "+b.str(req.GetRegion()))
 	}
-	if len(req.ResourceIDs) > 0 && len(req.BucketNames) == 0 {
-		whereParts = append(whereParts, columnIn(resourceColumn, req.ResourceIDs, b))
+	if len(req.ResourceIDs) > 0 {
+		whereParts = append(whereParts, columnIn(seriesResource(req), req.ResourceIDs, b))
 	}
 	if len(req.GetRegions()) > 0 {
 		regions := make([]string, 0, len(req.GetRegions()))

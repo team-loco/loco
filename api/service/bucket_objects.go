@@ -31,7 +31,7 @@ func (s *ResourceServer) ListBucketObjects(
 	ctx context.Context,
 	req *resourcev1.ListBucketObjectsRequest,
 ) (*resourcev1.ListBucketObjectsResponse, error) {
-	client, _, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.ReadBucketObjects)
+	client, target, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.ReadBucketObjects)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (s *ResourceServer) ListBucketObjects(
 	}
 	page, err := client.List(ctx, req.GetPrefix(), req.GetPageToken(), size)
 	if err != nil {
-		return nil, objectError(err)
+		return nil, objectError(target, err)
 	}
 	response := &resourcev1.ListBucketObjectsResponse{Folders: page.Folders, NextPageToken: page.NextToken}
 	for _, object := range page.Objects {
@@ -57,14 +57,14 @@ func (s *ResourceServer) GetBucketObjectURL(
 	ctx context.Context,
 	req *resourcev1.GetBucketObjectURLRequest,
 ) (*resourcev1.GetBucketObjectURLResponse, error) {
-	client, _, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.ReadBucketObjects)
+	client, target, err := s.bucketObjects(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.ReadBucketObjects)
 	if err != nil {
 		return nil, err
 	}
 	expires := time.Now().Add(s.buckets.LinkTTL)
 	link, err := client.Link(ctx, req.GetKey(), s.buckets.LinkTTL)
 	if err != nil {
-		return nil, objectError(err)
+		return nil, objectError(target, err)
 	}
 	return &resourcev1.GetBucketObjectURLResponse{Url: link, ExpiresAt: timestamppb.New(expires)}, nil
 }
@@ -79,7 +79,7 @@ func (s *ResourceServer) DeleteBucketObject(
 		return nil, err
 	}
 	if err = client.Delete(ctx, req.GetKey()); err != nil {
-		return nil, objectError(err)
+		return nil, objectError(target, err)
 	}
 	err = audit.Record(ctx, s.queries, audit.Action{
 		Name:          audit.BucketObjectDeleted,
@@ -137,12 +137,18 @@ func (s *ResourceServer) bucketObjects(
 	return client, target, nil
 }
 
-// objectError keeps the S3 cause private and tells the caller what it means.
-func objectError(err error) error {
+// bucketSetupWindow is how long after a bucket's keys were made, at creation or rotation, its
+// cluster may still be creating it or applying the keys.
+const bucketSetupWindow = 5 * time.Minute
+
+// objectError keeps the S3 cause private and tells the caller what it means. A refusal or a
+// missing bucket is "not ready" only within bucketSetupWindow of its keys; later it is a failure.
+func objectError(target bucketTarget, err error) error {
+	settingUp := time.Since(target.bucket.KeysCreatedAt) < bucketSetupWindow
 	switch {
 	case errors.Is(err, bucketobjects.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, publicObjectNotFound).WithCause(err)
-	case errors.Is(err, bucketobjects.ErrNotReady):
+	case errors.Is(err, bucketobjects.ErrNotReady) && settingUp:
 		return connect.NewError(connect.CodeUnavailable, publicBucketNotReady).WithCause(err)
 	}
 	return fmt.Errorf("bucket request: %w", err)

@@ -98,13 +98,15 @@ func (q *Queries) GetBucketWithAppDomain(ctx context.Context, arg GetBucketWithA
 }
 
 const listEnvironmentBuckets = `-- name: ListEnvironmentBuckets :many
-SELECT b.resource_id, b.bucket_name, d.domain AS host
+SELECT b.resource_id, b.bucket_name
 FROM buckets b
-JOIN resource_domains d ON d.resource_id = b.resource_id AND d.environment_id = b.environment_id
-WHERE b.environment_id = $1 AND b.resource_id = ANY($2::uuid[])
+JOIN resources r ON r.id = b.resource_id
+WHERE r.workspace_id = $1 AND b.environment_id = $2
+  AND b.resource_id = ANY($3::uuid[])
 `
 
 type ListEnvironmentBucketsParams struct {
+	WorkspaceID   uuid.UUID   `json:"workspaceId"`
 	EnvironmentID uuid.UUID   `json:"environmentId"`
 	ResourceIds   []uuid.UUID `json:"resourceIds"`
 }
@@ -112,12 +114,11 @@ type ListEnvironmentBucketsParams struct {
 type ListEnvironmentBucketsRow struct {
 	ResourceID uuid.UUID `json:"resourceId"`
 	BucketName string    `json:"bucketName"`
-	Host       string    `json:"host"`
 }
 
-// The buckets among resource_ids in the environment, with the host each answers at.
+// The buckets among resource_ids in one environment of the workspace.
 func (q *Queries) ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error) {
-	rows, err := q.db.Query(ctx, listEnvironmentBuckets, arg.EnvironmentID, arg.ResourceIds)
+	rows, err := q.db.Query(ctx, listEnvironmentBuckets, arg.WorkspaceID, arg.EnvironmentID, arg.ResourceIds)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func (q *Queries) ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmen
 	var items []ListEnvironmentBucketsRow
 	for rows.Next() {
 		var i ListEnvironmentBucketsRow
-		if err := rows.Scan(&i.ResourceID, &i.BucketName, &i.Host); err != nil {
+		if err := rows.Scan(&i.ResourceID, &i.BucketName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

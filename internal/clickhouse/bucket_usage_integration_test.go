@@ -11,13 +11,10 @@ import (
 )
 
 const (
-	testBucketID    = "01a11886-e710-7fc9-a6e9-5e0c367f2cb1"
-	testBucketHost  = "media-0a1b2c3d.s3.us-ca-1.apps.test"
-	testBucketName  = "media-0a1b2c3d"
-	testBucketOther = "other-0a1b2c3d"
-
-	testOtherBucketID   = "01a11886-e710-7fc9-a6e9-5e0c367f2cb2"
-	testOtherBucketHost = testBucketOther + ".s3.us-ca-1.apps.test"
+	testBucketID      = "01a11886-e710-7fc9-a6e9-5e0c367f2cb1"
+	testBucketName    = "media-0a1b2c3d"
+	testOtherBucketID = "01a11886-e710-7fc9-a6e9-5e0c367f2cb2"
+	testBucketOther   = "other-0a1b2c3d"
 )
 
 // gatewayComponent and gatewayPathAttribute are the component and path field of a gateway access log record.
@@ -71,28 +68,30 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 	}
 }
 
-func TestRequestMetricsReadABucketByItsHostAndKeepResourcesApart(t *testing.T) {
+func TestRequestMetricsReadBucketsByNameAndKeepResourcesApart(t *testing.T) {
 	f := newQueryFixture(t)
-	shared := map[string]string{componentAttribute: gatewayComponent, retentionAttributeKey: "7"}
-	for _, record := range []struct {
-		attrs     map[string]string
-		authority string
-	}{
-		{shared, testBucketHost},
-		{shared, testBucketHost + ":443"},
-		{shared, testOtherBucketHost},
-		{shared, "third-0a1b2c3d.s3.us-ca-1.apps.test"},
-		// A workspace's own records never count toward a bucket, whatever host they name.
-		{tenantAttributes(testOtherWorkspaceID, testEnvironmentID, testWorkerResourceID), testBucketHost},
-		{tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID), "web.apps.test"},
+	// The gateway's shared S3 route writes records with no workspace and the bucket's name as resource.
+	shared := func(name string) map[string]string {
+		return map[string]string{
+			componentAttribute:    gatewayComponent,
+			retentionAttributeKey: "7",
+			resourceAttributeKey:  name,
+		}
+	}
+	for _, attrs := range []map[string]string{
+		shared(testBucketName),
+		shared(testBucketName),
+		shared(testBucketOther),
+		shared("third-0a1b2c3d"),
+		// A workspace's own record never counts toward a bucket, whatever resource it names.
+		tenantAttributes(testOtherWorkspaceID, "", testBucketName),
+		tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID),
 	} {
-		f.insertGatewayLog(t, maps.Clone(record.attrs), map[string]string{
-			gatewayPathAttribute: "/a.png", gatewayStatusAttribute: "200", "authority": record.authority,
-		})
+		f.insertGatewayLog(t, attrs, map[string]string{gatewayPathAttribute: "/a.png", gatewayStatusAttribute: "200"})
 	}
 	req := f.requestMetrics(true, testResourceID, testBucketID, testOtherBucketID)
-	hosts := map[string]string{testBucketID: testBucketHost, testOtherBucketID: testOtherBucketHost}
-	got, err := f.client.QueryRequestMetrics(t.Context(), req, hosts, testRequestLimits)
+	names := map[string]string{testBucketID: testBucketName, testOtherBucketID: testBucketOther}
+	got, err := f.client.QueryRequestMetrics(t.Context(), req, names, testRequestLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +100,7 @@ func TestRequestMetricsReadABucketByItsHostAndKeepResourcesApart(t *testing.T) {
 		requests[bucket.GetResourceId()] += bucket.GetRequests()
 	}
 	if !maps.Equal(requests, map[string]uint64{testResourceID: 1, testBucketID: 2, testOtherBucketID: 1}) {
-		t.Fatalf("requests by resource = %v, want the service's 1 and each bucket host's own", requests)
+		t.Fatalf("requests by resource = %v, want the service's 1 and each bucket's own", requests)
 	}
 }
 
@@ -142,11 +141,8 @@ func TestQueryMetricsReadsBucketGaugesByName(t *testing.T) {
 	}
 	req := metricsRequest(f.start, f.end)
 	req.MetricName, req.Aggregation, req.IntervalSeconds = metric, "max", 3600
-	req.EnvironmentID, req.ResourceIDs, req.BucketNames = testEnvironmentID, []string{
-		testBucketID,
-	}, []string{
-		testBucketName,
-	}
+	req.WorkspaceID, req.EnvironmentID = systemtenant.WorkspaceID, ""
+	req.ResourceIDs, req.ByBucket = []string{testBucketName}, true
 	series, err := f.client.QueryMetrics(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)

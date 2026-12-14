@@ -427,6 +427,11 @@ func (p *bucketPlacer) replaceBucket(
 	return p.placeBucket(ctx, qtx, resource, environmentID, target)
 }
 
+// changesBucket reports whether an UpdateResource sets a bucket's expiry rules or size limit.
+func changesBucket(req *resourcev1.UpdateResourceRequest) bool {
+	return req.GetBucketExpiryRules() != nil || req.BucketMaxSizeBytes != nil
+}
+
 // updateBucket checks an UpdateResource of a bucket's expiry rules or size limit against the
 // environment's revision, stores them and places the bucket again on the cluster that holds it.
 func (s *ResourceServer) updateBucket(
@@ -619,11 +624,14 @@ func (s *ResourceServer) bucketTarget(
 		return bucketTarget{}, errNotBucket
 	}
 	env, err := s.queries.GetEnvironmentByID(ctx, environmentID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && env.WorkspaceID != resource.WorkspaceID) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return bucketTarget{}, ErrEnvironmentNotFound
 	}
 	if err != nil {
 		return bucketTarget{}, fmt.Errorf("get environment: %w", err)
+	}
+	if env.WorkspaceID != resource.WorkspaceID {
+		return bucketTarget{}, ErrEnvironmentNotFound
 	}
 	row, err := s.queries.GetBucketWithAppDomain(ctx, genDb.GetBucketWithAppDomainParams{
 		ResourceID: resourceID, EnvironmentID: env.ID,
