@@ -235,15 +235,17 @@ test("recent trace searches persist per view and support pinning and individual 
 
 test("the filter box offers span name and span count with count comparisons", async () => {
 	const { api } = traceApi();
-	await renderTraces(api);
+	const { router } = await renderTraces(api);
 	await search().click();
 	const suggestions = page.getByRole("listbox", { name: "Suggestions" });
 	await expect.element(suggestions.getByRole("option", { name: /^span\s*Span name/ })).toBeVisible();
 	await expect.element(suggestions.getByRole("option", { name: /^spans\s*Span count/ })).toBeVisible();
 	await search().fill("spans:");
 	for (const value of [">5", ">20", ">50"]) {
-		await expect.element(suggestions.getByRole("option", { name: new RegExp(`^spans:"?${value}"?$`) })).toBeVisible();
+		await expect.element(suggestions.getByRole("option", { name: new RegExp(`^spans:${value}$`) })).toBeVisible();
 	}
+	await suggestions.getByRole("option", { name: /^spans:>5$/ }).click();
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("spans:>5");
 });
 
 test("stored staging becomes a shareable URL and reopening it overrides a different stored environment", async () => {
