@@ -12,7 +12,7 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
-import { getErrorMessage } from "@/lib/error-handler";
+import { getErrorMessage, rejectedByServer } from "@/lib/error-handler";
 import {
 	BUILD_OUTPUT_TYPE,
 	EMPTY_PROGRESS,
@@ -106,6 +106,7 @@ function deploymentRequest(
 	};
 }
 
+const UNCONFIRMED_TEXT = "The service was created and may have been deployed. Check it before deploying again.";
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
 /**
@@ -150,36 +151,21 @@ export function useServiceDeploy(
 			const { resourceId } = await createClient(ResourceService, transport).createResource(
 				resourceRequest(workspaceId, env, form, size),
 			);
-			const result = await (async (): Promise<{ error: string | null; cause: unknown }> => {
-				try {
-					await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
-					return { error: null, cause: null };
-				} catch (err) {
-					return { error: getErrorMessage(err, "Couldn't start the deployment"), cause: err };
+			try {
+				await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
+			} catch (err) {
+				const message = getErrorMessage(err, "Couldn't start the deployment");
+				const field = apiFieldError(err);
+				if (!rejectedByServer(err)) {
+					return { error: { message: `${message} ${UNCONFIRMED_TEXT}`, field }, resourceId };
 				}
-			})();
-			const regions = form.regions.map((region) => ({ region, ...result }));
-			const failures = regions.filter((r) => r.error !== null);
-			const first = failures[0];
-			if (
-				first !== undefined &&
-				first.error !== null &&
-				failures.length === regions.length &&
-				(await removed(resourceId))
-			) {
-				return {
-					error: { message: `Couldn't deploy ${form.image.trim()}: ${first.error}`, field: apiFieldError(first.cause) },
-					resourceId: undefined,
-				};
-			}
-			if (first !== undefined) {
-				return {
-					error: {
-						message: regions.length === 1 ? first.error! : failures.map((r) => `${r.region}: ${r.error}`).join(", "),
-						field: apiFieldError(first.cause),
-					},
-					resourceId,
-				};
+				if (await removed(resourceId)) {
+					return {
+						error: { message: `Couldn't deploy ${form.image.trim()}: ${message}`, field },
+						resourceId: undefined,
+					};
+				}
+				return { error: { message, field }, resourceId };
 			}
 			return { error: null, resourceId };
 		} catch (err) {

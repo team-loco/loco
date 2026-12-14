@@ -7,7 +7,7 @@ import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
-import { getErrorMessage } from "@/lib/error-handler";
+import { getErrorMessage, rejectedByServer } from "@/lib/error-handler";
 import { jobDeploymentSpec, regionSizes, type JobCreateForm } from "@/lib/job-form";
 import { envVars } from "@/lib/new-resource";
 
@@ -61,6 +61,13 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 					},
 				});
 			} catch (err) {
+				if (!rejectedByServer(err)) {
+					setRetainedResourceId(resourceId);
+					throw new Error(
+						`${getErrorMessage(err, "Couldn't start the deployment")} The job was created and may have been deployed. Check it before deploying again.`,
+						{ cause: err },
+					);
+				}
 				const removed = await resources.deleteResource({ resourceId }).then(
 					() => true,
 					() => false,
