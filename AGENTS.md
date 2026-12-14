@@ -68,7 +68,7 @@ In a fresh worktree, install JavaScript dependencies from the repository root wi
 
 Open every PR ready (`gh pr create`). Use draft only when explicitly requested. Complete required checks, evidence and review before handoff. Draft PRs run no CI. Run deterministic browser suites in CI with `mise run ci:evidence`, as the `ci-evidence` skill describes.
 
-When an agent makes a mistake or hits an obstacle in this repo, its tools or the agent setup, it fixes the cause (a skill, a script, `AGENTS.md`, a mise task) in a PR labelled `agent-enhancement`.
+The agent setup (`AGENTS.md`, skills, hooks, scripts, mise tasks, the harness) changes as agents learn what works. When an agent makes a mistake, sees itself repeat one, hits an obstacle, or finds something that would help other agents, it fixes the cause in a PR labelled `agent-enhancement`. A reviewer evaluates every `agent-enhancement` PR before it merges; no agent merges one, and none is set to merge automatically.
 
 For UX/UI-only changes, use `mise run ui:staging` for the local preview. It runs the dashboard with hot reload and a local proxy using the saved staging CLI login; it starts no local API, PostgreSQL, OpenBao or Kubernetes services. Sign in with `loco login --host https://api.staging.loco.build --web-host https://staging.loco.build` when needed. Open the localhost URL printed by the command. Each run gets a free port from the OS. Actions change real staging data, so capture existing data without changing it unless the task authorizes those changes. Use an isolated fixture for browser sign-in, sign-out, web-session refresh, backend changes, seeded edge cases and repeatable automated suites.
 
