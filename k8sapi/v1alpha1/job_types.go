@@ -107,7 +107,7 @@ const (
 	JobFailed    JobOutcome = "Failed"
 	// JobTimedOut is a run stopped at its whole-run time limit.
 	JobTimedOut JobOutcome = "TimedOut"
-	// JobCanceled is a run the controller stopped on request or on the Placement's deletion.
+	// JobCanceled is a run the controller stopped on request, or a Job deleted before its run ended.
 	JobCanceled JobOutcome = "Canceled"
 )
 

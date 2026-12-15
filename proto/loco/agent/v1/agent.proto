@@ -165,7 +165,7 @@ message JobRunReport {
   // The tick a scheduled Job belongs to; when the Job was created for a manual run.
   google.protobuf.Timestamp scheduled_at = 6 [(buf.validate.field).required = true];
   // RUNNING while the Job runs; once every pod ended and the controller recorded the result,
-  // SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
+  // SUCCEEDED, FAILED, TIMED_OUT or CANCELED; CANCELED once the Job is deleted before that.
   loco.deployment.v1.JobRunOutcome outcome = 7 [(buf.validate.field).enum = {
     in: [
       2,

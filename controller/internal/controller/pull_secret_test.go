@@ -108,7 +108,7 @@ func TestPullSecretChangedMatchesTheAgentsSecretsInTokenMode(t *testing.T) {
 func TestPlacementPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
 	scheme := workspaceTestScheme(t)
 	deleting := workspaceApp("deleting", "1")
-	deleting.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+	deleting.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	deletedAt := metav1.Now()
 	deleting.DeletionTimestamp = &deletedAt
 	invalid := workspaceApp("invalid", "2")

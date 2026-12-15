@@ -13169,7 +13169,7 @@
               "JOB_RUN_OUTCOME_TIMED_OUT",
               "JOB_RUN_OUTCOME_CANCELED"
             ],
-            "description": "RUNNING while the Job runs; once every pod ended and the controller recorded the result,\n SUCCEEDED, FAILED, TIMED_OUT or CANCELED.",
+            "description": "RUNNING while the Job runs; once every pod ended and the controller recorded the result,\n SUCCEEDED, FAILED, TIMED_OUT or CANCELED; CANCELED once the Job is deleted before that.",
             "$ref": "#/components/schemas/loco.deployment.v1.JobRunOutcome"
           },
           "startedAt": {

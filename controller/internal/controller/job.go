@@ -39,8 +39,6 @@ const (
 	runJobRetention = time.Hour
 	// jobMissedLimit bounds held missed ticks to a day at 5 minutes; the CRD and agent.proto match it.
 	jobMissedLimit = 288
-	// jobDeletionRequeue is how often a deleting job Placement checks its Jobs are gone.
-	jobDeletionRequeue = 5 * time.Second
 	// labelRunJob selects the pods of one run Job.
 	labelRunJob = "loco.io/job"
 	// manualJobSuffix is how many base-36 characters of the run id hash name a manual Job.
@@ -530,13 +528,14 @@ func (r *PlacementReconciler) desiredRunJob(
 	}, nil
 }
 
-// observeRunJob records ended pods, suspends a canceled Job and sets the outcome once no pod runs.
+// observeRunJob records ended pods, suspends a canceled Job and sets the outcome once no pod runs; the agent
+// reports a deleted Job's outcome.
 func (r *PlacementReconciler) observeRunJob(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 	job *batchv1.Job,
 ) error {
-	if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
+	if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" || !job.DeletionTimestamp.IsZero() {
 		return nil
 	}
 	// The pod cache can lag the Job's own status, and an outcome freezes the attempts it records.
@@ -574,15 +573,13 @@ func (r *PlacementReconciler) observeRunJob(
 		}
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationJobAttempts, string(raw))
 	}
-	deleting := !job.DeletionTimestamp.IsZero()
-	canceled := deleting || !app.DeletionTimestamp.IsZero() || cancelRequested(app.Spec.JobSpec, job)
+	canceled := cancelRequested(app.Spec.JobSpec, job)
 	if canceled && !ptr.Deref(job.Spec.Suspend, false) {
 		job.Spec.Suspend = new(true)
 	}
 	// The Job controller's own counts cover pods the cache has not seen yet.
-	idle := running == 0 && (deleting || job.Status.Active == 0)
-	cancellationFinished := canceled && (deleting || jobSuspended(job))
-	if outcome := jobOutcome(job, cancellationFinished); outcome != "" && idle {
+	idle := running == 0 && job.Status.Active == 0
+	if outcome := jobOutcome(job, canceled && jobSuspended(job)); outcome != "" && idle {
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationJobOutcome, string(outcome))
 	}
 	if equality.Semantic.DeepEqual(original, job) {
@@ -731,10 +728,8 @@ func (r *PlacementReconciler) pruneJobEnvSecrets(
 	jobs []batchv1.Job,
 ) error {
 	used := map[string]bool{}
-	if app.DeletionTimestamp.IsZero() {
-		if ref := app.Spec.Container().EnvSecretRef; ref != nil {
-			used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
-		}
+	if ref := app.Spec.Container().EnvSecretRef; ref != nil {
+		used[locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)] = true
 	}
 	for i := range jobs {
 		if jobs[i].Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
@@ -805,36 +800,12 @@ func (r *PlacementReconciler) unusedEnvSecrets(
 		if secret.Name != locov1alpha1.PlacementEnvSecretName(&app.Spec, revision) {
 			continue
 		}
-		if app.DeletionTimestamp.IsZero() && revision >= currentRevision {
+		if revision >= currentRevision {
 			continue
 		}
 		unused = append(unused, *secret)
 	}
 	return unused, nil
-}
-
-// finishRunJobs cancels and deletes a deleting Placement's Jobs and reports whether all are gone.
-func (r *PlacementReconciler) finishRunJobs(ctx context.Context, app *locov1alpha1.Placement) (bool, error) {
-	// The cache can lag a Job created just before the deletion.
-	jobs, err := runJobs(ctx, r.APIReader, app)
-	if err != nil {
-		return false, err
-	}
-	for i := range jobs {
-		job := &jobs[i]
-		if err = r.observeRunJob(ctx, app, job); err != nil {
-			return false, err
-		}
-		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" && job.DeletionTimestamp.IsZero() {
-			if err = r.deleteRunJob(ctx, job); err != nil {
-				return false, err
-			}
-		}
-	}
-	if err = r.pruneJobEnvSecrets(ctx, app, jobs); err != nil {
-		return false, err
-	}
-	return len(jobs) == 0, nil
 }
 
 func runJobName(app *locov1alpha1.Placement, tick time.Time) string {

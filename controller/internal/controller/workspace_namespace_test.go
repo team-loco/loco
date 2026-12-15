@@ -1,23 +1,16 @@
 package controller
 
 import (
-	"context"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/types"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 
-	corev1 "k8s.io/api/core/v1"
-	networkingv1 "k8s.io/api/networking/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 
-	"github.com/team-loco/loco/controller/internal/managed"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -47,19 +40,6 @@ func workspaceApp(name, resourceID string) *locov1alpha1.Placement {
 	return app
 }
 
-func objectExists(t *testing.T, kubeClient client.Client, obj client.Object) bool {
-	t.Helper()
-	key := client.ObjectKeyFromObject(obj)
-	err := kubeClient.Get(context.Background(), key, obj)
-	if apierrors.IsNotFound(err) {
-		return false
-	}
-	if err != nil {
-		t.Fatalf("get %T %s: %v", obj, key, err)
-	}
-	return true
-}
-
 func TestAppsInAWorkspaceShareANamespace(t *testing.T) {
 	first := workspaceApp("first", "1")
 	second := workspaceApp("second", "3")
@@ -86,36 +66,5 @@ func TestEnvironmentsSeparateWorkloadsForTheSameResource(t *testing.T) {
 	}
 	if testAppName(production) != testAppName(staging) {
 		t.Fatal("resource workload names differ across environment namespaces")
-	}
-}
-
-func TestPlacementFinalizationPreservesSharedEnvironmentObjects(t *testing.T) {
-	ctx := t.Context()
-	app := workspaceApp("finalizing", "1")
-	app.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
-	namespace := &corev1.Namespace{Name: testEnvironmentNamespace(app), Labels: managed.Labels()}
-	secret := &corev1.Secret{Name: workspacePullSecretName, Namespace: namespace.Name}
-	policy := &networkingv1.NetworkPolicy{Name: "workspace-isolation", Namespace: namespace.Name}
-	kube := fake.NewClientBuilder().
-		WithScheme(workspaceTestScheme(t)).
-		WithObjects(app, namespace, secret, policy).
-		Build()
-	if err := kube.Delete(ctx, app); err != nil {
-		t.Fatal(err)
-	}
-	if err := kube.Get(ctx, client.ObjectKeyFromObject(app), app); err != nil {
-		t.Fatal(err)
-	}
-	r := &PlacementReconciler{Client: kube, APIReader: kube, Gateway: testGateway}
-	if _, err := r.handleDeletion(ctx, app); err != nil {
-		t.Fatal(err)
-	}
-	if objectExists(t, kube, app) {
-		t.Fatal("Placement did not finalize")
-	}
-	for _, object := range []client.Object{namespace, secret, policy} {
-		if !objectExists(t, kube, object) {
-			t.Fatalf("shared %T %s was removed", object, object.GetName())
-		}
 	}
 }

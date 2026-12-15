@@ -67,7 +67,6 @@ const (
 	maxConcurrentReconciles = 4
 
 	reconcileSpan       = "placement.reconcile"
-	finalizerSpan       = "placement.finalizer"
 	namespaceSpan       = "placement.namespace"
 	networkPoliciesSpan = "placement.network_policies"
 	pullSecretSpan      = "placement.pull_secret"
@@ -178,7 +177,7 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	tracing.Link(ctx, app.Annotations[locov1alpha1.KeyTraceparent])
 
 	if !app.DeletionTimestamp.IsZero() {
-		return r.handleDeletion(ctx, app)
+		return r.releaseStaleFinalizer(ctx, app)
 	}
 
 	// validate early to prevent nil panics. Same validator the API runs before dispatching
@@ -196,12 +195,6 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 		statusErr := r.patchStatus(ctx, app, original)
 		joined := errors.Join(wrapped, statusErr)
 		return ctrl.Result{}, reconcile.TerminalError(joined)
-	}
-
-	if err := tracing.Step(ctx, finalizerSpan, func(ctx context.Context) error {
-		return r.ensureFinalizer(ctx, app)
-	}); err != nil {
-		return ctrl.Result{}, err
 	}
 
 	original := app.DeepCopy()
@@ -482,48 +475,23 @@ func rolloutLogAttributes(rollout *locov1alpha1.RolloutStatus) []any {
 	return attrs
 }
 
-func (r *PlacementReconciler) ensureFinalizer(ctx context.Context, app *locov1alpha1.Placement) error {
-	if controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup) {
-		return nil
-	}
-	original := app.DeepCopy()
-	controllerutil.AddFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup)
-	patch := client.MergeFrom(original)
-	if err := r.Patch(ctx, app, patch); err != nil {
-		return fmt.Errorf("add finalizer: %w", err)
-	}
-	slog.DebugContext(ctx, "added finalizer", "finalizer", locov1alpha1.FinalizerAppResourcesCleanup)
-	return nil
-}
-
-// handleDeletion finishes job reporting and private Service pruning before releasing the Placement.
-func (r *PlacementReconciler) handleDeletion(
+// releaseStaleFinalizer lets a deleting Placement that still carries the cleanup finalizer go; owner references
+// hand its objects to the garbage collector.
+func (r *PlacementReconciler) releaseStaleFinalizer(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 ) (ctrl.Result, error) {
-	if !controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup) {
+	original := app.DeepCopy()
+	if !controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup) {
 		return ctrl.Result{}, nil
 	}
-
-	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
-		gone, err := r.finishRunJobs(ctx, app)
-		if err != nil || !gone {
-			return ctrl.Result{RequeueAfter: jobDeletionRequeue}, err
-		}
+	err := r.Patch(ctx, app, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
+	if apierrors.IsConflict(err) {
+		return ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
 	}
-
-	if err := r.prunePrivateServices(ctx, app, ""); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	original := app.DeepCopy()
-	controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup)
-	patch := client.MergeFrom(original)
-	if err := r.Patch(ctx, app, patch); err != nil {
+	if client.IgnoreNotFound(err) != nil {
 		return ctrl.Result{}, fmt.Errorf("remove finalizer: %w", err)
 	}
-	slog.InfoContext(ctx, "removed finalizer", "finalizer", locov1alpha1.FinalizerAppResourcesCleanup)
-
 	return ctrl.Result{}, nil
 }
 

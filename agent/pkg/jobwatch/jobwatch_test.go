@@ -8,6 +8,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -155,6 +156,40 @@ func TestReportOfARunningJobHasNoEnd(t *testing.T) {
 		reports[0].GetFinishedAt() != nil || reports[0].GetRunId() != testRunID ||
 		reports[0].GetTrigger() != deploymentv1.JobRunTrigger_JOB_RUN_TRIGGER_MANUAL {
 		t.Fatalf("reports = %v, want one running report of the manual run", reports)
+	}
+}
+
+func TestReportOfADeletedJobIsCanceledUnlessTheControllerRecordedAnOutcome(t *testing.T) {
+	deletedAt := metav1.NewTime(testTick.Add(time.Minute))
+	cases := map[string]struct {
+		recorded locoControllerV1.JobOutcome
+		want     deploymentv1.JobRunOutcome
+	}{
+		"running":   {"", deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED},
+		"succeeded": {locoControllerV1.JobSucceeded, deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			job := runJob(locoControllerV1.JobTriggerSchedule, tc.recorded)
+			job.DeletionTimestamp = &deletedAt
+			w, c := newTestWatcher(t, job)
+			var reports []*agentv1.JobRunReport
+			w.Attach(func(r *agentv1.JobRunReport) { reports = append(reports, r) })
+
+			w.observe(job)
+
+			if len(reports) != 1 || reports[0].GetOutcome() != tc.want {
+				t.Fatalf("reports = %v, want one %v report", reports, tc.want)
+			}
+			if tc.recorded == "" && !reports[0].GetFinishedAt().AsTime().Equal(deletedAt.Time) {
+				t.Fatalf("finished at %v, want the deletion at %v", reports[0].GetFinishedAt(), deletedAt)
+			}
+			w.Acknowledge(ack(tc.want))
+			w.releaseAcked(t.Context())
+			if err := c.Get(t.Context(), client.ObjectKeyFromObject(job), &batchv1.Job{}); !apierrors.IsNotFound(err) {
+				t.Fatalf("the acked deleted Job stays: %v", err)
+			}
+		})
 	}
 }
 

@@ -17,7 +17,7 @@ import (
 
 func TestPlacementDeletionWaitsForApplicationFinalization(t *testing.T) {
 	app := appliedApplication(1, true)
-	app.Finalizers = []string{loco.FinalizerAppResourcesCleanup}
+	app.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	a := newTestApplier(t, app, stagedSecret(1, "held"))
 	deletion := placement(t, testPlacementID, 2)
 	if err := a.DeletePlacement(t.Context(), deletion); !errors.Is(err, ErrPlacementDeleting) {
@@ -62,7 +62,7 @@ func TestPlacementDeletionWaitsForApplicationFinalization(t *testing.T) {
 
 func TestReenabledPlacementWaitsBeforeUpdatingRetiringApplicationSecrets(t *testing.T) {
 	app := appliedApplication(1, true)
-	app.Finalizers = []string{loco.FinalizerAppResourcesCleanup}
+	app.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	app.DeletionTimestamp = new(metav1.Now())
 	a, writes := newRecordingApplier(t, app, stagedSecret(1, "old"))
 	requested := placement(t, testPlacementID, 3)
@@ -159,7 +159,7 @@ func TestDeletePlacementKeepsAReplacementCreatedAfterItsRead(t *testing.T) {
 
 func TestDeletingPlacementIsReadOnce(t *testing.T) {
 	app := appliedApplication(1, true)
-	app.Finalizers = []string{loco.FinalizerAppResourcesCleanup}
+	app.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	app.DeletionTimestamp = new(metav1.Now())
 	a := newTestApplier(t, app)
 	base, ok := a.client.(client.WithWatch)
