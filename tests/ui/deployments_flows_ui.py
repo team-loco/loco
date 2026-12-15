@@ -476,7 +476,7 @@ def history(browser):
         + base
         + "/resource/"
         + data["resource"]
-        + "?env=production&tab=settings"
+        + "?env=production&tab=settings&group=env"
     )
     expect(reader_page.get_by_role("region", name="Variables")).to_be_visible()
     assert not denied, denied

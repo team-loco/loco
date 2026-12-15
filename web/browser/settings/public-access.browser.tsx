@@ -5,7 +5,7 @@ import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { discard, renderSettings, settingsFixture } from "./settings-fixture";
 
 test("making a public resource internal requires confirmation and cancellation keeps the edit", async () => {
-	const { api } = await renderSettings(settingsFixture({ publicAccess: true }));
+	const { api } = await renderSettings(settingsFixture({ publicAccess: true }), "network");
 	const toggle = page.getByRole("switch", { name: "Public", exact: true });
 	await expect.element(toggle).toBeChecked();
 	await toggle.click();

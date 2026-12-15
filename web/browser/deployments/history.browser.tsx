@@ -323,9 +323,9 @@ test("expanding a running build tails its logs", async () => {
 
 test("public networking reports the absence of an application domain", async () => {
 	const fixture = historyFixture();
-	await setup("resource", [1280, 900], fixture.api, "?env=production&tab=settings");
+	await setup("resource", [1280, 900], fixture.api, "?env=production&tab=settings&group=network");
 	const networking = page.getByRole("region", {
-		name: "Networking",
+		name: "Access and domains",
 		exact: true,
 	});
 	await networking.getByRole("switch", { name: "Public", exact: true }).click();
@@ -385,7 +385,7 @@ test("a writer can restart but resource deletion needs admin access", async () =
 		.not.toHaveAttribute("aria-disabled", "true");
 	await expect.element(page.getByRole("menuitem", { name: "Delete resource", exact: true })).toBeDisabled();
 	await userEvent.keyboard("{Escape}");
-	await router.navigate({ search: "?env=production&tab=settings" });
+	await router.navigate({ search: "?env=production&tab=settings&group=danger" });
 	await expect.element(page.getByRole("button", { name: "Delete resource", exact: true })).toBeDisabled();
 });
 

@@ -13,13 +13,14 @@ import {
 	field,
 	discard,
 	saveAndWait,
+	openGroup,
 	save,
 	addTo,
 } from "./settings-fixture";
 
 const toggle = () => page.getByRole("switch", { name: "Health check", exact: true });
 test("health errors update while typing and prevent deployment until corrected", async () => {
-	const { api } = await renderSettings();
+	const { api } = await renderSettings(undefined, "network");
 	await expect.element(toggle()).toBeChecked();
 	await field("Timeout").fill("30");
 	await expect.element(page.getByText("Must be below the interval", { exact: true })).toBeVisible();
@@ -55,10 +56,10 @@ test("health errors update while typing and prevent deployment until corrected",
 test("disabling health sends explicit removal and adopts the server's replacement", async () => {
 	const fixture = settingsFixture();
 	fixture.state.override.healthCheck = { ...CHECK, path: "/replacement" };
-	await renderSettings(fixture);
+	await renderSettings(fixture, "network");
 	await toggle().click();
 	await expect.element(field("Path")).not.toBeInTheDocument();
-	await expect.element(page.getByText("Remove health check", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Network: Health check", { exact: true })).toBeVisible();
 	await saveAndWait();
 	const [request] = fixture.api.requests(DeploymentService, "createDeployment");
 	expect(request?.removeHealthCheck).toBe(true);
@@ -69,7 +70,7 @@ test("disabling health sends explicit removal and adopts the server's replacemen
 
 for (const health of [true, false]) {
 	test(`an undeployed resource shows its stored health state (${health}) without allowing edits`, async () => {
-		await renderSettings(settingsFixture({ health, deployed: false }));
+		await renderSettings(settingsFixture({ health, deployed: false }), "network");
 		await expect.element(page.getByText("The health check can be changed once the service is deployed.")).toBeVisible();
 		await expect.element(toggle()).toBeDisabled();
 		if (health) {
@@ -84,7 +85,7 @@ for (const health of [true, false]) {
 }
 
 test("enabling health uses configured defaults including startup delay and can be reverted", async () => {
-	const { api } = await renderSettings(settingsFixture({ health: false }));
+	const { api } = await renderSettings(settingsFixture({ health: false }), "network");
 	await expect.element(toggle()).not.toBeChecked();
 	await expect.element(field("Path")).not.toBeInTheDocument();
 	await toggle().click();
@@ -92,7 +93,7 @@ test("enabling health uses configured defaults including startup delay and can b
 	await toggle().click();
 	await expect.element(discard()).not.toBeInTheDocument();
 	await toggle().click();
-	await expect.element(page.getByText("Add health check", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Network: Health check", { exact: true })).toBeVisible();
 	await saveAndWait();
 	const [request] = api.requests(DeploymentService, "createDeployment");
 	expect(request?.removeHealthCheck).toBe(false);
@@ -111,8 +112,9 @@ test("a partial regional save names saved and failed regions, locks through relo
 			return { resource: fixture.state.resource };
 		},
 	});
-	await renderSettings(fixture);
+	await renderSettings(fixture, "network");
 	await toggle().click();
+	await openGroup("Environment");
 	await page
 		.getByRole("region", { name: /^Variables/ })
 		.getByRole("button", { name: "Add", exact: true })
@@ -124,6 +126,7 @@ test("a partial regional save names saved and failed regions, locks through relo
 	await save().click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "getResource").length).toBeGreaterThan(reads);
 	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
+	await openGroup("Network");
 	await expect.element(toggle()).toBeDisabled();
 	holdReload = false;
 	reload.release({ resource: fixture.state.resource });
@@ -150,7 +153,7 @@ test("toggling mixed health off and on preserves each region's check in a port-o
 	const first = fixture.state.deployments[0]?.spec?.spec;
 	if (first?.case !== "service") throw new Error("Missing service");
 	first.value.healthCheck = undefined;
-	await renderSettings(fixture);
+	await renderSettings(fixture, "network");
 	await expect.element(toggle()).toBeChecked();
 	await toggle().click();
 	await toggle().click();
@@ -168,7 +171,7 @@ test("toggling mixed health off and on preserves each region's check in a port-o
 });
 
 test("removing the final check stays removed during a later unrelated save", async () => {
-	const { api } = await renderSettings();
+	const { api } = await renderSettings(undefined, "network");
 	await toggle().click();
 	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[0]?.removeHealthCheck).toBe(true);
@@ -182,10 +185,11 @@ test("removing the final check stays removed during a later unrelated save", asy
 });
 
 test("typing preserves description trailing spaces and command newlines", async () => {
-	await renderSettings();
+	await renderSettings(undefined, "general");
 	await field("Description").click();
 	await userEvent.keyboard("description ");
 	await expect.element(field("Description")).toHaveValue("description ");
+	await openGroup("Source");
 	await addTo("Command").click();
 	await field("Command 1").click();
 	await userEvent.keyboard("/serve{Enter}");
@@ -204,14 +208,16 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 			return { resource: fixture.state.resource };
 		},
 	});
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "network" });
 	await expect.element(toggle()).toBeChecked();
 	await page.getByRole("button", { name: "Actions for web.apps.example.test", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Edit hostname", exact: true }).click();
 	const hostname = field("Hostname for web.apps.example.test");
 	await expect.element(hostname).toBeEnabled();
+	await openGroup("Source");
 	await addTo("Command").click();
 	await field("Command 1").fill("/serve");
+	await openGroup("Network");
 	await toggle().click();
 	const reads = fixture.api.requests(ResourceService, "getResource").length;
 	holdReload = true;
@@ -219,10 +225,12 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await expect.poll(() => fixture.api.requests(ResourceService, "getResource").length).toBeGreaterThan(reads);
 	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
 	await expect.element(hostname).toBeDisabled();
-	await expect.element(field("Command 1")).toBeDisabled();
 	await expect.element(toggle()).toBeDisabled();
+	await openGroup("Source");
+	await expect.element(field("Command 1")).toBeDisabled();
 	await page.getByRole("button", { name: "Overview", exact: true }).click();
 	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	await openGroup("Network");
 	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
 	await expect.element(toggle()).toBeDisabled();
 	holdReload = false;
@@ -231,6 +239,7 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await expect.element(toggle()).toBeEnabled();
 	await expect.element(toggle()).toBeChecked();
 	await expect.element(field("Path")).toHaveValue("/replacement");
+	await openGroup("Source");
 	await expect.element(field("Command 1")).toHaveValue("/other");
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
 		{ removeHealthCheck: true, spec: { spec: { case: "service", value: { command: ["/serve"] } } } },

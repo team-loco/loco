@@ -2,6 +2,7 @@ import atexit
 import contextlib
 import json
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -276,3 +277,10 @@ def event_stream_input(request):
     assert body[0] == 0
     assert int.from_bytes(body[1:5], "big") == len(body) - 5
     return json.loads(body[5:])
+
+
+def open_settings_group(page, name):
+    """Opens one group of a resource's settings from the left menu."""
+    page.get_by_role("navigation", name="Settings groups").get_by_role(
+        "button", name=re.compile(f"^{name}")
+    ).click()

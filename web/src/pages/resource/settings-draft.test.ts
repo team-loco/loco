@@ -26,8 +26,7 @@ import type { RegionView } from "./model";
 import {
 	addedProblems,
 	baseline,
-	changeCount,
-	changeNames,
+	changedFields,
 	failurePolicyFrom,
 	editHealth,
 	switchHealth,
@@ -134,6 +133,8 @@ const stored = {
 	[SPARE]: target("1", 4, false),
 };
 
+const changedCount = (draft: SettingsDraft, from: Baseline) => changedFields(draft, from).size;
+
 function plan(draft: SettingsDraft) {
 	return planWith(regions, draft, base);
 }
@@ -141,9 +142,9 @@ function plan(draft: SettingsDraft) {
 describe("planSave", () => {
 	test("failure policy changes update the service without planning deployments", () => {
 		expect([base.restartPolicy, base.maxRestarts, base.deployTimeout]).toEqual(["on-failure", "2", "600"]);
-		expect(changeCount({ restartPolicy: "never" }, base)).toBe(1);
-		expect(changeCount({ restartPolicy: "never", maxRestarts: "3" }, base)).toBe(1);
-		expect(changeCount({ maxRestarts: "3", deployTimeout: "300" }, base)).toBe(2);
+		expect(changedCount({ restartPolicy: "never" }, base)).toBe(1);
+		expect(changedCount({ restartPolicy: "never", maxRestarts: "3" }, base)).toBe(1);
+		expect(changedCount({ maxRestarts: "3", deployTimeout: "300" }, base)).toBe(2);
 		expect(plan({ restartPolicy: "never", deployTimeout: "300" })).toEqual([]);
 		expect(
 			failurePolicyFrom(resolved({ restartPolicy: "never", maxRestarts: "3", deployTimeout: "300" }, base)),
@@ -165,7 +166,7 @@ describe("planSave", () => {
 			"2",
 			"120",
 		]);
-		expect(changeCount({ restartPolicy: "on-failure" }, alwaysBase)).toBe(1);
+		expect(changedCount({ restartPolicy: "on-failure" }, alwaysBase)).toBe(1);
 	});
 
 	test("a timeout in seconds that is not whole minutes stays editable", () => {
@@ -190,7 +191,7 @@ describe("planSave", () => {
 		const missing = baseline("shop", "shop", "", regions, [EAST, WEST], true, defaults, undefined);
 		expect(missing.failurePolicyMissing).toBe(true);
 		expect(base.failurePolicyMissing).toBe(false);
-		expect(changeCount({}, missing)).toBe(0);
+		expect(changedCount({}, missing)).toBe(0);
 	});
 
 	test("failure policy fields reject values that are not whole numbers", () => {
@@ -207,7 +208,7 @@ describe("planSave", () => {
 	test("SDK environment configuration redeploys every running region and preserves application variables", () => {
 		expect(base.observability).toEqual(OBSERVED);
 		const observability = { injectOtel: false, traceSampling: "100" };
-		expect(changeCount({ observability }, base)).toBe(1);
+		expect(changedCount({ observability }, base)).toBe(1);
 		const changed = plan({ observability });
 		expect(changed.flatMap((d) => d.regions)).toEqual([EAST, WEST]);
 		for (const d of changed) {
@@ -215,12 +216,12 @@ describe("planSave", () => {
 			expect(svc?.observability).toEqual(create(ObservabilityConfigSchema, { injectOtel: false, traceSampling: 100 }));
 			expect(svc?.env).toEqual({ LOG_LEVEL: "info" });
 		}
-		expect(changeCount({ observability: OBSERVED }, base)).toBe(0);
+		expect(changedCount({ observability: OBSERVED }, base)).toBe(0);
 	});
 
 	test("trace sampling is a change, a planned number and a 0 to 100 whole number", () => {
 		const observability = { injectOtel: true, traceSampling: " 25 " };
-		expect(changeNames({ observability }, base)).toEqual(["Trace sampling"]);
+		expect([...changedFields({ observability }, base)]).toEqual(["observability"]);
 		for (const d of plan({ observability })) {
 			const svc = getServiceSpec(create(DeploymentSchema, { spec: d.spec }));
 			expect(svc?.observability).toEqual(create(ObservabilityConfigSchema, { injectOtel: true, traceSampling: 25 }));
@@ -284,8 +285,8 @@ describe("planSave", () => {
 			expect(svc?.command).toEqual(["/http-echo"]);
 			expect(svc?.args).toEqual(["-text=hello world", "", "-listen=:8080"]);
 		}
-		expect(changeCount({ command: ["/http-echo"], args: ["-text=hello world"] }, base)).toBe(2);
-		expect(changeCount({ args: [""] }, base)).toBe(1);
+		expect(changedCount({ command: ["/http-echo"], args: ["-text=hello world"] }, base)).toBe(2);
+		expect(changedCount({ args: [""] }, base)).toBe(1);
 		expect(plan({ args: [] })).toEqual([]);
 
 		const withArgs = regions.map((r) => {
@@ -379,14 +380,24 @@ test("the baseline shows a configured region that does not run here as on", () =
 	});
 });
 
-describe("changeCount", () => {
+describe("changedFields", () => {
+	test("a domain choice left behind by turning Public on and off is no change", () => {
+		const draft = { isPublic: base.isPublic, subdomain: "web", appDomain: "apps.example.test" };
+		expect(changedFields(draft, base).size).toBe(0);
+	});
+
+	test("a domain choice counts while Public is turned on", () => {
+		const draft = { isPublic: !base.isPublic, subdomain: "web", appDomain: "apps.example.test" };
+		expect([...changedFields(draft, base)].toSorted()).toEqual(["appDomain", "isPublic", "subdomain"]);
+	});
+
 	test("counts fields that differ from what runs", () => {
-		expect(changeCount({ cpu: "250m" }, base)).toBe(0);
-		expect(changeCount({ cpu: "1", scaling: { [EAST]: scaling(4) }, env: { API_KEY: "x" } }, base)).toBe(3);
+		expect(changedCount({ cpu: "250m" }, base)).toBe(0);
+		expect(changedCount({ cpu: "1", scaling: { [EAST]: scaling(4) }, env: { API_KEY: "x" } }, base)).toBe(3);
 	});
 
 	test("counts changed and removed plain variables", () => {
-		expect(changeCount({ env: { MODE: "debug" }, removedEnv: ["LOG_LEVEL"] }, base)).toBe(2);
+		expect(changedCount({ env: { MODE: "debug" }, removedEnv: ["LOG_LEVEL"] }, base)).toBe(2);
 	});
 });
 
@@ -646,7 +657,7 @@ describe("validateDraft", () => {
 
 test("returning to fixed bounds discards an inactive CPU target edit", () => {
 	const draft = { scaling: { [EAST]: scaling(2, 2, defaults.cpuTarget + 1) } };
-	expect(changeCount(draft, base)).toBe(0);
+	expect(changedCount(draft, base)).toBe(0);
 	expect(regionTargets(stored, draft, base)).toBeUndefined();
 });
 
@@ -661,7 +672,7 @@ test("settings baseline follows configured bounds while the HPA changes the live
 	size.scalers = create(ScalersSchema, { enabled: true, cpuTarget: 80 });
 	const initial = baseline("shop", "shop", "", [region(EAST, current)], [EAST], true, defaults, POLICY);
 	expect(initial.scaling[EAST]).toEqual(scaling(1, 5, 80));
-	expect(changeCount({}, initial)).toBe(0);
+	expect(changedCount({}, initial)).toBe(0);
 });
 
 describe("scalingDiffers", () => {
@@ -730,12 +741,12 @@ describe("health check switch", () => {
 	test("a field typed back to its value keeps the edit pending", () => {
 		const edited = editHealth(editHealth(undefined, base, { timeout: "5" }), base, { timeout: base.health.timeout });
 		expect(edited).toEqual({ form: base.health, toggled: false });
-		expect(changeNames({ health: edited }, base)).toEqual(["Health check"]);
+		expect([...changedFields({ health: edited }, base)]).toEqual(["health"]);
 	});
 
 	test("turning it on adds the default check, with its startup delay, where none runs", () => {
 		const draft = { health: switchHealth(undefined, allOffBase, true) };
-		expect(changeNames(draft, allOffBase)).toEqual(["Add health check"]);
+		expect([...changedFields(draft, allOffBase)]).toEqual(["health"]);
 		expect(planned(allOff, draft, allOffBase)).toEqual([
 			[[EAST], "/healthz", 17],
 			[[WEST], "/healthz", 17],
@@ -745,7 +756,7 @@ describe("health check switch", () => {
 	test("with a check in one region the switch is on, and turning it off removes that check only", () => {
 		expect(mixedBase.health).toMatchObject({ enabled: true, path: "/healthz" });
 		const draft = { health: switchHealth(undefined, mixedBase, false) };
-		expect(changeNames(draft, mixedBase)).toEqual(["Remove health check"]);
+		expect([...changedFields(draft, mixedBase)]).toEqual(["health"]);
 		expect(planned(mixed, draft, mixedBase)).toEqual([[[WEST], undefined, undefined]]);
 		expect(planWith(mixed, { port: "9090" }, mixedBase).map((d) => health(d)?.path)).toEqual([undefined, "/healthz"]);
 	});
@@ -788,7 +799,7 @@ describe("health check switch", () => {
 
 	test("turning it off ignores its fields", () => {
 		const draft = { health: { form: { ...base.health, enabled: false, path: "nope" }, toggled: true } };
-		expect(changeNames(draft, base)).toEqual(["Remove health check"]);
+		expect([...changedFields(draft, base)]).toEqual(["health"]);
 		expect(
 			validateDraft(draft, base, regions, SERVED, 10, ENV, planWith(regions, draft, base).length > 0).healthPath,
 		).toBeUndefined();

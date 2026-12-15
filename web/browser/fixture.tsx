@@ -14,6 +14,7 @@ import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, onTestFinished } from "vitest";
+import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 
 import "@/index.css";
@@ -211,4 +212,12 @@ export async function renderConsole(ui: ReactNode, options: Parameters<typeof re
 		</AuthProvider>,
 		options,
 	);
+}
+
+/** Opens one group of a resource's settings from the left menu. */
+export async function openGroup(name: string) {
+	await page
+		.getByRole("navigation", { name: "Settings groups", exact: true })
+		.getByRole("button", { name: new RegExp(`^${name}`) })
+		.click();
 }

@@ -28,7 +28,8 @@ test("command overrides save as entries, reconcile from the snapshot, revert and
 	await field("Arguments 1").fill("-listen=:8080");
 	await addTo("Arguments").click();
 	await field("Arguments 2").fill("-text=hello, world");
-	await expect.element(page.getByText("2 unsaved changes", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Source: Start command", { exact: true })).toBeVisible();
 	await saveAndWait();
 	const [sent] = api.requests(DeploymentService, "createDeployment");
 	expect(sent?.spec?.spec).toMatchObject({
@@ -108,7 +109,7 @@ test("editing one argument leaves the others as they were", async () => {
 
 test("editing a pinned tag hides the pin and reconciles image command defaults after save and discard", async () => {
 	const { api } = await renderSettings();
-	const image = page.getByRole("region", { name: "Image", exact: true });
+	const image = page.getByRole("region", { name: "Deploy from", exact: true });
 	const tag = field("Tag or digest");
 	await expect.element(tag).toHaveValue("1");
 	await expect.element(image).toMatchTextContent(`Pinned to ${DIGEST}`);

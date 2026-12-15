@@ -10,6 +10,7 @@ from harness import (
     expect_rpc,
     load_state,
     open_page,
+    open_settings_group,
     repo,
     session,
     sql,
@@ -42,7 +43,7 @@ with session(out) as browser:
         route.continue_()
 
     context.route("**/loco.resource.v1.ResourceService/UpdateResource", record_update)
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=general")
     general = page.locator("#set-general")
     name_input = general.get_by_role("textbox", name="Name", exact=True)
     expect(name_input).to_have_value(slug)
@@ -66,7 +67,7 @@ with session(out) as browser:
 
     # At phone width with larger text, Save is reachable by scrolling and saves the edit.
     context, page, errors = open_page(browser, state=state, narrow=True)
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=general")
     page.evaluate("document.documentElement.style.fontSize = '24px'")
     name_input = page.locator("#set-general").get_by_role(
         "textbox", name="Name", exact=True
@@ -114,7 +115,7 @@ with session(out) as browser:
     context.route(
         "**/loco.deployment.v1.DeploymentService/CreateDeployment", create_deployment
     )
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=rollout")
     section = page.locator("#set-deployment")
     expect(section).to_be_visible()
     policy = section.get_by_role("group", name="Restart policy")
@@ -183,7 +184,7 @@ with session(out) as browser:
     page.on("dialog", lambda dialog: (dialogs.append(dialog.type), dialog.accept()))
     page.goto(base + "?env=staging&range=zzz&tab=nope")
     expect(page).to_have_url(re.compile(re.escape(base) + r"\?env=production$"))
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=network")
     guard = page.get_by_role("alertdialog", name="Discard unsaved changes?")
     page.locator("#set-health").get_by_role("textbox").first.fill("/again")
     expect(page.get_by_text("1 unsaved change", exact=True)).to_be_visible()
@@ -191,6 +192,7 @@ with session(out) as browser:
     assert dialogs == ["beforeunload"], dialogs
 
     page.locator("#set-health").get_by_role("textbox").first.fill("/deleted")
+    open_settings_group(page, "Danger zone")
     page.get_by_role("button", name="Delete resource", exact=True).click()
     delete = page.get_by_role("alertdialog", name=f"Delete {display_name}", exact=True)
     delete.get_by_role("textbox").fill(display_name)
@@ -258,7 +260,7 @@ with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     page.goto(
         state["ui_url"]
-        + f"/org/{org}/wks/{workspace}/resource/{resource}?env=production&tab=settings"
+        + f"/org/{org}/wks/{workspace}/resource/{resource}?env=production&tab=settings&group=compute"
     )
     section = page.locator("#set-scaling")
     autoscaling = section.get_by_role("switch", name="Autoscaling", exact=True)

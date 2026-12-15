@@ -6,6 +6,7 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { openGroup } from "../fixture";
 import { WEST, EAST } from "../settings/settings-fixture";
 import { renderResource, resourceFixture } from "./resource-fixture";
 
@@ -184,6 +185,7 @@ test("secret changes before startup and other resources' changes show no restart
 	await overview(fixture);
 	// Reopen overview after the answers settle so absence is checked in a new render.
 	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	await openGroup("Network");
 	await expect.element(page.getByRole("textbox", { name: "Port", exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Overview", exact: true }).click();
 	await expect.element(panel()).toBeVisible();

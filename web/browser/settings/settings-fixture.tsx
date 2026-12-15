@@ -30,7 +30,7 @@ import {
 	type ServiceDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
-import { FakeApi, renderApp, renderConsole } from "../fixture";
+import { FakeApi, openGroup, renderApp, renderConsole } from "../fixture";
 
 export const WEST = "us-ca-1";
 export const EAST = "us-va-1";
@@ -197,17 +197,21 @@ export function settingsFixture({
 
 export type SettingsFixture = ReturnType<typeof settingsFixture>;
 
-export async function renderSettings(fixture = settingsFixture()) {
-	await renderResource(fixture);
+/** Opens the settings of the fixture's resource on one group; each group shows only its own rows. */
+export async function renderSettings(fixture = settingsFixture(), group = "source") {
+	await renderResource(fixture, { group });
 	return fixture;
 }
+
+const SETTINGS_ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings";
 
 export async function renderResource(
 	fixture: SettingsFixture,
 	{
-		route = "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings",
+		group = "source",
+		route = `${SETTINGS_ROUTE}&group=${group}`,
 		shell = false,
-	}: { route?: string; shell?: boolean } = {},
+	}: { group?: string; route?: string; shell?: boolean } = {},
 ) {
 	fixture.api
 		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "Acme" }] }) })
@@ -265,3 +269,5 @@ export async function saveAndWait() {
 	await save().click();
 	await expect.element(discard()).not.toBeInTheDocument();
 }
+
+export { openGroup };

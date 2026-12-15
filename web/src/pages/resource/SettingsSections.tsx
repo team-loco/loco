@@ -36,8 +36,6 @@ import { InlineCode } from "@/components/design/InlineCode";
 
 export const SettingsSaveErrorsContext = createContext<Record<string, string>>({});
 
-export const HEALTH_SECTION_ID = "set-health";
-
 export interface SectionProps {
 	draft: SettingsDraft;
 	base: Baseline;
@@ -54,21 +52,18 @@ export function SettingsBlock({
 	title,
 	hint,
 	actions,
-	sectionRef,
 	children,
 }: {
 	id: string;
 	title: ReactNode;
 	hint?: ReactNode;
 	actions?: ReactNode;
-	sectionRef?: ((node: HTMLElement | null) => void) | undefined;
 	children: ReactNode;
 }) {
 	const error = use(SettingsSaveErrorsContext)[id];
 	return (
 		<section
 			id={id}
-			ref={sectionRef}
 			aria-labelledby={`${id}-title`}
 			tabIndex={-1}
 			aria-describedby={error === undefined ? undefined : `${id}-error`}
@@ -93,6 +88,41 @@ export function SettingsBlock({
 	);
 }
 
+/** The error a failed save left on a section, shown inside it. */
+export function SectionError({ id }: { id: string }) {
+	const error = use(SettingsSaveErrorsContext)[id];
+	if (error === undefined) return null;
+	return (
+		<FieldError id={`${id}-error`} className="whitespace-pre-line">
+			{error}
+		</FieldError>
+	);
+}
+
+/** What a settings row holds: a one-line hint, the controls beside it and the fields. */
+export function SectionBody({
+	hint,
+	actions,
+	children,
+}: {
+	hint?: ReactNode;
+	actions?: ReactNode;
+	children: ReactNode;
+}) {
+	const hasHeader = hint !== undefined || actions !== undefined;
+	return (
+		<>
+			{hasHeader && (
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					{hint !== undefined && <p className="m-0 min-w-0 flex-1 text-[13px] text-fg3">{hint}</p>}
+					{actions}
+				</div>
+			)}
+			{children}
+		</>
+	);
+}
+
 export function ImageSection({ draft, base, errors, locked, describedBy, onChange }: SectionProps) {
 	const pinned = parseImage(base.image);
 	const { repository: path, reference: version } =
@@ -104,11 +134,7 @@ export function ImageSection({ draft, base, errors, locked, describedBy, onChang
 		onChange({ image: joinImage(repository, reference) });
 	};
 	return (
-		<SettingsBlock
-			id="set-image"
-			title="Image"
-			hint="Public images only. Loco pins the image by digest when it deploys."
-		>
+		<SectionBody hint="Public images only. Loco pins the image by digest when it deploys.">
 			<div className={grid2}>
 				<Field label="Repository" error={errors.image}>
 					<Input
@@ -140,7 +166,7 @@ export function ImageSection({ draft, base, errors, locked, describedBy, onChang
 					/>
 				</Field>
 			</div>
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -160,11 +186,7 @@ export function CommandSection({
 	const imageCheck = useImageCheck(workspaceId, imageEdited ? image : "");
 	const defaults = imageEdited ? imageCheck.defaults : base.build;
 	return (
-		<SettingsBlock
-			id="set-command"
-			title="Start command"
-			hint="How the container starts. Loco passes each entry to the program as one argument, without a shell."
-		>
+		<SectionBody hint="How the container starts. Loco passes each entry to the program as one argument, without a shell.">
 			<CommandFields
 				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
 				defaults={defaults}
@@ -173,7 +195,7 @@ export function CommandSection({
 				describedBy={describedBy}
 				onChange={onChange}
 			/>
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -184,11 +206,7 @@ export function ScalingSection({
 	locked,
 	onChange,
 	sizes,
-	sectionRef,
-}: SectionProps & {
-	sizes: SizeOptions;
-	sectionRef: ((node: HTMLElement | null) => void) | undefined;
-}) {
+}: SectionProps & { sizes: SizeOptions }) {
 	const names = Object.keys(base.scaling);
 	const first = names[0];
 	const value = first === undefined ? undefined : (draft.scaling?.[first] ?? base.scaling[first]);
@@ -197,13 +215,10 @@ export function ScalingSection({
 	};
 	const error = names.map((name): ReactNode => errors[`scaling.${name}`]).find((e) => e !== undefined) ?? null;
 	return (
-		<SettingsBlock
-			id="set-scaling"
-			sectionRef={sectionRef}
-			title="Scaling"
+		<SectionBody
 			hint="Applies to every region in this environment."
 			actions={
-				value !== undefined && (
+				value === undefined ? undefined : (
 					<AutoscalingSwitch value={value} replicaRange={sizes.replicas} disabled={locked} onChange={setAll} />
 				)
 			}
@@ -218,7 +233,7 @@ export function ScalingSection({
 					Regions scale differently now. Saving applies these values to every region.
 				</span>
 			)}
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -237,7 +252,7 @@ export function SizeSection({
 	const high = Math.max(...scalings.map((s) => s.maxReplicas));
 	const replicas = low === high ? low.toString() : `${low.toString()}–${high.toString()}`;
 	return (
-		<SettingsBlock id="set-size" title="Size per replica" hint="Requests for each replica in this environment.">
+		<SectionBody hint="Requests for each replica in this environment.">
 			<div className="flex max-w-[520px] flex-col gap-3.5">
 				<Field label="CPU" aside={<SliderValue text={stepLabel(cpuOptions, draft.cpu ?? base.cpu)} />}>
 					<StepSlider
@@ -274,7 +289,7 @@ export function SizeSection({
 					<SoonTag />
 				</span>
 			</div>
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -338,9 +353,7 @@ export function HealthSection({
 		onChange({ health: editHealth(draft.health, base, patch) });
 	};
 	return (
-		<SettingsBlock
-			id={HEALTH_SECTION_ID}
-			title="Health check"
+		<SectionBody
 			hint={
 				deployed
 					? "Optional. Without one, Loco waits for the service port to accept connections."
@@ -417,7 +430,7 @@ export function HealthSection({
 					/>
 				</div>
 			)}
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -433,7 +446,7 @@ export function DeploymentSection({ draft, base, errors, locked, describedBy, on
 	const queryClient = useQueryClient();
 	const restartPolicy = draft.restartPolicy ?? base.restartPolicy;
 	return (
-		<SettingsBlock id="set-deployment" title="Deployment behavior" hint="Changes apply on the next rollout.">
+		<SectionBody hint="Changes apply on the next rollout.">
 			{base.failurePolicyMissing ? (
 				<ErrorState
 					error={new Error("The API returned no failure policy for this service")}
@@ -494,14 +507,14 @@ export function DeploymentSection({ draft, base, errors, locked, describedBy, on
 					</p>
 				</div>
 			)}
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
 export function ObservabilitySection({ draft, base, errors, locked, describedBy, onChange }: SectionProps) {
 	const next = draft.observability ?? base.observability;
 	return (
-		<SettingsBlock id="set-observability" title="Observability" hint="Changes apply on the next rollout.">
+		<SectionBody hint="Changes apply on the next rollout.">
 			<div className="flex items-start justify-between gap-4">
 				<div className="flex min-w-0 flex-col gap-1">
 					<label htmlFor="observability-injectOtel" className="text-[13.5px] font-medium">
@@ -539,7 +552,7 @@ export function ObservabilitySection({ draft, base, errors, locked, describedBy,
 					The percent of new traces kept, by the gateway and by your app's tracing SDK. 100 keeps every trace.
 				</p>
 			</div>
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -557,9 +570,7 @@ export function RegionsSection({
 	const hasDeployment = Object.keys(base.scaling).length > 0;
 	const selected = names.filter((name) => draft.regions?.[name] ?? base.regions[name] === true);
 	return (
-		<SettingsBlock
-			id="set-regions"
-			title="Regions"
+		<SectionBody
 			hint={
 				hasDeployment
 					? "Changes apply to this environment. Turning a region off stops the service there."
@@ -615,7 +626,7 @@ export function RegionsSection({
 				})}
 			</RegionCards>
 			{errors.regions !== undefined && <span className="text-[12.5px] text-bad-fg">{errors.regions}</span>}
-		</SettingsBlock>
+		</SectionBody>
 	);
 }
 
@@ -630,39 +641,37 @@ export function GeneralSection({
 	readOnlyId,
 }: SectionProps & { canWrite: boolean; readOnlyId: string }) {
 	return (
-		<SettingsBlock id="set-general" title="General">
-			<div className={grid2}>
-				<Field
-					label="Name"
-					error={errors.name}
-					hint={
-						<>
-							Shown in the dashboard. <InlineCode>loco.yaml</InlineCode> does not set it.
-						</>
-					}
-				>
-					<Input
-						value={draft.name ?? base.name}
-						disabled={!canWrite}
-						aria-describedby={canWrite ? undefined : readOnlyId}
-						aria-invalid={errors.name !== undefined}
-						onChange={(e) => {
-							onChange({ name: e.target.value });
-						}}
-					/>
-				</Field>
-				<Field label="Description" hint="Shown under the name in lists and the resource switcher">
-					<Input
-						value={draft.description ?? base.description}
-						placeholder="No description"
-						disabled={locked}
-						aria-describedby={describedBy}
-						onChange={(e) => {
-							onChange({ description: e.target.value });
-						}}
-					/>
-				</Field>
-			</div>
-		</SettingsBlock>
+		<div className={grid2}>
+			<Field
+				label="Name"
+				error={errors.name}
+				hint={
+					<>
+						Shown in the dashboard. <InlineCode>loco.yaml</InlineCode> does not set it.
+					</>
+				}
+			>
+				<Input
+					value={draft.name ?? base.name}
+					disabled={!canWrite}
+					aria-describedby={canWrite ? undefined : readOnlyId}
+					aria-invalid={errors.name !== undefined}
+					onChange={(e) => {
+						onChange({ name: e.target.value });
+					}}
+				/>
+			</Field>
+			<Field label="Description" hint="Shown under the name in lists and the resource switcher">
+				<Input
+					value={draft.description ?? base.description}
+					placeholder="No description"
+					disabled={locked}
+					aria-describedby={describedBy}
+					onChange={(e) => {
+						onChange({ description: e.target.value });
+					}}
+				/>
+			</Field>
+		</div>
 	);
 }

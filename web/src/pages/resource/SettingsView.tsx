@@ -1,12 +1,16 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { ArrowLeftIcon } from "lucide-react";
-import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
+import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import { getResourceEnv, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
+import { SearchInput } from "@/components/design/SearchInput";
+import { SettingsRow, SettingsRows } from "@/components/design/SettingsRow";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { DangerZone } from "@/components/design/DangerZone";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -19,7 +23,6 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { servedDomains } from "@/lib/new-resource";
 import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
-import { cn } from "@/lib/utils";
 
 import { ServingBanner } from "./Banners";
 import { MANAGED_NOTICE_ID, ManagedNotice } from "./ManagedNotice";
@@ -29,7 +32,7 @@ import { NetworkingSection } from "./NetworkingSection";
 import {
 	effectiveDraft,
 	plainEnv,
-	changeNames,
+	changedFields,
 	domainsChange,
 	LIVE_ERROR_KEYS,
 	planSave,
@@ -43,18 +46,33 @@ import {
 import {
 	CommandSection,
 	GeneralSection,
-	HEALTH_SECTION_ID,
 	HealthSection,
 	ImageSection,
 	RegionsSection,
 	ScalingSection,
-	SettingsBlock,
+	SectionError,
 	SettingsSaveErrorsContext,
 	SizeSection,
 	ObservabilitySection,
 	DeploymentSection,
 } from "./SettingsSections";
-import { sectionInView } from "./SettingsNav";
+import {
+	DEFAULT_GROUP,
+	GROUPS,
+	GROUP_IDS,
+	ROWS,
+	SECTION_ORDER,
+	changeSummary,
+	firstErrorRow,
+	groupChanges,
+	groupOf,
+	isGroupId,
+	linkedTarget,
+	searchHits,
+	sectionId,
+	type GroupId,
+	type RowId,
+} from "./settings-groups";
 import { SourceSection } from "./SourceSection";
 import { VariablesSection } from "./VariablesSection";
 
@@ -63,33 +81,11 @@ export type SettingsFocus = (typeof SETTINGS_FOCUSES)[number];
 
 const READ_ONLY_ID = "settings-read-only";
 
-const NAV = [
-	{ id: "set-image", label: "Image" },
-	{ id: "set-source", label: "Source" },
-	{ id: "set-command", label: "Start command" },
-	{ id: "set-scaling", label: "Scaling" },
-	{ id: "set-size", label: "Size" },
-	{ id: "set-env", label: "Variables" },
-	{ id: "set-deployment", label: "Deployment behavior" },
-	{ id: "set-observability", label: "Observability" },
-	{ id: "set-net", label: "Networking" },
-	{ id: HEALTH_SECTION_ID, label: "Health check" },
-	{ id: "set-regions", label: "Regions" },
-	{ id: "set-general", label: "General" },
-	{ id: "set-danger", label: "Danger zone" },
-];
-
-function scrollToSection(node: HTMLElement | null) {
-	node?.scrollIntoView({ block: "start", behavior: "instant" });
+/** Rows whose open state the user changed, for the group and link they were changed under. */
+interface RowToggles {
+	scope: string;
+	open: Partial<Record<RowId, boolean>>;
 }
-
-function scrollToHash(node: HTMLElement | null, behavior: ScrollBehavior) {
-	const id = window.location.hash.slice(1);
-	if (node !== null && id !== "")
-		node.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ block: "start", behavior });
-}
-
-const USER_INPUTS = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
 
 export function SettingsView({
 	resource,
@@ -129,44 +125,36 @@ export function SettingsView({
 	onSave: (
 		draft: SettingsDraft,
 		validate: (env: Record<string, string>, hasDeployments: boolean) => DraftErrors,
-	) => Promise<void>;
+	) => Promise<Record<string, string>>;
 }) {
-	const [current, setCurrent] = useState(() => {
-		const linked = NAV.find((n) => `#${n.id}` === window.location.hash);
-		return focus === "scaling" ? "set-scaling" : (linked?.id ?? "set-image");
-	});
-	// A clicked or linked section stays highlighted until the user scrolls again.
-	const pinnedRef = useRef(focus === "scaling" || window.location.hash !== "");
-	// Deep links correct instantly; a menu click corrects with the page's motion preference.
-	const correctionRef = useRef<ScrollBehavior>("instant");
-	const sectionsRef = useCallback((node: HTMLElement | null) => {
-		scrollToHash(node, correctionRef.current);
-		if (node === null) return;
-		const follow = () => {
-			if (pinnedRef.current) return;
-			const id = sectionInView(NAV.map((n) => n.id));
-			if (id !== undefined) setCurrent(id);
-		};
-		const release = () => {
-			pinnedRef.current = false;
-		};
-		document.addEventListener("scroll", follow, { capture: true, passive: true });
-		for (const type of USER_INPUTS) document.addEventListener(type, release, { passive: true });
-		// Sections that load later move a linked section; keep it in place until the user scrolls.
-		const resize = new ResizeObserver(() => {
-			if (pinnedRef.current)
-				requestAnimationFrame(() => {
-					scrollToHash(node, correctionRef.current);
-				});
-			follow();
-		});
-		resize.observe(node);
-		return () => {
-			resize.disconnect();
-			document.removeEventListener("scroll", follow, { capture: true });
-			for (const type of USER_INPUTS) document.removeEventListener(type, release);
-		};
-	}, []);
+	const location = useLocation();
+	const navigate = useNavigate();
+	const params = new URLSearchParams(location.search);
+	const groupParam = params.get("group");
+	// A link to one setting wins over the picked group; the scaling focus is a link to Scaling.
+	const linked =
+		linkedTarget(params.get("set"), location.hash) ??
+		(focus === "scaling" ? { group: "compute" as const, only: "scaling" as const } : undefined);
+	const group: GroupId = linked?.group ?? (isGroupId(groupParam) ? groupParam : DEFAULT_GROUP);
+	const scope = `${group}:${linked?.only ?? ""}`;
+	const [toggles, setToggles] = useState<RowToggles>({ scope, open: {} });
+	const toggled = toggles.scope === scope ? toggles.open : {};
+	const rowOpen = (row: RowId) => toggled[row] ?? (linked?.only === undefined || linked.only === row);
+	const [query, setQuery] = useState("");
+	// A link to one row brings it into view, when the page opens and when a later link names another row.
+	const linkedId = linked?.only === undefined ? null : sectionId(linked.only);
+	const linkToken = linkedId === null ? "" : `${location.key}:${linkedId}`;
+	const [revealed, setRevealed] = useState<{ id: string; count: number } | null>(() =>
+		linkedId === null ? null : { id: linkedId, count: 1 },
+	);
+	const [seenLink, setSeenLink] = useState(linkToken);
+	if (linkToken !== seenLink) {
+		setSeenLink(linkToken);
+		if (linkedId !== null) {
+			setToggles({ scope, open: {} });
+			setRevealed({ id: linkedId, count: (revealed?.count ?? 0) + 1 });
+		}
+	}
 	const [tried, setTried] = useState(false);
 	const [confirming, setConfirming] = useState<"internal" | null>(null);
 	const regionsQuery = useQuery(listRegions, { environmentId }, { enabled: canReadWorkspace && environmentId !== "" });
@@ -180,6 +168,12 @@ export function SettingsView({
 	const managed = resource.partial !== undefined;
 	// A source is saved per environment the resource is configured in.
 	const sourceConfigured = resourceConfiguration(resource, environmentId) !== undefined;
+	const sourceQuery = useQuery(
+		getSource,
+		{ resourceId: resource.id, environmentId },
+		{ enabled: environmentId !== "" && sourceConfigured },
+	);
+	const savedSource = sourceQuery.data?.source;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const worker = isWorker(
 		resource,
@@ -224,25 +218,68 @@ export function SettingsView({
 	else if (namesUnavailable) disabledReason = "Resource names must load before saving";
 	else if (tried && errorCount > 0)
 		disabledReason = `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`;
-	const changes = changeNames(draft, base);
-	const count = changes.length;
+	const changed = changedFields(draft, base);
+	const changes = changeSummary(changed);
+	const groupChange = Object.fromEntries(GROUP_IDS.map((id) => [id, groupChanges(id, changed)])) as Record<
+		GroupId,
+		ReturnType<typeof groupChanges>
+	>;
 	const redeploys = regionMapChanged(draft, base) || planned.length > 0;
 	const saveErrors = use(SettingsSaveErrorsContext);
-	const wasSavingRef = useRef(saving);
+
+	const summaries = Object.fromEntries(
+		(Object.keys(ROWS) as RowId[]).map((row) => [
+			row,
+			ROWS[row].summary({
+				want,
+				sizes,
+				source: savedSource === undefined ? undefined : `${savedSource.repository} on ${savedSource.branch}`,
+				hostnames: domains.map((d) => d.domain),
+				worker,
+				variables: Object.keys(plainEnv(env, effective)).toSorted(),
+				regions: onRegions.toSorted(),
+			}),
+		]),
+	) as Record<RowId, string>;
+
+	// Opens a group from the address bar so a reload and a shared link land on it.
+	const openGroup = (next: GroupId) => {
+		const search = new URLSearchParams(location.search);
+		search.set("tab", "settings");
+		search.set("group", next);
+		search.delete("set");
+		void navigate({ search: search.toString() }, { replace: true, state: location.state as unknown });
+	};
+	const pickGroup = (next: GroupId) => {
+		setQuery("");
+		setToggles({ scope: `${next}:`, open: {} });
+		openGroup(next);
+		window.scrollTo(0, 0);
+	};
+	// Brings one section into view: its group opens with every row open, and the section takes focus.
+	const reveal = (id: RowId | "general") => {
+		const next = id === "general" ? id : groupOf(id);
+		setQuery("");
+		setToggles({ scope: `${next}:`, open: id === "general" ? {} : { [id]: true } });
+		openGroup(next);
+		setRevealed({ id: sectionId(id), count: (revealed?.count ?? 0) + 1 });
+	};
+	const focusedRef = useRef(0);
+	// The section takes focus once its group is on screen; the address bar moves the group after this render.
 	useEffect(() => {
-		const finished = wasSavingRef.current && !saving;
-		wasSavingRef.current = saving;
-		if (!finished) return;
-		const first = NAV.find(({ id }) => saveErrors[id] !== undefined);
-		if (first === undefined) return;
-		pinnedRef.current = false;
-		const section = document.getElementById(first.id);
-		section?.focus({ preventScroll: true });
-		scrollToSection(section);
-	}, [saveErrors, saving]);
+		if (revealed === null || focusedRef.current === revealed.count) return;
+		const section = document.getElementById(revealed.id);
+		if (section === null) return;
+		if (section.closest("[hidden]") !== null) return;
+		focusedRef.current = revealed.count;
+		section.focus({ preventScroll: true });
+		section.scrollIntoView({ block: "start", behavior: "instant" });
+	}, [revealed, group]);
 	const submit = async () => {
-		await onSave(draft, validate);
+		const failed = await onSave(draft, validate);
 		setTried(false);
+		const first = SECTION_ORDER.find((id) => failed[sectionId(id)] !== undefined);
+		if (first !== undefined) reveal(first);
 	};
 	const confirmDomains = () => {
 		if (domainsChange(draft, base) === "remove") {
@@ -259,6 +296,73 @@ export function SettingsView({
 		? errors
 		: Object.fromEntries(LIVE_ERROR_KEYS.map((key) => [key, errors[key]]));
 	const props = { draft, base, errors: shownErrors, locked, describedBy, onChange: change };
+	const deployed = regions.some(isDeployed);
+
+	const bodies: Record<RowId, ReactNode> = {
+		image: (
+			<>
+				{activeOrgId !== null && sourceConfigured && (
+					<SourceSection
+						orgId={activeOrgId}
+						workspaceId={resource.workspaceId}
+						resourceId={resource.id}
+						environmentId={environmentId}
+						canWrite={canWrite}
+						managed={managed}
+					/>
+				)}
+				<ImageSection {...props} />
+			</>
+		),
+		command: <CommandSection {...props} workspaceId={resource.workspaceId} />,
+		regions: <RegionsSection {...props} errors={errors} available={regionsQuery.data?.regions ?? []} />,
+		scaling: <ScalingSection {...props} sizes={sizes} />,
+		size: <SizeSection {...props} sizes={sizes} />,
+		net: (
+			<NetworkingSection
+				{...props}
+				domains={domains}
+				appDomains={domainsQuery.data?.appDomains ?? []}
+				regions={regionsQuery.data?.regions ?? []}
+				served={served}
+				worker={worker}
+				onDomainsChanged={() => {
+					onSaved({
+						tone: "info",
+						title: "Domain updated",
+						message: "The running service uses it right away.",
+					});
+				}}
+			/>
+		),
+		health: <HealthSection {...props} deployed={deployed} />,
+		env: (
+			<VariablesSection
+				workspaceId={resource.workspaceId}
+				resourceId={resource.id}
+				resourceSlug={resource.slug}
+				managed={managed}
+				deployed={deployed}
+				differingRegions={regionsWithDifferentVariables(regions)}
+				environmentId={environmentId}
+				draft={draft}
+				envQuery={envQuery}
+				canWrite={canWrite && !saving}
+				canReadWorkspace={canReadWorkspace}
+				onChange={change}
+			/>
+		),
+		observability: <ObservabilitySection {...props} />,
+		deployment: <DeploymentSection {...props} />,
+	};
+
+	const searching = query.trim() !== "";
+	const hits = searchHits(query, summaries);
+	const rowsOf = (id: GroupId) => GROUPS[id].rows.filter((row) => row !== "health" || showHealth);
+	const rowShown = (id: GroupId, row: RowId) => (searching ? hits.rows.has(row) : id === group);
+	const groupShown = (id: GroupId) =>
+		searching ? hits.groups.has(id) || rowsOf(id).some((row) => hits.rows.has(row)) : id === group;
+	const nothingMatches = searching && !GROUP_IDS.some(groupShown);
 
 	return (
 		<div className="flex flex-col gap-5">
@@ -278,99 +382,106 @@ export function SettingsView({
 				</Notice>
 			)}
 			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
-				<nav aria-label="Settings sections" className="flex flex-row flex-wrap gap-0.5 md:sticky md:top-18 md:flex-col">
-					{NAV.filter((n) => showHealth || n.id !== HEALTH_SECTION_ID).map((n) => (
-						<a
-							key={n.id}
-							href={`#${n.id}`}
-							aria-current={current === n.id ? "true" : undefined}
-							onClick={() => {
-								pinnedRef.current = true;
-								correctionRef.current = "auto";
-								setCurrent(n.id);
-							}}
-							className={cn(
-								"flex h-8 items-center rounded-md px-2.5 text-[13.5px] text-fg2 hover:bg-panel aria-[current=true]:bg-panel aria-[current=true]:font-medium aria-[current=true]:text-foreground",
-							)}
-						>
-							{n.label}
-						</a>
-					))}
-				</nav>
-				<div ref={sectionsRef} className="flex min-w-0 flex-col">
-					<ImageSection {...props} />
-					{activeOrgId !== null && sourceConfigured && (
-						<SourceSection
-							orgId={activeOrgId}
-							workspaceId={resource.workspaceId}
-							resourceId={resource.id}
-							environmentId={environmentId}
-							canWrite={canWrite}
-							managed={managed}
-						/>
-					)}
-					<CommandSection {...props} workspaceId={resource.workspaceId} />
-					<ScalingSection {...props} sizes={sizes} sectionRef={focus === "scaling" ? scrollToSection : undefined} />
-					<SizeSection {...props} sizes={sizes} />
-					<VariablesSection
-						workspaceId={resource.workspaceId}
-						resourceId={resource.id}
-						resourceSlug={resource.slug}
-						managed={managed}
-						deployed={regions.some(isDeployed)}
-						differingRegions={regionsWithDifferentVariables(regions)}
-						environmentId={environmentId}
-						draft={draft}
-						envQuery={envQuery}
-						canWrite={canWrite && !saving}
-						canReadWorkspace={canReadWorkspace}
-						onChange={change}
-					/>
-					<DeploymentSection {...props} />
-					<ObservabilitySection {...props} />
-					<NetworkingSection
-						{...props}
-						domains={domains}
-						appDomains={domainsQuery.data?.appDomains ?? []}
-						regions={regionsQuery.data?.regions ?? []}
-						served={served}
-						worker={worker}
-						onDomainsChanged={() => {
-							onSaved({
-								tone: "info",
-								title: "Domain updated",
-								message: "The running service uses it right away.",
-							});
+				<nav aria-label="Settings groups" className="flex flex-row flex-wrap gap-0.5 md:sticky md:top-18 md:flex-col">
+					<SearchInput
+						aria-label="Find a setting"
+						placeholder="Find a setting"
+						value={query}
+						className="mb-2.5 max-md:basis-full"
+						onChange={(e) => {
+							setQuery(e.target.value);
+						}}
+						onClear={() => {
+							setQuery("");
 						}}
 					/>
-					{showHealth && <HealthSection {...props} deployed={regions.some(isDeployed)} />}
-					<RegionsSection {...props} errors={errors} available={regionsQuery.data?.regions ?? []} />
-					<GeneralSection {...props} canWrite={canWrite && !saving} readOnlyId={READ_ONLY_ID} />
-					<SettingsBlock id="set-danger" title="Danger zone">
-						<DangerZone
-							title={
-								<>
-									Delete <InlineCode>{resource.name}</InlineCode>
-								</>
-							}
-							description={
-								managed ? (
-									<>
-										Deleting here causes drift with <InlineCode>loco.yaml</InlineCode>.
-									</>
-								) : (
-									"Removes it from every region, along with its domains and variables."
-								)
-							}
-							actionLabel="Delete resource"
-							blockedReason={canDelete ? null : NEEDS_ADMIN}
-							onAction={onDelete}
-						/>
-					</SettingsBlock>
-					{(count > 0 || saving) && (
+					{GROUP_IDS.map((id) => (
+						<button
+							key={id}
+							type="button"
+							aria-current={!searching && group === id ? "true" : undefined}
+							onClick={() => {
+								pickGroup(id);
+							}}
+							className="flex h-8 items-center rounded-md px-2.5 text-left text-[13.5px] text-fg2 hover:bg-panel aria-[current=true]:bg-panel aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+						>
+							{GROUPS[id].label}
+							{(groupChange[id].rows.size > 0 || groupChange[id].plain.length > 0) && (
+								<span role="img" aria-label="Unsaved changes" className="ml-auto size-[7px] rounded-full bg-warn" />
+							)}
+						</button>
+					))}
+				</nav>
+				<div className="flex min-w-0 flex-col">
+					{nothingMatches && <p className="m-0 text-fg3">No setting matches.</p>}
+					{GROUP_IDS.map((id) => (
+						<div key={id} id={`group-${id}`} hidden={!groupShown(id)} className="flex flex-col">
+							<h3 id={`group-${id}-title`} className="m-0 mt-1 mb-3 text-[18px] font-medium tracking-[-0.01em]">
+								{GROUPS[id].label}
+							</h3>
+							{id === "general" && (
+								<section
+									id={sectionId("general")}
+									aria-labelledby="group-general-title"
+									tabIndex={-1}
+									className="mb-6 flex flex-col gap-4 outline-none"
+									aria-describedby={saveErrors[sectionId("general")] === undefined ? undefined : "set-general-error"}
+								>
+									<SectionError id={sectionId("general")} />
+									<GeneralSection {...props} canWrite={canWrite && !saving} readOnlyId={READ_ONLY_ID} />
+								</section>
+							)}
+							{id === "danger" && (
+								<section id="set-danger" aria-labelledby="group-danger-title" className="mb-6">
+									<DangerZone
+										title={
+											<>
+												Delete <InlineCode>{resource.name}</InlineCode>
+											</>
+										}
+										description={
+											managed ? (
+												<>
+													Deleting here causes drift with <InlineCode>loco.yaml</InlineCode>.
+												</>
+											) : (
+												"Removes it from every region, along with its domains and variables."
+											)
+										}
+										actionLabel="Delete resource"
+										blockedReason={canDelete ? null : NEEDS_ADMIN}
+										onAction={onDelete}
+									/>
+								</section>
+							)}
+							{GROUPS[id].rows.length > 0 && (
+								<SettingsRows>
+									{rowsOf(id).map((row) => (
+										<SettingsRow
+											key={row}
+											hidden={!rowShown(id, row)}
+											id={sectionId(row)}
+											label={ROWS[row].label}
+											summary={summaries[row]}
+											unsaved={groupChange[id].rows.has(row)}
+											open={rowOpen(row)}
+											describedBy={saveErrors[sectionId(row)] === undefined ? undefined : `${sectionId(row)}-error`}
+											onToggle={() => {
+												setToggles({ scope, open: { ...toggled, [row]: !rowOpen(row) } });
+											}}
+										>
+											<SectionError id={sectionId(row)} />
+											{bodies[row]}
+										</SettingsRow>
+									))}
+								</SettingsRows>
+							)}
+						</div>
+					))}
+					{(changes.count > 0 || saving) && (
 						<SaveBar
-							count={count}
-							names={changes}
+							count={changes.count}
+							names={[changes.text]}
 							saveLabel={redeploys ? "Save & redeploy" : "Save"}
 							saving={saving}
 							disabledReason={disabledReason}
@@ -380,7 +491,11 @@ export function SettingsView({
 							}}
 							onSave={() => {
 								setTried(true);
-								if (errorCount > 0) return;
+								if (errorCount > 0) {
+									const failing = firstErrorRow(Object.keys(errors));
+									if (failing !== undefined) reveal(failing);
+									return;
+								}
 								confirmDomains();
 							}}
 						/>

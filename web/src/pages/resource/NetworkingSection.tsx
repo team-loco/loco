@@ -26,7 +26,7 @@ import { toastConnectError } from "@/lib/error-handler";
 import { domainCoverage } from "@/lib/app-domain";
 
 import { MANAGED_NOTICE_ID } from "./ManagedNotice";
-import { SettingsBlock, type SectionProps } from "./SettingsSections";
+import { SectionBody, type SectionProps } from "./SettingsSections";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -212,16 +212,16 @@ export function NetworkingSection({
 
 	if (worker) {
 		return (
-			<SettingsBlock id="set-net" title="Networking">
+			<SectionBody>
 				<span className="text-[12.5px] text-fg3">
 					This resource has no port, so it runs as a worker: it takes no traffic and has no domain or health check.
 				</span>
-			</SettingsBlock>
+			</SectionBody>
 		);
 	}
 
 	return (
-		<SettingsBlock id="set-net" title="Networking">
+		<SectionBody>
 			<div className="flex items-center justify-between gap-4">
 				<span className="flex flex-col gap-0.5">
 					<span className="text-[13.5px] font-medium">Public</span>
@@ -294,6 +294,6 @@ export function NetworkingSection({
 					<span className="text-[12.5px] text-fg3">Domain changes reach the running service right away.</span>
 				</div>
 			)}
-		</SettingsBlock>
+		</SectionBody>
 	);
 }

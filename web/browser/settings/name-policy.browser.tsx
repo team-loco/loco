@@ -15,7 +15,7 @@ test("renaming waits for the name lookup and rejects a case-insensitive duplicat
 			throw new ConnectError("resource not found", Code.NotFound);
 		},
 	});
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "general" });
 	const name = field("Name");
 	await expect.element(name).toHaveValue("Public Shop");
 	await name.fill("TAKEN NAME");
@@ -30,7 +30,7 @@ test("renaming waits for the name lookup and rejects a case-insensitive duplicat
 
 test("a name is checked by looking up its slug, never by listing the workspace", async () => {
 	const fixture = settingsFixture();
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "general" });
 	await field("Name").fill("Fresh Name");
 	await expect
 		.poll(() =>
@@ -52,7 +52,7 @@ test("a failed name lookup blocks saving and says so", async () => {
 			return { resource: fixture.state.resource };
 		},
 	});
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "general" });
 	await field("Name").fill("Another Name");
 	const save = page.getByRole("button", { name: "Save", exact: true });
 	await expect.element(save).toBeDisabled();
@@ -71,8 +71,8 @@ test("deployment policy validates seconds, reports server bounds and changes wit
 			return {};
 		},
 	});
-	await renderResource(fixture);
-	const section = page.getByRole("region", { name: "Deployment behavior", exact: true });
+	await renderResource(fixture, { group: "rollout" });
+	const section = page.getByRole("region", { name: "Restarts and timeout", exact: true });
 	await expect.element(section.getByRole("switch")).not.toBeInTheDocument();
 	const timeout = field("Deploy timeout");
 	const limit = field("Restart limit");

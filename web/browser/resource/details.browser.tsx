@@ -9,6 +9,7 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { openGroup } from "../fixture";
 import { renderResource, resourceFixture } from "./resource-fixture";
 import { SAVED } from "../github/github-fixture";
 import { WEST } from "../settings/settings-fixture";
@@ -267,6 +268,7 @@ test("managed spec closes back to its action and variables explain their read-on
 	await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
 	await expect.element(more()).toHaveFocus();
 	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
+	await openGroup("Environment");
 	const variables = page.getByRole("region", { name: /^Variables/ });
 	await expect
 		.element(variables)
@@ -282,7 +284,6 @@ test("managed spec closes back to its action and variables explain their read-on
 		await expect.element(field).toHaveAttribute("readonly");
 	}
 	await expect.element(variables.getByRole("button", { name: "Add", exact: true })).not.toBeInTheDocument();
-	expect(document.querySelector("#set-env-title > span")?.textContent).toMatch(/^\d+$/);
 	await variables.getByRole("link", { name: "Manage secrets in production", exact: true }).click();
 	expect(router.state.location.pathname).toBe("/org/org-1/wks/ws-1/secrets");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("production");
@@ -299,7 +300,7 @@ test("delete requires the exact name, trims confirmation and locks dismissal unt
 			return await retried.response;
 		},
 	});
-	const { router } = await renderResource(fixture, "&tab=settings");
+	const { router } = await renderResource(fixture, "&tab=settings&group=danger");
 	const remove = page.getByRole("button", { name: "Delete resource", exact: true });
 	await remove.click();
 	const dialog = page.getByRole("alertdialog", { name: "Delete Public Shop", exact: true });

@@ -2,6 +2,7 @@ import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { RegionAvailability, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { openGroup } from "../fixture";
 import { renderResource, settingsFixture, EAST, WEST } from "../settings/settings-fixture";
 
 function regionsFixture() {
@@ -20,7 +21,7 @@ function regionsFixture() {
 const toggle = (region: string) => page.getByRole("button", { name: `Run in ${region}`, exact: true });
 
 test("the last region remains keyboard reachable and cannot be removed until another is selected", async () => {
-	await renderResource(regionsFixture());
+	await renderResource(regionsFixture(), { group: "compute" });
 	await expect.element(toggle(EAST)).toBeEnabled();
 	await expect.element(toggle(WEST)).toHaveAttribute("aria-disabled", "true");
 	await expect.element(toggle(WEST)).toHaveAttribute("title", "A resource needs at least one region");
@@ -43,8 +44,9 @@ test("the last region remains keyboard reachable and cannot be removed until ano
 
 test("a region change mixed with an image edit explains the conflict and sends no mutation", async () => {
 	const fixture = regionsFixture();
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "compute" });
 	await toggle(EAST).click();
+	await openGroup("Source");
 	await page.getByRole("textbox", { name: "Tag or digest", exact: true }).fill("next");
 	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
 	await expect
@@ -61,14 +63,14 @@ test("a region with no cluster explains its unavailability", async () => {
 	fixture.api.on(ResourceService, {
 		listRegions: () => ({ regions: [{ region: EAST, availability: RegionAvailability.AVAILABLE }] }),
 	});
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "compute" });
 	await expect.element(toggle(WEST)).toMatchTextContent("No cluster in this region");
 });
 
 test("managed resources explain why region edits are disabled", async () => {
 	const fixture = regionsFixture();
 	fixture.state.resource.partial = "app";
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "compute" });
 	await expect
 		.element(page.getByRole("note").filter({ hasText: "Managed by loco.yaml. Change settings" }))
 		.toBeVisible();
@@ -79,7 +81,7 @@ test("never-deployed resources explain why region edits are disabled", async () 
 	const fixture = regionsFixture();
 	fixture.state.deployments = [];
 	fixture.state.resource.environmentStatuses = [];
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "compute" });
 	await expect
 		.element(page.getByText("Deploy this resource before adding regions", { exact: false }).first())
 		.toBeVisible();

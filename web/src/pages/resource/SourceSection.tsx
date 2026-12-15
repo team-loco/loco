@@ -33,7 +33,7 @@ import { KeyValues } from "@/pages/settings/parts";
 
 import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
 import { SourceFields } from "./SourceFields";
-import { SettingsBlock } from "./SettingsSections";
+import { SectionBody } from "./SettingsSections";
 import { useResourceBuilds } from "./useBuilds";
 
 const RECENT_BUILDS = 10;
@@ -72,9 +72,9 @@ export function SourceSection({
 
 	if (saved.isPending) {
 		return (
-			<SettingsBlock id="set-source" title="Source">
+			<SectionBody>
 				<Skeleton className="h-24 w-full" />
-			</SettingsBlock>
+			</SectionBody>
 		);
 	}
 	let body: ReactNode;
@@ -96,11 +96,7 @@ export function SourceSection({
 			/>
 		);
 	}
-	return (
-		<SettingsBlock id="set-source" title="Source" hint="Build this service from a repository on GitHub.">
-			{body}
-		</SettingsBlock>
-	);
+	return <SectionBody hint="Build this service from a repository on GitHub.">{body}</SectionBody>;
 }
 
 const SOURCE_DIALOG = parseAsStringLiteral(["edit"]).withOptions({ history: "replace" });
