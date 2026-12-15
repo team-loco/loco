@@ -9,6 +9,7 @@ import (
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -683,7 +684,12 @@ func TestAWarningShowsOnAHealthyRegion(t *testing.T) {
 	f.report(t, f.envID, f.clusterID, &agentv1.PlacementStatus{
 		Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1,
 		Replicas: readyReplicas(deployment, 1),
-		Problem:  &agentv1.ProblemReport{Reason: string(loco.ProblemBucketFull)},
+	})
+	full := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	f.report(t, f.envID, f.clusterID, &agentv1.PlacementStatus{
+		Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1,
+		Replicas: readyReplicas(deployment, 1),
+		Problem:  &agentv1.ProblemReport{Reason: string(loco.ProblemBucketFull), Since: timestamppb.New(full)},
 	})
 	f.assertProduction(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, wantRegion{
 		region: testRegion, status: resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY,
@@ -702,7 +708,8 @@ func TestAWarningShowsOnAHealthyRegion(t *testing.T) {
 	}
 	problems := listed.GetProblems()
 	if len(problems) != 1 || problems[0].GetMessage() != testBucketFullMessage ||
-		problems[0].GetSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING {
+		problems[0].GetSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING ||
+		!problems[0].GetSince().AsTime().Equal(full) {
 		t.Errorf("problems = %v, want the warning in %s", problems, testRegion)
 	}
 }

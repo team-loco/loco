@@ -22,7 +22,9 @@ import (
 // NULL. A problem with no since sorts after every one with a time.
 const environmentProblemsSQL = `WITH problems AS MATERIALIZED (
   SELECT s.resource_id, s.cluster_id, s.region, s.status, s.status_cause, s.placement_status,
-    s.status_since AS since, s.problem_severity AS severity, s.problem_level
+    -- A warning leaves the status as it was, so it started when its cluster reported it.
+    COALESCE(CASE WHEN s.problem_level = 'PROBLEM_SEVERITY_WARNING' THEN s.problem_since END, s.status_since) AS since,
+    s.problem_severity AS severity, s.problem_level
   FROM (` + regionStatusesSQL + `
     WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))
       AND ($11::uuid IS NULL OR i.resource_id = $11::uuid)) s

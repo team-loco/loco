@@ -88,6 +88,7 @@ type regionStatusRow struct {
 	DesiredReplicas      int32                 `db:"desired_replicas"`
 	Problem              []byte                `db:"problem"`
 	ProblemWarning       bool                  `db:"problem_warning"`
+	ProblemSince         *time.Time            `db:"problem_since"`
 	Placed               bool                  `db:"placed"`
 	PlacedDeploymentID   *uuid.UUID            `db:"placed_deployment_id"`
 	ReadyReplicas        int32                 `db:"ready_replicas"`
