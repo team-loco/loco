@@ -1529,9 +1529,11 @@ type ProblemReport struct {
 	Reason      string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
 	ReplicaName string                 `protobuf:"bytes,2,opt,name=replica_name,json=replicaName,proto3" json:"replica_name,omitempty"`
 	// The cause in plain words; empty when the reason says it all.
-	Detail        string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
-	Since         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=since,proto3" json:"since,omitempty"`
-	Facts         *v11.ProblemFacts      `protobuf:"bytes,5,opt,name=facts,proto3" json:"facts,omitempty"`
+	Detail string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	Since  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=since,proto3" json:"since,omitempty"`
+	Facts  *v11.ProblemFacts      `protobuf:"bytes,5,opt,name=facts,proto3" json:"facts,omitempty"`
+	// "warning" for a problem the placement keeps serving through, else "error".
+	Severity      string `protobuf:"bytes,6,opt,name=severity,proto3" json:"severity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1599,6 +1601,13 @@ func (x *ProblemReport) GetFacts() *v11.ProblemFacts {
 		return x.Facts
 	}
 	return nil
+}
+
+func (x *ProblemReport) GetSeverity() string {
+	if x != nil {
+		return x.Severity
+	}
+	return ""
 }
 
 type SyncResponse struct {
@@ -2853,13 +2862,14 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\brestarts\x18\x03 \x01(\x05R\brestarts\x12E\n" +
 	"\flast_restart\x18\x04 \x01(\v2\".loco.deployment.v1.ReplicaRestartR\vlastRestart\x12*\n" +
 	"\x02at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x18\n" +
-	"\arollout\x18\x06 \x01(\bR\arollout\"\xd6\x01\n" +
+	"\arollout\x18\x06 \x01(\bR\arollout\"\xf2\x01\n" +
 	"\rProblemReport\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12!\n" +
 	"\freplica_name\x18\x02 \x01(\tR\vreplicaName\x12 \n" +
 	"\x06detail\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06detail\x120\n" +
 	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x126\n" +
-	"\x05facts\x18\x05 \x01(\v2 .loco.deployment.v1.ProblemFactsR\x05facts\"\xc2\x03\n" +
+	"\x05facts\x18\x05 \x01(\v2 .loco.deployment.v1.ProblemFactsR\x05facts\x12\x1a\n" +
+	"\bseverity\x18\x06 \x01(\tR\bseverity\"\xc2\x03\n" +
 	"\fSyncResponse\x12,\n" +
 	"\x05apply\x18\x01 \x01(\v2\x14.loco.agent.v1.ApplyH\x00R\x05apply\x12/\n" +
 	"\x06delete\x18\x02 \x01(\v2\x15.loco.agent.v1.DeleteH\x00R\x06delete\x12<\n" +

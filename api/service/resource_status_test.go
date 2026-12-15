@@ -24,6 +24,8 @@ const (
 	testDesiredReplicas    = 2
 	testStatusMessage      = "A replica keeps restarting. Check its logs."
 	testFailureMessage     = "container exited with code 1"
+	testBucketFullMessage  = "Writes are paused because the bucket is over its size limit. Reads, lists and " +
+		"deletes still work, and writes resume a few minutes after deletes bring it back under the limit."
 )
 
 var testStatusNow = time.Date(2026, time.October, 11, 12, 0, 0, 0, time.UTC)
@@ -84,11 +86,12 @@ func TestRegionStatus(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		row     func() regionStatusRow
-		want    resourcev1.ResourceStatus
-		message string
-		detail  string
+		name     string
+		row      func() regionStatusRow
+		want     resourcev1.ResourceStatus
+		message  string
+		detail   string
+		severity resourcev1.ProblemSeverity
 	}{
 		{
 			name: "source build before placement",
@@ -204,6 +207,29 @@ func TestRegionStatus(t *testing.T) {
 			detail: testFailureMessage,
 		},
 		{
+			name: "bucket over its size limit keeps serving",
+			row: func() regionStatusRow {
+				row := regionRow(genDb.PlacementStatusRunning, 2, healthy)
+				row.Problem = []byte(`{"reason":"bucket_full","detail":"full","severity":"warning"}`)
+				row.ProblemSeverity = new(int32(warningSeverity))
+				return row
+			},
+			want:     healthy,
+			message:  testBucketFullMessage,
+			detail:   "full",
+			severity: resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING,
+		},
+		{
+			name: "crashed redeploy while the previous replicas still serve",
+			row: func() regionStatusRow {
+				row := regionRow(genDb.PlacementStatusCrashed, 2, healthy)
+				row.ProblemSeverity = new(int32(1))
+				return row
+			},
+			want:     healthy,
+			severity: resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR,
+		},
+		{
 			name:    "cluster that stopped heartbeating",
 			row:     clusterCause(statusCauseClusterSilent),
 			want:    unknown,
@@ -252,6 +278,9 @@ func TestRegionStatus(t *testing.T) {
 			}
 			if got.GetDetail() != tt.detail {
 				t.Errorf("detail = %q, want %q", got.GetDetail(), tt.detail)
+			}
+			if got.GetProblemSeverity() != tt.severity {
+				t.Errorf("problem severity = %s, want %s", got.GetProblemSeverity(), tt.severity)
 			}
 			ready := min(row.ReadyReplicas, row.DesiredReplicas)
 			if got.GetDesiredReplicas() != row.DesiredReplicas || got.GetReadyReplicas() != ready {

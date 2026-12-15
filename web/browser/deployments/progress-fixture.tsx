@@ -8,7 +8,13 @@ import {
 	PlacementStatus,
 	HealthCheckConfigSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ProblemSeverity,
+	ResourceSchema,
+	ResourceService,
+	ResourceStatus,
+	ResourceType,
+} from "@gen/loco/resource/v1/resource_pb";
 import { ObservabilityService, LogLevel } from "@gen/loco/observability/v1/observability_pb";
 import { dashboardApi, setup } from "../dashboard/dashboard-fixture";
 
@@ -169,7 +175,7 @@ export function progressFixture(
 						servingDeploymentId: previous.id,
 						lastGoodDeploymentId: previous.id,
 						status: failed ? ResourceStatus.DEGRADED : ResourceStatus.DEPLOYING,
-						hasProblem: failed,
+						problemSeverity: failed ? ProblemSeverity.ERROR : ProblemSeverity.UNSPECIFIED,
 						statusSince: timestampFromMs(at),
 						message: placement.problem?.message ?? "",
 						detail: placement.problem?.detail ?? "",

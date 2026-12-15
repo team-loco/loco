@@ -6,7 +6,7 @@ import { EventSchema, EventService } from "@gen/loco/event/v1/event_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
-import { ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ProblemSeverity, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { Resource } from "@/pages/Resource";
 import { Observability } from "@/pages/Observability";
@@ -167,7 +167,7 @@ test("a scoped unavailable resource still renders its last log lines", async () 
 								{
 									region: "us-ca-1",
 									status: ResourceStatus.UNAVAILABLE,
-									hasProblem: true,
+									problemSeverity: ProblemSeverity.ERROR,
 									desiredReplicas: 1,
 									message: "Back-off restarting failed container",
 								},

@@ -113,6 +113,9 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 				Facts:    problem.GetFacts(),
 				Severity: activityError,
 			}
+			if problem.GetSeverity() == string(loco.ProblemSeverityWarning) {
+				entry.Severity = activityWarn
+			}
 		}
 		entries = append(entries, entry)
 	}

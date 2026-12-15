@@ -85,6 +85,24 @@ func TestDiffRolloutProblemAndScale(t *testing.T) {
 	}
 }
 
+func TestDiffRolloutLogsAWarningProblemAsAWarning(t *testing.T) {
+	for _, tt := range []struct {
+		severity loco.ProblemSeverity
+		want     string
+	}{
+		{loco.ProblemSeverityWarning, activityWarn},
+		{loco.ProblemSeverityError, activityError},
+	} {
+		report := &agentv1.PlacementStatus{Problem: &agentv1.ProblemReport{
+			Reason: string(loco.ProblemBucketFull), Severity: string(tt.severity),
+		}}
+		entries := diffRollout(rolloutSnapshot{}, report)
+		if len(entries) != 1 || entries[0].Severity != tt.want {
+			t.Errorf("%s problem entries = %+v, want one %s entry", tt.severity, entries, tt.want)
+		}
+	}
+}
+
 func TestDiffRolloutPreviousGone(t *testing.T) {
 	previous := rolloutSnapshot{
 		Replicas: []*deploymentv1.Replica{

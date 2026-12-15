@@ -799,12 +799,15 @@ $$;
 
 -- +goose StatementBegin
 -- The severity of a region's problem, 0 the worst, or NULL when the region has none: unavailable
--- or degraded, then a failed or crashed placement, then a cluster Loco cannot trust.
-CREATE FUNCTION region_problem (status TEXT, placement placement_status) RETURNS INT LANGUAGE sql IMMUTABLE AS $$
+-- or degraded, then a failed or crashed placement, then a cluster Loco cannot trust, then a
+-- warning its cluster reports.
+CREATE FUNCTION region_problem (status TEXT, placement placement_status, warning BOOLEAN)
+RETURNS INT LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE
         WHEN status IN ('RESOURCE_STATUS_UNAVAILABLE', 'RESOURCE_STATUS_DEGRADED') THEN 0
         WHEN placement IN ('failed', 'crashed') THEN 1
         WHEN status = 'RESOURCE_STATUS_UNKNOWN' THEN 2
+        WHEN warning THEN 3
     END
 $$;
 -- +goose StatementEnd

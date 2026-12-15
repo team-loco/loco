@@ -17,6 +17,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -41,7 +42,7 @@ const (
 const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
       i.status_updated_at, i.last_heartbeat) AS status_since,
-    region_problem(s.status, i.placement_status) AS problem_severity
+    region_problem(s.status, i.placement_status, i.problem->>'severity' = 'warning') AS problem_severity
   FROM resource_region_inputs i
   CROSS JOIN LATERAL (
     SELECT region_status_cause(
@@ -244,7 +245,7 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		LastGoodDeploymentId: row.LastGoodDeploymentID,
 		PlacementStatus:      placementStatuses[row.PlacementStatus],
 		Status:               status,
-		HasProblem:           row.ProblemSeverity != nil,
+		ProblemSeverity:      problemSeverity(row.ProblemSeverity),
 	}
 	if row.StatusUpdatedAt != nil {
 		region.ReportedAt = timestamppb.New(*row.StatusUpdatedAt)
@@ -273,6 +274,21 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 	return region, nil
 }
 
+// warningSeverity is the severity region_problem gives a warning its cluster reports.
+const warningSeverity = 3
+
+// problemSeverity is the public severity of region_problem's severity.
+func problemSeverity(severity *int32) resourcev1.ProblemSeverity {
+	switch {
+	case severity == nil:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED
+	case *severity == warningSeverity:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING
+	default:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR
+	}
+}
+
 // regionCause is what a region's message explains its status from.
 type regionCause struct {
 	cause           string
@@ -283,7 +299,8 @@ type regionCause struct {
 }
 
 // regionMessage explains a region's status: its cluster, its unserved domains or its rollout's
-// problem; nil when nothing does.
+// problem; nil when nothing does. A healthy region shows only a failed placement's problem or a
+// warning.
 func regionMessage(c regionCause) (*regionExplanation, error) {
 	if message, ok := clusterCauseMessages[c.cause]; ok {
 		return &regionExplanation{message: message}, nil
@@ -295,13 +312,14 @@ func regionMessage(c regionCause) (*regionExplanation, error) {
 	if err := json.Unmarshal(c.problem, &problem); err != nil {
 		return nil, fmt.Errorf("decode stored rollout: %w", err)
 	}
-	if problem != nil && (c.status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
-		c.placement == genDb.PlacementStatusFailed) {
-		return &regionExplanation{
-			message: problemSentence(problem), detail: problem.GetDetail(), facts: problem.GetFacts(),
-		}, nil
+	servingWell := c.status == resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY &&
+		c.placement != genDb.PlacementStatusFailed
+	if problem == nil || servingWell && problem.GetSeverity() != string(loco.ProblemSeverityWarning) {
+		return nil, nil
 	}
-	return nil, nil
+	return &regionExplanation{
+		message: problemSentence(problem), detail: problem.GetDetail(), facts: problem.GetFacts(),
+	}, nil
 }
 
 // regionExplanation is why a region has its status: a sentence, and for a rollout problem its cause and numbers.

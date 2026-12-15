@@ -176,7 +176,8 @@ func TestListEnvironmentProblemsReportsWhatTheResourcePageShows(t *testing.T) {
 			Description: problem.GetDescription(), Region: region.GetRegion(), Status: region.GetStatus(),
 			PlacementStatus: region.GetPlacementStatus(), Message: region.GetMessage(), Since: region.GetStatusSince(),
 		}
-		if !proto.Equal(problem, want) || !region.GetHasProblem() {
+		if !proto.Equal(problem, want) ||
+			region.GetProblemSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR {
 			t.Errorf("problem %v, resource page shows %v", problem, region)
 		}
 	}
@@ -184,7 +185,8 @@ func TestListEnvironmentProblemsReportsWhatTheResourcePageShows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("healthy resource statuses: %v", err)
 	}
-	if region := problemRegion(healthy[f.ids[listSvc]], f.envID, testRegion); region == nil || region.GetHasProblem() {
+	if region := problemRegion(healthy[f.ids[listSvc]], f.envID, testRegion); region == nil ||
+		region.GetProblemSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED {
 		t.Errorf("healthy region = %v, want one without a problem", region)
 	}
 	lost := response.GetProblems()[len(response.GetProblems())-1]

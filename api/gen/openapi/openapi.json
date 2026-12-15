@@ -13865,6 +13865,11 @@
           "facts": {
             "title": "facts",
             "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
+          },
+          "severity": {
+            "type": "string",
+            "title": "severity",
+            "description": "\"warning\" for a problem the placement keeps serving through, else \"error\"."
           }
         },
         "title": "ProblemReport",
@@ -24486,6 +24491,16 @@
         "additionalProperties": false,
         "description": "OrgResource is a resource with the workspace that holds it."
       },
+      "loco.resource.v1.ProblemSeverity": {
+        "type": "string",
+        "title": "ProblemSeverity",
+        "enum": [
+          "PROBLEM_SEVERITY_UNSPECIFIED",
+          "PROBLEM_SEVERITY_ERROR",
+          "PROBLEM_SEVERITY_WARNING"
+        ],
+        "description": "ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. WARNING: the\n cluster reported a problem the region keeps serving through, such as a bucket over its size\n limit. ERROR: any other problem."
+      },
       "loco.resource.v1.QueryJobActivityRequest": {
         "type": "object",
         "properties": {
@@ -24694,10 +24709,10 @@
             "description": "Set for a job.",
             "$ref": "#/components/schemas/loco.resource.v1.JobRegionStatus"
           },
-          "hasProblem": {
-            "type": "boolean",
-            "title": "has_problem",
-            "description": "Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed\n placement, or unknown."
+          "problemSeverity": {
+            "title": "problem_severity",
+            "description": "Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or\n unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.",
+            "$ref": "#/components/schemas/loco.resource.v1.ProblemSeverity"
           },
           "detail": {
             "type": "string",

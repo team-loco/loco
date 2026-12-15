@@ -13,6 +13,7 @@ import {
 import type { Secret } from "@gen/loco/secret/v1/secret_pb";
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
+	ProblemSeverity,
 	ResourceStatus,
 	type EnvironmentStatus,
 	type RegionStatus,
@@ -127,7 +128,8 @@ export interface RegionProblem {
 
 export function regionProblem(region: RegionView): RegionProblem | undefined {
 	const status = region.status;
-	if (!status?.hasProblem) return undefined;
+	// A warning leaves the region serving, so it is no incident.
+	if (status?.problemSeverity !== ProblemSeverity.ERROR) return undefined;
 	const message = status.message ?? "";
 	const { detail, facts } = status;
 	switch (status.status) {

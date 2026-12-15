@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -354,26 +355,36 @@ func TestRegionProblemSQL(t *testing.T) {
 	tests := []struct {
 		status    status
 		placement genDb.PlacementStatus
+		warning   *bool
 		want      *int32
 	}{
-		{healthy, genDb.PlacementStatusRunning, nil},
-		{paused, genDb.PlacementStatusRunning, nil},
-		{deploying, genDb.PlacementStatusDeploying, nil},
-		{deploying, genDb.PlacementStatusPending, nil},
-		{unavailable, genDb.PlacementStatusRunning, new(int32(0))},
-		{degraded, genDb.PlacementStatusDegraded, new(int32(0))},
-		{unavailable, genDb.PlacementStatusFailed, new(int32(0))},
-		{healthy, genDb.PlacementStatusFailed, new(int32(1))},
-		{healthy, genDb.PlacementStatusCrashed, new(int32(1))},
-		{paused, genDb.PlacementStatusFailed, new(int32(1))},
-		{unknown, genDb.PlacementStatusCrashed, new(int32(1))},
-		{unknown, genDb.PlacementStatusRunning, new(int32(2))},
+		{healthy, genDb.PlacementStatusRunning, nil, nil},
+		{healthy, genDb.PlacementStatusRunning, new(false), nil},
+		{paused, genDb.PlacementStatusRunning, nil, nil},
+		{deploying, genDb.PlacementStatusDeploying, nil, nil},
+		{deploying, genDb.PlacementStatusPending, nil, nil},
+		{unavailable, genDb.PlacementStatusRunning, nil, new(int32(0))},
+		{degraded, genDb.PlacementStatusDegraded, nil, new(int32(0))},
+		{degraded, genDb.PlacementStatusDegraded, new(true), new(int32(0))},
+		{unavailable, genDb.PlacementStatusFailed, nil, new(int32(0))},
+		{healthy, genDb.PlacementStatusFailed, nil, new(int32(1))},
+		{healthy, genDb.PlacementStatusCrashed, nil, new(int32(1))},
+		{paused, genDb.PlacementStatusFailed, nil, new(int32(1))},
+		{unknown, genDb.PlacementStatusCrashed, nil, new(int32(1))},
+		{unknown, genDb.PlacementStatusRunning, nil, new(int32(2))},
+		{unknown, genDb.PlacementStatusRunning, new(true), new(int32(2))},
+		{healthy, genDb.PlacementStatusRunning, new(true), new(int32(warningSeverity))},
+		{deploying, genDb.PlacementStatusDeploying, new(true), new(int32(warningSeverity))},
 	}
 	for _, tt := range tests {
-		t.Run(tt.status.String()+"/"+string(tt.placement), func(t *testing.T) {
+		warning := "null"
+		if tt.warning != nil {
+			warning = strconv.FormatBool(*tt.warning)
+		}
+		t.Run(tt.status.String()+"/"+string(tt.placement)+"/"+warning, func(t *testing.T) {
 			var got *int32
-			err := pool.QueryRow(context.Background(), `SELECT region_problem($1, $2::placement_status)`,
-				tt.status.String(), string(tt.placement)).Scan(&got)
+			err := pool.QueryRow(context.Background(), `SELECT region_problem($1, $2::placement_status, $3)`,
+				tt.status.String(), string(tt.placement), tt.warning).Scan(&got)
 			if err != nil {
 				t.Fatalf("region problem: %v", err)
 			}

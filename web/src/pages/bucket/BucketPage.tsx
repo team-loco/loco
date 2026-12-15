@@ -48,7 +48,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 
 import { BucketSettingsView } from "./BucketSettings";
-import { dayLabel, failureMessage } from "./bucket-page";
+import { bucketNotice, dayLabel } from "./bucket-page";
 import { BucketCopyItems } from "./BucketCopyItems";
 import { Connection } from "./Connection";
 import { FactsStrip } from "./FactsStrip";
@@ -104,7 +104,7 @@ export function BucketPage({
 	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resource.id);
 	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resource.id);
 	const status = environmentStatus(resource, environmentId);
-	const failure = failureMessage(status);
+	const notice = bucketNotice(status);
 	const bucket = configuredBucket(resource, envId);
 	const domain = environmentDomain(resource, environmentId);
 	const address = bucketAddress(domain);
@@ -253,7 +253,11 @@ export function BucketPage({
 			)}
 			{tab !== "settings" && environmentId !== undefined && bucket !== undefined && (
 				<>
-					{failure !== null && <Notice tone="bad">{failure}</Notice>}
+					{notice !== null && (
+						<Notice tone={notice.tone} detail={notice.detail === "" ? undefined : notice.detail}>
+							{notice.message}
+						</Notice>
+					)}
 					<FactsStrip
 						region={bucket.region}
 						expire={describeRules(bucket.expiryRules)}
