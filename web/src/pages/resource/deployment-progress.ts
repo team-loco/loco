@@ -36,6 +36,12 @@ export function progressDeployments(regions: readonly RegionView[]) {
 	});
 }
 
+const STOPPED = new Set([DeploymentStatus.FAILED, DeploymentStatus.CRASHED, DeploymentStatus.CANCELED]);
+
+/**
+ * How long the headline's outcome took: until now while in flight, until it stopped for a failed,
+ * crashed or canceled deployment, and until it turned ready otherwise.
+ */
 export function deploymentElapsedMs(
 	deployment: Deployment,
 	nowMs: number,
@@ -44,7 +50,10 @@ export function deploymentElapsedMs(
 	const start = restart === undefined ? maybeTsMs(deployment.createdAt) : restart.startMs;
 	if (start === undefined) return undefined;
 	if (isInFlight(deployment.status)) return Math.max(0, nowMs - start);
-	const end = restart === undefined ? deploymentEndMs(deployment) : restart.endMs;
+	const stoppedMs = STOPPED.has(deployment.status)
+		? (maybeTsMs(deployment.completedAt) ?? maybeTsMs(deployment.updatedAt))
+		: undefined;
+	const end = restart === undefined ? (stoppedMs ?? deploymentEndMs(deployment)) : restart.endMs;
 	return end === undefined ? undefined : Math.max(0, end - start);
 }
 
