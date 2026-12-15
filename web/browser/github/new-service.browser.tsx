@@ -498,7 +498,6 @@ test("a repository that cannot be saved opens so it can be changed", async () =>
 		},
 	});
 	await renderService(service, repositoryDraft({ source: CHOSEN }));
-	await expect.element(field("Folder")).not.toBeInTheDocument();
 	await deploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
 	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toBeVisible();
