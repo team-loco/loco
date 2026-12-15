@@ -821,45 +821,6 @@ CREATE FUNCTION memory_bytes (quantity TEXT) RETURNS BIGINT LANGUAGE sql IMMUTAB
 $$;
 -- +goose StatementEnd
 
--- +goose StatementBegin
--- The placements of a deployment as the API returns them, ordered by region. A live placement is
--- one the region runs or is building, and reports the replicas the region's clusters last
--- reported, which include the previous version's while it rolls out.
-CREATE FUNCTION deployment_regions_json (deployment UUID) RETURNS JSONB LANGUAGE sql STABLE AS $$
-    SELECT COALESCE(jsonb_agg(jsonb_build_object(
-        'clusterId', dp.cluster_id,
-        'region', dp.region,
-        'desiredReplicas', dp.desired_replicas,
-        'status', dp.status,
-        'image', dp.image,
-        'startedAt', dp.started_at,
-        'completedAt', dp.completed_at,
-        'supersededBy', dp.superseded_by,
-        'previousDeploymentId', (
-            SELECT older.id FROM deployments older
-            JOIN deployment_regions odp ON odp.deployment_id = older.id
-            WHERE older.resource_id = d.resource_id AND older.environment_id = d.environment_id
-              AND odp.region = dp.region AND (older.created_at, older.id) < (d.created_at, d.id)
-            ORDER BY older.created_at DESC, older.id DESC LIMIT 1),
-        'live', l.live,
-        'currentRevision', dp.revision,
-        'rollout', dp.snapshot,
-        'observed', CASE WHEN NOT l.live THEN '[]'::jsonb ELSE COALESCE((
-            SELECT jsonb_path_query_array(jsonb_agg(o.replicas ORDER BY o.placement_id), '$[*][*]')
-            FROM placement_observations o
-            WHERE o.resource_id = d.resource_id AND o.environment_id = d.environment_id
-              AND o.region = dp.region), '[]'::jsonb) END
-    ) ORDER BY dp.region, dp.cluster_id), '[]'::jsonb)
-    FROM deployment_regions dp
-    JOIN deployments d ON d.id = dp.deployment_id
-    CROSS JOIN LATERAL (SELECT EXISTS (
-        SELECT 1 FROM live_regions l
-        WHERE l.resource_id = d.resource_id AND l.environment_id = d.environment_id
-          AND l.cluster_id = dp.cluster_id AND l.deployment_id = dp.deployment_id) AS live) l
-    WHERE dp.deployment_id = deployment
-$$;
--- +goose StatementEnd
-
 CREATE INDEX idx_placements_pending ON placements (cluster_id)
 WHERE
     applied_revision < desired_revision;
@@ -1027,7 +988,6 @@ FOR EACH ROW EXECUTE FUNCTION notify_placement_change();
 
 -- +goose Down
 DROP TABLE IF EXISTS registry_credentials;
-DROP FUNCTION IF EXISTS deployment_regions_json;
 DROP FUNCTION IF EXISTS memory_bytes;
 DROP FUNCTION IF EXISTS cpu_millicores;
 DROP FUNCTION IF EXISTS quantity_value;

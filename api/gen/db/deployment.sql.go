@@ -427,7 +427,6 @@ func (q *Queries) GetDeploymentResourceID(ctx context.Context, id uuid.UUID) (uu
 
 const getDeploymentView = `-- name: GetDeploymentView :one
 SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
-       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -443,7 +442,6 @@ type GetDeploymentViewRow struct {
 	Deployment    Deployment   `json:"deployment"`
 	ResourceType  ResourceType `json:"resourceType"`
 	ResourceName  string       `json:"resourceName"`
-	Placements    []byte       `json:"placements"`
 	RequestedBy   []byte       `json:"requestedBy"`
 	CanceledBy    []byte       `json:"canceledBy"`
 	CommitMessage string       `json:"commitMessage"`
@@ -480,7 +478,6 @@ func (q *Queries) GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeplo
 		&i.Deployment.Ready,
 		&i.ResourceType,
 		&i.ResourceName,
-		&i.Placements,
 		&i.RequestedBy,
 		&i.CanceledBy,
 		&i.CommitMessage,
@@ -639,6 +636,88 @@ func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uui
 	return items, nil
 }
 
+const listDeploymentRegionViews = `-- name: ListDeploymentRegionViews :many
+SELECT dp.deployment_id, dp.cluster_id, dp.region, COALESCE(dp.desired_replicas, 0)::int AS desired_replicas,
+       dp.status, dp.image, dp.started_at, dp.completed_at, dp.superseded_by, dp.revision, dp.snapshot,
+       -- A scalar subquery looks the previous deployment up per row; a join plans as a hash of every deployment.
+       (SELECT older.id FROM deployment_requests older
+        JOIN deployment_regions odp ON odp.deployment_id = older.id
+        WHERE older.resource_id = d.resource_id AND older.environment_id = d.environment_id
+          AND odp.region = dp.region AND (older.created_at, older.id) < (d.created_at, d.id)
+        ORDER BY older.created_at DESC, older.id DESC LIMIT 1) AS previous_deployment_id,
+       l.live,
+       -- l.live skips reading the observations of a region that is not live.
+       ARRAY(SELECT o.replicas FROM placement_observations o
+             WHERE l.live AND o.resource_id = d.resource_id AND o.environment_id = d.environment_id
+               AND o.region = dp.region
+             ORDER BY o.placement_id)::jsonb[] AS observed
+FROM deployment_regions dp
+JOIN deployment_requests d ON d.id = dp.deployment_id
+CROSS JOIN LATERAL (SELECT EXISTS (
+    SELECT 1 FROM live_regions l
+    WHERE l.resource_id = d.resource_id AND l.environment_id = d.environment_id
+      AND l.cluster_id = dp.cluster_id AND l.deployment_id = dp.deployment_id OFFSET 0) AS live) l
+WHERE dp.deployment_id = ANY($1::uuid[])
+ORDER BY dp.deployment_id, dp.region, dp.cluster_id
+`
+
+type ListDeploymentRegionViewsRow struct {
+	DeploymentID         uuid.UUID       `json:"deploymentId"`
+	ClusterID            uuid.UUID       `json:"clusterId"`
+	Region               string          `json:"region"`
+	DesiredReplicas      int32           `json:"desiredReplicas"`
+	Status               PlacementStatus `json:"status"`
+	Image                string          `json:"image"`
+	StartedAt            *time.Time      `json:"startedAt"`
+	CompletedAt          *time.Time      `json:"completedAt"`
+	SupersededBy         *uuid.UUID      `json:"supersededBy"`
+	Revision             int64           `json:"revision"`
+	Snapshot             []byte          `json:"snapshot"`
+	PreviousDeploymentID uuid.UUID       `json:"previousDeploymentId"`
+	Live                 bool            `json:"live"`
+	Observed             [][]byte        `json:"observed"`
+}
+
+// The regions of the deployments, each with the newest earlier deployment of its resource's environment
+// in that region (the nil UUID for none), whether the region runs or is building it, and while it does,
+// the replicas each placement of the region last reported, ordered by placement.
+// deployment_requests holds the resource, environment and creation time without the deployments view's status.
+// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
+func (q *Queries) ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error) {
+	rows, err := q.db.Query(ctx, listDeploymentRegionViews, deploymentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDeploymentRegionViewsRow
+	for rows.Next() {
+		var i ListDeploymentRegionViewsRow
+		if err := rows.Scan(
+			&i.DeploymentID,
+			&i.ClusterID,
+			&i.Region,
+			&i.DesiredReplicas,
+			&i.Status,
+			&i.Image,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.SupersededBy,
+			&i.Revision,
+			&i.Snapshot,
+			&i.PreviousDeploymentID,
+			&i.Live,
+			&i.Observed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDisplacedDeployments = `-- name: ListDisplacedDeployments :many
 SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
 WHERE d.id IN (
@@ -710,7 +789,6 @@ func (q *Queries) ListDisplacedDeployments(ctx context.Context, arg ListDisplace
 
 const listEnvironmentDeployments = `-- name: ListEnvironmentDeployments :many
 SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
-       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -759,7 +837,6 @@ type ListEnvironmentDeploymentsRow struct {
 	Deployment    Deployment   `json:"deployment"`
 	ResourceType  ResourceType `json:"resourceType"`
 	ResourceName  string       `json:"resourceName"`
-	Placements    []byte       `json:"placements"`
 	RequestedBy   []byte       `json:"requestedBy"`
 	CanceledBy    []byte       `json:"canceledBy"`
 	CommitMessage string       `json:"commitMessage"`
@@ -816,7 +893,6 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 			&i.Deployment.Ready,
 			&i.ResourceType,
 			&i.ResourceName,
-			&i.Placements,
 			&i.RequestedBy,
 			&i.CanceledBy,
 			&i.CommitMessage,
@@ -1027,7 +1103,6 @@ func (q *Queries) ListPlacedDeploymentsForRestart(ctx context.Context, arg ListP
 
 const listResourceDeployments = `-- name: ListResourceDeployments :many
 SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
-       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -1076,7 +1151,6 @@ type ListResourceDeploymentsRow struct {
 	Deployment    Deployment   `json:"deployment"`
 	ResourceType  ResourceType `json:"resourceType"`
 	ResourceName  string       `json:"resourceName"`
-	Placements    []byte       `json:"placements"`
 	RequestedBy   []byte       `json:"requestedBy"`
 	CanceledBy    []byte       `json:"canceledBy"`
 	CommitMessage string       `json:"commitMessage"`
@@ -1133,7 +1207,6 @@ func (q *Queries) ListResourceDeployments(ctx context.Context, arg ListResourceD
 			&i.Deployment.Ready,
 			&i.ResourceType,
 			&i.ResourceName,
-			&i.Placements,
 			&i.RequestedBy,
 			&i.CanceledBy,
 			&i.CommitMessage,

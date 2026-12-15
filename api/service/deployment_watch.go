@@ -125,38 +125,25 @@ func (s *DeploymentServer) readDeployment(
 ) (*deploymentv1.Deployment, []*deploymentv1.Activity, error) {
 	var deployment *deploymentv1.Deployment
 	var activity []*deploymentv1.Activity
-	err := pgx.BeginTxFunc(
-		ctx,
-		s.db,
-		pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
-		func(tx pgx.Tx) error {
-			q := genDb.New(tx)
-			row, err := q.GetDeploymentView(ctx, id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrDeploymentNotFound
-			}
-			if err != nil {
-				return fmt.Errorf("get deployment: %w", err)
-			}
-			deployment, err = deploymentToProto(row)
-			if err != nil {
-				return err
-			}
-			rows, err := q.ListDeploymentActivity(
-				ctx,
-				genDb.ListDeploymentActivityParams{
-					DeploymentID: id,
-					AfterSeq:     cursor,
-					PageSize:     deploymentActivityBatchSize + 1,
-				},
-			)
-			if err != nil {
-				return fmt.Errorf("read deployment activity: %w", err)
-			}
-			activity = activityToProto(rows)
-			return nil
-		},
-	)
+	err := readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+		var err error
+		if deployment, err = getDeployment(ctx, q, id); err != nil {
+			return err
+		}
+		rows, err := q.ListDeploymentActivity(
+			ctx,
+			genDb.ListDeploymentActivityParams{
+				DeploymentID: id,
+				AfterSeq:     cursor,
+				PageSize:     deploymentActivityBatchSize + 1,
+			},
+		)
+		if err != nil {
+			return fmt.Errorf("read deployment activity: %w", err)
+		}
+		activity = activityToProto(rows)
+		return nil
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -190,12 +177,13 @@ func isTerminalDeploymentStatus(status deploymentv1.DeploymentStatus) bool {
 		status == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED
 }
 
-// setPlacementRollout fills a placement's problem from its latest rollout and its replicas: the
-// cluster's latest report while the placement is live, the last snapshot otherwise.
+// setPlacementRollout sets a placement's problem from its rollout snapshot. Its replicas are those in
+// the region's latest reports, in order, while the placement is live, and the snapshot's otherwise.
 func setPlacementRollout(
 	placement *deploymentv1.DeploymentPlacement,
 	resourceID, buildID string,
-	data, observed []byte,
+	data []byte,
+	observed [][]byte,
 ) error {
 	var snapshot rolloutSnapshot
 	if err := json.Unmarshal(data, &snapshot); err != nil {
@@ -218,8 +206,12 @@ func setPlacementRollout(
 	}
 	if placement.GetLive() {
 		snapshot.Replicas = nil
-		if err := json.Unmarshal(observed, &snapshot.Replicas); err != nil {
-			return fmt.Errorf("decode observed rollout: %w", err)
+		for _, report := range observed {
+			var replicas []*deploymentv1.Replica
+			if err := json.Unmarshal(report, &replicas); err != nil {
+				return fmt.Errorf("decode observed rollout: %w", err)
+			}
+			snapshot.Replicas = append(snapshot.Replicas, replicas...)
 		}
 	}
 	placement.Replicas = snapshot.Replicas

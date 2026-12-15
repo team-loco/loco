@@ -105,34 +105,56 @@ func (s *DeploymentServer) GetDeploymentCancelImpact(
 	if !inFlight(deployment) {
 		return nil, errDeploymentFinished
 	}
-	placements, err := s.queries.ListDeploymentPlacements(ctx, deploymentID)
-	if err != nil {
-		return nil, fmt.Errorf("list deployment placements: %w", err)
-	}
 	finished := []*deploymentv1.FinishedRegion{}
-	for _, placement := range finishedPlacements(placements) {
-		region := &deploymentv1.FinishedRegion{Region: placement.Region}
-		previous, prevErr := s.queries.PreviousLiveDeploymentForCluster(
-			ctx,
-			genDb.PreviousLiveDeploymentForClusterParams{
-				DeploymentID: deploymentID, ClusterID: placement.ClusterID,
-			},
-		)
-		if prevErr != nil && !errors.Is(prevErr, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("find previous deployment in %s: %w", placement.Region, prevErr)
+	err = readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+		placements, readErr := q.ListDeploymentPlacements(ctx, deploymentID)
+		if readErr != nil {
+			return fmt.Errorf("list deployment placements: %w", readErr)
 		}
-		if prevErr == nil {
-			view, viewErr := s.queries.GetDeploymentView(ctx, previous.ID)
-			if viewErr != nil {
-				return nil, fmt.Errorf("get previous deployment %s: %w", previous.ID, viewErr)
+		var withPrevious []regionPrevious
+		for _, placement := range finishedPlacements(placements) {
+			region := &deploymentv1.FinishedRegion{Region: placement.Region}
+			previous, prevErr := q.PreviousLiveDeploymentForCluster(
+				ctx,
+				genDb.PreviousLiveDeploymentForClusterParams{
+					DeploymentID: deploymentID, ClusterID: placement.ClusterID,
+				},
+			)
+			if prevErr != nil && !errors.Is(prevErr, pgx.ErrNoRows) {
+				return fmt.Errorf("find previous deployment in %s: %w", placement.Region, prevErr)
 			}
-			if region.Previous, viewErr = deploymentToProto(view); viewErr != nil {
-				return nil, viewErr
+			if prevErr == nil {
+				view, viewErr := q.GetDeploymentView(ctx, previous.ID)
+				if viewErr != nil {
+					return fmt.Errorf("get previous deployment %s: %w", previous.ID, viewErr)
+				}
+				withPrevious = append(withPrevious, regionPrevious{region: region, view: view})
 			}
+			finished = append(finished, region)
 		}
-		finished = append(finished, region)
+		views := make([]genDb.GetDeploymentViewRow, len(withPrevious))
+		for i, pair := range withPrevious {
+			views[i] = pair.view
+		}
+		previousDeployments, readErr := deploymentsToProto(ctx, q, views)
+		if readErr != nil {
+			return readErr
+		}
+		for i, pair := range withPrevious {
+			pair.region.Previous = previousDeployments[i]
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &deploymentv1.GetDeploymentCancelImpactResponse{FinishedRegions: finished}, nil
+}
+
+// regionPrevious is a finished region and the view row of the deployment it ran before.
+type regionPrevious struct {
+	region *deploymentv1.FinishedRegion
+	view   genDb.GetDeploymentViewRow
 }
 
 // inFlight is whether a deployment can still be canceled: building, deploying, or serving without

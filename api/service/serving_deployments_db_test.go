@@ -150,11 +150,7 @@ FOR EACH ROW EXECUTE FUNCTION reject_observation();`); err != nil {
 
 func assertServingDeployments(t *testing.T, f *deployFixture, desired uuid.UUID, want ...uuid.UUID) {
 	t.Helper()
-	row, err := f.queries.GetDeploymentView(t.Context(), desired)
-	if err != nil {
-		t.Fatal(err)
-	}
-	deployment, err := deploymentToProto(row)
+	deployment, err := getDeployment(t.Context(), f.queries, desired)
 	if err != nil {
 		t.Fatal(err)
 	}
