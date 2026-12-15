@@ -56,7 +56,7 @@ export function useDeployEvents(
 			let boundary = "";
 			void followEvents(
 				async function* (cursor, signal) {
-					if (cursor === "" && boundary === "") {
+					if (boundary === "") {
 						boundary = (await client.listEvents({ ...scope, pageSize: 1 }, { signal })).streamCursor;
 						if (catchUp) refetch([]);
 					}
