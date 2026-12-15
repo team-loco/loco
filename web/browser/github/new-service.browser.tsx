@@ -37,6 +37,8 @@ function fixture() {
 	return base;
 }
 
+const summary = () => page.getByRole("button", { name: /^Repository\s*acme\/web/ });
+
 function repositoryDraft(edits: Draft["edits"] = {}): Draft {
 	return { ...makeDraft(), image: "", edits: { source: EMPTY_SOURCE, isPublic: false, port: "8080", ...edits } };
 }
@@ -60,8 +62,8 @@ test("Repository picks the repository in the dialog, names the service after it 
 	await expect.element(field("Name")).toHaveValue("web");
 	await ask.getByRole("button", { name: "Continue", exact: true }).click();
 	await expect.element(page.getByRole("dialog", { name: "web", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Repository", exact: true })).toHaveTextContent("acme/web");
-	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toHaveTextContent("main");
+	await expect.element(summary()).toMatchTextContent("acme/web on main");
+	await expect.element(field("Folder")).not.toBeInTheDocument();
 });
 
 test("the dialog keeps the chosen repository and name when it is opened again at the same address", async () => {
@@ -450,4 +452,44 @@ test("clicking the field's label closes the open repository list instead of reop
 	await expect.element(page.getByRole("option", { name: /acme\/web/ })).toBeVisible();
 	await page.getByRole("group").getByText("Repository", { exact: true }).click();
 	await expect.element(page.getByRole("option", { name: /acme\/web/ })).not.toBeInTheDocument();
+});
+
+test("a draft whose repository was chosen in the dialog shows it collapsed and opens it to edit", async () => {
+	const { api } = await renderService(fixture(), repositoryDraft({ source: CHOSEN }));
+	await expect.element(summary()).toMatchTextContent("acme/web on main");
+	await expect.element(field("Folder")).not.toBeInTheDocument();
+	await summary().click();
+	await expect.element(field("Folder")).toBeVisible();
+	const branch = page.getByRole("button", { name: "Branch", exact: true });
+	await branch.click();
+	await page.getByRole("option", { name: "dev" }).click();
+	await expect.element(summary()).toMatchTextContent("acme/web on dev");
+	await deploy().click();
+	await expect.poll(() => api.requests(GitHubService, "setSource")).toMatchObject([{ branch: "dev" }]);
+});
+
+test("a draft without a complete repository shows the fields open", async () => {
+	await renderService(fixture(), repositoryDraft());
+	await expect.element(field("Folder")).toBeVisible();
+});
+
+test("a draft whose folder is invalid shows the fields open with the problem", async () => {
+	await renderService(fixture(), repositoryDraft({ source: { ...CHOSEN, folder: "/x" } }));
+	await expect.element(field("Folder")).toBeVisible();
+	await deploy().click();
+	await expect.element(page.getByText("The folder must be relative to the repository").first()).toBeVisible();
+});
+
+test("a repository that cannot be saved opens so it can be changed", async () => {
+	const service = fixture();
+	service.api.on(GitHubService, {
+		setSource: () => {
+			throw new ConnectError("branch main does not exist", Code.NotFound);
+		},
+	});
+	await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await expect.element(field("Folder")).not.toBeInTheDocument();
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
+	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toBeVisible();
 });
