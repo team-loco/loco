@@ -50,6 +50,7 @@
 		visibility 0s 200ms;
 }
 .srow-u {
+	grid-column: -3;
 	padding: 0 7px;
 	border: 1px solid color-mix(in oklch, var(--warn) 45%, transparent);
 	border-radius: 5px;
@@ -59,6 +60,7 @@
 	line-height: 18px;
 }
 .srow-c {
+	grid-column: -2;
 	display: flex;
 	color: var(--fg3);
 	transition: transform 0.15s;
