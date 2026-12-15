@@ -141,7 +141,10 @@ export function SettingsView({
 	const toggled = toggles.scope === scope ? toggles.open : {};
 	const rowOpen = (row: RowId) => toggled[row] ?? (linked?.only === undefined || linked.only === row);
 	const [query, setQuery] = useState("");
-	const [revealed, setRevealed] = useState<{ id: string; count: number } | null>(null);
+	// A link to one row brings it into view when the page opens.
+	const [revealed, setRevealed] = useState<{ id: string; count: number } | null>(() =>
+		linked?.only === undefined ? null : { id: sectionId(linked.only), count: 1 },
+	);
 	const [tried, setTried] = useState(false);
 	const [confirming, setConfirming] = useState<"internal" | null>(null);
 	const regionsQuery = useQuery(listRegions, { environmentId }, { enabled: canReadWorkspace && environmentId !== "" });

@@ -115,3 +115,9 @@ test("a failing field in another group takes the user to it when saving", async 
 	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
 	await expect.element(page.getByText("A whole number from 0 to 100", { exact: true })).toBeVisible();
 });
+
+test("a linked row is brought into view", async () => {
+	await page.viewport(1280, 500);
+	await renderResource(settingsFixture(), { route: `${base}&tab=settings&set=size` });
+	await expect.element(row("Size")).toBeInViewport();
+});
