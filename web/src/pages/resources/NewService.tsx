@@ -692,9 +692,6 @@ function ServiceForm({
 	const [scalingOpen, setScalingOpen] = useState(false);
 	const [sizeOpen, setSizeOpen] = useState(false);
 	const [varsOpen, setVarsOpen] = useState(false);
-	const [sourceOpen, setSourceOpen] = useState(
-		() => edits.source !== undefined && firstSourceError(sourceErrors(edits.source)) !== null,
-	);
 
 	const selected = draftRegions(draft, regions, defaultRegion);
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
@@ -726,6 +723,7 @@ function ServiceForm({
 	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
+	const [sourceOpen, setSourceOpen] = useState(errors.source !== null);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
 	const apiError = (field: ApiField) => (deployError?.field?.field === field ? deployError.field.message : null);
 	const subdomainError =
@@ -744,7 +742,7 @@ function ServiceForm({
 			onSubmit={(e) => {
 				e.preventDefault();
 				onTry();
-				if (edits.source !== undefined && firstSourceError(sourceErrors(edits.source)) !== null) setSourceOpen(true);
+				if (errors.source !== null) setSourceOpen(true);
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);

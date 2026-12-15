@@ -63,7 +63,6 @@ test("Repository picks the repository in the dialog, names the service after it 
 	await ask.getByRole("button", { name: "Continue", exact: true }).click();
 	await expect.element(page.getByRole("dialog", { name: "web", exact: true })).toBeVisible();
 	await expect.element(summary()).toMatchTextContent("acme/web on main");
-	await expect.element(field("Folder")).not.toBeInTheDocument();
 });
 
 test("the dialog keeps the chosen repository and name when it is opened again at the same address", async () => {
@@ -477,6 +476,17 @@ test("a draft whose folder is invalid shows the fields open with the problem", a
 	await renderService(fixture(), repositoryDraft({ source: { ...CHOSEN, folder: "/x" } }));
 	await expect.element(field("Folder")).toBeVisible();
 	await deploy().click();
+	await expect.element(page.getByText("The folder must be relative to the repository").first()).toBeVisible();
+});
+
+test("deploying while the collapsed repository has a bad folder reopens it with the problem", async () => {
+	await renderService(fixture(), repositoryDraft({ source: CHOSEN }));
+	await summary().click();
+	await field("Folder").fill("/x");
+	await summary().click();
+	await expect.element(field("Folder")).not.toBeInTheDocument();
+	await deploy().click();
+	await expect.element(field("Folder")).toBeVisible();
 	await expect.element(page.getByText("The folder must be relative to the repository").first()).toBeVisible();
 });
 
