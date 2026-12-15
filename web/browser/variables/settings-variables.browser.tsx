@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
-import { discard, field, renderResource, saveAndWait, settingsFixture } from "../settings/settings-fixture";
+import { addTo, discard, field, renderResource, saveAndWait, settingsFixture } from "../settings/settings-fixture";
 
 const variables = () => page.getByRole("region", { name: /^Variables/ });
 const value = (name: string) => page.getByLabelText(`Value of ${name}`, { exact: true });
@@ -94,7 +94,8 @@ test("variables validate new rows, choose resource references and reconcile save
 	});
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec.value?.env).toEqual(env);
 	await expect.element(variables().getByText("new", { exact: true })).not.toBeInTheDocument();
-	await field("Command").fill("/serve");
+	await addTo("Command").click();
+	await field("Command 1").fill("/serve");
 	await saveAndWait();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec).toMatchObject({
 		case: "service",

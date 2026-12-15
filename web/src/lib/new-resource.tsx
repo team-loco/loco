@@ -46,8 +46,8 @@ export interface NewResourceForm {
 	port: string;
 	vars: EnvRow[];
 	health: HealthForm;
-	command: string;
-	args: string;
+	command: string[];
+	args: string[];
 }
 
 export interface FormErrors {
@@ -60,6 +60,7 @@ export interface FormErrors {
 	scaling: string | null;
 	healthPath: string | null;
 	healthTimeout: string | null;
+	command: string | null;
 }
 
 export type ApiField =
@@ -70,16 +71,9 @@ export interface ApiFieldError {
 	message: string;
 }
 
-const LINE_BREAK_RE = /\r?\n/;
-
-/** The entries of a command or args field: one per line, blank lines left out, each kept as typed. */
-export function commandEntries(text: string): string[] {
-	return text.split(LINE_BREAK_RE).filter((line) => line.trim() !== "");
-}
-
-/** The text a command or args field shows for a list: one entry per line. */
-export function commandText(entries: readonly string[]): string {
-	return entries.join("\n");
+/** The error for a command with an empty entry; the API accepts empty arguments but not an empty command entry. */
+export function commandError(command: readonly string[]): string | null {
+	return command.includes("") ? "A command entry can't be empty" : null;
 }
 
 /** The name an image suggests before any clash is resolved. */
@@ -183,6 +177,7 @@ export function validateForm(
 		scaling: scalingError(form, replicaLimit),
 		healthPath: form.health.enabled && form.health.path.trim() === "" ? "Needs a path" : null,
 		healthTimeout: !checksHealth(form.health) ? null : healthTimeoutError(form.health.interval, form.health.timeout),
+		command: commandError(form.command),
 	};
 }
 
@@ -242,13 +237,14 @@ export function firstError(errors: FormErrors): ReactNode {
 		errors.scaling,
 		errors.healthPath,
 		errors.healthTimeout,
+		errors.command,
 	];
 	return ordered.find((e) => e !== null) ?? null;
 }
 
 /** The start command as one line, or "Image default" when neither field is set. */
 export function commandSummary(value: Pick<NewResourceForm, "command" | "args">): string {
-	const words = [...commandEntries(value.command), ...commandEntries(value.args)];
+	const words = [...value.command, ...value.args];
 	return words.length === 0 ? "Image default" : words.join(" ");
 }
 

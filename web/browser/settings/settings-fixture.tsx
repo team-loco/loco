@@ -257,6 +257,8 @@ export async function renderResource(
 }
 
 export const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+export const shown = (group: string) => page.getByRole("group", { name: group, exact: true });
+export const addTo = (group: string) => shown(group).getByRole("button", { name: "Add" });
 export const discard = () => page.getByRole("button", { name: "Discard", exact: true });
 export const save = () => page.getByRole("button", { name: "Save & redeploy", exact: true });
 export async function saveAndWait() {

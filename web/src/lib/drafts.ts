@@ -26,6 +26,10 @@ export function draftsKey(orgId: string, workspaceId: string, environmentId: str
 	return `${KEY_PREFIX}:${orgId}:${workspaceId}:${environmentId}`;
 }
 
+function isEntries(value: unknown): boolean {
+	return value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
+}
+
 function isDraft(value: unknown): value is Draft {
 	if (typeof value !== "object" || value === null) return false;
 	const d = value as Record<string, unknown>;
@@ -36,7 +40,9 @@ function isDraft(value: unknown): value is Draft {
 		typeof d["slug"] === "string" &&
 		typeof d["createdMs"] === "number" &&
 		typeof d["edits"] === "object" &&
-		d["edits"] !== null
+		d["edits"] !== null &&
+		isEntries((d["edits"] as Record<string, unknown>)["command"]) &&
+		isEntries((d["edits"] as Record<string, unknown>)["args"])
 	);
 }
 

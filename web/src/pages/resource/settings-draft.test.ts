@@ -277,16 +277,16 @@ describe("planSave", () => {
 	});
 
 	test("sets and clears the command and args in every running region", () => {
-		const set = plan({ command: "/http-echo", args: "-text=hello world\n\n-listen=:8080\n" });
+		const set = plan({ command: ["/http-echo"], args: ["-text=hello world", "", "-listen=:8080"] });
 		expect(set.flatMap((d) => d.regions)).toEqual([EAST, WEST]);
 		for (const d of set) {
 			const svc = getServiceSpec(create(DeploymentSchema, { spec: d.spec }));
 			expect(svc?.command).toEqual(["/http-echo"]);
-			expect(svc?.args).toEqual(["-text=hello world", "-listen=:8080"]);
+			expect(svc?.args).toEqual(["-text=hello world", "", "-listen=:8080"]);
 		}
-		expect(changeCount({ command: "/http-echo", args: "-text=hello world" }, base)).toBe(2);
-		expect(changeCount({ args: "\n  \n" }, base)).toBe(0);
-		expect(plan({ args: "\n" })).toEqual([]);
+		expect(changeCount({ command: ["/http-echo"], args: ["-text=hello world"] }, base)).toBe(2);
+		expect(changeCount({ args: [""] }, base)).toBe(1);
+		expect(plan({ args: [] })).toEqual([]);
 
 		const withArgs = regions.map((r) => {
 			const current = deployment(r.name, r.name);
@@ -295,8 +295,8 @@ describe("planSave", () => {
 			return region(r.name, current);
 		});
 		const argsBase = baseline("shop", "shop", "", withArgs, [EAST, WEST], true, defaults, POLICY);
-		expect(argsBase.args).toBe("-text=hello");
-		const cleared = planWith(withArgs, { args: "" }, argsBase);
+		expect(argsBase.args).toEqual(["-text=hello"]);
+		const cleared = planWith(withArgs, { args: [] }, argsBase);
 		expect(cleared.map((d) => getServiceSpec(create(DeploymentSchema, { spec: d.spec }))?.args)).toEqual([[], []]);
 	});
 

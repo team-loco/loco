@@ -24,8 +24,7 @@ import {
 	IMAGE_RE,
 	type HealthForm,
 	healthCheckSpec,
-	commandEntries,
-	commandText,
+	commandError,
 	healthTimeoutError,
 	portRangeError,
 	scalingError,
@@ -121,8 +120,8 @@ export interface SettingsDraft {
 	port?: string;
 	/** The pending health check edit, kept until the user reverts it, discards it or it saves. */
 	health?: HealthEdit | undefined;
-	command?: string;
-	args?: string;
+	command?: string[];
+	args?: string[];
 	regions?: Record<string, boolean>;
 	/** New variables in the order they were added. */
 	added?: AddedVariable[];
@@ -155,8 +154,8 @@ export interface Baseline {
 	healthDefaultDelay: number;
 	/** Whether the resource stores a check that deployments without one inherit. */
 	healthStored: boolean;
-	command: string;
-	args: string;
+	command: string[];
+	args: string[];
 	scaling: Record<string, Scaling>;
 	regions: Record<string, boolean>;
 	isPublic: boolean;
@@ -217,8 +216,8 @@ export function baseline(
 		},
 		healthDefaultDelay: defaults.healthCheck?.initialDelaySeconds ?? 0,
 		healthStored: storedHealth !== undefined,
-		command: commandText(svc?.command ?? []),
-		args: commandText(svc?.args ?? []),
+		command: svc?.command ?? [],
+		args: svc?.args ?? [],
 		scaling: Object.fromEntries(
 			deployed.map((r) => {
 				const spec = regionTarget(r.current === undefined ? undefined : getServiceSpec(r.current), r.name);
@@ -276,6 +275,10 @@ const HEALTH_FIELDS = [
 
 type HealthErrorKey = (typeof HEALTH_FIELDS)[number][1];
 
+function sameEntries(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((entry, i) => entry === b[i]);
+}
+
 const COMMAND_KEYS = ["command", "args"] as const;
 
 function differs(a: string, b: string): boolean {
@@ -315,12 +318,6 @@ export function changeNames(draft: SettingsDraft, base: Baseline): string[] {
 	if (next.observability.injectOtel !== base.observability.injectOtel) names.push("Configure SDK environment");
 	if (differs(next.observability.traceSampling, base.observability.traceSampling)) names.push("Trace sampling");
 	return names;
-}
-
-function sameEntries(a: string, b: string): boolean {
-	const left = commandEntries(a);
-	const right = commandEntries(b);
-	return left.length === right.length && left.every((entry, i) => entry === right[i]);
 }
 
 /** The pending health check edit, named against the baseline it started from. */
@@ -386,6 +383,7 @@ export const LIVE_ERROR_KEYS = [
 	"maxRestarts",
 	"deployTimeout",
 	"traceSampling",
+	"command",
 ] as const;
 
 function percent(value: string): boolean {
@@ -408,6 +406,8 @@ export function validateDraft(
 ): DraftErrors {
 	const next = resolved(draft, base);
 	const errors: DraftErrors = {};
+	const commandProblem = commandError(next.command);
+	if (commandProblem !== null) errors.command = commandProblem;
 	for (const [region, scaling] of Object.entries(draft.scaling ?? {})) {
 		const error = scalingError(scaling, replicaLimit);
 		if (error !== null) errors[`scaling.${region}`] = error;
@@ -522,8 +522,8 @@ function applyDraft(
 	if (draft.health !== undefined && svc.port !== undefined)
 		svc.healthCheck = intendedHealth(draft.health, svc.healthCheck, base.healthDefaultDelay);
 	if (variablesChanged(draft)) svc.env = env;
-	if (draft.command !== undefined) svc.command = commandEntries(want.command);
-	if (draft.args !== undefined) svc.args = commandEntries(want.args);
+	if (draft.command !== undefined) svc.command = want.command;
+	if (draft.args !== undefined) svc.args = want.args;
 	return next;
 }
 

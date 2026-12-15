@@ -16,9 +16,7 @@ import {
 	healthCheckSpec,
 	scalingSpec,
 	imageError,
-	commandEntries,
 	commandSummary,
-	commandText,
 	mergeEnv,
 	nameFromImage,
 	portRangeError,
@@ -49,8 +47,8 @@ const form: NewResourceForm = {
 		{ id: "2", key: "ON", value: "yes: really" },
 	],
 	health: { enabled: true, path: "/healthz", interval: "10", timeout: "3", failAfter: "5" },
-	command: "",
-	args: "-listen=:8080\n-text=hello, world\n\n",
+	command: [],
+	args: ["-listen=:8080", "", "-text=hello, world"],
 };
 
 const row = (key: string, value: string, id = key): EnvRow => ({ id, key, value });
@@ -119,6 +117,8 @@ test("portRangeError accepts 1 through 65535 and rejects the rest", () => {
 test("validateForm rejects a port outside 1 through 65535", () => {
 	expect(validateForm({ ...form, port: "70000" }, "available", 10).port).toBe("Use a port from 1 to 65535");
 	expect(validateForm({ ...form, port: "0" }, "available", 10).port).toBe("Use a port from 1 to 65535");
+	expect(validateForm({ ...form, command: [""] }, "available", 10).command).toBe("A command entry can't be empty");
+	expect(validateForm({ ...form, args: [""] }, "available", 10).command).toBeNull();
 	expect(firstError(validateForm({ ...form, port: "0" }, "available", 10))).toBe("Use a port from 1 to 65535");
 });
 
@@ -204,19 +204,8 @@ test("apiFieldError maps a validation violation to the field it names", () => {
 });
 
 test("commandSummary joins the entries or names the image default", () => {
-	expect(commandSummary({ command: "", args: "" })).toBe("Image default");
-	expect(commandSummary({ command: "/http-echo", args: "-text=hi\n" })).toBe("/http-echo -text=hi");
-});
-
-test("commandEntries keeps one entry per line as typed", () => {
-	expect(commandEntries("")).toEqual([]);
-	expect(commandEntries("/bin/sh\r\n-c\n\n  \nexec app --name 'a b'\n")).toEqual([
-		"/bin/sh",
-		"-c",
-		"exec app --name 'a b'",
-	]);
-	expect(commandEntries(" -v ")).toEqual([" -v "]);
-	expect(commandEntries(commandText(["-text=a, b", "$(PORT)"]))).toEqual(["-text=a, b", "$(PORT)"]);
+	expect(commandSummary({ command: [], args: [] })).toBe("Image default");
+	expect(commandSummary({ command: ["/http-echo"], args: ["-text=hi"] })).toBe("/http-echo -text=hi");
 });
 
 test("imageError asks for an image reference before the drawer opens", () => {

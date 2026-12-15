@@ -42,6 +42,15 @@ describe("parseDrafts", () => {
 		expect(parseDrafts({ id: "a" })).toEqual([]);
 	});
 
+	test("drops a draft whose command or arguments are not lists of entries", () => {
+		const stored = [
+			{ ...draft("a"), edits: { command: ["/serve"], args: ["-c", ""] } },
+			{ ...draft("b"), edits: { command: "/serve" } },
+			{ ...draft("c"), edits: { args: "-c" } },
+		];
+		expect(parseDrafts(stored).map((d) => d.id)).toEqual(["a"]);
+	});
+
 	test("drops entries that are not drafts", () => {
 		expect(parseDrafts([draft("a"), { id: "b" }, null, 3])).toEqual([draft("a")]);
 	});

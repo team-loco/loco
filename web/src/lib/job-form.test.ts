@@ -10,8 +10,8 @@ const valid: JobSettings = {
 	regions: ["us-west"],
 	cpu: "250m",
 	memory: "256Mi",
-	command: "",
-	args: "",
+	command: [],
+	args: [],
 	retries: "2",
 	timeoutSeconds: "3600",
 };
@@ -19,6 +19,10 @@ const valid: JobSettings = {
 describe("jobSettingsErrors", () => {
 	test("accepts scheduled and manual forms", () => {
 		expect(jobSettingsErrors(valid, limits)).toEqual({});
+		expect(jobSettingsErrors({ ...valid, command: ["/run", ""] }, limits)).toEqual({
+			command: "A command entry can't be empty",
+		});
+		expect(jobSettingsErrors({ ...valid, args: [""] }, limits)).toEqual({});
 		expect(jobSettingsErrors({ ...valid, schedule: "" }, limits)).toEqual({});
 	});
 
