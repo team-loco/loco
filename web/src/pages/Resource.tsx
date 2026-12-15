@@ -58,10 +58,10 @@ import {
 	focusRegion,
 	isDeployed,
 	metricsPending,
-	problemRegionOf,
-	regionProblem,
 	useResourceData,
 	type ModalState,
+	type RegionProblem,
+	type RegionView,
 	type Notice,
 } from "@/pages/resource/model";
 import { MetricsPanel } from "@/pages/resource/MetricsPanel";
@@ -271,8 +271,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				})
 			: undefined;
 
-	const problemRegion = problemRegionOf(regions);
-	const problem = problemRegion === undefined ? undefined : regionProblem(problemRegion);
 	const focus = focusRegion(regions);
 	const rollbackTarget = focus?.lastGood;
 	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], currents, regions);
@@ -423,13 +421,13 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			},
 		});
 
-	const incident =
-		problem !== undefined && problemRegion !== undefined && environmentId !== undefined ? (
+	const problemCard = (region: RegionView, problem: RegionProblem) =>
+		environmentId === undefined ? undefined : (
 			<IncidentCard
 				nowMs={nowMs}
 				problem={problem}
-				region={problemRegion}
-				lastGood={problemRegion.lastGood}
+				region={region}
+				lastGood={region.lastGood}
 				workspaceId={resource.workspaceId}
 				environmentId={environmentId}
 				resourceId={resource.id}
@@ -446,7 +444,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				canWrite={canWrite}
 				onRollback={openRollback}
 			/>
-		) : undefined;
+		);
 
 	return (
 		<Page className="gap-5">
@@ -496,13 +494,14 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 					{secretsNotice("secrets-notice-ov")}
 					<DeploymentProgress
 						workspaceId={resource.workspaceId}
-						fallback={incident}
+						problemCard={problemCard}
 						regions={regions}
 						logsHref={obsLink("logs")}
 						regionLogsHref={(region) => obsLink("logs", { key: "region", value: region })}
 						buildLogsHref={buildLogsHref}
 						canWrite={canWrite}
 						onCompare={compareSpecs}
+						onRollback={openRollback}
 					/>
 					{deployed.length > 0 && environmentId !== undefined ? (
 						<MetricsPanel

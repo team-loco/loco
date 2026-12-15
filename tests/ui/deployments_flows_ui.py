@@ -792,14 +792,11 @@ jsonb_build_object('region','us-ca-1'));""",
     phase("failed")
     page.reload()
     panel = page.get_by_role("region", name="Deploy failed", exact=True)
-    incident = page.locator('section[aria-labelledby="incident-title"]')
+    incident = page.locator('section[data-slot="incident"]')
     expect(panel).to_be_visible()
     expect(incident).to_have_count(0)
     expect(panel.get_by_role("button", name="Compare spec", exact=True)).to_be_visible()
     phase("failed", survivors=False)
-    expect(panel.get_by_text("The rollout stopped.", exact=False)).to_be_visible(
-        timeout=25000
-    )
     expect(panel.get_by_text("is still serving", exact=False)).to_have_count(
         0, timeout=25000
     )
@@ -810,16 +807,14 @@ jsonb_build_object('region','us-ca-1'));""",
         )
     ).to_be_visible(timeout=25000)
     expect(
-        panel.get_by_text(
-            "The rollout stopped. v1 is still serving on 2 replicas.", exact=False
-        )
+        panel.get_by_text("v1 is still serving on 2 replicas.", exact=False)
     ).to_be_visible(timeout=25000)
     phase("failed")
     sql(
         state,
         f"UPDATE deployment_requests SET updated_at=NOW()-INTERVAL '10 minutes',completed_at=NOW()-INTERVAL '10 minutes' WHERE id='{p['current']}';",
     )
-    incident = page.locator('section[aria-labelledby="incident-title"]')
+    incident = page.locator('section[data-slot="incident"]')
     # A later cluster outage must not be replaced by this stale deployment problem.
     sql(
         state,

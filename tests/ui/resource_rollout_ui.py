@@ -256,11 +256,11 @@ with session(repo / "tests/ui/out/resource-replicas") as browser:
     for name in (EAST, WEST):
         expect(lanes.filter(has_text=name)).to_contain_text(re.compile(r"\d/2 ready"))
     lanes.filter(has_text=WEST).get_by_role("button").click()
-    expect(card.get_by_role("region", name="New version", exact=True)).to_contain_text(
+    expect(card.get_by_role("region", name="Replicas", exact=True)).to_contain_text(
         "replicas-ui-west-c3"
     )
     lanes.filter(has_text=EAST).get_by_role("button").click()
-    expect(card.get_by_role("region", name="New version", exact=True)).to_contain_text(
+    expect(card.get_by_role("region", name="Replicas", exact=True)).to_contain_text(
         "replicas-ui-east-b2"
     )
 

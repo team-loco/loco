@@ -9,6 +9,7 @@ import {
 
 import type { BadgeTone } from "@/components/design/Badge";
 import { currentReplica } from "@/lib/activity-deploys";
+import { ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
 import { shortSha } from "@/lib/github-source";
 import { logsAtHref } from "@/lib/routes";
@@ -135,6 +136,25 @@ export function problemLogsHref(logsHref: string | undefined, deployment: Deploy
 
 /** How long after a deployment finishes its card stays on the resource page. */
 export const CARD_LINGER_MS = 3 * 60_000;
+
+function isFailed(deployment: Deployment): boolean {
+	return deployment.status === DeploymentStatus.FAILED || deployment.status === DeploymentStatus.CRASHED;
+}
+
+/** Whether the region's reported problem is the one of this deployment. */
+function reportsProblemOf(region: RegionView, deployment: Deployment): boolean {
+	return region.status?.hasProblem === true && region.status.deploymentId === deployment.id;
+}
+
+/**
+ * Whether a deployment has its card on the resource page. A failed deployment whose region reports its problem
+ * keeps its card for as long as the region reports it, unless the region has stopped reporting, when the region's
+ * own problem card takes its place. Every other deployment shows its card while it runs and for CARD_LINGER_MS after.
+ */
+export function showsRolloutCard(region: RegionView, deployment: Deployment, nowMs: number): boolean {
+	if (!isFailed(deployment) || !reportsProblemOf(region, deployment)) return showsCard(deployment, nowMs);
+	return region.status?.status !== ResourceStatus.UNKNOWN;
+}
 
 export function showsCard(deployment: Deployment, nowMs: number): boolean {
 	if (isInFlight(deployment.status)) return true;

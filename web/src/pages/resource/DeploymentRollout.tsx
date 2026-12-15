@@ -34,7 +34,7 @@ function problemNote(deployment: Deployment, reason: string, deployTimeoutSecond
 	switch (deployment.status) {
 		case DeploymentStatus.FAILED:
 		case DeploymentStatus.CRASHED:
-			return reason === "build_failed" ? "Nothing was deployed." : "The rollout stopped.";
+			return reason === "build_failed" ? "Nothing was deployed." : "";
 		case DeploymentStatus.RUNNING:
 		case DeploymentStatus.DEGRADED:
 			return "The deployment stays running. This clears once its replicas stop restarting.";
@@ -122,19 +122,33 @@ export function ReplicaGroups({
 	const placement = placementIn(deployment, region);
 	const replicas = placement?.replicas ?? [];
 	const now = useNow(replicas.some((r) => r.state === "Stopping") ? 1000 : undefined).getTime();
+	const groups = groupReplicas(replicas, placement?.currentRevision ?? 0n, deployment.id).filter(
+		(group, i) => i === 0 || group.replicas.length > 0,
+	);
+	// Version headings tell two versions apart; a lone version has nothing to be told apart from.
+	const versioned = groups.length > 1;
 	return (
 		<div className="grid min-w-0 gap-3">
-			{groupReplicas(replicas, placement?.currentRevision ?? 0n, deployment.id)
-				.filter((group, i) => i === 0 || group.replicas.length > 0)
-				.map((group, i) => (
-					<section key={group.label} aria-label={group.label}>
-						<div className="mb-1.5 flex items-center justify-between gap-3">
-							<h3 className="m-0 text-[12px] font-medium text-fg3">{group.label}</h3>
-							{i === 0 && action}
-						</div>
+			{groups.map((group, i) => {
+				const heading = versioned ? (
+					<h3 className="m-0 text-[12px] font-medium text-fg3">{group.label}</h3>
+				) : group.replicas.length === 0 ? (
+					<span className="text-[12px] text-fg3">No replicas</span>
+				) : null;
+				return (
+					<section key={group.label} aria-label={versioned ? group.label : "Replicas"}>
+						{(heading !== null || (i === 0 && Boolean(action))) && (
+							<div className="mb-1.5 flex items-center justify-between gap-3">
+								{heading}
+								{i === 0 && action}
+							</div>
+						)}
 						{group.replicas.length > LISTED_REPLICAS && (
 							<div className="mb-1.5 flex flex-col gap-1.5">
-								<ul aria-label={`${group.label} replica states`} className="m-0 flex list-none flex-wrap gap-1 p-0">
+								<ul
+									aria-label={versioned ? `${group.label} replica states` : "Replica states"}
+									className="m-0 flex list-none flex-wrap gap-1 p-0"
+								>
 									{group.replicas.map((replica) => {
 										const state = replicaState(replica.state);
 										return (
@@ -151,7 +165,7 @@ export function ReplicaGroups({
 							</div>
 						)}
 						<ul className="m-0 list-none divide-y divide-line2 p-0">
-							{group.replicas.length === 0 && <li className="py-1.5 text-[12px] text-fg3">No replicas</li>}
+							{group.replicas.length === 0 && versioned && <li className="py-1.5 text-[12px] text-fg3">No replicas</li>}
 							{group.replicas.slice(0, LISTED_REPLICAS).map((replica) => {
 								const state = replicaState(replica.state);
 								const countdown = stoppingCountdown(replica, now);
@@ -198,7 +212,8 @@ export function ReplicaGroups({
 							)}
 						</ul>
 					</section>
-				))}
+				);
+			})}
 		</div>
 	);
 }
