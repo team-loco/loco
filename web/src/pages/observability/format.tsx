@@ -62,19 +62,8 @@ export function LevelBadge({ level }: { level: Level }) {
 
 export type JsonObject = Record<string, unknown>;
 
-function isJsonObject(v: unknown): v is JsonObject {
+export function isJsonObject(v: unknown): v is JsonObject {
 	return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-export function parseJsonMsg(s: string): JsonObject | null {
-	const t = s.trim();
-	if (!/^[[{]/.test(t)) return null;
-	try {
-		const v: unknown = JSON.parse(t);
-		return isJsonObject(v) ? v : null;
-	} catch {
-		return null;
-	}
 }
 
 function escapeRe(w: string): string {

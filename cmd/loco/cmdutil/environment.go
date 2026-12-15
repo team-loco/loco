@@ -17,6 +17,11 @@ const envVarEnvironment = "LOCO_ENV"
 
 var errNoEnvironments = errors.New("the workspace has no environments; create one with loco environment create")
 
+// EnvironmentChosen reports whether --env or LOCO_ENV names an environment.
+func EnvironmentChosen(cmd *cobra.Command) bool {
+	return cmd.Flags().Changed("env") || os.Getenv(envVarEnvironment) != ""
+}
+
 // ResolveEnvironment picks the environment named or identified by --env or LOCO_ENV, the workspace's
 // only environment, or an interactive choice.
 func ResolveEnvironment(

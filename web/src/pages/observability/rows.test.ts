@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { LogEntrySchema, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
-import { logJson, toRows, visibleLogRows } from "./rows";
+import { logJson, logMessageSource, logMessageText, toRows, visibleLogRows } from "./rows";
 
 const rows = toRows(
 	[1, 2, 3].map((seconds) =>
@@ -58,6 +58,48 @@ describe("paused log history", () => {
 				["application-sdk", "1.0"],
 			]);
 		}
+	});
+});
+
+describe("log row identity", () => {
+	const line = (requestId: string) =>
+		create(LogEntrySchema, {
+			timestamp: { seconds: 1n },
+			resourceId: "web",
+			body: "handled",
+			logAttributes: { request_id: requestId },
+		});
+	test("keeps two lines that differ only in attributes", () => {
+		const [a, b] = toRows([line("A"), line("B")], new Map());
+		expect(a!.key).not.toBe(b!.key);
+	});
+	test("shows each request once when history and the live feed overlap in another order", () => {
+		const history = toRows([line("A")], new Map());
+		const live = toRows([line("B"), line("A")], new Map());
+		const ids = visibleLogRows(history, live).map((row) => row.entry.logAttributes["request_id"]);
+		expect(ids.toSorted()).toEqual(["A", "B"]);
+	});
+	test("tells apart lines that differ only in trace id", () => {
+		const [a, b] = toRows(
+			[
+				create(LogEntrySchema, { ...line("A"), traceId: "t1" }),
+				create(LogEntrySchema, { ...line("A"), traceId: "t2" }),
+			],
+			new Map(),
+		);
+		expect(a!.key).not.toBe(b!.key);
+	});
+});
+
+describe("copied message", () => {
+	const body = '{"order": 9007199254740993, "zero": -0}';
+	const [row] = toRows([create(LogEntrySchema, { body })], new Map());
+	test("copies the body as written", () => {
+		expect(logMessageSource(row!)).toBe(body);
+	});
+	test("keeps large integers in the shown message and the JSON copy", () => {
+		expect(logMessageText(row!)).toContain("9007199254740993");
+		expect(logJson(row!, { zone: "utc", clock: "24" })).toContain("9007199254740993");
 	});
 });
 

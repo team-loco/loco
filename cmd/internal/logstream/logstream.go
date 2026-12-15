@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -21,8 +21,6 @@ const (
 	MaxRange      = 24 * time.Hour
 	overlapWindow = 5 * time.Second
 	retryBackoff  = 2 * time.Second
-
-	entryKeyFields = 4
 )
 
 // Filter selects the logs in Scope that match Query.
@@ -81,6 +79,10 @@ func (c *Client) Backfill(
 		return err
 	}
 
+	if limit > 0 {
+		// The newest-first query returns tied timestamps with the later line first; reversing puts it last.
+		slices.Reverse(entries)
+	}
 	slices.SortStableFunc(entries, compareEntries)
 	if limit > 0 && len(entries) > int(limit) {
 		entries = entries[len(entries)-int(limit):]
@@ -203,17 +205,13 @@ func newOverlap(since time.Time) *overlap {
 	return &overlap{after: since, latest: since, keys: map[string]time.Time{}}
 }
 
+// entryKey is the whole entry, so lines differing in any field stay apart.
 func entryKey(entry *observabilityv1.LogEntry) string {
-	ts := entry.GetTimestamp().AsTime()
-	attributes := entry.GetResourceAttributes()
-	stamp := ts.Format(time.RFC3339Nano)
-	parts := make([]string, 0, len(attributes)+entryKeyFields)
-	parts = append(parts, stamp, entry.GetResourceId(), entry.GetLevel().String())
-	for _, name := range slices.Sorted(maps.Keys(attributes)) {
-		parts = append(parts, name+"="+attributes[name])
+	key, err := proto.MarshalOptions{Deterministic: true}.Marshal(entry)
+	if err != nil {
+		return entry.String()
 	}
-	parts = append(parts, entry.GetBody())
-	return strings.Join(parts, "\x00")
+	return string(key)
 }
 
 func (o *overlap) fresh(entry *observabilityv1.LogEntry) bool {

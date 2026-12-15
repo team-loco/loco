@@ -29,6 +29,15 @@ exec loco resource run backup
 stdout 'Queued run'
 fakeapi job-triggered ''
 
+# A run is read in its own environment, whatever else the workspace has; --env must agree with it.
+fakeapi environment staging
+exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901
+fakeapi telemetry-scope logs production
+exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --env production
+fakeapi telemetry-scope logs production
+! exec loco resource logs backup --run 00000000-0000-7000-8000-000000000901 --env staging
+stderr 'is not in environment staging'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

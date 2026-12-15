@@ -96,3 +96,35 @@ func TestListEventsLabelsFiltersAndFacets(t *testing.T) {
 		}
 	}
 }
+
+func TestListEventsTitlesEveryOperationalType(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	orgID := uuid.MustParse(f.orgID)
+	want := map[string]string{
+		events.DeploymentCanceled:   "Deploy canceled",
+		events.ResourceDeleted:      "Deleted",
+		events.ClusterSilent:        "Cluster silent",
+		events.ClusterRecovered:     "Cluster recovered",
+		events.ClusterHealthChanged: "Cluster health changed",
+	}
+	types := make([]string, 0, len(want))
+	for typ := range want {
+		types = append(types, typ)
+		if err := events.Observe(f.owner, f.queries, events.Observation{Type: typ, OrgID: &orgID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID, Types: types})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.GetEvents()) != len(want) {
+		t.Fatalf("listed %d events, want %d", len(got.GetEvents()), len(want))
+	}
+	for _, e := range got.GetEvents() {
+		if e.GetTitle() != want[e.GetType()] {
+			t.Errorf("%s title = %q, want %q", e.GetType(), e.GetTitle(), want[e.GetType()])
+		}
+	}
+}
