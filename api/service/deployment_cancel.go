@@ -111,6 +111,8 @@ func (s *DeploymentServer) GetDeploymentCancelImpact(
 		if readErr != nil {
 			return fmt.Errorf("list deployment placements: %w", readErr)
 		}
+		var previousViews []genDb.GetDeploymentViewRow
+		var regionsWithPrevious []*deploymentv1.FinishedRegion
 		for _, placement := range finishedPlacements(placements) {
 			region := &deploymentv1.FinishedRegion{Region: placement.Region}
 			previous, prevErr := q.PreviousLiveDeploymentForCluster(
@@ -123,11 +125,21 @@ func (s *DeploymentServer) GetDeploymentCancelImpact(
 				return fmt.Errorf("find previous deployment in %s: %w", placement.Region, prevErr)
 			}
 			if prevErr == nil {
-				if _, region.Previous, readErr = getDeployment(ctx, q, previous.ID); readErr != nil {
-					return fmt.Errorf("get previous deployment %s: %w", previous.ID, readErr)
+				view, viewErr := q.GetDeploymentView(ctx, previous.ID)
+				if viewErr != nil {
+					return fmt.Errorf("get previous deployment %s: %w", previous.ID, viewErr)
 				}
+				previousViews = append(previousViews, view)
+				regionsWithPrevious = append(regionsWithPrevious, region)
 			}
 			finished = append(finished, region)
+		}
+		previousDeployments, readErr := deploymentsToProto(ctx, q, previousViews)
+		if readErr != nil {
+			return readErr
+		}
+		for i, region := range regionsWithPrevious {
+			region.Previous = previousDeployments[i]
 		}
 		return nil
 	})
