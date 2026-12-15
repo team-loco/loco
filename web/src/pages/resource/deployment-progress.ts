@@ -10,7 +10,13 @@ import {
 import type { BadgeTone } from "@/components/design/Badge";
 import { currentReplica } from "@/lib/activity-deploys";
 import { ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
-import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
+import {
+	deploymentActor,
+	deploymentEndMs,
+	deploymentMethod,
+	deploymentProblem,
+	isInFlight,
+} from "@/lib/deployment-utils";
 import { shortSha } from "@/lib/github-source";
 import { logsAtHref } from "@/lib/routes";
 import { formatDuration, maybeTsMs, tsMs } from "@/lib/time";
@@ -37,10 +43,9 @@ export function deploymentElapsedMs(
 ): number | undefined {
 	const start = restart === undefined ? maybeTsMs(deployment.createdAt) : restart.startMs;
 	if (start === undefined) return undefined;
-	const finished =
-		restart === undefined ? (maybeTsMs(deployment.completedAt) ?? maybeTsMs(deployment.startedAt)) : restart.endMs;
-	const end = isInFlight(deployment.status) ? nowMs : (finished ?? nowMs);
-	return Math.max(0, end - start);
+	if (isInFlight(deployment.status)) return Math.max(0, nowMs - start);
+	const end = restart === undefined ? deploymentEndMs(deployment) : restart.endMs;
+	return end === undefined ? undefined : Math.max(0, end - start);
 }
 
 /** The current revision's replicas, and those of the newest revision before it. */
@@ -250,7 +255,8 @@ export function rolloutHeadline(
 ): { title: string; tone: Tone; when: string } {
 	const [doing, done, name] = rolloutVerbs(deployment);
 	const problem = deploymentProblem(deployment) !== undefined;
-	const length = elapsedMs === undefined ? "" : formatDuration(elapsedMs, { seconds: true });
+	const took = (word: string) =>
+		elapsedMs === undefined ? "" : `${word} ${formatDuration(elapsedMs, { seconds: true })}`;
 	switch (deployment.status) {
 		case DeploymentStatus.BUILDING:
 			return {
@@ -268,13 +274,13 @@ export function rolloutHeadline(
 		case DeploymentStatus.DEGRADED:
 		case DeploymentStatus.SUPERSEDED:
 			return problem || deployment.status === DeploymentStatus.DEGRADED
-				? { title: `${done}, degraded`, tone: "warn", when: `in ${length}` }
-				: { title: done, tone: "ok", when: `in ${length}` };
+				? { title: `${done}, degraded`, tone: "warn", when: took("in") }
+				: { title: done, tone: "ok", when: took("in") };
 		case DeploymentStatus.FAILED:
 		case DeploymentStatus.CRASHED:
-			return { title: `${name} failed`, tone: "err", when: `after ${length}` };
+			return { title: `${name} failed`, tone: "err", when: took("after") };
 		case DeploymentStatus.CANCELED:
-			return { title: `${name} canceled`, tone: "off", when: `after ${length}` };
+			return { title: `${name} canceled`, tone: "off", when: took("after") };
 		case DeploymentStatus.UNSPECIFIED:
 			return { title: "Waiting to build", tone: "run", when: "" };
 	}
