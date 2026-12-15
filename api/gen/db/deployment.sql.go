@@ -639,12 +639,14 @@ func (q *Queries) ListDeploymentPlacements(ctx context.Context, deploymentID uui
 const listDeploymentRegionViews = `-- name: ListDeploymentRegionViews :many
 SELECT dp.deployment_id, dp.cluster_id, dp.region, COALESCE(dp.desired_replicas, 0)::int AS desired_replicas,
        dp.status, dp.image, dp.started_at, dp.completed_at, dp.superseded_by, dp.revision, dp.snapshot,
+       -- A scalar subquery looks the previous deployment up per row; a join plans as a hash of every deployment.
        (SELECT older.id FROM deployment_requests older
         JOIN deployment_regions odp ON odp.deployment_id = older.id
         WHERE older.resource_id = d.resource_id AND older.environment_id = d.environment_id
           AND odp.region = dp.region AND (older.created_at, older.id) < (d.created_at, d.id)
         ORDER BY older.created_at DESC, older.id DESC LIMIT 1) AS previous_deployment_id,
        l.live,
+       -- l.live skips reading the observations of a region that is not live.
        ARRAY(SELECT o.replicas FROM placement_observations o
              WHERE l.live AND o.resource_id = d.resource_id AND o.environment_id = d.environment_id
                AND o.region = dp.region
@@ -678,8 +680,9 @@ type ListDeploymentRegionViewsRow struct {
 
 // The regions of the deployments, each with the newest earlier deployment of its resource's environment
 // in that region (the nil UUID for none), whether the region runs or is building it, and while it does,
-// the replicas each placement of the region last reported, ordered by placement. OFFSET 0 keeps the
-// live check a lookup per region rather than a hash of every live region.
+// the replicas each placement of the region last reported, ordered by placement.
+// deployment_requests holds the resource, environment and creation time without the deployments view's status.
+// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
 func (q *Queries) ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error) {
 	rows, err := q.db.Query(ctx, listDeploymentRegionViews, deploymentIds)
 	if err != nil {

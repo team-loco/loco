@@ -512,3 +512,36 @@ FROM deployments WHERE id = $2`, old, uuid.MustParse(first)); err != nil {
 		t.Fatal("the rollback left a finished deployment past the history limit")
 	}
 }
+
+func TestCancelImpactFindsEachFinishedRegionsOwnPreviousDeployment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	first, second, worker, other := twoRegionRollout(t, f)
+	middle := uuid.New()
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO deployment_requests (id, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, created_at) SELECT $1, resource_id, environment_id, spec, spec_version, trigger,
+    requested_by_audit_id, created_at + INTERVAL '1 microsecond'
+FROM deployments WHERE id = $2`, middle, uuid.MustParse(first)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, started_at)
+VALUES ($1, $2, $3, 'superseded', NOW())`, middle, other, otherRegion); err != nil {
+		t.Fatal(err)
+	}
+	f.reportReady(t, f.placementOf(t, worker.ID, other))
+	// Serving in every region without ever having been ready keeps the deployment cancelable.
+	if _, err := f.pool.Exec(t.Context(), `UPDATE deployment_requests SET started_at = NULL WHERE id = $1`,
+		uuid.MustParse(second)); err != nil {
+		t.Fatal(err)
+	}
+	previous := map[string]string{}
+	for _, region := range f.cancelImpact(t, second) {
+		previous[region.GetRegion()] = region.GetPrevious().GetId()
+	}
+	want := map[string]string{testRegion: first, otherRegion: middle.String()}
+	if !maps.Equal(previous, want) {
+		t.Fatalf("previous deployment by finished region = %v, want %v", previous, want)
+	}
+}

@@ -107,23 +107,19 @@ func readSnapshot(ctx context.Context, db *pgxpool.Pool, read func(q *genDb.Quer
 }
 
 // getDeployment reads a deployment and its regions with q, which reads one snapshot.
-func getDeployment(
-	ctx context.Context,
-	q genDb.Querier,
-	id uuid.UUID,
-) (genDb.GetDeploymentViewRow, *deploymentv1.Deployment, error) {
+func getDeployment(ctx context.Context, q genDb.Querier, id uuid.UUID) (*deploymentv1.Deployment, error) {
 	row, err := q.GetDeploymentView(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return row, nil, ErrDeploymentNotFound
+		return nil, ErrDeploymentNotFound
 	}
 	if err != nil {
-		return row, nil, fmt.Errorf("get deployment: %w", err)
+		return nil, fmt.Errorf("get deployment: %w", err)
 	}
 	deployments, err := deploymentsToProto(ctx, q, []genDb.GetDeploymentViewRow{row})
 	if err != nil {
-		return row, nil, err
+		return nil, err
 	}
-	return row, deployments[0], nil
+	return deployments[0], nil
 }
 
 // deploymentsToProto converts deployment view rows, reading the regions of all of them with q in one query.
@@ -132,6 +128,9 @@ func deploymentsToProto(
 	q genDb.Querier,
 	rows []genDb.GetDeploymentViewRow,
 ) ([]*deploymentv1.Deployment, error) {
+	if len(rows) == 0 {
+		return []*deploymentv1.Deployment{}, nil
+	}
 	ids := make([]uuid.UUID, len(rows))
 	for i, row := range rows {
 		ids[i] = row.Deployment.ID
@@ -725,19 +724,20 @@ func (s *DeploymentServer) GetDeployment(
 	req *deploymentv1.GetDeploymentRequest,
 ) (*deploymentv1.GetDeploymentResponse, error) {
 	deploymentID := uuid.MustParse(req.GetDeploymentId())
-	var row genDb.GetDeploymentViewRow
-	var deployment *deploymentv1.Deployment
-	err := readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
-		var err error
-		row, deployment, err = getDeployment(ctx, q, deploymentID)
-		return err
-	})
+	row, regions, err := genDb.GetDeploymentSnapshot(ctx, s.db, deploymentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrDeploymentNotFound
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get deployment: %w", err)
 	}
 	required := actions.New(actions.GetDeployment, row.Deployment.ResourceID)
 	if authErr := authorizeVisible(ctx, s.authz, required, ErrDeploymentNotFound); authErr != nil {
 		return nil, authErr
+	}
+	deployment, err := deploymentProto(row, regions)
+	if err != nil {
+		return nil, err
 	}
 	return &deploymentv1.GetDeploymentResponse{Deployment: deployment}, nil
 }

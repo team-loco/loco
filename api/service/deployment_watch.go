@@ -127,7 +127,7 @@ func (s *DeploymentServer) readDeployment(
 	var activity []*deploymentv1.Activity
 	err := readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
 		var err error
-		if _, deployment, err = getDeployment(ctx, q, id); err != nil {
+		if deployment, err = getDeployment(ctx, q, id); err != nil {
 			return err
 		}
 		rows, err := q.ListDeploymentActivity(
@@ -177,9 +177,8 @@ func isTerminalDeploymentStatus(status deploymentv1.DeploymentStatus) bool {
 		status == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED
 }
 
-// setPlacementRollout fills a placement's problem from its latest rollout and its replicas: while the
-// placement is live, the replicas observed lists in each report of the region's clusters, in order;
-// the last snapshot's otherwise.
+// setPlacementRollout sets a placement's problem from its rollout snapshot. Its replicas are those in
+// the region's latest reports, in order, while the placement is live, and the snapshot's otherwise.
 func setPlacementRollout(
 	placement *deploymentv1.DeploymentPlacement,
 	resourceID, buildID string,

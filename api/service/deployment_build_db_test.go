@@ -179,7 +179,7 @@ func TestDeploymentBuildPreservesEnvironment(t *testing.T) {
 			if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusBuilding {
 				t.Fatalf("status=%s", got)
 			}
-			_, deployment, err := getDeployment(f.ctx, f.queries, id)
+			deployment, err := getDeployment(f.ctx, f.queries, id)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -249,7 +249,7 @@ func TestDeploymentBuildOutcomes(t *testing.T) {
 					recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
 					t.Fatal(err)
 				}
-				_, deployment, err := getDeployment(f.ctx, f.queries, id)
+				deployment, err := getDeployment(f.ctx, f.queries, id)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -484,7 +484,7 @@ func TestBuildFailureProblemSurvivesBuildHistoryPruning(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	_, deployment, err := getDeployment(f.ctx, f.queries, id)
+	deployment, err := getDeployment(f.ctx, f.queries, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +510,7 @@ func TestABuildingDeploymentShowsTheServingReplicas(t *testing.T) {
 
 	view := func(id uuid.UUID) *deploymentv1.DeploymentPlacement {
 		t.Helper()
-		_, deployment, err := getDeployment(f.ctx, f.queries, id)
+		deployment, err := getDeployment(f.ctx, f.queries, id)
 		if err != nil {
 			t.Fatal(err)
 		}

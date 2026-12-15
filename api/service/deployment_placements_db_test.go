@@ -1,10 +1,12 @@
 package service
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -42,8 +44,9 @@ FROM deployment_requests d, (VALUES
 ) p(id, cluster_id, draining, rollout)
 WHERE d.id = $1`
 
-func TestGetDeploymentJoinsReplicasByPlacementAndKeepsFinishedSnapshots(t *testing.T) {
-	t.Parallel()
+// seedRegionViews seeds the fixture above and returns the pool and the older and newer deployments.
+func seedRegionViews(t *testing.T) (*pgxpool.Pool, uuid.UUID, uuid.UUID) {
+	t.Helper()
 	pool := dbtest.NewPool(t)
 	ctx := t.Context()
 	dbtest.SeedRegion(t, pool, testRegion)
@@ -70,7 +73,12 @@ func TestGetDeploymentJoinsReplicasByPlacementAndKeepsFinishedSnapshots(t *testi
 	if _, err := pool.Exec(ctx, regionViewsPlacementsSQL, newer, testRegion, clusters[0], clusters[1]); err != nil {
 		t.Fatalf("seed placements: %v", err)
 	}
+	return pool, older, newer
+}
 
+func TestGetDeploymentJoinsReplicasByPlacementAndKeepsFinishedSnapshots(t *testing.T) {
+	t.Parallel()
+	pool, older, newer := seedRegionViews(t)
 	for _, tt := range []struct {
 		name     string
 		id       uuid.UUID
@@ -83,7 +91,11 @@ func TestGetDeploymentJoinsReplicasByPlacementAndKeepsFinishedSnapshots(t *testi
 		{name: "finished region shows its snapshot", id: older, replicas: []string{"snapshot"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, deployment, err := getDeployment(ctx, genDb.New(pool), tt.id)
+			row, regions, err := genDb.GetDeploymentSnapshot(t.Context(), pool, tt.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			deployment, err := deploymentProto(row, regions)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -103,5 +115,33 @@ func TestGetDeploymentJoinsReplicasByPlacementAndKeepsFinishedSnapshots(t *testi
 					got.GetLive(), got.GetPreviousDeploymentId(), names, tt.live, tt.previous, tt.replicas)
 			}
 		})
+	}
+}
+
+func TestDeploymentsToProtoGivesEachDeploymentOnlyItsOwnRegions(t *testing.T) {
+	t.Parallel()
+	pool, older, newer := seedRegionViews(t)
+	q := genDb.New(pool)
+	views := make([]genDb.GetDeploymentViewRow, 0, 2)
+	for _, id := range []uuid.UUID{newer, older} {
+		view, err := q.GetDeploymentView(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		views = append(views, view)
+	}
+	deployments, err := deploymentsToProto(t.Context(), q, views)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := map[string][]bool{}
+	for _, deployment := range deployments {
+		for _, placement := range deployment.GetPlacements() {
+			live[deployment.GetId()] = append(live[deployment.GetId()], placement.GetLive())
+		}
+	}
+	want := map[string][]bool{newer.String(): {true}, older.String(): {false}}
+	if !maps.EqualFunc(live, want, slices.Equal) {
+		t.Errorf("live placements by deployment = %v, want %v", live, want)
 	}
 }
