@@ -103,6 +103,30 @@ test("historical metric values use the current limits and range controls update 
 		.toBeVisible();
 });
 
+test("the header counts warnings by reading only the last hour of events", async () => {
+	const fixture = resourceFixture();
+	const warning = (id: string, ageMs: number) => ({
+		id,
+		resourceId: "res-1",
+		environmentId: "env-1",
+		type: "resource.degraded",
+		severity: "warning",
+		occurredAt: timestampFromMs(Date.now() - ageMs),
+	});
+	const history = [warning("recent", 10 * 60_000), warning("old", 3 * 3_600_000)];
+	fixture.api.on(EventService, {
+		listEvents: ({ startTime }) => ({
+			events: history.filter((event) => startTime === undefined || event.occurredAt.seconds >= startTime.seconds),
+		}),
+	});
+	await renderResource(fixture);
+	await expect.element(page.getByLabelText("1 warnings in the last hour", { exact: true })).toBeVisible();
+	const { startTime } = fixture.api.requests(EventService, "listEvents")[0]!;
+	const hourAgoMs = Date.now() - 3_600_000;
+	expect(Number(startTime?.seconds) * 1000).toBeLessThanOrEqual(hourAgoMs + 1000);
+	expect(Number(startTime?.seconds) * 1000).toBeGreaterThan(hourAgoMs - 120_000);
+});
+
 test("resource activity opens and closes through the URL, image builds are empty and history uses creation time", async () => {
 	const fixture = resourceFixture();
 	fixture.api.on(EventService, {

@@ -2,7 +2,7 @@ import { aroundWindow, windowValues } from "@/lib/obs-time";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { formatShortId } from "@/lib/utils";
 import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
-import { useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon, FileCodeIcon, RotateCwIcon, ScrollTextIcon, Settings2Icon, Undo2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
@@ -46,7 +46,7 @@ import { NoticeBanner, SecretsChangedNotice } from "@/pages/resource/Banners";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
-import { newestFirst, recentWarningCount } from "@/pages/resource/events";
+import { WARNING_WINDOW_MS, newestFirst, recentWarningCount } from "@/pages/resource/events";
 import { IncidentCard } from "@/pages/resource/IncidentCard";
 import { METRIC_RANGES } from "@/pages/resource/metric";
 import {
@@ -128,8 +128,11 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		resourceId,
 		environmentId: environmentId ?? "",
 	};
+	// The header counts the last hour's warnings; the start is rounded to the clock tick so the query key holds for a minute.
+	const eventsFromMs = Math.floor(nowMs / CLOCK_TICK_MS) * CLOCK_TICK_MS - WARNING_WINDOW_MS;
 	const eventsQuery = useTanstackQuery({
-		...runtimeEventsOptions(transport, eventScope),
+		...runtimeEventsOptions(transport, eventScope, { startMs: eventsFromMs }),
+		placeholderData: keepPreviousData,
 		refetchInterval: EVENTS_REFRESH_MS,
 	});
 
