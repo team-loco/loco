@@ -373,6 +373,7 @@ var _ = Describe("Bucket placements", func() {
 		_, err := f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeZero())
+		Expect(f.fake.state().buckets).To(HaveKey("bucket-firstfailed"))
 		Expect(f.fake.state().users).To(HaveKey(testCurrentKey + "-firstfailed"))
 		endpoint := f.r.ObjectStore
 		f.r.ObjectStore = ObjectStoreConfig{}
