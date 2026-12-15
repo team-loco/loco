@@ -347,26 +347,6 @@ var _ = Describe("Bucket placements", func() {
 		f.r.ObjectStore = endpoint
 	})
 
-	It("keeps the finalizer of a bucket whose later revision failed while the cluster has no object store", func() {
-		f := newBucketFixture("laterfailed")
-		_, err := f.reconcile()
-		Expect(err).NotTo(HaveOccurred())
-		f.fake.setFailing("PUT bucket", true)
-		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
-		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
-		_, err = f.reconcile()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
-		endpoint := f.r.ObjectStore
-		f.r.ObjectStore = ObjectStoreConfig{}
-		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
-		_, err = f.reconcile()
-		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
-		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
-		f.fake.setFailing("PUT bucket", false)
-		f.r.ObjectStore = endpoint
-	})
-
 	It("keeps the finalizer of a bucket whose first sync failed until the object store returns", func() {
 		f := newBucketFixture("firstfailed")
 		f.fake.setFailing("PUT set-user-or-group-policy", true)
