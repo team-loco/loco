@@ -125,38 +125,25 @@ func (s *DeploymentServer) readDeployment(
 ) (*deploymentv1.Deployment, []*deploymentv1.Activity, error) {
 	var deployment *deploymentv1.Deployment
 	var activity []*deploymentv1.Activity
-	err := pgx.BeginTxFunc(
-		ctx,
-		s.db,
-		pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
-		func(tx pgx.Tx) error {
-			q := genDb.New(tx)
-			row, err := q.GetDeploymentView(ctx, id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrDeploymentNotFound
-			}
-			if err != nil {
-				return fmt.Errorf("get deployment: %w", err)
-			}
-			deployment, err = deploymentToProto(ctx, q, row)
-			if err != nil {
-				return err
-			}
-			rows, err := q.ListDeploymentActivity(
-				ctx,
-				genDb.ListDeploymentActivityParams{
-					DeploymentID: id,
-					AfterSeq:     cursor,
-					PageSize:     deploymentActivityBatchSize + 1,
-				},
-			)
-			if err != nil {
-				return fmt.Errorf("read deployment activity: %w", err)
-			}
-			activity = activityToProto(rows)
-			return nil
-		},
-	)
+	err := readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+		var err error
+		if _, deployment, err = getDeployment(ctx, q, id); err != nil {
+			return err
+		}
+		rows, err := q.ListDeploymentActivity(
+			ctx,
+			genDb.ListDeploymentActivityParams{
+				DeploymentID: id,
+				AfterSeq:     cursor,
+				PageSize:     deploymentActivityBatchSize + 1,
+			},
+		)
+		if err != nil {
+			return fmt.Errorf("read deployment activity: %w", err)
+		}
+		activity = activityToProto(rows)
+		return nil
+	})
 	if err != nil {
 		return nil, nil, err
 	}

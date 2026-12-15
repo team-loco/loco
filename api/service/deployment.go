@@ -99,17 +99,31 @@ func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
 	}
 }
 
-// deploymentToProto converts a deployment view row, reading its regions with q.
-func deploymentToProto(
+// readSnapshot runs read on one read-only snapshot of the database, so a deployment and its regions
+// read in separate statements agree.
+func readSnapshot(ctx context.Context, db *pgxpool.Pool, read func(q *genDb.Queries) error) error {
+	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	return pgx.BeginTxFunc(ctx, db, options, func(tx pgx.Tx) error { return read(genDb.New(tx)) })
+}
+
+// getDeployment reads a deployment and its regions with q, which reads one snapshot.
+func getDeployment(
 	ctx context.Context,
 	q genDb.Querier,
-	row genDb.GetDeploymentViewRow,
-) (*deploymentv1.Deployment, error) {
+	id uuid.UUID,
+) (genDb.GetDeploymentViewRow, *deploymentv1.Deployment, error) {
+	row, err := q.GetDeploymentView(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, nil, ErrDeploymentNotFound
+	}
+	if err != nil {
+		return row, nil, fmt.Errorf("get deployment: %w", err)
+	}
 	deployments, err := deploymentsToProto(ctx, q, []genDb.GetDeploymentViewRow{row})
 	if err != nil {
-		return nil, err
+		return row, nil, err
 	}
-	return deployments[0], nil
+	return row, deployments[0], nil
 }
 
 // deploymentsToProto converts deployment view rows, reading the regions of all of them with q in one query.
@@ -711,23 +725,19 @@ func (s *DeploymentServer) GetDeployment(
 	req *deploymentv1.GetDeploymentRequest,
 ) (*deploymentv1.GetDeploymentResponse, error) {
 	deploymentID := uuid.MustParse(req.GetDeploymentId())
-
-	row, err := s.queries.GetDeploymentView(ctx, deploymentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrDeploymentNotFound
-	}
+	var row genDb.GetDeploymentViewRow
+	var deployment *deploymentv1.Deployment
+	err := readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+		var err error
+		row, deployment, err = getDeployment(ctx, q, deploymentID)
+		return err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("get deployment: %w", err)
+		return nil, err
 	}
-
 	required := actions.New(actions.GetDeployment, row.Deployment.ResourceID)
 	if authErr := authorizeVisible(ctx, s.authz, required, ErrDeploymentNotFound); authErr != nil {
 		return nil, authErr
-	}
-
-	deployment, err := deploymentToProto(ctx, s.queries, row)
-	if err != nil {
-		return nil, err
 	}
 	return &deploymentv1.GetDeploymentResponse{Deployment: deployment}, nil
 }
@@ -790,55 +800,61 @@ func (s *DeploymentServer) ListDeployments(
 	if cursorErr != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidPageToken).WithCause(cursorErr)
 	}
-	var rows []genDb.ListEnvironmentDeploymentsRow
-	if resourceID != nil {
-		resourceRows, listErr := s.queries.ListResourceDeployments(ctx, genDb.ListResourceDeploymentsParams{
-			ResourceID:      *resourceID,
-			EnvironmentID:   environmentID,
-			SystemRead:      readable.System,
-			OrganizationIds: readable.Organizations,
-			WorkspaceIds:    readable.Workspaces,
-			ResourceIds:     readable.Resources,
-			Since:           since,
-			Until:           until,
-			Statuses:        statuses,
-			BuildID:         buildID,
-			PageSize:        pageSize + 1,
-			PageToken:       cursor.ID,
-			PageCreatedAt:   cursor.CreatedAt,
-		})
-		err = listErr
-		for _, row := range resourceRows {
-			rows = append(rows, genDb.ListEnvironmentDeploymentsRow(row))
+	var deployments []*deploymentv1.Deployment
+	var token string
+	err = readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+		var rows []genDb.ListEnvironmentDeploymentsRow
+		var readErr error
+		if resourceID != nil {
+			var resourceRows []genDb.ListResourceDeploymentsRow
+			resourceRows, readErr = q.ListResourceDeployments(ctx, genDb.ListResourceDeploymentsParams{
+				ResourceID:      *resourceID,
+				EnvironmentID:   environmentID,
+				SystemRead:      readable.System,
+				OrganizationIds: readable.Organizations,
+				WorkspaceIds:    readable.Workspaces,
+				ResourceIds:     readable.Resources,
+				Since:           since,
+				Until:           until,
+				Statuses:        statuses,
+				BuildID:         buildID,
+				PageSize:        pageSize + 1,
+				PageToken:       cursor.ID,
+				PageCreatedAt:   cursor.CreatedAt,
+			})
+			for _, row := range resourceRows {
+				rows = append(rows, genDb.ListEnvironmentDeploymentsRow(row))
+			}
+		} else {
+			rows, readErr = q.ListEnvironmentDeployments(ctx, genDb.ListEnvironmentDeploymentsParams{
+				WorkspaceID:     *workspaceID,
+				EnvironmentID:   *environmentID,
+				SystemRead:      readable.System,
+				OrganizationIds: readable.Organizations,
+				WorkspaceIds:    readable.Workspaces,
+				ResourceIds:     readable.Resources,
+				Since:           since,
+				Until:           until,
+				Statuses:        statuses,
+				BuildID:         buildID,
+				PageSize:        pageSize + 1,
+				PageToken:       cursor.ID,
+				PageCreatedAt:   cursor.CreatedAt,
+			})
 		}
-	} else {
-		rows, err = s.queries.ListEnvironmentDeployments(ctx, genDb.ListEnvironmentDeploymentsParams{
-			WorkspaceID:     *workspaceID,
-			EnvironmentID:   *environmentID,
-			SystemRead:      readable.System,
-			OrganizationIds: readable.Organizations,
-			WorkspaceIds:    readable.Workspaces,
-			ResourceIds:     readable.Resources,
-			Since:           since,
-			Until:           until,
-			Statuses:        statuses,
-			BuildID:         buildID,
-			PageSize:        pageSize + 1,
-			PageToken:       cursor.ID,
-			PageCreatedAt:   cursor.CreatedAt,
+		if readErr != nil {
+			return fmt.Errorf("list deployments: %w", readErr)
+		}
+		rows, token = trimPage(rows, pageSize, func(row genDb.ListEnvironmentDeploymentsRow) (uuid.UUID, time.Time) {
+			return row.Deployment.ID, row.Deployment.CreatedAt
 		})
-	}
-	if err != nil {
-		return nil, fmt.Errorf("list deployments: %w", err)
-	}
-	rows, token := trimPage(rows, pageSize, func(row genDb.ListEnvironmentDeploymentsRow) (uuid.UUID, time.Time) {
-		return row.Deployment.ID, row.Deployment.CreatedAt
+		views := make([]genDb.GetDeploymentViewRow, len(rows))
+		for i, row := range rows {
+			views[i] = genDb.GetDeploymentViewRow(row)
+		}
+		deployments, readErr = deploymentsToProto(ctx, q, views)
+		return readErr
 	})
-	views := make([]genDb.GetDeploymentViewRow, len(rows))
-	for i, row := range rows {
-		views[i] = genDb.GetDeploymentViewRow(row)
-	}
-	deployments, err := deploymentsToProto(ctx, s.queries, views)
 	if err != nil {
 		return nil, err
 	}
