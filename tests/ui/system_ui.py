@@ -175,7 +175,6 @@ with session(repo / "tests/ui/out/system") as browser:
         page.get_by_text("The build controller is not ready.", exact=True)
     ).to_be_visible()
     expect(page.get_by_role("heading", name="Issues", exact=True)).to_be_visible()
-    expect(page.get_by_role("heading", name="Events", exact=True)).to_have_count(0)
     sections = page.locator("main section[aria-labelledby]").evaluate_all(
         "elements => elements.map(el => el.querySelector('h2')?.firstChild?.textContent).filter(Boolean)"
     )

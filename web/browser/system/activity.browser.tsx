@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { EventAdminService } from "@gen/loco/admin/v1/event_pb";
 import { ClusterAdminService, ClusterSchema } from "@gen/loco/cluster/v1/cluster_pb";
@@ -96,6 +97,31 @@ test("the top bar opens the system activity drawer with every event, newest firs
 		.toHaveAttribute("href", `/system/clusters/${clusterId}`);
 });
 
+test("an event whose cluster is not in the fleet list shows no Cluster chip and no link", async () => {
+	const api = activityApi().on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) });
+	await setup(api, "/system?activity=");
+	const drawer = page.getByRole("dialog");
+	await expect.element(drawer.getByText("Cluster silent", { exact: true })).toBeVisible();
+	await expect.element(drawer.getByText("Cluster", { exact: true })).not.toBeInTheDocument();
+	await expect.element(drawer.getByRole("link")).not.toBeInTheDocument();
+});
+
+test("a failed event list shows an error with a retry, not the empty message", async () => {
+	let failed = true;
+	const api = activityApi().on(EventAdminService, {
+		listEvents: () => {
+			if (failed) throw new ConnectError("unavailable", Code.Unavailable);
+			return { events };
+		},
+	});
+	await setup(api, "/system?activity=");
+	const drawer = page.getByRole("dialog");
+	await expect.element(drawer.getByText("Nothing here yet.")).not.toBeVisible();
+	failed = false;
+	await drawer.getByRole("button", { name: "Retry" }).click();
+	await expect.element(drawer.getByText("Cluster silent", { exact: true })).toBeVisible();
+});
+
 test("the Warnings level asks the API for warnings and errors only", async () => {
 	const api = activityApi();
 	await setup(api, "/system?activity=");
@@ -109,7 +135,9 @@ test("the Warnings level asks the API for warnings and errors only", async () =>
 test("closing the drawer clears its address parameters and no event is read before it opens", async () => {
 	const api = activityApi();
 	await setup(api, "/system");
+	await expect.element(page.getByRole("button", { name: "System activity", exact: true })).toBeVisible();
 	expect(api.requests(EventAdminService, "listEvents")).toHaveLength(0);
+	expect(api.requests(ClusterAdminService, "listClusters")).toHaveLength(0);
 	await page.getByRole("button", { name: "System activity", exact: true }).click();
 	await expect.element(page.getByRole("dialog")).toBeVisible();
 	await page.getByRole("button", { name: "Close system activity", exact: true }).click();

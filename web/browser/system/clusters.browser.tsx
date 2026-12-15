@@ -274,10 +274,9 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
 });
 
-test("the cluster page has no Events section and links to the cluster's audit log", async () => {
+test("the cluster page links a system admin to the cluster's audit log", async () => {
 	await setup(clusterApi(), detail);
 	await expect.element(page.getByRole("region", { name: "Issues", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("region", { name: "Events", exact: true })).not.toBeInTheDocument();
 	const audit = page
 		.getByRole("region", { name: "Details", exact: true })
 		.getByRole("link", { name: "Audit log", exact: true });

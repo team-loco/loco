@@ -5,7 +5,9 @@ import { parseAsString, useQueryState } from "nuqs";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
+import { ErrorState } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
+import { Skeleton } from "@/components/design/Skeleton";
 import { ActivityButton, ActivityCard, ActivityPanel, EventHeader, useActivityLevel } from "./ActivityShell";
 import { useNow } from "@/hooks/useNow";
 import { ACTIVITY_PARAM } from "@/lib/routes";
@@ -27,11 +29,9 @@ function eventClusterId(event: Event): string {
 	return CLUSTER_PRODUCERS.has(event.producer?.type ?? "") ? (event.producer?.id ?? "") : "";
 }
 
-/** The System area's activity drawer: the events of every organization and of the installation, newest first. */
-export function SystemActivityDrawer() {
-	const [activity, setActivity] = useQueryState(ACTIVITY_PARAM, parseAsString);
-	const open = activity !== null;
-	const [level, setLevel] = useActivityLevel();
+/** The cards of the open drawer; it mounts, and reads events, clusters and the clock, only while the drawer is open. */
+function SystemEvents() {
+	const [level] = useActivityLevel();
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const { clusters } = useFleet();
 	const pages = useInfiniteQuery(
@@ -42,15 +42,90 @@ export function SystemActivityDrawer() {
 			...(level === "warn" ? { filter: { severities: ["warning", "error"] } } : {}),
 		},
 		{
-			enabled: open,
 			refetchInterval: POLL_MS,
 			pageParamKey: "pageToken",
 			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+	if (pages.isLoading)
+		return (
+			<li>
+				<Skeleton className="h-28" />
+			</li>
+		);
+	if (pages.error !== null)
+		return (
+			<li>
+				<ErrorState
+					error={pages.error}
+					what="system activity"
+					rpc={listEvents}
+					scope="installation"
+					onRetry={async () => await pages.refetch()}
+				/>
+			</li>
+		);
 	const events = (pages.data?.pages ?? []).flatMap((page) => page.events);
 	const clusterNames = new Map(clusters.map((cluster) => [cluster.id, cluster.name]));
+	return (
+		<>
+			{events.map((event) => {
+				const clusterId = eventClusterId(event);
+				const cluster = clusterNames.get(clusterId);
+				return (
+					<ActivityCard key={event.id}>
+						<EventHeader
+							type={event.type}
+							severity={asSeverity(event.severity)}
+							ts={tsMs(event.occurredAt)}
+							nowMs={nowMs}
+						/>
+						<span className="text-[15.5px] font-medium">{event.title}</span>
+						<EventBody event={runtimeEvent(event)} className="text-[12px] text-fg2" />
+						<FactChips
+							facts={[
+								...(event.orgName === "" ? [] : [{ label: "Organization", value: event.orgName }]),
+								...(cluster === undefined ? [] : [{ label: "Cluster", value: cluster }]),
+							]}
+						/>
+						{cluster !== undefined && (
+							<div className="mt-0.5 flex">
+								<Button
+									variant="outline"
+									nativeButton={false}
+									render={<Link to={clusterPath(clusterId)} />}
+									className="h-7 bg-background px-2.5 text-[12.5px]"
+								>
+									Open {cluster}
+								</Button>
+							</div>
+						)}
+					</ActivityCard>
+				);
+			})}
+			{hasNextPage && (
+				<li className="flex justify-center">
+					<Button
+						variant="ghost"
+						disabled={isFetchingNextPage}
+						onClick={() => {
+							void fetchNextPage();
+						}}
+					>
+						Show more
+					</Button>
+				</li>
+			)}
+		</>
+	);
+}
+
+/** The System area's activity drawer: the events of every organization and of the installation, newest first. */
+export function SystemActivityDrawer() {
+	const [activity, setActivity] = useQueryState(ACTIVITY_PARAM, parseAsString);
+	const [level, setLevel] = useActivityLevel();
+	const open = activity !== null;
 	return (
 		<>
 			<ActivityButton
@@ -73,54 +148,7 @@ export function SystemActivityDrawer() {
 					void setLevel(next, { history: "replace" });
 				}}
 			>
-				{events.map((event) => {
-					const runtime = runtimeEvent(event);
-					const clusterId = eventClusterId(event);
-					const cluster = clusterNames.get(clusterId);
-					return (
-						<ActivityCard key={event.id}>
-							<EventHeader
-								severity={asSeverity(event.severity)}
-								recovered={event.type.endsWith(".recovered")}
-								ts={tsMs(event.occurredAt)}
-								nowMs={nowMs}
-							/>
-							<span className="text-[15.5px] font-medium">{event.title}</span>
-							<EventBody event={runtime} className="text-[12px] text-fg2" />
-							<FactChips
-								facts={[
-									...(event.orgName === "" ? [] : [{ label: "Organization", value: event.orgName }]),
-									...(cluster === undefined ? [] : [{ label: "Cluster", value: cluster }]),
-								]}
-							/>
-							{cluster !== undefined && (
-								<div className="mt-0.5 flex">
-									<Button
-										variant="outline"
-										nativeButton={false}
-										render={<Link to={clusterPath(clusterId)} />}
-										className="h-7 bg-background px-2.5 text-[12.5px]"
-									>
-										Open {cluster}
-									</Button>
-								</div>
-							)}
-						</ActivityCard>
-					);
-				})}
-				{hasNextPage && (
-					<li className="flex justify-center">
-						<Button
-							variant="ghost"
-							disabled={isFetchingNextPage}
-							onClick={() => {
-								void fetchNextPage();
-							}}
-						>
-							Show more
-						</Button>
-					</li>
-				)}
+				<SystemEvents />
 			</ActivityPanel>
 		</>
 	);

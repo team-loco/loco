@@ -35,20 +35,20 @@ export function ActivityCard({ children }: { children: ReactNode }) {
 
 /** A card's first line: the event's severity and how long ago it happened. */
 export function EventHeader({
+	type,
 	severity,
-	recovered = false,
 	ts,
 	nowMs,
 }: {
+	type: string;
 	severity: Severity;
-	recovered?: boolean;
 	ts: number;
 	nowMs: number;
 }) {
 	return (
 		<div className="flex items-center justify-between gap-2.5">
 			<span className="inline-flex items-center gap-2 text-[13px]">
-				<StatusGlyph glyph={recovered ? "ok" : severityStyle(severity).glyph} />
+				<StatusGlyph glyph={type.endsWith(".recovered") ? "ok" : severityStyle(severity).glyph} />
 				{SEVERITY_LABEL[severity]}
 			</span>
 			<span className="font-mono text-[12px] text-fg3">{formatRelative(ts, nowMs, { past: true })}</span>

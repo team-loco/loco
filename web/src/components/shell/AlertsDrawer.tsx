@@ -231,12 +231,7 @@ function EventCards({
 	return activityEvents(namedEvents(raw).map(eventItem), level).map((e) => {
 		return (
 			<ActivityCard key={e.id}>
-				<EventHeader
-					severity={asSeverity(e.severity)}
-					recovered={e.type === "resource.recovered"}
-					ts={e.ts}
-					nowMs={nowMs}
-				/>
+				<EventHeader type={e.type} severity={asSeverity(e.severity)} ts={e.ts} nowMs={nowMs} />
 				<CardName name={e.resourceName} href={resourceHref(e.resourceId)} note={e.title} onNavigate={onNavigate} />
 				<EventBody event={e} className="text-[12px] text-fg2" />
 				<div className="mt-0.5 flex">
