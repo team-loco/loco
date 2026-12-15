@@ -96,7 +96,7 @@ export function SourceSection({
 			/>
 		);
 	}
-	return <SectionBody hint="Build this service from a repository on GitHub.">{body}</SectionBody>;
+	return <SectionBody>{body}</SectionBody>;
 }
 
 const SOURCE_DIALOG = parseAsStringLiteral(["edit"]).withOptions({ history: "replace" });
@@ -124,41 +124,44 @@ function NoSource({
 	const canConnect = canWrite && !unavailable;
 	const [connecting, setConnecting] = useSourceDialog(canConnect);
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-3">
-			<span className="text-[13px] text-fg3">
-				{unavailable ? UNAVAILABLE_TEXT : "No repository is connected in this environment."}
-			</span>
-			{canConnect && (
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					onClick={() => {
-						setConnecting(true);
-					}}
-				>
-					Connect a repository
-				</Button>
-			)}
-			{connecting && (
-				<EditSourceDialog
-					key={scope.environmentId}
-					{...scope}
-					revision={revision}
-					initial={EMPTY_SOURCE}
-					connecting
-					onClose={() => {
-						setConnecting(false);
-					}}
-					onConflict={onSaved}
-					onSaved={async () => {
-						// Closes before the reload swaps this section for SavedSource.
-						setConnecting(false);
-						await onSaved();
-					}}
-				/>
-			)}
-		</div>
+		<>
+			{!unavailable && <p className="m-0 text-[13px] text-fg3">Build this service from a repository on GitHub.</p>}
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<span className="text-[13px] text-fg3">
+					{unavailable ? UNAVAILABLE_TEXT : "No repository is connected in this environment."}
+				</span>
+				{canConnect && (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							setConnecting(true);
+						}}
+					>
+						Connect a repository
+					</Button>
+				)}
+				{connecting && (
+					<EditSourceDialog
+						key={scope.environmentId}
+						{...scope}
+						revision={revision}
+						initial={EMPTY_SOURCE}
+						connecting
+						onClose={() => {
+							setConnecting(false);
+						}}
+						onConflict={onSaved}
+						onSaved={async () => {
+							// Closes before the reload swaps this section for SavedSource.
+							setConnecting(false);
+							await onSaved();
+						}}
+					/>
+				)}
+			</div>
+		</>
 	);
 }
 

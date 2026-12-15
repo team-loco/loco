@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { SourceSchema } from "@gen/loco/github/v1/github_pb";
-import { Scope } from "@gen/loco/token/v1/token_pb";
+import { Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -20,6 +20,8 @@ import {
 	SAVED,
 	unavailable,
 } from "./github-fixture";
+
+const HINT = "Build this service from a repository on GitHub.";
 
 const deployLatest = () => page.getByRole("button", { name: "Deploy latest", exact: true });
 
@@ -393,6 +395,29 @@ test("a server without the app disables connecting a repository up front", async
 	await renderSource(api);
 	await expect.element(page.getByText("Deploying from a repository isn't set up on this Loco server.")).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Connect a repository", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText(HINT)).not.toBeInTheDocument();
+});
+
+test("a service without a source offers repository deploys in a hint on a configured server", async () => {
+	const { api } = githubApi({ source: undefined });
+	await renderSource(api);
+	await expect.element(page.getByRole("button", { name: "Connect a repository", exact: true })).toBeVisible();
+	await expect.element(page.getByText(HINT)).toBeVisible();
+});
+
+test("a non-member with no installations still sees the hint on a configured server", async () => {
+	const { api } = githubApi({ source: undefined });
+	api.on(TokenService, { getScopes: () => ({ scopes: [] }) });
+	await renderSource(api);
+	await expect.element(page.getByText(HINT)).toBeVisible();
+	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
+});
+
+test("a service with a saved source shows no hint", async () => {
+	const { api } = githubApi();
+	await renderSource(api);
+	await expect.element(page.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(page.getByText(HINT)).not.toBeInTheDocument();
 });
 
 test("the next Save after a conflict sends the reloaded revision", async () => {
