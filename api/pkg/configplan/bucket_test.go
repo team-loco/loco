@@ -226,11 +226,16 @@ func TestBucketNameAServiceUsesIsAKindChange(t *testing.T) {
 	onlyError(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: fileBucket()}, live)), ErrKindChanged)
 }
 
-func TestBucketRegionNeedsAClusterWithAnAppDomain(t *testing.T) {
+func TestBucketRegionNeedsAClusterWithAnObjectStoreAndAnAppDomain(t *testing.T) {
 	in := bucketInput(map[string]locofile.Bucket{uploadsBucket: {Region: otherRegion}})
 	onlyError(t, compute(t, in), ErrUnknownRegion)
 
-	in.Clusters = append(in.Clusters, appdomain.Cluster{Name: "bare", Region: otherRegion})
+	storeless := testCluster(otherRegion)
+	storeless.ObjectStore = false
+	in.Clusters = append(in.Clusters, storeless)
+	onlyError(t, compute(t, in), ErrBucketNoObjectStore)
+
+	in.Clusters[len(in.Clusters)-1] = appdomain.Cluster{Name: "bare", Region: otherRegion, ObjectStore: true}
 	onlyError(t, compute(t, in), ErrBucketNoAppDomain)
 
 	const dotted = "us.ca"

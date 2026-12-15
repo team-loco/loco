@@ -54,7 +54,7 @@ SELECT workspace_id FROM resources WHERE id = $1;
 
 -- name: ListEligibleClusters :many
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
-       last_heartbeat, agent_version, created_at, updated_at, domains
+       last_heartbeat, agent_version, created_at, updated_at, domains, object_store
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
   AND role IN ('apps', 'all')

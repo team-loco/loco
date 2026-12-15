@@ -17,7 +17,9 @@ import (
 )
 
 func domainCluster(cluster genDb.ListEligibleClustersRow) appdomain.Cluster {
-	return appdomain.Cluster{Name: cluster.Name, Region: cluster.Region, Domains: cluster.Domains}
+	return appdomain.Cluster{
+		Name: cluster.Name, Region: cluster.Region, Domains: cluster.Domains, ObjectStore: cluster.ObjectStore,
+	}
 }
 
 func regionClusters(eligible []genDb.ListEligibleClustersRow) []appdomain.Cluster {

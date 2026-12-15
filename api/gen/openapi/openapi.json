@@ -13358,6 +13358,11 @@
               "format": "hostname"
             },
             "title": "domains"
+          },
+          "objectStore": {
+            "type": "boolean",
+            "title": "object_store",
+            "description": "the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets."
           }
         },
         "title": "Heartbeat",
@@ -13916,6 +13921,11 @@
             "type": "string",
             "title": "region",
             "description": "the worker chart's global.region; the API refuses a region the cluster is not registered in.\n Empty from an agent that does not report one."
+          },
+          "objectStore": {
+            "type": "boolean",
+            "title": "object_store",
+            "description": "the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets."
           }
         },
         "title": "RegisterRequest",

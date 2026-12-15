@@ -20,6 +20,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -230,6 +231,27 @@ func TestCreateBucketInARegionWithoutAClusterFails(t *testing.T) {
 	})
 	if !errors.Is(err, errNoActiveCluster) {
 		t.Fatalf("create in a region without a cluster: %v, want %v", err, errNoActiveCluster)
+	}
+}
+
+func TestCreateBucketNeedsTheRegionsClusterToRunAnObjectStore(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	setObjectStore := func(running bool) {
+		t.Helper()
+		if _, err := b.pool.Exec(t.Context(), `UPDATE clusters SET object_store = $1`, running); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec := &deploymentv1.BucketSpec{Region: testRegion}
+	setObjectStore(false)
+	if _, err := b.createBucket(t, "storeless", spec); !errors.Is(err, configplan.ErrBucketNoObjectStore) {
+		t.Fatalf("create in a region whose cluster runs no object store: %v, want %v",
+			err, configplan.ErrBucketNoObjectStore)
+	}
+	setObjectStore(true)
+	if _, err := b.createBucket(t, "storeless", spec); err != nil {
+		t.Fatalf("create once the cluster runs an object store: %v", err)
 	}
 }
 

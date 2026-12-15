@@ -26,10 +26,11 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 	capacity := a.getCapacity(ctx)
 	health := a.getHealth(ctx)
 	return &agentv1.Heartbeat{
-		Capacity: capacity,
-		Health:   health,
-		Role:     a.cfg.Role,
-		Domains:  a.servedDomains(ctx),
+		Capacity:    capacity,
+		Health:      health,
+		Role:        a.cfg.Role,
+		Domains:     a.servedDomains(ctx),
+		ObjectStore: a.cfg.ObjectStore,
 	}
 }
 

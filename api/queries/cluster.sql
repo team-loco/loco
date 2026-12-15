@@ -5,6 +5,7 @@ UPDATE clusters
 SET agent_version = $2,
     role = sqlc.arg(role),
     domains = sqlc.arg(domains)::text[],
+    object_store = sqlc.arg(object_store),
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1;
@@ -64,11 +65,12 @@ RETURNING due.id, due.name, due.region;
 UPDATE clusters
 SET role = sqlc.arg(role)::cluster_role,
     domains = sqlc.arg(domains)::text[],
+    object_store = sqlc.arg(object_store),
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND removed_at IS NULL AND sync_generation = sqlc.arg(generation)
-  AND (role, domains, platforms) IS DISTINCT FROM
-      (sqlc.arg(role)::cluster_role, sqlc.arg(domains)::text[],
+  AND (role, domains, object_store, platforms) IS DISTINCT FROM
+      (sqlc.arg(role)::cluster_role, sqlc.arg(domains)::text[], sqlc.arg(object_store)::boolean,
        CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END);
 
 -- name: DeleteClusterHeartbeat :exec

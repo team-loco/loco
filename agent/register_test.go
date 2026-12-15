@@ -83,6 +83,9 @@ func (f *fakeRegistrar) Register(
 	if req.GetRegion() != testRegion {
 		f.t.Errorf("region %q, want %s", req.GetRegion(), testRegion)
 	}
+	if !req.GetObjectStore() {
+		f.t.Error("registration does not report the object store")
+	}
 	response := &agentv1.RegisterResponse{ClusterId: f.clusterID, HeartbeatInterval: durationpb.New(time.Second)}
 	if enrollment := req.GetEnrollment(); enrollment != nil {
 		if f.enrollmentTokens != nil {

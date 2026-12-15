@@ -138,6 +138,8 @@ CREATE TABLE
         agent_version TEXT,
         sync_generation BIGINT NOT NULL DEFAULT 0,
         domains TEXT[] NOT NULL DEFAULT '{}',
+        -- reported by the agent: the cluster runs the shared pool that holds buckets
+        object_store BOOLEAN NOT NULL DEFAULT false,
         agent_public_key BYTEA CHECK (octet_length(agent_public_key) = 32),
         join_token_hash TEXT UNIQUE,
         join_token_expires_at TIMESTAMPTZ,

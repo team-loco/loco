@@ -70,6 +70,20 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_REGION, value: us-ca-1}
         template: templates/agent-deployment.yaml
+  - it: tells the agent whether the cluster runs the object store
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE, value: "false"}
+  - it: tells the agent the cluster runs the object store once it is enabled
+    set:
+      objectStore.enabled: true
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE, value: "true"}
   - it: reads the app domains, Gateway and Certificate the chart renders
     asserts:
       - contains:

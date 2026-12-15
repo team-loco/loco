@@ -37,6 +37,8 @@ message RegisterRequest {
   // the worker chart's global.region; the API refuses a region the cluster is not registered in.
   // Empty from an agent that does not report one.
   string region = 9;
+  // the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets.
+  bool object_store = 10;
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -369,6 +371,8 @@ message Heartbeat {
     not_in: [0]
   }];
   repeated string domains = 4 [(buf.validate.field).repeated.items.string.hostname = true];
+  // the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets.
+  bool object_store = 5;
 }
 
 // AgentCapacity reports cluster resource capacity.

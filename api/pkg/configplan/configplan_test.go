@@ -112,7 +112,9 @@ func input(services map[string]locofile.Service, live ...Service) Input {
 }
 
 func testCluster(region string) appdomain.Cluster {
-	return appdomain.Cluster{Name: "cluster-" + region, Region: region, Domains: []string{testAppDomain}}
+	return appdomain.Cluster{
+		Name: "cluster-" + region, Region: region, Domains: []string{testAppDomain}, ObjectStore: true,
+	}
 }
 
 func compute(t *testing.T, in Input) Plan {

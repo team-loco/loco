@@ -231,7 +231,7 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 
 const listEligibleClusters = `-- name: ListEligibleClusters :many
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
-       last_heartbeat, agent_version, created_at, updated_at, domains
+       last_heartbeat, agent_version, created_at, updated_at, domains, object_store
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, $1::float8)
   AND role IN ('apps', 'all')
@@ -258,6 +258,7 @@ type ListEligibleClustersRow struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
 	Domains       []string  `json:"domains"`
+	ObjectStore   bool      `json:"objectStore"`
 }
 
 func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error) {
@@ -283,6 +284,7 @@ func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClus
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Domains,
+			&i.ObjectStore,
 		); err != nil {
 			return nil, err
 		}

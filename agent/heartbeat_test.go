@@ -67,9 +67,10 @@ func testDomains(t *testing.T) *domains.Reporter {
 
 func testConfig() *Config {
 	return &Config{
-		Role:       clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS,
-		AppDomains: []string{testServedDomain},
-		Region:     testRegion,
+		Role:        clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS,
+		AppDomains:  []string{testServedDomain},
+		Region:      testRegion,
+		ObjectStore: true,
 	}
 }
 
@@ -102,6 +103,9 @@ func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
 			}
 			if !slices.Equal(msg.GetHeartbeat().GetDomains(), []string{testServedDomain}) {
 				t.Fatalf("sent %v, want a heartbeat that reports %s", msg, testServedDomain)
+			}
+			if !msg.GetHeartbeat().GetObjectStore() {
+				t.Fatalf("sent %v, want a heartbeat that reports the object store", msg)
 			}
 		case <-time.After(testHeartbeatWait):
 			t.Fatalf("no heartbeat within %s", testHeartbeatWait)
