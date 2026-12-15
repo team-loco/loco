@@ -132,7 +132,8 @@ func TestLinkOfAMissingObjectIsNotFound(t *testing.T) {
 func TestLinkInABucketTheStoreLacksIsNotReady(t *testing.T) {
 	client, store := newTestClient(t)
 	store.noBucket = true
-	if _, err := client.Link(t.Context(), "docs/a.txt", time.Hour); !errors.Is(err, ErrNotReady) {
-		t.Fatalf("link err = %v, want ErrNotReady", err)
+	_, err := client.Link(t.Context(), "docs/a.txt", time.Hour)
+	if !errors.Is(err, ErrNotReady) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("link err = %v, want ErrNotReady and not ErrNotFound", err)
 	}
 }
