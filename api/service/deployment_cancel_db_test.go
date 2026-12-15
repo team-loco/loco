@@ -59,14 +59,14 @@ func (f *deployFixture) placementOf(t *testing.T, resourceID, clusterID uuid.UUI
 	return p
 }
 
-func (f *deployFixture) reportPlacement(t *testing.T, p genDb.Placement, ready bool) {
+func (f *deployFixture) reportReady(t *testing.T, p genDb.Placement) {
 	t.Helper()
 	f.agentServer().recordStatus(t.Context(), p.ClusterID, 0, &agentv1.PlacementStatus{
 		PlacementId:      p.ID.String(),
 		ObservedRevision: p.DesiredRevision,
-		Available:        ready,
-		Healthy:          ready,
-		Deployed:         ready,
+		Available:        true,
+		Healthy:          true,
+		Deployed:         true,
 		ReadyReplicas:    1,
 	})
 }
@@ -338,7 +338,7 @@ func twoRegionRollout(t *testing.T, f *deployFixture) (first, second string, wor
 	f.finishRollouts(t)
 	second = applyOK(t, f, planFileHeader+twoRegionsBiggerCPU, applyOptions{}).GetDeployments()[0].GetDeploymentId()
 	worker, _ = f.resourceByName(t, applyWorker)
-	f.reportPlacement(t, f.placementOf(t, worker.ID, f.clusterID), true)
+	f.reportReady(t, f.placementOf(t, worker.ID, f.clusterID))
 	return first, second, worker, other
 }
 
@@ -454,7 +454,7 @@ func TestCancelWithRollbackSkipsARegionWithoutAnEarlierDeployment(t *testing.T) 
 	f.addOtherRegionCluster(t)
 	first := applyOK(t, f, planFileHeader+applyFileTwoRegions, applyOptions{}).GetDeployments()[0].GetDeploymentId()
 	worker, _ := f.resourceByName(t, applyWorker)
-	f.reportPlacement(t, f.placementOf(t, worker.ID, f.clusterID), true)
+	f.reportReady(t, f.placementOf(t, worker.ID, f.clusterID))
 	finished := f.cancelImpact(t, first)
 	if len(finished) != 1 || finished[0].GetRegion() != testRegion || finished[0].GetPrevious() != nil {
 		t.Fatalf("finished regions = %v, want %s with no previous deployment", finished, testRegion)

@@ -1541,7 +1541,7 @@ WITH state AS MATERIALIZED (
 ), recorded AS (
     UPDATE deployment_requests d
     SET started_at = CASE WHEN state.ready THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
-        completed_at = CASE WHEN state.status IN ('failed','canceled','superseded')
+        completed_at = CASE WHEN rollout_ended(state.status::text, d.started_at)
             THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
         updated_at = CASE WHEN state.status <> $2::deployment_status THEN NOW() ELSE d.updated_at END
     FROM state WHERE d.id = state.id
@@ -1667,7 +1667,8 @@ func (q *Queries) SetDeploymentCanceledBy(ctx context.Context, arg SetDeployment
 
 const setPlacementPhase = `-- name: SetPlacementPhase :execrows
 UPDATE placements SET status = $1,
-    completed_at = CASE WHEN $1::placement_status IN ('failed','canceled','superseded') THEN COALESCE(completed_at,NOW()) ELSE NULL END,
+    completed_at = CASE WHEN rollout_ended($1::placement_status::text, started_at)
+        THEN COALESCE(completed_at,NOW()) ELSE NULL END,
     updated_at = NOW()
 WHERE deployment_id = $2::uuid AND cluster_id = $3
   AND status::text = ANY($4::text[])

@@ -292,7 +292,8 @@ WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
 
 -- name: SetPlacementPhase :execrows
 UPDATE placements SET status = sqlc.arg(status),
-    completed_at = CASE WHEN sqlc.arg(status)::placement_status IN ('failed','canceled','superseded') THEN COALESCE(completed_at,NOW()) ELSE NULL END,
+    completed_at = CASE WHEN rollout_ended(sqlc.arg(status)::placement_status::text, started_at)
+        THEN COALESCE(completed_at,NOW()) ELSE NULL END,
     updated_at = NOW()
 WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id)
   AND status::text = ANY(sqlc.arg(from_statuses)::text[]);
@@ -307,7 +308,7 @@ WITH state AS MATERIALIZED (
 ), recorded AS (
     UPDATE deployment_requests d
     SET started_at = CASE WHEN state.ready THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
-        completed_at = CASE WHEN state.status IN ('failed','canceled','superseded')
+        completed_at = CASE WHEN rollout_ended(state.status::text, d.started_at)
             THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
         updated_at = CASE WHEN state.status <> sqlc.arg(previous_status)::deployment_status THEN NOW() ELSE d.updated_at END
     FROM state WHERE d.id = state.id
