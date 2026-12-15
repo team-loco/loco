@@ -739,15 +739,17 @@ var _ = Describe("Job placements", func() {
 		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.JobMissedBacklog, "", tick(5))))
 	})
 
-	It("leaves a deleted run Job's outcome to the agent", func() {
+	It("frees a deleted run Job's claim and leaves its outcome to the agent", func() {
 		f := newJobFixture("delete", "*/5 * * * *")
 		f.reconcile()
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
 		job := f.job(runJobName(f.app, tick(5)))
 		Expect(metav1.IsControlledBy(job, f.app)).To(BeTrue())
 		Expect(metav1.GetControllerOf(job).BlockOwnerDeletion).To(HaveValue(BeTrue()))
+		Expect(f.app.Status.Job.ActiveRun).NotTo(BeNil())
 		Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 		f.reconcile()
+		Expect(f.app.Status.Job.ActiveRun).To(BeNil())
 		Expect(f.job(job.Name).Annotations).NotTo(HaveKey(locov1alpha1.AnnotationJobOutcome))
 	})
 

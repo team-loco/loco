@@ -1083,7 +1083,8 @@ type JobRunReport struct {
 	// The tick a scheduled Job belongs to; when the Job was created for a manual run.
 	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
 	// RUNNING while the Job runs; once every pod ended and the controller recorded the result,
-	// SUCCEEDED, FAILED, TIMED_OUT or CANCELED; CANCELED once the Job is deleted before that.
+	// SUCCEEDED, FAILED, TIMED_OUT or CANCELED. A Job deleted before that reports its terminal
+	// condition, else CANCELED.
 	Outcome    v11.JobRunOutcome      `protobuf:"varint,7,opt,name=outcome,proto3,enum=loco.deployment.v1.JobRunOutcome" json:"outcome,omitempty"`
 	StartedAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`

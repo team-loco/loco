@@ -30,6 +30,7 @@ const (
 	testRunID          = "00000000-0000-0000-0000-000000000003"
 	testScheduledRunID = "00000000-0000-0000-0000-000000000004"
 	testJobUID         = "job-uid"
+	testPodUID         = "pod-a"
 	testResourceID     = "abc"
 )
 
@@ -109,7 +110,7 @@ func TestReportDescribesAFinishedRunFromTheControllersRecord(t *testing.T) {
 	job := runJob(locoControllerV1.JobTriggerSchedule, locoControllerV1.JobFailed)
 	ended := metav1.NewTime(testTick.Add(time.Minute))
 	attempts, err := json.Marshal([]locoControllerV1.JobAttempt{{
-		PodUID: "pod-a", PodName: "pod-a-name", StartedAt: job.Status.StartTime, FinishedAt: &ended,
+		PodUID: testPodUID, PodName: "pod-a-name", StartedAt: job.Status.StartTime, FinishedAt: &ended,
 		ExitCode: new(int32(3)), Reason: "Error",
 	}})
 	if err != nil {
@@ -159,19 +160,34 @@ func TestReportOfARunningJobHasNoEnd(t *testing.T) {
 	}
 }
 
-func TestReportOfADeletedJobIsCanceledUnlessTheControllerRecordedAnOutcome(t *testing.T) {
+func TestReportOfADeletedJobIsCanceledUnlessItsRunEnded(t *testing.T) {
 	deletedAt := metav1.NewTime(testTick.Add(time.Minute))
+	ended := metav1.NewTime(testTick.Add(30 * time.Second))
+	attempts, err := json.Marshal([]locoControllerV1.JobAttempt{{
+		PodUID: testPodUID, PodName: "pod-a-name", FinishedAt: &ended, ExitCode: new(int32(1)), Reason: "Error",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := map[string]struct {
-		recorded locoControllerV1.JobOutcome
-		want     deploymentv1.JobRunOutcome
+		recorded  locoControllerV1.JobOutcome
+		condition batchv1.JobConditionType
+		want      deploymentv1.JobRunOutcome
 	}{
-		"running":   {"", deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED},
-		"succeeded": {locoControllerV1.JobSucceeded, deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED},
+		"running":            {"", "", deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED},
+		"completed":          {"", batchv1.JobComplete, deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED},
+		"recorded succeeded": {locoControllerV1.JobSucceeded, "", deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			job := runJob(locoControllerV1.JobTriggerSchedule, tc.recorded)
 			job.DeletionTimestamp = &deletedAt
+			job.Annotations[locoControllerV1.AnnotationJobAttempts] = string(attempts)
+			if tc.condition != "" {
+				job.Status.Conditions = []batchv1.JobCondition{
+					{Type: tc.condition, Status: corev1.ConditionTrue, LastTransitionTime: ended},
+				}
+			}
 			w, c := newTestWatcher(t, job)
 			var reports []*agentv1.JobRunReport
 			w.Attach(func(r *agentv1.JobRunReport) { reports = append(reports, r) })
@@ -181,8 +197,15 @@ func TestReportOfADeletedJobIsCanceledUnlessTheControllerRecordedAnOutcome(t *te
 			if len(reports) != 1 || reports[0].GetOutcome() != tc.want {
 				t.Fatalf("reports = %v, want one %v report", reports, tc.want)
 			}
-			if tc.recorded == "" && !reports[0].GetFinishedAt().AsTime().Equal(deletedAt.Time) {
-				t.Fatalf("finished at %v, want the deletion at %v", reports[0].GetFinishedAt(), deletedAt)
+			wantFinished := ended.Time
+			if tc.want == deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_CANCELED {
+				wantFinished = deletedAt.Time
+			}
+			if !reports[0].GetFinishedAt().AsTime().Equal(wantFinished) {
+				t.Fatalf("finished at %v, want %v", reports[0].GetFinishedAt().AsTime(), wantFinished)
+			}
+			if got := reports[0].GetAttempts(); len(got) != 1 || got[0].GetPodUid() != testPodUID {
+				t.Fatalf("attempts = %v, want the attempt the controller recorded", got)
 			}
 			w.Acknowledge(ack(tc.want))
 			w.releaseAcked(t.Context())

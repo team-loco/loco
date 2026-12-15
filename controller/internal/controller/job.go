@@ -71,7 +71,7 @@ func (r *PlacementReconciler) reconcileJob(
 	pruneSavedMissed(ctx, app)
 	run := jobRun{r: r, app: app, original: original, envSecret: envSecret, schedule: schedule, now: now}
 
-	jobs, err := runJobs(ctx, r.Client, app)
+	jobs, err := r.runJobs(ctx, app)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -192,7 +192,8 @@ func (c *jobRun) settle(ctx context.Context) error {
 	}
 	if job != nil {
 		c.started(claim)
-		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" {
+		// The agent reports a deleting Job's outcome, so the claim frees without waiting for it.
+		if job.Annotations[locov1alpha1.AnnotationJobOutcome] != "" || !job.DeletionTimestamp.IsZero() {
 			status.ActiveRun = nil
 		}
 		return nil
@@ -399,14 +400,10 @@ func laterOf(now time.Time, tick time.Time) time.Time {
 }
 
 // runJobs lists the Jobs this Placement created, oldest first.
-func runJobs(
-	ctx context.Context,
-	reader client.Reader,
-	app *locov1alpha1.Placement,
-) ([]batchv1.Job, error) {
+func (r *PlacementReconciler) runJobs(ctx context.Context, app *locov1alpha1.Placement) ([]batchv1.Job, error) {
 	var list batchv1.JobList
 	namespace := app.Namespace
-	if err := reader.List(
+	if err := r.List(
 		ctx,
 		&list,
 		client.InNamespace(namespace),
@@ -579,7 +576,7 @@ func (r *PlacementReconciler) observeRunJob(
 	}
 	// The Job controller's own counts cover pods the cache has not seen yet.
 	idle := running == 0 && job.Status.Active == 0
-	if outcome := jobOutcome(job, canceled && jobSuspended(job)); outcome != "" && idle {
+	if outcome := locov1alpha1.RunJobOutcome(job, canceled && jobSuspended(job)); outcome != "" && idle {
 		metav1.SetMetaDataAnnotation(&job.ObjectMeta, locov1alpha1.AnnotationJobOutcome, string(outcome))
 	}
 	if equality.Semantic.DeepEqual(original, job) {
@@ -615,28 +612,6 @@ func jobSuspended(job *batchv1.Job) bool {
 	return slices.ContainsFunc(job.Status.Conditions, func(condition batchv1.JobCondition) bool {
 		return condition.Type == batchv1.JobSuspended && condition.Status == corev1.ConditionTrue
 	})
-}
-
-// jobOutcome reads the Job's terminal condition; a stopped canceled Job without one ends canceled.
-func jobOutcome(job *batchv1.Job, canceled bool) locov1alpha1.JobOutcome {
-	for _, condition := range job.Status.Conditions {
-		if condition.Status != corev1.ConditionTrue {
-			continue
-		}
-		switch condition.Type {
-		case batchv1.JobComplete:
-			return locov1alpha1.JobSucceeded
-		case batchv1.JobFailed:
-			if condition.Reason == batchv1.JobReasonDeadlineExceeded {
-				return locov1alpha1.JobTimedOut
-			}
-			return locov1alpha1.JobFailed
-		}
-	}
-	if canceled {
-		return locov1alpha1.JobCanceled
-	}
-	return ""
 }
 
 func jobAttempts(job *batchv1.Job) ([]locov1alpha1.JobAttempt, error) {

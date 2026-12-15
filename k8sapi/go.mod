@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/netresearch/go-cron v0.19.0
+	k8s.io/api v0.37.2
 	k8s.io/apimachinery v0.37.2
 	sigs.k8s.io/controller-runtime v0.25.2
 )

@@ -41,7 +41,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	crcontroller "sigs.k8s.io/controller-runtime/pkg/controller"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -176,8 +175,9 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	)
 	tracing.Link(ctx, app.Annotations[locov1alpha1.KeyTraceparent])
 
+	// The garbage collector removes a deleting Placement's objects through their owner references.
 	if !app.DeletionTimestamp.IsZero() {
-		return r.releaseStaleFinalizer(ctx, app)
+		return ctrl.Result{}, nil
 	}
 
 	// validate early to prevent nil panics. Same validator the API runs before dispatching
@@ -473,26 +473,6 @@ func rolloutLogAttributes(rollout *locov1alpha1.RolloutStatus) []any {
 		attrs = append(attrs, "reason", string(rollout.Problem.Reason), "detail", rollout.Problem.Detail)
 	}
 	return attrs
-}
-
-// releaseStaleFinalizer lets a deleting Placement that still carries the cleanup finalizer go; owner references
-// hand its objects to the garbage collector.
-func (r *PlacementReconciler) releaseStaleFinalizer(
-	ctx context.Context,
-	app *locov1alpha1.Placement,
-) (ctrl.Result, error) {
-	original := app.DeepCopy()
-	if !controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup) {
-		return ctrl.Result{}, nil
-	}
-	err := r.Patch(ctx, app, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
-	if apierrors.IsConflict(err) {
-		return ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
-	}
-	if client.IgnoreNotFound(err) != nil {
-		return ctrl.Result{}, fmt.Errorf("remove finalizer: %w", err)
-	}
-	return ctrl.Result{}, nil
 }
 
 func getRouteName(app *locov1alpha1.Placement) string {
