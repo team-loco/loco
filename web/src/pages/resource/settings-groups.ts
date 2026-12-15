@@ -176,7 +176,7 @@ export interface SettingsTarget {
 	only: RowId | undefined;
 }
 
-/** Reads `?set=` or a `#set-` hash; the hash also names the former Source section. */
+/** Reads `?set=` or a `#set-` hash. */
 export function linkedTarget(set: string | null, hash: string): SettingsTarget | undefined {
 	const name = set ?? (hash.startsWith("#set-") ? hash.slice("#set-".length) : null);
 	if (isRowId(name)) return { group: groupOf(name), only: name };
