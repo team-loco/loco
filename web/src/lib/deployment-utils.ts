@@ -14,6 +14,7 @@ import {
 
 import { shortSha } from "@/lib/github-source";
 import { imageTag } from "@/lib/image";
+import { maybeTsMs } from "@/lib/time";
 
 export function getServiceSpec(deployment: Deployment): ServiceDeploymentSpec | undefined {
 	if (!deployment.spec?.spec) {
@@ -97,6 +98,15 @@ export function deploymentBuild(d: Deployment): BuildSource | undefined {
 
 export function deploymentImage(d: Deployment): string {
 	return deploymentBuild(d)?.image ?? "";
+}
+
+/**
+ * When a finished deployment's rollout ended: when it turned ready, else when it ended, else its last
+ * status change. Undefined while it is in flight or its status is unknown.
+ */
+export function deploymentEndMs(d: Deployment): number | undefined {
+	if (d.status === DeploymentStatus.UNSPECIFIED || isInFlight(d.status)) return undefined;
+	return maybeTsMs(d.startedAt) ?? maybeTsMs(d.completedAt) ?? maybeTsMs(d.updatedAt);
 }
 
 export function isInFlight(phase: DeploymentStatus): boolean {

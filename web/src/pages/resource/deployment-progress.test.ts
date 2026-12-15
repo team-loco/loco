@@ -202,13 +202,15 @@ test("elapsed rollout time includes the build and stops when ready or finished",
 	expect(deploymentElapsedMs({ ...ready, status: DeploymentStatus.DEPLOYING }, 20000)).toBe(17000);
 	expect(
 		deploymentElapsedMs({ ...ready, status: DeploymentStatus.FAILED, completedAt: timestampFromMs(18000) }, 20000),
-	).toBe(15000);
+	).toBe(10000);
 	expect(
 		deploymentElapsedMs({ ...pending, status: DeploymentStatus.CRASHED, updatedAt: timestampFromMs(9000) }, 20000),
 	).toBe(6000);
 	expect(deploymentElapsedMs({ ...pending, createdAt: undefined }, 20000)).toBeUndefined();
 	expect(deploymentElapsedMs(pending, 0)).toBe(0);
 	expect(deploymentElapsedMs(ready, 20000, { startMs: 15000, endMs: 18000 })).toBe(3000);
+	expect(deploymentElapsedMs(ready, 20000, { startMs: 15000, endMs: undefined })).toBeUndefined();
+	expect(deploymentElapsedMs({ ...pending, status: DeploymentStatus.FAILED }, 20000)).toBeUndefined();
 	expect(
 		deploymentElapsedMs({ ...ready, status: DeploymentStatus.DEPLOYING }, 20000, { startMs: 15000, endMs: 18000 }),
 	).toBe(5000);
@@ -308,6 +310,12 @@ test("a headline says the action by kind and the outcome by state", () => {
 		when: "after 1m 4s",
 	});
 	expect(at(DeploymentStatus.CANCELED).title).toBe("Deploy canceled");
+	expect(rolloutHeadline(create(DeploymentSchema, { status: DeploymentStatus.CRASHED }), undefined)).toEqual({
+		title: "Deploy failed",
+		tone: "err",
+		when: "",
+	});
+	expect(rolloutHeadline(create(DeploymentSchema, { status: DeploymentStatus.RUNNING }), undefined).when).toBe("");
 });
 
 test("rollout failure logs stay on the reported failure six hours later", () => {

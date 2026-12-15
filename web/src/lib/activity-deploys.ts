@@ -8,8 +8,14 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 
 import type { Glyph } from "@/components/design/StatusGlyph";
-import { deploymentBuild, deploymentProblem, desiredReplicas, isInFlight } from "@/lib/deployment-utils";
-import { formatDuration, formatRelative, maybeTsMs, readyMs, tsMs } from "@/lib/time";
+import {
+	deploymentBuild,
+	deploymentEndMs,
+	deploymentProblem,
+	desiredReplicas,
+	isInFlight,
+} from "@/lib/deployment-utils";
+import { formatDuration, formatRelative, maybeTsMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 export const RECENT_MS = 30 * 60_000;
@@ -111,8 +117,9 @@ export function clockLabel(ms: number): string {
 }
 
 export function finishedLabel(d: Deployment, nowMs: number): string {
-	const created = maybeTsMs(d.createdAt) ?? nowMs;
-	const end = readyMs(d) ?? maybeTsMs(d.completedAt) ?? maybeTsMs(d.updatedAt) ?? created;
+	const created = maybeTsMs(d.createdAt);
+	const end = deploymentEndMs(d);
+	if (created === undefined || end === undefined) return "";
 	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, { past: true })}`;
 }
 
