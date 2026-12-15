@@ -137,8 +137,11 @@ type GetConfigResponse struct {
 	JobDefaults    *DefaultJobConfig `protobuf:"bytes,15,opt,name=job_defaults,json=jobDefaults,proto3" json:"job_defaults,omitempty"`
 	// system_retention_days is how many days the installation scope keeps each signal.
 	SystemRetentionDays int32 `protobuf:"varint,16,opt,name=system_retention_days,json=systemRetentionDays,proto3" json:"system_retention_days,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// bucket_max_size_bytes is the most bytes a bucket may store: the limit of a bucket that sets
+	// none, and the highest limit one may set.
+	BucketMaxSizeBytes int64 `protobuf:"varint,17,opt,name=bucket_max_size_bytes,json=bucketMaxSizeBytes,proto3" json:"bucket_max_size_bytes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -265,6 +268,13 @@ func (x *GetConfigResponse) GetJobDefaults() *DefaultJobConfig {
 func (x *GetConfigResponse) GetSystemRetentionDays() int32 {
 	if x != nil {
 		return x.SystemRetentionDays
+	}
+	return 0
+}
+
+func (x *GetConfigResponse) GetBucketMaxSizeBytes() int64 {
+	if x != nil {
+		return x.BucketMaxSizeBytes
 	}
 	return 0
 }
@@ -863,7 +873,7 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xa5\x06\n" +
+	"\x10GetConfigRequest\"\xd8\x06\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -881,7 +891,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x0edefault_region\x18\r \x01(\tR\rdefaultRegion\x12G\n" +
 	"\x0fdeployment_mode\x18\x0e \x01(\x0e2\x1e.loco.config.v1.DeploymentModeR\x0edeploymentMode\x12C\n" +
 	"\fjob_defaults\x18\x0f \x01(\v2 .loco.config.v1.DefaultJobConfigR\vjobDefaults\x122\n" +
-	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDays\"\xd1\x02\n" +
+	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDays\x121\n" +
+	"\x15bucket_max_size_bytes\x18\x11 \x01(\x03R\x12bucketMaxSizeBytes\"\xd1\x02\n" +
 	"\x10DefaultJobConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +
 	"\x06memory\x18\x02 \x01(\tR\x06memory\x12'\n" +

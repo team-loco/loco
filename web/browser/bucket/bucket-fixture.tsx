@@ -1,5 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
@@ -14,7 +16,7 @@ export const REGION = "us-ca-1";
 export const NAME = "uploads-3fa1";
 export const ADDRESS = `https://${NAME}.s3.${REGION}.apps.example.test`;
 export const ENDPOINT = `https://s3.${REGION}.apps.example.test`;
-/** The platform's size limit, which the bucket's deployment carries when it sets none. */
+/** The platform's size limit, which GetConfig reports and a bucket that sets none takes. */
 export const PLATFORM_LIMIT = 2n ** 40n;
 
 /** A bucket named Uploads with one expiry rule, and the fake API a bucket page reads and writes. */
@@ -77,16 +79,21 @@ export function bucketFixture({
 	api.on(ResourceService, {
 		getResource: () => ({ resource: state.resource }),
 		listWorkspaceResources: () => ({ resources: [state.resource] }),
-		listResourceOutputs: () => ({
-			resources: [
-				{
-					resourceId: "res-1",
-					resourceSlug: "uploads",
-					outputs,
-					keysCreatedAt: timestampFromMs(keys.createdMs),
-				},
-			],
-		}),
+		// As for a caller with read on the bucket alone: every resource's outputs need read on the workspace.
+		listResourceOutputs: (request) => {
+			if (request.resourceId !== "res-1")
+				throw new ConnectError("read on the workspace required", Code.PermissionDenied);
+			return {
+				resources: [
+					{
+						resourceId: "res-1",
+						resourceSlug: "uploads",
+						outputs,
+						keysCreatedAt: timestampFromMs(keys.createdMs),
+					},
+				],
+			};
+		},
 		updateResource: (request) => {
 			if (request.name !== undefined) state.resource.name = request.name;
 			if (request.description !== undefined) state.resource.description = request.description;
@@ -101,7 +108,10 @@ export function bucketFixture({
 						value: {
 							...current.value,
 							expiryRules: request.bucketExpiryRules?.rules ?? current.value.expiryRules,
-							maxSizeBytes: request.bucketMaxSizeBytes ?? current.value.maxSizeBytes,
+							maxSizeBytes:
+								request.bucketMaxSizeBytes === 0n
+									? undefined
+									: (request.bucketMaxSizeBytes ?? current.value.maxSizeBytes),
 						},
 					},
 				};
@@ -129,6 +139,7 @@ export function bucketFixture({
 		},
 		queryRequestMetrics: () => ({ buckets: [] }),
 	});
+	api.on(ConfigService, { getConfig: () => ({ bucketMaxSizeBytes: PLATFORM_LIMIT }) });
 	if (scope !== Scope.ADMIN)
 		api.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) });
 	return fixture;

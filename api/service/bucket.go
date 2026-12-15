@@ -542,10 +542,14 @@ func (s *ResourceServer) updateBucket(
 		bucket.ExpiryRules = rules.GetRules()
 	}
 	if req.BucketMaxSizeBytes != nil {
+		platform := s.placer.config.MaxSizeBytes
 		changes[fieldMaxSize] = audit.Change{
-			Before: cmp.Or(bucket.GetMaxSizeBytes(), s.placer.config.MaxSizeBytes), After: req.GetBucketMaxSizeBytes(),
+			Before: cmp.Or(bucket.GetMaxSizeBytes(), platform), After: cmp.Or(req.GetBucketMaxSizeBytes(), platform),
 		}
 		bucket.MaxSizeBytes = req.BucketMaxSizeBytes
+		if req.GetBucketMaxSizeBytes() == 0 {
+			bucket.MaxSizeBytes = nil
+		}
 	}
 	specJSON, err := deploymentSpecJSON(bucket)
 	if err != nil {

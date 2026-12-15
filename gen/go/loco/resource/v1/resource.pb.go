@@ -2157,7 +2157,7 @@ type UpdateResourceRequest struct {
 	// revision like regions. A bucket's region never changes.
 	BucketExpiryRules *BucketExpiryRules `protobuf:"bytes,10,opt,name=bucket_expiry_rules,json=bucketExpiryRules,proto3,oneof" json:"bucket_expiry_rules,omitempty"`
 	// bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
-	// revision like regions.
+	// revision like regions; 0 clears the bucket's own limit, so the platform's applies.
 	BucketMaxSizeBytes *int64 `protobuf:"varint,11,opt,name=bucket_max_size_bytes,json=bucketMaxSizeBytes,proto3,oneof" json:"bucket_max_size_bytes,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -3528,6 +3528,9 @@ func (x *GetResourceEnvResponse) GetEnv() map[string]string {
 type ListResourceOutputsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// resource_id lists only that resource's outputs and needs read on that resource; without it
+	// the call lists every resource and needs read on the workspace.
+	ResourceId    string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3565,6 +3568,13 @@ func (*ListResourceOutputsRequest) Descriptor() ([]byte, []int) {
 func (x *ListResourceOutputsRequest) GetEnvironmentId() string {
 	if x != nil {
 		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *ListResourceOutputsRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
 	}
 	return ""
 }
@@ -3727,7 +3737,8 @@ func (x *ResourceOutputs) GetKeysCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// ListResourceOutputsResponse lists every resource of the workspace by slug.
+// ListResourceOutputsResponse lists every resource of the workspace by slug, or only the one
+// resource_id names.
 type ListResourceOutputsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Resources     []*ResourceOutputs     `protobuf:"bytes,1,rep,name=resources,proto3" json:"resources,omitempty"`
@@ -5960,7 +5971,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03job\x18\t \x01(\v2\x19.loco.resource.v1.JobSpecH\x05R\x03job\x88\x01\x01\x12X\n" +
 	"\x13bucket_expiry_rules\x18\n" +
 	" \x01(\v2#.loco.resource.v1.BucketExpiryRulesH\x06R\x11bucketExpiryRules\x88\x01\x01\x12?\n" +
-	"\x15bucket_max_size_bytes\x18\v \x01(\x03B\a\xbaH\x04\"\x02 \x00H\aR\x12bucketMaxSizeBytes\x88\x01\x01:\x9c\x04\xbaH\x98\x04\x1a\xce\x01\n" +
+	"\x15bucket_max_size_bytes\x18\v \x01(\x03B\a\xbaH\x04\"\x02(\x00H\aR\x12bucketMaxSizeBytes\x88\x01\x01:\x9c\x04\xbaH\x98\x04\x1a\xce\x01\n" +
 	"2update_resource.configuration_requires_environment\x126regions, failure_policy and job require environment_id\x1a`(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''\x1a\xd6\x01\n" +
 	"+update_resource.bucket_requires_environment\x12Dbucket_expiry_rules and bucket_max_size_bytes require environment_id\x1aa(!has(this.bucket_expiry_rules) && !has(this.bucket_max_size_bytes)) || this.environment_id != ''\x1al\n" +
 	"#update_resource.job_without_regions\x12\x1fa job's regions are part of job\x1a$!has(this.job) || !has(this.regions)B\a\n" +
@@ -6074,9 +6085,11 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03env\x18\x01 \x03(\v21.loco.resource.v1.GetResourceEnvResponse.EnvEntryR\x03env\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"M\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"{\n" +
 	"\x1aListResourceOutputsRequest\x12/\n" +
-	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"k\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12,\n" +
+	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
+	"resourceId\"k\n" +
 	"\x0eResourceOutput\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x19\n" +

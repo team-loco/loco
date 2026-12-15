@@ -10,6 +10,7 @@ stdout 'Address:  https://uploads-1a2b3c4d\.s3\.us-ca-1\.apps\.loco\.test'
 stdout 'Max size: 10Gi'
 stdout 'Expiry:   tmp/ after 7 days, every object after 365 days'
 
+# the outputs come from the bucket alone, which read on the bucket is enough for.
 exec loco resource outputs uploads
 stdout '^S3_ENDPOINT=https://s3\.us-ca-1\.apps\.loco\.test$'
 stdout '^S3_REGION=us-ca-1$'

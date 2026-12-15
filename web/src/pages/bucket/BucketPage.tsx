@@ -95,7 +95,7 @@ export function BucketPage({
 	});
 	const outputsQuery = useQuery(
 		listResourceOutputs,
-		{ environmentId: envId },
+		{ environmentId: envId, resourceId: resource.id },
 		{ enabled: environmentId !== undefined },
 	);
 	const mine = outputsQuery.data?.resources.find((r) => r.resourceId === resource.id);

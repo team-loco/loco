@@ -566,8 +566,9 @@ func newDeps(
 				BuildImagesPerResource: ac.ImageSweep.Retention,
 				Events:                 durationpb.New(ac.EventsRetention),
 			},
-			DefaultRegion:  ac.DefaultRegion,
-			DeploymentMode: ac.DeploymentMode,
+			DefaultRegion:      ac.DefaultRegion,
+			DeploymentMode:     ac.DeploymentMode,
+			BucketMaxSizeBytes: ac.Buckets.MaxSizeBytes,
 		}, queries),
 		clusterAdmin: service.NewClusterAdminServer(
 			pool,

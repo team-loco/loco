@@ -20,6 +20,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/purge"
@@ -426,6 +427,52 @@ func TestBucketOutputsKeepTheSecretKeyOutOfPlainValues(t *testing.T) {
 	}
 }
 
+func TestBucketOutputsNeedReadOnlyTheBucket(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	reader := func(resourceID uuid.UUID) context.Context {
+		return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+			UserID: b.userID,
+			Scopes: []genDb.EntityScope{
+				{EntityType: genDb.EntityTypeResource, EntityID: resourceID, Scope: genDb.ScopeRead},
+			},
+			ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
+		})
+	}
+	list := func(ctx context.Context, resourceID uuid.UUID) (*resourcev1.ListResourceOutputsResponse, error) {
+		return b.resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{
+			EnvironmentId: b.envID.String(), ResourceId: resourceID.String(),
+		})
+	}
+
+	listed, err := list(reader(b.bucketID), b.bucketID)
+	if err != nil {
+		t.Fatalf("list the bucket's outputs with read on it: %v", err)
+	}
+	if got := listed.GetResources(); len(got) != 1 || got[0].GetResourceId() != b.bucketID.String() ||
+		len(got[0].GetOutputs()) == 0 {
+		t.Fatalf("outputs = %v, want the bucket's alone", got)
+	}
+	if _, err = b.resources.ListResourceOutputs(reader(b.bucketID), &resourcev1.ListResourceOutputsRequest{
+		EnvironmentId: b.envID.String(),
+	}); err == nil {
+		t.Fatal("listed every resource's outputs with read on one bucket")
+	}
+	if _, err = list(reader(b.resourceID), b.bucketID); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("list the bucket's outputs with read on another resource: %v, want PermissionDenied", err)
+	}
+	other := newBucketFixture(t)
+	if _, err = b.resources.ListResourceOutputs(reader(b.bucketID), &resourcev1.ListResourceOutputsRequest{
+		EnvironmentId: other.envID.String(), ResourceId: b.bucketID.String(),
+	}); !errors.Is(err, ErrEnvironmentNotFound) {
+		t.Fatalf(
+			"list the bucket's outputs in another workspace's environment: %v, want %v",
+			err,
+			ErrEnvironmentNotFound,
+		)
+	}
+}
+
 func TestDeleteBucketRemovesItsPlacementKeysAndEndpoint(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
@@ -799,14 +846,33 @@ func TestBucketSizeLimitIsCappedAndCanChange(t *testing.T) {
 	if got := b.placedBucket(t, limited).QuotaBytes; got != 1 {
 		t.Fatalf("placed quota after lowering = %d, want 1", got)
 	}
+	if err = update(0); err != nil {
+		t.Fatalf("clear the limit: %v", err)
+	}
+	if got := b.placedBucket(t, limited).QuotaBytes; got != testBucketCap {
+		t.Fatalf("placed quota after clearing = %d, want the platform's %d", got, testBucketCap)
+	}
+	config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
+		ResourceID: limited, EnvironmentID: b.envID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := converter.DeserializeResourceSpec(config.Spec, genDb.ResourceTypeBucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own := spec.GetBucket(); own.MaxSizeBytes != nil {
+		t.Fatalf("the bucket's own limit after clearing = %d, want none", own.GetMaxSizeBytes())
+	}
 	var changed int
 	if err = b.pool.QueryRow(t.Context(),
 		`SELECT count(*) FROM audit_log WHERE resource_id = $1 AND changes ? $2`, limited, fieldMaxSize,
 	).Scan(&changed); err != nil {
 		t.Fatal(err)
 	}
-	if changed != 2 {
-		t.Fatalf("%d audited size changes, want 2", changed)
+	if changed != 3 {
+		t.Fatalf("%d audited size changes, want 3", changed)
 	}
 }
 

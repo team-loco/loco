@@ -30,11 +30,15 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 		CountLimits:         limits.Defaults(),
 		SystemRetentionDays: 14,
 		DeploymentMode:      configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT,
+		BucketMaxSizeBytes:  5 << 30,
 	}, nil)
 	req := &configv1.GetConfigRequest{}
 	resp, err := server.GetConfig(t.Context(), req)
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
+	}
+	if resp.GetBucketMaxSizeBytes() != 5<<30 {
+		t.Errorf("bucket size limit = %d, want 5Gi", resp.GetBucketMaxSizeBytes())
 	}
 	if resp.GetApiVersion() != configAPIVersion {
 		t.Fatalf("API version = %s", resp.GetApiVersion())

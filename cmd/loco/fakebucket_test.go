@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"connectrpc.com/connect/v2"
 	"github.com/rogpeppe/go-internal/testscript"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
@@ -98,15 +99,20 @@ func (s *fakeResourceService) RevealBucketKeys(
 	}, nil
 }
 
+// ListResourceOutputs answers as for a caller with read on the bucket alone: every resource's
+// outputs need read on the workspace, so a request without resource_id is denied.
 func (s *fakeResourceService) ListResourceOutputs(
 	_ context.Context,
-	_ *resourcev1.ListResourceOutputsRequest,
+	req *resourcev1.ListResourceOutputsRequest,
 ) (*resourcev1.ListResourceOutputsResponse, error) {
+	if req.GetResourceId() == "" {
+		return nil, connect.NewError(connect.CodePermissionDenied, "read on the workspace required")
+	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
 	resp := &resourcev1.ListResourceOutputsResponse{}
 	for _, res := range s.api.platform.resources {
-		if res.GetType() != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
+		if res.GetId() != req.GetResourceId() || res.GetType() != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 			continue
 		}
 		region := res.GetEnvironments()[0].GetSpec().GetBucket().GetRegion()

@@ -107,16 +107,14 @@ Examples:
 				return fmt.Errorf("%s: %w", name, errRevealNotBucket)
 			}
 			listed, err := t.Clients.Resource.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{
-				EnvironmentId: t.Environment.GetId(),
+				EnvironmentId: t.Environment.GetId(), ResourceId: resource.GetId(),
 			})
 			if err != nil {
 				return fmt.Errorf("list outputs: %w", err)
 			}
 			var outputs []*resourcev1.ResourceOutput
-			for _, entry := range listed.GetResources() {
-				if entry.GetResourceId() == resource.GetId() {
-					outputs = entry.GetOutputs()
-				}
+			if resources := listed.GetResources(); len(resources) > 0 {
+				outputs = resources[0].GetOutputs()
 			}
 			secret := ""
 			if reveal {

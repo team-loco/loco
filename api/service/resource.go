@@ -1279,23 +1279,34 @@ func (s *ResourceServer) GetResourceEnv(
 	return &resourcev1.GetResourceEnvResponse{Env: variables}, nil
 }
 
-// ListResourceOutputs lists what each resource of the workspace provides to references in the
-// environment. Variables that do not resolve are left out.
+// ListResourceOutputs lists what each resource of the workspace, or the one resource_id names,
+// provides to references in the environment. Variables that do not resolve are left out.
 func (s *ResourceServer) ListResourceOutputs(
 	ctx context.Context,
 	req *resourcev1.ListResourceOutputsRequest,
 ) (*resourcev1.ListResourceOutputsResponse, error) {
-	environmentID := uuid.MustParse(req.GetEnvironmentId())
-	env, err := s.queries.GetEnvironmentByID(ctx, environmentID)
+	var only uuid.UUID
+	if req.GetResourceId() != "" {
+		only = uuid.MustParse(req.GetResourceId())
+		if err := authorize(ctx, s.authz, actions.GetResource, only); err != nil {
+			return nil, err
+		}
+	}
+	env, err := s.queries.GetEnvironmentByID(ctx, uuid.MustParse(req.GetEnvironmentId()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrEnvironmentNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
-	if err = authorizeVisible(
-		ctx, s.authz, actions.New(actions.ListResources, env.WorkspaceID), ErrEnvironmentNotFound,
-	); err != nil {
+	if only == uuid.Nil {
+		err = authorizeVisible(
+			ctx, s.authz, actions.New(actions.ListResources, env.WorkspaceID), ErrEnvironmentNotFound,
+		)
+	} else {
+		err = s.requireInWorkspace(ctx, only, env.WorkspaceID)
+	}
+	if err != nil {
 		return nil, err
 	}
 	references, err := loadVariableReferences(ctx, s.queries, env.WorkspaceID, env.ID)
@@ -1314,6 +1325,9 @@ func (s *ResourceServer) ListResourceOutputs(
 	resources := make([]*resourcev1.ResourceOutputs, 0, len(targets))
 	for _, target := range targets {
 		if target.resourceType == genDb.ResourceTypeJob {
+			continue
+		}
+		if only != uuid.Nil && target.id != only {
 			continue
 		}
 		outputs := []*resourcev1.ResourceOutput{}
@@ -1339,6 +1353,22 @@ func (s *ResourceServer) ListResourceOutputs(
 		})
 	}
 	return &resourcev1.ListResourceOutputsResponse{Resources: resources}, nil
+}
+
+// requireInWorkspace returns ErrEnvironmentNotFound when the resource belongs to another
+// workspace than the environment.
+func (s *ResourceServer) requireInWorkspace(ctx context.Context, resourceID, workspaceID uuid.UUID) error {
+	resource, err := s.queries.GetResourceByID(ctx, resourceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrResourceNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("get resource: %w", err)
+	}
+	if resource.WorkspaceID != workspaceID {
+		return ErrEnvironmentNotFound
+	}
+	return nil
 }
 
 // resolvableVariables resolves the variables of the resource named name, leaving out those that

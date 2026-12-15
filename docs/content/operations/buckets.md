@@ -71,7 +71,7 @@ await s3.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "tmp/re
 
 Every request needs the keys: a signed S3 request, or a presigned URL made with the keys. There is no public read. The keys reach this one bucket and nothing else: they can list, read, write and delete its objects, and cannot change its settings or reach another bucket.
 
-Print a bucket's outputs in an environment as `KEY=value` lines. The secret key stays empty unless `--reveal` asks for it; revealing needs write access to the bucket and is recorded in the [audit log](audit-log.md):
+Print a bucket's outputs in an environment as `KEY=value` lines; read access to the bucket is enough. The secret key stays empty unless `--reveal` asks for it; revealing needs write access to the bucket and is recorded in the [audit log](audit-log.md):
 
 ```sh
 loco resource outputs uploads --env staging
@@ -80,7 +80,7 @@ loco resource outputs uploads --env staging --reveal > .env
 
 ## Size limit
 
-`maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the platform's limit applies, 1Ti unless the operator sets [`LOCO_BUCKET_MAX_SIZE_BYTES`](../reference/api-environment.md#buckets). That limit is also the highest `maxSize` a bucket may set; the plan refuses a larger one and names the limit.
+`maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the platform's limit applies, 1Ti unless the operator sets [`LOCO_BUCKET_MAX_SIZE_BYTES`](../reference/api-environment.md#buckets). That limit is also the highest `maxSize` a bucket may set; the plan refuses a larger one and names the limit. The bucket's settings in the dashboard change the limit too, and emptying the field there returns the bucket to the platform's limit.
 
 Loco checks every bucket's size every 5 minutes, unless the operator sets another interval. Once a bucket stores its limit or more, Loco pauses its writes: each write, copy and multipart upload fails with HTTP 403 and the S3 error code `AccessDenied`, and Loco records a `resource.degraded` event with the message "Writes are paused because the bucket is over its size limit.", which `loco resource events` and [webhooks](webhooks.md) show. The bucket stays healthy: its page in the dashboard shows the message as a warning, and the alerts drawer lists it. Reads, lists and deletes keep working. When deletes bring the bucket under its limit, or `maxSize` rises above what it stores, writes resume at the next check and Loco records `resource.recovered`. Lowering `maxSize` below what the bucket holds keeps every object and pauses writes at the next check; the plan warns about it.
 

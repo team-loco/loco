@@ -4,6 +4,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { BucketExpiryRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import {
 	ProblemSeverity,
@@ -332,6 +333,7 @@ const sizeField = () => page.getByRole("textbox", { name: "Limit", exact: true }
 
 test("the size limit saves through UpdateResource in bytes with the revision", async () => {
 	const fixture = bucketFixture();
+	fixture.state.deployments = [];
 	await renderBucket(fixture, "&tab=settings");
 	await expect.element(sizeField()).toHaveValue("");
 	await expect
@@ -346,7 +348,7 @@ test("the size limit saves through UpdateResource in bytes with the revision", a
 	await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
 });
 
-test("a limit that is not a size blocks saving, and a limit cannot be removed", async () => {
+test("a limit that is not a size blocks saving", async () => {
 	const fixture = bucketFixture({ maxSizeBytes: 10n * 2n ** 30n });
 	await renderBucket(fixture, "&tab=settings");
 	await expect.element(sizeField()).toHaveValue("10Gi");
@@ -355,10 +357,24 @@ test("a limit that is not a size blocks saving, and a limit cannot be removed", 
 		.element(page.getByText("Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti."))
 		.toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-	await sizeField().fill("");
-	await expect.element(page.getByText("A limit can't be removed here.", { exact: false })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
+test("an emptied limit removes the bucket's own, without asking, and the platform's applies", async () => {
+	const fixture = bucketFixture({ maxSizeBytes: 10n * 2n ** 30n });
+	await renderBucket(fixture, "&tab=settings");
+	await sizeField().fill("");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]).toMatchObject({
+		environmentId: "env-1",
+		revision: 3n,
+		bucketMaxSizeBytes: 0n,
+	});
+	await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+	await expect
+		.element(page.getByText("no limit of its own; the platform's limit of 1 TiB applies", { exact: false }))
+		.toBeVisible();
 });
 
 test("a limit above the platform's shows the API's refusal and keeps the edit", async () => {
@@ -415,7 +431,9 @@ test("a bucket with no usage yet lowers its limit without a warning", async () =
 });
 
 test("the overview shows what is stored against the limit in force", async () => {
-	await renderBucket(bucketFixture());
+	const fixture = bucketFixture();
+	fixture.state.deployments = [];
+	await renderBucket(fixture);
 	await expect.element(page.getByText(/3 GiB stored/)).toBeVisible();
 	await expect.element(page.getByText("of 1 TiB", { exact: false })).toBeVisible();
 	await expect.element(page.getByText("1,200 objects")).toBeVisible();
@@ -437,10 +455,14 @@ test("a full bucket says writes are refused", async () => {
 
 test("an empty bucket with no usage yet shows no size and no invented limit", async () => {
 	const fixture = bucketFixture({ stored: null });
-	fixture.state.deployments = [];
+	fixture.api.on(ConfigService, {
+		getConfig: () => {
+			throw new ConnectError("unavailable", Code.Unavailable);
+		},
+	});
 	await renderBucket(fixture);
 	await expect.element(page.getByText("No size reported yet")).toBeVisible();
-	await expect.element(page.getByText("No limit set")).toBeVisible();
+	await expect.element(page.getByText("Couldn't read the limit")).toBeVisible();
 	await expect.element(page.getByRole("progressbar")).not.toBeInTheDocument();
 });
 
@@ -467,18 +489,17 @@ test("rotating keys hides a revealed secret key", async () => {
 	await expect.element(page.getByRole("button", { name: "Show value", exact: true })).toBeVisible();
 });
 
-test("the storage meter shows a loading state, not a missing limit, while the deployment loads", async () => {
+test("the storage meter shows a loading state, not a missing limit, while the platform's limit loads", async () => {
 	const storage = {
 		loading: false,
 		limitLoading: true,
-		limitFailed: false,
 		sizeBytes: 3 * 2 ** 30,
 		objects: 10,
 		limitBytes: undefined,
 	};
 	await renderApp(<StorageMeter storage={storage} />, { api: new FakeApi() });
 	await expect.element(page.getByRole("status", { name: "Loading storage" })).toBeVisible();
-	await expect.element(page.getByText("No limit set")).not.toBeInTheDocument();
+	await expect.element(page.getByText("Couldn't read the limit")).not.toBeInTheDocument();
 });
 
 test("a bucket whose keys are not made yet says when they appear", async () => {
@@ -514,7 +535,6 @@ test("the storage meter says it could not read the limit, not that there is none
 	const storage = {
 		loading: false,
 		limitLoading: false,
-		limitFailed: true,
 		sizeBytes: 3 * 2 ** 30,
 		objects: 10,
 		limitBytes: undefined,
