@@ -119,6 +119,29 @@ func TestBucketSizeLimitChangeIsAnUpdate(t *testing.T) {
 	}
 }
 
+func TestAnExistingBucketPlansWhateverItsRegionsClusterServes(t *testing.T) {
+	storeless := testCluster(testRegion)
+	storeless.ObjectStore = false
+	bare := testCluster(testRegion)
+	bare.Domains = nil
+	for name, clusters := range map[string][]appdomain.Cluster{
+		"no cluster":      nil,
+		"no object store": {storeless},
+		"no app domain":   {bare},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := bucketInput(
+				map[string]locofile.Bucket{uploadsBucket: fileBucket()},
+				liveBucket(testRegion, fileBucket().Expire...),
+			)
+			in.Clusters = clusters
+			if plan := compute(t, in); len(plan.Operations) != 0 || len(plan.Errors) != 0 {
+				t.Fatalf("plan = %+v, want nothing to do for an unchanged bucket", plan)
+			}
+		})
+	}
+}
+
 func TestBucketThatIsNotRunningChangesOnlyWithItsFields(t *testing.T) {
 	live := liveBucket(testRegion, fileBucket().Expire...)
 	live.RunningRegions = nil

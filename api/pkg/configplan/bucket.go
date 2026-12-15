@@ -164,7 +164,8 @@ func movesBucket(current Service, desired State) bool {
 	return live.Region != declared.Region
 }
 
-// validateBucketRegion checks that the bucket's region has a cluster that can give it an endpoint.
+// validateBucketRegion checks that a new bucket's region has a cluster that can hold it and give it
+// an endpoint.
 func validateBucketRegion(name string, bucket *Bucket, clusters []appdomain.Cluster) []Error {
 	index := slices.IndexFunc(clusters, func(cluster appdomain.Cluster) bool { return cluster.Region == bucket.Region })
 	switch {
