@@ -430,8 +430,7 @@ export function LogDetail({
 								<Collapsible open={locoShown} onOpenChange={setLocoOpen} className="mt-2 flex flex-col">
 									<CollapsibleTrigger className="flex h-7 w-full items-center gap-1.5 rounded-sm text-left text-[12.5px] text-fg3 focus-visible:ring-2 focus-visible:ring-fg3 focus-visible:outline-none">
 										{locoShown ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
-										Loco
-										<span className="font-mono text-[11.5px]">{locoAttrs.length}</span>
+										Loco attributes
 									</CollapsibleTrigger>
 									<CollapsibleContent>
 										<AttributeGrid>{locoAttrs.map(renderRow)}</AttributeGrid>
