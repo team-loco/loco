@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { ErrorCard } from "@/components/ErrorCard";
 import { CopyId } from "@/components/design/CopyId";
@@ -6,7 +6,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { notFound } from "@/lib/not-found";
-import { ROLE_LABEL, systemAccess } from "@/lib/system";
+import { ROLE_LABEL, SYSTEM_AUDIT_PATH, systemAccess } from "@/lib/system";
 
 import { Capacity } from "./Capacity";
 import { ClusterNodes } from "./ClusterNodes";
@@ -45,7 +45,19 @@ export function SystemClusterDetail() {
 					)
 				}
 			/>
-			<Section title="Details">
+			<Section
+				title="Details"
+				actions={
+					canChange && (
+						<Link
+							to={`${SYSTEM_AUDIT_PATH}?${new URLSearchParams({ target: cluster.id })}`}
+							className="text-[12.5px] text-fg2 underline underline-offset-4"
+						>
+							Audit log
+						</Link>
+					)
+				}
+			>
 				<dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-5 p-5">
 					<Fact label="Region">
 						<InlineCode>{cluster.region}</InlineCode>
@@ -95,13 +107,12 @@ export function SystemClusterDetail() {
 					</Fact>
 				</dl>
 			</Section>
-			<ClusterOperations clusterId={cluster.id} section="issues" healthMessage={cluster.healthMessage} />
+			<ClusterOperations clusterId={cluster.id} healthMessage={cluster.healthMessage} />
 			<Section title="Capacity">
 				<Capacity capacity={cluster.capacity} />
 			</Section>
 
 			<ClusterNodes key={cluster.id} clusterId={cluster.id} />
-			<ClusterOperations clusterId={cluster.id} section="events" />
 		</Page>
 	);
 }
