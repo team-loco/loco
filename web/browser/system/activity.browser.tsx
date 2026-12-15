@@ -33,6 +33,7 @@ const events = [
 		region: "de-he-1",
 		orgId: "org-1",
 		orgName: "Acme",
+		resourceName: "checkout",
 		producer: { type: "agent", id: clusterId },
 		occurredAt: timestampFromMs(Date.now() - 120_000),
 	}),
@@ -86,7 +87,9 @@ test("the top bar opens the system activity drawer with every event, newest firs
 	await expect.element(cards.nth(0)).toMatchTextContent(/Cluster\s*us-ca-1/);
 	await expect.element(cards.nth(1)).toMatchTextContent("Degraded in de-he-1");
 	await expect.element(cards.nth(1)).toMatchTextContent(/Organization\s*Acme/);
+	await expect.element(cards.nth(1)).toMatchTextContent(/Resource\s*checkout/);
 	await expect.element(cards.nth(1)).toMatchTextContent(/Region\s*de-he-1/);
+	await expect.element(cards.nth(0)).not.toMatchTextContent("Resource");
 	await expect.element(drawer.getByText("Deployment ready", { exact: true })).not.toBeInTheDocument();
 	expect(api.requests(EventAdminService, "listEvents")[0]).toMatchObject({ orgId: "", installationOnly: false });
 	await drawer.getByRole("button", { name: "Show more", exact: true }).click();

@@ -84,6 +84,7 @@ function SystemEvents() {
 						<FactChips
 							facts={[
 								...(event.orgName === "" ? [] : [{ label: "Organization", value: event.orgName }]),
+								...(event.resourceName === "" ? [] : [{ label: "Resource", value: event.resourceName }]),
 								...(cluster === undefined ? [] : [{ label: "Cluster", value: cluster }]),
 							]}
 						/>
