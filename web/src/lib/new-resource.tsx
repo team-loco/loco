@@ -46,8 +46,8 @@ export interface NewResourceForm {
 	port: string;
 	vars: EnvRow[];
 	health: HealthForm;
-	command: string;
-	args: string;
+	command: string[];
+	args: string[];
 }
 
 export interface FormErrors {
@@ -70,16 +70,9 @@ export interface ApiFieldError {
 	message: string;
 }
 
-const LINE_BREAK_RE = /\r?\n/;
-
-/** The entries of a command or args field: one per line, blank lines left out, each kept as typed. */
-export function commandEntries(text: string): string[] {
-	return text.split(LINE_BREAK_RE).filter((line) => line.trim() !== "");
-}
-
-/** The text a command or args field shows for a list: one entry per line. */
-export function commandText(entries: readonly string[]): string {
-	return entries.join("\n");
+/** Whether two command or args lists hold the same entries in the same positions. */
+export function sameEntries(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((entry, i) => entry === b[i]);
 }
 
 /** The name an image suggests before any clash is resolved. */
@@ -248,7 +241,7 @@ export function firstError(errors: FormErrors): ReactNode {
 
 /** The start command as one line, or "Image default" when neither field is set. */
 export function commandSummary(value: Pick<NewResourceForm, "command" | "args">): string {
-	const words = [...commandEntries(value.command), ...commandEntries(value.args)];
+	const words = [...value.command, ...value.args];
 	return words.length === 0 ? "Image default" : words.join(" ");
 }
 

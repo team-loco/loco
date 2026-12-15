@@ -29,7 +29,7 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
 import { getErrorMessage } from "@/lib/error-handler";
-import { commandEntries, commandText, envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
+import { envError, envVars, imageError, sameEntries, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -99,8 +99,8 @@ function baseline(
 		regions,
 		cpu: size?.cpu ?? "",
 		memory: size?.memory ?? "",
-		command: commandText(version?.command ?? []),
-		args: commandText(version?.args ?? []),
+		command: version?.command ?? [],
+		args: version?.args ?? [],
 		retries: (config?.retries ?? version?.retries ?? 0).toString(),
 		timeoutSeconds: (config?.timeoutSeconds ?? version?.timeoutSeconds ?? 0).toString(),
 		vars: varRows(version?.env ?? {}),
@@ -265,8 +265,8 @@ export function JobSettingsView({
 							value: {
 								build: source,
 								env: mergeVars(fresh.env, base.vars, form.vars),
-								command: form.command === base.command ? (version?.command ?? []) : commandEntries(form.command),
-								args: form.args === base.args ? (version?.args ?? []) : commandEntries(form.args),
+								command: sameEntries(form.command, base.command) ? (version?.command ?? []) : form.command,
+								args: sameEntries(form.args, base.args) ? (version?.args ?? []) : form.args,
 							},
 						},
 					},

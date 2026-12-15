@@ -162,7 +162,7 @@ export function CommandSection({
 		<SettingsBlock
 			id="set-command"
 			title="Start command"
-			hint="How the container starts. Loco passes each line to the program as one entry, without a shell."
+			hint="How the container starts. Loco passes each entry to the program as one argument, without a shell."
 		>
 			<CommandFields
 				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}

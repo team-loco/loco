@@ -710,8 +710,8 @@ function ServiceForm({
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
-		command: edits.command ?? "",
-		args: edits.args ?? "",
+		command: edits.command ?? [],
+		args: edits.args ?? [],
 	};
 	const imageCheck = useImageCheck(env.workspaceId, image);
 	// A service from a repository that an attempt created owns the address it reserved.

@@ -23,7 +23,6 @@ import {
 } from "@/lib/github-source";
 import {
 	apiFieldError,
-	commandEntries,
 	envVars,
 	healthCheckSpec,
 	scalingSpec,
@@ -98,8 +97,8 @@ function deploymentRequest(
 					regions: Object.fromEntries(form.regions.map((r) => [r, replicas])),
 					env: Object.fromEntries(envVars(form.vars)),
 					port,
-					command: commandEntries(form.command),
-					args: commandEntries(form.args),
+					command: form.command,
+					args: form.args,
 					...health,
 				},
 			},

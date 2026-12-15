@@ -14,18 +14,20 @@ import {
 	saveAndWait,
 } from "./settings-fixture";
 
+const shown = (group: string) => page.getByRole("group", { name: group, exact: true });
+const addTo = (group: string) => shown(group).getByRole("button", { name: "Add" });
+
 test("command overrides save as entries, reconcile from the snapshot, revert and clear", async () => {
 	const { api } = await renderSettings(settingsFixture({ command: true }));
-	await expect.element(field("Command")).toHaveValue("");
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "/stored/start");
-	await expect.element(field("Arguments")).toHaveValue("-text=old");
-	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "--name=hello world\n--port=8080");
+	await expect.element(page.getByText("/stored/start", { exact: true })).toBeVisible();
+	await expect.element(field("Arguments 1")).toHaveValue("-text=old");
 	await expect.element(discard()).not.toBeInTheDocument();
 	expect(api.requests(DeploymentService, "resolveImage")).toHaveLength(0);
-	await field("Command").fill("/http-echo");
-	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "No arguments");
-	await expect.element(page.getByText("Replaces the image CMD")).not.toBeInTheDocument();
-	await field("Arguments").fill("-listen=:8080\n\n-text=hello, world\n");
+	await addTo("Command").click();
+	await field("Command 1").fill("/http-echo");
+	await field("Arguments 1").fill("-listen=:8080");
+	await addTo("Arguments").click();
+	await field("Arguments 2").fill("-text=hello, world");
 	await expect.element(page.getByText("2 unsaved changes", { exact: true })).toBeVisible();
 	await saveAndWait();
 	const [sent] = api.requests(DeploymentService, "createDeployment");
@@ -33,21 +35,58 @@ test("command overrides save as entries, reconcile from the snapshot, revert and
 		case: "service",
 		value: { command: ["/http-echo"], args: ["-listen=:8080", "-text=hello, world"] },
 	});
-	await expect.element(field("Command")).toHaveValue("/http-echo");
-	await expect.element(field("Arguments")).toHaveValue("-listen=:8080\n-text=hello, world");
-	await field("Arguments").fill("\n");
+	await expect.element(field("Command 1")).toHaveValue("/http-echo");
+	await expect.element(field("Arguments 2")).toHaveValue("-text=hello, world");
+	await addTo("Arguments").click();
 	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
-	await field("Arguments").fill("-listen=:8080\n-text=hello, world");
+	await page.getByRole("button", { name: "Remove Arguments 3" }).click();
 	await expect.element(discard()).not.toBeInTheDocument();
-	await field("Command").fill("");
-	await field("Arguments").fill("");
+	await page.getByRole("button", { name: "Remove Command 1" }).click();
+	await page.getByRole("button", { name: "Remove Arguments 2" }).click();
+	await page.getByRole("button", { name: "Remove Arguments 1" }).click();
 	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { command: [], args: [] },
 	});
-	await expect.element(field("Command")).toHaveValue("");
-	await expect.element(field("Arguments")).toHaveValue("");
+	await expect.element(field("Command 1")).not.toBeInTheDocument();
+	await expect.element(field("Arguments 1")).not.toBeInTheDocument();
+});
+
+test("a multi-line argument and an empty argument save exactly as typed", async () => {
+	const { api } = await renderSettings(settingsFixture());
+	await addTo("Command").click();
+	await field("Command 1").fill("/bin/sh");
+	for (const [i, text] of ["-c", "echo one\necho two", ""].entries()) {
+		await addTo("Arguments").click();
+		await field(`Arguments ${(i + 1).toString()}`).fill(text);
+	}
+	await expect.element(field("Arguments 2")).toHaveValue("echo one\necho two");
+	await saveAndWait();
+	expect(api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec).toMatchObject({
+		case: "service",
+		value: { command: ["/bin/sh"], args: ["-c", "echo one\necho two", ""] },
+	});
+	await expect.element(field("Arguments 2")).toHaveValue("echo one\necho two");
+	await expect.element(field("Arguments 3")).toHaveValue("");
+});
+
+test("editing one argument leaves the others as they were", async () => {
+	const { api } = await renderSettings(settingsFixture());
+	const original = ["-c", "echo one\necho two", "", "last"];
+	for (const [i, text] of original.entries()) {
+		await addTo("Arguments").click();
+		await field(`Arguments ${(i + 1).toString()}`).fill(text);
+	}
+	await saveAndWait();
+	await addTo("Arguments").click();
+	await field("Arguments 5").fill("new");
+	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
+	await saveAndWait();
+	expect(api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec).toMatchObject({
+		case: "service",
+		value: { args: [...original, "new"] },
+	});
 });
 
 test("editing a pinned tag hides the pin and reconciles image command defaults after save and discard", async () => {
@@ -58,7 +97,7 @@ test("editing a pinned tag hides the pin and reconciles image command defaults a
 	await expect.element(image).toMatchTextContent(`Pinned to ${DIGEST}`);
 	await tag.fill("2");
 	await expect.element(image.getByText(/Pinned to/)).not.toBeInTheDocument();
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "/edited/start");
+	await expect.element(shown("Command")).toMatchTextContent("/edited/start");
 	await saveAndWait();
 	expect(api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec).toMatchObject({
 		case: "service",
@@ -66,25 +105,29 @@ test("editing a pinned tag hides the pin and reconciles image command defaults a
 	});
 	await expect.element(tag).toHaveValue("2");
 	await expect.element(image).toMatchTextContent(`Pinned to ${DIGEST}`);
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "/edited/start");
+	await expect.element(shown("Command")).toMatchTextContent("/edited/start");
 	await tag.fill("3");
 	await expect
 		.poll(() => api.requests(DeploymentService, "resolveImage").some((request) => request.image.endsWith(":3")))
 		.toBe(true);
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "Uses the image's ENTRYPOINT");
-	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "Uses the image's CMD");
+	await expect.element(shown("Command")).toMatchTextContent("Uses the image's ENTRYPOINT");
+	await expect.element(shown("Arguments")).toMatchTextContent("Uses the image's CMD");
 	await tag.fill("4");
-	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "--serve");
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "Uses the image's ENTRYPOINT");
+	await expect.element(shown("Arguments")).toMatchTextContent("--serve");
+	await expect.element(shown("Command")).toMatchTextContent("Uses the image's ENTRYPOINT");
 	await discard().click();
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "/edited/start");
+	await expect.element(shown("Command")).toMatchTextContent("/edited/start");
 });
 
 test("the saved command and arguments open through the resource page's spec action", async () => {
 	const fixture = settingsFixture();
 	await renderResource(fixture);
-	await field("Command").fill("/http-echo");
-	await field("Arguments").fill("-listen=:8080\n-text=hello, world");
+	await addTo("Command").click();
+	await field("Command 1").fill("/http-echo");
+	await addTo("Arguments").click();
+	await field("Arguments 1").fill("-listen=:8080");
+	await addTo("Arguments").click();
+	await field("Arguments 2").fill("-text=hello, world");
 	await saveAndWait();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
 		{
@@ -135,10 +178,10 @@ test("job settings use stored image command defaults without creating overrides"
 		}),
 	};
 	await renderResource(fixture);
-	await expect.element(field("Command")).toHaveAttribute("placeholder", "/stored/start");
-	await expect.element(field("Arguments")).toHaveAttribute("placeholder", "--name=hello world\n--port=8080");
-	await expect.element(field("Command")).toHaveValue("");
-	await expect.element(field("Arguments")).toHaveValue("");
+	await expect.element(shown("Command")).toMatchTextContent("/stored/start");
+	await expect.element(shown("Arguments")).toMatchTextContent("--name=hello world --port=8080");
+	await expect.element(field("Command 1")).not.toBeInTheDocument();
+	await expect.element(field("Arguments 1")).not.toBeInTheDocument();
 	await expect.element(discard()).not.toBeInTheDocument();
 	expect(fixture.api.requests(DeploymentService, "resolveImage")).toHaveLength(0);
 });

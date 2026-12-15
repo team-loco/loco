@@ -185,9 +185,10 @@ test("typing preserves description trailing spaces and command newlines", async 
 	await field("Description").click();
 	await userEvent.keyboard("description ");
 	await expect.element(field("Description")).toHaveValue("description ");
-	await field("Command").click();
+	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
+	await field("Command 1").click();
 	await userEvent.keyboard("/serve{Enter}");
-	await expect.element(field("Command")).toHaveValue("/serve\n");
+	await expect.element(field("Command 1")).toHaveValue("/serve\n");
 });
 
 test("the resource page keeps settings locked across tabs until its refresh reconciles the saved command", async () => {
@@ -208,7 +209,8 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await page.getByRole("menuitem", { name: "Edit hostname", exact: true }).click();
 	const hostname = field("Hostname for web.apps.example.test");
 	await expect.element(hostname).toBeEnabled();
-	await field("Command").fill("/serve");
+	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
+	await field("Command 1").fill("/serve");
 	await toggle().click();
 	const reads = fixture.api.requests(ResourceService, "getResource").length;
 	holdReload = true;
@@ -216,7 +218,7 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await expect.poll(() => fixture.api.requests(ResourceService, "getResource").length).toBeGreaterThan(reads);
 	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
 	await expect.element(hostname).toBeDisabled();
-	await expect.element(field("Command")).toBeDisabled();
+	await expect.element(field("Command 1")).toBeDisabled();
 	await expect.element(toggle()).toBeDisabled();
 	await page.getByRole("button", { name: "Overview", exact: true }).click();
 	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
@@ -228,7 +230,7 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await expect.element(toggle()).toBeEnabled();
 	await expect.element(toggle()).toBeChecked();
 	await expect.element(field("Path")).toHaveValue("/replacement");
-	await expect.element(field("Command")).toHaveValue("/other");
+	await expect.element(field("Command 1")).toHaveValue("/other");
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
 		{ removeHealthCheck: true, spec: { spec: { case: "service", value: { command: ["/serve"] } } } },
 	]);

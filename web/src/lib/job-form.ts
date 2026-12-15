@@ -2,7 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { BuildSourceSchema } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { scheduleError } from "@/lib/job";
-import { commandEntries, envVars, type EnvRow } from "@/lib/new-resource";
+import { envVars, type EnvRow } from "@/lib/new-resource";
 
 /** The job fields a form edits, as typed. */
 export interface JobSettings {
@@ -11,8 +11,8 @@ export interface JobSettings {
 	regions: string[];
 	cpu: string;
 	memory: string;
-	command: string;
-	args: string;
+	command: string[];
+	args: string[];
 	retries: string;
 	timeoutSeconds: string;
 }
@@ -84,8 +84,8 @@ export function jobDeploymentSpec(
 		build,
 		regions: sizes,
 		env,
-		command: commandEntries(form.command),
-		args: commandEntries(form.args),
+		command: form.command,
+		args: form.args,
 		schedule: form.schedule.trim(),
 		timeZone: form.timeZone.trim(),
 		timeoutSeconds: Number(form.timeoutSeconds),

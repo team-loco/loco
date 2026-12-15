@@ -10,8 +10,8 @@ const valid: JobSettings = {
 	regions: ["us-west"],
 	cpu: "250m",
 	memory: "256Mi",
-	command: "",
-	args: "",
+	command: [],
+	args: [],
 	retries: "2",
 	timeoutSeconds: "3600",
 };

@@ -94,7 +94,8 @@ test("variables validate new rows, choose resource references and reconcile save
 	});
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec.value?.env).toEqual(env);
 	await expect.element(variables().getByText("new", { exact: true })).not.toBeInTheDocument();
-	await field("Command").fill("/serve");
+	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
+	await field("Command 1").fill("/serve");
 	await saveAndWait();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec).toMatchObject({
 		case: "service",

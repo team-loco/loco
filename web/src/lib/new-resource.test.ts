@@ -16,14 +16,13 @@ import {
 	healthCheckSpec,
 	scalingSpec,
 	imageError,
-	commandEntries,
 	commandSummary,
-	commandText,
 	mergeEnv,
 	nameFromImage,
 	portRangeError,
 	servedDomains,
 	validateForm,
+	sameEntries,
 	type EnvRow,
 	type NewResourceForm,
 } from "./new-resource";
@@ -49,8 +48,8 @@ const form: NewResourceForm = {
 		{ id: "2", key: "ON", value: "yes: really" },
 	],
 	health: { enabled: true, path: "/healthz", interval: "10", timeout: "3", failAfter: "5" },
-	command: "",
-	args: "-listen=:8080\n-text=hello, world\n\n",
+	command: [],
+	args: ["-listen=:8080", "", "-text=hello, world"],
 };
 
 const row = (key: string, value: string, id = key): EnvRow => ({ id, key, value });
@@ -204,19 +203,15 @@ test("apiFieldError maps a validation violation to the field it names", () => {
 });
 
 test("commandSummary joins the entries or names the image default", () => {
-	expect(commandSummary({ command: "", args: "" })).toBe("Image default");
-	expect(commandSummary({ command: "/http-echo", args: "-text=hi\n" })).toBe("/http-echo -text=hi");
+	expect(commandSummary({ command: [], args: [] })).toBe("Image default");
+	expect(commandSummary({ command: ["/http-echo"], args: ["-text=hi"] })).toBe("/http-echo -text=hi");
 });
 
-test("commandEntries keeps one entry per line as typed", () => {
-	expect(commandEntries("")).toEqual([]);
-	expect(commandEntries("/bin/sh\r\n-c\n\n  \nexec app --name 'a b'\n")).toEqual([
-		"/bin/sh",
-		"-c",
-		"exec app --name 'a b'",
-	]);
-	expect(commandEntries(" -v ")).toEqual([" -v "]);
-	expect(commandEntries(commandText(["-text=a, b", "$(PORT)"]))).toEqual(["-text=a, b", "$(PORT)"]);
+test("sameEntries compares entries by position", () => {
+	expect(sameEntries([], [])).toBe(true);
+	expect(sameEntries(["-c", ""], ["-c", ""])).toBe(true);
+	expect(sameEntries(["-c", ""], ["-c"])).toBe(false);
+	expect(sameEntries(["a", "b"], ["b", "a"])).toBe(false);
 });
 
 test("imageError asks for an image reference before the drawer opens", () => {
