@@ -31,12 +31,15 @@ type Forward struct {
 	env      []string
 	wg       sync.WaitGroup
 
-	mu     sync.Mutex
-	port   int
-	exited chan struct{}
-	starts int
-	failed int
-	stop   context.CancelFunc
+	// starting serializes kubectl starts; mu guards the fields below it, so Report and connections
+	// to a running kubectl never wait for a start.
+	starting sync.Mutex
+	mu       sync.Mutex
+	port     int
+	exited   chan struct{}
+	starts   int
+	failed   int
+	stop     context.CancelFunc
 
 	outputMu sync.Mutex
 	output   strings.Builder
@@ -44,7 +47,7 @@ type Forward struct {
 
 // Start starts a kubectl port-forward with args and env, then relays each connection listener
 // accepts to it until ctx ends or Close is called. args must forward from 127.0.0.1 to a port kubectl
-// picks.
+// picks. The caller closes listener when Start fails; Close closes it otherwise.
 func Start(ctx context.Context, listener net.Listener, env, args []string) (*Forward, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	f := &Forward{ctx: ctx, cancel: cancel, listener: listener, args: args, env: env}
@@ -159,14 +162,13 @@ func (f *Forward) discard(port int) {
 
 // upstream returns the local port of a running kubectl port-forward, starting one when none runs.
 func (f *Forward) upstream() (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.exited != nil {
-		select {
-		case <-f.exited:
-		default:
-			return f.port, nil
-		}
+	if port, ok := f.running(); ok {
+		return port, nil
+	}
+	f.starting.Lock()
+	defer f.starting.Unlock()
+	if port, ok := f.running(); ok {
+		return port, nil
 	}
 	ctx, stop := context.WithCancel(f.ctx)
 	cmd := exec.CommandContext(ctx, "kubectl", f.args...)
@@ -209,15 +211,32 @@ func (f *Forward) upstream() (int, error) {
 	timeout, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 	select {
-	case f.port = <-ports:
-		f.exited, f.stop = exited, stop
+	case port := <-ports:
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.port, f.exited, f.stop = port, exited, stop
 		f.starts++
-		return f.port, nil
+		return port, nil
 	case <-exited:
 		return 0, errors.New("kubectl exited before forwarding")
 	case <-timeout.Done():
 		stop()
 		return 0, fmt.Errorf("no forward within %s: %w", startTimeout, timeout.Err())
+	}
+}
+
+// running returns the local port of the running kubectl port-forward, if one runs.
+func (f *Forward) running() (int, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.exited == nil {
+		return 0, false
+	}
+	select {
+	case <-f.exited:
+		return 0, false
+	default:
+		return f.port, true
 	}
 }
 

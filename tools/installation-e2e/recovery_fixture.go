@@ -212,10 +212,11 @@ func upgradeSource(ctx context.Context, direct baoClient, source *baoClient, for
 		"--timeout=300s"); err != nil {
 		return err
 	}
-	if err := stopForward(*forward, "OpenBao"); err != nil {
+	err := stopForward(*forward, "OpenBao")
+	*forward = nil
+	if err != nil {
 		return err
 	}
-	var err error
 	*forward, source.endpoint, err = forwardBao(ctx, direct, controlNamespace, "service/"+sourceBao)
 	return err
 }
