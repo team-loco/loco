@@ -1,0 +1,28 @@
+# loco event list --follow prints an event once when history shows it before the API publishes it.
+[windows] skip 'sends SIGINT'
+fakeapi seed app
+
+fakeapi commit-event
+exec loco event list --follow &follow&
+fakeapi wait StreamEvents
+fakeapi publish-event 7
+fakeapi drop-event-stream
+fakeapi wait StreamEvents 2
+fakeapi publish-event 6
+fakeapi drop-event-stream
+fakeapi wait StreamEvents 3
+kill -INT follow
+wait follow
+fakeapi event-stream-cursors '[4 6 7]'
+stdout -count=1 ' event-6 '
+stdout -count=1 ' event-7 '
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

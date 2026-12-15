@@ -24,7 +24,10 @@ const fakeHistoryEvents = 5
 var fakeEventEpoch = time.Date(2026, time.October, 9, 12, 0, 0, 0, time.UTC)
 
 type fakeEvents struct {
-	published int
+	// committed counts the events after the history ones; published lists their seqs in the order
+	// they were published, which is the order StreamEvents sends them.
+	committed int
+	published []int64
 	// drop ends the open stream with Unavailable after it sends what it has.
 	drop bool
 	// wake closes when an event is published or the stream is dropped.
@@ -41,9 +44,23 @@ func cmdFakeEvents(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	events := &api.platform.events
 	switch args[0] {
 	case "publish-event":
-		requireArgs(ts, neg, args, 1, "fakeapi publish-event")
-		events.published++
+		// publish-event [seq] commits and publishes the next event, or publishes event seq.
+		if neg || len(args) > 2 {
+			ts.Fatalf("usage: fakeapi publish-event [seq]")
+		}
+		seq := int64(fakeHistoryEvents + events.committed + 1)
+		if len(args) == 2 {
+			var err error
+			if seq, err = strconv.ParseInt(args[1], 10, 64); err != nil {
+				ts.Fatalf("fakeapi publish-event: %v", err)
+			}
+		}
+		events.committed = max(events.committed, int(seq)-fakeHistoryEvents)
+		events.published = append(events.published, seq)
 		events.notify()
+	case "commit-event":
+		requireArgs(ts, neg, args, 1, "fakeapi commit-event")
+		events.committed++
 	case "delete-event-resources":
 		requireArgs(ts, neg, args, 1, "fakeapi delete-event-resources")
 		events.deletedResources = true
@@ -86,7 +103,20 @@ func (p *fakePlatform) event(seq int64) *eventv1.Event {
 }
 
 func (p *fakePlatform) eventCount() int64 {
-	return int64(fakeHistoryEvents + p.events.published)
+	return int64(fakeHistoryEvents + p.events.committed)
+}
+
+// streamCount is how many events have a stream position.
+func (p *fakePlatform) streamCount() int64 {
+	return int64(fakeHistoryEvents + len(p.events.published))
+}
+
+// streamed returns the event at stream position, counting from 1.
+func (p *fakePlatform) streamed(position int64) *eventv1.Event {
+	if position <= fakeHistoryEvents {
+		return p.event(position)
+	}
+	return p.event(p.events.published[position-fakeHistoryEvents-1])
 }
 
 func eventMatches(event *eventv1.Event, filter *eventv1.EventFilter, environmentID string, resourceIDs []string) bool {
@@ -134,7 +164,7 @@ func (s *fakeEventService) ListEvents(
 		next = strconv.FormatInt(seq+1, 10)
 	}
 	// The cursor sits one event behind the newest, as when an event is published while history is read.
-	cursor := strconv.FormatInt(p.eventCount()-1, 10)
+	cursor := strconv.FormatInt(p.streamCount()-1, 10)
 	return &eventv1.ListEventsResponse{Events: events, NextPageToken: next, StreamCursor: cursor}, nil
 }
 
@@ -159,8 +189,8 @@ func (s *fakeEventService) StreamEvents(
 		s.api.mu.Lock()
 		p := s.api.platform
 		var events []*eventv1.Event
-		for ; position < p.eventCount(); position++ {
-			event := p.event(position + 1)
+		for ; position < p.streamCount(); position++ {
+			event := p.streamed(position + 1)
 			if eventMatches(event, req.GetFilter(), req.GetEnvironmentId(), req.GetResourceIds()) {
 				events = append(events, event)
 			}

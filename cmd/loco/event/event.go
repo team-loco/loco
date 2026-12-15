@@ -270,8 +270,8 @@ func streamRequest(list *eventv1.ListEventsRequest, cursor string) *eventv1.Stre
 type stream struct {
 	client eventv1connect.EventServiceClient
 	req    *eventv1.StreamEventsRequest
-	// seen holds the IDs history printed until the first batch arrives: the stream starts at the
-	// cursor captured before history was read, so only that batch can repeat history's events.
+	// seen holds the IDs of history events the stream has not sent yet; each is dropped when its event
+	// arrives.
 	seen map[string]bool
 	out  *printer
 }
@@ -303,9 +303,10 @@ func (s *stream) receive(ctx context.Context) error {
 			return errors.Join(err, conn.Close())
 		}
 		fresh := slices.DeleteFunc(msg.GetEvents(), func(event *eventv1.Event) bool {
-			return s.seen[event.GetId()]
+			printed := s.seen[event.GetId()]
+			delete(s.seen, event.GetId())
+			return printed
 		})
-		s.seen = nil
 		if err := s.out.print(fresh); err != nil {
 			return errors.Join(err, conn.Close())
 		}
