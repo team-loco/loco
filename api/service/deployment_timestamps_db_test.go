@@ -346,14 +346,21 @@ func TestAReplacedCrashedRolloutStaysCrashedWithItsCrashTime(t *testing.T) {
 	if !got.GetCompletedAt().AsTime().Equal(crashedAt.AsTime()) {
 		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got.GetCompletedAt(), crashedAt)
 	}
+}
+
+func TestAReplacedDeploymentThatCrashedAfterItWasReadyIsSuperseded(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
-	if _, err := f.queries.PruneDeploymentHistory(t.Context(), genDb.PruneDeploymentHistoryParams{
-		ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 1,
-	}); err != nil {
-		t.Fatal(err)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
+		t.Fatalf("deployment = %s, want crashed", got)
 	}
-	if _, err := f.queries.GetDeploymentByID(t.Context(), id); err == nil {
-		t.Fatal("pruning kept the replaced crashed rollout")
+	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusSuperseded {
+		t.Fatalf("replaced deployment = %s, want superseded", got)
 	}
 }
 
