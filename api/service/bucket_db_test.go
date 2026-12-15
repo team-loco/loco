@@ -510,8 +510,8 @@ func TestOneResourcesOutputsNeedReadOnThatResourceAndHoldOnlyWhatItProvides(t *t
 		t.Fatalf("list the bucket's outputs with read on another resource: %v, want PermissionDenied", err)
 	}
 	missing := uuid.New()
-	if _, err = list(reader(missing), b.envID, missing); !errors.Is(err, ErrResourceNotFound) {
-		t.Fatalf("list a resource that does not exist: %v, want %v", err, ErrResourceNotFound)
+	if _, err = list(reader(missing), b.envID, missing); !errors.Is(err, ErrEnvironmentNotFound) {
+		t.Fatalf("list a resource that does not exist: %v, want %v", err, ErrEnvironmentNotFound)
 	}
 	deleted, err := b.createBucket(t, "old", &deploymentv1.BucketSpec{Region: testRegion})
 	if err != nil {
@@ -522,12 +522,12 @@ func TestOneResourcesOutputsNeedReadOnThatResourceAndHoldOnlyWhatItProvides(t *t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = list(reader(deleted), b.envID, deleted); !errors.Is(err, ErrResourceNotFound) {
-		t.Fatalf("list a deleted bucket: %v, want %v", err, ErrResourceNotFound)
+	if _, err = list(reader(deleted), b.envID, deleted); !errors.Is(err, ErrEnvironmentNotFound) {
+		t.Fatalf("list a deleted bucket: %v, want %v", err, ErrEnvironmentNotFound)
 	}
 	elsewhere := b.tenant.resource(t, b.tenant.workspace(t, "other"), "elsewhere", &resourcev1.ServiceSpec{})
-	if _, err = list(reader(elsewhere), b.envID, elsewhere); !errors.Is(err, ErrResourceNotFound) {
-		t.Fatalf("list another workspace's resource in this environment: %v, want %v", err, ErrResourceNotFound)
+	if _, err = list(reader(elsewhere), b.envID, elsewhere); !errors.Is(err, ErrEnvironmentNotFound) {
+		t.Fatalf("list another workspace's resource in this environment: %v, want %v", err, ErrEnvironmentNotFound)
 	}
 }
 

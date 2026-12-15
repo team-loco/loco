@@ -1301,6 +1301,7 @@ func (s *ResourceServer) ListResourceOutputs(
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
 	var references variableReferences
+	var usedBy map[string][]string
 	if only == nil {
 		if err = authorizeVisible(
 			ctx, s.authz, actions.New(actions.ListResources, env.WorkspaceID), ErrEnvironmentNotFound,
@@ -1308,21 +1309,14 @@ func (s *ResourceServer) ListResourceOutputs(
 			return nil, err
 		}
 		references, err = loadVariableReferences(ctx, s.queries, env.WorkspaceID, env.ID)
+		usedBy = resourceUsers(references.targets)
 	} else {
-		references.targets, err = listEnvironmentTargets(ctx, s.queries, env.WorkspaceID, env.ID, only)
+		references.targets, err = s.resourceTarget(ctx, env, *only)
 	}
 	if err != nil {
 		return nil, err
 	}
 	targets := references.targets
-	usedBy := map[string][]string{}
-	for _, target := range targets {
-		for _, used := range varref.ReferencedResources(target.target.Env) {
-			if used != target.slug {
-				usedBy[used] = append(usedBy[used], target.slug)
-			}
-		}
-	}
 	resources := make([]*resourcev1.ResourceOutputs, 0, len(targets))
 	for _, target := range targets {
 		if target.resourceType == genDb.ResourceTypeJob {
@@ -1351,6 +1345,38 @@ func (s *ResourceServer) ListResourceOutputs(
 		})
 	}
 	return &resourcev1.ListResourceOutputsResponse{Resources: resources}, nil
+}
+
+// resourceUsers maps each resource's slug to the slugs of the other targets that refer to it.
+func resourceUsers(targets []environmentTarget) map[string][]string {
+	users := map[string][]string{}
+	for _, target := range targets {
+		for _, used := range varref.ReferencedResources(target.target.Env) {
+			if used != target.slug {
+				users[used] = append(users[used], target.slug)
+			}
+		}
+	}
+	return users
+}
+
+// resourceTarget reads one resource of the environment's workspace as references in the
+// environment see it: none for a bucket the environment has no address for. A resource the
+// workspace does not hold returns the error of an environment that does not exist, so a caller
+// with read on one resource cannot tell other workspaces' environments from missing ones.
+func (s *ResourceServer) resourceTarget(
+	ctx context.Context, env genDb.Environment, resourceID uuid.UUID,
+) ([]environmentTarget, error) {
+	rows, err := s.queries.ListEnvironmentTargets(ctx, genDb.ListEnvironmentTargetsParams{
+		WorkspaceID: env.WorkspaceID, EnvironmentID: env.ID, ResourceID: &resourceID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list environment targets: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, ErrEnvironmentNotFound
+	}
+	return environmentTargets(rows)
 }
 
 // resolvableVariables resolves the variables of the resource named name, leaving out those that
