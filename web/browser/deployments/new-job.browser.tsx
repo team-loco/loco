@@ -163,22 +163,32 @@ test("the schedule describes its time and warns only when more than one region i
 	await expect.element(warning).not.toBeInTheDocument();
 });
 
+/** Holds every lookup of a resource by slug, the check of whether a name is taken, until released. */
+function holdNameLookups(api: FakeApi) {
+	const held = api.hold<{ resource: undefined }>();
+	api.on(ResourceService, {
+		getResource: async (request) => {
+			if (request.key.case === "slugKey") return await held.response;
+			return { resource };
+		},
+	});
+	return held;
+}
+
 test("creation waits for workspace names before enabling submission", async () => {
 	const api = jobApi();
-	const held = api.hold<{ resources: (typeof resource)[] }>();
-	api.on(ResourceService, { listWorkspaceResources: async () => await held.response });
+	const held = holdNameLookups(api);
 	await form(api);
 	await field("Container image").fill("example.invalid/other:1");
 	const submit = page.getByRole("button", { name: "Create job", exact: true });
 	await expect.element(submit).toBeDisabled();
-	held.release({ resources: [resource] });
+	held.release({ resource: undefined });
 	await expect.element(submit).toBeEnabled();
 });
 
 test("job settings wait for workspace names before allowing a rename", async () => {
 	const api = jobApi();
-	const held = api.hold<{ resources: (typeof resource)[] }>();
-	api.on(ResourceService, { listWorkspaceResources: async () => await held.response });
+	const held = holdNameLookups(api);
 	await renderConsole(<Resource />, {
 		api,
 		route: `${base}/resource/res-1?env=production&tab=settings`,
@@ -192,7 +202,7 @@ test("job settings wait for workspace names before allowing a rename", async () 
 	if (wrapper === null) throw new Error("Save has no wrapper");
 	await page.elementLocator(wrapper).hover();
 	await expect.element(page.getByText("Resource names must load before saving.", { exact: true })).toBeVisible();
-	held.release({ resources: [resource] });
+	held.release({ resource: undefined });
 	await expect.element(save).toBeEnabled();
 });
 
