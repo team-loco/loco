@@ -296,8 +296,9 @@ type Querier interface {
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
 	ListDeploymentPlacements(ctx context.Context, deploymentID uuid.UUID) ([]DeploymentRegion, error)
 	// The regions of the deployments, each with the newest earlier deployment of its resource's environment
-	// in that region, whether the region runs or is building it, and while it does, the replicas each
-	// placement of the region last reported, ordered by placement.
+	// in that region (the nil UUID for none), whether the region runs or is building it, and while it does,
+	// the replicas each placement of the region last reported, ordered by placement. OFFSET 0 keeps the
+	// live check a lookup per region rather than a hash of every live region.
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)

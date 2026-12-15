@@ -678,8 +678,8 @@ type ListDeploymentRegionViewsRow struct {
 
 // The regions of the deployments, each with the newest earlier deployment of its resource's environment
 // in that region (the nil UUID for none), whether the region runs or is building it, and while it does,
-// the replicas each placement of the region last reported, ordered by placement.
-// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
+// the replicas each placement of the region last reported, ordered by placement. OFFSET 0 keeps the
+// live check a lookup per region rather than a hash of every live region.
 func (q *Queries) ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error) {
 	rows, err := q.db.Query(ctx, listDeploymentRegionViews, deploymentIds)
 	if err != nil {
