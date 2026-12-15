@@ -433,7 +433,23 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 				_, err = stream.Receive()
 				return err
 			},
-			want: "invalid log cursor",
+			want: "invalid tail cursor",
+		},
+		"tail with a trace tail's cursor": {
+			call: func() error {
+				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
+					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+					Params: &observabilityv1.TailLogsParams{
+						Cursor: chClient.NewTailCursor(chClient.TailTraces, time.Now()).Encode(),
+					},
+				})
+				if err != nil {
+					return err
+				}
+				_, err = stream.Receive()
+				return err
+			},
+			want: "invalid tail cursor",
 		},
 		"tail with a cursor and a start time": {
 			call: func() error {
