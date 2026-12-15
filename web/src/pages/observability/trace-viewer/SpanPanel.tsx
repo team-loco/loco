@@ -136,10 +136,12 @@ export function SpanPanel({
 				<dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-line bg-background px-3.5 py-3">
 					{facts.map((fact) => (
 						<div key={fact.label} className="flex min-w-0 flex-col gap-[3px]">
-							<dt className="flex items-center justify-between gap-1 text-[11.5px] text-fg3">
+							<dt className="group/fact flex min-w-0 items-center gap-1.5 text-[11.5px] text-fg3">
 								{fact.label}
 								{fact.filter !== undefined && (
-									<FilterActions field={fact.filter.key} value={fact.filter.value} onFilter={filter} />
+									<span className="flex gap-px opacity-40 group-focus-within/fact:opacity-100 group-hover/fact:opacity-100">
+										<FilterActions field={fact.filter.key} value={fact.filter.value} onFilter={filter} />
+									</span>
 								)}
 							</dt>
 							<dd

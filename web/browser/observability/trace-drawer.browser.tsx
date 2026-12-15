@@ -494,6 +494,22 @@ for (const [action, query] of [
 	});
 }
 
+test("the span detail filter buttons sit together beside the label they act on", async () => {
+	const { api, spans } = traceApi();
+	for (const span of spans) span.resourceId = "res-1";
+	await renderTraces(api, `&trace=${traceId}`);
+	const details = drawer().getByRole("region", { name: "Span details" });
+	const only = details.getByRole("button", { name: "Only traces with this value: resource", exact: true });
+	const hide = details.getByRole("button", { name: "Hide traces with this value: resource", exact: true });
+	const label = details.getByText("Resource", { exact: true });
+	await expect.element(only).toBeVisible();
+	const o = only.element().getBoundingClientRect();
+	const h = hide.element().getBoundingClientRect();
+	const l = label.element().getBoundingClientRect();
+	expect(h.left - o.right).toBeLessThan(4);
+	expect(o.left - l.right).toBeLessThan(12);
+});
+
 test("a long root name keeps trace-ID copy usable on a phone", async () => {
 	await page.viewport(390, 844);
 	const { api, spans } = traceApi();
