@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -78,8 +81,8 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("read bucket keys: %w", err)
 	}
-	if plan.reason == syncFirstLook && !expiredSince(keys.previousExpiry, plan.lastSlot, now) {
-		r.bucketSyncs.record(app, plan.lastSlot, keys.previousExpiry)
+	if plan.reason == syncFirstLook && r.grantsOnlyLiveKeys(ctx, app, keys, now) {
+		r.bucketSyncs.record(app, now, keys.previousExpiry)
 		return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 	}
 
@@ -90,6 +93,7 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	err = tracing.Step(ctx, bucketSyncSpan, func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, bucketSyncTimeout)
 		defer cancel()
+		defer r.bucketNames.lock(app.Spec.BucketSpec.BucketName)()
 		return syncBucket(ctx, store, app.Spec.ResourceID, app.Spec.BucketSpec, keys.pairs)
 	})
 	if errors.Is(err, errBucketTaken) {
@@ -107,6 +111,50 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	r.bucketSyncs.record(app, now, keys.previousExpiry)
 	markBucketReady(app, now)
 	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
+}
+
+// grantsOnlyLiveKeys reports whether the pool grants the bucket to no key but the live ones: the
+// previous keys are live or absent, or the bucket's group holds only live keys. A pool it cannot
+// read may grant more.
+func (r *PlacementReconciler) grantsOnlyLiveKeys(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	keys bucketKeys,
+	now time.Time,
+) bool {
+	if keys.previousExpiry.IsZero() || now.Before(keys.previousExpiry) {
+		return true
+	}
+	store, err := r.objectStore(ctx)
+	if err != nil {
+		return false
+	}
+	members, err := store.GroupMembers(ctx, bucketPolicy(app.Spec.BucketSpec.BucketName))
+	if err != nil {
+		return false
+	}
+	for _, member := range members {
+		live := slices.ContainsFunc(keys.pairs, func(pair bucketKeyPair) bool { return pair.accessKeyID == member })
+		if !live {
+			return false
+		}
+	}
+	return true
+}
+
+// bucketNameLocks serializes the pool work of each bucket name: two placements that name one
+// bucket would otherwise both claim it. Names share bucketNameStripes locks.
+type bucketNameLocks [bucketNameStripes]sync.Mutex
+
+const bucketNameStripes = 64
+
+// lock takes the lock of bucket's name and returns its release.
+func (l *bucketNameLocks) lock(bucket string) func() {
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(bucket))
+	mu := &l[hash.Sum32()%bucketNameStripes]
+	mu.Lock()
+	return mu.Unlock
 }
 
 // revisionDeployed reports whether the pool holds the revision the placement names.
@@ -127,8 +175,8 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 		return nil
 	}
 	if r.ObjectStore.Endpoint == "" {
-		if !revisionDeployed(app) {
-			// The pool never held it, so nothing outlives the Placement.
+		if app.Status.Rollout == nil || app.Status.Rollout.DeployedRevision == 0 {
+			// No revision ever reached the pool, so nothing outlives the Placement.
 			return nil
 		}
 		return errNoObjectStore
@@ -146,7 +194,9 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 	for _, pair := range keys.pairs {
 		accessKeys = append(accessKeys, pair.accessKeyID)
 	}
+	unlock := r.bucketNames.lock(app.Spec.BucketSpec.BucketName)
 	err = removeBucket(ctx, store, app.Spec.ResourceID, app.Spec.BucketSpec.BucketName, accessKeys)
+	unlock()
 	if errors.Is(err, errBucketTaken) {
 		slog.WarnContext(ctx, "left a bucket of another resource in place", "resource", app.Spec.ResourceID)
 		err = nil

@@ -93,13 +93,7 @@ func TestRestartedControllerReadsKeysOnceAtItsFirstLook(t *testing.T) {
 	if plan.reason != syncFirstLook {
 		t.Fatalf("at the first look: reason %v, want syncFirstLook", plan.reason)
 	}
-	if !expiredSince(plan.lastSlot.Add(time.Minute), plan.lastSlot, first.next) {
-		t.Error("keys that expired after the last slot are not revoked at the first look")
-	}
-	if expiredSince(plan.lastSlot.Add(-time.Minute), plan.lastSlot, first.next) {
-		t.Error("keys revoked at the last slot are revoked again at the first look")
-	}
-	schedule.record(app, plan.lastSlot, time.Time{})
+	schedule.record(app, first.next, time.Time{})
 	if got := schedule.plan(app, first.next).reason; got != syncNotDue {
 		t.Errorf("after the first look: reason %v, want nothing due", got)
 	}

@@ -126,6 +126,7 @@ type PlacementReconciler struct {
 
 	ObjectStore ObjectStoreConfig
 	bucketSyncs bucketSchedule
+	bucketNames bucketNameLocks
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete

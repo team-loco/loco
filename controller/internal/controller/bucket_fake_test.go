@@ -38,6 +38,12 @@ type fakeRustFS struct {
 	failCalls map[string]bool
 	// rivalOwner, when set, wins every owner tag written: it stands for a concurrent claim.
 	rivalOwner string
+	// tagPause holds the next owner tag write; see pauseTagWrite.
+	tagPause *fakePause
+}
+
+type fakePause struct {
+	reached, release chan struct{}
 }
 
 type fakeBucket struct {
@@ -64,6 +70,10 @@ func newFakeRustFS(tb testing.TB) (*fakeRustFS, string) {
 }
 
 func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if pause := f.takeTagPause(r); pause != nil {
+		close(pause.reached)
+		<-pause.release
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	body, err := io.ReadAll(r.Body)
@@ -322,6 +332,27 @@ func (f *fakeRustFS) dropBucket(name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.buckets, name)
+}
+
+// pauseTagWrite holds the next owner tag write until release is called; reached closes when that
+// write arrives.
+func (f *fakeRustFS) pauseTagWrite() (reached <-chan struct{}, release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	pause := &fakePause{reached: make(chan struct{}), release: make(chan struct{})}
+	f.tagPause = pause
+	return pause.reached, sync.OnceFunc(func() { close(pause.release) })
+}
+
+func (f *fakeRustFS) takeTagPause(r *http.Request) *fakePause {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	pause := f.tagPause
+	if pause == nil || r.Method != http.MethodPut || !r.URL.Query().Has("tagging") {
+		return nil
+	}
+	f.tagPause = nil
+	return pause
 }
 
 func (f *fakeRustFS) setRival(owner string) {

@@ -36,7 +36,7 @@ const (
 	// syncRepair: the bucket's repair slot passed since the last sync.
 	syncRepair
 	// syncFirstLook: this controller has not seen the bucket since it started; it reads the keys
-	// and syncs only when they expired since the bucket's last repair slot.
+	// and syncs only when the pool may still grant expired ones.
 	syncFirstLook
 )
 
@@ -44,8 +44,6 @@ const (
 type bucketPlan struct {
 	reason syncReason
 	next   time.Time
-	// lastSlot is the bucket's latest repair slot, the sync a restarted controller assumes.
-	lastSlot time.Time
 }
 
 // bucketSchedule remembers this controller's last sync of each bucket.
@@ -63,7 +61,7 @@ type bucketSync struct {
 
 func (s *bucketSchedule) plan(app *locov1alpha1.Placement, now time.Time) bucketPlan {
 	slot := repairSlot(app.UID, now)
-	plan := bucketPlan{next: slot.Add(bucketRepairPeriod), lastSlot: slot}
+	plan := bucketPlan{next: slot.Add(bucketRepairPeriod)}
 	s.mu.Lock()
 	if s.started.IsZero() {
 		s.started = now

@@ -180,6 +180,69 @@ var _ = Describe("Bucket placements", func() {
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2))
 	})
 
+	It("revokes keys that expired while the controller was down, at its first look", func() {
+		f := newBucketFixture("restart")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		group := bucketPolicy(f.app.Spec.BucketSpec.BucketName)
+		Expect(f.fake.state().groups[group].members).To(ContainElement("previous-restart"))
+		// The controller stops before the previous keys expire and starts after the bucket's next repair slot.
+		restart := func() {
+			f.r.bucketSyncs = bucketSchedule{}
+			f.clock.SetTime(f.clock.Now().Add(bucketRepairPeriod + time.Hour))
+			result, err := f.reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			f.clock.SetTime(f.clock.Now().Add(result.RequeueAfter))
+			f.fake.takeCalls()
+			_, err = f.reconcile()
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		restart()
+		Expect(f.fake.state().groups[group].members).To(ConsistOf("current-restart"))
+		Expect(f.fake.state().users).NotTo(HaveKey("previous-restart"))
+
+		restart()
+		Expect(f.fake.takeCalls()).
+			To(Equal([]string{"GET group"}), "a first look with nothing to revoke only reads the group")
+	})
+
+	It("lets one of two placements that name one new bucket claim it", func() {
+		first := newBucketFixtureFor("claima", "bucket-claimed")
+		second := newBucketFixtureFor("claimb", "bucket-claimed")
+		second.r, second.fake = first.r, first.fake
+		reached, release := first.fake.pauseTagWrite()
+		DeferCleanup(release)
+		reconcileAsync := func(f *bucketFixture) <-chan struct{} {
+			done := make(chan struct{})
+			go func() {
+				defer GinkgoRecover()
+				defer close(done)
+				_, err := f.reconcile()
+				Expect(err).NotTo(HaveOccurred())
+			}()
+			return done
+		}
+
+		firstDone := reconcileAsync(first)
+		Eventually(reached).Should(BeClosed())
+		secondDone := reconcileAsync(second)
+		// Without the name's lock the second claim finishes while the first waits to tag the bucket.
+		select {
+		case <-secondDone:
+		case <-time.After(500 * time.Millisecond):
+		}
+		release()
+		Eventually(firstDone).Should(BeClosed())
+		Eventually(secondDone).Should(BeClosed())
+
+		Expect(first.app.Status.Rollout.Available).To(BeTrue())
+		Expect(second.app.Status.Rollout.Available).To(BeFalse())
+		Expect(second.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
+		Expect(first.fake.state().groups[bucketPolicy("bucket-claimed")].members).
+			To(ConsistOf("current-claima", "previous-claima"))
+	})
+
 	It("keeps a set-up bucket available through a failed repair, and a new one unavailable", func() {
 		f := newBucketFixture("repair")
 		_, err := f.reconcile()
@@ -271,6 +334,26 @@ var _ = Describe("Bucket placements", func() {
 		Expect(f.app.Status.Rollout.Problem.Detail).
 			To(Equal("cannot delete the bucket: " + errNoObjectStore.Error()))
 		Expect(f.fake.state().buckets).To(HaveKey("bucket-storeoff"))
+		f.r.ObjectStore = endpoint
+	})
+
+	It("keeps the finalizer of a bucket whose later revision failed while the cluster has no object store", func() {
+		f := newBucketFixture("laterfailed")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		f.fake.setFailing("PUT bucket", true)
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
+		endpoint := f.r.ObjectStore
+		f.r.ObjectStore = ObjectStoreConfig{}
+		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+		f.fake.setFailing("PUT bucket", false)
 		f.r.ObjectStore = endpoint
 	})
 
