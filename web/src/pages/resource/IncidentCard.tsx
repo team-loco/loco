@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Undo2Icon } from "lucide-react";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
@@ -38,6 +39,7 @@ export function IncidentCard({
 	onRollback: (target: Deployment, current: Deployment | undefined) => void;
 	nowMs: number;
 }) {
+	const titleId = useId();
 	const timePref = useTimePreferences();
 	const current = region.current;
 	const placementProblem = placementIn(current, region.name)?.problem;
@@ -60,12 +62,13 @@ export function IncidentCard({
 
 	return (
 		<section
-			aria-labelledby="incident-title"
+			data-slot="incident"
+			aria-labelledby={titleId}
 			className="flex flex-col gap-2.5 rounded-card bg-[color-mix(in_oklch,var(--err)_6%,transparent)] px-4 py-3 ring-1 ring-err/30 ring-inset"
 		>
 			<div className="flex min-w-0 flex-col gap-2.5">
 				<div className="flex flex-col gap-1">
-					<h2 id="incident-title" className="m-0 text-[14px] font-medium">
+					<h2 id={titleId} className="m-0 text-[14px] font-medium">
 						{problem.title}
 					</h2>
 					{explanation !== "" && <p className="m-0 text-[12.5px] text-fg2">{explanation}</p>}

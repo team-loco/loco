@@ -16,6 +16,9 @@ import (
 
 const replicaDetailBytes = 512
 
+// exitSIGTERM is the exit code of a process that ended on SIGTERM.
+const exitSIGTERM = 143
+
 const (
 	detailWaitingForReadiness = "waiting for readiness"
 	reasonContainerCreating   = "ContainerCreating"
@@ -157,11 +160,6 @@ func rolloutCounted(dep *appsv1ac.DeploymentApplyConfiguration, app *loco.Placem
 		deploymentReady(dep, ptr.Deref(dep.Spec.Replicas, 0), ready)
 }
 
-// stoppedByShutdown reports whether an exit code is a process ending when Loco asked it to stop: success, or SIGTERM.
-func stoppedByShutdown(exitCode int32) bool {
-	return exitCode == 0 || exitCode == 143
-}
-
 func shutdownOutcome(pod *corev1.Pod, now time.Time, result loco.ReplicaStatus) loco.ReplicaStatus {
 	deadline := pod.DeletionTimestamp.Time
 	grace := time.Duration(ptr.Deref(pod.DeletionGracePeriodSeconds, int64(0))) * time.Second
@@ -205,7 +203,7 @@ func shutdownOutcome(pod *corev1.Pod, now time.Time, result loco.ReplicaStatus) 
 			result.StateSince = exit.FinishedAt.DeepCopy()
 			result.Detail = ""
 			switch {
-			case !stoppedByShutdown(exit.ExitCode):
+			case exit.ExitCode != 0 && exit.ExitCode != exitSIGTERM:
 				result.Detail = fmt.Sprintf("exited with code %d", exit.ExitCode)
 			case drained:
 				result.Detail = "during the drain"

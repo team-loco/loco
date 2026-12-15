@@ -11,13 +11,14 @@ import {
 	DeploymentStatus,
 	type FinishedRegion,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { BellIcon, ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
+import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Fragment, type ReactElement, type ReactNode, useId, useState } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
+import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { Checkbox } from "@/components/design/Checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -111,6 +112,7 @@ function ProgressPanel({
 	buildLogsHref,
 	canWrite,
 	onCompare,
+	onRollback,
 	onDismiss,
 }: {
 	members: readonly [RolloutMember, ...RolloutMember[]];
@@ -122,6 +124,8 @@ function ProgressPanel({
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
 	onCompare: (from: Deployment, to: Deployment) => void;
+	/** Opens the rollback of `current` to the earlier deployment `target`. */
+	onRollback: (target: Deployment, current: Deployment) => void;
 	onDismiss: () => void;
 }) {
 	const titleId = useId();
@@ -181,6 +185,7 @@ function ProgressPanel({
 	};
 	const build = buildQuery.data?.build;
 	const canceled = phase === DeploymentStatus.CANCELED;
+	const earlier = previous !== undefined && previous.id !== deployment.id ? previous : undefined;
 	const failed = phase === DeploymentStatus.FAILED || phase === DeploymentStatus.CRASHED;
 	const stillServing =
 		failed || (live && problem !== undefined)
@@ -326,16 +331,30 @@ function ProgressPanel({
 							Events
 						</Button>
 					)}
-					{previous !== undefined && previous.id !== deployment.id && (
+					{earlier !== undefined && (
 						<Button
 							variant="outline"
 							size="sm"
 							onClick={() => {
-								onCompare(previous, deployment);
+								onCompare(earlier, deployment);
 							}}
 						>
 							<GitCompareIcon />
 							Compare spec
+						</Button>
+					)}
+					{earlier !== undefined && failed && (
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={!canWrite}
+							title={canWrite ? undefined : NEEDS_WRITE}
+							onClick={() => {
+								onRollback(earlier, deployment);
+							}}
+						>
+							<Undo2Icon />
+							Roll back
 						</Button>
 					)}
 					{cancelable(deployment) ? (
@@ -514,11 +533,12 @@ export function DeploymentProgress({
 	buildLogsHref,
 	canWrite,
 	onCompare,
+	onRollback,
 }: {
 	regions: RegionView[];
 	workspaceId: string;
 	/** The card for a region's problem, shown for each region with a problem that no deployment card covers. */
-	problemCard: (region: RegionView, problem: RegionProblem) => ReactElement;
+	problemCard: (region: RegionView, problem: RegionProblem) => ReactElement | undefined;
 	logsHref: string | undefined;
 	/** The logs of one region's replicas. */
 	regionLogsHref: (region: string) => string | undefined;
@@ -526,6 +546,7 @@ export function DeploymentProgress({
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
 	onCompare: (from: Deployment, to: Deployment) => void;
+	onRollback: (target: Deployment, current: Deployment) => void;
 }) {
 	const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
 	const progress = progressDeployments(regions);
@@ -552,6 +573,7 @@ export function DeploymentProgress({
 				buildLogsHref={buildLogsHref}
 				canWrite={canWrite}
 				onCompare={onCompare}
+				onRollback={onRollback}
 				onDismiss={() => {
 					setDismissed(new Set([...dismissed, first.deployment.id]));
 				}}

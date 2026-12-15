@@ -792,7 +792,7 @@ jsonb_build_object('region','us-ca-1'));""",
     phase("failed")
     page.reload()
     panel = page.get_by_role("region", name="Deploy failed", exact=True)
-    incident = page.locator('section[aria-labelledby="incident-title"]')
+    incident = page.locator('section[data-slot="incident"]')
     expect(panel).to_be_visible()
     expect(incident).to_have_count(0)
     expect(panel.get_by_role("button", name="Compare spec", exact=True)).to_be_visible()
@@ -814,7 +814,7 @@ jsonb_build_object('region','us-ca-1'));""",
         state,
         f"UPDATE deployment_requests SET updated_at=NOW()-INTERVAL '10 minutes',completed_at=NOW()-INTERVAL '10 minutes' WHERE id='{p['current']}';",
     )
-    incident = page.locator('section[aria-labelledby="incident-title"]')
+    incident = page.locator('section[data-slot="incident"]')
     # A later cluster outage must not be replaced by this stale deployment problem.
     sql(
         state,

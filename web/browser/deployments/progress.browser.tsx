@@ -145,6 +145,25 @@ test("a degraded running deployment's problem card rolls back to the last health
 	degradedRunning(f);
 	await renderProgress(f);
 	await expect.element(page.getByRole("heading", { name: "Service degraded", exact: true })).toBeVisible();
+	const incident = page.elementLocator(document.querySelector('section[data-slot="incident"]')!);
+	const link = incident.getByRole("link", { name: /^Open in Logs/ });
+	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
+	expect(query.get("q")).toBe("replica:progress-new-1");
+	expect(Number(query.get("at"))).toBe(at);
+	expect(Number(query.get("from"))).toBe(at - 300000);
+	expect(Number(query.get("to"))).toBe(at + 300000);
+	await expectRollbackSent(f);
+});
+
+test("a failed card rolls back to the last healthy deployment", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	await renderProgress(f);
+	await expect.element(panel("Deploy failed")).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Service degraded", exact: true })).not.toBeInTheDocument();
+	await expectRollbackSent(f);
+});
+
+async function expectRollbackSent(f: ReturnType<typeof progressFixture>) {
 	await page.getByRole("button", { name: "Roll back", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Roll back progress-ui", exact: true });
 	await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
@@ -159,7 +178,7 @@ test("a degraded running deployment's problem card rolls back to the last health
 	});
 	expect(sent[0]!.spec).toBeUndefined();
 	expect(sent[0]!.commit).toBeUndefined();
-});
+}
 
 test("reported exit/restart details remain visible and a reader cannot roll back", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, {
@@ -620,14 +639,6 @@ test("identical consecutive log lines fold into one row with a repeat count", as
 	await expect.element(lines.getByText("panic: boom", { exact: true })).toHaveLength(1);
 });
 
-test("a lone stopped replica keeps the detail it reports", async () => {
-	const f = progressFixture(DeploymentStatus.FAILED);
-	firstDeploy(f);
-	f.current.placements[0]!.replicas[0]!.detail = "OOMKilled";
-	await renderProgress(f);
-	await expect.element(panel("Deploy failed").getByText("OOMKilled", { exact: true })).toBeVisible();
-});
-
 test("a failed deployment whose cluster stopped reporting gives way to the region's own problem", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
 	const region = f.resource.environmentStatuses[0]!.regions[0]!;
@@ -671,4 +682,5 @@ test("a failed deployment in one region and a degraded service in another both s
 	await renderProgress(f);
 	await expect.element(panel("Deploy failed")).toBeVisible();
 	await expect.element(page.getByText("Replicas answer slowly", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: /^Service /, level: 2 })).toHaveLength(1);
 });

@@ -181,13 +181,9 @@ export function problemRegions(regions: RegionView[]): RegionView[] {
 	);
 }
 
-export function problemRegionOf(regions: RegionView[]): RegionView | undefined {
-	return problemRegions(regions)[0];
-}
-
 // A healthy region without an earlier release must not hide the rollback a sibling region still offers.
 export function focusRegion(regions: RegionView[]): RegionView | undefined {
-	return problemRegionOf(regions) ?? regions.find((r) => isDeployed(r) && r.lastGood !== undefined);
+	return problemRegions(regions)[0] ?? regions.find((r) => isDeployed(r) && r.lastGood !== undefined);
 }
 
 /** The deployment before dep in the region, by ID; empty for the region's first deployment. */

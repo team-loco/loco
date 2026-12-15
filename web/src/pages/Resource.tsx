@@ -421,29 +421,30 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			},
 		});
 
-	const problemCard = (region: RegionView, problem: RegionProblem) => (
-		<IncidentCard
-			nowMs={nowMs}
-			problem={problem}
-			region={region}
-			lastGood={region.lastGood}
-			workspaceId={resource.workspaceId}
-			environmentId={environmentId ?? ""}
-			resourceId={resource.id}
-			logsHref={(query, at) =>
-				hasWs
-					? observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
-							...envParam,
-							r: [resource.slug],
-							q: query,
-							...(at === undefined ? {} : { ...windowValues(aroundWindow(at, nowMs)), at }),
-						})
-					: undefined
-			}
-			canWrite={canWrite}
-			onRollback={openRollback}
-		/>
-	);
+	const problemCard = (region: RegionView, problem: RegionProblem) =>
+		environmentId === undefined ? undefined : (
+			<IncidentCard
+				nowMs={nowMs}
+				problem={problem}
+				region={region}
+				lastGood={region.lastGood}
+				workspaceId={resource.workspaceId}
+				environmentId={environmentId}
+				resourceId={resource.id}
+				logsHref={(query, at) =>
+					hasWs
+						? observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+								...envParam,
+								r: [resource.slug],
+								q: query,
+								...(at === undefined ? {} : { ...windowValues(aroundWindow(at, nowMs)), at }),
+							})
+						: undefined
+				}
+				canWrite={canWrite}
+				onRollback={openRollback}
+			/>
+		);
 
 	return (
 		<Page className="gap-5">
@@ -500,6 +501,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						buildLogsHref={buildLogsHref}
 						canWrite={canWrite}
 						onCompare={compareSpecs}
+						onRollback={openRollback}
 					/>
 					{deployed.length > 0 && environmentId !== undefined ? (
 						<MetricsPanel

@@ -141,14 +141,19 @@ function isFailed(deployment: Deployment): boolean {
 	return deployment.status === DeploymentStatus.FAILED || deployment.status === DeploymentStatus.CRASHED;
 }
 
+/** Whether the region's reported problem is the one of this deployment. */
+function reportsProblemOf(region: RegionView, deployment: Deployment): boolean {
+	return region.status?.hasProblem === true && region.status.deploymentId === deployment.id;
+}
+
 /**
- * Whether a deployment has its card on the resource page. A failed deployment whose region reports a problem
- * keeps its card for as long as the region reports one, unless the region has stopped reporting, when the region's
+ * Whether a deployment has its card on the resource page. A failed deployment whose region reports its problem
+ * keeps its card for as long as the region reports it, unless the region has stopped reporting, when the region's
  * own problem card takes its place. Every other deployment shows its card while it runs and for CARD_LINGER_MS after.
  */
 export function showsRolloutCard(region: RegionView, deployment: Deployment, nowMs: number): boolean {
-	if (!isFailed(deployment) || region.status?.hasProblem !== true) return showsCard(deployment, nowMs);
-	return region.status.status !== ResourceStatus.UNKNOWN;
+	if (!isFailed(deployment) || !reportsProblemOf(region, deployment)) return showsCard(deployment, nowMs);
+	return region.status?.status !== ResourceStatus.UNKNOWN;
 }
 
 export function showsCard(deployment: Deployment, nowMs: number): boolean {
