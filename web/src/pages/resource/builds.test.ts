@@ -9,6 +9,7 @@ import {
 	buildImageLabel,
 	buildLogSource,
 	buildMessage,
+	buildNote,
 	buildStatusStyle,
 	buildStarter,
 	buildTookMs,
@@ -102,6 +103,31 @@ describe("builds", () => {
 			startMs: CREATED_MS,
 			endMs: finished + MINUTE_MS,
 		});
+	});
+});
+
+describe("buildNote", () => {
+	test("a running build names its stage and falls back to building", () => {
+		expect(buildNote(build(BuildStatus.RUNNING, { stage: "Fetch" }))).toBe("Fetching source");
+		expect(buildNote(build(BuildStatus.RUNNING, { stage: "Prepare" }))).toBe("Preparing");
+		expect(buildNote(build(BuildStatus.RUNNING, { stage: "Build" }))).toBe("Building the image");
+		expect(buildNote(build(BuildStatus.RUNNING, { stage: "Push" }))).toBe("Pushing the image");
+		expect(buildNote(build(BuildStatus.RUNNING))).toBe("Building the image");
+	});
+
+	test("a build that has not started says what it waits for", () => {
+		expect(buildNote(build(BuildStatus.AWAITING_UPLOAD, { sourceType: "github" }))).toBe("Fetching source");
+		expect(buildNote(build(BuildStatus.AWAITING_UPLOAD, { sourceType: "cli" }))).toBe("Awaiting upload");
+		expect(buildNote(build(BuildStatus.QUEUED, { sourceType: "github" }))).toBe("Queued");
+		expect(buildNote(build(BuildStatus.QUEUED, { sourceType: "cli" }))).toBe("Queued");
+	});
+
+	test("an unknown, unspecified or finished build says nothing", () => {
+		expect(buildNote(undefined)).toBe("");
+		expect(buildNote(build(BuildStatus.UNSPECIFIED))).toBe("");
+		expect(buildNote(build(BuildStatus.SUCCEEDED, { stage: "Push" }))).toBe("");
+		expect(buildNote(build(BuildStatus.FAILED, { stage: "Build" }))).toBe("");
+		expect(buildNote(build(BuildStatus.CANCELED, { stage: "Build" }))).toBe("");
 	});
 });
 

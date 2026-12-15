@@ -42,16 +42,12 @@ const STAGE_NOTES: Record<string, string> = {
 	Push: "Pushing the image",
 };
 
-/** What a running build is doing, from the stage the API reports. */
-export function buildStageNote(stage: string | undefined): string {
-	return STAGE_NOTES[stage ?? ""] ?? "Building the image";
-}
-
-/** What an unfinished build is doing: downloading its repository, or the stage the API reports. */
+/** What an unfinished build is doing: its stage while it runs, otherwise what it waits for; empty when nothing is known. */
 export function buildNote(build: Build | undefined): string {
-	if (build?.status === BuildStatus.AWAITING_UPLOAD && build.sourceType === GITHUB_SOURCE)
-		return STAGE_NOTES["Fetch"] ?? "";
-	return buildStageNote(build?.stage);
+	if (build?.status === BuildStatus.RUNNING) return STAGE_NOTES[build.stage] ?? "Building the image";
+	if (build?.status === BuildStatus.AWAITING_UPLOAD || build?.status === BuildStatus.QUEUED)
+		return buildStatusStyle(build.status, build.sourceType).label;
+	return "";
 }
 
 export function isBuildFinished(status: BuildStatus): boolean {
