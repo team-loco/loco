@@ -133,7 +133,6 @@ export function BucketSettingsView({
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
-	// What saving does to the objects stored now: rules that delete sooner, and a limit below what is stored.
 	// The limit in force once saved: the typed one, or the platform's when the field is emptied.
 	const newLimit = sizeEdited ? (typedBytes ?? storage.platformLimitBytes ?? null) : null;
 	const deletions =
