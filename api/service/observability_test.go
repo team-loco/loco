@@ -290,6 +290,7 @@ func TestTailLoopEndsTheStreamWhenAPollFails(t *testing.T) {
 	err := server.tailLoop(
 		t.Context(),
 		tailQuery("", "", time.Now()),
+		chClient.NewTailLogCursor(time.Now()),
 		func(*observabilityv1.TailLogsResponse) error { return nil },
 	)
 	if err == nil {
@@ -424,6 +425,37 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 				return err
 			},
 			want: lowercaseIDs,
+		},
+		"tail with a malformed cursor": {
+			call: func() error {
+				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
+					Scope:  &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+					Params: &observabilityv1.TailLogsParams{Cursor: "not-a-cursor"},
+				})
+				if err != nil {
+					return err
+				}
+				_, err = stream.Receive()
+				return err
+			},
+			want: "invalid log cursor",
+		},
+		"tail with a cursor and a start time": {
+			call: func() error {
+				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
+					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+					Params: &observabilityv1.TailLogsParams{
+						Cursor:    chClient.NewTailLogCursor(time.Now()).Encode(),
+						StartTime: start,
+					},
+				})
+				if err != nil {
+					return err
+				}
+				_, err = stream.Receive()
+				return err
+			},
+			want: "validation error: params: cursor and start_time cannot both be set",
 		},
 		"request metrics with an uppercase workspace": {
 			call: func() error {

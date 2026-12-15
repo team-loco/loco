@@ -115,7 +115,7 @@ type ObservabilityServiceClient interface {
 	// QueryLogs returns historical log entries matching the given filters.
 	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error)
 	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error)
-	// TailLogs streams live log entries as they arrive (server-push, polling-based).
+	// TailLogs streams live log lines in batches as they arrive, each with a cursor to resume from.
 	TailLogs(context.Context, *v1.TailLogsRequest) (ObservabilityServiceTailLogsClientStream, error)
 	// Counter rates and histogram quantiles are calculated before combining source streams.
 	QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v1.QueryMetricsResponse, error)
@@ -162,7 +162,7 @@ type ObservabilityServiceHandler interface {
 	// QueryLogs returns historical log entries matching the given filters.
 	QueryLogs(context.Context, *v1.QueryLogsRequest) (*v1.QueryLogsResponse, error)
 	QueryLogBuckets(context.Context, *v1.QueryLogBucketsRequest) (*v1.QueryLogBucketsResponse, error)
-	// TailLogs streams live log entries as they arrive (server-push, polling-based).
+	// TailLogs streams live log lines in batches as they arrive, each with a cursor to resume from.
 	TailLogs(context.Context, *v1.TailLogsRequest, ObservabilityServiceTailLogsServerStream) error
 	// Counter rates and histogram quantiles are calculated before combining source streams.
 	QueryMetrics(context.Context, *v1.QueryMetricsRequest) (*v1.QueryMetricsResponse, error)

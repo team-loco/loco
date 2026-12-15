@@ -1,62 +1,115 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { DeploymentStatus, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
+import { type Build, BuildSchema, BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { create } from "@bufbuild/protobuf";
+import { useState } from "react";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { FakeApi, renderApp } from "../fixture";
+import { BuildLog } from "@/pages/resource/BuildsTable";
 import { progressFixture, renderProgress } from "./progress-fixture";
 
 const panel = (name: string) => page.getByRole("region", { name, exact: true });
+const line = (body: string) => ({ timestamp: timestampFromMs(Date.now()), body });
 
-test("closing and reopening the build log keeps its lines and its stream while lines keep arriving", async () => {
+const runningBuild = () =>
+	create(BuildSchema, {
+		id: "build-1",
+		resourceId: "res-0",
+		status: BuildStatus.RUNNING,
+		createdAt: timestampFromMs(Date.now()),
+	});
+
+test("reopening a running build's log shows its lines at once and resumes the stream from its cursor", async () => {
 	const f = progressFixture(DeploymentStatus.DEPLOYING);
-	f.api.on(BuildService, {
-		getBuild: () => ({
-			build: {
-				id: "build-1",
-				resourceId: "res-0",
-				status: BuildStatus.RUNNING,
-				createdAt: timestampFromMs(Date.now()),
-			},
-		}),
-	});
-	let sent = 0;
-	const line = (body: string) => ({
-		event: { case: "entry" as const, value: { timestamp: timestampFromMs(Date.now()), body } },
-	});
-	let next = Promise.withResolvers<void>();
+	f.api.on(BuildService, { getBuild: () => ({ build: runningBuild() }) });
+	const resumed = Promise.withResolvers<void>();
 	f.api.on(ObservabilityService, {
-		async *tailLogs() {
-			for (;;) {
-				yield line(`line ${(++sent).toString()}`);
-				await next.promise;
-				next = Promise.withResolvers<void>();
+		async *tailLogs(request, { signal }) {
+			if (request.params?.cursor === "") {
+				yield { entries: [line("line 1"), line("line 2")], cursor: "after-2" };
+			} else {
+				await resumed.promise;
+				yield { entries: [line("line 3")], cursor: "after-3" };
 			}
+			await new Promise((resolve) => {
+				signal.addEventListener("abort", resolve);
+			});
 		},
 	});
 	await renderProgress(f);
 	const p = panel("Deploying");
 	const build = p.getByRole("button", { name: /^Build\s*,/ });
 	await build.click();
-	await expect.element(p.getByText("line 1", { exact: true })).toBeVisible();
-	const first = p.getByText("line 1", { exact: true }).element();
-
-	await build.click();
-	await expect.element(build).toHaveAttribute("aria-expanded", "false");
-	next.resolve();
-	await build.click();
-	await expect.element(build).toHaveAttribute("aria-expanded", "true");
 	await expect.element(p.getByText("line 2", { exact: true })).toBeVisible();
-	expect(p.getByText("line 1", { exact: true }).element()).toBe(first);
-	expect(f.api.requests(ObservabilityService, "tailLogs")).toHaveLength(1);
 
-	await p.getByRole("button", { name: /^Deploy\s*,/ }).click();
-	await expect.element(build).toHaveAttribute("aria-expanded", "false");
-	next.resolve();
 	await build.click();
+	await expect.element(p.getByText("line 1", { exact: true })).not.toBeInTheDocument();
+	await build.click();
+	await expect.element(p.getByText("line 2", { exact: true })).toBeVisible();
+	expect(p.getByText("line 1", { exact: true }).elements()).toHaveLength(1);
+	const requests = f.api.requests(ObservabilityService, "tailLogs");
+	await expect.poll(() => requests.length).toBe(2);
+	expect(requests[0]?.params?.startTime).toBeDefined();
+	expect(requests[1]?.params?.cursor).toBe("after-2");
+	expect(requests[1]?.params?.startTime).toBeUndefined();
+
+	resumed.resolve();
 	await expect.element(p.getByText("line 3", { exact: true })).toBeVisible();
-	expect(p.getByText("line 1", { exact: true }).element()).toBe(first);
-	expect(f.api.requests(ObservabilityService, "tailLogs")).toHaveLength(1);
+	expect(p.getByText("line 1", { exact: true }).elements()).toHaveLength(1);
+	expect(p.getByText("line 2", { exact: true }).elements()).toHaveLength(1);
+});
+
+function TwoViews({ build }: { build: Build }) {
+	const [second, setSecond] = useState(true);
+	return (
+		<>
+			<button
+				type="button"
+				onClick={() => {
+					setSecond(!second);
+				}}
+			>
+				Toggle second view
+			</button>
+			<section aria-label="first">
+				<BuildLog build={build} workspaceId="ws-1" />
+			</section>
+			{second && (
+				<section aria-label="second">
+					<BuildLog build={build} workspaceId="ws-1" />
+				</section>
+			)}
+		</>
+	);
+}
+
+test("every view of a running build reads one stream", async () => {
+	const more = Promise.withResolvers<void>();
+	const api = new FakeApi().on(ObservabilityService, {
+		async *tailLogs(_request, { signal }) {
+			yield { entries: [line("line 1")], cursor: "after-1" };
+			await more.promise;
+			yield { entries: [line("line 2")], cursor: "after-2" };
+			await new Promise((resolve) => {
+				signal.addEventListener("abort", resolve);
+			});
+		},
+	});
+	await renderApp(<TwoViews build={runningBuild()} />, { api });
+	const first = page.getByRole("region", { name: "first" });
+	const second = page.getByRole("region", { name: "second" });
+	await expect.element(first.getByText("line 1", { exact: true })).toBeVisible();
+	await expect.element(second.getByText("line 1", { exact: true })).toBeVisible();
+
+	await page.getByRole("button", { name: "Toggle second view" }).click();
+	await expect.element(second).not.toBeInTheDocument();
+	more.resolve();
+	await expect.element(first.getByText("line 2", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Toggle second view" }).click();
+	await expect.element(second.getByText("line 2", { exact: true })).toBeVisible();
+	expect(api.requests(ObservabilityService, "tailLogs")).toHaveLength(1);
 });
 
 test("the build stage stays above the build log once its lines arrive", async () => {
@@ -77,9 +130,7 @@ test("the build stage stays above the build log once its lines arrive", async ()
 	f.api.on(ObservabilityService, {
 		async *tailLogs() {
 			await first.promise;
-			yield {
-				event: { case: "entry" as const, value: { timestamp: timestampFromMs(Date.now()), body: "#1 RUN go build" } },
-			};
+			yield { entries: [line("#1 RUN go build")], cursor: "c1" };
 			await new Promise(() => undefined);
 		},
 	});

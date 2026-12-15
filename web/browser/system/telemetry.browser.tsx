@@ -159,7 +159,7 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 			}),
 			getTrace: () => ({ spans }),
 			async *tailLogs() {
-				yield await Promise.resolve({ event: { case: "heartbeat" as const, value: {} } });
+				yield await Promise.resolve({ entries: [], cursor: "c1" });
 			},
 		});
 	return await renderConsole(

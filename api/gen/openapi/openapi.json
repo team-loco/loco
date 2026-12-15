@@ -6830,7 +6830,7 @@
           "loco.observability.v1.ObservabilityService"
         ],
         "summary": "TailLogs",
-        "description": "TailLogs streams live log entries as they arrive (server-push, polling-based).",
+        "description": "TailLogs streams live log lines in batches as they arrive, each with a cursor to resume from.",
         "operationId": "loco.observability.v1.ObservabilityService.TailLogs",
         "parameters": [
           {
@@ -20114,19 +20114,6 @@
         "title": "GetTraceResponse",
         "additionalProperties": false
       },
-      "loco.observability.v1.Heartbeat": {
-        "type": "object",
-        "properties": {
-          "timestamp": {
-            "title": "timestamp",
-            "description": "Timestamp of the heartbeat.",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          }
-        },
-        "title": "Heartbeat",
-        "additionalProperties": false,
-        "description": "Heartbeat indicates the stream is still active (no new logs yet)."
-      },
       "loco.observability.v1.ListTracesParams": {
         "type": "object",
         "properties": {
@@ -21011,11 +20998,16 @@
             "title": "start_time",
             "description": "The earliest log line to send; empty starts shortly before the call.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "description": "A TailLogsResponse cursor from a tail of the same scope and query: the tail sends only the lines\n after it, from that tail's start.\nstring.max_bytes = 65536\n"
           }
         },
         "title": "TailLogsParams",
         "additionalProperties": false,
-        "description": "TailLogsParams is the query TailLogs follows, shared by the workspace and installation services."
+        "description": "TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.\ntail.cursor_or_start // cursor and start_time cannot both be set\n"
       },
       "loco.observability.v1.TailLogsRequest": {
         "type": "object",
@@ -21038,27 +21030,24 @@
       },
       "loco.observability.v1.TailLogsResponse": {
         "type": "object",
-        "not": {
-          "required": [
-            "entry",
-            "heartbeat"
-          ]
-        },
         "properties": {
-          "entry": {
-            "title": "entry",
-            "description": "New log entry.",
-            "$ref": "#/components/schemas/loco.observability.v1.LogEntry"
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.LogEntry"
+            },
+            "title": "entries",
+            "description": "New log lines, in the order ClickHouse stored them."
           },
-          "heartbeat": {
-            "title": "heartbeat",
-            "description": "Heartbeat to indicate stream is still active.",
-            "$ref": "#/components/schemas/loco.observability.v1.Heartbeat"
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "description": "Names every line sent so far; a TailLogs call given it resumes after them."
           }
         },
         "title": "TailLogsResponse",
         "additionalProperties": false,
-        "description": "TailLogsResponse is a server-streamed event (log entry or heartbeat).\n\nAt most one of `entry`, `heartbeat` may be set."
+        "description": "TailLogsResponse is one batch of a live tail. A batch with no entries says the tail is still open."
       },
       "loco.observability.v1.TraceBucket": {
         "type": "object",

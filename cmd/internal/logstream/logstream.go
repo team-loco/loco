@@ -13,14 +13,12 @@ import (
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
-	MaxRange      = 24 * time.Hour
-	overlapWindow = 5 * time.Second
-	retryBackoff  = 2 * time.Second
+	MaxRange     = 24 * time.Hour
+	retryBackoff = 2 * time.Second
 )
 
 // Filter selects the logs in Scope that match Query.
@@ -134,19 +132,14 @@ func (c *Client) query(
 	}
 }
 
+// Tail follows the logs after since, resuming each reconnect from the last batch's cursor.
 func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit Emit) error {
-	seen := newOverlap(since)
+	params := &observabilityv1.TailLogsParams{Query: filter.Query, StartTime: timestamppb.New(since)}
 	for {
-		start := timestamppb.New(seen.latest)
-		req := &observabilityv1.TailLogsRequest{
-			Scope: filter.Scope,
-			Params: &observabilityv1.TailLogsParams{
-				Query:     filter.Query,
-				StartTime: start,
-			},
-		}
-
-		stream, err := c.Observability.TailLogs(ctx, req)
+		stream, err := c.Observability.TailLogs(
+			ctx,
+			&observabilityv1.TailLogsRequest{Scope: filter.Scope, Params: params},
+		)
 		if err != nil {
 			return tailError(ctx, err)
 		}
@@ -157,13 +150,18 @@ func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit 
 				receiveErr = err
 				break
 			}
-			entry := msg.GetEntry()
-			if entry == nil || !seen.fresh(entry) {
-				continue
+			for _, entry := range msg.GetEntries() {
+				// The backfill printed the lines up to since.
+				if !entry.GetTimestamp().AsTime().After(since) {
+					continue
+				}
+				if emitErr := emit(entry); emitErr != nil {
+					closeErr := stream.Close()
+					return errors.Join(emitErr, closeErr)
+				}
 			}
-			if emitErr := emit(entry); emitErr != nil {
-				closeErr := stream.Close()
-				return errors.Join(emitErr, closeErr)
+			if msg.GetCursor() != "" {
+				params = &observabilityv1.TailLogsParams{Query: filter.Query, Cursor: msg.GetCursor()}
 			}
 		}
 		if errors.Is(receiveErr, io.EOF) {
@@ -193,47 +191,6 @@ func tailError(ctx context.Context, err error) error {
 		return nil
 	}
 	return fmt.Errorf("tail logs: %w", err)
-}
-
-type overlap struct {
-	after  time.Time
-	latest time.Time
-	keys   map[string]time.Time
-}
-
-func newOverlap(since time.Time) *overlap {
-	return &overlap{after: since, latest: since, keys: map[string]time.Time{}}
-}
-
-// entryKey is the whole entry, so lines differing in any field stay apart.
-func entryKey(entry *observabilityv1.LogEntry) string {
-	key, err := proto.MarshalOptions{Deterministic: true}.Marshal(entry)
-	if err != nil {
-		return entry.String()
-	}
-	return string(key)
-}
-
-func (o *overlap) fresh(entry *observabilityv1.LogEntry) bool {
-	ts := entry.GetTimestamp().AsTime()
-	if !ts.After(o.after) {
-		return false
-	}
-	key := entryKey(entry)
-	if _, ok := o.keys[key]; ok {
-		return false
-	}
-	o.keys[key] = ts
-	if ts.After(o.latest) {
-		o.latest = ts
-	}
-	horizon := ts.Add(-overlapWindow)
-	for k, seenAt := range o.keys {
-		if seenAt.Before(horizon) {
-			delete(o.keys, k)
-		}
-	}
-	return true
 }
 
 func compareEntries(a, b *observabilityv1.LogEntry) int {

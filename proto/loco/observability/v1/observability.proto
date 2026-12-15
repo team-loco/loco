@@ -13,7 +13,7 @@ service ObservabilityService {
   rpc QueryLogs(QueryLogsRequest) returns (QueryLogsResponse);
   rpc QueryLogBuckets(QueryLogBucketsRequest) returns (QueryLogBucketsResponse);
 
-  // TailLogs streams live log entries as they arrive (server-push, polling-based).
+  // TailLogs streams live log lines in batches as they arrive, each with a cursor to resume from.
   rpc TailLogs(TailLogsRequest) returns (stream TailLogsResponse);
 
   // Counter rates and histogram quantiles are calculated before combining source streams.
@@ -191,23 +191,23 @@ message TailLogsParams {
   string query = 1 [(buf.validate.field).string.max_bytes = 4096];
   // The earliest log line to send; empty starts shortly before the call.
   google.protobuf.Timestamp start_time = 2;
+  // A TailLogsResponse cursor from a tail of the same scope and query: the tail sends only the lines
+  // after it, from that tail's start.
+  string cursor = 3 [(buf.validate.field).string.max_bytes = 65536];
+
+  option (buf.validate.message).cel = {
+    id: "tail.cursor_or_start"
+    message: "cursor and start_time cannot both be set"
+    expression: "this.cursor == '' || !has(this.start_time)"
+  };
 }
 
-// TailLogsResponse is a server-streamed event (log entry or heartbeat).
+// TailLogsResponse is one batch of a live tail. A batch with no entries says the tail is still open.
 message TailLogsResponse {
-  // Event is either a new log entry or a heartbeat.
-  oneof event {
-    // New log entry.
-    LogEntry entry = 1;
-    // Heartbeat to indicate stream is still active.
-    Heartbeat heartbeat = 2;
-  }
-}
-
-// Heartbeat indicates the stream is still active (no new logs yet).
-message Heartbeat {
-  // Timestamp of the heartbeat.
-  google.protobuf.Timestamp timestamp = 1;
+  // New log lines, in the order ClickHouse stored them.
+  repeated LogEntry entries = 1;
+  // Names every line sent so far; a TailLogs call given it resumes after them.
+  string cursor = 2;
 }
 
 // ---------- Metrics Query ----------

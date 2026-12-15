@@ -85,7 +85,7 @@ func TestBuildTailLogQueryBindsEveryValueByName(t *testing.T) {
 			logquery.Field{Key: "latency", Match: logquery.Greater, Low: 1.5},
 		}},
 		Limit: testPageSize,
-	}, testQueryTimeout, TailLogCursor{"all_1/2": 3})
+	}, testQueryTimeout, tailTestCursor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +95,11 @@ func TestBuildTailLogQueryBindsEveryValueByName(t *testing.T) {
 	if strings.Contains(query, search) || strings.Contains(query, testWorkspaceID) {
 		t.Errorf("value interpolated into SQL: %s", query)
 	}
-	if got := parameters["tail_seen"]; got != `{"all_1/2":3}` {
+	if got := parameters["tail_seen"]; got != `{"all/2":4}` {
 		t.Errorf("tail_seen = %q", got)
+	}
+	if got := parameters["tail_below"]; got != `{"all":0}` {
+		t.Errorf("tail_below = %q", got)
 	}
 	for _, value := range []string{
 		testWorkspaceID, "needle", testUSPrefix, "loco.region", "app.loco.io/component", "1.5",
@@ -118,4 +121,10 @@ func mustParse(t *testing.T, query string) logquery.Expr {
 		t.Fatal(err)
 	}
 	return expr
+}
+
+func tailTestCursor() *TailLogCursor {
+	cursor := NewTailLogCursor(time.Now())
+	cursor.Advance(tailPage("all", 2))
+	return cursor
 }

@@ -1,10 +1,12 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
 import { BuildSchema, BuildStatus } from "@gen/loco/build/v1/build_pb";
+import { LogEntrySchema } from "@gen/loco/observability/v1/observability_pb";
 
 import { msToTimestamp } from "@/lib/time";
 
 import {
+	appendTailBatch,
 	buildImageDigest,
 	buildImageLabel,
 	buildLogSource,
@@ -155,5 +157,23 @@ describe("buildStarter", () => {
 			build(BuildStatus.SUCCEEDED, { requestedBy: { type: "api_token", name: "ci", credentialType: "api_token" } }),
 		);
 		expect(starter).toEqual({ name: "ci", detail: "API token" });
+	});
+});
+
+describe("appendTailBatch", () => {
+	const line = (body: string) => create(LogEntrySchema, { body });
+	const bodies = (entries: { body: string }[]) => entries.map((entry) => entry.body);
+
+	test("adds a batch after the lines so far and keeps its cursor", () => {
+		const first = appendTailBatch(undefined, [line("a"), line("b")], "c1", 5);
+		const second = appendTailBatch(first, [line("c")], "c2", 5);
+		expect(bodies(second.entries)).toEqual(["a", "b", "c"]);
+		expect(second.cursor).toBe("c2");
+	});
+
+	test("keeps the first lines up to the limit", () => {
+		const full = appendTailBatch(undefined, [line("a"), line("b"), line("c")], "c1", 2);
+		expect(bodies(full.entries)).toEqual(["a", "b"]);
+		expect(bodies(appendTailBatch(full, [line("d")], "c2", 2).entries)).toEqual(["a", "b"]);
 	});
 });

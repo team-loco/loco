@@ -24,7 +24,7 @@ type fakeProxy struct {
 	mu       sync.Mutex
 	entries  []*observabilityv1.LogEntry
 	pageSize int
-	tails    int
+	tails    []*observabilityv1.TailLogsRequest
 	queries  []*observabilityv1.QueryLogsRequest
 	auth     []string
 }
@@ -62,22 +62,22 @@ func (p *fakeProxy) QueryLogs(
 
 func (p *fakeProxy) TailLogs(
 	ctx context.Context,
-	_ *observabilityv1.TailLogsRequest,
+	req *observabilityv1.TailLogsRequest,
 	stream observabilityv1connect.ObservabilityServiceTailLogsServerStream,
 ) error {
 	p.mu.Lock()
-	p.tails++
-	first := p.tails == 1
+	p.tails = append(p.tails, req)
+	first := len(p.tails) == 1
 	p.mu.Unlock()
-	sent := []*observabilityv1.LogEntry{entry(1, "backfilled"), entry(5, "tailed")}
-	if !first {
-		sent = append(sent, entry(6, "after reconnect"))
+	batch := &observabilityv1.TailLogsResponse{
+		Entries: []*observabilityv1.LogEntry{entry(1, "backfilled"), entry(5, "tailed")},
+		Cursor:  "after-tailed",
 	}
-	for _, e := range sent {
-		resp := &observabilityv1.TailLogsResponse{Event: &observabilityv1.TailLogsResponse_Entry{Entry: e}}
-		if err := stream.Send(resp); err != nil {
-			return err
-		}
+	if !first {
+		batch = &observabilityv1.TailLogsResponse{Entries: []*observabilityv1.LogEntry{entry(6, "after reconnect")}}
+	}
+	if err := stream.Send(batch); err != nil {
+		return err
 	}
 	if first {
 		return nil
@@ -222,6 +222,16 @@ func TestTailSkipsBackfilledEntriesAndReconnects(t *testing.T) {
 	if want := []string{"tailed", "after reconnect"}; !slices.Equal(got, want) {
 		t.Fatalf("entries = %v, want %v", got, want)
 	}
+	if len(proxy.tails) != 2 {
+		t.Fatalf("%d tails, want a reconnect", len(proxy.tails))
+	}
+	if first := proxy.tails[0].GetParams(); first.GetCursor() != "" ||
+		!first.GetStartTime().AsTime().Equal(base.Add(time.Second)) {
+		t.Fatalf("first tail params = %v, want the start time", first)
+	}
+	if resumed := proxy.tails[1].GetParams(); resumed.GetCursor() != "after-tailed" || resumed.GetStartTime() != nil {
+		t.Fatalf("reconnect params = %v, want the last cursor", resumed)
+	}
 }
 
 const (
@@ -253,14 +263,14 @@ func (p *windowProxy) TailLogs(
 	if start := req.GetParams().GetStartTime(); start != nil {
 		after = start.AsTime()
 	}
+	batch := &observabilityv1.TailLogsResponse{}
 	for _, e := range p.live {
-		if !e.GetTimestamp().AsTime().After(after) {
-			continue
+		if e.GetTimestamp().AsTime().After(after) {
+			batch.Entries = append(batch.Entries, e)
 		}
-		resp := &observabilityv1.TailLogsResponse{Event: &observabilityv1.TailLogsResponse_Entry{Entry: e}}
-		if err := stream.Send(resp); err != nil {
-			return err
-		}
+	}
+	if err := stream.Send(batch); err != nil {
+		return err
 	}
 	<-ctx.Done()
 	return nil
@@ -320,7 +330,7 @@ func TestTailKeepsTheSameLineFromTwoPods(t *testing.T) {
 	second := podEntry(3, "app-b", "GET /health 200")
 	proxy := &windowProxy{
 		now:  base.Add(4 * time.Second),
-		live: []*observabilityv1.LogEntry{first, second, first},
+		live: []*observabilityv1.LogEntry{first, second},
 	}
 	window := Window{Start: base, End: base.Add(time.Second), Follow: true}
 	got := streamUntil(t, proxy, window, 2)
@@ -347,22 +357,5 @@ func TestBackfillKeepsTheNewestOfTiedLines(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("limit %d: entries = %v, want %v", limit, got, want)
 		}
-	}
-}
-
-func TestTailKeepsLinesThatDifferOnlyInRequest(t *testing.T) {
-	a, b := entry(3, "handled"), entry(3, "handled")
-	a.LogAttributes = map[string]string{"request_id": "A"}
-	b.LogAttributes = map[string]string{"request_id": "B"}
-	c := entry(3, "handled")
-	c.TraceId = "t1"
-	seen := newOverlap(base)
-	for _, e := range []*observabilityv1.LogEntry{a, b, c} {
-		if !seen.fresh(e) {
-			t.Fatalf("%v dropped as a repeat", e)
-		}
-	}
-	if seen.fresh(a) {
-		t.Fatal("repeat of a kept")
 	}
 }

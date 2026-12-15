@@ -89,6 +89,7 @@ func TestTailLoopReturnsPromptlyWhenCanceledBetweenPolls(t *testing.T) {
 	err := server.tailLoop(
 		ctx,
 		tailQuery("", "", time.Now()),
+		chClient.NewTailLogCursor(time.Now()),
 		func(*observabilityv1.TailLogsResponse) error { return nil },
 	)
 	if err != nil {
@@ -99,7 +100,7 @@ func TestTailLoopReturnsPromptlyWhenCanceledBetweenPolls(t *testing.T) {
 	}
 }
 
-func TestTailPollDrainsEqualTimestampPagesAndKeepsItsCursor(t *testing.T) {
+func TestTailPollSendsPagesAsBatchesThatResumeFromTheirCursor(t *testing.T) {
 	t.Parallel()
 	client := newTestClickHouse(t)
 	server := NewObservabilityServer(client, nil, nil, ObservabilityConfig{})
@@ -108,16 +109,16 @@ func TestTailPollDrainsEqualTimestampPagesAndKeepsItsCursor(t *testing.T) {
 	insertLogs(t, client, timestamp, "same log", attrs, tailTestBurstSize)
 	insertLogs(t, client, timestamp, "build log", map[string]string{workspaceAttribute: tailTestWorkspace}, 1)
 
-	cursor := chClient.TailLogCursor{}
-	var sends int
+	var batches []*observabilityv1.TailLogsResponse
 	var sendErr error
-	send := func(*observabilityv1.LogEntry) error {
+	send := func(response *observabilityv1.TailLogsResponse) error {
 		if sendErr != nil {
 			return sendErr
 		}
-		sends++
+		batches = append(batches, response)
 		return nil
 	}
+	cursor := chClient.NewTailLogCursor(timestamp)
 	poll := func(ctx context.Context) (int, error) {
 		return server.pollTailLogs(ctx, tailQuery(tailTestWorkspace, tailTestEnvironment, timestamp), cursor, send)
 	}
@@ -132,32 +133,37 @@ func TestTailPollDrainsEqualTimestampPagesAndKeepsItsCursor(t *testing.T) {
 		}
 	}
 	expect(tailTestBurstSize)
-	if len(cursor) == 0 {
-		t.Fatal("tail has no resume cursor after draining its final page")
+	if want := []int{tailPageSize, tailPageSize, 1}; !slices.Equal(batchSizes(batches), want) {
+		t.Fatalf("batch sizes = %v, want %v", batchSizes(batches), want)
 	}
 	expect(0)
 	insertLogs(t, client, timestamp, "same log", attrs, 1)
-	expect(1)
-	expect(0)
-	if sends != tailTestBurstSize+1 {
-		t.Fatalf("sent %d entries, want %d", sends, tailTestBurstSize+1)
+	// A new tail resumed from the first batch's cursor sends the rest of the backlog and the new line.
+	cursor, err := chClient.DecodeTailLogCursor(batches[0].GetCursor())
+	if err != nil {
+		t.Fatal(err)
 	}
+	expect(tailPageSize + 2)
+	expect(0)
+
 	insertLogs(t, client, timestamp, "same log", attrs, 1)
-	before := maps.Clone(cursor)
 	sendErr = errTailTestSend
 	if _, err := poll(t.Context()); !errors.Is(err, errTailTestSend) {
 		t.Fatalf("send error = %v", err)
 	}
-	if !maps.Equal(cursor, before) {
-		t.Fatal("failed send advanced the cursor")
-	}
-	sendErr = nil
-	expect(1)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := poll(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled poll error = %v", err)
 	}
+}
+
+func batchSizes(batches []*observabilityv1.TailLogsResponse) []int {
+	sizes := make([]int, len(batches))
+	for i, batch := range batches {
+		sizes[i] = len(batch.GetEntries())
+	}
+	return sizes
 }
 
 func TestTailPollDeliversLateRecordsAcrossPartitionsAndMerges(t *testing.T) {
@@ -167,21 +173,26 @@ func TestTailPollDeliversLateRecordsAcrossPartitionsAndMerges(t *testing.T) {
 	midnight := time.Now().UTC().Truncate(24 * time.Hour)
 	since := midnight.Add(-time.Minute)
 	attrs := map[string]string{workspaceAttribute: tailTestWorkspace}
-	cursor := chClient.TailLogCursor{}
-	poll := func(want string) {
+	cursor := chClient.NewTailLogCursor(since)
+	poll := func(want ...string) {
 		t.Helper()
 		var bodies []string
 		_, err := server.pollTailLogs(
 			t.Context(),
 			tailQuery(tailTestWorkspace, "", since),
 			cursor,
-			func(entry *observabilityv1.LogEntry) error { bodies = append(bodies, entry.GetBody()); return nil },
+			func(response *observabilityv1.TailLogsResponse) error {
+				for _, entry := range response.GetEntries() {
+					bodies = append(bodies, entry.GetBody())
+				}
+				return nil
+			},
 		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(bodies) != 1 || bodies[0] != want {
-			t.Fatalf("tail records=%v, want [%s]", bodies, want)
+		if !slices.Equal(bodies, want) {
+			t.Fatalf("tail records=%v, want %v", bodies, want)
 		}
 	}
 	insertLogs(t, client, time.Now().UTC(), "first", attrs, 1)
@@ -193,15 +204,7 @@ func TestTailPollDeliversLateRecordsAcrossPartitionsAndMerges(t *testing.T) {
 	}
 	insertLogs(t, client, midnight, "late same partition", attrs, 1)
 	poll("late same partition")
-	sent, err := server.pollTailLogs(
-		t.Context(),
-		tailQuery(tailTestWorkspace, "", since),
-		cursor,
-		func(*observabilityv1.LogEntry) error { t.Error("tail repeated a delivered row"); return nil },
-	)
-	if err != nil || sent != 0 {
-		t.Fatalf("unchanged poll=%d, %v", sent, err)
-	}
+	poll()
 }
 
 func TestResourceReadersSeeOnlyTheirResourceInTheNamedWorkspace(t *testing.T) {
@@ -522,10 +525,10 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 				if receiveErr != nil {
 					t.Fatal(receiveErr)
 				}
-				if message.GetHeartbeat() != nil {
+				if len(message.GetEntries()) == 0 {
 					break
 				}
-				tailed = append(tailed, message.GetEntry())
+				tailed = append(tailed, message.GetEntries()...)
 			}
 			if got := logBodies(tailed); !slices.Equal(got, sorted) {
 				t.Errorf("TailLogs bodies = %v, want %v", got, sorted)

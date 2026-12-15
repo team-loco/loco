@@ -235,15 +235,15 @@ test("choosing the active preset pauses live logs without dropping streamed rows
 	api.on(ObservabilityService, {
 		async *tailLogs() {
 			yield await Promise.resolve({
-				event: {
-					case: "entry" as const,
-					value: create(LogEntrySchema, {
+				entries: [
+					create(LogEntrySchema, {
 						timestamp: stamp(),
 						level: LogLevel.INFO,
 						body: "Streamed before picking the active preset",
 						resourceId: pilot.id,
 					}),
-				},
+				],
+				cursor: "c1",
 			});
 		},
 	});

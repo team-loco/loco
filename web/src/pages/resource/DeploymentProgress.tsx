@@ -134,8 +134,6 @@ function ProgressPanel({
 	// The step the user opened or closed.
 	const [chosenStep, setChosenStep] = useState<string | null | undefined>(undefined);
 	const [shownStep, setShownStep] = useState<string | null>(null);
-	// Once the build step has shown, its log stays mounted so its stream and lines outlive the other steps.
-	const [buildShown, setBuildShown] = useState(false);
 	const member = members.find((m) => m.region.name === selectedRegion) ?? members[0];
 	const { region, deployment, previous, activity, connectionError } = member;
 	const phase = deployment.status;
@@ -256,7 +254,6 @@ function ProgressPanel({
 	const openStep = chosenStep === undefined ? (autoStep ?? shownStep) : chosenStep;
 	// The panel keeps showing the closed step while it animates shut.
 	if (openStep !== null && openStep !== shownStep) setShownStep(openStep);
-	if (shownStep === "build" && !buildShown) setBuildShown(true);
 	// The open region is the selected one, so the card's note, replicas and links describe it.
 	if (openStep?.startsWith("rg:") === true && openStep.slice(3) !== selectedRegion)
 		setSelectedRegion(openStep.slice(3));
@@ -406,7 +403,7 @@ function ProgressPanel({
 					onToggle={toggleStep}
 				/>
 				<Collapsible open={openStep !== null}>
-					<CollapsibleContent keepMounted>
+					<CollapsibleContent>
 						<div className="flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line ring-inset">
 							{detailNote !== "" && (
 								<p className="m-0 min-w-0 text-[12.5px] text-fg2 [overflow-wrap:anywhere]">{detailNote}</p>
@@ -417,11 +414,7 @@ function ProgressPanel({
 									{detailLink}
 								</div>
 							)}
-							{buildShown && build !== undefined && (
-								<div hidden={shownStep !== "build"}>
-									<BuildLog build={build} workspaceId={workspaceId} />
-								</div>
-							)}
+							{shownStep === "build" && build !== undefined && <BuildLog build={build} workspaceId={workspaceId} />}
 							{openRegion !== undefined && (
 								<ReplicaGroups deployment={deployment} region={openRegion} action={detailLink} />
 							)}
