@@ -39,6 +39,8 @@ const (
 	// syncFirstLook: this controller has not seen the bucket since it started; it reads the keys
 	// and syncs only when the pool may still grant expired ones.
 	syncFirstLook
+	// syncWrites: a usage read moved the bucket across its limit since its status last said.
+	syncWrites
 )
 
 // bucketPlan is what a bucket needs now and when it next needs anything.

@@ -109,37 +109,12 @@ func TestABucketWithoutKeysReportsItsPauseAndGrantsItToNewKeys(t *testing.T) {
 	if paused, err := syncBucket(t.Context(), store, testOwner, spec, nil, writesPaused); err != nil || !paused {
 		t.Fatalf("sync without keys: paused %t, %v; want paused", paused, err)
 	}
-	paused, err := setBucketWrites(t.Context(), store, testOwner, testBucketName, writesPaused)
-	if err != nil || !paused {
-		t.Fatalf("pause without keys: paused %t, %v; want paused", paused, err)
-	}
 	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
 	if _, err := syncBucket(t.Context(), store, testOwner, spec, keys, writesPaused); err != nil {
 		t.Fatalf("sync with keys: %v", err)
 	}
 	if got := fake.state().groups[testGroup].policy; got != pausedPolicy(testBucketName) {
 		t.Errorf("new keys hold %s, want %s", got, pausedPolicy(testBucketName))
-	}
-}
-
-func TestSetBucketWritesRefusesAnotherResourcesBucket(t *testing.T) {
-	fake, store := newTestStore(t)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
-	keys := []bucketKeyPair{{testOtherKey, testCurrentSecret}}
-	if _, err := syncBucket(t.Context(), store, testOtherOwner, spec, keys, writesAllowed); err != nil {
-		t.Fatalf("sync the other resource's bucket: %v", err)
-	}
-	_, err := setBucketWrites(t.Context(), store, testOwner, testBucketName, writesPaused)
-	if !errors.Is(err, errBucketTaken) {
-		t.Errorf("error = %v, want errBucketTaken", err)
-	}
-	if got := fake.state().groups[testGroup].policy; got != testGroup {
-		t.Errorf("the other resource's group holds %s, want %s", got, testGroup)
-	}
-	fake.dropBucket(testBucketName)
-	_, err = setBucketWrites(t.Context(), store, testOwner, testBucketName, writesPaused)
-	if !errors.Is(err, errBucketMissing) {
-		t.Errorf("error = %v, want errBucketMissing", err)
 	}
 }
 
@@ -153,14 +128,14 @@ func TestBucketUsageDecidesWrites(t *testing.T) {
 	sizes := map[int64]bucketWrites{0: writesAllowed, 99: writesAllowed, 100: writesPaused, 101: writesPaused}
 	for size, want := range sizes {
 		now = now.Add(time.Minute)
-		usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: size}, Updated: now}, 0)
+		usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: size}, Updated: now})
 		if got := usage.writes(spec, now); got != want {
 			t.Errorf("size %d of 100: %d, want %d", size, got, want)
 		}
 	}
 	now = now.Add(time.Minute)
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 101}, Updated: now}, 0)
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 0}, Updated: now.Add(-time.Second)}, 0)
+	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 101}, Updated: now})
+	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 0}, Updated: now.Add(-time.Second)})
 	if got := usage.writes(spec, now); got != writesPaused {
 		t.Errorf("after an older publication: %d, want the newer one's paused", got)
 	}
@@ -168,11 +143,11 @@ func TestBucketUsageDecidesWrites(t *testing.T) {
 		t.Errorf("sizes past their age: %d, want unknown", got)
 	}
 	now = now.Add(time.Hour)
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 0}, Updated: now}, 0)
+	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 0}, Updated: now})
 	if got := usage.writes(spec, now.Add(bucketUsageMinAge+time.Second)); got != writesAllowed {
 		t.Errorf("an hour-long pass: sizes 31 minutes old are %d, want still counted", got)
 	}
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testOtherBucket: 1000}, Updated: now.Add(time.Minute)}, 0)
+	usage.accept(rustfs.Usage{Sizes: map[string]int64{testOtherBucket: 1000}, Updated: now.Add(time.Minute)})
 	if got := usage.writes(spec, now.Add(time.Minute)); got != writesUnknown {
 		t.Errorf("a read that did not count the bucket: %d, want unknown", got)
 	}

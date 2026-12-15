@@ -66,24 +66,22 @@ func NewObjectStoreHTTP() *http.Client {
 }
 
 // reconcileBucket makes the pool hold the bucket, its expiry rules, its policies and the users of its
-// live keys when its schedule says a sync is due, and otherwise pauses or resumes its writes when a
-// usage read moved it across its limit.
+// live keys when its schedule says a sync is due or a usage read moved it across its limit.
 func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
-	plan, keys, err := r.planBucketSync(ctx, app, now)
+	writes := r.bucketUsage.writes(app.Spec.BucketSpec, now)
+	plan, keys, err := r.planBucketSync(ctx, app, writes, now)
 	if errors.Is(err, errEnvSecretPending) {
 		return ctrl.Result{RequeueAfter: envSecretRequeue}, nil
 	}
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	writes := r.bucketUsage.writes(app.Spec.BucketSpec, now)
-	syncDue := plan.reason != syncNotDue
-	if !syncDue && !pauseOutdated(app, writes) {
+	if plan.reason == syncNotDue {
 		return ctrl.Result{RequeueAfter: plan.next.Sub(now)}, nil
 	}
 
-	store, err := r.objectStore(ctx, r.ObjectStore.HTTP)
+	store, err := r.objectStore(ctx)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -93,11 +91,7 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		ctx, cancel := context.WithTimeout(ctx, bucketSyncTimeout)
 		defer cancel()
 		defer r.bucketNames.lock(spec.BucketName)()
-		if syncDue {
-			paused, err = syncBucket(ctx, store, app.Spec.ResourceID, spec, keys.pairs, writes)
-		} else {
-			paused, err = setBucketWrites(ctx, store, app.Spec.ResourceID, spec.BucketName, writes)
-		}
+		paused, err = syncBucket(ctx, store, app.Spec.ResourceID, spec, keys.pairs, writes)
 		return err
 	})
 	if errors.Is(err, errBucketTaken) {
@@ -112,22 +106,25 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		setBucketReady(app, serving)
 		return ctrl.Result{RequeueAfter: bucketRetry}, nil
 	}
-	if syncDue {
-		r.bucketSyncs.record(app, now, keys.previousExpiry)
-		markBucketReady(app, now)
-	}
+	r.bucketSyncs.record(app, now, keys.previousExpiry)
+	markBucketReady(app, now)
 	reportBucketWrites(app, paused)
 	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 }
 
 // planBucketSync returns what the bucket's schedule asks for now, with its keys when a sync is due. A
-// controller's first look at a bucket syncs only when the pool may still grant expired keys.
+// bucket whose writes must pause or resume syncs now; otherwise a controller's first look at a bucket
+// syncs only when the pool may still grant expired keys.
 func (r *PlacementReconciler) planBucketSync(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
+	writes bucketWrites,
 	now time.Time,
 ) (bucketPlan, bucketKeys, error) {
 	plan := r.bucketSyncs.plan(app, now)
+	if pauseOutdated(app, writes) {
+		plan.reason = syncWrites
+	}
 	if plan.reason == syncNotDue {
 		return plan, bucketKeys{}, nil
 	}
@@ -161,7 +158,7 @@ func (r *PlacementReconciler) grantsOnlyLiveKeys(
 	if keys.previousExpiry.IsZero() || now.Before(keys.previousExpiry) {
 		return true
 	}
-	store, err := r.objectStore(ctx, r.ObjectStore.HTTP)
+	store, err := r.objectStore(ctx)
 	if err != nil {
 		return false
 	}
@@ -217,7 +214,7 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 		}
 		return errNoObjectStore
 	}
-	store, err := r.objectStore(ctx, r.ObjectStore.HTTP)
+	store, err := r.objectStore(ctx)
 	if err != nil {
 		return err
 	}
@@ -287,15 +284,15 @@ func (r *PlacementReconciler) readBucketKeys(
 	return parseBucketKeys(staged.Data, now)
 }
 
-// objectStore returns a client of the pool signed with its root keys that sends through httpClient.
-func (r *PlacementReconciler) objectStore(ctx context.Context, httpClient *http.Client) (*rustfs.Client, error) {
+// objectStore returns a client of the pool signed with its root keys.
+func (r *PlacementReconciler) objectStore(ctx context.Context) (*rustfs.Client, error) {
 	secret := &corev1.Secret{}
 	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: r.ObjectStore.RootSecret}
 	if err := r.APIReader.Get(ctx, key, secret); err != nil {
 		return nil, fmt.Errorf("read the object store's root keys: %w", err)
 	}
 	return rustfs.New(r.ObjectStore.Endpoint, r.ObjectStore.Region,
-		string(secret.Data[rootAccessKey]), string(secret.Data[rootSecretKey]), httpClient), nil
+		string(secret.Data[rootAccessKey]), string(secret.Data[rootSecretKey]), r.ObjectStore.HTTP), nil
 }
 
 // ensureObjectStoreRoot generates the pool's root keys and IAM master key once; the pool's pods start

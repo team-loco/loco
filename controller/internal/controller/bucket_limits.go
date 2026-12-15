@@ -2,10 +2,8 @@ package controller
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"sync"
 	"time"
 
@@ -22,11 +20,6 @@ import (
 )
 
 const (
-	// RustFS 1.0.7 sends about 1 KB per bucket and answered in 264 ms with 10.4 MB at 10,000 buckets;
-	// a read may take bucketUsageTimeoutFactor times the last one, and never less than
-	// bucketUsageMinTimeout.
-	bucketUsageMinTimeout    = time.Minute
-	bucketUsageTimeoutFactor = 10
 	// RustFS publishes sizes at the end of each scanner pass: about a minute on a small pool and 10
 	// minutes at 10,000 buckets. Sizes count until they are bucketUsagePassFactor times the longest gap
 	// seen between two publications old, and never less than bucketUsageMinAge.
@@ -40,8 +33,6 @@ const (
 )
 
 var (
-	errBucketMissing = errors.New("the bucket is missing from the pool")
-
 	// usageReads counts the controller's reads of every bucket's size by result.
 	usageReads = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "loco_controller_bucket_usage_reads_total",
@@ -80,16 +71,13 @@ type bucketUsage struct {
 	counted time.Time
 	// longestPass is the longest gap seen between two publications.
 	longestPass time.Duration
-	// lastRead is how long the last read took.
-	lastRead time.Duration
 }
 
 // accept keeps a read the pool published after the sizes held; an older or repeated one changes
 // nothing, so a read taken while the pool recounts, which leaves buckets out, never replaces a whole one.
-func (u *bucketUsage) accept(usage rustfs.Usage, took time.Duration) {
+func (u *bucketUsage) accept(usage rustfs.Usage) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.lastRead = took
 	if !usage.Updated.After(u.counted) {
 		return
 	}
@@ -108,13 +96,6 @@ func (u *bucketUsage) stale(now time.Time) bool {
 
 func (u *bucketUsage) staleLocked(now time.Time) bool {
 	return now.Sub(u.counted) > max(bucketUsageMinAge, bucketUsagePassFactor*u.longestPass)
-}
-
-// readTimeout bounds the next read by the last one, which grows with the bucket count.
-func (u *bucketUsage) readTimeout() time.Duration {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return max(bucketUsageMinTimeout, bucketUsageTimeoutFactor*u.lastRead)
 }
 
 // forget drops a deleted bucket's size, so a bucket created again under its name starts unknown.
@@ -156,13 +137,12 @@ func (r *PlacementReconciler) watchBucketSizes(ctx context.Context) error {
 }
 
 func (r *PlacementReconciler) checkBucketSizes(ctx context.Context) error {
-	started := r.Clock.Now()
 	usage, err := r.readBucketUsage(ctx)
 	if err != nil {
 		usageReads.WithLabelValues(usageReadFailed).Inc()
 		return err
 	}
-	r.bucketUsage.accept(usage, r.Clock.Since(started))
+	r.bucketUsage.accept(usage)
 	placements := &locov1alpha1.PlacementList{}
 	if err := r.List(ctx, placements, client.UnsafeDisableDeepCopy); err != nil {
 		return fmt.Errorf("list placements: %w", err)
@@ -197,10 +177,10 @@ func (r *PlacementReconciler) checkBucketSizes(ctx context.Context) error {
 	return nil
 }
 
-// readBucketUsage reads every bucket's size with its own timeout: the answer grows with the bucket count.
+// readBucketUsage reads every bucket's size. RustFS 1.0.7 sends about 1 KB per bucket and answered in
+// 264 ms with 10.4 MB at 10,000 buckets, well inside the pool client's timeout.
 func (r *PlacementReconciler) readBucketUsage(ctx context.Context) (rustfs.Usage, error) {
-	httpClient := &http.Client{Transport: r.ObjectStore.HTTP.Transport, Timeout: r.bucketUsage.readTimeout()}
-	store, err := r.objectStore(ctx, httpClient)
+	store, err := r.objectStore(ctx)
 	if err != nil {
 		return rustfs.Usage{}, err
 	}
@@ -215,32 +195,6 @@ func (r *PlacementReconciler) readBucketUsage(ctx context.Context) (rustfs.Usage
 // said.
 func pauseOutdated(app *locov1alpha1.Placement, writes bucketWrites) bool {
 	return writes != writesUnknown && (writes == writesPaused) != writesPausedReported(app)
-}
-
-// setBucketWrites gives the keys of owner's bucket the policy writes names, and reports whether their
-// writes are paused; a bucket without keys has no group to change and reports the decision.
-func setBucketWrites(
-	ctx context.Context,
-	store *rustfs.Client,
-	owner, bucket string,
-	writes bucketWrites,
-) (bool, error) {
-	exists, err := checkOwner(ctx, store, bucket, owner)
-	if err != nil {
-		return false, err
-	}
-	if !exists {
-		return false, errBucketMissing
-	}
-	policy := bucketPolicy(bucket)
-	if writes == writesPaused {
-		policy = pausedPolicy(bucket)
-	}
-	err = store.SetGroupPolicy(ctx, bucketPolicy(bucket), policy)
-	if refused, ok := errors.AsType[*rustfs.Error](err); ok && refused.Code == codeNoSuchResource {
-		err = nil
-	}
-	return writes == writesPaused, err
 }
 
 // writesPausedReported reads the decision the bucket's last reconcile applied from its status. A failed

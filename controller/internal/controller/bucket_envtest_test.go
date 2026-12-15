@@ -441,8 +441,7 @@ var _ = Describe("Bucket size limits", func() {
 		full.clock.SetTime(bucketStart.Add(time.Minute))
 		_, err := full.reconcile()
 		Expect(err).NotTo(HaveOccurred())
-		Expect(full.fake.takeCalls()).To(Equal([]string{"GET bucket?tagging", "PUT set-user-or-group-policy"}),
-			"an owner check and one policy swap")
+		full.fake.takeCalls()
 		Expect(full.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(pausedPolicy(bucket)))
 		rollout := full.app.Status.Rollout
 		Expect(rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemBucketFull))

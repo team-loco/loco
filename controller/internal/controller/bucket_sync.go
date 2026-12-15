@@ -13,11 +13,8 @@ import (
 // errBucketTaken is a bucket name whose bucket belongs to another resource.
 var errBucketTaken = errors.New("the bucket name holds another resource's bucket")
 
-// S3 error codes of a bucket, and of a group or user, that does not exist.
-const (
-	codeNoSuchBucket   = "NoSuchBucket"
-	codeNoSuchResource = "NoSuchResource"
-)
+// codeNoSuchBucket is the S3 error code of a bucket that does not exist.
+const codeNoSuchBucket = "NoSuchBucket"
 
 // bucketPolicy names the bucket's canned policy and the group of its users. A bucket belongs to
 // one resource, so one bucket never touches another's.
