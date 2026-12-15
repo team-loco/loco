@@ -540,7 +540,7 @@ WITH related AS (
 ), latest AS (
     SELECT seq FROM related ORDER BY seq DESC LIMIT $2
 )
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data)::text AS title, event_severity(e.type, e.data)::text AS severity
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_severity(e.type, e.data)::text AS severity, event_region(e.data)::text AS region
 FROM latest JOIN events e ON e.seq = latest.seq
 ORDER BY e.seq DESC
 `
@@ -552,8 +552,8 @@ type ListClusterEventsParams struct {
 
 type ListClusterEventsRow struct {
 	Event    Event  `json:"event"`
-	Title    string `json:"title"`
 	Severity string `json:"severity"`
+	Region   string `json:"region"`
 }
 
 // Each related subject contributes at most one page through its own index, so a quiet cluster never
@@ -588,8 +588,8 @@ func (q *Queries) ListClusterEvents(ctx context.Context, arg ListClusterEventsPa
 			&i.Event.Data,
 			&i.Event.OccurredAt,
 			&i.Event.RecordedAt,
-			&i.Title,
 			&i.Severity,
+			&i.Region,
 		); err != nil {
 			return nil, err
 		}

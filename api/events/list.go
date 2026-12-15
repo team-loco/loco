@@ -59,7 +59,7 @@ type Filter struct {
 // Entry is a stored event with the dashboard's labels for it.
 type Entry struct {
 	genDb.Event
-	// Title, Severity and Region are the dashboard's labels for the event, from event_title,
+	// Title, Severity and Region are the dashboard's labels for the event, from Title,
 	// event_severity and event_region.
 	Title    string
 	Severity string
@@ -103,7 +103,7 @@ func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
 				RequestID: r.RequestID, Traceparent: r.Traceparent, Data: r.Data, OccurredAt: r.OccurredAt,
 				RecordedAt: r.RecordedAt,
 			},
-			r.Title, r.Severity, r.Region, r.OrgName, r.ResourceName, r.ResourceSlug, r.Initiator,
+			Title(r.Type, r.Region), r.Severity, r.Region, r.OrgName, r.ResourceName, r.ResourceSlug, r.Initiator,
 		}
 	}
 	return out, nil

@@ -69,8 +69,7 @@ WHERE k.key IS NOT NULL;
 
 -- name: ListEvents :many
 -- The events events_matching selects, newest first.
-SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+SELECT e.*, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
     COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
@@ -91,8 +90,7 @@ LIMIT sqlc.arg('row_limit');
 
 -- name: StreamEvents :many
 -- The events events_matching selects, in stream order.
-SELECT e.*, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+SELECT e.*, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
     COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
