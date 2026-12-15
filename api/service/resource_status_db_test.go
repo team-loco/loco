@@ -683,9 +683,7 @@ func TestAWarningShowsOnAHealthyRegion(t *testing.T) {
 	f.report(t, f.envID, f.clusterID, &agentv1.PlacementStatus{
 		Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1,
 		Replicas: readyReplicas(deployment, 1),
-		Problem: &agentv1.ProblemReport{
-			Reason: string(loco.ProblemBucketFull), Severity: string(loco.ProblemSeverityWarning),
-		},
+		Problem:  &agentv1.ProblemReport{Reason: string(loco.ProblemBucketFull)},
 	})
 	f.assertProduction(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, wantRegion{
 		region: testRegion, status: resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY,
@@ -703,8 +701,28 @@ func TestAWarningShowsOnAHealthyRegion(t *testing.T) {
 		t.Fatalf("list problems: %v", err)
 	}
 	problems := listed.GetProblems()
-	if len(problems) != 1 || problems[0].GetRegion() != testRegion ||
-		problems[0].GetMessage() != testBucketFullMessage {
+	if len(problems) != 1 || problems[0].GetMessage() != testBucketFullMessage ||
+		problems[0].GetSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING {
 		t.Errorf("problems = %v, want the warning in %s", problems, testRegion)
+	}
+}
+
+func TestAnErrorReasonOnAHealthyRegionIsNoWarning(t *testing.T) {
+	t.Parallel()
+	f := newResourceStatusFixture(t)
+	f.deployProduction(t, 1)
+	deployment := *f.placementIn(t, f.envID, f.clusterID).DeploymentID
+	f.report(t, f.envID, f.clusterID, &agentv1.PlacementStatus{
+		Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1,
+		Replicas: readyReplicas(deployment, 1),
+		Problem:  &agentv1.ProblemReport{Reason: string(loco.ProblemRestarting)},
+	})
+	f.assertProduction(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, wantRegion{
+		region: testRegion, status: resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY,
+		ready: 1, desired: 1, deployment: deploymentv1.PlacementStatus_PLACEMENT_STATUS_RUNNING,
+	})
+	region := f.environment(t, f.envID).GetRegions()[0]
+	if region.GetProblemSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED {
+		t.Errorf("problem severity = %s, want none", region.GetProblemSeverity())
 	}
 }

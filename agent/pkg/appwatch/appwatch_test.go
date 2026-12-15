@@ -437,7 +437,6 @@ func TestRolloutForwarding(t *testing.T) {
 			ReplicaName: currentReplicaName,
 			Detail:      "exit 1",
 			Since:       timestamppb.New(at.Time),
-			Severity:    "error",
 		},
 	}
 	if len(got) != 1 || !proto.Equal(got[0], want) {
@@ -478,20 +477,6 @@ func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 	if got.GetProblem().GetReason() != string(reason) ||
 		got.GetProblem().GetDetail() != "invalid startup configuration" {
 		t.Fatalf("problem = %v", got.GetProblem())
-	}
-}
-
-func TestProblemReportsCarryTheReasonsSeverity(t *testing.T) {
-	w := newWatcher(nil, testAgentNamespace)
-	application := app("bucket", testPlacementID, "5")
-	application.Status.Rollout = &locoControllerV1.RolloutStatus{
-		Problem: &locoControllerV1.Problem{Reason: locoControllerV1.ProblemBucketFull},
-	}
-	var got *agentv1.PlacementStatus
-	w.Attach(func(status *agentv1.PlacementStatus) { got = status })
-	w.observe(application)
-	if severity := got.GetProblem().GetSeverity(); severity != "warning" {
-		t.Fatalf("bucket_full severity = %q, want warning", severity)
 	}
 }
 

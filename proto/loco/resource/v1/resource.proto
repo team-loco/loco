@@ -715,6 +715,8 @@ message ResourceProblem {
   string detail = 11;
   // RegionStatus.facts.
   deployment.v1.ProblemFacts facts = 10;
+  // RegionStatus.problem_severity.
+  ProblemSeverity severity = 12;
 }
 
 // ListRegionsRequest names the environment whose clusters' regions to list.

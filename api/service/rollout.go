@@ -42,6 +42,26 @@ type rolloutSnapshot struct {
 	Started map[string]int32 `json:"started,omitempty"`
 }
 
+// MarshalJSON stores the problem with whether its reason is a warning, which region_problem reads.
+func (s rolloutSnapshot) MarshalJSON() ([]byte, error) {
+	type snapshot rolloutSnapshot
+	stored := struct {
+		snapshot
+		Problem *storedProblem `json:"problem,omitempty"`
+	}{snapshot: snapshot(s)}
+	if s.Problem != nil {
+		warning := loco.ProblemIsWarning(loco.ProblemReason(s.Problem.GetReason()))
+		stored.Problem = &storedProblem{ProblemReport: s.Problem, Warning: warning}
+	}
+	return json.Marshal(stored)
+}
+
+// storedProblem is a reported problem as a rollout snapshot stores it.
+type storedProblem struct {
+	*agentv1.ProblemReport
+	Warning bool `json:"warning,omitempty"`
+}
+
 type activityEntry struct {
 	Message string
 	// Detail is the cause in plain words and Facts its numbers.
@@ -113,7 +133,7 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 				Facts:    problem.GetFacts(),
 				Severity: activityError,
 			}
-			if problem.GetSeverity() == string(loco.ProblemSeverityWarning) {
+			if loco.ProblemIsWarning(loco.ProblemReason(problem.GetReason())) {
 				entry.Severity = activityWarn
 			}
 		}

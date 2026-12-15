@@ -7,7 +7,7 @@ import {
 	PlacementStatus,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventSchema, EventService, type Event } from "@gen/loco/event/v1/event_pb";
-import { ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ProblemSeverity, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test, vi, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -241,6 +241,10 @@ test("the activity drawer counts and lists the environment's problems from the s
 	const problems = [
 		problem(resources[0]!, ResourceStatus.DEGRADED, PlacementStatus.FAILED),
 		problem(resources[1]!, ResourceStatus.UNAVAILABLE, PlacementStatus.CRASHED),
+		{
+			...problem(resources[2]!, ResourceStatus.HEALTHY, PlacementStatus.RUNNING),
+			severity: ProblemSeverity.WARNING,
+		},
 	];
 	api.on(ResourceService, {
 		listEnvironmentProblems: (request) => ({
@@ -261,6 +265,9 @@ test("the activity drawer counts and lists the environment's problems from the s
 	const second = drawer().getByRole("listitem").filter({ hasText: "svc-2 is unwell" });
 	await expect.element(second.getByText("Unavailable", { exact: true })).toBeVisible();
 	await expect.element(second.getByText("Update failed", { exact: false })).not.toBeInTheDocument();
+	const warning = drawer().getByRole("listitem").filter({ hasText: "svc-3 is unwell" });
+	await expect.element(warning.getByText("Warning", { exact: true })).toBeVisible();
+	await expect.element(warning.getByText("Healthy", { exact: true })).not.toBeInTheDocument();
 	await drawer().getByRole("button", { name: "Resource", exact: true }).click();
 	await page.getByRole("option", { name: "svc-2", exact: true }).click();
 	await expect.element(page.getByText("svc-1 is unwell", { exact: true })).not.toBeInTheDocument();

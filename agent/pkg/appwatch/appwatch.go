@@ -248,7 +248,6 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 				ReplicaName: problem.Replica,
 				Detail:      problem.Detail,
 				Facts:       problemFacts(problem.Facts),
-				Severity:    string(locoControllerV1.ProblemSeverityOf(problem.Reason)),
 			}
 			if problem.Since != nil {
 				status.Problem.Since = timestamppb.New(problem.Since.Time)

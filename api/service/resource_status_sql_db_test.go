@@ -373,8 +373,8 @@ func TestRegionProblemSQL(t *testing.T) {
 		{unknown, genDb.PlacementStatusCrashed, nil, new(int32(1))},
 		{unknown, genDb.PlacementStatusRunning, nil, new(int32(2))},
 		{unknown, genDb.PlacementStatusRunning, new(true), new(int32(2))},
-		{healthy, genDb.PlacementStatusRunning, new(true), new(int32(warningSeverity))},
-		{deploying, genDb.PlacementStatusDeploying, new(true), new(int32(warningSeverity))},
+		{healthy, genDb.PlacementStatusRunning, new(true), new(int32(3))},
+		{deploying, genDb.PlacementStatusDeploying, new(true), new(int32(3))},
 	}
 	for _, tt := range tests {
 		warning := "null"
@@ -392,5 +392,28 @@ func TestRegionProblemSQL(t *testing.T) {
 				t.Errorf("region_problem = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRegionProblemLevelSQL(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewPool(t)
+	for _, tt := range []struct {
+		severity *int32
+		want     resourcev1.ProblemSeverity
+	}{
+		{nil, resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED},
+		{new(int32(0)), resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR},
+		{new(int32(2)), resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR},
+		{new(int32(3)), resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING},
+	} {
+		var name *string
+		if err := pool.QueryRow(context.Background(), `SELECT region_problem_level($1)`, tt.severity).
+			Scan(&name); err != nil {
+			t.Fatalf("region problem level: %v", err)
+		}
+		if got, err := parseProblemLevel(name); err != nil || got != tt.want {
+			t.Errorf("region_problem_level(%v) = %v (%v), want %s", tt.severity, name, err, tt.want)
+		}
 	}
 }

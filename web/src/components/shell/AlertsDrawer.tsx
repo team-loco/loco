@@ -8,7 +8,7 @@ import {
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { getResource, listEnvironmentProblems } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
+import { ProblemSeverity, type Resource, type ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { RotateCwIcon, ScrollTextIcon } from "lucide-react";
@@ -170,11 +170,12 @@ function AlertCard({
 }) {
 	const rollout = problemRollout(problem);
 	const sinceMs = maybeTsMs(problem.since);
+	const style = problem.severity === ProblemSeverity.WARNING ? WARNING_STYLE : resourceStatusStyle(problem.status);
 	return (
 		<ActivityCard>
 			<div className="flex items-center justify-between gap-2.5">
 				<span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-					<StatusLabel {...resourceStatusStyle(problem.status)} />
+					<StatusLabel {...style} />
 					{rollout !== undefined && <StatusLabel {...ROLLOUT_STYLE[rollout]} />}
 				</span>
 				{sinceMs !== undefined && (
@@ -203,6 +204,8 @@ function AlertCard({
 		</ActivityCard>
 	);
 }
+
+const WARNING_STYLE: StatusStyle = { label: "Warning", glyph: "warn" };
 
 function EventCards({
 	workspaceId,

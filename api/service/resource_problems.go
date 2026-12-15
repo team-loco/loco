@@ -22,7 +22,7 @@ import (
 // NULL. A problem with no since sorts after every one with a time.
 const environmentProblemsSQL = `WITH problems AS MATERIALIZED (
   SELECT s.resource_id, s.cluster_id, s.region, s.status, s.status_cause, s.placement_status,
-    s.status_since AS since, s.problem_severity AS severity
+    s.status_since AS since, s.problem_severity AS severity, s.problem_level
   FROM (` + regionStatusesSQL + `
     WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))
       AND ($11::uuid IS NULL OR i.resource_id = $11::uuid)) s
@@ -76,6 +76,7 @@ type problemRow struct {
 	UnservedDomains []string              `json:"unserved_domains"`
 	Problem         json.RawMessage       `json:"problem"`
 	Severity        int32                 `json:"severity"`
+	ProblemLevel    *string               `json:"problem_level"`
 	Since           *time.Time            `json:"since"`
 }
 
@@ -149,6 +150,10 @@ func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
 	if err != nil {
 		return nil, err
 	}
+	level, err := parseProblemLevel(row.ProblemLevel)
+	if err != nil {
+		return nil, err
+	}
 	explanation, err := regionMessage(regionCause{
 		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
 		status: status, placement: row.PlacementStatus,
@@ -165,6 +170,7 @@ func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
 		Status:          status,
 		PlacementStatus: placementStatuses[row.PlacementStatus],
 		Since:           optionalTimestamp(row.Since),
+		Severity:        level,
 	}
 	if explanation != nil {
 		problem.Message, problem.Detail, problem.Facts = explanation.message, explanation.detail, explanation.facts

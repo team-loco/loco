@@ -175,6 +175,7 @@ func TestListEnvironmentProblemsReportsWhatTheResourcePageShows(t *testing.T) {
 			ResourceId: problem.GetResourceId(), Name: problem.GetName(), Slug: problem.GetSlug(),
 			Description: problem.GetDescription(), Region: region.GetRegion(), Status: region.GetStatus(),
 			PlacementStatus: region.GetPlacementStatus(), Message: region.GetMessage(), Since: region.GetStatusSince(),
+			Severity: region.GetProblemSeverity(),
 		}
 		if !proto.Equal(problem, want) ||
 			region.GetProblemSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR {

@@ -1,4 +1,9 @@
-import { ProblemSeverity, ResourceStatus, type EnvironmentStatus } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ProblemSeverity,
+	ResourceStatus,
+	type EnvironmentStatus,
+	type RegionStatus,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import type { NoticeTone } from "@/components/design/Notice";
 import { formatDate, type TimePreferences } from "@/lib/time";
@@ -18,9 +23,9 @@ export interface BucketNotice {
  */
 export function bucketNotice(environment: EnvironmentStatus | undefined): BucketNotice | null {
 	const failing = environment?.status === ResourceStatus.DEGRADED || environment?.status === ResourceStatus.UNAVAILABLE;
-	const region = environment?.regions.find(
-		(r) => (r.message ?? "") !== "" && (failing || r.problemSeverity === ProblemSeverity.WARNING),
-	);
+	const explains = (r: RegionStatus) =>
+		(r.message ?? "") !== "" && (failing || r.problemSeverity === ProblemSeverity.WARNING);
+	const region = environment?.regions.find(explains);
 	if (region?.message === undefined) return null;
 	return { tone: failing ? "bad" : "warn", message: region.message, detail: region.detail };
 }

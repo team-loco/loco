@@ -255,8 +255,6 @@ message ProblemReport {
   string detail = 3 [(buf.validate.field).string.max_len = 1024];
   google.protobuf.Timestamp since = 4;
   loco.deployment.v1.ProblemFacts facts = 5;
-  // "warning" for a problem the placement keeps serving through, else "error".
-  string severity = 6;
 }
 
 message SyncResponse {

@@ -210,8 +210,8 @@ func TestRegionStatus(t *testing.T) {
 			name: "bucket over its size limit keeps serving",
 			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusRunning, 2, healthy)
-				row.Problem = []byte(`{"reason":"bucket_full","detail":"full","severity":"warning"}`)
-				row.ProblemSeverity = new(int32(warningSeverity))
+				row.Problem = []byte(`{"reason":"bucket_full","detail":"full","warning":true}`)
+				row.ProblemLevel = new("PROBLEM_SEVERITY_WARNING")
 				return row
 			},
 			want:     healthy,
@@ -223,7 +223,7 @@ func TestRegionStatus(t *testing.T) {
 			name: "crashed redeploy while the previous replicas still serve",
 			row: func() regionStatusRow {
 				row := regionRow(genDb.PlacementStatusCrashed, 2, healthy)
-				row.ProblemSeverity = new(int32(1))
+				row.ProblemLevel = new("PROBLEM_SEVERITY_ERROR")
 				return row
 			},
 			want:     healthy,

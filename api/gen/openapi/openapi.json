@@ -13865,11 +13865,6 @@
           "facts": {
             "title": "facts",
             "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
-          },
-          "severity": {
-            "type": "string",
-            "title": "severity",
-            "description": "\"warning\" for a problem the placement keeps serving through, else \"error\"."
           }
         },
         "title": "ProblemReport",
@@ -25097,6 +25092,11 @@
             "title": "facts",
             "description": "RegionStatus.facts.",
             "$ref": "#/components/schemas/loco.deployment.v1.ProblemFacts"
+          },
+          "severity": {
+            "title": "severity",
+            "description": "RegionStatus.problem_severity.",
+            "$ref": "#/components/schemas/loco.resource.v1.ProblemSeverity"
           }
         },
         "title": "ResourceProblem",
