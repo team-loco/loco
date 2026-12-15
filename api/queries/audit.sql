@@ -22,13 +22,6 @@ SELECT name, email FROM users WHERE id = $1;
 -- name: GetAuditTokenName :one
 SELECT name FROM api_tokens WHERE id = $1;
 
--- name: ListClusterAuditRecords :many
--- A cluster's records belong to no organization, so org_name is empty.
-SELECT *, ''::text AS org_name FROM audit_log
-WHERE target_type = 'cluster' AND target_id = sqlc.arg(cluster_id)
-ORDER BY seq DESC
-LIMIT sqlc.arg(row_limit);
-
 -- name: GetAuditTargetName :one
 -- The current name of an action's target, or '' when it has none or no longer exists.
 SELECT COALESCE(CASE sqlc.arg(target_type)::text

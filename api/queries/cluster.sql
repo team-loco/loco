@@ -220,39 +220,6 @@ WHERE b.cluster_id = sqlc.arg(cluster_id) AND b.status = 'failed'
 ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
 
--- name: ListClusterEvents :many
--- Each related subject contributes at most one page through its own index, so a quiet cluster never
--- scans the installation's globally ordered event history. UNION removes events linked in several ways.
-WITH related AS (
-    (SELECT es.seq FROM events es
-     WHERE es.subject_type = 'cluster' AND es.subject_id = sqlc.arg(cluster_id)
-     ORDER BY es.seq DESC LIMIT sqlc.arg(row_limit))
-    UNION
-    SELECT recent.seq FROM (
-        SELECT r.deployment_id FROM deployment_region_results r WHERE r.cluster_id = sqlc.arg(cluster_id)
-        UNION
-        SELECT p.deployment_id FROM placements p
-        WHERE p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL AND NOT p.desired_deleted
-        UNION
-        SELECT p.pending_deployment_id FROM placements p
-        WHERE p.cluster_id = sqlc.arg(cluster_id) AND p.pending_deployment_id IS NOT NULL
-    ) dp
-    CROSS JOIN LATERAL (
-        SELECT ed.seq FROM events ed WHERE ed.deployment_id = dp.deployment_id ORDER BY ed.seq DESC LIMIT sqlc.arg(row_limit)
-    ) recent
-    UNION
-    SELECT recent.seq FROM builds b
-    CROSS JOIN LATERAL (
-        SELECT eb.seq FROM events eb WHERE eb.subject_type = 'build' AND eb.subject_id = b.id ORDER BY eb.seq DESC LIMIT sqlc.arg(row_limit)
-    ) recent
-    WHERE b.cluster_id = sqlc.arg(cluster_id)
-), latest AS (
-    SELECT seq FROM related ORDER BY seq DESC LIMIT sqlc.arg(row_limit)
-)
-SELECT sqlc.embed(e), event_severity(e.type, e.data)::text AS severity, event_region(e.data)::text AS region
-FROM latest JOIN events e ON e.seq = latest.seq
-ORDER BY e.seq DESC;
-
 -- name: LockClusterCapacity :exec
 -- Orders the deploys that admit replicas to one cluster's free room.
 SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(cluster_id)::uuid::text));

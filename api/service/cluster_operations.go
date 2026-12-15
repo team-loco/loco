@@ -12,9 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
@@ -22,11 +20,7 @@ import (
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
-const (
-	clusterAttentionLimit = 50
-	// clusterRecordLimit caps the events and audit records the operations page lists.
-	clusterRecordLimit = 20
-)
+const clusterAttentionLimit = 50
 
 func (s *ClusterAdminServer) GetClusterOperations(
 	ctx context.Context,
@@ -86,34 +80,6 @@ func (s *ClusterAdminServer) GetClusterOperations(
 			Facts:           facts,
 			UnservedDomains: row.UnservedDomains,
 		})
-	}
-	entries, err := s.queries.ListClusterEvents(
-		ctx,
-		genDb.ListClusterEventsParams{ClusterID: &id, RowLimit: clusterRecordLimit},
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list cluster events: %w", err)
-	}
-	for _, row := range entries {
-		entry := eventToProto(row.Event)
-		entry.Title, entry.Severity = events.Title(row.Event.Type, row.Region), row.Severity
-		out.Events = append(out.Events, entry)
-	}
-	// The cluster's audit records belong to the installation audit, which only its admins read.
-	if denied := authorizeSystem(ctx, s.authz, actions.ListInstallationAudit); denied != nil {
-		if accessDenied(denied) {
-			return out, nil
-		}
-		return nil, denied
-	}
-	records, err := s.queries.ListClusterAuditRecords(ctx, genDb.ListClusterAuditRecordsParams{
-		ClusterID: &id, RowLimit: clusterRecordLimit,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list cluster audit records: %w", err)
-	}
-	for _, record := range records {
-		out.Records = append(out.Records, auditRecordProto(audit.Entry(record)))
 	}
 	return out, nil
 }
