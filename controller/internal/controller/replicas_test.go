@@ -442,6 +442,24 @@ func TestShutdownDetailNamesTheExitRelativeToTheDrain(t *testing.T) {
 	}
 }
 
+func TestShutdownDetailMentionsNoDrainWhenThePodHadNone(t *testing.T) {
+	now := time.Now()
+	p := &corev1.Pod{}
+	deadline := metav1.NewTime(now.Add(5 * time.Second))
+	p.DeletionTimestamp = &deadline
+	p.DeletionGracePeriodSeconds = new(int64(35))
+	p.Status.ContainerStatuses = []corev1.ContainerStatus{{
+		State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+			ExitCode:   2,
+			FinishedAt: metav1.NewTime(now),
+		}},
+	}}
+	got := replicaState(p, nil, now)
+	if got.State != loco.ReplicaStopped || got.Detail != "" {
+		t.Fatalf("state=%s detail=%q, want Stopped with no detail", got.State, got.Detail)
+	}
+}
+
 func TestReplicaDetailOmitsReadyConditionText(t *testing.T) {
 	const unready = "containers with unready status: [web]"
 	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(replicaTestNow)}}

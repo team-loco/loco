@@ -162,9 +162,11 @@ func shutdownOutcome(pod *corev1.Pod, now time.Time, result loco.ReplicaStatus) 
 	grace := time.Duration(ptr.Deref(pod.DeletionGracePeriodSeconds, int64(0))) * time.Second
 	request := deadline.Add(-grace)
 	drainEnd := request
+	drained := false
 	for _, container := range pod.Spec.Containers {
 		if container.Lifecycle != nil && container.Lifecycle.PreStop != nil &&
 			container.Lifecycle.PreStop.Sleep != nil {
+			drained = true
 			end := request.Add(time.Duration(container.Lifecycle.PreStop.Sleep.Seconds) * time.Second)
 			if end.After(drainEnd) {
 				drainEnd = end
@@ -196,9 +198,12 @@ func shutdownOutcome(pod *corev1.Pod, now time.Time, result loco.ReplicaStatus) 
 				continue
 			}
 			result.StateSince = exit.FinishedAt.DeepCopy()
-			result.Detail = "during the drain"
-			if after := exit.FinishedAt.Sub(drainEnd); after >= 0 {
-				result.Detail = fmt.Sprintf("%.0f s after the drain", after.Seconds())
+			result.Detail = ""
+			if drained {
+				result.Detail = "during the drain"
+				if after := exit.FinishedAt.Sub(drainEnd); after >= 0 {
+					result.Detail = fmt.Sprintf("%.0f s after the drain", after.Seconds())
+				}
 			}
 			if exit.Reason == reasonOOMKilled {
 				result.Detail = reasonOOMKilled

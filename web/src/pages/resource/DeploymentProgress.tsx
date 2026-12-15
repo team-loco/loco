@@ -11,14 +11,13 @@ import {
 	DeploymentStatus,
 	type FinishedRegion,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
+import { BellIcon, ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
 import { Link } from "react-router";
-import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactElement, type ReactNode, useId, useState } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
-import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { Checkbox } from "@/components/design/Checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -55,12 +54,20 @@ import {
 	rolloutHeadline,
 	rolloutSteps,
 	servingDeployments,
-	holdsProblem,
-	showsCard,
+	showsRolloutCard,
 	triggeredByLabel,
 } from "./deployment-progress";
 import { ProblemBanner, ReplicaGroups } from "./DeploymentRollout";
-import { type RegionView, depImage, depTag, regionDeployment, tookMs } from "./model";
+import {
+	type RegionProblem,
+	type RegionView,
+	depImage,
+	depTag,
+	problemRegions,
+	regionDeployment,
+	regionProblem,
+	tookMs,
+} from "./model";
 import { type FlowNode, RolloutFlow } from "./RolloutFlow";
 import { withCode } from "@/components/design/InlineCode";
 
@@ -104,7 +111,7 @@ function ProgressPanel({
 	buildLogsHref,
 	canWrite,
 	onCompare,
-	onRollback,
+	onDismiss,
 }: {
 	members: readonly [RolloutMember, ...RolloutMember[]];
 	workspaceId: string;
@@ -115,8 +122,7 @@ function ProgressPanel({
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
 	onCompare: (from: Deployment, to: Deployment) => void;
-	/** Opens the rollback of `current` to the earlier deployment `target`. */
-	onRollback: (target: Deployment, current: Deployment) => void;
+	onDismiss: () => void;
 }) {
 	const titleId = useId();
 	const { activeOrgId } = useOrgWorkspace();
@@ -145,7 +151,6 @@ function ProgressPanel({
 				query.state.data?.build !== undefined && !isBuildFinished(query.state.data.build.status) ? 15000 : false,
 		},
 	);
-	const [dismissed, setDismissed] = useState(false);
 	const [confirmingCancel, setConfirmingCancel] = useState(false);
 	const [rollbackFinished, setRollbackFinished] = useState(false);
 	const cancel = useMutation(cancelDeployment);
@@ -154,7 +159,6 @@ function ProgressPanel({
 		{ deploymentId: deployment.id },
 		{ enabled: confirmingCancel },
 	);
-	if (dismissed) return null;
 	const finished = impactQuery.data?.finishedRegions ?? [];
 	const confirmCancel = () => {
 		cancel.mutate(
@@ -334,20 +338,6 @@ function ProgressPanel({
 							Compare spec
 						</Button>
 					)}
-					{failed && previous !== undefined && previous.id !== deployment.id && (
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={!canWrite}
-							title={canWrite ? undefined : NEEDS_WRITE}
-							onClick={() => {
-								onRollback(previous, deployment);
-							}}
-						>
-							<Undo2Icon />
-							Roll back
-						</Button>
-					)}
 					{cancelable(deployment) ? (
 						<Button
 							variant="outline"
@@ -366,7 +356,7 @@ function ProgressPanel({
 								size="icon-sm"
 								aria-label="Dismiss"
 								onClick={() => {
-									setDismissed(true);
+									onDismiss();
 								}}
 							>
 								<XIcon />
@@ -518,18 +508,17 @@ function FinishedRegions({
 export function DeploymentProgress({
 	regions,
 	workspaceId,
-	fallback,
+	problemCard,
 	logsHref,
 	regionLogsHref,
 	buildLogsHref,
 	canWrite,
 	onCompare,
-	onRollback,
 }: {
 	regions: RegionView[];
 	workspaceId: string;
-	/** Shown while no deployment has a card. */
-	fallback?: ReactElement | undefined;
+	/** The card for a region's problem, shown for each region with a problem that no deployment card covers. */
+	problemCard: (region: RegionView, problem: RegionProblem) => ReactElement;
 	logsHref: string | undefined;
 	/** The logs of one region's replicas. */
 	regionLogsHref: (region: string) => string | undefined;
@@ -537,8 +526,8 @@ export function DeploymentProgress({
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
 	onCompare: (from: Deployment, to: Deployment) => void;
-	onRollback: (target: Deployment, current: Deployment) => void;
 }) {
+	const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
 	const progress = progressDeployments(regions);
 	const watchOf = useDeploymentWatch([...new Set(progress.map(({ deployment }) => deployment.id))]);
 	const nowMs = useNow(15_000).getTime();
@@ -548,7 +537,7 @@ export function DeploymentProgress({
 			watched.deployment !== undefined && tsMs(watched.deployment.updatedAt) >= tsMs(deployment.updatedAt)
 				? watched.deployment
 				: deployment;
-		if (!showsCard(current, nowMs) && !holdsProblem(region, current)) return [];
+		if (!showsRolloutCard(region, current, nowMs) || dismissed.has(current.id)) return [];
 		return [{ region, deployment: current, previous, activity: watched.activity, connectionError: watched.error }];
 	});
 	const panels = [...Map.groupBy(members, (m) => m.deployment.id).values()].map(([first, ...rest]) => {
@@ -563,9 +552,23 @@ export function DeploymentProgress({
 				buildLogsHref={buildLogsHref}
 				canWrite={canWrite}
 				onCompare={onCompare}
-				onRollback={onRollback}
+				onDismiss={() => {
+					setDismissed(new Set([...dismissed, first.deployment.id]));
+				}}
 			/>
 		);
 	});
-	return <>{panels.length > 0 ? panels : fallback}</>;
+	const covered = new Set(members.map((m) => m.region.name));
+	const problems = problemRegions(regions)
+		.filter((region) => !covered.has(region.name))
+		.flatMap((region) => {
+			const problem = regionProblem(region);
+			return problem === undefined ? [] : [<Fragment key={region.name}>{problemCard(region, problem)}</Fragment>];
+		});
+	return (
+		<>
+			{panels}
+			{problems}
+		</>
+	);
 }

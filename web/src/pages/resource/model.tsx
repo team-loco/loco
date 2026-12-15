@@ -174,10 +174,15 @@ export function regionDeployment(region: RegionView, id: string | undefined): De
 	return [region.current, region.serving, region.lastGood, ...region.history].find((d) => d?.id === id);
 }
 
-export function problemRegionOf(regions: RegionView[]): RegionView | undefined {
-	return regions.find(
+/** The regions with a problem whose newest deployment is not still rolling out. */
+export function problemRegions(regions: RegionView[]): RegionView[] {
+	return regions.filter(
 		(r) => (r.current === undefined || !isInFlight(r.current.status)) && regionProblem(r) !== undefined,
 	);
+}
+
+export function problemRegionOf(regions: RegionView[]): RegionView | undefined {
+	return problemRegions(regions)[0];
 }
 
 // A healthy region without an earlier release must not hide the rollback a sibling region still offers.

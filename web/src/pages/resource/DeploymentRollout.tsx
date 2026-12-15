@@ -189,7 +189,7 @@ export function ReplicaGroups({
 											<span className="font-mono text-[11px] text-fg3">{countdown.seconds}s left</span>
 										)}
 									</div>
-									{replica.detail !== "" && (versioned || replica.state !== "Stopped") && (
+									{replica.detail !== "" && (
 										<p className="m-0 whitespace-pre-wrap text-[12px] text-fg2 [overflow-wrap:anywhere]">
 											{replica.detail}
 										</p>

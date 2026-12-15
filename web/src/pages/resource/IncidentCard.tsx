@@ -1,6 +1,6 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Undo2Icon } from "lucide-react";
-import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { Button } from "@/components/design/Button";
 import { FactChips } from "@/components/design/FactChips";
@@ -47,8 +47,6 @@ export function IncidentCard({
 			: undefined;
 	const at = maybeTsMs(report?.since) ?? maybeTsMs(region.status?.statusSince);
 	const serving = region.serving;
-	const deploymentFailed = report !== undefined && current?.status === DeploymentStatus.FAILED;
-	const title = deploymentFailed ? "Deployment failed" : problem.title;
 	const cause = report?.detail ?? problem.detail;
 	const facts = [
 		{ label: "Affected regions", value: region.name },
@@ -68,7 +66,7 @@ export function IncidentCard({
 			<div className="flex min-w-0 flex-col gap-2.5">
 				<div className="flex flex-col gap-1">
 					<h2 id="incident-title" className="m-0 text-[14px] font-medium">
-						{title}
+						{problem.title}
 					</h2>
 					{explanation !== "" && <p className="m-0 text-[12.5px] text-fg2">{explanation}</p>}
 					{serving !== undefined && servingMs !== undefined && (

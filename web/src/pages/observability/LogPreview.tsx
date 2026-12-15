@@ -20,22 +20,21 @@ import { parseQuery, type Token } from "./query";
 import { type LogRow, toRows } from "./rows";
 
 const PREVIEW_LINES = 4;
-/** Lines fetched, so identical neighbours can fold into one row and still leave PREVIEW_LINES rows. */
+/** Lines fetched, so folding identical lines still leaves PREVIEW_LINES rows. */
 const FETCHED_LINES = 4 * PREVIEW_LINES;
 const REFRESH_MS = 15_000;
 const NO_RESOURCES = new Map<string, ObsResource>();
 
-/** A preview row standing for `repeats` consecutive identical lines; it carries the newest. */
-type PreviewRow = LogRow & { repeats: number };
+/** A preview row for `repeats` identical consecutive lines, shown as the newest; `cut` when older ones may follow. */
+type PreviewRow = LogRow & { repeats: number; cut: boolean };
 
-/** Folds consecutive lines with the same message, level and replica into the newest of them. */
-function foldRepeats(rows: LogRow[]): PreviewRow[] {
+function foldRepeats(rows: LogRow[], cut: boolean): PreviewRow[] {
 	const folded: PreviewRow[] = [];
 	for (const row of rows) {
 		const last = folded.at(-1);
 		const same = last?.message === row.message && last.level === row.level && last.replica === row.replica;
 		if (same) folded.pop();
-		folded.push({ ...row, repeats: same ? last.repeats + 1 : 1 });
+		folded.push({ ...row, repeats: same ? last.repeats + 1 : 1, cut: cut && folded.length === 0 });
 	}
 	return folded;
 }
@@ -68,7 +67,7 @@ const COLUMNS: DataColumn<PreviewRow>[] = [
 			<span className="flex min-w-0 flex-col gap-0.5">
 				<MessageCell row={row.original} words={[]} wrap />
 				{row.original.repeats > 1 && (
-					<span className="text-[11px] text-fg3">{`Repeated ${row.original.repeats.toString()} times`}</span>
+					<span className="text-[11px] text-fg3">{`Repeated ${row.original.repeats.toString()}${row.original.cut ? "+" : ""} times`}</span>
 				)}
 			</span>
 		),
@@ -128,7 +127,9 @@ export function LogPreview({
 		enabled: query !== "",
 		keepPrevious: true,
 	});
-	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES)).slice(-PREVIEW_LINES);
+	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES), logs.entries.length >= FETCHED_LINES).slice(
+		-PREVIEW_LINES,
+	);
 	const table = useDataTable("log-preview", {
 		columns: COLUMNS,
 		data: rows,

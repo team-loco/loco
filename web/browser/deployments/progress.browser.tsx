@@ -3,6 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	ActivitySchema,
 	DeploymentSchema,
+	DeploymentPlacementSchema,
 	WatchDeploymentResponseSchema,
 	type WatchDeploymentResponse,
 	DeploymentService,
@@ -15,7 +16,7 @@ import {
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { RegionStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
@@ -132,6 +133,18 @@ test("an old failure keeps its failed card with its bounded logs", async () => {
 	});
 	expect(Number(requests[0]!.params!.startTime!.seconds) * 1000).toBe(Math.floor((at - 300000) / 1000) * 1000);
 	expect(Number(requests[0]!.params!.endTime!.seconds) * 1000).toBe(Math.floor((at + 300000) / 1000) * 1000);
+});
+
+/** The deployment finished running; the region's problem is no rollout's. */
+function degradedRunning(f: ReturnType<typeof progressFixture>) {
+	f.current.status = DeploymentStatus.RUNNING;
+}
+
+test("a degraded running deployment's problem card rolls back to the last healthy deployment", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	degradedRunning(f);
+	await renderProgress(f);
+	await expect.element(page.getByRole("heading", { name: "Service degraded", exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Roll back", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Roll back progress-ui", exact: true });
 	await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
@@ -154,6 +167,7 @@ test("reported exit/restart details remain visible and a reader cannot roll back
 		details: "Back-off restarting failed container",
 		facts: { exitCode: 1, restarts: 3 },
 	});
+	degradedRunning(f);
 	f.api.on(TokenService, {
 		getScopes: () => ({ scopes: [{ scope: Scope.READ, entityType: EntityType.ORGANIZATION, entityId: "org-1" }] }),
 	});
@@ -410,7 +424,7 @@ test("a failing rollout keeps its log lines on screen while newer lines load", a
 test("the incident card keeps its log lines on screen while newer lines load", async () => {
 	useFakeClock();
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
-	f.current.status = DeploymentStatus.RUNNING;
+	degradedRunning(f);
 	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
 	const tick = holdLogsAfterTick(f);
 	const { queryClient } = await renderProgress(f);
@@ -562,7 +576,7 @@ function firstDeploy(f: ReturnType<typeof progressFixture>) {
 	placement.replicas = placement.replicas.filter((r) => r.placementRevision === 2n);
 	const replica = placement.replicas[0]!;
 	replica.state = "Stopped";
-	replica.detail = "during the drain";
+	replica.detail = "";
 	const region = f.resource.environmentStatuses[0]!.regions[0]!;
 	region.replicas = placement.replicas;
 	region.servingDeploymentId = "";
@@ -571,7 +585,7 @@ function firstDeploy(f: ReturnType<typeof progressFixture>) {
 	f.api.on(DeploymentService, { listDeployments: () => ({ deployments: [f.current], totalCount: 1 }) });
 }
 
-test("a first deploy's replicas carry no version headings or drain wording", async () => {
+test("a first deploy's replicas carry no version headings", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED);
 	firstDeploy(f);
 	await renderProgress(f);
@@ -579,7 +593,6 @@ test("a first deploy's replicas carry no version headings or drain wording", asy
 	await expect.element(p.getByText("progress-new-1", { exact: true })).toBeVisible();
 	await expect.element(p.getByRole("heading", { name: "New version", exact: true })).not.toBeInTheDocument();
 	await expect.element(p.getByRole("heading", { name: "Previous version", exact: true })).not.toBeInTheDocument();
-	await expect.element(p.getByText("during the drain", { exact: false })).not.toBeInTheDocument();
 });
 
 test("a failure stays in its failed card once the card's linger time has passed, instead of switching to the region problem", async () => {
@@ -588,13 +601,6 @@ test("a failure stays in its failed card once the card's linger time has passed,
 	await renderProgress(f);
 	await expect.element(panel("Deploy failed")).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Service unavailable", exact: true })).not.toBeInTheDocument();
-});
-
-test("the failed card does not say twice that the rollout stopped", async () => {
-	const f = progressFixture(DeploymentStatus.FAILED);
-	await renderProgress(f);
-	await expect.element(panel("Deploy failed")).toBeVisible();
-	await expect.element(page.getByText("The rollout stopped.", { exact: false })).not.toBeInTheDocument();
 });
 
 test("identical consecutive log lines fold into one row with a repeat count", async () => {
@@ -612,4 +618,57 @@ test("identical consecutive log lines fold into one row with a repeat count", as
 	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
 	await expect.element(lines).toMatchTextContent("Repeated 4 times");
 	await expect.element(lines.getByText("panic: boom", { exact: true })).toHaveLength(1);
+});
+
+test("a lone stopped replica keeps the detail it reports", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	firstDeploy(f);
+	f.current.placements[0]!.replicas[0]!.detail = "OOMKilled";
+	await renderProgress(f);
+	await expect.element(panel("Deploy failed").getByText("OOMKilled", { exact: true })).toBeVisible();
+});
+
+test("a failed deployment whose cluster stopped reporting gives way to the region's own problem", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	const region = f.resource.environmentStatuses[0]!.regions[0]!;
+	region.status = ResourceStatus.UNKNOWN;
+	region.message = "the cluster running this region has stopped reporting";
+	await renderProgress(f);
+	await expect.element(page.getByRole("heading", { name: "Not reporting", exact: true })).toBeVisible();
+	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
+});
+
+test("a second deploy that crashes while the first serves keeps its failed card, and dismissing it shows the problem", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(p.getByText("v1 is still serving on 1 replica.", { exact: false })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Service degraded", exact: true })).not.toBeInTheDocument();
+	await p.getByRole("button", { name: "Dismiss", exact: true }).click();
+	await expect.element(p).not.toBeInTheDocument();
+	await expect.element(page.getByRole("heading", { name: "Service degraded", exact: true })).toBeVisible();
+});
+
+test("a failed deployment in one region and a degraded service in another both show", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	const other = "us-va-1";
+	f.previous.placements.push(
+		create(DeploymentPlacementSchema, { region: other, live: true, status: PlacementStatus.RUNNING }),
+	);
+	f.resource.environmentStatuses[0]!.regions.push(
+		create(RegionStatusSchema, {
+			region: other,
+			deploymentId: f.previous.id,
+			servingDeploymentId: f.previous.id,
+			status: ResourceStatus.DEGRADED,
+			hasProblem: true,
+			message: "Replicas answer slowly",
+			placementStatus: PlacementStatus.RUNNING,
+			desiredReplicas: 1,
+			readyReplicas: 1,
+		}),
+	);
+	await renderProgress(f);
+	await expect.element(panel("Deploy failed")).toBeVisible();
+	await expect.element(page.getByText("Replicas answer slowly", { exact: true })).toBeVisible();
 });
