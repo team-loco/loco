@@ -103,9 +103,8 @@ WHERE s.environment_id = sqlc.arg(environment_id)
   AND s.name = v.name;
 
 -- name: ListEnvironmentTargets :many
--- Every resource of the workspace, or only resource_id when set, with what references to it read
--- in the environment: its latest deployment there that was not canceled, its domain there and, for
--- a bucket, its name and keys.
+-- Every resource of the workspace with what references to it read in the environment: its latest
+-- deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
@@ -126,8 +125,31 @@ LEFT JOIN resource_domains dom
 LEFT JOIN buckets b
     ON b.resource_id = r.id AND b.environment_id = sqlc.arg(environment_id)
 WHERE r.workspace_id = sqlc.arg(workspace_id)
-  AND (sqlc.narg(resource_id)::uuid IS NULL OR r.id = sqlc.narg(resource_id))
 ORDER BY r.slug;
+
+-- name: GetEnvironmentTarget :one
+-- One resource of the workspace with what references to it read in the environment, as
+-- ListEnvironmentTargets reads each one.
+SELECT r.id, r.slug, r.type,
+       d.spec AS deployment_spec,
+       d.secret_env AS secret_env,
+       dom.domain AS domain,
+       dom.app_domain AS app_domain,
+       b.bucket_name AS bucket_name,
+       b.access_key_id AS bucket_access_key_id,
+       b.keys_created_at AS bucket_keys_created_at
+FROM resources r
+LEFT JOIN LATERAL (
+    SELECT dd.spec, dd.secret_env FROM deployments dd
+    WHERE dd.resource_id = r.id AND dd.environment_id = sqlc.arg(environment_id) AND dd.status <> 'canceled'
+    ORDER BY dd.created_at DESC, dd.id DESC
+    LIMIT 1
+) d ON true
+LEFT JOIN resource_domains dom
+    ON dom.resource_id = r.id AND dom.environment_id = sqlc.arg(environment_id)
+LEFT JOIN buckets b
+    ON b.resource_id = r.id AND b.environment_id = sqlc.arg(environment_id)
+WHERE r.id = sqlc.arg(resource_id) AND r.workspace_id = sqlc.arg(workspace_id);
 
 -- name: UpsertBucketSecret :execrows
 -- Stores one application key a bucket owns under name; a row someone else owns stays as it is.

@@ -1367,16 +1367,16 @@ func resourceUsers(targets []environmentTarget) map[string][]string {
 func (s *ResourceServer) resourceTarget(
 	ctx context.Context, env genDb.Environment, resourceID uuid.UUID,
 ) ([]environmentTarget, error) {
-	rows, err := s.queries.ListEnvironmentTargets(ctx, genDb.ListEnvironmentTargetsParams{
-		WorkspaceID: env.WorkspaceID, EnvironmentID: env.ID, ResourceID: &resourceID,
+	row, err := s.queries.GetEnvironmentTarget(ctx, genDb.GetEnvironmentTargetParams{
+		ResourceID: resourceID, WorkspaceID: env.WorkspaceID, EnvironmentID: env.ID,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("list environment targets: %w", err)
-	}
-	if len(rows) == 0 {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrEnvironmentNotFound
 	}
-	return environmentTargets(rows)
+	if err != nil {
+		return nil, fmt.Errorf("get environment target: %w", err)
+	}
+	return environmentTargets([]genDb.ListEnvironmentTargetsRow{genDb.ListEnvironmentTargetsRow(row)})
 }
 
 // resolvableVariables resolves the variables of the resource named name, leaving out those that
