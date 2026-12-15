@@ -200,7 +200,7 @@ def check_details(state, browser):
     base = state["ui_url"] + f"/org/{org}/wks/{workspace}/resource/{resource}"
 
     context, page, errors = open_page(browser, state=state)
-    page.goto(base + "?tab=settings")
+    page.goto(base + "?tab=settings&group=general")
     general = page.locator("#set-general")
     display = general.get_by_role("textbox", name="Name", exact=True)
     expect(display).to_have_value(name)

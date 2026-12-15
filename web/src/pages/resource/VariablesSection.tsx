@@ -33,7 +33,7 @@ import { resourcePath, secretsPath, withEnv } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { addedProblems, type AddedVariable, type SettingsDraft } from "./settings-draft";
-import { SettingsBlock } from "./SettingsSections";
+import { SectionBody } from "./SettingsSections";
 import {
 	referenceGroups,
 	referenceKey,
@@ -433,14 +433,7 @@ export function VariablesSection({
 			: [];
 
 	return (
-		<SettingsBlock
-			id="set-env"
-			title={
-				<>
-					Variables
-					<span className="font-mono text-[12.5px] font-normal text-fg3">{count}</span>
-				</>
-			}
+		<SectionBody
 			actions={
 				editable && (
 					<div className="flex flex-wrap gap-2">
@@ -563,6 +556,6 @@ export function VariablesSection({
 				/>
 			)}
 			<ImportDialog open={importing} onOpenChange={setImporting} existing={taken} onImport={importPairs} />
-		</SettingsBlock>
+		</SectionBody>
 	);
 }

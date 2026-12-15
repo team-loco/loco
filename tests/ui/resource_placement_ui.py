@@ -3,7 +3,16 @@ import json
 import uuid
 from pathlib import Path
 
-from harness import call, evidence, load_state, open_page, repo, session, sql
+from harness import (
+    call,
+    evidence,
+    load_state,
+    open_page,
+    open_settings_group,
+    repo,
+    session,
+    sql,
+)
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -151,7 +160,8 @@ with session(out) as browser:
         page.get_by_role("button", name="Save & redeploy", exact=True).click()
 
     page.goto(
-        state["ui_url"] + f"/org/{org}/wks/{workspace}/resource/{resource}?tab=settings"
+        state["ui_url"]
+        + f"/org/{org}/wks/{workspace}/resource/{resource}?tab=settings&group=compute"
     )
     west = page.get_by_role("button", name="Run in us-va-1", exact=True)
     east = page.get_by_role("button", name="Run in us-ca-1", exact=True)
@@ -183,7 +193,7 @@ with session(out) as browser:
     assert staging_state() == staging_before, "production region update changed staging"
     page.goto(
         state["ui_url"]
-        + f"/org/{org}/wks/{workspace}/resource/{resource}?env=staging&tab=settings"
+        + f"/org/{org}/wks/{workspace}/resource/{resource}?env=staging&tab=settings&group=compute"
     )
     expect(
         page.get_by_role("button", name="Run in us-va-1", exact=True)
@@ -191,6 +201,7 @@ with session(out) as browser:
     expect(page.get_by_role("slider", name="CPU", exact=True)).to_have_attribute(
         "aria-valuetext", "0.25 vCPU"
     )
+    open_settings_group(page, "Network")
     expect(page.get_by_role("textbox", name="Port", exact=True)).to_have_value("9090")
     expect(page.locator("#set-net")).to_contain_text(
         f"staging-{name}.apps.example.test"
@@ -200,7 +211,7 @@ with session(out) as browser:
     )
     page.goto(
         state["ui_url"]
-        + f"/org/{org}/wks/{workspace}/resource/{resource}?env=production&tab=settings"
+        + f"/org/{org}/wks/{workspace}/resource/{resource}?env=production&tab=settings&group=network"
     )
     expect(page.get_by_role("textbox", name="Port", exact=True)).to_have_value("8080")
     expect(page.locator("#set-net")).to_contain_text(f"prod-{name}.apps.example.test")

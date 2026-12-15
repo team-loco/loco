@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
+import { openGroup } from "../fixture";
 import { addTo, discard, field, renderResource, saveAndWait, settingsFixture } from "../settings/settings-fixture";
 
 const variables = () => page.getByRole("region", { name: /^Variables/ });
@@ -37,7 +38,7 @@ test("variables validate new rows, choose resource references and reconcile save
 			],
 		}),
 	});
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "env" });
 	await expect.element(value("LOG_LEVEL")).toHaveValue("info");
 	await expect.element(value("SESSION_KEY")).toHaveValue("${{ secrets.SESSION_KEY }}");
 	await expect.element(variables().getByText("secret in Production, value hidden", { exact: true })).toBeVisible();
@@ -79,7 +80,7 @@ test("variables validate new rows, choose resource references and reconcile save
 	await expect.element(picker).not.toBeInTheDocument();
 	await expect.element(value("SPLIT_URL")).toHaveValue("${{ split.PRIVATE_URL }}");
 	await expect.element(variables().getByText("→ http://split:8080", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("2 unsaved changes", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
 	await saveAndWait();
 	await expect.element(page.getByRole("status")).toMatchTextContent("Rolling out in us-ca-1.");
 	const env = {
@@ -94,9 +95,11 @@ test("variables validate new rows, choose resource references and reconcile save
 	});
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec.value?.env).toEqual(env);
 	await expect.element(variables().getByText("new", { exact: true })).not.toBeInTheDocument();
+	await openGroup("Source");
 	await addTo("Command").click();
 	await field("Command 1").fill("/serve");
 	await saveAndWait();
+	await openGroup("Environment");
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec).toMatchObject({
 		case: "service",
 		value: { env, command: ["/serve"] },
@@ -108,7 +111,7 @@ test("variables validate new rows, choose resource references and reconcile save
 			.getByRole("button", { name: `Remove ${name}`, exact: true })
 			.click();
 	await expect.element(variables().getByRole("button", { name: "Keep FEATURE_FLAGS", exact: true })).toBeVisible();
-	await expect.element(page.getByText("4 unsaved changes", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
 	await saveAndWait();
 	await expect.element(value("LOG_LEVEL")).toHaveValue("debug");
 	expect(fixture.api.requests(DeploymentService, "createDeployment")[2]?.spec?.spec).toMatchObject({

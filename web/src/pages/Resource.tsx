@@ -575,7 +575,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						}}
 						saving={saving}
 						onSave={async (saved, validate) => {
-							await saveSettings({
+							return await saveSettings({
 								resource,
 								environmentId: environmentId ?? "",
 								regions,

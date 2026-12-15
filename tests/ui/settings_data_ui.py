@@ -267,7 +267,7 @@ WHERE resource_id='{secret_resource}';""",
     print("PASS: secrets")
 
     context, page, errors = open_page(browser, state=state)
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=env")
     variables = page.locator("#set-env")
     copy_url = variables.get_by_role(
         "button", name=f"Copy ${{{{ {name}.PRIVATE_URL }}}}", exact=True
@@ -278,7 +278,7 @@ WHERE resource_id='{secret_resource}';""",
     ).click()
     use_in = page.get_by_role("menu")
     expect(use_in.get_by_role("menuitem", name=split_name, exact=True)).to_be_visible()
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=env")
 
     variables.get_by_role("button", name="Add", exact=True).click()
     variables.get_by_role("button", name="Add reference", exact=True).last.click()
@@ -294,7 +294,7 @@ WHERE resource_id='{secret_resource}';""",
     ).to_be_visible()
     page.goto(
         state["ui_url"]
-        + f"/org/{org}/wks/{workspace}/resource/{split}?env=production&tab=settings"
+        + f"/org/{org}/wks/{workspace}/resource/{split}?env=production&tab=settings&group=env"
     )
     expect(
         page.locator("#set-env").get_by_text(
@@ -303,7 +303,7 @@ WHERE resource_id='{secret_resource}';""",
             exact=True,
         )
     ).to_be_visible()
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=env")
     expect(variables.get_by_label("Value of LOG_LEVEL", exact=True)).to_have_value(
         "info"
     )

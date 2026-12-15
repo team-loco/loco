@@ -9,6 +9,7 @@ import {
 	ScalersSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { openGroup } from "../fixture";
 import { discard, EAST, WEST, renderResource, settingsFixture, save } from "../settings/settings-fixture";
 
 const section = () => page.getByRole("region", { name: "Scaling", exact: true });
@@ -24,7 +25,7 @@ test("one scaling control updates every region, retains a failed draft and focus
 			return {};
 		},
 	});
-	await renderResource(fixture, { shell: true });
+	await renderResource(fixture, { group: "compute", shell: true });
 	await expect.element(section().getByRole("switch")).toHaveLength(1);
 	await autoscaling().click();
 	await section().getByRole("button", { name: "Increase maximum replicas", exact: true }).click();
@@ -33,13 +34,13 @@ test("one scaling control updates every region, retains a failed draft and focus
 	const chosen = 65;
 	await expect.element(section().getByRole("group", { name: "Maximum replicas", exact: true })).toMatchTextContent("3");
 	await expect.element(section()).toMatchTextContent(`Adds replicas when average CPU stays above ${String(chosen)}%`);
-	await expect
-		.element(page.getByRole("region", { name: "Size per replica", exact: true }))
-		.toMatchTextContent("1–3 × (");
+	await expect.element(page.getByRole("region", { name: "Size", exact: true })).toMatchTextContent("1–3 × (");
+	await openGroup("Danger zone");
 	await expect
 		.element(page.getByRole("region", { name: "Danger zone", exact: true }))
 		.toMatchTextContent("Removes it from every region, along with its domains and variables.");
-	page.getByRole("region", { name: "General", exact: true }).element().scrollIntoView();
+	await openGroup("General");
+	await expect.element(page.getByRole("region", { name: "General", exact: true })).toBeVisible();
 	await save().click();
 	await expect.element(page.getByText("1 unsaved change", { exact: true })).toBeVisible();
 	await expect.element(section()).toMatchTextContent("Regions: Fixture rejected scaling.");
@@ -97,12 +98,13 @@ test("reverting autoscaling clears its draft and observability retries one multi
 			return { deploymentId: "saved" };
 		},
 	});
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "compute" });
 	await autoscaling().click();
 	target().element().focus();
 	await userEvent.keyboard("{ArrowLeft}");
 	await autoscaling().click();
 	await expect.element(discard()).not.toBeInTheDocument();
+	await openGroup("Environment");
 	const sdk = page.getByRole("switch", { name: "Configure SDK environment", exact: true });
 	await expect.element(sdk).toBeChecked();
 	sdk.element().focus();
@@ -145,7 +147,7 @@ test("off-step CPU targets stay unchanged and mixed regional scaling explains it
 			scalers: create(ScalersSchema, { enabled: true, cpuTarget: 72 }),
 		});
 	}
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "compute" });
 	await expect.element(target()).toHaveAttribute("aria-valuenow", "72");
 	await expect.element(section().getByText("72%", { exact: true })).toBeVisible();
 	await expect.element(discard()).not.toBeInTheDocument();
@@ -164,7 +166,7 @@ const sampling = () => page.getByRole("textbox", { name: "Trace sampling", exact
 test("trace sampling saves with the deployment, rejects out-of-range input and reverts", async () => {
 	const fixture = settingsFixture();
 	fixture.api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "saved" }) });
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "env" });
 	await expect.element(sampling()).toHaveValue("100");
 	await sampling().fill("101");
 	const observability = page.getByRole("region", { name: "Observability", exact: true });
@@ -190,7 +192,7 @@ test("trace sampling saves with the deployment, rejects out-of-range input and r
 test("trace sampling is read-only for a resource managed by loco.yaml", async () => {
 	const fixture = settingsFixture();
 	fixture.state.resource.partial = "app";
-	await renderResource(fixture);
+	await renderResource(fixture, { group: "env" });
 	await expect.element(page.getByRole("switch", { name: "Configure SDK environment", exact: true })).toBeDisabled();
 	await expect.element(sampling()).toBeDisabled();
 });

@@ -65,7 +65,7 @@ function SettingsPage({ onSave }: { onSave: (draft: SettingsDraft) => void }) {
 			regions={regions}
 			draft={draft}
 			base={base}
-			focus="settings"
+			focus="scaling"
 			canWrite
 			canDelete
 			canReadWorkspace={false}
@@ -77,6 +77,7 @@ function SettingsPage({ onSave }: { onSave: (draft: SettingsDraft) => void }) {
 			onSave={async (saved) => {
 				onSave(saved);
 				await Promise.resolve();
+				return {};
 			}}
 		/>
 	);

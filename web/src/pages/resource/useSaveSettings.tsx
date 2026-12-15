@@ -112,7 +112,14 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		}
 	};
 
-	const saveAll = async ({ resource, environmentId, regions, base, draft: raw, validate }: SaveRequest) => {
+	const saveAll = async ({
+		resource,
+		environmentId,
+		regions,
+		base,
+		draft: raw,
+		validate,
+	}: SaveRequest): Promise<Record<string, string>> => {
 		const resourceId = resource.id;
 		const configuration = resourceConfiguration(resource, environmentId);
 		const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
@@ -149,7 +156,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					title: withCode`Couldn't save ${resource.name}`,
 					message: getErrorMessage(err, "Failed to load its variables"),
 				});
-				return;
+				return {};
 			}
 		}
 		// The plan this save sends is the one validated here, before anything changes.
@@ -157,7 +164,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const [problem] = Object.values(validate(current?.env ?? {}, deploys.length > 0));
 		if (problem !== undefined) {
 			await onDone(raw, { tone: "bad", title: withCode`Couldn't save ${resource.name}`, message: problem });
-			return;
+			return {};
 		}
 
 		const name = draft.name?.trim();
@@ -219,7 +226,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 						title: withCode`${resource.name} changed since you opened it`,
 						message: "Showing its current regions and scaling. Make your region changes again.",
 					});
-					return;
+					return {};
 				}
 				failed("Regions", REGION_MAP_KEYS, err);
 			}
@@ -277,7 +284,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				),
 			});
 			setSaveErrors(sectionErrors);
-			return;
+			return sectionErrors;
 		}
 		const { rolling, stopping } =
 			targets === undefined ? { rolling: sent.flatMap((d) => d.regions), stopping: [] } : regionChanges(draft, base);
@@ -300,6 +307,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				</>
 			);
 		await onDone(next, { tone: "info", title: withCode`Saved ${renamed ? name : resource.name}`, message });
+		return {};
 	};
 
 	// Saving lasts until the page has reloaded what runs, so the next edit starts from it.
@@ -307,7 +315,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		setSaveErrors({});
 		setSaving(true);
 		try {
-			await saveAll(request);
+			return await saveAll(request);
 		} finally {
 			setSaving(false);
 		}

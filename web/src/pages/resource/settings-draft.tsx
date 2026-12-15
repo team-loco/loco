@@ -320,6 +320,28 @@ export function changeNames(draft: SettingsDraft, base: Baseline): string[] {
 	return names;
 }
 
+/** The draft keys that hold a change from the baseline, as the pending list counts them. */
+export function changedFields(draft: SettingsDraft, base: Baseline): ReadonlySet<keyof SettingsDraft> {
+	const next = resolved(draft, base);
+	const kept = effectiveDraft(draft, base);
+	const keys = new Set(
+		Object.entries(kept)
+			.filter(([, value]) => value !== undefined)
+			.map(([key]) => key as keyof SettingsDraft),
+	);
+	const scaled = Object.keys(draft.scaling ?? {}).some((r) => !sameScaling(next.scaling[r], base.scaling[r]));
+	const regionsChanged = Object.keys(next.regions).some((r) => next.regions[r] !== base.regions[r]);
+	if (next.restartPolicy !== "on-failure") keys.delete("maxRestarts");
+	if (!scaled) keys.delete("scaling");
+	if (!regionsChanged) keys.delete("regions");
+	if (!variablesChanged(draft)) {
+		keys.delete("added");
+		keys.delete("env");
+		keys.delete("removedEnv");
+	}
+	return keys;
+}
+
 /** The pending health check edit, named against the baseline it started from. */
 function healthChanges(draft: SettingsDraft, base: Baseline): string[] {
 	const edit = draft.health;
