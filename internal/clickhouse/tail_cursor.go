@@ -252,6 +252,9 @@ func (c *TailCursor) binder() (namedBinder, error) {
 	if err != nil {
 		return namedBinder{}, fmt.Errorf("encode tail watermarks: %w", err)
 	}
-	parameters := ch.Parameters{tailSeenParam: string(seenJSON), tailBelowParam: string(belowJSON)}
+	parameters := ch.Parameters{
+		tailSeenParam:  parameterEscaper.Replace(string(seenJSON)),
+		tailBelowParam: parameterEscaper.Replace(string(belowJSON)),
+	}
 	return namedBinder{parameters: parameters}, nil
 }

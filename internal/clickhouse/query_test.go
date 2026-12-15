@@ -79,7 +79,7 @@ func TestBuildLogsQueryKeepsWorkspaceScopeAndBindsFilterValues(t *testing.T) {
 
 func TestBuildTailLogQueryBindsEveryValueByName(t *testing.T) {
 	const search = "needle ? {tail_seen:String}"
-	query, parameters, err := buildTailLogQuery(LogQuery{
+	query, b, err := buildTailLogQuery(LogQuery{
 		WorkspaceID:   testWorkspaceID,
 		EnvironmentID: "env",
 		ResourceIDs:   []string{testResourceID},
@@ -101,21 +101,21 @@ func TestBuildTailLogQueryBindsEveryValueByName(t *testing.T) {
 	if strings.Contains(query, search) || strings.Contains(query, testWorkspaceID) {
 		t.Errorf("value interpolated into SQL: %s", query)
 	}
-	if got := parameters["tail_seen"]; got != `{"all/2":4}` {
+	if got := b.parameters["tail_seen"]; got != `{"all/2":4}` {
 		t.Errorf("tail_seen = %q", got)
 	}
-	if got := parameters["tail_below"]; got != `{"all":0}` {
+	if got := b.parameters["tail_below"]; got != `{"all":0}` {
 		t.Errorf("tail_below = %q", got)
 	}
 	for _, value := range []string{
 		testWorkspaceID, "needle", testUSPrefix, "loco.region", "app.loco.io/component", "1.5",
 	} {
 		var found bool
-		for _, got := range parameters {
+		for _, got := range b.parameters {
 			found = found || got == value
 		}
 		if !found {
-			t.Errorf("missing parameter %q: %v", value, parameters)
+			t.Errorf("missing parameter %q: %v", value, b.parameters)
 		}
 	}
 }

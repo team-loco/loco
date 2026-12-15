@@ -67,7 +67,7 @@ func (c *Client) QueryLogs(ctx context.Context, q LogQuery) (*observabilityv1.Qu
 	response := &observabilityv1.QueryLogsResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		page, err := c.queryLogPage(b.context(groupCtx), "QueryLogs", query, nil, q)
+		page, err := c.queryLogPage(b.context(groupCtx), "QueryLogs", query, q)
 		response.Entries, response.NextPageToken = page.entries, page.nextCursor
 		return err
 	})
@@ -99,10 +99,9 @@ func (c *Client) countLogs(ctx context.Context, q LogQuery) (int64, error) {
 func (c *Client) queryLogPage(
 	ctx context.Context,
 	summary, query string,
-	args []any,
 	q LogQuery,
 ) (logPage, error) {
-	rows, err := c.query(ctx, summary, query, args...)
+	rows, err := c.query(ctx, summary, query)
 	if err != nil {
 		return logPage{}, fmt.Errorf("clickhouse query: %w", err)
 	}
@@ -218,7 +217,11 @@ func (b namedBinder) str(value string) string {
 	return b.add(parameterEscaper.Replace(value), "{%s:String}")
 }
 
-var parameterEscaper = strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+var (
+	parameterEscaper = strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+	// arrayItemEscaper escapes a string inside the quotes of an array literal.
+	arrayItemEscaper = strings.NewReplacer(`\`, `\\`, "'", `\'`)
+)
 
 func (b namedBinder) strs(values []string) string {
 	return b.add(arrayLiteral(values), "{%s:Array(String)}")
@@ -245,7 +248,7 @@ func (b namedBinder) context(ctx context.Context) context.Context {
 func arrayLiteral(values []string) string {
 	quoted := make([]string, len(values))
 	for i, value := range values {
-		quoted[i] = "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(value) + "'"
+		quoted[i] = "'" + arrayItemEscaper.Replace(value) + "'"
 	}
 	return "[" + strings.Join(quoted, ",") + "]"
 }
