@@ -199,6 +199,32 @@ test("a tab that becomes visible refetches deployments after the new history pos
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
 });
 
+test("deployments refetch once a failed first history read succeeds on retry", async () => {
+	const { api } = drawerApi();
+	const first = api.hold<never>();
+	let reads = 0;
+	api.on(EventService, {
+		listEvents: async (request) => {
+			const boundaryRead = request.pageSize === 1 && request.types.length === 0 && !request.includeFacets;
+			if (boundaryRead && (reads += 1) === 1) return await first.response;
+			return { events: [], streamCursor: "boundary-9" };
+		},
+	});
+	await setup(api, "&activity=");
+	await expect.poll(() => reads).toBe(1);
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(0);
+	const before = api.requests(DeploymentService, "listDeployments").length;
+	vi.useFakeTimers({ toFake: ["setTimeout"] });
+	try {
+		first.fail(new ConnectError("unavailable", Code.Unavailable));
+		await vi.advanceTimersByTimeAsync(15_000);
+	} finally {
+		vi.useRealTimers();
+	}
+	await expect.poll(() => reads).toBe(2);
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
+});
+
 test("the activity drawer counts and lists the environment's problems from the server", async () => {
 	const { api } = drawerApi();
 	const problem = (resource: (typeof resources)[number], status: ResourceStatus, placementStatus: PlacementStatus) => ({

@@ -54,11 +54,13 @@ export function useDeployEvents(
 			abort = new AbortController();
 			const scope = { orgId, workspaceId, environmentId, readableResources: true };
 			let boundary = "";
+			let reads = 0;
 			void followEvents(
 				async function* (cursor, signal) {
 					if (boundary === "") {
+						const retried = reads++ > 0;
 						boundary = (await client.listEvents({ ...scope, pageSize: 1 }, { signal })).streamCursor;
-						if (catchUp) refetch([]);
+						if (catchUp || retried) refetch([]);
 					}
 					yield* client.streamEvents({ ...scope, types: DEPLOY_EVENT_TYPES, cursor: cursor || boundary }, { signal });
 				},
