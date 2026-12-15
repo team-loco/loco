@@ -133,6 +133,15 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	await expect.element(scoped).not.toBeInTheDocument();
 });
 
+test("the deploy stream resumes from the cursor of the history read, not from the browser clock", async () => {
+	const { api } = drawerApi();
+	api.on(EventService, { listEvents: () => ({ events: [], streamCursor: "boundary-7" }) });
+	await setup(api);
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+	expect(api.requests(EventService, "streamEvents")[0]).toMatchObject({ cursor: "boundary-7", environmentId: "env-1" });
+	expect(api.requests(EventService, "streamEvents")[0]!.startTime).toBeUndefined();
+});
+
 test("the activity drawer counts and lists the environment's problems from the server", async () => {
 	const { api } = drawerApi();
 	const problem = (resource: (typeof resources)[number], status: ResourceStatus, placementStatus: PlacementStatus) => ({

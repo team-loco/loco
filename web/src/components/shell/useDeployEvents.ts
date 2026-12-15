@@ -8,7 +8,6 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import { followEvents } from "@/lib/follow-events";
 import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
-import { msToTimestamp } from "@/lib/time";
 
 const DEPLOY_EVENT_TYPES = [
 	"deployment.created",
@@ -19,7 +18,7 @@ const DEPLOY_EVENT_TYPES = [
 	"resource.degraded",
 ];
 /**
- * Streams the environment's deployment events from `sinceMs` on while the tab is visible, and hands each batch to
+ * Streams the environment's deployment events, from the publication boundary of a first read, while the tab is visible, and hands each batch to
  * `onEvents`. Each batch refetches the deployment lists on screen and turns the result on, so the shell starts
  * reading deployments only once one changes; a new deployment also refetches the resource list, for its name, and the environment list, for which environments can be deleted.
  * A tab that becomes visible again streams from then on and refetches the deployments once to catch up.
@@ -28,7 +27,6 @@ export function useDeployEvents(
 	orgId: string | null,
 	workspaceId: string | null,
 	environmentId: string | undefined,
-	sinceMs: number,
 	onEvents: (events: readonly Event[]) => void,
 ): boolean {
 	const transport = useTransport();
@@ -51,23 +49,17 @@ export function useDeployEvents(
 			}
 		};
 		let abort: AbortController | null = null;
-		const open = (fromMs: number) => {
+		const open = () => {
 			abort = new AbortController();
-			const startTime = msToTimestamp(fromMs);
+			const scope = { orgId, workspaceId, environmentId, readableResources: true };
+			let boundary = "";
 			void followEvents(
-				(cursor, signal) =>
-					client.streamEvents(
-						{
-							orgId,
-							workspaceId,
-							environmentId,
-							startTime,
-							cursor,
-							types: DEPLOY_EVENT_TYPES,
-							readableResources: true,
-						},
-						{ signal },
-					),
+				async function* (cursor, signal) {
+					if (cursor === "" && boundary === "") {
+						boundary = (await client.listEvents({ ...scope, pageSize: 1 }, { signal })).streamCursor;
+					}
+					yield* client.streamEvents({ ...scope, types: DEPLOY_EVENT_TYPES, cursor: cursor || boundary }, { signal });
+				},
 				(events) => {
 					handle(events);
 					refetch(events);
@@ -86,15 +78,15 @@ export function useDeployEvents(
 				return;
 			}
 			if (abort !== null) return;
-			open(Date.now());
+			open();
 			refetch([]);
 		};
-		if (!document.hidden) open(sinceMs);
+		if (!document.hidden) open();
 		document.addEventListener("visibilitychange", onVisibility);
 		return () => {
 			close();
 			document.removeEventListener("visibilitychange", onVisibility);
 		};
-	}, [orgId, workspaceId, environmentId, sinceMs, transport, queryClient]);
+	}, [orgId, workspaceId, environmentId, transport, queryClient]);
 	return heard;
 }
