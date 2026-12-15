@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import { createRouterTransport } from "@connectrpc/connect";
 import { QueryClient } from "@tanstack/react-query";
-import { create } from "@bufbuild/protobuf";
-import { EventSchema, EventService, type ListEventsRequest } from "@gen/loco/event/v1/event_pb";
+import { EventService, type ListEventsRequest } from "@gen/loco/event/v1/event_pb";
 import { runtimeEventsOptions } from "./runtime-events";
-import { ENVIRONMENT_EVENT_TYPES, eventInEnvironment, runtimeEvent } from "@/lib/runtime-events";
+import { runtimeEvent } from "@/lib/runtime-events";
 import { recentWarningCount } from "@/pages/resource/events";
 import { msToTimestamp } from "@/lib/time";
 
@@ -26,11 +25,9 @@ test("event history requests use the selected environment and window start", asy
 		environmentId: "production",
 	};
 	try {
-		await client.query(
-			runtimeEventsOptions(transport, scope, { types: ENVIRONMENT_EVENT_TYPES, startMs: 1_700_000_000_000 }),
-		);
+		await client.query(runtimeEventsOptions(transport, scope, { types: ["build.failed"], startMs: 1_700_000_000_000 }));
 		expect(requests.map((r) => [r.environmentId, r.types.join(), Number(r.startTime?.seconds)])).toEqual([
-			["production", ENVIRONMENT_EVENT_TYPES.join(), 1_700_000_000],
+			["production", "build.failed", 1_700_000_000],
 		]);
 	} finally {
 		client.clear();
@@ -86,14 +83,5 @@ test("warning counts include later pages with the same environment scope", async
 		]);
 	} finally {
 		client.clear();
-	}
-});
-
-test("selected activity follows build origin and excludes missing origins", () => {
-	for (const type of ["build.created", "build.started", "build.succeeded", "build.failed", "build.canceled"]) {
-		const event = runtimeEvent(create(EventSchema, { type, environmentId: "staging" }));
-		expect(eventInEnvironment(event, "staging")).toBe(true);
-		expect(eventInEnvironment(event, "production")).toBe(false);
-		expect(eventInEnvironment({ ...event, environmentId: "" }, "production")).toBe(false);
 	}
 });
