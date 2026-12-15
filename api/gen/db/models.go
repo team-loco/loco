@@ -1543,6 +1543,7 @@ type ResourceRegionInput struct {
 	PlacementStatus    PlacementStatus `json:"placementStatus"`
 	DesiredReplicas    int32           `json:"desiredReplicas"`
 	Problem            []byte          `json:"problem"`
+	ProblemWarning     bool            `json:"problemWarning"`
 	Placed             bool            `json:"placed"`
 	PlacedDeploymentID *uuid.UUID      `json:"placedDeploymentId"`
 	ReadyReplicas      int32           `json:"readyReplicas"`

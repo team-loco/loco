@@ -57,7 +57,7 @@ const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     OFFSET 0
   ) s
   CROSS JOIN LATERAL (
-    SELECT region_problem(s.status, i.placement_status, (i.problem->>'warning')::boolean) AS severity
+    SELECT region_problem(s.status, i.placement_status, i.problem_warning) AS severity
     OFFSET 0
   ) p`
 
@@ -87,6 +87,7 @@ type regionStatusRow struct {
 	PlacementStatus      genDb.PlacementStatus `db:"placement_status"`
 	DesiredReplicas      int32                 `db:"desired_replicas"`
 	Problem              []byte                `db:"problem"`
+	ProblemWarning       bool                  `db:"problem_warning"`
 	Placed               bool                  `db:"placed"`
 	PlacedDeploymentID   *uuid.UUID            `db:"placed_deployment_id"`
 	ReadyReplicas        int32                 `db:"ready_replicas"`
