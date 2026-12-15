@@ -30,7 +30,7 @@ func TestDeploymentProtoPlacements(t *testing.T) {
 		{
 			ClusterID: cluster, Region: live, DesiredReplicas: 2, Status: genDb.PlacementStatusRunning,
 			Image: "nginx:1.27", StartedAt: &started, Revision: 3, Snapshot: snapshot,
-			PreviousDeploymentID: &previous, Live: true,
+			PreviousDeploymentID: previous, Live: true,
 			Observed: [][]byte{[]byte(`[{"name":"a"},{"name":"b"}]`), []byte(`[]`), []byte(`[{"name":"c"}]`)},
 		},
 		{

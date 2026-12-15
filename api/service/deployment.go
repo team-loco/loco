@@ -181,7 +181,7 @@ func deploymentProto(
 			CurrentRevision: region.Revision,
 			Live:            region.Live,
 		}
-		if region.PreviousDeploymentID != nil {
+		if region.PreviousDeploymentID != uuid.Nil {
 			placement.PreviousDeploymentId = region.PreviousDeploymentID.String()
 		}
 		if region.SupersededBy != nil {
