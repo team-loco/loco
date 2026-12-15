@@ -86,12 +86,7 @@ func TestTailLoopReturnsPromptlyWhenCanceledBetweenPolls(t *testing.T) {
 	time.AfterFunc(tailLoopCancelDelay, cancel)
 
 	start := time.Now()
-	err := server.tailLoop(
-		ctx,
-		tailQuery("", "", time.Now()),
-		chClient.NewTailLogCursor(time.Now()),
-		func(*observabilityv1.TailLogsResponse) error { return nil },
-	)
+	err := tailLoop(ctx, logPoll(server), func() error { return nil })
 	if err != nil {
 		t.Fatalf("canceled tail = %v, want nil", err)
 	}
@@ -118,7 +113,7 @@ func TestTailPollSendsPagesAsBatchesThatResumeFromTheirCursor(t *testing.T) {
 		batches = append(batches, response)
 		return nil
 	}
-	cursor := chClient.NewTailLogCursor(timestamp)
+	cursor := chClient.NewTailCursor(timestamp)
 	poll := func(ctx context.Context) (int, error) {
 		return server.pollTailLogs(ctx, tailQuery(tailTestWorkspace, tailTestEnvironment, timestamp), cursor, send)
 	}
@@ -139,7 +134,7 @@ func TestTailPollSendsPagesAsBatchesThatResumeFromTheirCursor(t *testing.T) {
 	expect(0)
 	insertLogs(t, client, timestamp, "same log", attrs, 1)
 	// A new tail resumed from the first batch's cursor sends the rest of the backlog and the new line.
-	cursor, err := chClient.DecodeTailLogCursor(batches[0].GetCursor(), time.Now())
+	cursor, err := chClient.DecodeTailCursor(batches[0].GetCursor(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +168,7 @@ func TestTailPollDeliversLateRecordsAcrossMerges(t *testing.T) {
 	now := time.Now().UTC()
 	since := now.Add(-time.Minute)
 	attrs := map[string]string{workspaceAttribute: tailTestWorkspace}
-	cursor := chClient.NewTailLogCursor(since)
+	cursor := chClient.NewTailCursor(since)
 	poll := func(want ...string) {
 		t.Helper()
 		var bodies []string
@@ -789,4 +784,81 @@ func logBodies(entries []*observabilityv1.LogEntry) []string {
 	}
 	slices.Sort(bodies)
 	return bodies
+}
+
+func TestTailTracesSendsEachTraceOnceWhateverOrderItsSpansArrive(t *testing.T) {
+	t.Parallel()
+	client := newTestClickHouse(t)
+	now := time.Now().UTC()
+	traceA, traceB := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	insert := func(at time.Time, trace, span, parent, name string) {
+		t.Helper()
+		batch, err := client.Conn().PrepareBatch(t.Context(),
+			"INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ParentSpanId, SpanName, ResourceAttributes)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		attrs := map[string]string{workspaceAttribute: tailTestWorkspace, retentionAttribute: "1"}
+		if err := batch.Append(at, trace, span, parent, name, attrs); err != nil {
+			t.Fatal(err)
+		}
+		if err := batch.Send(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newTail := func(cursor *chClient.TailCursor) *traceTail {
+		return &traceTail{
+			clickhouse: client, scope: &observabilityv1.Scope{WorkspaceId: tailTestWorkspace}, cursor: cursor,
+		}
+	}
+	var batches []*observabilityv1.TailTracesResponse
+	clock := now
+	// poll polls tail at the next tick, tailTraceHold after the last, and checks the roots it sends.
+	poll := func(tail *traceTail, want ...string) {
+		t.Helper()
+		clock = clock.Add(tailTraceHold)
+		var roots []string
+		_, err := tail.poll(t.Context(), clock, func(response *observabilityv1.TailTracesResponse) error {
+			batches = append(batches, response)
+			for _, summary := range response.GetSummaries() {
+				roots = append(roots, summary.GetTraceId()[:1]+" "+summary.GetRootSpanName())
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(roots, want) {
+			t.Fatalf("sent %q, want %q", roots, want)
+		}
+	}
+
+	tail := newTail(chClient.NewTailCursor(now.Add(-time.Hour)))
+	// A trace waits tailTraceHold after its first span, so its root stored a poll later still names it.
+	insert(now.Add(-2*time.Second), traceA, "000000000000000a", "0000000000000001", "query")
+	poll(tail)
+	insert(now.Add(-3*time.Second), traceA, "0000000000000001", "", "GET /a")
+	poll(tail, "a GET /a")
+	resumeAfterA := batches[0].GetCursor()
+
+	// A span of a trace already sent does not send it again; a trace stored minutes after it started
+	// is sent once its first span is stored.
+	insert(now.Add(-time.Second), traceA, "000000000000000b", "0000000000000001", "query")
+	insert(now.Add(-2*time.Minute), traceB, "0000000000000002", "", "GET /b")
+	poll(tail)
+	poll(tail, "b GET /b")
+	poll(tail)
+
+	resumed := newTail(mustDecodeTailCursor(t, resumeAfterA))
+	poll(resumed)
+	poll(resumed, "b GET /b")
+}
+
+func mustDecodeTailCursor(t *testing.T, value string) *chClient.TailCursor {
+	t.Helper()
+	cursor, err := chClient.DecodeTailCursor(value, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cursor
 }

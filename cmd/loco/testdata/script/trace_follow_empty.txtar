@@ -2,9 +2,10 @@
 fakeapi seed app
 
 exec loco trace list --follow &follow&
-fakeapi wait ListTraces 2
+fakeapi wait TailTraces
 fakeapi trace app 'GET /first'
-fakeapi wait ListTraces 4
+fakeapi drop-trace-tail
+fakeapi wait TailTraces 2
 kill -INT follow
 wait follow
 stdout -count=1 '^TRACE ID +START +ROOT SPAN '

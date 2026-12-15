@@ -123,8 +123,8 @@ func mustParse(t *testing.T, query string) logquery.Expr {
 	return expr
 }
 
-func tailTestCursor() *TailLogCursor {
-	cursor := NewTailLogCursor(time.Now())
+func tailTestCursor() *TailCursor {
+	cursor := NewTailCursor(time.Now())
 	cursor.Advance(tailPage("all", 2))
 	return cursor
 }

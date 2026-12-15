@@ -12,10 +12,15 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
+	"github.com/team-loco/loco/internal/rpcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const fakeTraceAge = 10 * time.Second
+const (
+	fakeTraceAge = 10 * time.Second
+	// fakeLateTraceAge is how long before it is stored a late trace started.
+	fakeLateTraceAge = 2 * time.Minute
+)
 
 // fakeMetrics is how a resource reports: whether it has 5xx responses, whether a second series
 // stopped reporting ten minutes ago, and whether it runs in two regions. Like the API, a query that
@@ -30,19 +35,50 @@ type fakeTraces struct {
 	summaries   []*observabilityv1.TraceSummary
 	spans       map[string][]*observabilityv1.TraceSpan
 	scopes      []*observabilityv1.Scope
+	// tailCursors holds the cursor of each TailTraces request.
+	tailCursors []string
+	// dropTail ends the open TailTraces stream with Unavailable after it sends what it has.
+	dropTail bool
+	// wake closes when a trace is stored or the tail is dropped.
+	wake chan struct{}
+}
+
+func (t *fakeTraces) notify() {
+	if t.wake != nil {
+		close(t.wake)
+	}
+	t.wake = make(chan struct{})
 }
 
 func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
 	switch args[0] {
-	case "trace":
-		requireArgs(ts, neg, args, 3, "fakeapi trace <service> <root span>")
+	case "trace", "late-trace":
+		requireArgs(ts, neg, args, 3, "fakeapi "+args[0]+" <service> <root span>")
 		api.mu.Lock()
 		defer api.mu.Unlock()
 		id, ok := api.platform.resourceID(args[1])
 		if !ok {
 			ts.Fatalf("fakeapi: no service %q", args[1])
 		}
-		api.platform.traces.add(id, args[2])
+		age := fakeTraceAge
+		if args[0] == "late-trace" {
+			age = fakeLateTraceAge
+		}
+		api.platform.traces.add(id, args[2], age)
+		api.platform.traces.notify()
+	case "drop-trace-tail":
+		requireArgs(ts, neg, args, 1, "fakeapi drop-trace-tail")
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		api.platform.traces.dropTail = true
+		api.platform.traces.notify()
+	case "trace-tail-cursors":
+		requireArgs(ts, neg, args, 2, "fakeapi trace-tail-cursors <cursors>")
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		if got := fmt.Sprint(api.platform.traces.tailCursors); got != args[1] {
+			ts.Fatalf("trace-tail-cursors = %s, want %s", got, args[1])
+		}
 	case "metrics":
 		if neg || len(args) < 2 {
 			ts.Fatalf("usage: fakeapi metrics <service> [errors] [stale] [regions] [stale]")
@@ -75,15 +111,14 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 	return true
 }
 
-// add records a trace of resourceID that started fakeTraceAge ago, old enough for --follow to
-// print: a root span with two children, the first stored twice with a child of its own and the
-// second failed.
-func (t *fakeTraces) add(resourceID, root string) {
+// add stores a trace of resourceID that started age ago: a root span with two children, the first
+// stored twice with a child of its own and the second failed.
+func (t *fakeTraces) add(resourceID, root string, age time.Duration) {
 	if t.spans == nil {
 		t.spans = map[string][]*observabilityv1.TraceSpan{}
 	}
 	traceID := fmt.Sprintf("%032x", len(t.summaries)+1)
-	start := time.Now().Add(-fakeTraceAge)
+	start := time.Now().Add(-age)
 	t.summaries = append(t.summaries, &observabilityv1.TraceSummary{
 		TraceId:       traceID,
 		RootSpanName:  root,
@@ -189,6 +224,69 @@ func (s *fakeProxyService) ListTraces(
 		next = strconv.Itoa(end)
 	}
 	return &observabilityv1.ListTracesResponse{Summaries: matched[offset:end], NextPageToken: next}, nil
+}
+
+// TailTraces sends the scope's traces in the order they were stored, from the request's cursor, or
+// from its start time.
+func (s *fakeProxyService) TailTraces(
+	ctx context.Context,
+	req *observabilityv1.TailTracesRequest,
+	stream observabilityv1connect.ObservabilityServiceTailTracesServerStream,
+) error {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	f := s.api
+	if _, _, err := f.authenticate(
+		connect.Spec{Procedure: observabilityv1connect.ObservabilityServiceTailTracesProcedure},
+		info.RequestHeader(),
+	); err != nil {
+		return err
+	}
+	position := 0
+	if req.GetCursor() != "" {
+		var err error
+		if position, err = strconv.Atoi(req.GetCursor()); err != nil {
+			return connect.NewError(connect.CodeInvalidArgument, err.Error())
+		}
+	}
+	f.mu.Lock()
+	traces := &f.platform.traces
+	traces.tailCursors = append(traces.tailCursors, req.GetCursor())
+	traces.scopes = append(traces.scopes, req.GetScope())
+	ids := f.platform.scopeResourceIDs(req.GetScope())
+	f.mu.Unlock()
+	for {
+		f.mu.Lock()
+		var matched []*observabilityv1.TraceSummary
+		for _, summary := range traces.summaries[position:] {
+			if slices.Contains(ids, summary.GetResourceId()) &&
+				strings.Contains(summary.GetRootSpanName(), req.GetQuery()) &&
+				!summary.GetStartTime().AsTime().Before(req.GetStartTime().AsTime()) {
+				matched = append(matched, summary)
+			}
+		}
+		position = len(traces.summaries)
+		drop, wake := traces.dropTail, traces.wake
+		traces.dropTail = false
+		if wake == nil {
+			traces.notify()
+			wake = traces.wake
+		}
+		f.mu.Unlock()
+		if len(matched) > 0 {
+			response := &observabilityv1.TailTracesResponse{Summaries: matched, Cursor: strconv.Itoa(position)}
+			if err := stream.Send(response); err != nil {
+				return err
+			}
+		}
+		if drop {
+			return rpcerr.New(connect.CodeUnavailable, errFakeStreamDropped)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-wake:
+		}
+	}
 }
 
 func (s *fakeProxyService) GetTrace(

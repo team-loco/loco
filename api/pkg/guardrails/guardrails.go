@@ -73,14 +73,15 @@ func ValidateRequestMetricsRequest(req *observabilityv1.QueryRequestMetricsReque
 
 // ValidateTailRequest validates a tail logs request.
 func ValidateTailRequest(req *observabilityv1.TailLogsRequest, now time.Time) error {
-	if err := ValidateScope(req.GetScope()); err != nil {
+	return ValidateTail(req.GetScope(), req.GetParams().GetStartTime(), now)
+}
+
+// ValidateTail validates a live tail's scope and start.
+func ValidateTail(scope *observabilityv1.Scope, start *timestamppb.Timestamp, now time.Time) error {
+	if err := ValidateScope(scope); err != nil {
 		return err
 	}
-	if req.GetParams().GetStartTime() == nil {
-		return nil
-	}
-	start := req.GetParams().GetStartTime().AsTime()
-	if start.After(now) {
+	if start != nil && start.AsTime().After(now) {
 		return errStartInFuture
 	}
 	return nil
