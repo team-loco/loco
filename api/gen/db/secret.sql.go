@@ -231,12 +231,14 @@ LEFT JOIN resource_domains dom
 LEFT JOIN buckets b
     ON b.resource_id = r.id AND b.environment_id = $1
 WHERE r.workspace_id = $2
+  AND ($3::uuid IS NULL OR r.id = $3)
 ORDER BY r.slug
 `
 
 type ListEnvironmentTargetsParams struct {
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	WorkspaceID   uuid.UUID `json:"workspaceId"`
+	EnvironmentID uuid.UUID  `json:"environmentId"`
+	WorkspaceID   uuid.UUID  `json:"workspaceId"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
 }
 
 type ListEnvironmentTargetsRow struct {
@@ -252,10 +254,11 @@ type ListEnvironmentTargetsRow struct {
 	BucketKeysCreatedAt *time.Time        `json:"bucketKeysCreatedAt"`
 }
 
-// Every resource of the workspace with what references to it read in the environment: its latest
-// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
+// Every resource of the workspace, or only resource_id when set, with what references to it read
+// in the environment: its latest deployment there that was not canceled, its domain there and, for
+// a bucket, its name and keys.
 func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error) {
-	rows, err := q.db.Query(ctx, listEnvironmentTargets, arg.EnvironmentID, arg.WorkspaceID)
+	rows, err := q.db.Query(ctx, listEnvironmentTargets, arg.EnvironmentID, arg.WorkspaceID, arg.ResourceID)
 	if err != nil {
 		return nil, err
 	}

@@ -3528,8 +3528,9 @@ func (x *GetResourceEnvResponse) GetEnv() map[string]string {
 type ListResourceOutputsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	// resource_id lists only that resource's outputs and needs read on that resource; without it
-	// the call lists every resource and needs read on the workspace.
+	// resource_id lists only that resource and needs read on it; without it the call lists every
+	// resource and needs read on the workspace. With it, only variables that reference nothing
+	// outside the resource are listed, and used_by stays empty.
 	ResourceId    string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

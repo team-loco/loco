@@ -3164,8 +3164,9 @@ export type ListResourceOutputsRequest = Message<"loco.resource.v1.ListResourceO
   environmentId: string;
 
   /**
-   * resource_id lists only that resource's outputs and needs read on that resource; without it
-   * the call lists every resource and needs read on the workspace.
+   * resource_id lists only that resource and needs read on it; without it the call lists every
+   * resource and needs read on the workspace. With it, only variables that reference nothing
+   * outside the resource are listed, and used_by stays empty.
    *
    * @generated from field: string resource_id = 2;
    */
@@ -3184,8 +3185,9 @@ export type ListResourceOutputsRequestJson = {
   environmentId?: string;
 
   /**
-   * resource_id lists only that resource's outputs and needs read on that resource; without it
-   * the call lists every resource and needs read on the workspace.
+   * resource_id lists only that resource and needs read on it; without it the call lists every
+   * resource and needs read on the workspace. With it, only variables that reference nothing
+   * outside the resource are listed, and used_by stays empty.
    *
    * @generated from field: string resource_id = 2;
    */

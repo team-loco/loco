@@ -320,8 +320,9 @@ type Querier interface {
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
-	// Every resource of the workspace with what references to it read in the environment: its latest
-	// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
+	// Every resource of the workspace, or only resource_id when set, with what references to it read
+	// in the environment: its latest deployment there that was not canceled, its domain there and, for
+	// a bucket, its name and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)

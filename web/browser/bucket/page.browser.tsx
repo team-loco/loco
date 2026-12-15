@@ -360,7 +360,7 @@ test("a limit that is not a size blocks saving", async () => {
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
 
-test("an emptied limit removes the bucket's own, without asking, and the platform's applies", async () => {
+test("an emptied limit removes the bucket's own and the platform's applies", async () => {
 	const fixture = bucketFixture({ maxSizeBytes: 10n * 2n ** 30n });
 	await renderBucket(fixture, "&tab=settings");
 	await sizeField().fill("");
@@ -375,6 +375,22 @@ test("an emptied limit removes the bucket's own, without asking, and the platfor
 	await expect
 		.element(page.getByText("no limit of its own; the platform's limit of 1 TiB applies", { exact: false }))
 		.toBeVisible();
+});
+
+test("removing a limit when the platform's is below what is stored warns first", async () => {
+	const fixture = bucketFixture({ maxSizeBytes: 10n * 2n ** 30n });
+	fixture.api.on(ConfigService, { getConfig: () => ({ bucketMaxSizeBytes: 2n * 2n ** 30n }) });
+	await renderBucket(fixture, "&tab=settings");
+	await sizeField().fill("");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	const dialog = page.getByRole("alertdialog");
+	await expect
+		.element(dialog.getByText("The bucket holds 3 GiB, more than the new limit of 2 GiB.", { exact: false }))
+		.toBeVisible();
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucketMaxSizeBytes).toBe(0n);
 });
 
 test("a limit above the platform's shows the API's refusal and keeps the edit", async () => {
@@ -496,6 +512,7 @@ test("the storage meter shows a loading state, not a missing limit, while the pl
 		sizeBytes: 3 * 2 ** 30,
 		objects: 10,
 		limitBytes: undefined,
+		platformLimitBytes: undefined,
 	};
 	await renderApp(<StorageMeter storage={storage} />, { api: new FakeApi() });
 	await expect.element(page.getByRole("status", { name: "Loading storage" })).toBeVisible();
@@ -538,6 +555,7 @@ test("the storage meter says it could not read the limit, not that there is none
 		sizeBytes: 3 * 2 ** 30,
 		objects: 10,
 		limitBytes: undefined,
+		platformLimitBytes: undefined,
 	};
 	await renderApp(<StorageMeter storage={storage} />, { api: new FakeApi() });
 	await expect.element(page.getByText("couldn't read the limit", { exact: false })).toBeVisible();

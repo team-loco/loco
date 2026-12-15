@@ -397,7 +397,7 @@ type secretUser struct {
 }
 
 func secretUsers(ctx context.Context, q genDb.Querier, env genDb.Environment) ([]secretUser, error) {
-	targets, err := listEnvironmentTargets(ctx, q, env.WorkspaceID, env.ID)
+	targets, err := listEnvironmentTargets(ctx, q, env.WorkspaceID, env.ID, nil)
 	if err != nil {
 		return nil, err
 	}

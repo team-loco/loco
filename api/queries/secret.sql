@@ -103,8 +103,9 @@ WHERE s.environment_id = sqlc.arg(environment_id)
   AND s.name = v.name;
 
 -- name: ListEnvironmentTargets :many
--- Every resource of the workspace with what references to it read in the environment: its latest
--- deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
+-- Every resource of the workspace, or only resource_id when set, with what references to it read
+-- in the environment: its latest deployment there that was not canceled, its domain there and, for
+-- a bucket, its name and keys.
 SELECT r.id, r.slug, r.type,
        d.spec AS deployment_spec,
        d.secret_env AS secret_env,
@@ -125,6 +126,7 @@ LEFT JOIN resource_domains dom
 LEFT JOIN buckets b
     ON b.resource_id = r.id AND b.environment_id = sqlc.arg(environment_id)
 WHERE r.workspace_id = sqlc.arg(workspace_id)
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR r.id = sqlc.narg(resource_id))
 ORDER BY r.slug;
 
 -- name: UpsertBucketSecret :execrows

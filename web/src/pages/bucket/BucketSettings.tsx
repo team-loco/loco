@@ -133,19 +133,18 @@ export function BucketSettingsView({
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
 	// What saving does to the objects stored now: rules that delete sooner, and a limit below what is stored.
-	// An emptied field sends 0, which removes the bucket's own limit; the platform's is never lower.
-	const typedLimit = sizeEdited ? typedBytes : null;
-	const newLimit = sizeEdited ? (typedBytes ?? 0n) : null;
+	// The limit in force once saved: the typed one, or the platform's when the field is emptied.
+	const newLimit = sizeEdited ? (typedBytes ?? storage.platformLimitBytes ?? null) : null;
 	const deletions =
 		rulesEdited && rulesProblem === null
 			? deletesSooner(configuredBucket(resource, environmentId)?.expiryRules ?? [], form.rules)
 			: [];
 	const stored = storage.sizeBytes;
-	const refusesWrites = holdsMoreThan(stored, typedLimit);
+	const refusesWrites = holdsMoreThan(stored, newLimit);
 	const consequences = refusesWrites
 		? [
 				...deletions,
-				`The bucket holds ${formatBinary(stored ?? 0)}, more than the new limit of ${formatBinary(Number(typedLimit))}. Writes are refused until objects are deleted.`,
+				`The bucket holds ${formatBinary(stored ?? 0)}, more than the new limit of ${formatBinary(Number(newLimit))}. Writes are refused until objects are deleted.`,
 			]
 		: deletions;
 
@@ -164,7 +163,7 @@ export function BucketSettingsView({
 							environmentId,
 							revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
 							...(rulesEdited ? { bucketExpiryRules: { rules: rulesToSpec(form.rules) } } : {}),
-							...(newLimit === null ? {} : { bucketMaxSizeBytes: newLimit }),
+							...(sizeEdited ? { bucketMaxSizeBytes: typedBytes ?? 0n } : {}),
 						}
 					: {}),
 			});

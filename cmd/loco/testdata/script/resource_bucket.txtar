@@ -20,6 +20,11 @@ stdout '^S3_SECRET_ACCESS_KEY=$'
 stderr '^S3_SECRET_ACCESS_KEY is hidden; pass --reveal to print it\.$'
 ! fakeapi bucket-revealed
 
+# a resource the environment does not hold says so instead of printing nothing.
+fakeapi resource web
+! exec loco resource outputs web
+stderr '(?i)web is not in environment production'
+
 exec loco resource outputs uploads --reveal
 stdout '^S3_SECRET_ACCESS_KEY=fake-bucket-revealed-value-000000000000$'
 ! stderr 'hidden'

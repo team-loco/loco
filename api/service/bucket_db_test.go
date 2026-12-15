@@ -427,9 +427,22 @@ func TestBucketOutputsKeepTheSecretKeyOutOfPlainValues(t *testing.T) {
 	}
 }
 
-func TestBucketOutputsNeedReadOnlyTheBucket(t *testing.T) {
+func TestOneResourcesOutputsNeedReadOnThatResourceAndHoldOnlyWhatItProvides(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
+	secrets := NewSecretServer(b.pool, b.queries, b.provider, testSecretConfig(), limits.Defaults())
+	if _, err := secrets.SetSecrets(b.as(t, genDb.ScopeWrite), &secretv1.SetSecretsRequest{
+		EnvironmentId: b.envID.String(), Values: map[string]string{"API_TOKEN": plaintextValue},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.deployConsumer(t, genDb.ScopeWrite, map[string]string{
+		consumerKeyVar: ref(testBucketSlug, varref.S3AccessKeyID),
+		"TOKEN":        varref.Ref{Source: varref.Secrets, Key: "API_TOKEN"}.String(),
+		"GREETING":     "hello",
+	}); err != nil {
+		t.Fatalf("deploy a consumer: %v", err)
+	}
 	reader := func(resourceID uuid.UUID) context.Context {
 		return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 			UserID: b.userID,
@@ -439,37 +452,82 @@ func TestBucketOutputsNeedReadOnlyTheBucket(t *testing.T) {
 			ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
 		})
 	}
-	list := func(ctx context.Context, resourceID uuid.UUID) (*resourcev1.ListResourceOutputsResponse, error) {
-		return b.resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{
-			EnvironmentId: b.envID.String(), ResourceId: resourceID.String(),
+	list := func(ctx context.Context, environmentID, resourceID uuid.UUID) (*resourcev1.ResourceOutputs, error) {
+		listed, err := b.resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{
+			EnvironmentId: environmentID.String(), ResourceId: resourceID.String(),
 		})
+		if err != nil {
+			return nil, err
+		}
+		if len(listed.GetResources()) != 1 || listed.GetResources()[0].GetResourceId() != resourceID.String() {
+			t.Fatalf("outputs = %v, want %s alone", listed.GetResources(), resourceID)
+		}
+		return listed.GetResources()[0], nil
+	}
+	keys := func(outputs *resourcev1.ResourceOutputs) []string {
+		var names []string
+		for _, output := range outputs.GetOutputs() {
+			if !output.GetBuiltIn() {
+				names = append(names, output.GetKey())
+			}
+		}
+		return names
 	}
 
-	listed, err := list(reader(b.bucketID), b.bucketID)
+	whole, err := b.resources.ListResourceOutputs(b.as(t, genDb.ScopeRead), &resourcev1.ListResourceOutputsRequest{
+		EnvironmentId: b.envID.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, resource := range whole.GetResources() {
+		if resource.GetResourceId() == b.bucketID.String() && len(resource.GetUsedBy()) == 0 {
+			t.Fatal("the workspace listing names no user of the bucket; the consumer did not deploy")
+		}
+	}
+
+	bucket, err := list(reader(b.bucketID), b.envID, b.bucketID)
 	if err != nil {
 		t.Fatalf("list the bucket's outputs with read on it: %v", err)
 	}
-	if got := listed.GetResources(); len(got) != 1 || got[0].GetResourceId() != b.bucketID.String() ||
-		len(got[0].GetOutputs()) == 0 {
-		t.Fatalf("outputs = %v, want the bucket's alone", got)
+	if len(bucket.GetOutputs()) == 0 || len(bucket.GetUsedBy()) != 0 {
+		t.Fatalf("bucket outputs %v used by %v, want its outputs and no user", bucket.GetOutputs(), bucket.GetUsedBy())
 	}
+	service, err := list(reader(b.resourceID), b.envID, b.resourceID)
+	if err != nil {
+		t.Fatalf("list the service's outputs with read on it: %v", err)
+	}
+	if got := keys(service); !slices.Equal(got, []string{"GREETING"}) {
+		t.Fatalf("service variables = %v, want GREETING alone, without values from the bucket or a secret", got)
+	}
+
 	if _, err = b.resources.ListResourceOutputs(reader(b.bucketID), &resourcev1.ListResourceOutputsRequest{
 		EnvironmentId: b.envID.String(),
 	}); err == nil {
 		t.Fatal("listed every resource's outputs with read on one bucket")
 	}
-	if _, err = list(reader(b.resourceID), b.bucketID); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err = list(reader(b.resourceID), b.envID, b.bucketID); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("list the bucket's outputs with read on another resource: %v, want PermissionDenied", err)
 	}
-	other := newBucketFixture(t)
-	if _, err = b.resources.ListResourceOutputs(reader(b.bucketID), &resourcev1.ListResourceOutputsRequest{
-		EnvironmentId: other.envID.String(), ResourceId: b.bucketID.String(),
-	}); !errors.Is(err, ErrEnvironmentNotFound) {
-		t.Fatalf(
-			"list the bucket's outputs in another workspace's environment: %v, want %v",
-			err,
-			ErrEnvironmentNotFound,
-		)
+	missing := uuid.New()
+	if _, err = list(reader(missing), b.envID, missing); !errors.Is(err, ErrResourceNotFound) {
+		t.Fatalf("list a resource that does not exist: %v, want %v", err, ErrResourceNotFound)
+	}
+	deleted, err := b.createBucket(t, "old", &deploymentv1.BucketSpec{Region: testRegion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.resources.DeleteResource(b.as(t, genDb.ScopeAdmin), &resourcev1.DeleteResourceRequest{
+		ResourceId: deleted.String(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = list(reader(deleted), b.envID, deleted); !errors.Is(err, ErrResourceNotFound) {
+		t.Fatalf("list a deleted bucket: %v, want %v", err, ErrResourceNotFound)
+	}
+	elsewhere := b.tenant.resource(t, b.tenant.workspace(t, "other"), "elsewhere", &resourcev1.ServiceSpec{})
+	if _, err = list(reader(elsewhere), b.envID, elsewhere); !errors.Is(err, ErrResourceNotFound) {
+		t.Fatalf("list another workspace's resource in this environment: %v, want %v", err, ErrResourceNotFound)
 	}
 }
 

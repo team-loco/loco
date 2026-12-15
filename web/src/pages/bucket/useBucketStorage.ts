@@ -18,6 +18,8 @@ export interface BucketStorage {
 	limitBytes: bigint | undefined;
 	/** Whether the platform's limit, needed when the bucket has none of its own, is loading. */
 	limitLoading: boolean;
+	/** The platform's limit, which a bucket without its own takes; undefined until read. */
+	platformLimitBytes: bigint | undefined;
 }
 
 /** The bucket's stored size and object count from its usage gauges, and the size limit in force. */
@@ -36,12 +38,14 @@ export function useBucketStorage(resource: Resource, environmentId: string): Buc
 		),
 	});
 	const own = configuredBucket(resource, environmentId)?.maxSizeBytes;
-	const config = useQuery(getConfig, {}, { enabled: own === undefined });
+	const config = useQuery(getConfig, {});
+	const platform = config.data?.bucketMaxSizeBytes;
 	return {
 		loading: size?.isLoading === true || objects?.isLoading === true,
 		sizeBytes: latestGauge(size?.data),
 		objects: latestGauge(objects?.data),
-		limitBytes: own ?? config.data?.bucketMaxSizeBytes,
+		limitBytes: own ?? platform,
 		limitLoading: own === undefined && config.isPending,
+		platformLimitBytes: platform,
 	};
 }

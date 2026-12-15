@@ -34,19 +34,24 @@ type environmentTarget struct {
 	keysCreatedAt *time.Time
 }
 
-// listEnvironmentTargets reads every resource of the workspace with its latest deployment in the
-// environment.
+// listEnvironmentTargets reads every resource of the workspace, or only resourceID when it is not
+// nil, with its latest deployment in the environment. A resourceID outside the workspace returns
+// ErrResourceNotFound.
 func listEnvironmentTargets(
 	ctx context.Context,
 	q genDb.Querier,
 	workspaceID uuid.UUID,
 	environmentID uuid.UUID,
+	resourceID *uuid.UUID,
 ) ([]environmentTarget, error) {
 	rows, err := q.ListEnvironmentTargets(ctx, genDb.ListEnvironmentTargetsParams{
-		WorkspaceID: workspaceID, EnvironmentID: environmentID,
+		WorkspaceID: workspaceID, EnvironmentID: environmentID, ResourceID: resourceID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list environment targets: %w", err)
+	}
+	if resourceID != nil && len(rows) == 0 {
+		return nil, ErrResourceNotFound
 	}
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
@@ -121,7 +126,7 @@ func loadVariableReferences(
 	workspaceID uuid.UUID,
 	environmentID uuid.UUID,
 ) (variableReferences, error) {
-	targets, err := listEnvironmentTargets(ctx, q, workspaceID, environmentID)
+	targets, err := listEnvironmentTargets(ctx, q, workspaceID, environmentID, nil)
 	if err != nil {
 		return variableReferences{}, err
 	}

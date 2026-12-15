@@ -112,10 +112,10 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("list outputs: %w", err)
 			}
-			var outputs []*resourcev1.ResourceOutput
-			if resources := listed.GetResources(); len(resources) > 0 {
-				outputs = resources[0].GetOutputs()
+			if len(listed.GetResources()) == 0 {
+				return fmt.Errorf("%s is not in environment %s", name, t.Environment.GetSlug())
 			}
+			outputs := listed.GetResources()[0].GetOutputs()
 			secret := ""
 			if reveal {
 				keys, revealErr := t.Clients.Resource.RevealBucketKeys(ctx, &resourcev1.RevealBucketKeysRequest{
