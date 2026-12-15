@@ -118,6 +118,8 @@ test("portRangeError accepts 1 through 65535 and rejects the rest", () => {
 test("validateForm rejects a port outside 1 through 65535", () => {
 	expect(validateForm({ ...form, port: "70000" }, "available", 10).port).toBe("Use a port from 1 to 65535");
 	expect(validateForm({ ...form, port: "0" }, "available", 10).port).toBe("Use a port from 1 to 65535");
+	expect(validateForm({ ...form, command: [""] }, "available", 10).command).toBe("A command entry can't be empty");
+	expect(validateForm({ ...form, args: [""] }, "available", 10).command).toBeNull();
 	expect(firstError(validateForm({ ...form, port: "0" }, "available", 10))).toBe("Use a port from 1 to 65535");
 });
 

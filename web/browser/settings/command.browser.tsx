@@ -12,10 +12,10 @@ import {
 	field,
 	discard,
 	saveAndWait,
+	save,
+	shown,
+	addTo,
 } from "./settings-fixture";
-
-const shown = (group: string) => page.getByRole("group", { name: group, exact: true });
-const addTo = (group: string) => shown(group).getByRole("button", { name: "Add" });
 
 test("command overrides save as entries, reconcile from the snapshot, revert and clear", async () => {
 	const { api } = await renderSettings(settingsFixture({ command: true }));
@@ -69,6 +69,23 @@ test("a multi-line argument and an empty argument save exactly as typed", async 
 	});
 	await expect.element(field("Arguments 2")).toHaveValue("echo one\necho two");
 	await expect.element(field("Arguments 3")).toHaveValue("");
+});
+
+test("an empty command entry is refused before any request, an empty argument is not", async () => {
+	const { api } = await renderSettings(settingsFixture());
+	await addTo("Command").click();
+	await expect.element(page.getByText("A command entry can't be empty", { exact: true })).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("A command entry can't be empty", { exact: true })).toBeVisible();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	await addTo("Arguments").click();
+	await field("Command 1").fill("/serve");
+	await expect.element(page.getByText("A command entry can't be empty", { exact: true })).not.toBeInTheDocument();
+	await saveAndWait();
+	expect(api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec).toMatchObject({
+		case: "service",
+		value: { command: ["/serve"], args: [""] },
+	});
 });
 
 test("editing one argument leaves the others as they were", async () => {

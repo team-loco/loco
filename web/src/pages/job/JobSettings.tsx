@@ -354,6 +354,7 @@ export function JobSettingsView({
 						<CommandFields
 							defaults={imageEdited ? imageCheck.defaults : build}
 							value={form}
+							errors={errors}
 							disabled={disabled}
 							onChange={patch}
 						/>

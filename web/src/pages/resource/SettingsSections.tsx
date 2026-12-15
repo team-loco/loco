@@ -147,6 +147,7 @@ export function ImageSection({ draft, base, errors, locked, describedBy, onChang
 export function CommandSection({
 	draft,
 	base,
+	errors,
 	locked,
 	describedBy,
 	onChange,
@@ -167,6 +168,7 @@ export function CommandSection({
 			<CommandFields
 				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
 				defaults={defaults}
+				errors={{ command: errors.command }}
 				disabled={locked}
 				describedBy={describedBy}
 				onChange={onChange}

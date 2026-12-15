@@ -738,6 +738,7 @@ function ServiceForm({
 				onTry();
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
+				if (errors.command !== null) onCommandOpen(true);
 				if (blocker !== null || isPending || finished) return;
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
@@ -1005,6 +1006,7 @@ function ServiceForm({
 						value={form}
 						open={commandOpen}
 						apiError={apiError}
+						formError={errors.command}
 						onOpenChange={onCommandOpen}
 						onChange={set}
 					/>
@@ -1249,12 +1251,14 @@ function CommandSection({
 	value,
 	open,
 	apiError,
+	formError,
 	onOpenChange,
 	onChange,
 }: {
 	value: CommandValue;
 	open: boolean;
 	apiError: (field: ApiField) => string | null;
+	formError: string | null;
 	onOpenChange: (open: boolean) => void;
 	onChange: (patch: Partial<CommandValue>) => void;
 }) {
@@ -1262,7 +1266,7 @@ function CommandSection({
 		<CollapsibleRow title="Start command" summary={commandSummary(value)} open={open} onOpenChange={onOpenChange}>
 			<CommandFields
 				value={value}
-				errors={{ command: apiError("command"), args: apiError("args") }}
+				errors={{ command: formError ?? apiError("command"), args: apiError("args") }}
 				onChange={onChange}
 			/>
 		</CollapsibleRow>

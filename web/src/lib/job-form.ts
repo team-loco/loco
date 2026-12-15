@@ -2,7 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { BuildSourceSchema } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { scheduleError } from "@/lib/job";
-import { envVars, type EnvRow } from "@/lib/new-resource";
+import { commandError, envVars, type EnvRow } from "@/lib/new-resource";
 
 /** The job fields a form edits, as typed. */
 export interface JobSettings {
@@ -32,12 +32,15 @@ function wholeNumberError(text: string, min: number, max: number, label: string)
 	return n >= min && n <= max ? null : `${label} is between ${min.toString()} and ${max.toString()}.`;
 }
 
-export type JobSettingsErrors = Partial<Record<"schedule" | "regions" | "retries" | "timeoutSeconds", string>>;
+export type JobSettingsErrors = Partial<
+	Record<"schedule" | "regions" | "retries" | "timeoutSeconds" | "command", string>
+>;
 
 export function jobSettingsErrors(settings: JobSettings, limits: JobLimits): JobSettingsErrors {
 	const errors: JobSettingsErrors = {};
 	const entries: [keyof JobSettingsErrors, string | null][] = [
 		["schedule", scheduleError(settings.schedule)],
+		["command", commandError(settings.command)],
 		["regions", settings.regions.length === 0 ? "Choose at least one region." : null],
 		["retries", wholeNumberError(settings.retries, 0, limits.maxRetries, "Retries")],
 		["timeoutSeconds", wholeNumberError(settings.timeoutSeconds, 1, limits.maxTimeoutSeconds, "Time limit")],

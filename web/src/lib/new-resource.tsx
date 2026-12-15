@@ -60,6 +60,7 @@ export interface FormErrors {
 	scaling: string | null;
 	healthPath: string | null;
 	healthTimeout: string | null;
+	command: string | null;
 }
 
 export type ApiField =
@@ -68,6 +69,11 @@ export type ApiField =
 export interface ApiFieldError {
 	field: ApiField;
 	message: string;
+}
+
+/** The error for a command with an empty entry; the API accepts empty arguments but not an empty command entry. */
+export function commandError(command: readonly string[]): string | null {
+	return command.includes("") ? "A command entry can't be empty" : null;
 }
 
 /** Whether two command or args lists hold the same entries in the same positions. */
@@ -176,6 +182,7 @@ export function validateForm(
 		scaling: scalingError(form, replicaLimit),
 		healthPath: form.health.enabled && form.health.path.trim() === "" ? "Needs a path" : null,
 		healthTimeout: !checksHealth(form.health) ? null : healthTimeoutError(form.health.interval, form.health.timeout),
+		command: commandError(form.command),
 	};
 }
 
@@ -235,6 +242,7 @@ export function firstError(errors: FormErrors): ReactNode {
 		errors.scaling,
 		errors.healthPath,
 		errors.healthTimeout,
+		errors.command,
 	];
 	return ordered.find((e) => e !== null) ?? null;
 }

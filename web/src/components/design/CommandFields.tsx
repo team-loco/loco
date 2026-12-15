@@ -1,4 +1,5 @@
 import { PlusIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { BuildSource } from "@gen/loco/deployment/v1/deployment_pb";
 import { Button } from "./Button";
@@ -22,7 +23,7 @@ export function CommandFields({
 }: {
 	value: CommandValue;
 	defaults?: CommandDefaults | undefined;
-	errors?: Partial<Record<keyof CommandValue, string | null>>;
+	errors?: Partial<Record<keyof CommandValue, ReactNode>>;
 	disabled?: boolean;
 	describedBy?: string | undefined;
 	onChange: (patch: Partial<CommandValue>) => void;

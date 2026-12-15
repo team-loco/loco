@@ -24,6 +24,7 @@ import {
 	IMAGE_RE,
 	type HealthForm,
 	healthCheckSpec,
+	commandError,
 	sameEntries,
 	healthTimeoutError,
 	portRangeError,
@@ -379,6 +380,7 @@ export const LIVE_ERROR_KEYS = [
 	"maxRestarts",
 	"deployTimeout",
 	"traceSampling",
+	"command",
 ] as const;
 
 function percent(value: string): boolean {
@@ -401,6 +403,8 @@ export function validateDraft(
 ): DraftErrors {
 	const next = resolved(draft, base);
 	const errors: DraftErrors = {};
+	const commandProblem = commandError(next.command);
+	if (commandProblem !== null) errors.command = commandProblem;
 	for (const [region, scaling] of Object.entries(draft.scaling ?? {})) {
 		const error = scalingError(scaling, replicaLimit);
 		if (error !== null) errors[`scaling.${region}`] = error;

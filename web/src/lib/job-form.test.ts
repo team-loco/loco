@@ -19,6 +19,10 @@ const valid: JobSettings = {
 describe("jobSettingsErrors", () => {
 	test("accepts scheduled and manual forms", () => {
 		expect(jobSettingsErrors(valid, limits)).toEqual({});
+		expect(jobSettingsErrors({ ...valid, command: ["/run", ""] }, limits)).toEqual({
+			command: "A command entry can't be empty",
+		});
+		expect(jobSettingsErrors({ ...valid, args: [""] }, limits)).toEqual({});
 		expect(jobSettingsErrors({ ...valid, schedule: "" }, limits)).toEqual({});
 	});
 
