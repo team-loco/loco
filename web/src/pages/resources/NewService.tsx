@@ -627,6 +627,11 @@ export function DrawerSection({
 	);
 }
 
+function sourceSummary({ repository, branch }: SourceForm): string {
+	if (repository === "") return "Choose a repository";
+	return branch === "" ? repository : `${repository} on ${branch}`;
+}
+
 function defaultHealth(defaults: DefaultServiceConfig): HealthForm {
 	const hc = defaults.healthCheck;
 	const num = (n: number | undefined) => (n === undefined || n === 0 ? "" : n.toString());
@@ -718,6 +723,7 @@ function ServiceForm({
 	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
 	const errors = validateForm(form, check.state, sizes.replicas?.max ?? Number.POSITIVE_INFINITY);
+	const [sourceOpen, setSourceOpen] = useState(errors.source !== null);
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
 	const apiError = (field: ApiField) => (deployError?.field?.field === field ? deployError.field.message : null);
 	const subdomainError =
@@ -736,6 +742,7 @@ function ServiceForm({
 			onSubmit={(e) => {
 				e.preventDefault();
 				onTry();
+				if (errors.source !== null) setSourceOpen(true);
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
@@ -746,6 +753,7 @@ function ServiceForm({
 						return;
 					}
 					const field = error?.field?.field;
+					if (error?.atSource === true) setSourceOpen(true);
 					if (field !== undefined && COMMAND_FIELDS.has(field)) onCommandOpen(true);
 					if (field === "replicas") setScalingOpen(true);
 					if (field === "cpu" || field === "memory") setSizeOpen(true);
@@ -761,7 +769,12 @@ function ServiceForm({
 					</div>
 				)}
 				{edits.source !== undefined ? (
-					<DrawerSection title="Repository">
+					<CollapsibleRow
+						title="Repository"
+						summary={sourceSummary(edits.source)}
+						open={sourceOpen}
+						onOpenChange={setSourceOpen}
+					>
 						<SourceFields
 							orgId={orgId}
 							workspaceId={env.workspaceId}
@@ -772,7 +785,7 @@ function ServiceForm({
 								if (edits.source !== undefined) set({ source: { ...edits.source, ...patch } });
 							}}
 						/>
-					</DrawerSection>
+					</CollapsibleRow>
 				) : (
 					<div>
 						<Field

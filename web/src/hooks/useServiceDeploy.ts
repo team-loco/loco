@@ -33,6 +33,8 @@ import {
 export interface DeployError {
 	message: string;
 	field: ApiFieldError | null;
+	/** The attempt stopped while saving the repository, which is still editable. */
+	atSource?: boolean;
 }
 
 function sizing(form: NewResourceForm, defaults: DefaultServiceConfig) {
@@ -238,7 +240,10 @@ export function useServiceDeploy(
 				done.buildId === undefined
 					? `Couldn't ${step}: ${reason}${unconfirmed}`
 					: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
-			return { error: { message, field: apiFieldError(err) }, resourceId: done.resourceId };
+			return {
+				error: { message, field: apiFieldError(err), atSource: step === "save the repository" },
+				resourceId: done.resourceId,
+			};
 		}
 	};
 
