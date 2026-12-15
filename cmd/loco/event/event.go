@@ -270,9 +270,8 @@ func streamRequest(list *eventv1.ListEventsRequest, cursor string) *eventv1.Stre
 type stream struct {
 	client eventv1connect.EventServiceClient
 	req    *eventv1.StreamEventsRequest
-	// seen holds the IDs history printed that the stream has not sent yet. History can show an event
-	// the API publishes after the cursor, and the stream sends each event once, so each ID is dropped
-	// when its event arrives.
+	// seen holds the IDs of history events the stream has not sent yet; each is dropped when its event
+	// arrives.
 	seen map[string]bool
 	out  *printer
 }
