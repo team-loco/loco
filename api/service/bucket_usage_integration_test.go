@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -10,7 +11,9 @@ import (
 	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/systemtenant"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -23,6 +26,7 @@ const gatewayPathAttribute = "path"
 type bucketUsage struct {
 	*bucketFixture
 	server *ObservabilityServer
+	store  *chClient.Client
 	start  time.Time
 }
 
@@ -33,20 +37,11 @@ func newBucketUsage(t *testing.T) *bucketUsage {
 	u := &bucketUsage{
 		bucketFixture: b,
 		server:        NewObservabilityServer(store, authz.New(b.queries), b.queries, observabilityTestConfig),
+		store:         store,
 		start:         time.Now().Add(-time.Minute).Truncate(time.Minute),
 	}
-	// The gateway's shared S3 route writes records with no workspace and the bucket's name as resource.
 	for _, name := range []string{b.name, b.name, "unrelated"} {
-		gateway := map[string]string{
-			resourceAttribute: name, retentionAttribute: "1", testTelemetryRegionAttribute: testRegion,
-			"loco.platform.component": "loco-gateway",
-		}
-		logs := map[string]string{gatewayPathAttribute: "/a.png", "duration": "12", "response_code": "200"}
-		if err := store.Conn().Exec(t.Context(),
-			"INSERT INTO otel_logs (Timestamp,ResourceAttributes,LogAttributes) VALUES (?,?,?)", u.start, gateway, logs,
-		); err != nil {
-			t.Fatal(err)
-		}
+		u.gatewayLog(t, name)
 	}
 	system := map[string]string{
 		workspaceAttribute: systemtenant.WorkspaceID, retentionAttribute: "1", testTelemetryRegionAttribute: testRegion,
@@ -60,6 +55,22 @@ func newBucketUsage(t *testing.T) *bucketUsage {
 		}
 	}
 	return u
+}
+
+// gatewayLog records one request the gateway's shared S3 route served, which it files with no
+// workspace and the bucket's name as resource.
+func (u *bucketUsage) gatewayLog(t *testing.T, name string) {
+	t.Helper()
+	gateway := map[string]string{
+		resourceAttribute: name, retentionAttribute: "1", testTelemetryRegionAttribute: testRegion,
+		"loco.platform.component": "loco-gateway",
+	}
+	logs := map[string]string{gatewayPathAttribute: "/a.png", "duration": "12", "response_code": "200"}
+	if err := u.store.Conn().Exec(t.Context(),
+		"INSERT INTO otel_logs (Timestamp,ResourceAttributes,LogAttributes) VALUES (?,?,?)", u.start, gateway, logs,
+	); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (u *bucketUsage) requests(
@@ -327,5 +338,54 @@ func TestWorkspaceWideReadsIncludeBucketRecords(t *testing.T) {
 	})
 	if err != nil || len(logs.GetEntries()) != 0 {
 		t.Fatalf("another workspace's logs = %v (%v), want none", logs.GetEntries(), err)
+	}
+}
+
+func TestUnfilteredReadsKeepEachEnvironmentsBuckets(t *testing.T) {
+	t.Parallel()
+	u := newBucketUsage(t)
+	staging := u.addStagingEnvironment(t)
+	created, err := u.resources.CreateResource(u.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
+		WorkspaceId: u.workspaceID(t).String(), Name: "archive", Type: resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+		EnvironmentId: staging.String(),
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{
+			Bucket: &deploymentv1.BucketSpec{Region: testRegion},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("create the staging bucket: %v", err)
+	}
+	archive := uuid.MustParse(created.GetResourceId())
+	bucket, err := u.queries.GetBucket(t.Context(), genDb.GetBucketParams{ResourceID: archive, EnvironmentID: staging})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.gatewayLog(t, bucket.BucketName)
+
+	counts := func(environmentID string) map[string]uint64 {
+		t.Helper()
+		histogram, err := u.server.QueryLogBuckets(u.as(t, genDb.ScopeRead), &observabilityv1.QueryLogBucketsRequest{
+			Scope: &observabilityv1.Scope{WorkspaceId: u.workspaceID(t).String(), EnvironmentId: environmentID},
+			Params: &observabilityv1.QueryLogBucketsParams{
+				StartTime: timestamppb.New(u.start), EndTime: timestamppb.New(u.start.Add(time.Minute)),
+				IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_RESOURCE,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := map[string]uint64{}
+		for _, bucket := range histogram.GetBuckets() {
+			lines[bucket.GetResourceId()] += bucket.GetCount()
+		}
+		return lines
+	}
+	production := map[string]uint64{u.bucketID.String(): 2}
+	if got := counts(u.envID.String()); !maps.Equal(got, production) {
+		t.Fatalf("production log lines by resource = %v, want only its bucket's %v", got, production)
+	}
+	every := map[string]uint64{u.bucketID.String(): 2, archive.String(): 1}
+	if got := counts(""); !maps.Equal(got, every) {
+		t.Fatalf("workspace log lines by resource = %v, want both environments' buckets %v", got, every)
 	}
 }
