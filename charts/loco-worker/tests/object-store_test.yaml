@@ -25,7 +25,7 @@ tests:
           content: {name: LOCO_OBJECT_STORE_ENDPOINT, value: "http://loco-object-store.loco-system.svc:9000"}
         template: templates/controller/deployment.yaml
 
-  - it: forms a four-node pool that starts together and spreads across nodes
+  - it: forms a four-node pool that starts together with one pod per node
     template: templates/object-store.yaml
     documentSelector: {path: kind, value: StatefulSet}
     asserts:
@@ -41,12 +41,10 @@ tests:
             name: RUSTFS_VOLUMES
             value: http://loco-object-store-{0...3}.loco-object-store-nodes.loco-system.svc.cluster.local:9000/data0
       - equal:
-          path: spec.template.spec.topologySpreadConstraints[0]
+          path: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution
           value:
-            maxSkew: 1
-            topologyKey: kubernetes.io/hostname
-            whenUnsatisfiable: DoNotSchedule
-            labelSelector: {matchLabels: {app.kubernetes.io/name: loco-object-store}}
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {app.kubernetes.io/name: loco-object-store}}
       - equal:
           path: spec.persistentVolumeClaimRetentionPolicy
           value: {whenDeleted: Retain, whenScaled: Retain}
@@ -104,12 +102,8 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content: {name: RUSTFS_UNSAFE_BYPASS_DISK_CHECK, value: "true"}
-      - equal:
-          path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
-          value: ScheduleAnyway
-      - equal:
-          path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
-          value: ScheduleAnyway
+      - notExists:
+          path: spec.template.spec.affinity
 
   - it: refuses one pod with one disk
     set:

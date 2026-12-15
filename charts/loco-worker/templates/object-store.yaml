@@ -93,14 +93,17 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
-      # A distributed pool keeps one pod per node, so losing a node takes one pod.
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: {{ ternary "DoNotSchedule" "ScheduleAnyway" (gt $nodes 1) }}
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: {{ $name }}
+      {{- if gt $nodes 1 }}
+      # A distributed pool keeps one pod per node, so losing a node takes one pod; a pod without a
+      # node of its own stays pending.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: {{ $name }}
+      {{- end }}
       containers:
         - name: rustfs
           image: {{ printf "%s:%s" $store.image.repository $store.image.tag | quote }}
