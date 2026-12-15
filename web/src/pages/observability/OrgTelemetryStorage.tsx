@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import { ErrorCard } from "@/components/ErrorCard";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
+import { Section } from "@/components/design/Page";
 import { orgPath } from "@/lib/system";
 import { formatBytes } from "@/lib/traffic";
 
@@ -97,13 +98,14 @@ export function OrgTelemetryStorage() {
 				wrote before compression, so every organization pays the table&apos;s average compression. Purged and expired
 				telemetry stays unattributed until ClickHouse merges it away.
 			</p>
-			<DataTable
-				table={table}
-				label="Telemetry storage by organization"
-
-				loading={storage.isPending}
-				empty={<EmptyState icon={<DatabaseIcon />} title="No telemetry stored" />}
-			/>
+			<Section>
+				<DataTable
+					table={table}
+					label="Telemetry storage by organization"
+					loading={storage.isPending}
+					empty={<EmptyState icon={<DatabaseIcon />} title="No telemetry stored" />}
+				/>
+			</Section>
 		</div>
 	);
 }
