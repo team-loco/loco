@@ -165,13 +165,15 @@ test("the schedule describes its time and warns only when more than one region i
 
 test("creation waits for workspace names before enabling submission", async () => {
 	const api = jobApi();
-	const held = api.hold<{ resources: (typeof resource)[] }>();
-	api.on(ResourceService, { listWorkspaceResources: async () => await held.response });
+	const held = api.hold<{ resource?: undefined }>();
+	api.on(ResourceService, {
+		getResource: async (request) => (request.key.case === "slugKey" ? await held.response : { resource }),
+	});
 	await form(api);
 	await field("Container image").fill("example.invalid/other:1");
 	const submit = page.getByRole("button", { name: "Create job", exact: true });
 	await expect.element(submit).toBeDisabled();
-	held.release({ resources: [resource] });
+	held.release({});
 	await expect.element(submit).toBeEnabled();
 });
 
