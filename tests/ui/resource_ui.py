@@ -10,6 +10,7 @@ from harness import (
     expect_rpc,
     load_state,
     open_page,
+    open_settings_group,
     repo,
     session,
     sql,
@@ -218,6 +219,7 @@ def check_details(state, browser):
         f"SELECT slug || '|' || name FROM resources WHERE id='{resource}';",
     )
     assert stored == f"{name}|{display_name}", stored
+    open_settings_group(page, "Danger zone")
     delete = page.get_by_role("button", name="Delete resource", exact=True)
     delete.click()
     dialog = page.get_by_role("alertdialog", name=f"Delete {display_name}", exact=True)
@@ -277,6 +279,7 @@ def check_outside_changes(state, browser):
     expect(row("outside-navigate")).to_have_count(0)
     row("own-delete").click()
     page.get_by_role("button", name="Resource settings", exact=True).click()
+    open_settings_group(page, "Danger zone")
     page.get_by_role("button", name="Delete resource", exact=True).click()
     dialog = page.get_by_role("alertdialog")
     dialog.get_by_role("textbox").fill("own-delete")
