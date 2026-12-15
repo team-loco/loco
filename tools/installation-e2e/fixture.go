@@ -22,6 +22,7 @@ import (
 	registryname "github.com/google/go-containerregistry/pkg/name"
 	"sigs.k8s.io/yaml"
 
+	"github.com/team-loco/loco/internal/portforward"
 	"github.com/team-loco/loco/internal/testres"
 )
 
@@ -64,7 +65,7 @@ type fixture struct {
 	images string
 	// dockerHubMirror is the address of a registry mirroring Docker Hub, which CI serves from its cache.
 	dockerHubMirror string
-	forward         *exec.Cmd
+	forward         *portforward.Forward
 	platform        string
 	// lease records the run's kind cluster, compose project and ports in the machine's
 	// test-resource registry, owned by the run's directory.
@@ -266,7 +267,7 @@ func (f *fixture) runOperator(ctx context.Context) error {
 func (f *fixture) cleanup(ctx context.Context, keep bool) error {
 	var stopErr error
 	if f.forward != nil {
-		stopErr = stopProcess(f.forward)
+		stopErr = stopForward(f.forward, "registry")
 	}
 	if keep {
 		fmt.Println("Kept installation fixture:", f.name)
@@ -567,26 +568,39 @@ func (f *fixture) forwardRegistry(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	port := strconv.Itoa(ports[0])
-	cmd := exec.CommandContext(
-		ctx,
-		"kubectl",
-		"-n",
-		fixtureNamespace,
-		"port-forward",
-		"service/registry",
-		port+":5000",
-		"--address=127.0.0.1",
-	)
-
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
-	if startErr := cmd.Start(); startErr != nil {
-		return startErr
+	address := "127.0.0.1:" + strconv.Itoa(ports[0])
+	if f.forward, err = forwardHost(ctx, address, fixtureNamespace, "service/registry", "5000"); err != nil {
+		return err
 	}
-	f.forward = cmd
-	f.registryURL = "http://127.0.0.1:" + port
+	f.registryURL = "http://" + address
 	return waitRegistry(ctx, f.registryURL)
+}
+
+// forwardHost forwards address on the host to remotePort of target in namespace. The host address
+// stays open; each connection goes through a kubectl port-forward, started again after kubectl
+// loses the pod.
+func forwardHost(ctx context.Context, address, namespace, target, remotePort string) (*portforward.Forward, error) {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+	if err != nil {
+		return nil, err
+	}
+	forward, err := portforward.Start(ctx, listener, nil, []string{
+		"-n", namespace, "port-forward", "--address=127.0.0.1", target, ":" + remotePort,
+	})
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("port-forward to %s/%s: %w", namespace, target, err), listener.Close())
+	}
+	return forward, nil
+}
+
+// stopForward stops forward and prints kubectl's output when kubectl restarted or a connection failed.
+func stopForward(forward *portforward.Forward, name string) error {
+	err := forward.Close()
+	if restarts, failures, output := forward.Report(); restarts > 0 || failures > 0 {
+		fmt.Printf("%s port-forward: %d restarts, %d failed connections; kubectl output:\n%s", name, restarts,
+			failures, output)
+	}
+	return err
 }
 
 func waitRegistry(ctx context.Context, endpoint string) error {

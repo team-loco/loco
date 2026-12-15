@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/team-loco/loco/internal/portforward"
 )
 
 const processStopTimeout = 15 * time.Second
@@ -34,10 +36,8 @@ type processes struct {
 
 // hostForward is a port-forward from a fixed host port for the rest of the run.
 type hostForward struct {
-	name     string
-	listener net.Listener
-	forward  *forward
-	stop     context.CancelFunc
+	name    string
+	forward *portforward.Forward
 }
 
 // forwardHost forwards host port local to remotePort of target in the loco namespace until the run ends.
@@ -46,17 +46,15 @@ func (p *Platform) forwardHost(ctx context.Context, name string, local int, targ
 	if err != nil {
 		return err
 	}
-	forwardCtx, stop := context.WithCancel(p.runCtx)
-	f := p.newForward(forwardCtx, locoNamespace, target, remotePort)
-	if err := f.start(listener); err != nil {
-		stop()
+	f, err := p.startForward(p.runCtx, listener, locoNamespace, target, remotePort)
+	if err != nil {
 		return errors.Join(fmt.Errorf("forward %s: %w", name, err), listener.Close())
 	}
 	p.processes.mu.Lock()
 	defer p.processes.mu.Unlock()
 	p.processes.forwards = append(
 		p.processes.forwards,
-		hostForward{name: name, listener: listener, forward: f, stop: stop},
+		hostForward{name: name, forward: f},
 	)
 	return nil
 }
@@ -150,11 +148,9 @@ func (p *Platform) stopProcesses() {
 		p.stopProcess(name)
 	}
 	for _, h := range p.processes.forwards {
-		h.stop()
-		if err := h.listener.Close(); err != nil {
+		if err := h.forward.Close(); err != nil {
 			logf("close the %s port-forward: %v", h.name, err)
 		}
-		h.forward.wg.Wait()
 	}
 }
 

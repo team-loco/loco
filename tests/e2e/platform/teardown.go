@@ -46,7 +46,7 @@ func (p *Platform) dump(ctx context.Context) {
 		}
 	}
 	for _, h := range p.processes.forwards {
-		restarts, failures, output := h.forward.report()
+		restarts, failures, output := h.forward.Report()
 		group(
 			fmt.Sprintf("%s port-forward: %d restarts, %d failed connections", h.name, restarts, failures),
 			tail(output),
