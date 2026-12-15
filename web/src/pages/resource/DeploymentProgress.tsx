@@ -374,7 +374,7 @@ function ProgressPanel({
 					onToggle={toggleStep}
 				/>
 				<Collapsible open={openStep !== null}>
-					<CollapsibleContent>
+					<CollapsibleContent keepMounted>
 						<div className="flex flex-col gap-2.5 rounded-lg bg-background px-3.5 py-3 ring-1 ring-line ring-inset">
 							{detailNote !== "" && (
 								<p className="m-0 min-w-0 text-[12.5px] text-fg2 [overflow-wrap:anywhere]">{detailNote}</p>
