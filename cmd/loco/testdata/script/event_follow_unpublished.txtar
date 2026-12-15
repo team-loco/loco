@@ -5,10 +5,10 @@ fakeapi seed app
 fakeapi commit-event
 exec loco event list --follow &follow&
 fakeapi wait StreamEvents
-fakeapi publish-event
+fakeapi publish-event 7
 fakeapi drop-event-stream
 fakeapi wait StreamEvents 2
-fakeapi publish-committed
+fakeapi publish-event 6
 fakeapi drop-event-stream
 fakeapi wait StreamEvents 3
 kill -INT follow

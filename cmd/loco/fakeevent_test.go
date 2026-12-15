@@ -44,21 +44,23 @@ func cmdFakeEvents(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	events := &api.platform.events
 	switch args[0] {
 	case "publish-event":
-		requireArgs(ts, neg, args, 1, "fakeapi publish-event")
-		events.committed++
-		events.published = append(events.published, int64(fakeHistoryEvents+events.committed))
+		// publish-event [seq] commits and publishes the next event, or publishes event seq.
+		if neg || len(args) > 2 {
+			ts.Fatalf("usage: fakeapi publish-event [seq]")
+		}
+		seq := int64(fakeHistoryEvents + events.committed + 1)
+		if len(args) == 2 {
+			var err error
+			if seq, err = strconv.ParseInt(args[1], 10, 64); err != nil {
+				ts.Fatalf("fakeapi publish-event: %v", err)
+			}
+		}
+		events.committed = max(events.committed, int(seq)-fakeHistoryEvents)
+		events.published = append(events.published, seq)
 		events.notify()
 	case "commit-event":
 		requireArgs(ts, neg, args, 1, "fakeapi commit-event")
 		events.committed++
-	case "publish-committed":
-		requireArgs(ts, neg, args, 1, "fakeapi publish-committed")
-		for seq := int64(fakeHistoryEvents + 1); seq <= int64(fakeHistoryEvents+events.committed); seq++ {
-			if !slices.Contains(events.published, seq) {
-				events.published = append(events.published, seq)
-			}
-		}
-		events.notify()
 	case "delete-event-resources":
 		requireArgs(ts, neg, args, 1, "fakeapi delete-event-resources")
 		events.deletedResources = true
