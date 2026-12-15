@@ -6,6 +6,7 @@ import type { ClusterFreshness, CollectorFreshness } from "@gen/loco/cluster/v1/
 import { ErrorCard } from "@/components/ErrorCard";
 import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { Section } from "@/components/design/Page";
 import { getErrorMessage } from "@/lib/error-handler";
 import { maybeTsMs } from "@/lib/time";
 
@@ -122,5 +123,9 @@ export function TelemetryFreshness({
 	if (freshness.error !== null && freshness.data === undefined) {
 		return <ErrorCard error={freshness.error} fallbackMessage="Failed to load telemetry times" minHeight="min-h-32" />;
 	}
-	return <DataTable table={table} label="Telemetry by cluster" loading={freshness.isLoading} />;
+	return (
+		<Section>
+			<DataTable table={table} label="Telemetry by cluster" loading={freshness.isLoading} />
+		</Section>
+	);
 }
