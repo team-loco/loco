@@ -367,15 +367,25 @@ var _ = Describe("Bucket placements", func() {
 		f.r.ObjectStore = endpoint
 	})
 
-	It("lets a bucket the pool never held go on a cluster without an object store", func() {
-		f := newBucketFixture("neverheld")
-		f.fake.setFailing("PUT bucket", true)
+	It("keeps the finalizer of a bucket whose first sync failed until the object store returns", func() {
+		f := newBucketFixture("firstfailed")
+		f.fake.setFailing("PUT set-user-or-group-policy", true)
 		_, err := f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
-		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeZero())
+		Expect(f.fake.state().users).To(HaveKey(testCurrentKey + "-firstfailed"))
+		endpoint := f.r.ObjectStore
 		f.r.ObjectStore = ObjectStoreConfig{}
+		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
+
+		f.r.ObjectStore = endpoint
 		f.delete()
+		state := f.fake.state()
+		Expect(state.buckets).NotTo(HaveKey("bucket-firstfailed"))
+		Expect(state.users).NotTo(HaveKey(testCurrentKey + "-firstfailed"))
 	})
 
 	It("gives an environment of buckets alone no network policies", func() {
