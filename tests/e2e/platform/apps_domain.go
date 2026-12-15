@@ -38,13 +38,9 @@ func (p *Platform) AppsClient(tb testing.TB) *http.Client {
 }
 
 func (p *Platform) newAppsTransport() (*http.Transport, error) {
-	pem, err := os.ReadFile(p.gatewayCertificate())
+	roots, err := p.gatewayRoots()
 	if err != nil {
 		return nil, err
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(pem) {
-		return nil, errNotPEM
 	}
 	return &http.Transport{
 		DialContext:     p.dialApps,
@@ -60,6 +56,19 @@ func (p *Platform) GatewayCA(tb testing.TB) string {
 		tb.Fatal(err)
 	}
 	return string(data)
+}
+
+// gatewayRoots trusts only the gateway's certificate.
+func (p *Platform) gatewayRoots() (*x509.CertPool, error) {
+	pem, err := os.ReadFile(p.gatewayCertificate())
+	if err != nil {
+		return nil, err
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errNotPEM
+	}
+	return roots, nil
 }
 
 // gatewayCertificate is the gateway's certificate, alone in its directory so the directory can be a

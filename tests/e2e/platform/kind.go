@@ -3,9 +3,7 @@ package platform
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -321,13 +319,9 @@ func (p *Platform) GatewayHTTPS(ctx context.Context, host, path string) (int, er
 }
 
 func (p *Platform) GatewayHTTPSResponse(ctx context.Context, host, path string) (*http.Response, error) {
-	pem, err := os.ReadFile(p.gatewayCertificate())
+	roots, err := p.gatewayRoots()
 	if err != nil {
 		return nil, err
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(pem) {
-		return nil, errors.New("the gateway certificate is not PEM")
 	}
 	client := http.Client{
 		Timeout: 10 * time.Second,

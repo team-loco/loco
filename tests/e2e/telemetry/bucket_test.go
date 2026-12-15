@@ -1,7 +1,6 @@
 package telemetry
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -287,8 +286,9 @@ func holdsRules(t *testing.T, store rootStore, name string) {
 		}
 	}
 	if !expires || !aborts || len(lifecycle.Rules) != 2 {
-		t.Errorf("lifecycle rules = %s, want tmp/ after %d days and unfinished uploads aborted after %d",
-			describe(lifecycle.Rules), tmpExpiryDays, abortUploadDays)
+		t.Errorf("lifecycle rules: expires %t, aborts %t, %d rules; want tmp/ after %d days and "+
+			"unfinished uploads aborted after %d, and nothing else",
+			expires, aborts, len(lifecycle.Rules), tmpExpiryDays, abortUploadDays)
 	}
 }
 
@@ -765,6 +765,7 @@ func listBucket(ctx context.Context, client *s3.Client, name string) error {
 
 // rootStore reaches the shared object store's Service with its root keys, as the controller does.
 type rootStore struct {
+	client    *http.Client
 	endpoint  string
 	accessKey string
 	secretKey string
@@ -784,6 +785,7 @@ func newRootStore(t *testing.T) rootStore {
 		keys[key] = string(decoded)
 	}
 	return rootStore{
+		client:    p.AppsClient(t),
 		endpoint:  "http://127.0.0.1:" + strconv.Itoa(port),
 		accessKey: keys["accessKey"],
 		secretKey: keys["secretKey"],
@@ -808,26 +810,21 @@ func (r rootStore) groupMembers(ctx context.Context, name string) ([]string, err
 	if err != nil {
 		return nil, err
 	}
-	response, err := http.DefaultClient.Do(request)
+	status, body, err := fetch(r.client, request)
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return nil, err
-	}
-	switch response.StatusCode {
+	switch status {
 	case http.StatusNotFound:
 		return nil, nil
 	case http.StatusOK:
 	default:
-		return nil, fmt.Errorf("%w: group bucket-%s: HTTP %d %s", errAdminStatus, name, response.StatusCode, body)
+		return nil, fmt.Errorf("%w: group bucket-%s: HTTP %d %s", errAdminStatus, name, status, body)
 	}
 	var group struct {
 		Members []string `json:"members"`
 	}
-	if err := json.Unmarshal(body, &group); err != nil {
+	if err := json.Unmarshal([]byte(body), &group); err != nil {
 		return nil, err
 	}
 	return group.Members, nil
@@ -851,16 +848,11 @@ func (r rootStore) get(t *testing.T, target string) (int, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := p.AppsClient(t).Do(request)
+	status, body, err := fetch(r.client, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return response.StatusCode, string(body)
+	return status, body
 }
 
 func isForbidden(err error) bool { return responseStatus(err) == http.StatusForbidden }
@@ -871,15 +863,6 @@ func responseStatus(err error) int {
 		return response.HTTPStatusCode()
 	}
 	return 0
-}
-
-// describe prints lifecycle rules with their pointers followed.
-func describe(rules []s3types.LifecycleRule) string {
-	data, err := json.Marshal(rules)
-	if err != nil {
-		return err.Error()
-	}
-	return string(data)
 }
 
 // listObjects lists one folder through ListBucketObjects, waiting while the API finds the
@@ -907,16 +890,25 @@ func download(t *testing.T, link string) (int, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := p.AppsClient(t).Do(request)
+	status, body, err := fetch(p.AppsClient(t), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
-	var body bytes.Buffer
-	if _, err := io.Copy(&body, response.Body); err != nil {
-		t.Fatal(err)
+	return status, body
+}
+
+// fetch sends request and reads the whole response body.
+func fetch(client *http.Client, request *http.Request) (int, string, error) {
+	response, err := client.Do(request)
+	if err != nil {
+		return 0, "", err
 	}
-	return response.StatusCode, body.String()
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return 0, "", err
+	}
+	return response.StatusCode, string(body), nil
 }
 
 // bucketLogs reads the bucket's logs in the workspace's environment, or every environment when
