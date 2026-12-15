@@ -175,11 +175,23 @@ function holdNameLookups(api: FakeApi) {
 	return held;
 }
 
+/** Waits until the form has asked whether `slug` is taken. */
+async function lookedUp(api: FakeApi, slug: string) {
+	await expect
+		.poll(() =>
+			api
+				.requests(ResourceService, "getResource")
+				.some((request) => request.key.case === "slugKey" && request.key.value.slug === slug),
+		)
+		.toBe(true);
+}
+
 test("creation waits for workspace names before enabling submission", async () => {
 	const api = jobApi();
 	const held = holdNameLookups(api);
 	await form(api);
 	await field("Container image").fill("example.invalid/other:1");
+	await lookedUp(api, "other");
 	const submit = page.getByRole("button", { name: "Create job", exact: true });
 	await expect.element(submit).toBeDisabled();
 	held.release({ resource: undefined });
@@ -196,6 +208,7 @@ test("job settings wait for workspace names before allowing a rename", async () 
 	});
 	await expect.element(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
 	await field("Name").fill("renamed-backup");
+	await lookedUp(api, "renamed-backup");
 	const save = page.getByRole("button", { name: "Save", exact: true });
 	await expect.element(save).toBeDisabled();
 	const wrapper = save.element().parentElement;
