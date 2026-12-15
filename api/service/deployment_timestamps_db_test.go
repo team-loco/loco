@@ -293,10 +293,6 @@ func TestARolloutThatCrashesBeforeItIsReadyRecordsWhenItEnded(t *testing.T) {
 	if region := crashed.GetPlacements()[0]; region.GetCompletedAt() == nil {
 		t.Fatalf("crashed region has no end time: %v", region)
 	}
-	f.reportStatus(t, stoppedReport())
-	if got := f.getDeployment(t, id.String()).GetCompletedAt(); !got.AsTime().Equal(crashed.GetCompletedAt().AsTime()) {
-		t.Fatalf("replay moved the end time from %v to %v", crashed.GetCompletedAt(), got)
-	}
 
 	if err := restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
 		t.Fatal(err)
@@ -311,7 +307,7 @@ func TestARolloutThatCrashesBeforeItIsReadyRecordsWhenItEnded(t *testing.T) {
 	}
 }
 
-func TestADeploymentThatCrashesAfterItWasReadyKeepsItsReadyTime(t *testing.T) {
+func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -320,18 +316,15 @@ func TestADeploymentThatCrashesAfterItWasReadyKeepsItsReadyTime(t *testing.T) {
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
 	crashed := f.getDeployment(t, id.String())
 	if crashed.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
-		!crashed.GetStartedAt().AsTime().Equal(ready.AsTime()) || crashed.GetCompletedAt() == nil {
-		t.Fatalf("crashed deployment = status %s started %v completed %v",
-			crashed.GetStatus(), crashed.GetStartedAt(), crashed.GetCompletedAt())
-	}
-	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
-	if got := f.getDeployment(t, id.String()); got.GetCompletedAt() != nil ||
-		got.GetPlacements()[0].GetCompletedAt() != nil {
-		t.Fatalf("recovered deployment keeps an end time: %v", got)
+		!crashed.GetStartedAt().AsTime().Equal(ready.AsTime()) || crashed.GetCompletedAt() != nil ||
+		crashed.GetPlacements()[0].GetCompletedAt() != nil {
+		t.Fatalf("crashed deployment = status %s started %v completed %v region completed %v",
+			crashed.GetStatus(), crashed.GetStartedAt(), crashed.GetCompletedAt(),
+			crashed.GetPlacements()[0].GetCompletedAt())
 	}
 }
 
-func TestARegionCrashingBeforeItIsReadyEndsTheRollout(t *testing.T) {
+func TestRegionsCrashingBeforeTheyAreReadyEndTheRolloutAtTheFirstCrash(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.addRegionCluster(t)
@@ -344,21 +337,26 @@ func TestARegionCrashingBeforeItIsReadyEndsTheRollout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.reportReady(t, f.placement(t, f.clusterID))
-	var other genDb.Placement
+	var second uuid.UUID
 	if err := f.pool.QueryRow(t.Context(), `SELECT cluster_id FROM placements WHERE cluster_id <> $1`,
-		f.clusterID).Scan(&other.ClusterID); err != nil {
+		f.clusterID).Scan(&second); err != nil {
 		t.Fatal(err)
 	}
-	other = f.placement(t, other.ClusterID)
-	report := stoppedReport()
-	report.PlacementId = other.ID.String()
-	report.ObservedRevision = other.DesiredRevision
-	f.agentServer().recordStatus(t.Context(), other.ClusterID, 0, report)
-	got := f.getDeployment(t, created.GetDeploymentId())
-	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
-		got.GetStartedAt() != nil || got.GetCompletedAt() == nil {
-		t.Fatalf("deployment with a crashed region = status %s started %v completed %v",
-			got.GetStatus(), got.GetStartedAt(), got.GetCompletedAt())
+	crash := func(clusterID uuid.UUID) *deploymentv1.Deployment {
+		t.Helper()
+		p := f.placement(t, clusterID)
+		report := stoppedReport()
+		report.PlacementId = p.ID.String()
+		report.ObservedRevision = p.DesiredRevision
+		f.agentServer().recordStatus(t.Context(), clusterID, 0, report)
+		return f.getDeployment(t, created.GetDeploymentId())
+	}
+	first := crash(f.clusterID)
+	if first.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED || first.GetCompletedAt() == nil {
+		t.Fatalf("deployment with one crashed region = status %s completed %v",
+			first.GetStatus(), first.GetCompletedAt())
+	}
+	if got := crash(second).GetCompletedAt(); !got.AsTime().Equal(first.GetCompletedAt().AsTime()) {
+		t.Fatalf("second region's crash moved the end time from %v to %v", first.GetCompletedAt(), got)
 	}
 }

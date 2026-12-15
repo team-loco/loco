@@ -291,8 +291,11 @@ WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
   AND environment_id <> sqlc.arg(environment_id);
 
 -- name: SetPlacementPhase :execrows
+-- A region ends when it stops, or when it crashes before it was ever ready.
 UPDATE placements SET status = sqlc.arg(status),
-    completed_at = CASE WHEN sqlc.arg(status)::placement_status IN ('crashed','failed','canceled','superseded') THEN COALESCE(completed_at,NOW()) ELSE NULL END,
+    completed_at = CASE WHEN sqlc.arg(status)::placement_status IN ('failed','canceled','superseded')
+            OR (sqlc.arg(status)::placement_status = 'crashed' AND started_at IS NULL)
+        THEN COALESCE(completed_at,NOW()) ELSE NULL END,
     updated_at = NOW()
 WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id)
   AND status::text = ANY(sqlc.arg(from_statuses)::text[]);
@@ -302,12 +305,14 @@ UPDATE placements SET deployed = true, started_at = COALESCE(started_at,NOW()), 
 WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id) AND status = 'running' AND NOT deployed;
 
 -- name: RecordDeploymentTimes :one
+-- A deployment ends when it stops, or when it crashes before it was ever ready.
 WITH state AS MATERIALIZED (
     SELECT current.id, current.status, current.ready FROM deployments current WHERE current.id = sqlc.arg(id)
 ), recorded AS (
     UPDATE deployment_requests d
     SET started_at = CASE WHEN state.ready THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
-        completed_at = CASE WHEN state.status IN ('crashed','failed','canceled','superseded')
+        completed_at = CASE WHEN state.status IN ('failed','canceled','superseded')
+                OR (state.status = 'crashed' AND d.started_at IS NULL)
             THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
         updated_at = CASE WHEN state.status <> sqlc.arg(previous_status)::deployment_status THEN NOW() ELSE d.updated_at END
     FROM state WHERE d.id = state.id
