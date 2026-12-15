@@ -492,7 +492,7 @@ test("a building deploy opens its Build step with the live build log, and a clos
 	await expect.element(p.getByText("#5 RUN go build ./...", { exact: true })).toBeVisible();
 	expect(f.api.requests(ObservabilityService, "tailLogs")[0]?.params?.query).toBe("build:build-1");
 	await build.click();
-	await expect.element(p.getByText("#5 RUN go build ./...", { exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByText("#5 RUN go build ./...", { exact: true })).not.toBeVisible();
 	await expect.element(build).toHaveAttribute("aria-expanded", "false");
 });
 

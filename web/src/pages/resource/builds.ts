@@ -35,6 +35,21 @@ export function buildStatusStyle(status: BuildStatus, sourceType = ""): BuildSta
 	}
 }
 
+const STAGE_NOTES: Record<string, string> = {
+	Fetch: "Fetching source",
+	Prepare: "Preparing",
+	Build: "Building the image",
+	Push: "Pushing the image",
+};
+
+/** What an unfinished build is doing: its stage while it runs, otherwise what it waits for; empty when nothing is known. */
+export function buildNote(build: Build | undefined): string {
+	if (build?.status === BuildStatus.RUNNING) return STAGE_NOTES[build.stage] ?? "Building the image";
+	if (build?.status === BuildStatus.AWAITING_UPLOAD || build?.status === BuildStatus.QUEUED)
+		return buildStatusStyle(build.status, build.sourceType).label;
+	return "";
+}
+
 export function isBuildFinished(status: BuildStatus): boolean {
 	return status === BuildStatus.SUCCEEDED || status === BuildStatus.FAILED || status === BuildStatus.CANCELED;
 }
