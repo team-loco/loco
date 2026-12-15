@@ -23,6 +23,14 @@ CREATE TYPE placement_status AS ENUM (
     'superseded'
 );
 
+-- +goose StatementBegin
+-- Whether a deployment or one of its regions has ended: it stopped, or it crashed before it was
+-- ever ready. Takes either status as text, since deployments and regions use different enums.
+CREATE FUNCTION rollout_ended (status TEXT, started_at TIMESTAMPTZ) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE AS $$
+    SELECT status IN ('failed', 'canceled', 'superseded') OR (status = 'crashed' AND started_at IS NULL)
+$$;
+-- +goose StatementEnd
+
 CREATE TYPE deployment_trigger AS ENUM ('deploy', 'redeploy', 'rollback', 'scale', 'push');
 
 -- Resource type enum
@@ -1072,6 +1080,7 @@ DROP TYPE IF EXISTS build_status;
 DROP TYPE IF EXISTS job_missed_reason;
 DROP TYPE IF EXISTS job_run_trigger;
 DROP FUNCTION IF EXISTS job_outcome_rank;
+DROP FUNCTION IF EXISTS rollout_ended;
 DROP TYPE IF EXISTS job_run_outcome;
 DROP TYPE IF EXISTS resource_type;
 DROP TYPE IF EXISTS deployment_status;

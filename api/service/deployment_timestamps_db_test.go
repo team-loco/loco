@@ -313,6 +313,9 @@ func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
 	ready := f.getDeployment(t, id.String()).GetStartedAt()
+	if ready == nil {
+		t.Fatal("ready deployment has no ready time")
+	}
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
 	crashed := f.getDeployment(t, id.String())
 	if crashed.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
@@ -324,9 +327,25 @@ func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
 	}
 }
 
-func TestRegionsCrashingBeforeTheyAreReadyEndTheRolloutAtTheFirstCrash(t *testing.T) {
+func TestAReplacedCrashedRolloutKeepsItsCrashTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
+	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, stoppedReport())
+	crashedAt := f.getDeployment(t, id.String()).GetCompletedAt()
+	if crashedAt == nil {
+		t.Fatal("crashed rollout has no end time")
+	}
+	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	if got := f.getDeployment(t, id.String()).GetCompletedAt(); !got.AsTime().Equal(crashedAt.AsTime()) {
+		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got, crashedAt)
+	}
+}
+
+// twoRegionDeployment deploys to the fixture's region and a second one, and returns the
+// deployment and the second region's cluster.
+func twoRegionDeployment(t *testing.T, f *deployFixture) (string, uuid.UUID) {
+	t.Helper()
 	f.addRegionCluster(t)
 	seedDeployment(t, f, domainsTwoRegionSpec)
 	created, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
@@ -342,21 +361,54 @@ func TestRegionsCrashingBeforeTheyAreReadyEndTheRolloutAtTheFirstCrash(t *testin
 		f.clusterID).Scan(&second); err != nil {
 		t.Fatal(err)
 	}
-	crash := func(clusterID uuid.UUID) *deploymentv1.Deployment {
-		t.Helper()
-		p := f.placement(t, clusterID)
-		report := stoppedReport()
-		report.PlacementId = p.ID.String()
-		report.ObservedRevision = p.DesiredRevision
-		f.agentServer().recordStatus(t.Context(), clusterID, 0, report)
-		return f.getDeployment(t, created.GetDeploymentId())
-	}
-	first := crash(f.clusterID)
+	return created.GetDeploymentId(), second
+}
+
+// reportTo sends report for the current revision of the placement on the cluster.
+func (f *deployFixture) reportTo(t *testing.T, clusterID uuid.UUID, report *agentv1.PlacementStatus) {
+	t.Helper()
+	p := f.placement(t, clusterID)
+	report.PlacementId = p.ID.String()
+	report.ObservedRevision = p.DesiredRevision
+	f.agentServer().recordStatus(t.Context(), clusterID, 0, report)
+}
+
+func TestRegionsCrashingBeforeTheyAreReadyEndTheRolloutAtTheFirstCrash(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	id, second := twoRegionDeployment(t, f)
+	f.reportTo(t, f.clusterID, stoppedReport())
+	first := f.getDeployment(t, id)
 	if first.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED || first.GetCompletedAt() == nil {
 		t.Fatalf("deployment with one crashed region = status %s completed %v",
 			first.GetStatus(), first.GetCompletedAt())
 	}
-	if got := crash(second).GetCompletedAt(); !got.AsTime().Equal(first.GetCompletedAt().AsTime()) {
+	f.reportTo(t, second, stoppedReport())
+	if got := f.getDeployment(t, id).GetCompletedAt(); !got.AsTime().Equal(first.GetCompletedAt().AsTime()) {
 		t.Fatalf("second region's crash moved the end time from %v to %v", first.GetCompletedAt(), got)
+	}
+}
+
+func TestARegionCrashingAfterItWasReadyEndsADeploymentThatNeverWasReady(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	id, _ := twoRegionDeployment(t, f)
+	f.reportTo(t, f.clusterID, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	f.reportTo(t, f.clusterID, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
+	got := f.getDeployment(t, id)
+	var region *deploymentv1.DeploymentPlacement
+	for _, placement := range got.GetPlacements() {
+		if placement.GetRegion() == testRegion {
+			region = placement
+		}
+	}
+	if region.GetStartedAt() == nil || region.GetCompletedAt() != nil {
+		t.Fatalf("region crashed after it was ready = started %v completed %v",
+			region.GetStartedAt(), region.GetCompletedAt())
+	}
+	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
+		got.GetStartedAt() != nil || got.GetCompletedAt() == nil {
+		t.Fatalf("deployment = status %s started %v completed %v",
+			got.GetStatus(), got.GetStartedAt(), got.GetCompletedAt())
 	}
 }

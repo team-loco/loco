@@ -494,7 +494,6 @@ type Querier interface {
 	// Stamps the heartbeat with the database clock under the row lock, so the time never moves backwards, and ends
 	// any silence mark.
 	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
-	// A deployment ends when it stops, or when it crashes before it was ever ready.
 	RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) (RecordDeploymentTimesRow, error)
 	// Affects no row when the delivery was recorded before.
 	RecordGitHubDelivery(ctx context.Context, id uuid.UUID) (int64, error)
@@ -538,7 +537,6 @@ type Querier interface {
 	SetLockTimeout(ctx context.Context, timeout string) error
 	SetPlacementApplyError(ctx context.Context, arg SetPlacementApplyErrorParams) (SetPlacementApplyErrorRow, error)
 	SetPlacementJobNextRun(ctx context.Context, arg SetPlacementJobNextRunParams) error
-	// A region ends when it stops, or when it crashes before it was ever ready.
 	SetPlacementPhase(ctx context.Context, arg SetPlacementPhaseParams) (int64, error)
 	SetRegionStatusTime(ctx context.Context, arg SetRegionStatusTimeParams) error
 	SetResourceEnvironmentDeployPolicy(ctx context.Context, arg SetResourceEnvironmentDeployPolicyParams) (int64, error)
