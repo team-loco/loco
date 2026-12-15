@@ -171,7 +171,7 @@ test("log detail keeps Loco attributes in a collapsed section that a search expa
 	await renderControls(api);
 	await page.getByRole("region", { name: "Log lines" }).getByRole("row").filter({ hasText: "Grouped line" }).click();
 	await expect.element(detail().getByText("log.iostream", { exact: true })).toBeVisible();
-	const loco = detail().getByRole("button", { name: /^Loco \d+$/ });
+	const loco = detail().getByRole("button", { name: "Loco attributes", exact: true });
 	await expect.element(loco).toHaveAttribute("aria-expanded", "false");
 	for (const key of ["loco.workspace.id", "loco.retention.days", "source", "source version"])
 		await expect.element(detail().getByText(key, { exact: true })).not.toBeInTheDocument();
