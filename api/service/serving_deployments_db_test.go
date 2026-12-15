@@ -154,7 +154,7 @@ func assertServingDeployments(t *testing.T, f *deployFixture, desired uuid.UUID,
 	if err != nil {
 		t.Fatal(err)
 	}
-	deployment, err := deploymentToProto(row)
+	deployment, err := deploymentToProto(t.Context(), f.queries, row)
 	if err != nil {
 		t.Fatal(err)
 	}

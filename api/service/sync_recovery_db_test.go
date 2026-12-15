@@ -94,7 +94,7 @@ func TestFailedStatusReachesTheDeploymentTheDashboardReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get deployment: %v", err)
 	}
-	deployment, err := deploymentToProto(row)
+	deployment, err := deploymentToProto(ctx, f.queries, row)
 	if err != nil {
 		t.Fatalf("deployment to proto: %v", err)
 	}

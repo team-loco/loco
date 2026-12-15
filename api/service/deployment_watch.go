@@ -138,7 +138,7 @@ func (s *DeploymentServer) readDeployment(
 			if err != nil {
 				return fmt.Errorf("get deployment: %w", err)
 			}
-			deployment, err = deploymentToProto(row)
+			deployment, err = deploymentToProto(ctx, q, row)
 			if err != nil {
 				return err
 			}
@@ -190,12 +190,14 @@ func isTerminalDeploymentStatus(status deploymentv1.DeploymentStatus) bool {
 		status == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED
 }
 
-// setPlacementRollout fills a placement's problem from its latest rollout and its replicas: the
-// cluster's latest report while the placement is live, the last snapshot otherwise.
+// setPlacementRollout fills a placement's problem from its latest rollout and its replicas: while the
+// placement is live, the replicas observed lists in each report of the region's clusters, in order;
+// the last snapshot's otherwise.
 func setPlacementRollout(
 	placement *deploymentv1.DeploymentPlacement,
 	resourceID, buildID string,
-	data, observed []byte,
+	data []byte,
+	observed [][]byte,
 ) error {
 	var snapshot rolloutSnapshot
 	if err := json.Unmarshal(data, &snapshot); err != nil {
@@ -218,8 +220,12 @@ func setPlacementRollout(
 	}
 	if placement.GetLive() {
 		snapshot.Replicas = nil
-		if err := json.Unmarshal(observed, &snapshot.Replicas); err != nil {
-			return fmt.Errorf("decode observed rollout: %w", err)
+		for _, report := range observed {
+			var replicas []*deploymentv1.Replica
+			if err := json.Unmarshal(report, &replicas); err != nil {
+				return fmt.Errorf("decode observed rollout: %w", err)
+			}
+			snapshot.Replicas = append(snapshot.Replicas, replicas...)
 		}
 	}
 	placement.Replicas = snapshot.Replicas

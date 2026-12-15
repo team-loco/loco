@@ -126,7 +126,7 @@ func (s *DeploymentServer) GetDeploymentCancelImpact(
 			if viewErr != nil {
 				return nil, fmt.Errorf("get previous deployment %s: %w", previous.ID, viewErr)
 			}
-			if region.Previous, viewErr = deploymentToProto(view); viewErr != nil {
+			if region.Previous, viewErr = deploymentToProto(ctx, s.queries, view); viewErr != nil {
 				return nil, viewErr
 			}
 		}

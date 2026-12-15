@@ -183,7 +183,7 @@ func TestDeploymentBuildPreservesEnvironment(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			deployment, err := deploymentToProto(view)
+			deployment, err := deploymentToProto(f.ctx, f.queries, view)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -257,7 +257,7 @@ func TestDeploymentBuildOutcomes(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				deployment, err := deploymentToProto(row)
+				deployment, err := deploymentToProto(f.ctx, f.queries, row)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -496,7 +496,7 @@ func TestBuildFailureProblemSurvivesBuildHistoryPruning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deployment, err := deploymentToProto(row)
+	deployment, err := deploymentToProto(f.ctx, f.queries, row)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestABuildingDeploymentShowsTheServingReplicas(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		deployment, err := deploymentToProto(row)
+		deployment, err := deploymentToProto(f.ctx, f.queries, row)
 		if err != nil {
 			t.Fatal(err)
 		}

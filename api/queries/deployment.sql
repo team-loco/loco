@@ -114,9 +114,35 @@ SELECT * FROM deployments WHERE id = $1;
 -- name: ListDeploymentPlacements :many
 SELECT * FROM deployment_regions WHERE deployment_id = $1 ORDER BY region, cluster_id;
 
+-- name: ListDeploymentRegionViews :many
+-- The regions of the deployments, each with the newest earlier deployment of its resource's environment
+-- in that region, whether the region runs or is building it, and while it does, the replicas each
+-- placement of the region last reported, ordered by placement.
+SELECT dp.deployment_id, dp.cluster_id, dp.region, COALESCE(dp.desired_replicas, 0)::int AS desired_replicas,
+       dp.status, dp.image, dp.started_at, dp.completed_at, dp.superseded_by, dp.revision, dp.snapshot,
+       previous.id AS previous_deployment_id,
+       l.live,
+       ARRAY(SELECT o.replicas FROM placement_observations o
+             WHERE l.live AND o.resource_id = d.resource_id AND o.environment_id = d.environment_id
+               AND o.region = dp.region
+             ORDER BY o.placement_id)::jsonb[] AS observed
+FROM deployment_regions dp
+JOIN deployment_requests d ON d.id = dp.deployment_id
+CROSS JOIN LATERAL (SELECT EXISTS (
+    SELECT 1 FROM live_regions l
+    WHERE l.resource_id = d.resource_id AND l.environment_id = d.environment_id
+      AND l.cluster_id = dp.cluster_id AND l.deployment_id = dp.deployment_id) AS live) l
+LEFT JOIN deployment_requests previous ON previous.id = (
+    SELECT older.id FROM deployment_requests older
+    JOIN deployment_regions odp ON odp.deployment_id = older.id
+    WHERE older.resource_id = d.resource_id AND older.environment_id = d.environment_id
+      AND odp.region = dp.region AND (older.created_at, older.id) < (d.created_at, d.id)
+    ORDER BY older.created_at DESC, older.id DESC LIMIT 1)
+WHERE dp.deployment_id = ANY(sqlc.arg(deployment_ids)::uuid[])
+ORDER BY dp.deployment_id, dp.region, dp.cluster_id;
+
 -- name: ListResourceDeployments :many
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
-       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -146,7 +172,6 @@ LIMIT sqlc.arg('page_size');
 
 -- name: ListEnvironmentDeployments :many
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
-       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -249,7 +274,6 @@ ORDER BY t.group_id, t.bucket;
 
 -- name: GetDeploymentView :one
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
-       deployment_regions_json(d.id)::jsonb AS placements,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message

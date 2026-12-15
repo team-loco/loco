@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -90,23 +89,6 @@ var deploymentTriggersFromProto = map[deploymentv1.DeploymentTrigger]genDb.Deplo
 	deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK:    genDb.DeploymentTriggerRollback,
 }
 
-// placementView is one element of the placements JSON the deployment queries return.
-type placementView struct {
-	ClusterID            uuid.UUID             `json:"clusterId"`
-	Region               string                `json:"region"`
-	DesiredReplicas      int32                 `json:"desiredReplicas"`
-	Status               genDb.PlacementStatus `json:"status"`
-	Image                string                `json:"image"`
-	StartedAt            *time.Time            `json:"startedAt"`
-	CompletedAt          *time.Time            `json:"completedAt"`
-	SupersededBy         *uuid.UUID            `json:"supersededBy"`
-	PreviousDeploymentID *uuid.UUID            `json:"previousDeploymentId"`
-	Live                 bool                  `json:"live"`
-	CurrentRevision      int64                 `json:"currentRevision"`
-	Rollout              json.RawMessage       `json:"rollout"`
-	Observed             json.RawMessage       `json:"observed"`
-}
-
 // withObservabilityDefaults fills unset observability settings with the API defaults for clients.
 func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
 	switch v := spec.GetSpec().(type) {
@@ -117,7 +99,51 @@ func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
 	}
 }
 
-func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment, error) {
+// deploymentToProto converts a deployment view row, reading its regions with q.
+func deploymentToProto(
+	ctx context.Context,
+	q genDb.Querier,
+	row genDb.GetDeploymentViewRow,
+) (*deploymentv1.Deployment, error) {
+	deployments, err := deploymentsToProto(ctx, q, []genDb.GetDeploymentViewRow{row})
+	if err != nil {
+		return nil, err
+	}
+	return deployments[0], nil
+}
+
+// deploymentsToProto converts deployment view rows, reading the regions of all of them with q in one query.
+func deploymentsToProto(
+	ctx context.Context,
+	q genDb.Querier,
+	rows []genDb.GetDeploymentViewRow,
+) ([]*deploymentv1.Deployment, error) {
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.Deployment.ID
+	}
+	regionRows, err := q.ListDeploymentRegionViews(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list deployment regions: %w", err)
+	}
+	regions := map[uuid.UUID][]genDb.ListDeploymentRegionViewsRow{}
+	for _, region := range regionRows {
+		regions[region.DeploymentID] = append(regions[region.DeploymentID], region)
+	}
+	deployments := make([]*deploymentv1.Deployment, len(rows))
+	for i, row := range rows {
+		if deployments[i], err = deploymentProto(row, regions[row.Deployment.ID]); err != nil {
+			return nil, err
+		}
+	}
+	return deployments, nil
+}
+
+// deploymentProto converts a deployment view row and its regions, ordered by region and cluster.
+func deploymentProto(
+	row genDb.GetDeploymentViewRow,
+	regions []genDb.ListDeploymentRegionViewsRow,
+) (*deploymentv1.Deployment, error) {
 	d := row.Deployment
 	spec, err := converter.StoredDeploymentSpec(d, row.ResourceType)
 	if err != nil {
@@ -128,35 +154,31 @@ func deploymentToProto(row genDb.GetDeploymentViewRow) (*deploymentv1.Deployment
 	if d.CommitSha != nil {
 		commit = &deploymentv1.SourceCommit{Sha: *d.CommitSha, Dirty: d.CommitDirty, Message: row.CommitMessage}
 	}
-	var views []placementView
-	if err = json.Unmarshal(row.Placements, &views); err != nil {
-		return nil, fmt.Errorf("decode placements of deployment %s: %w", d.ID, err)
-	}
-	placements := make([]*deploymentv1.DeploymentPlacement, 0, len(views))
-	for _, view := range views {
+	placements := make([]*deploymentv1.DeploymentPlacement, 0, len(regions))
+	for _, region := range regions {
 		placement := &deploymentv1.DeploymentPlacement{
-			ClusterId:       view.ClusterID.String(),
-			Region:          view.Region,
-			DesiredReplicas: view.DesiredReplicas,
-			Status:          placementStatuses[view.Status],
-			Image:           view.Image,
-			StartedAt:       optionalTimestamp(view.StartedAt),
-			CompletedAt:     optionalTimestamp(view.CompletedAt),
-			CurrentRevision: view.CurrentRevision,
-			Live:            view.Live,
+			ClusterId:       region.ClusterID.String(),
+			Region:          region.Region,
+			DesiredReplicas: region.DesiredReplicas,
+			Status:          placementStatuses[region.Status],
+			Image:           region.Image,
+			StartedAt:       optionalTimestamp(region.StartedAt),
+			CompletedAt:     optionalTimestamp(region.CompletedAt),
+			CurrentRevision: region.Revision,
+			Live:            region.Live,
 		}
-		if view.PreviousDeploymentID != nil {
-			placement.PreviousDeploymentId = view.PreviousDeploymentID.String()
+		if region.PreviousDeploymentID != nil {
+			placement.PreviousDeploymentId = region.PreviousDeploymentID.String()
 		}
-		if view.SupersededBy != nil {
-			placement.SupersededBy = view.SupersededBy.String()
+		if region.SupersededBy != nil {
+			placement.SupersededBy = region.SupersededBy.String()
 		}
 		if err = setPlacementRollout(
 			placement,
 			d.ResourceID.String(),
 			deploymentBuild(spec).GetBuildId(),
-			view.Rollout,
-			view.Observed,
+			region.Snapshot,
+			region.Observed,
 		); err != nil {
 			return nil, err
 		}
@@ -703,7 +725,7 @@ func (s *DeploymentServer) GetDeployment(
 		return nil, authErr
 	}
 
-	deployment, err := deploymentToProto(row)
+	deployment, err := deploymentToProto(ctx, s.queries, row)
 	if err != nil {
 		return nil, err
 	}
@@ -812,12 +834,15 @@ func (s *DeploymentServer) ListDeployments(
 	rows, token := trimPage(rows, pageSize, func(row genDb.ListEnvironmentDeploymentsRow) (uuid.UUID, time.Time) {
 		return row.Deployment.ID, row.Deployment.CreatedAt
 	})
-	var deployments []*deploymentv1.Deployment
-	for _, row := range rows {
-		deployment, convErr := deploymentToProto(genDb.GetDeploymentViewRow(row))
-		if convErr != nil {
-			return nil, convErr
-		}
+	views := make([]genDb.GetDeploymentViewRow, len(rows))
+	for i, row := range rows {
+		views[i] = genDb.GetDeploymentViewRow(row)
+	}
+	deployments, err := deploymentsToProto(ctx, s.queries, views)
+	if err != nil {
+		return nil, err
+	}
+	for _, deployment := range deployments {
 		for _, placement := range deployment.GetPlacements() {
 			placement.Replicas = nil
 		}
@@ -825,7 +850,6 @@ func (s *DeploymentServer) ListDeployments(
 			deployment.Build = deploymentBuild(deployment.GetSpec())
 			deployment.Spec = nil
 		}
-		deployments = append(deployments, deployment)
 	}
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		return s.queries.CountDeployments(ctx, genDb.CountDeploymentsParams{
