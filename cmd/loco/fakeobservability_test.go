@@ -20,6 +20,8 @@ const (
 	fakeTraceAge = 10 * time.Second
 	// fakeLateTraceAge is how long before it is stored a late trace started.
 	fakeLateTraceAge = 2 * time.Minute
+	// fakeTailPoll is how often the fake TailTraces looks for new traces.
+	fakeTailPoll = 20 * time.Millisecond
 )
 
 // fakeMetrics is how a resource reports: whether it has 5xx responses, whether a second series
@@ -39,15 +41,6 @@ type fakeTraces struct {
 	tailCursors []string
 	// dropTail ends the open TailTraces stream with Unavailable after it sends what it has.
 	dropTail bool
-	// wake closes when a trace is stored or the tail is dropped.
-	wake chan struct{}
-}
-
-func (t *fakeTraces) notify() {
-	if t.wake != nil {
-		close(t.wake)
-	}
-	t.wake = make(chan struct{})
 }
 
 func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
@@ -65,13 +58,11 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 			age = fakeLateTraceAge
 		}
 		api.platform.traces.add(id, args[2], age)
-		api.platform.traces.notify()
 	case "drop-trace-tail":
 		requireArgs(ts, neg, args, 1, "fakeapi drop-trace-tail")
 		api.mu.Lock()
 		defer api.mu.Unlock()
 		api.platform.traces.dropTail = true
-		api.platform.traces.notify()
 	case "trace-tail-cursors":
 		requireArgs(ts, neg, args, 2, "fakeapi trace-tail-cursors <cursors>")
 		api.mu.Lock()
@@ -265,12 +256,8 @@ func (s *fakeProxyService) TailTraces(
 			}
 		}
 		position = len(traces.summaries)
-		drop, wake := traces.dropTail, traces.wake
+		drop := traces.dropTail
 		traces.dropTail = false
-		if wake == nil {
-			traces.notify()
-			wake = traces.wake
-		}
 		f.mu.Unlock()
 		if len(matched) > 0 {
 			response := &observabilityv1.TailTracesResponse{Summaries: matched, Cursor: strconv.Itoa(position)}
@@ -284,7 +271,7 @@ func (s *fakeProxyService) TailTraces(
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-wake:
+		case <-time.After(fakeTailPoll):
 		}
 	}
 }

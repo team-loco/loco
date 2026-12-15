@@ -46,7 +46,7 @@ func (s *ObservabilityServer) tailLogs(
 	if err := guardrails.ValidateTail(scope, params.GetStartTime(), started); err != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	cursor, err := tailCursor(params, chClient.TailLogs, started)
+	cursor, err := tailCursor(chClient.TailLogs, params.GetCursor(), params.GetStartTime(), started)
 	if err != nil {
 		return err
 	}
@@ -71,24 +71,23 @@ func (s *ObservabilityServer) tailLogs(
 	})
 }
 
-// tailStart is what a tail request says to start from.
-type tailStart interface {
-	GetCursor() string
-	GetStartTime() *timestamppb.Timestamp
-}
-
-// tailCursor decodes the request's cursor, or starts one at its start time or shortly before started.
-func tailCursor(req tailStart, table chClient.TailTable, started time.Time) (*chClient.TailCursor, error) {
-	if req.GetCursor() != "" {
-		cursor, err := chClient.DecodeTailCursor(req.GetCursor(), table, started)
+// tailCursor decodes encoded, or starts a cursor at start or shortly before started.
+func tailCursor(
+	table chClient.TailTable,
+	encoded string,
+	start *timestamppb.Timestamp,
+	started time.Time,
+) (*chClient.TailCursor, error) {
+	if encoded != "" {
+		cursor, err := chClient.DecodeTailCursor(encoded, table, started)
 		if err != nil {
 			return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 		}
 		return cursor, nil
 	}
 	cursor := chClient.NewTailCursor(table, started.Add(-defaultTailLookback))
-	if req.GetStartTime() != nil {
-		cursor.Start = req.GetStartTime().AsTime()
+	if start != nil {
+		cursor.Start = start.AsTime()
 	}
 	return cursor, nil
 }
@@ -223,7 +222,7 @@ func (s *ObservabilityServer) TailTraces(
 	if err := guardrails.ValidateTail(scope, req.GetStartTime(), started); err != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	cursor, err := tailCursor(req, chClient.TailTraces, started)
+	cursor, err := tailCursor(chClient.TailTraces, req.GetCursor(), req.GetStartTime(), started)
 	if err != nil {
 		return err
 	}
