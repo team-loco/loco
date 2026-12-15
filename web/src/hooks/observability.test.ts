@@ -78,6 +78,12 @@ describe("regional control-plane queries", () => {
 		expect(tailLogsRequest(logOptions).params.startTime).toBeUndefined();
 	});
 
+	test("resumes a tail from its cursor instead of its start time", () => {
+		const params = tailLogsRequest({ ...logOptions, sinceMs: 1_760_000_000_123 }, "cursor-1").params;
+		expect(params.cursor).toBe("cursor-1");
+		expect(params.startTime).toBeUndefined();
+	});
+
 	test("waits for an environment before enabling dashboard metrics", () => {
 		const transport = createRouterTransport(() => {});
 		const input = {

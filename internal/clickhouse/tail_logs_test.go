@@ -1,16 +1,14 @@
 package clickhouse
 
 import (
-	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/team-loco/loco/internal/logquery"
 )
-
-const tailTestCursorBlocks = 20000
 
 func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 	f := newQueryFixture(t)
@@ -77,9 +75,9 @@ func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 		}},
 		Limit: testFullPage,
 	}
-	large := TailLogCursor{}
-	for i := range tailTestCursorBlocks {
-		large[fmt.Sprintf("other/%d", i)] = uint64(i)
+	large := NewTailLogCursor(timestamp)
+	for i := range tailMaxOpenBlocks {
+		large.Advance(TailLogPage{positions: []partPosition{{partitionID: "20000101", blockNumber: uint64(i)}}})
 	}
 	page, err := f.client.QueryTailLogPage(t.Context(), query, large)
 	if err != nil {
@@ -89,7 +87,7 @@ func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 	if len(page.Entries) != expected || page.More {
 		t.Fatalf("large cursor page=%d entries, more=%v", len(page.Entries), page.More)
 	}
-	cursor := TailLogCursor{}
+	cursor := NewTailLogCursor(timestamp)
 	query.Limit = 1
 	var count int
 	for i := range expected {
@@ -106,7 +104,7 @@ func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 			t.Fatalf("unexpected record: %v", entry)
 		}
 		count += len(page.Entries)
-		maps.Copy(cursor, page.Blocks)
+		cursor.Advance(page)
 		if page.More != (i < expected-1) {
 			t.Fatalf("page %d more=%v", i, page.More)
 		}
@@ -122,5 +120,109 @@ func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 	}
 	if len(page.Entries) != 0 || count != expected {
 		t.Fatalf("delivered=%d, repeated=%d", count, len(page.Entries))
+	}
+}
+
+const (
+	tailTestWorkspaceID = "abababab-cdcd-efef-0101-232323232323"
+	tailTestOtherBody   = "another workspace"
+)
+
+// A replicated table can make a block visible after a higher-numbered one. Attaching a merged
+// part from another table reproduces that on plain MergeTree: its rows keep the block numbers
+// they were merged with.
+func TestTailResumesFromCursorAcrossOutOfOrderBlocks(t *testing.T) {
+	f := newQueryFixture(t)
+	timestamp := f.end.Add(time.Second)
+	insert := func(table, workspace, body string) {
+		t.Helper()
+		batch, err := f.conn.PrepareBatch(
+			t.Context(),
+			"INSERT INTO "+table+" (Timestamp, SeverityText, Body, ResourceAttributes)",
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		attrs := tenantAttributes(workspace, testEnvironmentID, testResourceID)
+		if err := batch.Append(timestamp, testSeverity, body, attrs); err != nil {
+			t.Fatal(err)
+		}
+		if err := batch.Send(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("otel_logs", tailTestWorkspaceID, "first")
+	var first uint64
+	if err := f.conn.QueryRow(t.Context(), "SELECT max(_block_number) FROM otel_logs").Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		insert("otel_logs", testOtherWorkspaceID, tailTestOtherBody)
+	}
+	insert("otel_logs", tailTestWorkspaceID, "second")
+
+	if err := f.conn.Exec(t.Context(), "CREATE TABLE late_logs AS otel_logs"); err != nil {
+		t.Fatal(err)
+	}
+	for range first {
+		insert("late_logs", testOtherWorkspaceID, tailTestOtherBody)
+	}
+	insert("late_logs", tailTestWorkspaceID, "late")
+	if err := f.conn.Exec(t.Context(), "OPTIMIZE TABLE late_logs FINAL"); err != nil {
+		t.Fatal(err)
+	}
+
+	query := LogQuery{WorkspaceID: tailTestWorkspaceID, Start: timestamp, Limit: 1}
+	tail := func(cursor *TailLogCursor) []string {
+		t.Helper()
+		var bodies []string
+		for {
+			page, err := f.client.QueryTailLogPage(t.Context(), query, cursor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range page.Entries {
+				bodies = append(bodies, entry.GetBody())
+			}
+			cursor.Advance(page)
+			if !page.More {
+				cursor.Settle(time.Now(), time.Now())
+				return bodies
+			}
+		}
+	}
+	cursor := NewTailLogCursor(timestamp)
+	if got := tail(cursor); !slices.Equal(got, []string{"first", "second"}) {
+		t.Fatalf("first tail = %v", got)
+	}
+	encoded := cursor.Encode()
+
+	partition := timestamp.UTC().Format("20060102")
+	if err := f.conn.Exec(
+		t.Context(),
+		"ALTER TABLE otel_logs ATTACH PARTITION ID '"+partition+"' FROM late_logs",
+	); err != nil {
+		t.Fatal(err)
+	}
+	var lateBlock uint64
+	if err := f.conn.QueryRow(
+		t.Context(),
+		"SELECT _block_number FROM otel_logs WHERE Body = 'late'",
+	).Scan(&lateBlock); err != nil {
+		t.Fatal(err)
+	}
+	if lateBlock != first+1 {
+		t.Fatalf("late row is in block %d, want %d between the delivered blocks", lateBlock, first+1)
+	}
+
+	resumed, err := DecodeTailLogCursor(encoded, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tail(resumed); !slices.Equal(got, []string{"late"}) {
+		t.Fatalf("resumed tail = %v, want only the late line", got)
+	}
+	if got := tail(resumed); len(got) != 0 {
+		t.Fatalf("second resumed poll repeated %v", got)
 	}
 }

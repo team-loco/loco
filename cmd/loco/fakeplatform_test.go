@@ -900,7 +900,7 @@ func (s *fakeProxyService) TailLogs(
 	if len(ids) > 0 {
 		entry.ResourceId = ids[0]
 	}
-	resp := &observabilityv1.TailLogsResponse{Event: &observabilityv1.TailLogsResponse_Entry{Entry: entry}}
+	resp := &observabilityv1.TailLogsResponse{Entries: []*observabilityv1.LogEntry{entry}}
 	if err := stream.Send(resp); err != nil || ends {
 		return err
 	}

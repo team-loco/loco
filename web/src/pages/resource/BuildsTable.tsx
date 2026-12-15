@@ -2,8 +2,7 @@ import { TIME_CELL, TimeAgo } from "@/components/design/TableCells";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMutation } from "@connectrpc/connect-query";
 import { RocketIcon, ScrollTextIcon, XIcon } from "lucide-react";
-import { Fragment, type ReactNode, memo, useState } from "react";
-import type { LogEntry } from "@gen/loco/observability/v1/observability_pb";
+import { Fragment, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 import { cancelBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
@@ -41,25 +40,6 @@ export interface BuildDeploymentLink {
 	onOpen: () => void;
 }
 
-/** One log line; a streamed line or a parent render leaves the lines already shown untouched. */
-const BuildLogLine = memo(function BuildLogLine({ entry, line }: { entry: LogEntry; line: number }) {
-	const level = logLevel(entry.level);
-	return (
-		<span
-			className={cn(
-				"grid grid-cols-[40px_minmax(0,1fr)] gap-2.5 pr-3 [overflow-wrap:anywhere]",
-				level === "error" && "bg-bad-bg text-bad-fg",
-				level === "warn" && "text-warn-fg",
-			)}
-		>
-			<span aria-hidden className="text-right text-fg3 select-none">
-				{line}
-			</span>
-			<span className="min-w-0">{entry.body}</span>
-		</span>
-	);
-});
-
 export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
 	const log = useBuildLog(workspaceId, build.id, buildLogSource(build));
 	if (log.error !== null) {
@@ -89,13 +69,24 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 				className="m-0 flex max-h-[280px] flex-col-reverse overflow-auto rounded-lg bg-panel py-2.5 font-mono text-[12px] leading-[1.7] whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
 				<span className="block">
-					{log.entries.map((entry, i) => (
-						<BuildLogLine
-							key={`${String(entry.timestamp?.seconds ?? "")}:${String(entry.timestamp?.nanos ?? "")}:${i.toString()}`}
-							entry={entry}
-							line={i + 1}
-						/>
-					))}
+					{log.entries.map((entry, i) => {
+						const level = logLevel(entry.level);
+						return (
+							<span
+								key={`${String(entry.timestamp?.seconds ?? "")}:${String(entry.timestamp?.nanos ?? "")}:${i.toString()}`}
+								className={cn(
+									"grid grid-cols-[40px_minmax(0,1fr)] gap-2.5 pr-3 [overflow-wrap:anywhere]",
+									level === "error" && "bg-bad-bg text-bad-fg",
+									level === "warn" && "text-warn-fg",
+								)}
+							>
+								<span aria-hidden className="text-right text-fg3 select-none">
+									{i + 1}
+								</span>
+								<span className="min-w-0">{entry.body}</span>
+							</span>
+						);
+					})}
 				</span>
 			</pre>
 			{log.truncated && (

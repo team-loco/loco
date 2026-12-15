@@ -221,7 +221,7 @@ func TestSystemReadersTailLogs(t *testing.T) {
 		if err != nil {
 			t.Fatalf("tail ended without an entry: %v", err)
 		}
-		if entry := message.GetEntry(); entry != nil {
+		for _, entry := range message.GetEntries() {
 			if entry.GetBody() != controllerReconciled {
 				t.Fatalf("tail entry = %q, want the controller's", entry.GetBody())
 			}
