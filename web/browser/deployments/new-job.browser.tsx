@@ -177,8 +177,10 @@ test("creation waits for workspace names before enabling submission", async () =
 
 test("job settings wait for workspace names before allowing a rename", async () => {
 	const api = jobApi();
-	const held = api.hold<{ resources: (typeof resource)[] }>();
-	api.on(ResourceService, { listWorkspaceResources: async () => await held.response });
+	const held = api.hold<{ resource?: undefined }>();
+	api.on(ResourceService, {
+		getResource: async (request) => (request.key.case === "slugKey" ? await held.response : { resource }),
+	});
 	await renderConsole(<Resource />, {
 		api,
 		route: `${base}/resource/res-1?env=production&tab=settings`,
@@ -192,7 +194,7 @@ test("job settings wait for workspace names before allowing a rename", async () 
 	if (wrapper === null) throw new Error("Save has no wrapper");
 	await page.elementLocator(wrapper).hover();
 	await expect.element(page.getByText("Resource names must load before saving.", { exact: true })).toBeVisible();
-	held.release({ resources: [resource] });
+	held.release({});
 	await expect.element(save).toBeEnabled();
 });
 
