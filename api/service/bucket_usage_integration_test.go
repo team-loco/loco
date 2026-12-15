@@ -161,9 +161,17 @@ func (u *bucketUsage) logsIn(
 // tail returns the first log lines a tail of the bucket sends.
 func (u *bucketUsage) tail(t *testing.T, ctx context.Context, workspaceID uuid.UUID) []*observabilityv1.LogEntry {
 	t.Helper()
-	query, err := u.server.logQuery(ctx, &observabilityv1.Scope{
+	return u.tailScope(t, ctx, &observabilityv1.Scope{
 		WorkspaceId: workspaceID.String(), EnvironmentId: u.envID.String(), ResourceIds: []string{u.bucketID.String()},
-	}, "")
+	})
+}
+
+// tailScope returns the first log lines a tail of scope sends.
+func (u *bucketUsage) tailScope(
+	t *testing.T, ctx context.Context, scope *observabilityv1.Scope,
+) []*observabilityv1.LogEntry {
+	t.Helper()
+	query, err := u.server.logQuery(ctx, scope, "")
 	if err != nil {
 		t.Fatalf("tail query: %v", err)
 	}
@@ -253,5 +261,71 @@ func TestBucketLogsWithoutAnEnvironmentReadEveryEnvironment(t *testing.T) {
 	}
 	if len(logs.GetEntries()) != 0 {
 		t.Fatalf("another workspace's bucket logs in every environment = %v, want none", logs.GetEntries())
+	}
+}
+
+func TestWorkspaceWideReadsIncludeBucketRecords(t *testing.T) {
+	t.Parallel()
+	u := newBucketUsage(t)
+	ctx, workspace := u.as(t, genDb.ScopeRead), u.workspaceID(t)
+	scope := &observabilityv1.Scope{WorkspaceId: workspace.String(), EnvironmentId: u.envID.String()}
+	logs, err := u.server.QueryLogs(ctx, &observabilityv1.QueryLogsRequest{
+		Scope: scope,
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(u.start), EndTime: timestamppb.New(u.start.Add(time.Minute)), PageSize: 10,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs.GetEntries()) != 2 || logs.GetEntries()[0].GetResourceId() != u.bucketID.String() {
+		t.Fatalf("workspace logs = %v, want the bucket's 2 lines", logs.GetEntries())
+	}
+	if tailed := u.tailScope(t, ctx, scope); len(tailed) != 2 || tailed[0].GetResourceId() != u.bucketID.String() {
+		t.Fatalf("tailed workspace lines = %v, want the bucket's 2", tailed)
+	}
+	histogram, err := u.server.QueryLogBuckets(ctx, &observabilityv1.QueryLogBucketsRequest{
+		Scope: scope,
+		Params: &observabilityv1.QueryLogBucketsParams{
+			StartTime: timestamppb.New(u.start), EndTime: timestamppb.New(u.start.Add(time.Minute)),
+			IntervalSeconds: 60, GroupBy: observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_RESOURCE,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := histogram.GetBuckets()
+	if len(counts) != 1 || counts[0].GetCount() != 2 || counts[0].GetResourceId() != u.bucketID.String() {
+		t.Fatalf("workspace log counts = %v, want the bucket's 2 lines", counts)
+	}
+	requests, err := u.server.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+		WorkspaceId: workspace.String(), EnvironmentId: u.envID.String(),
+		StartTime: timestamppb.New(u.start), EndTime: timestamppb.New(u.start.Add(time.Minute)), IntervalSeconds: 60,
+		CombinePaths: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests.GetBuckets()) != 1 || requests.GetBuckets()[0].GetResourceId() != u.bucketID.String() {
+		t.Fatalf("workspace requests = %v, want the bucket's under its resource ID", requests.GetBuckets())
+	}
+
+	other := u.tenant.workspace(t, "intruder")
+	intruder := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: u.userID,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeWorkspace, EntityID: other, Scope: genDb.ScopeRead},
+		},
+		ActorType: genDb.DeploymentActorTypeUser,
+		Method:    genDb.DeploymentMethodWeb,
+	})
+	logs, err = u.server.QueryLogs(intruder, &observabilityv1.QueryLogsRequest{
+		Scope: &observabilityv1.Scope{WorkspaceId: other.String()},
+		Params: &observabilityv1.QueryLogsParams{
+			StartTime: timestamppb.New(u.start), EndTime: timestamppb.New(u.start.Add(time.Minute)), PageSize: 10,
+		},
+	})
+	if err != nil || len(logs.GetEntries()) != 0 {
+		t.Fatalf("another workspace's logs = %v (%v), want none", logs.GetEntries(), err)
 	}
 }

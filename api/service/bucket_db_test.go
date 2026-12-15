@@ -58,7 +58,8 @@ type bucketFixture struct {
 func newBucketFixture(t *testing.T) *bucketFixture {
 	t.Helper()
 	f := newDeployFixture(t)
-	if _, err := f.pool.Exec(t.Context(), `UPDATE clusters SET domains = ARRAY[$1]`, testBucketAppDomain); err != nil {
+	serve := `UPDATE clusters SET domains = ARRAY[$1], object_store = true`
+	if _, err := f.pool.Exec(t.Context(), serve, testBucketAppDomain); err != nil {
 		t.Fatal(err)
 	}
 	provider := newTestKeyProvider(t, "k1")

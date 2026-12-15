@@ -1,6 +1,9 @@
 package clickhouse
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // tenancyScope selects the records of a workspace, optionally of one environment and of some
 // resources. A bucket's records carry no workspace or environment and its S3 name as resource.
@@ -26,8 +29,9 @@ func (s tenancyScope) where(b binder) string {
 }
 
 // tenancyScopes splits a read of resourceIDs, or of the whole workspace when there are none, into
-// the workspace's own records and the records of the buckets among them, which bucketNames maps
-// from resource ID to S3 names, one per environment that holds the bucket.
+// the workspace's own records and the records of the buckets among them, or of every bucket in
+// bucketNames for the whole workspace. bucketNames maps resource ID to S3 names, one per
+// environment that holds the bucket.
 func tenancyScopes(
 	workspaceID, environmentID string,
 	resourceIDs []string,
@@ -41,6 +45,13 @@ func tenancyScopes(
 		} else {
 			own.resourceIDs = append(own.resourceIDs, id)
 		}
+	}
+	if len(resourceIDs) == 0 {
+		for _, names := range bucketNames {
+			buckets.resourceIDs = append(buckets.resourceIDs, names...)
+		}
+		// map order varies; a sorted list keeps the query text stable
+		slices.Sort(buckets.resourceIDs)
 	}
 	var scopes []tenancyScope
 	if len(own.resourceIDs) > 0 || len(resourceIDs) == 0 {
