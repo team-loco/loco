@@ -271,53 +271,26 @@ test("operations retry preserves failure diagnostics and opens build logs at the
 	expect(href.searchParams.get("view")).toBe("logs");
 	expect(href.searchParams.get("q")).toBe("build:build-1");
 	expect(href.searchParams.get("at")).toBe(String(failureAt));
-	await expect.element(page.getByText("No events", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("No data in this range", { exact: true })).toHaveLength(2);
 });
 
-test("cluster audit and runtime events merge newest first with actor attribution", async () => {
-	const api = clusterApi().on(ClusterAdminService, {
-		getClusterOperations: () => ({
-			events: [
-				{
-					id: "e1",
-					type: "cluster.silent",
-					title: "cluster.silent",
-					producer: { type: "scheduler" },
-					occurredAt: timestampFromMs(Date.now() - 120000),
-				},
-			],
-			records: [
-				{
-					id: "r1",
-					action: "cluster.paused",
-					principal: { type: "user", name: "Olivia Ops" },
-					occurredAt: timestampFromMs(Date.now() - 60000),
-				},
-				{
-					id: "r2",
-					action: "cluster.resumed",
-					principal: { type: "system" },
-					occurredAt: timestampFromMs(Date.now() - 180000),
-				},
-			],
-		}),
-	});
-	await setup(api, detail);
-	const entries = page.getByRole("region", { name: "Events", exact: true }).getByRole("listitem");
-	await expect.element(entries).toHaveLength(3);
-	for (const [i, title, actor] of [
-		[0, "Paused a cluster", "Olivia Ops"],
-		[1, "cluster.silent", "cluster.silent"],
-		[2, "Resumed a cluster", "Loco"],
-	] as const) {
-		await expect.element(entries.nth(i)).toMatchTextContent(title);
-		await expect.element(entries.nth(i)).toMatchTextContent(actor);
-	}
-	const audit = page.getByRole("region", { name: "Events", exact: true }).getByRole("link", { name: "Audit log" });
+test("the cluster page links a system admin to the cluster's audit log", async () => {
+	await setup(clusterApi(), detail);
+	await expect.element(page.getByRole("region", { name: "Issues", exact: true })).toBeVisible();
+	const audit = page
+		.getByRole("region", { name: "Details", exact: true })
+		.getByRole("link", { name: "Audit log", exact: true });
 	const href = new URL(audit.element().getAttribute("href")!, location.origin);
 	expect(href.pathname).toBe("/system/audit");
 	expect(href.searchParams.get("target")).toBe(clusterId);
+});
+
+test("a system reader's cluster page has no link to the audit log it cannot read", async () => {
+	await setup(clusterApi(Scope.READ), detail);
+	await expect.element(page.getByRole("region", { name: "Details", exact: true })).toBeVisible();
+	await expect
+		.element(page.getByRole("region", { name: "Details", exact: true }).getByRole("link", { name: "Audit log" }))
+		.not.toBeInTheDocument();
 });
 
 test("node source failures preserve agent capacity and management with a retry", async () => {

@@ -1,4 +1,3 @@
-import "./Activity.css";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	createQueryOptions,
@@ -12,24 +11,20 @@ import { getResource, listEnvironmentProblems } from "@gen/loco/resource/v1/reso
 import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
-import { RotateCwIcon, ScrollTextIcon, XIcon } from "lucide-react";
+import { RotateCwIcon, ScrollTextIcon } from "lucide-react";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
-import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { parseAsString, useQueryState } from "nuqs";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
-import { Kbd } from "@/components/design/Kbd";
-import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { ROLLOUT_STYLE, StatusBadge, type StatusStyle, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { NavArrow } from "@/components/design/NavArrow";
 import { FactChips } from "@/components/design/FactChips";
 import { problemFacts } from "@/lib/facts";
 import { PlacementChips, RegionChip } from "@/components/design/PlacementChips";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
-import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
@@ -52,21 +47,18 @@ import { deploymentBuild, deploymentHeadline, deploymentProblem, isInFlight } fr
 import { ACTIVITY_PARAM, buildLogsPath, observabilityPath, resourcePath } from "@/lib/routes";
 import { problemRollout } from "@/lib/resource-status";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
-import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
-import { asSeverity, eventItem, severityStyle } from "@/pages/observability/events";
+import { asSeverity, eventItem } from "@/pages/observability/events";
 import { EventBody } from "@/pages/observability/EventBody";
 import { PROBLEM_REASONS, problemLogsHref } from "@/pages/resource/deployment-progress";
 
+import { ActivityButton, ActivityCard, ActivityPanel, EventHeader, ShowMore, useActivityLevel } from "./ActivityShell";
 import { type DeployToast, degradedToast, deployToasts } from "./deploy-toasts";
 import { ActivityResourceFilter } from "./ActivityResourceFilter";
 import { useDeployEvents } from "./useDeployEvents";
 
 const EMPTY_RESOURCES: Resource[] = [];
 const CLOCK_TICK_MS = 60_000;
-const LEVEL_PARSER = parseAsStringLiteral(["all", "warn"] as const satisfies readonly ActivityLevel[]).withDefault(
-	"all",
-);
 const PROBLEMS_PAGE = 200;
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 15_000;
@@ -78,7 +70,6 @@ const STEP_CLASS: Record<StepState, string> = {
 	done: "bg-fg3",
 	skipped: "bg-line",
 };
-const PULSE = "M2 12h4l3-8 6 16 3-8h4";
 const TOAST_MS = 9000;
 const LIVE_TOAST_MS = 5000;
 
@@ -97,14 +88,6 @@ function showDeployToast(t: DeployToast, onView: () => void) {
 		icon: t.tone === "deploying" ? <RotateCwIcon className="size-4" /> : undefined,
 		duration: t.tone === "failed" ? Infinity : t.tone === "live" ? LIVE_TOAST_MS : TOAST_MS,
 	});
-}
-
-function ActivityCard({ children }: { children: ReactNode }) {
-	return (
-		<li className="dwa flex flex-col gap-2 rounded-[10px] bg-panel px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
-			{children}
-		</li>
-	);
 }
 
 function CardName({
@@ -221,8 +204,6 @@ function AlertCard({
 	);
 }
 
-const SEVERITY_LABEL = { error: "Error", warning: "Warning", normal: "Info" } as const;
-
 function EventCards({
 	workspaceId,
 	resourceId,
@@ -248,16 +229,9 @@ function EventCards({
 		startMs: sinceMs,
 	});
 	return activityEvents(namedEvents(raw).map(eventItem), level).map((e) => {
-		const severity = asSeverity(e.severity);
 		return (
 			<ActivityCard key={e.id}>
-				<div className="flex items-center justify-between gap-2.5">
-					<span className="inline-flex items-center gap-2 text-[13px]">
-						<StatusGlyph glyph={e.type === "resource.recovered" ? "ok" : severityStyle(severity).glyph} />
-						{SEVERITY_LABEL[severity]}
-					</span>
-					<span className="font-mono text-[12px] text-fg3">{formatRelative(e.ts, nowMs, { past: true })}</span>
-				</div>
+				<EventHeader type={e.type} severity={asSeverity(e.severity)} ts={e.ts} nowMs={nowMs} />
 				<CardName name={e.resourceName} href={resourceHref(e.resourceId)} note={e.title} onNavigate={onNavigate} />
 				<EventBody event={e} className="text-[12px] text-fg2" />
 				<div className="mt-0.5 flex">
@@ -372,7 +346,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	// The drawer is open while the page's address carries the activity parameter, whose value names the resource it shows.
 	const [activity, setActivity] = useQueryState(ACTIVITY_PARAM, parseAsString);
 	const open = activity !== null;
-	const [level, setLevel] = useQueryState("activity-level", LEVEL_PARSER);
+	const [level] = useActivityLevel();
 	const [openedAtMs, setOpenedAtMs] = useState(0);
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const [shown, setShown] = useState(ACTIVITY_PAGE);
@@ -499,7 +473,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	const openChange = (next: boolean) => {
 		if (next) setOpenedAtMs(Date.now());
 		void setActivity(next ? "" : null);
-		if (!next) void setLevel(null);
 	};
 	const pickResource = (slug: string) => {
 		void setActivity(slug, { history: "replace" });
@@ -536,138 +509,73 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 
 	return (
 		<>
-			<Button
-				variant="outline"
-				aria-label={`Workspace activity, ${formatTotal(count)} active`}
-				aria-haspopup="dialog"
-				aria-expanded={open}
-				onClick={() => {
+			<ActivityButton
+				label="Workspace activity"
+				count={count}
+				open={open}
+				onOpen={() => {
 					openChange(true);
 				}}
-				className="act-btn gap-[7px] border-line bg-background pr-2.5 pl-[9px] text-fg2 hover:border-line2 hover:bg-background hover:text-foreground aria-expanded:border-line2 aria-expanded:bg-background aria-expanded:text-foreground dark:border-line dark:bg-background dark:hover:border-line2 dark:hover:bg-background dark:aria-expanded:bg-background"
+			/>
+			<ActivityPanel
+				open={open}
+				onOpenChange={openChange}
+				title={shownResource === undefined ? "Workspace activity" : withCode`${shownResource.name} activity`}
+				closeLabel="Close workspace activity"
+				filter={
+					<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
+				}
 			>
-				<span className="act-ico" aria-hidden>
-					<svg
-						viewBox="0 0 24 24"
-						width="15"
-						height="15"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-						strokeLinecap="round"
-						strokeLinejoin="round"
+				{shownDeployments.filter((d) => isInFlight(d.status)).map(deployCard)}
+				{shownProblems.map((p) => (
+					<AlertCard
+						key={`${p.resourceId}/${p.region}`}
+						problem={p}
+						resourceHref={resourcePath(activeOrgId, activeWorkspaceId, p.resourceId)}
+						logsHref={observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+							...envParams,
+							r: [p.slug],
+						})}
+						nowMs={nowMs}
+						onNavigate={close}
+					/>
+				))}
+				{hasNextPage && (
+					<ShowMore
+						disabled={isFetchingNextPage}
+						onClick={() => {
+							void fetchNextPage();
+						}}
 					>
-						<path className="act-base" d={PULSE} />
-						<path className="act-pulse" pathLength="100" d={PULSE} />
-					</svg>
-				</span>
-				<span className="hidden md:inline">Workspace activity</span>
-				{count > 0 && <span className="act-n font-mono">{formatTotal(count)}</span>}
-			</Button>
-			<Sheet open={open} onOpenChange={openChange}>
-				<SheetContent showCloseButton={false}>
-					<SheetHeader>
-						<SheetTitle className="text-[26px] leading-[1.15] tracking-[-0.03em]">
-							{shownResource === undefined ? "Workspace activity" : withCode`${shownResource.name} activity`}
-						</SheetTitle>
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										aria-label="Close workspace activity"
-										onClick={close}
-										className="absolute top-[18px] right-4"
-									/>
-								}
-							>
-								<XIcon />
-							</TooltipTrigger>
-							<TooltipContent className="flex items-center gap-2">
-								Close
-								<Kbd>esc</Kbd>
-							</TooltipContent>
-						</Tooltip>
-					</SheetHeader>
-					<div className="flex shrink-0 items-center gap-2 px-4 pt-3">
-						<ToggleGroup
-							variant="segmented"
-							aria-label="Level"
-							value={[level]}
-							onValueChange={(v: string[]) => {
-								void setLevel(v[0] === "warn" ? "warn" : "all", { history: "replace" });
-							}}
-						>
-							<ToggleGroupItem value="all">All</ToggleGroupItem>
-							<ToggleGroupItem value="warn">Warnings</ToggleGroupItem>
-						</ToggleGroup>
-						<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
-					</div>
-					<SheetBody className="p-4">
-						<ul className="flex flex-col gap-2.5">
-							{shownDeployments.filter((d) => isInFlight(d.status)).map(deployCard)}
-							{shownProblems.map((p) => (
-								<AlertCard
-									key={`${p.resourceId}/${p.region}`}
-									problem={p}
-									resourceHref={resourcePath(activeOrgId, activeWorkspaceId, p.resourceId)}
-									logsHref={observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
-										...envParams,
-										r: [p.slug],
-									})}
-									nowMs={nowMs}
-									onNavigate={close}
-								/>
-							))}
-							{hasNextPage && (
-								<li className="flex justify-center">
-									<Button
-										variant="ghost"
-										disabled={isFetchingNextPage}
-										onClick={() => {
-											void fetchNextPage();
-										}}
-									>
-										Show more problems
-									</Button>
-								</li>
-							)}
-							<EventCards
-								workspaceId={activeWorkspaceId}
-								resourceId={shownResource?.id}
-								level={level}
-								sinceMs={eventsSinceMs}
-								resourceHref={(id) => resourcePath(activeOrgId, activeWorkspaceId, id)}
-								logsHref={(slug) =>
-									observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
-										...envParams,
-										r: [slug],
-									})
-								}
-								nowMs={nowMs}
-								onNavigate={close}
-							/>
-							{finishedShown.slice(0, shown).map(deployCard)}
-							{finishedShown.length > shown && (
-								<li className="flex justify-center">
-									<Button
-										variant="ghost"
-										onClick={() => {
-											setShown(shown + ACTIVITY_PAGE);
-										}}
-									>
-										Show {Math.min(ACTIVITY_PAGE, finishedShown.length - shown)} more
-									</Button>
-								</li>
-							)}
-							<li className="hidden px-2 py-12 text-center text-[13.5px] text-fg3 only:block">
-								{level === "warn" ? "No warnings." : "Nothing here yet."}
-							</li>
-						</ul>
-					</SheetBody>
-				</SheetContent>
-			</Sheet>
+						Show more problems
+					</ShowMore>
+				)}
+				<EventCards
+					workspaceId={activeWorkspaceId}
+					resourceId={shownResource?.id}
+					level={level}
+					sinceMs={eventsSinceMs}
+					resourceHref={(id) => resourcePath(activeOrgId, activeWorkspaceId, id)}
+					logsHref={(slug) =>
+						observabilityPath(activeOrgId, activeWorkspaceId, "logs", {
+							...envParams,
+							r: [slug],
+						})
+					}
+					nowMs={nowMs}
+					onNavigate={close}
+				/>
+				{finishedShown.slice(0, shown).map(deployCard)}
+				{finishedShown.length > shown && (
+					<ShowMore
+						onClick={() => {
+							setShown(shown + ACTIVITY_PAGE);
+						}}
+					>
+						Show {Math.min(ACTIVITY_PAGE, finishedShown.length - shown)} more
+					</ShowMore>
+				)}
+			</ActivityPanel>
 		</>
 	);
 }

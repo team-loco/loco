@@ -109,7 +109,7 @@ Account creation, updates and deletion, session revocation, CLI sign-in, cluster
 
 A record in an organization carries `acted_as_operator` when authorizing the request requires installation authority. An installation admin who belongs to the organization is marked when suspending it, but stays unmarked when every check in the request passes on their organization, workspace or resource grants. If any check needs installation authority, every audit record the request writes is marked. The decision precedes role changes and remains set across later permission checks and principal refreshes in the request. The organization's own audit log lists it, and `locoadm audit` labels the principal "Loco admin". API tokens use the same authorization decision.
 
-Only an organization's admins and installation admins read audit records, with each record's client address and user agent; installation readers read none. The cluster page lists a cluster's audit records to installation admins only.
+Only an organization's admins and installation admins read audit records, with each record's client address and user agent; installation readers read none. The cluster page links installation admins to the cluster's audit records.
 
 ## Health endpoints
 
