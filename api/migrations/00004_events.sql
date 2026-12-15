@@ -435,44 +435,6 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
--- The label the dashboard shows for an event; types without one show the type.
-CREATE FUNCTION event_title (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE type
-      WHEN 'resource.degraded' THEN 'Degraded'
-      WHEN 'resource.recovered' THEN 'Recovered'
-      WHEN 'resource.restarted' THEN 'Restarted'
-      WHEN 'resource.scaled' THEN 'Scaled'
-      WHEN 'resource.deleted' THEN 'Deleted'
-      WHEN 'deployment.created' THEN 'Deploy created'
-      WHEN 'deployment.ready' THEN 'Deploy ready'
-      WHEN 'deployment.failed' THEN 'Deploy failed'
-      WHEN 'deployment.crashed' THEN 'Deploy crashed'
-      WHEN 'deployment.canceled' THEN 'Deploy canceled'
-      WHEN 'build.created' THEN 'Build queued'
-      WHEN 'build.started' THEN 'Build started'
-      WHEN 'build.succeeded' THEN 'Build succeeded'
-      WHEN 'build.failed' THEN 'Build failed'
-      WHEN 'build.canceled' THEN 'Build canceled'
-      WHEN 'job.run.failed' THEN 'Job run failed'
-      WHEN 'job.run.missed' THEN 'Job run missed'
-      WHEN 'cluster.silent' THEN 'Cluster silent'
-      WHEN 'cluster.recovered' THEN 'Cluster recovered'
-      WHEN 'cluster.health_changed' THEN 'Cluster health changed'
-      WHEN 'alert.firing' THEN 'Alert firing'
-      WHEN 'alert.resolved' THEN 'Alert resolved'
-      ELSE type
-    END
-    || CASE
-      WHEN type IN ('resource.degraded', 'resource.recovered', 'resource.restarted',
-                    'deployment.ready', 'deployment.failed', 'deployment.crashed',
-                    'job.run.failed', 'job.run.missed')
-        AND event_region(data) <> '' THEN ' in ' || event_region(data)
-      ELSE ''
-    END
-$$;
--- +goose StatementEnd
-
--- +goose StatementBegin
 -- The events a scope and a filter select, for the list, stream, count and facet reads. A NULL argument or an
 -- empty array leaves its condition out, except p_resource_ids, where an empty array keeps no event. A deployment's
 -- events include those of the build it deploys, which name the build as their subject. A single-SELECT SQL function is
@@ -547,6 +509,5 @@ DROP TYPE IF EXISTS credential_type;
 DROP TYPE IF EXISTS principal_type;
 DROP TYPE IF EXISTS audit_outcome;
 DROP TYPE IF EXISTS webhook_kind;
-DROP FUNCTION IF EXISTS event_title;
 DROP FUNCTION IF EXISTS event_severity;
 DROP FUNCTION IF EXISTS event_region;

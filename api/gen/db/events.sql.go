@@ -254,8 +254,7 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
     COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
@@ -320,7 +319,6 @@ type ListEventsRow struct {
 	Data           []byte       `json:"data"`
 	OccurredAt     time.Time    `json:"occurredAt"`
 	RecordedAt     time.Time    `json:"recordedAt"`
-	Title          string       `json:"title"`
 	Severity       string       `json:"severity"`
 	Region         string       `json:"region"`
 	OrgName        string       `json:"orgName"`
@@ -382,7 +380,6 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.Data,
 			&i.OccurredAt,
 			&i.RecordedAt,
-			&i.Title,
 			&i.Severity,
 			&i.Region,
 			&i.OrgName,
@@ -479,8 +476,7 @@ func (q *Queries) PublishEvents(ctx context.Context, arg PublishEventsParams) (i
 }
 
 const streamEvents = `-- name: StreamEvents :many
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_title(e.type, e.data) AS title, event_severity(e.type, e.data) AS severity,
-    event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
     COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
@@ -545,7 +541,6 @@ type StreamEventsRow struct {
 	Data           []byte       `json:"data"`
 	OccurredAt     time.Time    `json:"occurredAt"`
 	RecordedAt     time.Time    `json:"recordedAt"`
-	Title          string       `json:"title"`
 	Severity       string       `json:"severity"`
 	Region         string       `json:"region"`
 	OrgName        string       `json:"orgName"`
@@ -607,7 +602,6 @@ func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]S
 			&i.Data,
 			&i.OccurredAt,
 			&i.RecordedAt,
-			&i.Title,
 			&i.Severity,
 			&i.Region,
 			&i.OrgName,

@@ -14,6 +14,7 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
@@ -95,7 +96,7 @@ func (s *ClusterAdminServer) GetClusterOperations(
 	}
 	for _, row := range entries {
 		entry := eventToProto(row.Event)
-		entry.Title, entry.Severity = row.Title, row.Severity
+		entry.Title, entry.Severity = events.Title(row.Event.Type, row.Region), row.Severity
 		out.Events = append(out.Events, entry)
 	}
 	// The cluster's audit records belong to the installation audit, which only its admins read.
