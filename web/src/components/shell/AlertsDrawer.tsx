@@ -1,14 +1,9 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import {
-	createQueryOptions,
-	useInfiniteQuery,
-	useQuery as useConnectQuery,
-	useTransport,
-} from "@connectrpc/connect-query";
+import { createQueryOptions, useMutation, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { getResource, listEnvironmentProblems } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
+import type { ListEnvironmentProblemsResponse, Resource, ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { RotateCwIcon, ScrollTextIcon } from "lucide-react";
@@ -418,21 +413,25 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 				).values(),
 			]
 		: EMPTY_RESOURCES;
-	const problemPages = useInfiniteQuery(
+	const problemsInput = { ...problemsRequest, resourceId: shownResource?.id ?? "", pageSize: PROBLEMS_PAGE };
+	const problemsScope = `${problemsInput.environmentId}/${problemsInput.resourceId}`;
+	// Only the first page is polled; later pages load when asked for and stay as loaded.
+	const firstProblems = useConnectQuery(
 		listEnvironmentProblems,
-		{
-			...problemsRequest,
-			resourceId: shownResource?.id ?? "",
-			pageSize: PROBLEMS_PAGE,
-			pageToken: "",
-		},
+		{ ...problemsInput, pageToken: "" },
 		{
 			enabled: open && activeWorkspaceId !== null && (!scoped || shownResource !== undefined),
 			refetchInterval: IDLE_POLL_MS,
-			pageParamKey: "pageToken",
-			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
+	const moreProblems = useMutation(listEnvironmentProblems);
+	const [loadedProblems, setLoadedProblems] = useState<{ scope: string; pages: ListEnvironmentProblemsResponse[] }>({
+		scope: problemsScope,
+		pages: [],
+	});
+	const laterProblems = loadedProblems.scope === problemsScope ? loadedProblems.pages : [];
+	const problemPages = firstProblems.data === undefined ? [] : [firstProblems.data, ...laterProblems];
+	const nextProblemsToken = problemPages.at(-1)?.nextPageToken ?? "";
 
 	const seenRef = useRef(new Map<string, string>());
 	const fresh = deploymentsQuery.isPlaceholderData ? undefined : deploymentsQuery.data?.deployments;
@@ -444,8 +443,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 		seenRef.current = seen;
 		showDeploymentToasts(toasts);
 	}, [fresh, toastResources, watchedSinceMs, viewerId]);
-
-	const { hasNextPage, isFetchingNextPage, fetchNextPage } = problemPages;
 
 	if (activeOrgId === null || activeWorkspaceId === null) return null;
 
@@ -460,9 +457,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	}
 	// A page fetched after the list changed can repeat a row an earlier page held.
 	const shownProblems = [
-		...new Map(
-			(problemPages.data?.pages ?? []).flatMap((page) => page.problems).map((p) => [`${p.resourceId}/${p.region}`, p]),
-		).values(),
+		...new Map(problemPages.flatMap((page) => page.problems).map((p) => [`${p.resourceId}/${p.region}`, p])).values(),
 	];
 	const count = problemCount.data?.resourceCount ?? 0;
 	const matches = (resourceId: string) => shownResource === undefined || shownResource.id === resourceId;
@@ -540,11 +535,21 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 						onNavigate={close}
 					/>
 				))}
-				{hasNextPage && (
+				{nextProblemsToken !== "" && (
 					<ShowMore
-						disabled={isFetchingNextPage}
+						disabled={moreProblems.isPending}
 						onClick={() => {
-							void fetchNextPage();
+							moreProblems.mutate(
+								{ ...problemsInput, pageToken: nextProblemsToken },
+								{
+									onSuccess: (response) => {
+										setLoadedProblems((loaded) => ({
+											scope: problemsScope,
+											pages: [...(loaded.scope === problemsScope ? loaded.pages : []), response],
+										}));
+									},
+								},
+							);
 						}}
 					>
 						Show more problems

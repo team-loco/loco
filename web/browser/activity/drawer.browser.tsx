@@ -178,6 +178,46 @@ test("the activity drawer counts and lists the environment's problems from the s
 	});
 });
 
+test("the activity drawer refreshes only the first page of problems on its poll", async () => {
+	const { api } = drawerApi();
+	const problem = (i: number) => ({
+		resourceId: resources[i]!.id,
+		name: resources[i]!.name,
+		slug: resources[i]!.slug,
+		description: "",
+		region: "us-ca-1",
+		status: ResourceStatus.DEGRADED,
+		placementStatus: PlacementStatus.RUNNING,
+		message: `${resources[i]!.name} is unwell`,
+	});
+	api.on(ResourceService, {
+		listEnvironmentProblems: (request) => ({
+			resourceCount: 2,
+			problems: request.pageToken === "" ? [problem(0)] : [problem(1)],
+			nextPageToken: request.pageToken === "" ? "next" : "",
+		}),
+	});
+	await setup(api);
+	// Query polls are intervals started with the drawer's first read, so the clock is faked before it opens.
+	vi.useFakeTimers({ toFake: ["setInterval", "setTimeout"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	await page.getByRole("button", { name: /^Workspace activity,/ }).click();
+	await drawer().getByRole("button", { name: "Show more problems", exact: true }).click();
+	await expect.element(drawer().getByText("svc-2 is unwell", { exact: true })).toBeVisible();
+	const pages = () =>
+		api
+			.requests(ResourceService, "listEnvironmentProblems")
+			.filter((request) => request.pageSize > 1)
+			.map((request) => request.pageToken);
+	const loaded = pages().length;
+	await vi.advanceTimersByTimeAsync(16_000);
+	await expect.poll(() => pages().length).toBeGreaterThan(loaded);
+	expect(pages().slice(loaded)).not.toContain("next");
+	await expect.element(drawer().getByText("svc-2 is unwell", { exact: true })).toBeVisible();
+});
+
 test("the activity drawer pages problems and names an event's resource beyond the first page of resources", async () => {
 	const { api, events } = drawerApi();
 	const many = Array.from({ length: 205 }, (_, i) => ({
