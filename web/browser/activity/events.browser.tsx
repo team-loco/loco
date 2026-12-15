@@ -84,12 +84,18 @@ test("lists the deploy cancel and job run events recorded with the environment",
 	const api = eventsApi().on(EventService, {
 		listEvents: ({ types }) => {
 			const listed = recorded.filter((event) => types.length === 0 || types.includes(event.type));
-			return { events: listed, totalCount: listed.length };
+			return { events: listed, totalCount: listed.length, streamCursor: "cursor-1" };
 		},
 	});
-	await setup(api);
+	await setup(api, "");
 	for (const name of Object.values(titles))
 		await expect.element(region().getByRole("row", { name, exact: true })).toBeVisible();
+	const lists = api.requests(EventService, "listEvents");
+	expect(lists.map((request) => request.types)).toEqual(lists.map(() => []));
+	// The shell's deploy toasts stream their own types beside the view's stream.
+	await expect
+		.poll(() => api.requests(EventService, "streamEvents").some((request) => request.types.length === 0))
+		.toBe(true);
 });
 
 test("warning filters send their filter and drawer keys select adjacent events", async () => {
