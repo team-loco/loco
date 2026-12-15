@@ -208,7 +208,7 @@ func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegi
 
 const finishPlacementRegions = `-- name: FinishPlacementRegions :exec
 WITH finishing AS (
-    SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.job_next_run_at, p.job_held_deployment_ids, p.created_at, p.updated_at, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
+    SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.job_next_run_at, p.job_held_deployment_ids, p.created_at, p.updated_at, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded') AS unstarted
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.deployment_id IS NOT NULL
 ), current AS (
@@ -1469,7 +1469,7 @@ WHERE d.id IN (
     ORDER BY old.created_at DESC, old.id DESC
     OFFSET $3::int
 )
-  AND (SELECT status FROM deployments WHERE id = d.id) IN ('superseded', 'failed', 'canceled')
+  AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text, d.started_at)
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id)
 `
 

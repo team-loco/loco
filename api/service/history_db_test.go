@@ -7,6 +7,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 )
 
 func (f *deployFixture) seedDeployment(
@@ -174,5 +175,43 @@ func TestBuildHistoryKeepsBuildsTheSweepersStillNeed(t *testing.T) {
 		if !f.buildExists(t, id) {
 			t.Errorf("the build with an %s past the history limit was deleted", name)
 		}
+	}
+}
+
+func (f *deployFixture) pruneHistory(t *testing.T, keep int32) {
+	t.Helper()
+	if _, err := f.queries.PruneDeploymentHistory(t.Context(), genDb.PruneDeploymentHistoryParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: keep,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPruningRemovesAReplacedCrashedRollout(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, stoppedReport())
+	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	f.pruneHistory(t, 1)
+	if f.deploymentExists(t, id) {
+		t.Fatal("pruning kept the replaced crashed rollout")
+	}
+}
+
+func TestPruningKeepsACrashedRolloutARegionStillRuns(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, stoppedReport())
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
+		t.Fatalf("current rollout = %s, want crashed", got)
+	}
+	f.pruneHistory(t, 0)
+	if !f.deploymentExists(t, id) {
+		t.Fatal("pruning removed the crashed rollout the region still runs")
 	}
 }

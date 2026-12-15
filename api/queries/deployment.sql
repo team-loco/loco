@@ -48,7 +48,7 @@ WHERE p.cluster_id = sqlc.arg(cluster_id) AND (p.deployment_id = sqlc.arg(deploy
 
 -- name: FinishPlacementRegions :exec
 WITH finishing AS (
-    SELECT p.*, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded','crashed') AS unstarted
+    SELECT p.*, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded') AS unstarted
     FROM placements p WHERE p.resource_id = sqlc.arg(resource_id) AND p.environment_id = sqlc.arg(environment_id)
       AND p.cluster_id = sqlc.arg(cluster_id) AND p.deployment_id IS NOT NULL
 ), current AS (
@@ -358,7 +358,7 @@ WHERE d.id IN (
     ORDER BY old.created_at DESC, old.id DESC
     OFFSET sqlc.arg(keep)::int
 )
-  AND (SELECT status FROM deployments WHERE id = d.id) IN ('superseded', 'failed', 'canceled')
+  AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text, d.started_at)
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);
 
 -- name: LockPlacementResource :one

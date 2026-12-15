@@ -327,7 +327,7 @@ func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
 	}
 }
 
-func TestAReplacedCrashedRolloutKeepsItsCrashTime(t *testing.T) {
+func TestAReplacedCrashedRolloutStaysCrashedWithItsCrashTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -337,8 +337,30 @@ func TestAReplacedCrashedRolloutKeepsItsCrashTime(t *testing.T) {
 		t.Fatal("crashed rollout has no end time")
 	}
 	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
-	if got := f.getDeployment(t, id.String()).GetCompletedAt(); !got.AsTime().Equal(crashedAt.AsTime()) {
-		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got, crashedAt)
+	got := f.getDeployment(t, id.String())
+	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
+		got.GetPlacements()[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CRASHED {
+		t.Fatalf("replaced crashed rollout = status %s region %s, want crashed",
+			got.GetStatus(), got.GetPlacements()[0].GetStatus())
+	}
+	if !got.GetCompletedAt().AsTime().Equal(crashedAt.AsTime()) {
+		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got.GetCompletedAt(), crashedAt)
+	}
+}
+
+func TestAReplacedDeploymentThatCrashedAfterItWasReadyIsSuperseded(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
+		t.Fatalf("deployment = %s, want crashed", got)
+	}
+	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusSuperseded {
+		t.Fatalf("replaced deployment = %s, want superseded", got)
 	}
 }
 
