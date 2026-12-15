@@ -43,7 +43,9 @@ export function SettingsRow({
 				<span id={`${id}-label`} className="srow-l">
 					{label}
 				</span>
-				<span className="srow-v">{summary}</span>
+				<span className="srow-v" aria-hidden={open}>
+					{summary}
+				</span>
 				{unsaved && <span className="srow-u">Unsaved</span>}
 				<span className="srow-c" aria-hidden="true">
 					<ChevronRightIcon className="size-3.5" />

@@ -435,7 +435,7 @@ export function VariablesSection({
 	return (
 		<SectionBody
 			actions={
-				editable && (
+				editable ? (
 					<div className="flex flex-wrap gap-2">
 						<Button
 							variant="outline"
@@ -458,7 +458,7 @@ export function VariablesSection({
 							Add
 						</Button>
 					</div>
-				)
+				) : undefined
 			}
 		>
 			<span className="-mt-1 text-[12.5px] text-fg3">

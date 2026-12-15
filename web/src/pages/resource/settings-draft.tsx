@@ -285,42 +285,7 @@ function differs(a: string, b: string): boolean {
 	return a.trim() !== b.trim();
 }
 
-const SCALAR_LABELS: Record<(typeof SCALAR_KEYS)[number], string> = {
-	name: "Name",
-	description: "Description",
-	image: "Image",
-	cpu: "CPU",
-	memory: "Memory",
-	port: "Port",
-};
-
-/** One name per pending change, in the order the sections appear. */
-export function changeNames(draft: SettingsDraft, base: Baseline): string[] {
-	const next = resolved(draft, base);
-	const names: string[] = SCALAR_KEYS.filter((k) => differs(next[k], base[k])).map((k) => SCALAR_LABELS[k]);
-	names.push(
-		...healthChanges(draft, base),
-		...(Object.keys(draft.scaling ?? {}).some((r) => !sameScaling(next.scaling[r], base.scaling[r]))
-			? ["Scaling"]
-			: []),
-		...Object.keys(next.regions)
-			.filter((r) => next.regions[r] !== base.regions[r])
-			.map((r) => (next.regions[r] === true ? `Add region ${r}` : `Remove region ${r}`)),
-		...namedAdded(draft).map((row) => `Add ${row.key.trim()}`),
-		...Object.keys(draft.env ?? {}).map((n) => `Variable ${n}`),
-		...(draft.removedEnv ?? []).map((n) => `Remove variable ${n}`),
-		...COMMAND_KEYS.filter((k) => !sameEntries(next[k], base[k])).map((k) =>
-			k === "command" ? "Start command" : "Arguments",
-		),
-	);
-	if (next.isPublic !== base.isPublic) names.push(next.isPublic ? "Public access" : "Internal only");
-	names.push(...failurePolicyChanges(next, base));
-	if (next.observability.injectOtel !== base.observability.injectOtel) names.push("Configure SDK environment");
-	if (differs(next.observability.traceSampling, base.observability.traceSampling)) names.push("Trace sampling");
-	return names;
-}
-
-/** The draft keys that hold a change from the baseline, as the pending list counts them. */
+/** The draft keys that hold a change from the baseline. The leave guard, save bar, Unsaved tags and menu dots all read it. */
 export function changedFields(draft: SettingsDraft, base: Baseline): ReadonlySet<keyof SettingsDraft> {
 	const next = resolved(draft, base);
 	const kept = effectiveDraft(draft, base);
@@ -334,22 +299,17 @@ export function changedFields(draft: SettingsDraft, base: Baseline): ReadonlySet
 	if (next.restartPolicy !== "on-failure") keys.delete("maxRestarts");
 	if (!scaled) keys.delete("scaling");
 	if (!regionsChanged) keys.delete("regions");
+	// A domain choice only counts while the resource is made public.
+	if (!keys.has("isPublic")) {
+		keys.delete("subdomain");
+		keys.delete("appDomain");
+	}
 	if (!variablesChanged(draft)) {
 		keys.delete("added");
 		keys.delete("env");
 		keys.delete("removedEnv");
 	}
 	return keys;
-}
-
-/** The pending health check edit, named against the baseline it started from. */
-function healthChanges(draft: SettingsDraft, base: Baseline): string[] {
-	const edit = draft.health;
-	if (edit === undefined) return [];
-	if (!edit.form.enabled) return ["Remove health check"];
-	if (edit.toggled) return ["Add health check"];
-	const fields = HEALTH_FIELDS.filter(([k]) => differs(edit.form[k], base.health[k])).map(([, , label]) => label);
-	return fields.length > 0 ? fields : ["Health check"];
 }
 
 /** The health edit after the switch turns on or off; turning it back undoes the pending one. */
@@ -382,10 +342,6 @@ export function effectiveDraft(draft: SettingsDraft, base: Baseline): SettingsDr
 			!differs(next.observability.traceSampling, base.observability.traceSampling),
 	};
 	return Object.fromEntries(Object.entries(draft).filter(([k]) => unchanged[k] !== true));
-}
-
-export function changeCount(draft: SettingsDraft, base: Baseline): number {
-	return changeNames(draft, base).length;
 }
 
 export function domainsChange(draft: SettingsDraft, base: Baseline): "add" | "remove" | null {

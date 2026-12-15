@@ -159,7 +159,7 @@ The collector preserves application-provided service identity. It does not infer
 
 Each deployment records the variables it runs with, with their references to secrets unresolved. A redeploy or rollback runs the variables of the deployment it copies, and a canceled deployment's regions go back to the variables of the deployment that served them before. In `CreateDeployment`, the spec's environment map is the full set of variables; an empty map runs none.
 
-The **Variables** section of a resource's settings lists the variables the active deployment runs with, as written. For a service deployed from the dashboard, it adds, edits and removes them, and saving redeploys every region of the environment with the new environment map. A variable reads a secret of the environment through `${{ secrets.NAME }}`. When regions of the environment run different variables, the section says so, and saving applies the list it shows to every region. For a service deployed from `loco.yaml`, the variables come from the file's `env` map and are read-only.
+The **Variables** row of the **Environment** group in a resource's settings lists the variables the active deployment runs with, as written. For a service deployed from the dashboard, it adds, edits and removes them, and saving redeploys every region of the environment with the new environment map. A variable reads a secret of the environment through `${{ secrets.NAME }}`. When regions of the environment run different variables, the section says so, and saving applies the list it shows to every region. For a service deployed from `loco.yaml`, the variables come from the file's `env` map and are read-only.
 
 ### Trace sampling
 

@@ -121,3 +121,14 @@ test("a linked row is brought into view", async () => {
 	await renderResource(settingsFixture(), { route: `${base}&tab=settings&set=size` });
 	await expect.element(row("Size")).toBeInViewport();
 });
+
+test("a new link while the settings are open opens and shows its row", async () => {
+	await page.viewport(1280, 500);
+	const { router } = await renderResource(settingsFixture(), { route: `${base}&tab=settings&set=size` });
+	await expect.element(row("Size")).toBeInViewport();
+	await router.navigate(`${base}&tab=settings#set-env`);
+	await expect.element(row("Variables")).toBeInViewport();
+	await expect.element(row("Size")).not.toBeInTheDocument();
+	await router.navigate(`${base}&tab=settings&set=health`);
+	await expect.element(page.getByRole("switch", { name: "Health check", exact: true })).toBeInViewport();
+});

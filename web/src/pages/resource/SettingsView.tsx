@@ -141,10 +141,20 @@ export function SettingsView({
 	const toggled = toggles.scope === scope ? toggles.open : {};
 	const rowOpen = (row: RowId) => toggled[row] ?? (linked?.only === undefined || linked.only === row);
 	const [query, setQuery] = useState("");
-	// A link to one row brings it into view when the page opens.
+	// A link to one row brings it into view, when the page opens and when a later link names another row.
+	const linkedId = linked?.only === undefined ? null : sectionId(linked.only);
+	const linkToken = linkedId === null ? "" : `${location.key}:${linkedId}`;
 	const [revealed, setRevealed] = useState<{ id: string; count: number } | null>(() =>
-		linked?.only === undefined ? null : { id: sectionId(linked.only), count: 1 },
+		linkedId === null ? null : { id: linkedId, count: 1 },
 	);
+	const [seenLink, setSeenLink] = useState(linkToken);
+	if (linkToken !== seenLink) {
+		setSeenLink(linkToken);
+		if (linkedId !== null) {
+			setToggles({ scope, open: {} });
+			setRevealed({ id: linkedId, count: (revealed?.count ?? 0) + 1 });
+		}
+	}
 	const [tried, setTried] = useState(false);
 	const [confirming, setConfirming] = useState<"internal" | null>(null);
 	const regionsQuery = useQuery(listRegions, { environmentId }, { enabled: canReadWorkspace && environmentId !== "" });
@@ -210,6 +220,10 @@ export function SettingsView({
 		disabledReason = `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`;
 	const changed = changedFields(draft, base);
 	const changes = changeSummary(changed);
+	const groupChange = Object.fromEntries(GROUP_IDS.map((id) => [id, groupChanges(id, changed)])) as Record<
+		GroupId,
+		ReturnType<typeof groupChanges>
+	>;
 	const redeploys = regionMapChanged(draft, base) || planned.length > 0;
 	const saveErrors = use(SettingsSaveErrorsContext);
 
@@ -255,7 +269,8 @@ export function SettingsView({
 	useEffect(() => {
 		if (revealed === null || focusedRef.current === revealed.count) return;
 		const section = document.getElementById(revealed.id);
-		if (section?.closest("[hidden]") !== null) return;
+		if (section === null) return;
+		if (section.closest("[hidden]") !== null) return;
 		focusedRef.current = revealed.count;
 		section.focus({ preventScroll: true });
 		section.scrollIntoView({ block: "start", behavior: "instant" });
@@ -391,7 +406,7 @@ export function SettingsView({
 							className="flex h-8 items-center rounded-md px-2.5 text-left text-[13.5px] text-fg2 hover:bg-panel aria-[current=true]:bg-panel aria-[current=true]:font-medium aria-[current=true]:text-foreground"
 						>
 							{GROUPS[id].label}
-							{(groupChanges(id, changed).rows.size > 0 || groupChanges(id, changed).plain.length > 0) && (
+							{(groupChange[id].rows.size > 0 || groupChange[id].plain.length > 0) && (
 								<span role="img" aria-label="Unsaved changes" className="ml-auto size-[7px] rounded-full bg-warn" />
 							)}
 						</button>
@@ -448,7 +463,7 @@ export function SettingsView({
 											id={sectionId(row)}
 											label={ROWS[row].label}
 											summary={summaries[row]}
-											unsaved={groupChanges(id, changed).rows.has(row)}
+											unsaved={groupChange[id].rows.has(row)}
 											open={rowOpen(row)}
 											describedBy={saveErrors[sectionId(row)] === undefined ? undefined : `${sectionId(row)}-error`}
 											onToggle={() => {

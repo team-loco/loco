@@ -45,6 +45,13 @@ describe("searchHits", () => {
 		expect([...searchHits("description", summaries).groups]).toEqual(["general"]);
 	});
 
+	test("every word of the query must match somewhere", () => {
+		expect([...searchHits("delete resource", summaries).groups]).toEqual(["danger"]);
+		expect([...searchHits("resource", summaries).groups]).toEqual(["danger"]);
+		expect([...searchHits("scaling rollout", summaries).rows]).toEqual([]);
+		expect([...searchHits("compute replicas", summaries).rows]).toEqual(["scaling"]);
+	});
+
 	test("matches nothing for an unknown word", () => {
 		const hits = searchHits("zzz", summaries);
 		expect(hits.rows.size + hits.groups.size).toBe(0);

@@ -99,7 +99,7 @@ export const ROWS: Record<RowId, RowSpec> = {
 	},
 	net: {
 		label: "Access and domains",
-		fields: ["isPublic", "port"],
+		fields: ["isPublic", "port", "subdomain", "appDomain"],
 		errors: ["port", "appDomain", "subdomain"],
 		summary: ({ want, worker, hostnames }) => {
 			if (worker) return "A worker, with no traffic";
@@ -160,7 +160,7 @@ export const GROUPS: Record<GroupId, GroupSpec> = {
 		plain: { name: "Name", description: "Description" },
 		keywords: "general name description",
 	},
-	danger: { label: "Danger zone", rows: [], keywords: "danger zone delete" },
+	danger: { label: "Danger zone", rows: [], keywords: "danger zone delete resource" },
 };
 
 export const DEFAULT_GROUP: GroupId = "source";
@@ -211,19 +211,19 @@ export function firstErrorRow(errorKeys: readonly string[]): RowId | "general" |
 	);
 }
 
-/** The rows search shows for a query, and whether each group without rows matches. */
+/** The rows search shows for a query, and the groups without rows it matches. Every word must match somewhere. */
 export function searchHits(
 	query: string,
 	summaries: Record<RowId, string>,
 ): { rows: ReadonlySet<RowId>; groups: ReadonlySet<GroupId> } {
-	const needle = query.trim().toLowerCase();
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));
 	const rows = new Set<RowId>();
 	const groups = new Set<GroupId>();
 	for (const id of GROUP_IDS) {
 		const group = GROUPS[id];
-		if (group.keywords?.includes(needle) === true) groups.add(id);
-		for (const row of group.rows)
-			if (`${ROWS[row].label} ${summaries[row]} ${group.label}`.toLowerCase().includes(needle)) rows.add(row);
+		if (group.keywords !== undefined && matches(`${group.label} ${group.keywords}`)) groups.add(id);
+		for (const row of group.rows) if (matches(`${ROWS[row].label} ${summaries[row]} ${group.label}`)) rows.add(row);
 	}
 	return { rows, groups };
 }

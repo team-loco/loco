@@ -38,10 +38,16 @@
 	color: var(--fg2);
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	transition: opacity 200ms;
+	transition:
+		opacity 200ms,
+		visibility 0s;
 }
 .srow-h[aria-expanded="true"] .srow-v {
 	opacity: 0;
+	visibility: hidden;
+	transition:
+		opacity 200ms,
+		visibility 0s 200ms;
 }
 .srow-u {
 	padding: 0 7px;

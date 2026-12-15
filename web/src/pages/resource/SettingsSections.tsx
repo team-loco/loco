@@ -112,9 +112,10 @@ export function SectionBody({
 	actions?: ReactNode;
 	children: ReactNode;
 }) {
+	const hasHeader = hint !== undefined || actions !== undefined;
 	return (
 		<>
-			{(hint !== undefined || (actions !== undefined && actions !== false)) && (
+			{hasHeader && (
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					{hint !== undefined && <p className="m-0 min-w-0 flex-1 text-[13px] text-fg3">{hint}</p>}
 					{actions}
@@ -220,7 +221,7 @@ export function ScalingSection({
 		<SectionBody
 			hint="Applies to every region in this environment."
 			actions={
-				value !== undefined && (
+				value === undefined ? undefined : (
 					<AutoscalingSwitch value={value} replicaRange={sizes.replicas} disabled={locked} onChange={setAll} />
 				)
 			}

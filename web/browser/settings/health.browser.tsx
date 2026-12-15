@@ -232,7 +232,6 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await page.getByRole("button", { name: "Resource settings", exact: true }).click();
 	await openGroup("Network");
 	await expect.element(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
-	await openGroup("Network");
 	await expect.element(toggle()).toBeDisabled();
 	holdReload = false;
 	reload.release({ resource: fixture.state.resource });
