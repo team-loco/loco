@@ -34,13 +34,13 @@ const (
 )
 
 // regionStatusesSQL selects each region of resource_region_inputs i with its status_cause, status,
-// status_since, problem_severity and problem_level, derived by region_status_cause, region_status,
-// region_status_since, region_problem and region_problem_level, for clusters silent after $2
-// seconds. A caller adds its WHERE on i.
+// status_since and problem_severity, derived by region_status_cause, region_status,
+// region_status_since and region_problem, for clusters silent after $2 seconds. A caller adds its
+// WHERE on i.
 const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
       i.status_updated_at, i.last_heartbeat) AS status_since,
-    p.severity AS problem_severity, region_problem_level(p.severity) AS problem_level
+    p.severity AS problem_severity
   FROM resource_region_inputs i
   CROSS JOIN LATERAL (
     SELECT region_status_cause(
@@ -103,7 +103,6 @@ type regionStatusRow struct {
 	Status               string                `db:"status"`
 	StatusSince          *time.Time            `db:"status_since"`
 	ProblemSeverity      *int32                `db:"problem_severity"`
-	ProblemLevel         *string               `db:"problem_level"`
 	LastGoodDeploymentID string                `db:"last_good_deployment_id"`
 	EnvironmentStatus    string                `db:"environment_status"`
 }
@@ -139,7 +138,6 @@ var (
 	errNoDesiredReplicas        = errors.New("active deployment wants no replicas")
 	errActiveDeploymentUnplaced = errors.New("active deployment has no placement")
 	errUnknownResourceStatus    = errors.New("unknown resource status")
-	errUnknownProblemLevel      = errors.New("unknown problem level")
 )
 
 func (s *ResourceServer) environmentStatuses(
@@ -244,10 +242,6 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	level, err := parseProblemLevel(row.ProblemLevel)
-	if err != nil {
-		return nil, err
-	}
 	region := &resourcev1.RegionStatus{
 		Region:               row.Region,
 		DesiredReplicas:      row.DesiredReplicas,
@@ -255,7 +249,7 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		LastGoodDeploymentId: row.LastGoodDeploymentID,
 		PlacementStatus:      placementStatuses[row.PlacementStatus],
 		Status:               status,
-		ProblemSeverity:      level,
+		ProblemSeverity:      problemLevel(row.ProblemSeverity),
 	}
 	if row.StatusUpdatedAt != nil {
 		region.ReportedAt = timestamppb.New(*row.StatusUpdatedAt)
@@ -284,16 +278,19 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 	return region, nil
 }
 
-// parseProblemLevel reads a severity name region_problem_level returns; UNSPECIFIED for none.
-func parseProblemLevel(name *string) (resourcev1.ProblemSeverity, error) {
-	if name == nil {
-		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED, nil
+// warningRank is the severity region_problem gives a warning its cluster reports.
+const warningRank = 3
+
+// problemLevel is the public severity of region_problem's severity; UNSPECIFIED for none.
+func problemLevel(severity *int32) resourcev1.ProblemSeverity {
+	switch {
+	case severity == nil:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED
+	case *severity == warningRank:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING
+	default:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR
 	}
-	value, ok := resourcev1.ProblemSeverity_value[*name]
-	if !ok || value == int32(resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED) {
-		return 0, fmt.Errorf("%w: %q", errUnknownProblemLevel, *name)
-	}
-	return resourcev1.ProblemSeverity(value), nil
 }
 
 // regionCause is what a region's message explains its status from.

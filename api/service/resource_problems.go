@@ -19,12 +19,12 @@ import (
 // environmentProblemsSQL counts the resources with a problem in environment $1 and lists one page
 // of the problems after the key $4-$9 ($4 NULL for the first page), with clusters silent after
 // $2 seconds, limited to the resources $3 unless it is NULL and to the resource $11 unless it is
-// NULL. A problem with no since sorts after every one with a time.
+// NULL, with $12 the severity of a warning. A problem with no since sorts after every one with a time.
 const environmentProblemsSQL = `WITH problems AS MATERIALIZED (
   SELECT s.resource_id, s.cluster_id, s.region, s.status, s.status_cause, s.placement_status,
     -- A warning's since is its problem's.
-    COALESCE(CASE WHEN s.problem_level = 'PROBLEM_SEVERITY_WARNING' THEN s.problem_since END, s.status_since) AS since,
-    s.problem_severity AS severity, s.problem_level
+    COALESCE(CASE WHEN s.problem_severity = $12::int THEN s.problem_since END, s.status_since) AS since,
+    s.problem_severity AS severity
   FROM (` + regionStatusesSQL + `
     WHERE i.environment_id = $1 AND ($3::uuid[] IS NULL OR i.resource_id = ANY($3::uuid[]))
       AND ($11::uuid IS NULL OR i.resource_id = $11::uuid)) s
@@ -78,7 +78,6 @@ type problemRow struct {
 	UnservedDomains []string              `json:"unserved_domains"`
 	Problem         json.RawMessage       `json:"problem"`
 	Severity        int32                 `json:"severity"`
-	ProblemLevel    *string               `json:"problem_level"`
 	Since           *time.Time            `json:"since"`
 }
 
@@ -117,7 +116,8 @@ func (s *ResourceServer) ListEnvironmentProblems(
 	response := &resourcev1.ListEnvironmentProblemsResponse{}
 	var page []byte
 	query := apiDb.Named("ListEnvironmentProblems", environmentProblemsSQL)
-	err = s.db.QueryRow(ctx, query, append(args, pageSize+1, resourceID)...).Scan(&response.ResourceCount, &page)
+	err = s.db.QueryRow(ctx, query, append(args, pageSize+1, resourceID, warningRank)...).
+		Scan(&response.ResourceCount, &page)
 	if err != nil {
 		return nil, fmt.Errorf("list environment problems: %w", err)
 	}
@@ -152,10 +152,6 @@ func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
 	if err != nil {
 		return nil, err
 	}
-	level, err := parseProblemLevel(row.ProblemLevel)
-	if err != nil {
-		return nil, err
-	}
 	explanation, err := regionMessage(regionCause{
 		cause: row.StatusCause, unservedDomains: row.UnservedDomains, problem: row.Problem,
 		status: status, placement: row.PlacementStatus,
@@ -172,7 +168,7 @@ func resourceProblem(row problemRow) (*resourcev1.ResourceProblem, error) {
 		Status:          status,
 		PlacementStatus: placementStatuses[row.PlacementStatus],
 		Since:           optionalTimestamp(row.Since),
-		Severity:        level,
+		Severity:        problemLevel(&row.Severity),
 	}
 	if explanation != nil {
 		problem.Message, problem.Detail, problem.Facts = explanation.message, explanation.detail, explanation.facts

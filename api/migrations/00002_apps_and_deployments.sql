@@ -818,15 +818,6 @@ RETURNS INT LANGUAGE sql IMMUTABLE AS $$
 $$;
 -- +goose StatementEnd
 
--- +goose StatementBegin
--- A region_problem severity as the ProblemSeverity enum name, NULL for none.
-CREATE FUNCTION region_problem_level (severity INT) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
-    SELECT CASE
-        WHEN severity = 3 THEN 'PROBLEM_SEVERITY_WARNING'
-        WHEN severity IS NOT NULL THEN 'PROBLEM_SEVERITY_ERROR'
-    END
-$$;
--- +goose StatementEnd
 
 -- +goose StatementBegin
 -- A Kubernetes quantity such as 250m, .5, 1e3, 256Mi or 1Ei as a non-negative number in its base
@@ -1034,7 +1025,6 @@ DROP TABLE IF EXISTS registry_credentials;
 DROP FUNCTION IF EXISTS memory_bytes;
 DROP FUNCTION IF EXISTS cpu_millicores;
 DROP FUNCTION IF EXISTS quantity_value;
-DROP FUNCTION IF EXISTS region_problem_level;
 DROP FUNCTION IF EXISTS region_problem;
 DROP FUNCTION IF EXISTS region_status_since;
 DROP FUNCTION IF EXISTS environment_status;

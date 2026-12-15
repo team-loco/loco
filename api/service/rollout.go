@@ -131,10 +131,7 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 				Message:  problemSentence(problem),
 				Detail:   problem.GetDetail(),
 				Facts:    problem.GetFacts(),
-				Severity: activityError,
-			}
-			if loco.ProblemIsWarning(loco.ProblemReason(problem.GetReason())) {
-				entry.Severity = activityWarn
+				Severity: problemSeverity(problem),
 			}
 		}
 		entries = append(entries, entry)
@@ -448,6 +445,14 @@ func writeDeploymentActivity(
 		}
 	}
 	return qtx.NotifyDeploymentActivity(ctx, deploymentID.String())
+}
+
+// problemSeverity is a problem's activity severity: warn for a warning reason, else error.
+func problemSeverity(problem *agentv1.ProblemReport) string {
+	if loco.ProblemIsWarning(loco.ProblemReason(problem.GetReason())) {
+		return activityWarn
+	}
+	return activityError
 }
 
 // problemSentence is what a problem's reason means.
