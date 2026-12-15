@@ -2,9 +2,7 @@ package platform
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -122,15 +120,7 @@ spec:
 // forwardAgentMetrics forwards the host agent's OTLP port to the relay pod's platform pipeline listener
 // for the rest of the run.
 func (p *Platform) forwardAgentMetrics(ctx context.Context) error {
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(p.ports.platformOTLP))
-	if err != nil {
-		return err
-	}
-	forward := p.newForward(p.runCtx, locoNamespace, "pod/"+capacityRelay, platformOTLPPort)
-	if err = forward.start(listener); err != nil {
-		return errors.Join(fmt.Errorf("forward the agent's metrics: %w", err), listener.Close())
-	}
-	return nil
+	return p.forwardHost(ctx, "agent-metrics", p.ports.platformOTLP, "pod/"+capacityRelay, platformOTLPPort)
 }
 
 // agentCapacityAddress is where the host agent serves its capacity endpoint.
