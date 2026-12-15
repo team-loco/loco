@@ -12,10 +12,6 @@ function fill(used: number): string {
 	return used >= WARN_AT ? "bg-warn" : "bg-foreground";
 }
 
-function unreadLimitText(first: boolean): string {
-	return first ? "Couldn't read the limit" : ", couldn't read the limit";
-}
-
 /** What the bucket stores against its size limit. */
 export function StorageMeter({ storage }: { storage: BucketStorage }) {
 	const { sizeBytes, objects, limitBytes, loading, limitLoading } = storage;
@@ -32,7 +28,7 @@ export function StorageMeter({ storage }: { storage: BucketStorage }) {
 				</span>
 				<span className="text-[13px] text-fg3">
 					{objects === undefined ? "" : `${formatCount(objects)} ${objects === 1 ? "object" : "objects"}`}
-					{limit === undefined && unreadLimitText(objects === undefined)}
+					{limit === undefined && (objects === undefined ? "Couldn't read the limit" : ", couldn't read the limit")}
 				</span>
 			</div>
 			{used !== undefined && (

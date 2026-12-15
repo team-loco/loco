@@ -546,9 +546,9 @@ func (s *ResourceServer) updateBucket(
 		changes[fieldMaxSize] = audit.Change{
 			Before: cmp.Or(bucket.GetMaxSizeBytes(), platform), After: cmp.Or(req.GetBucketMaxSizeBytes(), platform),
 		}
-		bucket.MaxSizeBytes = req.BucketMaxSizeBytes
-		if req.GetBucketMaxSizeBytes() == 0 {
-			bucket.MaxSizeBytes = nil
+		bucket.MaxSizeBytes = nil
+		if req.GetBucketMaxSizeBytes() > 0 {
+			bucket.MaxSizeBytes = req.BucketMaxSizeBytes
 		}
 	}
 	specJSON, err := deploymentSpecJSON(bucket)

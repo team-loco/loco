@@ -66,8 +66,9 @@ function holdsMoreThan(stored: number | undefined, limit: bigint | null): boolea
 /** What is wrong with the size limit text, or null; an empty field removes the bucket's own limit. */
 function sizeProblem(text: string): string | null {
 	const typed = text.trim();
-	if (typed === "" || parseMaxSize(typed) !== null) return null;
-	return "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.";
+	return typed === "" || parseMaxSize(typed) !== null
+		? null
+		: "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.";
 }
 
 function limitHint(own: string, effective: bigint | undefined, loading: boolean): string {
