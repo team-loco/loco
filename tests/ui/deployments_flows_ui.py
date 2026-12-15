@@ -797,9 +797,6 @@ jsonb_build_object('region','us-ca-1'));""",
     expect(incident).to_have_count(0)
     expect(panel.get_by_role("button", name="Compare spec", exact=True)).to_be_visible()
     phase("failed", survivors=False)
-    expect(panel.get_by_text("The rollout stopped.", exact=False)).to_be_visible(
-        timeout=25000
-    )
     expect(panel.get_by_text("is still serving", exact=False)).to_have_count(
         0, timeout=25000
     )
@@ -810,9 +807,7 @@ jsonb_build_object('region','us-ca-1'));""",
         )
     ).to_be_visible(timeout=25000)
     expect(
-        panel.get_by_text(
-            "The rollout stopped. v1 is still serving on 2 replicas.", exact=False
-        )
+        panel.get_by_text("v1 is still serving on 2 replicas.", exact=False)
     ).to_be_visible(timeout=25000)
     phase("failed")
     sql(

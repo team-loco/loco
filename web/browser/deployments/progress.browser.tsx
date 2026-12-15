@@ -15,6 +15,7 @@ import {
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
@@ -85,9 +86,7 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	const p = panel("Deploy failed");
 	await expect.element(p.getByRole("button", { name: "Compare spec", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).not.toBeInTheDocument();
-	await expect
-		.element(p.getByText("The rollout stopped. v1 is still serving on 1 replica.", { exact: false }))
-		.toBeVisible();
+	await expect.element(p.getByText("v1 is still serving on 1 replica.", { exact: false })).toBeVisible();
 	await expect
 		.element(p.getByRole("alert").getByText("A replica keeps restarting. Check its logs.", { exact: false }))
 		.toBeVisible();
@@ -114,25 +113,16 @@ test("failed rollout diagnostics keep surviving replicas, compare and historical
 	await userEvent.keyboard("{Escape}");
 });
 
-test("an old failure with a removed replica shows its bounded logs without invented diagnostics", async () => {
+test("an old failure keeps its failed card with its bounded logs", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true, removed: true });
 	await renderProgress(f);
-	await expect.element(page.getByText(/^Serving deployment v1 in us-ca-1, deployed /)).toBeVisible();
-	await expect.element(panel("Deploy failed")).not.toBeInTheDocument();
-	const incident = page.elementLocator(
-		page.getByRole("heading", { name: "Deployment failed", exact: true }).element().closest("section")!,
-	);
-	const link = incident.getByRole("link", { name: /^Open in Logs/ });
-	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
-	expect(query.get("q")).toBe("replica:progress-new-1");
-	expect(Number(query.get("at"))).toBe(at);
-	expect(Number(query.get("from"))).toBe(at - 300000);
-	expect(Number(query.get("to"))).toBe(at + 300000);
-	for (const text of ["Process exited with code 1", "Since", "Affected regions"])
-		await expect.element(page.getByText(text, { exact: true })).toBeVisible();
-	await expect.element(page.getByText("Exit code", { exact: true })).not.toBeInTheDocument();
+	const p = panel("Deploy failed");
+	await expect.element(p).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByText("v1 is still serving on 1 replica.", { exact: false })).toBeVisible();
+	await expect.element(p.getByText("Process exited with code 1", { exact: true })).toBeVisible();
 	await expect
-		.element(incident.getByRole("table", { name: "Last log lines in us-ca-1", exact: true }))
+		.element(p.getByRole("table", { name: "Last log lines", exact: true }))
 		.toMatchTextContent("After failure");
 	const requests = f.api.requests(ObservabilityService, "queryLogs");
 	expect(requests).toHaveLength(1);
@@ -172,8 +162,8 @@ test("reported exit/restart details remain visible and a reader cannot roll back
 	onTestFinished(async () => {
 		await page.viewport(1280, 720);
 	});
-	for (const text of ["Exit code", "1", "Restarts", "3", "Back-off restarting failed container"])
-		await expect.element(page.getByText(text, { exact: true }).first()).toBeVisible();
+	for (const text of [/^Exit code\s*1$/, /^Restarts\s*3$/, "Back-off restarting failed container"])
+		await expect.element(page.getByText(text).first()).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Roll back", exact: true })).toBeDisabled();
 	expect(f.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
@@ -420,10 +410,11 @@ test("a failing rollout keeps its log lines on screen while newer lines load", a
 test("the incident card keeps its log lines on screen while newer lines load", async () => {
 	useFakeClock();
 	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	f.current.status = DeploymentStatus.RUNNING;
 	f.current.placements[0]!.problem!.since = timestampFromMs(Date.now());
 	const tick = holdLogsAfterTick(f);
 	const { queryClient } = await renderProgress(f);
-	await expect.element(page.getByRole("heading", { name: "Deployment failed", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Service degraded", exact: true })).toBeVisible();
 	const lines = page.getByLabelText("Last log lines in us-ca-1", { exact: true });
 	await expectStableThroughReload(f, queryClient, lines, tick);
 });
@@ -562,4 +553,63 @@ test("an auto-opened region is the one the card describes", async () => {
 	const p = panel("Deploy failing");
 	await expect.element(p.getByText("progress-east-1", { exact: true })).toBeVisible();
 	await expect.element(p.getByRole("alert")).toMatchTextContent("v1 is still serving on 1 replica.");
+});
+
+/** The failed deployment as a resource's first: no earlier deployment, no replicas of an earlier version. */
+function firstDeploy(f: ReturnType<typeof progressFixture>) {
+	const placement = f.current.placements[0]!;
+	placement.previousDeploymentId = "";
+	placement.replicas = placement.replicas.filter((r) => r.placementRevision === 2n);
+	const replica = placement.replicas[0]!;
+	replica.state = "Stopped";
+	replica.detail = "during the drain";
+	const region = f.resource.environmentStatuses[0]!.regions[0]!;
+	region.replicas = placement.replicas;
+	region.servingDeploymentId = "";
+	region.lastGoodDeploymentId = "";
+	region.status = ResourceStatus.UNAVAILABLE;
+	f.api.on(DeploymentService, { listDeployments: () => ({ deployments: [f.current], totalCount: 1 }) });
+}
+
+test("a first deploy's replicas carry no version headings or drain wording", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	firstDeploy(f);
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(p.getByText("progress-new-1", { exact: true })).toBeVisible();
+	await expect.element(p.getByRole("heading", { name: "New version", exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByRole("heading", { name: "Previous version", exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByText("during the drain", { exact: false })).not.toBeInTheDocument();
+});
+
+test("a failure stays in its failed card once the card's linger time has passed, instead of switching to the region problem", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED, { historical: true });
+	firstDeploy(f);
+	await renderProgress(f);
+	await expect.element(panel("Deploy failed")).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Service unavailable", exact: true })).not.toBeInTheDocument();
+});
+
+test("the failed card does not say twice that the rollout stopped", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	await renderProgress(f);
+	await expect.element(panel("Deploy failed")).toBeVisible();
+	await expect.element(page.getByText("The rollout stopped.", { exact: false })).not.toBeInTheDocument();
+});
+
+test("identical consecutive log lines fold into one row with a repeat count", async () => {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	f.api.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: [0, 1, 2, 3].map((i) => ({
+				timestamp: timestampFromMs(at + i * 1000),
+				level: LogLevel.ERROR,
+				body: "panic: boom",
+			})),
+		}),
+	});
+	await renderProgress(f);
+	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
+	await expect.element(lines).toMatchTextContent("Repeated 4 times");
+	await expect.element(lines.getByText("panic: boom", { exact: true })).toHaveLength(1);
 });

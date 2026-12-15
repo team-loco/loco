@@ -20,10 +20,27 @@ import { parseQuery, type Token } from "./query";
 import { type LogRow, toRows } from "./rows";
 
 const PREVIEW_LINES = 4;
+/** Lines fetched, so identical neighbours can fold into one row and still leave PREVIEW_LINES rows. */
+const FETCHED_LINES = 4 * PREVIEW_LINES;
 const REFRESH_MS = 15_000;
 const NO_RESOURCES = new Map<string, ObsResource>();
 
-const COLUMNS: DataColumn<LogRow>[] = [
+/** A preview row standing for `repeats` consecutive identical lines; it carries the newest. */
+type PreviewRow = LogRow & { repeats: number };
+
+/** Folds consecutive lines with the same message, level and replica into the newest of them. */
+function foldRepeats(rows: LogRow[]): PreviewRow[] {
+	const folded: PreviewRow[] = [];
+	for (const row of rows) {
+		const last = folded.at(-1);
+		const same = last?.message === row.message && last.level === row.level && last.replica === row.replica;
+		if (same) folded.pop();
+		folded.push({ ...row, repeats: same ? last.repeats + 1 : 1 });
+	}
+	return folded;
+}
+
+const COLUMNS: DataColumn<PreviewRow>[] = [
 	{
 		id: "time",
 		header: "Time",
@@ -47,7 +64,14 @@ const COLUMNS: DataColumn<LogRow>[] = [
 		minSize: 160,
 		enableHiding: false,
 		meta: { grow: true, locked: true, cellClassName: "items-start" },
-		cell: ({ row }) => <MessageCell row={row.original} words={[]} wrap />,
+		cell: ({ row }) => (
+			<span className="flex min-w-0 flex-col gap-0.5">
+				<MessageCell row={row.original} words={[]} wrap />
+				{row.original.repeats > 1 && (
+					<span className="text-[11px] text-fg3">{`Repeated ${row.original.repeats.toString()} times`}</span>
+				)}
+			</span>
+		),
 	},
 ];
 
@@ -85,7 +109,7 @@ export function LogPreview({
 	empty: ReactNode;
 }) {
 	const { activeOrgId } = useOrgWorkspace();
-	const [opened, setOpened] = useState<LogRow | null>(null);
+	const [opened, setOpened] = useState<PreviewRow | null>(null);
 	// Column widths stay with this table; the preview's columns are fixed, so nothing is stored.
 	const [widths, setWidths] = useState<Record<string, number>>({});
 	const nowMs = useNow(REFRESH_MS).getTime();
@@ -100,11 +124,11 @@ export function LogPreview({
 		...(at === undefined ? {} : { startTime: msToTimestamp(at - AROUND_MS) }),
 		...(reachesNow ? { refetchMs: REFRESH_MS } : { endTime: msToTimestamp(end) }),
 		query,
-		limit: PREVIEW_LINES,
+		limit: FETCHED_LINES,
 		enabled: query !== "",
 		keepPrevious: true,
 	});
-	const rows = toRows(logs.entries.toReversed(), NO_RESOURCES);
+	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES)).slice(-PREVIEW_LINES);
 	const table = useDataTable("log-preview", {
 		columns: COLUMNS,
 		data: rows,

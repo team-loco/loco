@@ -9,7 +9,7 @@ import {
 
 import type { BadgeTone } from "@/components/design/Badge";
 import { currentReplica } from "@/lib/activity-deploys";
-import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
+import { deploymentActor, deploymentMethod, deploymentProblem, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { shortSha } from "@/lib/github-source";
 import { logsAtHref } from "@/lib/routes";
 import { formatDuration, maybeTsMs, tsMs } from "@/lib/time";
@@ -135,6 +135,14 @@ export function problemLogsHref(logsHref: string | undefined, deployment: Deploy
 
 /** How long after a deployment finishes its card stays on the resource page. */
 export const CARD_LINGER_MS = 3 * 60_000;
+
+/** Whether the region still reports the problem of its failed or crashed deployment, which keeps that deployment's card. */
+export function holdsProblem(region: RegionView, deployment: Deployment): boolean {
+	const failed = deployment.status === DeploymentStatus.FAILED || deployment.status === DeploymentStatus.CRASHED;
+	const reported = placementIn(deployment, region.name)?.problem;
+	if (!failed || reported === undefined) return false;
+	return region.status?.deploymentId === deployment.id && region.status.message === reported.message;
+}
 
 export function showsCard(deployment: Deployment, nowMs: number): boolean {
 	if (isInFlight(deployment.status)) return true;

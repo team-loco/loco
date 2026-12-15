@@ -503,6 +503,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						buildLogsHref={buildLogsHref}
 						canWrite={canWrite}
 						onCompare={compareSpecs}
+						onRollback={openRollback}
 					/>
 					{deployed.length > 0 && environmentId !== undefined ? (
 						<MetricsPanel

@@ -34,7 +34,7 @@ function problemNote(deployment: Deployment, reason: string, deployTimeoutSecond
 	switch (deployment.status) {
 		case DeploymentStatus.FAILED:
 		case DeploymentStatus.CRASHED:
-			return reason === "build_failed" ? "Nothing was deployed." : "The rollout stopped.";
+			return reason === "build_failed" ? "Nothing was deployed." : "";
 		case DeploymentStatus.RUNNING:
 		case DeploymentStatus.DEGRADED:
 			return "The deployment stays running. This clears once its replicas stop restarting.";
@@ -122,83 +122,89 @@ export function ReplicaGroups({
 	const placement = placementIn(deployment, region);
 	const replicas = placement?.replicas ?? [];
 	const now = useNow(replicas.some((r) => r.state === "Stopping") ? 1000 : undefined).getTime();
+	const groups = groupReplicas(replicas, placement?.currentRevision ?? 0n, deployment.id).filter(
+		(group, i) => i === 0 || group.replicas.length > 0,
+	);
+	// Version headings tell two versions apart; a lone version has nothing to be told apart from.
+	const versioned = groups.length > 1;
 	return (
 		<div className="grid min-w-0 gap-3">
-			{groupReplicas(replicas, placement?.currentRevision ?? 0n, deployment.id)
-				.filter((group, i) => i === 0 || group.replicas.length > 0)
-				.map((group, i) => (
-					<section key={group.label} aria-label={group.label}>
-						<div className="mb-1.5 flex items-center justify-between gap-3">
-							<h3 className="m-0 text-[12px] font-medium text-fg3">{group.label}</h3>
-							{i === 0 && action}
+			{groups.map((group, i) => (
+				<section key={group.label} aria-label={versioned ? group.label : "Replicas"}>
+					<div className={cn("mb-1.5 flex items-center gap-3", versioned ? "justify-between" : "justify-end")}>
+						{versioned && <h3 className="m-0 text-[12px] font-medium text-fg3">{group.label}</h3>}
+						{i === 0 && action}
+					</div>
+					{group.replicas.length > LISTED_REPLICAS && (
+						<div className="mb-1.5 flex flex-col gap-1.5">
+							<ul
+								aria-label={versioned ? `${group.label} replica states` : "Replica states"}
+								className="m-0 flex list-none flex-wrap gap-1 p-0"
+							>
+								{group.replicas.map((replica) => {
+									const state = replicaState(replica.state);
+									return (
+										<li
+											key={replica.uid}
+											title={`${replica.name}: ${state.label}`}
+											className={cn("size-2.5 rounded-[2px]", CELL_TONE[state.tone])}
+										>
+											<span className="sr-only">{`${replica.name}: ${state.label}`}</span>
+										</li>
+									);
+								})}
+							</ul>
 						</div>
-						{group.replicas.length > LISTED_REPLICAS && (
-							<div className="mb-1.5 flex flex-col gap-1.5">
-								<ul aria-label={`${group.label} replica states`} className="m-0 flex list-none flex-wrap gap-1 p-0">
-									{group.replicas.map((replica) => {
-										const state = replicaState(replica.state);
-										return (
-											<li
-												key={replica.uid}
-												title={`${replica.name}: ${state.label}`}
-												className={cn("size-2.5 rounded-[2px]", CELL_TONE[state.tone])}
-											>
-												<span className="sr-only">{`${replica.name}: ${state.label}`}</span>
-											</li>
-										);
-									})}
-								</ul>
-							</div>
-						)}
-						<ul className="m-0 list-none divide-y divide-line2 p-0">
-							{group.replicas.length === 0 && <li className="py-1.5 text-[12px] text-fg3">No replicas</li>}
-							{group.replicas.slice(0, LISTED_REPLICAS).map((replica) => {
-								const state = replicaState(replica.state);
-								const countdown = stoppingCountdown(replica, now);
-								return (
-									<li
-										key={replica.uid}
-										className={cn("flex min-w-0 flex-col gap-1.5 py-2", replica.state === "Stopped" && "opacity-50")}
-									>
-										<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-											<span className="min-w-0 break-all font-mono text-[12px]">{replica.name}</span>
-											{replica.deploymentId !== "" && (
-												<CopyId value={replica.deploymentId} className="font-mono text-[11px] text-fg3">
-													Deployment {formatShortId(replica.deploymentId)}
-												</CopyId>
-											)}
-											<span className="min-w-0 break-all font-mono text-[11px] text-fg3">
-												{replica.node || "Node pending"}
-											</span>
-											<Badge size="sm" tone={state.tone}>
-												{replica.state === "Stopping" && <StatusGlyph glyph="spin" className="size-3 text-warn" />}
-												{state.label}
-											</Badge>
-											{replica.restarts > 0 && (
-												<Badge size="sm" tone="muted">
-													{restartCount(replica)}
-												</Badge>
-											)}
-											{countdown !== undefined && (
-												<span className="font-mono text-[11px] text-fg3">{countdown.seconds}s left</span>
-											)}
-										</div>
-										{replica.detail !== "" && (
-											<p className="m-0 whitespace-pre-wrap text-[12px] text-fg2 [overflow-wrap:anywhere]">
-												{replica.detail}
-											</p>
+					)}
+					<ul className="m-0 list-none divide-y divide-line2 p-0">
+						{group.replicas.length === 0 && <li className="py-1.5 text-[12px] text-fg3">No replicas</li>}
+						{group.replicas.slice(0, LISTED_REPLICAS).map((replica) => {
+							const state = replicaState(replica.state);
+							const countdown = stoppingCountdown(replica, now);
+							return (
+								<li
+									key={replica.uid}
+									className={cn("flex min-w-0 flex-col gap-1.5 py-2", replica.state === "Stopped" && "opacity-50")}
+								>
+									<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+										<span className="min-w-0 break-all font-mono text-[12px]">{replica.name}</span>
+										{replica.deploymentId !== "" && (
+											<CopyId value={replica.deploymentId} className="font-mono text-[11px] text-fg3">
+												Deployment {formatShortId(replica.deploymentId)}
+											</CopyId>
 										)}
-									</li>
-								);
-							})}
-							{group.replicas.length > LISTED_REPLICAS && (
-								<li className="py-1.5 text-[12px] text-fg3">
-									{`+${(group.replicas.length - LISTED_REPLICAS).toString()} more`}
+										<span className="min-w-0 break-all font-mono text-[11px] text-fg3">
+											{replica.node || "Node pending"}
+										</span>
+										<Badge size="sm" tone={state.tone}>
+											{replica.state === "Stopping" && <StatusGlyph glyph="spin" className="size-3 text-warn" />}
+											{state.label}
+										</Badge>
+										{replica.restarts > 0 && (
+											<Badge size="sm" tone="muted">
+												{restartCount(replica)}
+											</Badge>
+										)}
+										{countdown !== undefined && (
+											<span className="font-mono text-[11px] text-fg3">{countdown.seconds}s left</span>
+										)}
+									</div>
+									{replica.detail !== "" && (versioned || replica.state !== "Stopped") && (
+										<p className="m-0 whitespace-pre-wrap text-[12px] text-fg2 [overflow-wrap:anywhere]">
+											{replica.detail}
+										</p>
+									)}
 								</li>
-							)}
-						</ul>
-					</section>
-				))}
+							);
+						})}
+						{group.replicas.length > LISTED_REPLICAS && (
+							<li className="py-1.5 text-[12px] text-fg3">
+								{`+${(group.replicas.length - LISTED_REPLICAS).toString()} more`}
+							</li>
+						)}
+					</ul>
+				</section>
+			))}
 		</div>
 	);
 }

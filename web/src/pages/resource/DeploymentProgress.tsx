@@ -11,13 +11,14 @@ import {
 	DeploymentStatus,
 	type FinishedRegion,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { BellIcon, ChevronDownIcon, GitCompareIcon, XIcon } from "lucide-react";
+import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Link } from "react-router";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
+import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { Checkbox } from "@/components/design/Checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/design/Collapsible";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -54,6 +55,7 @@ import {
 	rolloutHeadline,
 	rolloutSteps,
 	servingDeployments,
+	holdsProblem,
 	showsCard,
 	triggeredByLabel,
 } from "./deployment-progress";
@@ -102,6 +104,7 @@ function ProgressPanel({
 	buildLogsHref,
 	canWrite,
 	onCompare,
+	onRollback,
 }: {
 	members: readonly [RolloutMember, ...RolloutMember[]];
 	workspaceId: string;
@@ -112,6 +115,8 @@ function ProgressPanel({
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
 	onCompare: (from: Deployment, to: Deployment) => void;
+	/** Opens the rollback of `current` to the earlier deployment `target`. */
+	onRollback: (target: Deployment, current: Deployment) => void;
 }) {
 	const titleId = useId();
 	const { activeOrgId } = useOrgWorkspace();
@@ -329,6 +334,20 @@ function ProgressPanel({
 							Compare spec
 						</Button>
 					)}
+					{failed && previous !== undefined && previous.id !== deployment.id && (
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={!canWrite}
+							title={canWrite ? undefined : NEEDS_WRITE}
+							onClick={() => {
+								onRollback(previous, deployment);
+							}}
+						>
+							<Undo2Icon />
+							Roll back
+						</Button>
+					)}
 					{cancelable(deployment) ? (
 						<Button
 							variant="outline"
@@ -505,6 +524,7 @@ export function DeploymentProgress({
 	buildLogsHref,
 	canWrite,
 	onCompare,
+	onRollback,
 }: {
 	regions: RegionView[];
 	workspaceId: string;
@@ -517,6 +537,7 @@ export function DeploymentProgress({
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
 	onCompare: (from: Deployment, to: Deployment) => void;
+	onRollback: (target: Deployment, current: Deployment) => void;
 }) {
 	const progress = progressDeployments(regions);
 	const watchOf = useDeploymentWatch([...new Set(progress.map(({ deployment }) => deployment.id))]);
@@ -527,7 +548,7 @@ export function DeploymentProgress({
 			watched.deployment !== undefined && tsMs(watched.deployment.updatedAt) >= tsMs(deployment.updatedAt)
 				? watched.deployment
 				: deployment;
-		if (!showsCard(current, nowMs)) return [];
+		if (!showsCard(current, nowMs) && !holdsProblem(region, current)) return [];
 		return [{ region, deployment: current, previous, activity: watched.activity, connectionError: watched.error }];
 	});
 	const panels = [...Map.groupBy(members, (m) => m.deployment.id).values()].map(([first, ...rest]) => {
@@ -542,6 +563,7 @@ export function DeploymentProgress({
 				buildLogsHref={buildLogsHref}
 				canWrite={canWrite}
 				onCompare={onCompare}
+				onRollback={onRollback}
 			/>
 		);
 	});
