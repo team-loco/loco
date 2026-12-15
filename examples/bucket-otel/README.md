@@ -69,10 +69,10 @@ The bucket stores at most 100Mi. Loco checks sizes every 5 minutes and then paus
 
 ```sh
 head -c 30000000 /dev/zero > big.bin
-for i in 1 2 3 4; do curl -F file=@big.bin -F tmp=true $H/files; done
+for i in 1 2 3 4; do curl -F "file=@big.bin;filename=big$i.bin" -F tmp=true $H/files; done
 ```
 
-After the next check, `loco resource events files` shows `resource.degraded` ("Writes are paused because the bucket is over its size limit."), the bucket page shows that it is full, and uploads and `/load` answer `507`. Reads, listing and deletes keep working. Delete the files (`curl -X DELETE $H/files/tmp/big.bin`) and writes resume at the next check with `resource.recovered`.
+After the next check, `loco resource events files` shows `resource.degraded` ("Writes are paused because the bucket is over its size limit."), the bucket page shows that it is full, and uploads and `/load` answer `507`. Reads, listing and deletes keep working. Delete the files (`for i in 1 2 3 4; do curl -X DELETE $H/files/tmp/big$i.bin; done`) and writes resume at the next check with `resource.recovered`.
 
 ## Check signed links and expiry
 
