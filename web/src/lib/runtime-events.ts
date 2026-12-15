@@ -32,6 +32,9 @@ export const ENVIRONMENT_EVENT_TYPES = [
 	"deployment.ready",
 	"deployment.failed",
 	"deployment.crashed",
+	"deployment.canceled",
+	"job.run.failed",
+	"job.run.missed",
 ];
 
 export function runtimeEvent(event: Event): RuntimeEvent {

@@ -1,5 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { EventService } from "@gen/loco/event/v1/event_pb";
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { EventSchema, EventService } from "@gen/loco/event/v1/event_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
 import { Route, Routes } from "react-router";
@@ -55,6 +57,39 @@ test("events stay ungrouped, expose messages and link deployment attributes to t
 		.toHaveAttribute("href", `${base}/resource/res-1?env=production`);
 	await ready.getByRole("button", { name: "Close event", exact: true }).click();
 	await expect.element(ready).not.toBeInTheDocument();
+});
+
+test("lists the deploy cancel and job run events recorded with the environment", async () => {
+	const titles = {
+		"deployment.canceled": "Deploy canceled",
+		"job.run.failed": "Job run failed in us-ca-1",
+		"job.run.missed": "Job run missed in us-ca-1",
+	};
+	const recorded = Object.entries(titles).map(([type, title], i) =>
+		create(EventSchema, {
+			id: `recorded-${i}`,
+			seq: BigInt(20 - i),
+			type,
+			title,
+			orgId: "org-1",
+			workspaceId: "wks-1",
+			resourceId: "res-1",
+			resourceSlug: "web",
+			environmentId: "env-1",
+			producer: { type: "agent" },
+			occurredAt: timestampFromMs(Date.now() - (i + 1) * 60000),
+			severity: "normal",
+		}),
+	);
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ types }) => {
+			const listed = recorded.filter((event) => types.length === 0 || types.includes(event.type));
+			return { events: listed, totalCount: listed.length };
+		},
+	});
+	await setup(api);
+	for (const name of Object.values(titles))
+		await expect.element(region().getByRole("row", { name, exact: true })).toBeVisible();
 });
 
 test("warning filters send their filter and drawer keys select adjacent events", async () => {
