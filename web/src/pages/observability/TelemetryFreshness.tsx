@@ -2,10 +2,12 @@ import type { ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@connectrpc/connect-query";
 import { listCollectorFreshness } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
 import type { ClusterFreshness, CollectorFreshness } from "@gen/loco/cluster/v1/cluster_pb";
+import { ServerIcon } from "lucide-react";
 
 import { ErrorCard } from "@/components/ErrorCard";
 import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { EmptyState } from "@/components/design/EmptyState";
 import { Section } from "@/components/design/Page";
 import { getErrorMessage } from "@/lib/error-handler";
 import { maybeTsMs } from "@/lib/time";
@@ -125,7 +127,12 @@ export function TelemetryFreshness({
 	}
 	return (
 		<Section>
-			<DataTable table={table} label="Telemetry by cluster" loading={freshness.isLoading} />
+			<DataTable
+				table={table}
+				label="Telemetry by cluster"
+				loading={freshness.isLoading}
+				empty={<EmptyState icon={<ServerIcon />} title="No clusters match" />}
+			/>
 		</Section>
 	);
 }
