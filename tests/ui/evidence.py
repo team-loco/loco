@@ -1252,9 +1252,14 @@ OPERATIONAL_EVENT_TYPES = frozenset(
         "resource.degraded",
         "resource.recovered",
         "resource.partial_transferred",
+        "resource.deleted",
         "cluster.silent",
         "cluster.recovered",
         "cluster.health_changed",
+        "job.run.failed",
+        "job.run.missed",
+        "alert.firing",
+        "alert.resolved",
     }
 )
 
