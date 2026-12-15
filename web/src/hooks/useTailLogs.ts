@@ -42,23 +42,25 @@ export function tailLogsRequest(options: TailOptions, cursor = "") {
 	return scopedRequest(options, { query, startTime, cursor });
 }
 
+interface FollowTail {
+	transport: Transport;
+	tail: TailOptions;
+	/** Where to resume; empty starts at tail.sinceMs. */
+	cursor: string;
+	onBatch: (entries: LogEntry[], cursor: string) => void;
+	signal: AbortSignal;
+}
+
 /**
  * Follows a tail until signal aborts, reconnecting after a closed or failed stream from the last
- * batch's cursor, or from resumeCursor() before the first batch. Resolves with the error that ended
- * it, or null when aborted.
+ * batch's cursor. Resolves with the error that ended it, or null when aborted.
  */
-export async function followTail(
-	transport: Transport,
-	options: TailOptions,
-	resumeCursor: () => string,
-	onBatch: (entries: LogEntry[], cursor: string) => void,
-	signal: AbortSignal,
-): Promise<Error | null> {
-	const client = createClient(observabilityService(options), transport);
+export async function followTail({ transport, tail, cursor, onBatch, signal }: FollowTail): Promise<Error | null> {
+	const client = createClient(observabilityService(tail), transport);
 	let failure: Error | null = null;
 	await followEvents(
-		async function* (cursor, streamSignal) {
-			const request = tailLogsRequest(options, cursor || resumeCursor());
+		async function* (last, streamSignal) {
+			const request = tailLogsRequest(tail, last || cursor);
 			for await (const message of client.tailLogs(request, { signal: streamSignal })) {
 				yield { events: message.entries, cursor: message.cursor };
 			}
@@ -98,7 +100,7 @@ export function useTailLogs(options: UseTailLogsOptions) {
 				error: null,
 			}));
 		};
-		void followTail(transport, options, () => "", addBatch, signal).then((error) => {
+		void followTail({ transport, tail: options, cursor: "", onBatch: addBatch, signal }).then((error) => {
 			if (error !== null) setTail((previous) => ({ ...previous, error }));
 		});
 	});

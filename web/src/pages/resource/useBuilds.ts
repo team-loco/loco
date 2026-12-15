@@ -8,7 +8,7 @@ import { useTokenPage } from "@/hooks/useTokenPage";
 import { followTail, type TailOptions } from "@/hooks/useTailLogs";
 import { msToTimestamp } from "@/lib/time";
 
-import { appendTailBatch, type BuildLogSource, type TailedLog } from "./builds";
+import type { BuildLogSource } from "./builds";
 
 export const BUILD_LOG_LIMIT = 1000;
 const REFRESH_MS = 15_000;
@@ -20,11 +20,15 @@ export interface BuildLog {
 	error: Error | null;
 }
 
-const NO_LOG: TailedLog = { entries: [], cursor: "" };
+interface TailedLog {
+	entries: LogEntry[];
+	cursor: string;
+}
 
 /**
- * Tails a running build's log into the query cache while a view shows it. The stream stops when the
- * last view closes and resumes from the cached cursor when one opens again.
+ * Tails a running build's log into the query cache while a view shows it, up to BUILD_LOG_LIMIT
+ * lines. The stream stops when the last view closes or the log is full, and resumes from the cached
+ * cursor when a view opens again.
  */
 function useBuildLogTail(filter: TailOptions, buildId: string, sinceMs: number | undefined) {
 	const transport = useTransport();
@@ -32,18 +36,24 @@ function useBuildLogTail(filter: TailOptions, buildId: string, sinceMs: number |
 		queryKey: ["build-log-tail", filter.workspaceId, buildId, sinceMs ?? null],
 		enabled: sinceMs !== undefined,
 		queryFn: async ({ client, queryKey, signal }) => {
-			const cached = () => client.getQueryData<TailedLog>(queryKey);
-			const error = await followTail(
+			const cached = client.getQueryData<TailedLog>(queryKey) ?? { entries: [], cursor: "" };
+			if (cached.entries.length >= BUILD_LOG_LIMIT) return cached;
+			const full = new AbortController();
+			const error = await followTail({
 				transport,
-				{ ...filter, sinceMs },
-				() => cached()?.cursor ?? "",
-				(entries, cursor) => {
-					client.setQueryData<TailedLog>(queryKey, (log) => appendTailBatch(log, entries, cursor, BUILD_LOG_LIMIT));
+				tail: { ...filter, sinceMs },
+				cursor: cached.cursor,
+				onBatch: (entries, cursor) => {
+					const log = client.setQueryData<TailedLog>(queryKey, (previous = cached) => ({
+						entries: [...previous.entries, ...entries].slice(0, BUILD_LOG_LIMIT),
+						cursor,
+					}));
+					if (log !== undefined && log.entries.length >= BUILD_LOG_LIMIT) full.abort();
 				},
-				signal,
-			);
+				signal: AbortSignal.any([signal, full.signal]),
+			});
 			if (error !== null) throw error;
-			return cached() ?? NO_LOG;
+			return client.getQueryData<TailedLog>(queryKey) ?? cached;
 		},
 	});
 }

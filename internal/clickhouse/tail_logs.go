@@ -3,7 +3,6 @@ package clickhouse
 import (
 	"context"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -31,19 +30,36 @@ const (
 	// partition can still appear. Plain MergeTree numbers and commits a block under one lock; a
 	// replicated table commits a block within this window of numbering it.
 	tailSettleWindow = 10 * time.Second
+	// tailLateness is how long before it becomes visible a line can be stamped and still reach a
+	// tail that has read past its timestamp. It covers OTLP exporters retrying a batch.
+	tailLateness = 15 * time.Minute
 	// tailMaxOpenBlocks caps the blocks a cursor lists one by one.
 	tailMaxOpenBlocks = 1024
+	// tailMaxPartitions caps a cursor's date partitions: a year of retention and some spare.
+	tailMaxPartitions = 400
 	// tailMaxPartitionID bounds a decoded partition ID; otel_logs partitions are YYYYMMDD.
 	tailMaxPartitionID = 64
+	// tailMaxCursorBytes matches the cursor's limit in TailLogsParams.
+	tailMaxCursorBytes = 131072
+	// tailPartitionLayout formats a day the way otel_logs' toDate(Timestamp) partition IDs do.
+	tailPartitionLayout = "20060102"
 )
 
 var tailSelect = "WITH JSONExtractKeysAndValues({" + tailSeenParam + ":String}, 'UInt64') AS tail_positions, " +
 	"JSONExtract({" + tailBelowParam + ":String}, 'Map(String, UInt64)') AS tail_below " + logSelect
 
-// TailLogCursor names every row a tail of one query has delivered since Start. Per partition, every
-// row in a block numbered below a watermark is delivered, and each block at or above it lists its
-// last delivered offset. Blocks move under the watermark once tailSettleWindow has passed since a
-// poll delivered a higher block, or all at once when more than tailMaxOpenBlocks are listed.
+// TailLogCursor names every row of otel_logs a tail of one query has delivered since Start. It
+// assumes one table with one block numbering per partition, so not independent shards.
+//
+// Per partition, every row in a block numbered below a watermark is delivered, and each block at or
+// above it lists its last delivered offset. Blocks move under the watermark once tailSettleWindow
+// has passed since a poll delivered a higher block, or all at once when more than tailMaxOpenBlocks
+// are listed. The settle window runs on the clock of the server holding the cursor: a decoded
+// cursor starts it again, so clocks of other servers never shorten it.
+//
+// Start moves up to tailLateness before each poll that read everything, so a poll reads the lines
+// stamped from then on. A line stamped more than tailLateness before it becomes visible is not sent
+// to a tail that has read past its timestamp.
 type TailLogCursor struct {
 	Start      time.Time
 	partitions map[string]*tailPartition
@@ -59,8 +75,10 @@ func NewTailLogCursor(start time.Time) *TailLogCursor {
 	return &TailLogCursor{Start: start, partitions: map[string]*tailPartition{}}
 }
 
-// QueryTailLogPage reads the next page of q's rows the cursor has not delivered.
+// QueryTailLogPage reads the next page of q's rows the cursor has not delivered, from the cursor's
+// start.
 func (c *Client) QueryTailLogPage(ctx context.Context, q LogQuery, cursor *TailLogCursor) (TailLogPage, error) {
+	q.Start = cursor.Start
 	query, parameters, err := buildTailLogQuery(q, c.queryTimeout, cursor)
 	if err != nil {
 		return TailLogPage{}, err
@@ -93,8 +111,9 @@ func (c *TailLogCursor) Advance(page TailLogPage) {
 }
 
 // Settle runs after a poll that started at started, read every row it could see, and finished at
-// finished. A block delivered by finished was visible then, so every lower block of its partition
-// is visible tailSettleWindow later, and a poll starting after that has delivered them.
+// finished, all on this server's clock. A block delivered by finished was visible then, so every
+// lower block of its partition is visible tailSettleWindow later, and a poll starting after that
+// has delivered them.
 func (c *TailLogCursor) Settle(started, finished time.Time) {
 	for _, partition := range c.partitions {
 		if !partition.pendingAt.IsZero() && started.Sub(partition.pendingAt) >= tailSettleWindow {
@@ -105,66 +124,91 @@ func (c *TailLogCursor) Settle(started, finished time.Time) {
 			partition.pending, partition.pendingAt = partition.highest(), finished
 		}
 	}
+	if lateStart := started.Add(-tailLateness); lateStart.After(c.Start) {
+		c.Start = lateStart
+	}
+	// toDate may use a timezone a day off UTC; a day earlier still holds no row stamped after Start.
+	oldest := c.Start.UTC().AddDate(0, 0, -1).Format(tailPartitionLayout)
+	maps.DeleteFunc(c.partitions, func(id string, _ *tailPartition) bool { return id < oldest })
 }
 
 // Encode is the cursor as an opaque, URL-safe string.
 func (c *TailLogCursor) Encode() string {
-	data := binary.AppendVarint(nil, c.Start.UnixNano())
-	data = binary.AppendUvarint(data, uint64(len(c.partitions)))
-	for _, id := range slices.Sorted(maps.Keys(c.partitions)) {
-		partition := c.partitions[id]
-		data = binary.AppendUvarint(data, uint64(len(id)))
-		data = append(data, id...)
-		data = binary.AppendUvarint(data, partition.below)
-		data = binary.AppendUvarint(data, partition.pending)
-		var pendingAt int64
-		if !partition.pendingAt.IsZero() {
-			pendingAt = partition.pendingAt.UnixMilli()
-		}
-		data = binary.AppendVarint(data, pendingAt)
-		data = binary.AppendUvarint(data, uint64(len(partition.blocks)))
-		previous := partition.below
+	wire := tailCursorWire{Start: c.Start.UnixNano(), Partitions: map[string]tailPartitionWire{}}
+	for id, partition := range c.partitions {
+		blocks := make([][2]uint64, 0, len(partition.blocks))
 		for _, block := range slices.Sorted(maps.Keys(partition.blocks)) {
-			data = binary.AppendUvarint(data, block-previous)
-			data = binary.AppendUvarint(data, partition.blocks[block])
-			previous = block
+			blocks = append(blocks, [2]uint64{block, partition.blocks[block]})
 		}
+		wire.Partitions[id] = tailPartitionWire{Below: partition.below, Blocks: blocks}
+	}
+	data, err := json.Marshal(wire)
+	if err != nil {
+		panic(fmt.Sprintf("encode tail cursor: %v", err))
 	}
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-// DecodeTailLogCursor reads a cursor Encode wrote, or returns ErrInvalidLogCursor.
-func DecodeTailLogCursor(value string) (*TailLogCursor, error) {
+// DecodeTailLogCursor reads a cursor Encode wrote, or returns ErrInvalidLogCursor. Each listed
+// block's settle window starts again at now.
+func DecodeTailLogCursor(value string, now time.Time) (*TailLogCursor, error) {
+	if len(value) > tailMaxCursorBytes {
+		return nil, ErrInvalidLogCursor
+	}
 	data, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil {
 		return nil, ErrInvalidLogCursor
 	}
-	r := cursorReader{data: data}
-	cursor := NewTailLogCursor(time.Unix(0, r.varint()))
-	for range r.count() {
-		id := r.bytes(tailMaxPartitionID)
-		partition := &tailPartition{below: r.uvarint(), pending: r.uvarint(), blocks: map[uint64]uint64{}}
-		if pendingAt := r.varint(); pendingAt != 0 {
-			partition.pendingAt = time.UnixMilli(pendingAt)
-		}
-		block := partition.below
-		for i := range r.count() {
-			delta := r.uvarint()
-			if (i > 0 && delta == 0) || block+delta < block {
-				return nil, ErrInvalidLogCursor
-			}
-			block += delta
-			partition.blocks[block] = r.uvarint()
-		}
-		if _, duplicate := cursor.partitions[id]; duplicate || r.err != nil {
+	var wire tailCursorWire
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return nil, ErrInvalidLogCursor
+	}
+	if len(wire.Partitions) > tailMaxPartitions {
+		return nil, ErrInvalidLogCursor
+	}
+	cursor := NewTailLogCursor(time.Unix(0, wire.Start))
+	for id, partitionWire := range wire.Partitions {
+		partition, ok := partitionWire.decode(id)
+		if !ok {
 			return nil, ErrInvalidLogCursor
+		}
+		if len(partition.blocks) > 0 {
+			partition.pending, partition.pendingAt = partition.highest(), now
 		}
 		cursor.partitions[id] = partition
 	}
-	if r.err != nil || len(r.data) > 0 || cursor.openBlocks() > tailMaxOpenBlocks {
+	if cursor.openBlocks() > tailMaxOpenBlocks {
 		return nil, ErrInvalidLogCursor
 	}
 	return cursor, nil
+}
+
+type tailCursorWire struct {
+	Start      int64                        `json:"s"`
+	Partitions map[string]tailPartitionWire `json:"p,omitempty"`
+}
+
+type tailPartitionWire struct {
+	Below uint64 `json:"b,omitempty"`
+	// Blocks lists [block, last delivered offset] pairs in ascending block order.
+	Blocks [][2]uint64 `json:"o,omitempty"`
+}
+
+func (w tailPartitionWire) decode(id string) (*tailPartition, bool) {
+	if id == "" || len(id) > tailMaxPartitionID {
+		return nil, false
+	}
+	partition := &tailPartition{below: w.Below, blocks: make(map[uint64]uint64, len(w.Blocks))}
+	for i, block := range w.Blocks {
+		if block[0] < w.Below {
+			return nil, false
+		}
+		if i > 0 && block[0] <= w.Blocks[i-1][0] {
+			return nil, false
+		}
+		partition.blocks[block[0]] = block[1]
+	}
+	return partition, true
 }
 
 type tailPartition struct {
@@ -190,57 +234,6 @@ func (c *TailLogCursor) openBlocks() int {
 		open += len(partition.blocks)
 	}
 	return open
-}
-
-// cursorReader reads varints until the first error, after which every read returns zero.
-type cursorReader struct {
-	data []byte
-	err  error
-}
-
-func (r *cursorReader) uvarint() uint64 {
-	value, n := binary.Uvarint(r.data)
-	if n <= 0 {
-		r.fail()
-		return 0
-	}
-	r.data = r.data[n:]
-	return value
-}
-
-func (r *cursorReader) varint() int64 {
-	value, n := binary.Varint(r.data)
-	if n <= 0 {
-		r.fail()
-		return 0
-	}
-	r.data = r.data[n:]
-	return value
-}
-
-// count reads a length no larger than the bytes left, so a forged length cannot drive allocation.
-func (r *cursorReader) count() uint64 {
-	n := r.uvarint()
-	if n > uint64(len(r.data)) {
-		r.fail()
-		return 0
-	}
-	return n
-}
-
-func (r *cursorReader) bytes(limit uint64) string {
-	n := r.count()
-	if n == 0 || n > limit {
-		r.fail()
-		return ""
-	}
-	value := string(r.data[:n])
-	r.data = r.data[n:]
-	return value
-}
-
-func (r *cursorReader) fail() {
-	r.err, r.data = ErrInvalidLogCursor, nil
 }
 
 type namedBinder struct{ parameters ch.Parameters }

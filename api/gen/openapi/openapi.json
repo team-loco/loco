@@ -21002,7 +21002,7 @@
           "cursor": {
             "type": "string",
             "title": "cursor",
-            "description": "A TailLogsResponse cursor from a tail of the same scope and query: the tail sends only the lines\n after it, from that tail's start.\nstring.max_bytes = 65536\n"
+            "description": "A TailLogsResponse cursor from a tail of the same scope and query: the tail sends only the lines\n after it, from that tail's start.\nstring.max_bytes = 131072\n"
           }
         },
         "title": "TailLogsParams",

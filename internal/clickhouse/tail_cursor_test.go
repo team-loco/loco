@@ -2,15 +2,14 @@ package clickhouse
 
 import (
 	"encoding/base64"
-	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
-
-const tailTestMaxEncodedCursor = 65536
 
 func tailPage(partition string, blocks ...uint64) TailLogPage {
 	page := TailLogPage{}
@@ -23,18 +22,34 @@ func tailPage(partition string, blocks ...uint64) TailLogPage {
 	return page
 }
 
-func TestTailCursorRoundTrips(t *testing.T) {
+func TestTailCursorRoundTripsAndRestartsTheSettleWindow(t *testing.T) {
 	t.Parallel()
+	at := time.Unix(1_765_000_000, 0)
 	cursor := NewTailLogCursor(time.Unix(0, 1_765_000_000_123_456_789))
 	cursor.Advance(tailPage("20261214", 3, 9))
-	cursor.Settle(time.UnixMilli(1000), time.UnixMilli(2000))
+	cursor.Settle(at, at)
 	cursor.Advance(tailPage("20261215", 1, 2, 40))
-	decoded, err := DecodeTailLogCursor(cursor.Encode())
+	resumedAt := at.Add(time.Hour)
+	decoded, err := DecodeTailLogCursor(cursor.Encode(), resumedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(decoded, cursor) || !decoded.Start.Equal(cursor.Start) {
-		t.Fatalf("decoded %+v, want %+v", decoded, cursor)
+	if !decoded.Start.Equal(cursor.Start) {
+		t.Fatalf("start = %v, want %v", decoded.Start, cursor.Start)
+	}
+	for id, partition := range cursor.partitions {
+		got := decoded.partitions[id]
+		if got.below != partition.below || !reflect.DeepEqual(got.blocks, partition.blocks) {
+			t.Fatalf("partition %s = %+v, want %+v", id, got, partition)
+		}
+		if got.pending != partition.highest() || !got.pendingAt.Equal(resumedAt) {
+			t.Fatalf(
+				"partition %s settles from %d at %v, want its highest block at the resume",
+				id,
+				got.pending,
+				got.pendingAt,
+			)
+		}
 	}
 }
 
@@ -42,11 +57,12 @@ func TestTailCursorSettlesBlocksOnceTheWindowPasses(t *testing.T) {
 	t.Parallel()
 	at := time.Unix(1_765_000_000, 0)
 	cursor := NewTailLogCursor(at)
-	cursor.Advance(tailPage("p", 5, 7))
+	cursor.Advance(tailPage("20251208", 5, 7))
+	cursor.Advance(tailPage("20251209", 2))
 	cursor.Settle(at, at)
-	cursor.Advance(tailPage("p", 9))
+	cursor.Advance(tailPage("20251208", 9))
 	cursor.Settle(at.Add(tailSettleWindow-time.Millisecond), at.Add(tailSettleWindow))
-	partition := cursor.partitions["p"]
+	partition := cursor.partitions["20251208"]
 	if partition.below != 0 || len(partition.blocks) != 3 {
 		t.Fatalf("settled before the window passed: %+v", partition)
 	}
@@ -54,8 +70,35 @@ func TestTailCursorSettlesBlocksOnceTheWindowPasses(t *testing.T) {
 	if partition.below != 8 || !reflect.DeepEqual(partition.blocks, map[uint64]uint64{9: 18}) {
 		t.Fatalf("after the window: %+v, want below 8 and block 9 open", partition)
 	}
+	if other := cursor.partitions["20251209"]; other.below != 3 || len(other.blocks) != 0 {
+		t.Fatalf("other partition = %+v, want below 3", other)
+	}
 	if partition.pending != 9 || !partition.pendingAt.Equal(at.Add(tailSettleWindow+time.Second)) {
 		t.Fatalf("next pending block = %d at %v", partition.pending, partition.pendingAt)
+	}
+}
+
+func TestTailCursorStartTrailsTheLastFullPollAndDropsOlderPartitions(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	cursor := NewTailLogCursor(start)
+	cursor.Advance(tailPage("20261201", 1))
+	cursor.Advance(tailPage("20261214", 2))
+	cursor.Advance(tailPage("20261215", 3))
+	poll := time.Date(2026, 12, 15, 0, 5, 0, 0, time.UTC)
+	cursor.Settle(poll, poll)
+	if want := poll.Add(-tailLateness); !cursor.Start.Equal(want) {
+		t.Fatalf("start = %v, want %v", cursor.Start, want)
+	}
+	if _, kept := cursor.partitions["20261201"]; kept {
+		t.Fatal("kept a partition a day older than the start")
+	}
+	if len(cursor.partitions) != 2 {
+		t.Fatalf("partitions = %v, want the start's day, the one before and later ones", cursor.partitions)
+	}
+	cursor.Settle(start, start)
+	if want := poll.Add(-tailLateness); !cursor.Start.Equal(want) {
+		t.Fatalf("an earlier poll moved the start back to %v", cursor.Start)
 	}
 }
 
@@ -66,60 +109,59 @@ func TestTailCursorStaysBoundedAtMaximumInsertRates(t *testing.T) {
 	for i := range uint64(tailMaxOpenBlocks) {
 		page.positions = append(page.positions, partPosition{
 			partitionID: "20261215",
-			blockNumber: math.MaxUint64 / 2 / tailMaxOpenBlocks * (i + 1),
+			blockNumber: math.MaxUint64 - tailMaxOpenBlocks + i,
 			blockOffset: math.MaxUint64,
 		})
 	}
 	cursor.Advance(page)
-	cursor.partitions["20261215"].pendingAt = time.UnixMilli(math.MaxInt64)
-	if size := len(cursor.Encode()); size > tailTestMaxEncodedCursor {
-		t.Fatalf("largest cursor encodes to %d bytes, want at most %d", size, tailTestMaxEncodedCursor)
+	for day := range tailMaxPartitions - 1 {
+		cursor.partitions[fmt.Sprintf("2026%04d", day)] = &tailPartition{
+			below:  math.MaxUint64,
+			blocks: map[uint64]uint64{},
+		}
 	}
-	if _, err := DecodeTailLogCursor(cursor.Encode()); err != nil {
+	encoded := cursor.Encode()
+	if len(encoded) > tailMaxCursorBytes {
+		t.Fatalf("largest cursor encodes to %d bytes, want at most %d", len(encoded), tailMaxCursorBytes)
+	}
+	if _, err := DecodeTailLogCursor(encoded, time.Now()); err != nil {
 		t.Fatalf("largest cursor does not decode: %v", err)
 	}
 	cursor.Advance(tailPage("20261216", 1))
 	if open := cursor.openBlocks(); open != 2 {
 		t.Fatalf("over the cap the cursor keeps %d blocks, want each partition's highest", open)
 	}
-	if partition := cursor.partitions["20261215"]; len(partition.blocks) != 1 ||
-		partition.below != page.positions[tailMaxOpenBlocks-1].blockNumber {
+	if partition := cursor.partitions["20261215"]; partition.below != page.positions[tailMaxOpenBlocks-1].blockNumber {
 		t.Fatalf("compacted partition = %+v", partition)
 	}
 }
 
 func TestTailCursorRejectsMalformedInput(t *testing.T) {
 	t.Parallel()
-	valid := NewTailLogCursor(time.Unix(1, 0))
-	valid.Advance(tailPage("p", 1, 2))
-	raw, err := base64.RawURLEncoding.DecodeString(valid.Encode())
-	if err != nil {
-		t.Fatal(err)
+	encode := func(json string) string { return base64.RawURLEncoding.EncodeToString([]byte(json)) }
+	partitions := make([]string, tailMaxPartitions+1)
+	for day := range partitions {
+		partitions[day] = fmt.Sprintf(`"p%d":{}`, day)
 	}
-	encode := func(data []byte) string { return base64.RawURLEncoding.EncodeToString(data) }
-	header := binary.AppendVarint(nil, 1)
-	partition := func(id string, blocks ...uint64) []byte {
-		data := binary.AppendUvarint(nil, uint64(len(id)))
-		data = append(data, id...)
-		data = append(data, 0, 0, 0)
-		data = binary.AppendUvarint(data, uint64(len(blocks)))
-		for _, delta := range blocks {
-			data = append(data, byte(delta), 0)
-		}
-		return data
+	manyPartitions := `{"s":1,"p":{` + strings.Join(partitions, ",") + "}}"
+	blocks := make([]string, tailMaxOpenBlocks+1)
+	for block := range blocks {
+		blocks[block] = fmt.Sprintf("[%d,0]", block)
 	}
-	twice := append(binary.AppendUvarint(header, 2), append(partition("p", 1), partition("p", 2)...)...)
+	manyBlocks := `{"s":1,"p":{"p":{"o":[` + strings.Join(blocks, ",") + "]}}}"
 	for name, value := range map[string]string{
-		"not base64":         "%%%",
-		"truncated":          encode(raw[:len(raw)-1]),
-		"trailing bytes":     encode(append(raw, 0)),
-		"empty":              "",
-		"repeated block":     encode(append(binary.AppendUvarint(header, 1), partition("p", 1, 0)...)),
-		"repeated partition": encode(twice),
-		"empty partition":    encode(append(binary.AppendUvarint(header, 1), partition("")...)),
-		"huge count":         encode(binary.AppendUvarint(header, math.MaxUint64)),
+		"not base64":          "%%%",
+		"not json":            encode("{"),
+		"wrong type":          encode(`{"s":"x"}`),
+		"block below":         encode(`{"s":1,"p":{"p":{"b":5,"o":[[4,0]]}}}`),
+		"repeated block":      encode(`{"s":1,"p":{"p":{"o":[[1,0],[1,2]]}}}`),
+		"descending blocks":   encode(`{"s":1,"p":{"p":{"o":[[2,0],[1,0]]}}}`),
+		"empty partition":     encode(`{"s":1,"p":{"":{}}}`),
+		"too many blocks":     encode(manyBlocks),
+		"too many partitions": encode(manyPartitions),
+		"too long":            encode(`{"s":1,"x":"` + strings.Repeat("a", tailMaxCursorBytes) + `"}`),
 	} {
-		if _, err := DecodeTailLogCursor(value); !errors.Is(err, ErrInvalidLogCursor) {
+		if _, err := DecodeTailLogCursor(value, time.Now()); !errors.Is(err, ErrInvalidLogCursor) {
 			t.Errorf("%s: error = %v, want ErrInvalidLogCursor", name, err)
 		}
 	}

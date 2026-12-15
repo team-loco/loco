@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { FakeApi, renderApp } from "../fixture";
 import { BuildLog } from "@/pages/resource/BuildsTable";
+import { BUILD_LOG_LIMIT } from "@/pages/resource/useBuilds";
 import { progressFixture, renderProgress } from "./progress-fixture";
 
 const panel = (name: string) => page.getByRole("region", { name, exact: true });
@@ -110,6 +111,29 @@ test("every view of a running build reads one stream", async () => {
 	await page.getByRole("button", { name: "Toggle second view" }).click();
 	await expect.element(second.getByText("line 2", { exact: true })).toBeVisible();
 	expect(api.requests(ObservabilityService, "tailLogs")).toHaveLength(1);
+});
+
+test("a running build's log stops its stream once it holds the line limit", async () => {
+	let stopped = false;
+	const api = new FakeApi().on(ObservabilityService, {
+		async *tailLogs(_request, { signal }) {
+			signal.addEventListener("abort", () => {
+				stopped = true;
+			});
+			const lines = Array.from({ length: BUILD_LOG_LIMIT + 1 }, (_, i) => line(`line ${(i + 1).toString()}`));
+			yield { entries: lines, cursor: "full" };
+			await new Promise((resolve) => {
+				signal.addEventListener("abort", resolve);
+			});
+		},
+	});
+	await renderApp(<BuildLog build={runningBuild()} workspaceId="ws-1" />, { api });
+	await expect.element(page.getByText(/^Showing the first 1000 lines/)).toBeVisible();
+	await expect.element(page.getByText(`line ${BUILD_LOG_LIMIT.toString()}`, { exact: true })).toBeInTheDocument();
+	await expect
+		.element(page.getByText(`line ${(BUILD_LOG_LIMIT + 1).toString()}`, { exact: true }))
+		.not.toBeInTheDocument();
+	await expect.poll(() => stopped).toBe(true);
 });
 
 test("the build stage stays above the build log once its lines arrive", async () => {

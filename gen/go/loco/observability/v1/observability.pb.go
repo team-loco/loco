@@ -3304,7 +3304,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05query\x18\x01 \x01(\tB\b\xbaH\x05r\x03(\x80 R\x05query\x129\n" +
 	"\n" +
 	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12!\n" +
-	"\x06cursor\x18\x03 \x01(\tB\t\xbaH\x06r\x04(\x80\x80\x04R\x06cursor:q\xbaHn\x1al\n" +
+	"\x06cursor\x18\x03 \x01(\tB\t\xbaH\x06r\x04(\x80\x80\bR\x06cursor:q\xbaHn\x1al\n" +
 	"\x14tail.cursor_or_start\x12(cursor and start_time cannot both be set\x1a*this.cursor == '' || !has(this.start_time)\"e\n" +
 	"\x10TailLogsResponse\x129\n" +
 	"\aentries\x18\x01 \x03(\v2\x1f.loco.observability.v1.LogEntryR\aentries\x12\x16\n" +

@@ -215,7 +215,7 @@ func TestTailResumesFromCursorAcrossOutOfOrderBlocks(t *testing.T) {
 		t.Fatalf("late row is in block %d, want %d between the delivered blocks", lateBlock, first+1)
 	}
 
-	resumed, err := DecodeTailLogCursor(encoded)
+	resumed, err := DecodeTailLogCursor(encoded, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,7 @@ func (s *ObservabilityServer) tailLogs(
 	scope, params := req.GetScope(), req.GetParams()
 	cursor := chClient.NewTailLogCursor(started.Add(-defaultTailLookback))
 	if params.GetCursor() != "" {
-		if cursor, err = chClient.DecodeTailLogCursor(params.GetCursor()); err != nil {
+		if cursor, err = chClient.DecodeTailLogCursor(params.GetCursor(), started); err != nil {
 			return rpcerr.New(connect.CodeInvalidArgument, err)
 		}
 	} else if params.GetStartTime() != nil {
@@ -63,7 +63,7 @@ func (s *ObservabilityServer) tailLogs(
 			return err
 		}
 	}
-	query.Start, query.Limit = cursor.Start, tailPageSize
+	query.Limit = tailPageSize
 	ctx, stop, err := auth.GuardStream(ctx, func(check context.Context) error {
 		return s.authorizeRead(check, scope)
 	})

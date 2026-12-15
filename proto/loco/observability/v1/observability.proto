@@ -193,7 +193,7 @@ message TailLogsParams {
   google.protobuf.Timestamp start_time = 2;
   // A TailLogsResponse cursor from a tail of the same scope and query: the tail sends only the lines
   // after it, from that tail's start.
-  string cursor = 3 [(buf.validate.field).string.max_bytes = 65536];
+  string cursor = 3 [(buf.validate.field).string.max_bytes = 131072];
 
   option (buf.validate.message).cel = {
     id: "tail.cursor_or_start"

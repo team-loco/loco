@@ -1,6 +1,5 @@
 import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
-import type { LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
 import type { Glyph } from "@/components/design/StatusGlyph";
 import { credentialLabel, deploymentBuild, principalLabel } from "@/lib/deployment-utils";
@@ -95,23 +94,6 @@ export function emptyBuildLogText(status: BuildStatus, sourceType = ""): string 
 	}
 	if (!isBuildFinished(status)) return "Waiting for build output.";
 	return "No logs for this build.";
-}
-
-/** A running build's log as far as its tail has read, shared by every view of the build. */
-export interface TailedLog {
-	entries: LogEntry[];
-	cursor: string;
-}
-
-/** log with a tail batch added, keeping its first limit lines. */
-export function appendTailBatch(
-	log: TailedLog | undefined,
-	entries: LogEntry[],
-	cursor: string,
-	limit: number,
-): TailedLog {
-	const kept = log?.entries ?? [];
-	return { entries: kept.length >= limit ? kept : [...kept, ...entries].slice(0, limit), cursor };
 }
 
 export type BuildLogSource =

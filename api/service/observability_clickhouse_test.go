@@ -139,7 +139,7 @@ func TestTailPollSendsPagesAsBatchesThatResumeFromTheirCursor(t *testing.T) {
 	expect(0)
 	insertLogs(t, client, timestamp, "same log", attrs, 1)
 	// A new tail resumed from the first batch's cursor sends the rest of the backlog and the new line.
-	cursor, err := chClient.DecodeTailLogCursor(batches[0].GetCursor())
+	cursor, err := chClient.DecodeTailLogCursor(batches[0].GetCursor(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,12 +166,12 @@ func batchSizes(batches []*observabilityv1.TailLogsResponse) []int {
 	return sizes
 }
 
-func TestTailPollDeliversLateRecordsAcrossPartitionsAndMerges(t *testing.T) {
+func TestTailPollDeliversLateRecordsAcrossMerges(t *testing.T) {
 	t.Parallel()
 	client := newTestClickHouse(t)
 	server := NewObservabilityServer(client, nil, nil, ObservabilityConfig{})
-	midnight := time.Now().UTC().Truncate(24 * time.Hour)
-	since := midnight.Add(-time.Minute)
+	now := time.Now().UTC()
+	since := now.Add(-time.Minute)
 	attrs := map[string]string{workspaceAttribute: tailTestWorkspace}
 	cursor := chClient.NewTailLogCursor(since)
 	poll := func(want ...string) {
@@ -195,15 +195,15 @@ func TestTailPollDeliversLateRecordsAcrossPartitionsAndMerges(t *testing.T) {
 			t.Fatalf("tail records=%v, want %v", bodies, want)
 		}
 	}
-	insertLogs(t, client, time.Now().UTC(), "first", attrs, 1)
+	insertLogs(t, client, now, "first", attrs, 1)
 	poll("first")
-	insertLogs(t, client, midnight.Add(-time.Second), "late previous partition", attrs, 1)
-	poll("late previous partition")
+	insertLogs(t, client, since, "late", attrs, 1)
+	poll("late")
 	if err := client.Conn().Exec(t.Context(), "OPTIMIZE TABLE otel_logs FINAL"); err != nil {
 		t.Fatal(err)
 	}
-	insertLogs(t, client, midnight, "late same partition", attrs, 1)
-	poll("late same partition")
+	insertLogs(t, client, since.Add(time.Second), "late after a merge", attrs, 1)
+	poll("late after a merge")
 	poll()
 }
 
