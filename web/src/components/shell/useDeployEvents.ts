@@ -18,10 +18,11 @@ const DEPLOY_EVENT_TYPES = [
 	"resource.degraded",
 ];
 /**
- * Streams the environment's deployment events, from the publication boundary of a first read, while the tab is visible, and hands each batch to
- * `onEvents`. Each batch refetches the deployment lists on screen and turns the result on, so the shell starts
- * reading deployments only once one changes; a new deployment also refetches the resource list, for its name, and the environment list, for which environments can be deleted.
- * A tab that becomes visible again streams from then on and refetches the deployments once to catch up.
+ * Streams the environment's deployment events from the position the history ended at, while the tab is visible,
+ * and hands each batch to `onEvents`. Each batch refetches the deployment lists on screen and turns the result on,
+ * so the shell starts reading deployments only once one changes; a new deployment also refetches the resource
+ * list, for its name, and the environment list, for which environments can be deleted.
+ * A tab that becomes visible again reads that position anew, then refetches the deployments once to catch up.
  */
 export function useDeployEvents(
 	orgId: string | null,
@@ -49,7 +50,7 @@ export function useDeployEvents(
 			}
 		};
 		let abort: AbortController | null = null;
-		const open = () => {
+		const open = (catchUp: boolean) => {
 			abort = new AbortController();
 			const scope = { orgId, workspaceId, environmentId, readableResources: true };
 			let boundary = "";
@@ -57,6 +58,7 @@ export function useDeployEvents(
 				async function* (cursor, signal) {
 					if (cursor === "" && boundary === "") {
 						boundary = (await client.listEvents({ ...scope, pageSize: 1 }, { signal })).streamCursor;
+						if (catchUp) refetch([]);
 					}
 					yield* client.streamEvents({ ...scope, types: DEPLOY_EVENT_TYPES, cursor: cursor || boundary }, { signal });
 				},
@@ -78,10 +80,9 @@ export function useDeployEvents(
 				return;
 			}
 			if (abort !== null) return;
-			open();
-			refetch([]);
+			open(true);
 		};
-		if (!document.hidden) open();
+		if (!document.hidden) open(false);
 		document.addEventListener("visibilitychange", onVisibility);
 		return () => {
 			close();

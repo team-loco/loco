@@ -8,6 +8,7 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventSchema, EventService, type Event } from "@gen/loco/event/v1/event_pb";
 import { ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test, vi, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderConsole } from "../fixture";
@@ -140,6 +141,62 @@ test("the deploy stream resumes from the cursor of the history read, not from th
 	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
 	expect(api.requests(EventService, "streamEvents")[0]).toMatchObject({ cursor: "boundary-7", environmentId: "env-1" });
 	expect(api.requests(EventService, "streamEvents")[0]!.startTime).toBeUndefined();
+});
+
+test("a reconnect resumes from the first history read without reading history again", async () => {
+	const { api } = drawerApi();
+	const first = api.hold<never>();
+	let opened = 0;
+	api.on(EventService, {
+		listEvents: () => ({ events: [], streamCursor: "boundary-7" }),
+		async *streamEvents() {
+			opened += 1;
+			if (opened === 1) yield await first.response;
+		},
+	});
+	await setup(api);
+	await expect.poll(() => opened).toBe(1);
+	// The retry delay is a timer started when the stream drops, so the clock is faked from just before the drop.
+	vi.useFakeTimers({ toFake: ["setTimeout"] });
+	try {
+		first.fail(new ConnectError("dropped", Code.Unavailable));
+		await vi.advanceTimersByTimeAsync(15_000);
+	} finally {
+		vi.useRealTimers();
+	}
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(1);
+	expect(api.requests(EventService, "streamEvents").map((request) => request.cursor)).toEqual([
+		"boundary-7",
+		"boundary-7",
+	]);
+	expect(api.requests(EventService, "listEvents").filter((request) => request.pageSize === 1)).toHaveLength(1);
+});
+
+test("a tab that becomes visible refetches deployments after the new history position is known", async () => {
+	const { api } = drawerApi();
+	const boundary = api.hold<{ events: never[]; streamCursor: string }>();
+	let held = false;
+	api.on(EventService, {
+		listEvents: async () => (held ? await boundary.response : { events: [], streamCursor: "boundary-1" }),
+	});
+	await setup(api, "&activity=");
+	await expect.element(drawer()).toBeVisible();
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(0);
+	const hidden = vi.spyOn(document, "hidden", "get");
+	onTestFinished(() => {
+		hidden.mockRestore();
+	});
+	hidden.mockReturnValue(true);
+	document.dispatchEvent(new Event("visibilitychange"));
+	held = true;
+	const before = api.requests(DeploymentService, "listDeployments").length;
+	hidden.mockReturnValue(false);
+	document.dispatchEvent(new Event("visibilitychange"));
+	await expect.poll(() => api.requests(EventService, "listEvents").length).toBeGreaterThan(0);
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	expect(api.requests(DeploymentService, "listDeployments")).toHaveLength(before);
+	boundary.release({ events: [], streamCursor: "boundary-2" });
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
 });
 
 test("the activity drawer counts and lists the environment's problems from the server", async () => {
