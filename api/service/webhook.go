@@ -506,8 +506,7 @@ func (s *WebhookServer) SendTestEvent(
 // the two kinds of record a webhook receives.
 func knownRecordTypes(names []string) bool {
 	return !slices.ContainsFunc(names, func(name string) bool {
-		_, event := events.Types[name]
-		return !event && !slices.Contains(audit.Actions, name)
+		return !events.Known(name) && !slices.Contains(audit.Actions, name)
 	})
 }
 

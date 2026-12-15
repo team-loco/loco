@@ -174,6 +174,10 @@ func TestClusterOperationsShowsDeployingSchedulingProblemsAndRelatedEvents(t *te
 	if status := f.placementStatus(t, deployment); status != genDb.PlacementStatusDeploying {
 		t.Fatalf("test needs deploying placement, got %s", status)
 	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, producer_type, deployment_id, data)
+VALUES ('deployment.failed', 'agent', $1, '{"region": "us-va-1"}')`, deployment); err != nil {
+		t.Fatal(err)
+	}
 	server := operationsServer(f)
 	request := &clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()}
 	response, err := server.GetClusterOperations(systemAdminContext(t), request)
@@ -191,8 +195,8 @@ func TestClusterOperationsShowsDeployingSchedulingProblemsAndRelatedEvents(t *te
 		work.GetDetail() != detail {
 		t.Fatalf("work lacks link or scheduler reason: %v", work)
 	}
-	if len(response.GetEvents()) == 0 || response.GetEvents()[0].GetTitle() == "" {
-		t.Fatalf("missing related Loco activity: %v", response.GetEvents())
+	if len(response.GetEvents()) == 0 || response.GetEvents()[0].GetTitle() != "Deploy failed in us-va-1" {
+		t.Fatalf("newest related Loco activity is not the regional failure: %v", response.GetEvents())
 	}
 	other, err := server.GetClusterOperations(
 		systemAdminContext(t),
