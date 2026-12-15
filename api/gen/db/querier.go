@@ -271,8 +271,6 @@ type Querier interface {
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
-	// A cluster's records belong to no organization, so org_name is empty.
-	ListClusterAuditRecords(ctx context.Context, arg ListClusterAuditRecordsParams) ([]ListClusterAuditRecordsRow, error)
 	// The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
 	// handed to the cluster after it, or still waiting for their build. canceled_by names the resource and
 	// environment whose next deploy cancels a placement that never started.
@@ -280,9 +278,6 @@ type Querier interface {
 	ListClusterDomains(ctx context.Context, ids []uuid.UUID) ([]ListClusterDomainsRow, error)
 	// Lists existing environments with a placement open or removed after since on the cluster.
 	ListClusterEnvironmentsSince(ctx context.Context, arg ListClusterEnvironmentsSinceParams) ([]ListClusterEnvironmentsSinceRow, error)
-	// Each related subject contributes at most one page through its own index, so a quiet cluster never
-	// scans the installation's globally ordered event history. UNION removes events linked in several ways.
-	ListClusterEvents(ctx context.Context, arg ListClusterEventsParams) ([]ListClusterEventsRow, error)
 	// Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterPlacementResources(ctx context.Context, arg ListClusterPlacementResourcesParams) ([]ListClusterPlacementResourcesRow, error)
 	ListClusterPlacementRevisions(ctx context.Context, clusterID uuid.UUID) ([]ListClusterPlacementRevisionsRow, error)

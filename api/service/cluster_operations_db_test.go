@@ -8,11 +8,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/capacity"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -160,7 +158,7 @@ func TestTheLatestReportReplacesTheStoredNodeRoom(t *testing.T) {
 	}
 }
 
-func TestClusterOperationsShowsDeployingSchedulingProblemsAndRelatedEvents(t *testing.T) {
+func TestClusterOperationsShowsDeployingSchedulingProblems(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	deployment := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -173,10 +171,6 @@ func TestClusterOperationsShowsDeployingSchedulingProblemsAndRelatedEvents(t *te
 	)
 	if status := f.placementStatus(t, deployment); status != genDb.PlacementStatusDeploying {
 		t.Fatalf("test needs deploying placement, got %s", status)
-	}
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, producer_type, deployment_id, data)
-VALUES ('deployment.failed', 'agent', $1, '{"region": "us-va-1"}')`, deployment); err != nil {
-		t.Fatal(err)
 	}
 	server := operationsServer(f)
 	request := &clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()}
@@ -195,9 +189,6 @@ VALUES ('deployment.failed', 'agent', $1, '{"region": "us-va-1"}')`, deployment)
 		work.GetDetail() != detail {
 		t.Fatalf("work lacks link or scheduler reason: %v", work)
 	}
-	if len(response.GetEvents()) == 0 || response.GetEvents()[0].GetTitle() != "Deploy failed in us-va-1" {
-		t.Fatalf("newest related Loco activity is not the regional failure: %v", response.GetEvents())
-	}
 	other, err := server.GetClusterOperations(
 		systemAdminContext(t),
 		&clusterv1.GetClusterOperationsRequest{ClusterId: f.otherCluster.String()},
@@ -205,8 +196,8 @@ VALUES ('deployment.failed', 'agent', $1, '{"region": "us-va-1"}')`, deployment)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(other.GetWorkloads()) != 0 || len(other.GetEvents()) != 0 {
-		t.Fatalf("other cluster leaked work/activity: %v", other)
+	if len(other.GetWorkloads()) != 0 {
+		t.Fatalf("other cluster leaked work: %v", other)
 	}
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
 	response, err = server.GetClusterOperations(systemAdminContext(t), request)
@@ -337,191 +328,5 @@ VALUES ($1, $2, $3, 'app', 'app', $4)`, f.resourceID, f.envID, domainsServedHost
 	}
 	if len(recovered.GetWorkloads()) != 0 {
 		t.Fatalf("restored hostname still needs attention: %v", recovered.GetWorkloads())
-	}
-}
-
-func TestClusterOperationsActivityCombinesIndexedRelatedSources(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	deployment := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
-	build := uuid.New()
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO builds
-(platform, id, resource_id, cluster_id, status, source_type, source_key, source_size,
- dockerfile_path, image_repository, requested_by_audit_id, message)
-VALUES ('linux/amd64', $1, $2, $3, 'failed', 'upload', $4, 10, 'Dockerfile',
-        'registry.loco.test/x', $5, 'build failed')`,
-		build, f.resourceID, f.clusterID, build.String(), f.requestedBy,
-	); err != nil {
-		t.Fatal(err)
-	}
-	var expected []int64
-	for _, subject := range []struct {
-		kind, event string
-		id          uuid.UUID
-		deployment  *uuid.UUID
-	}{
-		{"cluster", "cluster.health_changed", f.clusterID, nil},
-		{"deployment", "deployment.ready", deployment, &deployment},
-		{"build", "build.failed", build, &deployment},
-	} {
-		rows, err := f.pool.Query(
-			t.Context(),
-			`INSERT INTO events(type, producer_type, subject_type, subject_id, deployment_id)
-SELECT $1, 'agent', $2, $3, $4 FROM generate_series(1, 15) RETURNING seq`,
-			subject.event, subject.kind, subject.id, subject.deployment,
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		seqs, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-		if err != nil {
-			t.Fatal(err)
-		}
-		expected = append(expected, seqs...)
-
-		recent, err := f.queries.ListClusterEvents(
-			t.Context(),
-			genDb.ListClusterEventsParams{ClusterID: &f.clusterID, RowLimit: clusterRecordLimit},
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(recent) == 0 || recent[0].Event.SubjectID == nil {
-			t.Fatalf("%s source missing from recent activity", subject.kind)
-		}
-		if *recent[0].Event.SubjectID != subject.id {
-			t.Fatalf("%s source newest event belongs to %s", subject.kind, recent[0].Event.SubjectID)
-		}
-	}
-	// More recent unrelated history must not displace this cluster's older events.
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, producer_type, subject_type, subject_id)
-SELECT 'cluster.health_changed', 'agent', 'cluster', $1 FROM generate_series(1, 10000)`, uuid.New()); err != nil {
-		t.Fatal(err)
-	}
-	server := operationsServer(f)
-	response, err := server.GetClusterOperations(
-		systemAdminContext(t), &clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entries := response.GetEvents()
-	if len(entries) != 20 {
-		t.Fatalf("recent related events = %d, want 20", len(entries))
-	}
-	slices.Sort(expected)
-	slices.Reverse(expected)
-	expected = expected[:20]
-	actual := make([]int64, len(entries))
-	for i, entry := range entries {
-		actual[i] = entry.GetSeq()
-	}
-	if !slices.Equal(actual, expected) {
-		t.Fatalf("recent event sequences = %v, want newest20 %v", actual, expected)
-	}
-	seen := make(map[string]bool)
-	for i, entry := range entries {
-		if seen[entry.GetId()] {
-			t.Fatalf("event linked by build and deployment is duplicated: %s", entry.GetId())
-		}
-		seen[entry.GetId()] = true
-		if i > 0 && entries[i-1].GetSeq() <= entry.GetSeq() {
-			t.Fatalf("events out of descending order: %v", entries)
-		}
-		if entry.GetSubjectId() != build.String() && entry.GetSubjectId() != deployment.String() {
-			t.Fatalf("unrelated event entered recent history: %v", entry)
-		}
-	}
-	quiet, err := server.GetClusterOperations(
-		systemAdminContext(t), &clusterv1.GetClusterOperationsRequest{ClusterId: f.otherCluster.String()},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(quiet.GetEvents()) != 0 {
-		t.Fatalf("quiet cluster inherited unrelated history: %v", quiet.GetEvents())
-	}
-}
-
-func TestClusterOperationsListTheClustersAuditRecords(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	server := operationsServer(f)
-	admin := systemAdminContext(t)
-	if _, err := server.PauseCluster(
-		admin,
-		&clusterv1.PauseClusterRequest{ClusterId: f.clusterID.String()},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := server.ResumeCluster(
-		admin,
-		&clusterv1.ResumeClusterRequest{ClusterId: f.clusterID.String()},
-	); err != nil {
-		t.Fatal(err)
-	}
-	response, err := server.GetClusterOperations(
-		admin, &clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actions := make([]string, 0, len(response.GetRecords()))
-	for _, record := range response.GetRecords() {
-		if record.GetTarget().GetId() != f.clusterID.String() {
-			t.Fatalf("record of another target: %v", record)
-		}
-		actions = append(actions, record.GetAction())
-	}
-	if !slices.Equal(actions, []string{audit.ClusterResumed, audit.ClusterPaused}) {
-		t.Fatalf("cluster records = %v, want resumed then paused", actions)
-	}
-	other, err := server.GetClusterOperations(
-		admin, &clusterv1.GetClusterOperationsRequest{ClusterId: f.otherCluster.String()},
-	)
-	if err != nil || len(other.GetRecords()) != 0 {
-		t.Fatalf("other cluster records = %v (%v), want none", other.GetRecords(), err)
-	}
-	reader := secretAuthzContext(t, genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeRead})
-	read, err := server.GetClusterOperations(
-		reader,
-		&clusterv1.GetClusterOperationsRequest{ClusterId: f.clusterID.String()},
-	)
-	if err != nil || len(read.GetRecords()) != 0 {
-		t.Fatalf("installation reader records = %v (%v), want none", read.GetRecords(), err)
-	}
-}
-
-func TestClusterEventsListDeploymentsThatFinishedOnTheCluster(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	deployment, err := f.deploy(t.Context(), staticSpec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The deployment runs on the fixture's cluster and has finished on the other one in the same region.
-	if _, err := f.pool.Exec(t.Context(), `
-INSERT INTO deployment_region_results (deployment_id, region, cluster_id, outcome, deployed, started_at, completed_at)
-VALUES ($1, $2, $3, 'superseded', true, NOW(), NOW())`, deployment, testRegion, f.otherCluster); err != nil {
-		t.Fatal(err)
-	}
-	var seq int64
-	if err := f.pool.QueryRow(t.Context(), `
-INSERT INTO events(type, producer_type, subject_type, subject_id, deployment_id)
-VALUES ('deployment.ready', 'agent', 'deployment', $1, $1) RETURNING seq`, deployment,
-	).Scan(&seq); err != nil {
-		t.Fatal(err)
-	}
-	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
-		recent, err := f.queries.ListClusterEvents(
-			t.Context(),
-			genDb.ListClusterEventsParams{ClusterID: &cluster, RowLimit: clusterRecordLimit},
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.ContainsFunc(recent, func(row genDb.ListClusterEventsRow) bool { return row.Event.Seq == seq }) {
-			t.Fatalf("cluster %s events = %v, want the deployment's event %d", cluster, recent, seq)
-		}
 	}
 }

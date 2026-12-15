@@ -84,33 +84,6 @@ func explainQuery(t *testing.T, pool *pgxpool.Pool, run func(*genDb.Queries) err
 	return plans[0].Plan
 }
 
-func TestQuietClusterActivityDoesNotReadUnrelatedEventRows(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO events(type, producer_type, subject_type, subject_id)
-SELECT 'cluster.health_changed', 'agent', 'cluster', $1 FROM generate_series(1, 20000)`, uuid.New()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.pool.Exec(t.Context(), "ANALYZE events"); err != nil {
-		t.Fatal(err)
-	}
-	plan := explainQuery(t, f.pool, func(q *genDb.Queries) error {
-		rows, err := q.ListClusterEvents(
-			t.Context(),
-			genDb.ListClusterEventsParams{ClusterID: &f.clusterID, RowLimit: clusterRecordLimit},
-		)
-		if err == nil && len(rows) != 0 {
-			t.Fatalf("quiet cluster events = %v", rows)
-		}
-		return err
-	})
-	examined := plan.rowsExamined("events")
-	t.Logf("quiet cluster examined %.0f event rows with 20000 unrelated events retained", examined)
-	if examined != 0 {
-		t.Fatalf("quiet cluster read %.0f unrelated event rows", examined)
-	}
-}
-
 func TestPreviousDeploymentLookupDoesNotReadOtherResourcesRegions(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
