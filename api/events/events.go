@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -43,29 +42,47 @@ const (
 	AlertResolved        = "alert.resolved"
 )
 
-// Types lists every operational event type name.
-var Types = []string{
-	ResourceDegraded,
-	ResourceRecovered,
-	ResourcePartial,
-	ResourceDeleted,
-	DeploymentCreated,
-	DeploymentReady,
-	DeploymentFailed,
-	DeploymentCrashed,
-	DeploymentCanceled,
-	BuildCreated,
-	BuildStarted,
-	BuildSucceeded,
-	BuildFailed,
-	BuildCanceled,
-	ClusterSilent,
-	ClusterRecovered,
-	ClusterHealthChanged,
-	JobRunFailed,
-	JobRunMissed,
-	AlertFiring,
-	AlertResolved,
+// Types holds every operational event type with the dashboard's label for it.
+var Types = map[string]label{
+	ResourceDegraded:     {"Degraded", true},
+	ResourceRecovered:    {"Recovered", true},
+	ResourcePartial:      {"Moved to another partial", false},
+	ResourceDeleted:      {"Deleted", false},
+	DeploymentCreated:    {"Deploy created", false},
+	DeploymentReady:      {"Deploy ready", true},
+	DeploymentFailed:     {"Deploy failed", true},
+	DeploymentCrashed:    {"Deploy crashed", true},
+	DeploymentCanceled:   {"Deploy canceled", false},
+	BuildCreated:         {"Build queued", false},
+	BuildStarted:         {"Build started", false},
+	BuildSucceeded:       {"Build succeeded", false},
+	BuildFailed:          {"Build failed", false},
+	BuildCanceled:        {"Build canceled", false},
+	ClusterSilent:        {"Cluster silent", false},
+	ClusterRecovered:     {"Cluster recovered", false},
+	ClusterHealthChanged: {"Cluster health changed", false},
+	JobRunFailed:         {"Job run failed", true},
+	JobRunMissed:         {"Job run missed", true},
+	AlertFiring:          {"Alert firing", false},
+	AlertResolved:        {"Alert resolved", false},
+}
+
+// label is the dashboard's name for an event type; inRegion appends the region the event names.
+type label struct {
+	name     string
+	inRegion bool
+}
+
+// Title is the dashboard's label for an event of type typ that names region; a type without a label shows itself.
+func Title(typ, region string) string {
+	l, ok := Types[typ]
+	if !ok {
+		return typ
+	}
+	if l.inRegion && region != "" {
+		return l.name + " in " + region
+	}
+	return l.name
 }
 
 const (
@@ -210,7 +227,7 @@ type Observation struct {
 
 // Observe records ev in the caller's transaction.
 func Observe(ctx context.Context, q genDb.Querier, ev Observation) error {
-	if !slices.Contains(Types, ev.Type) {
+	if _, ok := Types[ev.Type]; !ok {
 		return fmt.Errorf("event type %q is not in events.Types", ev.Type)
 	}
 	if ev.ResourceID == nil && ev.SubjectType == SubjectResource {
