@@ -371,7 +371,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 			});
 	};
 	const showDeploymentToasts = useEffectEvent(show);
-	const heard = useDeployEvents(activeOrgId, activeWorkspaceId, active.id, watchedSinceMs, (events) => {
+	const heard = useDeployEvents(activeOrgId, activeWorkspaceId, active.id, (events) => {
 		show(events.flatMap((event) => degradedToast(event) ?? []));
 	});
 	const openedTickMs = Math.floor((openedAtMs || watchedSinceMs) / CLOCK_TICK_MS) * CLOCK_TICK_MS;
