@@ -98,7 +98,7 @@ func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanPlacements(t *testing.
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
 	placed := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
-	placed.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+	placed.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	unplaced := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, false)
 	a := newTestApplier(t, namespace, placed)
 
@@ -184,7 +184,7 @@ func TestKeepWorkspacesPrunesOneEnvironmentAfterItsOrphanFinalizers(t *testing.T
 	kept := workspaceNamespace(keptEnvironment, keptWorkspace)
 	dropped := workspaceNamespace("dropped", keptWorkspace)
 	placed := workspaceApplication("dropped", droppedWorkspace, keptWorkspace, true)
-	placed.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+	placed.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	keptApp := workspaceApplication(keptEnvironment, keptWorkspace, keptWorkspace, true)
 	a := newTestApplier(t, kept, dropped, placed, keptApp)
 	keep := []*agentv1.KeepWorkspaces_Environment{{WorkspaceId: keptWorkspace, EnvironmentId: keptEnvironment}}
@@ -261,7 +261,7 @@ func TestKeepWorkspacesWaitsForPlacementDeletion(t *testing.T) {
 	app := workspaceApplication("dropped", droppedWorkspace, droppedWorkspace, true)
 	app.Namespace = testNamespacePrefix + "dropped"
 	app.Name = locov1alpha1.PlacementName("dropped")
-	app.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+	app.Finalizers = []string{metav1.FinalizerDeleteDependents}
 	a := newTestApplier(t, namespace, app)
 	if err := a.KeepWorkspaces(ctx, nil, nil); err != nil {
 		t.Fatal(err)
@@ -442,7 +442,7 @@ func TestKeepWorkspacesLimitCountsOnlyDeletesItStarts(t *testing.T) {
 		stuck := workspaceApplication("stuck-"+strconv.Itoa(i), droppedWorkspace, droppedWorkspace, true)
 		stuck.Spec.EnvironmentID = orphanedEnvironment
 		stuck.DeletionTimestamp = &terminating
-		stuck.Finalizers = []string{locov1alpha1.FinalizerAppResourcesCleanup}
+		stuck.Finalizers = []string{metav1.FinalizerDeleteDependents}
 		stuckNamespace := workspaceNamespace("stuck-"+strconv.Itoa(i), droppedWorkspace)
 		stuckNamespace.DeletionTimestamp = &terminating
 		stuckNamespace.Finalizers = []string{"kubernetes"}

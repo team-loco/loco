@@ -1,6 +1,10 @@
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // ResourceTypeJob is the Type of a Placement that runs its container to completion.
 const ResourceTypeJob = "JOB"
@@ -107,9 +111,31 @@ const (
 	JobFailed    JobOutcome = "Failed"
 	// JobTimedOut is a run stopped at its whole-run time limit.
 	JobTimedOut JobOutcome = "TimedOut"
-	// JobCanceled is a run the controller stopped on request or on the Placement's deletion.
+	// JobCanceled is a run the controller stopped on request, or a Job deleted before its run ended.
 	JobCanceled JobOutcome = "Canceled"
 )
+
+// RunJobOutcome reads a run Job's terminal condition; a canceled Job without one ends canceled.
+func RunJobOutcome(job *batchv1.Job, canceled bool) JobOutcome {
+	for _, condition := range job.Status.Conditions {
+		if condition.Status != corev1.ConditionTrue {
+			continue
+		}
+		switch condition.Type {
+		case batchv1.JobComplete:
+			return JobSucceeded
+		case batchv1.JobFailed:
+			if condition.Reason == batchv1.JobReasonDeadlineExceeded {
+				return JobTimedOut
+			}
+			return JobFailed
+		}
+	}
+	if canceled {
+		return JobCanceled
+	}
+	return ""
+}
 
 // JobAttempt is one ended pod of a run Job.
 // +kubebuilder:object:generate=false

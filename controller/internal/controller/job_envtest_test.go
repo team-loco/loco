@@ -66,23 +66,10 @@ func newJobFixture(name, schedule string) *jobFixture {
 	return f
 }
 
-// remove deletes the Placement without waiting for its Jobs, so no later manager spec reconciles it.
+// remove deletes the Placement, so no later manager spec reconciles it.
 func (f *jobFixture) remove() {
 	GinkgoHelper()
-	key := client.ObjectKeyFromObject(f.app)
-	Eventually(func(g Gomega) {
-		app := &locov1alpha1.Placement{}
-		err := k8sClient.Get(ctx, key, app)
-		if apierrors.IsNotFound(err) {
-			return
-		}
-		g.Expect(err).NotTo(HaveOccurred())
-		if controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerAppResourcesCleanup) {
-			g.Expect(k8sClient.Update(ctx, app)).To(Succeed())
-		}
-		g.Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, app))).To(Succeed())
-		g.Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, app))).To(BeTrue())
-	}).Should(Succeed())
+	Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, f.app))).To(Succeed())
 }
 
 func jobReconciler(
@@ -206,14 +193,6 @@ func suspendJob(job *batchv1.Job) {
 		LastTransitionTime: metav1.NewTime(jobStart),
 	})
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
-}
-
-// releaseJob stands in for the agent once the control plane saved the run.
-func releaseJob(job *batchv1.Job) {
-	GinkgoHelper()
-	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), job)).To(Succeed())
-	controllerutil.RemoveFinalizer(job, locov1alpha1.FinalizerJobRunReport)
-	Expect(k8sClient.Update(ctx, job)).To(Succeed())
 }
 
 func tick(minute int) time.Time {
@@ -760,38 +739,30 @@ var _ = Describe("Job placements", func() {
 		Expect(f.missed()).To(Equal(missedTicks(locov1alpha1.JobMissedBacklog, "", tick(5))))
 	})
 
-	It("cancels unfinished runs on deletion and waits until every Job is reported", func() {
+	It("frees a deleted run Job's claim and leaves its outcome to the agent", func() {
 		f := newJobFixture("delete", "*/5 * * * *")
 		f.reconcile()
 		f.at(tick(5).Add(10 * time.Second)).reconcile()
 		job := f.job(runJobName(f.app, tick(5)))
 		Expect(metav1.IsControlledBy(job, f.app)).To(BeTrue())
 		Expect(metav1.GetControllerOf(job).BlockOwnerDeletion).To(HaveValue(BeTrue()))
-		pod := &corev1.Pod{Name: job.Name + "-running", Namespace: job.Namespace,
-			Labels: map[string]string{labelRunJob: job.Name}, Spec: job.Spec.Template.Spec}
-		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
-		pod.Status.Phase = corev1.PodRunning
-		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
-		job.Status.Active = 1
-		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
-		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		Expect(f.app.Status.Job.ActiveRun).NotTo(BeNil())
 		Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 		f.reconcile()
-		Expect(*f.job(job.Name).Spec.Suspend).To(BeTrue())
+		Expect(f.app.Status.Job.ActiveRun).To(BeNil())
 		Expect(f.job(job.Name).Annotations).NotTo(HaveKey(locov1alpha1.AnnotationJobOutcome))
-		Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(0))).To(Succeed())
-		f.reconcile()
-		held := f.job(job.Name)
-		Expect(
-			held.Annotations,
-		).To(HaveKeyWithValue(locov1alpha1.AnnotationJobOutcome, string(locov1alpha1.JobCanceled)))
-		Expect(held.DeletionTimestamp.IsZero()).To(BeFalse())
-		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+	})
 
-		releaseJob(held)
+	It("starts no run while its Placement waits for the garbage collector", func() {
+		f := newJobFixture("foreground", "*/5 * * * *")
 		f.reconcile()
-		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Placement{})
-		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Placement stays until its Jobs are gone: %v", err)
+		Expect(k8sClient.Delete(ctx, f.app, client.PropagationPolicy(metav1.DeletePropagationForeground))).
+			To(Succeed())
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		Expect(f.jobs()).To(BeEmpty())
+		Expect(f.app.Finalizers).To(ConsistOf(metav1.FinalizerDeleteDependents))
+		controllerutil.RemoveFinalizer(f.app, metav1.FinalizerDeleteDependents)
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 	})
 
 	It("preserves a newer revision's Secret during an older reconcile", func() {

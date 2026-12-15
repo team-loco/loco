@@ -2,10 +2,7 @@ package v1alpha1
 
 import "strings"
 
-const (
-	workloadNamePrefix           = "resource-"
-	FinalizerAppResourcesCleanup = "infra.loco.io/app-resources-cleanup"
-)
+const workloadNamePrefix = "resource-"
 
 // RolloutSurgePercent is the share of a Placement's replicas, rounded up, a rollout starts
 // beyond the replica count before it stops an old replica. The API admits that room before a

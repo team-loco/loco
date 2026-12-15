@@ -187,7 +187,6 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue())
 		Expect(k8sClient.Get(ctx, appKey, app)).To(Succeed())
 		Expect(app.Status.Rollout == nil || !app.Status.Rollout.Available).To(BeTrue())
-		Expect(app.Finalizers).To(ConsistOf(locov1alpha1.FinalizerAppResourcesCleanup))
 		depVersion := dep.ResourceVersion
 
 		// The first repeat records the applied spec its predecessor's applies produced; the next one writes nothing.
@@ -554,9 +553,8 @@ var _ = Describe("Placement reconcile", func() {
 
 	It("marks an invalid spec failed and still lets it be deleted", func() {
 		app := &locov1alpha1.Placement{
-			Name:       "invalid",
-			Namespace:  testNamespace,
-			Finalizers: []string{locov1alpha1.FinalizerAppResourcesCleanup},
+			Name:      "invalid",
+			Namespace: testNamespace,
 			Spec: locov1alpha1.PlacementSpec{
 				PlacementID: convergePlacementID, Type: testAppType, Region: testRegion, ResourceID: "invalid",
 				Disk: testDisk, WorkspaceID: "ws", EnvironmentID: "env-invalid"},
@@ -585,49 +583,6 @@ var _ = Describe("Placement reconcile", func() {
 		Expect(err).NotTo(HaveOccurred())
 		err = k8sClient.Get(ctx, appKey, app)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue())
-	})
-	It("retains the workspace namespace after the last Placement is deleted", func() {
-		cases := map[string]map[string]string{
-			"ws-ns-unmanaged": nil,
-			"ws-ns-managed":   managed.Labels(),
-		}
-		for workspaceID, labels := range cases {
-			app := &locov1alpha1.Placement{
-				Name:       "ns-guard-" + workspaceID,
-				Namespace:  testWorkspaceNamespacePrefix + workspaceID,
-				Finalizers: []string{locov1alpha1.FinalizerAppResourcesCleanup},
-				Spec: locov1alpha1.PlacementSpec{
-					PlacementID: convergePlacementID,
-					Disk:        testDisk,
-					Type:        testAppType, Region: testRegion, ResourceID: workspaceID, WorkspaceID: workspaceID,
-					EnvironmentID: workspaceID,
-				},
-			}
-			Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
-			Expect(k8sClient.Create(ctx, app)).To(Succeed())
-			nsKey := client.ObjectKey{Name: testEnvironmentNamespace(app)}
-			namespace := &corev1.Namespace{}
-			Expect(k8sClient.Get(ctx, nsKey, namespace)).To(Succeed())
-			namespace.Labels = labels
-			Expect(k8sClient.Update(ctx, namespace)).To(Succeed())
-
-			r := &PlacementReconciler{
-				Client:    k8sClient,
-				APIReader: k8sClient,
-				Scheme:    k8sClient.Scheme(),
-				Telemetry: testTelemetry(),
-				Gateway:   testGateway,
-			}
-			appKey := client.ObjectKeyFromObject(app)
-			Expect(k8sClient.Delete(ctx, app)).To(Succeed())
-			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: appKey})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(apierrors.IsNotFound(k8sClient.Get(ctx, appKey, app))).To(BeTrue())
-
-			ns := &corev1.Namespace{}
-			Expect(k8sClient.Get(ctx, nsKey, ns)).To(Succeed())
-			Expect(ns.DeletionTimestamp).To(BeNil())
-		}
 	})
 	It("refuses a status patch built from a stale copy", func() {
 		app := isolationTestPlacement("ws-stale-status", "stale-status")

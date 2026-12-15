@@ -294,7 +294,13 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	outcome, err := runOutcome(locoControllerV1.JobOutcome(job.Annotations[locoControllerV1.AnnotationJobOutcome]))
+	recorded := locoControllerV1.JobOutcome(job.Annotations[locoControllerV1.AnnotationJobOutcome])
+	// A Job deleted before the controller recorded its outcome ends as its terminal condition says, else canceled.
+	deleted := recorded == "" && !job.DeletionTimestamp.IsZero()
+	if deleted {
+		recorded = locoControllerV1.RunJobOutcome(job, true)
+	}
+	outcome, err := runOutcome(recorded)
 	if err != nil {
 		return nil, err
 	}
@@ -325,6 +331,9 @@ func runReport(job *batchv1.Job) (*agentv1.JobRunReport, error) {
 		return report, nil
 	}
 	finished, message := jobEnd(job, attempts)
+	if deleted && recorded == locoControllerV1.JobCanceled {
+		finished, message = job.DeletionTimestamp.Time, ""
+	}
 	if !finished.IsZero() {
 		report.FinishedAt = timestamppb.New(finished)
 	}

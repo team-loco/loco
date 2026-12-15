@@ -104,7 +104,6 @@ var _ = Describe("Placement reconcile tracing", func() {
 				children[span.Name()] = span
 			}
 		}
-		Expect(children).To(HaveKey(finalizerSpan))
 		Expect(children).To(HaveKey(namespaceSpan))
 		Expect(children).To(HaveKey(statusSpan))
 		status := children[statusSpan]

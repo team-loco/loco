@@ -895,7 +895,8 @@ export type JobRunReport = Message<"loco.agent.v1.JobRunReport"> & {
 
   /**
    * RUNNING while the Job runs; once every pod ended and the controller recorded the result,
-   * SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
+   * SUCCEEDED, FAILED, TIMED_OUT or CANCELED. A Job deleted before that reports its terminal
+   * condition, else CANCELED.
    *
    * @generated from field: loco.deployment.v1.JobRunOutcome outcome = 7;
    */
@@ -976,7 +977,8 @@ export type JobRunReportJson = {
 
   /**
    * RUNNING while the Job runs; once every pod ended and the controller recorded the result,
-   * SUCCEEDED, FAILED, TIMED_OUT or CANCELED.
+   * SUCCEEDED, FAILED, TIMED_OUT or CANCELED. A Job deleted before that reports its terminal
+   * condition, else CANCELED.
    *
    * @generated from field: loco.deployment.v1.JobRunOutcome outcome = 7;
    */
