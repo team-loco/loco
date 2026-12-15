@@ -16,18 +16,18 @@ func (c *Client) QueryLogBuckets(
 	intervalSeconds int32,
 	group observabilityv1.LogBucketGroup,
 ) (*observabilityv1.QueryLogBucketsResponse, error) {
-	b := &positionalBinder{}
+	b := newNamedBinder()
 	where := logFilters(q, b)
 	where = append(where, "Timestamp <= fromUnixTimestamp64Nano("+b.num(q.End.UnixNano())+")")
 	byResource := group == observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_RESOURCE
 	column := levelColumn
 	if byResource {
-		column = resourceColumn
+		column = resourceIDColumn(q.BucketNames, b)
 	}
 	query := fmt.Sprintf("SELECT toStartOfInterval(Timestamp, INTERVAL %d SECOND) AS bucket, %s AS value, count() "+
 		"FROM otel_logs WHERE %s GROUP BY bucket, value ORDER BY bucket, value SETTINGS max_execution_time = %d",
 		intervalSeconds, column, strings.Join(where, " AND "), int(c.queryTimeout.Seconds()))
-	rows, err := c.query(ctx, "QueryLogBuckets", query, b.args...)
+	rows, err := c.query(b.context(ctx), "QueryLogBuckets", query)
 	if err != nil {
 		return nil, fmt.Errorf("query log buckets: %w", err)
 	}
@@ -49,7 +49,7 @@ func (c *Client) QueryLogBuckets(
 			StartTime:  timestamppb.New(start),
 			Count:      count,
 			Level:      observabilityv1.LogLevel(level),
-			ResourceId: q.resourceID(resourceID),
+			ResourceId: resourceID,
 		}
 		response.Buckets = append(response.Buckets, bucket)
 	}

@@ -72,18 +72,12 @@ func (c *Client) QueryRequestMetrics(
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)
 	defer cancel()
-	query, args := requestMetricsQuery(
-		req,
-		tenancyScopes(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds(), bucketNames),
-		limits,
-		int(math.Ceil(c.queryTimeout.Seconds())),
-	)
-	rows, err := c.query(ctx, "QueryRequestMetrics", query, args...)
+	query, b := requestMetricsQuery(req, bucketNames, limits, int(math.Ceil(c.queryTimeout.Seconds())))
+	rows, err := c.query(b.context(ctx), "QueryRequestMetrics", query)
 	if err != nil {
 		return nil, fmt.Errorf("query request metrics: %w", requestMetricsError(ctx, err))
 	}
 	defer rows.Close()
-	resources := bucketResources(bucketNames)
 	response := &observabilityv1.QueryRequestMetricsResponse{}
 	for rows.Next() {
 		bucket := &observabilityv1.RequestMetricBucket{}
@@ -104,9 +98,6 @@ func (c *Client) QueryRequestMetrics(
 		); err != nil {
 			return nil, fmt.Errorf("scan request metrics: %w", err)
 		}
-		if id, ok := resources[bucket.GetResourceId()]; ok {
-			bucket.ResourceId = id
-		}
 		bucket.Timestamp = timestamppb.New(time.Unix(at, 0))
 		bucket.P50Millis, bucket.P95Millis, bucket.P99Millis = quantiles[0], quantiles[1], quantiles[2]
 		bucket.TtfbP50Millis, bucket.TtfbP95Millis = ttfb[0], ttfb[1]
@@ -125,11 +116,12 @@ const bucketTraffic = `countIf(toUInt16OrZero(LogAttributes['response_code']) BE
 
 func requestMetricsQuery(
 	req *observabilityv1.QueryRequestMetricsRequest,
-	scopes []tenancyScope,
+	bucketNames map[string][]string,
 	limits RequestMetricsLimits,
 	timeout int,
-) (string, []any) {
-	b := &positionalBinder{}
+) (string, namedBinder) {
+	scopes := tenancyScopes(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds(), bucketNames)
+	b := newNamedBinder()
 	filters := []string{
 		tenancyWhere(scopes, b),
 		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
@@ -158,7 +150,7 @@ func requestMetricsQuery(
 		traffic = bucketTraffic
 	}
 	query := fmt.Sprintf(
-		`SELECT ResourceId AS resource,
+		`SELECT `+resourceIDColumn(bucketNames, b)+` AS resource,
  toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
  ResourceAttributes['loco.region'] AS region, `+path+` AS path,
  count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
@@ -177,5 +169,5 @@ func requestMetricsQuery(
 		limits.MaxRowsRead,
 		limits.MaxGroups,
 	)
-	return query, b.args
+	return query, b
 }

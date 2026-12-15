@@ -3,7 +3,6 @@ package clickhouse
 import (
 	"encoding/base64"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +43,7 @@ func TestInvalidLogCursorsAreRejected(t *testing.T) {
 
 func TestBuildLogsQueryKeepsWorkspaceScopeAndBindsFilterValues(t *testing.T) {
 	start, end := time.Now().Add(-time.Hour), time.Now()
-	query, args, err := buildLogPageQuery(LogQuery{
+	query, b, err := buildLogPageQuery(LogQuery{
 		WorkspaceID: testWorkspaceID,
 		Start:       start,
 		End:         end,
@@ -58,15 +57,22 @@ func TestBuildLogsQueryKeepsWorkspaceScopeAndBindsFilterValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(query, "WHERE WorkspaceId = ? AND") || args[0] != testWorkspaceID {
-		t.Fatalf("query %s with first argument %v does not lead with the workspace scope", query, args[0])
+	if strings.Contains(query, "?") {
+		t.Errorf("positional placeholder in log query: %s", query)
 	}
-	for _, value := range []any{testUSPrefix, "de-he-1", "us-west-", 400.0, 499.0, "user.tier", "gold plan"} {
-		if text, ok := value.(string); ok && strings.Contains(query, text) {
-			t.Errorf("value %q interpolated into SQL: %s", text, query)
+	if !strings.Contains(query, "WHERE WorkspaceId = {arg_0:String} AND") || b.parameters["arg_0"] != testWorkspaceID {
+		t.Fatalf("query %s with parameters %v does not lead with the workspace scope", query, b.parameters)
+	}
+	for _, value := range []string{testUSPrefix, "de-he-1", "us-west-", "400", "499", "user.tier", "gold plan"} {
+		if strings.Contains(query, value) {
+			t.Errorf("value %q interpolated into SQL: %s", value, query)
 		}
-		if !slices.Contains(args, value) {
-			t.Errorf("missing argument %v: %v", value, args)
+		var found bool
+		for _, got := range b.parameters {
+			found = found || got == value
+		}
+		if !found {
+			t.Errorf("missing parameter %q: %v", value, b.parameters)
 		}
 	}
 }
