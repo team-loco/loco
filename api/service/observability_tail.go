@@ -46,7 +46,7 @@ func (s *ObservabilityServer) tailLogs(
 	if err := guardrails.ValidateTail(scope, params.GetStartTime(), started); err != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	cursor, err := tailCursor(params, started)
+	cursor, err := tailCursor(params, chClient.TailLogs, started)
 	if err != nil {
 		return err
 	}
@@ -78,15 +78,15 @@ type tailStart interface {
 }
 
 // tailCursor decodes the request's cursor, or starts one at its start time or shortly before started.
-func tailCursor(req tailStart, started time.Time) (*chClient.TailCursor, error) {
+func tailCursor(req tailStart, table chClient.TailTable, started time.Time) (*chClient.TailCursor, error) {
 	if req.GetCursor() != "" {
-		cursor, err := chClient.DecodeTailCursor(req.GetCursor(), started)
+		cursor, err := chClient.DecodeTailCursor(req.GetCursor(), table, started)
 		if err != nil {
 			return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 		}
 		return cursor, nil
 	}
-	cursor := chClient.NewTailCursor(started.Add(-defaultTailLookback))
+	cursor := chClient.NewTailCursor(table, started.Add(-defaultTailLookback))
 	if req.GetStartTime() != nil {
 		cursor.Start = req.GetStartTime().AsTime()
 	}
@@ -205,6 +205,12 @@ const (
 	// tailTraceHold is how long a trace tail holds a trace after it first reads one of its spans, so
 	// that more of its spans, the root usually last, are stored before the tail sends it.
 	tailTraceHold = 5 * time.Second
+	// tailMaxHeldPages caps the pages of traces a tail holds; reading a backlog sends the oldest page
+	// early instead of holding more.
+	tailMaxHeldPages = 4
+	// tailTraceFuture is how far past the send time a trace's spans may be stamped and still count
+	// in its summary, for senders whose clocks run ahead.
+	tailTraceFuture = time.Hour
 )
 
 func (s *ObservabilityServer) TailTraces(
@@ -217,7 +223,7 @@ func (s *ObservabilityServer) TailTraces(
 	if err := guardrails.ValidateTail(scope, req.GetStartTime(), started); err != nil {
 		return rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	cursor, err := tailCursor(req, started)
+	cursor, err := tailCursor(req, chClient.TailTraces, started)
 	if err != nil {
 		return err
 	}
@@ -226,11 +232,14 @@ func (s *ObservabilityServer) TailTraces(
 		return err
 	}
 	return s.tail(ctx, scope, traceRetention, cursor, stream.SendHeaders, func(ctx context.Context) error {
-		t := &traceTail{clickhouse: s.clickhouse, scope: scope, filter: filter, cursor: cursor, sent: cursor.Encode()}
+		t := &traceTail{
+			clickhouse: s.clickhouse, scope: scope, filter: filter, cursor: cursor,
+			sent: cursor.Encode(), send: stream.Send,
+		}
 		return tailLoop(
 			ctx,
-			func(ctx context.Context) (int, error) { return t.poll(ctx, time.Now(), stream.Send) },
-			func() error { return stream.Send(&observabilityv1.TailTracesResponse{Cursor: t.resume()}) },
+			func(ctx context.Context) (int, error) { return t.poll(ctx, time.Now()) },
+			t.heartbeat,
 		)
 	})
 }
@@ -243,7 +252,9 @@ type traceTail struct {
 	cursor     *chClient.TailCursor
 	held       []heldTraces
 	// sent is the cursor of the last batch sent.
-	sent string
+	sent     string
+	send     func(*observabilityv1.TailTracesResponse) error
+	lastSent time.Time
 }
 
 // heldTraces are the traces one page of spans showed first, and the cursor past that page.
@@ -254,59 +265,58 @@ type heldTraces struct {
 	read   time.Time
 }
 
-// poll reads every span the cursor has not delivered, then sends the traces read tailTraceHold
-// before now.
-func (t *traceTail) poll(
-	ctx context.Context,
-	now time.Time,
-	send func(*observabilityv1.TailTracesResponse) error,
-) (int, error) {
-	if err := t.read(ctx, now); err != nil {
-		return 0, err
-	}
-	return t.release(ctx, now, send)
-}
-
-func (t *traceTail) read(ctx context.Context, started time.Time) error {
+// poll reads every span the cursor has not delivered a page at a time. After each page it sends the
+// traces read tailTraceHold before now, the oldest held page once more than tailMaxHeldPages are
+// held, and a heartbeat when nothing was sent for tailHeartbeatInterval. It returns the messages
+// sent.
+func (t *traceTail) poll(ctx context.Context, now time.Time) (int, error) {
+	var sent int
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return sent, err
 		}
 		readCtx, span := tracing.StartLinked(ctx, tracesTailPollSpan)
 		page, err := t.clickhouse.QueryTailTracePage(readCtx, t.scope, t.cursor, tailPageSize)
 		tracing.EndLive(ctx, span, err)
 		if err != nil {
-			return fmt.Errorf("poll tail traces: %w", err)
+			return sent, fmt.Errorf("poll tail traces: %w", err)
 		}
 		start := t.cursor.Start
 		t.cursor.Advance(page.TailPage)
 		if len(page.TraceIDs) > 0 {
 			t.held = append(t.held, heldTraces{
-				ids: page.TraceIDs, start: start, cursor: t.cursor.Encode(), read: started,
+				ids: page.TraceIDs, start: start, cursor: t.cursor.Encode(), read: now,
 			})
 		}
+		released, err := t.release(ctx, now)
+		sent += released
+		if err != nil {
+			return sent, err
+		}
 		if !page.More {
-			t.cursor.Settle(started, time.Now())
-			return nil
+			t.cursor.Settle(now, time.Now())
+			return sent, nil
+		}
+		if released == 0 && time.Since(t.lastSent) >= tailHeartbeatInterval {
+			if err := t.heartbeat(); err != nil {
+				return sent, err
+			}
+			sent++
 		}
 	}
 }
 
-// release sends the summaries of the traces read tailTraceHold before now that match the query,
-// each batch with the cursor past the page that read them.
-func (t *traceTail) release(
-	ctx context.Context,
-	now time.Time,
-	send func(*observabilityv1.TailTracesResponse) error,
-) (int, error) {
+// release sends the summaries of the held traces that are due and match the query, each batch with
+// the cursor past the page that read them.
+func (t *traceTail) release(ctx context.Context, now time.Time) (int, error) {
 	var sent int
-	for len(t.held) > 0 && now.Sub(t.held[0].read) >= tailTraceHold {
+	for len(t.held) > 0 && (len(t.held) > tailMaxHeldPages || now.Sub(t.held[0].read) >= tailTraceHold) {
 		batch := t.held[0]
 		response, err := t.clickhouse.ListTraces(ctx, &observabilityv1.ListTracesRequest{
 			Scope: t.scope,
 			Params: &observabilityv1.ListTracesParams{
 				StartTime: timestamppb.New(batch.start),
-				EndTime:   timestamppb.New(now),
+				EndTime:   timestamppb.New(time.Now().Add(tailTraceFuture)),
 				TraceIds:  batch.ids,
 				OrderBy:   observabilityv1.TraceOrder_TRACE_ORDER_START_TIME,
 			},
@@ -318,21 +328,28 @@ func (t *traceTail) release(
 		if len(response.GetSummaries()) == 0 {
 			continue
 		}
-		if err := send(&observabilityv1.TailTracesResponse{
+		if err := t.send(&observabilityv1.TailTracesResponse{
 			Summaries: response.GetSummaries(),
 			Cursor:    batch.cursor,
 		}); err != nil {
 			return sent, err
 		}
-		sent += len(response.GetSummaries())
+		t.lastSent = time.Now()
+		sent++
 	}
 	return sent, nil
 }
 
-// resume is the cursor a tail resumed now starts from: the live one once nothing is held.
-func (t *traceTail) resume() string {
+// heartbeat sends an empty batch with the cursor a tail resumed now starts from: the live one once
+// nothing is held.
+func (t *traceTail) heartbeat() error {
+	cursor := t.sent
 	if len(t.held) == 0 {
-		return t.cursor.Encode()
+		cursor = t.cursor.Encode()
 	}
-	return t.sent
+	if err := t.send(&observabilityv1.TailTracesResponse{Cursor: cursor}); err != nil {
+		return err
+	}
+	t.lastSent = time.Now()
+	return nil
 }

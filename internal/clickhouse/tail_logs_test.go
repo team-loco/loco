@@ -75,7 +75,7 @@ func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 		}},
 		Limit: testFullPage,
 	}
-	large := NewTailCursor(timestamp)
+	large := NewTailCursor(TailLogs, timestamp)
 	for i := range tailMaxOpenBlocks {
 		large.Advance(TailPage{positions: []partPosition{{partitionID: "20000101", blockNumber: uint64(i)}}})
 	}
@@ -87,7 +87,7 @@ func TestTailPageFiltersDuplicatesAndLargeCursorAcrossMerges(t *testing.T) {
 	if len(page.Entries) != expected || page.More {
 		t.Fatalf("large cursor page=%d entries, more=%v", len(page.Entries), page.More)
 	}
-	cursor := NewTailCursor(timestamp)
+	cursor := NewTailCursor(TailLogs, timestamp)
 	query.Limit = 1
 	var count int
 	for i := range expected {
@@ -191,7 +191,7 @@ func TestTailResumesFromCursorAcrossOutOfOrderBlocks(t *testing.T) {
 			}
 		}
 	}
-	cursor := NewTailCursor(timestamp)
+	cursor := NewTailCursor(TailLogs, timestamp)
 	if got := tail(cursor); !slices.Equal(got, []string{"first", "second"}) {
 		t.Fatalf("first tail = %v", got)
 	}
@@ -215,7 +215,7 @@ func TestTailResumesFromCursorAcrossOutOfOrderBlocks(t *testing.T) {
 		t.Fatalf("late row is in block %d, want %d between the delivered blocks", lateBlock, first+1)
 	}
 
-	resumed, err := DecodeTailCursor(encoded, time.Now())
+	resumed, err := DecodeTailCursor(encoded, TailLogs, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -440,7 +440,7 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
 					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
 					Params: &observabilityv1.TailLogsParams{
-						Cursor:    chClient.NewTailCursor(time.Now()).Encode(),
+						Cursor:    chClient.NewTailCursor(chClient.TailLogs, time.Now()).Encode(),
 						StartTime: start,
 					},
 				})
@@ -500,7 +500,7 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 
 // logPoll polls a log tail of every workspace's lines from now on and discards what it reads.
 func logPoll(server *ObservabilityServer) func(context.Context) (int, error) {
-	cursor := chClient.NewTailCursor(time.Now())
+	cursor := chClient.NewTailCursor(chClient.TailLogs, time.Now())
 	return func(ctx context.Context) (int, error) {
 		return server.pollTailLogs(ctx, tailQuery("", "", time.Now()), cursor,
 			func(*observabilityv1.TailLogsResponse) error { return nil })

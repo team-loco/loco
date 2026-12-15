@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -61,8 +62,20 @@ const (
 // to a tail that has read past its timestamp.
 type TailCursor struct {
 	Start      time.Time
+	table      TailTable
 	partitions map[string]*tailPartition
 }
+
+// TailTable is the table a TailCursor names rows of.
+type TailTable string
+
+const (
+	TailLogs   TailTable = "otel_logs"
+	TailTraces TailTable = "otel_traces"
+)
+
+// ErrInvalidTailCursor rejects a cursor Encode did not write for the table being tailed.
+var ErrInvalidTailCursor = errors.New("invalid tail cursor")
 
 // TailPage is the position of each row one page of a tail read, for Advance.
 type TailPage struct {
@@ -70,8 +83,8 @@ type TailPage struct {
 	positions []partPosition
 }
 
-func NewTailCursor(start time.Time) *TailCursor {
-	return &TailCursor{Start: start, partitions: map[string]*tailPartition{}}
+func NewTailCursor(table TailTable, start time.Time) *TailCursor {
+	return &TailCursor{Start: start, table: table, partitions: map[string]*tailPartition{}}
 }
 
 // Advance records a page's rows as delivered.
@@ -117,7 +130,7 @@ func (c *TailCursor) Settle(started, finished time.Time) {
 
 // Encode is the cursor as an opaque, URL-safe string.
 func (c *TailCursor) Encode() string {
-	wire := tailCursorWire{Start: c.Start.UnixNano(), Partitions: map[string]tailPartitionWire{}}
+	wire := tailCursorWire{Table: c.table, Start: c.Start.UnixNano(), Partitions: map[string]tailPartitionWire{}}
 	for id, partition := range c.partitions {
 		blocks := make([][2]uint64, 0, len(partition.blocks))
 		for _, block := range slices.Sorted(maps.Keys(partition.blocks)) {
@@ -132,28 +145,28 @@ func (c *TailCursor) Encode() string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-// DecodeTailCursor reads a cursor Encode wrote, or returns ErrInvalidLogCursor. Each listed
+// DecodeTailCursor reads a cursor Encode wrote, or returns ErrInvalidTailCursor. Each listed
 // block's settle window starts again at now.
-func DecodeTailCursor(value string, now time.Time) (*TailCursor, error) {
+func DecodeTailCursor(value string, table TailTable, now time.Time) (*TailCursor, error) {
 	if len(value) > tailMaxCursorBytes {
-		return nil, ErrInvalidLogCursor
+		return nil, ErrInvalidTailCursor
 	}
 	data, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil {
-		return nil, ErrInvalidLogCursor
+		return nil, ErrInvalidTailCursor
 	}
 	var wire tailCursorWire
 	if err := json.Unmarshal(data, &wire); err != nil {
-		return nil, ErrInvalidLogCursor
+		return nil, ErrInvalidTailCursor
 	}
-	if len(wire.Partitions) > tailMaxPartitions {
-		return nil, ErrInvalidLogCursor
+	if wire.Table != table || len(wire.Partitions) > tailMaxPartitions {
+		return nil, ErrInvalidTailCursor
 	}
-	cursor := NewTailCursor(time.Unix(0, wire.Start))
+	cursor := NewTailCursor(table, time.Unix(0, wire.Start))
 	for id, partitionWire := range wire.Partitions {
 		partition, ok := partitionWire.decode(id)
 		if !ok {
-			return nil, ErrInvalidLogCursor
+			return nil, ErrInvalidTailCursor
 		}
 		if len(partition.blocks) > 0 {
 			partition.pending, partition.pendingAt = partition.highest(), now
@@ -161,12 +174,13 @@ func DecodeTailCursor(value string, now time.Time) (*TailCursor, error) {
 		cursor.partitions[id] = partition
 	}
 	if cursor.openBlocks() > tailMaxOpenBlocks {
-		return nil, ErrInvalidLogCursor
+		return nil, ErrInvalidTailCursor
 	}
 	return cursor, nil
 }
 
 type tailCursorWire struct {
+	Table      TailTable                    `json:"t"`
 	Start      int64                        `json:"s"`
 	Partitions map[string]tailPartitionWire `json:"p,omitempty"`
 }

@@ -249,7 +249,7 @@ func follow(
 			})
 			return p.print(ctx, fresh)
 		})
-		if !errors.Is(err, io.EOF) && connect.CodeOf(err) != connect.CodeUnavailable {
+		if !resumable(err) {
 			return fmt.Errorf("tail traces: %w", err)
 		}
 		select {
@@ -258,6 +258,16 @@ func follow(
 		case <-time.After(reconnectDelay):
 		}
 	}
+}
+
+// resumable reports whether a tail that ended with err is resumed: it reached its end or the API
+// could not answer for now.
+func resumable(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+		return true
+	}
+	return errors.Is(err, io.EOF)
 }
 
 // receiveTraces passes each batch of one TailTraces connection to emit, moving req to the batch's
