@@ -279,8 +279,23 @@ describe("tookMs", () => {
 		expect(tookMs(dep)).toBe(90_000);
 	});
 
+	test("a finished deployment with no ready or end time took until its last change", () => {
+		const dep = create(DeploymentSchema, {
+			status: DeploymentStatus.CRASHED,
+			createdAt: at(1_000),
+			updatedAt: at(204_000),
+		});
+		expect(tookMs(dep)).toBe(203_000);
+	});
+
 	test("is unknown while the deployment is still starting", () => {
 		expect(tookMs(create(DeploymentSchema, { createdAt: at(1_000) }))).toBeUndefined();
+		const deploying = create(DeploymentSchema, {
+			status: DeploymentStatus.DEPLOYING,
+			createdAt: at(1_000),
+			updatedAt: at(9_000),
+		});
+		expect(tookMs(deploying)).toBeUndefined();
 	});
 });
 

@@ -207,10 +207,11 @@ export function metricsPending(deployed: readonly RegionView[], nowMs: number): 
 	);
 }
 
-/** Time from creation until the deployment turned ready, or until it failed or was canceled. */
+/** Time from creation until the deployment turned ready, or until it ended or last changed once finished. */
 export function tookMs(dep: Deployment): number | undefined {
 	const created = maybeTsMs(dep.createdAt);
-	const end = maybeTsMs(dep.startedAt) ?? maybeTsMs(dep.completedAt);
+	const finished = isInFlight(dep.status) ? undefined : maybeTsMs(dep.updatedAt);
+	const end = maybeTsMs(dep.startedAt) ?? maybeTsMs(dep.completedAt) ?? finished;
 	if (created === undefined || end === undefined) return undefined;
 	return Math.max(0, end - created);
 }
