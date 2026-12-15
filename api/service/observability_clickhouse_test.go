@@ -829,17 +829,13 @@ func (f *traceTailFixture) insert(spans ...spanRow) {
 }
 
 func (f *traceTailFixture) tail(cursor *chClient.TailCursor) *traceTail {
-	return &traceTail{
-		clickhouse: f.client,
-		scope:      &observabilityv1.Scope{WorkspaceId: tailTestWorkspace},
-		cursor:     cursor,
-		sent:       cursor.Encode(),
-		send: func(response *observabilityv1.TailTracesResponse) error {
+	return newTraceTail(
+		f.client, &observabilityv1.Scope{WorkspaceId: tailTestWorkspace}, chClient.TraceFilter{}, cursor,
+		func(response *observabilityv1.TailTracesResponse) error {
 			f.batches = append(f.batches, response)
 			return nil
 		},
-		lastSent: time.Now(),
-	}
+	)
 }
 
 // poll polls tail at the next tick and returns the traces it sent, each as its ID's first character
@@ -931,6 +927,33 @@ func TestTailTracesReadsEveryPageAndSendsABacklogBeforeItsHoldEnds(t *testing.T)
 		t.Fatalf("second poll sent %d traces, want %d", got, traces-2*tailPageSize)
 	}
 	f.expect(tail)
+}
+
+func TestTailTracesSendsAHeartbeatDuringALongQuietRead(t *testing.T) {
+	t.Parallel()
+	f := newTraceTailFixture(t)
+	now := f.clock
+	spans := make([]spanRow, tailPageSize+1)
+	for i := range spans {
+		spans[i] = spanRow{now.Add(-time.Minute), fmt.Sprintf("%032x", i+1), "0000000000000001", "", "GET /"}
+	}
+	f.insert(spans...)
+	start := chClient.NewTailCursor(chClient.TailTraces, now.Add(-time.Hour))
+
+	// A tail that just opened reads both pages and holds them, sending nothing.
+	f.expect(f.tail(mustDecodeTailCursor(t, start.Encode())))
+	if len(f.batches) != 0 {
+		t.Fatalf("new tail sent %d batches, want none", len(f.batches))
+	}
+
+	// A tail that has sent nothing for tailHeartbeatInterval sends a heartbeat after the first page,
+	// with the cursor it started from, since it still holds that page.
+	quiet := f.tail(mustDecodeTailCursor(t, start.Encode()))
+	quiet.lastSent = time.Now().Add(-tailHeartbeatInterval)
+	f.expect(quiet)
+	if len(f.batches) != 1 || f.batches[0].GetCursor() != quiet.sent {
+		t.Fatalf("quiet tail sent %v, want one heartbeat with cursor %q", f.batches, quiet.sent)
+	}
 }
 
 func TestTailTracesSendsATraceOnceAcrossDatePartitions(t *testing.T) {

@@ -231,10 +231,7 @@ func (s *ObservabilityServer) TailTraces(
 		return err
 	}
 	return s.tail(ctx, scope, traceRetention, cursor, stream.SendHeaders, func(ctx context.Context) error {
-		t := &traceTail{
-			clickhouse: s.clickhouse, scope: scope, filter: filter, cursor: cursor,
-			sent: cursor.Encode(), send: stream.Send,
-		}
+		t := newTraceTail(s.clickhouse, scope, filter, cursor, stream.Send)
 		return tailLoop(
 			ctx,
 			func(ctx context.Context) (int, error) { return t.poll(ctx, time.Now()) },
@@ -256,6 +253,20 @@ type traceTail struct {
 	lastSent time.Time
 }
 
+// newTraceTail starts a tail of scope's traces from cursor that sends its batches with send.
+func newTraceTail(
+	clickhouse *chClient.Client,
+	scope *observabilityv1.Scope,
+	filter chClient.TraceFilter,
+	cursor *chClient.TailCursor,
+	send func(*observabilityv1.TailTracesResponse) error,
+) *traceTail {
+	return &traceTail{
+		clickhouse: clickhouse, scope: scope, filter: filter, cursor: cursor,
+		sent: cursor.Encode(), send: send, lastSent: time.Now(),
+	}
+}
+
 // heldTraces are the traces one page of spans showed first, and the cursor past that page.
 type heldTraces struct {
 	ids    []string
@@ -264,11 +275,9 @@ type heldTraces struct {
 	read   time.Time
 }
 
-// poll reads every span the cursor has not delivered a page at a time, from now on the poll's clock.
-// After each page it sends the
-// traces read tailTraceHold before now, the oldest held page once more than tailMaxHeldPages are
-// held, and a heartbeat when nothing was sent for tailHeartbeatInterval. It returns the messages
-// sent.
+// poll reads every span the cursor has not delivered, a page at a time, on a clock that starts at
+// now. After each page it sends the held pages that are due, and a heartbeat when nothing was sent
+// for tailHeartbeatInterval. It returns the messages sent.
 func (t *traceTail) poll(ctx context.Context, now time.Time) (int, error) {
 	var sent int
 	pollStarted := time.Now()
@@ -308,11 +317,20 @@ func (t *traceTail) poll(ctx context.Context, now time.Time) (int, error) {
 	}
 }
 
+// due reports whether the oldest held page is sent at now: more than tailMaxHeldPages are held, or
+// it was read tailTraceHold before now.
+func (t *traceTail) due(now time.Time) bool {
+	if len(t.held) == 0 {
+		return false
+	}
+	return len(t.held) > tailMaxHeldPages || now.Sub(t.held[0].read) >= tailTraceHold
+}
+
 // release sends the summaries of the held traces that are due and match the query, each batch with
 // the cursor past the page that read them.
 func (t *traceTail) release(ctx context.Context, now time.Time) (int, error) {
 	var sent int
-	for len(t.held) > 0 && (len(t.held) > tailMaxHeldPages || now.Sub(t.held[0].read) >= tailTraceHold) {
+	for t.due(now) {
 		batch := t.held[0]
 		response, err := t.clickhouse.ListTraces(ctx, &observabilityv1.ListTracesRequest{
 			Scope: t.scope,
