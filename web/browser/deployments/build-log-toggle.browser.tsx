@@ -1,6 +1,5 @@
-import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { ActivitySchema, DeploymentStatus, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentStatus, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
@@ -63,15 +62,13 @@ test("closing and reopening the build log keeps its lines and its stream while l
 test("the build stage stays above the build log once its lines arrive", async () => {
 	const f = progressFixture(DeploymentStatus.BUILDING);
 	f.current.placements[0]!.status = PlacementStatus.PENDING;
-	f.activity.push(
-		create(ActivitySchema, { seq: 1n, at: timestampFromMs(Date.now()), region: "", message: "Building image" }),
-	);
 	f.api.on(BuildService, {
 		getBuild: () => ({
 			build: {
 				id: "build-1",
 				resourceId: "res-0",
 				status: BuildStatus.RUNNING,
+				stage: "Push",
 				createdAt: timestampFromMs(Date.now()),
 			},
 		}),
@@ -88,8 +85,8 @@ test("the build stage stays above the build log once its lines arrive", async ()
 	});
 	await renderProgress(f);
 	const p = panel("Building");
-	await expect.element(p.getByText("Building image", { exact: true })).toBeVisible();
+	await expect.element(p.getByText("Pushing the image", { exact: true })).toBeVisible();
 	first.resolve();
 	await expect.element(p.getByText("#1 RUN go build", { exact: true })).toBeVisible();
-	await expect.element(p.getByText("Building image", { exact: true })).toBeVisible();
+	await expect.element(p.getByText("Pushing the image", { exact: true })).toBeVisible();
 });

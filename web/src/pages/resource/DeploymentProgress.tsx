@@ -42,7 +42,7 @@ import { formatDuration, formatFullTime, maybeTsMs, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
-import { buildMessage, buildTookMs, isBuildFinished } from "./builds";
+import { buildMessage, buildNote, buildTookMs, isBuildFinished } from "./builds";
 import { BuildLog } from "./BuildsTable";
 import {
 	type FlowState,
@@ -253,7 +253,7 @@ function ProgressPanel({
 		if (step === undefined || step.state === "pending") return "";
 		if (step.key === "build") {
 			if (step.state === "done") return build?.imageDigest ? build.imageDigest.slice(0, 15) : "Image ready";
-			if (step.state === "active") return feed.entries.findLast((entry) => entry.region === "")?.message ?? "";
+			if (step.state === "active") return buildNote(build);
 			// The problem banner above already says why a failed step failed.
 			if (step.state !== "failed" || problem !== undefined) return "";
 			return (build === undefined ? undefined : buildMessage(build)) ?? "Build failed";
