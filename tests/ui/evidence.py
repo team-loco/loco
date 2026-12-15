@@ -1237,31 +1237,30 @@ def seed_resources(state, resources):
     return seeded
 
 
-OPERATIONAL_EVENT_TYPES = frozenset(
-    {
-        "build.created",
-        "build.started",
-        "build.succeeded",
-        "build.failed",
-        "build.canceled",
-        "deployment.created",
-        "deployment.ready",
-        "deployment.failed",
-        "deployment.crashed",
-        "deployment.canceled",
-        "resource.degraded",
-        "resource.recovered",
-        "resource.partial_transferred",
-        "resource.deleted",
-        "cluster.silent",
-        "cluster.recovered",
-        "cluster.health_changed",
-        "job.run.failed",
-        "job.run.missed",
-        "alert.firing",
-        "alert.resolved",
-    }
-)
+# Each operational event type with the producer that records it.
+OPERATIONAL_EVENT_PRODUCERS = {
+    "build.created": "api",
+    "build.started": "api",
+    "build.succeeded": "builder",
+    "build.failed": "builder",
+    "build.canceled": "api",
+    "deployment.created": "api",
+    "deployment.ready": "agent",
+    "deployment.failed": "agent",
+    "deployment.crashed": "agent",
+    "deployment.canceled": "api",
+    "resource.degraded": "agent",
+    "resource.recovered": "agent",
+    "resource.partial_transferred": "api",
+    "resource.deleted": "api",
+    "cluster.silent": "scheduler",
+    "cluster.recovered": "agent",
+    "cluster.health_changed": "agent",
+    "job.run.failed": "agent",
+    "job.run.missed": "agent",
+    "alert.firing": "api",
+    "alert.resolved": "api",
+}
 
 
 def seed_events(state, events):
@@ -1270,9 +1269,9 @@ def seed_events(state, events):
     An entry names a `workspace` or `resource` (`org/workspace[/name]`), or an `org` alone for an
     organization record; with none of them it belongs to the installation. `actor` (a scenario user)
     makes that user an audit record's session principal and `operator` marks the change as a Loco
-    operator's; an audit record without an `actor` is a system action. An event is reported by the
-    `agent` (the default) or, with an `actor` or another `actor_type`, the API; its data's `reason`
-    and `message` fill their columns.
+    operator's; an audit record without an `actor` is a system action. An event's producer is its
+    `actor_type` (`agent`, `builder`, `scheduler` or `api`), the API with an `actor`, or else the one
+    that records its type; its data's `reason` and `message` fill their columns.
     """
     q = sql_literal
     rows = []
@@ -1300,9 +1299,12 @@ def seed_events(state, events):
         operator = "true" if event.get("operator") else "false"
         data = q(json.dumps(event.get("data", {})))
         at = q(event["at"]) if "at" in event else "NOW()"
-        if event["type"] in OPERATIONAL_EVENT_TYPES:
-            actor_type = "user" if actor else event.get("actor_type", "agent")
-            producer = "agent" if actor_type == "agent" else "api"
+        if event["type"] in OPERATIONAL_EVENT_PRODUCERS:
+            producer = (
+                "api"
+                if actor
+                else event.get("actor_type", OPERATIONAL_EVENT_PRODUCERS[event["type"]])
+            )
             fields = dict(event.get("data", {}))
             reason, message = fields.pop("reason", ""), fields.pop("message", "")
             rows.append(
