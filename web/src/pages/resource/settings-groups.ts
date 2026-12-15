@@ -3,20 +3,6 @@ import { cpuWith, memoryWith, type SizeOption } from "@/lib/sizing";
 
 import type { Baseline, SettingsDraft } from "./settings-draft";
 
-export const ROW_IDS = [
-	"image",
-	"command",
-	"regions",
-	"scaling",
-	"size",
-	"net",
-	"health",
-	"env",
-	"observability",
-	"deployment",
-] as const;
-export type RowId = (typeof ROW_IDS)[number];
-
 export const GROUP_IDS = ["source", "compute", "network", "env", "rollout", "general", "danger"] as const;
 export type GroupId = (typeof GROUP_IDS)[number];
 
@@ -53,7 +39,7 @@ function plural(count: number, noun: string): string {
 	return `${count.toString()} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-export const ROWS: Record<RowId, RowSpec> = {
+export const ROWS = {
 	image: {
 		label: "Deploy from",
 		fields: ["image"],
@@ -137,7 +123,9 @@ export const ROWS: Record<RowId, RowSpec> = {
 			return `${restarts}. Healthy within ${want.deployTimeout} sec`;
 		},
 	},
-};
+} satisfies Record<string, RowSpec>;
+
+export type RowId = keyof typeof ROWS;
 
 interface GroupSpec {
 	label: string;
@@ -170,7 +158,7 @@ export function isGroupId(value: string | null): value is GroupId {
 }
 
 function isRowId(value: string | null): value is RowId {
-	return ROW_IDS.some((id) => id === value);
+	return value !== null && Object.hasOwn(ROWS, value);
 }
 
 export function groupOf(row: RowId): GroupId {
@@ -191,7 +179,6 @@ export interface SettingsTarget {
 /** Reads `?set=` or a `#set-` hash; the hash also names the former Source section. */
 export function linkedTarget(set: string | null, hash: string): SettingsTarget | undefined {
 	const name = set ?? (hash.startsWith("#set-") ? hash.slice("#set-".length) : null);
-	if (name === "source") return { group: "source", only: "image" };
 	if (isRowId(name)) return { group: groupOf(name), only: name };
 	if (name === "general" || name === "danger") return { group: name, only: undefined };
 	return undefined;

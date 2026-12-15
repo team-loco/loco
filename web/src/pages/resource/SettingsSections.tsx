@@ -52,21 +52,18 @@ export function SettingsBlock({
 	title,
 	hint,
 	actions,
-	sectionRef,
 	children,
 }: {
 	id: string;
 	title: ReactNode;
 	hint?: ReactNode;
 	actions?: ReactNode;
-	sectionRef?: ((node: HTMLElement | null) => void) | undefined;
 	children: ReactNode;
 }) {
 	const error = use(SettingsSaveErrorsContext)[id];
 	return (
 		<section
 			id={id}
-			ref={sectionRef}
 			aria-labelledby={`${id}-title`}
 			tabIndex={-1}
 			aria-describedby={error === undefined ? undefined : `${id}-error`}

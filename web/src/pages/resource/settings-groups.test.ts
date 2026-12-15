@@ -21,9 +21,8 @@ describe("linkedTarget", () => {
 		expect(linkedTarget("env", "")).toEqual({ group: "env", only: "env" });
 	});
 
-	test("a former hash link lands on the same row, and the former source section on Deploy from", () => {
+	test("a former hash link lands on the same row", () => {
 		expect(linkedTarget(null, "#set-health")).toEqual({ group: "network", only: "health" });
-		expect(linkedTarget(null, "#set-source")).toEqual({ group: "source", only: "image" });
 		expect(linkedTarget(null, "#set-deployment")).toEqual({ group: "rollout", only: "deployment" });
 	});
 
