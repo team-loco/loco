@@ -327,7 +327,7 @@ func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
 	}
 }
 
-func TestAReplacedCrashedRolloutKeepsItsCrashTime(t *testing.T) {
+func TestAReplacedCrashedRolloutStaysCrashedWithItsCrashTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -337,8 +337,23 @@ func TestAReplacedCrashedRolloutKeepsItsCrashTime(t *testing.T) {
 		t.Fatal("crashed rollout has no end time")
 	}
 	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
-	if got := f.getDeployment(t, id.String()).GetCompletedAt(); !got.AsTime().Equal(crashedAt.AsTime()) {
-		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got, crashedAt)
+	got := f.getDeployment(t, id.String())
+	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
+		got.GetPlacements()[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CRASHED {
+		t.Fatalf("replaced crashed rollout = status %s region %s, want crashed",
+			got.GetStatus(), got.GetPlacements()[0].GetStatus())
+	}
+	if !got.GetCompletedAt().AsTime().Equal(crashedAt.AsTime()) {
+		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got.GetCompletedAt(), crashedAt)
+	}
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	if _, err := f.queries.PruneDeploymentHistory(t.Context(), genDb.PruneDeploymentHistoryParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, Keep: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.queries.GetDeploymentByID(t.Context(), id); err == nil {
+		t.Fatal("pruning kept the replaced crashed rollout")
 	}
 }
 
