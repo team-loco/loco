@@ -264,12 +264,15 @@ type heldTraces struct {
 	read   time.Time
 }
 
-// poll reads every span the cursor has not delivered a page at a time. After each page it sends the
+// poll reads every span the cursor has not delivered a page at a time, from now on the poll's clock.
+// After each page it sends the
 // traces read tailTraceHold before now, the oldest held page once more than tailMaxHeldPages are
 // held, and a heartbeat when nothing was sent for tailHeartbeatInterval. It returns the messages
 // sent.
 func (t *traceTail) poll(ctx context.Context, now time.Time) (int, error) {
 	var sent int
+	pollStarted := time.Now()
+	clock := func() time.Time { return now.Add(time.Since(pollStarted)) }
 	for {
 		if err := ctx.Err(); err != nil {
 			return sent, err
@@ -284,10 +287,10 @@ func (t *traceTail) poll(ctx context.Context, now time.Time) (int, error) {
 		t.cursor.Advance(page.TailPage)
 		if len(page.TraceIDs) > 0 {
 			t.held = append(t.held, heldTraces{
-				ids: page.TraceIDs, start: start, cursor: t.cursor.Encode(), read: now,
+				ids: page.TraceIDs, start: start, cursor: t.cursor.Encode(), read: clock(),
 			})
 		}
-		released, err := t.release(ctx, now)
+		released, err := t.release(ctx, clock())
 		sent += released
 		if err != nil {
 			return sent, err

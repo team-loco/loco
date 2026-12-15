@@ -797,7 +797,7 @@ type spanRow struct {
 }
 
 // traceTailFixture stores spans in a fresh ClickHouse and polls trace tails at a test clock that
-// moves tailTraceHold per poll.
+// moves past tailTraceHold per poll.
 type traceTailFixture struct {
 	t       *testing.T
 	client  *chClient.Client
@@ -846,7 +846,7 @@ func (f *traceTailFixture) tail(cursor *chClient.TailCursor) *traceTail {
 // and its root span's name.
 func (f *traceTailFixture) poll(tail *traceTail) []string {
 	f.t.Helper()
-	f.clock = f.clock.Add(tailTraceHold)
+	f.clock = f.clock.Add(tailTraceHold + time.Second)
 	first := len(f.batches)
 	if _, err := tail.poll(f.t.Context(), f.clock); err != nil {
 		f.t.Fatal(err)

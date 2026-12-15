@@ -140,6 +140,8 @@ func TestObservability(t *testing.T) {
 
 	t.Run("ListTraces summarizes the known trace", o.traceSummary)
 
+	t.Run("TailTraces sends the known trace once and resumes after it", o.tailTraces)
+
 	t.Run("QueryTraceBuckets counts the known trace", o.traceBuckets)
 
 	t.Run("GetTrace returns the ingress trace", o.ingressTrace)
@@ -845,6 +847,64 @@ func (o *observed) traceSummary(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+func (o *observed) tailTraces(t *testing.T) {
+	w, own, other, traceID := o.w, o.own, o.other, o.traceID
+	req := &observabilityv1.TailTracesRequest{
+		Scope:     traceScope(w.ID),
+		Query:     "trace:" + traceID,
+		StartTime: timestamppb.New(o.trafficStarted.Add(-queryWindow)),
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), telemetryTimeout)
+	defer cancel()
+	stream, err := own.Observability.TailTraces(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := ""
+	for cursor == "" {
+		msg, receiveErr := stream.Receive()
+		if receiveErr != nil {
+			t.Fatalf("tail ended before sending %s: %v", traceID, receiveErr)
+		}
+		summaries := msg.GetSummaries()
+		if len(summaries) > 1 || len(summaries) == 1 && summaries[0].GetTraceId() != traceID {
+			t.Fatalf("tail sent %v, want only %s", summaries, traceID)
+		}
+		if len(summaries) == 1 {
+			cursor = msg.GetCursor()
+		}
+	}
+	if err = stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// A tail resumed from that batch's cursor opens and does not send the trace again.
+	resumed, err := own.Observability.TailTraces(ctx, &observabilityv1.TailTracesRequest{
+		Scope: req.GetScope(), Query: req.GetQuery(), Cursor: cursor,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	heartbeat, err := resumed.Receive()
+	if err != nil {
+		t.Fatalf("resumed tail ended: %v", err)
+	}
+	if summaries := heartbeat.GetSummaries(); len(summaries) != 0 {
+		t.Fatalf("resumed tail sent %v, want a heartbeat", summaries)
+	}
+	if err = resumed.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	denied, err := other.Observability.TailTraces(ctx, req)
+	if err == nil {
+		_, err = denied.Receive()
+	}
+	if code := connect.CodeOf(err); code != connect.CodePermissionDenied {
+		t.Fatalf("another workspace's token tails the trace: %v", err)
+	}
 }
 
 func (o *observed) traceBuckets(t *testing.T) {
