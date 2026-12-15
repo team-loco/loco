@@ -112,7 +112,7 @@ export function clockLabel(ms: number): string {
 
 export function finishedLabel(d: Deployment, nowMs: number): string {
 	const created = maybeTsMs(d.createdAt) ?? nowMs;
-	const end = readyMs(d) ?? maybeTsMs(d.completedAt) ?? created;
+	const end = readyMs(d) ?? maybeTsMs(d.completedAt) ?? maybeTsMs(d.updatedAt) ?? created;
 	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, { past: true })}`;
 }
 

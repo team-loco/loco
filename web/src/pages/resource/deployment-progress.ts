@@ -39,8 +39,8 @@ export function deploymentElapsedMs(
 	if (start === undefined) return undefined;
 	const finished =
 		restart === undefined ? (maybeTsMs(deployment.completedAt) ?? maybeTsMs(deployment.startedAt)) : restart.endMs;
-	const end = isInFlight(deployment.status) ? nowMs : (finished ?? nowMs);
-	return Math.max(0, end - start);
+	const end = isInFlight(deployment.status) ? nowMs : (finished ?? maybeTsMs(deployment.updatedAt));
+	return end === undefined ? undefined : Math.max(0, end - start);
 }
 
 /** The current revision's replicas, and those of the newest revision before it. */

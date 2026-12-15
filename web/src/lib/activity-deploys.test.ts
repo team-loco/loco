@@ -140,6 +140,8 @@ test("finishedLabel gives the run time and when it ended", () => {
 		completedAt: timestampFromMs(NOW - MIN),
 	});
 	expect(finishedLabel(superseded, NOW)).toBe("took 59s, 6m ago");
+	const crashed = deployment("d", DeploymentStatus.CRASHED, 7, { updatedAt: timestampFromMs(NOW - 4 * MIN) });
+	expect(finishedLabel(crashed, NOW)).toBe("took 3m, 4m ago");
 });
 
 describe("rolloutReadyLabel", () => {
