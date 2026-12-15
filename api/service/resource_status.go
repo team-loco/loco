@@ -14,10 +14,8 @@ import (
 
 	apiDb "github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -317,13 +315,14 @@ func regionMessage(c regionCause) (*regionExplanation, error) {
 	if c.cause == statusCauseDomainsUnserved {
 		return &regionExplanation{message: regionMessageDomainsUnserved + strings.Join(c.unservedDomains, ", ")}, nil
 	}
-	var problem *agentv1.ProblemReport
-	if err := json.Unmarshal(c.problem, &problem); err != nil {
+	var stored storedProblem
+	if err := json.Unmarshal(c.problem, &stored); err != nil {
 		return nil, fmt.Errorf("decode stored rollout: %w", err)
 	}
+	problem := stored.ProblemReport
 	servingWell := c.status == resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY &&
 		c.placement != genDb.PlacementStatusFailed
-	showsProblem := !servingWell || loco.ProblemIsWarning(loco.ProblemReason(problem.GetReason()))
+	showsProblem := !servingWell || stored.Warning
 	if problem == nil || !showsProblem {
 		return nil, nil
 	}

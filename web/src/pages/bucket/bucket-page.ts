@@ -18,13 +18,14 @@ export interface BucketNotice {
 }
 
 /**
- * What the bucket's regions say: the first message of a degraded or unavailable bucket, else the
- * first warning a region reports; null when the bucket has neither.
+ * What the bucket's regions say: a failing region's message while the bucket is degraded or
+ * unavailable, else the first warning a region reports; null when the bucket has neither.
  */
 export function bucketNotice(environment: EnvironmentStatus | undefined): BucketNotice | null {
 	const failing = environment?.status === ResourceStatus.DEGRADED || environment?.status === ResourceStatus.UNAVAILABLE;
 	const explains = (r: RegionStatus) =>
-		(r.message ?? "") !== "" && (failing || r.problemSeverity === ProblemSeverity.WARNING);
+		(r.message ?? "") !== "" &&
+		(failing ? r.status !== ResourceStatus.HEALTHY : r.problemSeverity === ProblemSeverity.WARNING);
 	const region = environment?.regions.find(explains);
 	if (region?.message === undefined) return null;
 	return { tone: failing ? "bad" : "warn", message: region.message, detail: region.detail };

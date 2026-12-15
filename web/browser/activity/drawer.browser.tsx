@@ -5,6 +5,7 @@ import {
 	DeploymentService,
 	DeploymentStatus,
 	PlacementStatus,
+	ProblemSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventSchema, EventService, type Event } from "@gen/loco/event/v1/event_pb";
 import { ProblemSeverity, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
@@ -275,6 +276,41 @@ test("the activity drawer counts and lists the environment's problems from the s
 	expect(api.requests(ResourceService, "listEnvironmentProblems").at(-1)).toMatchObject({
 		resourceId: "res-2",
 	});
+});
+
+test("a running deployment leaves its warning to the problem card", async () => {
+	const { api, deployments } = drawerApi();
+	const message = "Writes are paused because the bucket is over its size limit.";
+	deployments[2]!.placements[0]!.problem = create(ProblemSchema, { reason: "bucket_full", message });
+	const resource = resources[2]!;
+	api.on(ResourceService, {
+		listEnvironmentProblems: (request) => ({
+			resourceCount: 1,
+			problems:
+				request.pageSize === 1
+					? []
+					: [
+							{
+								resourceId: resource.id,
+								name: resource.name,
+								slug: resource.slug,
+								region: "us-ca-1",
+								status: ResourceStatus.HEALTHY,
+								placementStatus: PlacementStatus.RUNNING,
+								severity: ProblemSeverity.WARNING,
+								message,
+							},
+						],
+		}),
+	});
+	await setup(api);
+	await page.getByRole("button", { name: "Workspace activity, 1 active", exact: true }).click();
+	await drawer().getByRole("button", { name: "Resource", exact: true }).click();
+	await page.getByRole("option", { name: resource.name, exact: true }).click();
+	const scoped = page.getByRole("dialog", { name: `${resource.name} activity`, exact: true });
+	await expect.element(scoped.getByText("Running", { exact: true })).toBeVisible();
+	await expect.element(scoped.getByText("Warning", { exact: true })).toBeVisible();
+	expect(scoped.getByText(message).elements()).toHaveLength(1);
 });
 
 test("the activity drawer pages problems and names an event's resource beyond the first page of resources", async () => {

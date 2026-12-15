@@ -681,9 +681,7 @@ SELECT l.resource_id,
        l.status AS placement_status,
        l.desired_replicas,
        COALESCE((SELECT r.snapshot->'problem' FROM deployment_regions r WHERE r.deployment_id = l.deployment_id AND r.cluster_id = l.cluster_id), 'null'::jsonb)::jsonb AS problem,
-       -- Whether that problem is a warning, and when it started, read from the placement's report of
-       -- its deployment, the same snapshot deployment_regions gives, so a list need not read every
-       -- region's snapshot.
+       -- Whether the placement's reported problem is a warning, and when that problem started.
        COALESCE(p.pending_deployment_id IS NULL AND p.reported_deployment_id = p.deployment_id
                 AND (p.rollout->'problem'->>'warning')::boolean, false)::boolean AS problem_warning,
        CASE WHEN p.pending_deployment_id IS NULL AND p.reported_deployment_id = p.deployment_id

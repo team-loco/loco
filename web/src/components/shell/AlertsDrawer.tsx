@@ -307,7 +307,7 @@ function DeployCard({
 						)}
 					</span>
 				</div>
-			) : problem !== undefined ? (
+			) : problem !== undefined && deployment.status !== DeploymentStatus.RUNNING ? (
 				<div className="flex flex-col gap-px text-[13px]">
 					<b
 						className={cn(

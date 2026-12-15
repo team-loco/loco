@@ -5845,7 +5845,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06status\x18\x03 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x128\n" +
 	"\aregions\x18\x04 \x03(\v2\x1e.loco.resource.v1.RegionStatusR\aregions\x12B\n" +
 	"\fstatus_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\vstatusSince\x88\x01\x01B\x0f\n" +
-	"\r_status_since\"\xf0\x06\n" +
+	"\r_status_since\"\x83\a\n" +
 	"\fRegionStatus\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x128\n" +
 	"\x06status\x18\x02 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x12%\n" +
@@ -5868,7 +5868,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\n" +
 	"\b_messageB\x0e\n" +
 	"\f_reported_atB\x0f\n" +
-	"\r_status_since\"\xe5\x01\n" +
+	"\r_status_sinceJ\x04\b\x10\x10\x11R\vhas_problem\"\xe5\x01\n" +
 	"\x0fJobRegionStatus\x12?\n" +
 	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tnextRunAt\x88\x01\x01\x12F\n" +
 	"\x11last_finished_run\x18\x02 \x01(\v2\x1a.loco.deployment.v1.JobRunR\x0flastFinishedRun\x129\n" +

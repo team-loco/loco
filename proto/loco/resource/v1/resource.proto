@@ -283,6 +283,8 @@ message RegionStatus {
   repeated deployment.v1.Replica replicas = 9;
   // Set for a job.
   JobRegionStatus job = 15;
+  reserved 16;
+  reserved "has_problem";
   // Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
   // unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.
   ProblemSeverity problem_severity = 19;

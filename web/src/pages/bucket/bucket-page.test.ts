@@ -21,6 +21,37 @@ test("a failing bucket shows its message as a failure and a healthy one only its
 	expect(bucketNotice(undefined)).toBeNull();
 });
 
+test("a multi-region bucket shows a failing region's failure over another region's warning", () => {
+	const warning = {
+		region: "a",
+		status: ResourceStatus.HEALTHY,
+		problemSeverity: ProblemSeverity.WARNING,
+		message: "writes paused",
+		detail: "",
+	};
+	const down = {
+		region: "b",
+		status: ResourceStatus.UNAVAILABLE,
+		problemSeverity: ProblemSeverity.ERROR,
+		message: "down",
+		detail: "",
+	};
+	const environment = (status: ResourceStatus, regions: (typeof warning)[]) =>
+		create(EnvironmentStatusSchema, { status, regions });
+	expect(bucketNotice(environment(ResourceStatus.DEGRADED, [warning, down]))).toEqual({
+		tone: "bad",
+		message: "down",
+		detail: "",
+	});
+	expect(
+		bucketNotice(environment(ResourceStatus.HEALTHY, [{ ...down, status: ResourceStatus.HEALTHY }, warning])),
+	).toEqual({
+		tone: "warn",
+		message: "writes paused",
+		detail: "",
+	});
+});
+
 test("a day is Today within the current day and a date otherwise", () => {
 	const now = Date.UTC(2026, 8, 2, 12);
 	expect(dayLabel(now - 1000, now, pref)).toBe("Today");
