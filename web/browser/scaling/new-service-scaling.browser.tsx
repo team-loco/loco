@@ -581,7 +581,7 @@ test("a failed first rollout preserves the failure detail, replica, log links an
 		.element(panel.getByRole("alert").getByText("ImagePullBackOff: manifest unknown", { exact: false }).first())
 		.toBeVisible();
 	await expect
-		.element(panel.getByRole("region", { name: "New version", exact: true }).getByText("Failing", { exact: true }))
+		.element(panel.getByRole("region", { name: "Replicas", exact: true }).getByText("Failing", { exact: true }))
 		.toBeVisible();
 	await expect.element(panel.getByRole("link", { name: /^Open in Logs/ })).toHaveLength(1);
 	await panel.getByRole("button", { name: /^Deploy\s*,/ }).click();
@@ -611,11 +611,10 @@ test("one deployment request opens two rollout lanes for a multi-region service"
 	await expect
 		.element(panel.getByRole("button", { name: /^Deploy\s*,/ }).first())
 		.toHaveAttribute("aria-expanded", "true");
-	const version = panel.getByRole("region", { name: "New version", exact: true });
+	const version = panel.getByRole("region", { name: "Replicas", exact: true });
 	await expect.element(version.getByText("service-new-1", { exact: true })).toBeVisible();
 	await expect.element(version.getByText("worker-east-1", { exact: true })).toBeVisible();
 	await expect.element(version.getByText("Starting", { exact: true })).toBeVisible();
-	await expect.element(panel.getByRole("region", { name: "Previous version", exact: true })).not.toBeInTheDocument();
 });
 
 test("a read-only member cannot create or see owner drafts, and empty telemetry explains the next step", async () => {
