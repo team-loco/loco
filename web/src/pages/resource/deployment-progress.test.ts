@@ -202,7 +202,10 @@ test("elapsed rollout time includes the build and stops when ready or finished",
 	expect(deploymentElapsedMs({ ...ready, status: DeploymentStatus.DEPLOYING }, 20000)).toBe(17000);
 	expect(
 		deploymentElapsedMs({ ...ready, status: DeploymentStatus.FAILED, completedAt: timestampFromMs(18000) }, 20000),
-	).toBe(10000);
+	).toBe(15000);
+	expect(
+		deploymentElapsedMs({ ...ready, status: DeploymentStatus.CRASHED, updatedAt: timestampFromMs(19000) }, 20000),
+	).toBe(16000);
 	expect(
 		deploymentElapsedMs({ ...pending, status: DeploymentStatus.CRASHED, updatedAt: timestampFromMs(9000) }, 20000),
 	).toBe(6000);
