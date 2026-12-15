@@ -20,23 +20,6 @@ export const RUNTIME_EVENT_TYPES = ["resource.degraded", "resource.recovered"];
 /** The events the Activity drawer lists for the resources: runtime alerts and new deployments, a scale's included. */
 export const ACTIVITY_EVENT_TYPES = [...RUNTIME_EVENT_TYPES, "deployment.created"];
 
-/** Types the API records with an environment, so ListEvents can filter them by one. */
-export const ENVIRONMENT_EVENT_TYPES = [
-	...RUNTIME_EVENT_TYPES,
-	"deployment.created",
-	"build.created",
-	"build.started",
-	"build.succeeded",
-	"build.failed",
-	"build.canceled",
-	"deployment.ready",
-	"deployment.failed",
-	"deployment.crashed",
-	"deployment.canceled",
-	"job.run.failed",
-	"job.run.missed",
-];
-
 export function runtimeEvent(event: Event): RuntimeEvent {
 	const field = (key: string): string => {
 		const value = event.data?.[key];
@@ -55,15 +38,4 @@ export function runtimeEvent(event: Event): RuntimeEvent {
 		environmentId: event.environmentId || field("environmentId"),
 		timestamp: event.occurredAt,
 	};
-}
-
-/** Unknown build origins belong only to unfiltered history. */
-export function eventInEnvironment(
-	event: Pick<RuntimeEvent, "type" | "environmentId">,
-	environmentId: string,
-): boolean {
-	return (
-		event.environmentId === environmentId ||
-		(event.environmentId === "" && !ENVIRONMENT_EVENT_TYPES.includes(event.type))
-	);
 }

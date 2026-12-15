@@ -29,7 +29,7 @@ import { formatTotal, pageTokensParser, pagingParsers, tokenPageLabel, tokenPage
 import { resolveWindow } from "@/lib/obs-time";
 import { newResourcePath } from "@/lib/routes";
 import { formatRelative, msToTimestamp } from "@/lib/time";
-import { ENVIRONMENT_EVENT_TYPES, eventInEnvironment, runtimeEvent } from "@/lib/runtime-events";
+import { runtimeEvent } from "@/lib/runtime-events";
 
 import { useObs } from "./context";
 import { EventDetail } from "./EventDetail";
@@ -79,16 +79,14 @@ export function EventsView() {
 	if (window.key !== windowKey) setWindow({ key: windowKey, end: Math.max(window.end, nowMs) });
 	const span = resolveWindow(range, window.end);
 	const deploymentId = liveTokens("events", tokens, "deployment")[0]?.value ?? "";
-	// A deployment fixes the scope: its events keep their own environments and types.
+	// A deployment fixes the scope: its events keep their own environments.
 	const followsDeployment = deploymentId !== "";
 	const readEnvironmentId = followsDeployment ? "" : (environment?.id ?? "");
-	const types = followsDeployment ? [] : ENVIRONMENT_EVENT_TYPES;
 	const base = {
 		orgId,
 		workspaceId,
 		deploymentId,
 		environmentId: readEnvironmentId,
-		types,
 		readableResources: true,
 		startTime: msToTimestamp(span.from),
 		...(range.kind === "absolute" ? { endTime: msToTimestamp(span.to) } : {}),
@@ -108,7 +106,6 @@ export function EventsView() {
 		orgId,
 		workspaceId,
 		deploymentId,
-		types,
 		startTime: span.from,
 		endTime: range.kind === "absolute" ? span.to : undefined,
 		initialCursor,
@@ -135,7 +132,7 @@ export function EventsView() {
 			resourceId: e.resourceId,
 			resourceName: e.resourceSlug,
 		}))
-		.filter((e) => followsDeployment || eventInEnvironment(e, environment?.id ?? ""))
+		.filter((e) => followsDeployment || e.environmentId === environment?.id)
 		.map(eventItem);
 	const error = useHeldError(page.query.error ?? facets.error, page.query.isFetching || facets.isFetching);
 	const refetch = async () => await Promise.all([page.query.refetch(), facets.refetch()]);
@@ -332,7 +329,6 @@ function useEventStream({
 	orgId,
 	workspaceId,
 	deploymentId,
-	types,
 	environmentId,
 	filter,
 	startTime,
@@ -344,7 +340,6 @@ function useEventStream({
 	orgId: string;
 	workspaceId: string;
 	deploymentId: string;
-	types: string[];
 	environmentId: string;
 	filter: MessageInitShape<typeof EventFilterSchema>;
 	startTime: number;
@@ -379,7 +374,6 @@ function useEventStream({
 			workspaceId,
 			deploymentId,
 			environmentId,
-			types,
 			readableResources: true,
 			...bounds,
 		},
@@ -404,7 +398,6 @@ function useEventStream({
 			deploymentId,
 			environmentId,
 			filter,
-			types,
 			readableResources: true,
 			...bounds,
 			pageSize: 1,
