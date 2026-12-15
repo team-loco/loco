@@ -430,7 +430,7 @@ func TestShutdownDetailNamesTheExitRelativeToTheDrain(t *testing.T) {
 			}}
 			p.Status.ContainerStatuses = []corev1.ContainerStatus{{
 				State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
-					ExitCode:   2,
+					ExitCode:   143,
 					FinishedAt: metav1.NewTime(now.Add(tt.offset)),
 				}},
 			}}
@@ -442,22 +442,46 @@ func TestShutdownDetailNamesTheExitRelativeToTheDrain(t *testing.T) {
 	}
 }
 
-func TestShutdownDetailMentionsNoDrainWhenThePodHadNone(t *testing.T) {
+func TestShutdownDetailOfAPodThatHadNoDrain(t *testing.T) {
+	got := shutdownDetail(t, 143, false)
+	if got != "" {
+		t.Fatalf("detail=%q, want none", got)
+	}
+}
+
+func TestShutdownDetailNamesTheExitCodeOfAPodThatExitedOnItsOwn(t *testing.T) {
+	for _, drained := range []bool{false, true} {
+		if got := shutdownDetail(t, 2, drained); got != "exited with code 2" {
+			t.Fatalf("drained=%t detail=%q, want %q", drained, got, "exited with code 2")
+		}
+	}
+}
+
+func shutdownDetail(t *testing.T, exitCode int32, drained bool) string {
+	t.Helper()
 	now := time.Now()
 	p := &corev1.Pod{}
 	deadline := metav1.NewTime(now.Add(5 * time.Second))
 	p.DeletionTimestamp = &deadline
 	p.DeletionGracePeriodSeconds = new(int64(35))
+	if drained {
+		p.Spec.Containers = []corev1.Container{{
+			Lifecycle: &corev1.Lifecycle{
+				PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: 30}},
+			},
+		}}
+	}
 	p.Status.ContainerStatuses = []corev1.ContainerStatus{{
 		State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
-			ExitCode:   2,
+			ExitCode:   exitCode,
 			FinishedAt: metav1.NewTime(now),
 		}},
 	}}
 	got := replicaState(p, nil, now)
-	if got.State != loco.ReplicaStopped || got.Detail != "" {
-		t.Fatalf("state=%s detail=%q, want Stopped with no detail", got.State, got.Detail)
+	if got.State != loco.ReplicaStopped {
+		t.Fatalf("state=%s, want Stopped", got.State)
 	}
+	return got.Detail
 }
 
 func TestReplicaDetailOmitsReadyConditionText(t *testing.T) {
