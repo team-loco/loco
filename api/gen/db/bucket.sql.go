@@ -164,10 +164,10 @@ func (q *Queries) ListResourceBucketNames(ctx context.Context, resourceIds []uui
 
 const listScopeBuckets = `-- name: ListScopeBuckets :many
 SELECT b.resource_id, b.bucket_name
-FROM buckets b
-JOIN resources r ON r.id = b.resource_id
-WHERE r.workspace_id = $1
-  AND ($2::uuid IS NULL OR b.environment_id = $2)
+FROM environments e
+JOIN buckets b ON b.environment_id = e.id
+WHERE e.workspace_id = $1
+  AND ($2::uuid IS NULL OR e.id = $2)
 `
 
 type ListScopeBucketsParams struct {
@@ -180,7 +180,8 @@ type ListScopeBucketsRow struct {
 	BucketName string    `json:"bucketName"`
 }
 
-// Every bucket in one environment of the workspace, or in every one without it.
+// Every bucket in one environment of the workspace, or in every one without it. A bucket's
+// environment is in its resource's workspace, so the environments lead to the buckets by index.
 func (q *Queries) ListScopeBuckets(ctx context.Context, arg ListScopeBucketsParams) ([]ListScopeBucketsRow, error) {
 	rows, err := q.db.Query(ctx, listScopeBuckets, arg.WorkspaceID, arg.EnvironmentID)
 	if err != nil {

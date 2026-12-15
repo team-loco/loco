@@ -381,7 +381,8 @@ type Querier interface {
 	// cluster that has been deployed and is still live, with its reported ready and desired replica counts. A
 	// placement that was never deployed does not count as running: a deploy cancels it.
 	ListRunningPlacements(ctx context.Context, arg ListRunningPlacementsParams) ([]ListRunningPlacementsRow, error)
-	// Every bucket in one environment of the workspace, or in every one without it.
+	// Every bucket in one environment of the workspace, or in every one without it. A bucket's
+	// environment is in its resource's workspace, so the environments lead to the buckets by index.
 	ListScopeBuckets(ctx context.Context, arg ListScopeBucketsParams) ([]ListScopeBucketsRow, error)
 	ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphertextsParams) ([]ListSecretCiphertextsRow, error)
 	ListSecretSizes(ctx context.Context, environmentID uuid.UUID) ([]ListSecretSizesRow, error)
