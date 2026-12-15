@@ -52,7 +52,7 @@ import { asSeverity, eventItem } from "@/pages/observability/events";
 import { EventBody } from "@/pages/observability/EventBody";
 import { PROBLEM_REASONS, problemLogsHref } from "@/pages/resource/deployment-progress";
 
-import { ActivityButton, ActivityCard, ActivityPanel, EventHeader, useActivityLevel } from "./ActivityShell";
+import { ActivityButton, ActivityCard, ActivityPanel, EventHeader, ShowMore, useActivityLevel } from "./ActivityShell";
 import { type DeployToast, degradedToast, deployToasts } from "./deploy-toasts";
 import { ActivityResourceFilter } from "./ActivityResourceFilter";
 import { useDeployEvents } from "./useDeployEvents";
@@ -346,7 +346,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	// The drawer is open while the page's address carries the activity parameter, whose value names the resource it shows.
 	const [activity, setActivity] = useQueryState(ACTIVITY_PARAM, parseAsString);
 	const open = activity !== null;
-	const [level, setLevel] = useActivityLevel();
+	const [level] = useActivityLevel();
 	const [openedAtMs, setOpenedAtMs] = useState(0);
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const [shown, setShown] = useState(ACTIVITY_PAGE);
@@ -473,7 +473,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	const openChange = (next: boolean) => {
 		if (next) setOpenedAtMs(Date.now());
 		void setActivity(next ? "" : null);
-		if (!next) void setLevel(null);
 	};
 	const pickResource = (slug: string) => {
 		void setActivity(slug, { history: "replace" });
@@ -523,10 +522,6 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 				onOpenChange={openChange}
 				title={shownResource === undefined ? "Workspace activity" : withCode`${shownResource.name} activity`}
 				closeLabel="Close workspace activity"
-				level={level}
-				onLevelChange={(next) => {
-					void setLevel(next, { history: "replace" });
-				}}
 				filter={
 					<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
 				}
@@ -546,17 +541,14 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 					/>
 				))}
 				{hasNextPage && (
-					<li className="flex justify-center">
-						<Button
-							variant="ghost"
-							disabled={isFetchingNextPage}
-							onClick={() => {
-								void fetchNextPage();
-							}}
-						>
-							Show more problems
-						</Button>
-					</li>
+					<ShowMore
+						disabled={isFetchingNextPage}
+						onClick={() => {
+							void fetchNextPage();
+						}}
+					>
+						Show more problems
+					</ShowMore>
 				)}
 				<EventCards
 					workspaceId={activeWorkspaceId}
@@ -575,16 +567,13 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 				/>
 				{finishedShown.slice(0, shown).map(deployCard)}
 				{finishedShown.length > shown && (
-					<li className="flex justify-center">
-						<Button
-							variant="ghost"
-							onClick={() => {
-								setShown(shown + ACTIVITY_PAGE);
-							}}
-						>
-							Show {Math.min(ACTIVITY_PAGE, finishedShown.length - shown)} more
-						</Button>
-					</li>
+					<ShowMore
+						onClick={() => {
+							setShown(shown + ACTIVITY_PAGE);
+						}}
+					>
+						Show {Math.min(ACTIVITY_PAGE, finishedShown.length - shown)} more
+					</ShowMore>
 				)}
 			</ActivityPanel>
 		</>

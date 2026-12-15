@@ -98,14 +98,31 @@ export function ActivityButton({
 	);
 }
 
-/** The drawer: a title, a level filter beside `filter`, and `children` as the cards of its list. */
+/** A list item with a ghost button that loads more cards. */
+export function ShowMore({
+	children,
+	disabled = false,
+	onClick,
+}: {
+	children: ReactNode;
+	disabled?: boolean;
+	onClick: () => void;
+}) {
+	return (
+		<li className="flex justify-center">
+			<Button variant="ghost" disabled={disabled} onClick={onClick}>
+				{children}
+			</Button>
+		</li>
+	);
+}
+
+/** The drawer: a title, a level filter, which it keeps in the address bar and clears on close, beside `filter`, and `children` as the cards of its list. */
 export function ActivityPanel({
 	open,
 	onOpenChange,
 	title,
 	closeLabel,
-	level,
-	onLevelChange,
 	filter,
 	children,
 }: {
@@ -113,13 +130,16 @@ export function ActivityPanel({
 	onOpenChange: (open: boolean) => void;
 	title: ReactNode;
 	closeLabel: string;
-	level: ActivityLevel;
-	onLevelChange: (level: ActivityLevel) => void;
 	filter?: ReactNode;
 	children: ReactNode;
 }) {
+	const [level, setLevel] = useActivityLevel();
+	const change = (next: boolean) => {
+		if (!next) void setLevel(null);
+		onOpenChange(next);
+	};
 	return (
-		<Sheet open={open} onOpenChange={onOpenChange}>
+		<Sheet open={open} onOpenChange={change}>
 			<SheetContent showCloseButton={false}>
 				<SheetHeader>
 					<SheetTitle className="text-[26px] leading-[1.15] tracking-[-0.03em]">{title}</SheetTitle>
@@ -131,7 +151,7 @@ export function ActivityPanel({
 									size="icon-sm"
 									aria-label={closeLabel}
 									onClick={() => {
-										onOpenChange(false);
+										change(false);
 									}}
 									className="absolute top-[18px] right-4"
 								/>
@@ -151,7 +171,7 @@ export function ActivityPanel({
 						aria-label="Level"
 						value={[level]}
 						onValueChange={(v: string[]) => {
-							onLevelChange(v[0] === "warn" ? "warn" : "all");
+							void setLevel(v[0] === "warn" ? "warn" : "all", { history: "replace" });
 						}}
 					>
 						<ToggleGroupItem value="all">All</ToggleGroupItem>

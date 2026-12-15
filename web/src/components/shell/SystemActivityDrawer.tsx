@@ -8,7 +8,7 @@ import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
 import { Skeleton } from "@/components/design/Skeleton";
-import { ActivityButton, ActivityCard, ActivityPanel, EventHeader, useActivityLevel } from "./ActivityShell";
+import { ActivityButton, ActivityCard, ActivityPanel, EventHeader, ShowMore, useActivityLevel } from "./ActivityShell";
 import { useNow } from "@/hooks/useNow";
 import { ACTIVITY_PARAM } from "@/lib/routes";
 import { clusterPath } from "@/lib/system";
@@ -21,12 +21,10 @@ import { useFleet } from "@/pages/system/shared";
 const PAGE_SIZE = 50;
 const POLL_MS = 15_000;
 const CLOCK_TICK_MS = 60_000;
-const CLUSTER_PRODUCERS = new Set(["agent", "builder", "controller"]);
 
-/** The cluster an event concerns: the cluster it is about, or the one whose agent, builder or controller reported it. */
+/** The cluster an event concerns: the cluster it is about, or the one that reported it; empty for the API and the scheduler. */
 function eventClusterId(event: Event): string {
-	if (event.subjectType === "cluster") return event.subjectId;
-	return CLUSTER_PRODUCERS.has(event.producer?.type ?? "") ? (event.producer?.id ?? "") : "";
+	return event.subjectType === "cluster" ? event.subjectId : (event.producer?.id ?? "");
 }
 
 /** The cards of the open drawer; it mounts, and reads events, clusters and the clock, only while the drawer is open. */
@@ -105,17 +103,14 @@ function SystemEvents() {
 				);
 			})}
 			{hasNextPage && (
-				<li className="flex justify-center">
-					<Button
-						variant="ghost"
-						disabled={isFetchingNextPage}
-						onClick={() => {
-							void fetchNextPage();
-						}}
-					>
-						Show more
-					</Button>
-				</li>
+				<ShowMore
+					disabled={isFetchingNextPage}
+					onClick={() => {
+						void fetchNextPage();
+					}}
+				>
+					Show more
+				</ShowMore>
 			)}
 		</>
 	);
@@ -124,7 +119,6 @@ function SystemEvents() {
 /** The System area's activity drawer: the events of every organization and of the installation, newest first. */
 export function SystemActivityDrawer() {
 	const [activity, setActivity] = useQueryState(ACTIVITY_PARAM, parseAsString);
-	const [level, setLevel] = useActivityLevel();
 	const open = activity !== null;
 	return (
 		<>
@@ -139,14 +133,9 @@ export function SystemActivityDrawer() {
 				open={open}
 				onOpenChange={(next) => {
 					void setActivity(next ? "" : null);
-					if (!next) void setLevel(null);
 				}}
 				title="System activity"
 				closeLabel="Close system activity"
-				level={level}
-				onLevelChange={(next) => {
-					void setLevel(next, { history: "replace" });
-				}}
 			>
 				<SystemEvents />
 			</ActivityPanel>
