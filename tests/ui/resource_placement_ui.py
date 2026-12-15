@@ -223,7 +223,7 @@ with session(out) as browser:
         state,
         "UPDATE cluster_heartbeats SET last_heartbeat=NOW()-INTERVAL '1 day' FROM clusters WHERE id=cluster_id AND region='us-ca-1';",
     )
-    page.reload()
+    page.goto(page.url.replace("group=network", "group=compute"))
     expect(east).to_be_enabled()
     expect(east).to_contain_text("Offline")
     east.click()
