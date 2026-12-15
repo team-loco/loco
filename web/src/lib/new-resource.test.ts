@@ -22,7 +22,6 @@ import {
 	portRangeError,
 	servedDomains,
 	validateForm,
-	sameEntries,
 	type EnvRow,
 	type NewResourceForm,
 } from "./new-resource";
@@ -207,13 +206,6 @@ test("apiFieldError maps a validation violation to the field it names", () => {
 test("commandSummary joins the entries or names the image default", () => {
 	expect(commandSummary({ command: [], args: [] })).toBe("Image default");
 	expect(commandSummary({ command: ["/http-echo"], args: ["-text=hi"] })).toBe("/http-echo -text=hi");
-});
-
-test("sameEntries compares entries by position", () => {
-	expect(sameEntries([], [])).toBe(true);
-	expect(sameEntries(["-c", ""], ["-c", ""])).toBe(true);
-	expect(sameEntries(["-c", ""], ["-c"])).toBe(false);
-	expect(sameEntries(["a", "b"], ["b", "a"])).toBe(false);
 });
 
 test("imageError asks for an image reference before the drawer opens", () => {

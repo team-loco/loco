@@ -29,7 +29,7 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
 import { getErrorMessage } from "@/lib/error-handler";
-import { envError, envVars, imageError, sameEntries, type EnvRow } from "@/lib/new-resource";
+import { envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -265,8 +265,8 @@ export function JobSettingsView({
 							value: {
 								build: source,
 								env: mergeVars(fresh.env, base.vars, form.vars),
-								command: sameEntries(form.command, base.command) ? (version?.command ?? []) : form.command,
-								args: sameEntries(form.args, base.args) ? (version?.args ?? []) : form.args,
+								command: form.command,
+								args: form.args,
 							},
 						},
 					},

@@ -10,6 +10,7 @@ import { page, userEvent } from "vitest/browser";
 import { type Draft } from "@/lib/drafts";
 import { DraftSheet } from "@/pages/resources/NewService";
 import { renderApp } from "../fixture";
+import { addTo } from "../settings/settings-fixture";
 import {
 	ORG,
 	WORKSPACE,
@@ -344,9 +345,9 @@ test("sizing, variables, health and command edits survive closing and remounting
 	await expect.element(page.getByText("Must be below the interval", { exact: true })).not.toBeInTheDocument();
 	await field("Fail after, checks").fill("6");
 	const command = await expand("Start command");
-	await page.getByRole("group", { name: "Arguments", exact: true }).getByRole("button", { name: "Add" }).click();
+	await addTo("Arguments").click();
 	await field("Arguments 1").fill("-text=hello world");
-	await page.getByRole("group", { name: "Arguments", exact: true }).getByRole("button", { name: "Add" }).click();
+	await addTo("Arguments").click();
 	await field("Arguments 2").fill("-listen=:8080");
 	await expect.element(command).toMatchTextContent("-text=hello world -listen=:8080");
 	await expect.element(page.getByText("To production", { exact: true })).toBeVisible();

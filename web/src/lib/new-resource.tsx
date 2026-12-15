@@ -76,11 +76,6 @@ export function commandError(command: readonly string[]): string | null {
 	return command.includes("") ? "A command entry can't be empty" : null;
 }
 
-/** Whether two command or args lists hold the same entries in the same positions. */
-export function sameEntries(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((entry, i) => entry === b[i]);
-}
-
 /** The name an image suggests before any clash is resolved. */
 export function suggestedName(image: string): string {
 	return slug(parseImage(image.trim()).repository);

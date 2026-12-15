@@ -14,6 +14,7 @@ import {
 	discard,
 	saveAndWait,
 	save,
+	addTo,
 } from "./settings-fixture";
 
 const toggle = () => page.getByRole("switch", { name: "Health check", exact: true });
@@ -185,7 +186,7 @@ test("typing preserves description trailing spaces and command newlines", async 
 	await field("Description").click();
 	await userEvent.keyboard("description ");
 	await expect.element(field("Description")).toHaveValue("description ");
-	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
+	await addTo("Command").click();
 	await field("Command 1").click();
 	await userEvent.keyboard("/serve{Enter}");
 	await expect.element(field("Command 1")).toHaveValue("/serve\n");
@@ -209,7 +210,7 @@ test("the resource page keeps settings locked across tabs until its refresh reco
 	await page.getByRole("menuitem", { name: "Edit hostname", exact: true }).click();
 	const hostname = field("Hostname for web.apps.example.test");
 	await expect.element(hostname).toBeEnabled();
-	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
+	await addTo("Command").click();
 	await field("Command 1").fill("/serve");
 	await toggle().click();
 	const reads = fixture.api.requests(ResourceService, "getResource").length;

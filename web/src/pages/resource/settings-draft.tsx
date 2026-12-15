@@ -25,7 +25,6 @@ import {
 	type HealthForm,
 	healthCheckSpec,
 	commandError,
-	sameEntries,
 	healthTimeoutError,
 	portRangeError,
 	scalingError,
@@ -275,6 +274,10 @@ const HEALTH_FIELDS = [
 ] as const;
 
 type HealthErrorKey = (typeof HEALTH_FIELDS)[number][1];
+
+function sameEntries(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((entry, i) => entry === b[i]);
+}
 
 const COMMAND_KEYS = ["command", "args"] as const;
 
