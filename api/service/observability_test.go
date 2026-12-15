@@ -287,12 +287,7 @@ func TestTailLoopEndsTheStreamWhenAPollFails(t *testing.T) {
 	t.Parallel()
 	server := NewObservabilityServer(unreachableClickHouse(t), nil, nil, ObservabilityConfig{})
 	start := time.Now()
-	err := server.tailLoop(
-		t.Context(),
-		tailQuery("", "", time.Now()),
-		chClient.NewTailLogCursor(time.Now()),
-		func(*observabilityv1.TailLogsResponse) error { return nil },
-	)
+	err := tailLoop(t.Context(), logPoll(server), func() error { return nil })
 	if err == nil {
 		t.Fatal("failed poll ended the tail without an error")
 	}
@@ -438,14 +433,30 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 				_, err = stream.Receive()
 				return err
 			},
-			want: "invalid log cursor",
+			want: "invalid tail cursor",
+		},
+		"tail with a trace tail's cursor": {
+			call: func() error {
+				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
+					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
+					Params: &observabilityv1.TailLogsParams{
+						Cursor: chClient.NewTailCursor(chClient.TailTraces, time.Now()).Encode(),
+					},
+				})
+				if err != nil {
+					return err
+				}
+				_, err = stream.Receive()
+				return err
+			},
+			want: "invalid tail cursor",
 		},
 		"tail with a cursor and a start time": {
 			call: func() error {
 				stream, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
 					Scope: &observabilityv1.Scope{WorkspaceId: observabilityTestWorkspace},
 					Params: &observabilityv1.TailLogsParams{
-						Cursor:    chClient.NewTailLogCursor(time.Now()).Encode(),
+						Cursor:    chClient.NewTailCursor(chClient.TailLogs, time.Now()).Encode(),
 						StartTime: start,
 					},
 				})
@@ -500,5 +511,14 @@ func TestGuardrailRejectionsNameTheProblem(t *testing.T) {
 				t.Fatalf("error = %v, want invalid_argument %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// logPoll polls a log tail of every workspace's lines from now on and discards what it reads.
+func logPoll(server *ObservabilityServer) func(context.Context) (int, error) {
+	cursor := chClient.NewTailCursor(chClient.TailLogs, time.Now())
+	return func(ctx context.Context) (int, error) {
+		return server.pollTailLogs(ctx, tailQuery("", "", time.Now()), cursor,
+			func(*observabilityv1.TailLogsResponse) error { return nil })
 	}
 }

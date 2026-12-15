@@ -42,6 +42,9 @@ const (
 	// ObservabilityServiceListTracesProcedure is the procedure name of the ObservabilityService's
 	// ListTraces RPC.
 	ObservabilityServiceListTracesProcedure = "/loco.observability.v1.ObservabilityService/ListTraces"
+	// ObservabilityServiceTailTracesProcedure is the procedure name of the ObservabilityService's
+	// TailTraces RPC.
+	ObservabilityServiceTailTracesProcedure = "/loco.observability.v1.ObservabilityService/TailTraces"
 	// ObservabilityServiceQueryTraceBucketsProcedure is the procedure name of the
 	// ObservabilityService's QueryTraceBuckets RPC.
 	ObservabilityServiceQueryTraceBucketsProcedure = "/loco.observability.v1.ObservabilityService/QueryTraceBuckets"
@@ -93,6 +96,13 @@ var (
 			Procedure:  ObservabilityServiceListTracesProcedure,
 		}
 	})
+	observabilityServiceTailTracesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeServer,
+			Schema:     v1.File_loco_observability_v1_observability_proto.Services().ByName("ObservabilityService").Methods().ByName("TailTraces"),
+			Procedure:  ObservabilityServiceTailTracesProcedure,
+		}
+	})
 	observabilityServiceQueryTraceBucketsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -122,6 +132,9 @@ type ObservabilityServiceClient interface {
 	// On-demand HTTP path statistics from gateway access logs, for one resource.
 	QueryRequestMetrics(context.Context, *v1.QueryRequestMetricsRequest) (*v1.QueryRequestMetricsResponse, error)
 	ListTraces(context.Context, *v1.ListTracesRequest) (*v1.ListTracesResponse, error)
+	// TailTraces streams the traces of the scope as they arrive, in batches, each with a cursor to
+	// resume from.
+	TailTraces(context.Context, *v1.TailTracesRequest) (ObservabilityServiceTailTracesClientStream, error)
 	// QueryTraceBuckets counts the traces ListTraces would return for the same scope and query,
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
@@ -156,6 +169,27 @@ func (s ObservabilityServiceTailLogsClientStream) Close() error {
 	return s.stream.Close()
 }
 
+// ObservabilityServiceTailTracesClientStream is the client stream for the ObservabilityService's
+// TailTraces RPC.
+type ObservabilityServiceTailTracesClientStream struct {
+	stream connect.ClientStream
+}
+
+// Receive returns the next response message from the server.
+func (s ObservabilityServiceTailTracesClientStream) Receive() (*v1.TailTracesResponse, error) {
+	var res v1.TailTracesResponse
+	if err := s.stream.Receive(&res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
+// stream abandoned before io.EOF.
+func (s ObservabilityServiceTailTracesClientStream) Close() error {
+	return s.stream.Close()
+}
+
 // ObservabilityServiceHandler is an implementation of the
 // loco.observability.v1.ObservabilityService service.
 type ObservabilityServiceHandler interface {
@@ -169,6 +203,9 @@ type ObservabilityServiceHandler interface {
 	// On-demand HTTP path statistics from gateway access logs, for one resource.
 	QueryRequestMetrics(context.Context, *v1.QueryRequestMetricsRequest) (*v1.QueryRequestMetricsResponse, error)
 	ListTraces(context.Context, *v1.ListTracesRequest) (*v1.ListTracesResponse, error)
+	// TailTraces streams the traces of the scope as they arrive, in batches, each with a cursor to
+	// resume from.
+	TailTraces(context.Context, *v1.TailTracesRequest, ObservabilityServiceTailTracesServerStream) error
 	// QueryTraceBuckets counts the traces ListTraces would return for the same scope and query,
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
@@ -186,6 +223,7 @@ func RegisterObservabilityServiceHandler(server *connect.Server, svc Observabili
 		connect.Method{Spec: observabilityServiceQueryMetricsSpec(), Handler: adapter.queryMetrics},
 		connect.Method{Spec: observabilityServiceQueryRequestMetricsSpec(), Handler: adapter.queryRequestMetrics},
 		connect.Method{Spec: observabilityServiceListTracesSpec(), Handler: adapter.listTraces},
+		connect.Method{Spec: observabilityServiceTailTracesSpec(), Handler: adapter.tailTraces},
 		connect.Method{Spec: observabilityServiceQueryTraceBucketsSpec(), Handler: adapter.queryTraceBuckets},
 		connect.Method{Spec: observabilityServiceGetTraceSpec(), Handler: adapter.getTrace},
 	)
@@ -204,6 +242,22 @@ func (s ObservabilityServiceTailLogsServerStream) SendHeaders() error {
 
 // Send sends a response message to the client.
 func (s ObservabilityServiceTailLogsServerStream) Send(res *v1.TailLogsResponse) error {
+	return s.stream.Send(res)
+}
+
+// ObservabilityServiceTailTracesServerStream is the server stream for the ObservabilityService's
+// TailTraces RPC.
+type ObservabilityServiceTailTracesServerStream struct {
+	stream connect.ServerStream
+}
+
+// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
+func (s ObservabilityServiceTailTracesServerStream) SendHeaders() error {
+	return s.stream.SendHeaders()
+}
+
+// Send sends a response message to the client.
+func (s ObservabilityServiceTailTracesServerStream) Send(res *v1.TailTracesResponse) error {
 	return s.stream.Send(res)
 }
 
@@ -232,6 +286,10 @@ func (UnimplementedObservabilityServiceHandler) QueryRequestMetrics(context.Cont
 
 func (UnimplementedObservabilityServiceHandler) ListTraces(context.Context, *v1.ListTracesRequest) (*v1.ListTracesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.ListTraces is not implemented")
+}
+
+func (UnimplementedObservabilityServiceHandler) TailTraces(context.Context, *v1.TailTracesRequest, ObservabilityServiceTailTracesServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.TailTraces is not implemented")
 }
 
 func (UnimplementedObservabilityServiceHandler) QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error) {
@@ -292,6 +350,14 @@ func (c *observabilityServiceClient) ListTraces(ctx context.Context, req *v1.Lis
 		return nil, err
 	}
 	return &res, nil
+}
+
+func (c *observabilityServiceClient) TailTraces(ctx context.Context, req *v1.TailTracesRequest) (ObservabilityServiceTailTracesClientStream, error) {
+	stream, err := c.client.CallServerStream(ctx, observabilityServiceTailTracesSpec(), req)
+	if err != nil {
+		return ObservabilityServiceTailTracesClientStream{}, err
+	}
+	return ObservabilityServiceTailTracesClientStream{stream: stream}, nil
 }
 
 func (c *observabilityServiceClient) QueryTraceBuckets(ctx context.Context, req *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error) {
@@ -378,6 +444,14 @@ func (h observabilityServiceHandler) listTraces(ctx context.Context, _ connect.S
 		return err
 	}
 	return stream.Send(res)
+}
+
+func (h observabilityServiceHandler) tailTraces(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.TailTracesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	return h.svc.TailTraces(ctx, &req, ObservabilityServiceTailTracesServerStream{stream: stream})
 }
 
 func (h observabilityServiceHandler) queryTraceBuckets(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {

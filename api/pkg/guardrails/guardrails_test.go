@@ -42,11 +42,11 @@ func tailRequest(now time.Time, change func(*observabilityv1.TailLogsRequest)) e
 	change(req)
 	return validated(
 		req,
-		func() error { return ValidateTailRequest(req, now) },
+		func() error { return ValidateTail(req.GetScope(), req.GetParams().GetStartTime(), now) },
 	)
 }
 
-func TestValidateTailRequestChecksStartTime(t *testing.T) {
+func TestValidateTailChecksStartTime(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	since := func(at *timestamppb.Timestamp) func(*observabilityv1.TailLogsRequest) {
 		return func(r *observabilityv1.TailLogsRequest) { r.Params.StartTime = at }
@@ -215,9 +215,10 @@ func validateEveryQuery(workspace, environment string, resources []string) map[s
 		},
 		Scope: traces.GetScope(),
 	}
+	validateTail := func() error { return ValidateTail(tail.GetScope(), tail.GetParams().GetStartTime(), now) }
 	return map[string]error{
 		"logs":      validated(logs, func() error { return ValidateLogsRequest(logs) }),
-		"tail":      validated(tail, func() error { return ValidateTailRequest(tail, now) }),
+		"tail":      validated(tail, validateTail),
 		"metrics":   validated(metrics, func() error { return ValidateMetricsRequest(metrics) }),
 		"traces":    validated(traces, func() error { return ValidateListTracesRequest(traces) }),
 		"get trace": validated(getTrace, func() error { return ValidateScope(getTrace.GetScope()) }),

@@ -2069,6 +2069,137 @@ func (x *ListTracesParams) GetIncludeAttributeKeys() bool {
 	return false
 }
 
+// TailTracesRequest names the traces TailTraces follows.
+type TailTracesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *Scope                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Trace query, as in ListTracesParams. A trace is checked against it once, when it is sent.
+	Query string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
+	// The earliest span to read; empty starts shortly before the call.
+	StartTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	// A TailTracesResponse cursor from a tail of the same scope and query: the tail sends only the
+	// traces after it, from that tail's start.
+	Cursor        string `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TailTracesRequest) Reset() {
+	*x = TailTracesRequest{}
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TailTracesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TailTracesRequest) ProtoMessage() {}
+
+func (x *TailTracesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TailTracesRequest.ProtoReflect.Descriptor instead.
+func (*TailTracesRequest) Descriptor() ([]byte, []int) {
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *TailTracesRequest) GetScope() *Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *TailTracesRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *TailTracesRequest) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *TailTracesRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+// TailTracesResponse is one batch of a trace tail. A batch with no summaries says the tail is still
+// open.
+type TailTracesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Traces whose first span was stored since the previous batch, oldest first. Each trace is sent
+	// once, about 5 seconds after its first span is stored, with the spans stored by then; spans that
+	// arrive later do not send it again.
+	Summaries []*TraceSummary `protobuf:"bytes,1,rep,name=summaries,proto3" json:"summaries,omitempty"`
+	// Names every trace sent so far; a TailTraces call given it resumes after them.
+	Cursor        string `protobuf:"bytes,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TailTracesResponse) Reset() {
+	*x = TailTracesResponse{}
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TailTracesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TailTracesResponse) ProtoMessage() {}
+
+func (x *TailTracesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TailTracesResponse.ProtoReflect.Descriptor instead.
+func (*TailTracesResponse) Descriptor() ([]byte, []int) {
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *TailTracesResponse) GetSummaries() []*TraceSummary {
+	if x != nil {
+		return x.Summaries
+	}
+	return nil
+}
+
+func (x *TailTracesResponse) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
 type ListTracesResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Summaries []*TraceSummary        `protobuf:"bytes,1,rep,name=summaries,proto3" json:"summaries,omitempty"`
@@ -2082,7 +2213,7 @@ type ListTracesResponse struct {
 
 func (x *ListTracesResponse) Reset() {
 	*x = ListTracesResponse{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[23]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2094,7 +2225,7 @@ func (x *ListTracesResponse) String() string {
 func (*ListTracesResponse) ProtoMessage() {}
 
 func (x *ListTracesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[23]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2107,7 +2238,7 @@ func (x *ListTracesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTracesResponse.ProtoReflect.Descriptor instead.
 func (*ListTracesResponse) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{23}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListTracesResponse) GetSummaries() []*TraceSummary {
@@ -2141,7 +2272,7 @@ type QueryTraceBucketsRequest struct {
 
 func (x *QueryTraceBucketsRequest) Reset() {
 	*x = QueryTraceBucketsRequest{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[24]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2153,7 +2284,7 @@ func (x *QueryTraceBucketsRequest) String() string {
 func (*QueryTraceBucketsRequest) ProtoMessage() {}
 
 func (x *QueryTraceBucketsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[24]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2166,7 +2297,7 @@ func (x *QueryTraceBucketsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryTraceBucketsRequest.ProtoReflect.Descriptor instead.
 func (*QueryTraceBucketsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{24}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *QueryTraceBucketsRequest) GetScope() *Scope {
@@ -2200,7 +2331,7 @@ type QueryTraceBucketsParams struct {
 
 func (x *QueryTraceBucketsParams) Reset() {
 	*x = QueryTraceBucketsParams{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[25]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2212,7 +2343,7 @@ func (x *QueryTraceBucketsParams) String() string {
 func (*QueryTraceBucketsParams) ProtoMessage() {}
 
 func (x *QueryTraceBucketsParams) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[25]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2225,7 +2356,7 @@ func (x *QueryTraceBucketsParams) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryTraceBucketsParams.ProtoReflect.Descriptor instead.
 func (*QueryTraceBucketsParams) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{25}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *QueryTraceBucketsParams) GetStartTime() *timestamppb.Timestamp {
@@ -2269,7 +2400,7 @@ type QueryTraceBucketsResponse struct {
 
 func (x *QueryTraceBucketsResponse) Reset() {
 	*x = QueryTraceBucketsResponse{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[26]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2281,7 +2412,7 @@ func (x *QueryTraceBucketsResponse) String() string {
 func (*QueryTraceBucketsResponse) ProtoMessage() {}
 
 func (x *QueryTraceBucketsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[26]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2294,7 +2425,7 @@ func (x *QueryTraceBucketsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryTraceBucketsResponse.ProtoReflect.Descriptor instead.
 func (*QueryTraceBucketsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{26}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *QueryTraceBucketsResponse) GetBuckets() []*TraceBucket {
@@ -2326,7 +2457,7 @@ type TraceBucket struct {
 
 func (x *TraceBucket) Reset() {
 	*x = TraceBucket{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[27]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2338,7 +2469,7 @@ func (x *TraceBucket) String() string {
 func (*TraceBucket) ProtoMessage() {}
 
 func (x *TraceBucket) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[27]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2351,7 +2482,7 @@ func (x *TraceBucket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceBucket.ProtoReflect.Descriptor instead.
 func (*TraceBucket) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{27}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *TraceBucket) GetStartTime() *timestamppb.Timestamp {
@@ -2399,7 +2530,7 @@ type GetTraceRequest struct {
 
 func (x *GetTraceRequest) Reset() {
 	*x = GetTraceRequest{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[28]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2411,7 +2542,7 @@ func (x *GetTraceRequest) String() string {
 func (*GetTraceRequest) ProtoMessage() {}
 
 func (x *GetTraceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[28]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2424,7 +2555,7 @@ func (x *GetTraceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTraceRequest.ProtoReflect.Descriptor instead.
 func (*GetTraceRequest) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{28}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetTraceRequest) GetScope() *Scope {
@@ -2451,7 +2582,7 @@ type GetTraceParams struct {
 
 func (x *GetTraceParams) Reset() {
 	*x = GetTraceParams{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[29]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2463,7 +2594,7 @@ func (x *GetTraceParams) String() string {
 func (*GetTraceParams) ProtoMessage() {}
 
 func (x *GetTraceParams) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[29]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2476,7 +2607,7 @@ func (x *GetTraceParams) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTraceParams.ProtoReflect.Descriptor instead.
 func (*GetTraceParams) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{29}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetTraceParams) GetTraceId() string {
@@ -2505,7 +2636,7 @@ type GetTraceResponse struct {
 
 func (x *GetTraceResponse) Reset() {
 	*x = GetTraceResponse{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[30]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2517,7 +2648,7 @@ func (x *GetTraceResponse) String() string {
 func (*GetTraceResponse) ProtoMessage() {}
 
 func (x *GetTraceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[30]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2530,7 +2661,7 @@ func (x *GetTraceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTraceResponse.ProtoReflect.Descriptor instead.
 func (*GetTraceResponse) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{30}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetTraceResponse) GetSpans() []*TraceSpan {
@@ -2585,7 +2716,7 @@ type TraceLinkedFrom struct {
 
 func (x *TraceLinkedFrom) Reset() {
 	*x = TraceLinkedFrom{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[31]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2597,7 +2728,7 @@ func (x *TraceLinkedFrom) String() string {
 func (*TraceLinkedFrom) ProtoMessage() {}
 
 func (x *TraceLinkedFrom) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[31]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2610,7 +2741,7 @@ func (x *TraceLinkedFrom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceLinkedFrom.ProtoReflect.Descriptor instead.
 func (*TraceLinkedFrom) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{31}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TraceLinkedFrom) GetTargetSpanId() string {
@@ -2685,7 +2816,7 @@ type TraceLinkTarget struct {
 
 func (x *TraceLinkTarget) Reset() {
 	*x = TraceLinkTarget{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[32]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2697,7 +2828,7 @@ func (x *TraceLinkTarget) String() string {
 func (*TraceLinkTarget) ProtoMessage() {}
 
 func (x *TraceLinkTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[32]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2710,7 +2841,7 @@ func (x *TraceLinkTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceLinkTarget.ProtoReflect.Descriptor instead.
 func (*TraceLinkTarget) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{32}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TraceLinkTarget) GetTraceId() string {
@@ -2789,7 +2920,7 @@ type TraceSummary struct {
 
 func (x *TraceSummary) Reset() {
 	*x = TraceSummary{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[33]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2801,7 +2932,7 @@ func (x *TraceSummary) String() string {
 func (*TraceSummary) ProtoMessage() {}
 
 func (x *TraceSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[33]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2814,7 +2945,7 @@ func (x *TraceSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceSummary.ProtoReflect.Descriptor instead.
 func (*TraceSummary) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{33}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *TraceSummary) GetTraceId() string {
@@ -2945,7 +3076,7 @@ type TraceSpan struct {
 
 func (x *TraceSpan) Reset() {
 	*x = TraceSpan{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[34]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2957,7 +3088,7 @@ func (x *TraceSpan) String() string {
 func (*TraceSpan) ProtoMessage() {}
 
 func (x *TraceSpan) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[34]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2970,7 +3101,7 @@ func (x *TraceSpan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceSpan.ProtoReflect.Descriptor instead.
 func (*TraceSpan) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{34}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *TraceSpan) GetTraceId() string {
@@ -3117,7 +3248,7 @@ type TraceSpanEvent struct {
 
 func (x *TraceSpanEvent) Reset() {
 	*x = TraceSpanEvent{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[35]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3129,7 +3260,7 @@ func (x *TraceSpanEvent) String() string {
 func (*TraceSpanEvent) ProtoMessage() {}
 
 func (x *TraceSpanEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[35]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3142,7 +3273,7 @@ func (x *TraceSpanEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceSpanEvent.ProtoReflect.Descriptor instead.
 func (*TraceSpanEvent) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{35}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *TraceSpanEvent) GetName() string {
@@ -3177,7 +3308,7 @@ type TraceSpanLink struct {
 
 func (x *TraceSpanLink) Reset() {
 	*x = TraceSpanLink{}
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[36]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3189,7 +3320,7 @@ func (x *TraceSpanLink) String() string {
 func (*TraceSpanLink) ProtoMessage() {}
 
 func (x *TraceSpanLink) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_observability_v1_observability_proto_msgTypes[36]
+	mi := &file_loco_observability_v1_observability_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3202,7 +3333,7 @@ func (x *TraceSpanLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TraceSpanLink.ProtoReflect.Descriptor instead.
 func (*TraceSpanLink) Descriptor() ([]byte, []int) {
-	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{36}
+	return file_loco_observability_v1_observability_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *TraceSpanLink) GetTraceId() string {
@@ -3407,7 +3538,17 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	" \x03(\tB\x13\xbaH\x10\x92\x01\r\x10 \x18\x01\"\ar\x05\x10\x01(\x80\x02R\rattributeKeys\x124\n" +
 	"\x16include_attribute_keys\x18\v \x01(\bR\x14includeAttributeKeys:\xa7\x02\xbaH\xa3\x02\x1al\n" +
 	"\x18time_range.start_lte_end\x12.start_time must be before or equal to end_time\x1a this.start_time <= this.end_time\x1a\xb2\x01\n" +
-	"\x18attribute_keys.trace_ids\x128attribute_keys and include_attribute_keys need trace_ids\x1a\\(size(this.attribute_keys) == 0 && !this.include_attribute_keys) || size(this.trace_ids) > 0\"\xa0\x01\n" +
+	"\x18attribute_keys.trace_ids\x128attribute_keys and include_attribute_keys need trace_ids\x1a\\(size(this.attribute_keys) == 0 && !this.include_attribute_keys) || size(this.trace_ids) > 0\"\xc7\x02\n" +
+	"\x11TailTracesRequest\x12:\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1c.loco.observability.v1.ScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12\x1e\n" +
+	"\x05query\x18\x02 \x01(\tB\b\xbaH\x05r\x03(\x80 R\x05query\x129\n" +
+	"\n" +
+	"start_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12!\n" +
+	"\x06cursor\x18\x04 \x01(\tB\t\xbaH\x06r\x04(\x80\x80\bR\x06cursor:x\xbaHu\x1as\n" +
+	"\x1btail_traces.cursor_or_start\x12(cursor and start_time cannot both be set\x1a*this.cursor == '' || !has(this.start_time)\"o\n" +
+	"\x12TailTracesResponse\x12A\n" +
+	"\tsummaries\x18\x01 \x03(\v2#.loco.observability.v1.TraceSummaryR\tsummaries\x12\x16\n" +
+	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"\xa0\x01\n" +
 	"\x12ListTracesResponse\x12A\n" +
 	"\tsummaries\x18\x01 \x03(\v2#.loco.observability.v1.TraceSummaryR\tsummaries\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x04R\n" +
@@ -3573,7 +3714,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\vTraceStatus\x12\x1c\n" +
 	"\x18TRACE_STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fTRACE_STATUS_OK\x10\x01\x12\x16\n" +
-	"\x12TRACE_STATUS_ERROR\x10\x022\xe6\x06\n" +
+	"\x12TRACE_STATUS_ERROR\x10\x022\xcb\a\n" +
 	"\x14ObservabilityService\x12^\n" +
 	"\tQueryLogs\x12'.loco.observability.v1.QueryLogsRequest\x1a(.loco.observability.v1.QueryLogsResponse\x12p\n" +
 	"\x0fQueryLogBuckets\x12-.loco.observability.v1.QueryLogBucketsRequest\x1a..loco.observability.v1.QueryLogBucketsResponse\x12]\n" +
@@ -3581,7 +3722,9 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\fQueryMetrics\x12*.loco.observability.v1.QueryMetricsRequest\x1a+.loco.observability.v1.QueryMetricsResponse\x12|\n" +
 	"\x13QueryRequestMetrics\x121.loco.observability.v1.QueryRequestMetricsRequest\x1a2.loco.observability.v1.QueryRequestMetricsResponse\x12a\n" +
 	"\n" +
-	"ListTraces\x12(.loco.observability.v1.ListTracesRequest\x1a).loco.observability.v1.ListTracesResponse\x12v\n" +
+	"ListTraces\x12(.loco.observability.v1.ListTracesRequest\x1a).loco.observability.v1.ListTracesResponse\x12c\n" +
+	"\n" +
+	"TailTraces\x12(.loco.observability.v1.TailTracesRequest\x1a).loco.observability.v1.TailTracesResponse0\x01\x12v\n" +
 	"\x11QueryTraceBuckets\x12/.loco.observability.v1.QueryTraceBucketsRequest\x1a0.loco.observability.v1.QueryTraceBucketsResponse\x12[\n" +
 	"\bGetTrace\x12&.loco.observability.v1.GetTraceRequest\x1a'.loco.observability.v1.GetTraceResponseBHZFgithub.com/team-loco/loco/gen/go/loco/observability/v1;observabilityv1b\x06proto3"
 
@@ -3598,7 +3741,7 @@ func file_loco_observability_v1_observability_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_observability_v1_observability_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_loco_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_loco_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_loco_observability_v1_observability_proto_goTypes = []any{
 	(LogBucketGroup)(0),                 // 0: loco.observability.v1.LogBucketGroup
 	(LogLevel)(0),                       // 1: loco.observability.v1.LogLevel
@@ -3629,120 +3772,127 @@ var file_loco_observability_v1_observability_proto_goTypes = []any{
 	(*RequestMetricBucket)(nil),         // 26: loco.observability.v1.RequestMetricBucket
 	(*ListTracesRequest)(nil),           // 27: loco.observability.v1.ListTracesRequest
 	(*ListTracesParams)(nil),            // 28: loco.observability.v1.ListTracesParams
-	(*ListTracesResponse)(nil),          // 29: loco.observability.v1.ListTracesResponse
-	(*QueryTraceBucketsRequest)(nil),    // 30: loco.observability.v1.QueryTraceBucketsRequest
-	(*QueryTraceBucketsParams)(nil),     // 31: loco.observability.v1.QueryTraceBucketsParams
-	(*QueryTraceBucketsResponse)(nil),   // 32: loco.observability.v1.QueryTraceBucketsResponse
-	(*TraceBucket)(nil),                 // 33: loco.observability.v1.TraceBucket
-	(*GetTraceRequest)(nil),             // 34: loco.observability.v1.GetTraceRequest
-	(*GetTraceParams)(nil),              // 35: loco.observability.v1.GetTraceParams
-	(*GetTraceResponse)(nil),            // 36: loco.observability.v1.GetTraceResponse
-	(*TraceLinkedFrom)(nil),             // 37: loco.observability.v1.TraceLinkedFrom
-	(*TraceLinkTarget)(nil),             // 38: loco.observability.v1.TraceLinkTarget
-	(*TraceSummary)(nil),                // 39: loco.observability.v1.TraceSummary
-	(*TraceSpan)(nil),                   // 40: loco.observability.v1.TraceSpan
-	(*TraceSpanEvent)(nil),              // 41: loco.observability.v1.TraceSpanEvent
-	(*TraceSpanLink)(nil),               // 42: loco.observability.v1.TraceSpanLink
-	nil,                                 // 43: loco.observability.v1.LogEntry.ResourceAttributesEntry
-	nil,                                 // 44: loco.observability.v1.LogEntry.LogAttributesEntry
-	nil,                                 // 45: loco.observability.v1.QueryMetricsParams.AttributesEntry
-	nil,                                 // 46: loco.observability.v1.MetricSeries.LabelsEntry
-	nil,                                 // 47: loco.observability.v1.TraceSummary.AttributesEntry
-	nil,                                 // 48: loco.observability.v1.TraceSpan.ResourceAttributesEntry
-	nil,                                 // 49: loco.observability.v1.TraceSpan.SpanAttributesEntry
-	nil,                                 // 50: loco.observability.v1.TraceSpanEvent.AttributesEntry
-	nil,                                 // 51: loco.observability.v1.TraceSpanLink.AttributesEntry
-	(*timestamppb.Timestamp)(nil),       // 52: google.protobuf.Timestamp
+	(*TailTracesRequest)(nil),           // 29: loco.observability.v1.TailTracesRequest
+	(*TailTracesResponse)(nil),          // 30: loco.observability.v1.TailTracesResponse
+	(*ListTracesResponse)(nil),          // 31: loco.observability.v1.ListTracesResponse
+	(*QueryTraceBucketsRequest)(nil),    // 32: loco.observability.v1.QueryTraceBucketsRequest
+	(*QueryTraceBucketsParams)(nil),     // 33: loco.observability.v1.QueryTraceBucketsParams
+	(*QueryTraceBucketsResponse)(nil),   // 34: loco.observability.v1.QueryTraceBucketsResponse
+	(*TraceBucket)(nil),                 // 35: loco.observability.v1.TraceBucket
+	(*GetTraceRequest)(nil),             // 36: loco.observability.v1.GetTraceRequest
+	(*GetTraceParams)(nil),              // 37: loco.observability.v1.GetTraceParams
+	(*GetTraceResponse)(nil),            // 38: loco.observability.v1.GetTraceResponse
+	(*TraceLinkedFrom)(nil),             // 39: loco.observability.v1.TraceLinkedFrom
+	(*TraceLinkTarget)(nil),             // 40: loco.observability.v1.TraceLinkTarget
+	(*TraceSummary)(nil),                // 41: loco.observability.v1.TraceSummary
+	(*TraceSpan)(nil),                   // 42: loco.observability.v1.TraceSpan
+	(*TraceSpanEvent)(nil),              // 43: loco.observability.v1.TraceSpanEvent
+	(*TraceSpanLink)(nil),               // 44: loco.observability.v1.TraceSpanLink
+	nil,                                 // 45: loco.observability.v1.LogEntry.ResourceAttributesEntry
+	nil,                                 // 46: loco.observability.v1.LogEntry.LogAttributesEntry
+	nil,                                 // 47: loco.observability.v1.QueryMetricsParams.AttributesEntry
+	nil,                                 // 48: loco.observability.v1.MetricSeries.LabelsEntry
+	nil,                                 // 49: loco.observability.v1.TraceSummary.AttributesEntry
+	nil,                                 // 50: loco.observability.v1.TraceSpan.ResourceAttributesEntry
+	nil,                                 // 51: loco.observability.v1.TraceSpan.SpanAttributesEntry
+	nil,                                 // 52: loco.observability.v1.TraceSpanEvent.AttributesEntry
+	nil,                                 // 53: loco.observability.v1.TraceSpanLink.AttributesEntry
+	(*timestamppb.Timestamp)(nil),       // 54: google.protobuf.Timestamp
 }
 var file_loco_observability_v1_observability_proto_depIdxs = []int32{
 	6,  // 0: loco.observability.v1.QueryLogBucketsRequest.scope:type_name -> loco.observability.v1.Scope
 	8,  // 1: loco.observability.v1.QueryLogBucketsRequest.params:type_name -> loco.observability.v1.QueryLogBucketsParams
-	52, // 2: loco.observability.v1.QueryLogBucketsParams.start_time:type_name -> google.protobuf.Timestamp
-	52, // 3: loco.observability.v1.QueryLogBucketsParams.end_time:type_name -> google.protobuf.Timestamp
+	54, // 2: loco.observability.v1.QueryLogBucketsParams.start_time:type_name -> google.protobuf.Timestamp
+	54, // 3: loco.observability.v1.QueryLogBucketsParams.end_time:type_name -> google.protobuf.Timestamp
 	0,  // 4: loco.observability.v1.QueryLogBucketsParams.group_by:type_name -> loco.observability.v1.LogBucketGroup
 	10, // 5: loco.observability.v1.QueryLogBucketsResponse.buckets:type_name -> loco.observability.v1.LogBucket
-	52, // 6: loco.observability.v1.LogBucket.start_time:type_name -> google.protobuf.Timestamp
+	54, // 6: loco.observability.v1.LogBucket.start_time:type_name -> google.protobuf.Timestamp
 	1,  // 7: loco.observability.v1.LogBucket.level:type_name -> loco.observability.v1.LogLevel
 	6,  // 8: loco.observability.v1.QueryLogsRequest.scope:type_name -> loco.observability.v1.Scope
 	12, // 9: loco.observability.v1.QueryLogsRequest.params:type_name -> loco.observability.v1.QueryLogsParams
-	52, // 10: loco.observability.v1.QueryLogsParams.start_time:type_name -> google.protobuf.Timestamp
-	52, // 11: loco.observability.v1.QueryLogsParams.end_time:type_name -> google.protobuf.Timestamp
+	54, // 10: loco.observability.v1.QueryLogsParams.start_time:type_name -> google.protobuf.Timestamp
+	54, // 11: loco.observability.v1.QueryLogsParams.end_time:type_name -> google.protobuf.Timestamp
 	2,  // 12: loco.observability.v1.QueryLogsParams.order:type_name -> loco.observability.v1.LogOrder
 	14, // 13: loco.observability.v1.QueryLogsResponse.entries:type_name -> loco.observability.v1.LogEntry
-	52, // 14: loco.observability.v1.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
+	54, // 14: loco.observability.v1.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
 	1,  // 15: loco.observability.v1.LogEntry.level:type_name -> loco.observability.v1.LogLevel
-	43, // 16: loco.observability.v1.LogEntry.resource_attributes:type_name -> loco.observability.v1.LogEntry.ResourceAttributesEntry
-	44, // 17: loco.observability.v1.LogEntry.log_attributes:type_name -> loco.observability.v1.LogEntry.LogAttributesEntry
+	45, // 16: loco.observability.v1.LogEntry.resource_attributes:type_name -> loco.observability.v1.LogEntry.ResourceAttributesEntry
+	46, // 17: loco.observability.v1.LogEntry.log_attributes:type_name -> loco.observability.v1.LogEntry.LogAttributesEntry
 	6,  // 18: loco.observability.v1.TailLogsRequest.scope:type_name -> loco.observability.v1.Scope
 	16, // 19: loco.observability.v1.TailLogsRequest.params:type_name -> loco.observability.v1.TailLogsParams
-	52, // 20: loco.observability.v1.TailLogsParams.start_time:type_name -> google.protobuf.Timestamp
+	54, // 20: loco.observability.v1.TailLogsParams.start_time:type_name -> google.protobuf.Timestamp
 	14, // 21: loco.observability.v1.TailLogsResponse.entries:type_name -> loco.observability.v1.LogEntry
 	6,  // 22: loco.observability.v1.QueryMetricsRequest.scope:type_name -> loco.observability.v1.Scope
 	19, // 23: loco.observability.v1.QueryMetricsRequest.params:type_name -> loco.observability.v1.QueryMetricsParams
-	52, // 24: loco.observability.v1.QueryMetricsParams.start_time:type_name -> google.protobuf.Timestamp
-	52, // 25: loco.observability.v1.QueryMetricsParams.end_time:type_name -> google.protobuf.Timestamp
-	45, // 26: loco.observability.v1.QueryMetricsParams.attributes:type_name -> loco.observability.v1.QueryMetricsParams.AttributesEntry
+	54, // 24: loco.observability.v1.QueryMetricsParams.start_time:type_name -> google.protobuf.Timestamp
+	54, // 25: loco.observability.v1.QueryMetricsParams.end_time:type_name -> google.protobuf.Timestamp
+	47, // 26: loco.observability.v1.QueryMetricsParams.attributes:type_name -> loco.observability.v1.QueryMetricsParams.AttributesEntry
 	20, // 27: loco.observability.v1.QueryMetricsParams.attribute_in:type_name -> loco.observability.v1.AttributeIn
 	22, // 28: loco.observability.v1.QueryMetricsResponse.series:type_name -> loco.observability.v1.MetricSeries
-	46, // 29: loco.observability.v1.MetricSeries.labels:type_name -> loco.observability.v1.MetricSeries.LabelsEntry
+	48, // 29: loco.observability.v1.MetricSeries.labels:type_name -> loco.observability.v1.MetricSeries.LabelsEntry
 	23, // 30: loco.observability.v1.MetricSeries.points:type_name -> loco.observability.v1.MetricPoint
-	52, // 31: loco.observability.v1.MetricPoint.timestamp:type_name -> google.protobuf.Timestamp
-	52, // 32: loco.observability.v1.QueryRequestMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
-	52, // 33: loco.observability.v1.QueryRequestMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
+	54, // 31: loco.observability.v1.MetricPoint.timestamp:type_name -> google.protobuf.Timestamp
+	54, // 32: loco.observability.v1.QueryRequestMetricsRequest.start_time:type_name -> google.protobuf.Timestamp
+	54, // 33: loco.observability.v1.QueryRequestMetricsRequest.end_time:type_name -> google.protobuf.Timestamp
 	26, // 34: loco.observability.v1.QueryRequestMetricsResponse.buckets:type_name -> loco.observability.v1.RequestMetricBucket
-	52, // 35: loco.observability.v1.RequestMetricBucket.timestamp:type_name -> google.protobuf.Timestamp
+	54, // 35: loco.observability.v1.RequestMetricBucket.timestamp:type_name -> google.protobuf.Timestamp
 	6,  // 36: loco.observability.v1.ListTracesRequest.scope:type_name -> loco.observability.v1.Scope
 	28, // 37: loco.observability.v1.ListTracesRequest.params:type_name -> loco.observability.v1.ListTracesParams
-	52, // 38: loco.observability.v1.ListTracesParams.start_time:type_name -> google.protobuf.Timestamp
-	52, // 39: loco.observability.v1.ListTracesParams.end_time:type_name -> google.protobuf.Timestamp
+	54, // 38: loco.observability.v1.ListTracesParams.start_time:type_name -> google.protobuf.Timestamp
+	54, // 39: loco.observability.v1.ListTracesParams.end_time:type_name -> google.protobuf.Timestamp
 	4,  // 40: loco.observability.v1.ListTracesParams.order_by:type_name -> loco.observability.v1.TraceOrder
-	39, // 41: loco.observability.v1.ListTracesResponse.summaries:type_name -> loco.observability.v1.TraceSummary
-	6,  // 42: loco.observability.v1.QueryTraceBucketsRequest.scope:type_name -> loco.observability.v1.Scope
-	31, // 43: loco.observability.v1.QueryTraceBucketsRequest.params:type_name -> loco.observability.v1.QueryTraceBucketsParams
-	52, // 44: loco.observability.v1.QueryTraceBucketsParams.start_time:type_name -> google.protobuf.Timestamp
-	52, // 45: loco.observability.v1.QueryTraceBucketsParams.end_time:type_name -> google.protobuf.Timestamp
-	33, // 46: loco.observability.v1.QueryTraceBucketsResponse.buckets:type_name -> loco.observability.v1.TraceBucket
-	33, // 47: loco.observability.v1.QueryTraceBucketsResponse.total:type_name -> loco.observability.v1.TraceBucket
-	52, // 48: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
-	6,  // 49: loco.observability.v1.GetTraceRequest.scope:type_name -> loco.observability.v1.Scope
-	35, // 50: loco.observability.v1.GetTraceRequest.params:type_name -> loco.observability.v1.GetTraceParams
-	40, // 51: loco.observability.v1.GetTraceResponse.spans:type_name -> loco.observability.v1.TraceSpan
-	37, // 52: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceLinkedFrom
-	38, // 53: loco.observability.v1.GetTraceResponse.linked_to:type_name -> loco.observability.v1.TraceLinkTarget
-	52, // 54: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
-	52, // 55: loco.observability.v1.TraceLinkTarget.start_time:type_name -> google.protobuf.Timestamp
-	52, // 56: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
-	5,  // 57: loco.observability.v1.TraceSummary.status:type_name -> loco.observability.v1.TraceStatus
-	47, // 58: loco.observability.v1.TraceSummary.attributes:type_name -> loco.observability.v1.TraceSummary.AttributesEntry
-	52, // 59: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp
-	48, // 60: loco.observability.v1.TraceSpan.resource_attributes:type_name -> loco.observability.v1.TraceSpan.ResourceAttributesEntry
-	49, // 61: loco.observability.v1.TraceSpan.span_attributes:type_name -> loco.observability.v1.TraceSpan.SpanAttributesEntry
-	41, // 62: loco.observability.v1.TraceSpan.events:type_name -> loco.observability.v1.TraceSpanEvent
-	42, // 63: loco.observability.v1.TraceSpan.links:type_name -> loco.observability.v1.TraceSpanLink
-	52, // 64: loco.observability.v1.TraceSpanEvent.timestamp:type_name -> google.protobuf.Timestamp
-	50, // 65: loco.observability.v1.TraceSpanEvent.attributes:type_name -> loco.observability.v1.TraceSpanEvent.AttributesEntry
-	51, // 66: loco.observability.v1.TraceSpanLink.attributes:type_name -> loco.observability.v1.TraceSpanLink.AttributesEntry
-	11, // 67: loco.observability.v1.ObservabilityService.QueryLogs:input_type -> loco.observability.v1.QueryLogsRequest
-	7,  // 68: loco.observability.v1.ObservabilityService.QueryLogBuckets:input_type -> loco.observability.v1.QueryLogBucketsRequest
-	15, // 69: loco.observability.v1.ObservabilityService.TailLogs:input_type -> loco.observability.v1.TailLogsRequest
-	18, // 70: loco.observability.v1.ObservabilityService.QueryMetrics:input_type -> loco.observability.v1.QueryMetricsRequest
-	24, // 71: loco.observability.v1.ObservabilityService.QueryRequestMetrics:input_type -> loco.observability.v1.QueryRequestMetricsRequest
-	27, // 72: loco.observability.v1.ObservabilityService.ListTraces:input_type -> loco.observability.v1.ListTracesRequest
-	30, // 73: loco.observability.v1.ObservabilityService.QueryTraceBuckets:input_type -> loco.observability.v1.QueryTraceBucketsRequest
-	34, // 74: loco.observability.v1.ObservabilityService.GetTrace:input_type -> loco.observability.v1.GetTraceRequest
-	13, // 75: loco.observability.v1.ObservabilityService.QueryLogs:output_type -> loco.observability.v1.QueryLogsResponse
-	9,  // 76: loco.observability.v1.ObservabilityService.QueryLogBuckets:output_type -> loco.observability.v1.QueryLogBucketsResponse
-	17, // 77: loco.observability.v1.ObservabilityService.TailLogs:output_type -> loco.observability.v1.TailLogsResponse
-	21, // 78: loco.observability.v1.ObservabilityService.QueryMetrics:output_type -> loco.observability.v1.QueryMetricsResponse
-	25, // 79: loco.observability.v1.ObservabilityService.QueryRequestMetrics:output_type -> loco.observability.v1.QueryRequestMetricsResponse
-	29, // 80: loco.observability.v1.ObservabilityService.ListTraces:output_type -> loco.observability.v1.ListTracesResponse
-	32, // 81: loco.observability.v1.ObservabilityService.QueryTraceBuckets:output_type -> loco.observability.v1.QueryTraceBucketsResponse
-	36, // 82: loco.observability.v1.ObservabilityService.GetTrace:output_type -> loco.observability.v1.GetTraceResponse
-	75, // [75:83] is the sub-list for method output_type
-	67, // [67:75] is the sub-list for method input_type
-	67, // [67:67] is the sub-list for extension type_name
-	67, // [67:67] is the sub-list for extension extendee
-	0,  // [0:67] is the sub-list for field type_name
+	6,  // 41: loco.observability.v1.TailTracesRequest.scope:type_name -> loco.observability.v1.Scope
+	54, // 42: loco.observability.v1.TailTracesRequest.start_time:type_name -> google.protobuf.Timestamp
+	41, // 43: loco.observability.v1.TailTracesResponse.summaries:type_name -> loco.observability.v1.TraceSummary
+	41, // 44: loco.observability.v1.ListTracesResponse.summaries:type_name -> loco.observability.v1.TraceSummary
+	6,  // 45: loco.observability.v1.QueryTraceBucketsRequest.scope:type_name -> loco.observability.v1.Scope
+	33, // 46: loco.observability.v1.QueryTraceBucketsRequest.params:type_name -> loco.observability.v1.QueryTraceBucketsParams
+	54, // 47: loco.observability.v1.QueryTraceBucketsParams.start_time:type_name -> google.protobuf.Timestamp
+	54, // 48: loco.observability.v1.QueryTraceBucketsParams.end_time:type_name -> google.protobuf.Timestamp
+	35, // 49: loco.observability.v1.QueryTraceBucketsResponse.buckets:type_name -> loco.observability.v1.TraceBucket
+	35, // 50: loco.observability.v1.QueryTraceBucketsResponse.total:type_name -> loco.observability.v1.TraceBucket
+	54, // 51: loco.observability.v1.TraceBucket.start_time:type_name -> google.protobuf.Timestamp
+	6,  // 52: loco.observability.v1.GetTraceRequest.scope:type_name -> loco.observability.v1.Scope
+	37, // 53: loco.observability.v1.GetTraceRequest.params:type_name -> loco.observability.v1.GetTraceParams
+	42, // 54: loco.observability.v1.GetTraceResponse.spans:type_name -> loco.observability.v1.TraceSpan
+	39, // 55: loco.observability.v1.GetTraceResponse.linked_from:type_name -> loco.observability.v1.TraceLinkedFrom
+	40, // 56: loco.observability.v1.GetTraceResponse.linked_to:type_name -> loco.observability.v1.TraceLinkTarget
+	54, // 57: loco.observability.v1.TraceLinkedFrom.start_time:type_name -> google.protobuf.Timestamp
+	54, // 58: loco.observability.v1.TraceLinkTarget.start_time:type_name -> google.protobuf.Timestamp
+	54, // 59: loco.observability.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
+	5,  // 60: loco.observability.v1.TraceSummary.status:type_name -> loco.observability.v1.TraceStatus
+	49, // 61: loco.observability.v1.TraceSummary.attributes:type_name -> loco.observability.v1.TraceSummary.AttributesEntry
+	54, // 62: loco.observability.v1.TraceSpan.start_time:type_name -> google.protobuf.Timestamp
+	50, // 63: loco.observability.v1.TraceSpan.resource_attributes:type_name -> loco.observability.v1.TraceSpan.ResourceAttributesEntry
+	51, // 64: loco.observability.v1.TraceSpan.span_attributes:type_name -> loco.observability.v1.TraceSpan.SpanAttributesEntry
+	43, // 65: loco.observability.v1.TraceSpan.events:type_name -> loco.observability.v1.TraceSpanEvent
+	44, // 66: loco.observability.v1.TraceSpan.links:type_name -> loco.observability.v1.TraceSpanLink
+	54, // 67: loco.observability.v1.TraceSpanEvent.timestamp:type_name -> google.protobuf.Timestamp
+	52, // 68: loco.observability.v1.TraceSpanEvent.attributes:type_name -> loco.observability.v1.TraceSpanEvent.AttributesEntry
+	53, // 69: loco.observability.v1.TraceSpanLink.attributes:type_name -> loco.observability.v1.TraceSpanLink.AttributesEntry
+	11, // 70: loco.observability.v1.ObservabilityService.QueryLogs:input_type -> loco.observability.v1.QueryLogsRequest
+	7,  // 71: loco.observability.v1.ObservabilityService.QueryLogBuckets:input_type -> loco.observability.v1.QueryLogBucketsRequest
+	15, // 72: loco.observability.v1.ObservabilityService.TailLogs:input_type -> loco.observability.v1.TailLogsRequest
+	18, // 73: loco.observability.v1.ObservabilityService.QueryMetrics:input_type -> loco.observability.v1.QueryMetricsRequest
+	24, // 74: loco.observability.v1.ObservabilityService.QueryRequestMetrics:input_type -> loco.observability.v1.QueryRequestMetricsRequest
+	27, // 75: loco.observability.v1.ObservabilityService.ListTraces:input_type -> loco.observability.v1.ListTracesRequest
+	29, // 76: loco.observability.v1.ObservabilityService.TailTraces:input_type -> loco.observability.v1.TailTracesRequest
+	32, // 77: loco.observability.v1.ObservabilityService.QueryTraceBuckets:input_type -> loco.observability.v1.QueryTraceBucketsRequest
+	36, // 78: loco.observability.v1.ObservabilityService.GetTrace:input_type -> loco.observability.v1.GetTraceRequest
+	13, // 79: loco.observability.v1.ObservabilityService.QueryLogs:output_type -> loco.observability.v1.QueryLogsResponse
+	9,  // 80: loco.observability.v1.ObservabilityService.QueryLogBuckets:output_type -> loco.observability.v1.QueryLogBucketsResponse
+	17, // 81: loco.observability.v1.ObservabilityService.TailLogs:output_type -> loco.observability.v1.TailLogsResponse
+	21, // 82: loco.observability.v1.ObservabilityService.QueryMetrics:output_type -> loco.observability.v1.QueryMetricsResponse
+	25, // 83: loco.observability.v1.ObservabilityService.QueryRequestMetrics:output_type -> loco.observability.v1.QueryRequestMetricsResponse
+	31, // 84: loco.observability.v1.ObservabilityService.ListTraces:output_type -> loco.observability.v1.ListTracesResponse
+	30, // 85: loco.observability.v1.ObservabilityService.TailTraces:output_type -> loco.observability.v1.TailTracesResponse
+	34, // 86: loco.observability.v1.ObservabilityService.QueryTraceBuckets:output_type -> loco.observability.v1.QueryTraceBucketsResponse
+	38, // 87: loco.observability.v1.ObservabilityService.GetTrace:output_type -> loco.observability.v1.GetTraceResponse
+	79, // [79:88] is the sub-list for method output_type
+	70, // [70:79] is the sub-list for method input_type
+	70, // [70:70] is the sub-list for extension type_name
+	70, // [70:70] is the sub-list for extension extendee
+	0,  // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_loco_observability_v1_observability_proto_init() }
@@ -3756,7 +3906,7 @@ func file_loco_observability_v1_observability_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_observability_v1_observability_proto_rawDesc), len(file_loco_observability_v1_observability_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   46,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

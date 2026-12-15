@@ -6991,6 +6991,173 @@
         }
       }
     },
+    "/loco.observability.v1.ObservabilityService/TailTraces": {
+      "post": {
+        "tags": [
+          "loco.observability.v1.ObservabilityService"
+        ],
+        "summary": "TailTraces",
+        "description": "TailTraces streams the traces of the scope as they arrive, in batches, each with a cursor to\n resume from.",
+        "operationId": "loco.observability.v1.ObservabilityService.TailTraces",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/connect+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/connect+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/grpc": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/grpc+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/grpc+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/grpc-web": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/grpc-web+proto": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            },
+            "application/grpc-web+json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.TailTracesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/connect+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/connect+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/grpc": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/grpc+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/grpc+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/grpc-web": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/grpc-web+proto": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              },
+              "application/grpc-web+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.TailTracesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.org.v1.OrgService/CreateOrg": {
       "post": {
         "tags": [
@@ -21032,6 +21199,57 @@
         "title": "TailLogsResponse",
         "additionalProperties": false,
         "description": "TailLogsResponse is one batch of a live tail. A batch with no entries says the tail is still open."
+      },
+      "loco.observability.v1.TailTracesRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Trace query, as in ListTracesParams. A trace is checked against it once, when it is sent.\nstring.max_bytes = 4096\n"
+          },
+          "startTime": {
+            "title": "start_time",
+            "description": "The earliest span to read; empty starts shortly before the call.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "description": "A TailTracesResponse cursor from a tail of the same scope and query: the tail sends only the\n traces after it, from that tail's start.\nstring.max_bytes = 131072\n"
+          }
+        },
+        "title": "TailTracesRequest",
+        "required": [
+          "scope"
+        ],
+        "additionalProperties": false,
+        "description": "TailTracesRequest names the traces TailTraces follows.\ntail_traces.cursor_or_start // cursor and start_time cannot both be set\n"
+      },
+      "loco.observability.v1.TailTracesResponse": {
+        "type": "object",
+        "properties": {
+          "summaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TraceSummary"
+            },
+            "title": "summaries",
+            "description": "Traces whose first span was stored since the previous batch, oldest first. Each trace is sent\n once, about 5 seconds after its first span is stored, with the spans stored by then; spans that\n arrive later do not send it again."
+          },
+          "cursor": {
+            "type": "string",
+            "title": "cursor",
+            "description": "Names every trace sent so far; a TailTraces call given it resumes after them."
+          }
+        },
+        "title": "TailTracesResponse",
+        "additionalProperties": false,
+        "description": "TailTracesResponse is one batch of a trace tail. A batch with no summaries says the tail is still\n open."
       },
       "loco.observability.v1.TraceBucket": {
         "type": "object",

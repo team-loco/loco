@@ -111,7 +111,7 @@ func TestLogQueriesHideStdoutCopiesOfOTLPLogs(t *testing.T) {
 			if counted != uint64(len(test.want)) {
 				t.Fatalf("buckets count %d, want %d", counted, len(test.want))
 			}
-			tail, err := f.client.QueryTailLogPage(t.Context(), q, NewTailLogCursor(q.Start))
+			tail, err := f.client.QueryTailLogPage(t.Context(), q, NewTailCursor(TailLogs, q.Start))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -22,6 +22,9 @@ service ObservabilityService {
   rpc QueryRequestMetrics(QueryRequestMetricsRequest) returns (QueryRequestMetricsResponse);
 
   rpc ListTraces(ListTracesRequest) returns (ListTracesResponse);
+  // TailTraces streams the traces of the scope as they arrive, in batches, each with a cursor to
+  // resume from.
+  rpc TailTraces(TailTracesRequest) returns (stream TailTracesResponse);
   // QueryTraceBuckets counts the traces ListTraces would return for the same scope and query,
   // per time bucket.
   rpc QueryTraceBuckets(QueryTraceBucketsRequest) returns (QueryTraceBucketsResponse);
@@ -446,6 +449,35 @@ message ListTracesParams {
     message: "attribute_keys and include_attribute_keys need trace_ids"
     expression: "(size(this.attribute_keys) == 0 && !this.include_attribute_keys) || size(this.trace_ids) > 0"
   };
+}
+
+// TailTracesRequest names the traces TailTraces follows.
+message TailTracesRequest {
+  Scope scope = 1 [(buf.validate.field).required = true];
+  // Trace query, as in ListTracesParams. A trace is checked against it once, when it is sent.
+  string query = 2 [(buf.validate.field).string.max_bytes = 4096];
+  // The earliest span to read; empty starts shortly before the call.
+  google.protobuf.Timestamp start_time = 3;
+  // A TailTracesResponse cursor from a tail of the same scope and query: the tail sends only the
+  // traces after it, from that tail's start.
+  string cursor = 4 [(buf.validate.field).string.max_bytes = 131072];
+
+  option (buf.validate.message).cel = {
+    id: "tail_traces.cursor_or_start"
+    message: "cursor and start_time cannot both be set"
+    expression: "this.cursor == '' || !has(this.start_time)"
+  };
+}
+
+// TailTracesResponse is one batch of a trace tail. A batch with no summaries says the tail is still
+// open.
+message TailTracesResponse {
+  // Traces whose first span was stored since the previous batch, oldest first. Each trace is sent
+  // once, about 5 seconds after its first span is stored, with the spans stored by then; spans that
+  // arrive later do not send it again.
+  repeated TraceSummary summaries = 1;
+  // Names every trace sent so far; a TailTraces call given it resumes after them.
+  string cursor = 2;
 }
 
 message ListTracesResponse {

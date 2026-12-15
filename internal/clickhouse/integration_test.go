@@ -378,7 +378,7 @@ func TestLogQueriesPreserveInstrumentationScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tail, err := f.client.QueryTailLogPage(t.Context(), q, NewTailLogCursor(q.Start))
+	tail, err := f.client.QueryTailLogPage(t.Context(), q, NewTailCursor(TailLogs, q.Start))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,15 +23,9 @@ const (
 	defaultTraceLimit  = 20
 	maxTraceLimit      = 200
 	defaultTraceWindow = time.Hour
-	// pollInterval is how often --follow asks for new traces.
-	pollInterval = 3 * time.Second
-	// traceLateness is how far before the newest printed trace --follow looks again, for traces
-	// the API stores a little after they start.
-	traceLateness = 30 * time.Second
-	// settleDelay is how long --follow waits after a trace starts before printing it. ListTraces
-	// summarizes the spans stored so far, and a trace's root span ends, and is stored, last.
-	settleDelay = 5 * time.Second
-	timeLayout  = time.RFC3339
+	// reconnectDelay is how long --follow waits before resuming a tail that ended.
+	reconnectDelay = 2 * time.Second
+	timeLayout     = time.RFC3339
 )
 
 // BuildTraceCmd returns `loco trace`.
@@ -52,6 +46,8 @@ func newListCmd() *cobra.Command {
 		Short: "List recent traces, newest first",
 		Long: `List recent traces from every service and job in the workspace, or from the named ones,
 newest first. With --follow, list them oldest first and keep printing new traces as they arrive.
+--follow prints each trace once, about 5 seconds after its first span is stored, with the spans
+stored by then.
 
 Examples:
   loco trace list
@@ -168,12 +164,12 @@ func runList(cmd *cobra.Command, names []string) error {
 		return printer.print(ctx, summaries)
 	}
 
-	f := &follower{scope: s, query: opts.query, floor: end.Add(-opts.since), latest: end, seen: map[string]time.Time{}}
+	start := end.Add(-opts.since)
 	if resp.GetNextPageToken() != "" && len(summaries) > 0 {
 		// Older traces than the page shows stay unshown, so new rows keep their order.
-		f.floor = summaries[len(summaries)-1].GetStartTime().AsTime()
+		start = summaries[len(summaries)-1].GetStartTime().AsTime()
 	}
-	err = f.follow(ctx, printer, summaries)
+	err = follow(ctx, s, opts.query, start, printer, summaries)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -223,104 +219,78 @@ func (p *tracePrinter) print(ctx context.Context, summaries []*observabilityv1.T
 	return w.Flush()
 }
 
-// follower polls ListTraces for traces that started after the newest one printed, remembering
-// the IDs it printed within traceLateness of it so none prints twice.
-type follower struct {
-	scope cmdutil.TelemetryScope
-	query string
-	// floor is the earliest start a poll asks for: --since, or the oldest trace of a full first page.
-	floor  time.Time
-	latest time.Time
-	seen   map[string]time.Time
-}
-
-// follow prints first, then every new trace, until ctx ends. A poll the API could not answer is
-// tried again on the next tick.
-func (f *follower) follow(ctx context.Context, p *tracePrinter, first []*observabilityv1.TraceSummary) error {
-	if err := f.print(ctx, p, first, time.Now()); err != nil {
+// follow prints listed oldest first, then tails the traces from start on. The tail sends each trace
+// once, so it drops a listed trace the one time the tail sends it.
+func follow(
+	ctx context.Context,
+	s cmdutil.TelemetryScope,
+	query string,
+	start time.Time,
+	p *tracePrinter,
+	listed []*observabilityv1.TraceSummary,
+) error {
+	shown := make(map[string]bool, len(listed))
+	for _, summary := range listed {
+		shown[summary.GetTraceId()] = true
+	}
+	slices.SortStableFunc(listed, func(a, b *observabilityv1.TraceSummary) int {
+		return a.GetStartTime().AsTime().Compare(b.GetStartTime().AsTime())
+	})
+	if err := p.print(ctx, listed); err != nil {
 		return err
 	}
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
+	req := &observabilityv1.TailTracesRequest{Scope: s.Scope, Query: query, StartTime: timestamppb.New(start)}
 	for {
+		err := receiveTraces(ctx, s, req, func(summaries []*observabilityv1.TraceSummary) error {
+			fresh := slices.DeleteFunc(summaries, func(summary *observabilityv1.TraceSummary) bool {
+				printed := shown[summary.GetTraceId()]
+				delete(shown, summary.GetTraceId())
+				return printed
+			})
+			return p.print(ctx, fresh)
+		})
+		if !resumable(err) {
+			return fmt.Errorf("tail traces: %w", err)
+		}
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-ticker.C:
-		}
-		batch, err := f.poll(ctx)
-		switch connect.CodeOf(err) {
-		case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if err := f.print(ctx, p, batch, time.Now()); err != nil {
-			return err
+		case <-time.After(reconnectDelay):
 		}
 	}
 }
 
-// print prints the traces of batch not printed yet that started settleDelay before now, oldest first.
-func (f *follower) print(
+// resumable reports whether a tail that ended with err is resumed: it reached its end or the API
+// could not answer for now.
+func resumable(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+		return true
+	}
+	return errors.Is(err, io.EOF)
+}
+
+// receiveTraces passes each batch of one TailTraces connection to emit, moving req to the batch's
+// cursor once it is printed, until the connection ends.
+func receiveTraces(
 	ctx context.Context,
-	p *tracePrinter,
-	batch []*observabilityv1.TraceSummary,
-	now time.Time,
+	s cmdutil.TelemetryScope,
+	req *observabilityv1.TailTracesRequest,
+	emit func([]*observabilityv1.TraceSummary) error,
 ) error {
-	settled := now.Add(-settleDelay)
-	var fresh []*observabilityv1.TraceSummary
-	for _, summary := range batch {
-		_, seen := f.seen[summary.GetTraceId()]
-		if !seen && summary.GetStartTime().AsTime().Before(settled) {
-			fresh = append(fresh, summary)
-		}
+	stream, err := s.Clients.Observability.TailTraces(ctx, req)
+	if err != nil {
+		return err
 	}
-	slices.SortStableFunc(fresh, func(a, b *observabilityv1.TraceSummary) int {
-		return a.GetStartTime().AsTime().Compare(b.GetStartTime().AsTime())
-	})
-	f.record(fresh)
-	return p.print(ctx, fresh)
-}
-
-// poll lists the traces that started from traceLateness before the newest one printed.
-func (f *follower) poll(ctx context.Context) ([]*observabilityv1.TraceSummary, error) {
-	params := &observabilityv1.ListTracesParams{
-		StartTime: timestamppb.New(later(f.latest.Add(-traceLateness), f.floor)),
-		EndTime:   timestamppb.Now(),
-		Query:     f.query,
-		PageSize:  maxTraceLimit,
-		OrderBy:   observabilityv1.TraceOrder_TRACE_ORDER_START_TIME,
-	}
-	var batch []*observabilityv1.TraceSummary
 	for {
-		req := &observabilityv1.ListTracesRequest{Scope: f.scope.Scope, Params: params}
-		resp, err := f.scope.Clients.Observability.ListTraces(ctx, req)
+		msg, err := stream.Receive()
 		if err != nil {
-			return nil, fmt.Errorf("list traces: %w", err)
+			return errors.Join(err, stream.Close())
 		}
-		batch = append(batch, resp.GetSummaries()...)
-		if resp.GetNextPageToken() == "" {
-			return batch, nil
+		if err := emit(msg.GetSummaries()); err != nil {
+			return errors.Join(err, stream.Close())
 		}
-		params.PageToken = resp.GetNextPageToken()
-	}
-}
-
-func (f *follower) record(summaries []*observabilityv1.TraceSummary) {
-	for _, summary := range summaries {
-		start := summary.GetStartTime().AsTime()
-		f.seen[summary.GetTraceId()] = start
-		if start.After(f.latest) {
-			f.latest = start
-		}
-	}
-	horizon := f.latest.Add(-traceLateness)
-	for id, start := range f.seen {
-		if start.Before(horizon) {
-			delete(f.seen, id)
-		}
+		req.StartTime, req.Cursor = nil, msg.GetCursor()
 	}
 }
 
@@ -404,13 +374,6 @@ func spanTree(spans []*observabilityv1.TraceSpan) []spanRow {
 	}
 	walk(roots, 0)
 	return rows
-}
-
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
 }
 
 func formatDuration(nanos uint64) string {
