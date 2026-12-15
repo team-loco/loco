@@ -1,7 +1,7 @@
 import type { RuntimeEvent as Event } from "@/lib/runtime-events";
 import { maybeTsMs, tsMs } from "@/lib/time";
 
-const WARNING_WINDOW_MS = 3_600_000;
+export const WARNING_WINDOW_MS = 3_600_000;
 
 const WARNING = "resource.degraded";
 
