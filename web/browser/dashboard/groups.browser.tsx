@@ -99,28 +99,32 @@ function groupsApi(all: Resource[] = everything) {
 		})
 		.on(ObservabilityService, {
 			queryMetrics: (request) => ({ series: usage[request.params?.metricName ?? ""] ?? [] }),
-			queryRequestMetrics: (request) => ({
-				buckets: [
-					{
-						resourceId: "bkt-1",
-						timestamp: timestampFromMs(Date.now() - 600_000),
-						requests: BigInt(10 * request.intervalSeconds),
-						ttfbP95Millis: 80,
-					},
-					{
-						resourceId: "bkt-1",
-						timestamp: timestampFromMs(Date.now() - 300_000),
-						requests: BigInt(45 * request.intervalSeconds),
-						ttfbP95Millis: 63,
-					},
-					{
-						resourceId: "bkt-1",
-						timestamp: timestampFromMs(Date.now()),
-						requests: BigInt(45 * request.intervalSeconds),
-						ttfbP95Millis: Number.NaN,
-					},
-				],
-			}),
+			queryRequestMetrics: (request) => {
+				const stepMs = request.intervalSeconds * 1000;
+				const ago = (steps: number) => timestampFromMs(Math.floor(Date.now() / stepMs) * stepMs - steps * stepMs);
+				return {
+					buckets: [
+						{
+							resourceId: "bkt-1",
+							timestamp: ago(2),
+							requests: BigInt(10 * request.intervalSeconds),
+							ttfbP95Millis: 80,
+						},
+						{
+							resourceId: "bkt-1",
+							timestamp: ago(1),
+							requests: BigInt(45 * request.intervalSeconds),
+							ttfbP95Millis: 63,
+						},
+						{
+							resourceId: "bkt-1",
+							timestamp: ago(0),
+							requests: BigInt(45 * request.intervalSeconds),
+							ttfbP95Millis: Number.NaN,
+						},
+					],
+				};
+			},
 		});
 }
 
@@ -240,7 +244,8 @@ test("a bucket without metrics shows dashes", async () => {
 	await setup("dashboard", desktop, api);
 	const row = page.getByRole("table", { name: "Buckets", exact: true }).getByRole("row").filter({ hasText: "uploads" });
 	const dashes = row.getByText("—", { exact: true });
-	await expect.element(dashes).toHaveLength(3);
+	await expect.element(dashes).toHaveLength(2);
+	await expect.element(row.getByText("<1/min", { exact: true })).toBeVisible();
 	for (const dash of dashes.elements()) expect(dash.classList.contains("text-fg4")).toBe(true);
 	await expect.element(row.getByText("12.4 GiB")).not.toBeInTheDocument();
 });
@@ -369,6 +374,30 @@ test("each group has its own pager, so services past the first page stay reachab
 	const sent = api.requests(ResourceService, "listWorkspaceResources").filter((r) => r.type === ResourceType.SERVICE);
 	expect(sent.some((r) => r.pageToken === "25" && r.pageSize === 25)).toBe(true);
 	await expect.element(page.getByRole("table", { name: "Jobs", exact: true })).toBeVisible();
+});
+
+test("deleting the only service on the last page goes back a page instead of hiding the pager", async () => {
+	const all = manyServices.slice(0, 26);
+	const api = groupsApi(all).on(ResourceService, {
+		deleteResource: (request) => {
+			all.splice(
+				all.findIndex((r) => r.id === request.resourceId),
+				1,
+			);
+			return {};
+		},
+	});
+	await setup("dashboard", desktop, api);
+	await page.getByRole("button", { name: "Next page" }).first().click();
+	const services = page.getByRole("table", { name: "Services", exact: true });
+	await expect.element(services.getByText("service-25", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Actions for service-25", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+	const dialog = page.getByRole("alertdialog");
+	await dialog.getByRole("textbox").fill("service-25");
+	await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+	await expect.element(services.getByText("service-00", { exact: true })).toBeVisible();
+	await expect.element(card().getByRole("heading", { level: 3, name: /^Services\s*25$/ })).toBeVisible();
 });
 
 test("a group's page size starts at its preview size and the pager offers larger ones", async () => {

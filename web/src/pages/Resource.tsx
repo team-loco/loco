@@ -180,7 +180,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const rawTab = search.get("tab");
 	const rawRange = search.get("range");
 	const badTab = rawTab !== null && !(VIEWS as readonly string[]).includes(rawTab);
-	const badRange = rawRange !== null && !(METRIC_RANGES as readonly string[]).includes(rawRange);
+	// A bucket's usage ranges differ from these, so its page keeps its own.
+	const usesMetricRanges = loaded !== undefined && loaded.type !== ResourceType.BUCKET;
+	const badRange = usesMetricRanges && rawRange !== null && !(METRIC_RANGES as readonly string[]).includes(rawRange);
 	useEffect(() => {
 		if (badTab || badRange)
 			void setParams({ ...(badTab && { tab: "overview" }), ...(badRange && { range: "1h" }) } as const, {

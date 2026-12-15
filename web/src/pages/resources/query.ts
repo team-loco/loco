@@ -146,6 +146,10 @@ export function useResourceGroup(input: ResourcesInput, wanted: boolean, default
 			refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
 		},
 	);
+	const settled = query.isSuccess && !query.isPlaceholderData;
+	const emptyLaterPage = settled && tokens.length > 0 && query.data.resources.length === 0;
+	// Deleting a later page's last row leaves its token past the end, so the group steps back to the page before.
+	if (emptyLaterPage) setPaging({ key: resetKey, tokens: tokens.slice(0, -1), size });
 	const pager = tokenPager(tokens, query.data?.nextPageToken ?? "", (next) => {
 		if (!query.isPlaceholderData) setPaging({ key: resetKey, tokens: next ?? [], size });
 	});

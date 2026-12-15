@@ -48,6 +48,7 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 	const sizeData = size.data;
 	const objectsData = objects.data;
 	const gatewayData = gateway.data;
+	const gatewayUpdatedMs = gateway.dataUpdatedAt;
 	const idsKey = resourceIds.join(",");
 	const usage = useMemo(
 		() =>
@@ -59,12 +60,12 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 							{
 								sizeBytes: latestGauge(sizeData, id),
 								objects: latestGauge(objectsData, id),
-								requests: requestRates(gatewayData, id, intervalSeconds),
+								requests: requestRates(gatewayData, id, intervalSeconds, { endMs: gatewayUpdatedMs, spanMs: HOUR_MS }),
 								p95Ms: latestP95(gatewayData, id),
 							},
 						]),
 			),
-		[idsKey, sizeData, objectsData, gatewayData, intervalSeconds],
+		[idsKey, sizeData, objectsData, gatewayData, gatewayUpdatedMs, intervalSeconds],
 	);
 	const queries = [size, objects, gateway];
 	return {

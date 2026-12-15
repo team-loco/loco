@@ -105,6 +105,13 @@ test("the connection section names the endpoint, the region and the bucket an S3
 	await expect.element(connection.getByText(REGION, { exact: true })).toBeVisible();
 });
 
+test("the 30 day usage range stays selected on the resource page", async () => {
+	const { router } = await renderBucket(bucketFixture(), "&range=30d");
+	const range = page.getByRole("group", { name: "Time range" });
+	await expect.element(range.getByRole("button", { name: "30d", exact: true })).toHaveAttribute("aria-pressed", "true");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("range")).toBe("30d");
+});
+
 test("a reader cannot reveal the secret key", async () => {
 	const fixture = bucketFixture({ scope: Scope.READ });
 	await renderBucket(fixture);

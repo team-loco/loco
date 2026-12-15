@@ -13,19 +13,28 @@ export interface BucketUsage {
 	p95Ms: number | undefined;
 }
 
-/** A resource's requests per second over time, oldest first, added up across regions, from the request buckets `intervalSeconds` wide. */
+/**
+ * A resource's requests per second over the `spanMs` before `endMs`, oldest first, one value per
+ * interval of `intervalSeconds` with zero for the intervals that saw no requests, added up across
+ * regions. Nothing without request buckets.
+ */
 export function requestRates(
 	buckets: readonly RequestMetricBucket[] | undefined,
 	resourceId: string,
 	intervalSeconds: number,
+	{ endMs, spanMs }: { endMs: number; spanMs: number },
 ): number[] {
+	if (buckets === undefined) return [];
+	const stepMs = intervalSeconds * 1000;
 	const byTime = new Map<number, number>();
-	for (const bucket of buckets ?? []) {
+	for (const bucket of buckets) {
 		if (bucket.resourceId !== resourceId) continue;
 		const time = maybeTsMs(bucket.timestamp);
 		if (time !== undefined) byTime.set(time, (byTime.get(time) ?? 0) + Number(bucket.requests) / intervalSeconds);
 	}
-	return [...byTime].toSorted(([a], [b]) => a - b).map(([, value]) => value);
+	const newestMs = Math.floor(endMs / stepMs) * stepMs;
+	const steps = Math.round(spanMs / stepMs);
+	return Array.from({ length: steps }, (_, i) => byTime.get(newestMs - (steps - 1 - i) * stepMs) ?? 0);
 }
 
 /** The time to first byte p95 of the newest gateway bucket of the resource that has one. */
@@ -35,8 +44,9 @@ export function latestP95(buckets: readonly RequestMetricBucket[] | undefined, r
 		if (bucket.resourceId !== resourceId) continue;
 		const time = maybeTsMs(bucket.timestamp);
 		const value = ttfbMillis(bucket.ttfbP95Millis);
-		if (time !== undefined && value !== undefined && (latest === undefined || time >= latest.time))
-			latest = { time, value };
+		if (time === undefined || value === undefined) continue;
+		const isNewest = latest === undefined || time >= latest.time;
+		if (isNewest) latest = { time, value };
 	}
 	return latest?.value;
 }

@@ -35,13 +35,21 @@ const requestBucket = (ms: number, requests: bigint, resourceId = "a") =>
 
 test("the request rate of a resource adds its regions up by time and divides by the interval, oldest first", () => {
 	const buckets = [
-		requestBucket(2000, 120n),
-		requestBucket(1000, 60n),
-		requestBucket(2000, 60n),
-		requestBucket(1000, 900n, "b"),
+		requestBucket(120_000, 120n),
+		requestBucket(60_000, 60n),
+		requestBucket(120_000, 60n),
+		requestBucket(60_000, 900n, "b"),
 	];
-	expect(requestRates(buckets, "a", 60)).toEqual([1, 3]);
-	expect(requestRates(undefined, "a", 60)).toEqual([]);
+	const window = { endMs: 125_000, spanMs: 180_000 };
+	expect(requestRates(buckets, "a", 60, window)).toEqual([0, 1, 3]);
+	expect(requestRates(undefined, "a", 60, window)).toEqual([]);
+});
+
+test("intervals without requests count as zero, so a burst followed by silence reads as idle", () => {
+	const window = { endMs: 430_000, spanMs: 300_000 };
+	const rates = requestRates([requestBucket(300_000, 600n)], "a", 60, window);
+	expect(rates).toEqual([0, 0, 10, 0, 0]);
+	expect(rateLabel(rates)).toBe("<1/min");
 });
 
 test("the p95 is the newest first byte time that exists", () => {
