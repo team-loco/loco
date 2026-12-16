@@ -76,7 +76,7 @@ func waitingProblemReason(reason string) loco.ProblemReason {
 	}
 }
 
-// startWindow is the least time a started replica has to become ready before its health check counts as failing.
+// startWindow is the least time a replica without a liveness probe has to become ready before its port check fails.
 const startWindow = 30 * time.Second
 
 func readinessFailureAt(pod corev1.Pod, status corev1.ContainerStatus) time.Time {
@@ -97,7 +97,10 @@ func readinessFailureAt(pod corev1.Pod, status corev1.ContainerStatus) time.Time
 		}
 		failing := time.Duration(probe.InitialDelaySeconds)*time.Second +
 			time.Duration(probe.PeriodSeconds)*time.Duration(probe.FailureThreshold)*time.Second
-		return startedAt.Add(max(startWindow, failing))
+		if container.LivenessProbe == nil {
+			failing = max(startWindow, failing)
+		}
+		return startedAt.Add(failing)
 	}
 	return time.Time{}
 }

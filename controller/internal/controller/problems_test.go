@@ -117,43 +117,60 @@ func TestRuntimePodRoutesToPlacement(t *testing.T) {
 	}
 }
 
-func TestPortCheckAllowsAStartWindow(t *testing.T) {
+func TestStartingReplicaReportsAFailingHealthCheck(t *testing.T) {
 	now := time.Now()
-	encoded, err := json.Marshal(listeningProbe(8080))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := &corev1.Probe{}
-	if err := json.Unmarshal(encoded, probe); err != nil {
-		t.Fatal(err)
-	}
-	// The API server stores an unset failure threshold as Kubernetes' default of 3.
-	probe.FailureThreshold = cmp.Or(probe.FailureThreshold, 3)
+	configured := &locov1alpha1.HealthCheckSpec{Path: "/", Interval: 5, Timeout: 3, FailThreshold: 3}
 	for _, tc := range []struct {
 		name    string
+		health  *locov1alpha1.HealthCheckSpec
 		started time.Duration
 		want    locov1alpha1.ProblemReason
 	}{
-		{"opening its port after 25s", 25 * time.Second, ""},
-		{"not listening after a minute", time.Minute, locov1alpha1.ProblemHealthCheckFailing},
+		{"port check opening after 25s", nil, 25 * time.Second, ""},
+		{"port check not listening after a minute", nil, time.Minute, locov1alpha1.ProblemHealthCheckFailing},
+		{"configured check failing past its own window", configured, 20 * time.Second,
+			locov1alpha1.ProblemHealthCheckFailing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pod := corev1.Pod{
-				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "starting-service", ReadinessProbe: probe}}},
-				Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
-					Name:    "starting-service",
-					Started: new(true),
-					State: corev1.ContainerState{
-						Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(now.Add(-tc.started))},
-					},
-				}}},
-			}
+			app := testPlacement()
+			app.Spec.ServiceSpec.Deployment.HealthCheck = tc.health
+			pod := corev1.Pod{Spec: appliedPodSpec(t, app)}
+			pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
+				Name:    pod.Spec.Containers[0].Name,
+				Started: new(true),
+				State: corev1.ContainerState{
+					Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(now.Add(-tc.started))},
+				},
+			}}
 			reason := replicaProblemReason(pod, locov1alpha1.ReplicaStatus{}, testHealthyAfter, now)
 			if reason != tc.want {
 				t.Fatalf("reason = %q, want %q", reason, tc.want)
 			}
 		})
 	}
+}
+
+// appliedPodSpec is the pod a Deployment for app runs, with the probe failure threshold the API server defaults.
+func appliedPodSpec(t *testing.T, app *locov1alpha1.Placement) corev1.PodSpec {
+	t.Helper()
+	deployment := desiredDeployment(app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(),
+		testMinReadySeconds, testDrainSeconds)
+	encoded, err := json.Marshal(deployment.Spec.Template.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec corev1.PodSpec
+	if err := json.Unmarshal(encoded, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for i := range spec.Containers {
+		for _, probe := range []*corev1.Probe{spec.Containers[i].ReadinessProbe, spec.Containers[i].LivenessProbe} {
+			if probe != nil {
+				probe.FailureThreshold = cmp.Or(probe.FailureThreshold, 3)
+			}
+		}
+	}
+	return spec
 }
 
 func TestRuntimeReadinessAllowsTheConfiguredStartupWindow(t *testing.T) {
