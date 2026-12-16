@@ -8,5 +8,8 @@ dependencies:
 - name: clickhouse
   repository: https://helm.altinity.com
   version: 0.3.13
-digest: sha256:6a97ae13f7d90352a8e17808143a52b2c90fc55bd297586c41b278b4de66b2e5
-generated: "2026-11-27T22:44:04.418823-08:00"
+- name: external-dns
+  repository: https://kubernetes-sigs.github.io/external-dns/
+  version: 1.24.0
+digest: sha256:89eae3b6341a03dc38c38c7f49386c15734f0afd7b07eb5d5b6e502e53a664b3
+generated: "2026-12-16T13:40:23.220351-05:00"

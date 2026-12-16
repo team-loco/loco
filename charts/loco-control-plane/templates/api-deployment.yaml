@@ -21,7 +21,8 @@ spec:
         app: {{ .Release.Name }}-api
     spec:
       serviceAccountName: {{ include "loco-control-plane.apiServiceAccount" . }}
-      automountServiceAccountToken: false
+      # The API reaches the Kubernetes API only to write the DNS records.
+      automountServiceAccountToken: {{ .Values.dns.enabled }}
       topologySpreadConstraints:
         {{- include "loco-control-plane.spreadByNode" (dict "app" (printf "%s-api" .Release.Name)) | nindent 8 }}
       securityContext:

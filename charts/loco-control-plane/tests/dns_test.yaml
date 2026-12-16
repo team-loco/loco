@@ -1,0 +1,132 @@
+suite: dns
+release:
+  name: loco-control-plane
+  namespace: loco-control-plane
+values:
+  - ../ci/default-values.yaml
+  - values/hosts.yaml
+templates:
+  - templates/gateway.yaml
+  - templates/api-deployment.yaml
+  - templates/dns-records-rbac.yaml
+  - charts/externalDns/templates/deployment.yaml
+tests:
+  - it: names every hostname the gateway serves in the external-dns annotation
+    set:
+      dns.enabled: true
+      obsProxy.ingest.hostname: obs.region.test
+      gateway.extraListeners: [{hostname: auth.region.test, namespaces: [signin]}]
+      gateway.service: {annotations: {cloud.example/lb-size: small}}
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: EnvoyProxy}
+    asserts:
+      - equal:
+          path: spec.provider.kubernetes.envoyService.annotations
+          value:
+            cloud.example/lb-size: small
+            external-dns.kubernetes.io/hostname: app.region.test,api.region.test,obs.region.test,auth.region.test
+
+  - it: leaves the gateway Service unannotated without dns
+    set:
+      gateway.service: {annotations: {cloud.example/lb-size: small}}
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: EnvoyProxy}
+    asserts:
+      - equal:
+          path: spec.provider.kubernetes.envoyService.annotations
+          value: {cloud.example/lb-size: small}
+
+  - it: refuses a hand-typed hostname annotation with dns
+    set:
+      dns.enabled: true
+      gateway.service: {annotations: {external-dns.kubernetes.io/hostname: api.region.test}}
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: dns.enabled fills from the chart's hostnames
+
+  - it: turns on the API's DNS records in the release namespace with a token to reach Kubernetes
+    set:
+      dns.enabled: true
+      dns.interval: 5m
+    template: templates/api-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_DNS_NAMESPACE, value: loco-control-plane}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_DNS_INTERVAL, value: 5m}
+
+  - it: gives the API no DNS settings and no Kubernetes token without dns
+    template: templates/api-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_DNS_NAMESPACE, value: loco-control-plane}
+          any: true
+
+  - it: lets the API manage only DNSEndpoints in the release namespace
+    set:
+      dns.enabled: true
+    template: templates/dns-records-rbac.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.namespace
+          value: loco-control-plane
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [externaldns.k8s.io]
+              resources: [dnsendpoints]
+              verbs: [get, list, create, patch, delete]
+        documentSelector: {path: kind, value: Role}
+      - equal:
+          path: subjects
+          value: [{kind: ServiceAccount, name: loco-control-plane-api, namespace: loco-control-plane}]
+        documentSelector: {path: kind, value: RoleBinding}
+
+  - it: grants nothing without dns
+    template: templates/dns-records-rbac.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses external-dns without the records it publishes
+    set:
+      externalDns.enabled: true
+    template: templates/dns-records-rbac.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: externalDns.enabled needs dns.enabled
+
+  - it: installs external-dns reading Services and DNSEndpoints without deleting records
+    set:
+      dns.enabled: true
+      externalDns.enabled: true
+      externalDns.provider.name: cloudflare
+    template: charts/externalDns/templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --source=service
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --source=crd
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --policy=upsert-only
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --registry=txt
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --provider=cloudflare

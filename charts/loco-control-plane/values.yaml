@@ -307,6 +307,17 @@ gateway:
   # @schema item: object; itemRequired: [hostname]; itemProperties: {hostname: {type: string, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"}, namespaces: {type: array, items: {type: string, minLength: 1}}}
   extraListeners: []
 
+# The API writes the workers' DNS records as external-dns DNSEndpoint objects in the release
+# namespace, and the gateway Service names the control plane's hostnames in its
+# external-dns.kubernetes.io/hostname annotation. An external-dns with the crd and service sources
+# publishes both; externalDns installs one.
+# @schema additionalProperties: false
+dns:
+  enabled: false
+  # How often the API writes the records (LOCO_DNS_INTERVAL); a changed worker report writes them sooner.
+  # @schema pattern: ^([0-9]+(ns|us|µs|ms|s|m|h))+$
+  interval: 1m
+
 # @schema additionalProperties: false
 certManager:
   enabled: true
@@ -716,6 +727,16 @@ openbao:
     tokenSecret:
       name: ""
       key: token
+
+# The external-dns chart (kubernetes-sigs/external-dns), installed with dns.enabled; its values pass
+# through. Set provider, its credentials in env, domainFilters and txtOwnerId for your DNS provider.
+# It brings the DNSEndpoint CRD, which `helm install` creates and `helm upgrade` leaves as it is.
+# @schema skipProperties
+externalDns:
+  enabled: false
+  sources: [service, crd]
+  registry: txt
+  policy: upsert-only
 
 # Each collector follows platformTelemetry.enabled unless explicitly disabled.
 # @schema skipProperties
