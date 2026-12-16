@@ -63,8 +63,8 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	});
 	const api = signedOutApi();
 	await renderPublic(<Splash />, api);
-	const prompt = "Deploy my app to Loco: https://loco.build/skills.md";
-	expect(aiGuide).toContain(prompt);
+	const prompt = `Deploy my app to Loco: ${window.location.origin}/skills.md`;
+	expect(aiGuide).toContain("Deploy my app to Loco: https://loco.build/skills.md");
 	const onboard = page.getByRole("button", {
 		name: "Copy a prompt that onboards your agent to Loco",
 		exact: true,
