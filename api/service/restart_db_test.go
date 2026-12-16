@@ -203,7 +203,7 @@ func TestDeployAfterARestartKeepsTheRestartTime(t *testing.T) {
 		t.Fatalf("stored restart time = %q, want %v", stored.AppSpec.RestartedAt, restarted.RestartedAt)
 	}
 	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval,
-		testAgentConfig())
+		testAgentConfig(), nil)
 	sent := f.sendPending(t, server)
 	if len(sent) != 1 {
 		t.Fatalf("sent %d messages, want one Apply", len(sent))

@@ -140,6 +140,8 @@ CREATE TABLE
         domains TEXT[] NOT NULL DEFAULT '{}',
         -- reported by the agent: the cluster runs the shared pool that holds buckets
         object_store BOOLEAN NOT NULL DEFAULT false,
+        -- reported by the agent: the public IPs or hostnames of the cluster's gateway
+        gateway_addresses TEXT[] NOT NULL DEFAULT '{}',
         agent_public_key BYTEA CHECK (octet_length(agent_public_key) = 32),
         join_token_hash TEXT UNIQUE,
         join_token_expires_at TIMESTAMPTZ,

@@ -28,6 +28,7 @@ const (
 	testGateway           = "ingress"
 	testRegion            = "us-ca-1"
 	testGatewayGeneration = 1
+	testGatewayAddress    = "203.0.113.7"
 )
 
 // testDomains returns a reporter for a gateway with one ready listener per app domain.
@@ -45,6 +46,7 @@ func testDomains(t *testing.T) *domains.Reporter {
 		}
 	}
 	gateway := &gatewayv1.Gateway{Name: testGateway, Namespace: testGatewayNamespace, Generation: testGatewayGeneration}
+	gateway.Status.Addresses = []gatewayv1.GatewayStatusAddress{{Value: testGatewayAddress}}
 	for i, domain := range testConfig().AppDomains {
 		name := gatewayv1.SectionName(fmt.Sprintf("https-%d", i))
 		host := gatewayv1.Hostname("*." + domain)
@@ -106,6 +108,9 @@ func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
 			}
 			if !msg.GetHeartbeat().GetObjectStore() {
 				t.Fatalf("sent %v, want a heartbeat that reports the object store", msg)
+			}
+			if !slices.Equal(msg.GetHeartbeat().GetGatewayAddresses(), []string{testGatewayAddress}) {
+				t.Fatalf("sent %v, want a heartbeat that reports the gateway address %s", msg, testGatewayAddress)
 			}
 		case <-time.After(testHeartbeatWait):
 			t.Fatalf("no heartbeat within %s", testHeartbeatWait)

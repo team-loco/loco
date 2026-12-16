@@ -6,11 +6,14 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	kubeconfig "sigs.k8s.io/controller-runtime/pkg/client/config"
 
 	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -62,6 +65,7 @@ type housekeeping struct {
 	registry         *sweepers.RegistrySweeper
 	stores           *storemetrics.Collector
 	alerts           *alerts.Evaluator
+	dns              *dnsrecords.Publisher
 }
 
 // schedule adds each job's worker to workers and returns the jobs' schedules.
@@ -102,6 +106,9 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 	}
 	if h.stores != nil {
 		jobs = append(jobs, every[storeMetricsArgs](workers, storeMetricsInterval, h.stores.Run))
+	}
+	if h.dns != nil {
+		jobs = append(jobs, every[dnsrecords.Args](workers, ac.DNS.Interval, h.dns.Run))
 	}
 	return jobs
 }
@@ -191,3 +198,16 @@ func (storeMetricsArgs) Kind() string { return "store_metrics" }
 type alertsArgs struct{}
 
 func (alertsArgs) Kind() string { return "installation_alerts" }
+
+// newDNSPublisher returns the publisher of the DNS records into namespace.
+func newDNSPublisher(namespace string, pool *pgxpool.Pool) (*dnsrecords.Publisher, error) {
+	restConfig, err := kubeconfig.GetConfig()
+	if err != nil {
+		return nil, fmt.Errorf("load the Kubernetes config for DNS records: %w", err)
+	}
+	kube, err := dnsrecords.NewClient(restConfig)
+	if err != nil {
+		return nil, err
+	}
+	return dnsrecords.NewPublisher(pool, kube, namespace), nil
+}

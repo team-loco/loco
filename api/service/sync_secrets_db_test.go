@@ -115,7 +115,7 @@ func TestSyncSendsDecryptedSecretsBesideTheApplication(t *testing.T) {
 	f := newDeployFixture(t)
 	provider := newTestKeyProvider(t, "k1")
 	serverConfig := testAgentConfig()
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig, nil)
 	f.storeSecret(t, provider, databaseURL, stripeValue)
 	f.storeSecret(t, provider, "SESSION_KEY", sessionKeyValue)
 	f.deployWithSecrets(t, []string{databaseURL, "SESSION_KEY"})
@@ -152,7 +152,7 @@ func TestSyncReportsAMissingSecretAndSendsItAfterRestart(t *testing.T) {
 	provider := newTestKeyProvider(t, "k1")
 	serverConfig := testAgentConfig()
 	serverConfig.ApplyAttempts = 1
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig, nil)
 	f.storeSecret(t, provider, databaseURL, stripeValue)
 	f.deployWithSecrets(t, []string{databaseURL, missingName})
 
@@ -186,7 +186,7 @@ func TestSendingAPlacementWithAMissingSecretDoesNotWaitForAWrite(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	provider := newTestKeyProvider(t, "k1")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig(), nil)
 	f.deployWithSecrets(t, []string{missingName})
 	session := newSyncSession(server, f.clusterID, func(*agentv1.SyncResponse) error { return nil })
 
@@ -216,7 +216,16 @@ func TestARejectedPlacementIsRejectedOncePerRetry(t *testing.T) {
 	f := newDeployFixture(t)
 	config := testAgentConfig()
 	config.ApplyAttempts, config.ApplyRetryDelay = 5, 60
-	server := NewAgentServer(f.pool, f.queries, nil, nil, newTestKeyProvider(t, "k1"), testHeartbeatInterval, config)
+	server := NewAgentServer(
+		f.pool,
+		f.queries,
+		nil,
+		nil,
+		newTestKeyProvider(t, "k1"),
+		testHeartbeatInterval,
+		config,
+		nil,
+	)
 	f.deployWithSecrets(t, []string{missingName})
 	session := newSyncSession(server, f.clusterID, func(*agentv1.SyncResponse) error { return nil })
 
@@ -244,7 +253,7 @@ func TestSyncRecordsAnApplyErrorForASecretRemovedOutOfBand(t *testing.T) {
 	provider := newTestKeyProvider(t, "k1")
 	serverConfig := testAgentConfig()
 	serverConfig.ApplyAttempts = 1
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig, nil)
 	f.storeSecret(t, provider, databaseURL, stripeValue)
 	f.deployWithSecrets(t, []string{databaseURL})
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM secrets WHERE environment_id = $1`, f.envID); err != nil {
@@ -267,7 +276,7 @@ func TestSyncKeepsAPlacementPendingWhileTheKeyProviderCannotUnwrap(t *testing.T)
 
 	serverConfig := testAgentConfig()
 	provider := newTestKeyProvider(t, "k2")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, serverConfig, nil)
 	if sent := f.sendPending(t, server); len(sent) != 0 {
 		t.Fatalf("sent %v with a provider that cannot unwrap the environment key", sent)
 	}
@@ -312,7 +321,7 @@ func TestSyncDecryptsFromOneSnapshotWhileTheDEKRotates(t *testing.T) {
 		}
 	}}
 	serverConfig := testAgentConfig()
-	server := NewAgentServer(f.pool, f.queries, nil, nil, hooked, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, hooked, testHeartbeatInterval, serverConfig, nil)
 
 	sent := f.sendPending(t, server)
 	if len(sent) != 2 {
@@ -332,7 +341,7 @@ func TestSyncRendersEachSecretTemplateUnderItsVariableName(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	provider := newTestKeyProvider(t, "k1")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig(), nil)
 	f.storeSecret(t, provider, "PW", sessionKeyValue)
 	f.storeSecret(t, provider, "UNREAD", stripeValue)
 	f.deployWithSecretEnv(t, map[string]string{databaseURL: "postgres://u:${{ secrets.PW }}@host"})
@@ -351,7 +360,7 @@ func TestSyncSendsAnEmptySecretValue(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	provider := newTestKeyProvider(t, "k1")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig(), nil)
 	f.storeSecret(t, provider, "EMPTY_FLAG", "")
 	f.deployWithSecrets(t, []string{"EMPTY_FLAG"})
 

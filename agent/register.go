@@ -65,14 +65,16 @@ func (a *Agent) register(ctx context.Context) error {
 		return err
 	}
 	capacity := a.getCapacity(ctx)
+	gateway := a.readGateway(ctx)
 	req := &agentv1.RegisterRequest{
-		AgentVersion: a.cfg.AgentVersion,
-		ClusterKey:   key,
-		Capacity:     capacity,
-		Role:         a.cfg.Role,
-		Domains:      a.servedDomains(ctx),
-		Region:       a.cfg.Region,
-		ObjectStore:  a.cfg.ObjectStore,
+		AgentVersion:     a.cfg.AgentVersion,
+		ClusterKey:       key,
+		Capacity:         capacity,
+		Role:             a.cfg.Role,
+		Domains:          gateway.Domains,
+		Region:           a.cfg.Region,
+		ObjectStore:      a.cfg.ObjectStore,
+		GatewayAddresses: gateway.Addresses,
 	}
 	resp, err := a.announce(ctx, stored, req)
 	if err != nil {
@@ -101,6 +103,7 @@ func (a *Agent) register(ctx context.Context) error {
 		"recovered", req.GetRecoverClusterId(),
 		"heartbeat_interval", a.heartbeatInterval,
 		"domains", req.GetDomains(),
+		"gateway_addresses", req.GetGatewayAddresses(),
 	)
 	return nil
 }

@@ -550,6 +550,46 @@ func (q *Queries) ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID)
 	return items, nil
 }
 
+const listDNSClusters = `-- name: ListDNSClusters :many
+SELECT region, domains, object_store, gateway_addresses FROM clusters
+WHERE removed_at IS NULL AND role IN ('apps', 'all') AND cardinality(gateway_addresses) > 0
+ORDER BY created_at, id
+`
+
+type ListDNSClustersRow struct {
+	Region           string   `json:"region"`
+	Domains          []string `json:"domains"`
+	ObjectStore      bool     `json:"objectStore"`
+	GatewayAddresses []string `json:"gatewayAddresses"`
+}
+
+// The clusters that serve apps and have reported a gateway address, oldest first: the order the DNS records
+// pick a domain's or a region's cluster in.
+func (q *Queries) ListDNSClusters(ctx context.Context) ([]ListDNSClustersRow, error) {
+	rows, err := q.db.Query(ctx, listDNSClusters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDNSClustersRow
+	for rows.Next() {
+		var i ListDNSClustersRow
+		if err := rows.Scan(
+			&i.Region,
+			&i.Domains,
+			&i.ObjectStore,
+			&i.GatewayAddresses,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReportedNodes = `-- name: ListReportedNodes :many
 SELECT h.cluster_id, (node->>'name')::text AS name,
        COALESCE((node->>'readySince')::timestamptz, 'epoch')::timestamptz AS ready_since
@@ -676,6 +716,15 @@ func (q *Queries) LockClusterRegistration(ctx context.Context, id uuid.UUID) (Lo
 		&i.AgentPublicKey,
 	)
 	return i, err
+}
+
+const lockDNSRecords = `-- name: LockDNSRecords :exec
+SELECT pg_advisory_xact_lock($1::int, 0)
+`
+
+func (q *Queries) LockDNSRecords(ctx context.Context, class int32) error {
+	_, err := q.db.Exec(ctx, lockDNSRecords, class)
+	return err
 }
 
 const markSilentClusters = `-- name: MarkSilentClusters :many
@@ -845,19 +894,21 @@ SET agent_version = $2,
     role = $3,
     domains = $4::text[],
     object_store = $5,
-    platforms = CASE WHEN $6::boolean THEN $7::text[] ELSE platforms END,
+    gateway_addresses = $6::text[],
+    platforms = CASE WHEN $7::boolean THEN $8::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1
 `
 
 type UpdateClusterAgentInfoParams struct {
-	ID           uuid.UUID   `json:"id"`
-	AgentVersion *string     `json:"agentVersion"`
-	Role         ClusterRole `json:"role"`
-	Domains      []string    `json:"domains"`
-	ObjectStore  bool        `json:"objectStore"`
-	HasCapacity  bool        `json:"hasCapacity"`
-	Platforms    []string    `json:"platforms"`
+	ID               uuid.UUID   `json:"id"`
+	AgentVersion     *string     `json:"agentVersion"`
+	Role             ClusterRole `json:"role"`
+	Domains          []string    `json:"domains"`
+	ObjectStore      bool        `json:"objectStore"`
+	GatewayAddresses []string    `json:"gatewayAddresses"`
+	HasCapacity      bool        `json:"hasCapacity"`
+	Platforms        []string    `json:"platforms"`
 }
 
 // Cluster queries for agent operations
@@ -868,6 +919,7 @@ func (q *Queries) UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterA
 		arg.Role,
 		arg.Domains,
 		arg.ObjectStore,
+		arg.GatewayAddresses,
 		arg.HasCapacity,
 		arg.Platforms,
 	)
@@ -903,39 +955,46 @@ func (q *Queries) UpdateClusterLifecycle(ctx context.Context, arg UpdateClusterL
 	return err
 }
 
-const updateClusterReport = `-- name: UpdateClusterReport :exec
+const updateClusterReport = `-- name: UpdateClusterReport :execrows
 UPDATE clusters
 SET role = $1::cluster_role,
     domains = $2::text[],
     object_store = $3,
-    platforms = CASE WHEN $4::boolean THEN $5::text[] ELSE platforms END,
+    gateway_addresses = $4::text[],
+    platforms = CASE WHEN $5::boolean THEN $6::text[] ELSE platforms END,
     updated_at = NOW()
-WHERE id = $6 AND removed_at IS NULL AND sync_generation = $7
-  AND (role, domains, object_store, platforms) IS DISTINCT FROM
+WHERE id = $7 AND removed_at IS NULL AND sync_generation = $8
+  AND (role, domains, object_store, gateway_addresses, platforms) IS DISTINCT FROM
       ($1::cluster_role, $2::text[], $3::boolean,
-       CASE WHEN $4::boolean THEN $5::text[] ELSE platforms END)
+       $4::text[],
+       CASE WHEN $5::boolean THEN $6::text[] ELSE platforms END)
 `
 
 type UpdateClusterReportParams struct {
-	Role        ClusterRole `json:"role"`
-	Domains     []string    `json:"domains"`
-	ObjectStore bool        `json:"objectStore"`
-	HasCapacity bool        `json:"hasCapacity"`
-	Platforms   []string    `json:"platforms"`
-	ID          uuid.UUID   `json:"id"`
-	Generation  int64       `json:"generation"`
+	Role             ClusterRole `json:"role"`
+	Domains          []string    `json:"domains"`
+	ObjectStore      bool        `json:"objectStore"`
+	GatewayAddresses []string    `json:"gatewayAddresses"`
+	HasCapacity      bool        `json:"hasCapacity"`
+	Platforms        []string    `json:"platforms"`
+	ID               uuid.UUID   `json:"id"`
+	Generation       int64       `json:"generation"`
 }
 
 // Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster.
-func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterReportParams) error {
-	_, err := q.db.Exec(ctx, updateClusterReport,
+func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterReportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateClusterReport,
 		arg.Role,
 		arg.Domains,
 		arg.ObjectStore,
+		arg.GatewayAddresses,
 		arg.HasCapacity,
 		arg.Platforms,
 		arg.ID,
 		arg.Generation,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

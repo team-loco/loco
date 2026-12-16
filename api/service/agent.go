@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/capacity"
@@ -63,6 +64,7 @@ type AgentServer struct {
 	config            AgentConfig
 	clusters          *ClusterAuthenticator
 	heartbeatInterval time.Duration
+	dnsRecords        *dnsrecords.Queue
 }
 
 // NewAgentServer creates a new AgentServer instance.
@@ -74,6 +76,7 @@ func NewAgentServer(
 	provider secretkeys.Provider,
 	heartbeatInterval time.Duration,
 	config AgentConfig,
+	dnsRecords *dnsrecords.Queue,
 ) *AgentServer {
 	return &AgentServer{
 		db:                db,
@@ -84,6 +87,7 @@ func NewAgentServer(
 		config:            config,
 		clusters:          NewClusterAuthenticator(queries, config.AssertionMaxLifetime),
 		heartbeatInterval: heartbeatInterval,
+		dnsRecords:        dnsRecords,
 	}
 }
 
@@ -153,13 +157,14 @@ func (s *AgentServer) Register(
 		}
 		agentVersion := req.GetAgentVersion()
 		if updateErr := qtx.UpdateClusterAgentInfo(ctx, genDb.UpdateClusterAgentInfoParams{
-			ID:           cluster.id,
-			AgentVersion: &agentVersion,
-			HasCapacity:  req.GetCapacity() != nil,
-			Role:         clusterRoleFromProto(req.GetRole()),
-			Domains:      sortedReportedValues(req.GetDomains()),
-			ObjectStore:  req.GetObjectStore(),
-			Platforms:    sortedReportedValues(req.GetCapacity().GetPlatforms()),
+			ID:               cluster.id,
+			AgentVersion:     &agentVersion,
+			HasCapacity:      req.GetCapacity() != nil,
+			Role:             clusterRoleFromProto(req.GetRole()),
+			Domains:          sortedReportedValues(req.GetDomains()),
+			ObjectStore:      req.GetObjectStore(),
+			Platforms:        sortedReportedValues(req.GetCapacity().GetPlatforms()),
+			GatewayAddresses: sortedReportedValues(req.GetGatewayAddresses()),
 		}); updateErr != nil {
 			return fmt.Errorf("update cluster %s agent info: %w", cluster.id, updateErr)
 		}
@@ -187,7 +192,9 @@ func (s *AgentServer) Register(
 		"role", req.GetRole(),
 		"domains", req.GetDomains(),
 		"object_store", req.GetObjectStore(),
+		"gateway_addresses", req.GetGatewayAddresses(),
 	)
+	s.queueDNSRecords(ctx, cluster.id)
 
 	heartbeatInterval := durationpb.New(s.heartbeatInterval)
 	return &agentv1.RegisterResponse{
@@ -331,17 +338,30 @@ func (s *AgentServer) recordClusterReport(
 	generation int64,
 	heartbeat *agentv1.Heartbeat,
 ) {
-	err := s.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
-		ID:          clusterID,
-		Generation:  generation,
-		HasCapacity: heartbeat.GetCapacity() != nil,
-		Role:        clusterRoleFromProto(heartbeat.GetRole()),
-		Domains:     sortedReportedValues(heartbeat.GetDomains()),
-		ObjectStore: heartbeat.GetObjectStore(),
-		Platforms:   sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
+	changed, err := s.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
+		ID:               clusterID,
+		Generation:       generation,
+		HasCapacity:      heartbeat.GetCapacity() != nil,
+		Role:             clusterRoleFromProto(heartbeat.GetRole()),
+		Domains:          sortedReportedValues(heartbeat.GetDomains()),
+		ObjectStore:      heartbeat.GetObjectStore(),
+		GatewayAddresses: sortedReportedValues(heartbeat.GetGatewayAddresses()),
+		Platforms:        sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to update the cluster's report", "error", err, "cluster_id", clusterID)
+		return
+	}
+	if changed > 0 {
+		s.queueDNSRecords(ctx, clusterID)
+	}
+}
+
+// queueDNSRecords asks for the DNS records to follow a cluster's new report; the next interval publishes
+// them when the request fails.
+func (s *AgentServer) queueDNSRecords(ctx context.Context, clusterID uuid.UUID) {
+	if err := s.dnsRecords.Enqueue(ctx); err != nil {
+		slog.WarnContext(ctx, "failed to queue the DNS records", "error", err, "cluster_id", clusterID)
 	}
 }
 

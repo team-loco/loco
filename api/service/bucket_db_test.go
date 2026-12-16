@@ -72,7 +72,7 @@ func newBucketFixture(t *testing.T) *bucketFixture {
 				MaxSizeBytes: testBucketCap, LinkTTL: time.Hour, Provider: provider,
 			}),
 		),
-		agent: NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig()),
+		agent: NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig(), nil),
 	}
 	created, err := b.resources.CreateResource(b.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
 		WorkspaceId: f.workspaceID(t).

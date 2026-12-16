@@ -8,3 +8,7 @@ const DeniedAudit int32 = 0x6c6f0002
 
 // ClusterCapacity is the lock class that orders the deploys admitting replicas to one cluster's free room.
 const ClusterCapacity int32 = 0x6c6f0003
+
+// DNSRecords is the lock class that orders the runs publishing the DNS records, so an older run never deletes
+// a record a newer run published.
+const DNSRecords int32 = 0x6c6f0004

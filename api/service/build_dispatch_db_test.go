@@ -44,7 +44,7 @@ func (s *sentMessages) take() []*agentv1.SyncResponse {
 
 func (f *buildFixture) dispatchSession() (*syncSession, *sentMessages) {
 	serverConfig := testAgentConfig()
-	server := NewAgentServer(f.pool, f.queries, nil, f.bucket, nil, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, f.bucket, nil, testHeartbeatInterval, serverConfig, nil)
 	sent := &sentMessages{}
 	return newSyncSession(server, f.clusterID, sent.send), sent
 }
@@ -176,7 +176,16 @@ func TestBuildStatusMovesTheBuildThroughItsPhases(t *testing.T) {
 	}
 
 	otherClusterConfig := testAgentConfig()
-	otherCluster := NewAgentServer(f.pool, f.queries, nil, f.bucket, nil, testHeartbeatInterval, otherClusterConfig)
+	otherCluster := NewAgentServer(
+		f.pool,
+		f.queries,
+		nil,
+		f.bucket,
+		nil,
+		testHeartbeatInterval,
+		otherClusterConfig,
+		nil,
+	)
 	succeeded := buildStatus(id, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	succeeded.ImageDigest = testImageDigest
 	succeeded.CacheDigest = testCacheDigest
@@ -696,7 +705,7 @@ func TestBuildDispatchWithoutASourceBucketSendsNothing(t *testing.T) {
 	f := newBuildFixture(t)
 	f.queued(t)
 	serverConfig := testAgentConfig()
-	server := NewAgentServer(f.pool, f.queries, nil, nil, nil, testHeartbeatInterval, serverConfig)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, nil, testHeartbeatInterval, serverConfig, nil)
 	sent := &sentMessages{}
 	session := newSyncSession(server, f.clusterID, sent.send)
 	if err := session.sendPendingNow(f.ctx); err != nil {

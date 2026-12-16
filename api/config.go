@@ -10,6 +10,7 @@ import (
 	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db"
+	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/githubapp"
@@ -75,6 +76,8 @@ const (
 
 	defaultBucketMaxSizeBytes = 1 << 40
 	defaultBucketLinkTTL      = time.Hour
+	// defaultDNSInterval is how often the DNS records are published when no cluster report asks sooner.
+	defaultDNSInterval = time.Minute
 	// maxBucketLinkTTL is the longest a SigV4 signed link can live.
 	maxBucketLinkTTL = 7 * 24 * time.Hour
 
@@ -254,6 +257,7 @@ type APIConfig struct {
 	PprofAddr             string
 	SourceBucket          sourcebucket.Config
 	Buckets               service.BucketConfig // main adds the client that reaches buckets
+	DNS                   dnsrecords.Config
 	SourceMaxBytes        int64
 	SourceMaxContextBytes int64
 	SourceMaxContextFiles int32
@@ -385,6 +389,7 @@ func newAPIConfig() *APIConfig {
 		PprofAddr:             envconfig.String("PPROF_ADDR", ""),
 		SourceBucket:          sourceBucket,
 		Buckets:               newBucketConfig(),
+		DNS:                   newDNSConfig(),
 		SourceMaxBytes:        sourceMaxBytes,
 		SourceMaxContextBytes: envconfig.PositiveInt64("LOCO_SOURCE_MAX_CONTEXT_BYTES", defaultSourceMaxContextBytes),
 		SourceMaxContextFiles: envconfig.PositiveInt32("LOCO_SOURCE_MAX_CONTEXT_FILES", defaultSourceMaxContextFiles),
@@ -679,6 +684,19 @@ func newBucketConfig() service.BucketConfig {
 		MaxSizeBytes: envconfig.PositiveInt64("LOCO_BUCKET_MAX_SIZE_BYTES", defaultBucketMaxSizeBytes),
 		LinkTTL:      linkTTL,
 	}
+}
+
+// newDNSConfig turns DNS publishing on when LOCO_DNS_NAMESPACE names the namespace for the records.
+func newDNSConfig() dnsrecords.Config {
+	cfg := dnsrecords.Config{Namespace: envconfig.String("LOCO_DNS_NAMESPACE", "")}
+	if !cfg.Enabled() {
+		return cfg
+	}
+	if err := cfg.Validate(); err != nil {
+		panic(fmt.Errorf("LOCO_DNS_NAMESPACE: %w", err))
+	}
+	cfg.Interval = envconfig.PositiveDuration("LOCO_DNS_INTERVAL", defaultDNSInterval)
+	return cfg
 }
 
 func newServiceDefaults() servicedefaults.Defaults {

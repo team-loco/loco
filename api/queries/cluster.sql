@@ -6,6 +6,7 @@ SET agent_version = $2,
     role = sqlc.arg(role),
     domains = sqlc.arg(domains)::text[],
     object_store = sqlc.arg(object_store),
+    gateway_addresses = sqlc.arg(gateway_addresses)::text[],
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1;
@@ -60,17 +61,19 @@ WHERE h.cluster_id = due.id AND h.silent_since IS NULL
   AND h.last_heartbeat < clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8)
 RETURNING due.id, due.name, due.region;
 
--- name: UpdateClusterReport :exec
+-- name: UpdateClusterReport :execrows
 -- Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster.
 UPDATE clusters
 SET role = sqlc.arg(role)::cluster_role,
     domains = sqlc.arg(domains)::text[],
     object_store = sqlc.arg(object_store),
+    gateway_addresses = sqlc.arg(gateway_addresses)::text[],
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND removed_at IS NULL AND sync_generation = sqlc.arg(generation)
-  AND (role, domains, object_store, platforms) IS DISTINCT FROM
+  AND (role, domains, object_store, gateway_addresses, platforms) IS DISTINCT FROM
       (sqlc.arg(role)::cluster_role, sqlc.arg(domains)::text[], sqlc.arg(object_store)::boolean,
+       sqlc.arg(gateway_addresses)::text[],
        CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END);
 
 -- name: DeleteClusterHeartbeat :exec
@@ -253,3 +256,13 @@ SELECT h.cluster_id, (node->>'name')::text AS name,
 FROM cluster_heartbeats h
 CROSS JOIN LATERAL jsonb_array_elements(h.capacity_nodes) AS node
 WHERE h.cluster_id = ANY(sqlc.arg(cluster_ids)::uuid[]);
+
+-- name: LockDNSRecords :exec
+SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, 0);
+
+-- name: ListDNSClusters :many
+-- The clusters that serve apps and have reported a gateway address, oldest first: the order the DNS records
+-- pick a domain's or a region's cluster in.
+SELECT region, domains, object_store, gateway_addresses FROM clusters
+WHERE removed_at IS NULL AND role IN ('apps', 'all') AND cardinality(gateway_addresses) > 0
+ORDER BY created_at, id;

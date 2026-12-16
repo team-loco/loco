@@ -1111,6 +1111,7 @@ type Cluster struct {
 	SyncGeneration     int64       `json:"syncGeneration"`
 	Domains            []string    `json:"domains"`
 	ObjectStore        bool        `json:"objectStore"`
+	GatewayAddresses   []string    `json:"gatewayAddresses"`
 	AgentPublicKey     []byte      `json:"agentPublicKey"`
 	JoinTokenHash      *string     `json:"joinTokenHash"`
 	JoinTokenExpiresAt *time.Time  `json:"joinTokenExpiresAt"`

@@ -10,7 +10,7 @@ import (
 func (f *deployFixture) agentServerRetrying(attempts, delaySeconds int32) *AgentServer {
 	config := testAgentConfig()
 	config.ApplyAttempts, config.ApplyRetryDelay = attempts, delaySeconds
-	return NewAgentServer(f.pool, f.queries, nil, nil, nil, testHeartbeatInterval, config)
+	return NewAgentServer(f.pool, f.queries, nil, nil, nil, testHeartbeatInterval, config, nil)
 }
 
 func (f *deployFixture) expireRetry(t *testing.T) {

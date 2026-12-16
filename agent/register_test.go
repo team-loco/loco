@@ -86,6 +86,9 @@ func (f *fakeRegistrar) Register(
 	if !req.GetObjectStore() {
 		f.t.Error("registration does not report the object store")
 	}
+	if !slices.Equal(req.GetGatewayAddresses(), []string{testGatewayAddress}) {
+		f.t.Errorf("gateway addresses %v, want [%s]", req.GetGatewayAddresses(), testGatewayAddress)
+	}
 	response := &agentv1.RegisterResponse{ClusterId: f.clusterID, HeartbeatInterval: durationpb.New(time.Second)}
 	if enrollment := req.GetEnrollment(); enrollment != nil {
 		if f.enrollmentTokens != nil {

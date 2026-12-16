@@ -25,6 +25,9 @@ const (
 	certificateCondition = "conditions"
 )
 
+// dnsAddressTypes are the Gateway address types a DNS record can point at.
+var dnsAddressTypes = []gatewayv1.AddressType{gatewayv1.IPAddressType, gatewayv1.HostnameAddressType}
+
 var certificateKind = schema.GroupVersionKind{Group: "cert-manager.io", Version: "v1", Kind: "Certificate"}
 
 type Config struct {
@@ -55,19 +58,27 @@ func New(reader client.Reader, config Config) *Reporter {
 	return &Reporter{reader: reader, config: config}
 }
 
-func (r *Reporter) Served(ctx context.Context) ([]string, error) {
+// Gateway is what the worker's Gateway serves: the app domains with ready listeners and certificates, and
+// the public addresses in its status.
+type Gateway struct {
+	Domains   []string
+	Addresses []string
+}
+
+// Read returns what the Gateway serves; a missing Gateway serves nothing.
+func (r *Reporter) Read(ctx context.Context) (Gateway, error) {
 	gateway := &gatewayv1.Gateway{}
 	key := client.ObjectKey{Namespace: r.config.Namespace, Name: r.config.Gateway}
 	err := r.reader.Get(ctx, key, gateway)
 	if apierrors.IsNotFound(err) {
-		return nil, nil
+		return Gateway{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get gateway %s: %w", key, err)
+		return Gateway{}, fmt.Errorf("get gateway %s: %w", key, err)
 	}
 	certified, err := r.certifiedNames(ctx)
 	if err != nil {
-		return nil, err
+		return Gateway{}, err
 	}
 	var served []string
 	for _, domain := range r.config.Domains {
@@ -79,7 +90,21 @@ func (r *Reporter) Served(ctx context.Context) ([]string, error) {
 			served = append(served, domain)
 		}
 	}
-	return served, nil
+	return Gateway{Domains: served, Addresses: publicAddresses(gateway)}, nil
+}
+
+// publicAddresses returns the sorted IPs and hostnames in the Gateway's status; a named address is
+// private to the implementation and has no DNS meaning.
+func publicAddresses(gateway *gatewayv1.Gateway) []string {
+	var addresses []string
+	for _, address := range gateway.Status.Addresses {
+		if address.Type != nil && !slices.Contains(dnsAddressTypes, *address.Type) {
+			continue
+		}
+		addresses = append(addresses, address.Value)
+	}
+	slices.Sort(addresses)
+	return slices.Compact(addresses)
 }
 
 // certifiedNames returns the DNS names of the ready Certificates, or nil when none are configured.
