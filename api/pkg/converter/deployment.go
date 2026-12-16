@@ -14,6 +14,7 @@ import (
 	"github.com/team-loco/loco/internal/observabilityconfig"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -26,27 +27,29 @@ var (
 )
 
 // DeserializeResourceSpec deserializes a ResourceSpec from the JSON bytes stored in the database.
-// Only services and jobs have a spec; any other type is an error.
+// Only services, jobs and buckets have a spec; any other type is an error.
+//
+//nolint:dupl // DeserializeDeploymentSpec reads the deployment messages of the same types.
 func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) (*resourcev1.ResourceSpec, error) {
-	if len(specBytes) == 0 {
-		return nil, errEmptySpecBytes
-	}
-
 	switch resourceType {
 	case genDb.ResourceTypeService:
-		var serviceSpec resourcev1.ServiceSpec
-		if err := protojson.Unmarshal(specBytes, &serviceSpec); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal service spec: %w", err)
+		var service resourcev1.ServiceSpec
+		if err := unmarshalInto(specBytes, &service); err != nil {
+			return nil, err
 		}
-		return &resourcev1.ResourceSpec{
-			Spec: &resourcev1.ResourceSpec_Service{Service: &serviceSpec},
-		}, nil
+		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &service}}, nil
 	case genDb.ResourceTypeJob:
-		var jobSpec resourcev1.JobSpec
-		if err := protojson.Unmarshal(specBytes, &jobSpec); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal job spec: %w", err)
+		var job resourcev1.JobSpec
+		if err := unmarshalInto(specBytes, &job); err != nil {
+			return nil, err
 		}
-		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: &jobSpec}}, nil
+		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: &job}}, nil
+	case genDb.ResourceTypeBucket:
+		var bucket deploymentv1.BucketSpec
+		if err := unmarshalInto(specBytes, &bucket); err != nil {
+			return nil, err
+		}
+		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &bucket}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
 	}
@@ -54,32 +57,45 @@ func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) 
 
 // DeserializeDeploymentSpec deserializes a DeploymentSpec from JSON bytes based on the resource type.
 // The specBytes should contain only the inner deployment spec (ServiceDeploymentSpec, etc.), not the wrapper.
+//
+//nolint:dupl // DeserializeResourceSpec reads the resource messages of the same types.
 func DeserializeDeploymentSpec(
 	specBytes []byte,
 	resourceType genDb.ResourceType,
 ) (*deploymentv1.DeploymentSpec, error) {
-	if len(specBytes) == 0 {
-		return nil, errEmptySpecBytes
-	}
-
 	switch resourceType {
 	case genDb.ResourceTypeService:
-		var serviceSpec deploymentv1.ServiceDeploymentSpec
-		if err := protojson.Unmarshal(specBytes, &serviceSpec); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal service deployment spec: %w", err)
+		var service deploymentv1.ServiceDeploymentSpec
+		if err := unmarshalInto(specBytes, &service); err != nil {
+			return nil, err
 		}
-		return &deploymentv1.DeploymentSpec{
-			Spec: &deploymentv1.DeploymentSpec_Service{Service: &serviceSpec},
-		}, nil
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: &service}}, nil
 	case genDb.ResourceTypeJob:
-		var jobSpec deploymentv1.JobDeploymentSpec
-		if err := protojson.Unmarshal(specBytes, &jobSpec); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal job deployment spec: %w", err)
+		var job deploymentv1.JobDeploymentSpec
+		if err := unmarshalInto(specBytes, &job); err != nil {
+			return nil, err
 		}
-		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &jobSpec}}, nil
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &job}}, nil
+	case genDb.ResourceTypeBucket:
+		var bucket deploymentv1.BucketSpec
+		if err := unmarshalInto(specBytes, &bucket); err != nil {
+			return nil, err
+		}
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Bucket{Bucket: &bucket}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
 	}
+}
+
+// unmarshalInto decodes the stored JSON of one spec message.
+func unmarshalInto(specBytes []byte, spec proto.Message) error {
+	if len(specBytes) == 0 {
+		return errEmptySpecBytes
+	}
+	if err := protojson.Unmarshal(specBytes, spec); err != nil {
+		return fmt.Errorf("failed to unmarshal %T: %w", spec, err)
+	}
+	return nil
 }
 
 // StoredDeploymentSpec combines the immutable configuration with its build and image columns.

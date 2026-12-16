@@ -39,7 +39,7 @@ CREATE TYPE resource_type AS ENUM (
     'database',
     'cache',
     'queue',
-    'blob',
+    'bucket',
     'job'
 );
 

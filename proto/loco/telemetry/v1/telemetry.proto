@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package loco.telemetry.v1;
 
+import "buf/validate/validate.proto";
+
 option go_package = "github.com/team-loco/loco/gen/go/loco/telemetry/v1;telemetryv1";
 
 // TelemetryService runs on the observability proxy. Only the API calls it, with a purge token
@@ -18,7 +20,20 @@ message PurgeRequest {
     ResourceScope resource = 1;
     string workspace_id = 2;
     string organization_id = 3;
+    // Deleted buckets, by S3 name: their records name no workspace.
+    BucketScope buckets = 4;
   }
+}
+
+// BucketScope names deleted buckets by their S3 name.
+message BucketScope {
+  repeated string names = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1000
+    items: {
+      string: {pattern: "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"}
+    }
+  }];
 }
 
 // ResourceScope names one resource of a workspace.

@@ -174,8 +174,8 @@ func warnHeldBack(ctx context.Context, kind string, deleted, held int) {
 func unreferencedSecrets(secrets []corev1.Secret, placements []locov1alpha1.Placement) []corev1.Secret {
 	referenced := map[string]bool{}
 	for _, placement := range placements {
-		if container := placement.Spec.Container(); container != nil && container.EnvSecretRef != nil {
-			referenced[container.EnvSecretRef.Name] = true
+		if ref := placement.Spec.EnvSecretRef(); ref != nil {
+			referenced[ref.Name] = true
 		}
 	}
 	var unreferenced []corev1.Secret

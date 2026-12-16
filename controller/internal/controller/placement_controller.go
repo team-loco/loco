@@ -89,6 +89,7 @@ const (
 var (
 	errEnvSecretPending   = errors.New("the staging env secret does not hold the referenced revision")
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
+	errBucketUnsupported  = errors.New("this controller does not run bucket Placements")
 )
 
 // PlacementReconciler reconciles a Placement object
@@ -187,14 +188,12 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 		r.deletedMu.Lock()
 		delete(r.deletedPods, req.NamespacedName)
 		r.deletedMu.Unlock()
-		original := app.DeepCopy()
-		message := fmt.Sprintf("validation failed: %v", err)
-		observePlacementRevision(app)
-		setPlacementProblem(app, locov1alpha1.ProblemConfigError, message)
-		wrapped := fmt.Errorf("invalid Placement spec: %w", err)
-		statusErr := r.patchStatus(ctx, app, original)
-		joined := errors.Join(wrapped, statusErr)
-		return ctrl.Result{}, reconcile.TerminalError(joined)
+		return r.failConfig(ctx, app, fmt.Errorf("invalid Placement spec: %w", err),
+			fmt.Sprintf("validation failed: %v", err))
+	}
+
+	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
+		return r.failConfig(ctx, app, errBucketUnsupported, errBucketUnsupported.Error())
 	}
 
 	original := app.DeepCopy()
@@ -514,6 +513,20 @@ type envSecretMount struct {
 	Name     string
 	Checksum string
 	Names    []string
+}
+
+// failConfig records a config error the Placement's spec causes and stops retrying it.
+func (r *PlacementReconciler) failConfig(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	err error,
+	message string,
+) (ctrl.Result, error) {
+	original := app.DeepCopy()
+	observePlacementRevision(app)
+	setPlacementProblem(app, locov1alpha1.ProblemConfigError, message)
+	statusErr := r.patchStatus(ctx, app, original)
+	return ctrl.Result{}, reconcile.TerminalError(errors.Join(err, statusErr))
 }
 
 // ensureEnvSecret copies the staged values into the referenced workload revision.

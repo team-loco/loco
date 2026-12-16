@@ -26,7 +26,7 @@ const ICONS: Record<number, ReactNode> = {
 	[ResourceType.DATABASE]: <DatabaseIcon />,
 	[ResourceType.CACHE]: <ZapIcon />,
 	[ResourceType.QUEUE]: <ListOrderedIcon />,
-	[ResourceType.BLOB]: <ArchiveIcon />,
+	[ResourceType.BUCKET]: <ArchiveIcon />,
 	[ResourceType.JOB]: <ClockIcon />,
 };
 

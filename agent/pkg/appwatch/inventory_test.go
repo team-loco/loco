@@ -165,13 +165,16 @@ func TestInventoryListsAllPages(t *testing.T) {
 				items := make([]locoControllerV1.Placement, 0, end-start)
 				for i := start; i < end; i++ {
 					application := app("app-"+strconv.Itoa(i), "placement-"+strconv.Itoa(i), strconv.Itoa(i+1))
-					if i == 0 || i == 1000 {
+					missing := &locoControllerV1.EnvSecretRef{Name: "missing", Revision: 1}
+					switch i {
+					case 0:
 						application.Spec.Type = locoControllerV1.ResourceTypeService
 						application.Spec.ServiceSpec = &locoControllerV1.ServiceSpec{
-							Deployment: &locoControllerV1.ServiceDeploymentSpec{
-								EnvSecretRef: &locoControllerV1.EnvSecretRef{Name: "missing", Revision: 1},
-							},
+							Deployment: &locoControllerV1.ServiceDeploymentSpec{EnvSecretRef: missing},
 						}
+					case 1000:
+						application.Spec.Type = locoControllerV1.ResourceTypeBucket
+						application.Spec.BucketSpec = &locoControllerV1.BucketSpec{EnvSecretRef: missing}
 					}
 					items = append(items, *application)
 				}

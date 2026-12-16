@@ -39,11 +39,79 @@ spec:
           spec:
             description: spec defines the desired state of Placement
             properties:
+              bucketSpec:
+                description: |-
+                  BucketSpec is one S3 bucket in the cluster's shared object store, with its own user whose
+                  keys arrive in the env Secret EnvSecretRef names.
+                properties:
+                  bucketName:
+                    description: |-
+                      BucketName is the bucket's name in S3 requests and the first label of its virtual-hosted
+                      hostname: 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter
+                      or digit. A dot would put the hostname outside the wildcard certificate.
+                    pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: bucketName is immutable
+                      rule: self == oldSelf
+                  envSecretRef:
+                    description: EnvSecretRef names the staged Secret that holds the
+                      bucket user's keys.
+                    properties:
+                      name:
+                        minLength: 1
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - name
+                    - revision
+                    type: object
+                  expiryRules:
+                    description: |-
+                      ExpiryRules delete objects a number of days after they were written. Where rules overlap,
+                      the one with fewer days wins.
+                    items:
+                      description: BucketExpiryRule deletes the objects under Prefix
+                        Days after they were written.
+                      properties:
+                        days:
+                          format: int32
+                          maximum: 9999
+                          minimum: 1
+                          type: integer
+                        prefix:
+                          description: Prefix is a folder such as "tmp/" or "exports/2026/";
+                            empty covers every object.
+                          maxLength: 1024
+                          pattern: ^([^/]+/)*$
+                          type: string
+                      required:
+                      - days
+                      - prefix
+                      type: object
+                    maxItems: 100
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - prefix
+                    x-kubernetes-list-type: map
+                  quotaBytes:
+                    description: QuotaBytes is the most bytes the bucket may store.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                required:
+                - bucketName
+                - quotaBytes
+                type: object
               deploymentId:
                 type: string
               disk:
-                description: Disk is the local disk, writable layer and logs, each
-                  container requests and is evicted past.
+                description: |-
+                  Disk is the local disk, writable layer and logs, each container of a service or job requests
+                  and is evicted past. A bucket has no container.
                 minLength: 1
                 type: string
               environmentId:
@@ -102,8 +170,8 @@ spec:
                         type: object
                       envSecretRef:
                         description: |-
-                          EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
-                          and the placement revision whose values it must carry.
+                          EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                          placement revision whose values it must carry.
                         properties:
                           name:
                             minLength: 1
@@ -254,8 +322,8 @@ spec:
                         type: object
                       envSecretRef:
                         description: |-
-                          EnvSecretRef names the Secret in the Placement's namespace that holds the container's secret values
-                          and the placement revision whose values it must carry.
+                          EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                          placement revision whose values it must carry.
                         properties:
                           name:
                             minLength: 1
@@ -421,17 +489,19 @@ spec:
               slug:
                 type: string
               type:
-                description: 'Type is the resource type: SERVICE or JOB.'
+                description: 'Type is the resource type: SERVICE, JOB or BUCKET.'
                 type: string
               workspaceId:
                 type: string
             required:
-            - disk
             - environmentId
             - placementId
             - region
             - type
             type: object
+            x-kubernetes-validations:
+            - message: a bucket takes no disk and every other type needs one
+              rule: 'self.type == ''BUCKET'' ? !has(self.disk) : has(self.disk)'
           status:
             description: status defines the observed state of Placement
             properties:
