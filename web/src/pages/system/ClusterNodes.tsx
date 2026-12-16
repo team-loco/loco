@@ -131,6 +131,7 @@ function consumerColumns(
 						render={
 							<Button
 								variant="plain-link"
+								className="block w-full truncate text-left"
 								onClick={() => {
 									choose(original.id, original.workspaceId);
 								}}
