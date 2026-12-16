@@ -37,6 +37,7 @@ import (
 	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
+	"github.com/team-loco/loco/api/bucketstorage"
 	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/events"
@@ -495,6 +496,9 @@ func newDeps(
 	if otel.stores != nil {
 		periodic.stores = storemetrics.New(queries, clickhouse, otel.stores.Export)
 	}
+	if clickhouse != nil {
+		periodic.bucketStorage = bucketstorage.New(pool, clickhouse, ac.CountLimits)
+	}
 	buildConfig := service.BuildConfig{
 		TargetPlatform:        ac.TargetPlatform,
 		ClusterSilentAfter:    clusterSilentAfter,
@@ -574,9 +578,8 @@ func newDeps(
 				BuildImagesPerResource: ac.ImageSweep.Retention,
 				Events:                 durationpb.New(ac.EventsRetention),
 			},
-			DefaultRegion:      ac.DefaultRegion,
-			DeploymentMode:     ac.DeploymentMode,
-			BucketMaxSizeBytes: ac.Buckets.MaxSizeBytes,
+			DefaultRegion:  ac.DefaultRegion,
+			DeploymentMode: ac.DeploymentMode,
 		}, queries),
 		clusterAdmin: service.NewClusterAdminServer(
 			pool,

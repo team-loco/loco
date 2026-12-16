@@ -110,9 +110,13 @@ func newPlanServer(f *deployFixture) *PlanServer {
 		nil,
 		BuildConfig{},
 		nil,
-		NewBucketPlacer(f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), BucketConfig{
-			MaxSizeBytes: testBucketCap, Provider: testKeys("k1"),
-		}),
+		NewBucketPlacer(
+			f.queries,
+			testServiceDefaults(),
+			testClusterSilentAfter,
+			limits.Defaults(),
+			BucketConfig{Provider: testKeys("k1")},
+		),
 	)
 }
 

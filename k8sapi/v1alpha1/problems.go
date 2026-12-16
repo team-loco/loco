@@ -2,7 +2,7 @@ package v1alpha1
 
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-// +kubebuilder:validation:Enum=build_failed;apply_failed;reconcile_failed;unschedulable;image_pull_failed;config_error;restarting;restarts_exhausted;out_of_memory;health_check_failing;deploy_timeout;unclean_shutdown;bucket_full
+// +kubebuilder:validation:Enum=build_failed;apply_failed;reconcile_failed;unschedulable;image_pull_failed;config_error;restarting;restarts_exhausted;out_of_memory;health_check_failing;deploy_timeout;unclean_shutdown;bucket_full;org_storage_full
 type ProblemReason string
 
 const (
@@ -19,6 +19,7 @@ const (
 	ProblemDeployTimeout      ProblemReason = "deploy_timeout"
 	ProblemUncleanShutdown    ProblemReason = "unclean_shutdown"
 	ProblemBucketFull         ProblemReason = "bucket_full"
+	ProblemOrgStorageFull     ProblemReason = "org_storage_full"
 )
 
 // Problems are ordered from highest to lowest priority.
@@ -47,6 +48,9 @@ var problems = []struct {
 	{ProblemUncleanShutdown, "A replica didn't stop after SIGTERM and was killed.", false},
 	{ProblemBucketFull, "Writes are paused because the bucket is over its size limit. Reads, lists and " +
 		"deletes still work, and writes resume a few minutes after deletes bring it back under the limit.", true},
+	{ProblemOrgStorageFull, "Writes are paused because the organization's buckets together are over its bucket " +
+		"storage limit. Reads, lists and deletes still work, and writes resume a few minutes after deletes in any " +
+		"of its buckets bring the organization back under the limit, or a Loco administrator raises it.", true},
 }
 
 // ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset.

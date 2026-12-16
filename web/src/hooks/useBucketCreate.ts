@@ -13,7 +13,7 @@ export interface BucketCreateForm {
 	description: string;
 	region: string;
 	rules: readonly RuleDraft[];
-	/** The size limit in bytes; none takes the platform's limit. */
+	/** The bucket's own size limit in bytes; without one, only its organization's limit holds it. */
 	maxSizeBytes?: bigint;
 }
 

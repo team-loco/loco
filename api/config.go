@@ -74,8 +74,7 @@ const (
 	defaultSourceMaxContextBytes = 1 << 30
 	defaultSourceMaxContextFiles = 200000
 
-	defaultBucketMaxSizeBytes = 1 << 40
-	defaultBucketLinkTTL      = time.Hour
+	defaultBucketLinkTTL = time.Hour
 	// maxBucketLinkTTL is the longest a SigV4 signed link can live.
 	maxBucketLinkTTL = 7 * 24 * time.Hour
 
@@ -680,8 +679,7 @@ func newBucketConfig() service.BucketConfig {
 		panic(fmt.Errorf("LOCO_BUCKET_LINK_TTL %s exceeds %s", linkTTL, maxBucketLinkTTL))
 	}
 	return service.BucketConfig{
-		MaxSizeBytes: envconfig.PositiveInt64("LOCO_BUCKET_MAX_SIZE_BYTES", defaultBucketMaxSizeBytes),
-		LinkTTL:      linkTTL,
+		LinkTTL: linkTTL,
 	}
 }
 

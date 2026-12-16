@@ -2231,11 +2231,14 @@ type OrgLimits struct {
 	// overridden names the CountLimits fields set for this organization rather than by the install.
 	Overridden []string `protobuf:"bytes,2,rep,name=overridden,proto3" json:"overridden,omitempty"`
 	// reason, updated_by and updated_at describe the latest SetOrgLimits; empty without one.
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	UpdatedBy     string                 `protobuf:"bytes,4,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Reason    string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	UpdatedBy string                 `protobuf:"bytes,4,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// bucket_storage_bytes is what every bucket of the organization stored together when Loco last
+	// counted, against limits.bucket_storage_gib.
+	BucketStorageBytes int64 `protobuf:"varint,6,opt,name=bucket_storage_bytes,json=bucketStorageBytes,proto3" json:"bucket_storage_bytes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *OrgLimits) Reset() {
@@ -2301,6 +2304,13 @@ func (x *OrgLimits) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *OrgLimits) GetBucketStorageBytes() int64 {
+	if x != nil {
+		return x.BucketStorageBytes
+	}
+	return 0
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.
@@ -2557,7 +2567,7 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"3\n" +
 	"\x10DeleteOrgRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x13\n" +
-	"\x11DeleteOrgResponse\"\xd2\x01\n" +
+	"\x11DeleteOrgResponse\"\x84\x02\n" +
 	"\tOrgLimits\x123\n" +
 	"\x06limits\x18\x01 \x01(\v2\x1b.loco.config.v1.CountLimitsR\x06limits\x12\x1e\n" +
 	"\n" +
@@ -2567,7 +2577,8 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\x04 \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
-	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"6\n" +
+	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x120\n" +
+	"\x14bucket_storage_bytes\x18\x06 \x01(\x03R\x12bucketStorageBytes\"6\n" +
 	"\x13GetOrgLimitsRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"F\n" +
 	"\x14GetOrgLimitsResponse\x12.\n" +

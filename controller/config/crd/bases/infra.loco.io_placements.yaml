@@ -97,16 +97,20 @@ spec:
                     x-kubernetes-list-map-keys:
                     - prefix
                     x-kubernetes-list-type: map
+                  orgStorageFull:
+                    description: |-
+                      OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
+                      organization's bucket storage limit or more.
+                    type: boolean
                   quotaBytes:
                     description: |-
                       QuotaBytes is the most bytes the bucket may store. The controller pauses the bucket's writes once
-                      a size check finds it at or over this.
+                      a size check finds it at or over this. Unset, the bucket has no limit of its own.
                     format: int64
                     minimum: 1
                     type: integer
                 required:
                 - bucketName
-                - quotaBytes
                 type: object
               deploymentId:
                 type: string
@@ -684,6 +688,7 @@ spec:
                         - deploy_timeout
                         - unclean_shutdown
                         - bucket_full
+                        - org_storage_full
                         type: string
                       replica:
                         type: string
@@ -887,6 +892,7 @@ spec:
                         - deploy_timeout
                         - unclean_shutdown
                         - bucket_full
+                        - org_storage_full
                         type: string
                       replica:
                         description: Replica is the replica whose restarts stopped

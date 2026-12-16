@@ -16878,6 +16878,12 @@
             "title": "job_run_history",
             "format": "int32",
             "description": "job_run_history is how many runs a job keeps in each environment; older finished runs\n are deleted."
+          },
+          "bucketStorageGib": {
+            "type": "integer",
+            "title": "bucket_storage_gib",
+            "format": "int32",
+            "description": "bucket_storage_gib is how many gibibytes every bucket of the organization may store together,\n across its workspaces, environments and regions. Past it, every bucket's writes pause; reads\n and deletes still work."
           }
         },
         "title": "CountLimits",
@@ -17064,12 +17070,6 @@
             "title": "system_retention_days",
             "format": "int32",
             "description": "system_retention_days is how many days the installation scope keeps each signal."
-          },
-          "bucketMaxSizeBytes": {
-            "type": "string",
-            "title": "bucket_max_size_bytes",
-            "format": "int64",
-            "description": "bucket_max_size_bytes is the most bytes a bucket may store: the limit of a bucket that sets\n none, and the highest limit one may set."
           }
         },
         "title": "GetConfigResponse",
@@ -22600,6 +22600,12 @@
           "updatedAt": {
             "title": "updated_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "bucketStorageBytes": {
+            "type": "string",
+            "title": "bucket_storage_bytes",
+            "format": "int64",
+            "description": "bucket_storage_bytes is what every bucket of the organization stored together when Loco last\n counted, against limits.bucket_storage_gib."
           }
         },
         "title": "OrgLimits",

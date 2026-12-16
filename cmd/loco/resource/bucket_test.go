@@ -13,7 +13,7 @@ func TestMaxSizeLabel(t *testing.T) {
 		limit *int64
 		want  string
 	}{
-		{limit: nil, want: "the platform's limit"},
+		{limit: nil, want: "none of its own; the organization's bucket storage limit applies"},
 		{limit: new(int64(10 << 30)), want: "10Gi"},
 		{limit: new(int64(500 << 20)), want: "500Mi"},
 		{limit: new(int64(2 << 40)), want: "2Ti"},
@@ -24,8 +24,8 @@ func TestMaxSizeLabel(t *testing.T) {
 			t.Errorf("maxSizeLabel(%v) = %q, want %q", tt.limit, got, tt.want)
 		}
 	}
-	if got := maxSizeLabel(nil); got != "the platform's limit" {
-		t.Errorf("maxSizeLabel(nil) = %q, want the platform's limit", got)
+	if got := maxSizeLabel(nil); got != "none of its own; the organization's bucket storage limit applies" {
+		t.Errorf("maxSizeLabel(nil) = %q, want no limit of its own", got)
 	}
 }
 

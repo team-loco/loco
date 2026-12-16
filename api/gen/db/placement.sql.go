@@ -492,6 +492,12 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
 SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at,
        resource_suspended(placements.resource_id)::boolean AS suspended,
+       EXISTS (
+           SELECT 1 FROM resources r
+           JOIN workspaces w ON w.id = r.workspace_id
+           JOIN org_bucket_storage s ON s.org_id = w.org_id
+           WHERE r.id = placements.resource_id AND r.type = 'bucket' AND s.writes_paused
+       )::boolean AS org_storage_full,
        COALESCE((SELECT d.traceparent FROM deployments d WHERE d.id = placements.deployment_id), '')::text
          AS traceparent
 FROM placements
@@ -506,9 +512,10 @@ type ListPlacementsByIDsParams struct {
 }
 
 type ListPlacementsByIDsRow struct {
-	Placement   Placement `json:"placement"`
-	Suspended   bool      `json:"suspended"`
-	Traceparent string    `json:"traceparent"`
+	Placement      Placement `json:"placement"`
+	Suspended      bool      `json:"suspended"`
+	OrgStorageFull bool      `json:"orgStorageFull"`
+	Traceparent    string    `json:"traceparent"`
 }
 
 func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error) {
@@ -557,6 +564,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.CreatedAt,
 			&i.Placement.UpdatedAt,
 			&i.Suspended,
+			&i.OrgStorageFull,
 			&i.Traceparent,
 		); err != nil {
 			return nil, err

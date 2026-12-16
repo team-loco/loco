@@ -1,7 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
@@ -16,8 +15,6 @@ export const REGION = "us-ca-1";
 export const NAME = "uploads-3fa1";
 export const ADDRESS = `https://${NAME}.s3.${REGION}.apps.example.test`;
 export const ENDPOINT = `https://s3.${REGION}.apps.example.test`;
-/** The platform's size limit, which GetConfig reports and a bucket that sets none takes. */
-export const PLATFORM_LIMIT = 2n ** 40n;
 
 /** A bucket named Uploads with one expiry rule, and the fake API a bucket page reads and writes. */
 export function bucketFixture({
@@ -38,7 +35,7 @@ export function bucketFixture({
 			id: "dep-bucket",
 			resourceId: "res-1",
 			environmentId: "env-1",
-			spec: { spec: { case: "bucket", value: { region: REGION, maxSizeBytes: maxSizeBytes ?? PLATFORM_LIMIT } } },
+			spec: { spec: { case: "bucket", value: { region: REGION, maxSizeBytes } } },
 		}),
 	];
 	state.resource = create(ResourceSchema, {
@@ -139,7 +136,6 @@ export function bucketFixture({
 		},
 		queryRequestMetrics: () => ({ buckets: [] }),
 	});
-	api.on(ConfigService, { getConfig: () => ({ bucketMaxSizeBytes: PLATFORM_LIMIT }) });
 	if (scope !== Scope.ADMIN)
 		api.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) });
 	return fixture;

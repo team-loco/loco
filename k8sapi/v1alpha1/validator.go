@@ -24,8 +24,8 @@ var (
 	errBucketNameInvalid    = errors.New(
 		"bucketName must be 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit",
 	)
-	errBucketQuotaNotPositive = errors.New("quotaBytes must be positive")
-	errExpiryPrefixNotFolder  = errors.New(
+	errBucketQuotaNegative   = errors.New("quotaBytes must not be negative")
+	errExpiryPrefixNotFolder = errors.New(
 		`expiry rule prefix must be a folder such as "tmp/", or empty for every object`,
 	)
 	errCancelJobEmpty         = errors.New("cancelJobUids entries must not be empty")
@@ -172,8 +172,8 @@ func (spec *BucketSpec) Validate() error {
 	if !bucketNamePattern.MatchString(spec.BucketName) {
 		return fmt.Errorf("%w, got %q", errBucketNameInvalid, spec.BucketName)
 	}
-	if spec.QuotaBytes <= 0 {
-		return fmt.Errorf("%w, got %d", errBucketQuotaNotPositive, spec.QuotaBytes)
+	if spec.QuotaBytes < 0 {
+		return fmt.Errorf("%w, got %d", errBucketQuotaNegative, spec.QuotaBytes)
 	}
 	if len(spec.ExpiryRules) > maxBucketExpiryRules {
 		return fmt.Errorf("expiryRules has %d entries (max %d)", len(spec.ExpiryRules), maxBucketExpiryRules)

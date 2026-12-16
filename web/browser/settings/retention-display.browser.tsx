@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
@@ -12,14 +12,18 @@ import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { TokenService, EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { FakeApi, renderApp } from "../fixture";
 
-async function renderLimits(buildImagesPerResource = 0, seconds = 7776000n) {
+async function renderLimits(
+	buildImagesPerResource = 0,
+	seconds = 7776000n,
+	limits: MessageInitShape<typeof OrgLimitsSchema> = { limits: { expiredTokenRetentionDays: 30 } },
+) {
 	const api = new FakeApi()
 		.on(ConfigService, {
 			getConfig: () => ({ historyRetention: { buildImagesPerResource, events: { seconds } } }),
 		})
 		.on(OrgService, {
 			getOrg: () => ({ organization: create(OrganizationSchema, { id: "org-1", name: "Acme" }) }),
-			getOrgLimits: () => ({ limits: create(OrgLimitsSchema, { limits: { expiredTokenRetentionDays: 30 } }) }),
+			getOrgLimits: () => ({ limits: create(OrgLimitsSchema, limits) }),
 			listOrgPeople: () => ({}),
 			listOrgMembers: () => ({}),
 		})
@@ -38,13 +42,17 @@ async function renderLimits(buildImagesPerResource = 0, seconds = 7776000n) {
 	);
 }
 
-function retentionValue(label: string) {
+function limitCell(label: string, column: number) {
 	return page
 		.getByRole("region", { name: "Limits", exact: true })
 		.getByRole("row")
 		.filter({ has: page.getByRole("cell", { name: label, exact: true }) })
 		.getByRole("cell")
-		.nth(3);
+		.nth(column);
+}
+
+function retentionValue(label: string) {
+	return limitCell(label, 3);
 }
 
 for (const narrow of [false, true]) {
@@ -75,4 +83,15 @@ test("custom image counts and fractional retention days display without an overr
 	await expect
 		.element(page.getByRole("region", { name: "Limits", exact: true }).getByText("Raised", { exact: true }))
 		.not.toBeInTheDocument();
+});
+
+test("bucket storage shows what every bucket stores against the organization's limit", async () => {
+	await renderLimits(0, 7776000n, {
+		limits: { bucketStorageGib: 2048 },
+		bucketStorageBytes: 2089072092774n,
+		overridden: ["bucket_storage_gib"],
+	});
+	await expect.element(limitCell("Bucket storage", 2)).toMatchTextContent(/^1\.9 TiB$/);
+	await expect.element(limitCell("Bucket storage", 2).getByText("1.9 TiB")).toHaveClass(/text-warn-fg/);
+	await expect.element(retentionValue("Bucket storage")).toMatchTextContent(/^2 TiBRaised$/);
 });

@@ -7,6 +7,7 @@ import { Badge } from "@/components/design/Badge";
 import { LIMIT_TONE_TEXT } from "@/components/design/LimitedAction";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { useOpenInvitations } from "@/hooks/useOpenInvitations";
+import { formatBinary } from "@/lib/bucket";
 import { formatCount } from "@/lib/format";
 import { limitTone, limitUsage, protoField, type LimitKey } from "@/lib/limits";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,23 @@ function limitRow(row: LimitRow, limits: OrgLimits | undefined, group?: string):
 		value: limit === undefined ? "—" : `${formatCount(limit)}${row.unit === undefined ? "" : ` ${row.unit}`}`,
 		raised: limits?.overridden.includes(protoField(row.key)) === true,
 		group,
+	};
+}
+
+/** What every bucket of the organization stores together, as Loco last counted it, against its limit. */
+function bucketStorageRow(limits: OrgLimits | undefined): Row {
+	const gib = limits?.limits?.bucketStorageGib;
+	const limit = gib === undefined || gib <= 0 ? undefined : gib * 2 ** 30;
+	const used = limits === undefined ? undefined : Number(limits.bucketStorageBytes);
+	const tone = used === undefined ? null : limitTone(limitUsage(used, limit, "bytes", ""));
+	return {
+		label: "Bucket storage",
+		per: "Organization, every bucket together",
+		used: used === undefined ? "—" : formatBinary(used),
+		usedClass: tone === null ? "text-fg2" : LIMIT_TONE_TEXT[tone],
+		value: limit === undefined ? "—" : formatBinary(limit),
+		raised: limits?.overridden.includes(protoField("bucketStorageGib")) === true,
+		group: undefined,
 	};
 }
 
@@ -152,6 +170,7 @@ export function LimitsSection({
 	];
 	const rows: Row[] = [
 		...limitRows.map((row) => limitRow(row, limits)),
+		bucketStorageRow(limits),
 		limitRow({ key: "deploymentHistory", label: "Deployments", per: "Resource, per environment" }, limits, HISTORY),
 		limitRow({ key: "buildHistory", label: "Builds", per: "Resource" }, limits, HISTORY),
 		limitRow({ key: "jobRunHistory", label: "Job runs", per: "Job, per environment" }, limits, HISTORY),

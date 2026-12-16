@@ -79,7 +79,6 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `LOCO_BUCKET_MAX_SIZE_BYTES` | `1099511627776` (1 TiB) | Most bytes a bucket may store. It is the limit of a bucket that sets none and the highest limit a bucket may set. |
 | `LOCO_BUCKET_LINK_TTL` | `1h` | How long a download link the console makes for a bucket object works. |
 
 ## Builds and images
@@ -302,3 +301,4 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | `LOCO_LIMIT_EXPIRED_TOKEN_RETENTION_DAYS` | `30` |
 | `LOCO_LIMIT_SERVICES_PER_FILE` | `100` |
 | `LOCO_LIMIT_JOB_RUN_HISTORY` | `1000` |
+| `LOCO_LIMIT_BUCKET_STORAGE_GIB` | `1024` |

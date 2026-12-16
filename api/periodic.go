@@ -14,6 +14,7 @@ import (
 	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/dnsrecords"
+	"github.com/team-loco/loco/api/bucketstorage"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -56,7 +57,8 @@ var periodicInsertOpts = river.InsertOpts{
 	}},
 }
 
-// housekeeping is the API's scheduled work; sweepers of unconfigured stores and stores while metrics are off are nil.
+// housekeeping is the API's scheduled work; sweepers of unconfigured stores, stores while metrics are off and
+// bucketStorage without ClickHouse are nil.
 type housekeeping struct {
 	machine          *tvm.VendingMachine
 	queries          genDb.Querier
@@ -68,6 +70,7 @@ type housekeeping struct {
 	stores           *storemetrics.Collector
 	alerts           *alerts.Evaluator
 	dns              *dnsrecords.Publisher
+	bucketStorage    *bucketstorage.Enforcer
 }
 
 // schedule adds each job's worker to workers and returns the jobs' schedules.
@@ -111,6 +114,9 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 	}
 	if h.dns != nil {
 		jobs = append(jobs, every[dnsRecordsArgs](workers, dnsRecordsInterval, h.dns.Run))
+	}
+	if h.bucketStorage != nil {
+		jobs = append(jobs, every[bucketStorageArgs](workers, bucketstorage.Interval, h.bucketStorage.Run))
 	}
 	return jobs
 }
@@ -200,6 +206,9 @@ func (storeMetricsArgs) Kind() string { return "store_metrics" }
 type dnsRecordsArgs struct{}
 
 func (dnsRecordsArgs) Kind() string { return "dns_records" }
+type bucketStorageArgs struct{}
+
+func (bucketStorageArgs) Kind() string { return "bucket_storage" }
 
 type alertsArgs struct{}
 

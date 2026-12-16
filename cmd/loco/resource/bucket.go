@@ -209,7 +209,7 @@ func bucketSpec(resource *resourcev1.Resource, environmentID string) *deployment
 // maxSizeLabel is the bucket's size limit. Zero is a bucket, or a spec, without one.
 func maxSizeLabel(spec *deploymentv1.BucketSpec) string {
 	if spec.GetMaxSizeBytes() == 0 {
-		return "the platform's limit"
+		return "none of its own; the organization's bucket storage limit applies"
 	}
 	return locofile.SizeLabel(spec.GetMaxSizeBytes())
 }

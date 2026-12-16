@@ -376,10 +376,36 @@ func listSyncPlacements(
 			placement.DesiredDeleted = true
 			placement.DesiredSpec = nil
 		}
+		if row.OrgStorageFull && !placement.DesiredDeleted {
+			if placement.DesiredSpec, err = pauseBucketWrites(placement); err != nil {
+				return nil, err
+			}
+		}
 		placements = append(placements, syncPlacement{Placement: placement, traceparent: row.Traceparent})
 	}
 	return placements, nil
 }
+
+// pauseBucketWrites is a bucket placement's spec with its writes paused for its organization's bucket
+// storage limit. The flag rides on delivery, so a placement written before the organization crossed its
+// limit, or after, carries the current decision.
+func pauseBucketWrites(placement genDb.Placement) ([]byte, error) {
+	payload, err := decodePlacement(placement)
+	if err != nil {
+		return nil, err
+	}
+	if payload.AppSpec.BucketSpec == nil {
+		return nil, fmt.Errorf("placement %s: %w", placement.ID, errNotBucketPlacement)
+	}
+	payload.AppSpec.BucketSpec.OrgStorageFull = true
+	spec, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode placement %s: %w", placement.ID, err)
+	}
+	return spec, nil
+}
+
+var errNotBucketPlacement = errors.New("the organization's bucket storage pause names a placement without a bucket")
 
 func (ss *syncSession) send(ctx context.Context, secrets *secretSnapshot, listed syncPlacement) error {
 	placement := listed.Placement

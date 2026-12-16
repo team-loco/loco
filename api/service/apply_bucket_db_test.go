@@ -71,9 +71,8 @@ func TestApplyCreatesABucketBeforeTheServiceThatReadsIt(t *testing.T) {
 	spec := f.bucketPayload(t, bucket)
 	wantRules := []locoControllerV1.BucketExpiryRule{{Prefix: applyBucketFolder, Days: 7}}
 	namedForSlug := strings.HasPrefix(spec.BucketName, applyBucket+"-")
-	if !namedForSlug || !slices.Equal(spec.ExpiryRules, wantRules) || spec.QuotaBytes != testBucketCap {
-		t.Fatalf("bucket spec = %+v, want a name after %s, rules %v and the platform cap %d",
-			spec, applyBucket, wantRules, testBucketCap)
+	if !namedForSlug || !slices.Equal(spec.ExpiryRules, wantRules) || spec.QuotaBytes != 0 {
+		t.Fatalf("bucket spec = %+v, want a name after %s, rules %v and no size limit", spec, applyBucket, wantRules)
 	}
 
 	started := map[string]string{}
@@ -165,26 +164,30 @@ func TestApplySetsAndRemovesABucketsSizeLimit(t *testing.T) {
 	if _, err := applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t)); err != nil {
 		t.Fatalf("Apply without a limit: %v", err)
 	}
-	if quota := f.bucketPayload(t, bucket).QuotaBytes; quota != testBucketCap {
-		t.Fatalf("quota = %d, want the platform cap %d once the file sets none", quota, testBucketCap)
+	if quota := f.bucketPayload(t, bucket).QuotaBytes; quota != 0 {
+		t.Fatalf("quota = %d, want none once the file sets none", quota)
 	}
 }
 
-func TestPlanRefusesABucketSizeLimitAboveTheCap(t *testing.T) {
+func TestPlanAcceptsAnyBucketSizeLimit(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
-	tooLarge := strings.Replace(applyBucketFile, "    region: us-ca-1\n", "    region: us-ca-1\n    maxSize: 6Gi\n", 1)
-	planned, err := plan(t, f, tooLarge, f.workspaceReadScopes(t))
+	large := strings.Replace(
+		applyBucketFile,
+		"    region: us-ca-1\n",
+		"    region: us-ca-1\n    maxSize: 999999Ti\n",
+		1,
+	)
+	planned, err := plan(t, f, large, f.workspaceReadScopes(t))
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	refused := slices.ContainsFunc(planned.GetErrors(), func(planErr *planv1.PlanError) bool {
-		return planErr.GetService() == applyBucket && planErr.GetPath() == configplan.PathMaxSize &&
-			strings.Contains(planErr.GetMessage(), "6Gi is above the platform cap of 5Gi")
+	created := slices.ContainsFunc(planned.GetOperations(), func(op *planv1.PlanOperation) bool {
+		return op.GetService() == applyBucket && op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE
 	})
-	if !refused || len(planned.GetOperations()) != 0 {
-		t.Fatalf("plan = %v, want the size limit refused with the cap", planned)
+	if len(planned.GetErrors()) != 0 || !created {
+		t.Fatalf("plan = %v, want the bucket created with its limit", planned)
 	}
 }
 
