@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	chdriver "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/ext"
 )
 
 var ErrCapacitySampleUnavailable = errors.New("capacity collection is unavailable")
@@ -113,12 +116,18 @@ func (c *Client) CapacityConsumers(
 	if err != nil {
 		return CapacityConsumerPage{}, err
 	}
+	matchClause := ""
+	if len(q.Matches) > 0 {
+		matchClause = " OR id IN (SELECT Id FROM capacity_resource_matches)"
+		if cohorts, err = withCapacityIDs(cohorts, "capacity_resource_matches", q.Matches, nil); err != nil {
+			return CapacityConsumerPage{}, err
+		}
+	}
 	metric := PodCPU
 	if q.Memory {
 		metric = PodMemory
 	}
 	order := metric + " DESC,id"
-	var nameArgs []any
 	if q.Sort != "" {
 		column := map[string]string{
 			"name": "id", PodCPU: PodCPU, PodMemory: PodMemory, "pods": "pods", "resources": "resources",
@@ -127,8 +136,11 @@ func (c *Client) CapacityConsumers(
 			return CapacityConsumerPage{}, errors.New("invalid consumer sort")
 		}
 		if q.Sort == "name" && len(q.NameIDs) > 0 {
-			column = "transform(id,?,?,id)"
-			nameArgs = []any{q.NameIDs, q.Names}
+			column = "transform(id,(SELECT groupArray(Id) FROM capacity_resource_names)," +
+				"(SELECT groupArray(Name) FROM capacity_resource_names),id)"
+			if cohorts, err = withCapacityIDs(cohorts, "capacity_resource_names", q.NameIDs, q.Names); err != nil {
+				return CapacityConsumerPage{}, err
+			}
 		}
 		order = column + " DESC,id"
 		if q.Ascending {
@@ -143,7 +155,7 @@ func (c *Client) CapacityConsumers(
  rest_cpu,rest_memory,rest_pods,rest_resources,rest_members,node_cpu,node_memory,node_resources
 FROM (
  SELECT *,
-  listed AND (NOT ? OR has(?,id) OR positionCaseInsensitive(id,?)>0) AS hit,
+  listed AND (NOT ? OR positionCaseInsensitive(id,?)>0` + matchClause + `) AS hit,
   toInt64(countIf(hit) OVER ()) AS matched,
   toInt64(countIf(hit) OVER (ORDER BY consumer DESC,` + order + ` ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
    AS matched_position,
@@ -165,17 +177,12 @@ FROM (
 )
 WHERE top OR on_page
 ORDER BY consumer DESC,matched_position`
-	matches := q.Matches
-	if matches == nil {
-		matches = []string{}
-	}
 	// Placeholders in the order they appear in the query text.
-	args := append([]any{q.Offset + 1, q.Offset + q.Limit, q.Search != "", matches, q.Search}, nameArgs...)
-	args = append(args, []any{
+	args := append([]any{
+		q.Offset + 1, q.Offset + q.Limit, q.Search != "", q.Search,
 		q.RemainderOnly, TopConsumers, TopConsumers, TopConsumers,
 		q.Workspace, q.Workspace, q.Namespace, q.Namespace,
-	}...)
-	args = append(args, totalArgs...)
+	}, totalArgs...)
 	rows, err := c.query(cohorts, "CapacityConsumers", query, args...)
 	if err != nil {
 		return CapacityConsumerPage{}, fmt.Errorf("rank node consumers: %w", err)
@@ -252,4 +259,27 @@ func (c *Client) CapacityClusterNative(ctx context.Context, sample CapacitySampl
 		}
 	}
 	return out, true, nil
+}
+
+// withCapacityIDs attaches IDs, with a name for each when names is not nil, as an external table, so
+// that a long list does not count against the query text's size limit.
+func withCapacityIDs(ctx context.Context, name string, ids, names []string) (context.Context, error) {
+	columns := []func(*ext.Table) error{ext.Column("Id", capacityStringType)}
+	if names != nil {
+		columns = append(columns, ext.Column("Name", capacityStringType))
+	}
+	table, err := ext.NewTable(name, columns...)
+	if err != nil {
+		return nil, err
+	}
+	for i, id := range ids {
+		row := []any{id}
+		if names != nil {
+			row = append(row, names[i])
+		}
+		if err = table.Append(row...); err != nil {
+			return nil, err
+		}
+	}
+	return chdriver.Context(ctx, chdriver.WithExternalTable(table)), nil
 }

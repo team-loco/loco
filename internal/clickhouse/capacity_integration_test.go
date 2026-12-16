@@ -510,3 +510,70 @@ WHERE log_comment=? AND type='QueryFinish'`, comment).Scan(&queries); err != nil
 		t.Fatalf("%d queries to pass %d incomplete collections", queries, incomplete)
 	}
 }
+
+// Names and matches of a workspace's resources arrive as external tables, so a workspace with
+// thousands of resources stays within the query text's size limit.
+func TestWorkspaceResourcesSortAndSearchByNameAcrossThousandsOfResources(t *testing.T) {
+	t.Parallel()
+	const resources, cluster, source = 7000, "many-resources-cluster", "many-resources-source"
+	f := newQueryFixture(t)
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+	attrs := map[string]string{
+		workspaceAttributeKey: systemtenant.WorkspaceID, retentionAttributeKey: "1",
+		capacityClusterAttribute: cluster, capacitymetrics.Interval: capacityTestInterval,
+	}
+	batch, err := f.conn.PrepareBatch(t.Context(),
+		"INSERT INTO otel_metrics_gauge (ResourceAttributes,MetricName,Attributes,TimeUnix,Value)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = batch.Append(attrs, capacitymetrics.Pods, map[string]string{capacitymetrics.Source: source}, at,
+		float64(resources)); err != nil {
+		t.Fatal(err)
+	}
+	ids, names := make([]string, resources), make([]string, resources)
+	for i := range resources {
+		ids[i] = fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		names[i] = fmt.Sprintf("service-%04d", resources-i)
+		labels := map[string]string{
+			capacitymetrics.Source:    source,
+			capacitymetrics.PodUID:    strconv.Itoa(i),
+			capacitymetrics.Node:      capacityTestNodeA,
+			capacitymetrics.Workspace: testWorkspaceID,
+			capacitymetrics.Resource:  ids[i],
+			capacitymetrics.Namespace: "env",
+		}
+		if err = batch.Append(attrs, capacitymetrics.CPU, labels, at, 0.1); err != nil {
+			t.Fatal(err)
+		}
+		if err = batch.Append(attrs, capacitymetrics.Memory, labels, at, float64(1<<20)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = batch.Send(); err != nil {
+		t.Fatal(err)
+	}
+	sample := capacitySampleForTest(t, f, cluster)
+	if sample == nil {
+		t.Fatal("collection incomplete")
+	}
+	base := CapacityConsumerQuery{Node: capacityTestNodeA, Workspace: testWorkspaceID, Limit: 10}
+	sorted := base
+	sorted.Sort, sorted.Ascending, sorted.NameIDs, sorted.Names = "name", true, ids, names
+	page, err := f.client.CapacityConsumers(t.Context(), *sample, sorted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != resources || page.Consumers[0].Resource != ids[resources-1] {
+		t.Fatalf("sorted by name: total=%d first=%s", page.Total, page.Consumers[0].Resource)
+	}
+	searched := base
+	searched.Search, searched.Matches = "service", ids
+	page, err = f.client.CapacityConsumers(t.Context(), *sample, searched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != resources {
+		t.Fatalf("searched by name: total=%d", page.Total)
+	}
+}
