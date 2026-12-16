@@ -26,6 +26,14 @@ inputs:
     description: Set to true in the one job that pulls every image through a syncing registry and saves the image cache on main.
     required: false
     default: "false"
+  dockerhub-username:
+    description: Docker Hub user the syncing registry pulls with. Required with save-image-cache.
+    required: false
+    default: ""
+  dockerhub-password:
+    description: Docker Hub token for dockerhub-username. Required with save-image-cache.
+    required: false
+    default: ""
 
 outputs:
   buildkitd-config:
@@ -186,6 +194,8 @@ runs:
       shell: bash
       env:
         SYNC: ${{ steps.image-cache-save.outcome == 'success' }}
+        DOCKERHUB_USERNAME: ${{ inputs.dockerhub-username }}
+        DOCKERHUB_PASSWORD: ${{ inputs.dockerhub-password }}
       run: |
         dir=$RUNNER_TEMP/public-images
         mkdir -p "$dir"
@@ -193,18 +203,21 @@ runs:
         root=$dir
         if [ "$SYNC" = true ]; then
           root=/var/lib/registry
+          : "${DOCKERHUB_USERNAME:?dockerhub-username is required to sync}" "${DOCKERHUB_PASSWORD:?dockerhub-password is required to sync}"
+          (umask 077 && jq -n '{"registry-1.docker.io": {username: env.DOCKERHUB_USERNAME, password: env.DOCKERHUB_PASSWORD}}' > "$RUNNER_TEMP/zot-credentials.json")
         fi
         jq -n --arg root "$root" --argjson sync "$SYNC" '{
           distSpecVersion: "1.1.1",
           storage: {rootDirectory: $root, gc: false, dedupe: false},
           http: {address: "0.0.0.0", port: "5555", compat: ["docker2s2"]},
           log: {level: "warn"}
-        } + if $sync then {extensions: {sync: {enable: true, registries: [
+        } + if $sync then {extensions: {sync: {enable: true, credentialsFile: "/etc/zot/credentials.json", registries: [
           {urls: ["https://registry-1.docker.io"], onDemand: true, content: [{prefix: "**"}]}
         ]}}} else {} end' > "$RUNNER_TEMP/zot.json"
         if [ "$SYNC" = true ]; then
           docker run -d --name public-images -p 5555:5555 -v "$dir:$root" \
-            -v "$RUNNER_TEMP/zot.json:/etc/zot/config.json:ro" "$(yq '.services.registry.image' dev/compose.yaml)"
+            -v "$RUNNER_TEMP/zot.json:/etc/zot/config.json:ro" \
+            -v "$RUNNER_TEMP/zot-credentials.json:/etc/zot/credentials.json:ro" "$(yq '.services.registry.image' dev/compose.yaml)"
         else
           nohup zot serve "$RUNNER_TEMP/zot.json" > "$RUNNER_TEMP/zot.log" 2>&1 &
         fi

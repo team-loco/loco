@@ -190,6 +190,7 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/charts.yml
+    secrets: inherit
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -200,6 +201,7 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/controller-helm-chart.yml
+    secrets: inherit
 
   docker:
     name: Docker
@@ -210,6 +212,7 @@ jobs:
       packages: read
       security-events: write
     uses: ./.github/workflows/docker.yml
+    secrets: inherit
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -239,6 +242,7 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e.yml
+    secrets: inherit
     with:
       shards: ${{ needs.changes.outputs.e2e-shards }}
       images: ${{ needs.images.outputs.images }}
@@ -251,6 +255,7 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e-installation.yml
+    secrets: inherit
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -280,6 +285,7 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/images.yml
+    secrets: inherit
 
   obs-chart:
     name: Observability Chart
@@ -299,6 +305,7 @@ jobs:
       packages: read
       security-events: write
     uses: ./.github/workflows/osv.yml
+    secrets: inherit
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -334,6 +341,7 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/web.yml
+    secrets: inherit
 
   workflows:
     name: Workflows
@@ -435,6 +443,7 @@ jobs:
             image: ui
             tag_suffix: -staging
     uses: ./.github/workflows/build-push.yml
+    secrets: inherit
     with:
       image_name: ${{ github.repository }}-${{ matrix.image }}
       tag_suffix: ${{ matrix.tag_suffix || '' }}
@@ -443,10 +452,11 @@ jobs:
   stress:
     name: Stress
     needs: [changes, gate]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.go-lint-and-test == 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.go-lint-and-test == 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/stress.yml
+    secrets: inherit
 
   pass-markers:
     name: Pass Marker ${{ matrix.check }}

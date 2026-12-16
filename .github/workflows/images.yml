@@ -53,6 +53,13 @@ jobs:
           go-cache: images-${{ matrix.arch }}
           image-cache: ${{ matrix.arch == 'amd64' }}
 
+      - uses: ./.github/actions/registry-login
+        if: env.PUSH == 'true'
+        with:
+          registry: docker.io
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: env.PUSH == 'true'
         with:
@@ -167,6 +174,13 @@ jobs:
         if: env.PUSH == 'true'
         with:
           image-cache: true
+
+      - uses: ./.github/actions/registry-login
+        if: env.PUSH == 'true'
+        with:
+          registry: docker.io
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: env.PUSH == 'true'

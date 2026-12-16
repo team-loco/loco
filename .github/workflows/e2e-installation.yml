@@ -30,6 +30,13 @@ jobs:
           go-cache: e2e
           image-cache: true
       - uses: ./.github/actions/registry-login
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          registry: docker.io
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: ./.github/actions/registry-login
         if: inputs.images != ''
         with:
           password: ${{ secrets.GITHUB_TOKEN }}

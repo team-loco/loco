@@ -61,3 +61,5 @@ jobs:
       - uses: ./.github/actions/setup-tools
         with:
           save-image-cache: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}

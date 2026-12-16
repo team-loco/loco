@@ -54,15 +54,17 @@ echo 'PASS: persistent failure stops after three attempts and preserves exit 42'
 cat > "$tmp/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[ "$*" = 'login ghcr.io --username test-user --password-stdin' ]
+[ "$*" = "login $EXPECTED_REGISTRY --username test-user --password-stdin" ]
 [ "$(cat)" = "$REGISTRY_PASSWORD" ]
 exec network-command 'argument with spaces'
 EOF
 chmod +x "$tmp/docker"
-rm "$tmp/count" "$tmp/delays"
-FAILURES=2 REGISTRY_USER=test-user REGISTRY_PASSWORD=synthetic-token \
-  bash "$(dirname "$0")/actions/registry-login/login.sh" > "$tmp/output"
-[ "$(cat "$tmp/count")" = 3 ]
-[ "$(cat "$tmp/output")" = success ]
-[ "$(cat "$tmp/delays")" = $'5\n10' ]
-echo 'PASS: registry login supplies the full synthetic token on every attempt (mock Docker)'
+for registry in ghcr.io docker.io; do
+  rm -f "$tmp/count" "$tmp/delays"
+  FAILURES=2 EXPECTED_REGISTRY=$registry REGISTRY=$registry REGISTRY_USER=test-user REGISTRY_PASSWORD=synthetic-token \
+    bash "$(dirname "$0")/actions/registry-login/login.sh" > "$tmp/output"
+  [ "$(cat "$tmp/count")" = 3 ]
+  [ "$(cat "$tmp/output")" = success ]
+  [ "$(cat "$tmp/delays")" = $'5\n10' ]
+  echo "PASS: $registry login supplies the full synthetic token on every attempt (mock Docker)"
+done
