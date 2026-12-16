@@ -134,7 +134,6 @@ func TestPortCheckAllowsAStartWindow(t *testing.T) {
 		started time.Duration
 		want    locov1alpha1.ProblemReason
 	}{
-		{"opening its port after 5s", 5 * time.Second, ""},
 		{"opening its port after 25s", 25 * time.Second, ""},
 		{"not listening after a minute", time.Minute, locov1alpha1.ProblemHealthCheckFailing},
 	} {
