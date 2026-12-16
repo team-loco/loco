@@ -13,7 +13,7 @@ import (
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 )
 
-const waitUsage = "Wait until every deployment the command starts runs, and fail if one does not"
+const waitUsage = "Wait until the deployments run; fail if one does not"
 
 func addWaitFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("wait", false, waitUsage)

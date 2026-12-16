@@ -5,3 +5,7 @@ stdout '^loco version test$'
 exec loco -v
 stdout '^loco version test$'
 ! stderr .
+
+exec loco version
+stdout '^loco version test$'
+! stderr .

@@ -66,6 +66,7 @@ func NewRootCmd(env Env) *cobra.Command {
 		newUseCmd(),
 		newWhoAmICmd(env),
 		newWebCmd(),
+		newVersionCmd(),
 		updateCmd,
 		config.BuildConfigCmd(),
 	)

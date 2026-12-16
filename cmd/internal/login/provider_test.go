@@ -19,6 +19,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/charmbracelet/x/ansi"
 
 	"connectrpc.com/connect/v2"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
@@ -187,27 +188,57 @@ func TestUserAgentNamesTheCLIVersionSystemAndHost(t *testing.T) {
 	}
 }
 
+var deviceLoginStarted = &authv1.StartDeviceLoginResponse{
+	UserCode:                "ABCD-EFGH",
+	VerificationUri:         "https://loco.test/device",
+	VerificationUriComplete: "https://loco.test/device?code=ABCD-EFGH",
+	ExpiresIn:               600,
+}
+
 func TestDeviceLoginCopiesUserCode(t *testing.T) {
-	const code = "ABCD-EFGH"
-	m := initialModel(code, "https://loco.test/device", func() tea.Msg { return authSuccessMsg{} })
+	m := initialModel(deviceLoginStarted, time.Now(), func() tea.Msg { return authSuccessMsg{} })
 	msgs, ok := m.Init()().(tea.BatchMsg)
 	if !ok {
 		t.Fatal("device login did not initialize a batch of commands")
 	}
 	for _, cmd := range msgs {
-		if reflect.DeepEqual(cmd(), tea.SetClipboard(code)()) {
+		if reflect.DeepEqual(cmd(), tea.SetClipboard(deviceLoginStarted.GetUserCode())()) {
 			return
 		}
 	}
 	t.Fatal("device login did not request copying the user code")
 }
 
-func TestDeviceLoginShowsClipboardConfirmation(t *testing.T) {
-	const code = "ABCD-EFGH"
-	view := initialModel(code, "https://loco.test/device", nil).View()
-	for _, text := range []string{code, "Code already copied to clipboard."} {
-		if !strings.Contains(view.Content, text) {
-			t.Fatalf("device login view does not contain %q: %s", text, view.Content)
+func TestDeviceLoginShowsCodeLinksAndTimeLeft(t *testing.T) {
+	expiresAt := time.Now().Add(5*time.Minute + 30*time.Second)
+	view := ansi.Strip(initialModel(deviceLoginStarted, expiresAt, nil).View().Content)
+	for _, text := range []string{
+		deviceLoginStarted.GetUserCode(),
+		deviceLoginStarted.GetVerificationUri(),
+		deviceLoginStarted.GetVerificationUriComplete(),
+		"Code already copied to clipboard.",
+		"Code expires in 6 minutes.",
+	} {
+		if !strings.Contains(view, text) {
+			t.Fatalf("device login view does not contain %q: %s", text, view)
+		}
+	}
+}
+
+func TestExpiryLine(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[time.Duration]string{
+		10 * time.Minute:       "Code expires in 10 minutes.",
+		9*time.Minute + 59e9:   "Code expires in 10 minutes.",
+		61 * time.Second:       "Code expires in 2 minutes.",
+		60 * time.Second:       "Code expires in 1 minute.",
+		59*time.Second + 500e6: "Code expires in 1 minute.",
+		45 * time.Second:       "Code expires in 45 seconds.",
+		400 * time.Millisecond: "Code expires in 1 second.",
+		-time.Second:           "Code expires in 0 seconds.",
+	} {
+		if got := expiryLine(in); got != want {
+			t.Errorf("expiryLine(%s) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -27,10 +27,8 @@ import (
 
 const (
 	applyTimeout            = 2 * time.Minute
-	confirmDestructiveUsage = "Approve the plan's destructive operations: deleting a service the file no longer " +
-		"declares, removing a region where a service runs, or stopping a service the file disables in this environment"
-	confirmImportUsage = "Approve the plan's import operations: existing services that no loco.yaml owns yet " +
-		"and that this file takes over"
+	confirmDestructiveUsage = "Allow deleting or stopping services and removing regions"
+	confirmImportUsage      = "Allow taking over services no loco.yaml owns"
 )
 
 var (

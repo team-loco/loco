@@ -252,10 +252,12 @@ type (
 )
 
 type model struct {
+	expiresAt       time.Time
 	tokens          *authv1.CLITokens
 	poll            tea.Cmd
 	userCode        string
 	verificationURI string
+	approveURL      string
 	err             error
 	frameIndex      int
 	polling         bool
@@ -264,10 +266,12 @@ type model struct {
 
 var loadingFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-func initialModel(userCode, verificationURI string, poll tea.Cmd) model {
+func initialModel(started *authv1.StartDeviceLoginResponse, expiresAt time.Time, poll tea.Cmd) model {
 	return model{
-		userCode:        userCode,
-		verificationURI: verificationURI,
+		userCode:        started.GetUserCode(),
+		verificationURI: started.GetVerificationUri(),
+		approveURL:      started.GetVerificationUriComplete(),
+		expiresAt:       expiresAt,
 		polling:         true,
 		poll:            poll,
 	}
@@ -329,14 +333,31 @@ func (m model) View() tea.View {
 	spinnerStyle := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
 
 	return tea.NewView(fmt.Sprintf(
-		"%s %s\n\n%s %s\n%s\n\n%s %s\n\n%s",
-		instructionStyle.Render("Please open the following URL in your browser:"),
+		"%s\n%s\n\n%s %s %s %s\n%s\n%s\n\n%s %s\n\n%s",
+		instructionStyle.Render("Open this link to approve this sign-in:"),
+		urlStyle.Render(m.approveURL),
+		instructionStyle.Render("Or open"),
 		urlStyle.Render(m.verificationURI),
-		instructionStyle.Render("Then, enter the following user code:"),
+		instructionStyle.Render("and enter the code"),
 		codeStyle.Render(m.userCode),
 		instructionStyle.Render("Code already copied to clipboard."),
+		instructionStyle.Render(expiryLine(time.Until(m.expiresAt))),
 		spinnerStyle.Render(loadingFrames[m.frameIndex]),
 		instructionStyle.Render("Waiting for authentication..."),
 		lipgloss.NewStyle().Foreground(ui.Fg3).Faint(true).Render("Press 'q' or Ctrl+C to quit"),
 	))
+}
+
+// expiryLine counts down in minutes, then in seconds under a minute, rounding up so a working code
+// never shows as 0, such as "Code expires in 10 minutes.".
+func expiryLine(left time.Duration) string {
+	seconds := int((max(left, 0) + time.Second - 1) / time.Second)
+	n, unit := seconds, "second"
+	if seconds >= 60 {
+		n, unit = (seconds+59)/60, "minute"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("Code expires in %d %s.", n, unit)
 }
