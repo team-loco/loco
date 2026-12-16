@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -144,11 +146,21 @@ func (s *ClusterAdminServer) GetNodeAllocations(
 			}
 		}
 	}
+	listsNamespaces := workspace == "" && req.GetNamespace() == ""
+	ordersOrSearchesByName := req.GetSort() == sortByName || req.GetQuery() != ""
+	var workspaceNames, environmentNames map[string]string
+	if listsNamespaces && ordersOrSearchesByName {
+		workspaceNames, environmentNames, err = s.namespaceOwnerNames(ctx, sample, req.GetNode())
+		if err != nil {
+			return nil, err
+		}
+	}
 	page, err := s.clickhouse.CapacityConsumers(ctx, sample, ch.CapacityConsumerQuery{
 		Node:      req.GetNode(),
 		Namespace: req.GetNamespace(),
 		Sort:      req.GetSort(),
 		NameIDs:   nameIDs, Names: names,
+		WorkspaceNames: workspaceNames, EnvironmentNames: environmentNames,
 		Ascending:     req.GetAscending(),
 		Workspace:     workspace,
 		Memory:        req.GetMemory(),
@@ -235,6 +247,46 @@ func (s *ClusterAdminServer) matchingConsumers(ctx context.Context, workspace, q
 	return ids, nil
 }
 
+// namespaceOwnerNames names the workspaces and environments that own the namespaces on a node, or on
+// every node when node is empty, so namespaces can sort and match by those names. The lookup is
+// bounded by the namespaces on one cluster, not by the number of customers.
+func (s *ClusterAdminServer) namespaceOwnerNames(
+	ctx context.Context,
+	sample ch.CapacitySample,
+	node string,
+) (workspaces, environments map[string]string, err error) {
+	totals, err := s.clickhouse.CapacityTotals(ctx, sample, ch.CapacityScope{Group: ch.CapacityByNamespace, Node: node})
+	if err != nil {
+		return nil, nil, err
+	}
+	workspaceIDs, environmentIDs := map[uuid.UUID]struct{}{}, map[uuid.UUID]struct{}{}
+	for _, total := range totals {
+		if id, parseErr := uuid.Parse(total.Workspace); parseErr == nil {
+			workspaceIDs[id] = struct{}{}
+		}
+		if id, parseErr := uuid.Parse(total.Environment); parseErr == nil {
+			environmentIDs[id] = struct{}{}
+		}
+	}
+	workspaceRows, err := s.queries.ListAllocationWorkspaceNames(ctx, slices.Collect(maps.Keys(workspaceIDs)))
+	if err != nil {
+		return nil, nil, err
+	}
+	environmentRows, err := s.queries.ListAllocationEnvironments(ctx, slices.Collect(maps.Keys(environmentIDs)))
+	if err != nil {
+		return nil, nil, err
+	}
+	workspaces = make(map[string]string, len(workspaceRows))
+	for _, row := range workspaceRows {
+		workspaces[row.ID.String()] = row.Name
+	}
+	environments = make(map[string]string, len(environmentRows))
+	for _, row := range environmentRows {
+		environments[row.ID.String()] = row.Name
+	}
+	return workspaces, environments, nil
+}
+
 // nameWorkspace names the selected workspace and links its resources to its organization.
 func (s *ClusterAdminServer) nameWorkspace(
 	ctx context.Context,
@@ -282,6 +334,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 	}
 	names := map[string]string{}
 	workspaceNames := map[string]string{}
+	environmentNames := map[string]string{}
 	orgNames := map[string]string{}
 	orgIDs := map[string]string{}
 	if workspace == "" {
@@ -293,6 +346,19 @@ func (s *ClusterAdminServer) allocationConsumers(
 			workspaceNames[r.ID.String()] = r.Name
 			orgIDs[r.ID.String()] = r.OrgID.String()
 			orgNames[r.OrgID.String()] = r.OrgName
+		}
+		environmentIDs := make([]uuid.UUID, 0, len(totals))
+		for _, r := range totals {
+			if id, parseErr := uuid.Parse(r.Environment); parseErr == nil {
+				environmentIDs = append(environmentIDs, id)
+			}
+		}
+		environmentRows, envErr := s.queries.ListAllocationEnvironments(ctx, environmentIDs)
+		if envErr != nil {
+			return nil, envErr
+		}
+		for _, r := range environmentRows {
+			environmentNames[r.ID.String()] = r.Name
 		}
 	} else if workspaceID, parseErr := uuid.Parse(workspace); parseErr == nil {
 		rows, err := s.queries.ListAllocationResources(
@@ -326,6 +392,7 @@ func (s *ClusterAdminServer) allocationConsumers(
 				OrgName:               orgNames[orgID],
 				WorkspaceId:           r.Workspace,
 				WorkspaceName:         workspaceNames[r.Workspace],
+				EnvironmentName:       environmentNames[r.Environment],
 				CpuMillicores:         r.CPU + r.BuildCPU,
 				MemoryBytes:           r.Memory + r.BuildMemory,
 				ResourceCount:         r.Resources,

@@ -68,7 +68,12 @@ type CapacityConsumerQuery struct {
 	Ascending                  bool
 	Memory                     bool
 	RemainderOnly              bool
-	// Search keeps consumers whose ID contains it or whose ID is in Matches.
+	// WorkspaceNames and EnvironmentNames map IDs to names and travel as external tables. A
+	// namespace sorts by its workspace's name, then its environment's name, then its ID, and a
+	// search also matches those names. A namespace without a workspace uses its own ID.
+	WorkspaceNames, EnvironmentNames map[string]string
+	// Search keeps consumers whose ID contains it, whose ID is in Matches, or whose workspace or
+	// environment name contains it.
 	Search        string
 	Matches       []string
 	Limit, Offset int
@@ -123,11 +128,20 @@ func (c *Client) CapacityConsumers(
 			return CapacityConsumerPage{}, err
 		}
 	}
+	sortsByName := q.Sort == "name"
+	byName := q.Workspace == "" && q.Namespace == "" && (q.Search != "" || sortsByName)
+	var names ownerNames
+	if byName {
+		if cohorts, names, err = attachOwnerNames(cohorts, q); err != nil {
+			return CapacityConsumerPage{}, err
+		}
+	}
 	metric := PodCPU
 	if q.Memory {
 		metric = PodMemory
 	}
 	order := metric + " DESC,id"
+	nameKeys := false
 	if q.Sort != "" {
 		column := map[string]string{
 			"name": "id", PodCPU: PodCPU, PodMemory: PodMemory, "pods": "pods", "resources": "resources",
@@ -135,27 +149,37 @@ func (c *Client) CapacityConsumers(
 		if column == "" {
 			return CapacityConsumerPage{}, errors.New("invalid consumer sort")
 		}
-		if q.Sort == "name" && len(q.NameIDs) > 0 {
-			column = "transform(id,(SELECT groupArray(Id) FROM (SELECT Id FROM capacity_resource_names ORDER BY Id))," +
-				"(SELECT groupArray(Name) FROM (SELECT Id,Name FROM capacity_resource_names ORDER BY Id)),id)"
+		switch {
+		case sortsByName && len(q.NameIDs) > 0:
+			column = "transform(id," + orderedIDs("capacity_resource_names") + "," +
+				orderedNames("capacity_resource_names") + ",id)"
 			if cohorts, err = withCapacityIDs(cohorts, "capacity_resource_names", q.NameIDs, q.Names); err != nil {
 				return CapacityConsumerPage{}, err
 			}
+		case sortsByName && byName:
+			nameKeys = true
 		}
-		order = column + " DESC,id"
+		direction := "DESC"
 		if q.Ascending {
-			order = column + " ASC,id"
+			direction = "ASC"
 		}
+		order = column + " " + direction
+		if nameKeys {
+			workspaceKey := "if(workspace_name='',id,workspace_name)"
+			order = "lowerUTF8(" + workspaceKey + ") " + direction + "," + workspaceKey + " " + direction +
+				",lowerUTF8(environment_name) " + direction + ",environment_name " + direction
+		}
+		order += ",id"
 	}
 	// One aggregation ranks every consumer. Window totals carry the remainder, the match
 	// count and the node's totals on every returned row, so an empty page keeps them.
 	// Namespaces without a workspace count no resources.
-	query := `SELECT id,organization,workspace,cpu,memory,pods,resources,top,
+	query := `SELECT id,organization,workspace,environment_id,cpu,memory,pods,resources,top,
  hit AND matched_position BETWEEN ? AND ? AS on_page,matched,
  rest_cpu,rest_memory,rest_pods,rest_resources,rest_members,node_cpu,node_memory,node_resources
 FROM (
  SELECT *,
-  listed AND (NOT ? OR positionCaseInsensitive(id,?)>0` + matchClause + `) AS hit,
+  listed AND (NOT ? OR positionCaseInsensitive(id,?)>0` + matchClause + names.search + `) AS hit,
   toInt64(countIf(hit) OVER ()) AS matched,
   toInt64(countIf(hit) OVER (ORDER BY consumer DESC,` + order + ` ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
    AS matched_position,
@@ -166,11 +190,11 @@ FROM (
  FROM (
   SELECT *,consumer AND (NOT ? OR rank>?) AS listed,consumer AND rank>? AS remainder,consumer AND rank<=? AS top
   FROM (
-   SELECT resource AS id,organization,workspace,runtime_cpu+build_cpu AS cpu,
+   SELECT resource AS id,organization,workspace,environment_id,runtime_cpu+build_cpu AS cpu,
     runtime_memory+build_memory AS memory,toInt64(pod_count) AS pods,
     toInt64(if(workspace='',0,resource_count)) AS resources,
     (?='' OR workspace=?) AND (?='' OR startsWith(resource,concat(?,'/'))) AS consumer,
-    row_number() OVER (PARTITION BY consumer ORDER BY ` + metric + ` DESC,id) AS rank
+    row_number() OVER (PARTITION BY consumer ORDER BY ` + metric + ` DESC,id) AS rank` + names.columns + `
    FROM (` + totals + `)
   )
  )
@@ -178,11 +202,15 @@ FROM (
 WHERE top OR on_page
 ORDER BY consumer DESC,matched_position`
 	// Placeholders in the order they appear in the query text.
-	args := append([]any{
-		q.Offset + 1, q.Offset + q.Limit, q.Search != "", q.Search,
+	args := []any{q.Offset + 1, q.Offset + q.Limit, q.Search != "", q.Search}
+	for range names.searchArgs {
+		args = append(args, q.Search)
+	}
+	args = append(args,
 		q.RemainderOnly, TopConsumers, TopConsumers, TopConsumers,
 		q.Workspace, q.Workspace, q.Namespace, q.Namespace,
-	}, totalArgs...)
+	)
+	args = append(args, totalArgs...)
 	rows, err := c.query(cohorts, "CapacityConsumers", query, args...)
 	if err != nil {
 		return CapacityConsumerPage{}, fmt.Errorf("rank node consumers: %w", err)
@@ -193,9 +221,27 @@ ORDER BY consumer DESC,matched_position`
 		var row, rest CapacityTotals
 		var pods, resources, restPods, restResources, restMembers, matched, nodeResources int64
 		var top, onPage bool
-		if err = rows.Scan(&row.Resource, &row.Organization, &row.Workspace, &row.CPU, &row.Memory, &pods,
-			&resources, &top, &onPage, &matched, &rest.CPU, &rest.Memory, &restPods, &restResources, &restMembers,
-			&page.NodeCPU, &page.NodeMemory, &nodeResources); err != nil {
+		if err = rows.Scan(
+			&row.Resource,
+			&row.Organization,
+			&row.Workspace,
+			&row.Environment,
+			&row.CPU,
+			&row.Memory,
+			&pods,
+			&resources,
+			&top,
+			&onPage,
+			&matched,
+			&rest.CPU,
+			&rest.Memory,
+			&restPods,
+			&restResources,
+			&restMembers,
+			&page.NodeCPU,
+			&page.NodeMemory,
+			&nodeResources,
+		); err != nil {
 			return CapacityConsumerPage{}, err
 		}
 		row.Pods, row.Resources = int32(pods), int32(resources)
@@ -259,6 +305,65 @@ func (c *Client) CapacityClusterNative(ctx context.Context, sample CapacitySampl
 		}
 	}
 	return out, true, nil
+}
+
+// ownerNames is the SQL that adds a namespace's workspace and environment names to its row and
+// matches a search against them.
+type ownerNames struct {
+	columns, search string
+	searchArgs      int
+}
+
+// attachOwnerNames attaches the workspace and environment names as external tables.
+func attachOwnerNames(ctx context.Context, q CapacityConsumerQuery) (context.Context, ownerNames, error) {
+	workspaceIDs, workspaceNames := mapEntries(q.WorkspaceNames)
+	environmentIDs, environmentNames := mapEntries(q.EnvironmentNames)
+	ctx, err := withCapacityIDs(ctx, "capacity_workspaces", workspaceIDs, workspaceNames)
+	if err != nil {
+		return nil, ownerNames{}, err
+	}
+	ctx, err = withCapacityIDs(ctx, "capacity_environments", environmentIDs, environmentNames)
+	if err != nil {
+		return nil, ownerNames{}, err
+	}
+	names := ownerNames{columns: `,
+    transform(workspace,` + orderedIDs("capacity_workspaces") + `,
+     ` + orderedNames("capacity_workspaces") + `,'') AS workspace_name,
+    transform(environment_id,` + orderedIDs("capacity_environments") + `,
+     ` + orderedNames("capacity_environments") + `,'') AS environment_name`}
+	if q.Search == "" {
+		return ctx, names, nil
+	}
+	names.search = `
+   OR positionCaseInsensitiveUTF8(workspace_name,?)>0 OR positionCaseInsensitiveUTF8(environment_name,?)>0`
+	names.searchArgs = 2
+	// The combined label matches only a search that contains its separator.
+	if strings.Contains(q.Search, "/") {
+		names.search += `
+   OR positionCaseInsensitiveUTF8(if(workspace_name='','',if(environment_name='',workspace_name,
+    concat(workspace_name,' / ',environment_name))),?)>0`
+		names.searchArgs = 3
+	}
+	return ctx, names, nil
+}
+
+// orderedIDs and orderedNames read a table of IDs and names as two arrays in ID order, so the
+// i-th name belongs to the i-th ID.
+func orderedIDs(table string) string {
+	return "(SELECT groupArray(Id) FROM (SELECT Id FROM " + table + " ORDER BY Id))"
+}
+
+func orderedNames(table string) string {
+	return "(SELECT groupArray(Name) FROM (SELECT Id,Name FROM " + table + " ORDER BY Id))"
+}
+
+// mapEntries lists a map's keys and values in matching order.
+func mapEntries(entries map[string]string) (keys, values []string) {
+	keys, values = make([]string, 0, len(entries)), make([]string, 0, len(entries))
+	for key, value := range entries {
+		keys, values = append(keys, key), append(values, value)
+	}
+	return keys, values
 }
 
 // withCapacityIDs attaches IDs, with a name for each when names is not nil, as an external table.

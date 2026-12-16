@@ -558,7 +558,7 @@ func TestWorkspaceResourcesSortAndSearchByNameAcrossThousandsOfResources(t *test
 	}
 	base := CapacityConsumerQuery{Node: capacityTestNodeA, Workspace: testWorkspaceID, Limit: 10}
 	sorted := base
-	sorted.Sort, sorted.Ascending, sorted.NameIDs, sorted.Names = "name", true, ids, names
+	sorted.Sort, sorted.Ascending, sorted.NameIDs, sorted.Names = nameSort, true, ids, names
 	page, err := f.client.CapacityConsumers(t.Context(), *sample, sorted)
 	if err != nil {
 		t.Fatal(err)
@@ -580,5 +580,170 @@ func TestWorkspaceResourcesSortAndSearchByNameAcrossThousandsOfResources(t *test
 	}
 	if page.Total != resources {
 		t.Fatalf("searched by name: total=%d", page.Total)
+	}
+}
+
+const nameSort = "name"
+
+func TestNodeNamespacesSortAndSearchByWorkspaceAndEnvironmentName(t *testing.T) {
+	t.Parallel()
+	f := newQueryFixture(t)
+	const cluster, source = "owner-names-cluster", "owner-names-source"
+	const prod, staging = "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+	attrs := map[string]string{
+		workspaceAttributeKey: systemtenant.WorkspaceID, retentionAttributeKey: "1",
+		capacityClusterAttribute: cluster, capacitymetrics.Interval: capacityTestInterval,
+	}
+	insert := func(metric string, value float64, labels map[string]string) {
+		t.Helper()
+		if err := f.conn.Exec(t.Context(), `INSERT INTO otel_metrics_gauge
+(ResourceAttributes,MetricName,Attributes,TimeUnix,Value) VALUES (?,?,?,fromUnixTimestamp64Milli(?),?)`,
+			attrs, metric, labels, at.UnixMilli(), value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pods := []struct{ workspace, environment, namespace string }{
+		{testWorkspaceID, prod, "ns-1"},
+		{testOtherWorkspaceID, prod, "ns-2"},
+		{testWorkspaceID, staging, "ns-3"},
+		{"", "", "ns-4"},
+	}
+	insert(capacitymetrics.Pods, float64(len(pods)), map[string]string{capacitymetrics.Source: source})
+	for i, pod := range pods {
+		labels := map[string]string{
+			capacitymetrics.Source:      source,
+			capacitymetrics.PodUID:      strconv.Itoa(i),
+			capacitymetrics.Node:        capacityTestNodeA,
+			capacitymetrics.Workspace:   pod.workspace,
+			capacitymetrics.Environment: pod.environment,
+			capacitymetrics.Namespace:   pod.namespace,
+		}
+		insert(capacitymetrics.CPU, 0.1, labels)
+		insert(capacitymetrics.Memory, 1<<20, labels)
+	}
+	sample := capacitySampleForTest(t, f, cluster)
+	if sample == nil {
+		t.Fatal("collection incomplete")
+	}
+	const firstName = "alpha"
+	environments := map[string]string{prod: "production", staging: "staging"}
+	read := func(q CapacityConsumerQuery) string {
+		t.Helper()
+		q.Node, q.Limit, q.EnvironmentNames = capacityTestNodeA, 10, environments
+		page, err := f.client.CapacityConsumers(t.Context(), *sample, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]string, 0, len(page.Consumers))
+		for _, row := range page.Consumers {
+			ids = append(ids, row.Resource)
+		}
+		return fmt.Sprint(ids, page.Total)
+	}
+	shared := map[string]string{testWorkspaceID: "shop", testOtherWorkspaceID: "shop"}
+	// A workspace name shared by two workspaces ties on environment name, then on namespace ID.
+	// A namespace without a workspace sorts by its own ID.
+	if got := read(
+		CapacityConsumerQuery{Sort: nameSort, Ascending: true, WorkspaceNames: shared},
+	); got != "[ns-4 ns-1 ns-2 ns-3] 4" {
+		t.Fatalf("ascending: %s", got)
+	}
+	if got := read(CapacityConsumerQuery{Sort: nameSort, WorkspaceNames: shared}); got != "[ns-3 ns-1 ns-2 ns-4] 4" {
+		t.Fatalf("descending: %s", got)
+	}
+	renamed := map[string]string{testWorkspaceID: "zeta", testOtherWorkspaceID: firstName}
+	if got := read(
+		CapacityConsumerQuery{Sort: nameSort, Ascending: true, WorkspaceNames: renamed},
+	); got != "[ns-2 ns-4 ns-1 ns-3] 4" {
+		t.Fatalf("renamed: %s", got)
+	}
+	mixedCase := map[string]string{testWorkspaceID: "Zeta", testOtherWorkspaceID: firstName}
+	if got := read(
+		CapacityConsumerQuery{Sort: nameSort, Ascending: true, WorkspaceNames: mixedCase},
+	); got != "[ns-2 ns-4 ns-1 ns-3] 4" {
+		t.Fatalf("mixed case: %s", got)
+	}
+	accented := map[string]string{testWorkspaceID: "Écurie", testOtherWorkspaceID: "zèbre"}
+	if got := read(CapacityConsumerQuery{Search: "écurie", WorkspaceNames: accented}); got != "[ns-1 ns-3] 2" {
+		t.Fatalf("accented search: %s", got)
+	}
+	// Only a workspace's namespaces carry the separator in their label.
+	if got := read(
+		CapacityConsumerQuery{Search: "/", Sort: nameSort, Ascending: true, WorkspaceNames: renamed},
+	); got != "[ns-2 ns-1 ns-3] 3" {
+		t.Fatalf("separator search: %s", got)
+	}
+	// An environment name matches even when no workspace name resolves.
+	if got := read(CapacityConsumerQuery{Search: "stag"}); got != "[ns-3] 1" {
+		t.Fatalf("environment-only search: %s", got)
+	}
+	for search, want := range map[string]string{
+		firstName: "[ns-2] 1", "PRODUCTION": "[ns-2 ns-1] 2", "zeta / stag": "[ns-3] 1", "ns-4": "[ns-4] 1",
+	} {
+		if got := read(
+			CapacityConsumerQuery{Search: search, Sort: nameSort, Ascending: true, WorkspaceNames: renamed},
+		); got != want {
+			t.Fatalf("search %q: %s, want %s", search, got, want)
+		}
+	}
+}
+
+// Every workspace ID keeps its own name when thousands of names reach the query.
+func TestNodeNamespacesPairEveryWorkspaceWithItsNameAcrossManyWorkspaces(t *testing.T) {
+	t.Parallel()
+	const namespaces, cluster, source = 3000, "many-workspaces-cluster", "many-workspaces-source"
+	f := newQueryFixture(t)
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
+	attrs := map[string]string{
+		workspaceAttributeKey: systemtenant.WorkspaceID, retentionAttributeKey: "1",
+		capacityClusterAttribute: cluster, capacitymetrics.Interval: capacityTestInterval,
+	}
+	batch, err := f.conn.PrepareBatch(t.Context(),
+		"INSERT INTO otel_metrics_gauge (ResourceAttributes,MetricName,Attributes,TimeUnix,Value)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = batch.Append(attrs, capacitymetrics.Pods, map[string]string{capacitymetrics.Source: source}, at,
+		float64(namespaces)); err != nil {
+		t.Fatal(err)
+	}
+	workspaces := make(map[string]string, namespaces)
+	for i := range namespaces {
+		workspace := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		workspaces[workspace] = fmt.Sprintf("workspace-%04d", namespaces-i)
+		labels := map[string]string{
+			capacitymetrics.Source:    source,
+			capacitymetrics.PodUID:    strconv.Itoa(i),
+			capacitymetrics.Node:      capacityTestNodeA,
+			capacitymetrics.Workspace: workspace,
+			capacitymetrics.Namespace: fmt.Sprintf("namespace-%04d", i),
+		}
+		if err = batch.Append(attrs, capacitymetrics.CPU, labels, at, 0.1); err != nil {
+			t.Fatal(err)
+		}
+		if err = batch.Append(attrs, capacitymetrics.Memory, labels, at, float64(1<<20)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = batch.Send(); err != nil {
+		t.Fatal(err)
+	}
+	sample := capacitySampleForTest(t, f, cluster)
+	if sample == nil {
+		t.Fatal("collection incomplete")
+	}
+	const pageSize = 10
+	page, err := f.client.CapacityConsumers(t.Context(), *sample, CapacityConsumerQuery{
+		Node: capacityTestNodeA, Limit: pageSize, Sort: "name", Ascending: true, WorkspaceNames: workspaces,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The lowest names belong to the highest-numbered namespaces.
+	for i, row := range page.Consumers {
+		if want := fmt.Sprintf("namespace-%04d", namespaces-1-i); row.Resource != want {
+			t.Fatalf("row %d is %s, want %s", i, row.Resource, want)
+		}
 	}
 }

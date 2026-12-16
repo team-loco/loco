@@ -17,3 +17,13 @@ WHERE (sqlc.narg('workspace_id')::uuid IS NULL OR r.workspace_id = sqlc.narg('wo
   AND (sqlc.narg('ids')::uuid[] IS NULL OR r.id = ANY(sqlc.narg('ids')))
   AND strpos(lower(r.name), lower(sqlc.arg('query')::text)) > 0
 ORDER BY r.name, r.id;
+
+-- name: ListAllocationEnvironments :many
+SELECT e.id, e.name
+FROM environments e
+WHERE e.id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: ListAllocationWorkspaceNames :many
+SELECT w.id, w.name
+FROM workspaces w
+WHERE w.id = ANY(sqlc.arg('ids')::uuid[]);
