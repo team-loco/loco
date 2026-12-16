@@ -22612,6 +22612,11 @@
             "title": "uncounted_buckets",
             "format": "int32",
             "description": "uncounted_buckets is how many of the organization's placed buckets the latest count found no size\n for. While it is above zero, bucket_storage_bytes is the last complete count, and the organization's\n paused writes stay paused."
+          },
+          "uncountedSince": {
+            "title": "uncounted_since",
+            "description": "uncounted_since is when the count began missing some of the organization's buckets; unset while it\n counts them all. An hour on, the count takes each missing bucket's last known size.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "OrgLimits",

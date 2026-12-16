@@ -592,9 +592,9 @@ type Querier interface {
 	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
 	// The events events_matching selects, in stream order.
 	StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error)
-	// Every organization with a bucket: what its counted buckets store together, how many of its buckets the
-	// count left out although a cluster applied them, its own bucket storage limit, and what it holds now. A
-	// bucket no cluster serves, such as one whose placement failed, never reported a size and is left out.
+	// Every organization with a bucket: what its counted buckets store together, the buckets a cluster serves that
+	// the count left out, its own bucket storage limit, and what it holds now. A bucket name is unique across
+	// every environment, and a bucket lives in one region, so one name is one cluster's bucket.
 	SumOrgBucketStorage(ctx context.Context, arg SumOrgBucketStorageParams) ([]SumOrgBucketStorageRow, error)
 	SuspendOrg(ctx context.Context, arg SuspendOrgParams) (Organization, error)
 	SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]SuspendOrgPlacementsRow, error)

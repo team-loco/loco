@@ -288,28 +288,81 @@ func TestABucketNoClusterServesNeverHoldsItsOrganizationPaused(t *testing.T) {
 	org := f.org(t, "org")
 	f.setLimit(t, org, 1)
 	served := f.bucket(t, org, "served-0a1b2c3d", "us-ca-1")
-	failed := f.bucket(t, org, "failed-0a1b2c3d", "us-tx-1")
+	never := f.bucket(t, org, "never-0a1b2c3d", "us-tx-1")
+	f.exec(t, `UPDATE placements SET applied_revision = 0, apply_failed = true, applied_error = 'refused'
+WHERE resource_id = $1`, nil, never)
 	f.report(t, "us-ca-1", "served-0a1b2c3d", 2<<30, 0)
 	f.run(t)
 	if got := f.state(t, org, served); !got.paused {
 		t.Fatalf("2Gi against 1Gi: %+v, want paused", got)
 	}
-	f.exec(
-		t,
-		`UPDATE placements SET apply_failed = true, applied_error = 'refused' WHERE resource_id = $1`,
-		nil,
-		failed,
-	)
 	f.report(t, "us-ca-1", "served-0a1b2c3d", 100*mib, 0)
 	f.run(t)
 	if got := f.state(t, org, served); got != (state{used: 100 * mib, revision: 3}) {
-		t.Fatalf("deletes brought the served bucket under while the other's placement failed: %+v, want resumed", got)
+		t.Fatalf("deletes brought the served bucket under while the other's placement never applied: %+v, "+
+			"want resumed", got)
 	}
 	var stillFailed bool
-	var reason string
-	f.exec(t, `SELECT apply_failed FROM placements WHERE resource_id = $1`, &stillFailed, failed)
-	f.exec(t, `SELECT applied_error FROM placements WHERE resource_id = $1`, &reason, failed)
-	if !stillFailed || reason != "refused" {
-		t.Fatalf("a new revision cleared the failed placement's state: failed %t, error %q", stillFailed, reason)
+	f.exec(t, `SELECT apply_failed FROM placements WHERE resource_id = $1`, &stillFailed, never)
+	if !stillFailed {
+		t.Fatal("a new revision cleared the failed placement's state")
+	}
+}
+
+func TestABucketWhoseLaterRevisionFailedStillHoldsItsOrganizationPaused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := f.org(t, "org")
+	f.setLimit(t, org, 1)
+	counted := f.bucket(t, org, "counted-0a1b2c3d", "us-ca-1")
+	failed := f.bucket(t, org, "failed-0a1b2c3d", "us-tx-1")
+	f.report(t, "us-ca-1", "counted-0a1b2c3d", 2<<30, 0)
+	f.run(t)
+	f.exec(t, `UPDATE placements SET apply_failed = true, desired_revision = desired_revision + 1
+WHERE resource_id = $1`, nil, failed)
+	f.report(t, "us-ca-1", "counted-0a1b2c3d", 100*mib, 0)
+	f.run(t)
+	if got := f.state(t, org, counted); !got.paused || got.uncounted != 1 {
+		t.Fatalf("a bucket that once applied and stores data has no size: %+v, want still paused and uncounted", got)
+	}
+}
+
+func TestAnHourOnTheCountTakesAMissingBucketsLastKnownSize(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := f.org(t, "org")
+	f.setLimit(t, org, 1)
+	counted := f.bucket(t, org, "counted-0a1b2c3d", "us-ca-1")
+	f.bucket(t, org, "silent-0a1b2c3d", "us-tx-1")
+	f.report(t, "us-ca-1", "counted-0a1b2c3d", 2<<30, 0)
+	f.report(t, "us-tx-1", "silent-0a1b2c3d", 300*mib, usageWindow+time.Minute)
+	f.run(t)
+	f.report(t, "us-ca-1", "counted-0a1b2c3d", 100*mib, 0)
+	f.run(t)
+	if got := f.state(t, org, counted); !got.paused || got.uncounted != 1 {
+		t.Fatalf("under an hour without the silent bucket's size: %+v, want still paused", got)
+	}
+	f.exec(t, `UPDATE org_bucket_storage SET uncounted_since = NOW() - INTERVAL '61 minutes' WHERE org_id = $1`,
+		nil, org)
+	f.run(t)
+	if got := f.state(t, org, counted); got != (state{used: 400 * mib, uncounted: 1, revision: 3}) {
+		t.Fatalf("an hour on, 100Mi counted and 300Mi last known: %+v, want resumed on 400Mi", got)
+	}
+}
+
+func TestAnHourOnABucketWithoutAnySizeKeepsItsOrganizationPaused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := f.org(t, "org")
+	f.setLimit(t, org, 1)
+	counted := f.bucket(t, org, "counted-0a1b2c3d", "us-ca-1")
+	f.bucket(t, org, "silent-0a1b2c3d", "us-tx-1")
+	f.report(t, "us-ca-1", "counted-0a1b2c3d", 2<<30, 0)
+	f.run(t)
+	f.report(t, "us-ca-1", "counted-0a1b2c3d", 100*mib, 0)
+	f.exec(t, `UPDATE org_bucket_storage SET uncounted_since = NOW() - INTERVAL '2 hours' WHERE org_id = $1`, nil, org)
+	f.run(t)
+	if got := f.state(t, org, counted); !got.paused {
+		t.Fatalf("a missing bucket with no last known size: %+v, want still paused", got)
 	}
 }

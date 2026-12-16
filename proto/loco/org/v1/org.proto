@@ -375,6 +375,9 @@ message OrgLimits {
   // for. While it is above zero, bucket_storage_bytes is the last complete count, and the organization's
   // paused writes stay paused.
   int32 uncounted_buckets = 7;
+  // uncounted_since is when the count began missing some of the organization's buckets; unset while it
+  // counts them all. An hour on, the count takes each missing bucket's last known size.
+  google.protobuf.Timestamp uncounted_since = 8;
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.

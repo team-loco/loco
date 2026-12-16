@@ -74,6 +74,9 @@ func (s *OrgServer) GetOrgLimits(
 		return nil, fmt.Errorf("get organization bucket storage: %w", err)
 	}
 	result.BucketStorageBytes, result.UncountedBuckets = stored.UsedBytes, stored.UncountedBuckets
+	if stored.UncountedSince != nil {
+		result.UncountedSince = timestamppb.New(*stored.UncountedSince)
+	}
 	return &orgv1.GetOrgLimitsResponse{Limits: result}, nil
 }
 

@@ -1178,3 +1178,29 @@ SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)
 		t.Fatal("the pause was written into the stored placement, which a redeploy would then keep")
 	}
 }
+
+func TestABucketPlacementThatDoesNotDecodeIsSkippedWhileItsOrganizationIsFull(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	placement := b.bucketPlacement(t)
+	if _, err := b.pool.Exec(t.Context(), `
+INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, writes_paused)
+SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(
+		t.Context(),
+		`UPDATE placements SET desired_spec = '{}' WHERE id = $1`,
+		placement.ID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := listSyncPlacements(t.Context(), b.queries, placement.ClusterID, []uuid.UUID{placement.ID})
+	if err != nil || len(listed) != 0 {
+		t.Fatalf(
+			"list sync placements: %v, %d placements; want the undecodable one skipped without an error",
+			err,
+			len(listed),
+		)
+	}
+}

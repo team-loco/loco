@@ -2241,8 +2241,11 @@ type OrgLimits struct {
 	// for. While it is above zero, bucket_storage_bytes is the last complete count, and the organization's
 	// paused writes stay paused.
 	UncountedBuckets int32 `protobuf:"varint,7,opt,name=uncounted_buckets,json=uncountedBuckets,proto3" json:"uncounted_buckets,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// uncounted_since is when the count began missing some of the organization's buckets; unset while it
+	// counts them all. An hour on, the count takes each missing bucket's last known size.
+	UncountedSince *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=uncounted_since,json=uncountedSince,proto3" json:"uncounted_since,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *OrgLimits) Reset() {
@@ -2322,6 +2325,13 @@ func (x *OrgLimits) GetUncountedBuckets() int32 {
 		return x.UncountedBuckets
 	}
 	return 0
+}
+
+func (x *OrgLimits) GetUncountedSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UncountedSince
+	}
+	return nil
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.
@@ -2578,7 +2588,7 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"3\n" +
 	"\x10DeleteOrgRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x13\n" +
-	"\x11DeleteOrgResponse\"\xb1\x02\n" +
+	"\x11DeleteOrgResponse\"\xf6\x02\n" +
 	"\tOrgLimits\x123\n" +
 	"\x06limits\x18\x01 \x01(\v2\x1b.loco.config.v1.CountLimitsR\x06limits\x12\x1e\n" +
 	"\n" +
@@ -2590,7 +2600,8 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x120\n" +
 	"\x14bucket_storage_bytes\x18\x06 \x01(\x03R\x12bucketStorageBytes\x12+\n" +
-	"\x11uncounted_buckets\x18\a \x01(\x05R\x10uncountedBuckets\"6\n" +
+	"\x11uncounted_buckets\x18\a \x01(\x05R\x10uncountedBuckets\x12C\n" +
+	"\x0funcounted_since\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0euncountedSince\"6\n" +
 	"\x13GetOrgLimitsRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"F\n" +
 	"\x14GetOrgLimitsResponse\x12.\n" +
@@ -2716,40 +2727,41 @@ var file_loco_org_v1_org_proto_depIdxs = []int32{
 	23, // 25: loco.org.v1.ResendInvitationResponse.invitation:type_name -> loco.org.v1.Invitation
 	42, // 26: loco.org.v1.OrgLimits.limits:type_name -> loco.config.v1.CountLimits
 	41, // 27: loco.org.v1.OrgLimits.updated_at:type_name -> google.protobuf.Timestamp
-	37, // 28: loco.org.v1.GetOrgLimitsResponse.limits:type_name -> loco.org.v1.OrgLimits
-	5,  // 29: loco.org.v1.OrgService.CreateOrg:input_type -> loco.org.v1.CreateOrgRequest
-	7,  // 30: loco.org.v1.OrgService.GetOrg:input_type -> loco.org.v1.GetOrgRequest
-	33, // 31: loco.org.v1.OrgService.UpdateOrg:input_type -> loco.org.v1.UpdateOrgRequest
-	35, // 32: loco.org.v1.OrgService.DeleteOrg:input_type -> loco.org.v1.DeleteOrgRequest
-	9,  // 33: loco.org.v1.OrgService.ListUserOrgs:input_type -> loco.org.v1.ListUserOrgsRequest
-	12, // 34: loco.org.v1.OrgService.ListOrgMembers:input_type -> loco.org.v1.ListOrgMembersRequest
-	15, // 35: loco.org.v1.OrgService.ListOrgPeople:input_type -> loco.org.v1.ListOrgPeopleRequest
-	21, // 36: loco.org.v1.OrgService.SetOrgMemberRole:input_type -> loco.org.v1.SetOrgMemberRoleRequest
-	19, // 37: loco.org.v1.OrgService.RemoveOrgMember:input_type -> loco.org.v1.RemoveOrgMemberRequest
-	38, // 38: loco.org.v1.OrgService.GetOrgLimits:input_type -> loco.org.v1.GetOrgLimitsRequest
-	24, // 39: loco.org.v1.OrgService.InviteOrgMember:input_type -> loco.org.v1.InviteOrgMemberRequest
-	26, // 40: loco.org.v1.OrgService.ListInvitations:input_type -> loco.org.v1.ListInvitationsRequest
-	28, // 41: loco.org.v1.OrgService.RevokeInvitation:input_type -> loco.org.v1.RevokeInvitationRequest
-	30, // 42: loco.org.v1.OrgService.ResendInvitation:input_type -> loco.org.v1.ResendInvitationRequest
-	6,  // 43: loco.org.v1.OrgService.CreateOrg:output_type -> loco.org.v1.CreateOrgResponse
-	8,  // 44: loco.org.v1.OrgService.GetOrg:output_type -> loco.org.v1.GetOrgResponse
-	34, // 45: loco.org.v1.OrgService.UpdateOrg:output_type -> loco.org.v1.UpdateOrgResponse
-	36, // 46: loco.org.v1.OrgService.DeleteOrg:output_type -> loco.org.v1.DeleteOrgResponse
-	10, // 47: loco.org.v1.OrgService.ListUserOrgs:output_type -> loco.org.v1.ListUserOrgsResponse
-	13, // 48: loco.org.v1.OrgService.ListOrgMembers:output_type -> loco.org.v1.ListOrgMembersResponse
-	18, // 49: loco.org.v1.OrgService.ListOrgPeople:output_type -> loco.org.v1.ListOrgPeopleResponse
-	22, // 50: loco.org.v1.OrgService.SetOrgMemberRole:output_type -> loco.org.v1.SetOrgMemberRoleResponse
-	20, // 51: loco.org.v1.OrgService.RemoveOrgMember:output_type -> loco.org.v1.RemoveOrgMemberResponse
-	39, // 52: loco.org.v1.OrgService.GetOrgLimits:output_type -> loco.org.v1.GetOrgLimitsResponse
-	25, // 53: loco.org.v1.OrgService.InviteOrgMember:output_type -> loco.org.v1.InviteOrgMemberResponse
-	27, // 54: loco.org.v1.OrgService.ListInvitations:output_type -> loco.org.v1.ListInvitationsResponse
-	29, // 55: loco.org.v1.OrgService.RevokeInvitation:output_type -> loco.org.v1.RevokeInvitationResponse
-	31, // 56: loco.org.v1.OrgService.ResendInvitation:output_type -> loco.org.v1.ResendInvitationResponse
-	43, // [43:57] is the sub-list for method output_type
-	29, // [29:43] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	41, // 28: loco.org.v1.OrgLimits.uncounted_since:type_name -> google.protobuf.Timestamp
+	37, // 29: loco.org.v1.GetOrgLimitsResponse.limits:type_name -> loco.org.v1.OrgLimits
+	5,  // 30: loco.org.v1.OrgService.CreateOrg:input_type -> loco.org.v1.CreateOrgRequest
+	7,  // 31: loco.org.v1.OrgService.GetOrg:input_type -> loco.org.v1.GetOrgRequest
+	33, // 32: loco.org.v1.OrgService.UpdateOrg:input_type -> loco.org.v1.UpdateOrgRequest
+	35, // 33: loco.org.v1.OrgService.DeleteOrg:input_type -> loco.org.v1.DeleteOrgRequest
+	9,  // 34: loco.org.v1.OrgService.ListUserOrgs:input_type -> loco.org.v1.ListUserOrgsRequest
+	12, // 35: loco.org.v1.OrgService.ListOrgMembers:input_type -> loco.org.v1.ListOrgMembersRequest
+	15, // 36: loco.org.v1.OrgService.ListOrgPeople:input_type -> loco.org.v1.ListOrgPeopleRequest
+	21, // 37: loco.org.v1.OrgService.SetOrgMemberRole:input_type -> loco.org.v1.SetOrgMemberRoleRequest
+	19, // 38: loco.org.v1.OrgService.RemoveOrgMember:input_type -> loco.org.v1.RemoveOrgMemberRequest
+	38, // 39: loco.org.v1.OrgService.GetOrgLimits:input_type -> loco.org.v1.GetOrgLimitsRequest
+	24, // 40: loco.org.v1.OrgService.InviteOrgMember:input_type -> loco.org.v1.InviteOrgMemberRequest
+	26, // 41: loco.org.v1.OrgService.ListInvitations:input_type -> loco.org.v1.ListInvitationsRequest
+	28, // 42: loco.org.v1.OrgService.RevokeInvitation:input_type -> loco.org.v1.RevokeInvitationRequest
+	30, // 43: loco.org.v1.OrgService.ResendInvitation:input_type -> loco.org.v1.ResendInvitationRequest
+	6,  // 44: loco.org.v1.OrgService.CreateOrg:output_type -> loco.org.v1.CreateOrgResponse
+	8,  // 45: loco.org.v1.OrgService.GetOrg:output_type -> loco.org.v1.GetOrgResponse
+	34, // 46: loco.org.v1.OrgService.UpdateOrg:output_type -> loco.org.v1.UpdateOrgResponse
+	36, // 47: loco.org.v1.OrgService.DeleteOrg:output_type -> loco.org.v1.DeleteOrgResponse
+	10, // 48: loco.org.v1.OrgService.ListUserOrgs:output_type -> loco.org.v1.ListUserOrgsResponse
+	13, // 49: loco.org.v1.OrgService.ListOrgMembers:output_type -> loco.org.v1.ListOrgMembersResponse
+	18, // 50: loco.org.v1.OrgService.ListOrgPeople:output_type -> loco.org.v1.ListOrgPeopleResponse
+	22, // 51: loco.org.v1.OrgService.SetOrgMemberRole:output_type -> loco.org.v1.SetOrgMemberRoleResponse
+	20, // 52: loco.org.v1.OrgService.RemoveOrgMember:output_type -> loco.org.v1.RemoveOrgMemberResponse
+	39, // 53: loco.org.v1.OrgService.GetOrgLimits:output_type -> loco.org.v1.GetOrgLimitsResponse
+	25, // 54: loco.org.v1.OrgService.InviteOrgMember:output_type -> loco.org.v1.InviteOrgMemberResponse
+	27, // 55: loco.org.v1.OrgService.ListInvitations:output_type -> loco.org.v1.ListInvitationsResponse
+	29, // 56: loco.org.v1.OrgService.RevokeInvitation:output_type -> loco.org.v1.RevokeInvitationResponse
+	31, // 57: loco.org.v1.OrgService.ResendInvitation:output_type -> loco.org.v1.ResendInvitationResponse
+	44, // [44:58] is the sub-list for method output_type
+	30, // [30:44] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_loco_org_v1_org_proto_init() }

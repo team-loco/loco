@@ -1,28 +1,29 @@
 -- name: SumOrgBucketStorage :many
--- Every organization with a bucket: what its counted buckets store together, how many of its buckets the
--- count left out although a cluster applied them, its own bucket storage limit, and what it holds now. A
--- bucket no cluster serves, such as one whose placement failed, never reported a size and is left out.
+-- Every organization with a bucket: what its counted buckets store together, the buckets a cluster serves that
+-- the count left out, its own bucket storage limit, and what it holds now. A bucket name is unique across
+-- every environment, and a bucket lives in one region, so one name is one cluster's bucket.
 WITH counted AS (
     SELECT unnest(sqlc.arg(bucket_names)::text[]) AS bucket_name, unnest(sqlc.arg(used_bytes)::bigint[]) AS used_bytes
+), buckets_counted AS (
+    SELECT w.org_id, b.bucket_name, c.used_bytes,
+           c.bucket_name IS NULL AND bucket_served(b.resource_id, b.environment_id) AS uncounted
+    FROM buckets b
+    JOIN environments e ON e.id = b.environment_id
+    JOIN workspaces w ON w.id = e.workspace_id
+    LEFT JOIN counted c ON c.bucket_name = b.bucket_name
 )
-SELECT w.org_id,
-       COALESCE(SUM(c.used_bytes), 0)::bigint AS used_bytes,
-       COUNT(*) FILTER (WHERE c.bucket_name IS NULL AND EXISTS (
-           SELECT 1 FROM placements p
-           WHERE p.resource_id = b.resource_id AND p.environment_id = b.environment_id
-             AND NOT p.desired_deleted AND NOT p.apply_failed AND p.applied_revision > 0
-       ))::int AS uncounted_buckets,
+SELECT bc.org_id,
+       COALESCE(SUM(bc.used_bytes), 0)::bigint AS used_bytes,
+       COALESCE(array_agg(bc.bucket_name) FILTER (WHERE bc.uncounted), '{}')::text[] AS uncounted_names,
        o.bucket_storage_gib,
        s.used_bytes AS stored_bytes,
-       s.uncounted_buckets AS stored_uncounted,
+       COALESCE(s.uncounted_buckets, 0)::int AS stored_uncounted,
+       s.uncounted_since,
        COALESCE(s.writes_paused, false)::boolean AS writes_paused
-FROM buckets b
-JOIN environments e ON e.id = b.environment_id
-JOIN workspaces w ON w.id = e.workspace_id
-LEFT JOIN counted c ON c.bucket_name = b.bucket_name
-LEFT JOIN org_limit_overrides o ON o.org_id = w.org_id
-LEFT JOIN org_bucket_storage s ON s.org_id = w.org_id
-GROUP BY w.org_id, o.bucket_storage_gib, s.used_bytes, s.uncounted_buckets, s.writes_paused;
+FROM buckets_counted bc
+LEFT JOIN org_limit_overrides o ON o.org_id = bc.org_id
+LEFT JOIN org_bucket_storage s ON s.org_id = bc.org_id
+GROUP BY bc.org_id, o.bucket_storage_gib, s.used_bytes, s.uncounted_buckets, s.uncounted_since, s.writes_paused;
 
 -- name: StoreOrgBucketStorage :exec
 -- Records each organization's count, writing only rows that change, and forgets every other organization,
@@ -33,9 +34,15 @@ WITH counted AS (
 ), forgotten AS (
     DELETE FROM org_bucket_storage s WHERE NOT EXISTS (SELECT 1 FROM counted c WHERE c.org_id = s.org_id)
 )
-INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets)
-SELECT counted.org_id, counted.used_bytes, counted.uncounted_buckets FROM counted
-ON CONFLICT (org_id) DO UPDATE SET used_bytes = EXCLUDED.used_bytes, uncounted_buckets = EXCLUDED.uncounted_buckets
+INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, uncounted_since)
+SELECT counted.org_id, counted.used_bytes, counted.uncounted_buckets,
+       CASE WHEN counted.uncounted_buckets > 0 THEN NOW() END
+FROM counted
+ON CONFLICT (org_id) DO UPDATE SET
+    used_bytes = EXCLUDED.used_bytes,
+    uncounted_buckets = EXCLUDED.uncounted_buckets,
+    uncounted_since = CASE WHEN EXCLUDED.uncounted_buckets > 0
+        THEN COALESCE(org_bucket_storage.uncounted_since, EXCLUDED.uncounted_since) END
 WHERE (org_bucket_storage.used_bytes, org_bucket_storage.uncounted_buckets)
     IS DISTINCT FROM (EXCLUDED.used_bytes, EXCLUDED.uncounted_buckets);
 
@@ -58,4 +65,4 @@ WITH revised AS (
 SELECT pg_notify('placements', cluster_id::text) FROM (SELECT DISTINCT cluster_id FROM revised) c;
 
 -- name: GetOrgBucketStorage :one
-SELECT used_bytes, uncounted_buckets FROM org_bucket_storage WHERE org_id = $1;
+SELECT used_bytes, uncounted_buckets, uncounted_since FROM org_bucket_storage WHERE org_id = $1;
