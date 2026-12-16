@@ -104,9 +104,9 @@ func initCmdFunc(cmd *cobra.Command) error {
 		return errNoSchemaURL
 	}
 	defaults := apiConfig.GetServiceDefaults()
-	region, err := platformDefaultRegion(apiConfig.GetDefaultRegion())
-	if err != nil {
-		return err
+	region := apiConfig.GetDefaultRegion()
+	if region == "" {
+		return errNoDefaultRegion
 	}
 	starter := locofile.Starter{
 		SchemaURL:   apiConfig.GetSchemaUrl(),
@@ -149,14 +149,6 @@ func fetchConfig(cmd *cobra.Command) (*configv1.GetConfigResponse, error) {
 		return nil, fmt.Errorf("could not fetch service defaults from the API: %w", err)
 	}
 	return resp, nil
-}
-
-// platformDefaultRegion returns the API's default region for new services.
-func platformDefaultRegion(configured string) (string, error) {
-	if configured == "" {
-		return "", errNoDefaultRegion
-	}
-	return configured, nil
 }
 
 func servedDomain(ctx context.Context, t cmdutil.Target, region string) (string, error) {
