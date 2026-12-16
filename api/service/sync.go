@@ -1141,17 +1141,6 @@ func advancePlacementStatus(
 	return recordDeploymentStatus(ctx, qtx, before, cause)
 }
 
-// deploymentStatusEvent is the failure event a deployment's aggregate transition records, if any.
-func deploymentStatusEvent(row deploymentStatusChange) (string, bool) {
-	if row.Status == row.PreviousStatus {
-		return "", false
-	}
-	if row.Status == genDb.DeploymentStatusFailed {
-		return events.DeploymentFailed, true
-	}
-	return "", false
-}
-
 // recordDeploymentStatus recomputes a deployment's aggregate status from its placements and
 // records deployment.failed on that transition.
 func recordDeploymentStatus(
@@ -1165,11 +1154,10 @@ func recordDeploymentStatus(
 	if err != nil {
 		return fmt.Errorf("recompute deployment status: %w", err)
 	}
-	kind, recorded := deploymentStatusEvent(status)
-	if !recorded {
+	if status.Status != genDb.DeploymentStatusFailed || status.PreviousStatus == status.Status {
 		return nil
 	}
-	return recordDeploymentEvent(ctx, qtx, id, kind, status, cause)
+	return recordDeploymentEvent(ctx, qtx, id, events.DeploymentFailed, status, cause)
 }
 
 // recordDeploymentEvent records a deployment event of kind with the regions its status names.
