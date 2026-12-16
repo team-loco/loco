@@ -13,7 +13,6 @@ const DEPLOY_EVENT_TYPES = [
 	"deployment.created",
 	"deployment.ready",
 	"deployment.failed",
-	"deployment.crashed",
 	"deployment.canceled",
 	"resource.degraded",
 ];

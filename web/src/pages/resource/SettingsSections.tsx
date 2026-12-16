@@ -436,10 +436,10 @@ export function HealthSection({
 
 const RESTART_HINTS: Record<RestartChoice, string> = {
 	"on-failure":
-		"Loco restarts a replica that exits. Past the restart limit, a new version stops and the previous one keeps serving; a proven version keeps running and shows as crashed.",
+		"Loco restarts a replica that exits. Past the restart limit, a new version stops and the previous one keeps serving; a proven version keeps running and shows as degraded.",
 	always: "Loco restarts a replica every time it exits.",
 	never:
-		"A replica that exits stops a new version and the previous one keeps serving; a proven version restarts it and shows as crashed.",
+		"A replica that exits stops a new version and the previous one keeps serving; a proven version restarts it and shows as degraded.",
 };
 
 export function DeploymentSection({ draft, base, errors, locked, describedBy, onChange }: SectionProps) {

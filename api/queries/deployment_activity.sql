@@ -16,7 +16,7 @@ WITH finished_report AS (
     WHERE p.id = sqlc.arg(id) AND p.cluster_id = sqlc.arg(cluster_id)
       AND p.reported_deployment_id = r.deployment_id AND p.cluster_id = r.cluster_id AND p.region = r.region
       AND p.reported_deployment_id IS DISTINCT FROM sqlc.narg(deployment_id)::uuid
-      AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
+      AND r.outcome IN ('deploying','running','degraded','canceled')
 )
 UPDATE placements SET rollout = sqlc.arg(snapshot), reported_deployment_id = sqlc.narg(deployment_id)
 WHERE placements.id = sqlc.arg(id) AND placements.cluster_id = sqlc.arg(cluster_id);

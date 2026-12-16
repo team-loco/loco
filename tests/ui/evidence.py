@@ -1247,7 +1247,6 @@ OPERATIONAL_EVENT_PRODUCERS = {
     "deployment.created": "api",
     "deployment.ready": "agent",
     "deployment.failed": "agent",
-    "deployment.crashed": "agent",
     "deployment.canceled": "api",
     "resource.degraded": "agent",
     "resource.recovered": "agent",

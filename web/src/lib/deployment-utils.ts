@@ -78,8 +78,6 @@ export function placementPhase(status: PlacementStatus): DeploymentStatus {
 			return DeploymentStatus.RUNNING;
 		case PlacementStatus.DEGRADED:
 			return DeploymentStatus.DEGRADED;
-		case PlacementStatus.CRASHED:
-			return DeploymentStatus.CRASHED;
 		case PlacementStatus.FAILED:
 			return DeploymentStatus.FAILED;
 		case PlacementStatus.CANCELED:
@@ -120,8 +118,6 @@ export function isInFlight(phase: DeploymentStatus): boolean {
 		case DeploymentStatus.RUNNING:
 			return false;
 		case DeploymentStatus.DEGRADED:
-			return false;
-		case DeploymentStatus.CRASHED:
 			return false;
 		case DeploymentStatus.SUPERSEDED:
 			return false;

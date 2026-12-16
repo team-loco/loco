@@ -17,7 +17,7 @@ import (
 const retryDelay = time.Second
 
 // Follow calls onEvent with each event of the deployment's watch stream and returns the deployment
-// once it ended: running and started, superseded, failed, crashed or canceled. It reopens a dropped
+// once it ended: running and started, superseded, failed or canceled. It reopens a dropped
 // stream where the last activity entry left off and stops with the context's error when ctx ends.
 func Follow(
 	ctx context.Context,
@@ -81,7 +81,6 @@ func Ended(d *deploymentv1.Deployment) bool {
 		return d.GetStartedAt() != nil
 	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED,
 		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
-		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED,
 		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED:
 		return true
 	default:

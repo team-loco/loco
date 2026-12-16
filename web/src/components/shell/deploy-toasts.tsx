@@ -43,7 +43,7 @@ function standing(d: Deployment, name: string): { state: string; toast?: Shown }
 					state: `failing:${problem.reason}`,
 					toast: { tone: "warning", title: withCode`${name} deploy is failing`, description },
 				};
-	if (d.status === DeploymentStatus.FAILED || d.status === DeploymentStatus.CRASHED)
+	if (d.status === DeploymentStatus.FAILED)
 		return { state: "failed", toast: { tone: "failed", title: withCode`${name} deploy failed`, description: "" } };
 	if (d.status !== DeploymentStatus.RUNNING && d.status !== DeploymentStatus.DEGRADED) return { state: "done" };
 	// Problems on a live deployment toast from their resource.degraded event, see degradedToast.

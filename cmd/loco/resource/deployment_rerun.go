@@ -17,13 +17,7 @@ var errRollbackTarget = errors.New("cannot roll back to a deployment that never 
 
 // canRollBackTo is whether the deployment ran; the dashboard offers the same deployments.
 func canRollBackTo(d *deploymentv1.Deployment) bool {
-	switch d.GetStatus() {
-	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
-		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED:
-		return false
-	default:
-		return true
-	}
+	return d.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED
 }
 
 func newDeploymentRedeployCmd() *cobra.Command {
@@ -52,7 +46,7 @@ func newDeploymentRollbackCmd() *cobra.Command {
 		"Put an earlier deployment back",
 		`Put an earlier deployment back in the regions it ran in, as a new deployment with that
 deployment's version and settings. Find the ID with loco deployment list. A deployment that failed
-or crashed cannot be rolled back to.
+cannot be rolled back to.
 
 Without --yes the command asks first. --wait follows the new deployment until it runs, and fails
 if it does not.

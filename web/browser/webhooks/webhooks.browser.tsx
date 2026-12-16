@@ -355,7 +355,7 @@ test("prefilled events, labels and private-address validation lead to a named we
 	await endpoint.fill("https://hooks.invalid/named");
 	await name.fill("Billing alerts");
 	await creation.getByRole("button", { name: "Show deployments events", exact: true }).click();
-	for (const outcome of ["ready", "failed", "crashed"])
+	for (const outcome of ["ready", "failed"])
 		await expect.element(creation.getByRole("checkbox", { name: `deployment.${outcome}`, exact: true })).toBeVisible();
 	await creation.getByRole("button", { name: "Create webhook", exact: true }).click();
 	const signing = page.getByRole("dialog", { name: "Signing secret", exact: true });

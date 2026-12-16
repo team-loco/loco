@@ -318,7 +318,7 @@ WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
 
 -- name: SetPlacementPhase :execrows
 UPDATE placements SET status = sqlc.arg(status),
-    completed_at = CASE WHEN rollout_ended(sqlc.arg(status)::placement_status::text, started_at)
+    completed_at = CASE WHEN rollout_ended(sqlc.arg(status)::placement_status::text)
         THEN COALESCE(completed_at,NOW()) ELSE NULL END,
     updated_at = NOW()
 WHERE deployment_id = sqlc.arg(deployment_id)::uuid AND cluster_id = sqlc.arg(cluster_id)
@@ -334,7 +334,7 @@ WITH state AS MATERIALIZED (
 ), recorded AS (
     UPDATE deployment_requests d
     SET started_at = CASE WHEN state.ready THEN COALESCE(d.started_at,NOW()) ELSE d.started_at END,
-        completed_at = CASE WHEN rollout_ended(state.status::text, d.started_at)
+        completed_at = CASE WHEN rollout_ended(state.status::text)
             THEN COALESCE(d.completed_at,NOW()) ELSE NULL END,
         updated_at = CASE WHEN state.status <> sqlc.arg(previous_status)::deployment_status THEN NOW() ELSE d.updated_at END
     FROM state WHERE d.id = state.id
@@ -358,7 +358,7 @@ WHERE d.id IN (
     ORDER BY old.created_at DESC, old.id DESC
     OFFSET sqlc.arg(keep)::int
 )
-  AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text, d.started_at)
+  AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text)
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);
 
 -- name: LockPlacementResource :one
@@ -399,7 +399,7 @@ WHERE dp.cluster_id = sqlc.arg(cluster_id)
   AND previous.environment_id = current.environment_id
   AND (previous.created_at, previous.id) < (current.created_at, current.id)
   AND dp.started_at IS NOT NULL
-  AND dp.status IN ('deploying', 'running', 'degraded', 'crashed')
+  AND dp.status IN ('deploying', 'running', 'degraded')
 ORDER BY previous.created_at DESC, previous.id DESC
 LIMIT 1;
 
@@ -414,7 +414,7 @@ WHERE dp.cluster_id = sqlc.arg(cluster_id)
   AND previous.environment_id = current.environment_id
   AND (previous.created_at, previous.id) < (current.created_at, current.id)
   AND dp.started_at IS NOT NULL
-  AND dp.status IN ('running', 'degraded', 'crashed', 'superseded')
+  AND dp.status IN ('running', 'degraded', 'superseded')
 ORDER BY previous.created_at DESC, previous.id DESC
 LIMIT 1;
 
@@ -463,7 +463,7 @@ WITH finished AS (
       AND previous.resource_id = current.resource_id AND previous.environment_id = current.environment_id
       AND (previous.created_at,previous.id) < (current.created_at,current.id)
       AND r.region = p.region AND r.started_at IS NOT NULL
-      AND r.outcome IN ('deploying','running','degraded','crashed')
+      AND r.outcome IN ('deploying','running','degraded')
       AND NOT EXISTS (SELECT 1 FROM placements active WHERE active.deployment_id = r.deployment_id
                       AND active.region = r.region AND NOT active.desired_deleted)
     RETURNING r.deployment_id

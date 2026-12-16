@@ -321,7 +321,7 @@ func TestListDeploymentsFiltersByStatus(t *testing.T) {
 	t.Parallel()
 	f := newBucketsFixture(t)
 	failed := f.seed(t, f.web, genDb.DeploymentStatusFailed, bucketsBase.Add(time.Minute), "web:1")
-	crashed := f.seed(t, f.resourceID, genDb.DeploymentStatusCrashed, bucketsBase.Add(2*time.Minute), "nginx:1")
+	degraded := f.seed(t, f.resourceID, genDb.DeploymentStatusDegraded, bucketsBase.Add(2*time.Minute), "nginx:1")
 	f.seed(t, f.resourceID, genDb.DeploymentStatusRunning, bucketsBase.Add(3*time.Minute), "nginx:2")
 	f.seed(t, f.hidden, genDb.DeploymentStatusFailed, bucketsBase.Add(4*time.Minute), "hidden:1")
 
@@ -330,12 +330,12 @@ func TestListDeploymentsFiltersByStatus(t *testing.T) {
 		EnvironmentId: f.envID.String(),
 		Statuses: []deploymentv1.DeploymentStatus{
 			deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED,
-			deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED,
+			deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEGRADED,
 		},
 		IncludeTotalCount: true,
 	}, f.readers()...)
-	if got := deploymentIDs(page.GetDeployments()); !slices.Equal(got, []string{crashed.String(), failed.String()}) {
-		t.Fatalf("failed deployments = %v, want %s and %s", got, crashed, failed)
+	if got := deploymentIDs(page.GetDeployments()); !slices.Equal(got, []string{degraded.String(), failed.String()}) {
+		t.Fatalf("failed and degraded deployments = %v, want %s and %s", got, degraded, failed)
 	}
 	if page.GetTotalCount() != 2 {
 		t.Errorf("total = %d, want 2", page.GetTotalCount())

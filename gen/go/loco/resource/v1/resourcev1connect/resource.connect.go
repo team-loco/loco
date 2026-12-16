@@ -311,7 +311,7 @@ type ResourceServiceClient interface {
 	// that GetResource would return; one who can read none of them is denied.
 	GetEnvironmentAllocation(context.Context, *v1.GetEnvironmentAllocationRequest) (*v1.GetEnvironmentAllocationResponse, error)
 	// ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
-	// unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+	// unavailable or degraded, a failed placement, or a cluster that stopped reporting.
 	// A caller who cannot list the workspace gets the problems of the resources of it that
 	// GetResource would return; one who can read none of them is denied.
 	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
@@ -398,7 +398,7 @@ type ResourceServiceHandler interface {
 	// that GetResource would return; one who can read none of them is denied.
 	GetEnvironmentAllocation(context.Context, *v1.GetEnvironmentAllocationRequest) (*v1.GetEnvironmentAllocationResponse, error)
 	// ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
-	// unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+	// unavailable or degraded, a failed placement, or a cluster that stopped reporting.
 	// A caller who cannot list the workspace gets the problems of the resources of it that
 	// GetResource would return; one who can read none of them is denied.
 	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)

@@ -14,12 +14,12 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
 
-// ErrNotRunning is returned by Wait when the deployment failed, crashed or was canceled.
+// ErrNotRunning is returned by Wait when the deployment failed or was canceled.
 var ErrNotRunning = errors.New("deployment did not run")
 
 // Wait prints the deployment's activity and each region's placement changes until it ends. It
 // returns nil when the deployment runs or a newer one replaced it, and an error wrapping
-// ErrNotRunning when it failed, crashed or was canceled. subject names what it deploys, such as
+// ErrNotRunning when it failed or was canceled. subject names what it deploys, such as
 // "for web in us-ca-1".
 func Wait(
 	ctx context.Context,
@@ -54,9 +54,6 @@ func Report(w io.Writer, id, subject string, current *deploymentv1.Deployment) e
 		return err
 	}
 	outcome := "failed"
-	if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED {
-		outcome = "crashed"
-	}
 	if current.GetStatus() == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED {
 		outcome = "was canceled"
 		if by := current.GetCanceledBy().GetName(); by != "" {

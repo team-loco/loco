@@ -208,7 +208,7 @@ JOIN environments e ON e.id = l.environment_id
 LEFT JOIN placements p ON p.deployment_id = l.deployment_id AND p.cluster_id = l.cluster_id
 LEFT JOIN resource_region_inputs rr ON rr.deployment_id = l.deployment_id AND rr.cluster_id = l.cluster_id
 WHERE l.cluster_id = sqlc.arg(cluster_id)
-  AND (l.status IN ('failed', 'crashed', 'degraded') OR p.problem_reason <> '' OR p.apply_failed OR cardinality(rr.unserved_domains) > 0 OR rr.problem <> 'null'::jsonb)
+  AND (l.status IN ('failed', 'degraded') OR p.problem_reason <> '' OR p.apply_failed OR cardinality(rr.unserved_domains) > 0 OR rr.problem <> 'null'::jsonb)
 UNION ALL
 SELECT b.id, 'build'::text, b.resource_id, r.name, w.org_id, r.workspace_id, COALESCE(b.origin_environment_id, '00000000-0000-0000-0000-000000000000'::uuid),
        COALESCE(e.slug, '')::text, b.status::text, b.message, ''::text, '{}'::jsonb, ARRAY[]::text[], COALESCE(b.finished_at, b.started_at, b.created_at)::timestamptz

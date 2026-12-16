@@ -28,7 +28,6 @@ const (
 	DeploymentCreated    = "deployment.created"
 	DeploymentReady      = "deployment.ready"
 	DeploymentFailed     = "deployment.failed"
-	DeploymentCrashed    = "deployment.crashed"
 	DeploymentCanceled   = "deployment.canceled"
 	BuildCreated         = "build.created"
 	BuildStarted         = "build.started"
@@ -82,7 +81,6 @@ var labels = map[string]label{
 	DeploymentCreated:    {name: "Deploy created"},
 	DeploymentReady:      {name: "Deploy ready", inRegion: true},
 	DeploymentFailed:     {name: "Deploy failed", inRegion: true},
-	DeploymentCrashed:    {name: "Deploy crashed", inRegion: true},
 	DeploymentCanceled:   {name: "Deploy canceled"},
 	BuildCreated:         {name: "Build queued"},
 	BuildStarted:         {name: "Build started"},

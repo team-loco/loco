@@ -36,11 +36,11 @@ export function progressDeployments(regions: readonly RegionView[]) {
 	});
 }
 
-const STOPPED = new Set([DeploymentStatus.FAILED, DeploymentStatus.CRASHED, DeploymentStatus.CANCELED]);
+const STOPPED = new Set([DeploymentStatus.FAILED, DeploymentStatus.CANCELED]);
 
 /**
- * How long the headline's outcome took: until now while in flight, until it stopped for a failed,
- * crashed or canceled deployment, and until it turned ready otherwise.
+ * How long the headline's outcome took: until now while in flight, until it stopped for a failed
+ * or canceled deployment, and until it turned ready otherwise.
  */
 export function deploymentElapsedMs(
 	deployment: Deployment,
@@ -82,8 +82,7 @@ export function servingBehindStop(regions: readonly RegionView[]) {
 		const stopped = region.current;
 		const status = region.status;
 		if (stopped === undefined || status === undefined) continue;
-		if (status.placementStatus !== PlacementStatus.FAILED && status.placementStatus !== PlacementStatus.CRASHED)
-			continue;
+		if (status.placementStatus !== PlacementStatus.FAILED) continue;
 		const id = servingDeployments(status.replicas).find((d) => d.id !== stopped.id)?.id;
 		const serving = regionDeployment(region, id);
 		if (serving !== undefined) return { region, stopped, serving };
@@ -151,10 +150,6 @@ export function problemLogsHref(logsHref: string | undefined, deployment: Deploy
 /** How long after a deployment finishes its card stays on the resource page. */
 export const CARD_LINGER_MS = 3 * 60_000;
 
-function isFailed(deployment: Deployment): boolean {
-	return deployment.status === DeploymentStatus.FAILED || deployment.status === DeploymentStatus.CRASHED;
-}
-
 /** Whether the region's reported problem is the one of this deployment. */
 function reportsProblemOf(region: RegionView, deployment: Deployment): boolean {
 	return region.status?.problemSeverity === ProblemSeverity.ERROR && region.status.deploymentId === deployment.id;
@@ -166,7 +161,8 @@ function reportsProblemOf(region: RegionView, deployment: Deployment): boolean {
  * own problem card takes its place. Every other deployment shows its card while it runs and for CARD_LINGER_MS after.
  */
 export function showsRolloutCard(region: RegionView, deployment: Deployment, nowMs: number): boolean {
-	if (!isFailed(deployment) || !reportsProblemOf(region, deployment)) return showsCard(deployment, nowMs);
+	if (deployment.status !== DeploymentStatus.FAILED || !reportsProblemOf(region, deployment))
+		return showsCard(deployment, nowMs);
 	return region.status?.status !== ResourceStatus.UNKNOWN;
 }
 
@@ -202,7 +198,6 @@ export function rolloutSteps(deployment: Deployment, built: boolean): RolloutSte
 			case DeploymentStatus.DEPLOYING:
 				return ["done", "active"];
 			case DeploymentStatus.FAILED:
-			case DeploymentStatus.CRASHED:
 				return buildFailed ? ["failed", "pending"] : ["done", "failed"];
 			case DeploymentStatus.CANCELED:
 				return built && deployment.startedAt === undefined ? ["stopped", "pending"] : ["done", "stopped"];
@@ -286,7 +281,6 @@ export function rolloutHeadline(
 				? { title: `${done}, degraded`, tone: "warn", when: took("in") }
 				: { title: done, tone: "ok", when: took("in") };
 		case DeploymentStatus.FAILED:
-		case DeploymentStatus.CRASHED:
 			return { title: `${name} failed`, tone: "err", when: took("after") };
 		case DeploymentStatus.CANCELED:
 			return { title: `${name} canceled`, tone: "off", when: took("after") };
@@ -303,7 +297,6 @@ export function laneState(placement: DeploymentStatus, deploy: StepState, failin
 		case DeploymentStatus.SUPERSEDED:
 			return "done";
 		case DeploymentStatus.FAILED:
-		case DeploymentStatus.CRASHED:
 			return "failed";
 		case DeploymentStatus.CANCELED:
 			return "stopped";

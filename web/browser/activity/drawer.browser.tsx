@@ -241,7 +241,7 @@ test("the activity drawer counts and lists the environment's problems from the s
 	});
 	const problems = [
 		problem(resources[0]!, ResourceStatus.DEGRADED, PlacementStatus.FAILED),
-		problem(resources[1]!, ResourceStatus.UNAVAILABLE, PlacementStatus.CRASHED),
+		problem(resources[1]!, ResourceStatus.UNAVAILABLE, PlacementStatus.DEGRADED),
 		{
 			...problem(resources[2]!, ResourceStatus.HEALTHY, PlacementStatus.RUNNING),
 			severity: ProblemSeverity.WARNING,

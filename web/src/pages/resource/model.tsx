@@ -162,12 +162,7 @@ export function isDeployed(region: RegionView): boolean {
 }
 
 export function canRollBackTo(dep: Deployment, region: RegionView): boolean {
-	return (
-		dep.id !== region.current?.id &&
-		dep.status !== DeploymentStatus.FAILED &&
-		dep.status !== DeploymentStatus.CRASHED &&
-		dep.spec !== undefined
-	);
+	return dep.id !== region.current?.id && dep.status !== DeploymentStatus.FAILED && dep.spec !== undefined;
 }
 
 /** A deployment of the region the page has loaded. */

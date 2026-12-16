@@ -20,7 +20,7 @@ const (
 	problemsSilentRegion = "eu-de-1"
 	problemsDown         = "down"
 	problemsFailed       = "failed"
-	problemsCrashed      = "crashed"
+	problemsDegraded     = "degraded"
 	problemsLost         = "lost"
 	problemsPaused       = "paused"
 	problemsRolling      = "rolling"
@@ -30,7 +30,7 @@ const (
 //
 //	Alpha    us-va-1 1/2 DEGRADED since +2h, us-ca-1 0/1 UNAVAILABLE since +1h
 //	down     us-ca-1 0/1 UNAVAILABLE since +1h
-//	crashed  us-ca-1 1/1 crashed placement since +1h
+//	degraded us-ca-1 1/1 degraded placement since +90m
 //	failed   us-ca-1 1/1 failed placement since +3h
 //	lost     eu-de-1 on a cluster silent since start: UNKNOWN
 //	paused   us-ca-1 a paused job
@@ -58,7 +58,7 @@ VALUES (ARRAY['linux/amd64'], 'c4', $1, 'kind', true, true) RETURNING id`, probl
 	}
 	f.heartbeat(t, f.silentCluster, f.start, clusterHealthHealthy)
 	for _, name := range []string{
-		problemsDown, problemsFailed, problemsCrashed, problemsLost, problemsPaused, problemsRolling,
+		problemsDown, problemsFailed, problemsDegraded, problemsLost, problemsPaused, problemsRolling,
 	} {
 		f.ids[name] = f.tenant.resource(t, f.workspaceID, name, &resourcev1.ServiceSpec{})
 	}
@@ -72,7 +72,7 @@ VALUES (ARRAY['linux/amd64'], 'c4', $1, 'kind', true, true) RETURNING id`, probl
 		since  time.Duration
 	}{
 		{problemsDown, genDb.PlacementStatusRunning, 0, time.Hour},
-		{problemsCrashed, genDb.PlacementStatusCrashed, 1, time.Hour},
+		{problemsDegraded, genDb.PlacementStatusDegraded, 1, 90 * time.Minute},
 		{problemsFailed, genDb.PlacementStatusFailed, 1, 3 * time.Hour},
 		{problemsPaused, genDb.PlacementStatusRunning, 0, time.Hour},
 		{problemsRolling, genDb.PlacementStatusDeploying, 0, time.Hour},
@@ -141,8 +141,8 @@ func TestListEnvironmentProblemsOrdersWorstThenOldest(t *testing.T) {
 	want := []string{
 		listAlpha + "/" + testRegion,
 		problemsDown + "/" + testRegion,
+		problemsDegraded + "/" + testRegion,
 		listAlpha + "/" + statusSecondRegion,
-		problemsCrashed + "/" + testRegion,
 		problemsFailed + "/" + testRegion,
 		problemsLost + "/" + problemsSilentRegion,
 	}

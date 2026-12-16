@@ -204,10 +204,10 @@ test("elapsed rollout time includes the build and stops when ready or finished",
 		deploymentElapsedMs({ ...ready, status: DeploymentStatus.FAILED, completedAt: timestampFromMs(18000) }, 20000),
 	).toBe(15000);
 	expect(
-		deploymentElapsedMs({ ...ready, status: DeploymentStatus.CRASHED, updatedAt: timestampFromMs(19000) }, 20000),
+		deploymentElapsedMs({ ...ready, status: DeploymentStatus.FAILED, updatedAt: timestampFromMs(19000) }, 20000),
 	).toBe(16000);
 	expect(
-		deploymentElapsedMs({ ...pending, status: DeploymentStatus.CRASHED, updatedAt: timestampFromMs(9000) }, 20000),
+		deploymentElapsedMs({ ...pending, status: DeploymentStatus.FAILED, updatedAt: timestampFromMs(9000) }, 20000),
 	).toBe(6000);
 	expect(deploymentElapsedMs({ ...pending, createdAt: undefined }, 20000)).toBeUndefined();
 	expect(deploymentElapsedMs(pending, 0)).toBe(0);
@@ -292,7 +292,6 @@ test("a stopped live deployment names the older deployment its region still serv
 	});
 	const found = servingBehindStop([stopped(status(PlacementStatus.FAILED, ["previous", "previous"]))]);
 	expect([found?.stopped.id, found?.serving.id]).toEqual(["pending", "previous"]);
-	expect(servingBehindStop([stopped(status(PlacementStatus.CRASHED, ["previous"]))])?.serving.id).toBe("previous");
 	expect(servingBehindStop([stopped(status(PlacementStatus.FAILED, ["pending"]))])).toBeUndefined();
 	expect(servingBehindStop([stopped(status(PlacementStatus.FAILED, []))])).toBeUndefined();
 	expect(servingBehindStop([stopped(status(PlacementStatus.DEPLOYING, ["previous"]))])).toBeUndefined();
@@ -313,7 +312,7 @@ test("a headline says the action by kind and the outcome by state", () => {
 		when: "after 1m 4s",
 	});
 	expect(at(DeploymentStatus.CANCELED).title).toBe("Deploy canceled");
-	expect(rolloutHeadline(create(DeploymentSchema, { status: DeploymentStatus.CRASHED }), undefined)).toEqual({
+	expect(rolloutHeadline(create(DeploymentSchema, { status: DeploymentStatus.FAILED }), undefined)).toEqual({
 		title: "Deploy failed",
 		tone: "err",
 		when: "",

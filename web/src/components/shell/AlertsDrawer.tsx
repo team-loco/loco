@@ -309,14 +309,7 @@ function DeployCard({
 				</div>
 			) : problem !== undefined && deployment.status !== DeploymentStatus.RUNNING ? (
 				<div className="flex flex-col gap-px text-[13px]">
-					<b
-						className={cn(
-							"font-medium",
-							deployment.status === DeploymentStatus.FAILED || deployment.status === DeploymentStatus.CRASHED
-								? "text-err"
-								: "text-warn",
-						)}
-					>
+					<b className={cn("font-medium", deployment.status === DeploymentStatus.FAILED ? "text-err" : "text-warn")}>
 						{reason ?? problem.message}
 					</b>
 					{reason !== undefined ? (
@@ -328,7 +321,6 @@ function DeployCard({
 				</div>
 			) : (
 				deployment.status !== DeploymentStatus.FAILED &&
-				deployment.status !== DeploymentStatus.CRASHED &&
 				deployment.status !== DeploymentStatus.CANCELED && (
 					<span className="text-[12.5px] text-fg2">{reportedReadyLabel(deployment, ready)}</span>
 				)

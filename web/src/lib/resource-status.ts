@@ -18,7 +18,7 @@ export type Rollout = "updating" | "failed";
 
 /** The rollout a placement status describes: a newer deployment rolling out, or one that stopped. */
 function placementRollout(status: PlacementStatus): Rollout | undefined {
-	if (status === PlacementStatus.FAILED || status === PlacementStatus.CRASHED) return "failed";
+	if (status === PlacementStatus.FAILED) return "failed";
 	if (status === PlacementStatus.PENDING || status === PlacementStatus.DEPLOYING) return "updating";
 	return undefined;
 }

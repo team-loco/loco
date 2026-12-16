@@ -853,7 +853,7 @@ export type RegionStatus = Message<"loco.resource.v1.RegionStatus"> & {
 
   /**
    * Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-   * unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.
+   * unknown, or its placement failed; WARNING when its cluster reports a warning.
    *
    * @generated from field: loco.resource.v1.ProblemSeverity problem_severity = 19;
    */
@@ -966,7 +966,7 @@ export type RegionStatusJson = {
 
   /**
    * Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-   * unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.
+   * unknown, or its placement failed; WARNING when its cluster reports a warning.
    *
    * @generated from field: loco.resource.v1.ProblemSeverity problem_severity = 19;
    */
@@ -2797,7 +2797,7 @@ export const ListEnvironmentProblemsRequestSchema: GenMessage<ListEnvironmentPro
  */
 export type ListEnvironmentProblemsResponse = Message<"loco.resource.v1.ListEnvironmentProblemsResponse"> & {
   /**
-   * Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then
+   * Worst first: unavailable or degraded, then a failed placement, then unknown; then
    * the oldest since, then by resource name and region.
    *
    * @generated from field: repeated loco.resource.v1.ResourceProblem problems = 1;
@@ -2826,7 +2826,7 @@ export type ListEnvironmentProblemsResponse = Message<"loco.resource.v1.ListEnvi
  */
 export type ListEnvironmentProblemsResponseJson = {
   /**
-   * Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then
+   * Worst first: unavailable or degraded, then a failed placement, then unknown; then
    * the oldest since, then by resource name and region.
    *
    * @generated from field: repeated loco.resource.v1.ResourceProblem problems = 1;
@@ -5464,7 +5464,7 @@ export const ResourceService: GenService<{
   },
   /**
    * ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
-   * unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+   * unavailable or degraded, a failed placement, or a cluster that stopped reporting.
    * A caller who cannot list the workspace gets the problems of the resources of it that
    * GetResource would return; one who can read none of them is denied.
    *

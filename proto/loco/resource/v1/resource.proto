@@ -77,7 +77,7 @@ service ResourceService {
   // that GetResource would return; one who can read none of them is denied.
   rpc GetEnvironmentAllocation(GetEnvironmentAllocationRequest) returns (GetEnvironmentAllocationResponse);
   // ListEnvironmentProblems lists the regions of an environment's resources that have a problem:
-  // unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.
+  // unavailable or degraded, a failed placement, or a cluster that stopped reporting.
   // A caller who cannot list the workspace gets the problems of the resources of it that
   // GetResource would return; one who can read none of them is denied.
   rpc ListEnvironmentProblems(ListEnvironmentProblemsRequest) returns (ListEnvironmentProblemsResponse);
@@ -286,7 +286,7 @@ message RegionStatus {
   reserved 16;
   reserved "has_problem";
   // Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-  // unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.
+  // unknown, or its placement failed; WARNING when its cluster reports a warning.
   ProblemSeverity problem_severity = 19;
   // The cause and numbers of the rollout problem that message explains.
   string detail = 18;
@@ -692,7 +692,7 @@ message ListEnvironmentProblemsRequest {
 
 // ListEnvironmentProblemsResponse holds one page of the environment's problems.
 message ListEnvironmentProblemsResponse {
-  // Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then
+  // Worst first: unavailable or degraded, then a failed placement, then unknown; then
   // the oldest since, then by resource name and region.
   repeated ResourceProblem problems = 1;
   // The resources with at least one problem, over every page.

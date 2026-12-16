@@ -26,7 +26,7 @@ export const DEPLOYMENT_FILTERS: {
 	{
 		value: "failed",
 		label: "Failed",
-		statuses: [DeploymentStatus.FAILED, DeploymentStatus.DEGRADED, DeploymentStatus.CRASHED],
+		statuses: [DeploymentStatus.FAILED, DeploymentStatus.DEGRADED],
 	},
 ];
 

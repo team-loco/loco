@@ -87,7 +87,7 @@ func TestRegionStatusSQL(t *testing.T) {
 		},
 		{
 			name: "service stopped after too many restarts",
-			in:   freshRegion(genDb.PlacementStatusCrashed, 0), want: unavailable,
+			in:   freshRegion(genDb.PlacementStatusFailed, 0), want: unavailable,
 		},
 		{
 			name: "running deployment that lost a replica",
@@ -368,9 +368,8 @@ func TestRegionProblemSQL(t *testing.T) {
 		{degraded, genDb.PlacementStatusDegraded, new(true), new(int32(0))},
 		{unavailable, genDb.PlacementStatusFailed, nil, new(int32(0))},
 		{healthy, genDb.PlacementStatusFailed, nil, new(int32(1))},
-		{healthy, genDb.PlacementStatusCrashed, nil, new(int32(1))},
 		{paused, genDb.PlacementStatusFailed, nil, new(int32(1))},
-		{unknown, genDb.PlacementStatusCrashed, nil, new(int32(1))},
+		{unknown, genDb.PlacementStatusFailed, nil, new(int32(1))},
 		{unknown, genDb.PlacementStatusRunning, nil, new(int32(2))},
 		{unknown, genDb.PlacementStatusRunning, new(true), new(int32(2))},
 		{healthy, genDb.PlacementStatusRunning, new(true), new(int32(warningRank))},

@@ -263,7 +263,7 @@ func TestRestartBudgetBringsBackThePreviousVersion(t *testing.T) {
 }
 
 // TestRestartBudgetKeepsAProvenServiceRunning restarts a service whose only version served for the
-// health window past its budget. It reports the deployment crashed and keeps its replica.
+// health window past its budget. It reports the deployment degraded and keeps its replica.
 func TestRestartBudgetKeepsAProvenServiceRunning(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
@@ -320,11 +320,11 @@ func TestRestartBudgetKeepsAProvenServiceRunning(t *testing.T) {
 			return nil
 		},
 	)
-	platform.Eventually(t, 2*time.Minute, "the deployment to show crashed", func(context.Context) error {
+	platform.Eventually(t, 2*time.Minute, "the deployment to show degraded", func(context.Context) error {
 		if got := getDeployment(
 			t,
 			deployment,
-		).GetStatus(); got != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED {
+		).GetStatus(); got != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEGRADED {
 			return fmt.Errorf("deployment is %s", got)
 		}
 		return nil
@@ -332,7 +332,7 @@ func TestRestartBudgetKeepsAProvenServiceRunning(t *testing.T) {
 	var running appsv1.Deployment
 	p.MustGet(t, &running, "-n", w.Namespace, "deployment", locov1alpha1.PlacementName(s.resourceID))
 	if running.Spec.Paused || running.Spec.Replicas == nil || *running.Spec.Replicas != 1 {
-		t.Errorf("the crashed Deployment is paused %t with %v replicas, want running with 1",
+		t.Errorf("the degraded Deployment is paused %t with %v replicas, want running with 1",
 			running.Spec.Paused, running.Spec.Replicas)
 	}
 

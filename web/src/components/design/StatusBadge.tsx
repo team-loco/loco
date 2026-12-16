@@ -43,8 +43,6 @@ export function deploymentPhaseStyle(phase: DeploymentStatus | undefined): Statu
 			return { label: "Running", glyph: "ok" };
 		case DeploymentStatus.DEGRADED:
 			return { label: "Degraded", glyph: "warn" };
-		case DeploymentStatus.CRASHED:
-			return { label: "Crashed", glyph: "err" };
 		case DeploymentStatus.SUPERSEDED:
 			return { label: "Completed", glyph: "done" };
 		case DeploymentStatus.FAILED:

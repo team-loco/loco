@@ -121,7 +121,6 @@ const EVENT_TYPES: Record<string, AuditType> = {
 	"deployment.created": { label: "Deployed", category: "deploys" },
 	"deployment.ready": { label: "Deployment ready", category: "deploys" },
 	"deployment.failed": { label: "Deployment failed", category: "deploys" },
-	"deployment.crashed": { label: "Deployment crashed", category: "deploys" },
 	"deployment.canceled": { label: "Canceled a deployment", category: "deploys" },
 	"build.created": { label: "Created a build", category: "deploys" },
 	"build.started": { label: "Started a build", category: "deploys" },

@@ -184,7 +184,7 @@ function ProgressPanel({
 	const build = buildQuery.data?.build;
 	const canceled = phase === DeploymentStatus.CANCELED;
 	const earlier = previous !== undefined && previous.id !== deployment.id ? previous : undefined;
-	const failed = phase === DeploymentStatus.FAILED || phase === DeploymentStatus.CRASHED;
+	const failed = phase === DeploymentStatus.FAILED;
 	const stillServing =
 		failed || (live && problem !== undefined)
 			? servingDeployments(region.status?.replicas ?? []).find((d) => d.id !== deployment.id)

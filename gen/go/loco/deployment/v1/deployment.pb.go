@@ -31,11 +31,11 @@ const (
 	DeploymentStatus_DEPLOYMENT_STATUS_BUILDING    DeploymentStatus = 1
 	DeploymentStatus_DEPLOYMENT_STATUS_DEPLOYING   DeploymentStatus = 2
 	DeploymentStatus_DEPLOYMENT_STATUS_RUNNING     DeploymentStatus = 3
-	DeploymentStatus_DEPLOYMENT_STATUS_FAILED      DeploymentStatus = 4
-	DeploymentStatus_DEPLOYMENT_STATUS_CANCELED    DeploymentStatus = 5
-	DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED  DeploymentStatus = 6
-	DeploymentStatus_DEPLOYMENT_STATUS_DEGRADED    DeploymentStatus = 7
-	DeploymentStatus_DEPLOYMENT_STATUS_CRASHED     DeploymentStatus = 8
+	// A region of it failed; each failed region's problem reason says why.
+	DeploymentStatus_DEPLOYMENT_STATUS_FAILED     DeploymentStatus = 4
+	DeploymentStatus_DEPLOYMENT_STATUS_CANCELED   DeploymentStatus = 5
+	DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED DeploymentStatus = 6
+	DeploymentStatus_DEPLOYMENT_STATUS_DEGRADED   DeploymentStatus = 7
 )
 
 // Enum value maps for DeploymentStatus.
@@ -49,7 +49,6 @@ var (
 		5: "DEPLOYMENT_STATUS_CANCELED",
 		6: "DEPLOYMENT_STATUS_SUPERSEDED",
 		7: "DEPLOYMENT_STATUS_DEGRADED",
-		8: "DEPLOYMENT_STATUS_CRASHED",
 	}
 	DeploymentStatus_value = map[string]int32{
 		"DEPLOYMENT_STATUS_UNSPECIFIED": 0,
@@ -60,7 +59,6 @@ var (
 		"DEPLOYMENT_STATUS_CANCELED":    5,
 		"DEPLOYMENT_STATUS_SUPERSEDED":  6,
 		"DEPLOYMENT_STATUS_DEGRADED":    7,
-		"DEPLOYMENT_STATUS_CRASHED":     8,
 	}
 )
 
@@ -97,11 +95,14 @@ type PlacementStatus int32
 const (
 	PlacementStatus_PLACEMENT_STATUS_UNSPECIFIED PlacementStatus = 0
 	// Waiting for the deployment's build.
-	PlacementStatus_PLACEMENT_STATUS_PENDING    PlacementStatus = 1
-	PlacementStatus_PLACEMENT_STATUS_DEPLOYING  PlacementStatus = 2
-	PlacementStatus_PLACEMENT_STATUS_RUNNING    PlacementStatus = 3
-	PlacementStatus_PLACEMENT_STATUS_DEGRADED   PlacementStatus = 4
-	PlacementStatus_PLACEMENT_STATUS_CRASHED    PlacementStatus = 5
+	PlacementStatus_PLACEMENT_STATUS_PENDING   PlacementStatus = 1
+	PlacementStatus_PLACEMENT_STATUS_DEPLOYING PlacementStatus = 2
+	PlacementStatus_PLACEMENT_STATUS_RUNNING   PlacementStatus = 3
+	// Serves this version with a problem, such as a replica that restarted.
+	PlacementStatus_PLACEMENT_STATUS_DEGRADED PlacementStatus = 4
+	// Runs nothing of this version: its build or apply failed, or the controller stopped it. The
+	// placement's problem reason says why: build_failed, apply_failed, image_pull_failed,
+	// restarts_exhausted or deploy_timeout.
 	PlacementStatus_PLACEMENT_STATUS_FAILED     PlacementStatus = 6
 	PlacementStatus_PLACEMENT_STATUS_CANCELED   PlacementStatus = 7
 	PlacementStatus_PLACEMENT_STATUS_SUPERSEDED PlacementStatus = 8
@@ -115,7 +116,6 @@ var (
 		2: "PLACEMENT_STATUS_DEPLOYING",
 		3: "PLACEMENT_STATUS_RUNNING",
 		4: "PLACEMENT_STATUS_DEGRADED",
-		5: "PLACEMENT_STATUS_CRASHED",
 		6: "PLACEMENT_STATUS_FAILED",
 		7: "PLACEMENT_STATUS_CANCELED",
 		8: "PLACEMENT_STATUS_SUPERSEDED",
@@ -126,7 +126,6 @@ var (
 		"PLACEMENT_STATUS_DEPLOYING":   2,
 		"PLACEMENT_STATUS_RUNNING":     3,
 		"PLACEMENT_STATUS_DEGRADED":    4,
-		"PLACEMENT_STATUS_CRASHED":     5,
 		"PLACEMENT_STATUS_FAILED":      6,
 		"PLACEMENT_STATUS_CANCELED":    7,
 		"PLACEMENT_STATUS_SUPERSEDED":  8,
@@ -3830,7 +3829,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\fSourceCommit\x126\n" +
 	"\x03sha\x18\x01 \x01(\tB$\xbaH!r\x1f2\x1d^([0-9a-f]{40}|[0-9a-f]{64})$R\x03sha\x12\x14\n" +
 	"\x05dirty\x18\x02 \x01(\bR\x05dirty\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage*\xb4\x02\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage*\xb6\x02\n" +
 	"\x10DeploymentStatus\x12!\n" +
 	"\x1dDEPLOYMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aDEPLOYMENT_STATUS_BUILDING\x10\x01\x12\x1f\n" +
@@ -3839,18 +3838,16 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x18DEPLOYMENT_STATUS_FAILED\x10\x04\x12\x1e\n" +
 	"\x1aDEPLOYMENT_STATUS_CANCELED\x10\x05\x12 \n" +
 	"\x1cDEPLOYMENT_STATUS_SUPERSEDED\x10\x06\x12\x1e\n" +
-	"\x1aDEPLOYMENT_STATUS_DEGRADED\x10\a\x12\x1d\n" +
-	"\x19DEPLOYMENT_STATUS_CRASHED\x10\b*\xa9\x02\n" +
+	"\x1aDEPLOYMENT_STATUS_DEGRADED\x10\a\"\x04\b\b\x10\b*\x19DEPLOYMENT_STATUS_CRASHED*\xab\x02\n" +
 	"\x0fPlacementStatus\x12 \n" +
 	"\x1cPLACEMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18PLACEMENT_STATUS_PENDING\x10\x01\x12\x1e\n" +
 	"\x1aPLACEMENT_STATUS_DEPLOYING\x10\x02\x12\x1c\n" +
 	"\x18PLACEMENT_STATUS_RUNNING\x10\x03\x12\x1d\n" +
-	"\x19PLACEMENT_STATUS_DEGRADED\x10\x04\x12\x1c\n" +
-	"\x18PLACEMENT_STATUS_CRASHED\x10\x05\x12\x1b\n" +
+	"\x19PLACEMENT_STATUS_DEGRADED\x10\x04\x12\x1b\n" +
 	"\x17PLACEMENT_STATUS_FAILED\x10\x06\x12\x1d\n" +
 	"\x19PLACEMENT_STATUS_CANCELED\x10\a\x12\x1f\n" +
-	"\x1bPLACEMENT_STATUS_SUPERSEDED\x10\b*\xd3\x01\n" +
+	"\x1bPLACEMENT_STATUS_SUPERSEDED\x10\b\"\x04\b\x05\x10\x05*\x18PLACEMENT_STATUS_CRASHED*\xd3\x01\n" +
 	"\x11DeploymentTrigger\x12\"\n" +
 	"\x1eDEPLOYMENT_TRIGGER_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DEPLOYMENT_TRIGGER_DEPLOY\x10\x01\x12\x1f\n" +
