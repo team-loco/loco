@@ -2,8 +2,12 @@
 {{- fail "externalDns.enabled needs dns.enabled, which gives it the records to publish" }}
 {{- end }}
 {{- if .Values.externalDns.enabled }}
+{{- $filters := list }}
+{{- range .Values.externalDns.domainFilters }}
+{{- $filters = append $filters (lower . | trimSuffix ".") }}
+{{- end }}
 {{- range .Values.dns.domains }}
-{{- if not (has . $.Values.externalDns.domainFilters) }}
+{{- if not (has (lower . | trimSuffix ".") $filters) }}
 {{- fail (printf "externalDns.domainFilters must list %s from dns.domains" .) }}
 {{- end }}
 {{- end }}

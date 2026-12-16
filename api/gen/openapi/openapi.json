@@ -13372,6 +13372,11 @@
             },
             "title": "gateway_addresses",
             "description": "the public addresses, IPs or hostnames, in the status of the worker's Gateway."
+          },
+          "gatewayUnread": {
+            "type": "boolean",
+            "title": "gateway_unread",
+            "description": "set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and\n gateway addresses, and ignores domains and gateway_addresses."
           }
         },
         "title": "Heartbeat",
@@ -13944,6 +13949,11 @@
             },
             "title": "gateway_addresses",
             "description": "the public addresses, IPs or hostnames, in the status of the worker's Gateway; the control plane\n publishes the cluster's DNS records at them."
+          },
+          "gatewayUnread": {
+            "type": "boolean",
+            "title": "gateway_unread",
+            "description": "set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and\n gateway addresses, and ignores domains and gateway_addresses."
           }
         },
         "title": "RegisterRequest",

@@ -47,6 +47,7 @@ type Reporter struct {
 	mu        sync.Mutex
 	certified map[string]bool
 	last      Gateway
+	read      bool
 }
 
 func NewReader(config *rest.Config) (client.Reader, error) {
@@ -65,11 +66,11 @@ func New(reader client.Reader, config Config) *Reporter {
 	return &Reporter{reader: reader, config: config, certified: map[string]bool{}}
 }
 
-// Last returns what the latest successful Read returned.
-func (r *Reporter) Last() Gateway {
+// Last returns what the latest successful Read returned, and false before any Read succeeded.
+func (r *Reporter) Last() (Gateway, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.last
+	return r.last, r.read
 }
 
 // Gateway is what the worker's Gateway serves: the app domains with ready listeners and certificates, and
@@ -87,7 +88,7 @@ func (r *Reporter) Read(ctx context.Context) (Gateway, error) {
 	key := client.ObjectKey{Namespace: r.config.Namespace, Name: r.config.Gateway}
 	err := r.reader.Get(ctx, key, gateway)
 	if apierrors.IsNotFound(err) {
-		r.last = Gateway{}
+		r.last, r.read = Gateway{}, true
 		return r.last, nil
 	}
 	if err != nil {
@@ -107,7 +108,7 @@ func (r *Reporter) Read(ctx context.Context) (Gateway, error) {
 			served = append(served, domain)
 		}
 	}
-	r.last = Gateway{Domains: served, Addresses: publicAddresses(gateway)}
+	r.last, r.read = Gateway{Domains: served, Addresses: publicAddresses(gateway)}, true
 	return r.last, nil
 }
 

@@ -4,9 +4,10 @@
 UPDATE clusters
 SET agent_version = $2,
     role = sqlc.arg(role),
-    domains = sqlc.arg(domains)::text[],
+    domains = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
     object_store = sqlc.arg(object_store),
-    gateway_addresses = sqlc.arg(gateway_addresses)::text[],
+    gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
+                             ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1;
@@ -62,18 +63,22 @@ WHERE h.cluster_id = due.id AND h.silent_since IS NULL
 RETURNING due.id, due.name, due.region;
 
 -- name: UpdateClusterReport :exec
--- Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster.
+-- Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster. An agent
+-- that has not read its Gateway yet leaves the stored domains and addresses.
 UPDATE clusters
 SET role = sqlc.arg(role)::cluster_role,
-    domains = sqlc.arg(domains)::text[],
+    domains = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
     object_store = sqlc.arg(object_store),
-    gateway_addresses = sqlc.arg(gateway_addresses)::text[],
+    gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
+                             ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND removed_at IS NULL AND sync_generation = sqlc.arg(generation)
   AND (role, domains, object_store, gateway_addresses, platforms) IS DISTINCT FROM
-      (sqlc.arg(role)::cluster_role, sqlc.arg(domains)::text[], sqlc.arg(object_store)::boolean,
-       sqlc.arg(gateway_addresses)::text[],
+      (sqlc.arg(role)::cluster_role,
+       CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
+       sqlc.arg(object_store)::boolean,
+       CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses ELSE sqlc.arg(gateway_addresses)::text[] END,
        CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END);
 
 -- name: DeleteClusterHeartbeat :exec
@@ -258,10 +263,13 @@ CROSS JOIN LATERAL jsonb_array_elements(h.capacity_nodes) AS node
 WHERE h.cluster_id = ANY(sqlc.arg(cluster_ids)::uuid[]);
 
 -- name: ListDNSClusters :many
--- The serving clusters that run apps on the platform, in the order ListEligibleClusters picks a region's cluster.
-SELECT c.region, c.domains, c.object_store, c.gateway_addresses
-FROM clusters c JOIN cluster_heartbeats h ON h.cluster_id = c.id
-WHERE cluster_is_serving(c.is_active, c.removed_at, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
+-- The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
+-- region's cluster, each marked serving or not.
+SELECT c.region, c.domains, c.object_store, c.gateway_addresses,
+       COALESCE(cluster_is_serving(c.is_active, c.removed_at, h.last_heartbeat,
+           sqlc.arg(silent_after_seconds)::float8), false)::boolean AS serving
+FROM clusters c LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
+WHERE c.removed_at IS NULL
   AND c.role IN ('apps', 'all')
   AND sqlc.arg(platform)::text = ANY(c.platforms)
 ORDER BY c.is_default DESC, c.created_at, c.id;

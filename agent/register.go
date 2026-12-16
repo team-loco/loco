@@ -65,7 +65,7 @@ func (a *Agent) register(ctx context.Context) error {
 		return err
 	}
 	capacity := a.getCapacity(ctx)
-	gateway := a.readGateway(ctx)
+	gateway, read := a.readGateway(ctx)
 	req := &agentv1.RegisterRequest{
 		AgentVersion:     a.cfg.AgentVersion,
 		ClusterKey:       key,
@@ -75,6 +75,7 @@ func (a *Agent) register(ctx context.Context) error {
 		Region:           a.cfg.Region,
 		ObjectStore:      a.cfg.ObjectStore,
 		GatewayAddresses: gateway.Addresses,
+		GatewayUnread:    !read,
 	}
 	resp, err := a.announce(ctx, stored, req)
 	if err != nil {

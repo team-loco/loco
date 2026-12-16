@@ -149,6 +149,29 @@ func TestAHeartbeatWithManyGatewayAddressesIsAccepted(t *testing.T) {
 	}
 }
 
+func TestAnUnreadGatewayKeepsTheStoredDomainsAndAddresses(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	heartbeat := healthyHeartbeat()
+	heartbeat.Domains = []string{"apps.test"}
+	heartbeat.GatewayAddresses = []string{testGatewayHost}
+	reportCapabilities(t, f.agentServer(), f.clusterID, heartbeat)
+	unread := healthyHeartbeat()
+	unread.GatewayUnread = true
+	reportCapabilities(t, f.agentServer(), f.clusterID, unread)
+	if got := f.gatewayAddresses(t); !slices.Equal(got, []string{testGatewayHost}) {
+		t.Fatalf("stored addresses = %v, want [%s] kept", got, testGatewayHost)
+	}
+	var domains []string
+	if err := f.pool.QueryRow(t.Context(), `SELECT domains FROM clusters WHERE id = $1`, f.clusterID).
+		Scan(&domains); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(domains, []string{"apps.test"}) {
+		t.Fatalf("stored domains = %v, want [apps.test] kept", domains)
+	}
+}
+
 const testGatewayHost = "lb.example.net"
 
 func (f *deployFixture) gatewayAddresses(t *testing.T) []string {

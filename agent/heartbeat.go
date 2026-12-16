@@ -26,7 +26,7 @@ func (a *Agent) sendHeartbeats(ctx context.Context, enqueue func(*agentv1.SyncRe
 func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 	capacity := a.getCapacity(ctx)
 	health := a.getHealth(ctx)
-	gateway := a.readGateway(ctx)
+	gateway, read := a.readGateway(ctx)
 	return &agentv1.Heartbeat{
 		Capacity:         capacity,
 		Health:           health,
@@ -34,23 +34,20 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 		Domains:          gateway.Domains,
 		ObjectStore:      a.cfg.ObjectStore,
 		GatewayAddresses: gateway.Addresses,
+		GatewayUnread:    !read,
 	}
 }
 
-// readGateway returns the app domains and public addresses the gateway serves. A failed read reports the
-// last successful one, so a passing API error moves no domain or DNS record.
-func (a *Agent) readGateway(ctx context.Context) domains.Gateway {
+// readGateway returns the app domains and public addresses the gateway serves, and false when the agent
+// has never read them. A failed read reports the last successful one, so a passing API error moves no
+// domain or DNS record.
+func (a *Agent) readGateway(ctx context.Context) (domains.Gateway, bool) {
 	gateway, err := a.domains.Read(ctx)
-	if err != nil {
-		slog.WarnContext(
-			ctx,
-			"failed to read the gateway's domains and addresses; reporting the last read",
-			"error",
-			err,
-		)
-		return a.domains.Last()
+	if err == nil {
+		return gateway, true
 	}
-	return gateway
+	slog.WarnContext(ctx, "failed to read the gateway's domains and addresses; reporting the last read", "error", err)
+	return a.domains.Last()
 }
 
 func (a *Agent) getCapacity(ctx context.Context) *agentv1.AgentCapacity {

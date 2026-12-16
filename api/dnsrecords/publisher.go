@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -83,6 +85,10 @@ type Publisher struct {
 	domains     []string
 	silentAfter time.Duration
 	platform    workloadplatform.Platform
+
+	mu       sync.Mutex
+	refused  []string
+	shadowed []string
 }
 
 // NewPublisher publishes the records of the clusters placements could reach: heard from within silentAfter
@@ -127,14 +133,26 @@ func (p *Publisher) run(ctx context.Context) (published, error) {
 	for _, row := range rows {
 		clusters = append(clusters, Cluster{
 			Region: row.Region, Domains: row.Domains, ObjectStore: row.ObjectStore, Addresses: row.GatewayAddresses,
+			Serving: row.Serving,
 		})
 	}
-	records, refused := Desired(clusters, p.domains)
-	if len(refused) > 0 {
-		slog.WarnContext(ctx, "skipped DNS names outside the allowed domains and unreachable targets",
-			"refused", refused, "domains", p.domains)
+	plan := Desired(clusters, p.domains)
+	p.logChanges(ctx, plan)
+	return p.publish(ctx, plan.Records)
+}
+
+// logChanges logs what Desired left out once each time it differs from the run before.
+func (p *Publisher) logChanges(ctx context.Context, plan Plan) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(plan.Refused) > 0 && !slices.Equal(plan.Refused, p.refused) {
+		slog.WarnContext(ctx, "skipped DNS names outside the allowed domains, unusable targets and regions",
+			"refused", plan.Refused, "domains", p.domains)
 	}
-	return p.publish(ctx, records)
+	if len(plan.Shadowed) > 0 && !slices.Equal(plan.Shadowed, p.shadowed) {
+		slog.InfoContext(ctx, "pointed DNS records at gateway hostnames instead of these IPs", "ips", plan.Shadowed)
+	}
+	p.refused, p.shadowed = plan.Refused, plan.Shadowed
 }
 
 type published struct {
@@ -155,6 +173,11 @@ func (p *Publisher) publish(ctx context.Context, records []Record) (published, e
 	current := map[string]any{}
 	for _, item := range existing.Items {
 		current[item.GetName()] = item.Object["spec"]
+	}
+	if len(desired) == 0 && len(current) > 0 {
+		slog.WarnContext(ctx, "no cluster needs a DNS record; keeping the existing DNSEndpoints",
+			"namespace", p.namespace, "objects", len(current))
+		return published{}, nil
 	}
 	result := published{records: len(records)}
 	var errs []error

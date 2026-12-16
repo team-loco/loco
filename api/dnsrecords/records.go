@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	"github.com/team-loco/loco/api/pkg/appdomain"
 )
 
@@ -20,13 +22,15 @@ const (
 
 const wildcardPrefix = "*."
 
-// Cluster is a worker that serves apps, as the records need it.
+// Cluster is a worker that runs apps and is not removed, as the records need it.
 type Cluster struct {
 	Region      string
 	Domains     []string
 	ObjectStore bool
 	// Addresses are the IPs and hostnames in the status of the cluster's Gateway.
 	Addresses []string
+	// Serving clusters are active and heard from recently; see cluster_is_serving.
+	Serving bool
 }
 
 // Record is one DNS record set: a name, its type and what it points at.
@@ -36,49 +40,78 @@ type Record struct {
 	Targets []string
 }
 
-// Desired returns the records the clusters need, sorted by name and type, and the names and targets it
-// refused. clusters is in placement order, and a cluster with no address a record may point at is skipped.
-// Each app domain's wildcard points at the first cluster serving it. A region's bucket wildcards point at
-// the region's first cluster, which takes its buckets, when it runs an object store. Only names under
-// allowed are published.
-func Desired(clusters []Cluster, allowed []string) ([]Record, []string) {
+// Plan is the records the clusters need and what Desired left out.
+type Plan struct {
+	Records []Record
+	// Refused are the names outside the allowed domains, the addresses no record may point at and the
+	// regions that are no DNS label, whose bucket names could not exist.
+	Refused []string
+	// Shadowed are the IPs a cluster reported beside a hostname, which takes the CNAME.
+	Shadowed []string
+}
+
+// Desired returns the records the clusters need, sorted by name and type. clusters is in placement order.
+// Serving clusters claim names first, in that order; a name no serving cluster claims stays with the newest
+// cluster that reports it, so a paused or silent cluster keeps its records until a serving one takes them.
+// Each app domain's wildcard goes to its first claimant, and each region's bucket wildcard to the region's
+// first claimant that runs an object store, the only clusters that hold buckets. A cluster with no address
+// a record may point at claims nothing. Only names under allowed are published.
+func Desired(clusters []Cluster, allowed []string) Plan {
+	var plan Plan
 	owners := map[string][]string{}
-	regions := map[string]bool{}
-	var refused []string
 	claim := func(name string, targets []string) {
 		if !under(name, allowed) {
-			refused = append(refused, name)
+			plan.Refused = append(plan.Refused, name)
 			return
 		}
 		if _, held := owners[name]; !held {
 			owners[name] = targets
 		}
 	}
-	for _, cluster := range clusters {
-		targets, bad := usableTargets(cluster.Addresses)
-		refused = append(refused, bad...)
+	for _, cluster := range claimOrder(clusters) {
+		targets, refused, shadowed := usableTargets(cluster.Addresses)
+		plan.Refused = append(plan.Refused, refused...)
+		plan.Shadowed = append(plan.Shadowed, shadowed...)
 		if len(targets) == 0 {
 			continue
 		}
-		regionCluster := !regions[cluster.Region]
-		regions[cluster.Region] = true
+		bucketRegion := cluster.ObjectStore && len(validation.IsDNS1123Label(cluster.Region)) == 0
+		if cluster.ObjectStore && !bucketRegion {
+			plan.Refused = append(plan.Refused, "region "+cluster.Region)
+		}
 		for _, domain := range cluster.Domains {
 			domain = normalize(domain)
 			claim(wildcardPrefix+domain, targets)
-			if regionCluster && cluster.ObjectStore {
+			if bucketRegion {
 				claim(wildcardPrefix+appdomain.S3Label+"."+cluster.Region+"."+domain, targets)
 			}
 		}
 	}
-	records := make([]Record, 0, len(owners))
+	plan.Records = make([]Record, 0, len(owners))
 	for name, targets := range owners {
-		records = append(records, recordsAt(name, targets)...)
+		plan.Records = append(plan.Records, recordsAt(name, targets)...)
 	}
-	slices.SortFunc(records, func(a, b Record) int {
+	slices.SortFunc(plan.Records, func(a, b Record) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type))
 	})
-	slices.Sort(refused)
-	return records, slices.Compact(refused)
+	plan.Refused = sortedUnique(plan.Refused)
+	plan.Shadowed = sortedUnique(plan.Shadowed)
+	return plan
+}
+
+// claimOrder puts the serving clusters first in placement order, then the others newest first.
+func claimOrder(clusters []Cluster) []Cluster {
+	ordered := make([]Cluster, 0, len(clusters))
+	var idle []Cluster
+	for _, cluster := range clusters {
+		if cluster.Serving {
+			ordered = append(ordered, cluster)
+			continue
+		}
+		idle = append(idle, cluster)
+	}
+	slices.Reverse(idle)
+	return append(ordered, idle...)
 }
 
 // under reports whether name is one of the allowed domains or below one.
@@ -89,16 +122,21 @@ func under(name string, allowed []string) bool {
 	})
 }
 
-// usableTargets returns the normalized addresses a public record may point at, and the ones it refuses:
-// loopback, link-local, unspecified and multicast IPs, which never reach a gateway from the internet.
-func usableTargets(addresses []string) ([]string, []string) {
-	var usable, refused []string
+// usableTargets returns the addresses a public record may point at, normalized, the ones it refuses and
+// the IPs a hostname shadows. It refuses a hostname that is not a DNS name and loopback, link-local,
+// unspecified and multicast IPs, which never reach a gateway from the internet. A hostname takes a CNAME,
+// which allows no other record beside it, so any hostname shadows the IPs.
+func usableTargets(addresses []string) ([]string, []string, []string) {
+	var ips, hostnames, refused []string
 	for _, address := range addresses {
 		ip, err := netip.ParseAddr(address)
 		if err != nil {
-			if hostname := normalize(address); hostname != "" {
-				usable = append(usable, hostname)
+			hostname := normalize(address)
+			if len(validation.IsDNS1123Subdomain(hostname)) > 0 {
+				refused = append(refused, address)
+				continue
 			}
+			hostnames = append(hostnames, hostname)
 			continue
 		}
 		ip = ip.Unmap()
@@ -106,9 +144,12 @@ func usableTargets(addresses []string) ([]string, []string) {
 			refused = append(refused, address)
 			continue
 		}
-		usable = append(usable, ip.String())
+		ips = append(ips, ip.String())
 	}
-	return usable, refused
+	if len(hostnames) > 0 {
+		return hostnames, refused, ips
+	}
+	return ips, refused, nil
 }
 
 // normalize lowercases a DNS name and drops its trailing dot.
@@ -116,8 +157,8 @@ func normalize(name string) string {
 	return strings.TrimSuffix(strings.ToLower(name), ".")
 }
 
-// recordsAt points name at targets. A hostname takes a CNAME, which allows no other record beside it,
-// so the first hostname wins over IPs; otherwise IPv4 addresses take an A record and IPv6 ones an AAAA.
+// recordsAt points name at targets: the first hostname takes a CNAME; otherwise IPv4 addresses take an A
+// record and IPv6 ones an AAAA.
 func recordsAt(name string, targets []string) []Record {
 	var v4, v6, hostnames []string
 	for _, target := range targets {

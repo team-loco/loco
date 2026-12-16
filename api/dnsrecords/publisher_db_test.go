@@ -112,26 +112,77 @@ func TestRunPublishesOnlyTheClustersPlacementsCanReach(t *testing.T) {
 	}
 	for name, endpoint := range cases {
 		if got := endpointsOf(t, kube, name); !reflect.DeepEqual(got, []any{endpoint}) {
-			t.Errorf("%s endpoints = %v, want the removed, paused, builds-only, other-platform, silent and "+
-				"address-less clusters skipped: %v", name, got, endpoint)
+			t.Errorf("%s endpoints = %v, want the serving cluster's %v ahead of the paused and silent ones, and "+
+				"the removed, builds-only, other-platform and address-less clusters skipped", name, got, endpoint)
 		}
 	}
 }
 
-func TestRunMovesTheWildcardOffAPausedCluster(t *testing.T) {
+func TestRunHandsTheWildcardToAServingCluster(t *testing.T) {
+	for name, stop := range map[string]string{
+		"paused": `UPDATE clusters SET is_active = false WHERE id = $1`,
+		"silent": `UPDATE cluster_heartbeats SET last_heartbeat = now() - interval '1 hour' WHERE cluster_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.NewPool(t)
+			dbtest.SeedRegion(t, pool, testRegion)
+			first := insertCluster(t, pool, serving(testRegion, 2*time.Hour, testIPFirst))
+			insertCluster(t, pool, serving(testRegion, time.Hour, testIPSecond))
+			kube := fakeClient()
+			runPublisher(t, pool, kube)
+			wantTarget(t, kube, testIPFirst)
+			if _, err := pool.Exec(t.Context(), stop, first); err != nil {
+				t.Fatal(err)
+			}
+			runPublisher(t, pool, kube)
+			wantTarget(t, kube, testIPSecond)
+		})
+	}
+}
+
+func TestRunKeepsTheWildcardOnALoneClusterThatStopsServing(t *testing.T) {
+	for name, stop := range map[string]string{
+		"paused": `UPDATE clusters SET is_active = false WHERE id = $1`,
+		"silent": `UPDATE cluster_heartbeats SET last_heartbeat = now() - interval '1 hour' WHERE cluster_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.NewPool(t)
+			dbtest.SeedRegion(t, pool, testRegion)
+			only := insertCluster(t, pool, serving(testRegion, time.Hour, testIPFirst))
+			kube := fakeClient()
+			runPublisher(t, pool, kube)
+			if _, err := pool.Exec(t.Context(), stop, only); err != nil {
+				t.Fatal(err)
+			}
+			runPublisher(t, pool, kube)
+			wantTarget(t, kube, testIPFirst)
+		})
+	}
+}
+
+func TestRunDeletesTheRecordsOfARemovedCluster(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.NewPool(t)
 	dbtest.SeedRegion(t, pool, testRegion)
-	first := insertCluster(t, pool, serving(testRegion, 2*time.Hour, testIPFirst))
-	insertCluster(t, pool, serving(testRegion, time.Hour, testIPSecond))
+	dbtest.SeedRegion(t, pool, testOtherRegion)
+	removed := insertCluster(t, pool, serving(testRegion, 2*time.Hour, testIPFirst))
+	other := insertCluster(t, pool, serving(testOtherRegion, time.Hour, testIPSecond))
+	if _, err := pool.Exec(t.Context(),
+		`UPDATE clusters SET domains = ARRAY['other.test'], object_store = false WHERE id = $1`, other,
+	); err != nil {
+		t.Fatal(err)
+	}
 	kube := fakeClient()
 	runPublisher(t, pool, kube)
-	wantTarget(t, kube, testIPFirst)
-	if _, err := pool.Exec(t.Context(), `UPDATE clusters SET is_active = false WHERE id = $1`, first); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE clusters SET removed_at = now() WHERE id = $1`, removed); err != nil {
 		t.Fatal(err)
 	}
 	runPublisher(t, pool, kube)
-	wantTarget(t, kube, testIPSecond)
+	if got := endpointNames(t, kube); !slices.Equal(got, []string{"wildcard.other.test"}) {
+		t.Fatalf("objects = %v, want only the remaining cluster's wildcard.other.test", got)
+	}
 }
 
 func TestRunKeepsTheWildcardOnADegradedClusterThatStillReports(t *testing.T) {

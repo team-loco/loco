@@ -161,6 +161,7 @@ func (s *AgentServer) Register(
 			ObjectStore:      req.GetObjectStore(),
 			Platforms:        sortedReportedValues(req.GetCapacity().GetPlatforms()),
 			GatewayAddresses: sortedReportedValues(req.GetGatewayAddresses()),
+			GatewayUnread:    req.GetGatewayUnread(),
 		}); updateErr != nil {
 			return fmt.Errorf("update cluster %s agent info: %w", cluster.id, updateErr)
 		}
@@ -341,6 +342,7 @@ func (s *AgentServer) recordClusterReport(
 		Domains:          sortedReportedValues(heartbeat.GetDomains()),
 		ObjectStore:      heartbeat.GetObjectStore(),
 		GatewayAddresses: sortedReportedValues(heartbeat.GetGatewayAddresses()),
+		GatewayUnread:    heartbeat.GetGatewayUnread(),
 		Platforms:        sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
 	})
 	if err != nil {

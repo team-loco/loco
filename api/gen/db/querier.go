@@ -299,7 +299,8 @@ type Querier interface {
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
-	// The serving clusters that run apps on the platform, in the order ListEligibleClusters picks a region's cluster.
+	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
+	// region's cluster, each marked serving or not.
 	ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error)
 	// Runtime references protect images; superseded history alone does not keep them.
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
@@ -590,7 +591,8 @@ type Querier interface {
 	// Cluster queries for agent operations
 	UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterAgentInfoParams) error
 	UpdateClusterLifecycle(ctx context.Context, arg UpdateClusterLifecycleParams) error
-	// Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster.
+	// Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster. An agent
+	// that has not read its Gateway yet leaves the stored domains and addresses.
 	UpdateClusterReport(ctx context.Context, arg UpdateClusterReportParams) error
 	UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentParams) (Environment, error)
 	UpdateOrgName(ctx context.Context, arg UpdateOrgNameParams) (Organization, error)

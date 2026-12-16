@@ -138,11 +138,17 @@ func TestPublishDeletesOnlyItsOwnObjectsNoRecordNeeds(t *testing.T) {
 	if got := endpointNames(t, kube); !slices.Equal(got, kept) {
 		t.Fatalf("objects = %v, want %v", got, kept)
 	}
-	if result := publish(t, p); result.deleted != 1 {
-		t.Fatalf("deleted %d objects with no records, want 1", result.deleted)
+}
+
+func TestPublishKeepsEveryObjectWhenNoRecordIsNeeded(t *testing.T) {
+	kube := fakeClient()
+	p := testPublisher(kube)
+	publish(t, p, appsRecord, bucketRecord)
+	if result := publish(t, p); result.applied != 0 || result.deleted != 0 {
+		t.Fatalf("an empty run applied %d and deleted %d, want neither", result.applied, result.deleted)
 	}
-	if got, want := endpointNames(t, kube), []string{"hand-made", "someone-else"}; !slices.Equal(got, want) {
-		t.Fatalf("objects = %v, want %v", got, want)
+	if got, want := endpointNames(t, kube), []string{testAppsObject, testBucketObject}; !slices.Equal(got, want) {
+		t.Fatalf("objects = %v, want %v kept", got, want)
 	}
 }
 

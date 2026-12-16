@@ -166,12 +166,12 @@ tests:
       - failedTemplate:
           errorPattern: externalDns.domainFilters must list apps.test from dns.domains
 
-  - it: lets external-dns also manage the zones of the control plane's own hostnames
+  - it: lets external-dns also manage the zones of the control plane's own hostnames, in any case and with a trailing dot
     set:
       dns.enabled: true
       dns.domains: [apps.test]
       externalDns.enabled: true
-      externalDns.domainFilters: [region.test, apps.test]
+      externalDns.domainFilters: [region.test, Apps.Test.]
     template: templates/dns-records-rbac.yaml
     asserts:
       - hasDocuments:

@@ -153,8 +153,9 @@ func TestAFailedGatewayReadReportsTheLastRead(t *testing.T) {
 		domains:   reporter,
 		cfg:       testConfig(),
 	}
-	if got := a.heartbeat(t.Context()); !slices.Equal(got.GetGatewayAddresses(), []string{testGatewayAddress}) {
-		t.Fatalf("addresses = %v, want [%s]", got.GetGatewayAddresses(), testGatewayAddress)
+	if got := a.heartbeat(t.Context()); !slices.Equal(got.GetGatewayAddresses(), []string{testGatewayAddress}) ||
+		got.GetGatewayUnread() {
+		t.Fatalf("heartbeat %v, want the read address [%s]", got, testGatewayAddress)
 	}
 	failing.Store(true)
 	got := a.heartbeat(t.Context())
@@ -166,3 +167,20 @@ func TestAFailedGatewayReadReportsTheLastRead(t *testing.T) {
 }
 
 var errGatewayRead = errors.New("the API server is unavailable")
+
+func TestAGatewayNeverReadIsReportedUnread(t *testing.T) {
+	reporter := testDomainsWith(t, interceptor.Funcs{
+		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return errGatewayRead
+		},
+	})
+	a := &Agent{
+		inspector: cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),
+		domains:   reporter,
+		cfg:       testConfig(),
+	}
+	got := a.heartbeat(t.Context())
+	if !got.GetGatewayUnread() || len(got.GetDomains()) != 0 || len(got.GetGatewayAddresses()) != 0 {
+		t.Fatalf("heartbeat %v, want it unread with no domains or addresses", got)
+	}
+}

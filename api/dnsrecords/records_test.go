@@ -2,6 +2,7 @@ package dnsrecords
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -28,8 +29,11 @@ func TestDesired(t *testing.T) {
 		name     string
 		clusters []Cluster
 		allowed  []string
+		// idle lists the clusters that are not serving.
+		idle     []int
 		want     []Record
 		refused  []string
+		shadowed []string
 	}{
 		{
 			name: "an IPv4 address takes an A record",
@@ -62,7 +66,17 @@ func TestDesired(t *testing.T) {
 				Region: testRegion, Domains: []string{testDomain},
 				Addresses: []string{testIP, "lb-b.example.net", "LB-A.Example.net."},
 			}},
-			want: []Record{{Name: testAppsWildcard, Type: TypeCNAME, Targets: []string{"lb-a.example.net"}}},
+			want:     []Record{{Name: testAppsWildcard, Type: TypeCNAME, Targets: []string{"lb-a.example.net"}}},
+			shadowed: []string{testIP},
+		},
+		{
+			name: "a hostname that is not a DNS name is refused",
+			clusters: []Cluster{{
+				Region: testRegion, Domains: []string{testDomain},
+				Addresses: []string{"lb_a.example.net", "-lb.example.net", testIP},
+			}},
+			want:    []Record{{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIP}}},
+			refused: []string{"-lb.example.net", "lb_a.example.net"},
 		},
 		{
 			name: "a private IP is a target",
@@ -172,7 +186,7 @@ func TestDesired(t *testing.T) {
 			},
 		},
 		{
-			name: "a region whose first cluster runs no object store gets no bucket wildcard, as placement refuses buckets",
+			name: "a region's bucket wildcard goes to its first cluster with an object store",
 			clusters: []Cluster{
 				{Region: testRegion, Domains: []string{testDomain}, Addresses: []string{testIPFirst}},
 				{
@@ -182,7 +196,65 @@ func TestDesired(t *testing.T) {
 					Addresses:   []string{testIPSecond},
 				},
 			},
-			want: []Record{{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}}},
+			want: []Record{
+				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}},
+				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPSecond}},
+			},
+		},
+		{
+			name: "a region that is no DNS label gets no bucket wildcard",
+			clusters: []Cluster{
+				{Region: "US_CA", Domains: []string{testDomain}, ObjectStore: true, Addresses: []string{testIP}},
+			},
+			want:    []Record{{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIP}}},
+			refused: []string{"region US_CA"},
+		},
+		{
+			name: "a lone cluster that is not serving keeps its records",
+			clusters: []Cluster{
+				{
+					Region:      testRegion,
+					Domains:     []string{testDomain},
+					ObjectStore: true,
+					Addresses:   []string{testIPFirst},
+				},
+			},
+			idle: []int{0},
+			want: []Record{
+				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}},
+				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPFirst}},
+			},
+		},
+		{
+			name: "a serving cluster takes the records of an older one that is not serving",
+			clusters: []Cluster{
+				{
+					Region:      testRegion,
+					Domains:     []string{testDomain},
+					ObjectStore: true,
+					Addresses:   []string{testIPFirst},
+				},
+				{
+					Region:      testRegion,
+					Domains:     []string{testDomain},
+					ObjectStore: true,
+					Addresses:   []string{testIPSecond},
+				},
+			},
+			idle: []int{0},
+			want: []Record{
+				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPSecond}},
+				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPSecond}},
+			},
+		},
+		{
+			name: "among clusters that are not serving the newest keeps a name",
+			clusters: []Cluster{
+				{Region: testRegion, Domains: []string{testDomain}, Addresses: []string{testIPFirst}},
+				{Region: testOtherRegion, Domains: []string{testDomain}, Addresses: []string{testIPSecond}},
+			},
+			idle: []int{0, 1},
+			want: []Record{{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPSecond}}},
 		},
 		{
 			name:     "no clusters need no records",
@@ -196,12 +268,19 @@ func TestDesired(t *testing.T) {
 			if allowed == nil {
 				allowed = testAllowed
 			}
-			got, refused := Desired(tc.clusters, allowed)
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("Desired() records = %+v, want %+v", got, tc.want)
+			clusters := slices.Clone(tc.clusters)
+			for i := range clusters {
+				clusters[i].Serving = !slices.Contains(tc.idle, i)
 			}
-			if !reflect.DeepEqual(refused, tc.refused) {
-				t.Fatalf("Desired() refused = %v, want %v", refused, tc.refused)
+			plan := Desired(clusters, allowed)
+			if !reflect.DeepEqual(plan.Records, tc.want) {
+				t.Fatalf("Desired() records = %+v, want %+v", plan.Records, tc.want)
+			}
+			if !reflect.DeepEqual(plan.Refused, tc.refused) {
+				t.Fatalf("Desired() refused = %v, want %v", plan.Refused, tc.refused)
+			}
+			if !reflect.DeepEqual(plan.Shadowed, tc.shadowed) {
+				t.Fatalf("Desired() shadowed = %v, want %v", plan.Shadowed, tc.shadowed)
 			}
 		})
 	}
