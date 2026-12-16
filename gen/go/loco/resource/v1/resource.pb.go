@@ -2104,7 +2104,7 @@ type UpdateResourceRequest struct {
 	// bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against
 	// revision like regions. A bucket's region never changes.
 	BucketExpiryRules *BucketExpiryRules `protobuf:"bytes,10,opt,name=bucket_expiry_rules,json=bucketExpiryRules,proto3,oneof" json:"bucket_expiry_rules,omitempty"`
-	// bucket_max_size_bytes replaces a bucket's storage quota in this environment, checked against
+	// bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
 	// revision like regions.
 	BucketMaxSizeBytes *int64 `protobuf:"varint,11,opt,name=bucket_max_size_bytes,json=bucketMaxSizeBytes,proto3,oneof" json:"bucket_max_size_bytes,omitempty"`
 	unknownFields      protoimpl.UnknownFields

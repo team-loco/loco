@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
@@ -21,7 +22,9 @@ const (
 	fakeRootAccessKey = "fake-root"
 	fakeRootSecretKey = "fake-root-secret"
 	fakeAdminPrefix   = "/rustfs/admin/v3/"
-	forceDelete       = "true"
+	// fakeTrue is how RustFS spells a true flag in headers and queries.
+	fakeTrue  = "true"
+	usageCall = "GET datausageinfo"
 )
 
 // fakeRustFS answers the S3 and admin requests the controller sends the way RustFS 1.0.7 was
@@ -38,6 +41,8 @@ type fakeRustFS struct {
 	failCalls map[string]bool
 	// rivalOwner, when set, wins every owner tag written: it stands for a concurrent claim.
 	rivalOwner string
+	// counted is when the usage read says the scanner last counted, as RustFS's last_update.
+	counted time.Time
 	// tagPause holds the next owner tag write; see pauseTagWrite.
 	tagPause *fakePause
 }
@@ -50,6 +55,8 @@ type fakeBucket struct {
 	lifecycle string
 	owner     string
 	objects   int
+	// size is what the usage read reports; a bucket with a negative size is not counted yet.
+	size int64
 }
 
 type fakeGroup struct {
@@ -63,6 +70,7 @@ func newFakeRustFS(tb testing.TB) (*fakeRustFS, string) {
 		root:    fakeRootAccessKey,
 		buckets: map[string]fakeBucket{}, policies: map[string]string{},
 		users: map[string]string{}, groups: map[string]*fakeGroup{}, failCalls: map[string]bool{},
+		counted: bucketStart,
 	}
 	server := httptest.NewServer(fake)
 	tb.Cleanup(server.Close)
@@ -152,7 +160,7 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s3Error(w, http.StatusNotFound, "NoSuchBucket")
 			return
 		}
-		if r.Header.Get("X-Rustfs-Force-Delete") != forceDelete {
+		if r.Header.Get("X-Rustfs-Force-Delete") != fakeTrue {
 			s3Error(w, http.StatusConflict, "BucketNotEmpty")
 			return
 		}
@@ -171,6 +179,18 @@ func (f *fakeRustFS) admin(w http.ResponseWriter, call string, query map[string]
 		return ""
 	}
 	switch call {
+	case usageCall:
+		usage := map[string]map[string]any{}
+		for name, bucket := range f.buckets {
+			if bucket.size >= 0 {
+				usage[name] = map[string]any{"size": bucket.size, "objects_count": bucket.objects}
+			}
+		}
+		counted := map[string]int64{
+			"secs_since_epoch": f.counted.Unix(), "nanos_since_epoch": int64(f.counted.Nanosecond()),
+		}
+		_, _ = fmt.Fprintf(w, `{"last_update":%s,"buckets_count":%d,"buckets_usage":%s}`,
+			mustJSON(counted), len(usage), mustJSON(usage))
 	case "PUT add-canned-policy":
 		f.policies[get("name")] = string(body)
 	case "DELETE remove-canned-policy":
@@ -209,22 +229,18 @@ func (f *fakeRustFS) admin(w http.ResponseWriter, call string, query map[string]
 		}
 		_, _ = fmt.Fprintf(w, `{"name":%q,"status":"enabled","members":%s,"policy":%q}`,
 			get("group"), mustJSON(group.members), group.policy)
-	case "POST idp/builtin/policy/attach":
-		var attach struct {
-			Policies []string `json:"policies"`
-			Group    string   `json:"group"`
-		}
-		if json.Unmarshal(body, &attach) != nil || len(attach.Policies) != 1 {
+	case "PUT set-user-or-group-policy":
+		group, ok := f.groups[get("userOrGroup")]
+		switch {
+		case get("isGroup") != fakeTrue:
 			s3Error(w, http.StatusBadRequest, "InvalidArgument")
-			return
-		}
-		group, ok := f.groups[attach.Group]
-		if !ok || f.policies[attach.Policies[0]] == "" {
+		case !ok:
 			s3Error(w, http.StatusNotFound, "NoSuchResource")
-			return
+		case f.policies[get("policyName")] == "":
+			s3Error(w, http.StatusInternalServerError, "InternalError")
+		default:
+			group.policy = get("policyName")
 		}
-		group.policy = attach.Policies[0]
-		_, _ = fmt.Fprintf(w, `{"policiesAttached":[%q],"updatedAt":"2026-12-14T16:41:18Z"}`, group.policy)
 	default:
 		s3Error(w, http.StatusNotImplemented, "NotImplemented")
 	}
@@ -283,7 +299,7 @@ func s3Error(w http.ResponseWriter, status int, code string) {
 	_, _ = fmt.Fprintf(w, "<Error><Code>%s</Code></Error>", code)
 }
 
-// fakeState is what the pool holds: each bucket's quota and lifecycle, each user's secret and each
+// fakeState is what the pool holds: each bucket's lifecycle and size, each user's secret and each
 // group's members and policy.
 type fakeState struct {
 	buckets  map[string]fakeBucket
@@ -318,6 +334,24 @@ func (f *fakeRustFS) setFailing(call string, failing bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failCalls[call] = failing
+}
+
+// setSize makes the usage read report size for the bucket in a new publication; a negative size
+// leaves it uncounted.
+func (f *fakeRustFS) setSize(name string, size int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counted = f.counted.Add(time.Second)
+	bucket := f.buckets[name]
+	bucket.size = size
+	f.buckets[name] = bucket
+}
+
+// setCounted makes the usage read say the scanner last counted at counted.
+func (f *fakeRustFS) setCounted(counted time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counted = counted
 }
 
 // putBucket stands in for a bucket another resource, or nobody, created with objects in it.

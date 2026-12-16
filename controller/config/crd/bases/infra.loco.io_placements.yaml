@@ -98,7 +98,9 @@ spec:
                     - prefix
                     x-kubernetes-list-type: map
                   quotaBytes:
-                    description: QuotaBytes is the most bytes the bucket may store.
+                    description: |-
+                      QuotaBytes is the most bytes the bucket may store. The controller pauses the bucket's writes once
+                      a size check finds it at or over this.
                     format: int64
                     minimum: 1
                     type: integer
@@ -681,6 +683,7 @@ spec:
                         - health_check_failing
                         - deploy_timeout
                         - unclean_shutdown
+                        - bucket_full
                         type: string
                       replica:
                         type: string
@@ -883,6 +886,7 @@ spec:
                         - health_check_failing
                         - deploy_timeout
                         - unclean_shutdown
+                        - bucket_full
                         type: string
                       replica:
                         description: Replica is the replica whose restarts stopped

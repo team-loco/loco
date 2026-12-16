@@ -35,8 +35,9 @@ export type BucketSpec = Message<"loco.deployment.v1.BucketSpec"> & {
   expiryRules: BucketExpiryRule[];
 
   /**
-   * The most bytes the bucket may store; a write past it fails. Unset takes the platform
-   * default, and the API refuses a value above the platform's cap.
+   * The most bytes the bucket may store; once it stores this much, its writes pause until it is
+   * back under. Unset takes the platform default, and the API refuses a value above the platform's
+   * cap.
    *
    * @generated from field: optional int64 max_size_bytes = 3;
    */
@@ -65,8 +66,9 @@ export type BucketSpecJson = {
   expiryRules?: BucketExpiryRuleJson[];
 
   /**
-   * The most bytes the bucket may store; a write past it fails. Unset takes the platform
-   * default, and the API refuses a value above the platform's cap.
+   * The most bytes the bucket may store; once it stores this much, its writes pause until it is
+   * back under. Unset takes the platform default, and the API refuses a value above the platform's
+   * cap.
    *
    * @generated from field: optional int64 max_size_bytes = 3;
    */

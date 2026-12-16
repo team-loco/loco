@@ -18,7 +18,8 @@ type BucketSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="bucketName is immutable"
 	BucketName string `json:"bucketName"`
 
-	// QuotaBytes is the most bytes the bucket may store.
+	// QuotaBytes is the most bytes the bucket may store. The controller pauses the bucket's writes once
+	// a size check finds it at or over this.
 	// +required
 	// +kubebuilder:validation:Minimum=1
 	QuotaBytes int64 `json:"quotaBytes"`

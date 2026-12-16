@@ -22,43 +22,66 @@ func bucketPolicy(bucket string) string {
 	return "bucket-" + bucket
 }
 
-// syncBucket makes the pool hold the bucket with the spec's quota and rules, and give exactly the
-// live key pairs access to it. It reads and changes only what this bucket owns: its bucket, its
-// policy, its group and that group's members.
+// pausedPolicy names the bucket's policy without writes. Bucket names hold no dot, so it never
+// names another bucket's policy.
+func pausedPolicy(bucket string) string {
+	return bucketPolicy(bucket) + ".readonly"
+}
+
+// syncBucket makes the pool hold the bucket with the spec's rules and no quota, and give exactly
+// the live key pairs access to it, with writes unless writes pauses them. It returns whether the
+// keys' writes are paused; unknown writes keep the policy the group holds. It reads and changes only
+// what this bucket owns: its bucket, its policies, its group and that group's members.
 func syncBucket(
 	ctx context.Context,
 	store *rustfs.Client,
 	owner string,
 	spec *locov1alpha1.BucketSpec,
 	pairs []bucketKeyPair,
-) error {
+	writes bucketWrites,
+) (bool, error) {
 	bucket := spec.BucketName
-	policy := bucketPolicy(bucket)
+	group := bucketPolicy(bucket)
 	if err := claimBucket(ctx, store, bucket, owner); err != nil {
-		return err
+		return false, err
 	}
 	if err := store.SetLifecycle(ctx, bucket, spec.ExpiryRules); err != nil {
-		return fmt.Errorf("set expiry rules: %w", err)
+		return false, fmt.Errorf("set expiry rules: %w", err)
 	}
-	if err := store.PutPolicy(ctx, policy, bucket); err != nil {
-		return fmt.Errorf("store the bucket policy: %w", err)
+	if err := store.PutPolicy(ctx, bucketPolicy(bucket), bucket, true); err != nil {
+		return false, fmt.Errorf("store the bucket policy: %w", err)
+	}
+	if err := store.PutPolicy(ctx, pausedPolicy(bucket), bucket, false); err != nil {
+		return false, fmt.Errorf("store the bucket's paused policy: %w", err)
 	}
 	live := make([]string, 0, len(pairs))
 	for _, pair := range pairs {
 		if err := store.PutUser(ctx, pair.accessKeyID, pair.secretAccessKey); err != nil {
-			return fmt.Errorf("add application keys: %w", err)
+			return false, fmt.Errorf("add application keys: %w", err)
 		}
 		live = append(live, pair.accessKeyID)
 	}
 	if len(live) > 0 {
-		if err := store.AddGroupMembers(ctx, policy, live); err != nil {
-			return fmt.Errorf("group application keys: %w", err)
-		}
-		if err := store.AttachGroupPolicy(ctx, policy, policy); err != nil {
-			return fmt.Errorf("grant application keys: %w", err)
+		if err := store.AddGroupMembers(ctx, group, live); err != nil {
+			return false, fmt.Errorf("group application keys: %w", err)
 		}
 	}
-	return revokeMembers(ctx, store, policy, live)
+	current, err := store.Group(ctx, group)
+	if err != nil {
+		return false, fmt.Errorf("read the key group: %w", err)
+	}
+	// A bucket without keys reports the decision too, and gets its group with that policy once keys arrive.
+	paused := writes.paused(current.Policy, bucket)
+	policy := bucketPolicy(bucket)
+	if paused {
+		policy = pausedPolicy(bucket)
+	}
+	if len(live) > 0 && current.Policy != policy {
+		if err := store.SetGroupPolicy(ctx, group, policy); err != nil {
+			return false, fmt.Errorf("grant application keys: %w", err)
+		}
+	}
+	return paused, revokeMembers(ctx, store, current.Members, live)
 }
 
 // claimBucket creates the bucket tagged with its owner, or checks that an existing one is the
@@ -89,9 +112,9 @@ func claimBucket(ctx context.Context, store *rustfs.Client, bucket, owner string
 }
 
 // removeBucket revokes the users of keys, which may have missed the group, then removes the
-// owner's group, policy and bucket with everything in it. The bucket goes last: while it stands, its
-// owner tag shows the group and policy are the owner's, and once it is gone a bucket of that name,
-// with its own group and policy, may already belong to someone else. A bucket of another owner
+// owner's group, policies and bucket with everything in it. The bucket goes last: while it stands, its
+// owner tag shows the group and policies are the owner's, and once it is gone a bucket of that name,
+// with its own group and policies, may already belong to someone else. A bucket of another owner
 // stays whole.
 func removeBucket(ctx context.Context, store *rustfs.Client, owner, bucket string, keys []string) error {
 	for _, key := range keys {
@@ -103,15 +126,21 @@ func removeBucket(ctx context.Context, store *rustfs.Client, owner, bucket strin
 	if err != nil || !exists {
 		return err
 	}
-	policy := bucketPolicy(bucket)
-	if err := revokeMembers(ctx, store, policy, nil); err != nil {
+	group := bucketPolicy(bucket)
+	current, err := store.Group(ctx, group)
+	if err != nil {
+		return fmt.Errorf("read the key group: %w", err)
+	}
+	if err := revokeMembers(ctx, store, current.Members, nil); err != nil {
 		return err
 	}
-	if err := store.RemoveGroup(ctx, policy); err != nil {
+	if err := store.RemoveGroup(ctx, group); err != nil {
 		return fmt.Errorf("remove the key group: %w", err)
 	}
-	if err := store.RemovePolicy(ctx, policy); err != nil {
-		return fmt.Errorf("remove the bucket policy: %w", err)
+	for _, policy := range []string{bucketPolicy(bucket), pausedPolicy(bucket)} {
+		if err := store.RemovePolicy(ctx, policy); err != nil {
+			return fmt.Errorf("remove the bucket policy: %w", err)
+		}
 	}
 	if err := store.DeleteBucket(ctx, bucket); err != nil {
 		return fmt.Errorf("delete bucket: %w", err)
@@ -145,12 +174,8 @@ func checkOwner(ctx context.Context, store *rustfs.Client, bucket, owner string)
 	return true, nil
 }
 
-// revokeMembers removes every user of group whose access key keep does not hold.
-func revokeMembers(ctx context.Context, store *rustfs.Client, group string, keep []string) error {
-	members, err := store.GroupMembers(ctx, group)
-	if err != nil {
-		return fmt.Errorf("list application keys: %w", err)
-	}
+// revokeMembers removes every user of members whose access key keep does not hold.
+func revokeMembers(ctx context.Context, store *rustfs.Client, members, keep []string) error {
 	for _, member := range members {
 		if slices.Contains(keep, member) {
 			continue

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -38,6 +39,8 @@ const (
 	// syncFirstLook: this controller has not seen the bucket since it started; it reads the keys
 	// and syncs only when the pool may still grant expired ones.
 	syncFirstLook
+	// syncWrites: a usage read moved the bucket across its limit since its status last said.
+	syncWrites
 )
 
 // bucketPlan is what a bucket needs now and when it next needs anything.
@@ -70,7 +73,9 @@ func (s *bucketSchedule) plan(app *locov1alpha1.Placement, now time.Time) bucket
 	last, synced := s.last[app.UID]
 	s.mu.Unlock()
 
-	failed := app.Status.Rollout != nil && app.Status.Rollout.Problem != nil
+	// Paused writes are the bucket working as it should, not a failed sync.
+	problem := ptr.Deref(app.Status.Rollout, locov1alpha1.RolloutStatus{}).Problem
+	failed := problem != nil && problem.Reason != locov1alpha1.ProblemBucketFull
 	switch {
 	case !revisionDeployed(app):
 		plan.reason = syncUndeployed

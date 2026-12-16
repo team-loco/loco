@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -34,6 +35,7 @@ var _ = Describe("Bucket queue", func() {
 			LocoNamespace: testNamespace, Gateway: testGateway, Telemetry: testTelemetry(),
 			ObjectStore: ObjectStoreConfig{
 				Endpoint: hung.URL, RootSecret: testRootSecret, Region: testRegion, HTTP: NewObjectStoreHTTP(),
+				UsageInterval: time.Minute,
 			}}
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 		managerCtx, stop := context.WithCancel(ctx)

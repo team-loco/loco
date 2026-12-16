@@ -12,7 +12,6 @@ from test_route_tenancy import GATEWAY_LABEL, SIGNALS, TIME, attributes, flatten
 READ = [
     "rustfs_bucket_usage_usage_bytes",
     "rustfs_bucket_usage_objects_total",
-    "rustfs_bucket_usage_quota_bytes",
     "rustfs_cluster_health_drives_online_count",
     "rustfs_cluster_health_drives_offline_count",
     "rustfs_cluster_erasure_set_write_health",
@@ -22,6 +21,7 @@ UNREAD = [
     "rustfs_cluster_usage_buckets_object_size_distribution",
     "rustfs_scanner_buckets_scanned_total",
     "rustfs_s3_http_requests_total",
+    "rustfs_bucket_usage_quota_bytes",
 ]
 USAGE = [name for name in READ if name.startswith("rustfs_bucket_usage_")]
 

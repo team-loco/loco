@@ -50,9 +50,13 @@ const (
 	codeNoSuchTagSet = "NoSuchTagSet"
 	// ownerTag names the bucket tag that holds the resource ID of the Placement the bucket belongs to.
 	ownerTag = "loco-resource-id"
-	// abortUploadDays is how many days an unfinished multipart upload lives; its parts count against no quota.
+	// abortUploadDays is how many days an unfinished multipart upload lives; its parts count toward no
+	// bucket's size.
 	abortUploadDays = 1
 )
+
+// errUsageShape is a usage answer that is not the JSON object RustFS 1.0.7 sends.
+var errUsageShape = errors.New("unexpected usage document")
 
 // errorCode is the shape of an S3 error code; anything else in a response is never repeated.
 var errorCode = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
@@ -169,6 +173,100 @@ func (c *Client) DeleteBucket(ctx context.Context, bucket string) error {
 	return err
 }
 
+// Usage is the bytes each bucket stores as the pool's scanner last counted them, and when it did; a
+// bucket the scanner has not counted is missing, and a pool that never finished counting has a zero
+// Updated.
+type Usage struct {
+	Sizes   map[string]int64
+	Updated time.Time
+}
+
+// BucketUsage reads every bucket's size in one call. RustFS sends about 1 KB per bucket, so the
+// answer is decoded one bucket at a time instead of held whole.
+func (c *Client) BucketUsage(ctx context.Context) (Usage, error) {
+	resp, err := c.send(ctx, http.MethodGet, adminPrefix+"/datausageinfo", nil, "", nil)
+	if err != nil {
+		return Usage{}, err
+	}
+	defer resp.Body.Close()
+	usage, err := decodeUsage(json.NewDecoder(resp.Body))
+	if err != nil {
+		return Usage{}, fmt.Errorf("decode usage: %w", err)
+	}
+	return usage, nil
+}
+
+func decodeUsage(decoder *json.Decoder) (Usage, error) {
+	usage := Usage{Sizes: map[string]int64{}}
+	if err := expectDelim(decoder, '{'); err != nil {
+		return Usage{}, err
+	}
+	for decoder.More() {
+		field, err := decoder.Token()
+		if err != nil {
+			return Usage{}, err
+		}
+		switch field {
+		case "last_update":
+			var updated *struct {
+				Seconds int64 `json:"secs_since_epoch"`
+				Nanos   int64 `json:"nanos_since_epoch"`
+			}
+			if err := decoder.Decode(&updated); err != nil {
+				return Usage{}, err
+			}
+			if updated != nil {
+				usage.Updated = time.Unix(updated.Seconds, updated.Nanos)
+			}
+		case "buckets_usage":
+			if err := decodeSizes(decoder, usage.Sizes); err != nil {
+				return Usage{}, err
+			}
+		default:
+			if err := decoder.Decode(&json.RawMessage{}); err != nil {
+				return Usage{}, err
+			}
+		}
+	}
+	return usage, nil
+}
+
+func decodeSizes(decoder *json.Decoder, sizes map[string]int64) error {
+	if err := expectDelim(decoder, '{'); err != nil {
+		return err
+	}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		bucket, ok := token.(string)
+		if !ok {
+			return fmt.Errorf("%w: bucket name %v", errUsageShape, token)
+		}
+		var entry struct {
+			Size int64 `json:"size"`
+		}
+		if err := decoder.Decode(&entry); err != nil {
+			return err
+		}
+		sizes[bucket] = entry.Size
+	}
+	_, err := decoder.Token()
+	return err
+}
+
+func expectDelim(decoder *json.Decoder, want json.Delim) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	if token != want {
+		return fmt.Errorf("%w: want %v, got %v", errUsageShape, want, token)
+	}
+	return nil
+}
+
 // SetLifecycle makes the bucket expire exactly rules and abort uploads left unfinished for
 // abortUploadDays.
 func (c *Client) SetLifecycle(ctx context.Context, bucket string, rules []locov1alpha1.BucketExpiryRule) error {
@@ -214,18 +312,23 @@ type abortUpload struct {
 	DaysAfterInitiation int32 `xml:"DaysAfterInitiation"`
 }
 
-// PutPolicy stores the canned policy name, which allows object reads, writes, deletes, listing and
-// multipart uploads on bucket and nothing else.
-func (c *Client) PutPolicy(ctx context.Context, name, bucket string) error {
+// PutPolicy stores the canned policy name, which allows object reads, deletes, listing and aborting
+// uploads on bucket and nothing else, and with writes also object writes and multipart uploads.
+func (c *Client) PutPolicy(ctx context.Context, name, bucket string, writes bool) error {
 	bucketARN := fmt.Sprintf(bucketARNFormat, bucket)
+	actions := []string{
+		"s3:GetObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketLocation",
+		"s3:AbortMultipartUpload", "s3:ListMultipartUploadParts", "s3:ListBucketMultipartUploads",
+	}
+	if writes {
+		// RustFS checks s3:PutObject for PutObject, CopyObject, every multipart write and object tags.
+		actions = append(actions, "s3:PutObject")
+	}
 	document := policyDocument{
 		Version: policyVersion,
 		Statement: []policyStatement{{
-			Effect: statementAllow,
-			Action: []string{
-				"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketLocation",
-				"s3:AbortMultipartUpload", "s3:ListMultipartUploadParts", "s3:ListBucketMultipartUploads",
-			},
+			Effect:   statementAllow,
+			Action:   actions,
 			Resource: []string{bucketARN, bucketARN + "/*"},
 		}},
 	}
@@ -305,36 +408,38 @@ func (c *Client) updateGroup(ctx context.Context, group string, members []string
 	return err
 }
 
-// GroupMembers returns the group's users; a missing group has none.
-func (c *Client) GroupMembers(ctx context.Context, group string) ([]string, error) {
-	target := adminPrefix + "/group?" + url.Values{groupField: {group}}.Encode()
-	body, err := c.do(ctx, http.MethodGet, target, nil, "", nil)
-	if notFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var description struct {
-		Members []string `json:"members"`
-	}
-	if err := json.Unmarshal(body, &description); err != nil {
-		return nil, fmt.Errorf("decode group: %w", err)
-	}
-	return description.Members, nil
+// Group is a group's users and the canned policies its users hold, comma-separated.
+type Group struct {
+	Members []string `json:"members"`
+	Policy  string   `json:"policy"`
 }
 
-// AttachGroupPolicy grants the group's users the canned policy.
-func (c *Client) AttachGroupPolicy(ctx context.Context, policy, group string) error {
-	body, err := json.Marshal(map[string]any{"policies": []string{policy}, groupField: group})
-	if err != nil {
-		return fmt.Errorf("encode attachment: %w", err)
+// Group describes the group; a missing group has no members and no policy.
+func (c *Client) Group(ctx context.Context, name string) (Group, error) {
+	target := adminPrefix + "/group?" + url.Values{groupField: {name}}.Encode()
+	body, err := c.do(ctx, http.MethodGet, target, nil, "", nil)
+	if notFound(err) {
+		return Group{}, nil
 	}
-	_, err = c.do(ctx, http.MethodPost, adminPrefix+"/idp/builtin/policy/attach", body, typeJSON, nil)
+	if err != nil {
+		return Group{}, err
+	}
+	var group Group
+	if err := json.Unmarshal(body, &group); err != nil {
+		return Group{}, fmt.Errorf("decode group: %w", err)
+	}
+	return group, nil
+}
+
+// SetGroupPolicy makes the canned policy the only one the group's users hold; it takes effect on
+// their next request.
+func (c *Client) SetGroupPolicy(ctx context.Context, group, policy string) error {
+	query := url.Values{"policyName": {policy}, "userOrGroup": {group}, "isGroup": {"true"}}
+	_, err := c.do(ctx, http.MethodPut, adminPrefix+"/set-user-or-group-policy?"+query.Encode(), nil, "", nil)
 	return err
 }
 
-// do sends a request to path, which carries its query already encoded.
+// do sends a request to path, which carries its query already encoded, and returns the answer's body.
 func (c *Client) do(
 	ctx context.Context,
 	method, path string,
@@ -342,6 +447,27 @@ func (c *Client) do(
 	contentType string,
 	header http.Header,
 ) ([]byte, error) {
+	resp, err := c.send(ctx, method, path, body, contentType, header)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read response: %w", err)
+	}
+	return respBody, nil
+}
+
+// send sends a request and returns the answer for its caller to read and close; an error status
+// closes it.
+func (c *Client) send(
+	ctx context.Context,
+	method, path string,
+	body []byte,
+	contentType string,
+	header http.Header,
+) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
@@ -367,15 +493,15 @@ func (c *Client) do(
 	if err != nil {
 		return nil, fmt.Errorf("reach rustfs: %w", err)
 	}
+	if resp.StatusCode < http.StatusMultipleChoices {
+		return resp, nil
+	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
-	if resp.StatusCode >= http.StatusMultipleChoices {
-		return nil, responseError(resp.StatusCode, respBody)
-	}
-	return respBody, nil
+	return nil, responseError(resp.StatusCode, respBody)
 }
 
 func responseError(status int, body []byte) *Error {

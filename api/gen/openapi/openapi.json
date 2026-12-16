@@ -17196,7 +17196,7 @@
             ],
             "title": "max_size_bytes",
             "format": "int64",
-            "description": "The most bytes the bucket may store; a write past it fails. Unset takes the platform\n default, and the API refuses a value above the platform's cap.\nint64.gt = 0\n"
+            "description": "The most bytes the bucket may store; once it stores this much, its writes pause until it is\n back under. Unset takes the platform default, and the API refuses a value above the platform's\n cap.\nint64.gt = 0\n"
           }
         },
         "title": "BucketSpec",
@@ -25641,7 +25641,7 @@
             ],
             "title": "bucket_max_size_bytes",
             "format": "int64",
-            "description": "bucket_max_size_bytes replaces a bucket's storage quota in this environment, checked against\n revision like regions.\nint64.gt = 0\n"
+            "description": "bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against\n revision like regions.\nint64.gt = 0\n"
           }
         },
         "title": "UpdateResourceRequest",

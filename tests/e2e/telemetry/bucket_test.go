@@ -23,8 +23,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -58,6 +60,14 @@ const (
 	objectStore       = "loco-object-store"
 	objectStorePort   = 9000
 	objectStoreSecret = objectStore + "-root"
+	// limitFits is written into a bucket of sizeLimit, and limitPast takes it past the limit.
+	sizeLimit = "1Mi"
+	limitFits = 512 << 10
+	limitPast = 600 << 10
+	// pausedRefusal is the error code of a write into a bucket whose writes are paused.
+	pausedRefusal = "AccessDenied"
+	// limitTimeout covers the store's recount of the bucket and the controller's next usage read.
+	limitTimeout = 5 * time.Minute
 	// adminUsers is a path of RustFS's admin API.
 	adminUsers  = "/rustfs/admin/v3/list-users"
 	usageMetric = "rustfs_bucket_usage_usage_bytes"
@@ -73,6 +83,7 @@ var (
 	errSignatureInLog = errors.New("a log entry holds the signed URL's signature")
 	errNoDownloadLog  = errors.New("no access log of the signed download")
 	errNoUsage        = errors.New("no usage of the bucket")
+	errNoBucketEvent  = errors.New("no such event of the bucket")
 	errNoTraffic      = errors.New("the gateway reports no traffic of the bucket")
 	errReadsBucket    = errors.New("another workspace reads the bucket")
 	errAdminStatus    = errors.New("the object store's admin API refused")
@@ -360,14 +371,14 @@ func bucketGone(ctx context.Context, w *platform.Workspace, store rootStore, key
 
 // TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry checks the object RPCs list, link and
 // delete a bucket's objects, that a link downloads from the bucket's own host without credentials
-// and its signature reaches no log, and that the bucket's logs, request metrics and usage reach its
-// workspace and no other.
+// and its signature reaches no log, that the size limit pauses writes past it, and that the
+// bucket's logs, request metrics and usage reach its workspace and no other.
 func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec("")}}
+	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec(sizeLimit)}}
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "deploy", "--yes")
 	bucketID := w.ResourceID(t, bucket)
@@ -436,6 +447,47 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		if !platform.IsNotFound(err) {
 			t.Errorf("linking the deleted object: %v, want not found", err)
 		}
+	})
+
+	t.Run("a bucket past its size limit pauses writes until deletes bring it under", func(t *testing.T) {
+		name := outputs["S3_BUCKET"]
+		put(t, keys, name, "fits.bin", strings.Repeat("f", limitFits))
+		put(t, keys, name, "past.bin", strings.Repeat("p", limitPast))
+		paused := time.Now()
+		platform.Eventually(t, limitTimeout, "the bucket's writes to pause", func(ctx context.Context) error {
+			err := putProbe(ctx, keys, name)
+			if refused, ok := errors.AsType[smithy.APIError](err); !ok || refused.ErrorCode() != pausedRefusal ||
+				!isForbidden(err) {
+				return fmt.Errorf("%w %s: a write into a bucket past its limit: %w",
+					errNotForbidden, pausedRefusal, err)
+			}
+			return nil
+		})
+		t.Logf("writes paused %s after the bucket passed its limit", time.Since(paused).Round(time.Second))
+		if body := get(t, keys, name, "fits.bin"); len(body) != limitFits {
+			t.Errorf("read %d bytes of fits.bin while writes are paused, want %d", len(body), limitFits)
+		}
+		if err := listBucket(t.Context(), keys, name); err != nil {
+			t.Errorf("list while writes are paused: %v", err)
+		}
+		platform.Eventually(t, telemetryTimeout, "the paused writes' event", func(ctx context.Context) error {
+			return bucketEvent(ctx, w, bucketID, "resource.degraded", "Writes are paused")
+		})
+		for _, key := range []string{"fits.bin", "past.bin"} {
+			if _, err := keys.DeleteObject(t.Context(), &s3.DeleteObjectInput{
+				Bucket: aws.String(name), Key: aws.String(key),
+			}); err != nil {
+				t.Fatalf("delete %s while writes are paused: %v", key, err)
+			}
+		}
+		resumed := time.Now()
+		platform.Eventually(t, limitTimeout, "the emptied bucket's writes to resume", func(ctx context.Context) error {
+			return putProbe(ctx, keys, name)
+		})
+		t.Logf("writes resumed %s after the bucket was emptied", time.Since(resumed).Round(time.Second))
+		platform.Eventually(t, telemetryTimeout, "the resumed writes' event", func(ctx context.Context) error {
+			return bucketEvent(ctx, w, bucketID, "resource.recovered", "")
+		})
 	})
 
 	t.Run("the signed download's signature reaches no log", func(t *testing.T) {
@@ -756,6 +808,31 @@ func get(t *testing.T, client *s3.Client, name, key string) string {
 		t.Fatal(err)
 	}
 	return string(body)
+}
+
+// putProbe writes a one-byte object into the bucket.
+func putProbe(ctx context.Context, client *s3.Client, name string) error {
+	_, err := client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(name), Key: aws.String("probe.bin"), Body: strings.NewReader("p"),
+	})
+	return err
+}
+
+// bucketEvent finds an event of the bucket of eventType whose message starts with message.
+func bucketEvent(ctx context.Context, w *platform.Workspace, bucketID, eventType, message string) error {
+	listed, err := p.User.Event.ListEvents(ctx, &eventv1.ListEventsRequest{
+		OrgId: w.OrgID, WorkspaceId: w.ID, ResourceId: bucketID, EnvironmentId: w.EnvironmentID,
+		Filter: &eventv1.EventFilter{Types: []string{eventType}},
+	})
+	if err != nil {
+		return err
+	}
+	for _, event := range listed.GetEvents() {
+		if strings.HasPrefix(event.GetMessage(), message) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %s %q in %v", errNoBucketEvent, eventType, message, listed.GetEvents())
 }
 
 func listBucket(ctx context.Context, client *s3.Client, name string) error {
