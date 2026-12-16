@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"cmp"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -113,6 +115,62 @@ func TestRuntimePodRoutesToPlacement(t *testing.T) {
 	if len(requests) != 1 || requests[0].Name != application.Name || requests[0].Namespace != application.Namespace {
 		t.Fatalf("pod watch requests = %v", requests)
 	}
+}
+
+func TestStartingReplicaReportsAFailingHealthCheck(t *testing.T) {
+	now := time.Now()
+	configured := &locov1alpha1.HealthCheckSpec{Path: "/", Interval: 5, Timeout: 3, FailThreshold: 3}
+	for _, tc := range []struct {
+		name    string
+		health  *locov1alpha1.HealthCheckSpec
+		started time.Duration
+		want    locov1alpha1.ProblemReason
+	}{
+		{"port check opening after 25s", nil, 25 * time.Second, ""},
+		{"port check not listening after a minute", nil, time.Minute, locov1alpha1.ProblemHealthCheckFailing},
+		{"configured check failing past its own window", configured, 20 * time.Second,
+			locov1alpha1.ProblemHealthCheckFailing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testPlacement()
+			app.Spec.ServiceSpec.Deployment.HealthCheck = tc.health
+			pod := corev1.Pod{Spec: appliedPodSpec(t, app)}
+			pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
+				Name:    pod.Spec.Containers[0].Name,
+				Started: new(true),
+				State: corev1.ContainerState{
+					Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(now.Add(-tc.started))},
+				},
+			}}
+			reason := replicaProblemReason(pod, locov1alpha1.ReplicaStatus{}, testHealthyAfter, now)
+			if reason != tc.want {
+				t.Fatalf("reason = %q, want %q", reason, tc.want)
+			}
+		})
+	}
+}
+
+// appliedPodSpec is the pod a Deployment for app runs, with the probe failure threshold the API server defaults.
+func appliedPodSpec(t *testing.T, app *locov1alpha1.Placement) corev1.PodSpec {
+	t.Helper()
+	deployment := desiredDeployment(app, testEnvironmentNamespace(app), envSecretMount{}, testTelemetry(),
+		testMinReadySeconds, testDrainSeconds)
+	encoded, err := json.Marshal(deployment.Spec.Template.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec corev1.PodSpec
+	if err := json.Unmarshal(encoded, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for i := range spec.Containers {
+		for _, probe := range []*corev1.Probe{spec.Containers[i].ReadinessProbe, spec.Containers[i].LivenessProbe} {
+			if probe != nil {
+				probe.FailureThreshold = cmp.Or(probe.FailureThreshold, 3)
+			}
+		}
+	}
+	return spec
 }
 
 func TestRuntimeReadinessAllowsTheConfiguredStartupWindow(t *testing.T) {

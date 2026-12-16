@@ -76,6 +76,9 @@ func waitingProblemReason(reason string) loco.ProblemReason {
 	}
 }
 
+// startWindow is the least time to become ready without a liveness probe, as with the port check Loco adds.
+const startWindow = 30 * time.Second
+
 func readinessFailureAt(pod corev1.Pod, status corev1.ContainerStatus) time.Time {
 	if status.Ready || status.State.Running == nil {
 		return time.Time{}
@@ -92,9 +95,12 @@ func readinessFailureAt(pod corev1.Pod, status corev1.ContainerStatus) time.Time
 		if container.Name != status.Name || probe == nil {
 			continue
 		}
-		grace := time.Duration(probe.InitialDelaySeconds)*time.Second +
+		failing := time.Duration(probe.InitialDelaySeconds)*time.Second +
 			time.Duration(probe.PeriodSeconds)*time.Duration(probe.FailureThreshold)*time.Second
-		return startedAt.Add(grace)
+		if container.LivenessProbe == nil {
+			failing = max(startWindow, failing)
+		}
+		return startedAt.Add(failing)
 	}
 	return time.Time{}
 }
