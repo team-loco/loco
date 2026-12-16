@@ -346,6 +346,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/transit-conformance.yml
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   web:
     name: Web

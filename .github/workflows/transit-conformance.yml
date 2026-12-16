@@ -2,6 +2,9 @@ name: Transit Conformance
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -21,6 +24,9 @@ jobs:
       - uses: ./.github/actions/setup-tools
         with:
           go-cache: transit-conformance
+          dockerhub-login: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Run the transit key provider against OpenBao and Vault
         run: mise run test:transit-conformance
