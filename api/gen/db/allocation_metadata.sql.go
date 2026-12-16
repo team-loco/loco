@@ -11,6 +11,37 @@ import (
 	"github.com/google/uuid"
 )
 
+const listAllocationEnvironments = `-- name: ListAllocationEnvironments :many
+SELECT e.id, e.name
+FROM environments e
+WHERE e.id = ANY($1::uuid[])
+`
+
+type ListAllocationEnvironmentsRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+func (q *Queries) ListAllocationEnvironments(ctx context.Context, ids []uuid.UUID) ([]ListAllocationEnvironmentsRow, error) {
+	rows, err := q.db.Query(ctx, listAllocationEnvironments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllocationEnvironmentsRow
+	for rows.Next() {
+		var i ListAllocationEnvironmentsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllocationResources = `-- name: ListAllocationResources :many
 SELECT r.id, r.name, r.workspace_id, w.org_id, (count(*) OVER ())::int AS total_count
 FROM resources r JOIN workspaces w ON w.id = r.workspace_id
@@ -50,6 +81,37 @@ func (q *Queries) ListAllocationResources(ctx context.Context, arg ListAllocatio
 			&i.OrgID,
 			&i.TotalCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllocationWorkspaceNames = `-- name: ListAllocationWorkspaceNames :many
+SELECT w.id, w.name
+FROM workspaces w
+WHERE w.id = ANY($1::uuid[])
+`
+
+type ListAllocationWorkspaceNamesRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+func (q *Queries) ListAllocationWorkspaceNames(ctx context.Context, ids []uuid.UUID) ([]ListAllocationWorkspaceNamesRow, error) {
+	rows, err := q.db.Query(ctx, listAllocationWorkspaceNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllocationWorkspaceNamesRow
+	for rows.Next() {
+		var i ListAllocationWorkspaceNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

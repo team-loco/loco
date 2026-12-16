@@ -29,9 +29,9 @@ func (s CapacitySample) Stale() bool { return time.Since(s.At) > 3*s.Interval }
 
 // CapacityTotals are aggregated from actual pod requests in one complete sample.
 type CapacityTotals struct {
-	Cluster, Node, Organization, Workspace, Resource string
-	CPU, Memory, BuildCPU, BuildMemory               int64
-	Pods, Resources                                  int32
+	Cluster, Node, Organization, Workspace, Environment, Resource string
+	CPU, Memory, BuildCPU, BuildMemory                            int64
+	Pods, Resources                                               int32
 }
 
 // CapacityScope selects a bounded operational aggregation. Empty IDs retain all observed tenants.
@@ -89,6 +89,7 @@ func (c *Client) capacityTotals(
 			&row.Node,
 			&row.Organization,
 			&row.Workspace,
+			&row.Environment,
 			&row.Resource,
 			&row.CPU,
 			&row.Memory,
@@ -110,18 +111,20 @@ func capacityTotalsQuery(scope CapacityScope) (string, []any, error) {
 	groups := "cluster,node,workspace,resource"
 	switch scope.Group {
 	case CapacityByNode:
-		dimensions = "cluster,node,'' AS organization,'' AS workspace,'' AS resource"
+		dimensions = "cluster,node,'' AS organization,'' AS workspace,'' AS environment_id,'' AS resource"
 	case CapacityByWorkspace:
-		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,'' AS resource"
+		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace," +
+			"'' AS environment_id,'' AS resource"
 	case CapacityByResource:
-		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,resource"
+		dimensions = "'' AS cluster,'' AS node,any(organization) AS organization,workspace,'' AS environment_id,resource"
 	case CapacityByPod:
 		dimensions = `'' AS cluster,'' AS node,any(organization) AS organization,any(workspace) AS workspace,
- concat(any(namespace),'/',any(pod_name)) AS resource`
+ '' AS environment_id,concat(any(namespace),'/',any(pod_name)) AS resource`
 		groups = "pod"
 	case CapacityByNamespace:
 		dimensions = "'' AS cluster,'' AS node,anyIf(pods.organization,build='') AS organization," +
-			"anyIf(pods.workspace,build='') AS workspace,namespace AS resource"
+			"anyIf(pods.workspace,build='') AS workspace,anyIf(pods.environment,build='') AS environment_id," +
+			"namespace AS resource"
 		groups = "namespace"
 	default:
 		return "", nil, errors.New("invalid capacity grouping")

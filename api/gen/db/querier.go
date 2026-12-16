@@ -260,7 +260,9 @@ type Querier interface {
 	ListAdminClusters(ctx context.Context) ([]ListAdminClustersRow, error)
 	ListAdminRegions(ctx context.Context) ([]ListAdminRegionsRow, error)
 	ListAlerts(ctx context.Context) ([]Alert, error)
+	ListAllocationEnvironments(ctx context.Context, ids []uuid.UUID) ([]ListAllocationEnvironmentsRow, error)
 	ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error)
+	ListAllocationWorkspaceNames(ctx context.Context, ids []uuid.UUID) ([]ListAllocationWorkspaceNamesRow, error)
 	ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error)
 	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
 	// The records audit_matching selects, newest first. The organization's name comes from the organization,

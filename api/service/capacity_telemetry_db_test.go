@@ -824,3 +824,98 @@ func TestCapacityTelemetryClusterNativeRequiresEveryReservedNode(t *testing.T) {
 		})
 	}
 }
+
+func TestCapacityTelemetrySortsAndSearchesNamespacesByWorkspaceAndEnvironmentName(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newTestClickHouse(t)
+	other := seedTenant(t, f.pool, f.queries, "second-owner@example.com", "second-org")
+	// Two workspaces in different organizations share a name.
+	first, second := f.tenant.workspace(t, "shop"), other.workspace(t, "shop")
+	firstProduction, secondProduction := f.tenant.defaultEnvironment(t, first), other.defaultEnvironment(t, second)
+	f.tenant.renameEnvironment(t, firstProduction, "production")
+	other.renameEnvironment(t, secondProduction, "production")
+	firstStaging := f.tenant.environment(t, first, "staging")
+	publishReservationPods(t, client, f.clusterID, time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute),
+		[]reservationPod{
+			{
+				node:        reservationNode,
+				workspace:   first.String(),
+				environment: firstProduction.String(),
+				namespace:   "ns-a-prod",
+				cpu:         10,
+			},
+			{
+				node:        reservationNode,
+				workspace:   first.String(),
+				environment: firstStaging.String(),
+				namespace:   "ns-a-stage",
+				cpu:         20,
+			},
+			{
+				node:        reservationNode,
+				workspace:   second.String(),
+				environment: secondProduction.String(),
+				namespace:   "ns-b-prod",
+				cpu:         30,
+			},
+			{node: reservationNode, workspace: "opaque-workspace", namespace: "ns-opaque", cpu: 40},
+			{node: reservationNode, namespace: "loco-system", cpu: 50},
+		})
+	cfg := testAgentConfig()
+	server := NewClusterAdminServer(
+		f.pool,
+		f.queries,
+		cfg.JoinTokenTTL,
+		cfg.JoinTokenMaxTTL,
+		testHeartbeatInterval,
+		client,
+	)
+	ctx := systemAdminContext(t)
+	nodes, err := server.ListClusterNodes(ctx, &clusterv1.ListClusterNodesRequest{ClusterId: f.clusterID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(sort, query string) string {
+		t.Helper()
+		response, readErr := server.GetNodeAllocations(ctx, &clusterv1.GetNodeAllocationsRequest{
+			ClusterId: f.clusterID.String(),
+			SampleId:  nodes.GetSample().GetId(),
+			Sort:      sort,
+			Ascending: true,
+			Query:     query,
+		})
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		labels := make([]string, 0, len(response.GetConsumers()))
+		for _, consumer := range response.GetConsumers() {
+			labels = append(
+				labels,
+				consumer.GetName()+"="+consumer.GetWorkspaceName()+"/"+consumer.GetEnvironmentName(),
+			)
+		}
+		return strings.Join(labels, " ")
+	}
+	// A namespace without a workspace record, or with an unparseable workspace, sorts by its own name.
+	// Workspaces named alike tie on environment name, then on namespace.
+	want := "loco-system=/ ns-opaque=/ ns-a-prod=shop/production ns-b-prod=shop/production ns-a-stage=shop/staging"
+	if got := read(sortByName, ""); got != want {
+		t.Fatalf("sorted:\n got %s\nwant %s", got, want)
+	}
+	// Without a sort, the consumers follow their reservations and still carry their names.
+	wantByReservation := "loco-system=/ ns-opaque=/ ns-b-prod=shop/production " +
+		"ns-a-stage=shop/staging ns-a-prod=shop/production"
+	if got := read("", ""); got != wantByReservation {
+		t.Fatalf("by reservation:\n got %s\nwant %s", got, wantByReservation)
+	}
+	for query, want := range map[string]string{
+		"production":  "ns-a-prod=shop/production ns-b-prod=shop/production",
+		"shop / stag": "ns-a-stage=shop/staging",
+		"ns-opaque":   "ns-opaque=/",
+	} {
+		if got := read(sortByName, query); got != want {
+			t.Fatalf("search %q:\n got %s\nwant %s", query, got, want)
+		}
+	}
+}
