@@ -183,7 +183,7 @@ func TestOrganizationStorageAcrossRegionsPausesAndResumesEveryBucket(t *testing.
 
 	f.report(t, "us-tx-1", "east-0a1b2c3d", 100*mib, 0)
 	if err := f.store.Conn().Exec(t.Context(),
-		`DELETE FROM otel_metrics_gauge WHERE Attributes['bucket'] = 'west-0a1b2c3d'`); err != nil {
+		`DELETE FROM bucket_usage WHERE Bucket = 'west-0a1b2c3d'`); err != nil {
 		t.Fatal(err)
 	}
 	f.run(t)
@@ -273,7 +273,7 @@ func TestAnEmptyUsageReadKeepsTheLastCompleteCount(t *testing.T) {
 	bucket := f.bucket(t, org, "data-0a1b2c3d", "us-ca-1")
 	f.report(t, "us-ca-1", "data-0a1b2c3d", 2<<30, 0)
 	f.run(t)
-	if err := f.store.Conn().Exec(t.Context(), `TRUNCATE TABLE otel_metrics_gauge`); err != nil {
+	if err := f.store.Conn().Exec(t.Context(), `TRUNCATE TABLE bucket_usage`); err != nil {
 		t.Fatal(err)
 	}
 	f.run(t)

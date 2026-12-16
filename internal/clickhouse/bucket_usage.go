@@ -3,28 +3,22 @@ package clickhouse
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
-
-	"github.com/team-loco/loco/internal/systemtenant"
 )
+
+// bucketUsageQuery reads each bucket's latest size in a time range from bucket_usage, whose sort key starts
+// with the time, so it reads only the range's granules however long the day's history is.
+const bucketUsageQuery = `SELECT Bucket, toInt64(argMax(Value, TimeUnix)) FROM bucket_usage
+WHERE TimeUnix >= fromUnixTimestamp64Nano(?) AND TimeUnix <= fromUnixTimestamp64Nano(?)
+GROUP BY Bucket SETTINGS max_execution_time = %d`
 
 // BucketUsage returns the latest stored bytes each worker object store reported in [start, end], by
 // bucket name. A bucket no store reported in that span is absent.
 func (c *Client) BucketUsage(ctx context.Context, start, end time.Time) (map[string]int64, error) {
 	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
-	b := &positionalBinder{}
-	filters := append(
-		[]string{workspaceColumn + " = " + b.str(systemtenant.WorkspaceID)},
-		metricSamples(BucketUsageMetrics[0], start, end, b)...,
-	)
-	query := fmt.Sprintf(
-		"SELECT %s AS Bucket, toInt64(argMax(Value, TimeUnix)) FROM otel_metrics_gauge WHERE %s "+
-			"GROUP BY Bucket SETTINGS max_execution_time = %d",
-		bucketColumn, strings.Join(filters, " AND "), int(c.queryTimeout.Seconds()),
-	)
-	rows, err := c.query(ctx, "BucketUsage", query, b.args...)
+	query := fmt.Sprintf(bucketUsageQuery, int(c.queryTimeout.Seconds()))
+	rows, err := c.query(ctx, "BucketUsage", query, start.UnixNano(), end.UnixNano())
 	if err != nil {
 		return nil, fmt.Errorf("query bucket usage: %w", err)
 	}

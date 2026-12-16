@@ -342,3 +342,41 @@ func TestLogReadsTakeMoreBucketNamesThanTheQueryTextHolds(t *testing.T) {
 		t.Fatalf("request metrics: %v", err)
 	}
 }
+
+func TestBucketUsageReadsEachBucketsLatestSizeInTheWindow(t *testing.T) {
+	f := newQueryFixture(t)
+	now := time.Now().Truncate(time.Second)
+	system := map[string]string{workspaceAttributeKey: systemtenant.WorkspaceID, retentionAttributeKey: "1"}
+	tenant := map[string]string{workspaceAttributeKey: testWorkspaceID, retentionAttributeKey: "1"}
+	for _, sample := range []struct {
+		resource map[string]string
+		bucket   string
+		metric   string
+		age      time.Duration
+		value    float64
+		flags    uint32
+	}{
+		{system, testBucketName, BucketUsageMetrics[0], 10 * time.Minute, 5, 0},
+		{system, testBucketName, BucketUsageMetrics[0], time.Minute, 7, 0},
+		{system, testBucketName, BucketUsageMetrics[0], 0, 0, noRecordedValueFlag},
+		{system, testBucketName, BucketUsageMetrics[1], 0, 900, 0},
+		{system, testBucketOther, BucketUsageMetrics[0], time.Hour, 100, 0},
+		{tenant, "tenant-0a1b2c3d", BucketUsageMetrics[0], 0, 3, 0},
+	} {
+		if err := f.conn.Exec(t.Context(),
+			"INSERT INTO otel_metrics_gauge (ResourceAttributes, Attributes, MetricName, TimeUnix, Value, Flags) "+
+				"VALUES (?, ?, ?, ?, ?, ?)",
+			sample.resource, map[string]string{BucketAttribute: sample.bucket}, sample.metric, now.Add(-sample.age),
+			sample.value, sample.flags,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := f.client.BucketUsage(t.Context(), now.Add(-15*time.Minute), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int64{testBucketName: 7}; !maps.Equal(got, want) {
+		t.Fatalf("usage = %v, want %v: the system tenant's latest recorded size in the window", got, want)
+	}
+}

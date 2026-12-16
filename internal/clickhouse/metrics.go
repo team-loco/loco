@@ -11,6 +11,7 @@ import (
 	"time"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/bucketmetrics"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
 	"golang.org/x/sync/errgroup"
@@ -40,10 +41,10 @@ var aggregationFunctions = map[string]string{
 
 // BucketUsageMetrics are the gauges the object store each worker cluster shares reports per bucket,
 // under the system tenant, labeled with the bucket's name in BucketAttribute.
-var BucketUsageMetrics = []string{"rustfs_bucket_usage_usage_bytes", "rustfs_bucket_usage_objects_total"}
+var BucketUsageMetrics = []string{bucketmetrics.UsageBytes, bucketmetrics.Objects}
 
 // BucketAttribute is the data point attribute that names a bucket usage gauge's bucket.
-const BucketAttribute = "bucket"
+const BucketAttribute = bucketmetrics.Attribute
 
 // MetricsQuery is one metrics read: the RPC params, the workspace it reads, and how its series split.
 // ByPod comes from workspace requests and GroupBy from installation requests.
