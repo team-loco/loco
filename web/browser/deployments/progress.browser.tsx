@@ -16,7 +16,7 @@ import {
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { RegionStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ProblemSeverity, RegionStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
@@ -673,7 +673,7 @@ test("a failed deployment in one region and a degraded service in another both s
 			deploymentId: f.previous.id,
 			servingDeploymentId: f.previous.id,
 			status: ResourceStatus.DEGRADED,
-			hasProblem: true,
+			problemSeverity: ProblemSeverity.ERROR,
 			message: "Replicas answer slowly",
 			placementStatus: PlacementStatus.RUNNING,
 			desiredReplicas: 1,

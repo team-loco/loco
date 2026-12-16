@@ -9,7 +9,7 @@ import {
 
 import type { BadgeTone } from "@/components/design/Badge";
 import { currentReplica } from "@/lib/activity-deploys";
-import { ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ProblemSeverity, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import {
 	deploymentActor,
 	deploymentEndMs,
@@ -157,7 +157,7 @@ function isFailed(deployment: Deployment): boolean {
 
 /** Whether the region's reported problem is the one of this deployment. */
 function reportsProblemOf(region: RegionView, deployment: Deployment): boolean {
-	return region.status?.hasProblem === true && region.status.deploymentId === deployment.id;
+	return region.status?.problemSeverity === ProblemSeverity.ERROR && region.status.deploymentId === deployment.id;
 }
 
 /**
