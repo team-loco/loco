@@ -330,7 +330,7 @@ var _ = Describe("Bucket placements", func() {
 		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
 		_, err = f.reconcile()
 		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
-		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
 		Expect(f.app.Status.Rollout.Problem.Detail).
 			To(Equal("cannot delete the bucket: " + errNoObjectStore.Error()))
 		Expect(f.fake.state().buckets).To(HaveKey("bucket-storeoff"))
@@ -352,7 +352,7 @@ var _ = Describe("Bucket placements", func() {
 		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
 		_, err = f.reconcile()
 		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
-		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
 		f.fake.setFailing("PUT bucket", false)
 		f.r.ObjectStore = endpoint
 	})
@@ -362,7 +362,7 @@ var _ = Describe("Bucket placements", func() {
 		f.fake.setFailing("PUT bucket", true)
 		_, err := f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
-		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerAppResourcesCleanup))
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeZero())
 		f.r.ObjectStore = ObjectStoreConfig{}
 		f.delete()
