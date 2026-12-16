@@ -201,6 +201,33 @@ test("webhook row counts a delivery that fails after the row loaded", async () =
 		.toBeVisible();
 });
 
+test("webhook row shows a failed delivery and its failing count in the same render", async () => {
+	const f = fixture();
+	let status = "pending";
+	f.api.on(WebhookService, {
+		// Counting answers later than listing, as a large count does.
+		listWebhookDeliveries: async (req) => {
+			const counted = status === "failed" ? 1 : 0;
+			if (req.includeTotalCount) await new Promise((done) => setTimeout(done, 300));
+			return {
+				deliveries: [
+					{ id: "delivery-0", eventType: "webhook.created", status, attempts: 1, createdAt: timestampFromMs(0) },
+				],
+				totalCount: 1,
+				allCount: 1,
+				failingCount: counted,
+			};
+		},
+	});
+	await setup(f);
+	const strip = page.getByRole("img", { name: /^1 recent deliveries/ });
+	await expect.element(strip).toBeVisible();
+	status = "failed";
+	const tick = () => strip.element().querySelector("i")?.getAttribute("title") ?? "";
+	await expect.poll(tick, { timeout: 10_000, interval: 5 }).toMatch(/failed/i);
+	expect(strip.element().getAttribute("aria-label")).toBe("1 recent deliveries, 1 failing in total");
+});
+
 test("drawer groups selected events by type and preserves full event names", async () => {
 	const f = fixture();
 	f.state.hooks[0]!.eventTypes = [
@@ -272,7 +299,7 @@ test("failed refresh retains deliveries and send/retry/redeliver preserve focus 
 		sendTestEvent: async () => await sent.response,
 		redeliverWebhookDelivery: async () => await redelivery.response,
 		listWebhookDeliveries: async (req) => {
-			if (retrying && !req.includeTotalCount) return await retryRead.response;
+			if (retrying) return await retryRead.response;
 			if (f.state.failReads) throw failure();
 			return f.response(0, req.pageSize || 25);
 		},
