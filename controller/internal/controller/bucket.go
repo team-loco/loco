@@ -207,11 +207,8 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 	if app.Spec.BucketSpec == nil {
 		return nil
 	}
+	// The finalizer is taken only while the cluster runs a pool, so the pool may hold this bucket.
 	if r.ObjectStore.Endpoint == "" {
-		if app.Status.Rollout == nil || app.Status.Rollout.DeployedRevision == 0 {
-			// No revision ever reached the pool, so nothing outlives the Placement.
-			return nil
-		}
 		return errNoObjectStore
 	}
 	store, err := r.objectStore(ctx)
