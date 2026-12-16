@@ -226,6 +226,8 @@ test("webhook row shows a failed delivery and its failing count in the same rend
 	const tick = () => strip.element().querySelector("i")?.getAttribute("title") ?? "";
 	await expect.poll(tick, { timeout: 10_000, interval: 5 }).toMatch(/failed/i);
 	expect(strip.element().getAttribute("aria-label")).toBe("1 recent deliveries, 1 failing in total");
+});
+
 test("drawer shows the format the API picked for the webhook's URL", async () => {
 	const f = fixture();
 	f.state.hooks[0]!.format = WebhookFormat.SLACK;
