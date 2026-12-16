@@ -171,7 +171,7 @@ export function BucketForm({
 }) {
 	const { isPending, error, create, clearError } = useBucketCreate(workspaceId, env);
 	const [tried, setTried] = useState(false);
-	const region = bucketRegion(draft, regions, defaultRegion);
+	const region = bucketRegion(draft, defaultRegion);
 	const rules = draft.edits.rules ?? NO_RULES;
 	const regionNames = [...new Set([...regions.map((info) => info.region), ...(region === "" ? [] : [region])])];
 	const maxSize = draft.edits.maxSize ?? "";

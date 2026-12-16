@@ -215,13 +215,13 @@ describe("sort", () => {
 
 describe("draft rows", () => {
 	const sizing = { cpu: "500m", memory: "1Gi", minReplicas: 1, cpuTarget: 65 };
-	const drafts = draftRows([draft("web", { cpu: "2", replicas: 3 }), draft("api")], "e-prod", sizing, [], "");
+	const drafts = draftRows([draft("web", { cpu: "2", replicas: 3 }), draft("api")], "e-prod", sizing, "");
 
 	test("take sizing from the draft's edits, then the service defaults", () => {
 		const [web, api] = drafts;
 		expect(web?.replicas).toEqual({ min: 3, max: 3 });
 		expect(api?.replicas).toEqual({ min: 1, max: 1 });
-		expect(draftRows([draft("x")], "e-prod", undefined, [], "")[0]?.replicas).toBeNull();
+		expect(draftRows([draft("x")], "e-prod", undefined, "")[0]?.replicas).toBeNull();
 		expect(api?.image).toBe("ghcr.io/acme/api");
 	});
 });

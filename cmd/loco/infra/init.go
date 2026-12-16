@@ -18,7 +18,6 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 )
 
@@ -30,8 +29,7 @@ const (
 var (
 	errConfigExists    = errors.New(locofile.FileName + " already exists. Use --force to overwrite")
 	errNoDefaultRegion = errors.New(
-		"no default region: set LOCO_DEFAULT_REGION on the API to a region code the environment lists; " +
-			"without it the environment needs exactly one available region",
+		"no default region: set LOCO_DEFAULT_REGION on the API to a live region code",
 	)
 	errNoSchemaURL = errors.New("the API reports no schema URL")
 	errNoAppDomain = errors.New("no cluster of the environment serves an app domain in the region")
@@ -106,12 +104,7 @@ func initCmdFunc(cmd *cobra.Command) error {
 		return errNoSchemaURL
 	}
 	defaults := apiConfig.GetServiceDefaults()
-	ctx := cmd.Context()
-	t, err := resolveTarget(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	region, err := fetchDefaultRegion(ctx, t, apiConfig.GetDefaultRegion())
+	region, err := platformDefaultRegion(apiConfig.GetDefaultRegion())
 	if err != nil {
 		return err
 	}
@@ -158,32 +151,12 @@ func fetchConfig(cmd *cobra.Command) (*configv1.GetConfigResponse, error) {
 	return resp, nil
 }
 
-func fetchDefaultRegion(ctx context.Context, t cmdutil.Target, configured string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, initConfigTimeout)
-	defer cancel()
-
-	regions, err := listRegions(ctx, t)
-	if err != nil {
-		return "", err
-	}
-	return defaultRegion(configured, regions)
-}
-
-// defaultRegion picks configured when the environment lists it, and otherwise its only available region.
-func defaultRegion(configured string, regions []*resourcev1.RegionInfo) (string, error) {
-	var available []string
-	for _, region := range regions {
-		if region.GetRegion() == configured {
-			return configured, nil
-		}
-		if region.GetAvailability() == resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE {
-			available = append(available, region.GetRegion())
-		}
-	}
-	if len(available) != 1 {
+// platformDefaultRegion returns the API's default region for new services.
+func platformDefaultRegion(configured string) (string, error) {
+	if configured == "" {
 		return "", errNoDefaultRegion
 	}
-	return available[0], nil
+	return configured, nil
 }
 
 func servedDomain(ctx context.Context, t cmdutil.Target, region string) (string, error) {

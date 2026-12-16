@@ -89,8 +89,7 @@ func buildQuickDeploy(cmd *cobra.Command, names []string, t cmdutil.Target) (*lo
 		return nil, nil, err
 	}
 	if region == "" {
-		ctx := cmd.Context()
-		region, err = fetchDefaultRegion(ctx, t, config.GetDefaultRegion())
+		region, err = platformDefaultRegion(config.GetDefaultRegion())
 		if err != nil {
 			return nil, nil, err
 		}

@@ -1,5 +1,3 @@
-import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
-
 import type { SourceProgress } from "@/lib/github-source";
 import type { NewResourceForm } from "@/lib/new-resource";
 import type { RuleDraft } from "@/lib/bucket-expiry";
@@ -106,26 +104,22 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 	return drafts.filter((d) => d.id !== id);
 }
 
-export function draftRegions(draft: Draft, regions: readonly RegionInfo[], defaultRegion: string): string[] {
+export function draftRegions(draft: Draft, defaultRegion: string): string[] {
 	if (draft.type === "bucket") {
-		const region = bucketRegion(draft, regions, defaultRegion);
+		const region = bucketRegion(draft, defaultRegion);
 		return region === "" ? [] : [region];
 	}
-	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(regions, defaultRegion);
+	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
 }
 
-/** The one region a bucket draft is stored in; empty when none is chosen and none is the obvious default. */
-export function bucketRegion(draft: BucketDraft, regions: readonly RegionInfo[], defaultRegion: string): string {
-	return draft.edits.region ?? defaultRegions(regions, defaultRegion)[0] ?? "";
+/** The one region a bucket draft is stored in; empty when none is chosen and the platform has no default. */
+export function bucketRegion(draft: BucketDraft, defaultRegion: string): string {
+	return draft.edits.region ?? defaultRegion;
 }
 
-/** The region a new resource starts in: the default when it has room, else the only available one. */
-export function defaultRegions(regions: readonly RegionInfo[], defaultRegion: string): string[] {
-	if (regions.some((r) => r.region === defaultRegion && r.availability !== RegionAvailability.FULL)) {
-		return [defaultRegion];
-	}
-	const available = regions.filter((r) => r.availability === RegionAvailability.AVAILABLE);
-	return available.length === 1 ? available.map((r) => r.region) : [];
+/** The regions a new resource starts in: the platform's default region, if it has one. */
+export function defaultRegions(defaultRegion: string): string[] {
+	return defaultRegion === "" ? [] : [defaultRegion];
 }
 
 export function draftIsPublic(draft: ServiceDraft): boolean {
