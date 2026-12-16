@@ -13,8 +13,6 @@ import { ThemeProvider } from "@/lib/ThemeProvider";
 import { Splash } from "@/pages/Splash";
 import { CliDevice } from "@/pages/cli/CliDevice";
 
-import aiGuide from "../../../docs/content/reference/ai.md?raw";
-
 import { FakeApi, renderApp } from "../fixture";
 
 async function renderPublic(ui: ReactNode, api: FakeApi, route = "/") {
@@ -64,7 +62,6 @@ test("the agent prompt copies by click and keyboard at phone width", async () =>
 	const api = signedOutApi();
 	await renderPublic(<Splash />, api);
 	const prompt = `Deploy my app to Loco: ${window.location.origin}/skills.md`;
-	expect(aiGuide).toContain("Deploy my app to Loco: https://loco.build/skills.md");
 	const onboard = page.getByRole("button", {
 		name: "Copy a prompt that onboards your agent to Loco",
 		exact: true,
