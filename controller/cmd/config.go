@@ -23,12 +23,19 @@ const (
 	envMinReadySeconds        = "LOCO_MIN_READY_SECONDS"
 	envDrainSeconds           = "LOCO_DRAIN_SECONDS"
 	envHealthyAfterSeconds    = "LOCO_HEALTHY_AFTER_SECONDS"
+	envObjectStoreEndpoint    = "LOCO_OBJECT_STORE_ENDPOINT"
+	envObjectStoreRootSecret  = "LOCO_OBJECT_STORE_ROOT_SECRET" //nolint:gosec // The name of a Secret.
+	envObjectStoreRegion      = "LOCO_OBJECT_STORE_REGION"
 	envOTLPEndpoint           = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	envOTLPTracesEndpoint     = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
 	envOTLPMetricsEndpoint    = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
 	decimalBase               = 10
 	portBits                  = 16
 	int31Bits                 = 31
+)
+
+var errObjectStoreIncomplete = errors.New(
+	envObjectStoreEndpoint + " needs " + envObjectStoreRootSecret + " and " + envObjectStoreRegion,
 )
 
 var errInvalidRegistryAuth = errors.New(
@@ -43,6 +50,7 @@ type operatorConfig struct {
 
 	RawBuildConfig string
 	Telemetry      controller.TelemetryConfig
+	ObjectStore    controller.ObjectStoreConfig
 	// Tracing exports the controller's own traces over OTLP.
 	Tracing bool
 	// Metrics exports the controller's own metrics over OTLP.
@@ -72,6 +80,7 @@ func newOperatorConfig() operatorConfig {
 
 		RawBuildConfig:      os.Getenv(builds.EnvConfig),
 		Telemetry:           telemetry,
+		ObjectStore:         objectStoreConfig(),
 		Tracing:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != "",
 		Metrics:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPMetricsEndpoint) != "",
 		MinReadySeconds:     secondsEnv(envMinReadySeconds),
@@ -114,4 +123,18 @@ func registryTokenMode() bool {
 	default:
 		panic(fmt.Errorf("%s %q %w", envRegistryAuth, raw, errInvalidRegistryAuth))
 	}
+}
+
+func objectStoreConfig() controller.ObjectStoreConfig {
+	config := controller.ObjectStoreConfig{
+		Endpoint:   os.Getenv(envObjectStoreEndpoint),
+		RootSecret: os.Getenv(envObjectStoreRootSecret),
+		Region:     os.Getenv(envObjectStoreRegion),
+	}
+	incomplete := config.RootSecret == "" || config.Region == ""
+	if config.Endpoint != "" && incomplete {
+		panic(errObjectStoreIncomplete)
+	}
+	config.HTTP = controller.NewObjectStoreHTTP()
+	return config
 }

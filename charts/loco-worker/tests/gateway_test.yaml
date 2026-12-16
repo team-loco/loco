@@ -291,6 +291,18 @@ tests:
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
 
+  - it: logs the time to first byte, the host and the bytes each request moved
+    asserts:
+      - isSubset:
+          path: spec.telemetry.accessLog.settings[0].format.json
+          content:
+            response_duration: "%RESPONSE_DURATION%"
+            authority: "%REQ(:AUTHORITY)%"
+            bytes_received: "%BYTES_RECEIVED%"
+            bytes_sent: "%BYTES_SENT%"
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: EnvoyProxy}
+
   - it: logs the access log attributes the values add
     set:
       envoyProxy.accessLog.attributes.route: "%ROUTE_NAME%"

@@ -97,7 +97,7 @@ func (r *PlacementReconciler) placementsForPullSecret(
 	}
 	workspaceID := obj.GetLabels()[locov1alpha1.LabelRegistryPull]
 	var apps locov1alpha1.PlacementList
-	if err := r.List(ctx, &apps); err != nil {
+	if err := r.List(ctx, &apps, client.MatchingFields{podPlacementsIndex: podPlacementsValue}); err != nil {
 		slog.WarnContext(ctx, "failed to list applications for a registry pull secret change", "error", err)
 		return nil
 	}

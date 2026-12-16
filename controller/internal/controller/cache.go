@@ -132,9 +132,31 @@ func placementForObject(_ context.Context, obj client.Object) []reconcile.Reques
 	return []reconcile.Request{{NamespacedName: key}}
 }
 
+// podPlacementsIndex selects the Placements that run pods; a cluster can hold many more buckets,
+// which need nothing from their environment and stay out of environment-wide fan-outs.
+const (
+	podPlacementsIndex = "loco.placement.runsPods"
+	podPlacementsValue = "true"
+)
+
+func indexPodPlacements(ctx context.Context, indexer client.FieldIndexer) error {
+	if err := indexer.IndexField(ctx, &locov1alpha1.Placement{}, podPlacementsIndex, placementRunsPods); err != nil {
+		return fmt.Errorf("index Placements that run pods: %w", err)
+	}
+	return nil
+}
+
+func placementRunsPods(obj client.Object) []string {
+	app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The index takes Placements only.
+	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
+		return nil
+	}
+	return []string{podPlacementsValue}
+}
+
 func (r *PlacementReconciler) placementPerEnvironment(ctx context.Context, _ client.Object) []reconcile.Request {
 	var apps locov1alpha1.PlacementList
-	if err := r.List(ctx, &apps); err != nil {
+	if err := r.List(ctx, &apps, client.MatchingFields{podPlacementsIndex: podPlacementsValue}); err != nil {
 		slog.WarnContext(ctx, "failed to list Placements for an environment-wide change", "error", err)
 		return nil
 	}

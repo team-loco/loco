@@ -3,6 +3,7 @@ module github.com/team-loco/loco/controller
 go 1.27.5
 
 require (
+	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/envoyproxy/gateway v1.10.0
 	github.com/go-logr/logr v1.4.4
 	github.com/google/uuid v1.6.0
@@ -32,6 +33,7 @@ replace github.com/team-loco/loco/k8sapi => ../k8sapi
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
+	github.com/aws/smithy-go v1.29.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

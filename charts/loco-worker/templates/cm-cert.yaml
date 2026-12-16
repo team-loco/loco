@@ -30,5 +30,22 @@ spec:
         - {{ $name | quote }}
         {{- end }}
         {{- end }}
+{{- if and $.Values.objectStore.enabled (not $.Values.objectStore.existingTLSSecret) }}
+{{- $wildcard := printf "*.%s" (include "loco-worker.objectStoreDomain" (list $ $domain)) }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+    name: {{ include "loco-worker.objectStoreCertificate" (list $ $domain) }}
+    namespace: {{ $.Release.Namespace }}
+spec:
+    secretName: {{ include "loco-worker.objectStoreTLSSecret" (list $ $domain) }}
+    issuerRef:
+        name: {{ $.Values.certManager.issuer.name }}
+        kind: {{ $.Values.certManager.issuer.kind }}
+    commonName: {{ $wildcard | quote }}
+    dnsNames:
+        - {{ $wildcard | quote }}
+{{- end }}
 {{- end }}
 {{- end }}

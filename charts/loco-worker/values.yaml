@@ -236,6 +236,8 @@ envoyProxy:
       response_code: "%RESPONSE_CODE%"
       response_flags: "%RESPONSE_FLAGS%"
       duration: "%DURATION%"
+      # Milliseconds until the first byte of the upstream's response.
+      response_duration: "%RESPONSE_DURATION%"
       bytes_received: "%BYTES_RECEIVED%"
       bytes_sent: "%BYTES_SENT%"
       upstream_cluster: "%UPSTREAM_CLUSTER%"
@@ -351,13 +353,80 @@ controller:
     readOnlyRootFilesystem: true
 
   # @schema skipProperties
+  # The controller caches every Placement, about 2.5 KB each: 235 MiB with 100,000 buckets.
   resources:
     requests:
       cpu: 150m
       memory: 128Mi
     limits:
       cpu: "2"
-      memory: 256Mi
+      memory: 1Gi
+
+# The cluster's shared S3 store: one RustFS pool that holds every bucket placed on this cluster,
+# served at <bucket>.s3.<global.region>.<apps domain>. Point the DNS wildcard *.s3.<region>.<apps
+# domain> at the gateway, as for *.<apps domain>. The controller generates the root credentials and the
+# IAM master key, which encrypts every bucket's keys on the disks, into the Secret
+# loco-object-store-root; they never leave the cluster. Back that Secret up with the cluster: without
+# it the pool's users cannot be read.
+# @schema additionalProperties: false
+objectStore:
+  enabled: false
+  # @schema additionalProperties: false
+  image:
+    repository: rustfs/rustfs
+    # @schema required; minLength: 1
+    tag: 1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+  # Pods in the pool, one per node. Four pods with one disk each keep reading and writing with one
+  # pod down. One pod needs at least two disks: RustFS runs one disk alone only as a plain path,
+  # which can never gain a second pool.
+  # @schema type: integer; minimum: 1
+  nodes: 4
+  # Disks per pod. Each disk is its own volume; RustFS refuses two disks on one device.
+  # @schema type: integer; minimum: 1
+  disksPerNode: 1
+  # Lets the disks share a device, which RustFS refuses otherwise. Only for kind and tests, where every
+  # volume is a directory on one disk; a real pool loses its redundancy with it.
+  allowSharedDevice: false
+  # Size of each disk. A pool holds about nodes x disksPerNode x diskSize, less the erasure-code parity.
+  diskSize: 100Gi
+  # StorageClass of the disks; empty uses the cluster's default class.
+  storageClassName: ""
+  # A Secret in the release namespace with a certificate for *.s3.<global.region>.<apps domain> of every
+  # apps domain; empty issues one through certManager. Required with certManager.existingTLSSecret.
+  existingTLSSecret: ""
+  # RustFS 1.0.7 grew by about 22 KB per bucket while creating them (349 MiB at 11,000) and held
+  # 136 MiB at 10,000 after a restart: about 2.3 GiB at 100,000 buckets. The limit fits about
+  # 170,000 buckets; past it a pod runs out of memory while it loads every bucket's keys.
+  # @schema skipProperties
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 4Gi
+  # RustFS's log level. Every denied request logs one ERROR and one WARN record.
+  # @schema enum: [error, warn, info, debug]
+  logLevel: warn
+  # Seconds between RustFS's metric exports to the cluster collector. Every pod exports three gauges
+  # per bucket, which RustFS recomputes every 300 seconds, and the collector keeps the first pod's:
+  # 8.6 million data points a day for 10,000 buckets and 86 million for 100,000.
+  # @schema type: integer; minimum: 1
+  metricsIntervalSeconds: 300
+  # A multipart upload this old is deleted, finished or not, the same day each bucket's lifecycle rule
+  # aborts it. Parts of an unfinished upload take disk space until then, so watch the pool's disk usage.
+  # @schema pattern: ^[1-9][0-9]*(s|m|h)$
+  staleUploadsExpiry: 24h
+  # How often RustFS looks for stale uploads.
+  # @schema pattern: ^[1-9][0-9]*(s|m|h)$
+  staleUploadsCleanupInterval: 1h
+  # @schema additionalProperties: false
+  route:
+    # Longest a single request may take; 0s lets a large upload or download run while it keeps moving.
+    # @schema pattern: ^([0-9]{1,5}(h|m|s|ms)){1,4}$
+    requestTimeout: 0s
+    # A request that sends and receives nothing for this long ends.
+    # @schema pattern: ^([0-9]{1,5}(h|m|s|ms)){1,4}$
+    streamIdleTimeout: 5m
 
 # @schema additionalProperties: false
 registry:
@@ -1045,6 +1114,8 @@ workloadCollector:
               - &parseRoute merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+$$"), "upsert") where cache["cluster"] != nil
               - &setNamespace set(attributes["k8s.namespace.name"], cache["namespace"]) where cache["namespace"] != nil
               - &setResource set(attributes["loco.resource.id"], cache["resource"]) where cache["resource"] != nil
+              # A signed S3 URL is a credential until it expires; only the parameter names stay.
+              - replace_pattern(attributes["http.url"], "(?i)([?&](x-amz-[^=&]*|signature|awsaccesskeyid)=)[^&\\s]*", "$${1}REDACTED")
         log_statements:
           - context: log
             statements: *dropRecordTenancy
@@ -1055,6 +1126,13 @@ workloadCollector:
               - merge_maps(cache, ExtractPatterns(cache["cluster"], "^httproute/(?P<namespace>{{ regexQuoteMeta .Values.global.workspaceNamespacePrefix }}[^/]+)/resource-(?P<resource>[^/]+)-route/rule/[0-9]+/match/[0-9]+/[^/]+$$"), "upsert") where cache["cluster"] != nil
               - *setResource
               - *setNamespace
+              - replace_pattern(attributes["path"], "(?i)([?&](x-amz-[^=&]*|signature|awsaccesskeyid)=)[^&\\s]*", "$${1}REDACTED")
+              # Envoy also writes the request line, query string included, as the record's body.
+              - replace_pattern(body, "(?i)([?&](x-amz-[^=&]*|signature|awsaccesskeyid)=)[^&\\s]*", "$${1}REDACTED") where IsString(body)
+              # The object store's route serves every bucket. Its records carry the bucket, the first label
+              # of the host, as their resource and no workspace; no other route sets cache["bucket"].
+              - merge_maps(cache, ExtractPatterns(attributes["authority"], "^(?P<bucket>[a-z0-9][a-z0-9-]{1,61}[a-z0-9])\\.s3\\."), "upsert") where IsMatch(cache["cluster"], "^httproute/{{ regexQuoteMeta .Release.Namespace }}/loco-object-store/")
+              - set(attributes["loco.resource.id"], cache["bucket"]) where cache["bucket"] != nil
         metric_statements:
           - context: datapoint
             statements: *dropRecordTenancy

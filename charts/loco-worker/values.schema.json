@@ -505,6 +505,9 @@
                 "response_code": {
                   "type": "string"
                 },
+                "response_duration": {
+                  "type": "string"
+                },
                 "response_flags": {
                   "type": "string"
                 },
@@ -824,6 +827,89 @@
     },
     "nodeCollector": {
       "type": "object"
+    },
+    "objectStore": {
+      "type": "object",
+      "properties": {
+        "allowSharedDevice": {
+          "type": "boolean"
+        },
+        "diskSize": {
+          "type": "string"
+        },
+        "disksPerNode": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "existingTLSSecret": {
+          "type": "string"
+        },
+        "image": {
+          "type": "object",
+          "required": [
+            "tag"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "logLevel": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warn",
+            "info",
+            "debug"
+          ]
+        },
+        "metricsIntervalSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "nodes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "type": "object"
+        },
+        "route": {
+          "type": "object",
+          "properties": {
+            "requestTimeout": {
+              "type": "string",
+              "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
+            },
+            "streamIdleTimeout": {
+              "type": "string",
+              "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "staleUploadsCleanupInterval": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(s|m|h)$"
+        },
+        "staleUploadsExpiry": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(s|m|h)$"
+        },
+        "storageClassName": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     },
     "platformServices": {
       "type": "object",

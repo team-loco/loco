@@ -1,15 +1,405 @@
 package controller
 
 import (
+	"context"
 	"errors"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	testingclock "k8s.io/utils/clock/testing"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
+
+const testRootSecret = "test-object-store-root"
+
+var bucketStart = time.Date(2027, time.January, 4, 10, 0, 0, 0, time.UTC)
+
+type bucketFixture struct {
+	app   *locov1alpha1.Placement
+	r     *PlacementReconciler
+	fake  *fakeRustFS
+	clock *testingclock.FakePassiveClock
+}
+
+func newBucketFixture(name string) *bucketFixture {
+	GinkgoHelper()
+	return newBucketFixtureFor(name, "bucket-"+name)
+}
+
+// newBucketFixtureFor is a bucket Placement named for name that holds the bucket bucket.
+func newBucketFixtureFor(name, bucket string) *bucketFixture {
+	GinkgoHelper()
+	placementID := "p-bucket-" + name
+	app := &locov1alpha1.Placement{
+		Name: "resource-bucket-" + name, Namespace: testWorkspaceNamespacePrefix + "env-bucket-" + name,
+		Annotations: map[string]string{
+			locov1alpha1.KeyPlacementID:       placementID,
+			locov1alpha1.KeyPlacementRevision: "1",
+		},
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID: placementID, Type: locov1alpha1.ResourceTypeBucket, Region: testRegion,
+			ResourceID: "bucket-" + name, Slug: name, OrganizationID: testOrganizationID, WorkspaceID: "ws-bucket",
+			EnvironmentID: "env-bucket-" + name, EnvironmentName: testEnvironmentName, DeploymentID: "d-" + name,
+			BucketSpec: &locov1alpha1.BucketSpec{
+				BucketName:   bucket,
+				QuotaBytes:   1 << 30,
+				ExpiryRules:  []locov1alpha1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
+				EnvSecretRef: &locov1alpha1.EnvSecretRef{Name: "env-" + placementID, Revision: 1},
+			},
+		},
+	}
+	Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+	Expect(k8sClient.Create(ctx, app)).To(Succeed())
+
+	staged := &corev1.Secret{
+		Name: "env-" + placementID, Namespace: testNamespace,
+		Labels: map[string]string{
+			locov1alpha1.KeyPlacementID:       placementID,
+			locov1alpha1.KeyPlacementRevision: "1",
+		},
+		Data: map[string][]byte{
+			locov1alpha1.BucketAccessKeyID:             []byte(testCurrentKey + "-" + name),
+			locov1alpha1.BucketSecretAccessKey:         []byte("current-secret"),
+			locov1alpha1.BucketPreviousAccessKeyID:     []byte("previous-" + name),
+			locov1alpha1.BucketPreviousSecretAccessKey: []byte("previous-secret"),
+			locov1alpha1.BucketPreviousKeysExpireAt:    []byte(bucketStart.Add(2 * time.Minute).Format(time.RFC3339)),
+		},
+	}
+	Expect(k8sClient.Create(ctx, staged)).To(Succeed())
+	DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, staged))).To(Succeed()) })
+	ensureTestRootSecret()
+
+	fake, endpoint := newFakeRustFS(GinkgoTB())
+	clock := testingclock.NewFakePassiveClock(bucketStart)
+	r := &PlacementReconciler{
+		LocoNamespace: testNamespace, Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(),
+		Gateway: testGateway, Telemetry: testTelemetry(), Clock: clock, HealthyAfter: time.Minute,
+		ObjectStore: ObjectStoreConfig{
+			Endpoint: endpoint, RootSecret: testRootSecret, Region: testRegion, HTTP: NewObjectStoreHTTP(),
+		},
+	}
+	f := &bucketFixture{app: app, r: r, fake: fake, clock: clock}
+	DeferCleanup(func() { f.delete() })
+	return f
+}
+
+// ensureTestRootSecret holds the root keys the fake pool accepts.
+func ensureTestRootSecret() {
+	GinkgoHelper()
+	root := &corev1.Secret{
+		Name: testRootSecret, Namespace: testNamespace,
+		Data: map[string][]byte{rootAccessKey: []byte(fakeRootAccessKey), rootSecretKey: []byte(fakeRootSecretKey)},
+	}
+	Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, root))).To(Succeed())
+}
+
+func (f *bucketFixture) reconcile() (ctrl.Result, error) {
+	result, err := f.r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.app)})
+	if getErr := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app); !apierrors.IsNotFound(getErr) {
+		Expect(getErr).NotTo(HaveOccurred())
+	}
+	return result, err
+}
+
+// delete removes the Placement through its finalizer, as the controller does when the API deletes a bucket.
+func (f *bucketFixture) delete() {
+	GinkgoHelper()
+	key := client.ObjectKeyFromObject(f.app)
+	Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, f.app))).To(Succeed())
+	_, err := f.reconcile()
+	Expect(err).NotTo(HaveOccurred())
+	Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, &locov1alpha1.Placement{}))).To(BeTrue())
+}
+
+var _ = Describe("Bucket placements", func() {
+	It("sets the bucket up in the shared pool and reports it ready, with no workload of its own", func() {
+		f := newBucketFixture("objects")
+		result, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(2*time.Minute), "the previous keys expire in two minutes")
+		rollout := f.app.Status.Rollout
+		Expect(rollout.Available).To(BeTrue())
+		Expect(rollout.Healthy).To(BeTrue())
+		Expect(rollout.DeployedRevision).To(BeEquivalentTo(1))
+		Expect(rollout.Problem).To(BeNil())
+		Expect(rollout.DesiredReplicas).To(BeEquivalentTo(1))
+		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1))
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
+
+		state := f.fake.state()
+		bucket := f.app.Spec.BucketSpec.BucketName
+		Expect(state.buckets[bucket].lifecycle).To(ContainSubstring("<Prefix>tmp/</Prefix>"))
+		Expect(state.groups[bucketPolicy(bucket)].members).To(ConsistOf("current-objects", "previous-objects"))
+
+		var sets appsv1.StatefulSetList
+		Expect(k8sClient.List(ctx, &sets, client.InNamespace(f.app.Namespace))).To(Succeed())
+		Expect(sets.Items).To(BeEmpty())
+		var services corev1.ServiceList
+		Expect(k8sClient.List(ctx, &services, client.InNamespace(f.app.Namespace))).To(Succeed())
+		Expect(services.Items).To(BeEmpty())
+
+		f.clock.SetTime(bucketStart.Add(2 * time.Minute))
+		result, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", bucketRepairPeriod)))
+		Expect(f.fake.state().groups[bucketPolicy(bucket)].members).To(ConsistOf("current-objects"))
+		Expect(f.fake.state().users).NotTo(HaveKey("previous-objects"))
+	})
+
+	It("leaves the pool alone until the spec changes or a repair falls due", func() {
+		f := newBucketFixture("quiet")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		f.fake.takeCalls()
+
+		secretReads := &secretReadCounter{Reader: k8sClient}
+		f.r.APIReader = secretReads
+		f.clock.SetTime(bucketStart.Add(time.Minute))
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.takeCalls()).To(BeEmpty())
+		Expect(secretReads.reads).To(BeZero(), "a bucket with nothing due reads no Secret")
+		f.r.APIReader = k8sClient
+
+		f.app.Spec.BucketSpec.ExpiryRules = []locov1alpha1.BucketExpiryRule{{Prefix: "exports/", Days: 30}}
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.state().buckets[f.app.Spec.BucketSpec.BucketName].lifecycle).
+			To(ContainSubstring("<Prefix>exports/</Prefix>"))
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2))
+	})
+
+	It("revokes keys that expired while the controller was down, at its first look", func() {
+		f := newBucketFixture("restart")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		group := bucketPolicy(f.app.Spec.BucketSpec.BucketName)
+		Expect(f.fake.state().groups[group].members).To(ContainElement("previous-restart"))
+		// The controller stops before the previous keys expire and starts after the bucket's next repair slot.
+		restart := func() {
+			f.r.bucketSyncs = bucketSchedule{}
+			f.clock.SetTime(f.clock.Now().Add(bucketRepairPeriod + time.Hour))
+			result, err := f.reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			f.clock.SetTime(f.clock.Now().Add(result.RequeueAfter))
+			f.fake.takeCalls()
+			_, err = f.reconcile()
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		restart()
+		Expect(f.fake.state().groups[group].members).To(ConsistOf("current-restart"))
+		Expect(f.fake.state().users).NotTo(HaveKey("previous-restart"))
+
+		restart()
+		Expect(f.fake.takeCalls()).
+			To(Equal([]string{"GET group"}), "a first look with nothing to revoke only reads the group")
+	})
+
+	It("lets one of two placements that name one new bucket claim it", func() {
+		first := newBucketFixtureFor("claima", "bucket-claimed")
+		second := newBucketFixtureFor("claimb", "bucket-claimed")
+		second.r, second.fake = first.r, first.fake
+		reached, release := first.fake.pauseTagWrite()
+		DeferCleanup(release)
+		reconcileAsync := func(f *bucketFixture) <-chan struct{} {
+			done := make(chan struct{})
+			go func() {
+				defer GinkgoRecover()
+				defer close(done)
+				_, err := f.reconcile()
+				Expect(err).NotTo(HaveOccurred())
+			}()
+			return done
+		}
+
+		firstDone := reconcileAsync(first)
+		Eventually(reached).Should(BeClosed())
+		secondDone := reconcileAsync(second)
+		// Without the name's lock the second claim finishes while the first waits to tag the bucket.
+		select {
+		case <-secondDone:
+		case <-time.After(500 * time.Millisecond):
+		}
+		release()
+		Eventually(firstDone).Should(BeClosed())
+		Eventually(secondDone).Should(BeClosed())
+
+		Expect(first.app.Status.Rollout.Available).To(BeTrue())
+		Expect(second.app.Status.Rollout.Available).To(BeFalse())
+		Expect(second.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
+		Expect(first.fake.state().groups[bucketPolicy("bucket-claimed")].members).
+			To(ConsistOf("current-claima", "previous-claima"))
+	})
+
+	It("keeps a set-up bucket available through a failed repair, and a new one unavailable", func() {
+		f := newBucketFixture("repair")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+
+		f.fake.setFailing("PUT bucket", true)
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		result, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(bucketRetry))
+		rollout := f.app.Status.Rollout
+		Expect(rollout.Available).To(BeFalse(), "revision 2 never reached the pool")
+		Expect(f.app.Status.ReadyReplicas).To(BeZero())
+		Expect(rollout.DesiredReplicas).To(BeEquivalentTo(1))
+		Expect(rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemReconcileFailed))
+		Expect(rollout.Problem.Detail).To(Equal("failed to set up bucket: create bucket: rustfs answered 503 SlowDown"))
+
+		f.fake.setFailing("PUT bucket", false)
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Status.Rollout.Available).To(BeTrue())
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+
+		f.fake.setFailing("PUT bucket?lifecycle", true)
+		f.clock.SetTime(bucketStart.Add(bucketRepairPeriod))
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		rollout = f.app.Status.Rollout
+		Expect(rollout.Available).To(BeTrue(), "the pool still serves revision 2 while its repair fails")
+		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1))
+		Expect(rollout.Problem.Detail).
+			To(Equal("failed to set up bucket: set expiry rules: rustfs answered 503 SlowDown"))
+	})
+
+	It("deletes the bucket's data, keys and policy with the placement and leaves other buckets alone", func() {
+		kept := newBucketFixture("kept")
+		gone := newBucketFixture("gone")
+		gone.r = kept.r
+		gone.fake = kept.fake
+		for _, f := range []*bucketFixture{kept, gone} {
+			_, err := f.reconcile()
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		gone.delete()
+		state := kept.fake.state()
+		Expect(state.buckets).NotTo(HaveKey("bucket-gone"))
+		Expect(state.users).NotTo(HaveKey("current-gone"))
+		Expect(state.groups).NotTo(HaveKey(bucketPolicy("bucket-gone")))
+		Expect(state.policies).NotTo(HaveKey(bucketPolicy("bucket-gone")))
+		Expect(state.buckets).To(HaveKey("bucket-kept"))
+		Expect(state.users).To(HaveKey("current-kept"))
+		Expect(state.groups[bucketPolicy("bucket-kept")].members).To(ConsistOf("current-kept", "previous-kept"))
+	})
+
+	It("refuses a bucket name that holds another resource's bucket, and leaves that bucket whole", func() {
+		owner := newBucketFixture("owner")
+		_, err := owner.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		intruder := newBucketFixtureFor("intruder", "bucket-owner")
+		intruder.r, intruder.fake = owner.r, owner.fake
+		owner.fake.takeCalls()
+
+		_, err = intruder.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		problem := intruder.app.Status.Rollout.Problem
+		Expect(problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
+		Expect(problem.Detail).To(Equal(`bucket name "bucket-owner" holds another resource's bucket`))
+		Expect(intruder.app.Status.Rollout.Available).To(BeFalse())
+		Expect(owner.fake.state().users).NotTo(HaveKey("current-intruder"))
+
+		intruder.delete()
+		state := owner.fake.state()
+		Expect(state.buckets).To(HaveKey("bucket-owner"))
+		Expect(state.groups[bucketPolicy("bucket-owner")].members).To(ConsistOf("current-owner", "previous-owner"))
+	})
+
+	It("keeps a deleted bucket's finalizer while the cluster has no object store", func() {
+		f := newBucketFixture("storeoff")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		endpoint := f.r.ObjectStore
+		f.r.ObjectStore = ObjectStoreConfig{}
+		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
+		Expect(f.app.Status.Rollout.Problem.Detail).
+			To(Equal("cannot delete the bucket: " + errNoObjectStore.Error()))
+		Expect(f.fake.state().buckets).To(HaveKey("bucket-storeoff"))
+		f.r.ObjectStore = endpoint
+	})
+
+	It("keeps the finalizer of a bucket whose later revision failed while the cluster has no object store", func() {
+		f := newBucketFixture("laterfailed")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		f.fake.setFailing("PUT bucket", true)
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
+		endpoint := f.r.ObjectStore
+		f.r.ObjectStore = ObjectStoreConfig{}
+		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
+		f.fake.setFailing("PUT bucket", false)
+		f.r.ObjectStore = endpoint
+	})
+
+	It("lets a bucket the pool never held go on a cluster without an object store", func() {
+		f := newBucketFixture("neverheld")
+		f.fake.setFailing("PUT bucket", true)
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Finalizers).To(ContainElement(locov1alpha1.FinalizerBucketCleanup))
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeZero())
+		f.r.ObjectStore = ObjectStoreConfig{}
+		f.delete()
+	})
+
+	It("gives an environment of buckets alone no network policies", func() {
+		f := newBucketFixture("policyless")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		_, err = f.r.reconcileEnvironment(ctx, ctrl.Request{Name: f.app.Namespace})
+		Expect(err).NotTo(HaveOccurred())
+		var policies networkingv1.NetworkPolicyList
+		Expect(k8sClient.List(ctx, &policies, client.InNamespace(f.app.Namespace))).To(Succeed())
+		Expect(policies.Items).To(BeEmpty())
+	})
+
+	It("generates the pool's root keys once", func() {
+		r := &PlacementReconciler{
+			LocoNamespace: testNamespace, Client: k8sClient, APIReader: k8sClient,
+			ObjectStore: ObjectStoreConfig{Endpoint: "http://pool", RootSecret: "generated-root", Region: testRegion},
+		}
+		Expect(r.ensureObjectStoreRoot(ctx)).To(Succeed())
+		root := &corev1.Secret{}
+		rootKey := client.ObjectKey{Namespace: testNamespace, Name: "generated-root"}
+		Expect(k8sClient.Get(ctx, rootKey, root)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, root)).To(Succeed()) })
+		Expect(root.Data[rootAccessKey]).To(HaveLen(20))
+		Expect(root.Data[rootSecretKey]).To(HaveLen(40))
+		Expect(root.Data[rootMasterKey]).To(HaveLen(64))
+
+		Expect(r.ensureObjectStoreRoot(ctx)).To(Succeed())
+		again := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(root), again)).To(Succeed())
+		Expect(again.Data).To(Equal(root.Data))
+		Expect(again.OwnerReferences).To(BeEmpty(), "the pool's keys belong to no bucket")
+	})
+})
 
 var _ = Describe("Bucket Placement", func() {
 	bucket := func(name string) *locov1alpha1.Placement {
@@ -24,7 +414,7 @@ var _ = Describe("Bucket Placement", func() {
 		}
 	}
 
-	It("records a config error and takes no finalizer", func() {
+	It("records a config error and takes no finalizer on a cluster without an object store", func() {
 		app := bucket("bucket-unsupported")
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		Expect(k8sClient.Create(ctx, app)).To(Succeed())
@@ -41,6 +431,7 @@ var _ = Describe("Bucket Placement", func() {
 		Expect(errors.Is(err, reconcile.TerminalError(nil))).To(BeTrue())
 		Expect(k8sClient.Get(ctx, key, app)).To(Succeed())
 		Expect(app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
+		Expect(app.Status.Rollout.Problem.Detail).To(Equal(errNoObjectStore.Error()))
 		Expect(app.Finalizers).To(BeEmpty())
 		Expect(k8sClient.Delete(ctx, app)).To(Succeed())
 	})
@@ -66,3 +457,21 @@ var _ = Describe("Bucket Placement", func() {
 		Expect(k8sClient.Create(ctx, diskless)).To(MatchError(ContainSubstring("every other type needs one")))
 	})
 })
+
+// secretReadCounter counts the Secrets read through it.
+type secretReadCounter struct {
+	client.Reader
+	reads int
+}
+
+func (c *secretReadCounter) Get(
+	ctx context.Context,
+	key client.ObjectKey,
+	obj client.Object,
+	opts ...client.GetOption,
+) error {
+	if _, ok := obj.(*corev1.Secret); ok {
+		c.reads++
+	}
+	return c.Reader.Get(ctx, key, obj, opts...)
+}

@@ -99,6 +99,28 @@ func TestTheFirstPlacementOfAWorkspaceWritesItsPullSecretBeforeTheApplication(t 
 	}
 }
 
+func TestABucketPlacementFetchesNoPullCredential(t *testing.T) {
+	a, issuer := newTokenModeApplier(t, true)
+	p := placement(t, testPlacementID, 1)
+	p.Application = marshalPayload(t, &locoControllerV1.PlacementSpec{
+		Type:          locoControllerV1.ResourceTypeBucket,
+		ResourceID:    testResourceID,
+		EnvironmentID: testEnvironmentID,
+		WorkspaceID:   testWorkspaceID,
+		BucketSpec:    &locoControllerV1.BucketSpec{BucketName: "uploads", QuotaBytes: 1},
+	})
+
+	if err := a.ApplyPlacement(context.Background(), p); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if len(issuer.workspaces) != 0 {
+		t.Fatalf("ensured workspaces = %v, want none for a bucket", issuer.workspaces)
+	}
+	if _, err := a.live(t); err != nil {
+		t.Fatalf("get Placement: %v", err)
+	}
+}
+
 func TestAPullCredentialFailureFailsTheApplyAndLeavesNoApplication(t *testing.T) {
 	a, _ := newTokenModeApplier(t, true)
 

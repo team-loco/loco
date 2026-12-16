@@ -118,9 +118,17 @@ func TestPlacementPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
 	elsewhere := workspaceApp("elsewhere", "5")
 	elsewhere.Spec.EnvironmentID = "env-9"
 	elsewhere.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, elsewhere.Spec.EnvironmentID)
+	bucket := workspaceApp("bucket", "6")
+	bucket.Spec.EnvironmentID = "env-7"
+	bucket.Namespace = locov1alpha1.EnvironmentNamespace(testWorkspaceNamespacePrefix, bucket.Spec.EnvironmentID)
+	bucket.Spec.Type = locov1alpha1.ResourceTypeBucket
+	bucket.Spec.ServiceSpec = nil
+	bucket.Spec.Disk = ""
+	bucket.Spec.BucketSpec = &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
 	kubeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithObjects(deleting, invalid, live, sibling, elsewhere).
+		WithObjects(deleting, invalid, live, sibling, elsewhere, bucket).
+		WithIndex(&locov1alpha1.Placement{}, podPlacementsIndex, placementRunsPods).
 		Build()
 	r := pullSecretReconciler(kubeClient)
 
@@ -128,7 +136,7 @@ func TestPlacementPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
 	requests := r.placementPerEnvironment(testCtx, nil)
 	workspaces := make(map[string]int, len(requests))
 	for _, req := range requests {
-		if req.Name == deleting.Name || req.Name == invalid.Name {
+		if req.Name == deleting.Name || req.Name == invalid.Name || req.Name == bucket.Name {
 			t.Errorf("enqueued %s, which will not reconcile workspace objects", req.Name)
 		}
 		app := &locov1alpha1.Placement{}

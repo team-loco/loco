@@ -83,8 +83,12 @@ func (r *PlacementReconciler) reconcileEnvironment(ctx context.Context, req ctrl
 	})
 }
 
-// shapesEnvironment is whether the Placement's spec may set up its environment: valid and not being deleted.
+// shapesEnvironment is whether the Placement's spec may set up its environment: it runs pods, is
+// valid and is not being deleted. An environment of buckets alone runs no pods and needs no policies.
 func shapesEnvironment(app *loco.Placement) bool {
+	if app.Spec.Type == loco.ResourceTypeBucket {
+		return false
+	}
 	return app.DeletionTimestamp.IsZero() && app.Spec.Validate() == nil
 }
 

@@ -41,8 +41,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	crcontroller "sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
@@ -64,6 +66,9 @@ const (
 	applicationPortName     = "http"
 	envSecretRequeue        = 5 * time.Second
 	maxConcurrentReconciles = 4
+	// bucketWorkers stays under RustFS's 8 concurrent bucket mutations. Four repaired 34.7 buckets
+	// a second against RustFS 1.0.7; 100,000 buckets over bucketRepairPeriod need 4.6.
+	bucketWorkers = 4
 
 	reconcileSpan       = "placement.reconcile"
 	namespaceSpan       = "placement.namespace"
@@ -89,7 +94,6 @@ const (
 var (
 	errEnvSecretPending   = errors.New("the staging env secret does not hold the referenced revision")
 	errEnvSecretPlacement = errors.New("the staging env secret belongs to another placement")
-	errBucketUnsupported  = errors.New("this controller does not run bucket Placements")
 )
 
 // PlacementReconciler reconciles a Placement object
@@ -119,6 +123,10 @@ type PlacementReconciler struct {
 	HealthyAfter time.Duration
 	// Clock is the time job schedules run against; SetupWithManager defaults it to the real clock.
 	Clock clock.PassiveClock
+
+	ObjectStore ObjectStoreConfig
+	bucketSyncs bucketSchedule
+	bucketNames bucketNameLocks
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete
@@ -176,9 +184,10 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	)
 	tracing.Link(ctx, app.Annotations[locov1alpha1.KeyTraceparent])
 
-	// The garbage collector removes a deleting Placement's objects through their owner references.
+	// The garbage collector removes a deleting Placement's objects through their owner references;
+	// a bucket's pool state waits on its finalizer.
 	if !app.DeletionTimestamp.IsZero() {
-		return ctrl.Result{}, nil
+		return r.handleDeletion(ctx, app)
 	}
 
 	// validate early to prevent nil panics. Same validator the API runs before dispatching
@@ -193,7 +202,12 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
-		return r.failConfig(ctx, app, errBucketUnsupported, errBucketUnsupported.Error())
+		if r.ObjectStore.Endpoint == "" {
+			return r.failConfig(ctx, app, errNoObjectStore, errNoObjectStore.Error())
+		}
+		if err := r.ensureBucketFinalizer(ctx, app); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	original := app.DeepCopy()
@@ -226,6 +240,9 @@ func (r *PlacementReconciler) reconcileWorkload(
 	app *locov1alpha1.Placement,
 	original *locov1alpha1.Placement,
 ) (ctrl.Result, error) {
+	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
+		return r.reconcileBucket(ctx, app)
+	}
 	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
 		envSecret, wait, err := r.preparePods(ctx, app)
 		if err != nil || !wait.IsZero() {
@@ -474,6 +491,47 @@ func rolloutLogAttributes(rollout *locov1alpha1.RolloutStatus) []any {
 	return attrs
 }
 
+// ensureBucketFinalizer holds a bucket Placement until its pool state is removed, which no owner
+// reference reaches.
+func (r *PlacementReconciler) ensureBucketFinalizer(ctx context.Context, app *locov1alpha1.Placement) error {
+	if controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerBucketCleanup) {
+		return nil
+	}
+	original := app.DeepCopy()
+	controllerutil.AddFinalizer(app, locov1alpha1.FinalizerBucketCleanup)
+	if err := r.Patch(ctx, app, client.MergeFrom(original)); err != nil {
+		return fmt.Errorf("add finalizer: %w", err)
+	}
+	return nil
+}
+
+// handleDeletion removes a deleting bucket's pool state, then releases the Placement.
+func (r *PlacementReconciler) handleDeletion(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerBucketCleanup) {
+		return ctrl.Result{}, nil
+	}
+	err := r.deleteBucket(ctx, app)
+	if errors.Is(err, errNoObjectStore) {
+		return r.failConfig(ctx, app, err, "cannot delete the bucket: "+err.Error())
+	}
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("delete bucket: %w", err)
+	}
+
+	original := app.DeepCopy()
+	controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerBucketCleanup)
+	// A merge patch replaces the whole list, so the resource version keeps it from restoring one the
+	// garbage collector removed.
+	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
+	if err := r.Patch(ctx, app, patch); err != nil {
+		return ctrl.Result{}, fmt.Errorf("remove finalizer: %w", err)
+	}
+	return ctrl.Result{}, nil
+}
+
 func getRouteName(app *locov1alpha1.Placement) string {
 	return fmt.Sprintf("%s-route", locov1alpha1.PlacementName(app.Spec.ResourceID))
 }
@@ -534,24 +592,13 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 ) (envSecretMount, error) {
-	ref := app.Spec.Container().EnvSecretRef
+	ref := app.Spec.EnvSecretRef()
 	if ref == nil {
 		return envSecretMount{}, nil
 	}
-	var staged corev1.Secret
-	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: ref.Name}
-	if err := r.APIReader.Get(ctx, key, &staged); err != nil {
-		if apierrors.IsNotFound(err) {
-			return envSecretMount{}, errEnvSecretPending
-		}
-		return envSecretMount{}, fmt.Errorf("get staged env Secret %s: %w", key, err)
-	}
-	if staged.Labels[locov1alpha1.KeyPlacementID] != app.Spec.PlacementID {
-		return envSecretMount{}, fmt.Errorf("%w: %s", errEnvSecretPlacement, key)
-	}
-	revision, ok := locov1alpha1.EnvSecretRevision(staged.Labels)
-	if !ok || revision != ref.Revision {
-		return envSecretMount{}, errEnvSecretPending
+	staged, err := r.stagedEnvSecret(ctx, app)
+	if err != nil {
+		return envSecretMount{}, err
 	}
 	name := locov1alpha1.PlacementEnvSecretName(&app.Spec, ref.Revision)
 	if app.Spec.ServiceSpec != nil {
@@ -581,6 +628,30 @@ func (r *PlacementReconciler) ensureEnvSecret(
 	}
 	names := slices.Sorted(maps.Keys(staged.Data))
 	return envSecretMount{Mounted: true, Name: name, Checksum: envChecksum(staged.Data, names), Names: names}, nil
+}
+
+// stagedEnvSecret reads the env Secret the agent staged for the referenced revision.
+func (r *PlacementReconciler) stagedEnvSecret(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+) (*corev1.Secret, error) {
+	ref := app.Spec.EnvSecretRef()
+	staged := &corev1.Secret{}
+	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: ref.Name}
+	if err := r.APIReader.Get(ctx, key, staged); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, errEnvSecretPending
+		}
+		return nil, fmt.Errorf("get staged env Secret %s: %w", key, err)
+	}
+	if staged.Labels[locov1alpha1.KeyPlacementID] != app.Spec.PlacementID {
+		return nil, fmt.Errorf("%w: %s", errEnvSecretPlacement, key)
+	}
+	revision, ok := locov1alpha1.EnvSecretRevision(staged.Labels)
+	if !ok || revision != ref.Revision {
+		return nil, errEnvSecretPending
+	}
+	return staged, nil
 }
 
 // envChecksum digests the secret values, so the pod template changes exactly when they do.
@@ -1040,6 +1111,14 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Clock == nil {
 		r.Clock = clock.RealClock{}
 	}
+	if err := indexPodPlacements(context.Background(), mgr.GetFieldIndexer()); err != nil {
+		return err
+	}
+	if r.ObjectStore.Endpoint != "" {
+		if err := mgr.Add(manager.RunnableFunc(r.ensureObjectStoreRoot)); err != nil {
+			return fmt.Errorf("add the object store's root keys: %w", err)
+		}
+	}
 	if err := r.setupEnvironmentController(mgr); err != nil {
 		return err
 	}
@@ -1047,6 +1126,10 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		predicate.GenerationChangedPredicate{},
 		predicate.AnnotationChangedPredicate{},
 	)
+	isBucket := predicate.NewPredicateFuncs(func(obj client.Object) bool {
+		app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
+		return app.Spec.Type == locov1alpha1.ResourceTypeBucket
+	})
 	placementPredicates := builder.WithPredicates(placementChanged)
 	placementHandler := handler.EnqueueRequestsFromMapFunc(placementForObject)
 	// Gateways report attachment and acceptance in status. Only desired route changes need repair.
@@ -1066,7 +1149,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	)
 
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
-		For(&locov1alpha1.Placement{}, placementPredicates).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(isBucket))).
 		Watches(&appsv1.Deployment{}, placementHandler).
 		Watches(&batchv1.Job{}, placementHandler).
 		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
@@ -1084,9 +1167,18 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		pullSecretPredicates := builder.WithPredicates(pullSecretChanges)
 		controllerBuilder = controllerBuilder.Watches(&corev1.Secret{}, pullSecretHandler, pullSecretPredicates)
 	}
-	return controllerBuilder.
+	err := controllerBuilder.
 		WithOptions(options).
 		Named("placement").
+		Complete(r)
+	if err != nil {
+		return err
+	}
+	// Buckets have their own queue and workers, so a hung pool never delays an app's reconcile.
+	return ctrl.NewControllerManagedBy(mgr).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isBucket)).
+		WithOptions(crcontroller.Options{MaxConcurrentReconciles: bucketWorkers}).
+		Named("bucket-placement").
 		Complete(r)
 }
 

@@ -159,8 +159,10 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 	})
 }
 
+// ensurePullSecret writes the workspace's image-pull Secret before a placement that pulls an image;
+// a bucket pulls none.
 func (a *Applier) ensurePullSecret(ctx context.Context, spec *locoControllerV1.PlacementSpec) error {
-	if a.pullSecrets == nil {
+	if a.pullSecrets == nil || spec.Type == locoControllerV1.ResourceTypeBucket {
 		return nil
 	}
 	if spec.WorkspaceID == "" {

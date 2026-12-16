@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/team-loco/loco/controller/internal/controller"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -171,4 +172,29 @@ func TestOperatorConfigPanicsOnAnInvalidRegistryAuthMode(t *testing.T) {
 			newOperatorConfig()
 		})
 	}
+}
+
+func TestOperatorConfigReadsTheObjectStore(t *testing.T) {
+	t.Setenv(envRegistryAuth, locov1alpha1.RegistryAuthStatic)
+	t.Setenv(envObjectStoreEndpoint, "http://loco-object-store.loco.svc:9000")
+	t.Setenv(envObjectStoreRootSecret, "loco-object-store-root")
+	t.Setenv(envObjectStoreRegion, "us-ca-1")
+	want := controller.ObjectStoreConfig{
+		Endpoint: "http://loco-object-store.loco.svc:9000", RootSecret: "loco-object-store-root", Region: "us-ca-1",
+	}
+	got := newOperatorConfig().ObjectStore
+	if got.HTTP == nil {
+		t.Error("ObjectStore has no HTTP client")
+	}
+	got.HTTP = nil
+	if got != want {
+		t.Errorf("ObjectStore = %+v, want %+v", got, want)
+	}
+	t.Setenv(envObjectStoreRegion, "")
+	defer func() {
+		if recover() == nil {
+			t.Error("newOperatorConfig accepted an object store without a region")
+		}
+	}()
+	newOperatorConfig()
 }

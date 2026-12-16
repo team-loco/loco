@@ -50,6 +50,15 @@ spec:
                       value: {{ .Values.controller.drainSeconds | quote }}
                     - name: LOCO_HEALTHY_AFTER_SECONDS
                       value: {{ .Values.controller.healthyAfterSeconds | quote }}
+                    {{- if .Values.objectStore.enabled }}
+                    {{- $store := include "loco-worker.objectStore" . }}
+                    - name: LOCO_OBJECT_STORE_ENDPOINT
+                      value: {{ printf "http://%s.%s.svc:%s" $store .Release.Namespace (include "loco-worker.objectStorePort" .) | quote }}
+                    - name: LOCO_OBJECT_STORE_ROOT_SECRET
+                      value: {{ printf "%s-root" $store | quote }}
+                    - name: LOCO_OBJECT_STORE_REGION
+                      value: {{ .Values.global.region | quote }}
+                    {{- end }}
                     - name: LOCO_REGISTRY_AUTH
                       value: {{ include "loco-worker.registryAuth" . | quote }}
                     {{- with .Values.registry.pullSecretName }}
