@@ -14,7 +14,6 @@ import (
 
 	apiDb "github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
@@ -41,7 +40,7 @@ const (
 const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
       i.status_updated_at, i.last_heartbeat) AS status_since,
-    region_problem(s.status, i.placement_status) AS problem_severity
+    p.severity AS problem_severity
   FROM resource_region_inputs i
   CROSS JOIN LATERAL (
     SELECT region_status_cause(
@@ -54,7 +53,11 @@ const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
   CROSS JOIN LATERAL (
     SELECT region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
     OFFSET 0
-  ) s`
+  ) s
+  CROSS JOIN LATERAL (
+    SELECT region_problem(s.status, i.placement_status, i.problem_warning) AS severity
+    OFFSET 0
+  ) p`
 
 // regionStatusesForResourcesSQL lists the regions of the resources $1 by regionStatusesSQL, each with
 // the newest earlier deployment that ran there and the status of its environment.
@@ -82,6 +85,8 @@ type regionStatusRow struct {
 	PlacementStatus      genDb.PlacementStatus `db:"placement_status"`
 	DesiredReplicas      int32                 `db:"desired_replicas"`
 	Problem              []byte                `db:"problem"`
+	ProblemWarning       bool                  `db:"problem_warning"`
+	ProblemSince         *time.Time            `db:"problem_since"`
 	Placed               bool                  `db:"placed"`
 	PlacedDeploymentID   *uuid.UUID            `db:"placed_deployment_id"`
 	ReadyReplicas        int32                 `db:"ready_replicas"`
@@ -244,7 +249,7 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		LastGoodDeploymentId: row.LastGoodDeploymentID,
 		PlacementStatus:      placementStatuses[row.PlacementStatus],
 		Status:               status,
-		HasProblem:           row.ProblemSeverity != nil,
+		ProblemSeverity:      problemLevel(row.ProblemSeverity),
 	}
 	if row.StatusUpdatedAt != nil {
 		region.ReportedAt = timestamppb.New(*row.StatusUpdatedAt)
@@ -273,6 +278,21 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 	return region, nil
 }
 
+// warningRank is the severity region_problem gives a warning its cluster reports.
+const warningRank = 3
+
+// problemLevel is the public severity of region_problem's severity; UNSPECIFIED for none.
+func problemLevel(severity *int32) resourcev1.ProblemSeverity {
+	switch {
+	case severity == nil:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED
+	case *severity == warningRank:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING
+	default:
+		return resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR
+	}
+}
+
 // regionCause is what a region's message explains its status from.
 type regionCause struct {
 	cause           string
@@ -283,7 +303,8 @@ type regionCause struct {
 }
 
 // regionMessage explains a region's status: its cluster, its unserved domains or its rollout's
-// problem; nil when nothing does.
+// problem; nil when nothing does. A healthy region shows only a failed placement's problem or a
+// warning.
 func regionMessage(c regionCause) (*regionExplanation, error) {
 	if message, ok := clusterCauseMessages[c.cause]; ok {
 		return &regionExplanation{message: message}, nil
@@ -291,17 +312,20 @@ func regionMessage(c regionCause) (*regionExplanation, error) {
 	if c.cause == statusCauseDomainsUnserved {
 		return &regionExplanation{message: regionMessageDomainsUnserved + strings.Join(c.unservedDomains, ", ")}, nil
 	}
-	var problem *agentv1.ProblemReport
-	if err := json.Unmarshal(c.problem, &problem); err != nil {
+	var stored storedProblem
+	if err := json.Unmarshal(c.problem, &stored); err != nil {
 		return nil, fmt.Errorf("decode stored rollout: %w", err)
 	}
-	if problem != nil && (c.status != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY ||
-		c.placement == genDb.PlacementStatusFailed) {
-		return &regionExplanation{
-			message: problemSentence(problem), detail: problem.GetDetail(), facts: problem.GetFacts(),
-		}, nil
+	problem := stored.ProblemReport
+	servingWell := c.status == resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY &&
+		c.placement != genDb.PlacementStatusFailed
+	showsProblem := !servingWell || stored.Warning
+	if problem == nil || !showsProblem {
+		return nil, nil
 	}
-	return nil, nil
+	return &regionExplanation{
+		message: problemSentence(problem), detail: problem.GetDetail(), facts: problem.GetFacts(),
+	}, nil
 }
 
 // regionExplanation is why a region has its status: a sentence, and for a rollout problem its cause and numbers.

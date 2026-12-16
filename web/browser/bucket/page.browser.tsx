@@ -6,6 +6,7 @@ import { BucketExpiryRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import {
+	ProblemSeverity,
 	ResourceService,
 	ResourceStatus,
 	EnvironmentStatusSchema,
@@ -186,6 +187,30 @@ test("a failing bucket shows its status and the message", async () => {
 	await renderBucket(fixture);
 	await expect.element(page.getByText("Degraded", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("The storage server is not answering.", { exact: true })).toBeVisible();
+});
+
+test("a healthy bucket shows the warning its region reports", async () => {
+	const fixture = bucketFixture();
+	fixture.state.resource.environmentStatuses = [
+		create(EnvironmentStatusSchema, {
+			environmentId: "env-1",
+			environmentSlug: "production",
+			status: ResourceStatus.HEALTHY,
+			regions: [
+				{
+					region: REGION,
+					status: ResourceStatus.HEALTHY,
+					problemSeverity: ProblemSeverity.WARNING,
+					message: "Writes are paused because the bucket is over its size limit.",
+					detail: "The bucket stores its limit of 1Gi or more.",
+				},
+			],
+		}),
+	];
+	await renderBucket(fixture);
+	const notice = page.getByRole("note").filter({ hasText: "Writes are paused" });
+	await expect.element(notice).toBeVisible();
+	await expect.element(notice.getByText("The bucket stores its limit of 1Gi or more.")).toBeVisible();
 });
 
 test("settings save edited and added rules with the bucket's own region and revision", async () => {

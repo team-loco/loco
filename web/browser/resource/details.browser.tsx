@@ -6,7 +6,7 @@ import { DeploymentSchema, DeploymentService, DeploymentTrigger } from "@gen/loc
 import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { ProblemSeverity, ResourceSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openGroup } from "../fixture";
@@ -19,7 +19,7 @@ const more = () => page.getByRole("button", { name: "More actions", exact: true 
 test("incident logs, public URL copy and telemetry links stay scoped to the resource", async () => {
 	const fixture = resourceFixture();
 	fixture.state.resource.environmentStatuses[0]!.regions[0]!.status = ResourceStatus.DEGRADED;
-	fixture.state.resource.environmentStatuses[0]!.regions[0]!.hasProblem = true;
+	fixture.state.resource.environmentStatuses[0]!.regions[0]!.problemSeverity = ProblemSeverity.ERROR;
 	fixture.state.resource.environmentStatuses[0]!.regions[0]!.message = "The service exited with code 1.";
 	fixture.api.on(ObservabilityService, { queryLogs: () => ({ entries: [] }) });
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

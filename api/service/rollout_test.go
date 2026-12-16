@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"testing"
@@ -82,6 +83,49 @@ func TestDiffRolloutProblemAndScale(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) { assertActivityMessages(t, diffRollout(tt.previous, tt.report), tt.want) })
+	}
+}
+
+func TestDiffRolloutLogsAWarningProblemAsAWarning(t *testing.T) {
+	for reason, want := range map[loco.ProblemReason]string{
+		loco.ProblemBucketFull: activityWarn,
+		loco.ProblemRestarting: activityError,
+	} {
+		report := &agentv1.PlacementStatus{Problem: &agentv1.ProblemReport{Reason: string(reason)}}
+		entries := diffRollout(rolloutSnapshot{}, report)
+		if len(entries) != 1 || entries[0].Severity != want {
+			t.Errorf("%s problem entries = %+v, want one %s entry", reason, entries, want)
+		}
+	}
+}
+
+func TestRolloutSnapshotStoresWhetherItsProblemIsAWarning(t *testing.T) {
+	for reason, want := range map[loco.ProblemReason]bool{
+		loco.ProblemBucketFull: true,
+		loco.ProblemRestarting: false,
+		"no_such_reason":       false,
+	} {
+		data, err := json.Marshal(rolloutSnapshot{Problem: &agentv1.ProblemReport{Reason: string(reason), Detail: "d"}})
+		if err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+		var stored struct {
+			Problem struct {
+				Reason  string `json:"reason"`
+				Detail  string `json:"detail"`
+				Warning bool   `json:"warning"`
+			} `json:"problem"`
+		}
+		if err := json.Unmarshal(data, &stored); err != nil {
+			t.Fatalf("decode %s: %v", data, err)
+		}
+		if stored.Problem.Reason != string(reason) || stored.Problem.Detail != "d" || stored.Problem.Warning != want {
+			t.Errorf("stored %s problem = %s, want warning %t", reason, data, want)
+		}
+	}
+	data, err := json.Marshal(rolloutSnapshot{DesiredReplicas: 2})
+	if err != nil || string(data) != `{"desiredReplicas":2}` {
+		t.Errorf("snapshot without a problem = %s, %v", data, err)
 	}
 }
 

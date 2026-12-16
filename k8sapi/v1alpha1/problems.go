@@ -25,26 +25,28 @@ const (
 var problems = []struct {
 	Reason  ProblemReason
 	Message string
+	// Warning marks a problem the placement keeps serving through.
+	Warning bool
 }{
-	{ProblemBuildFailed, "The build failed."},
-	{ProblemApplyFailed, "Loco could not apply the deployment to the cluster."},
-	{ProblemReconcileFailed, "The controller could not reconcile the deployment resources."},
+	{ProblemBuildFailed, "The build failed.", false},
+	{ProblemApplyFailed, "Loco could not apply the deployment to the cluster.", false},
+	{ProblemReconcileFailed, "The controller could not reconcile the deployment resources.", false},
 	{ProblemRestartsExhausted, "A replica restarted more often than its restart policy allows. " +
-		"A new version that does this while it rolls out is stopped. Check its logs."},
+		"A new version that does this while it rolls out is stopped. Check its logs.", false},
 	{ProblemDeployTimeout, "The new version did not become healthy within its deploy timeout, so Loco stopped it. " +
-		"Check its replicas and logs, then redeploy."},
-	{ProblemConfigError, "The service could not start with this image and its settings."},
-	{ProblemImagePullFailed, "Loco could not pull the image. Check the image name and registry access."},
-	{ProblemOutOfMemory, "The service ran out of memory. Increase its memory limit or reduce memory usage."},
-	{ProblemRestarting, "A replica keeps restarting. Check its logs."},
+		"Check its replicas and logs, then redeploy.", false},
+	{ProblemConfigError, "The service could not start with this image and its settings.", false},
+	{ProblemImagePullFailed, "Loco could not pull the image. Check the image name and registry access.", false},
+	{ProblemOutOfMemory, "The service ran out of memory. Increase its memory limit or reduce memory usage.", false},
+	{ProblemRestarting, "A replica keeps restarting. Check its logs.", false},
 	{ProblemUnschedulable, "The service cannot be scheduled. " +
-		"Check the region's capacity and the service's resource requests."},
+		"Check the region's capacity and the service's resource requests.", false},
 	{ProblemHealthCheckFailing, "The service is failing its health check, " +
 		"or without one is not accepting connections on its port. " +
-		"Check its port, health check settings and logs."},
-	{ProblemUncleanShutdown, "A replica didn't stop after SIGTERM and was killed."},
+		"Check its port, health check settings and logs.", false},
+	{ProblemUncleanShutdown, "A replica didn't stop after SIGTERM and was killed.", false},
 	{ProblemBucketFull, "Writes are paused because the bucket is over its size limit. Reads, lists and " +
-		"deletes still work, and writes resume a few minutes after deletes bring it back under the limit."},
+		"deletes still work, and writes resume a few minutes after deletes bring it back under the limit.", true},
 }
 
 // ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset.
@@ -74,6 +76,16 @@ func ProblemMessage(reason ProblemReason) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ProblemIsWarning returns false for an unknown reason.
+func ProblemIsWarning(reason ProblemReason) bool {
+	for _, problem := range problems {
+		if problem.Reason == reason {
+			return problem.Warning
+		}
+	}
+	return false
 }
 
 // ProblemHigherPriority returns false if either reason is unknown.

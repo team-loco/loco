@@ -7,7 +7,13 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { skipToken } from "@connectrpc/connect-query";
 import { describe, expect, test } from "bun:test";
-import { EnvironmentStatusSchema, RegionStatusSchema, ResourceSchema } from "@gen/loco/resource/v1/resource_pb";
+import {
+	EnvironmentStatusSchema,
+	ProblemSeverity,
+	RegionStatusSchema,
+	ResourceSchema,
+	ResourceStatus,
+} from "@gen/loco/resource/v1/resource_pb";
 import { ReplicaSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { SecretSchema, SecretUserSchema } from "@gen/loco/secret/v1/secret_pb";
 
@@ -23,6 +29,7 @@ import {
 	metricsPending,
 	previousDeploymentId,
 	regionDeployment,
+	regionProblem,
 	statusEnvironmentId,
 	tookMs,
 	type RegionView,
@@ -258,6 +265,23 @@ describe("focusRegion", () => {
 			},
 		];
 		expect(focusRegion(regions)?.name).toBe("us-va-1");
+	});
+});
+
+describe("regionProblem", () => {
+	const view = (problemSeverity: ProblemSeverity): RegionView => ({
+		name: "us-ca-1",
+		status: create(RegionStatusSchema, { status: ResourceStatus.HEALTHY, problemSeverity, message: "said" }),
+		history: [],
+		current: undefined,
+		serving: undefined,
+		lastGood: undefined,
+	});
+
+	test("makes an incident of an error and not of a warning", () => {
+		expect(regionProblem(view(ProblemSeverity.ERROR))?.message).toBe("said");
+		expect(regionProblem(view(ProblemSeverity.WARNING))).toBeUndefined();
+		expect(regionProblem(view(ProblemSeverity.UNSPECIFIED))).toBeUndefined();
 	});
 });
 

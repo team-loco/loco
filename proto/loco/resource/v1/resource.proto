@@ -44,6 +44,15 @@ enum ResourceStatus {
   RESOURCE_STATUS_PAUSED = 6;
 }
 
+// ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. WARNING: the
+// cluster reported a problem the region keeps serving through, such as a bucket over its size
+// limit. ERROR: any other problem.
+enum ProblemSeverity {
+  PROBLEM_SEVERITY_UNSPECIFIED = 0;
+  PROBLEM_SEVERITY_ERROR = 1;
+  PROBLEM_SEVERITY_WARNING = 2;
+}
+
 // ResourceService manages resource lifecycle and operations.
 service ResourceService {
   rpc ListResourceAllocations(ListResourceAllocationsRequest) returns (ListResourceAllocationsResponse);
@@ -274,9 +283,11 @@ message RegionStatus {
   repeated deployment.v1.Replica replicas = 9;
   // Set for a job.
   JobRegionStatus job = 15;
-  // Whether ListEnvironmentProblems lists this region: unavailable or degraded, a failed or crashed
-  // placement, or unknown.
-  bool has_problem = 16;
+  reserved 16;
+  reserved "has_problem";
+  // Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
+  // unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.
+  ProblemSeverity problem_severity = 19;
   // The cause and numbers of the rollout problem that message explains.
   string detail = 18;
   deployment.v1.ProblemFacts facts = 17;
@@ -706,6 +717,8 @@ message ResourceProblem {
   string detail = 11;
   // RegionStatus.facts.
   deployment.v1.ProblemFacts facts = 10;
+  // RegionStatus.problem_severity.
+  ProblemSeverity severity = 12;
 }
 
 // ListRegionsRequest names the environment whose clusters' regions to list.
