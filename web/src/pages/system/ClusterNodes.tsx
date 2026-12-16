@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { seriesColor } from "@/pages/observability/context";
 import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/SpanTip";
 
-import { allocationRects, allocationTiles } from "./node-allocation";
+import { allocationRects, allocationTiles, consumerLabel, consumerNamespace } from "./node-allocation";
 import { NodeRuntimeSignals } from "./RuntimeSignals";
 import { SystemTime } from "./shared";
 
@@ -107,31 +107,37 @@ function consumerColumns(
 	const columns: DataColumn<AllocationConsumer>[] = [
 		{
 			id: "name",
-			accessorFn: (consumer) => consumer.name,
+			accessorFn: (consumer) => consumerLabel(consumer),
 			enableSorting: true,
 			header: consumerTitle(namespace, workspace, false),
 			size: 160,
 			minSize: 120,
 			meta: { primary: true, grow: true },
 			cell: ({ row: { original } }) => {
+				const label = consumerLabel(original);
 				if (original.kind === "resource" && original.resourceLinkAvailable)
 					return (
 						<CellText
-							text={original.name}
+							text={label}
 							render={<Link to={resourcePath(original.orgId, original.workspaceId, original.id)} />}
 							className="font-mono text-[12.5px]"
 						/>
 					);
-				if (!opensNamespace(original)) return <CellText text={original.name} />;
+				if (!opensNamespace(original)) return <CellText text={label} />;
 				return (
-					<Button
-						variant="plain-link"
-						onClick={() => {
-							choose(original.id, original.workspaceId);
-						}}
-					>
-						{original.name}
-					</Button>
+					<CellText
+						text={label}
+						tip={consumerNamespace(original)}
+						render={
+							<Button
+								variant="plain-link"
+								className="block w-full truncate text-left"
+								onClick={() => {
+									choose(original.id, original.workspaceId);
+								}}
+							/>
+						}
+					/>
 				);
 			},
 		},
@@ -152,18 +158,6 @@ function consumerColumns(
 					/>
 				),
 		},
-		...(namespace === "" && workspace === ""
-			? [
-					{
-						id: "workspace",
-						header: "Workspace",
-						size: 130,
-						minSize: 90,
-						meta: { hideOnMobile: true },
-						cell: ({ row: { original } }) => <CellText text={original.workspaceName || "—"} />,
-					} satisfies DataColumn<AllocationConsumer>,
-				]
-			: []),
 		{
 			id: "resources",
 			accessorFn: (consumer) => consumer.resourceCount,
@@ -236,7 +230,7 @@ function AllocationMap({
 				const className =
 					"[container-type:size] absolute block min-w-0 overflow-hidden rounded-[3px] text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-[inset_0_0_0_1px_var(--fg)]";
 				const consumer = tile.consumer;
-				const title = consumer?.workspaceName ? `${tile.name} (${consumer.workspaceName})` : tile.name;
+				const namespace = consumer === undefined ? undefined : consumerNamespace(consumer);
 				let render = <div style={style} className={className} aria-label={label} />;
 				if (consumer !== undefined && opensNamespace(consumer))
 					render = (
@@ -270,7 +264,11 @@ function AllocationMap({
 						/>
 					);
 				return (
-					<SpanTipTrigger key={tile.id} entries={[{ title, color, meta: label }]} render={render}>
+					<SpanTipTrigger
+						key={tile.id}
+						entries={[{ title: tile.name, color, meta: label, detail: namespace }]}
+						render={render}
+					>
 						<span className="flex h-full flex-col justify-between gap-0.5 overflow-hidden p-0.5 @[65px]:px-2 @[65px]:py-1.5">
 							<span
 								className={cn(

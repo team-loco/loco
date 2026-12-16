@@ -8,6 +8,20 @@ export interface AllocationTile {
 	available?: boolean;
 }
 
+// A namespace that belongs to a workspace reads as the workspace and its environment; the
+// namespace is its detail.
+export function consumerLabel(consumer: AllocationConsumer): string {
+	if (consumer.kind !== "namespace" || consumer.workspaceName === "") return consumer.name;
+	return consumer.environmentName === ""
+		? consumer.workspaceName
+		: `${consumer.workspaceName} / ${consumer.environmentName}`;
+}
+
+// The namespace to show on hover when the label is a workspace name.
+export function consumerNamespace(consumer: AllocationConsumer): string | undefined {
+	return consumerLabel(consumer) === consumer.name ? undefined : consumer.name;
+}
+
 export function allocationValue(consumer: AllocationConsumer, memory: boolean): bigint {
 	return memory ? consumer.memoryBytes : consumer.cpuMillicores;
 }
@@ -17,7 +31,7 @@ export function allocationTiles(response: GetNodeAllocationsResponse): Allocatio
 	if (response.remainder !== undefined) consumers.push(response.remainder);
 	const tiles: AllocationTile[] = consumers.map((consumer) => ({
 		id: `${consumer.kind}:${consumer.id}`,
-		name: consumer.name,
+		name: consumerLabel(consumer),
 		value: Number(allocationValue(consumer, response.memory)),
 		consumer,
 	}));

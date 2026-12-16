@@ -5,7 +5,7 @@ const DELAY = 350;
 const WARM = 400;
 const GAP = 8;
 const TRUNCATION_DEPTH = 4;
-const TRIGGER = "[data-slot='tooltip-trigger']";
+const TRIGGER = "[data-slot='tooltip-trigger'],[data-base-ui-tooltip-trigger]";
 
 interface Target {
 	element: Element;

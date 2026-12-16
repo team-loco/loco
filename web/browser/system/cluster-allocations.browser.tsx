@@ -1,9 +1,10 @@
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
+import { showTitlesAsTooltips } from "@/lib/title-tooltip";
 import { renderConsole } from "../fixture";
 import { systemApi } from "./system-fixture";
 
@@ -99,4 +100,95 @@ test("cluster inspection starts across nodes, drills into system pods and sorts 
 	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("controller-b");
 	await expect.element(table).not.toMatchTextContent("loco-controller-a");
 	await expect.element(table).toMatchTextContent("loco-controller-b");
+});
+
+const sharedName = [
+	{ id: "loco-ws-aaa-prod", workspaceId: "ws-a", workspaceName: "shop", environmentName: "production", orgId: "org-a" },
+	{ id: "loco-ws-bbb-prod", workspaceId: "ws-b", workspaceName: "shop", environmentName: "production", orgId: "org-b" },
+	{ id: "loco-ws-aaa-stage", workspaceId: "ws-a", workspaceName: "shop", environmentName: "staging", orgId: "org-a" },
+	{ id: "loco-system", workspaceId: "", workspaceName: "", environmentName: "", orgId: "" },
+].map((row, i) => ({
+	...row,
+	name: row.id,
+	kind: "namespace",
+	cpuMillicores: BigInt(900 - i * 100),
+	memoryBytes: 1024n ** 3n,
+	pods: 1,
+}));
+
+test("workspace namespaces show the workspace and environment and the namespace on hover, keyed by id", async () => {
+	const api = systemApi().on(ClusterAdminService, {
+		listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
+		listClusterNodes: () => ({
+			nodes: [node("node-a")],
+			totalCount: 1,
+			sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
+		}),
+		getNodeAllocations: (request) => ({
+			node: node(request.node),
+			sample: { id: request.sampleId, reportedAt: timestampFromMs(at) },
+			top: sharedName,
+			consumers: sharedName,
+			totalCount: sharedName.length,
+			memory: request.memory,
+		}),
+	});
+	await page.viewport(1440, 1000);
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	const table = page.getByRole("table", { name: "Reservations", exact: true });
+	await expect.element(table.getByRole("button", { name: "loco-system", exact: true })).toBeVisible();
+	expect(table.getByRole("button", { name: "shop / production", exact: true }).all()).toHaveLength(2);
+	await expect.element(table.getByRole("button", { name: "shop / staging", exact: true })).toBeVisible();
+	await expect.element(table).not.toMatchTextContent("loco-ws-aaa-prod");
+
+	const tiles = page.getByRole("button", { name: /^Inspect shop \/ production:/ });
+	expect(tiles.all()).toHaveLength(2);
+	await tiles.nth(1).hover();
+	const tip = page.getByRole("tooltip");
+	await expect.element(tip.getByText("shop / production", { exact: true })).toBeVisible();
+	await expect.element(tip).toMatchTextContent("loco-ws-bbb-prod");
+	await tiles.nth(1).click();
+	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("ws-b");
+});
+
+beforeAll(showTitlesAsTooltips);
+
+test("a truncated workspace name shows one tooltip with the label and the namespace", async () => {
+	const long = "a-workspace-name-far-too-long-to-fit-in-the-namespace-column-of-the-reservation-table-at-any-width";
+	const row = {
+		id: "loco-ws-long",
+		name: "loco-ws-long",
+		workspaceName: long,
+		environmentName: "production",
+		kind: "namespace",
+		cpuMillicores: 500n,
+		memoryBytes: 1024n ** 3n,
+		pods: 1,
+	};
+	const api = systemApi().on(ClusterAdminService, {
+		listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
+		listClusterNodes: () => ({
+			nodes: [node("node-a")],
+			totalCount: 1,
+			sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
+		}),
+		getNodeAllocations: (request) => ({
+			node: node(request.node),
+			sample: { id: request.sampleId, reportedAt: timestampFromMs(at) },
+			top: [row],
+			consumers: [row],
+			totalCount: 1,
+			memory: request.memory,
+		}),
+	});
+	await page.viewport(1440, 1000);
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	const cell = page
+		.getByRole("table", { name: "Reservations", exact: true })
+		.getByRole("button", { name: `${long} / production` });
+	await cell.hover();
+	const tip = () => document.querySelector('[data-slot="tooltip-content"]')?.textContent;
+	await expect.poll(tip).toBe(`${long} / productionloco-ws-long`);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	expect(document.getElementById("loco-tip")?.classList.contains("on")).toBe(false);
 });
