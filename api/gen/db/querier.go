@@ -299,9 +299,8 @@ type Querier interface {
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
-	// The clusters that serve apps and have reported a gateway address, oldest first: the order the DNS records
-	// pick a domain's or a region's cluster in.
-	ListDNSClusters(ctx context.Context) ([]ListDNSClustersRow, error)
+	// The serving clusters that run apps on the platform, in the order ListEligibleClusters picks a region's cluster.
+	ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error)
 	// Runtime references protect images; superseded history alone does not keep them.
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
@@ -313,6 +312,7 @@ type Querier interface {
 	// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
+	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over

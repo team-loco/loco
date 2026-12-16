@@ -551,10 +551,18 @@ func (q *Queries) ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID)
 }
 
 const listDNSClusters = `-- name: ListDNSClusters :many
-SELECT region, domains, object_store, gateway_addresses FROM clusters
-WHERE removed_at IS NULL AND role IN ('apps', 'all')
-ORDER BY created_at, id
+SELECT c.region, c.domains, c.object_store, c.gateway_addresses
+FROM clusters c JOIN cluster_heartbeats h ON h.cluster_id = c.id
+WHERE cluster_is_serving(c.is_active, c.removed_at, h.last_heartbeat, $1::float8)
+  AND c.role IN ('apps', 'all')
+  AND $2::text = ANY(c.platforms)
+ORDER BY c.is_default DESC, c.created_at, c.id
 `
+
+type ListDNSClustersParams struct {
+	SilentAfterSeconds float64 `json:"silentAfterSeconds"`
+	Platform           string  `json:"platform"`
+}
 
 type ListDNSClustersRow struct {
 	Region           string   `json:"region"`
@@ -563,10 +571,9 @@ type ListDNSClustersRow struct {
 	GatewayAddresses []string `json:"gatewayAddresses"`
 }
 
-// The clusters that serve apps and have reported a gateway address, oldest first: the order the DNS records
-// pick a domain's or a region's cluster in.
-func (q *Queries) ListDNSClusters(ctx context.Context) ([]ListDNSClustersRow, error) {
-	rows, err := q.db.Query(ctx, listDNSClusters)
+// The serving clusters that run apps on the platform, in the order ListEligibleClusters picks a region's cluster.
+func (q *Queries) ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error) {
+	rows, err := q.db.Query(ctx, listDNSClusters, arg.SilentAfterSeconds, arg.Platform)
 	if err != nil {
 		return nil, err
 	}

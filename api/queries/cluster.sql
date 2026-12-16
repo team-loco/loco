@@ -258,8 +258,10 @@ CROSS JOIN LATERAL jsonb_array_elements(h.capacity_nodes) AS node
 WHERE h.cluster_id = ANY(sqlc.arg(cluster_ids)::uuid[]);
 
 -- name: ListDNSClusters :many
--- The clusters that serve apps and have reported a gateway address, oldest first: the order the DNS records
--- pick a domain's or a region's cluster in.
-SELECT region, domains, object_store, gateway_addresses FROM clusters
-WHERE removed_at IS NULL AND role IN ('apps', 'all')
-ORDER BY created_at, id;
+-- The serving clusters that run apps on the platform, in the order ListEligibleClusters picks a region's cluster.
+SELECT c.region, c.domains, c.object_store, c.gateway_addresses
+FROM clusters c JOIN cluster_heartbeats h ON h.cluster_id = c.id
+WHERE cluster_is_serving(c.is_active, c.removed_at, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
+  AND c.role IN ('apps', 'all')
+  AND sqlc.arg(platform)::text = ANY(c.platforms)
+ORDER BY c.is_default DESC, c.created_at, c.id;

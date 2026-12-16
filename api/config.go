@@ -684,14 +684,18 @@ func newBucketConfig() service.BucketConfig {
 	}
 }
 
-// newDNSConfig turns DNS publishing on when LOCO_DNS_NAMESPACE names the namespace for the records.
+// newDNSConfig turns DNS publishing on when LOCO_DNS_NAMESPACE names the namespace for the records, which then
+// stay under the domains in LOCO_DNS_DOMAINS.
 func newDNSConfig() dnsrecords.Config {
-	cfg := dnsrecords.Config{Namespace: envconfig.String("LOCO_DNS_NAMESPACE", "")}
+	cfg := dnsrecords.Config{
+		Namespace: envconfig.String("LOCO_DNS_NAMESPACE", ""),
+		Domains:   listEnv("LOCO_DNS_DOMAINS"),
+	}
 	if !cfg.Enabled() {
 		return cfg
 	}
 	if err := cfg.Validate(); err != nil {
-		panic(fmt.Errorf("LOCO_DNS_NAMESPACE: %w", err))
+		panic(fmt.Errorf("LOCO_DNS_NAMESPACE and LOCO_DNS_DOMAINS: %w", err))
 	}
 	return cfg
 }

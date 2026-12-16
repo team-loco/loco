@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -18,6 +19,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/internal/tracespan"
+	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 const (
@@ -36,11 +38,20 @@ const (
 
 var endpointKind = schema.GroupVersionKind{Group: "externaldns.k8s.io", Version: "v1alpha1", Kind: "DNSEndpoint"}
 
-var errInvalidNamespace = errors.New("must be a Kubernetes namespace name")
+// runTimeout ends a run before the next one-minute run starts.
+const runTimeout = 45 * time.Second
+
+var (
+	errInvalidNamespace = errors.New("must be a Kubernetes namespace name")
+	errNoDomains        = errors.New("must name the domains the records may be under")
+	errInvalidDomain    = errors.New("must be a DNS name")
+)
 
 // Config turns publishing on with the namespace the DNSEndpoint objects go in; an empty namespace turns it off.
+// Domains are the only domains a record may be under.
 type Config struct {
 	Namespace string
+	Domains   []string
 }
 
 // Enabled reports whether the API publishes DNS records.
@@ -48,27 +59,51 @@ func (c Config) Enabled() bool {
 	return c.Namespace != ""
 }
 
-// Validate rejects a namespace Kubernetes would refuse.
+// Validate rejects a namespace Kubernetes would refuse and a missing or malformed domain.
 func (c Config) Validate() error {
 	if problems := validation.IsDNS1123Label(c.Namespace); len(problems) > 0 {
 		return fmt.Errorf("%w: %q: %s", errInvalidNamespace, c.Namespace, strings.Join(problems, "; "))
+	}
+	if len(c.Domains) == 0 {
+		return errNoDomains
+	}
+	for _, domain := range c.Domains {
+		if problems := validation.IsDNS1123Subdomain(normalize(domain)); len(problems) > 0 {
+			return fmt.Errorf("%w: %q: %s", errInvalidDomain, domain, strings.Join(problems, "; "))
+		}
 	}
 	return nil
 }
 
 // Publisher keeps one DNSEndpoint object per record name in a namespace, matching the records the clusters need.
 type Publisher struct {
-	queries   genDb.Querier
-	client    client.Client
-	namespace string
+	queries     genDb.Querier
+	client      client.Client
+	namespace   string
+	domains     []string
+	silentAfter time.Duration
+	platform    workloadplatform.Platform
 }
 
-func NewPublisher(queries genDb.Querier, kube client.Client, namespace string) *Publisher {
-	return &Publisher{queries: queries, client: kube, namespace: namespace}
+// NewPublisher publishes the records of the clusters placements could reach: heard from within silentAfter
+// and running platform.
+func NewPublisher(
+	queries genDb.Querier,
+	kube client.Client,
+	config Config,
+	silentAfter time.Duration,
+	platform workloadplatform.Platform,
+) *Publisher {
+	return &Publisher{
+		queries: queries, client: kube, namespace: config.Namespace, domains: config.Domains,
+		silentAfter: silentAfter, platform: platform,
+	}
 }
 
 // Run publishes the records the clusters need now.
 func (p *Publisher) Run(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
 	ctx, span := tracing.Start(ctx, publishSpan)
 	result, err := p.run(ctx)
 	span.SetAttributes(
@@ -81,7 +116,10 @@ func (p *Publisher) Run(ctx context.Context) error {
 }
 
 func (p *Publisher) run(ctx context.Context) (published, error) {
-	rows, err := p.queries.ListDNSClusters(ctx)
+	rows, err := p.queries.ListDNSClusters(ctx, genDb.ListDNSClustersParams{
+		SilentAfterSeconds: p.silentAfter.Seconds(),
+		Platform:           string(p.platform),
+	})
 	if err != nil {
 		return published{}, fmt.Errorf("list the clusters for DNS records: %w", err)
 	}
@@ -91,7 +129,12 @@ func (p *Publisher) run(ctx context.Context) (published, error) {
 			Region: row.Region, Domains: row.Domains, ObjectStore: row.ObjectStore, Addresses: row.GatewayAddresses,
 		})
 	}
-	return p.publish(ctx, Desired(clusters))
+	records, refused := Desired(clusters, p.domains)
+	if len(refused) > 0 {
+		slog.WarnContext(ctx, "skipped DNS names outside the allowed domains and unreachable targets",
+			"refused", refused, "domains", p.domains)
+	}
+	return p.publish(ctx, records)
 }
 
 type published struct {

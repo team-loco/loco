@@ -2,10 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -34,6 +39,12 @@ const (
 // testDomains returns a reporter for a gateway with one ready listener per app domain.
 func testDomains(t *testing.T) *domains.Reporter {
 	t.Helper()
+	return testDomainsWith(t, interceptor.Funcs{})
+}
+
+// testDomainsWith returns testDomains' reporter, reading through funcs.
+func testDomainsWith(t *testing.T, funcs interceptor.Funcs) *domains.Reporter {
+	t.Helper()
 	scheme := runtime.NewScheme()
 	if err := gatewayv1.Install(scheme); err != nil {
 		t.Fatal(err)
@@ -59,7 +70,7 @@ func testDomains(t *testing.T) *domains.Reporter {
 			},
 		})
 	}
-	reader := fakeclient.NewClientBuilder().WithScheme(scheme).WithObjects(gateway).Build()
+	reader := fakeclient.NewClientBuilder().WithScheme(scheme).WithObjects(gateway).WithInterceptorFuncs(funcs).Build()
 	return domains.New(reader, domains.Config{
 		Namespace: testGatewayNamespace,
 		Gateway:   testGateway,
@@ -124,3 +135,34 @@ func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
 		t.Fatal("heartbeats kept going after the sync stream's context ended")
 	}
 }
+
+func TestAFailedGatewayReadReportsTheLastRead(t *testing.T) {
+	var failing atomic.Bool
+	reporter := testDomainsWith(t, interceptor.Funcs{
+		Get: func(
+			ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption,
+		) error {
+			if failing.Load() {
+				return errGatewayRead
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+	a := &Agent{
+		inspector: cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),
+		domains:   reporter,
+		cfg:       testConfig(),
+	}
+	if got := a.heartbeat(t.Context()); !slices.Equal(got.GetGatewayAddresses(), []string{testGatewayAddress}) {
+		t.Fatalf("addresses = %v, want [%s]", got.GetGatewayAddresses(), testGatewayAddress)
+	}
+	failing.Store(true)
+	got := a.heartbeat(t.Context())
+	if !slices.Equal(got.GetDomains(), []string{testServedDomain}) ||
+		!slices.Equal(got.GetGatewayAddresses(), []string{testGatewayAddress}) {
+		t.Fatalf("after a failed read the heartbeat reports %v and %v, want the last read's [%s] and [%s]",
+			got.GetDomains(), got.GetGatewayAddresses(), testServedDomain, testGatewayAddress)
+	}
+}
+
+var errGatewayRead = errors.New("the API server is unavailable")

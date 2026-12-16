@@ -37,12 +37,18 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 	}
 }
 
-// readGateway returns the app domains and public addresses the gateway serves, or none when it cannot be read.
+// readGateway returns the app domains and public addresses the gateway serves. A failed read reports the
+// last successful one, so a passing API error moves no domain or DNS record.
 func (a *Agent) readGateway(ctx context.Context) domains.Gateway {
 	gateway, err := a.domains.Read(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "failed to read the gateway's domains and addresses", "error", err)
-		return domains.Gateway{}
+		slog.WarnContext(
+			ctx,
+			"failed to read the gateway's domains and addresses; reporting the last read",
+			"error",
+			err,
+		)
+		return a.domains.Last()
 	}
 	return gateway
 }

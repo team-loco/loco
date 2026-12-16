@@ -101,11 +101,12 @@ With cert-manager, the control plane issues one Certificate per Gateway hostname
 
 ### DNS records
 
-The control plane can publish every DNS record Loco needs, so no worker holds DNS credentials. Set `dns.enabled: true` in the control-plane values, and `externalDns.enabled: true` with your provider's [external-dns settings](https://github.com/kubernetes-sigs/external-dns/tree/master/charts/external-dns) to install external-dns beside the control plane:
+The control plane can publish every DNS record Loco needs, so no worker runs external-dns. Workers still solve their certificates' DNS-01 challenges with the [solver credentials](#configure-certificate-solvers). Set `dns.enabled: true` and `dns.domains` in the control-plane values, and `externalDns.enabled: true` with your provider's [external-dns settings](https://github.com/kubernetes-sigs/external-dns/tree/master/charts/external-dns) to install external-dns beside the control plane:
 
 ```yaml
 dns:
   enabled: true
+  domains: [example.com]
 externalDns:
   enabled: true
   provider:
@@ -120,14 +121,14 @@ externalDns:
   txtOwnerId: loco-control-plane
 ```
 
-The chart names the control plane's own hostnames, such as the API, the dashboard, the ingest and the registry hostname and each `gateway.extraListeners` hostname, in the `external-dns.kubernetes.io/hostname` annotation of the control-plane Gateway's Service, and refuses to render when `gateway.service.annotations` sets that annotation itself. Each worker's agent reports the public addresses in its Gateway's status, and the API writes an external-dns `DNSEndpoint` object in the control plane's namespace for each record the workers need:
+`dns.domains` lists the only domains the API publishes a worker's record under; it skips and logs any other name an agent reports. `externalDns.domainFilters` must list the same domains, and the chart refuses to render otherwise. The chart names the control plane's own hostnames, such as the API, the dashboard, the ingest and the registry hostname and each `gateway.extraListeners` hostname, in the `external-dns.kubernetes.io/hostname` annotation of the control-plane Gateway's Service, and refuses to render when `gateway.service.annotations` sets that annotation itself. Each worker's agent reports the public addresses in its Gateway's status, and every minute the API writes an external-dns `DNSEndpoint` object in the control plane's namespace for each record the workers need:
 
-- `*.<app domain>` points at the oldest worker that serves the app domain.
-- `*.s3.<region>.<app domain>` points at the region's oldest worker with the [bucket object store](#bucket-object-store).
+- `*.<app domain>` points at the first worker that serves the app domain.
+- `*.s3.<region>.<app domain>` points at the region's first worker when it runs the [bucket object store](#bucket-object-store).
 
-A gateway hostname, such as a cloud load balancer's, gets a CNAME; IP addresses get A and AAAA records. A worker publishes no record until its Gateway has an address. The API rewrites the objects every minute, so a worker's new domain, object store or address reaches DNS within a minute, and deletes the objects of a removed worker. When several workers serve one app domain, only the oldest gets its wildcard, so apps placed only on the others are unreachable at their app hostnames.
+"First" is the order in which deploys pick a region's worker, oldest first, among the workers that run applications on `LOCO_TARGET_PLATFORM`, are not paused or removed, and have sent a heartbeat within three heartbeat intervals. Deploys also skip a worker that reports itself unhealthy; the records stay on it, so one unhealthy heartbeat moves no record. Pausing or removing a worker, or its silence, moves its records to the next worker within a minute, and the apps and buckets still running on it lose their wildcard. A gateway hostname, such as a cloud load balancer's, gets a CNAME; IP addresses get A and AAAA records. Loopback, link-local, unspecified and multicast addresses get none. A worker publishes no record until its Gateway has an address. When the agent cannot read its Gateway, it reports the last address and domains it read. When several workers serve one app domain, only the first gets its wildcard, so apps placed only on the others are unreachable at their app hostnames.
 
-The external-dns the chart installs reads Services and `DNSEndpoint` objects, keeps ownership in TXT records and never deletes a record (`policy: upsert-only`). It leaves a record another owner holds unchanged. Before switching from another external-dns, keep its `txtOwnerId`, `txtPrefix` and `--txt-wildcard-replacement`, and add `--migrate-from-txt-owner=<old owner ID>` to `externalDns.extraArgs` to take over a second owner's records, or delete that owner's TXT records for the names Loco now publishes. Leave the A and CNAME records in place; deleting one drops its traffic until external-dns creates it again. Records of a removed worker or a removed app domain stay in the DNS zone until you delete them. Without `externalDns.enabled`, run your own external-dns with the `crd` and `service` sources and access to `DNSEndpoint` objects in the control plane's namespace. Without `dns.enabled`, point the records at the gateways yourself, as [Upgrade and verify](#upgrade-and-verify) describes.
+The external-dns the chart installs reads Services and `DNSEndpoint` objects and keeps ownership in TXT records. With `policy: sync` it deletes a record it owns once no source declares it, such as the A record a CNAME replaces or the wildcard of a domain no worker serves, and never changes or deletes a record another owner holds. Before switching from another external-dns, keep its `txtOwnerId`, `txtPrefix` and `--txt-wildcard-replacement`, and add `--migrate-from-txt-owner=<old owner ID>` to `externalDns.extraArgs` to take over a second owner's records, or delete that owner's TXT records for the names Loco now publishes. Leave the A and CNAME records in place; deleting one drops its traffic until external-dns creates it again. Without `externalDns.enabled`, run your own external-dns with the `crd` and `service` sources and access to `DNSEndpoint` objects in the control plane's namespace. Without `dns.enabled`, point the records at the gateways yourself, as [Upgrade and verify](#upgrade-and-verify) describes.
 
 ## Bootstrap Flux
 

@@ -477,7 +477,7 @@ func newDeps(
 	}
 	var dnsPublisher *dnsrecords.Publisher
 	if ac.DNS.Enabled() {
-		if dnsPublisher, err = newDNSPublisher(ac.DNS.Namespace, queries); err != nil {
+		if dnsPublisher, err = newDNSPublisher(ac, queries, clusterSilentAfter); err != nil {
 			return nil, err
 		}
 	}

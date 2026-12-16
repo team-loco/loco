@@ -14,6 +14,7 @@ tests:
   - it: names every hostname the gateway serves in the external-dns annotation
     set:
       dns.enabled: true
+      dns.domains: [region.test]
       obsProxy.ingest.hostname: obs.region.test
       gateway.extraListeners: [{hostname: auth.region.test, namespaces: [signin]}]
       gateway.service: {annotations: {cloud.example/lb-size: small}}
@@ -39,6 +40,7 @@ tests:
   - it: refuses a hand-typed hostname annotation with dns
     set:
       dns.enabled: true
+      dns.domains: [region.test]
       gateway.service: {annotations: {external-dns.kubernetes.io/hostname: api.region.test}}
     template: templates/gateway.yaml
     asserts:
@@ -48,6 +50,7 @@ tests:
   - it: turns on the API's DNS records in the release namespace with a token to reach Kubernetes
     set:
       dns.enabled: true
+      dns.domains: [region.test]
     template: templates/api-deployment.yaml
     asserts:
       - equal:
@@ -71,6 +74,7 @@ tests:
   - it: lets the API manage only DNSEndpoints in the release namespace
     set:
       dns.enabled: true
+      dns.domains: [region.test]
     template: templates/dns-records-rbac.yaml
     asserts:
       - hasDocuments:
@@ -99,15 +103,18 @@ tests:
   - it: refuses external-dns without the records it publishes
     set:
       externalDns.enabled: true
+      externalDns.domainFilters: [region.test]
     template: templates/dns-records-rbac.yaml
     asserts:
       - failedTemplate:
           errorPattern: externalDns.enabled needs dns.enabled
 
-  - it: installs external-dns reading Services and DNSEndpoints without deleting records
+  - it: installs external-dns reading Services and DNSEndpoints and syncing the records it owns
     set:
       dns.enabled: true
+      dns.domains: [region.test]
       externalDns.enabled: true
+      externalDns.domainFilters: [region.test]
       externalDns.provider.name: cloudflare
     template: charts/externalDns/templates/deployment.yaml
     asserts:
@@ -119,10 +126,42 @@ tests:
           content: --source=crd
       - contains:
           path: spec.template.spec.containers[0].args
-          content: --policy=upsert-only
+          content: --policy=sync
       - contains:
           path: spec.template.spec.containers[0].args
           content: --registry=txt
       - contains:
           path: spec.template.spec.containers[0].args
           content: --provider=cloudflare
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --domain-filter=region.test
+
+  - it: tells the API the domains its records may be under
+    set:
+      dns.enabled: true
+      dns.domains: [region.test, apps.test]
+    template: templates/api-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_DNS_DOMAINS, value: "region.test,apps.test"}
+
+  - it: requires the domains the records may be under
+    set:
+      dns.enabled: true
+    template: templates/api-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: dns.domains is required
+
+  - it: refuses external-dns filtering other domains than the records may use
+    set:
+      dns.enabled: true
+      dns.domains: [region.test]
+      externalDns.enabled: true
+      externalDns.domainFilters: [other.test]
+    template: templates/dns-records-rbac.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: externalDns.domainFilters must list the domains in dns.domains

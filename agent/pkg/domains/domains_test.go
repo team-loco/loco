@@ -240,3 +240,34 @@ func TestReadReportsNoAddressBeforeTheGatewayHasOne(t *testing.T) {
 		t.Fatalf("addresses = %v, want none", got.Addresses)
 	}
 }
+
+func TestServedKeepsADomainWhileItsCertificateRenews(t *testing.T) {
+	gateway := gatewayWith(bothListeners(readyListener, readyListener))
+	cert := certificate(metav1.ConditionTrue, "*."+testDomain)
+	scheme := runtime.NewScheme()
+	if err := gatewayv1.Install(scheme); err != nil {
+		t.Fatal(err)
+	}
+	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(gateway, cert).Build()
+	r := New(kube, Config{
+		Namespace: testNamespace, Gateway: testGateway, Certificates: []string{testCertificate},
+		Domains: []string{testDomain},
+	})
+	if got := served(t, r); !slices.Equal(got, []string{testDomain}) {
+		t.Fatalf("served = %v, want [%s] with a ready certificate", got, testDomain)
+	}
+	renewing := certificate(metav1.ConditionFalse, "*."+testDomain)
+	renewing.SetResourceVersion(cert.GetResourceVersion())
+	if err := kube.Update(t.Context(), renewing); err != nil {
+		t.Fatal(err)
+	}
+	if got := served(t, r); !slices.Equal(got, []string{testDomain}) {
+		t.Fatalf("served = %v, want [%s] while the certificate renews", got, testDomain)
+	}
+	if err := kube.Delete(t.Context(), renewing); err != nil {
+		t.Fatal(err)
+	}
+	if got := served(t, r); len(got) != 0 {
+		t.Fatalf("served = %v, want none once the certificate is gone", got)
+	}
+}

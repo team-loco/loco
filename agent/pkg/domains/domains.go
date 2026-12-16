@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -37,9 +38,15 @@ type Config struct {
 	Domains      []string
 }
 
+// Reporter reads what the Gateway serves. A name stays certified while its Certificate exists and lists it,
+// so a renewal that takes the Certificate out of Ready drops no domain.
 type Reporter struct {
 	reader client.Reader
 	config Config
+
+	mu        sync.Mutex
+	certified map[string]bool
+	last      Gateway
 }
 
 func NewReader(config *rest.Config) (client.Reader, error) {
@@ -55,7 +62,14 @@ func NewReader(config *rest.Config) (client.Reader, error) {
 }
 
 func New(reader client.Reader, config Config) *Reporter {
-	return &Reporter{reader: reader, config: config}
+	return &Reporter{reader: reader, config: config, certified: map[string]bool{}}
+}
+
+// Last returns what the latest successful Read returned.
+func (r *Reporter) Last() Gateway {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last
 }
 
 // Gateway is what the worker's Gateway serves: the app domains with ready listeners and certificates, and
@@ -67,11 +81,14 @@ type Gateway struct {
 
 // Read returns what the Gateway serves; a missing Gateway serves nothing.
 func (r *Reporter) Read(ctx context.Context) (Gateway, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	gateway := &gatewayv1.Gateway{}
 	key := client.ObjectKey{Namespace: r.config.Namespace, Name: r.config.Gateway}
 	err := r.reader.Get(ctx, key, gateway)
 	if apierrors.IsNotFound(err) {
-		return Gateway{}, nil
+		r.last = Gateway{}
+		return r.last, nil
 	}
 	if err != nil {
 		return Gateway{}, fmt.Errorf("get gateway %s: %w", key, err)
@@ -90,7 +107,8 @@ func (r *Reporter) Read(ctx context.Context) (Gateway, error) {
 			served = append(served, domain)
 		}
 	}
-	return Gateway{Domains: served, Addresses: publicAddresses(gateway)}, nil
+	r.last = Gateway{Domains: served, Addresses: publicAddresses(gateway)}
+	return r.last, nil
 }
 
 // publicAddresses returns the sorted IPs and hostnames in the Gateway's status; a named address is
@@ -124,14 +142,19 @@ func (r *Reporter) certifiedNames(ctx context.Context) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("get certificate %s: %w", key, err)
 		}
-		if !certificateIsReady(certificate) {
-			continue
-		}
 		names, _, err := unstructured.NestedStringSlice(certificate.Object, certificateSpec, certificateDNSNames)
 		if err != nil {
 			return nil, fmt.Errorf("read certificate %s dns names: %w", key, err)
 		}
-		certified = append(certified, names...)
+		ready := certificateIsReady(certificate)
+		for _, name := range names {
+			if ready {
+				r.certified[name] = true
+			}
+			if r.certified[name] {
+				certified = append(certified, name)
+			}
+		}
 	}
 	return certified, nil
 }

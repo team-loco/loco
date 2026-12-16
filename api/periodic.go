@@ -205,8 +205,8 @@ type alertsArgs struct{}
 
 func (alertsArgs) Kind() string { return "installation_alerts" }
 
-// newDNSPublisher returns the publisher of the DNS records into namespace.
-func newDNSPublisher(namespace string, queries genDb.Querier) (*dnsrecords.Publisher, error) {
+// newDNSPublisher returns the publisher of the DNS records of the clusters placements could reach.
+func newDNSPublisher(ac *APIConfig, queries genDb.Querier, silentAfter time.Duration) (*dnsrecords.Publisher, error) {
 	restConfig, err := kubeconfig.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("load the Kubernetes config for DNS records: %w", err)
@@ -215,5 +215,5 @@ func newDNSPublisher(namespace string, queries genDb.Querier) (*dnsrecords.Publi
 	if err != nil {
 		return nil, fmt.Errorf("create the DNS records client: %w", err)
 	}
-	return dnsrecords.NewPublisher(queries, kube, namespace), nil
+	return dnsrecords.NewPublisher(queries, kube, ac.DNS, silentAfter, ac.TargetPlatform), nil
 }

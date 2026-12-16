@@ -53,6 +53,7 @@ FOR UPDATE;
 SELECT workspace_id FROM resources WHERE id = $1;
 
 -- name: ListEligibleClusters :many
+-- ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains, object_store
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id

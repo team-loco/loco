@@ -1,6 +1,9 @@
 {{- if and .Values.externalDns.enabled (not .Values.dns.enabled) }}
 {{- fail "externalDns.enabled needs dns.enabled, which gives it the records to publish" }}
 {{- end }}
+{{- if and .Values.externalDns.enabled (ne (toJson .Values.externalDns.domainFilters) (toJson .Values.dns.domains)) }}
+{{- fail "externalDns.domainFilters must list the domains in dns.domains" }}
+{{- end }}
 {{- if .Values.dns.enabled }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

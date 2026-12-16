@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -22,7 +23,7 @@ var (
 )
 
 func testPublisher(kube client.Client) *Publisher {
-	return NewPublisher(nil, kube, testNamespace)
+	return NewPublisher(nil, kube, Config{Namespace: testNamespace, Domains: testAllowed}, time.Minute, "")
 }
 
 func fakeClient(objects ...client.Object) client.WithWatch {
@@ -85,25 +86,17 @@ func TestPublishWritesOneLabelledObjectPerName(t *testing.T) {
 	if result := publish(t, testPublisher(kube), appsRecord, aaaa, bucketRecord); result.applied != 2 {
 		t.Fatalf("applied %d objects, want 2", result.applied)
 	}
-	if got, want := endpointNames(
-		t,
-		kube,
-	), []string{
-		testAppsObject,
-		testBucketObject,
-	}; !slices.Equal(
-		got,
-		want,
-	) {
+	want := []string{testAppsObject, testBucketObject}
+	if got := endpointNames(t, kube); !slices.Equal(got, want) {
 		t.Fatalf("objects = %v, want %v", got, want)
 	}
 	endpoints := endpointsOf(t, kube, testAppsObject)
-	want := []any{
-		map[string]any{dnsNameField: testAppsWildcard, recordTypeField: "A", targetsField: []any{testIP}},
-		map[string]any{dnsNameField: testAppsWildcard, recordTypeField: "AAAA", targetsField: []any{testIPv6}},
+	wantEndpoints := []any{
+		map[string]any{dnsNameField: testAppsWildcard, recordTypeField: TypeA, targetsField: []any{testIP}},
+		map[string]any{dnsNameField: testAppsWildcard, recordTypeField: TypeAAAA, targetsField: []any{testIPv6}},
 	}
-	if !reflect.DeepEqual(endpoints, want) {
-		t.Fatalf("endpoints = %v, want %v", endpoints, want)
+	if !reflect.DeepEqual(endpoints, wantEndpoints) {
+		t.Fatalf("endpoints = %v, want %v", endpoints, wantEndpoints)
 	}
 }
 
@@ -125,7 +118,7 @@ func TestPublishChangesARecordsTypeInItsObject(t *testing.T) {
 		t.Fatalf("applied %d and deleted %d, want one update in place", result.applied, result.deleted)
 	}
 	want := []any{
-		map[string]any{dnsNameField: testAppsWildcard, recordTypeField: "CNAME", targetsField: []any{testHostname}},
+		map[string]any{dnsNameField: testAppsWildcard, recordTypeField: TypeCNAME, targetsField: []any{testHostname}},
 	}
 	if got := endpointsOf(t, kube, testAppsObject); !reflect.DeepEqual(got, want) {
 		t.Fatalf("endpoints = %v, want only the CNAME %v", got, want)
@@ -141,18 +134,9 @@ func TestPublishDeletesOnlyItsOwnObjectsNoRecordNeeds(t *testing.T) {
 	if result := publish(t, p, appsRecord); result.deleted != 1 {
 		t.Fatalf("deleted %d objects, want the bucket wildcard's", result.deleted)
 	}
-	if got, want := endpointNames(
-		t,
-		kube,
-	), []string{
-		"hand-made",
-		"someone-else",
-		testAppsObject,
-	}; !slices.Equal(
-		got,
-		want,
-	) {
-		t.Fatalf("objects = %v, want %v", got, want)
+	kept := []string{"hand-made", "someone-else", testAppsObject}
+	if got := endpointNames(t, kube); !slices.Equal(got, kept) {
+		t.Fatalf("objects = %v, want %v", got, kept)
 	}
 	if result := publish(t, p); result.deleted != 1 {
 		t.Fatalf("deleted %d objects with no records, want 1", result.deleted)
@@ -186,13 +170,24 @@ func TestPublishKeepsGoingPastAnObjectItCannotApply(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRejectsANamespaceKubernetesRefuses(t *testing.T) {
-	for _, namespace := range []string{"Loco", "loco_system", "-loco"} {
-		if err := (Config{Namespace: namespace}).Validate(); !errors.Is(err, errInvalidNamespace) {
-			t.Errorf("Validate(%q) = %v, want %v", namespace, err, errInvalidNamespace)
-		}
+func TestConfigValidateRejectsWhatKubernetesOrDNSWouldRefuse(t *testing.T) {
+	cases := map[string]struct {
+		config Config
+		want   error
+	}{
+		"uppercase namespace":  {Config{Namespace: "Loco", Domains: testAllowed}, errInvalidNamespace},
+		"underscore namespace": {Config{Namespace: "loco_system", Domains: testAllowed}, errInvalidNamespace},
+		"no domains":           {Config{Namespace: testNamespace}, errNoDomains},
+		"malformed domain":     {Config{Namespace: testNamespace, Domains: []string{"apps..test"}}, errInvalidDomain},
 	}
-	if err := (Config{Namespace: testNamespace}).Validate(); err != nil {
-		t.Fatalf("Validate(%q) = %v", testNamespace, err)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := tc.config.Validate(); !errors.Is(err, tc.want) {
+				t.Fatalf("Validate() = %v, want %v", err, tc.want)
+			}
+		})
+	}
+	if err := (Config{Namespace: testNamespace, Domains: []string{"Apps.Test."}}).Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
 	}
 }
