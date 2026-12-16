@@ -17026,6 +17026,12 @@
             "title": "system_retention_days",
             "format": "int32",
             "description": "system_retention_days is how many days the installation scope keeps each signal."
+          },
+          "bucketMaxSizeBytes": {
+            "type": "string",
+            "title": "bucket_max_size_bytes",
+            "format": "int64",
+            "description": "bucket_max_size_bytes is the most bytes a bucket may store: the limit of a bucket that sets\n none, and the highest limit one may set."
           }
         },
         "title": "GetConfigResponse",
@@ -24309,6 +24315,12 @@
             "type": "string",
             "title": "environment_id",
             "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid",
+            "description": "resource_id lists only that resource and needs read on it; without it the call lists every\n resource and needs read on the workspace. With it, only variables that reference nothing\n outside the resource are listed, and used_by stays empty."
           }
         },
         "title": "ListResourceOutputsRequest",
@@ -24328,7 +24340,7 @@
         },
         "title": "ListResourceOutputsResponse",
         "additionalProperties": false,
-        "description": "ListResourceOutputsResponse lists every resource of the workspace by slug."
+        "description": "ListResourceOutputsResponse lists every resource of the workspace by slug, or only the one\n resource_id names."
       },
       "loco.resource.v1.ListWorkspaceResourcesRequest": {
         "type": "object",
@@ -25656,7 +25668,7 @@
             ],
             "title": "bucket_max_size_bytes",
             "format": "int64",
-            "description": "bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against\n revision like regions.\nint64.gt = 0\n"
+            "description": "bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against\n revision like regions; 0 clears the bucket's own limit, so the platform's applies.\nint64.gte = 0\n"
           }
         },
         "title": "UpdateResourceRequest",

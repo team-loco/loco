@@ -1,4 +1,3 @@
-import type { BucketSpec } from "@gen/loco/deployment/v1/bucket_pb";
 import {
 	DeploymentStatus,
 	DeploymentTrigger,
@@ -32,11 +31,6 @@ export function getServiceSpec(deployment: Deployment): ServiceDeploymentSpec | 
 export function getJobSpec(deployment: Deployment): JobDeploymentSpec | undefined {
 	const spec = deployment.spec?.spec;
 	return spec?.case === "job" ? spec.value : undefined;
-}
-
-export function getBucketSpec(deployment: Deployment): BucketSpec | undefined {
-	const spec = deployment.spec?.spec;
-	return spec?.case === "bucket" ? spec.value : undefined;
 }
 
 /** The sizing of a region of a service or job spec; without a region, the first region's. */

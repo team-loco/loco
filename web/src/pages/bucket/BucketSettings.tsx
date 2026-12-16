@@ -63,19 +63,19 @@ function holdsMoreThan(stored: number | undefined, limit: bigint | null): boolea
 	return stored !== undefined && limit !== null && stored > Number(limit);
 }
 
-/** What is wrong with the size limit text, or null; a limit that was set can be changed but not removed. */
+/** What is wrong with the size limit text, or null; an empty field removes the bucket's own limit. */
 function sizeProblem(text: string): string | null {
 	const typed = text.trim();
-	if (typed === "") return "A limit can't be removed here. Set another size, or remove it with loco.yaml.";
-	return parseMaxSize(typed) === null ? "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti." : null;
+	return typed === "" || parseMaxSize(typed) !== null
+		? null
+		: "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.";
 }
 
-function limitHint(own: string, effective: bigint | undefined, state: { loading: boolean; failed: boolean }): string {
-	if (own !== "") return "Such as 500Mi, 10Gi or 2Ti.";
-	if (state.loading) return "Checking the platform's limit.";
-	if (state.failed) return "Couldn't read the platform's limit.";
+function limitHint(own: string, effective: bigint | undefined, loading: boolean): string {
+	if (own !== "") return "Such as 500Mi, 10Gi or 2Ti. Empty the field to use the platform's limit.";
+	if (loading) return "Checking the platform's limit.";
 	return effective === undefined
-		? "Such as 500Mi, 10Gi or 2Ti. The bucket has no limit of its own."
+		? "Couldn't read the platform's limit."
 		: `The bucket has no limit of its own; the platform's limit of ${formatBinary(Number(effective))} applies.`;
 }
 
@@ -133,8 +133,8 @@ export function BucketSettingsView({
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
-	// What saving does to the objects stored now: rules that delete sooner, and a limit below what is stored.
-	const newLimit = sizeEdited ? typedBytes : null;
+	// The limit in force once saved: the typed one, or the platform's when the field is emptied.
+	const newLimit = sizeEdited ? (typedBytes ?? storage.platformLimitBytes ?? null) : null;
 	const deletions =
 		rulesEdited && rulesProblem === null
 			? deletesSooner(configuredBucket(resource, environmentId)?.expiryRules ?? [], form.rules)
@@ -163,7 +163,7 @@ export function BucketSettingsView({
 							environmentId,
 							revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
 							...(rulesEdited ? { bucketExpiryRules: { rules: rulesToSpec(form.rules) } } : {}),
-							...(newLimit === null ? {} : { bucketMaxSizeBytes: newLimit }),
+							...(sizeEdited ? { bucketMaxSizeBytes: typedBytes ?? 0n } : {}),
 						}
 					: {}),
 			});
@@ -199,10 +199,7 @@ export function BucketSettingsView({
 					>
 						<Field
 							label="Limit"
-							hint={limitHint(base.maxSize, storage.limitBytes, {
-								loading: storage.limitLoading,
-								failed: storage.limitFailed,
-							})}
+							hint={limitHint(base.maxSize, storage.limitBytes, storage.limitLoading)}
 							error={sizeError}
 						>
 							<Input

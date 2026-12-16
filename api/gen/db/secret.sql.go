@@ -99,6 +99,68 @@ func (q *Queries) GetEnvironmentKey(ctx context.Context, environmentID uuid.UUID
 	return i, err
 }
 
+const getEnvironmentTarget = `-- name: GetEnvironmentTarget :one
+SELECT r.id, r.slug, r.type,
+       d.spec AS deployment_spec,
+       d.secret_env AS secret_env,
+       dom.domain AS domain,
+       dom.app_domain AS app_domain,
+       b.bucket_name AS bucket_name,
+       b.access_key_id AS bucket_access_key_id,
+       b.keys_created_at AS bucket_keys_created_at
+FROM resources r
+LEFT JOIN LATERAL (
+    SELECT dd.spec, dd.secret_env FROM deployments dd
+    WHERE dd.resource_id = r.id AND dd.environment_id = $1 AND dd.status <> 'canceled'
+    ORDER BY dd.created_at DESC, dd.id DESC
+    LIMIT 1
+) d ON true
+LEFT JOIN resource_domains dom
+    ON dom.resource_id = r.id AND dom.environment_id = $1
+LEFT JOIN buckets b
+    ON b.resource_id = r.id AND b.environment_id = $1
+WHERE r.id = $2 AND r.workspace_id = $3
+`
+
+type GetEnvironmentTargetParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	ResourceID    uuid.UUID `json:"resourceId"`
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+}
+
+type GetEnvironmentTargetRow struct {
+	ID                  uuid.UUID         `json:"id"`
+	Slug                string            `json:"slug"`
+	Type                ResourceType      `json:"type"`
+	DeploymentSpec      []byte            `json:"deploymentSpec"`
+	SecretEnv           map[string]string `json:"secretEnv"`
+	Domain              *string           `json:"domain"`
+	AppDomain           *string           `json:"appDomain"`
+	BucketName          *string           `json:"bucketName"`
+	BucketAccessKeyID   *string           `json:"bucketAccessKeyId"`
+	BucketKeysCreatedAt *time.Time        `json:"bucketKeysCreatedAt"`
+}
+
+// One resource of the workspace with what references to it read in the environment, as
+// ListEnvironmentTargets reads each one.
+func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTargetParams) (GetEnvironmentTargetRow, error) {
+	row := q.db.QueryRow(ctx, getEnvironmentTarget, arg.EnvironmentID, arg.ResourceID, arg.WorkspaceID)
+	var i GetEnvironmentTargetRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Type,
+		&i.DeploymentSpec,
+		&i.SecretEnv,
+		&i.Domain,
+		&i.AppDomain,
+		&i.BucketName,
+		&i.BucketAccessKeyID,
+		&i.BucketKeysCreatedAt,
+	)
+	return i, err
+}
+
 const insertEnvironmentKey = `-- name: InsertEnvironmentKey :one
 INSERT INTO environment_keys (environment_id, provider, kek_id, wrapped_dek, format_version)
 VALUES ($1, $2, $3, $4, $5)

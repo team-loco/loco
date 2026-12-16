@@ -10,6 +10,7 @@ stdout 'Address:  https://uploads-1a2b3c4d\.s3\.us-ca-1\.apps\.loco\.test'
 stdout 'Max size: 10Gi'
 stdout 'Expiry:   tmp/ after 7 days, every object after 365 days'
 
+# the outputs come from the bucket alone, which read on the bucket is enough for.
 exec loco resource outputs uploads
 stdout '^S3_ENDPOINT=https://s3\.us-ca-1\.apps\.loco\.test$'
 stdout '^S3_REGION=us-ca-1$'
@@ -18,6 +19,11 @@ stdout '^S3_ACCESS_KEY_ID=AKFAKEBUCKETKEY00001$'
 stdout '^S3_SECRET_ACCESS_KEY=$'
 stderr '^S3_SECRET_ACCESS_KEY is hidden; pass --reveal to print it\.$'
 ! fakeapi bucket-revealed
+
+# a resource the environment does not hold says so instead of printing nothing.
+fakeapi resource web
+! exec loco resource outputs web
+stderr '(?i)web is not in environment production'
 
 exec loco resource outputs uploads --reveal
 stdout '^S3_SECRET_ACCESS_KEY=fake-bucket-revealed-value-000000000000$'

@@ -95,10 +95,10 @@ export function BucketPage({
 	});
 	const outputsQuery = useQuery(
 		listResourceOutputs,
-		{ environmentId: envId },
+		{ environmentId: envId, resourceId: resource.id },
 		{ enabled: environmentId !== undefined },
 	);
-	const mine = outputsQuery.data?.resources.find((r) => r.resourceId === resource.id);
+	const mine = outputsQuery.data?.resources[0];
 
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resource.id);

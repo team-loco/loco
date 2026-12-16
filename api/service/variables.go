@@ -48,6 +48,12 @@ func listEnvironmentTargets(
 	if err != nil {
 		return nil, fmt.Errorf("list environment targets: %w", err)
 	}
+	return environmentTargets(rows)
+}
+
+// environmentTargets decodes the rows ListEnvironmentTargets returns, leaving out the buckets the
+// environment has no address for.
+func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTarget, error) {
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
 		unaddressed := row.BucketName == nil || row.AppDomain == nil

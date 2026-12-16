@@ -191,6 +191,9 @@ type Querier interface {
 	GetEnrolledClusterByKey(ctx context.Context, clusterKey *uuid.UUID) (GetEnrolledClusterByKeyRow, error)
 	GetEnvironmentByID(ctx context.Context, id uuid.UUID) (Environment, error)
 	GetEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
+	// One resource of the workspace with what references to it read in the environment, as
+	// ListEnvironmentTargets reads each one.
+	GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTargetParams) (GetEnvironmentTargetRow, error)
 	GetEventStreamPosition(ctx context.Context) (int64, error)
 	GetGitHubInstallation(ctx context.Context, arg GetGitHubInstallationParams) (GithubInstallation, error)
 	GetGitHubInstallationForAccount(ctx context.Context, arg GetGitHubInstallationForAccountParams) (int64, error)

@@ -541,8 +541,8 @@ message UpdateResourceRequest {
   // revision like regions. A bucket's region never changes.
   optional BucketExpiryRules bucket_expiry_rules = 10;
   // bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
-  // revision like regions.
-  optional int64 bucket_max_size_bytes = 11 [(buf.validate.field).int64.gt = 0];
+  // revision like regions; 0 clears the bucket's own limit, so the platform's applies.
+  optional int64 bucket_max_size_bytes = 11 [(buf.validate.field).int64.gte = 0];
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.
@@ -746,6 +746,13 @@ message GetResourceEnvResponse {
 // ListResourceOutputsRequest names the environment whose resource outputs to list.
 message ListResourceOutputsRequest {
   string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  // resource_id lists only that resource and needs read on it; without it the call lists every
+  // resource and needs read on the workspace. With it, only variables that reference nothing
+  // outside the resource are listed, and used_by stays empty.
+  string resource_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 // ResourceOutput is one value another resource can refer to as ${{ resource.KEY }}.
@@ -777,7 +784,8 @@ message ResourceOutputs {
   optional google.protobuf.Timestamp keys_created_at = 5;
 }
 
-// ListResourceOutputsResponse lists every resource of the workspace by slug.
+// ListResourceOutputsResponse lists every resource of the workspace by slug, or only the one
+// resource_id names.
 message ListResourceOutputsResponse {
   repeated ResourceOutputs resources = 1;
 }
