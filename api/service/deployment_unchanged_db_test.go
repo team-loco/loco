@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -15,11 +16,11 @@ const (
 		`"memory":"64Mi","minReplicas":1,"maxReplicas":1}}}`
 )
 
-// deployRunning deploys a build of testImageDigest and reports its placement running and deployed.
+// deployRunning deploys a build of testImageDigest serving port 8080 and reports its placement running and deployed.
 func (f *buildFixture) deployRunning(t *testing.T) uuid.UUID {
 	t.Helper()
 	buildID := f.queued(t)
-	id := deployBuild(t, f, buildID)
+	id := deployBuildWith(t, f, buildID, sameRegionSpec)
 	f.succeedWith(t, buildID, testImageDigest)
 	p := f.placement(t, f.clusterID)
 	f.agentServer().recordStatus(f.ctx, f.clusterID, 0, &agentv1.PlacementStatus{
@@ -45,6 +46,7 @@ func deployBuildWith(t *testing.T, f *buildFixture, buildID, resourceSpec string
 	seedDeployment(t, f.deployFixture, resourceSpec)
 	response, err := deployService(t, f.deployFixture, &deploymentv1.ServiceDeploymentSpec{
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID},
+		Port:  new(int32(8080)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +98,7 @@ func TestADeployOfTheRunningImageRollsOutNothing(t *testing.T) {
 	revision := f.placement(t, f.clusterID).DesiredRevision
 
 	buildID := f.queued(t)
-	next := deployBuild(t, f, buildID)
+	next := deployBuildWith(t, f, buildID, sameRegionSpec)
 	f.succeedWith(t, buildID, testImageDigest)
 
 	requireKeptRunning(t, f, running, next, revision)
@@ -117,9 +119,95 @@ func TestADeployOfAnAlreadyBuiltRunningImageRollsOutNothing(t *testing.T) {
 
 	buildID := f.queued(t)
 	f.succeedWith(t, buildID, testImageDigest)
-	next := deployBuild(t, f, buildID)
+	next := deployBuildWith(t, f, buildID, sameRegionSpec)
 
 	requireKeptRunning(t, f, running, next, revision)
+}
+
+// readSecret makes every deployment and placement of the fixture's service read secret TOKEN,
+// placed an hour ago.
+func readSecret(t *testing.T, f *buildFixture) {
+	t.Helper()
+	f.exec(t, `UPDATE deployment_requests SET secret_env = '{"TOKEN":"${{ secrets.TOKEN }}"}' WHERE resource_id = $1`)
+	f.exec(
+		t,
+		`UPDATE placements SET secret_env = '{"TOKEN":"${{ secrets.TOKEN }}"}', placed_at = now() - interval '1 hour'
+		WHERE resource_id = $1`,
+	)
+}
+
+// setSecret stores secret TOKEN in the fixture's environment, last changed the given interval ago.
+func setSecret(t *testing.T, f *buildFixture, ago string) {
+	t.Helper()
+	const insert = `INSERT INTO secrets (environment_id, name, nonce, ciphertext, created_by_audit_id,
+	    updated_by_audit_id, updated_at)
+	SELECT environment_id, 'TOKEN', '\x00', '\x00', requested_by_audit_id, requested_by_audit_id, now() - $2::interval
+	FROM deployment_requests WHERE resource_id = $1 LIMIT 1`
+	if _, err := f.pool.Exec(f.ctx, insert, f.resourceID, ago); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *buildFixture) exec(t *testing.T, statement string) {
+	t.Helper()
+	if _, err := f.pool.Exec(f.ctx, statement, f.resourceID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addDomain gives the fixture's service a public hostname in its environment.
+func addDomain(t *testing.T, f *buildFixture) {
+	t.Helper()
+	f.exec(t, `INSERT INTO resource_domains (resource_id, environment_id, domain, domain_source, subdomain_label,
+		app_domain) SELECT resource_id, environment_id, 'svc.onloco.test', 'app', 'svc', 'onloco.test'
+		FROM resource_environments WHERE resource_id = $1`)
+}
+
+func TestADeployKeepsTheRegionWhenNothingItRunsChanged(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		before func(t *testing.T, f *buildFixture)
+	}{
+		{
+			name: "a push",
+			before: func(t *testing.T, f *buildFixture) {
+				t.Helper()
+				f.exec(t, `UPDATE deployment_requests SET trigger = 'push'
+					WHERE id = (SELECT id FROM deployment_requests WHERE resource_id = $1 ORDER BY created_at DESC LIMIT 1)`)
+			},
+		},
+		{
+			name: "a secret it reads that did not change",
+			before: func(t *testing.T, f *buildFixture) {
+				t.Helper()
+				readSecret(t, f)
+				setSecret(t, f, "2 hours")
+			},
+		},
+		{
+			name: "a secret that changed before the region restarted",
+			before: func(t *testing.T, f *buildFixture) {
+				t.Helper()
+				readSecret(t, f)
+				setSecret(t, f, "30 minutes")
+				f.exec(t, `UPDATE placements SET restarted_at = now() - interval '10 minutes' WHERE resource_id = $1`)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newBuildFixture(t)
+			running := f.deployRunning(t)
+			revision := f.placement(t, f.clusterID).DesiredRevision
+			buildID := f.queued(t)
+			next := deployBuildWith(t, f, buildID, sameRegionSpec)
+			tc.before(t, f)
+			f.succeedWith(t, buildID, testImageDigest)
+
+			requireKeptRunning(t, f, running, next, revision)
+		})
+	}
 }
 
 func TestADeployRollsOutWhenTheRegionWouldChange(t *testing.T) {
@@ -128,48 +216,42 @@ func TestADeployRollsOutWhenTheRegionWouldChange(t *testing.T) {
 		name   string
 		digest string
 		spec   string
-		before func(t *testing.T, f *buildFixture, running uuid.UUID)
+		before func(t *testing.T, f *buildFixture)
 	}{
 		{name: "another image", digest: otherImageDigest, spec: sameRegionSpec},
 		{name: "another configuration", digest: testImageDigest, spec: largerRegionSpec},
+		{name: "a new domain", digest: testImageDigest, spec: sameRegionSpec, before: addDomain},
 		{
 			name: "a failed rollout", digest: testImageDigest, spec: sameRegionSpec,
-			before: func(t *testing.T, f *buildFixture, _ uuid.UUID) {
+			before: func(t *testing.T, f *buildFixture) {
 				t.Helper()
-				const failed = `UPDATE placements SET status = 'failed' WHERE resource_id = $1`
-				if _, err := f.pool.Exec(f.ctx, failed, f.resourceID); err != nil {
-					t.Fatal(err)
-				}
+				f.exec(t, `UPDATE placements SET status = 'failed' WHERE resource_id = $1`)
+			},
+		},
+		{
+			name: "a rollout not yet deployed", digest: testImageDigest, spec: sameRegionSpec,
+			before: func(t *testing.T, f *buildFixture) {
+				t.Helper()
+				f.exec(t, `UPDATE placements SET deployed = false WHERE resource_id = $1`)
 			},
 		},
 		{
 			name: "a secret changed since the placement", digest: testImageDigest, spec: sameRegionSpec,
-			before: func(t *testing.T, f *buildFixture, running uuid.UUID) {
+			before: func(t *testing.T, f *buildFixture) {
 				t.Helper()
-				readSecret := `UPDATE deployment_requests SET secret_env = '{"TOKEN":"${{ secrets.TOKEN }}"}'
-				WHERE resource_id = $1`
-				if _, err := f.pool.Exec(f.ctx, readSecret, f.resourceID); err != nil {
-					t.Fatal(err)
-				}
-				//nolint:gosec // a placeholder ciphertext, not a credential
-				const setSecret = `INSERT INTO secrets (environment_id, name, nonce, ciphertext, created_by_audit_id,
-				    updated_by_audit_id, updated_at)
-				SELECT $1, 'TOKEN', '\x00', '\x00', requested_by_audit_id, requested_by_audit_id, clock_timestamp()
-				FROM deployment_requests WHERE id = $2`
-				if _, err := f.pool.Exec(f.ctx, setSecret, f.envID, running); err != nil {
-					t.Fatal(err)
-				}
+				readSecret(t, f)
+				setSecret(t, f, "30 minutes")
 			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newBuildFixture(t)
-			running := f.deployRunning(t)
+			f.deployRunning(t)
 			buildID := f.queued(t)
 			next := deployBuildWith(t, f, buildID, tc.spec)
 			if tc.before != nil {
-				tc.before(t, f, running)
+				tc.before(t, f)
 			}
 			f.succeedWith(t, buildID, tc.digest)
 
@@ -180,6 +262,85 @@ func TestADeployRollsOutWhenTheRegionWouldChange(t *testing.T) {
 				t.Fatalf("next deployment status = %s", got)
 			}
 		})
+	}
+}
+
+func TestADeployOfAnAlreadyBuiltImageRollsOutANewDomain(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	f.deployRunning(t)
+	buildID := f.queued(t)
+	f.succeedWith(t, buildID, testImageDigest)
+	addDomain(t, f)
+	next := deployBuildWith(t, f, buildID, sameRegionSpec)
+
+	if p := f.placement(t, f.clusterID); p.DeploymentID == nil || *p.DeploymentID != next {
+		t.Fatalf("placement deployment = %v, want %s", p.DeploymentID, next)
+	}
+}
+
+func TestADeployRollsOutOnlyTheRegionsItChanges(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	dbtest.SeedRegion(t, f.pool, otherRegion)
+	if _, err := f.pool.Exec(f.ctx, `UPDATE clusters SET region = $2, is_default = false WHERE id = $1`,
+		f.otherCluster, otherRegion); err != nil {
+		t.Fatal(err)
+	}
+	const twoRegions = `{"routing":{"port":8080},"regions":{` +
+		`"us-ca-1":{"enabled":true,"cpu":"100m","memory":"64Mi","minReplicas":1,"maxReplicas":1},` +
+		`"us-va-1":{"enabled":true,"cpu":"100m","memory":"64Mi","minReplicas":1,"maxReplicas":1}}}`
+	deploy := func(buildID string) uuid.UUID {
+		t.Helper()
+		seedDeployment(t, f.deployFixture, twoRegions)
+		response, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+			ResourceId:    f.resourceID.String(),
+			Regions:       []string{testRegion, otherRegion},
+			EnvironmentId: f.envID.String(),
+			Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{
+				Service: &deploymentv1.ServiceDeploymentSpec{
+					Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID},
+				},
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return uuid.MustParse(response.GetDeploymentId())
+	}
+	first := f.queued(t)
+	running := deploy(first)
+	f.succeedWith(t, first, testImageDigest)
+	for _, cluster := range []uuid.UUID{f.clusterID, f.otherCluster} {
+		p := f.placement(t, cluster)
+		f.agentServer().recordStatus(f.ctx, cluster, 0, &agentv1.PlacementStatus{
+			PlacementId:      p.ID.String(),
+			ObservedRevision: p.DesiredRevision,
+			Available:        true,
+			Healthy:          true,
+			Deployed:         true,
+		})
+	}
+	if _, err := f.pool.Exec(f.ctx, `UPDATE placements SET status = 'failed' WHERE cluster_id = $1`,
+		f.otherCluster); err != nil {
+		t.Fatal(err)
+	}
+	keptRevision := f.placement(t, f.clusterID).DesiredRevision
+
+	second := f.queued(t)
+	next := deploy(second)
+	f.succeedWith(t, second, testImageDigest)
+
+	kept := f.placement(t, f.clusterID)
+	if kept.DeploymentID == nil || *kept.DeploymentID != running || kept.DesiredRevision != keptRevision {
+		t.Fatalf("unchanged region placement = %v at %d, want %s at %d",
+			kept.DeploymentID, kept.DesiredRevision, running, keptRevision)
+	}
+	if moved := f.placement(t, f.otherCluster); moved.DeploymentID == nil || *moved.DeploymentID != next {
+		t.Fatalf("failed region placement = %v, want %s", moved.DeploymentID, next)
+	}
+	if got := f.deploymentStatus(t, next); got != genDb.DeploymentStatusDeploying {
+		t.Fatalf("next deployment status = %s", got)
 	}
 }
 

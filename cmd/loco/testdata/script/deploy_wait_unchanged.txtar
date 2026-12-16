@@ -5,7 +5,8 @@ fakeapi deployment dep-web superseded superseded-by=dep-running
 cd app
 exec loco deploy --yes --wait
 stdout '^No config changes\. Environment revision 7 matches loco\.yaml\.\nBuilding web anyway; a service whose image is unchanged keeps running\.$'
-stdout '^us-ca-1: unchanged\nDeployment dep-web for web in us-ca-1 is unchanged; deployment dep-running already runs it\.$'
+stdout '^us-ca-1: Unchanged: deployment dep-running already runs this image and configuration, so nothing rolled out\nus-ca-1: unchanged\nDeployment dep-web for web in us-ca-1 is unchanged; deployment dep-running already runs it\.$'
+! stdout 'Starting'
 fakeapi applied 7
 
 -- home/.loco/credentials.json --

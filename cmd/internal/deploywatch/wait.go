@@ -112,8 +112,9 @@ func keptRunning(deployment *deploymentv1.Deployment) string {
 // unchanged is whether the API left the region to the deployment that already ran the same image
 // and configuration: it is superseded without ever starting, which no replacement after a rollout does.
 func unchanged(placement *deploymentv1.DeploymentPlacement) bool {
-	return placement.GetStatus() == deploymentv1.PlacementStatus_PLACEMENT_STATUS_SUPERSEDED &&
-		placement.GetStartedAt() == nil && placement.GetSupersededBy() != ""
+	endedUnstarted := placement.GetStatus() == deploymentv1.PlacementStatus_PLACEMENT_STATUS_SUPERSEDED &&
+		placement.GetStartedAt() == nil
+	return endedUnstarted && placement.GetSupersededBy() != ""
 }
 
 // supersededBy is the newer deployment that replaced one of the deployment's regions, if any.

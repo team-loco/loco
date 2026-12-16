@@ -104,14 +104,16 @@ func createDeployment(
 		return uuid.UUID{}, fmt.Errorf("failed to create deployment: %w", err)
 	}
 
-	built, skipsUnchanged, err := builtDeploy(ctx, qtx, deploymentID, params.Trigger, pendingBuild)
-	if err != nil {
-		return uuid.Nil, err
-	}
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
+	// A deploy of a build that already succeeded skips the regions it would not change, as one waiting for its build does.
+	skipsUnchanged := pendingBuild.Status == genDb.BuildStatusSucceeded && rollsOutOnlyChanges(params.Trigger)
+	next := candidate{
+		deploymentID: deploymentID, resourceID: params.ResourceID, environmentID: params.EnvironmentID,
+		trigger: params.Trigger, secretEnv: d.resolved.Secret, spec: spec, render: d.render,
+	}
 	for _, target := range d.targets {
 		if skipsUnchanged {
-			kept, keepErr := keepUnchanged(ctx, qtx, built, d.resourceType(), target, pendingBuild)
+			kept, keepErr := keepUnchanged(ctx, qtx, next, target)
 			if keepErr != nil {
 				return uuid.Nil, keepErr
 			}
@@ -164,7 +166,8 @@ func createDeployment(
 		return uuid.UUID{}, supersedeErr
 	}
 	if skipsUnchanged {
-		if _, timesErr := finishDeploymentTransition(ctx, qtx, built); timesErr != nil {
+		created := genDb.Deployment{ID: deploymentID, Status: genDb.DeploymentStatusDeploying}
+		if _, timesErr := finishDeploymentTransition(ctx, qtx, created); timesErr != nil {
 			return uuid.Nil, timesErr
 		}
 	}
@@ -195,25 +198,6 @@ func createDeployment(
 	return deploymentID, nil
 }
 
-// builtDeploy reads a deploy of a build that already succeeded, which skips the regions that run
-// it unchanged as a deploy waiting for its build does, and reports whether the deployment is one.
-func builtDeploy(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	deploymentID uuid.UUID,
-	trigger genDb.DeploymentTrigger,
-	build genDb.Build,
-) (genDb.Deployment, bool, error) {
-	if build.Status != genDb.BuildStatusSucceeded || !rollsOutOnlyChanges(trigger) {
-		return genDb.Deployment{}, false, nil
-	}
-	deployment, err := qtx.GetDeploymentByID(ctx, deploymentID)
-	if err != nil {
-		return genDb.Deployment{}, false, fmt.Errorf("read created deployment: %w", err)
-	}
-	return deployment, true, nil
-}
-
 // reserveBuildRegion holds the target region for a deployment that waits for its build and ends the
 // deployments it displaces there.
 func reserveBuildRegion(
@@ -239,25 +223,18 @@ func reserveBuildRegion(
 	return finishDisplaced(ctx, qtx, previous, &deploymentID)
 }
 
-// keepUnchanged leaves the target region to the deployment that already runs the deployment's
-// image and configuration there, and reports whether it did.
-func keepUnchanged(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	deployment genDb.Deployment,
-	resourceType genDb.ResourceType,
-	target placementTarget,
-	build genDb.Build,
-) (bool, error) {
-	running, unchanged, err := runningUnchanged(ctx, qtx, deployment, resourceType, target, build)
-	if err != nil || !unchanged {
+// keepUnchanged leaves the target region to the deployment that already runs what the candidate
+// would place there, and reports whether it did.
+func keepUnchanged(ctx context.Context, qtx *genDb.Queries, next candidate, target placementTarget) (bool, error) {
+	running, kept, err := next.keptBy(ctx, qtx, target)
+	if err != nil || !kept {
 		return false, err
 	}
-	reserveErr := reserveBuildRegion(ctx, qtx, deployment.ID, deployment.ResourceID, deployment.EnvironmentID, target)
+	reserveErr := reserveBuildRegion(ctx, qtx, next.deploymentID, next.resourceID, next.environmentID, target)
 	if reserveErr != nil {
 		return false, reserveErr
 	}
-	return true, keepRunning(ctx, qtx, deployment.ID, target, running)
+	return true, keepRunning(ctx, qtx, next.deploymentID, target, running)
 }
 
 func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
@@ -279,13 +256,6 @@ func (d newDeployment) build() *deploymentv1.BuildSource {
 		return d.job.GetBuild()
 	}
 	return d.service.GetBuild()
-}
-
-func (d newDeployment) resourceType() genDb.ResourceType {
-	if d.job != nil {
-		return genDb.ResourceTypeJob
-	}
-	return genDb.ResourceTypeService
 }
 
 func (d newDeployment) platform() string {

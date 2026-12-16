@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,7 +18,6 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
-	"google.golang.org/protobuf/proto"
 )
 
 // FinishBuildDeployments records failed or canceled builds.
@@ -168,16 +168,21 @@ func placeBuiltDeployment(
 	}
 	image := buildImage(build)
 	deploymentBuild(spec).Image = image
+	next := candidate{
+		deploymentID: deployment.ID, resourceID: deployment.ResourceID, environmentID: deployment.EnvironmentID,
+		trigger: deployment.Trigger, secretEnv: deployment.SecretEnv,
+		spec: withPlainEnv(spec, deployment.PlainEnv), render: render.payload,
+	}
 	for _, placement := range placements {
 		if placement.Status != genDb.PlacementStatusPending {
 			continue
 		}
 		target := placementTarget{region: placement.Region, clusterID: placement.ClusterID}
-		running, unchanged, err := runningUnchanged(ctx, qtx, deployment, resource.Type, target, build)
+		running, kept, err := next.keptBy(ctx, qtx, target)
 		if err != nil {
 			return err
 		}
-		if unchanged {
+		if kept {
 			if err := keepRunning(ctx, qtx, deployment.ID, target, running); err != nil {
 				return err
 			}
@@ -196,23 +201,28 @@ func placeBuiltDeployment(
 	})
 }
 
-// runningUnchanged returns the deployment a region runs when a deploy or push would roll out
-// nothing new there: the region is running and fully deployed, its deployment has the build's
-// image digest, the same spec apart from the build and the same variables, and no secret it reads
-// changed since it was placed or restarted. Rollbacks, redeploys and scales always roll out.
-func runningUnchanged(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	deployment genDb.Deployment,
-	resourceType genDb.ResourceType,
-	target placementTarget,
-	build genDb.Build,
-) (uuid.UUID, bool, error) {
-	if !rollsOutOnlyChanges(deployment.Trigger) || build.ImageDigest == nil {
+// candidate is a deployment a deploy or push is about to place in a region: render produces its
+// placement payload from spec, which carries the built image and the resolved plain variables.
+type candidate struct {
+	deploymentID  uuid.UUID
+	resourceID    uuid.UUID
+	environmentID uuid.UUID
+	trigger       genDb.DeploymentTrigger
+	secretEnv     map[string]string
+	spec          *deploymentv1.DeploymentSpec
+	render        func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
+}
+
+// keptBy returns the deployment the target region runs when placing the candidate there would
+// change nothing: the region runs a settled deployment, the candidate renders the payload the
+// cluster already has, reads the same secret variables, and no secret they read changed since the
+// region was placed or restarted. Rollbacks, redeploys and scales always roll out.
+func (c candidate) keptBy(ctx context.Context, qtx *genDb.Queries, target placementTarget) (uuid.UUID, bool, error) {
+	if !rollsOutOnlyChanges(c.trigger) {
 		return uuid.Nil, false, nil
 	}
 	placement, err := qtx.GetResourceEnvironmentPlacement(ctx, genDb.GetResourceEnvironmentPlacementParams{
-		ResourceID: deployment.ResourceID, EnvironmentID: deployment.EnvironmentID, ClusterID: target.clusterID,
+		ResourceID: c.resourceID, EnvironmentID: c.environmentID, ClusterID: target.clusterID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, nil
@@ -220,37 +230,34 @@ func runningUnchanged(
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("read the placement of region %s: %w", target.region, err)
 	}
-	if !placementRunsDeployed(placement) {
+	if !settled(placement) || !maps.Equal(placement.SecretEnv, c.secretEnv) {
 		return uuid.Nil, false, nil
 	}
-	running, err := qtx.GetDeploymentByID(ctx, *placement.DeploymentID)
-	if err != nil {
-		return uuid.Nil, false, fmt.Errorf("read running deployment %s: %w", *placement.DeploymentID, err)
-	}
-	sameImage := running.ImageRepository == build.ImageRepository && running.ImageDigest == *build.ImageDigest
-	sameEnv := maps.Equal(running.PlainEnv, deployment.PlainEnv) && maps.Equal(running.SecretEnv, deployment.SecretEnv)
-	if !sameImage || !sameEnv {
-		return uuid.Nil, false, nil
-	}
-	sameSpec, err := sameSpecApartFromBuild(running, deployment, resourceType)
-	if err != nil || !sameSpec {
+	same, err := c.rendersAs(placement, target.region)
+	if err != nil || !same {
 		return uuid.Nil, false, err
 	}
-	secrets := varref.SecretNames(running.SecretEnv)
-	if len(secrets) == 0 {
-		return running.ID, true, nil
+	changed, err := secretsChangedSincePlaced(ctx, qtx, placement)
+	if err != nil || changed {
+		return uuid.Nil, false, err
 	}
-	since := *placement.PlacedAt
-	if placement.RestartedAt != nil && placement.RestartedAt.After(since) {
-		since = *placement.RestartedAt
-	}
-	changed, err := qtx.SecretsChangedSince(ctx, genDb.SecretsChangedSinceParams{
-		EnvironmentID: deployment.EnvironmentID, Names: secrets, Since: since,
-	})
+	return *placement.DeploymentID, true, nil
+}
+
+// rendersAs is whether the candidate, rendered as the placement's deployment, has the placement's payload.
+func (c candidate) rendersAs(placement genDb.Placement, region string) (bool, error) {
+	payload, err := c.render(c.spec, *placement.DeploymentID, region)
 	if err != nil {
-		return uuid.Nil, false, fmt.Errorf("read secret changes: %w", err)
+		return false, fmt.Errorf("%w: %w", errDesiredSpec, err)
 	}
-	return running.ID, !changed, nil
+	var next, current any
+	if err = json.Unmarshal(payload, &next); err != nil {
+		return false, fmt.Errorf("decode rendered payload: %w", err)
+	}
+	if err = json.Unmarshal(placement.DesiredSpec, &current); err != nil {
+		return false, fmt.Errorf("decode placement payload: %w", err)
+	}
+	return reflect.DeepEqual(next, current), nil
 }
 
 // rollsOutOnlyChanges is whether deployments with the trigger skip the regions they would not change.
@@ -258,27 +265,31 @@ func rollsOutOnlyChanges(trigger genDb.DeploymentTrigger) bool {
 	return trigger == genDb.DeploymentTriggerDeploy || trigger == genDb.DeploymentTriggerPush
 }
 
-// placementRunsDeployed is whether the placement runs a deployment that finished rolling out and is healthy.
-func placementRunsDeployed(placement genDb.Placement) bool {
-	live := placement.DeploymentID != nil && placement.DesiredSpec != nil && !placement.DesiredDeleted
-	return live && placement.PlacedAt != nil && placement.Deployed && placement.Status == genDb.PlacementStatusRunning
+// settled is whether the placement runs a deployment that finished rolling out and is healthy.
+func settled(placement genDb.Placement) bool {
+	placed := placement.DeploymentID != nil && placement.PlacedAt != nil
+	live := placement.DesiredSpec != nil && !placement.DesiredDeleted
+	healthy := placement.Deployed && placement.Status == genDb.PlacementStatusRunning
+	return placed && live && healthy
 }
 
-func sameSpecApartFromBuild(running, next genDb.Deployment, resourceType genDb.ResourceType) (bool, error) {
-	runningSpec, err := converter.DeserializeDeploymentSpec(running.Spec, resourceType)
+// secretsChangedSincePlaced is whether a secret the placement reads changed after its last placement or restart.
+func secretsChangedSincePlaced(ctx context.Context, qtx *genDb.Queries, placement genDb.Placement) (bool, error) {
+	secrets := varref.SecretNames(placement.SecretEnv)
+	if len(secrets) == 0 {
+		return false, nil
+	}
+	since := *placement.PlacedAt
+	if placement.RestartedAt != nil && placement.RestartedAt.After(since) {
+		since = *placement.RestartedAt
+	}
+	changed, err := qtx.SecretsChangedSince(ctx, genDb.SecretsChangedSinceParams{
+		EnvironmentID: placement.EnvironmentID, Names: secrets, Since: since,
+	})
 	if err != nil {
-		return false, fmt.Errorf("deployment %s spec: %w", running.ID, err)
+		return false, fmt.Errorf("read secret changes: %w", err)
 	}
-	nextSpec, err := converter.DeserializeDeploymentSpec(next.Spec, resourceType)
-	if err != nil {
-		return false, fmt.Errorf("deployment %s spec: %w", next.ID, err)
-	}
-	for _, spec := range []*deploymentv1.DeploymentSpec{runningSpec, nextSpec} {
-		if build := deploymentBuild(spec); build != nil {
-			build.Image, build.BuildId = "", nil
-		}
-	}
-	return proto.Equal(runningSpec, nextSpec), nil
+	return changed, nil
 }
 
 // keepRunning ends a region of the deployment that waits for its build without a rollout, as

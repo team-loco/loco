@@ -70,16 +70,7 @@ func (s *fakeDeploymentService) WatchDeployment(
 		}
 		deployment.Status = deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_BUILDING
 		placement.Status = deploymentv1.PlacementStatus_PLACEMENT_STATUS_PENDING
-		var activity []*deploymentv1.Activity
-		for i, message := range messages {
-			if seq := int64(i + 1); seq > req.GetAfterSeq() {
-				entry := &deploymentv1.Activity{Seq: seq, Message: message}
-				if message == "Build failed" {
-					entry.Detail = fakeBuildFailure
-				}
-				activity = append(activity, entry)
-			}
-		}
+		activity := buildActivity(messages, req.GetAfterSeq())
 		if buildOutcome == outcomeFailed {
 			deployment.Status = deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED
 			placement.Status = deploymentv1.PlacementStatus_PLACEMENT_STATUS_FAILED
@@ -102,6 +93,12 @@ func (s *fakeDeploymentService) WatchDeployment(
 			<-ctx.Done()
 			return ctx.Err()
 		}
+	}
+	if kept := keptPlacement(finalPlacements); kept != nil {
+		deployment.Status, deployment.Placements = outcome, finalPlacements
+		return stream.Send(&deploymentv1.WatchDeploymentResponse{
+			Deployment: deployment, Activity: []*deploymentv1.Activity{unchangedActivity(offset+1, kept)},
+		})
 	}
 	if req.GetAfterSeq() < offset+1 {
 		deployment.Status = deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEPLOYING
@@ -165,6 +162,41 @@ func (s *fakeDeploymentService) WatchDeployment(
 	}
 	<-ctx.Done()
 	return ctx.Err()
+}
+
+// buildActivity is the build's activity entries after afterSeq.
+func buildActivity(messages []string, afterSeq int64) []*deploymentv1.Activity {
+	var activity []*deploymentv1.Activity
+	for i, message := range messages {
+		if seq := int64(i + 1); seq > afterSeq {
+			entry := &deploymentv1.Activity{Seq: seq, Message: message}
+			if message == "Build failed" {
+				entry.Detail = fakeBuildFailure
+			}
+			activity = append(activity, entry)
+		}
+	}
+	return activity
+}
+
+// unchangedActivity is the entry the API writes for a region it left to the deployment already running there.
+func unchangedActivity(seq int64, kept *deploymentv1.DeploymentPlacement) *deploymentv1.Activity {
+	return &deploymentv1.Activity{
+		Seq: seq, Region: kept.GetRegion(), Message: "Unchanged",
+		Detail: "deployment " + kept.GetSupersededBy() +
+			" already runs this image and configuration, so nothing rolled out",
+	}
+}
+
+// keptPlacement is the superseded region the API left to the deployment that already ran its image, if any.
+func keptPlacement(placements []*deploymentv1.DeploymentPlacement) *deploymentv1.DeploymentPlacement {
+	for _, placement := range placements {
+		if placement.GetStatus() == deploymentv1.PlacementStatus_PLACEMENT_STATUS_SUPERSEDED &&
+			placement.GetSupersededBy() != "" {
+			return placement
+		}
+	}
+	return nil
 }
 
 // settle stamps a running deployment's start and a failed or crashed placement's problem. A
