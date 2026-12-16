@@ -2,6 +2,9 @@ name: Controller Helm Chart Tests
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
 
 # Both jobs execute code from the PR under review (Makefiles, Go tooling, helm
 # charts), so neither may hold anything an attacker would want.
@@ -48,6 +51,9 @@ jobs:
         with:
           go-cache: controller-helm-chart
           image-cache: true
+          dockerhub-login: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Create kind cluster
         run: kind create cluster

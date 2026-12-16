@@ -60,7 +60,7 @@ exec network-command 'argument with spaces'
 EOF
 chmod +x "$tmp/docker"
 rm "$tmp/count" "$tmp/delays"
-FAILURES=2 REGISTRY_USER=test-user REGISTRY_PASSWORD=synthetic-token \
+FAILURES=2 REGISTRY=ghcr.io REGISTRY_USER=test-user REGISTRY_PASSWORD=synthetic-token \
   bash "$(dirname "$0")/actions/registry-login/login.sh" > "$tmp/output"
 [ "$(cat "$tmp/count")" = 3 ]
 [ "$(cat "$tmp/output")" = success ]

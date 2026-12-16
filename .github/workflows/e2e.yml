@@ -2,6 +2,9 @@ name: E2E
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
     inputs:
       shards:
         description: JSON array of test packages.
@@ -47,6 +50,9 @@ jobs:
         with:
           go-cache: e2e
           image-cache: true
+          dockerhub-login: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: ./.github/actions/registry-login
         if: inputs.images != ''

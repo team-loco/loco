@@ -2,6 +2,9 @@ name: OSV
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
     inputs:
       images:
         description: Prebuilt images, with * standing for the image name; empty builds them here.
@@ -208,6 +211,10 @@ jobs:
 
       - uses: ./.github/actions/setup-tools
         if: env.SCAN == 'true'
+        with:
+          dockerhub-login: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: ./.github/actions/registry-login
         if: env.SCAN == 'true' && inputs.images != ''
