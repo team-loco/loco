@@ -315,7 +315,8 @@ gateway:
 dns:
   enabled: false
   # The only domains a worker's record may be under (LOCO_DNS_DOMAINS), required with dns.enabled; the
-  # API skips and logs any other name an agent reports. externalDns.domainFilters must list the same.
+  # API skips and logs any other name an agent reports. externalDns.domainFilters must list each of
+  # them, and may add the zones of the control plane's own hostnames.
   # @schema item: string
   domains: []
 
@@ -730,8 +731,7 @@ openbao:
       key: token
 
 # The external-dns chart (kubernetes-sigs/external-dns), installed with dns.enabled; its values pass
-# through. Set provider, its credentials in env, domainFilters (dns.domains) and txtOwnerId for your DNS
-# provider.
+# through. Set provider, its credentials in env, domainFilters and txtOwnerId for your DNS provider.
 # It brings the DNSEndpoint CRD, which `helm install` creates and `helm upgrade` leaves as it is.
 # @schema skipProperties
 externalDns:

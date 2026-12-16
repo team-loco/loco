@@ -155,13 +155,24 @@ tests:
       - failedTemplate:
           errorPattern: dns.domains is required
 
-  - it: refuses external-dns filtering other domains than the records may use
+  - it: refuses external-dns that filters out a domain the records may use
     set:
       dns.enabled: true
-      dns.domains: [region.test]
+      dns.domains: [region.test, apps.test]
       externalDns.enabled: true
-      externalDns.domainFilters: [other.test]
+      externalDns.domainFilters: [region.test, other.test]
     template: templates/dns-records-rbac.yaml
     asserts:
       - failedTemplate:
-          errorPattern: externalDns.domainFilters must list the domains in dns.domains
+          errorPattern: externalDns.domainFilters must list apps.test from dns.domains
+
+  - it: lets external-dns also manage the zones of the control plane's own hostnames
+    set:
+      dns.enabled: true
+      dns.domains: [apps.test]
+      externalDns.enabled: true
+      externalDns.domainFilters: [region.test, apps.test]
+    template: templates/dns-records-rbac.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
