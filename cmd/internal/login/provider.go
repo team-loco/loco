@@ -211,7 +211,7 @@ func deviceLogin(
 	if !interactive {
 		fmt.Printf("Open %s to approve this sign-in,\n", started.GetVerificationUriComplete())
 		fmt.Printf("or open %s and enter the code %s\n", started.GetVerificationUri(), started.GetUserCode())
-		fmt.Printf("The code expires in %s.\n", durationWords(expiresIn))
+		fmt.Println(expiryLine(expiresIn))
 		fmt.Println("Waiting for approval...")
 		return pollDeviceTokens(ctx, pollCtx, authClient, started)
 	}
@@ -239,16 +239,4 @@ func deviceLogin(
 		return nil, errLoginCanceled
 	}
 	return finalM.tokens, nil
-}
-
-// durationWords spells a duration in whole minutes, or in seconds under a minute, such as "10 minutes".
-func durationWords(d time.Duration) string {
-	n, unit := int(d.Round(time.Minute).Minutes()), "minute"
-	if d < time.Minute {
-		n, unit = int(d.Seconds()), "second"
-	}
-	if n != 1 {
-		unit += "s"
-	}
-	return fmt.Sprintf("%d %s", n, unit)
 }

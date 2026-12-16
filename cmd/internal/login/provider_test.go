@@ -216,8 +216,8 @@ func TestDeviceLoginShowsCodeLinksAndTimeLeft(t *testing.T) {
 		deviceLoginStarted.GetUserCode(),
 		deviceLoginStarted.GetVerificationUri(),
 		deviceLoginStarted.GetVerificationUriComplete(),
-		"Copied to the clipboard",
-		"The code expires in 9:30.",
+		"Code already copied to clipboard.",
+		"Code expires in 9 minutes.",
 	} {
 		if !strings.Contains(view, text) {
 			t.Fatalf("device login view does not contain %q: %s", text, view)
@@ -225,31 +225,18 @@ func TestDeviceLoginShowsCodeLinksAndTimeLeft(t *testing.T) {
 	}
 }
 
-func TestTimeLeft(t *testing.T) {
+func TestExpiryLine(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[time.Duration]string{
-		10 * time.Minute:       "10:00",
-		65*time.Second + 400e6: "1:05",
-		9 * time.Second:        "0:09",
-		-time.Second:           "0:00",
+		10 * time.Minute:       "Code expires in 10 minutes.",
+		9*time.Minute + 59e9:   "Code expires in 9 minutes.",
+		61 * time.Second:       "Code expires in 1 minute.",
+		45*time.Second + 500e6: "Code expires in 45 seconds.",
+		time.Second:            "Code expires in 1 second.",
+		-time.Second:           "Code expires in 0 seconds.",
 	} {
-		if got := timeLeft(in); got != want {
-			t.Errorf("timeLeft(%s) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestDurationWords(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[time.Duration]string{
-		10 * time.Minute: "10 minutes",
-		60 * time.Second: "1 minute",
-		90 * time.Second: "2 minutes",
-		time.Second:      "1 second",
-		30 * time.Second: "30 seconds",
-	} {
-		if got := durationWords(in); got != want {
-			t.Errorf("durationWords(%s) = %q, want %q", in, got, want)
+		if got := expiryLine(in); got != want {
+			t.Errorf("expiryLine(%s) = %q, want %q", in, got, want)
 		}
 	}
 }

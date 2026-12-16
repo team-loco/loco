@@ -340,16 +340,22 @@ func (m model) View() tea.View {
 		urlStyle.Render(m.verificationURI),
 		instructionStyle.Render("and enter the code"),
 		codeStyle.Render(m.userCode),
-		instructionStyle.Render("Copied to the clipboard if your terminal allows it."),
-		instructionStyle.Render("The code expires in "+timeLeft(time.Until(m.expiresAt))+"."),
+		instructionStyle.Render("Code already copied to clipboard."),
+		instructionStyle.Render(expiryLine(time.Until(m.expiresAt))),
 		spinnerStyle.Render(loadingFrames[m.frameIndex]),
 		instructionStyle.Render("Waiting for authentication..."),
 		lipgloss.NewStyle().Foreground(ui.Fg3).Faint(true).Render("Press 'q' or Ctrl+C to quit"),
 	))
 }
 
-// timeLeft formats a countdown as minutes and seconds, such as 9:05.
-func timeLeft(d time.Duration) string {
-	d = max(d, 0).Round(time.Second)
-	return fmt.Sprintf("%d:%02d", int(d.Minutes()), int(d.Seconds())%60)
+// expiryLine counts down in whole minutes, then in seconds under a minute, such as "Code expires in 9 minutes.".
+func expiryLine(left time.Duration) string {
+	n, unit := int(left/time.Minute), "minute"
+	if left < time.Minute {
+		n, unit = int(max(left, 0)/time.Second), "second"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("Code expires in %d %s.", n, unit)
 }
