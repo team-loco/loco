@@ -6,6 +6,7 @@ import (
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	corev1 "k8s.io/api/core/v1"
 )
@@ -112,6 +113,44 @@ func TestRuntimePodRoutesToPlacement(t *testing.T) {
 	requests := placementForObject(t.Context(), pod)
 	if len(requests) != 1 || requests[0].Name != application.Name || requests[0].Namespace != application.Namespace {
 		t.Fatalf("pod watch requests = %v", requests)
+	}
+}
+
+func TestPortCheckAllowsAStartWindow(t *testing.T) {
+	now := time.Now()
+	// The listening probe as the API server stores it, with Kubernetes' default failure threshold.
+	probe := &corev1.Probe{
+		TCPSocket:        &corev1.TCPSocketAction{Port: intstr.FromInt32(8080)},
+		PeriodSeconds:    listeningProbePeriodSeconds,
+		TimeoutSeconds:   1,
+		SuccessThreshold: 1,
+		FailureThreshold: 3,
+	}
+	for _, tc := range []struct {
+		name    string
+		started time.Duration
+		want    locov1alpha1.ProblemReason
+	}{
+		{"opening its port after 5s", 5 * time.Second, ""},
+		{"opening its port after 25s", 25 * time.Second, ""},
+		{"not listening after a minute", time.Minute, locov1alpha1.ProblemHealthCheckFailing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pod := corev1.Pod{
+				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "starting-service", ReadinessProbe: probe}}},
+				Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+					Name:    "starting-service",
+					Started: new(true),
+					State: corev1.ContainerState{
+						Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(now.Add(-tc.started))},
+					},
+				}}},
+			}
+			reason := replicaProblemReason(pod, locov1alpha1.ReplicaStatus{}, testHealthyAfter, now)
+			if reason != tc.want {
+				t.Fatalf("reason = %q, want %q", reason, tc.want)
+			}
+		})
 	}
 }
 

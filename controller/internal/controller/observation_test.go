@@ -16,17 +16,19 @@ import (
 func TestReadinessGraceSchedulesItsDiagnostic(t *testing.T) {
 	started := replicaTestNow
 	pod := observationPod(started, false)
-	pod.Spec.Containers[0].ReadinessProbe = &corev1.Probe{InitialDelaySeconds: 1, PeriodSeconds: 2, FailureThreshold: 3}
+	pod.Spec.Containers[0].ReadinessProbe = &corev1.Probe{
+		InitialDelaySeconds: 10, PeriodSeconds: 10, FailureThreshold: 3,
+	}
 	r, app, dep := observationFixture(pod)
 	dep.Status.WithReadyReplicas(0).WithAvailableReplicas(0)
-	next, err := r.observeReplicas(t.Context(), app, dep, started.Add(5*time.Second))
+	next, err := r.observeReplicas(t.Context(), app, dep, started.Add(35*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if app.Status.Rollout.Problem != nil {
 		t.Fatalf("health failure reported before grace: %+v", app.Status.Rollout.Problem)
 	}
-	if !next.at.Equal(started.Add(7 * time.Second)) {
+	if !next.at.Equal(started.Add(40 * time.Second)) {
 		t.Fatalf("next readiness observation = %s", next.at)
 	}
 	if _, err := r.observeReplicas(t.Context(), app, dep, next.at); err != nil {
