@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,7 @@ func agentEnv() map[string]string {
 		envGateway:                  "ingress",
 		envAppDomains:               "apps.test,other.test",
 		envRegion:                   "us-ca-1",
+		envObjectStore:              strconv.FormatBool(true),
 		envRegistryAuth:             locoControllerV1.RegistryAuthToken,
 		envRegistryCheckInterval:    "6m",
 		envProbeAddress:             ":8081",
@@ -110,6 +112,7 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		RegistryCheckInterval:    6 * time.Minute,
 		ProbeAddress:             ":8081",
 		Metrics:                  true,
+		ObjectStore:              true,
 	}
 	if !reflect.DeepEqual(*cfg, want) {
 		t.Errorf("config = %+v, want %+v", *cfg, want)
@@ -143,6 +146,7 @@ func TestParseAgentConfigRejectsMissingValues(t *testing.T) {
 		envGateway,
 		envAppDomains,
 		envRegion,
+		envObjectStore,
 		envRegistryAuth,
 		envRegistryCheckInterval,
 		envProbeAddress,

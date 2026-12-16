@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -44,7 +45,7 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 	}
 	got, err := f.client.QueryRequestMetrics(
 		t.Context(),
-		f.requestMetrics(true, testBucketID),
+		f.requestMetrics(testBucketID),
 		map[string][]string{testBucketID: {testBucketName}},
 		testRequestLimits,
 	)
@@ -79,7 +80,7 @@ func TestRequestMetricsOfServicesAloneSkipBucketTraffic(t *testing.T) {
 	})
 	got, err := f.client.QueryRequestMetrics(
 		t.Context(),
-		f.requestMetrics(true, testResourceID),
+		f.requestMetrics(testResourceID),
 		nil,
 		testRequestLimits,
 	)
@@ -120,7 +121,7 @@ func TestRequestMetricsReadBucketsByNameAndKeepResourcesApart(t *testing.T) {
 			map[string]string{gatewayPathAttribute: testObjectPath, gatewayStatusAttribute: "200"},
 		)
 	}
-	req := f.requestMetrics(true, testResourceID, testBucketID, testOtherBucketID)
+	req := f.requestMetrics(testResourceID, testBucketID, testOtherBucketID)
 	names := map[string][]string{testBucketID: {testBucketName}, testOtherBucketID: {testBucketOther}}
 	got, err := f.client.QueryRequestMetrics(t.Context(), req, names, testRequestLimits)
 	if err != nil {
@@ -184,11 +185,11 @@ func TestQueryMetricsReadsBucketGaugesByName(t *testing.T) {
 	}
 }
 
-func (f *queryFixture) requestMetrics(combine bool, resources ...string) *observabilityv1.QueryRequestMetricsRequest {
+func (f *queryFixture) requestMetrics(resources ...string) *observabilityv1.QueryRequestMetricsRequest {
 	return &observabilityv1.QueryRequestMetricsRequest{
 		WorkspaceId: testWorkspaceID, EnvironmentId: testEnvironmentID, ResourceIds: resources,
 		StartTime: timestamppb.New(f.start), EndTime: timestamppb.New(f.end), IntervalSeconds: 3600,
-		CombinePaths: combine,
+		CombinePaths: true,
 	}
 }
 
@@ -261,5 +262,83 @@ func TestLogsReadABucketInEveryEnvironmentUnderOneResourceID(t *testing.T) {
 	if len(logs.GetEntries()) != 2 || logs.GetEntries()[0].GetResourceId() != testBucketID ||
 		logs.GetEntries()[1].GetResourceId() != testBucketID {
 		t.Fatalf("logs = %v, want both environments' lines under the bucket's resource ID", logs.GetEntries())
+	}
+}
+
+func TestABucketInEveryEnvironmentCountsOnceUnderItsResourceID(t *testing.T) {
+	f := newQueryFixture(t)
+	// The same bucket resource holds one S3 bucket per environment.
+	for _, name := range []string{testBucketName, testBucketOther} {
+		f.insertGatewayLog(
+			t,
+			bucketRecord(name),
+			map[string]string{gatewayPathAttribute: testObjectPath, gatewayStatusAttribute: "200"},
+		)
+	}
+	buckets := map[string][]string{testBucketID: {testBucketName, testBucketOther}}
+	histogram, err := f.client.QueryLogBuckets(t.Context(), LogQuery{
+		WorkspaceID: testWorkspaceID, BucketNames: buckets, Start: f.start.Add(-time.Minute), End: f.end,
+	}, 3600, observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_RESOURCE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var counts []uint64
+	for _, bucket := range histogram.GetBuckets() {
+		if bucket.GetResourceId() == testBucketID {
+			counts = append(counts, bucket.GetCount())
+		}
+	}
+	if !slices.Equal(counts, []uint64{2}) {
+		t.Fatalf("bucket log counts = %v, want one interval with both environments' 2 lines", counts)
+	}
+	request := f.requestMetrics()
+	request.EnvironmentId = ""
+	requests, err := f.client.QueryRequestMetrics(t.Context(), request, buckets, testRequestLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var totals []uint64
+	for _, bucket := range requests.GetBuckets() {
+		if bucket.GetResourceId() == testBucketID {
+			totals = append(totals, bucket.GetRequests())
+		}
+	}
+	if !slices.Equal(totals, []uint64{2}) {
+		t.Fatalf("bucket requests = %v, want one interval with both environments' 2 requests", totals)
+	}
+}
+
+func TestLogReadsTakeMoreBucketNamesThanTheQueryTextHolds(t *testing.T) {
+	f := newQueryFixture(t)
+	f.insertGatewayLog(t, bucketRecord(testBucketName), map[string]string{gatewayPathAttribute: testObjectPath})
+	// 30,000 names of 63 characters are about 2 MB, eight times ClickHouse's 256 KiB max_query_size.
+	names := make([]string, 0, 30001)
+	names = append(names, testBucketName)
+	for i := range 30000 {
+		names = append(names, fmt.Sprintf("%063d", i))
+	}
+	buckets := map[string][]string{testBucketID: names}
+	query := LogQuery{
+		WorkspaceID: testWorkspaceID, BucketNames: buckets, Start: f.start.Add(-time.Minute), End: f.end, Limit: 10,
+	}
+	logs, err := f.client.QueryLogs(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(logs.GetEntries(), func(entry *observabilityv1.LogEntry) bool {
+		return entry.GetResourceId() == testBucketID
+	}) {
+		t.Fatalf("logs = %v, want the bucket's line", logs.GetEntries())
+	}
+	if _, err = f.client.QueryTailLogPage(t.Context(), query, NewTailCursor(TailLogs, query.Start)); err != nil {
+		t.Fatalf("tail: %v", err)
+	}
+	if _, err = f.client.QueryLogBuckets(t.Context(), query, 3600,
+		observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_RESOURCE); err != nil {
+		t.Fatalf("log counts: %v", err)
+	}
+	_, err = f.client.QueryRequestMetrics(t.Context(), f.requestMetrics(), buckets, testRequestLimits)
+	if err != nil {
+		t.Fatalf("request metrics: %v", err)
 	}
 }

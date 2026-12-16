@@ -97,6 +97,9 @@ func applyFile(
 func (f *deployFixture) prepareApply(t *testing.T) {
 	t.Helper()
 	f.serveDomains(t, applyAppDomain)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE clusters SET object_store = true`); err != nil {
+		t.Fatalf("run the object store: %v", err)
+	}
 }
 
 func (f *deployFixture) applyScopes(t *testing.T) []genDb.EntityScope {

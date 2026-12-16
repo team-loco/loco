@@ -72,6 +72,7 @@ func (a *Agent) register(ctx context.Context) error {
 		Role:         a.cfg.Role,
 		Domains:      a.servedDomains(ctx),
 		Region:       a.cfg.Region,
+		ObjectStore:  a.cfg.ObjectStore,
 	}
 	resp, err := a.announce(ctx, stored, req)
 	if err != nil {

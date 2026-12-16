@@ -331,17 +331,14 @@ func (s *ObservabilityServer) bucketUsageQuery(
 	return ids, nil
 }
 
-// environmentBuckets reads the buckets among resourceIDs in one environment of the workspace the
-// caller is authorized for, or in every one when rawEnvironmentID is empty; a resource of another
-// workspace is no bucket of it.
+// environmentBuckets reads the buckets among resourceIDs, or every bucket when there are none, in
+// one environment of the workspace the caller is authorized for, or in every one when
+// rawEnvironmentID is empty; a resource of another workspace is no bucket of it.
 func (s *ObservabilityServer) environmentBuckets(
 	ctx context.Context,
 	rawWorkspaceID, rawEnvironmentID string,
 	rawResourceIDs []string,
 ) ([]genDb.ListEnvironmentBucketsRow, error) {
-	if len(rawResourceIDs) == 0 {
-		return nil, nil
-	}
 	workspaceID, err := parseID("workspace_id", rawWorkspaceID)
 	if err != nil {
 		return nil, err
@@ -354,6 +351,9 @@ func (s *ObservabilityServer) environmentBuckets(
 		}
 		environmentID = &id
 	}
+	if len(rawResourceIDs) == 0 {
+		return s.scopeBuckets(ctx, workspaceID, environmentID)
+	}
 	resourceIDs := make([]uuid.UUID, len(rawResourceIDs))
 	for i, raw := range rawResourceIDs {
 		if resourceIDs[i], err = parseID("resource_ids", raw); err != nil {
@@ -365,6 +365,25 @@ func (s *ObservabilityServer) environmentBuckets(
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list buckets: %w", err)
+	}
+	return buckets, nil
+}
+
+// scopeBuckets reads every bucket of the workspace, in one environment when environmentID is set.
+func (s *ObservabilityServer) scopeBuckets(
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	environmentID *uuid.UUID,
+) ([]genDb.ListEnvironmentBucketsRow, error) {
+	rows, err := s.queries.ListScopeBuckets(ctx, genDb.ListScopeBucketsParams{
+		WorkspaceID: workspaceID, EnvironmentID: environmentID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list buckets: %w", err)
+	}
+	buckets := make([]genDb.ListEnvironmentBucketsRow, len(rows))
+	for i, row := range rows {
+		buckets[i] = genDb.ListEnvironmentBucketsRow(row)
 	}
 	return buckets, nil
 }

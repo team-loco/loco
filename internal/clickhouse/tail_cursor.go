@@ -252,24 +252,9 @@ func (c *TailCursor) binder() (namedBinder, error) {
 	if err != nil {
 		return namedBinder{}, fmt.Errorf("encode tail watermarks: %w", err)
 	}
-	parameters := ch.Parameters{tailSeenParam: string(seenJSON), tailBelowParam: string(belowJSON)}
+	parameters := ch.Parameters{
+		tailSeenParam:  parameterEscaper.Replace(string(seenJSON)),
+		tailBelowParam: parameterEscaper.Replace(string(belowJSON)),
+	}
 	return namedBinder{parameters: parameters}, nil
-}
-
-type namedBinder struct{ parameters ch.Parameters }
-
-func (b namedBinder) add(value, format string) string {
-	name := fmt.Sprintf("tail_arg_%d", len(b.parameters))
-	b.parameters[name] = value
-	return fmt.Sprintf(format, name)
-}
-
-func (b namedBinder) str(value string) string { return b.add(value, "{%s:String}") }
-
-func (b namedBinder) float(value float64) string {
-	return b.add(strconv.FormatFloat(value, 'g', -1, 64), "{%s:Float64}")
-}
-
-func (b namedBinder) num(value int64) string {
-	return b.add(strconv.FormatInt(value, 10), "{%s:Int64}")
 }

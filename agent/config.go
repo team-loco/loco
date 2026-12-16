@@ -48,6 +48,7 @@ const (
 	envCertificates             = "LOCO_CERTIFICATES"
 	envAppDomains               = "LOCO_APP_DOMAINS"
 	envRegion                   = "LOCO_REGION"
+	envObjectStore              = "LOCO_OBJECT_STORE"
 	listSeparator               = ","
 	envIngestTokenSecret        = "LOCO_INGEST_TOKEN_SECRET"     //nolint:gosec
 	envIngestTokenSecretKey     = "LOCO_INGEST_TOKEN_SECRET_KEY" //nolint:gosec
@@ -118,6 +119,8 @@ type Config struct {
 	ProbeAddress string
 	// Metrics exports the agent's own metrics over OTLP.
 	Metrics bool
+	// ObjectStore reports that the cluster runs the shared pool that holds buckets.
+	ObjectStore bool
 }
 
 func (c *Config) RunsBuilds() bool {
@@ -176,6 +179,13 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		return nil, err
 	}
 	cfg.AppDomains = strings.Split(appDomains, listSeparator)
+	rawObjectStore, err := requireEnv(getenv, envObjectStore)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.ObjectStore, err = strconv.ParseBool(rawObjectStore); err != nil {
+		return nil, fmt.Errorf("%s %q: %w", envObjectStore, rawObjectStore, err)
+	}
 	if certificates := getenv(envCertificates); certificates != "" {
 		cfg.Certificates = strings.Split(certificates, listSeparator)
 	}

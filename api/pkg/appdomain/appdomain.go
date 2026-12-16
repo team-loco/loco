@@ -10,11 +10,12 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-// Cluster is a cluster and the app domains it serves.
+// Cluster is a cluster, the app domains it serves and whether it runs the object store.
 type Cluster struct {
-	Name    string
-	Region  string
-	Domains []string
+	Name        string
+	Region      string
+	Domains     []string
+	ObjectStore bool
 }
 
 // Served returns the sorted, distinct app domains the clusters serve.

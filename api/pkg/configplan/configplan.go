@@ -147,6 +147,10 @@ func Compute(in Input) (Plan, error) {
 			moved := ErrBucketRegionFixed.Detail("%s to %s", current.State.Bucket.Region, desired.Bucket.Region)
 			plan.Errors = append(plan.Errors, Error{Service: name, Path: PathRegion, Err: moved})
 		case !exists:
+			// A bucket stays on the cluster that holds it, so only a new one needs its region's cluster.
+			if desired.Bucket != nil {
+				plan.Errors = append(plan.Errors, validateBucketRegion(name, desired.Bucket, in.Clusters)...)
+			}
 			plan.Operations = append(plan.Operations, Operation{
 				Kind:        KindCreate,
 				Service:     name,
@@ -309,7 +313,7 @@ func declaredState(name string, in Input) (State, []Error, error) {
 		if err != nil {
 			return State{}, nil, fmt.Errorf("bucket %s: %w", name, err)
 		}
-		return desired, validateBucketRegion(name, desired.Bucket, in.Clusters), nil
+		return desired, nil, nil
 	}
 	service, isService := in.Services[name]
 	job := in.Jobs[name]

@@ -334,6 +334,9 @@ func (p *BucketPlacer) createBucket(
 	if !found {
 		return uuid.Nil, errNoActiveCluster.Detail("%s", spec.GetRegion())
 	}
+	if !cluster.ObjectStore {
+		return uuid.Nil, configplan.ErrBucketNoObjectStore.Detail("%s", spec.GetRegion())
+	}
 	if len(cluster.Domains) == 0 {
 		return uuid.Nil, configplan.ErrBucketNoAppDomain.Detail("%s", spec.GetRegion())
 	}

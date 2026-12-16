@@ -41,6 +41,10 @@ var (
 		connect.CodeFailedPrecondition,
 		"the region's cluster serves no app domain for the bucket's endpoint",
 	)
+	ErrBucketNoObjectStore = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the region's cluster runs no object store to hold buckets",
+	)
 	ErrBucketRegionNotDNS = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"the region's code is not a DNS label, which its S3 endpoint's host needs",
@@ -160,12 +164,15 @@ func movesBucket(current Service, desired State) bool {
 	return live.Region != declared.Region
 }
 
-// validateBucketRegion checks that the bucket's region has a cluster that can give it an endpoint.
+// validateBucketRegion checks that a new bucket's region has a cluster that can hold it and give it
+// an endpoint.
 func validateBucketRegion(name string, bucket *Bucket, clusters []appdomain.Cluster) []Error {
 	index := slices.IndexFunc(clusters, func(cluster appdomain.Cluster) bool { return cluster.Region == bucket.Region })
 	switch {
 	case index < 0:
 		return []Error{{Service: name, Path: PathRegion, Err: fmt.Errorf("%w: %s", ErrUnknownRegion, bucket.Region)}}
+	case !clusters[index].ObjectStore:
+		return []Error{{Service: name, Path: PathRegion, Err: ErrBucketNoObjectStore.Detail("%s", bucket.Region)}}
 	case len(clusters[index].Domains) == 0:
 		return []Error{{Service: name, Path: PathRegion, Err: ErrBucketNoAppDomain.Detail("%s", bucket.Region)}}
 	case len(validation.IsDNS1123Label(bucket.Region)) > 0:

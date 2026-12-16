@@ -162,6 +162,46 @@ func (q *Queries) ListResourceBucketNames(ctx context.Context, resourceIds []uui
 	return items, nil
 }
 
+const listScopeBuckets = `-- name: ListScopeBuckets :many
+SELECT b.resource_id, b.bucket_name
+FROM environments e
+JOIN buckets b ON b.environment_id = e.id
+WHERE e.workspace_id = $1
+  AND ($2::uuid IS NULL OR e.id = $2)
+`
+
+type ListScopeBucketsParams struct {
+	WorkspaceID   uuid.UUID  `json:"workspaceId"`
+	EnvironmentID *uuid.UUID `json:"environmentId"`
+}
+
+type ListScopeBucketsRow struct {
+	ResourceID uuid.UUID `json:"resourceId"`
+	BucketName string    `json:"bucketName"`
+}
+
+// Every bucket in one environment of the workspace, or in every one without it. A bucket's
+// environment is in its resource's workspace, so the environments lead to the buckets by index.
+func (q *Queries) ListScopeBuckets(ctx context.Context, arg ListScopeBucketsParams) ([]ListScopeBucketsRow, error) {
+	rows, err := q.db.Query(ctx, listScopeBuckets, arg.WorkspaceID, arg.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListScopeBucketsRow
+	for rows.Next() {
+		var i ListScopeBucketsRow
+		if err := rows.Scan(&i.ResourceID, &i.BucketName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rotateBucketKeys = `-- name: RotateBucketKeys :one
 UPDATE buckets
 SET previous_access_key_id = buckets.access_key_id,

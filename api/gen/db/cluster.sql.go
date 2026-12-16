@@ -844,7 +844,8 @@ UPDATE clusters
 SET agent_version = $2,
     role = $3,
     domains = $4::text[],
-    platforms = CASE WHEN $5::boolean THEN $6::text[] ELSE platforms END,
+    object_store = $5,
+    platforms = CASE WHEN $6::boolean THEN $7::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1
 `
@@ -854,6 +855,7 @@ type UpdateClusterAgentInfoParams struct {
 	AgentVersion *string     `json:"agentVersion"`
 	Role         ClusterRole `json:"role"`
 	Domains      []string    `json:"domains"`
+	ObjectStore  bool        `json:"objectStore"`
 	HasCapacity  bool        `json:"hasCapacity"`
 	Platforms    []string    `json:"platforms"`
 }
@@ -865,6 +867,7 @@ func (q *Queries) UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterA
 		arg.AgentVersion,
 		arg.Role,
 		arg.Domains,
+		arg.ObjectStore,
 		arg.HasCapacity,
 		arg.Platforms,
 	)
@@ -904,17 +907,19 @@ const updateClusterReport = `-- name: UpdateClusterReport :exec
 UPDATE clusters
 SET role = $1::cluster_role,
     domains = $2::text[],
-    platforms = CASE WHEN $3::boolean THEN $4::text[] ELSE platforms END,
+    object_store = $3,
+    platforms = CASE WHEN $4::boolean THEN $5::text[] ELSE platforms END,
     updated_at = NOW()
-WHERE id = $5 AND removed_at IS NULL AND sync_generation = $6
-  AND (role, domains, platforms) IS DISTINCT FROM
-      ($1::cluster_role, $2::text[],
-       CASE WHEN $3::boolean THEN $4::text[] ELSE platforms END)
+WHERE id = $6 AND removed_at IS NULL AND sync_generation = $7
+  AND (role, domains, object_store, platforms) IS DISTINCT FROM
+      ($1::cluster_role, $2::text[], $3::boolean,
+       CASE WHEN $4::boolean THEN $5::text[] ELSE platforms END)
 `
 
 type UpdateClusterReportParams struct {
 	Role        ClusterRole `json:"role"`
 	Domains     []string    `json:"domains"`
+	ObjectStore bool        `json:"objectStore"`
 	HasCapacity bool        `json:"hasCapacity"`
 	Platforms   []string    `json:"platforms"`
 	ID          uuid.UUID   `json:"id"`
@@ -926,6 +931,7 @@ func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterRepo
 	_, err := q.db.Exec(ctx, updateClusterReport,
 		arg.Role,
 		arg.Domains,
+		arg.ObjectStore,
 		arg.HasCapacity,
 		arg.Platforms,
 		arg.ID,

@@ -155,7 +155,9 @@ type RegisterRequest struct {
 	RecoverClusterId bool `protobuf:"varint,8,opt,name=recover_cluster_id,json=recoverClusterId,proto3" json:"recover_cluster_id,omitempty"`
 	// the worker chart's global.region; the API refuses a region the cluster is not registered in.
 	// Empty from an agent that does not report one.
-	Region        string `protobuf:"bytes,9,opt,name=region,proto3" json:"region,omitempty"`
+	Region string `protobuf:"bytes,9,opt,name=region,proto3" json:"region,omitempty"`
+	// the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets.
+	ObjectStore   bool `protobuf:"varint,10,opt,name=object_store,json=objectStore,proto3" json:"object_store,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -244,6 +246,13 @@ func (x *RegisterRequest) GetRegion() string {
 		return x.Region
 	}
 	return ""
+}
+
+func (x *RegisterRequest) GetObjectStore() bool {
+	if x != nil {
+		return x.ObjectStore
+	}
+	return false
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -2342,11 +2351,13 @@ func (x *CancelBuild) GetBuildId() string {
 
 // Heartbeat is sent periodically by the agent.
 type Heartbeat struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Capacity      *AgentCapacity         `protobuf:"bytes,1,opt,name=capacity,proto3" json:"capacity,omitempty"`
-	Health        *AgentHealth           `protobuf:"bytes,2,opt,name=health,proto3" json:"health,omitempty"`
-	Role          v1.ClusterRole         `protobuf:"varint,3,opt,name=role,proto3,enum=loco.cluster.v1.ClusterRole" json:"role,omitempty"`
-	Domains       []string               `protobuf:"bytes,4,rep,name=domains,proto3" json:"domains,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Capacity *AgentCapacity         `protobuf:"bytes,1,opt,name=capacity,proto3" json:"capacity,omitempty"`
+	Health   *AgentHealth           `protobuf:"bytes,2,opt,name=health,proto3" json:"health,omitempty"`
+	Role     v1.ClusterRole         `protobuf:"varint,3,opt,name=role,proto3,enum=loco.cluster.v1.ClusterRole" json:"role,omitempty"`
+	Domains  []string               `protobuf:"bytes,4,rep,name=domains,proto3" json:"domains,omitempty"`
+	// the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets.
+	ObjectStore   bool `protobuf:"varint,5,opt,name=object_store,json=objectStore,proto3" json:"object_store,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2407,6 +2418,13 @@ func (x *Heartbeat) GetDomains() []string {
 		return x.Domains
 	}
 	return nil
+}
+
+func (x *Heartbeat) GetObjectStore() bool {
+	if x != nil {
+		return x.ObjectStore
+	}
+	return false
 }
 
 // AgentCapacity reports cluster resource capacity.
@@ -2725,7 +2743,7 @@ var File_loco_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\x82\x03\n" +
+	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\xa5\x03\n" +
 	"\x0fRegisterRequest\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x128\n" +
 	"\bcapacity\x18\x02 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x12<\n" +
@@ -2738,7 +2756,9 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"enrollment\x12&\n" +
 	"\adomains\x18\x06 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomains\x12,\n" +
 	"\x12recover_cluster_id\x18\b \x01(\bR\x10recoverClusterId\x12\x16\n" +
-	"\x06region\x18\t \x01(\tR\x06region\"\\\n" +
+	"\x06region\x18\t \x01(\tR\x06region\x12!\n" +
+	"\fobject_store\x18\n" +
+	" \x01(\bR\vobjectStore\"\\\n" +
 	"\n" +
 	"Enrollment\x12&\n" +
 	"\n" +
@@ -2926,13 +2946,14 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\bsequence\x18\r \x01(\x04R\bsequenceB\x12\n" +
 	"\x10_dockerfile_path\"2\n" +
 	"\vCancelBuild\x12#\n" +
-	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xdf\x01\n" +
+	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\x82\x02\n" +
 	"\tHeartbeat\x128\n" +
 	"\bcapacity\x18\x01 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x122\n" +
 	"\x06health\x18\x02 \x01(\v2\x1a.loco.agent.v1.AgentHealthR\x06health\x12<\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x1c.loco.cluster.v1.ClusterRoleB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04role\x12&\n" +
-	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomains\"\xb6\x03\n" +
+	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomains\x12!\n" +
+	"\fobject_store\x18\x05 \x01(\bR\vobjectStore\"\xb6\x03\n" +
 	"\rAgentCapacity\x120\n" +
 	"\x14cpu_millicores_total\x18\x01 \x01(\x03R\x12cpuMillicoresTotal\x128\n" +
 	"\x18cpu_millicores_requested\x18\x02 \x01(\x03R\x16cpuMillicoresRequested\x12,\n" +

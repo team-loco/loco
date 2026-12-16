@@ -1110,6 +1110,7 @@ type Cluster struct {
 	AgentVersion       *string     `json:"agentVersion"`
 	SyncGeneration     int64       `json:"syncGeneration"`
 	Domains            []string    `json:"domains"`
+	ObjectStore        bool        `json:"objectStore"`
 	AgentPublicKey     []byte      `json:"agentPublicKey"`
 	JoinTokenHash      *string     `json:"joinTokenHash"`
 	JoinTokenExpiresAt *time.Time  `json:"joinTokenExpiresAt"`

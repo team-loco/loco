@@ -103,6 +103,8 @@ spec:
               value: {{ join "," .Values.global.domain.apps | quote }}
             - name: LOCO_REGION
               value: {{ required "global.region is required" .Values.global.region | quote }}
+            - name: LOCO_OBJECT_STORE
+              value: {{ .Values.objectStore.enabled | quote }}
             - name: LOCO_REGISTRY_AUTH
               value: {{ .Values.registry.auth | quote }}
             - name: LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL

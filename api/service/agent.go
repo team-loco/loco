@@ -158,6 +158,7 @@ func (s *AgentServer) Register(
 			HasCapacity:  req.GetCapacity() != nil,
 			Role:         clusterRoleFromProto(req.GetRole()),
 			Domains:      sortedReportedValues(req.GetDomains()),
+			ObjectStore:  req.GetObjectStore(),
 			Platforms:    sortedReportedValues(req.GetCapacity().GetPlatforms()),
 		}); updateErr != nil {
 			return fmt.Errorf("update cluster %s agent info: %w", cluster.id, updateErr)
@@ -185,6 +186,7 @@ func (s *AgentServer) Register(
 		"agent_version", req.GetAgentVersion(),
 		"role", req.GetRole(),
 		"domains", req.GetDomains(),
+		"object_store", req.GetObjectStore(),
 	)
 
 	heartbeatInterval := durationpb.New(s.heartbeatInterval)
@@ -335,6 +337,7 @@ func (s *AgentServer) recordClusterReport(
 		HasCapacity: heartbeat.GetCapacity() != nil,
 		Role:        clusterRoleFromProto(heartbeat.GetRole()),
 		Domains:     sortedReportedValues(heartbeat.GetDomains()),
+		ObjectStore: heartbeat.GetObjectStore(),
 		Platforms:   sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
 	})
 	if err != nil {

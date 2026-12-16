@@ -1,13 +1,16 @@
 package clickhouse
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
+	ch "github.com/ClickHouse/clickhouse-go/v2"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/logquery"
 	"golang.org/x/sync/errgroup"
@@ -56,7 +59,7 @@ type logPage struct {
 }
 
 func (c *Client) QueryLogs(ctx context.Context, q LogQuery) (*observabilityv1.QueryLogsResponse, error) {
-	query, args, err := buildLogPageQuery(q, c.queryTimeout)
+	query, b, err := buildLogPageQuery(q, c.queryTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +67,7 @@ func (c *Client) QueryLogs(ctx context.Context, q LogQuery) (*observabilityv1.Qu
 	response := &observabilityv1.QueryLogsResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		page, err := c.queryLogPage(groupCtx, "QueryLogs", query, args, q)
+		page, err := c.queryLogPage(b.context(groupCtx), "QueryLogs", query, q)
 		response.Entries, response.NextPageToken = page.entries, page.nextCursor
 		return err
 	})
@@ -81,13 +84,13 @@ func (c *Client) QueryLogs(ctx context.Context, q LogQuery) (*observabilityv1.Qu
 }
 
 func (c *Client) countLogs(ctx context.Context, q LogQuery) (int64, error) {
-	b := &positionalBinder{}
+	b := newNamedBinder()
 	where := logFilters(q, b)
 	where = append(where, "Timestamp <= fromUnixTimestamp64Nano("+b.num(q.End.UnixNano())+")")
 	query := "SELECT count() FROM otel_logs WHERE " + strings.Join(where, " AND ") +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(c.queryTimeout.Seconds()))
 	var total uint64
-	if err := c.scanRow(ctx, "CountLogs", query, b.args, &total); err != nil {
+	if err := c.scanRow(b.context(ctx), "CountLogs", query, nil, &total); err != nil {
 		return 0, fmt.Errorf("count matching logs: %w", err)
 	}
 	return int64(total), nil
@@ -96,10 +99,9 @@ func (c *Client) countLogs(ctx context.Context, q LogQuery) (int64, error) {
 func (c *Client) queryLogPage(
 	ctx context.Context,
 	summary, query string,
-	args []any,
 	q LogQuery,
 ) (logPage, error) {
-	rows, err := c.query(ctx, summary, query, args...)
+	rows, err := c.query(ctx, summary, query)
 	if err != nil {
 		return logPage{}, fmt.Errorf("clickhouse query: %w", err)
 	}
@@ -107,6 +109,8 @@ func (c *Client) queryLogPage(
 
 	var entries []*observabilityv1.LogEntry
 	var positions []partPosition
+	// a bucket's rows name it, which maps back to its resource ID
+	buckets := bucketResources(q.BucketNames)
 
 	for rows.Next() {
 		var (
@@ -151,7 +155,7 @@ func (c *Client) queryLogPage(
 			Timestamp:          timestamppb.New(ts),
 			Level:              observabilityv1.LogLevel(level),
 			Body:               body,
-			ResourceId:         q.resourceID(resourceID),
+			ResourceId:         cmp.Or(buckets[resourceID], resourceID),
 			TraceId:            traceID,
 			SpanId:             spanID,
 			ResourceAttributes: resourceAttrs,
@@ -196,15 +200,68 @@ func (b *positionalBinder) num(value int64) string { return b.add(value) }
 
 func (b *positionalBinder) float(value float64) string { return b.add(value) }
 
-func buildLogPageQuery(q LogQuery, queryTimeout time.Duration) (string, []any, error) {
-	b := &positionalBinder{}
+// namedBinder binds every value as a server-side query parameter, which the server reads apart
+// from the query text, so a long list of bucket names stays under max_query_size.
+type namedBinder struct{ parameters ch.Parameters }
+
+func newNamedBinder() namedBinder { return namedBinder{parameters: ch.Parameters{}} }
+
+func (b namedBinder) add(value, format string) string {
+	name := fmt.Sprintf("arg_%d", len(b.parameters))
+	b.parameters[name] = value
+	return fmt.Sprintf(format, name)
+}
+
+// str escapes value as the server reads a String parameter: backslash starts an escape there.
+func (b namedBinder) str(value string) string {
+	return b.add(parameterEscaper.Replace(value), "{%s:String}")
+}
+
+var (
+	parameterEscaper = strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+	// arrayItemEscaper escapes a string inside the quotes of an array literal.
+	arrayItemEscaper = strings.NewReplacer(`\`, `\\`, "'", `\'`)
+)
+
+func (b namedBinder) strs(values []string) string {
+	return b.add(arrayLiteral(values), "{%s:Array(String)}")
+}
+
+func (b namedBinder) float(value float64) string {
+	return b.add(strconv.FormatFloat(value, 'g', -1, 64), "{%s:Float64}")
+}
+
+func (b namedBinder) num(value int64) string {
+	return b.add(strconv.FormatInt(value, 10), "{%s:Int64}")
+}
+
+func (b namedBinder) uint(value uint64) string {
+	return b.add(strconv.FormatUint(value, 10), "{%s:UInt64}")
+}
+
+// context carries the binder's parameters to the query run with them.
+func (b namedBinder) context(ctx context.Context) context.Context {
+	return ch.Context(ctx, ch.WithParameters(b.parameters))
+}
+
+// arrayLiteral is values as a ClickHouse Array(String) literal.
+func arrayLiteral(values []string) string {
+	quoted := make([]string, len(values))
+	for i, value := range values {
+		quoted[i] = "'" + arrayItemEscaper.Replace(value) + "'"
+	}
+	return "[" + strings.Join(quoted, ",") + "]"
+}
+
+func buildLogPageQuery(q LogQuery, queryTimeout time.Duration) (string, namedBinder, error) {
+	b := newNamedBinder()
 	whereParts := logFilters(q, b)
 	whereParts = append(whereParts, "Timestamp <= fromUnixTimestamp64Nano("+b.num(q.End.UnixNano())+")")
 
 	if q.Cursor != "" {
 		position, err := decodePartPosition(q.Cursor)
 		if err != nil {
-			return "", nil, ErrInvalidLogCursor
+			return "", namedBinder{}, ErrInvalidLogCursor
 		}
 		comparison := "<"
 		if q.Order == observabilityv1.LogOrder_LOG_ORDER_OLDEST_FIRST {
@@ -217,8 +274,8 @@ func buildLogPageQuery(q LogQuery, queryTimeout time.Duration) (string, []any, e
 				partPositionColumns,
 				comparison,
 				b.num(position.timestamp.UnixNano()),
-				b.add(position.blockNumber),
-				b.add(position.blockOffset),
+				b.uint(position.blockNumber),
+				b.uint(position.blockOffset),
 			),
 		)
 	}
@@ -235,10 +292,10 @@ func buildLogPageQuery(q LogQuery, queryTimeout time.Duration) (string, []any, e
 		"LIMIT " + b.num(int64(q.Limit)+pageLookahead),
 		fmt.Sprintf("SETTINGS max_execution_time = %d", int(queryTimeout.Seconds())),
 	}, " ")
-	return query, b.args, nil
+	return query, b, nil
 }
 
-func logFilters(q LogQuery, b binder) []string {
+func logFilters(q LogQuery, b namedBinder) []string {
 	whereParts := logScope(q, b)
 	if q.Filter != nil {
 		whereParts = append(whereParts, logFilterSQL(q.Filter, q.Names, b))
@@ -252,17 +309,9 @@ func logFilters(q LogQuery, b binder) []string {
 }
 
 // logScope selects the rows of q's workspace, environment and resources from q.Start onward.
-func logScope(q LogQuery, b binder) []string {
+func logScope(q LogQuery, b namedBinder) []string {
 	scopes := tenancyScopes(q.WorkspaceID, q.EnvironmentID, q.ResourceIDs, q.BucketNames)
 	return []string{tenancyWhere(scopes, b), "Timestamp >= fromUnixTimestamp64Nano(" + b.num(q.Start.UnixNano()) + ")"}
-}
-
-// resourceID is the resource a row's ResourceId names: a bucket's name maps back to its ID.
-func (q LogQuery) resourceID(stored string) string {
-	if id, ok := bucketResources(q.BucketNames)[stored]; ok {
-		return id
-	}
-	return stored
 }
 
 func columnIn(column string, values []string, b binder) string {
