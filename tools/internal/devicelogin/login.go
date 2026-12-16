@@ -32,7 +32,7 @@ var (
 	errDeviceApproval   = errors.New("approve the device code with the IdP token failed")
 )
 
-var deviceCodeLine = regexp.MustCompile(`^Open \S+ and enter the code (\S+)$`)
+var deviceCodeLine = regexp.MustCompile(`^or open \S+ and enter the code (\S+)$`)
 
 // Run starts cmd, reads its device code and waits for approval and CLI completion.
 // transcript receives stdout for credential auditing; cmd.Stderr belongs to the caller.
