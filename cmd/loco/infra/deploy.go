@@ -73,93 +73,48 @@ func BuildDeployCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy [service...]",
 		Short: "Build and deploy an application",
-		Long: `Deploy from the current directory. If it has no loco.yaml, Loco deploys one
-service using API defaults for the region and resources. Without --port the service
-runs as a worker and takes no traffic. With --port it gets a public hostname under a
-app domain: the directory name turned into a safe service name with a four-letter
-suffix. It builds the directory's source as described below. In a terminal, it
-asks for the service name. No file is written. Set --name, --region, --domain,
---dockerfile, or --context to override those choices; --private omits the public
-domain. Use --yes without a terminal. --no-file deploys this way even when the
-directory has a loco.yaml, which is then neither read nor changed. It needs a service
-name, as an argument or --name; a name the file's services use would plan changes to
-that service.
+		Long: `Build and deploy the current directory.
 
-If loco.yaml exists, build its source services and apply the file to an environment
-with the builds. The file's services and environments remain the source of truth.
+With loco.yaml, build the file's source services and jobs and apply the file to
+an environment. Name services to build only those.
 
-The directory that holds loco.yaml is packed once and uploaded for every build; each
-service builds from its own context. A service with a dockerfile builds with it, and the
-deploy stops when that file is missing. A service without one builds with the Dockerfile at
-the root of its context when there is one, and with Railpack (https://railpack.com)
-otherwise. The archive honors the .dockerignore in that directory, keeps every Dockerfile it
-builds, and never contains .git, .env or .env.* files. A new service built from the upload is
-created first so it can be built; every other change of the plan is applied with the builds. With
---wait, Ctrl-C detaches without canceling builds or deployments.
-Image services are applied without a build. Without service names, every source service the
-file runs in the environment is built. Jobs under jobs: build and deploy the same way;
-name one like a service.
+Without loco.yaml, deploy one service with API defaults. --port makes it public;
+without --port it runs as a worker. --name, --region, --domain, --private,
+--dockerfile and --context change the defaults. --no-file deploys this way even
+when loco.yaml exists. --repo builds a GitHub repository instead of this directory.
 
-A service or job with repo builds from a GitHub repository instead: the apply saves its repo,
-branch, context and dockerfile as its source in the environment, builds the branch's latest
-commit, choosing the builder from that commit, and deploys the build once it succeeds. Nothing is uploaded for it, and
-other source services of the file still build from the upload. The organization needs the Loco
-GitHub App installed with access to the repository; without it, the command prints the page that
-installs it and changes nothing. --local builds those services from this directory as uploads
-instead, choosing the builder as for any upload, and leaves their saved source alone.
+--image deploys a public image without a build. The plan is shown before
+anything changes; without a terminal, pass --yes.
 
---repo deploys one service from a GitHub repository without loco.yaml, from any directory,
-empty included; it takes the flags for a new service and refuses loco.yaml and --image.
---branch (default: the repository's default branch), --root (default: its root folder) and
---dockerfile, relative to --root, become the service's source in the environment. A later
-deploy without --repo builds the current directory and keeps the saved source.
-
---image deploys a public image without a source build. With loco.yaml, it overrides
-one service's image for this deployment without editing the file. Name exactly one
-service, or omit its name if the environment runs only one service. The whole file
-is still planned and applied. The API resolves image tags and digests before
-confirmation.
-
-The plan is shown before anything changes. Destructive operations need
---confirm-destructive and imports need --confirm-import. Without a terminal, --yes
-replaces the prompt.
-
-The command returns once the API records the deployments it starts. With --wait it returns
-once every one of them runs: its replicas run the deployed configuration and are ready. It
-exits with an error when one fails, or is canceled because its service stopped or was
-deleted.
+Docs: https://docs.loco.build/deployment/loco-yaml/#plan-apply-and-deploy
+      https://docs.loco.build/getting-started/connect/#deploy-without-a-file
 
 Examples:
   loco deploy
   loco deploy --name web --port 8080 --yes
-  loco deploy --no-file preview --port 8080 --yes
-  loco deploy --name worker --image ghcr.io/acme/worker:release --yes
-  loco deploy --repo acme/web --branch main --root app --name web --port 8080 --yes
-  loco deploy --env staging --yes
-  loco deploy --env staging --yes --wait
-  loco deploy --local --yes
-  loco deploy web worker --file deploy/loco.yaml
+  loco deploy --repo acme/web --name web --port 8080 --yes
+  loco deploy web worker --env staging --yes --wait
   loco deploy web --image ghcr.io/acme/web:release --yes`,
 		RunE: runDeploy,
 	}
 	addTargetFlags(cmd)
-	cmd.Flags().String("image", "", "Deploy from a public image reference without building source")
+	cmd.Flags().String("image", "", "Deploy a public image without a build")
 	cmd.Flags().StringP("file", "f", locofile.FileName, "Path to loco.yaml")
-	cmd.Flags().Bool("no-file", false, "Ignore loco.yaml and deploy one service from flags; needs a service name")
+	cmd.Flags().Bool("no-file", false, "Ignore loco.yaml and deploy one service from flags")
 	cmd.MarkFlagsMutuallyExclusive("no-file", "file")
-	cmd.Flags().String("name", "", "Service name when deploying without loco.yaml (defaults to the directory name)")
-	cmd.Flags().Int32("port", 0, "Application port without loco.yaml; without it the service is a worker")
-	cmd.Flags().String("region", "", "Region when deploying without loco.yaml (defaults to the API region)")
-	cmd.Flags().String("domain", "", "Public hostname when deploying without loco.yaml")
+	cmd.Flags().String("name", "", "Service name (default: the directory name)")
+	cmd.Flags().Int32("port", 0, "Port the app listens on; omit for a worker")
+	cmd.Flags().String("region", "", "Region (default: the API's region)")
+	cmd.Flags().String("domain", "", "Public hostname")
 	cmd.Flags().Bool("private", false, "Deploy without a public hostname")
-	cmd.Flags().String("dockerfile", "", "Dockerfile path when deploying without loco.yaml")
-	cmd.Flags().String("context", "", "Build context when deploying without loco.yaml")
-	cmd.Flags().String("repo", "", "Build from a GitHub repository, OWNER/REPO or a github.com URL, without loco.yaml")
-	cmd.Flags().String("branch", "", "Branch to build with --repo (defaults to the repository's default branch)")
-	cmd.Flags().String("root", "", "Folder inside the repository to build with --repo (defaults to its root)")
+	cmd.Flags().String("dockerfile", "", "Dockerfile path")
+	cmd.Flags().String("context", "", "Build context directory")
+	cmd.Flags().String("repo", "", "Repository to build from GitHub, as OWNER/REPO")
+	cmd.Flags().String("branch", "", "Branch to build with --repo")
+	cmd.Flags().String("root", "", "Folder to build with --repo")
 	cmd.MarkFlagsMutuallyExclusive("repo", "image")
 	cmd.MarkFlagsMutuallyExclusive("repo", "context")
-	cmd.Flags().Bool("local", false, "Build the loco.yaml services that have a repo from this directory")
+	cmd.Flags().Bool("local", false, "Build repo services from this directory")
 	cmd.Flags().BoolP("yes", "y", false, "Deploy without asking for confirmation")
 	cmd.Flags().Bool("confirm-destructive", false, confirmDestructiveUsage)
 	cmd.Flags().Bool("confirm-import", false, confirmImportUsage)
