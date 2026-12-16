@@ -111,6 +111,7 @@ func createDeployment(
 		deploymentID: deploymentID, resourceID: params.ResourceID, environmentID: params.EnvironmentID,
 		trigger: params.Trigger, secretEnv: d.resolved.Secret, spec: spec, render: d.render,
 	}
+	keptRegions := 0
 	for _, target := range d.targets {
 		if skipsUnchanged {
 			kept, keepErr := keepUnchanged(ctx, qtx, next, target)
@@ -118,6 +119,7 @@ func createDeployment(
 				return uuid.Nil, keepErr
 			}
 			if kept {
+				keptRegions++
 				continue
 			}
 		}
@@ -167,8 +169,8 @@ func createDeployment(
 	}
 	if skipsUnchanged {
 		created := genDb.Deployment{ID: deploymentID, Status: genDb.DeploymentStatusDeploying}
-		if _, timesErr := finishDeploymentTransition(ctx, qtx, created); timesErr != nil {
-			return uuid.Nil, timesErr
+		if finishErr := finishKeptDeployment(ctx, qtx, created, keptRegions == len(d.targets)); finishErr != nil {
+			return uuid.Nil, finishErr
 		}
 	}
 
@@ -221,6 +223,17 @@ func reserveBuildRegion(
 		return fmt.Errorf("reserve build placement: %w", err)
 	}
 	return finishDisplaced(ctx, qtx, previous, &deploymentID)
+}
+
+// finishKeptDeployment records the transition of a deployment that kept some regions unchanged, and
+// deployment.ready when it kept every region, since its image and configuration already serve there.
+func finishKeptDeployment(ctx context.Context, qtx *genDb.Queries, before genDb.Deployment, keptAll bool) error {
+	change, err := finishDeploymentTransition(ctx, qtx, before)
+	if err != nil || !keptAll {
+		return err
+	}
+	change.Ready = true
+	return recordDeploymentEvent(ctx, qtx, before.ID, events.DeploymentReady, change, transitionCause{})
 }
 
 // keepUnchanged leaves the target region to the deployment that already runs what the candidate

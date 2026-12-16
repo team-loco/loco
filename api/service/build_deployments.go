@@ -98,9 +98,11 @@ func updateBuildingDeployments(
 			genDb.BuildStatusFailed:    genDb.PlacementStatusFailed,
 			genDb.BuildStatusCanceled:  genDb.PlacementStatusCanceled,
 		}[build.Status]
+		keptAll := false
 		if build.Status == genDb.BuildStatusSucceeded {
-			if placeErr := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults); placeErr != nil {
-				return placeErr
+			keptAll, err = placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults)
+			if err != nil {
+				return err
 			}
 		}
 		if build.Status != genDb.BuildStatusSucceeded {
@@ -139,6 +141,12 @@ func updateBuildingDeployments(
 		if build.Status == genDb.BuildStatusFailed {
 			cause.reason = string(loco.ProblemBuildFailed)
 		}
+		if keptAll {
+			if err := finishKeptDeployment(ctx, qtx, deployment, true); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := recordDeploymentStatus(ctx, qtx, deployment, cause); err != nil {
 			return err
 		}
@@ -153,18 +161,18 @@ func placeBuiltDeployment(
 	placements []genDb.DeploymentRegion,
 	build genDb.Build,
 	defaults servicedefaults.Defaults,
-) error {
+) (bool, error) {
 	resource, err := qtx.GetResourceByID(ctx, deployment.ResourceID)
 	if err != nil {
-		return fmt.Errorf("read build deployment resource: %w", err)
+		return false, fmt.Errorf("read build deployment resource: %w", err)
 	}
 	spec, err := converter.StoredDeploymentSpec(deployment, resource.Type)
 	if err != nil {
-		return err
+		return false, err
 	}
 	render, err := newPlacementRenderer(ctx, qtx, resource, deployment.EnvironmentID, defaults)
 	if err != nil {
-		return err
+		return false, err
 	}
 	image := buildImage(build)
 	deploymentBuild(spec).Image = image
@@ -173,29 +181,32 @@ func placeBuiltDeployment(
 		trigger: deployment.Trigger, secretEnv: deployment.SecretEnv,
 		spec: withPlainEnv(spec, deployment.PlainEnv), render: render.payload,
 	}
+	kept, placed := false, false
 	for _, placement := range placements {
 		if placement.Status != genDb.PlacementStatusPending {
 			continue
 		}
 		target := placementTarget{region: placement.Region, clusterID: placement.ClusterID}
-		running, kept, err := next.keptBy(ctx, qtx, target)
+		running, keep, err := next.keptBy(ctx, qtx, target)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if kept {
+		if keep {
+			kept = true
 			if err := keepRunning(ctx, qtx, deployment.ID, target, running); err != nil {
-				return err
+				return false, err
 			}
 			continue
 		}
+		placed = true
 		if err := placeDeployment(ctx, qtx, render, deployment, target, spec); err != nil {
-			return err
+			return false, err
 		}
 		if err := finalizeSupersededDeployments(ctx, qtx, deployment.ID); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
+	return kept && !placed, qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
 		ID:          deployment.ID,
 		ImageDigest: *build.ImageDigest,
 	})

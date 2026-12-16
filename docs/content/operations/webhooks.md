@@ -168,7 +168,7 @@ The enclosing event includes `orgId`, `subject.type` (`invitation`), and `subjec
 
 The failure message and its machine-readable cause sit on the event itself, beside `data`: `message` is the failure message and `reason` the cause. A `build.failed` event's `reason` is `source_upload_expired` when the source was not uploaded before its upload URL expired, `source_download_failed` when the API could not download a GitHub build's commit, `push_refused` when the API refused to build and deploy a push, otherwise `build_failed`.
 
-`deployment.failed` also carries `deploymentId`, `environmentId` and `regions` in `data`, the regions that failed. `deployment.ready` carries the same fields, with every region the deployment runs in, and `deployment.created` carries `regions`, the regions it targets.
+`deployment.failed` also carries `deploymentId`, `environmentId` and `regions` in `data`, the regions that failed. `deployment.ready` carries the same fields, with every region the deployment runs in, and `deployment.created` carries `regions`, the regions it targets. A deploy that changes nothing in any region, because each already runs its image and configuration, sends `deployment.ready` once with those regions.
 
 ## Cancellation events
 

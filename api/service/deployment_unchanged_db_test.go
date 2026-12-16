@@ -94,6 +94,9 @@ func requireKeptRunning(t *testing.T, f *buildFixture, running, next uuid.UUID, 
 	if unchanged != 1 {
 		t.Fatalf("Unchanged activity entries = %d", unchanged)
 	}
+	if ready := f.readyEvents(t, next); ready != 1 {
+		t.Fatalf("deployment.ready events = %d, want 1", ready)
+	}
 	if stored, err := f.queries.GetDeploymentByID(f.ctx, next); err != nil || stored.CompletedAt == nil {
 		t.Fatalf("unchanged deployment completed_at = %v (%v)", stored.CompletedAt, err)
 	}
@@ -361,6 +364,34 @@ func TestADeployRollsOutOnlyTheRegionsItChanges(t *testing.T) {
 	if got := f.deploymentStatus(t, next); got != genDb.DeploymentStatusDeploying {
 		t.Fatalf("next deployment status = %s", got)
 	}
+	if ready := f.readyEvents(t, next); ready != 0 {
+		t.Fatalf("deployment.ready events before the rolled-out region is ready = %d", ready)
+	}
+	moved := f.placement(t, f.otherCluster)
+	f.agentServer().recordStatus(f.ctx, f.otherCluster, 0, &agentv1.PlacementStatus{
+		PlacementId:      moved.ID.String(),
+		ObservedRevision: moved.DesiredRevision,
+		Available:        true,
+		Healthy:          true,
+		Deployed:         true,
+	})
+	if got := f.deploymentStatus(t, next); got != genDb.DeploymentStatusRunning {
+		t.Fatalf("next deployment status once its rolled-out region is ready = %s", got)
+	}
+	if ready := f.readyEvents(t, next); ready != 1 {
+		t.Fatalf("deployment.ready events = %d, want 1", ready)
+	}
+}
+
+// readyEvents counts the deployment.ready events recorded for the deployment.
+func (f *buildFixture) readyEvents(t *testing.T, deployment uuid.UUID) int {
+	t.Helper()
+	var count int
+	const query = `SELECT count(*) FROM events WHERE type = 'deployment.ready' AND subject_id = $1`
+	if err := f.pool.QueryRow(f.ctx, query, deployment).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
 }
 
 func TestARedeployOfTheRunningImageRollsOut(t *testing.T) {
