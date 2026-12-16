@@ -348,11 +348,13 @@ func (m model) View() tea.View {
 	))
 }
 
-// expiryLine counts down in whole minutes, then in seconds under a minute, such as "Code expires in 9 minutes.".
+// expiryLine counts down in minutes, then in seconds under a minute, rounding up so a working code
+// never shows as 0, such as "Code expires in 10 minutes.".
 func expiryLine(left time.Duration) string {
-	n, unit := int(left/time.Minute), "minute"
-	if left < time.Minute {
-		n, unit = int(max(left, 0)/time.Second), "second"
+	seconds := int((max(left, 0) + time.Second - 1) / time.Second)
+	n, unit := seconds, "second"
+	if seconds >= 60 {
+		n, unit = (seconds+59)/60, "minute"
 	}
 	if n != 1 {
 		unit += "s"
