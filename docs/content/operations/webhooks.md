@@ -151,12 +151,12 @@ Paste a Slack or Discord incoming-webhook URL as the receiver URL, and Loco post
 | A Discord webhook URL ending in `/slack` | `WEBHOOK_FORMAT_SLACK` | Slack `text`, which Discord's Slack-compatible endpoint accepts |
 | Any other URL | `WEBHOOK_FORMAT_GENERIC` | The signed JSON event |
 
-A message names the event as the dashboard's Events view does, then the resource, region and environment, the event's message and reason, who requested it, and a link to the resource's page. An event without a resource links to its cluster or workspace. Audit actions show their action name, and `webhook.test` shows **Test event**. Links need the API's `WEB_URL`; without it messages carry no link. Errors are red and warnings amber; Slack messages start with `:red_circle:` or `:warning:`.
+A message names the event as the dashboard's Events view does, then the resource, region and environment, the event's message and reason, who requested it, and a link to the resource's page. A record without a resource, or about a deleted one, links to its cluster or workspace. Audit actions show their action name, and `webhook.test` shows **Test event**. Links need the API's `WEB_URL` set to an absolute `http` or `https` URL; otherwise messages carry no link. Errors are red and warnings amber; Slack messages start with 🔴 or ⚠️. Long values are shortened to fit Discord's embed limits.
 
 A failed deploy posts this to Slack:
 
 ```json
-{"text": ":red_circle: *Deploy failed: web in us-ca-1 (production)*\nThe new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.\nReason: `deploy_timeout`\nBy Ada Owner\n<https://loco.example.com/org/.../resource/...?env=...|Open in Loco>"}
+{"text": "🔴 *Deploy failed: web in us-ca-1 (production)*\nThe new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.\nReason: `deploy_timeout`\nBy Ada Owner\n<https://loco.example.com/org/.../resource/...?env=...|Open in Loco>"}
 ```
 
 and this to Discord:
@@ -165,7 +165,7 @@ and this to Discord:
 {"embeds": [{"title": "Deploy failed: web in us-ca-1 (production)", "description": "The new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.", "url": "https://loco.example.com/org/.../resource/...?env=...", "color": 15026253, "timestamp": "2026-01-02T03:04:05Z", "fields": [{"name": "Reason", "value": "`deploy_timeout`", "inline": true}], "footer": {"text": "By Ada Owner"}}]}
 ```
 
-`api/service/testdata/webhook-payloads` holds the Slack and Discord message of each recorded example beside its JSON event. Requests still carry the signing headers, which Slack and Discord ignore, and retries, timeouts and delivery history work as for any receiver. Slack and Discord answer a removed webhook or archived channel with a 4xx status, which fails the delivery at once like any other 4xx; their 429 rate-limit answers are retried.
+`api/service/testdata/webhook-payloads` holds the Slack and Discord message of each recorded example beside its JSON event. Requests still carry the signing headers, which Slack and Discord ignore, and retries, timeouts and delivery history work as for any receiver. Slack and Discord answer a removed webhook or archived channel with a 4xx status, which fails the delivery at once like any other 4xx; their 429 rate-limit answers are retried on the `WEBHOOK_RETRY_DELAYS` schedule, ignoring `Retry-After`. Only the URL picks the format: other Slack-compatible receivers, such as Mattermost, get the signed JSON event.
 
 ## Invitation events
 

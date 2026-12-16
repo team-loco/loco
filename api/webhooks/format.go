@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/internal/clip"
@@ -76,10 +77,14 @@ const (
 const (
 	severityError   = "error"
 	severityWarning = "warning"
-	// Discord embed limits are in characters, so byte limits are within them.
+	// Byte limits on each value keep a Discord embed within its character limits: 256 for the title, 1024 for a
+	// field, 2048 for the footer and 6000 in all.
 	maxTitle   = 256
 	maxMessage = 2000
+	maxShort   = 200
 	linkLabel  = "Open in Loco"
+	// alertName is the Alertmanager label that names an installation alert.
+	alertName = "alertname"
 )
 
 var (
@@ -122,17 +127,24 @@ func fieldsFrom(row genDb.GetWebhookDeliveryPayloadRow, webURL string) (fields, 
 	if err := json.Unmarshal(row.Data, &data); err != nil {
 		return nil, fmt.Errorf("decode record data: %w", err)
 	}
+	// The reason shows as code, which a backtick would end.
+	reason := strings.ReplaceAll(cmp.Or(row.Reason, text(data, events.FieldReason)), "`", "'")
+	message := cmp.Or(row.Message, text(data, events.FieldMessage), text(data, events.FieldDetail))
+	subject := cmp.Or(
+		row.ResourceName, text(data, events.FieldResourceName), text(data, events.FieldName), label(data, alertName),
+	)
+	actor := cmp.Or(row.SourceName, row.SourceEmail, row.InitiatorName, row.InitiatorEmail)
 	return fields{
 		fieldTitle:       title(row.Type),
 		fieldSeverity:    row.Severity,
 		fieldRegion:      row.Region,
-		fieldReason:      cmp.Or(row.Reason, text(data, events.FieldReason)),
-		fieldMessage:     cmp.Or(row.Message, text(data, events.FieldMessage), text(data, events.FieldDetail)),
+		fieldReason:      clip.Bytes(reason, maxShort),
+		fieldMessage:     clip.Bytes(message, maxMessage),
 		fieldTime:        row.RecordedAt.UTC().Format(time.RFC3339),
-		fieldSubject:     cmp.Or(row.ResourceName, text(data, events.FieldResourceName), text(data, events.FieldName)),
+		fieldSubject:     clip.Bytes(subject, maxShort),
 		fieldEnvironment: row.EnvironmentName,
-		fieldActor:       cmp.Or(row.SourceName, row.SourceEmail, row.InitiatorName, row.InitiatorEmail),
-		fieldLink:        link(row, webURL),
+		fieldActor:       clip.Bytes(actor, maxShort),
+		fieldLink:        link(row, dashboard(webURL)),
 	}, nil
 }
 
@@ -159,14 +171,15 @@ type slackBody struct {
 func slackMessage(f fields) slackBody {
 	var b strings.Builder
 	switch f[fieldSeverity] {
+	// Unicode emoji, since Discord's Slack-compatible endpoint shows Slack's :name: codes as text.
 	case severityError:
-		b.WriteString(":red_circle: ")
+		b.WriteString("🔴 ")
 	case severityWarning:
-		b.WriteString(":warning: ")
+		b.WriteString("⚠️ ")
 	}
 	b.WriteString("*" + slackEscape.Replace(f.headline()) + "*")
 	if f[fieldMessage] != "" {
-		b.WriteString("\n" + slackEscape.Replace(clip.Bytes(f[fieldMessage], maxMessage)))
+		b.WriteString("\n" + slackEscape.Replace(f[fieldMessage]))
 	}
 	if f[fieldReason] != "" {
 		b.WriteString("\nReason: `" + slackEscape.Replace(f[fieldReason]) + "`")
@@ -207,7 +220,7 @@ type discordFooter struct {
 func discordMessage(f fields) discordBody {
 	embed := discordEmbed{
 		Title:       f.headline(),
-		Description: clip.Bytes(f[fieldMessage], maxMessage),
+		Description: f[fieldMessage],
 		URL:         f[fieldLink],
 		Color:       discordNormal,
 		Timestamp:   f[fieldTime],
@@ -232,20 +245,28 @@ func title(typ string) string {
 	return events.Title(typ, "")
 }
 
-// link is the dashboard page of the record's resource, cluster or workspace, or empty without a dashboard.
-func link(row genDb.GetWebhookDeliveryPayloadRow, webURL string) string {
-	if webURL == "" {
+// dashboard is webURL without its trailing slash, or empty unless it is an absolute HTTP(S) URL.
+func dashboard(webURL string) string {
+	u, err := url.Parse(webURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return ""
 	}
-	base := strings.TrimSuffix(webURL, "/")
+	return strings.TrimSuffix(webURL, "/")
+}
+
+// link is the dashboard page of the record's resource, cluster or workspace, or empty without a dashboard. A deleted
+// resource links to its workspace.
+func link(row genDb.GetWebhookDeliveryPayloadRow, base string) string {
 	switch {
+	case base == "":
+		return ""
 	case row.SubjectType != nil && *row.SubjectType == events.SubjectCluster && row.SubjectID != nil:
 		return base + "/system/clusters/" + row.SubjectID.String()
-	case row.OrgID == nil || row.WorkspaceID == nil:
+	case row.OrgID == nil || row.WorkspaceID == nil || row.Type == audit.WorkspaceDeleted:
 		return ""
 	}
 	workspace := base + "/org/" + row.OrgID.String() + "/wks/" + row.WorkspaceID.String()
-	if row.ResourceID == nil {
+	if row.ResourceID == nil || strings.HasSuffix(row.Type, ".deleted") {
 		return workspace
 	}
 	page := workspace + "/resource/" + row.ResourceID.String()
@@ -253,6 +274,14 @@ func link(row genDb.GetWebhookDeliveryPayloadRow, webURL string) string {
 		page += "?env=" + row.EnvironmentID.String()
 	}
 	return page
+}
+
+// label is the value of an alert's label, or empty.
+func label(data map[string]any, key string) string {
+	if labels, ok := data["labels"].(map[string]any); ok {
+		return text(labels, key)
+	}
+	return ""
 }
 
 // text is data's string value at key, or empty.

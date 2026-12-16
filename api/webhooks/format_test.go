@@ -1,8 +1,11 @@
 package webhooks_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/audit"
@@ -11,7 +14,10 @@ import (
 	"github.com/team-loco/loco/api/webhooks"
 )
 
-const webURL = "https://loco.example.com/"
+const (
+	webURL = "https://loco.example.com/"
+	region = "us-ca-1"
+)
 
 func TestFormatForPicksTheReceiversFormat(t *testing.T) {
 	tests := map[string]webhooks.Format{
@@ -43,7 +49,7 @@ func deployFailedRow() genDb.GetWebhookDeliveryPayloadRow {
 	environment := uuid.MustParse("00000000-0000-4000-8000-000000000004")
 	return genDb.GetWebhookDeliveryPayloadRow{
 		Type: events.DeploymentFailed, OrgID: &org, WorkspaceID: &workspace, ResourceID: &resource,
-		EnvironmentID: &environment, Severity: "error", Region: "us-ca-1", ResourceName: "web",
+		EnvironmentID: &environment, Severity: "error", Region: region, ResourceName: "web",
 		EnvironmentName: "production", Reason: "health_check_failing",
 		Message: "The health check at /healthz <failed> & timed out.",
 		Data:    []byte(`{}`), InitiatorName: "Ada Owner", RecordedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
@@ -58,7 +64,7 @@ func TestRenderWritesChatMessages(t *testing.T) {
 	}
 	cluster := uuid.MustParse("00000000-0000-4000-8000-000000000005")
 	silent := genDb.GetWebhookDeliveryPayloadRow{
-		Type: events.ClusterSilent, Severity: "normal", Region: "us-ca-1", SubjectType: new(events.SubjectCluster),
+		Type: events.ClusterSilent, Severity: "normal", Region: region, SubjectType: new(events.SubjectCluster),
 		SubjectID: &cluster, Data: []byte(`{"name":"lke-west","silentSeconds":600}`), RecordedAt: failed.RecordedAt,
 	}
 	resourceLink := "https://loco.example.com/org/00000000-0000-4000-8000-000000000001/wks/" +
@@ -73,7 +79,7 @@ func TestRenderWritesChatMessages(t *testing.T) {
 	}{
 		{
 			name: "slack deploy failed", format: webhooks.FormatSlack, row: failed, webURL: webURL,
-			want: `{"text":":red_circle: *Deploy failed: web in us-ca-1 (production)*\n` +
+			want: `{"text":"🔴 *Deploy failed: web in us-ca-1 (production)*\n` +
 				`The health check at /healthz &lt;failed&gt; &amp; timed out.\nReason: ` + "`health_check_failing`" +
 				`\nBy Ada Owner\n<` + resourceLink + `|Open in Loco>"}`,
 		},
@@ -86,7 +92,8 @@ func TestRenderWritesChatMessages(t *testing.T) {
 				`"footer":{"text":"By Ada Owner"}}]}`,
 		},
 		{
-			name: "slack test event without a dashboard", format: webhooks.FormatSlack, row: testEvent,
+			name: "slack test event with a dashboard URL that is not absolute", format: webhooks.FormatSlack,
+			row: testEvent, webURL: "loco.example.com",
 			want: `{"text":"*Test event*\nBy ada@acme.test"}`,
 		},
 		{
@@ -121,5 +128,122 @@ func TestRenderGenericIsTheEventPayload(t *testing.T) {
 	}
 	if string(got) != string(want) {
 		t.Fatalf("generic = %s, want the event payload %s", got, want)
+	}
+}
+
+// TestRenderNamesEveryKindOfEvent checks the Slack headline and link of event types without a recorded example.
+func TestRenderNamesEveryKindOfEvent(t *testing.T) {
+	org, workspace := uuid.New(), uuid.New()
+	resource, environment, run := uuid.New(), uuid.New(), uuid.New()
+	workspaceLink := "https://loco.example.com/org/" + org.String() + "/wks/" + workspace.String()
+	resourceLink := workspaceLink + "/resource/" + resource.String() + "?env=" + environment.String()
+	inResource := func(typ, severity, data string) genDb.GetWebhookDeliveryPayloadRow {
+		return genDb.GetWebhookDeliveryPayloadRow{
+			Type: typ, Severity: severity, OrgID: &org, WorkspaceID: &workspace, ResourceID: &resource,
+			EnvironmentID: &environment, ResourceName: "nightly", EnvironmentName: "production", Data: []byte(data),
+		}
+	}
+	jobFailed := inResource(events.JobRunFailed, "error", `{"region":"us-ca-1","runId":"`+run.String()+`"}`)
+	jobFailed.Region, jobFailed.Reason, jobFailed.Message = region, "failed", "exit status 1"
+	jobMissed := inResource(events.JobRunMissed, "warning", `{"region":"us-ca-1","count":3}`)
+	jobMissed.Region, jobMissed.Reason = region, "agent_offline"
+	degraded := inResource(events.ResourceDegraded, "warning", `{}`)
+	degraded.Region, degraded.Reason = region, "crash_loop"
+	deleted := inResource(events.ResourceDeleted, "normal", `{"name":"nightly"}`)
+	deleted.ResourceName, deleted.EnvironmentID, deleted.EnvironmentName = "", nil, ""
+	alert := func(typ, severity string) genDb.GetWebhookDeliveryPayloadRow {
+		return genDb.GetWebhookDeliveryPayloadRow{
+			Type: typ, Severity: severity, Message: "Disk on pg-0 is 91% full",
+			Data: []byte(`{"labels":{"alertname":"PostgresDiskFull","severity":"critical"},"status":"firing"}`),
+		}
+	}
+	tests := []struct {
+		row      genDb.GetWebhookDeliveryPayloadRow
+		headline string
+		link     string
+	}{
+		{alert(events.AlertFiring, "error"), "\U0001F534 *Alert firing: PostgresDiskFull*", ""},
+		{alert(events.AlertResolved, "normal"), "*Alert resolved: PostgresDiskFull*", ""},
+		{jobFailed, "\U0001F534 *Job run failed: nightly in us-ca-1 (production)*", resourceLink},
+		{jobMissed, "\u26A0\uFE0F *Job run missed: nightly in us-ca-1 (production)*", resourceLink},
+		{inResource(events.BuildCreated, "normal", `{}`), "*Build queued: nightly (production)*", resourceLink},
+		{deleted, "*Deleted: nightly*", workspaceLink},
+		{degraded, "\u26A0\uFE0F *Degraded: nightly in us-ca-1 (production)*", resourceLink},
+	}
+	for _, tt := range tests {
+		t.Run(tt.row.Type, func(t *testing.T) {
+			body, err := webhooks.Render(webhooks.FormatSlack, tt.row, webURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var message struct {
+				Text string `json:"text"`
+			}
+			if err = json.Unmarshal(body, &message); err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(message.Text, "\n")
+			if lines[0] != tt.headline {
+				t.Errorf("headline = %q, want %q", lines[0], tt.headline)
+			}
+			wantLink := ""
+			if tt.link != "" {
+				wantLink = "<" + tt.link + "|Open in Loco>"
+			}
+			gotLink := lines[len(lines)-1]
+			if !strings.HasPrefix(gotLink, "<") {
+				gotLink = ""
+			}
+			if gotLink != wantLink {
+				t.Errorf("link line = %q, want %q", gotLink, wantLink)
+			}
+		})
+	}
+}
+
+func TestRenderKeepsDiscordEmbedsWithinTheirLimits(t *testing.T) {
+	row := deployFailedRow()
+	row.Reason = strings.Repeat("`é", 700)
+	row.InitiatorName = strings.Repeat("ü", 1500)
+	row.Message = strings.Repeat("m", 5000)
+	row.ResourceName = strings.Repeat("r", 400)
+	body, err := webhooks.Render(webhooks.FormatDiscord, row, webURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var message struct {
+		Embeds []struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			Fields      []struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			} `json:"fields"`
+			Footer struct {
+				Text string `json:"text"`
+			} `json:"footer"`
+		} `json:"embeds"`
+	}
+	if err = json.Unmarshal(body, &message); err != nil {
+		t.Fatal(err)
+	}
+	embed := message.Embeds[0]
+	reason := embed.Fields[0].Value
+	limits := []struct {
+		name  string
+		value string
+		max   int
+	}{
+		{"title", embed.Title, 256}, {"description", embed.Description, 4096},
+		{"reason", reason, 1024}, {"footer", embed.Footer.Text, 2048},
+		{"embed", embed.Title + embed.Description + embed.Fields[0].Name + reason + embed.Footer.Text, 6000},
+	}
+	for _, l := range limits {
+		if n := utf8.RuneCountInString(l.value); n > l.max || !utf8.ValidString(l.value) {
+			t.Errorf("%s has %d characters, want valid UTF-8 within %d", l.name, n, l.max)
+		}
+	}
+	if strings.Count(reason, "`") != 2 || !strings.HasPrefix(reason, "`") || !strings.HasSuffix(reason, "`") {
+		t.Errorf("reason %q is not one closed code span", reason)
 	}
 }

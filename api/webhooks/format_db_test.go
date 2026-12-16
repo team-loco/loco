@@ -60,7 +60,7 @@ func TestChatWebhooksReceiveTheirFormat(t *testing.T) {
 			name:   "slack",
 			url:    "http://hooks.slack.com/services/T000/B000/XXXX",
 			status: http.StatusOK,
-			want:   `{"text":":red_circle: *Build failed: acme*\n<https://loco.example.com/org/%[1]s/wks/%[2]s|Open in Loco>"}`,
+			want:   `{"text":"🔴 *Build failed: acme*\n<https://loco.example.com/org/%[1]s/wks/%[2]s|Open in Loco>"}`,
 		},
 		{
 			name:   "discord",
