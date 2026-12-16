@@ -1,14 +1,14 @@
 import type { DescMethodUnary, MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, type UseQueryOptions } from "@connectrpc/connect-query";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 
 /**
  * Loads the page the last of tokens names, or the first page when there are none. The total comes
- * from its own one-row request per set of filters. Paging never counts again; the total counts again
- * when a list mounts and when a refetch of the same page returns different rows.
+ * from its own one-row request per set of filters, which refreshes like the list: on mount and on the
+ * list's poll. Paging reuses it.
  * countInput, input by default, is the request the total and any counts beside it answer.
  * Pass null when another response already supplies the total.
  * onInvalidTokens, when given, runs while the API rejects tokens, such as an old link's, to go back
@@ -33,24 +33,20 @@ export function useTokenPage<M extends DescMethodUnary>(
 	useEffect(() => {
 		if (invalid) onInvalidTokens();
 	}, [invalid, onInvalidTokens]);
-	const countRequest = withPage(countInput ?? input, { pageSize: 1, pageToken: "", includeTotalCount: true });
-	const counted = useQuery<M["input"], M["output"]>(schema, countRequest, {
-		enabled: countInput !== null && (options?.enabled ?? true),
-		...(options?.placeholderData === undefined ? {} : { placeholderData: options.placeholderData }),
-		staleTime: Infinity,
-		refetchOnMount: "always",
-	});
-	const recount = counted.refetch;
-	const shownRef = useRef<{ key: string; page: string; data: unknown } | null>(null);
-	const key = JSON.stringify(countRequest, (_, value: unknown) => (typeof value === "bigint" ? String(value) : value));
-	const page = tokens.at(-1) ?? "";
-	useEffect(() => {
-		if (query.data === undefined || query.isPlaceholderData) return;
-		const last = shownRef.current;
-		shownRef.current = { key, page, data: query.data };
-		const samePageChanged = last?.key === key && last.page === page && last.data !== query.data;
-		if (samePageChanged && countInput !== null) void recount();
-	}, [query.data, query.isPlaceholderData, key, page, countInput, recount]);
+	// Interval functions in callers read only the list's data, so the count follows the rows on screen.
+	const poll = options?.refetchInterval;
+	const countPoll =
+		typeof poll === "function" ? poll({ state: { data: query.data } } as Parameters<typeof poll>[0]) : poll;
+	const counted = useQuery<M["input"], M["output"]>(
+		schema,
+		withPage(countInput ?? input, { pageSize: 1, pageToken: "", includeTotalCount: true }),
+		{
+			enabled: countInput !== null && (options?.enabled ?? true),
+			...(options?.placeholderData === undefined ? {} : { placeholderData: options.placeholderData }),
+			...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
+			refetchInterval: countPoll ?? false,
+		},
+	);
 	return {
 		query,
 		error: invalid ? null : query.error,
