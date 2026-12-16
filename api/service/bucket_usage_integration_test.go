@@ -167,19 +167,21 @@ func (u *bucketUsage) tail(t *testing.T, ctx context.Context, workspaceID uuid.U
 	if err != nil {
 		t.Fatalf("tail query: %v", err)
 	}
-	query.Start, query.Limit = u.start, tailPageSize
+	query.Limit = tailPageSize
+	cursor := chClient.NewTailCursor(chClient.TailLogs, u.start)
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var entries []*observabilityv1.LogEntry
-	if err = u.server.tailLoop(ctx, query, func(response *observabilityv1.TailLogsResponse) error {
-		if entry := response.GetEntry(); entry != nil {
-			entries = append(entries, entry)
-			if len(entries) == 2 {
+	poll := func(ctx context.Context) (int, error) {
+		return u.server.pollTailLogs(ctx, query, cursor, func(response *observabilityv1.TailLogsResponse) error {
+			entries = append(entries, response.GetEntries()...)
+			if len(entries) >= 2 {
 				cancel()
 			}
-		}
-		return nil
-	}); err != nil {
+			return nil
+		})
+	}
+	if err = tailLoop(ctx, poll, func() error { return nil }); err != nil {
 		t.Fatalf("tail: %v", err)
 	}
 	return entries

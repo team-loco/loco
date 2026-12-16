@@ -229,7 +229,7 @@ func TestLogsReadBucketsByNameUnderTheirResourceID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tail, err := f.client.QueryTailLogPage(t.Context(), query, TailLogCursor{})
+	tail, err := f.client.QueryTailLogPage(t.Context(), query, NewTailCursor(TailLogs, query.Start))
 	if err != nil {
 		t.Fatal(err)
 	}
