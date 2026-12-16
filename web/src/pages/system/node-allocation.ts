@@ -13,6 +13,11 @@ export function consumerLabel(consumer: AllocationConsumer): string {
 	return consumer.kind === "namespace" && consumer.workspaceName !== "" ? consumer.workspaceName : consumer.name;
 }
 
+// The namespace to show on hover when the label is a workspace name.
+export function consumerNamespace(consumer: AllocationConsumer): string | undefined {
+	return consumerLabel(consumer) === consumer.name ? undefined : consumer.name;
+}
+
 export function allocationValue(consumer: AllocationConsumer, memory: boolean): bigint {
 	return memory ? consumer.memoryBytes : consumer.cpuMillicores;
 }

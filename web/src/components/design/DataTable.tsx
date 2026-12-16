@@ -321,7 +321,10 @@ export function CellText({
 			>
 				{text}
 			</TooltipTrigger>
-			<TooltipContent className="max-w-[min(480px,90vw)] break-all">{tip ?? text}</TooltipContent>
+			<TooltipContent className="max-w-[min(480px,90vw)] break-all">
+				{text}
+				{tip !== undefined && <span className="mt-0.5 block font-mono text-[11px] text-fg3">{tip}</span>}
+			</TooltipContent>
 		</Tooltip>
 	);
 }

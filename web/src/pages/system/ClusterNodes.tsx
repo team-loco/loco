@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { seriesColor } from "@/pages/observability/context";
 import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/SpanTip";
 
-import { allocationRects, allocationTiles, consumerLabel } from "./node-allocation";
+import { allocationRects, allocationTiles, consumerLabel, consumerNamespace } from "./node-allocation";
 import { NodeRuntimeSignals } from "./RuntimeSignals";
 import { SystemTime } from "./shared";
 
@@ -115,7 +115,6 @@ function consumerColumns(
 			meta: { primary: true, grow: true },
 			cell: ({ row: { original } }) => {
 				const label = consumerLabel(original);
-				const tip = label === original.name ? undefined : original.name;
 				if (original.kind === "resource" && original.resourceLinkAvailable)
 					return (
 						<CellText
@@ -128,7 +127,7 @@ function consumerColumns(
 				return (
 					<CellText
 						text={label}
-						tip={tip}
+						tip={consumerNamespace(original)}
 						render={
 							<Button
 								variant="plain-link"
@@ -230,7 +229,7 @@ function AllocationMap({
 				const className =
 					"[container-type:size] absolute block min-w-0 overflow-hidden rounded-[3px] text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-[inset_0_0_0_1px_var(--fg)]";
 				const consumer = tile.consumer;
-				const namespace = consumer !== undefined && tile.name !== consumer.name ? consumer.name : undefined;
+				const namespace = consumer === undefined ? undefined : consumerNamespace(consumer);
 				let render = <div style={style} className={className} aria-label={label} />;
 				if (consumer !== undefined && opensNamespace(consumer))
 					render = (
