@@ -45,6 +45,7 @@ func testCreateResourceDomain(t *testing.T, platform, staging bool) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeWrite},

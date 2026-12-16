@@ -49,7 +49,7 @@ func (c *Client) QueryLogBuckets(
 			StartTime:  timestamppb.New(start),
 			Count:      count,
 			Level:      observabilityv1.LogLevel(level),
-			ResourceId: resourceID,
+			ResourceId: q.resourceID(resourceID),
 		}
 		response.Buckets = append(response.Buckets, bucket)
 	}

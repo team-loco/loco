@@ -72,6 +72,8 @@ type Querier interface {
 	// API token queries
 	// -----------------------------------------------------------------------------
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) (CreateAPITokenRow, error)
+	// Inserts nothing when another bucket holds bucket_name.
+	CreateBucket(ctx context.Context, arg CreateBucketParams) (int64, error)
 	CreateBuild(ctx context.Context, arg CreateBuildParams) (Build, error)
 	CreateBuildRegistryCredential(ctx context.Context, arg CreateBuildRegistryCredentialParams) (int64, error)
 	CreateCluster(ctx context.Context, arg CreateClusterParams) error
@@ -104,6 +106,11 @@ type Querier interface {
 	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error
 	DeleteAlert(ctx context.Context, fingerprint string) error
 	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int32, error)
+	// Deletes the keys a bucket owns in the environment except the names in keep and those a live
+	// placement's secret_env still reads, so its next sync still renders.
+	// It finds a reading placement by the text of varref.Ref.String, "secrets.<name> }}";
+	// TestSecretRefEndsWithTheNameTheBucketKeyCleanupMatches pins that format.
+	DeleteBucketSecretsExcept(ctx context.Context, arg DeleteBucketSecretsExceptParams) error
 	DeleteClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) error
 	DeleteClusterRegistryCredentials(ctx context.Context, clusterID uuid.UUID) error
 	DeleteEnvironment(ctx context.Context, id uuid.UUID) error
@@ -163,6 +170,9 @@ type Querier interface {
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
 	GetAuditUser(ctx context.Context, id uuid.UUID) (GetAuditUserRow, error)
 	GetAuthState(ctx context.Context, key string) ([]byte, error)
+	GetBucket(ctx context.Context, arg GetBucketParams) (Bucket, error)
+	// A bucket with the app domain of its region's cluster, which its S3 endpoint is under.
+	GetBucketWithAppDomain(ctx context.Context, arg GetBucketWithAppDomainParams) (GetBucketWithAppDomainRow, error)
 	GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 	GetBuildCluster(ctx context.Context, arg GetBuildClusterParams) (uuid.UUID, error)
 	GetBuildEventContext(ctx context.Context, id uuid.UUID) (GetBuildEventContextRow, error)
@@ -303,13 +313,15 @@ type Querier interface {
 	// its regions, desired replicas times the CPU and memory of the region in its live deployment.
 	// resource_ids limits the resources; NULL reads every resource of the workspace.
 	ListEnvironmentAllocation(ctx context.Context, arg ListEnvironmentAllocationParams) ([]ListEnvironmentAllocationRow, error)
+	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
+	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
 	// Every resource of the workspace with what references to it read in the environment: its latest
-	// deployment there that was not canceled, and its domain there.
+	// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
@@ -354,6 +366,7 @@ type Querier interface {
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
+	ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error)
 	ListResourceDeployments(ctx context.Context, arg ListResourceDeploymentsParams) ([]ListResourceDeploymentsRow, error)
 	ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error)
 	ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error)
@@ -523,6 +536,9 @@ type Querier interface {
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
 	RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmentKeyParams) (int64, error)
 	RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error)
+	// Makes access_key_id the bucket's current key and its current key the previous one, which
+	// works until previous_expires_at.
+	RotateBucketKeys(ctx context.Context, arg RotateBucketKeysParams) (Bucket, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
 	RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error)
 	// Entries sharing a started_at belong to one started sign-in.
@@ -578,6 +594,8 @@ type Querier interface {
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) (Webhook, error)
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
+	// Stores one application key a bucket owns under name; a row someone else owns stays as it is.
+	UpsertBucketSecret(ctx context.Context, arg UpsertBucketSecretParams) (int64, error)
 	// A NULL auto_deploy keeps the saved setting, or turns it on for a new source.
 	UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error)
 	UpsertJobRunAttempt(ctx context.Context, arg UpsertJobRunAttemptParams) error

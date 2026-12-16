@@ -471,6 +471,13 @@ func (s *WorkspaceServer) DeleteWorkspace(
 		if len(resources) > 0 && !req.GetConfirmDeleteApps() {
 			return ErrWorkspaceHasResources
 		}
+		resourceIDs := make([]uuid.UUID, len(resources))
+		for i, resource := range resources {
+			resourceIDs[i] = resource.ID
+		}
+		if purgeErr := purgeBuckets(ctx, tx, qtx, s.purges, resourceIDs); purgeErr != nil {
+			return purgeErr
+		}
 		for _, resource := range resources {
 			if removeErr := removeResourcePlacements(ctx, qtx, resource.ID); removeErr != nil {
 				return removeErr

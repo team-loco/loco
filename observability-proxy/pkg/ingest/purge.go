@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/otelconnect"
@@ -13,11 +15,16 @@ import (
 	telemetryv1 "github.com/team-loco/loco/gen/go/loco/telemetry/v1"
 	"github.com/team-loco/loco/gen/go/loco/telemetry/v1/telemetryv1connect"
 	"github.com/team-loco/loco/internal/clickhouse"
+	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 const purgeFailed = "could not queue the telemetry purge"
 
-var errPurgeScope = errors.New("purge needs a resource, workspace or organization ID")
+var errPurgeScope = errors.New("purge needs a resource, workspace or organization ID, or bucket names")
+
+// bucketUsageTables hold the object store's per-bucket usage metrics, which belong to the system
+// tenant and name their bucket in Attributes['bucket'].
+var bucketUsageTables = []string{"otel_metrics_gauge", "otel_metrics_sum"}
 
 // purgeTables is every table the ClickHouse migrations create that holds tenant telemetry.
 var purgeTables = []string{
@@ -71,10 +78,14 @@ func (s *purgeService) Purge(ctx context.Context, req *telemetryv1.PurgeRequest)
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
 	for _, table := range purgeTables {
+		tableFilter, tableArgs := filter, args
+		if names := req.GetBuckets().GetNames(); len(names) > 0 && slices.Contains(bucketUsageTables, table) {
+			tableFilter, tableArgs = bucketUsageFilter(filter, args, names)
+		}
 		query := fmt.Sprintf(
-			"DELETE FROM %s.%s WHERE %s SETTINGS lightweight_deletes_sync = 0", s.database, table, filter,
+			"DELETE FROM %s.%s WHERE %s SETTINGS lightweight_deletes_sync = 0", s.database, table, tableFilter,
 		)
-		if err := clickhouse.Exec(ctx, s.conn, "DELETE "+table, query, args...); err != nil {
+		if err := clickhouse.Exec(ctx, s.conn, "DELETE "+table, query, tableArgs...); err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, purgeFailed).
 				WithCause(fmt.Errorf("%s: %w", table, err))
 		}
@@ -97,6 +108,13 @@ func purgeFilter(req *telemetryv1.PurgeRequest) (string, []any, error) {
 			return "", nil, errPurgeScope
 		}
 		return "WorkspaceId = ?", []any{scope.WorkspaceId}, nil
+	case *telemetryv1.PurgeRequest_Buckets:
+		// A bucket's gateway records name no workspace and carry the bucket's name as their resource.
+		names := scope.Buckets.GetNames()
+		if len(names) == 0 {
+			return "", nil, errPurgeScope
+		}
+		return "WorkspaceId = '' AND ResourceId IN (" + placeholders(len(names)) + ")", namesArgs(names), nil
 	case *telemetryv1.PurgeRequest_OrganizationId:
 		if scope.OrganizationId == "" {
 			return "", nil, errPurgeScope
@@ -104,6 +122,26 @@ func purgeFilter(req *telemetryv1.PurgeRequest) (string, []any, error) {
 		return "OrganizationId = ?", []any{scope.OrganizationId}, nil
 	}
 	return "", nil, errPurgeScope
+}
+
+// bucketUsageFilter adds the buckets' usage metrics, which the system tenant holds, to filter.
+func bucketUsageFilter(filter string, args []any, names []string) (string, []any) {
+	gauges := "WorkspaceId = ? AND Attributes['bucket'] IN (" + placeholders(len(names)) + ")"
+	return "(" + filter + ") OR (" + gauges + ")", append(
+		append(slices.Clone(args), systemtenant.WorkspaceID),
+		namesArgs(names)...)
+}
+
+func namesArgs(names []string) []any {
+	args := make([]any, len(names))
+	for i, name := range names {
+		args[i] = name
+	}
+	return args
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
 }
 
 func purgeAuthError(err error) error {

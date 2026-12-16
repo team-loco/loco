@@ -36,6 +36,7 @@ func TestGetResourceFailsOnCorruptSpec(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	ctx = reqctx.WithPrincipal(ctx, reqctx.Principal{UserID: f.userID, Scopes: scopes})
 	req := &resourcev1.GetResourceRequest{
@@ -66,6 +67,7 @@ func TestCreateResourceRejectsNonServiceType(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	ctx = reqctx.WithPrincipal(ctx, reqctx.Principal{UserID: f.userID, Scopes: scopes})
 	service := &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{}}

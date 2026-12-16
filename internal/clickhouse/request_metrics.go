@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,8 +37,6 @@ const routeTemplate = `arrayStringConcat(arrayMap(s -> if(
 
 var ErrRequestMetricsTooBroad = errors.New("request metrics query exceeds its limits")
 
-var errRequestMetricsResource = errors.New("request metrics read exactly one resource")
-
 type RequestMetricsLimits struct {
 	MaxGroups      int32
 	MaxMemoryBytes int32
@@ -60,42 +59,57 @@ func requestMetricsError(ctx context.Context, err error) error {
 	return err
 }
 
-// QueryRequestMetrics reads the access logs Loco's gateway writes in the workspace on demand. It creates no path
-// metric series at ingest.
-// limits bounds the full region/path/time aggregation, not just rows returned after aggregation.
+// QueryRequestMetrics reads the access logs Loco's gateway writes on demand, keeping each resource's
+// buckets apart. It creates no path metric series at ingest. bucketNames maps each bucket among the
+// request's resources to its S3 names: the route every bucket shares writes their records outside every
+// workspace, with the bucket's name as their resource.
+// limits bounds the full resource/region/path/time aggregation, not just rows returned after aggregation.
 func (c *Client) QueryRequestMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryRequestMetricsRequest,
+	bucketNames map[string][]string,
 	limits RequestMetricsLimits,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
-	if len(req.GetResourceIds()) != 1 {
-		return nil, errRequestMetricsResource
-	}
 	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)
 	defer cancel()
-	query, args := requestMetricsQuery(req, limits, int(math.Ceil(c.queryTimeout.Seconds())))
+	query, args := requestMetricsQuery(
+		req,
+		tenancyScopes(req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds(), bucketNames),
+		limits,
+		int(math.Ceil(c.queryTimeout.Seconds())),
+	)
 	rows, err := c.query(ctx, "QueryRequestMetrics", query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query request metrics: %w", requestMetricsError(ctx, err))
 	}
 	defer rows.Close()
+	resources := bucketResources(bucketNames)
 	response := &observabilityv1.QueryRequestMetricsResponse{}
 	for rows.Next() {
 		bucket := &observabilityv1.RequestMetricBucket{}
 		var at int64
-		var quantiles []float64
+		var quantiles, ttfb []float64
 		if err := rows.Scan(
+			&bucket.ResourceId,
 			&at,
 			&bucket.Region,
 			&bucket.Path,
 			&bucket.Requests,
 			&bucket.ServerErrors,
 			&quantiles,
+			&bucket.ClientErrors,
+			&bucket.BytesIn,
+			&bucket.BytesOut,
+			&ttfb,
 		); err != nil {
 			return nil, fmt.Errorf("scan request metrics: %w", err)
 		}
+		if id, ok := resources[bucket.GetResourceId()]; ok {
+			bucket.ResourceId = id
+		}
 		bucket.Timestamp = timestamppb.New(time.Unix(at, 0))
 		bucket.P50Millis, bucket.P95Millis, bucket.P99Millis = quantiles[0], quantiles[1], quantiles[2]
+		bucket.TtfbP50Millis, bucket.TtfbP95Millis = ttfb[0], ttfb[1]
 		response.Buckets = append(response.Buckets, bucket)
 	}
 	if err := rows.Err(); err != nil {
@@ -104,16 +118,20 @@ func (c *Client) QueryRequestMetrics(
 	return response, nil
 }
 
+// bucketTraffic is the 4xx count, request and response bytes and time to first byte of a bucket's requests.
+const bucketTraffic = `countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 400 AND 499),
+ sum(toUInt64OrZero(LogAttributes['bytes_received'])), sum(toUInt64OrZero(LogAttributes['bytes_sent'])),
+ quantilesTDigest(0.5, 0.95)(toFloat64OrNull(LogAttributes['response_duration']))`
+
 func requestMetricsQuery(
 	req *observabilityv1.QueryRequestMetricsRequest,
+	scopes []tenancyScope,
 	limits RequestMetricsLimits,
 	timeout int,
 ) (string, []any) {
 	b := &positionalBinder{}
 	filters := []string{
-		"WorkspaceId = " + b.str(req.GetWorkspaceId()),
-		"ResourceId = " + b.str(req.GetResourceIds()[0]),
-		"EnvironmentId = " + b.str(req.GetEnvironmentId()),
+		tenancyWhere(scopes, b),
 		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(req.GetStartTime().AsTime().UnixNano()) + ")",
 		"Timestamp <= fromUnixTimestamp64Nano(" + b.num(req.GetEndTime().AsTime().UnixNano()) + ")",
 		"ResourceAttributes['" + platformComponentAttribute + "'] != ''",
@@ -130,14 +148,24 @@ func requestMetricsQuery(
 		template := "position(" + routeTemplate + ", " + b.str(req.GetPath()) + ") > 0"
 		filters = append(filters, "("+raw+" OR "+template+")")
 	}
+	path := routeTemplate
+	if req.GetCombinePaths() {
+		path = "''"
+	}
+	// Only buckets report 4xx, bytes and time to first byte; a read of services alone skips their cost.
+	traffic := "toUInt64(0), toUInt64(0), toUInt64(0), [nan, nan]"
+	if slices.ContainsFunc(scopes, tenancyScope.bucket) {
+		traffic = bucketTraffic
+	}
 	query := fmt.Sprintf(
-		`SELECT toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
- ResourceAttributes['loco.region'] AS region, `+routeTemplate+` AS path,
+		`SELECT ResourceId AS resource,
+ toInt64(toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL %d SECOND))) AS bucket,
+ ResourceAttributes['loco.region'] AS region, `+path+` AS path,
  count(), countIf(toUInt16OrZero(LogAttributes['response_code']) BETWEEN 500 AND 599),
- quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration']))
+ quantilesTDigest(0.5, 0.95, 0.99)(toFloat64OrNull(LogAttributes['duration'])), `+traffic+`
  FROM otel_logs WHERE %s AND startsWith(LogAttributes['path'], '/')
  AND isFinite(toFloat64OrNull(LogAttributes['duration'])) AND toFloat64OrNull(LogAttributes['duration']) >= 0
- GROUP BY bucket, region, path ORDER BY bucket, region, path
+ GROUP BY resource, bucket, region, path ORDER BY resource, bucket, region, path
  SETTINGS max_execution_time = %d, max_rows_to_group_by = %d,
  max_memory_usage = %d, max_rows_to_read = %d, max_result_rows = %d,
  result_overflow_mode = 'throw', timeout_before_checking_execution_speed = 0, group_by_overflow_mode = 'throw'`,

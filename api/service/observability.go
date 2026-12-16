@@ -136,13 +136,34 @@ func (s *ObservabilityServer) logQuery(
 	if err != nil {
 		return chClient.LogQuery{}, err
 	}
-	return chClient.LogQuery{
+	query := chClient.LogQuery{
 		WorkspaceID:   queryWorkspace(scope.GetWorkspaceId(), s.platform),
 		EnvironmentID: scope.GetEnvironmentId(),
 		ResourceIDs:   scope.GetResourceIds(),
 		Filter:        filter,
 		Names:         chClient.LogNames{Resources: resources},
-	}, nil
+	}
+	if s.platform {
+		return query, nil
+	}
+	buckets, err := s.environmentBuckets(ctx, scope.GetWorkspaceId(), scope.GetEnvironmentId(), scope.GetResourceIds())
+	if err != nil {
+		return chClient.LogQuery{}, err
+	}
+	query.BucketNames = bucketNamesByResource(buckets)
+	// A bucket's rows name it by its S3 name, which the resource field must match too.
+	named := make([]chClient.ResourceName, 0, len(query.Names.Resources))
+	for _, resource := range query.Names.Resources {
+		names, bucket := query.BucketNames[resource.ID]
+		if !bucket {
+			named = append(named, resource)
+		}
+		for _, name := range names {
+			named = append(named, chClient.ResourceName{ID: name, Name: resource.Name})
+		}
+	}
+	query.Names.Resources = named
+	return query, nil
 }
 
 // parseQuery parses text and checks it with validate, authorizes the caller to read the scope and
@@ -252,11 +273,110 @@ func (s *ObservabilityServer) queryMetrics(
 	if query.GroupBy != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED && query.TopGroups == 0 {
 		query.TopGroups = defaultTopGroups
 	}
+	var bucketIDs map[string]string
+	if !s.platform && slices.Contains(chClient.BucketUsageMetrics, params.GetMetricName()) {
+		if bucketIDs, err = s.bucketUsageQuery(ctx, scope.GetWorkspaceId(), &query); err != nil {
+			return nil, err
+		}
+	}
 	series, err := s.clickhouse.QueryMetrics(ctx, &query)
 	if err != nil {
 		return nil, fmt.Errorf("query metrics: %w", err)
 	}
+	for _, one := range series {
+		if id, ok := bucketIDs[one.GetResourceId()]; ok {
+			one.ResourceId = id
+		}
+	}
 	return &observabilityv1.QueryMetricsResponse{Series: series}, nil
+}
+
+var errBucketUsageShape = rpcerr.NewCoded(
+	connect.CodeInvalidArgument,
+	"bucket usage metrics read buckets of one environment by resource_ids, with max and without by_pod or sum_pods",
+)
+
+// readsBucketGauges reports whether query reads bucket usage gauges in the one way they hold: the
+// largest sample of each interval, which shows a gap in their pod's reports as a gap, per bucket.
+func readsBucketGauges(query *chClient.MetricsQuery) bool {
+	perPod := query.ByPod || query.GetSumPods()
+	return query.GetAggregation() == "max" && !perPod && len(query.ResourceIDs) > 0
+}
+
+// bucketUsageQuery points query at the usage gauges of the buckets it names, which the object store
+// reports under the system tenant by bucket name, and returns each name's resource id.
+func (s *ObservabilityServer) bucketUsageQuery(
+	ctx context.Context,
+	workspaceID string,
+	query *chClient.MetricsQuery,
+) (map[string]string, error) {
+	if !readsBucketGauges(query) {
+		return nil, errBucketUsageShape
+	}
+	requested := slices.Compact(slices.Sorted(slices.Values(query.ResourceIDs)))
+	buckets, err := s.environmentBuckets(ctx, workspaceID, query.EnvironmentID, requested)
+	if err != nil {
+		return nil, err
+	}
+	if len(bucketNamesByResource(buckets)) != len(requested) {
+		return nil, errBucketUsageShape
+	}
+	ids := make(map[string]string, len(buckets))
+	names := make([]string, 0, len(buckets))
+	for _, bucket := range buckets {
+		ids[bucket.BucketName] = bucket.ResourceID.String()
+		names = append(names, bucket.BucketName)
+	}
+	query.WorkspaceID, query.EnvironmentID, query.ResourceIDs, query.ByBucket = systemtenant.WorkspaceID, "", names, true
+	return ids, nil
+}
+
+// environmentBuckets reads the buckets among resourceIDs in one environment of the workspace the
+// caller is authorized for, or in every one when rawEnvironmentID is empty; a resource of another
+// workspace is no bucket of it.
+func (s *ObservabilityServer) environmentBuckets(
+	ctx context.Context,
+	rawWorkspaceID, rawEnvironmentID string,
+	rawResourceIDs []string,
+) ([]genDb.ListEnvironmentBucketsRow, error) {
+	if len(rawResourceIDs) == 0 {
+		return nil, nil
+	}
+	workspaceID, err := parseID("workspace_id", rawWorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	var environmentID *uuid.UUID
+	if rawEnvironmentID != "" {
+		id, parseErr := parseID("environment_id", rawEnvironmentID)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		environmentID = &id
+	}
+	resourceIDs := make([]uuid.UUID, len(rawResourceIDs))
+	for i, raw := range rawResourceIDs {
+		if resourceIDs[i], err = parseID("resource_ids", raw); err != nil {
+			return nil, err
+		}
+	}
+	buckets, err := s.queries.ListEnvironmentBuckets(ctx, genDb.ListEnvironmentBucketsParams{
+		WorkspaceID: workspaceID, EnvironmentID: environmentID, ResourceIds: resourceIDs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list buckets: %w", err)
+	}
+	return buckets, nil
+}
+
+// bucketNamesByResource is the S3 names of each bucket, one per environment it holds, by resource ID.
+func bucketNamesByResource(buckets []genDb.ListEnvironmentBucketsRow) map[string][]string {
+	names := make(map[string][]string, len(buckets))
+	for _, bucket := range buckets {
+		id := bucket.ResourceID.String()
+		names[id] = append(names[id], bucket.BucketName)
+	}
+	return names
 }
 
 func (s *ObservabilityServer) QueryRequestMetrics(
@@ -280,8 +400,13 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if start.After(req.GetEndTime().AsTime()) {
 		return &observabilityv1.QueryRequestMetricsResponse{}, nil
 	}
+	buckets, err := s.environmentBuckets(ctx, req.GetWorkspaceId(), req.GetEnvironmentId(), req.GetResourceIds())
+	if err != nil {
+		return nil, err
+	}
+	names := bucketNamesByResource(buckets)
 	req.StartTime = timestamppb.New(start)
-	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, s.cfg.RequestMetricsLimits)
+	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, names, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, publicPathBreakdownTooBroad).
 			WithCause(err)

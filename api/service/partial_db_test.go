@@ -24,6 +24,7 @@ func transferPartial(t *testing.T, f *deployFixture, partial string) error {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeAdmin},

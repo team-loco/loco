@@ -345,6 +345,9 @@ func (s *DeploymentServer) CreateDeployment(
 	if err != nil {
 		return nil, err
 	}
+	if err = rejectBucket(resource, errBucketDeploy); err != nil {
+		return nil, err
+	}
 	d := deploymentRequest{req: req, resource: resource, env: env, trigger: trigger, source: source}
 	d.input, err = s.loadInput(ctx, s.queries, d)
 	if err != nil {
@@ -904,6 +907,9 @@ func (s *DeploymentServer) DeleteDeployment(
 	resource, err := s.queries.GetResourceByID(ctx, deployment.ResourceID)
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
+	}
+	if err = rejectBucket(resource, errBucketDeploy); err != nil {
+		return nil, err
 	}
 
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {

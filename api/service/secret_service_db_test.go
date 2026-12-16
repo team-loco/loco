@@ -942,7 +942,7 @@ func TestSetSecretsStoresAnEmptyValue(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("ciphertexts = %v, %v, want the stored name", rows, err)
 	}
-	_, dek, err := server.environmentDEK(t.Context(), f.environmentID)
+	_, dek, err := environmentDEK(t.Context(), server.queries, server.provider, f.environmentID)
 	if err != nil {
 		t.Fatalf("environment dek: %v", err)
 	}
@@ -981,6 +981,7 @@ func TestSecretsOfAnEnvironmentInAnotherWorkspaceAreNotFound(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	_, err = resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{EnvironmentId: other})
 	if code := wireCode(err); code != connect.CodeNotFound {

@@ -288,6 +288,13 @@ func (s *DomainServer) DeleteResourceDomain(
 		if getErr != nil {
 			return fmt.Errorf("get domain: %w", getErr)
 		}
+		resource, getErr := qtx.GetResourceByID(ctx, current.ResourceID)
+		if getErr != nil {
+			return fmt.Errorf("get domain resource: %w", getErr)
+		}
+		if bucketErr := rejectBucket(resource, errBucketDomain); bucketErr != nil {
+			return bucketErr
+		}
 		if deleteErr := qtx.DeleteResourceDomain(ctx, domainID); deleteErr != nil {
 			return fmt.Errorf("delete resource domain: %w", deleteErr)
 		}
@@ -350,6 +357,9 @@ func (s *DomainServer) checkResourceDomain(
 	}
 	if resource.Type == genDb.ResourceTypeJob {
 		return "", "", errJobDomain
+	}
+	if err = rejectBucket(resource, errBucketDomain); err != nil {
+		return "", "", err
 	}
 	config, err := resourceEnvironment(ctx, queries, resourceID, environmentID)
 	if err != nil {

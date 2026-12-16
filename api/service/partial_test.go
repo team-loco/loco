@@ -39,6 +39,7 @@ func TestTransferPartialRequiresAdmin(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 
 	cases := map[string][]genDb.EntityScope{

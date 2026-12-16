@@ -29,6 +29,7 @@ func TestResourcePaginationSurvivesDeletingTheCursorRow(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	page := func(cursor string) ([]*resourcev1.Resource, string) {
 		t.Helper()

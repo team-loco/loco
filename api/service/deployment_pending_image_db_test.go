@@ -31,6 +31,7 @@ func TestBuildingDeploymentImageReadPaths(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
+		BucketConfig{},
 	)
 	check := func(want string) {
 		t.Helper()

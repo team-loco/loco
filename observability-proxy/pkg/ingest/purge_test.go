@@ -27,6 +27,7 @@ import (
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/ingesttoken"
 	"github.com/team-loco/loco/internal/otelsetup"
+	"github.com/team-loco/loco/internal/systemtenant"
 )
 
 const (
@@ -224,6 +225,7 @@ func TestPurgeRefusesAnEmptyScope(t *testing.T) {
 		}},
 		"no workspace": {Scope: &telemetryv1.PurgeRequest_WorkspaceId{}},
 		"no org":       {Scope: &telemetryv1.PurgeRequest_OrganizationId{}},
+		"no bucket":    {Scope: &telemetryv1.PurgeRequest_Buckets{Buckets: &telemetryv1.BucketScope{}}},
 	} {
 		if err := purge(t.Context(), client, cp.purgeToken(), req); connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: code = %s (%v), want %s", name, connect.CodeOf(err), err, connect.CodeInvalidArgument)
@@ -426,5 +428,70 @@ func TestPurgeContinuesTheCallersTrace(t *testing.T) {
 				server.SpanContext().SpanID(),
 			)
 		}
+	}
+}
+
+func TestPurgeDeletesTheBucketsRecordsAndUsage(t *testing.T) {
+	f := newIngestFixture(t)
+	f.migrate(t)
+	now := time.Now()
+	// The gateway's S3 route files records with no workspace and the bucket's name as resource; the
+	// store's usage gauges sit under the system tenant with the bucket in Attributes.
+	for _, name := range []string{"purged-0a1b2c3d", "kept-0a1b2c3d"} {
+		if err := f.admin.Exec(t.Context(),
+			"INSERT INTO "+f.database+".otel_logs (Timestamp, ResourceAttributes) VALUES (?, ?)",
+			now, map[string]string{"loco.resource.id": name, retentionAttribute: "30"},
+		); err != nil {
+			t.Fatal(err)
+		}
+		for _, table := range bucketUsageTables {
+			if err := f.admin.Exec(t.Context(),
+				"INSERT INTO "+f.database+"."+table+" (ResourceAttributes, Attributes, MetricName, TimeUnix) "+
+					"VALUES (?, ?, 'rustfs_bucket_usage_objects_total', ?)",
+				map[string]string{"loco.workspace.id": systemtenant.WorkspaceID, retentionAttribute: "30"},
+				map[string]string{"bucket": name}, now,
+			); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	cp := newControlPlane(t)
+	client := purgeClient(t, cp, f.ingestConn(t), f.database)
+	if err := purge(t.Context(), client, cp.purgeToken(), &telemetryv1.PurgeRequest{
+		Scope: &telemetryv1.PurgeRequest_Buckets{Buckets: &telemetryv1.BucketScope{Names: []string{"purged-0a1b2c3d"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(purgeWaitTimeout)
+	for {
+		var logs, gauges, sums []string
+		for query, into := range map[string]*[]string{
+			"SELECT ResourceId FROM " + f.database + ".otel_logs ORDER BY ResourceId":                  &logs,
+			"SELECT Attributes['bucket'] FROM " + f.database + ".otel_metrics_gauge ORDER BY TimeUnix": &gauges,
+			"SELECT Attributes['bucket'] FROM " + f.database + ".otel_metrics_sum ORDER BY TimeUnix":   &sums,
+		} {
+			rows, err := f.admin.Query(t.Context(), query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var value string
+				if err = rows.Scan(&value); err != nil {
+					t.Fatal(err)
+				}
+				*into = append(*into, value)
+			}
+			if err = rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		kept := []string{"kept-0a1b2c3d"}
+		if slices.Equal(logs, kept) && slices.Equal(gauges, kept) && slices.Equal(sums, kept) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after the purge, logs hold %v, gauges %v and sums %v, want only %v", logs, gauges, sums, kept)
+		}
+		time.Sleep(purgePollPeriod)
 	}
 }

@@ -23,6 +23,12 @@ func TestMatchPicksTheLongestSuffix(t *testing.T) {
 	}
 }
 
+func TestMatchReservesTheS3Label(t *testing.T) {
+	if _, _, err := Match("s3."+locoTest, []string{locoTest}); !errors.Is(err, ErrReservedLabel) {
+		t.Fatalf("Match(s3) err = %v, want ErrReservedLabel", err)
+	}
+}
+
 func TestMatchRejectsLabelsThatAreNotDNSLabels(t *testing.T) {
 	appDomains := []string{locoTest}
 	for _, label := range []string{"Store_Front", "Api", "-api", "api-", "a b", strings.Repeat("a", 64)} {

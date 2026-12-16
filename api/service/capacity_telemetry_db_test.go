@@ -286,6 +286,7 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 		limits.Defaults(),
 		client,
 		nil,
+		BucketConfig{},
 	)
 	ctx := reqctx.WithPrincipal(
 		t.Context(),
@@ -400,6 +401,7 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 		limits.Defaults(),
 		client,
 		nil,
+		BucketConfig{},
 	)
 	for _, tc := range []struct {
 		ascending bool
