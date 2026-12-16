@@ -525,6 +525,7 @@ type Querier interface {
 	RewritePlacementSpec(ctx context.Context, arg RewritePlacementSpecParams) (int64, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
 	RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error)
+	SecretsChangedSince(ctx context.Context, arg SecretsChangedSinceParams) (bool, error)
 	// Entries sharing a started_at belong to one started sign-in.
 	SetAuthState(ctx context.Context, arg SetAuthStateParams) error
 	SetClusterJoinToken(ctx context.Context, arg SetClusterJoinTokenParams) (uuid.UUID, error)

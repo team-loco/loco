@@ -63,6 +63,10 @@ func TestApplyRecordsASpanPerServiceItDeploysFromABuild(t *testing.T) {
 		t.Fatalf("Apply with the first build: %v", err)
 	}
 	next := f.addSucceededBuild(t, applyWorker, applyBuildDockerfile, defaultBuildContext)
+	const newImage = `UPDATE builds SET image_digest = $2 WHERE id = $1`
+	if _, err := f.pool.Exec(t.Context(), newImage, next, otherImageDigest); err != nil {
+		t.Fatal(err)
+	}
 	f.finishRollouts(t)
 	planned, err := plan(t, f, file, f.workspaceReadScopes(t))
 	if err != nil {

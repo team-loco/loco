@@ -176,10 +176,12 @@ func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentPara
 
 const finishPendingRegion = `-- name: FinishPendingRegion :exec
 WITH finished AS (
-    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot)
-    SELECT p.pending_deployment_id, p.cluster_id, p.region, $3::placement_status, false, NOW(), 0, $4::jsonb
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, $3::placement_status, false, NOW(), 0, $4::jsonb,
+           $5::uuid
     FROM placements p WHERE p.pending_deployment_id = $1 AND p.cluster_id = $2
-    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at, snapshot = EXCLUDED.snapshot
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
+        snapshot = EXCLUDED.snapshot, superseded_by = EXCLUDED.superseded_by
 )
 , unused AS (
     DELETE FROM placements p WHERE p.pending_deployment_id = $1
@@ -194,6 +196,7 @@ type FinishPendingRegionParams struct {
 	ClusterID    uuid.UUID       `json:"clusterId"`
 	Outcome      PlacementStatus `json:"outcome"`
 	Snapshot     []byte          `json:"snapshot"`
+	SupersededBy *uuid.UUID      `json:"supersededBy"`
 }
 
 func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegionParams) error {
@@ -202,6 +205,7 @@ func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegi
 		arg.ClusterID,
 		arg.Outcome,
 		arg.Snapshot,
+		arg.SupersededBy,
 	)
 	return err
 }

@@ -25,7 +25,7 @@ cmp credentials.json $HOME/.loco/credentials.json
 
 fakeapi plan empty.json
 exec loco infra apply --yes
-stdout '^No changes\.'
+stdout '^No config changes\.'
 
 # The API rejects an invalid or expired token without falling back to the saved session.
 env LOCO_TOKEN=rejected-token

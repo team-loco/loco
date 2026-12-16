@@ -104,25 +104,31 @@ func createDeployment(
 		return uuid.UUID{}, fmt.Errorf("failed to create deployment: %w", err)
 	}
 
+	built, skipsUnchanged, err := builtDeploy(ctx, qtx, deploymentID, params.Trigger, pendingBuild)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
 	for _, target := range d.targets {
+		if skipsUnchanged {
+			kept, keepErr := keepUnchanged(ctx, qtx, built, d.resourceType(), target, pendingBuild)
+			if keepErr != nil {
+				return uuid.Nil, keepErr
+			}
+			if kept {
+				continue
+			}
+		}
 		if placementStatus == genDb.PlacementStatusPending {
-			previous, readErr := qtx.ListDisplacedDeployments(ctx, genDb.ListDisplacedDeploymentsParams{
-				ResourceID:       params.ResourceID,
-				EnvironmentID:    params.EnvironmentID,
-				Region:           target.region,
-				NextDeploymentID: &deploymentID,
-			})
-			if readErr != nil {
-				return uuid.Nil, readErr
-			}
-			if err := qtx.ReserveBuildPlacement(ctx, genDb.ReserveBuildPlacementParams{
-				DeploymentID: deploymentID, ClusterID: target.clusterID, Region: target.region,
-			}); err != nil {
-				return uuid.Nil, fmt.Errorf("reserve build placement: %w", err)
-			}
-			if finishErr := finishDisplaced(ctx, qtx, previous, &deploymentID); finishErr != nil {
-				return uuid.Nil, finishErr
+			if reserveErr := reserveBuildRegion(
+				ctx,
+				qtx,
+				deploymentID,
+				params.ResourceID,
+				params.EnvironmentID,
+				target,
+			); reserveErr != nil {
+				return uuid.Nil, reserveErr
 			}
 		}
 		if placementStatus == genDb.PlacementStatusDeploying {
@@ -157,6 +163,11 @@ func createDeployment(
 	if supersedeErr := finalizeSupersededDeployments(ctx, qtx, deploymentID); supersedeErr != nil {
 		return uuid.UUID{}, supersedeErr
 	}
+	if skipsUnchanged {
+		if _, timesErr := finishDeploymentTransition(ctx, qtx, built); timesErr != nil {
+			return uuid.Nil, timesErr
+		}
+	}
 
 	if placementStatus == genDb.PlacementStatusPending {
 		if activityErr := writeDeploymentActivity(
@@ -184,6 +195,71 @@ func createDeployment(
 	return deploymentID, nil
 }
 
+// builtDeploy reads a deploy of a build that already succeeded, which skips the regions that run
+// it unchanged as a deploy waiting for its build does, and reports whether the deployment is one.
+func builtDeploy(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	deploymentID uuid.UUID,
+	trigger genDb.DeploymentTrigger,
+	build genDb.Build,
+) (genDb.Deployment, bool, error) {
+	if build.Status != genDb.BuildStatusSucceeded || !rollsOutOnlyChanges(trigger) {
+		return genDb.Deployment{}, false, nil
+	}
+	deployment, err := qtx.GetDeploymentByID(ctx, deploymentID)
+	if err != nil {
+		return genDb.Deployment{}, false, fmt.Errorf("read created deployment: %w", err)
+	}
+	return deployment, true, nil
+}
+
+// reserveBuildRegion holds the target region for a deployment that waits for its build and ends the
+// deployments it displaces there.
+func reserveBuildRegion(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	deploymentID, resourceID, environmentID uuid.UUID,
+	target placementTarget,
+) error {
+	previous, err := qtx.ListDisplacedDeployments(ctx, genDb.ListDisplacedDeploymentsParams{
+		ResourceID:       resourceID,
+		EnvironmentID:    environmentID,
+		Region:           target.region,
+		NextDeploymentID: &deploymentID,
+	})
+	if err != nil {
+		return err
+	}
+	if err := qtx.ReserveBuildPlacement(ctx, genDb.ReserveBuildPlacementParams{
+		DeploymentID: deploymentID, ClusterID: target.clusterID, Region: target.region,
+	}); err != nil {
+		return fmt.Errorf("reserve build placement: %w", err)
+	}
+	return finishDisplaced(ctx, qtx, previous, &deploymentID)
+}
+
+// keepUnchanged leaves the target region to the deployment that already runs the deployment's
+// image and configuration there, and reports whether it did.
+func keepUnchanged(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	deployment genDb.Deployment,
+	resourceType genDb.ResourceType,
+	target placementTarget,
+	build genDb.Build,
+) (bool, error) {
+	running, unchanged, err := runningUnchanged(ctx, qtx, deployment, resourceType, target, build)
+	if err != nil || !unchanged {
+		return false, err
+	}
+	reserveErr := reserveBuildRegion(ctx, qtx, deployment.ID, deployment.ResourceID, deployment.EnvironmentID, target)
+	if reserveErr != nil {
+		return false, reserveErr
+	}
+	return true, keepRunning(ctx, qtx, deployment.ID, target, running)
+}
+
 func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
 	if d.job != nil {
 		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: d.job}}
@@ -203,6 +279,13 @@ func (d newDeployment) build() *deploymentv1.BuildSource {
 		return d.job.GetBuild()
 	}
 	return d.service.GetBuild()
+}
+
+func (d newDeployment) resourceType() genDb.ResourceType {
+	if d.job != nil {
+		return genDb.ResourceTypeJob
+	}
+	return genDb.ResourceTypeService
 }
 
 func (d newDeployment) platform() string {

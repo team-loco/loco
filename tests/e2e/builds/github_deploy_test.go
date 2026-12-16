@@ -48,11 +48,16 @@ func TestGitHubDeploy(t *testing.T) {
 	}
 	source := t.TempDir()
 	p.CopyFixture(t, "railpack-app", filepath.Join(source, "app"))
+	first := commitArchive(t, source, owner+"-web-"+sha[:7])
+	// The pushed commit changes the app, so its build yields a new image that rolls out.
+	if err = os.WriteFile(filepath.Join(source, "app", "commit.txt"), []byte(pushed), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	p.GitHub.AddInstallation(installationID, owner, &githubtest.Repo{
 		FullName: owner + "/web", DefaultBranch: mainBranch,
 		Branches: map[string]githubtest.Commit{mainBranch: {SHA: sha, Message: "e2e repository commit"}},
 		Archives: map[string][]byte{
-			sha:    commitArchive(t, source, owner+"-web-"+sha[:7]),
+			sha:    first,
 			pushed: commitArchive(t, source, owner+"-web-"+pushed[:7]),
 		},
 	})

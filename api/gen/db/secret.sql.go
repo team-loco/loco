@@ -494,6 +494,26 @@ func (q *Queries) RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmen
 	return result.RowsAffected(), nil
 }
 
+const secretsChangedSince = `-- name: SecretsChangedSince :one
+SELECT EXISTS (
+    SELECT 1 FROM secrets
+    WHERE environment_id = $1 AND name = ANY($2::text[]) AND updated_at > $3::timestamptz
+)
+`
+
+type SecretsChangedSinceParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Names         []string  `json:"names"`
+	Since         time.Time `json:"since"`
+}
+
+func (q *Queries) SecretsChangedSince(ctx context.Context, arg SecretsChangedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, secretsChangedSince, arg.EnvironmentID, arg.Names, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const setLockTimeout = `-- name: SetLockTimeout :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `

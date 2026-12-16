@@ -86,6 +86,10 @@ when loco.yaml exists. --repo builds a GitHub repository instead of this directo
 --image deploys a public image without a build. The plan is shown before
 anything changes; without a terminal, pass --yes.
 
+Source services build even when the plan has no config changes. A region that
+already runs the built image with the same configuration rolls out nothing, and
+--wait reports its deployment unchanged; loco resource restart restarts it.
+
 Docs: https://docs.loco.build/deployment/loco-yaml/#plan-apply-and-deploy
       https://docs.loco.build/getting-started/connect/#deploy-without-a-file
 
@@ -184,6 +188,10 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	plan, err := reviewPlan(ctx, t, filePath, data, confirm, keepSavedSources, os.Stdout)
 	if err != nil {
 		return err
+	}
+	if len(plan.GetOperations()) == 0 && len(targets) > 0 {
+		fmt.Fprintf(os.Stdout, "Building %s anyway; a service whose image is unchanged keeps running.\n",
+			strings.Join(targetNames(targets), ", "))
 	}
 	repoTargets, uploadTargets := splitTargets(targets)
 	commit, archive, err := packSource(ctx, dir, uploadTargets)

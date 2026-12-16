@@ -54,6 +54,12 @@ FROM secrets
 WHERE environment_id = $1 AND name = ANY(sqlc.arg(names)::text[])
 ORDER BY name;
 
+-- name: SecretsChangedSince :one
+SELECT EXISTS (
+    SELECT 1 FROM secrets
+    WHERE environment_id = $1 AND name = ANY(sqlc.arg(names)::text[]) AND updated_at > sqlc.arg(since)::timestamptz
+);
+
 -- name: UpsertSecrets :exec
 INSERT INTO secrets (environment_id, name, version, nonce, ciphertext, format_version,
                      created_by_audit_id, updated_by_audit_id)

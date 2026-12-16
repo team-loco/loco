@@ -149,9 +149,14 @@ func setDeploymentOutcome(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 		})
 	}
 	if supersededBy != "" {
+		// A superseded deployment whose region names the deployment it left running changed nothing.
+		status := deploymentv1.PlacementStatus_PLACEMENT_STATUS_CANCELED
+		if deploymentv1.DeploymentStatus(phase) == deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED {
+			status = deploymentv1.PlacementStatus_PLACEMENT_STATUS_SUPERSEDED
+		}
 		placements = append(placements, &deploymentv1.DeploymentPlacement{
 			Region:       fakeDefaultRegion,
-			Status:       deploymentv1.PlacementStatus_PLACEMENT_STATUS_CANCELED,
+			Status:       status,
 			SupersededBy: supersededBy,
 		})
 	}

@@ -93,6 +93,8 @@ func (f *deployFixture) deployAs(
 		}
 		params := f.paramsFor(f.clusterID)
 		params.RequestedByAuditID = requested
+		// Each call rolls the same build out again, which only a redeploy does.
+		params.Trigger = genDb.DeploymentTriggerRedeploy
 		params.Spec = []byte(
 			`{"platform":"linux/amd64","build":{"type":"dockerfile","image":"registry.test/svc@sha256:0","buildId":"` +
 				failedDeployBuild + `"}}`,

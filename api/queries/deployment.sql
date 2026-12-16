@@ -78,10 +78,12 @@ WITH finishing AS (
 
 -- name: FinishPendingRegion :exec
 WITH finished AS (
-    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot)
-    SELECT p.pending_deployment_id, p.cluster_id, p.region, sqlc.arg(outcome)::placement_status, false, NOW(), 0, sqlc.arg(snapshot)::jsonb
+    INSERT INTO deployment_region_results (deployment_id, cluster_id, region, outcome, deployed, completed_at, revision, snapshot, superseded_by)
+    SELECT p.pending_deployment_id, p.cluster_id, p.region, sqlc.arg(outcome)::placement_status, false, NOW(), 0, sqlc.arg(snapshot)::jsonb,
+           sqlc.narg(superseded_by)::uuid
     FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id) AND p.cluster_id = sqlc.arg(cluster_id)
-    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at, snapshot = EXCLUDED.snapshot
+    ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
+        snapshot = EXCLUDED.snapshot, superseded_by = EXCLUDED.superseded_by
 )
 , unused AS (
     DELETE FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id)

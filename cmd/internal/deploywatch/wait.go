@@ -47,6 +47,10 @@ func Wait(
 // deployment replaced it, and an error wrapping ErrNotRunning otherwise.
 func Report(w io.Writer, id, subject string, current *deploymentv1.Deployment) error {
 	var err error
+	if running := keptRunning(current); running != "" {
+		_, err = fmt.Fprintf(w, "Deployment %s %s is unchanged; deployment %s already runs it.\n", id, subject, running)
+		return err
+	}
 	switch current.GetStatus() {
 	case deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING,
 		deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED:
@@ -85,11 +89,31 @@ func writePlacementChanges(
 		if status == deploymentv1.PlacementStatus_PLACEMENT_STATUS_PENDING {
 			label = "waiting for the build"
 		}
+		if unchanged(placement) {
+			label = "unchanged"
+		}
 		if _, err := fmt.Fprintln(w, withSource(label, region)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// keptRunning is the deployment that runs every region of a deployment that changed nothing, or "".
+func keptRunning(deployment *deploymentv1.Deployment) string {
+	placements := deployment.GetPlacements()
+	changed := func(placement *deploymentv1.DeploymentPlacement) bool { return !unchanged(placement) }
+	if len(placements) == 0 || slices.ContainsFunc(placements, changed) {
+		return ""
+	}
+	return placements[0].GetSupersededBy()
+}
+
+// unchanged is whether the API left the region to the deployment that already ran the same image
+// and configuration: it is superseded without ever starting, which no replacement after a rollout does.
+func unchanged(placement *deploymentv1.DeploymentPlacement) bool {
+	return placement.GetStatus() == deploymentv1.PlacementStatus_PLACEMENT_STATUS_SUPERSEDED &&
+		placement.GetStartedAt() == nil && placement.GetSupersededBy() != ""
 }
 
 // supersededBy is the newer deployment that replaced one of the deployment's regions, if any.
