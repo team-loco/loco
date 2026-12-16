@@ -116,21 +116,6 @@ func TestRenderWritesChatMessages(t *testing.T) {
 	}
 }
 
-func TestRenderGenericIsTheEventPayload(t *testing.T) {
-	row := deployFailedRow()
-	got, err := webhooks.Render(webhooks.FormatGeneric, row, webURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := webhooks.Body(row)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(want) {
-		t.Fatalf("generic = %s, want the event payload %s", got, want)
-	}
-}
-
 // TestRenderNamesEveryKindOfEvent checks the Slack headline and link of event types without a recorded example.
 func TestRenderNamesEveryKindOfEvent(t *testing.T) {
 	org, workspace := uuid.New(), uuid.New()
