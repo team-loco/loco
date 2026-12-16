@@ -8,7 +8,7 @@ Install the CLI on Linux or macOS (amd64 or arm64), then sign in:
 
 ```sh
 curl -fsSL https://loco.build/install.sh | sh
-loco login
+loco login --host https://api.loco.build --web-host https://loco.build
 ```
 
 Inspect the project before deploying. Decide whether it has one service (like a single web-server) or several (like separate ui / backend). Run deployment commands from the project directory.
