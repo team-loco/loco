@@ -563,8 +563,14 @@ func TestWorkspaceResourcesSortAndSearchByNameAcrossThousandsOfResources(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != resources || page.Consumers[0].Resource != ids[resources-1] {
-		t.Fatalf("sorted by name: total=%d first=%s", page.Total, page.Consumers[0].Resource)
+	if page.Total != resources {
+		t.Fatalf("sorted by name: total=%d", page.Total)
+	}
+	// The lowest names belong to the last resources, so a mispaired name shows in the first page.
+	for i, row := range page.Consumers {
+		if want := ids[resources-1-i]; row.Resource != want {
+			t.Fatalf("row %d is %s, want %s", i, row.Resource, want)
+		}
 	}
 	searched := base
 	searched.Search, searched.Matches = "service", ids
