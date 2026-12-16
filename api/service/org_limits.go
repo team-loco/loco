@@ -73,7 +73,7 @@ func (s *OrgServer) GetOrgLimits(
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("get organization bucket storage: %w", err)
 	}
-	result.BucketStorageBytes = stored
+	result.BucketStorageBytes, result.UncountedBuckets = stored.UsedBytes, stored.UncountedBuckets
 	return &orgv1.GetOrgLimitsResponse{Limits: result}, nil
 }
 

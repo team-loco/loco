@@ -377,9 +377,12 @@ func listSyncPlacements(
 			placement.DesiredSpec = nil
 		}
 		if row.OrgStorageFull && !placement.DesiredDeleted {
-			if placement.DesiredSpec, err = pauseBucketWrites(placement); err != nil {
-				return nil, err
+			spec, pauseErr := pauseBucketWrites(placement)
+			if pauseErr != nil {
+				slog.ErrorContext(ctx, "bucket placement not sent", "placement_id", placement.ID, "error", pauseErr)
+				continue
 			}
+			placement.DesiredSpec = spec
 		}
 		placements = append(placements, syncPlacement{Placement: placement, traceparent: row.Traceparent})
 	}

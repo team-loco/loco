@@ -143,6 +143,17 @@ func (u *bucketUsage) writes(spec *locov1alpha1.BucketSpec, now time.Time) bucke
 	}
 }
 
+// heldWrites decides the bucket's own-limit writes from the last size the controller holds for it, however
+// old: a bucket its organization's pause no longer holds keeps the decision its own limit last made.
+func (u *bucketUsage) heldWrites(spec *locov1alpha1.BucketSpec) bucketWrites {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if size, counted := u.sizes[spec.BucketName]; counted && spec.QuotaBytes > 0 && size >= spec.QuotaBytes {
+		return writesPaused
+	}
+	return writesAllowed
+}
+
 // watchBucketSizes reads every bucket's size from the pool in one call per interval and queues the
 // buckets whose writes must pause or resume.
 func (r *PlacementReconciler) watchBucketSizes(ctx context.Context) error {

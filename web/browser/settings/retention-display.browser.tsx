@@ -95,3 +95,12 @@ test("bucket storage shows what every bucket stores against the organization's l
 	await expect.element(limitCell("Bucket storage", 2).getByText("1.9 TiB")).toHaveClass(/text-warn-fg/);
 	await expect.element(retentionValue("Bucket storage")).toMatchTextContent(/^2 TiBRaised$/);
 });
+
+test("bucket storage says how many buckets the latest count missed", async () => {
+	await renderLimits(0, 7776000n, {
+		limits: { bucketStorageGib: 1024 },
+		bucketStorageBytes: 2n ** 30n,
+		uncountedBuckets: 2,
+	});
+	await expect.element(limitCell("Bucket storage", 2)).toMatchTextContent(/^1 GiB with 2 buckets not counted$/);
+});

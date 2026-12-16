@@ -12,52 +12,40 @@ import (
 )
 
 const getOrgBucketStorage = `-- name: GetOrgBucketStorage :one
-SELECT used_bytes FROM org_bucket_storage WHERE org_id = $1
+SELECT used_bytes, uncounted_buckets FROM org_bucket_storage WHERE org_id = $1
 `
 
-func (q *Queries) GetOrgBucketStorage(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, getOrgBucketStorage, orgID)
-	var used_bytes int64
-	err := row.Scan(&used_bytes)
-	return used_bytes, err
+type GetOrgBucketStorageRow struct {
+	UsedBytes        int64 `json:"usedBytes"`
+	UncountedBuckets int32 `json:"uncountedBuckets"`
 }
 
-const reviseOrgBucketPlacements = `-- name: ReviseOrgBucketPlacements :many
-UPDATE placements
-SET desired_revision = placements.desired_revision + 1,
-    applied_error = NULL,
-    retry_after = NULL,
-    apply_attempts = 0,
-    apply_failed = false,
-    updated_at = NOW()
-FROM resources r
-JOIN workspaces w ON w.id = r.workspace_id
-WHERE placements.resource_id = r.id
-  AND w.org_id = $1 AND r.type = 'bucket'
-  AND NOT placements.desired_deleted AND placements.desired_spec IS NOT NULL
-RETURNING placements.cluster_id
+func (q *Queries) GetOrgBucketStorage(ctx context.Context, orgID uuid.UUID) (GetOrgBucketStorageRow, error) {
+	row := q.db.QueryRow(ctx, getOrgBucketStorage, orgID)
+	var i GetOrgBucketStorageRow
+	err := row.Scan(&i.UsedBytes, &i.UncountedBuckets)
+	return i, err
+}
+
+const reviseOrgBucketPlacements = `-- name: ReviseOrgBucketPlacements :exec
+WITH revised AS (
+    UPDATE placements
+    SET desired_revision = placements.desired_revision + 1
+    FROM resources r
+    JOIN workspaces w ON w.id = r.workspace_id
+    WHERE placements.resource_id = r.id
+      AND w.org_id = $1 AND r.type = 'bucket'
+      AND NOT placements.desired_deleted AND placements.desired_spec IS NOT NULL
+    RETURNING placements.cluster_id
+)
+SELECT pg_notify('placements', cluster_id::text) FROM (SELECT DISTINCT cluster_id FROM revised) c
 `
 
 // Gives every live placement of the organization's buckets a new revision, so its cluster receives it
-// again with the organization's writes decision.
-func (q *Queries) ReviseOrgBucketPlacements(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, reviseOrgBucketPlacements, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var cluster_id uuid.UUID
-		if err := rows.Scan(&cluster_id); err != nil {
-			return nil, err
-		}
-		items = append(items, cluster_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// again with the organization's writes decision, and notifies their clusters.
+func (q *Queries) ReviseOrgBucketPlacements(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, reviseOrgBucketPlacements, orgID)
+	return err
 }
 
 const setOrgBucketWritesPaused = `-- name: SetOrgBucketWritesPaused :exec
@@ -76,24 +64,28 @@ func (q *Queries) SetOrgBucketWritesPaused(ctx context.Context, arg SetOrgBucket
 
 const storeOrgBucketStorage = `-- name: StoreOrgBucketStorage :exec
 WITH counted AS (
-    SELECT unnest($1::uuid[]) AS org_id, unnest($2::bigint[]) AS used_bytes
+    SELECT unnest($1::uuid[]) AS org_id, unnest($2::bigint[]) AS used_bytes,
+           unnest($3::int[]) AS uncounted_buckets
 ), forgotten AS (
     DELETE FROM org_bucket_storage s WHERE NOT EXISTS (SELECT 1 FROM counted c WHERE c.org_id = s.org_id)
 )
-INSERT INTO org_bucket_storage (org_id, used_bytes, counted_at)
-SELECT counted.org_id, counted.used_bytes, NOW() FROM counted
-ON CONFLICT (org_id) DO UPDATE SET used_bytes = EXCLUDED.used_bytes, counted_at = EXCLUDED.counted_at
+INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets)
+SELECT counted.org_id, counted.used_bytes, counted.uncounted_buckets FROM counted
+ON CONFLICT (org_id) DO UPDATE SET used_bytes = EXCLUDED.used_bytes, uncounted_buckets = EXCLUDED.uncounted_buckets
+WHERE (org_bucket_storage.used_bytes, org_bucket_storage.uncounted_buckets)
+    IS DISTINCT FROM (EXCLUDED.used_bytes, EXCLUDED.uncounted_buckets)
 `
 
 type StoreOrgBucketStorageParams struct {
-	OrgIds    []uuid.UUID `json:"orgIds"`
-	UsedBytes []int64     `json:"usedBytes"`
+	OrgIds           []uuid.UUID `json:"orgIds"`
+	UsedBytes        []int64     `json:"usedBytes"`
+	UncountedBuckets []int32     `json:"uncountedBuckets"`
 }
 
-// Records what each organization's buckets store and forgets every other organization, which holds no
-// bucket any more.
+// Records each organization's count, writing only rows that change, and forgets every other organization,
+// which holds no bucket any more.
 func (q *Queries) StoreOrgBucketStorage(ctx context.Context, arg StoreOrgBucketStorageParams) error {
-	_, err := q.db.Exec(ctx, storeOrgBucketStorage, arg.OrgIds, arg.UsedBytes)
+	_, err := q.db.Exec(ctx, storeOrgBucketStorage, arg.OrgIds, arg.UsedBytes, arg.UncountedBuckets)
 	return err
 }
 
@@ -103,8 +95,14 @@ WITH counted AS (
 )
 SELECT w.org_id,
        COALESCE(SUM(c.used_bytes), 0)::bigint AS used_bytes,
-       COUNT(*) FILTER (WHERE c.bucket_name IS NULL)::bigint AS uncounted,
+       COUNT(*) FILTER (WHERE c.bucket_name IS NULL AND EXISTS (
+           SELECT 1 FROM placements p
+           WHERE p.resource_id = b.resource_id AND p.environment_id = b.environment_id
+             AND NOT p.desired_deleted AND NOT p.apply_failed AND p.applied_revision > 0
+       ))::int AS uncounted_buckets,
        o.bucket_storage_gib,
+       s.used_bytes AS stored_bytes,
+       s.uncounted_buckets AS stored_uncounted,
        COALESCE(s.writes_paused, false)::boolean AS writes_paused
 FROM buckets b
 JOIN environments e ON e.id = b.environment_id
@@ -112,7 +110,7 @@ JOIN workspaces w ON w.id = e.workspace_id
 LEFT JOIN counted c ON c.bucket_name = b.bucket_name
 LEFT JOIN org_limit_overrides o ON o.org_id = w.org_id
 LEFT JOIN org_bucket_storage s ON s.org_id = w.org_id
-GROUP BY w.org_id, o.bucket_storage_gib, s.writes_paused
+GROUP BY w.org_id, o.bucket_storage_gib, s.used_bytes, s.uncounted_buckets, s.writes_paused
 `
 
 type SumOrgBucketStorageParams struct {
@@ -123,13 +121,16 @@ type SumOrgBucketStorageParams struct {
 type SumOrgBucketStorageRow struct {
 	OrgID            uuid.UUID `json:"orgId"`
 	UsedBytes        int64     `json:"usedBytes"`
-	Uncounted        int64     `json:"uncounted"`
+	UncountedBuckets int32     `json:"uncountedBuckets"`
 	BucketStorageGib *int32    `json:"bucketStorageGib"`
+	StoredBytes      *int64    `json:"storedBytes"`
+	StoredUncounted  *int32    `json:"storedUncounted"`
 	WritesPaused     bool      `json:"writesPaused"`
 }
 
-// Every organization with a bucket: what the counted buckets among its buckets store together, how many
-// of its buckets the count left out, its own bucket storage limit and whether its buckets' writes are paused.
+// Every organization with a bucket: what its counted buckets store together, how many of its buckets the
+// count left out although a cluster applied them, its own bucket storage limit, and what it holds now. A
+// bucket no cluster serves, such as one whose placement failed, never reported a size and is left out.
 func (q *Queries) SumOrgBucketStorage(ctx context.Context, arg SumOrgBucketStorageParams) ([]SumOrgBucketStorageRow, error) {
 	rows, err := q.db.Query(ctx, sumOrgBucketStorage, arg.BucketNames, arg.UsedBytes)
 	if err != nil {
@@ -142,8 +143,10 @@ func (q *Queries) SumOrgBucketStorage(ctx context.Context, arg SumOrgBucketStora
 		if err := rows.Scan(
 			&i.OrgID,
 			&i.UsedBytes,
-			&i.Uncounted,
+			&i.UncountedBuckets,
 			&i.BucketStorageGib,
+			&i.StoredBytes,
+			&i.StoredUncounted,
 			&i.WritesPaused,
 		); err != nil {
 			return nil, err

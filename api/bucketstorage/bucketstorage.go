@@ -5,6 +5,7 @@ package bucketstorage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -40,7 +41,8 @@ func New(db *pgxpool.Pool, clickhouse *chClient.Client, defaults *configv1.Count
 	return &Enforcer{db: db, clickhouse: clickhouse, defaults: defaults}
 }
 
-// Run counts every organization's bucket storage once. A failed usage read changes no bucket's writes.
+// Run counts every organization's bucket storage once. A failed usage read changes no bucket's writes,
+// and one organization's failed change leaves the others to go ahead.
 func (e *Enforcer) Run(ctx context.Context) error {
 	now := time.Now()
 	usage, err := e.clickhouse.BucketUsage(ctx, now.Add(-usageWindow), now)
@@ -58,38 +60,58 @@ func (e *Enforcer) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sum organizations' bucket storage: %w", err)
 	}
-	ids := make([]uuid.UUID, 0, len(orgs))
-	used := make([]int64, 0, len(orgs))
-	var uncounted int64
-	for _, org := range orgs {
-		ids = append(ids, org.OrgID)
-		used = append(used, org.UsedBytes)
-		uncounted += org.Uncounted
+	if len(usage) == 0 && len(orgs) > 0 {
+		slog.WarnContext(ctx, "telemetry reported no bucket sizes; no organization with a placed bucket resumes, "+
+			"and their last complete totals stay", "window", usageWindow)
 	}
-	if uncounted > 0 {
-		slog.WarnContext(ctx, "buckets without a recent size; their organizations pause on what the rest store "+
-			"and resume only once every bucket is counted", "buckets", uncounted, "window", usageWindow)
-	}
-	if err = queries.StoreOrgBucketStorage(
-		ctx,
-		genDb.StoreOrgBucketStorageParams{OrgIds: ids, UsedBytes: used},
-	); err != nil {
+	if err = queries.StoreOrgBucketStorage(ctx, stored(ctx, orgs)); err != nil {
 		return fmt.Errorf("store organizations' bucket storage: %w", err)
 	}
+	var errs []error
 	for _, org := range orgs {
 		paused := e.writesPaused(org)
 		if paused == org.WritesPaused {
 			continue
 		}
 		if err = e.setWritesPaused(ctx, org, paused); err != nil {
-			return err
+			slog.ErrorContext(ctx, "organization bucket writes not changed", "org_id", org.OrgID, "error", err)
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
+}
+
+// stored is what to record for each organization: its total once every placed bucket was counted, else the
+// larger of the last total and what the counted buckets store, and how many buckets the count missed. It
+// logs the organizations that newly have uncounted buckets.
+func stored(ctx context.Context, orgs []genDb.SumOrgBucketStorageRow) genDb.StoreOrgBucketStorageParams {
+	params := genDb.StoreOrgBucketStorageParams{
+		OrgIds:           make([]uuid.UUID, 0, len(orgs)),
+		UsedBytes:        make([]int64, 0, len(orgs)),
+		UncountedBuckets: make([]int32, 0, len(orgs)),
+	}
+	var newlyUncounted []uuid.UUID
+	for _, org := range orgs {
+		used := org.UsedBytes
+		if org.UncountedBuckets > 0 && org.StoredBytes != nil {
+			used = max(used, *org.StoredBytes)
+		}
+		if org.UncountedBuckets > 0 && (org.StoredUncounted == nil || *org.StoredUncounted == 0) {
+			newlyUncounted = append(newlyUncounted, org.OrgID)
+		}
+		params.OrgIds = append(params.OrgIds, org.OrgID)
+		params.UsedBytes = append(params.UsedBytes, used)
+		params.UncountedBuckets = append(params.UncountedBuckets, org.UncountedBuckets)
+	}
+	if len(newlyUncounted) > 0 {
+		slog.WarnContext(ctx, "placed buckets without a recent size; their organizations pause on what the rest "+
+			"store and resume only once every bucket is counted", "org_ids", newlyUncounted, "window", usageWindow)
+	}
+	return params
 }
 
 // writesPaused decides an organization's buckets' writes. What the counted buckets store is a floor on
-// the organization's total, so it pauses them on its own, but resuming needs every bucket counted.
+// the organization's total, so it pauses them on its own, but resuming needs every placed bucket counted.
 func (e *Enforcer) writesPaused(org genDb.SumOrgBucketStorageRow) bool {
 	limit := int64(limits.BucketStorageGiB.Value(e.defaults))
 	if org.BucketStorageGib != nil {
@@ -98,7 +120,7 @@ func (e *Enforcer) writesPaused(org genDb.SumOrgBucketStorageRow) bool {
 	switch {
 	case org.UsedBytes >= limit<<30:
 		return true
-	case org.Uncounted == 0:
+	case org.UncountedBuckets == 0:
 		return false
 	default:
 		return org.WritesPaused
@@ -108,7 +130,6 @@ func (e *Enforcer) writesPaused(org genDb.SumOrgBucketStorageRow) bool {
 // setWritesPaused records the organization's decision and gives each of its bucket placements a new
 // revision, which its cluster receives with the decision.
 func (e *Enforcer) setWritesPaused(ctx context.Context, org genDb.SumOrgBucketStorageRow, paused bool) error {
-	var placements int
 	err := pgx.BeginTxFunc(ctx, e.db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := genDb.New(tx)
 		err := q.SetOrgBucketWritesPaused(
@@ -118,20 +139,8 @@ func (e *Enforcer) setWritesPaused(ctx context.Context, org genDb.SumOrgBucketSt
 		if err != nil {
 			return fmt.Errorf("record the writes decision: %w", err)
 		}
-		clusters, err := q.ReviseOrgBucketPlacements(ctx, org.OrgID)
-		if err != nil {
+		if err = q.ReviseOrgBucketPlacements(ctx, org.OrgID); err != nil {
 			return fmt.Errorf("revise bucket placements: %w", err)
-		}
-		placements = len(clusters)
-		notified := map[uuid.UUID]bool{}
-		for _, cluster := range clusters {
-			if notified[cluster] {
-				continue
-			}
-			notified[cluster] = true
-			if err = q.NotifyClusterPlacements(ctx, cluster.String()); err != nil {
-				return fmt.Errorf("notify cluster %s: %w", cluster, err)
-			}
 		}
 		return nil
 	})
@@ -139,6 +148,6 @@ func (e *Enforcer) setWritesPaused(ctx context.Context, org genDb.SumOrgBucketSt
 		return fmt.Errorf("organization %s: %w", org.OrgID, err)
 	}
 	slog.InfoContext(ctx, "organization bucket writes changed", "org_id", org.OrgID, "writes_paused", paused,
-		"used_bytes", org.UsedBytes, "placements", placements)
+		"used_bytes", org.UsedBytes)
 	return nil
 }

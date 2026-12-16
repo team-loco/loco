@@ -1384,10 +1384,10 @@ type LiveRegion struct {
 }
 
 type OrgBucketStorage struct {
-	OrgID        uuid.UUID `json:"orgId"`
-	UsedBytes    int64     `json:"usedBytes"`
-	CountedAt    time.Time `json:"countedAt"`
-	WritesPaused bool      `json:"writesPaused"`
+	OrgID            uuid.UUID `json:"orgId"`
+	UsedBytes        int64     `json:"usedBytes"`
+	UncountedBuckets int32     `json:"uncountedBuckets"`
+	WritesPaused     bool      `json:"writesPaused"`
 }
 
 type OrgLimitOverride struct {

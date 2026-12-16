@@ -22605,7 +22605,13 @@
             "type": "string",
             "title": "bucket_storage_bytes",
             "format": "int64",
-            "description": "bucket_storage_bytes is what every bucket of the organization stored together when Loco last\n counted, against limits.bucket_storage_gib."
+            "description": "bucket_storage_bytes is what every bucket of the organization stored together at Loco's latest\n complete count, against limits.bucket_storage_gib."
+          },
+          "uncountedBuckets": {
+            "type": "integer",
+            "title": "uncounted_buckets",
+            "format": "int32",
+            "description": "uncounted_buckets is how many of the organization's placed buckets the latest count found no size\n for. While it is above zero, bucket_storage_bytes is the last complete count, and the organization's\n paused writes stay paused."
           }
         },
         "title": "OrgLimits",

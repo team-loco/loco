@@ -71,8 +71,9 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	now := r.Clock.Now()
 	writes := r.bucketUsage.writes(app.Spec.BucketSpec, now)
 	if writes == writesUnknown && writesPausedReported(app) == locov1alpha1.ProblemOrgStorageFull {
-		// The organization's pause has lifted, and only a fresh read pauses a bucket for its own limit.
-		writes = writesAllowed
+		// The organization's pause has lifted before a fresh read: the bucket's own limit decides from the
+		// last size held.
+		writes = r.bucketUsage.heldWrites(app.Spec.BucketSpec)
 	}
 	plan, keys, err := r.planBucketSync(ctx, app, writes, now)
 	if errors.Is(err, errEnvSecretPending) {

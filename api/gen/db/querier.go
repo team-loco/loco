@@ -212,7 +212,7 @@ type Querier interface {
 	// A build of the resource from the same origin environment requested after the given one, other
 	// than a failed or canceled one.
 	GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error)
-	GetOrgBucketStorage(ctx context.Context, orgID uuid.UUID) (int64, error)
+	GetOrgBucketStorage(ctx context.Context, orgID uuid.UUID) (GetOrgBucketStorageRow, error)
 	GetOrgByID(ctx context.Context, id uuid.UUID) (Organization, error)
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
@@ -547,8 +547,8 @@ type Querier interface {
 	ResumeOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]ResumeOrgPlacementsRow, error)
 	RetireOtherRegionPlacements(ctx context.Context, arg RetireOtherRegionPlacementsParams) ([]RetireOtherRegionPlacementsRow, error)
 	// Gives every live placement of the organization's buckets a new revision, so its cluster receives it
-	// again with the organization's writes decision.
-	ReviseOrgBucketPlacements(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error)
+	// again with the organization's writes decision, and notifies their clusters.
+	ReviseOrgBucketPlacements(ctx context.Context, orgID uuid.UUID) error
 	RevokeExpiredInvitations(ctx context.Context, arg RevokeExpiredInvitationsParams) ([]Invitation, error)
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
 	RewrapEnvironmentKey(ctx context.Context, arg RewrapEnvironmentKeyParams) (int64, error)
@@ -583,8 +583,8 @@ type Querier interface {
 	// be stored again.
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
-	// Records what each organization's buckets store and forgets every other organization, which holds no
-	// bucket any more.
+	// Records each organization's count, writing only rows that change, and forgets every other organization,
+	// which holds no bucket any more.
 	StoreOrgBucketStorage(ctx context.Context, arg StoreOrgBucketStorageParams) error
 	// A report switches attribution only after freezing the outgoing version's last report.
 	StorePlacementObservation(ctx context.Context, arg StorePlacementObservationParams) error
@@ -592,8 +592,9 @@ type Querier interface {
 	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
 	// The events events_matching selects, in stream order.
 	StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error)
-	// Every organization with a bucket: what the counted buckets among its buckets store together, how many
-	// of its buckets the count left out, its own bucket storage limit and whether its buckets' writes are paused.
+	// Every organization with a bucket: what its counted buckets store together, how many of its buckets the
+	// count left out although a cluster applied them, its own bucket storage limit, and what it holds now. A
+	// bucket no cluster serves, such as one whose placement failed, never reported a size and is left out.
 	SumOrgBucketStorage(ctx context.Context, arg SumOrgBucketStorageParams) ([]SumOrgBucketStorageRow, error)
 	SuspendOrg(ctx context.Context, arg SuspendOrgParams) (Organization, error)
 	SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]SuspendOrgPlacementsRow, error)

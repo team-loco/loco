@@ -368,9 +368,13 @@ message OrgLimits {
   string reason = 3;
   string updated_by = 4;
   google.protobuf.Timestamp updated_at = 5;
-  // bucket_storage_bytes is what every bucket of the organization stored together when Loco last
-  // counted, against limits.bucket_storage_gib.
+  // bucket_storage_bytes is what every bucket of the organization stored together at Loco's latest
+  // complete count, against limits.bucket_storage_gib.
   int64 bucket_storage_bytes = 6;
+  // uncounted_buckets is how many of the organization's placed buckets the latest count found no size
+  // for. While it is above zero, bucket_storage_bytes is the last complete count, and the organization's
+  // paused writes stay paused.
+  int32 uncounted_buckets = 7;
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.

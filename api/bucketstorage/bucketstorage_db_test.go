@@ -94,8 +94,8 @@ WITH w AS (
     INSERT INTO buckets (resource_id, environment_id, bucket_name, access_key_id)
     SELECT resource_id, environment_id, $2, 'key' FROM re
 ), p AS (
-    INSERT INTO placements (resource_id, environment_id, cluster_id, region, desired_spec)
-    SELECT resource_id, environment_id, $4, $5, jsonb_build_object('appSpec', jsonb_build_object(
+    INSERT INTO placements (resource_id, environment_id, cluster_id, region, applied_revision, desired_spec)
+    SELECT resource_id, environment_id, $4, $5, 1, jsonb_build_object('appSpec', jsonb_build_object(
         'type', 'BUCKET', 'bucketSpec', jsonb_build_object('bucketName', $2::text)))
     FROM re
 )
@@ -125,19 +125,22 @@ func (f *fixture) run(t *testing.T) {
 	}
 }
 
-// state is the organization's stored count, its decision and the revision of the bucket's placement.
+// state is the organization's stored count, its uncounted buckets, its decision and the revision of the
+// bucket's placement.
 type state struct {
-	used     int64
-	paused   bool
-	revision int64
+	used      int64
+	uncounted int32
+	paused    bool
+	revision  int64
 }
 
 func (f *fixture) state(t *testing.T, org, bucket uuid.UUID) state {
 	t.Helper()
 	var s state
 	f.exec(t, `SELECT desired_revision FROM placements WHERE resource_id = $1`, &s.revision, bucket)
-	err := f.pool.QueryRow(t.Context(), `SELECT used_bytes, writes_paused FROM org_bucket_storage WHERE org_id = $1`,
-		org).Scan(&s.used, &s.paused)
+	err := f.pool.QueryRow(t.Context(),
+		`SELECT used_bytes, uncounted_buckets, writes_paused FROM org_bucket_storage WHERE org_id = $1`, org,
+	).Scan(&s.used, &s.uncounted, &s.paused)
 	if err != nil {
 		t.Fatalf("org %s storage: %v", org, err)
 	}
@@ -184,8 +187,9 @@ func TestOrganizationStorageAcrossRegionsPausesAndResumesEveryBucket(t *testing.
 		t.Fatal(err)
 	}
 	f.run(t)
-	if got := f.state(t, full, west); got != (state{used: 100 * mib, paused: true, revision: 2}) {
-		t.Fatalf("one bucket uncounted and the rest under the limit: %+v, want still paused", got)
+	if got := f.state(t, full, west); got != (state{used: 1200 * mib, uncounted: 1, paused: true, revision: 2}) {
+		t.Fatalf("one placed bucket uncounted and the rest under the limit: %+v, want still paused with the "+
+			"last complete count", got)
 	}
 
 	f.report(t, "us-ca-1", "west-0a1b2c3d", 100*mib, 0)
@@ -258,5 +262,54 @@ func TestAFailedUsageReadChangesNoBucket(t *testing.T) {
 	}
 	if got := f.state(t, org, bucket); got != (state{used: 2 << 30, paused: true, revision: 2}) {
 		t.Fatalf("%+v, want the last count and pause kept", got)
+	}
+}
+
+func TestAnEmptyUsageReadKeepsTheLastCompleteCount(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := f.org(t, "org")
+	f.setLimit(t, org, 1)
+	bucket := f.bucket(t, org, "data-0a1b2c3d", "us-ca-1")
+	f.report(t, "us-ca-1", "data-0a1b2c3d", 2<<30, 0)
+	f.run(t)
+	if err := f.store.Conn().Exec(t.Context(), `TRUNCATE TABLE otel_metrics_gauge`); err != nil {
+		t.Fatal(err)
+	}
+	f.run(t)
+	if got := f.state(t, org, bucket); got != (state{used: 2 << 30, uncounted: 1, paused: true, revision: 2}) {
+		t.Fatalf("%+v, want the 2Gi count and the pause kept, with the bucket uncounted", got)
+	}
+}
+
+func TestABucketNoClusterServesNeverHoldsItsOrganizationPaused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	org := f.org(t, "org")
+	f.setLimit(t, org, 1)
+	served := f.bucket(t, org, "served-0a1b2c3d", "us-ca-1")
+	failed := f.bucket(t, org, "failed-0a1b2c3d", "us-tx-1")
+	f.report(t, "us-ca-1", "served-0a1b2c3d", 2<<30, 0)
+	f.run(t)
+	if got := f.state(t, org, served); !got.paused {
+		t.Fatalf("2Gi against 1Gi: %+v, want paused", got)
+	}
+	f.exec(
+		t,
+		`UPDATE placements SET apply_failed = true, applied_error = 'refused' WHERE resource_id = $1`,
+		nil,
+		failed,
+	)
+	f.report(t, "us-ca-1", "served-0a1b2c3d", 100*mib, 0)
+	f.run(t)
+	if got := f.state(t, org, served); got != (state{used: 100 * mib, revision: 3}) {
+		t.Fatalf("deletes brought the served bucket under while the other's placement failed: %+v, want resumed", got)
+	}
+	var stillFailed bool
+	var reason string
+	f.exec(t, `SELECT apply_failed FROM placements WHERE resource_id = $1`, &stillFailed, failed)
+	f.exec(t, `SELECT applied_error FROM placements WHERE resource_id = $1`, &reason, failed)
+	if !stillFailed || reason != "refused" {
+		t.Fatalf("a new revision cleared the failed placement's state: failed %t, error %q", stillFailed, reason)
 	}
 }

@@ -330,12 +330,13 @@ CREATE TABLE buckets (
 -- ListEnvironmentTargets joins an environment's buckets.
 CREATE INDEX idx_buckets_environment ON buckets (environment_id);
 
--- What every bucket of an organization stored together at the latest count, and whether that pauses
--- their writes; an organization without a row stores nothing counted and writes freely.
+-- What every bucket of an organization stored together at the latest complete count, how many of its
+-- placed buckets the latest count missed, and whether its buckets' writes are paused; an organization
+-- without a row stores nothing counted and writes freely.
 CREATE TABLE org_bucket_storage (
     org_id UUID PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
     used_bytes BIGINT NOT NULL CHECK (used_bytes >= 0),
-    counted_at TIMESTAMPTZ NOT NULL,
+    uncounted_buckets INT NOT NULL CHECK (uncounted_buckets >= 0),
     writes_paused BOOLEAN NOT NULL DEFAULT false
 );
 

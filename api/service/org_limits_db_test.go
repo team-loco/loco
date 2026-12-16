@@ -399,7 +399,7 @@ func TestGetOrgLimitsReportsBucketStorageAgainstItsLimit(t *testing.T) {
 		t.Fatalf("before any count: %v, want nothing stored against the 1024 GiB default", got)
 	}
 	if _, err = f.pool.Exec(t.Context(),
-		`INSERT INTO org_bucket_storage (org_id, used_bytes, counted_at) VALUES ($1, $2, NOW())`,
+		`INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets) VALUES ($1, $2, 1)`,
 		f.organizationID(t), int64(3<<30),
 	); err != nil {
 		t.Fatal(err)
@@ -410,8 +410,10 @@ func TestGetOrgLimitsReportsBucketStorageAgainstItsLimit(t *testing.T) {
 		if getErr != nil {
 			t.Fatal(getErr)
 		}
-		if got.GetLimits().GetBucketStorageBytes() != 3<<30 || got.GetLimits().GetLimits().GetBucketStorageGib() != 2 {
-			t.Fatalf("got %v, want 3 GiB stored against the 2 GiB override", got.GetLimits())
+		details := got.GetLimits()
+		if details.GetBucketStorageBytes() != 3<<30 || details.GetUncountedBuckets() != 1 ||
+			details.GetLimits().GetBucketStorageGib() != 2 {
+			t.Fatalf("got %v, want 3 GiB and one uncounted bucket against the 2 GiB override", details)
 		}
 	}
 }

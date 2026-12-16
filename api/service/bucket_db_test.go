@@ -1167,8 +1167,8 @@ func TestAFullOrganizationsBucketPlacementsCarryThePause(t *testing.T) {
 		t.Fatal("a bucket of an organization never counted was sent paused")
 	}
 	if _, err := b.pool.Exec(t.Context(), `
-INSERT INTO org_bucket_storage (org_id, used_bytes, counted_at, writes_paused)
-SELECT w.org_id, 1, NOW(), true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)); err != nil {
+INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, writes_paused)
+SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)); err != nil {
 		t.Fatal(err)
 	}
 	if got := sent(); !got.OrgStorageFull || got.BucketName != b.name {

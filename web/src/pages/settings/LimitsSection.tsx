@@ -54,11 +54,15 @@ function bucketStorageRow(limits: OrgLimits | undefined): Row {
 	const gib = limits?.limits?.bucketStorageGib;
 	const limit = gib === undefined || gib <= 0 ? undefined : gib * 2 ** 30;
 	const used = limits === undefined ? undefined : Number(limits.bucketStorageBytes);
+	const uncounted = limits?.uncountedBuckets ?? 0;
 	const tone = used === undefined ? null : limitTone(limitUsage(used, limit, "bytes", ""));
 	return {
 		label: "Bucket storage",
 		per: "Organization, every bucket together",
-		used: used === undefined ? "—" : formatBinary(used),
+		used:
+			used === undefined
+				? "—"
+				: `${formatBinary(used)}${uncounted === 0 ? "" : ` with ${formatCount(uncounted)} ${uncounted === 1 ? "bucket" : "buckets"} not counted`}`,
 		usedClass: tone === null ? "text-fg2" : LIMIT_TONE_TEXT[tone],
 		value: limit === undefined ? "—" : formatBinary(limit),
 		raised: limits?.overridden.includes(protoField("bucketStorageGib")) === true,
