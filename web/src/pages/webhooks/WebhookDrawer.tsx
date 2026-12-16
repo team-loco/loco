@@ -123,9 +123,7 @@ function WebhookDetail({
 	// The drawer's filter lives in component state, so its page tokens do too.
 	const [tokens, setTokens] = useState<string[]>([]);
 	const queryClient = useQueryClient();
-	// Each page carries its counts, so the totals always describe the rows shown and never a count cached by the
-	// webhook's row in the list.
-	const { query, nextPageToken } = useTokenPage(
+	const { query, nextPageToken, total, counts } = useTokenPage(
 		listWebhookDeliveries,
 		{
 			workspaceId,
@@ -134,14 +132,10 @@ function WebhookDetail({
 			status: "",
 			failing: filter === FAILING,
 			pageSize: size,
-			includeTotalCount: true,
 		},
 		tokens,
 		{ refetchInterval: 15_000, placeholderData: keepPreviousData },
-		null,
 	);
-	const counts = query.data;
-	const total = counts?.totalCount;
 	const loaded = query.data?.deliveries ?? [];
 	// The shown page stays while the next one loads, so the pressed button keeps its keyboard focus.
 	const pager = tokenPager(tokens, nextPageToken, (next) => {

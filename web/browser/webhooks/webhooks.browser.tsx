@@ -180,6 +180,27 @@ test("drawer counts the deliveries it lists after the webhook's row counted earl
 	await expect.element(drawer().getByRole("button", { name: /^Failing\s*2$/ })).toBeVisible();
 });
 
+test("webhook row counts a delivery that fails after the row loaded", async () => {
+	const f = fixture();
+	let status = "pending";
+	f.api.on(WebhookService, {
+		listWebhookDeliveries: () => ({
+			deliveries: [
+				{ id: "delivery-0", eventType: "webhook.created", status, attempts: 1, createdAt: timestampFromMs(Date.now()) },
+			],
+			totalCount: 1,
+			allCount: 1,
+			failingCount: status === "failed" ? 1 : 0,
+		}),
+	});
+	await setup(f);
+	await expect.element(page.getByRole("img", { name: "1 recent deliveries, 0 failing in total" })).toBeVisible();
+	status = "failed";
+	await expect
+		.element(page.getByRole("img", { name: "1 recent deliveries, 1 failing in total" }), { timeout: 10_000 })
+		.toBeVisible();
+});
+
 test("drawer groups selected events by type and preserves full event names", async () => {
 	const f = fixture();
 	f.state.hooks[0]!.eventTypes = [
@@ -251,7 +272,7 @@ test("failed refresh retains deliveries and send/retry/redeliver preserve focus 
 		sendTestEvent: async () => await sent.response,
 		redeliverWebhookDelivery: async () => await redelivery.response,
 		listWebhookDeliveries: async (req) => {
-			if (retrying && req.pageSize !== 1) return await retryRead.response;
+			if (retrying && !req.includeTotalCount) return await retryRead.response;
 			if (f.state.failReads) throw failure();
 			return f.response(0, req.pageSize || 25);
 		},
