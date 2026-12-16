@@ -344,6 +344,8 @@ message AllocationConsumer {
   bool org_link_available = 12;
   // Name of the workspace a node-level namespace belongs to; empty for other namespaces.
   string workspace_name = 13;
+  // Name of the environment a node-level namespace belongs to; empty for other namespaces.
+  string environment_name = 14;
 }
 message GetNodeAllocationsRequest {
   string cluster_id = 1 [(buf.validate.field).string.uuid = true];

@@ -102,9 +102,10 @@ test("cluster inspection starts across nodes, drills into system pods and sorts 
 });
 
 const sharedName = [
-	{ id: "loco-ws-aaa-prod", workspaceId: "ws-a", workspaceName: "shop", orgId: "org-a", orgName: "Acme" },
-	{ id: "loco-ws-bbb-prod", workspaceId: "ws-b", workspaceName: "shop", orgId: "org-b", orgName: "Globex" },
-	{ id: "loco-system", workspaceId: "", workspaceName: "", orgId: "", orgName: "" },
+	{ id: "loco-ws-aaa-prod", workspaceId: "ws-a", workspaceName: "shop", environmentName: "production", orgId: "org-a" },
+	{ id: "loco-ws-bbb-prod", workspaceId: "ws-b", workspaceName: "shop", environmentName: "production", orgId: "org-b" },
+	{ id: "loco-ws-aaa-stage", workspaceId: "ws-a", workspaceName: "shop", environmentName: "staging", orgId: "org-a" },
+	{ id: "loco-system", workspaceId: "", workspaceName: "", environmentName: "", orgId: "" },
 ].map((row, i) => ({
 	...row,
 	name: row.id,
@@ -114,7 +115,7 @@ const sharedName = [
 	pods: 1,
 }));
 
-test("workspace namespaces show the workspace name and the namespace on hover, keyed by id", async () => {
+test("workspace namespaces show the workspace and environment and the namespace on hover, keyed by id", async () => {
 	const api = systemApi().on(ClusterAdminService, {
 		listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
 		listClusterNodes: () => ({
@@ -135,16 +136,17 @@ test("workspace namespaces show the workspace name and the namespace on hover, k
 	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
 	const table = page.getByRole("table", { name: "Reservations", exact: true });
 	await expect.element(table.getByRole("button", { name: "loco-system", exact: true })).toBeVisible();
-	expect(table.getByRole("button", { name: "shop", exact: true }).all()).toHaveLength(2);
+	expect(table.getByRole("button", { name: "shop / production", exact: true }).all()).toHaveLength(2);
+	await expect.element(table.getByRole("button", { name: "shop / staging", exact: true })).toBeVisible();
 	await expect.element(table).not.toMatchTextContent("loco-ws-aaa-prod");
 
-	const tiles = page.getByRole("button", { name: /^Inspect shop:/ });
+	const tiles = page.getByRole("button", { name: /^Inspect shop \/ production:/ });
 	expect(tiles.all()).toHaveLength(2);
 	await tiles.nth(1).hover();
 	const tip = page.getByRole("tooltip");
-	await expect.element(tip.getByText("shop", { exact: true })).toBeVisible();
+	await expect.element(tip.getByText("shop / production", { exact: true })).toBeVisible();
 	await expect.element(tip).toMatchTextContent("loco-ws-bbb-prod");
-	await table.getByRole("button", { name: "shop", exact: true }).nth(1).hover();
+	await table.getByRole("button", { name: "shop / production", exact: true }).nth(1).hover();
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("loco-ws-bbb-prod");
 	await tiles.nth(1).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("ws-b");

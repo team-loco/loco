@@ -15322,6 +15322,11 @@
             "type": "string",
             "title": "workspace_name",
             "description": "Name of the workspace a node-level namespace belongs to; empty for other namespaces."
+          },
+          "environmentName": {
+            "type": "string",
+            "title": "environment_name",
+            "description": "Name of the environment a node-level namespace belongs to; empty for other namespaces."
           }
         },
         "title": "AllocationConsumer",

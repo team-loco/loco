@@ -2430,8 +2430,10 @@ type AllocationConsumer struct {
 	OrgLinkAvailable      bool `protobuf:"varint,12,opt,name=org_link_available,json=orgLinkAvailable,proto3" json:"org_link_available,omitempty"`
 	// Name of the workspace a node-level namespace belongs to; empty for other namespaces.
 	WorkspaceName string `protobuf:"bytes,13,opt,name=workspace_name,json=workspaceName,proto3" json:"workspace_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Name of the environment a node-level namespace belongs to; empty for other namespaces.
+	EnvironmentName string `protobuf:"bytes,14,opt,name=environment_name,json=environmentName,proto3" json:"environment_name,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AllocationConsumer) Reset() {
@@ -2551,6 +2553,13 @@ func (x *AllocationConsumer) GetOrgLinkAvailable() bool {
 func (x *AllocationConsumer) GetWorkspaceName() string {
 	if x != nil {
 		return x.WorkspaceName
+	}
+	return ""
+}
+
+func (x *AllocationConsumer) GetEnvironmentName() string {
+	if x != nil {
+		return x.EnvironmentName
 	}
 	return ""
 }
@@ -3230,7 +3239,7 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\x15stale_collector_count\x18\x03 \x01(\x05R\x13staleCollectorCount\x12)\n" +
 	"\x10stale_collectors\x18\x04 \x03(\tR\x0fstaleCollectors\x12,\n" +
 	"\x12missing_node_count\x18\x05 \x01(\x05R\x10missingNodeCount\x12#\n" +
-	"\rmissing_nodes\x18\x06 \x03(\tR\fmissingNodes\"\xb3\x03\n" +
+	"\rmissing_nodes\x18\x06 \x03(\tR\fmissingNodes\"\xde\x03\n" +
 	"\x12AllocationConsumer\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x15\n" +
@@ -3245,7 +3254,8 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	" \x01(\x05R\x04pods\x126\n" +
 	"\x17resource_link_available\x18\v \x01(\bR\x15resourceLinkAvailable\x12,\n" +
 	"\x12org_link_available\x18\f \x01(\bR\x10orgLinkAvailable\x12%\n" +
-	"\x0eworkspace_name\x18\r \x01(\tR\rworkspaceName\"\xc0\x03\n" +
+	"\x0eworkspace_name\x18\r \x01(\tR\rworkspaceName\x12)\n" +
+	"\x10environment_name\x18\x0e \x01(\tR\x0fenvironmentName\"\xc0\x03\n" +
 	"\x19GetNodeAllocationsRequest\x12'\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tclusterId\x12\x1c\n" +

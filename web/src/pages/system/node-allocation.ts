@@ -8,9 +8,13 @@ export interface AllocationTile {
 	available?: boolean;
 }
 
-// A namespace that belongs to a workspace reads as the workspace; the namespace is its detail.
+// A namespace that belongs to a workspace reads as the workspace and its environment; the
+// namespace is its detail.
 export function consumerLabel(consumer: AllocationConsumer): string {
-	return consumer.kind === "namespace" && consumer.workspaceName !== "" ? consumer.workspaceName : consumer.name;
+	if (consumer.kind !== "namespace" || consumer.workspaceName === "") return consumer.name;
+	return consumer.environmentName === ""
+		? consumer.workspaceName
+		: `${consumer.workspaceName} / ${consumer.environmentName}`;
 }
 
 // The namespace to show on hover when the label is a workspace name.
