@@ -13,7 +13,7 @@ stderr '^Plan for loco.yaml'
 fakeapi plan empty.json
 exec loco infra apply --yes -o json
 stdout '"revision":'
-! stdout 'No changes'
+! stdout 'No config changes'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

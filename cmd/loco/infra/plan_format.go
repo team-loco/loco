@@ -53,7 +53,7 @@ func formatPlan(path string, plan *planv1.PlanResponse) string {
 	operations := plan.GetOperations()
 	revision := plan.GetRevision()
 	if len(operations) == 0 {
-		return fmt.Sprintf("No changes. Environment revision %d matches %s.\n", revision, path)
+		return fmt.Sprintf("No config changes. Environment revision %d matches %s.\n", revision, path)
 	}
 
 	var b strings.Builder
