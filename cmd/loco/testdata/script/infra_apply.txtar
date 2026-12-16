@@ -18,7 +18,7 @@ fakeapi applied 7
 # a plan without changes applies nothing.
 fakeapi plan empty.json
 exec loco infra apply --yes
-stdout '^No changes. Environment revision 9 matches loco.yaml\.$'
+stdout '^No config changes. Environment revision 9 matches loco.yaml\.$'
 ! fakeapi applied 9
 
 -- home/.loco/credentials.json --

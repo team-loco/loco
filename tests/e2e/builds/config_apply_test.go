@@ -114,13 +114,13 @@ func TestConfigApply(t *testing.T) {
 	})
 
 	t.Run("a second plan is clean", func(t *testing.T) {
-		requireContains(t, plan(t), "No changes")
+		requireContains(t, plan(t), "No config changes")
 	})
 
 	t.Run("a second plan by name is clean", func(t *testing.T) {
 		w.WithoutScope(t, func() {
 			out := loco(t, "infra", "plan", "--env", platform.Production, "--org", w.OrgName, "--workspace", w.Name)
-			requireContains(t, out, "No changes")
+			requireContains(t, out, "No config changes")
 		})
 	})
 
@@ -130,14 +130,14 @@ func TestConfigApply(t *testing.T) {
 		removeOverrideHealth(t, repo, configWeb)
 		apply(t)
 		requireProbes(t, w, configWeb, false)
-		requireContains(t, plan(t), "No changes")
+		requireContains(t, plan(t), "No config changes")
 		// The typed file cannot hold an explicit null; without health anywhere it plans the same.
 		edit(t, func(f *locofile.File) {
 			service := f.Services[configWeb]
 			service.Health = nil
 			f.Services[configWeb] = service
 		})
-		requireContains(t, plan(t), "No changes")
+		requireContains(t, plan(t), "No config changes")
 	})
 
 	t.Run("a replica change is one update", func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestConfigApply(t *testing.T) {
 		})
 		requireContains(t, plan(t), "Plan: 1 to update", "replicas")
 		apply(t)
-		requireContains(t, plan(t), "No changes")
+		requireContains(t, plan(t), "No config changes")
 	})
 
 	t.Run("scaling targets reach the worker", func(t *testing.T) {
@@ -234,7 +234,7 @@ func TestConfigApply(t *testing.T) {
 			return nil
 		})
 		waitApplicationGone(t, id)
-		requireContains(t, plan(t), "No changes")
+		requireContains(t, plan(t), "No config changes")
 	})
 }
 

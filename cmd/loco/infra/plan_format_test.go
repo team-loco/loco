@@ -21,7 +21,7 @@ func plainPlan(t *testing.T, plan *planv1.PlanResponse) string {
 
 func TestFormatPlanWithoutOperations(t *testing.T) {
 	got := formatPlan("loco.yaml", &planv1.PlanResponse{Revision: 7})
-	want := "No changes. Environment revision 7 matches loco.yaml.\n"
+	want := "No config changes. Environment revision 7 matches loco.yaml.\n"
 	if got != want {
 		t.Fatalf("formatPlan() = %q, want %q", got, want)
 	}
