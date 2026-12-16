@@ -1,12 +1,13 @@
 package controller
 
 import (
+	"cmp"
+	"encoding/json"
 	"testing"
 	"time"
 
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 
 	corev1 "k8s.io/api/core/v1"
 )
@@ -118,14 +119,16 @@ func TestRuntimePodRoutesToPlacement(t *testing.T) {
 
 func TestPortCheckAllowsAStartWindow(t *testing.T) {
 	now := time.Now()
-	// The listening probe as the API server stores it, with Kubernetes' default failure threshold.
-	probe := &corev1.Probe{
-		TCPSocket:        &corev1.TCPSocketAction{Port: intstr.FromInt32(8080)},
-		PeriodSeconds:    listeningProbePeriodSeconds,
-		TimeoutSeconds:   1,
-		SuccessThreshold: 1,
-		FailureThreshold: 3,
+	encoded, err := json.Marshal(listeningProbe(8080))
+	if err != nil {
+		t.Fatal(err)
 	}
+	probe := &corev1.Probe{}
+	if err := json.Unmarshal(encoded, probe); err != nil {
+		t.Fatal(err)
+	}
+	// The API server stores an unset failure threshold as Kubernetes' default of 3.
+	probe.FailureThreshold = cmp.Or(probe.FailureThreshold, 3)
 	for _, tc := range []struct {
 		name    string
 		started time.Duration
