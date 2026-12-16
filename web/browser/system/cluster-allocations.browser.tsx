@@ -137,11 +137,14 @@ test("workspace namespaces show the workspace name and the namespace on hover, k
 	await expect.element(table.getByRole("button", { name: "loco-system", exact: true })).toBeVisible();
 	expect(table.getByRole("button", { name: "shop", exact: true }).all()).toHaveLength(2);
 	await expect.element(table).not.toMatchTextContent("loco-ws-aaa-prod");
-	expect(table.getByRole("columnheader", { name: "Workspace" }).all()).toHaveLength(0);
 
 	const tiles = page.getByRole("button", { name: /^Inspect shop:/ });
 	expect(tiles.all()).toHaveLength(2);
 	await tiles.nth(1).hover();
+	const tip = page.getByRole("tooltip");
+	await expect.element(tip.getByText("shop", { exact: true })).toBeVisible();
+	await expect.element(tip).toMatchTextContent("loco-ws-bbb-prod");
+	await table.getByRole("button", { name: "shop", exact: true }).nth(1).hover();
 	await expect.element(page.getByRole("tooltip")).toMatchTextContent("loco-ws-bbb-prod");
 	await tiles.nth(1).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("ws-b");

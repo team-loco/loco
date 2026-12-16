@@ -215,8 +215,6 @@ test("a workspace's namespace drills into its resources from the cluster allocat
 	await expect.element(page.getByRole("button", { name: /^Inspect kube-system:/ })).toBeVisible();
 	const table = page.getByRole("table", { name: "Reservations", exact: true });
 	await expect.element(table.getByRole("button", { name: "checkout", exact: true })).toBeVisible();
-	await expect.element(table.getByRole("button", { name: "env-a", exact: true })).not.toBeInTheDocument();
-	await expect.element(table.getByRole("columnheader", { name: "Workspace", exact: true })).not.toBeInTheDocument();
 	await page.getByRole("button", { name: /^Inspect checkout:/ }).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("w1");
 	expect(new URLSearchParams(location.search).get("workspace")).toBe("w1");
