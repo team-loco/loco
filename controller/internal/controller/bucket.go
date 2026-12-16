@@ -113,7 +113,7 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	}
 	r.bucketSyncs.record(app, now, keys.previousExpiry)
 	markBucketReady(app, now)
-	reportBucketWrites(app, writes, paused)
+	reportBucketWrites(app, paused)
 	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 }
 

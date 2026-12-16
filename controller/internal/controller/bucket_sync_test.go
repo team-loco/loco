@@ -91,9 +91,6 @@ func TestSyncBucketPausesAndResumesWrites(t *testing.T) {
 		{writesUnknown, true, testGroup + ".readonly"},
 		{writesAllowed, false, testGroup},
 		{writesUnknown, false, testGroup},
-		{writesOrgFull, true, testGroup + ".readonly"},
-		{writesUnknown, true, testGroup + ".readonly"},
-		{writesAllowed, false, testGroup},
 	} {
 		paused, err := syncBucket(t.Context(), store, testOwner, spec, keys, step.writes)
 		if err != nil {
@@ -172,7 +169,7 @@ func TestOrganizationLimitDecidesWritesWithoutAUsageRead(t *testing.T) {
 		{BucketName: testBucketName, QuotaBytes: 1 << 60, OrgStorageFull: true},
 		{BucketName: testOtherBucket, QuotaBytes: 1, OrgStorageFull: true},
 	} {
-		if got := usage.writes(spec, now); got != writesOrgFull {
+		if got := usage.writes(spec, now); got != writesPaused {
 			t.Errorf("%+v: %d, want paused for the organization", spec, got)
 		}
 	}

@@ -397,9 +397,6 @@ func pauseBucketWrites(placement genDb.Placement) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if payload.AppSpec.BucketSpec == nil {
-		return nil, fmt.Errorf("placement %s: %w", placement.ID, errNotBucketPlacement)
-	}
 	payload.AppSpec.BucketSpec.OrgStorageFull = true
 	spec, err := json.Marshal(payload)
 	if err != nil {
@@ -407,8 +404,6 @@ func pauseBucketWrites(placement genDb.Placement) ([]byte, error) {
 	}
 	return spec, nil
 }
-
-var errNotBucketPlacement = errors.New("the organization's bucket storage pause names a placement without a bucket")
 
 func (ss *syncSession) send(ctx context.Context, secrets *secretSnapshot, listed syncPlacement) error {
 	placement := listed.Placement
