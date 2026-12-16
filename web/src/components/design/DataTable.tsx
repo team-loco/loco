@@ -294,10 +294,13 @@ export function CellText({
 	text,
 	className,
 	render = SPAN,
+	tip,
 }: {
 	text: string;
 	className?: string;
 	render?: ReactElement;
+	/** Shown on hover whether or not the text is truncated. */
+	tip?: string | undefined;
 }) {
 	const ref = useRef<HTMLElement>(null);
 	const [open, setOpen] = useState(false);
@@ -306,7 +309,7 @@ export function CellText({
 			open={open}
 			onOpenChange={(next) => {
 				const el = ref.current;
-				setOpen(next && el !== null && el.scrollWidth > el.clientWidth);
+				setOpen(next && (tip !== undefined || (el !== null && el.scrollWidth > el.clientWidth)));
 			}}
 		>
 			<TooltipTrigger
@@ -318,7 +321,7 @@ export function CellText({
 			>
 				{text}
 			</TooltipTrigger>
-			<TooltipContent className="max-w-[min(480px,90vw)] break-all">{text}</TooltipContent>
+			<TooltipContent className="max-w-[min(480px,90vw)] break-all">{tip ?? text}</TooltipContent>
 		</Tooltip>
 	);
 }

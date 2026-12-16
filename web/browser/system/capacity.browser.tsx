@@ -214,16 +214,11 @@ test("a workspace's namespace drills into its resources from the cluster allocat
 	await expect.element(page.getByRole("heading", { name: "All nodes", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: /^Inspect kube-system:/ })).toBeVisible();
 	const table = page.getByRole("table", { name: "Reservations", exact: true });
-	await expect.element(table.getByRole("button", { name: "env-a", exact: true })).toBeVisible();
-	await expect.element(table.getByRole("cell", { name: "checkout", exact: true })).toBeVisible();
-	const workspaceHeader = table.getByRole("columnheader", { name: "Workspace", exact: true });
-	await expect.element(workspaceHeader).toBeVisible();
-	// Name, Organization, then Workspace.
-	const kubeSystem = table.getByRole("row").filter({ hasText: "kube-system" });
-	await expect.element(kubeSystem.getByRole("cell").nth(2)).toHaveTextContent("—");
-	await page.getByRole("button", { name: /^Inspect env-a:/ }).click();
+	await expect.element(table.getByRole("button", { name: "checkout", exact: true })).toBeVisible();
+	await expect.element(table.getByRole("button", { name: "env-a", exact: true })).not.toBeInTheDocument();
+	await expect.element(table.getByRole("columnheader", { name: "Workspace", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("button", { name: /^Inspect checkout:/ }).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("w1");
-	await expect.element(workspaceHeader).not.toBeInTheDocument();
 	expect(new URLSearchParams(location.search).get("workspace")).toBe("w1");
 	await expect.element(page.getByLabelText(/^No resource:/)).toBeVisible();
 	await expect.element(page.getByRole("button", { name: /^Inspect No resource:/ })).not.toBeInTheDocument();

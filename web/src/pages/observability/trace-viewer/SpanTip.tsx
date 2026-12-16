@@ -12,6 +12,8 @@ export interface SpanTipEntry {
 	/** Service colour for the dot before the meta line. */
 	color?: string;
 	meta: string;
+	/** A line of context under the meta, in mono. */
+	detail?: string | undefined;
 	/** Error status text, shown in the error colour. */
 	error?: string | undefined;
 }
@@ -40,6 +42,11 @@ function SpanTipEntries({ entries }: { entries: SpanTipEntry[] }) {
 				)}
 				<span className="min-w-0 [overflow-wrap:anywhere]">{entry.meta}</span>
 			</span>
+			{entry.detail !== undefined && (
+				<span data-slot="span-tip-detail" className="font-mono text-[11px] text-fg3 [overflow-wrap:anywhere]">
+					{entry.detail}
+				</span>
+			)}
 			{entry.error !== undefined && (
 				<span data-slot="span-tip-error" className="text-[11px] text-bad-fg [overflow-wrap:anywhere]">
 					{entry.error}
