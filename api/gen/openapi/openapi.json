@@ -27021,6 +27021,11 @@
             "type": "string",
             "title": "name",
             "description": "An optional label; empty when none was given."
+          },
+          "format": {
+            "title": "format",
+            "description": "How deliveries are written, picked from the URL; read-only.",
+            "$ref": "#/components/schemas/loco.webhook.v1.WebhookFormat"
           }
         },
         "title": "Webhook",
@@ -27075,6 +27080,17 @@
         },
         "title": "WebhookDelivery",
         "additionalProperties": false
+      },
+      "loco.webhook.v1.WebhookFormat": {
+        "type": "string",
+        "title": "WebhookFormat",
+        "enum": [
+          "WEBHOOK_FORMAT_UNSPECIFIED",
+          "WEBHOOK_FORMAT_GENERIC",
+          "WEBHOOK_FORMAT_SLACK",
+          "WEBHOOK_FORMAT_DISCORD"
+        ],
+        "description": "WebhookFormat is how a webhook's deliveries are written."
       },
       "loco.workspace.v1.CreateMemberRequest": {
         "type": "object",

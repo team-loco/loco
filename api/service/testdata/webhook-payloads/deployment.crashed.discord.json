@@ -1,0 +1,21 @@
+{
+  "embeds": [
+    {
+      "color": 15026253,
+      "description": "A replica restarted more often than its restart policy allows. A new version that does this while it rolls out is stopped. Check its logs.",
+      "fields": [
+        {
+          "inline": true,
+          "name": "Reason",
+          "value": "`restarts_exhausted`"
+        }
+      ],
+      "footer": {
+        "text": "By Deploy Owner"
+      },
+      "timestamp": "2026-01-02T03:04:05Z",
+      "title": "Deploy crashed: svc in us-ca-1 (prod)",
+      "url": "https://loco.example.com/org/00000000-0000-4000-8000-000000000001/wks/00000000-0000-4000-8000-000000000002/resource/00000000-0000-4000-8000-000000000003?env=00000000-0000-4000-8000-000000000004"
+    }
+  ]
+}

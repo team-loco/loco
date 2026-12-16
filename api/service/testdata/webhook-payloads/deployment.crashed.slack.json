@@ -1,0 +1,3 @@
+{
+  "text": ":red_circle: *Deploy crashed: svc in us-ca-1 (prod)*\nA replica restarted more often than its restart policy allows. A new version that does this while it rolls out is stopped. Check its logs.\nReason: `restarts_exhausted`\nBy Deploy Owner\n<https://loco.example.com/org/00000000-0000-4000-8000-000000000001/wks/00000000-0000-4000-8000-000000000002/resource/00000000-0000-4000-8000-000000000003?env=00000000-0000-4000-8000-000000000004|Open in Loco>"
+}

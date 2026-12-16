@@ -4,7 +4,7 @@ title: "Webhooks"
 
 Install webhooks deliver events from the entire installation to operator-configured HTTP(S) consumers. System admins manage them under **System → Webhooks**, or through `WebhookService` with `installation: true` and no `workspaceId`. Every installation-webhook call, including reads, requires `system:admin`.
 
-Choose **New webhook**, enter an optional name and receiver URL, then select **All events** or **Choose events**. The API generates the signing secret and shows it once. Copy it to your receiver before closing the dialog. The receiver can forward events to a notifier such as ntfy or Slack.
+Choose **New webhook**, enter an optional name and receiver URL, then select **All events** or **Choose events**. The API generates the signing secret and shows it once. Copy it to your receiver before closing the dialog. A Slack or Discord webhook URL receives chat messages; see [Slack and Discord](#slack-and-discord).
 
 ```sh
 curl -sS "$LOCO_API/loco.webhook.v1.WebhookService/CreateWebhook" \
@@ -139,6 +139,33 @@ func verify(secret string, h http.Header, body []byte) bool {
 	return false
 }
 ```
+
+## Slack and Discord
+
+Paste a Slack or Discord incoming-webhook URL as the receiver URL, and Loco posts each record as a chat message instead of the signed JSON event. The URL picks the format; there is no setting. The webhook's detail panel shows it under **Format**, and the API returns it in `format`:
+
+| URL | `format` | Message |
+| --- | --- | --- |
+| `https://hooks.slack.com/services/...` or `https://hooks.slack-gov.com/services/...` | `WEBHOOK_FORMAT_SLACK` | Slack `text` in mrkdwn |
+| `https://discord.com/api/webhooks/<id>/<token>`, also `discordapp.com`, `ptb.discord.com` and `canary.discord.com` | `WEBHOOK_FORMAT_DISCORD` | One Discord embed, coloured by severity |
+| A Discord webhook URL ending in `/slack` | `WEBHOOK_FORMAT_SLACK` | Slack `text`, which Discord's Slack-compatible endpoint accepts |
+| Any other URL | `WEBHOOK_FORMAT_GENERIC` | The signed JSON event |
+
+A message names the event as the dashboard's Events view does, then the resource, region and environment, the event's message and reason, who requested it, and a link to the resource's page. An event without a resource links to its cluster or workspace. Audit actions show their action name, and `webhook.test` shows **Test event**. Links need the API's `WEB_URL`; without it messages carry no link. Errors are red and warnings amber; Slack messages start with `:red_circle:` or `:warning:`.
+
+A failed deploy posts this to Slack:
+
+```json
+{"text": ":red_circle: *Deploy failed: web in us-ca-1 (production)*\nThe new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.\nReason: `deploy_timeout`\nBy Ada Owner\n<https://loco.example.com/org/.../resource/...?env=...|Open in Loco>"}
+```
+
+and this to Discord:
+
+```json
+{"embeds": [{"title": "Deploy failed: web in us-ca-1 (production)", "description": "The new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.", "url": "https://loco.example.com/org/.../resource/...?env=...", "color": 15026253, "timestamp": "2026-01-02T03:04:05Z", "fields": [{"name": "Reason", "value": "`deploy_timeout`", "inline": true}], "footer": {"text": "By Ada Owner"}}]}
+```
+
+`api/service/testdata/webhook-payloads` holds the Slack and Discord message of each recorded example beside its JSON event. Requests still carry the signing headers, which Slack and Discord ignore, and retries, timeouts and delivery history work as for any receiver. Slack and Discord answer a removed webhook or archived channel with a 4xx status, which fails the delivery at once like any other 4xx; their 429 rate-limit answers are retried.
 
 ## Invitation events
 

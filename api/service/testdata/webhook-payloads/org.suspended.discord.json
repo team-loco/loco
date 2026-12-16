@@ -1,0 +1,16 @@
+{
+  "embeds": [
+    {
+      "color": 9145752,
+      "fields": [
+        {
+          "inline": true,
+          "name": "Reason",
+          "value": "`unpaid invoice`"
+        }
+      ],
+      "timestamp": "2026-01-02T03:04:05Z",
+      "title": "org.suspended: org"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "embeds": [
+    {
+      "color": 15026253,
+      "description": "The new version did not become healthy within its deploy timeout, so Loco stopped it. Check its replicas and logs, then redeploy.",
+      "fields": [
+        {
+          "inline": true,
+          "name": "Reason",
+          "value": "`deploy_timeout`"
+        }
+      ],
+      "footer": {
+        "text": "By ci"
+      },
+      "timestamp": "2026-01-02T03:04:05Z",
+      "title": "Deploy failed: svc in us-ca-1 (prod)",
+      "url": "https://loco.example.com/org/00000000-0000-4000-8000-000000000001/wks/00000000-0000-4000-8000-000000000002/resource/00000000-0000-4000-8000-000000000003?env=00000000-0000-4000-8000-000000000004"
+    }
+  ]
+}

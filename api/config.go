@@ -405,7 +405,7 @@ func newAPIConfig() *APIConfig {
 		EventsRetention:       eventsRetention,
 		AuditRetention:        auditRetention,
 		WebhooksAllowPrivate:  webhooksAllowPrivate,
-		Webhooks:              newWebhookConfig(),
+		Webhooks:              newWebhookConfig(webURL),
 		OrgLinks:              orgLinks,
 		Transit:               transitConfig,
 		Secrets:               secrets,
@@ -532,10 +532,11 @@ func newTokenConfig() tvm.Config {
 	}
 }
 
-func newWebhookConfig() webhooks.Config {
+func newWebhookConfig(webURL string) webhooks.Config {
 	return webhooks.Config{
 		RequestTimeout: envconfig.PositiveDuration("WEBHOOK_TIMEOUT", defaultWebhookTimeout),
 		RetryDelays:    positiveDurationListEnv("WEBHOOK_RETRY_DELAYS", defaultWebhookRetryDelays),
+		WebURL:         webURL,
 	}
 }
 

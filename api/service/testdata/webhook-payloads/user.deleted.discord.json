@@ -1,0 +1,12 @@
+{
+  "embeds": [
+    {
+      "color": 9145752,
+      "footer": {
+        "text": "By leaving@example.com"
+      },
+      "timestamp": "2026-01-02T03:04:05Z",
+      "title": "user.deleted"
+    }
+  ]
+}

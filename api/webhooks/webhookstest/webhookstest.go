@@ -1,4 +1,5 @@
-package dbtest
+// Package webhookstest seeds webhooks for tests that deliver to them.
+package webhookstest
 
 import (
 	"context"

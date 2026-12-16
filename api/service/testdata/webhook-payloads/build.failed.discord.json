@@ -1,0 +1,21 @@
+{
+  "embeds": [
+    {
+      "color": 15026253,
+      "description": "the build failed exit status 2",
+      "fields": [
+        {
+          "inline": true,
+          "name": "Reason",
+          "value": "`build_failed`"
+        }
+      ],
+      "footer": {
+        "text": "By test@example.com"
+      },
+      "timestamp": "2026-01-02T03:04:05Z",
+      "title": "Build failed: Build Service",
+      "url": "https://loco.example.com/org/00000000-0000-4000-8000-000000000001/wks/00000000-0000-4000-8000-000000000002/resource/00000000-0000-4000-8000-000000000003"
+    }
+  ]
+}

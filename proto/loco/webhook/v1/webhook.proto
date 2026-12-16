@@ -35,6 +35,19 @@ message Webhook {
   google.protobuf.Timestamp previous_secret_expires_at = 5;
   // An optional label; empty when none was given.
   string name = 6;
+  // How deliveries are written, picked from the URL; read-only.
+  WebhookFormat format = 7;
+}
+
+// WebhookFormat is how a webhook's deliveries are written.
+enum WebhookFormat {
+  WEBHOOK_FORMAT_UNSPECIFIED = 0;
+  // Loco's signed JSON event.
+  WEBHOOK_FORMAT_GENERIC = 1;
+  // A Slack message, for a Slack incoming webhook or Discord's Slack-compatible endpoint.
+  WEBHOOK_FORMAT_SLACK = 2;
+  // A Discord embed, for a Discord webhook.
+  WEBHOOK_FORMAT_DISCORD = 3;
 }
 
 message WebhookDelivery {

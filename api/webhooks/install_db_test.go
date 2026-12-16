@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/webhooks/webhookstest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -37,9 +37,9 @@ func (f *fixture) installRows(t *testing.T) map[string]uuid.UUID {
 	return out
 }
 
-func (f *fixture) seedInstall(t *testing.T, hooks ...dbtest.Webhook) {
+func (f *fixture) seedInstall(t *testing.T, hooks ...webhookstest.Webhook) {
 	t.Helper()
-	if err := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, hooks); err != nil {
+	if err := webhookstest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, hooks); err != nil {
 		t.Fatalf("seed installation webhooks: %v", err)
 	}
 }
@@ -54,8 +54,8 @@ func TestInstallWebhooksReceiveEveryEvent(t *testing.T) {
 	f := newFixture(t)
 	f.seedInstall(
 		t,
-		dbtest.Webhook{URL: installAll, Secret: newSecret(t), EventTypes: []string{}},
-		dbtest.Webhook{
+		webhookstest.Webhook{URL: installAll, Secret: newSecret(t), EventTypes: []string{}},
+		webhookstest.Webhook{
 			URL:        installFiltered,
 			Secret:     newSecret(t),
 			EventTypes: []string{events.ClusterRecovered},
@@ -112,7 +112,7 @@ func TestInstallWebhooksBypassPrivateNetworkGuard(t *testing.T) {
 	f := newFixture(t)
 	secret := newSecret(t)
 	r := newReceiver(t, secret)
-	f.seedInstall(t, dbtest.Webhook{URL: r.srv.URL, Secret: secret, EventTypes: []string{}})
+	f.seedInstall(t, webhookstest.Webhook{URL: r.srv.URL, Secret: secret, EventTypes: []string{}})
 	workspace, _ := f.webhook(t, f.workspaceID)
 	f.setURL(t, workspace.ID, r.srv.URL)
 	f.record(t, f.workspaceID, events.BuildFailed)
