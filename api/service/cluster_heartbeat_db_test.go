@@ -126,6 +126,29 @@ func TestAHeartbeatStoresItsGatewayAddressesSortedAndDistinct(t *testing.T) {
 	}
 }
 
+func TestAHeartbeatWithManyGatewayAddressesIsAccepted(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+	heartbeat := healthyHeartbeat()
+	for i := range 20 {
+		heartbeat.GatewayAddresses = append(heartbeat.GatewayAddresses, fmt.Sprintf("203.0.113.%d", i+10))
+	}
+	if err := session.handle(t.Context(), heartbeatMessage(heartbeat)); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyQueuedReports(t.Context(), session); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.gatewayAddresses(t); len(got) != len(heartbeat.GetGatewayAddresses()) {
+		t.Fatalf(
+			"stored %d addresses, want all %d the heartbeat reported",
+			len(got),
+			len(heartbeat.GetGatewayAddresses()),
+		)
+	}
+}
+
 const testGatewayHost = "lb.example.net"
 
 func (f *deployFixture) gatewayAddresses(t *testing.T) []string {

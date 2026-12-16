@@ -2762,7 +2762,7 @@ var File_loco_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\xe3\x03\n" +
+	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\xe1\x03\n" +
 	"\x0fRegisterRequest\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x128\n" +
 	"\bcapacity\x18\x02 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x12<\n" +
@@ -2777,8 +2777,9 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x12recover_cluster_id\x18\b \x01(\bR\x10recoverClusterId\x12\x16\n" +
 	"\x06region\x18\t \x01(\tR\x06region\x12!\n" +
 	"\fobject_store\x18\n" +
-	" \x01(\bR\vobjectStore\x12<\n" +
-	"\x11gateway_addresses\x18\v \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03\xa8\x01\x01R\x10gatewayAddresses\"\\\n" +
+	" \x01(\bR\vobjectStore\x12:\n" +
+	"\x11gateway_addresses\x18\v \x03(\tB\r\xbaH\n" +
+	"\x92\x01\a\"\x05r\x03\xa8\x01\x01R\x10gatewayAddresses\"\\\n" +
 	"\n" +
 	"Enrollment\x12&\n" +
 	"\n" +
@@ -2966,15 +2967,16 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\bsequence\x18\r \x01(\x04R\bsequenceB\x12\n" +
 	"\x10_dockerfile_path\"2\n" +
 	"\vCancelBuild\x12#\n" +
-	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xc0\x02\n" +
+	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xbe\x02\n" +
 	"\tHeartbeat\x128\n" +
 	"\bcapacity\x18\x01 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x122\n" +
 	"\x06health\x18\x02 \x01(\v2\x1a.loco.agent.v1.AgentHealthR\x06health\x12<\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x1c.loco.cluster.v1.ClusterRoleB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04role\x12&\n" +
 	"\adomains\x18\x04 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02h\x01R\adomains\x12!\n" +
-	"\fobject_store\x18\x05 \x01(\bR\vobjectStore\x12<\n" +
-	"\x11gateway_addresses\x18\x06 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\x10\"\x05r\x03\xa8\x01\x01R\x10gatewayAddresses\"\xb6\x03\n" +
+	"\fobject_store\x18\x05 \x01(\bR\vobjectStore\x12:\n" +
+	"\x11gateway_addresses\x18\x06 \x03(\tB\r\xbaH\n" +
+	"\x92\x01\a\"\x05r\x03\xa8\x01\x01R\x10gatewayAddresses\"\xb6\x03\n" +
 	"\rAgentCapacity\x120\n" +
 	"\x14cpu_millicores_total\x18\x01 \x01(\x03R\x12cpuMillicoresTotal\x128\n" +
 	"\x18cpu_millicores_requested\x18\x02 \x01(\x03R\x16cpuMillicoresRequested\x12,\n" +

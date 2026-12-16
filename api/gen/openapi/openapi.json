@@ -13371,7 +13371,6 @@
               "format": "address"
             },
             "title": "gateway_addresses",
-            "maxItems": 16,
             "description": "the public addresses, IPs or hostnames, in the status of the worker's Gateway."
           }
         },
@@ -13944,7 +13943,6 @@
               "format": "address"
             },
             "title": "gateway_addresses",
-            "maxItems": 16,
             "description": "the public addresses, IPs or hostnames, in the status of the worker's Gateway; the control plane\n publishes the cluster's DNS records at them."
           }
         },
