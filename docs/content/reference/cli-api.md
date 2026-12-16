@@ -49,6 +49,7 @@ loco config --help
 | `loco web` | Open the current workspace's dashboard |
 | `loco config` | Manage local CLI settings |
 | `loco update` | Update the installed CLI |
+| `loco version` | Print the installed CLI version, and the newer release when there is one |
 | `loco completion` | Generate shell completions |
 
 `loco workspace` commands take organizations and workspaces by name or ID. `create`, `update` and `delete` use the organization from `--org`, `LOCO_ORG` or the current scope; `list --org` lists one organization's workspaces. A name that several organizations or workspaces share fails with an error; pass the ID instead.

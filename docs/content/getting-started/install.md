@@ -23,7 +23,7 @@ Set `LOCO_VERSION` to an existing release tag to install a specific version. Set
 loco update
 ```
 
-`loco update` replaces the installed binary with the latest release. `loco --version` prints the installed version and, when a newer release exists, the `loco update` command to install it.
+`loco update` replaces the installed binary with the latest release. `loco version` (or `loco --version`) prints the installed version and, when a newer release exists, the `loco update` command to install it.
 
 To update the operator CLI, run `locoadm update`. Both commands verify the release checksum before replacing their respective binary.
 
