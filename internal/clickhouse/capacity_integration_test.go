@@ -511,8 +511,7 @@ WHERE log_comment=? AND type='QueryFinish'`, comment).Scan(&queries); err != nil
 	}
 }
 
-// Names and matches of a workspace's resources arrive as external tables, so a workspace with
-// thousands of resources stays within the query text's size limit.
+// Names and matches of a workspace's resources reach the query as external tables.
 func TestWorkspaceResourcesSortAndSearchByNameAcrossThousandsOfResources(t *testing.T) {
 	t.Parallel()
 	const resources, cluster, source = 7000, "many-resources-cluster", "many-resources-source"

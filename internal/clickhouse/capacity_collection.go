@@ -261,8 +261,7 @@ func (c *Client) CapacityClusterNative(ctx context.Context, sample CapacitySampl
 	return out, true, nil
 }
 
-// withCapacityIDs attaches IDs, with a name for each when names is not nil, as an external table, so
-// that a long list does not count against the query text's size limit.
+// withCapacityIDs attaches IDs, with a name for each when names is not nil, as an external table.
 func withCapacityIDs(ctx context.Context, name string, ids, names []string) (context.Context, error) {
 	columns := []func(*ext.Table) error{ext.Column("Id", capacityStringType)}
 	if names != nil {
