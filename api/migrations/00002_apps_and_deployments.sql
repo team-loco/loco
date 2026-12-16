@@ -5,7 +5,6 @@ CREATE TYPE deployment_status AS ENUM (
     'deploying',
     'running',
     'degraded',
-    'crashed',
     'failed',
     'canceled',
     'superseded'
@@ -17,17 +16,16 @@ CREATE TYPE placement_status AS ENUM (
     'deploying',
     'running',
     'degraded',
-    'crashed',
     'failed',
     'canceled',
     'superseded'
 );
 
 -- +goose StatementBegin
--- Whether a deployment or one of its regions has ended: it stopped, or it crashed before it was
--- ever ready. Takes either status as text, since deployments and regions use different enums.
-CREATE FUNCTION rollout_ended (status TEXT, started_at TIMESTAMPTZ) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE AS $$
-    SELECT status IN ('failed', 'canceled', 'superseded') OR (status = 'crashed' AND started_at IS NULL)
+-- Whether a deployment or one of its regions has ended. Takes either status as text, since
+-- deployments and regions use different enums.
+CREATE FUNCTION rollout_ended (status TEXT) RETURNS BOOLEAN LANGUAGE sql IMMUTABLE AS $$
+    SELECT status IN ('failed', 'canceled', 'superseded')
 $$;
 -- +goose StatementEnd
 
@@ -588,7 +586,7 @@ CROSS JOIN LATERAL (
         FROM deployment_region_results r
         LEFT JOIN placements report ON report.reported_deployment_id = r.deployment_id
           AND report.cluster_id = r.cluster_id AND report.region = r.region
-          AND r.outcome IN ('deploying','running','degraded','crashed','canceled')
+          AND r.outcome IN ('deploying','running','degraded','canceled')
         WHERE r.deployment_id = d.id
         UNION ALL
         SELECT p.cluster_id, p.region, p.status, p.deployed,
@@ -614,7 +612,6 @@ CROSS JOIN LATERAL (
         WHEN d.canceled_by_audit_id IS NOT NULL OR count(*) FILTER (WHERE r.status <> 'canceled') = 0 THEN 'canceled'
         WHEN bool_and(r.status = 'pending') FILTER (WHERE r.status <> 'canceled') THEN 'building'
         WHEN bool_or(r.status = 'failed') THEN 'failed'
-        WHEN bool_or(r.status = 'crashed') THEN 'crashed'
         WHEN bool_or(r.status IN ('pending','deploying')) THEN 'deploying'
         WHEN bool_or(r.status = 'degraded') THEN 'degraded'
         WHEN bool_or(r.status = 'running') THEN 'running'
@@ -750,7 +747,7 @@ RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
         WHEN cause IN ('cluster_never_reported', 'cluster_silent', 'cluster_unhealthy') THEN 'RESOURCE_STATUS_UNKNOWN'
         WHEN job_state = 'paused' THEN 'RESOURCE_STATUS_PAUSED'
         WHEN placement IN ('pending', 'deploying') THEN 'RESOURCE_STATUS_DEPLOYING'
-        WHEN placement IN ('failed', 'crashed') THEN 'RESOURCE_STATUS_UNAVAILABLE'
+        WHEN placement = 'failed' THEN 'RESOURCE_STATUS_UNAVAILABLE'
         WHEN job_state = 'failed' THEN 'RESOURCE_STATUS_DEGRADED'
         ELSE 'RESOURCE_STATUS_HEALTHY'
     END
@@ -807,13 +804,13 @@ $$;
 
 -- +goose StatementBegin
 -- The severity of a region's problem, 0 the worst, or NULL when the region has none: unavailable
--- or degraded, then a failed or crashed placement, then a cluster Loco cannot trust, then a
+-- or degraded, then a failed placement, then a cluster Loco cannot trust, then a
 -- warning its cluster reports.
 CREATE FUNCTION region_problem (status TEXT, placement placement_status, warning BOOLEAN)
 RETURNS INT LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE
         WHEN status IN ('RESOURCE_STATUS_UNAVAILABLE', 'RESOURCE_STATUS_DEGRADED') THEN 0
-        WHEN placement IN ('failed', 'crashed') THEN 1
+        WHEN placement = 'failed' THEN 1
         WHEN status = 'RESOURCE_STATUS_UNKNOWN' THEN 2
         WHEN warning THEN 3
     END

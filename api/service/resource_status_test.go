@@ -145,7 +145,7 @@ func TestRegionStatus(t *testing.T) {
 		{
 			name: "service stopped after too many restarts",
 			row: func() regionStatusRow {
-				return regionRow(genDb.PlacementStatusCrashed, 0, unavailable)
+				return regionRow(genDb.PlacementStatusFailed, 0, unavailable)
 			},
 			want:    unavailable,
 			message: testStatusMessage,
@@ -220,13 +220,14 @@ func TestRegionStatus(t *testing.T) {
 			severity: resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING,
 		},
 		{
-			name: "crashed redeploy while the previous replicas still serve",
+			name: "stopped redeploy while the previous replicas still serve",
 			row: func() regionStatusRow {
-				row := regionRow(genDb.PlacementStatusCrashed, 2, healthy)
+				row := regionRow(genDb.PlacementStatusFailed, 2, healthy)
 				row.ProblemSeverity = new(int32(1))
 				return row
 			},
 			want:     healthy,
+			message:  testStatusMessage,
 			severity: resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR,
 		},
 		{

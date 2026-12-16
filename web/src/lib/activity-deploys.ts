@@ -27,7 +27,6 @@ const ORDER: Record<DeploymentStatus, number> = {
 	[DeploymentStatus.BUILDING]: 0,
 	[DeploymentStatus.DEPLOYING]: 0,
 	[DeploymentStatus.FAILED]: 1,
-	[DeploymentStatus.CRASHED]: 1,
 	[DeploymentStatus.RUNNING]: 2,
 	[DeploymentStatus.DEGRADED]: 2,
 	[DeploymentStatus.SUPERSEDED]: 2,
@@ -73,7 +72,6 @@ export function deployPhase(d: Deployment): { label: string; glyph: Glyph } {
 		case DeploymentStatus.DEGRADED:
 			return { label: "Running", glyph: "warn" };
 		case DeploymentStatus.FAILED:
-		case DeploymentStatus.CRASHED:
 			return { label: "Failed", glyph: "err" };
 		case DeploymentStatus.CANCELED:
 			return { label: "Canceled", glyph: "off" };

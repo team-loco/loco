@@ -399,7 +399,7 @@ func recordRegionStatuses(
 func checkPlacementActive(status genDb.PlacementStatus) error {
 	switch status {
 	case genDb.PlacementStatusPending, genDb.PlacementStatusDeploying, genDb.PlacementStatusRunning,
-		genDb.PlacementStatusDegraded, genDb.PlacementStatusCrashed, genDb.PlacementStatusFailed:
+		genDb.PlacementStatusDegraded, genDb.PlacementStatusFailed:
 		return nil
 	case genDb.PlacementStatusSuperseded, genDb.PlacementStatusCanceled:
 		return fmt.Errorf("%w: %s", errFinishedDeploymentActive, status)

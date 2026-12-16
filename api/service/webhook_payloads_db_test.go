@@ -62,7 +62,11 @@ var payloadCases = map[string]payloadCase{
 	"deployment by token failed": {
 		record: payloadTokenDeploymentFailed, suffix: ".api_token", types: []string{events.DeploymentFailed},
 	},
-	"deployment crashed": {record: payloadDeploymentCrashed, types: []string{events.DeploymentCrashed}},
+	"deployment stopped for restarts": {
+		record: payloadDeploymentRestartsExhausted,
+		suffix: "." + string(loco.ProblemRestartsExhausted),
+		types:  []string{events.DeploymentFailed},
+	},
 	"cluster heartbeats": {record: payloadClusterEvents, types: []string{
 		events.ClusterSilent, events.ClusterRecovered, events.ClusterHealthChanged,
 	}},
@@ -172,13 +176,13 @@ func failDeployment(
 	return f.pool
 }
 
-func payloadDeploymentCrashed(t *testing.T) *pgxpool.Pool {
+// payloadDeploymentRestartsExhausted is a first version the controller stopped because a replica restarted too often.
+func payloadDeploymentRestartsExhausted(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	f := newDeployFixture(t)
 	seedInstallReceiver(t, f.pool)
 	f.nameUser(t)
 	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
-	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
 	for range 3 {
 		f.reportStatus(t, stoppedReport())
 	}

@@ -16,7 +16,6 @@ func TestDeploymentStatusAggregatesRegionsOnRead(t *testing.T) {
 		deploying  = genDb.PlacementStatusDeploying
 		running    = genDb.PlacementStatusRunning
 		degraded   = genDb.PlacementStatusDegraded
-		crashed    = genDb.PlacementStatusCrashed
 		failed     = genDb.PlacementStatusFailed
 		canceled   = genDb.PlacementStatusCanceled
 		superseded = genDb.PlacementStatusSuperseded
@@ -30,8 +29,9 @@ func TestDeploymentStatusAggregatesRegionsOnRead(t *testing.T) {
 		{"waiting for the build", [2]genDb.PlacementStatus{pending, pending}, false, genDb.DeploymentStatusBuilding},
 		{"rolling out", [2]genDb.PlacementStatus{deploying, running}, false, genDb.DeploymentStatusDeploying},
 		{"one region failed", [2]genDb.PlacementStatus{failed, running}, false, genDb.DeploymentStatusFailed},
-		{"failed beats crashed", [2]genDb.PlacementStatus{failed, crashed}, false, genDb.DeploymentStatusFailed},
-		{"one region crashed", [2]genDb.PlacementStatus{crashed, deploying}, false, genDb.DeploymentStatusCrashed},
+		{"failed beats degraded", [2]genDb.PlacementStatus{failed, degraded}, false, genDb.DeploymentStatusFailed},
+		{"rolling out beats degraded", [2]genDb.PlacementStatus{degraded, deploying}, false,
+			genDb.DeploymentStatusDeploying},
 		{"one region degraded", [2]genDb.PlacementStatus{degraded, running}, false, genDb.DeploymentStatusDegraded},
 		{"running everywhere", [2]genDb.PlacementStatus{running, running}, false, genDb.DeploymentStatusRunning},
 		{"partly replaced", [2]genDb.PlacementStatus{running, superseded}, false, genDb.DeploymentStatusRunning},

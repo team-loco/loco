@@ -187,7 +187,7 @@ func (f *deployFixture) pruneHistory(t *testing.T, keep int32) {
 	}
 }
 
-func TestPruningRemovesAReplacedCrashedRollout(t *testing.T) {
+func TestPruningRemovesAReplacedStoppedRollout(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -196,22 +196,22 @@ func TestPruningRemovesAReplacedCrashedRollout(t *testing.T) {
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
 	f.pruneHistory(t, 1)
 	if f.deploymentExists(t, id) {
-		t.Fatal("pruning kept the replaced crashed rollout")
+		t.Fatal("pruning kept the replaced stopped rollout")
 	}
 }
 
-func TestPruningKeepsACrashedRolloutARegionStillRuns(t *testing.T) {
+func TestPruningKeepsAStoppedRolloutARegionStillHolds(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, stoppedReport())
-	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
-		t.Fatalf("current rollout = %s, want crashed", got)
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusFailed {
+		t.Fatalf("current rollout = %s, want failed", got)
 	}
 	f.pruneHistory(t, 0)
 	if !f.deploymentExists(t, id) {
-		t.Fatal("pruning removed the crashed rollout the region still runs")
+		t.Fatal("pruning removed the stopped rollout the region still holds")
 	}
 }

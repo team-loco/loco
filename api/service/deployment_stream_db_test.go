@@ -113,7 +113,7 @@ func TestDeploymentStreamHistoryResumeAndNotifications(t *testing.T) {
 	started := time.Now()
 	if _, err = f.pool.Exec(
 		t.Context(),
-		`UPDATE placements SET status='crashed' WHERE deployment_id=$1`,
+		`UPDATE placements SET status='failed' WHERE deployment_id=$1`,
 		id,
 	); err != nil {
 		t.Fatal(err)
@@ -125,9 +125,9 @@ func TestDeploymentStreamHistoryResumeAndNotifications(t *testing.T) {
 	if time.Since(started) >= time.Second {
 		t.Fatal("notification took over one second")
 	}
-	if event.GetDeployment().GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
+	if event.GetDeployment().GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED ||
 		len(event.GetActivity()) != 0 {
-		t.Fatalf("crashed report=%v", event)
+		t.Fatalf("failed report=%v", event)
 	}
 	if _, err = f.pool.Exec(
 		t.Context(),
@@ -138,7 +138,7 @@ func TestDeploymentStreamHistoryResumeAndNotifications(t *testing.T) {
 	}
 	event, err = stream.Receive()
 	if err != nil || event.GetDeployment().GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING {
-		t.Fatalf("crashed stream closed: %v %v", event, err)
+		t.Fatalf("failed stream closed: %v %v", event, err)
 	}
 	resumed, err := client.WatchDeployment(
 		ctx,

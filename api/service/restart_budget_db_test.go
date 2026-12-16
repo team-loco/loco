@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -23,11 +24,11 @@ const (
 )
 
 // eventsOf returns the data of the deployment's events of kind, with each event's message under
-// events.FieldMessage.
+// events.FieldMessage and its reason under "reason".
 func (f *deployFixture) eventsOf(t *testing.T, kind string, id uuid.UUID) []map[string]any {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(),
-		`SELECT data || jsonb_build_object('message', message) FROM events
+		`SELECT data || jsonb_build_object('message', message, 'reason', reason) FROM events
 		 WHERE type = $1 AND subject_type = $2 AND subject_id = $3 ORDER BY seq`,
 		kind, events.SubjectDeployment, id)
 	if err != nil {
@@ -105,7 +106,46 @@ func (f *deployFixture) placementStatus(t *testing.T, id uuid.UUID) genDb.Placem
 	return placement.Status
 }
 
-func TestARunningServiceStoppedForRestartsCrashesOnceAndRestartsAgain(t *testing.T) {
+func TestARunningServiceOutOfRestartsIsDegradedUntilItRecovers(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	exhausted := &agentv1.PlacementStatus{Available: true, Deployed: true, Problem: stoppedReport().GetProblem()}
+	for range 3 {
+		f.reportStatus(t, exhausted)
+	}
+	if got := f.placementStatus(t, id); got != genDb.PlacementStatusDegraded {
+		t.Fatalf("placement = %s, want degraded", got)
+	}
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusDegraded {
+		t.Fatalf("deployment = %s, want degraded", got)
+	}
+	if failed := f.eventsOf(t, events.DeploymentFailed, id); len(failed) != 0 {
+		t.Fatalf("a running version out of restarts recorded deployment.failed: %v", failed)
+	}
+	var degraded []string
+	rows, err := f.pool.Query(t.Context(), `SELECT reason FROM events WHERE type = $1 AND resource_id = $2`,
+		events.ResourceDegraded, f.resourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if degraded, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(degraded, []string{string(loco.ProblemRestartsExhausted)}) {
+		t.Fatalf("resource.degraded reasons = %v, want one restarts_exhausted", degraded)
+	}
+	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusRunning {
+		t.Fatalf("deployment after the replica recovered = %s, want running", got)
+	}
+	if ready := f.eventsOf(t, events.DeploymentReady, id); len(ready) != 1 {
+		t.Fatalf("deployment.ready events = %d, want 1 across the recovery", len(ready))
+	}
+}
+
+func TestAServiceStoppedForRestartsFailsOnceAndRestartsAgain(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -129,27 +169,24 @@ func TestARunningServiceStoppedForRestartsCrashesOnceAndRestartsAgain(t *testing
 	for range 3 {
 		f.reportStatus(t, stoppedReport())
 	}
-	if got := f.placementStatus(t, id); got != genDb.PlacementStatusCrashed {
-		t.Fatalf("placement = %s, want crashed", got)
+	if got := f.placementStatus(t, id); got != genDb.PlacementStatusFailed {
+		t.Fatalf("placement = %s, want failed", got)
 	}
-	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
-		t.Fatalf("deployment = %s, want crashed", got)
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusFailed {
+		t.Fatalf("deployment = %s, want failed", got)
 	}
-	crashed := f.eventsOf(t, events.DeploymentCrashed, id)
-	if len(crashed) != 1 {
-		t.Fatalf("deployment.crashed events = %d, want 1", len(crashed))
+	failed := f.eventsOf(t, events.DeploymentFailed, id)
+	if len(failed) != 1 {
+		t.Fatalf("deployment.failed events = %d, want 1", len(failed))
 	}
 	message, _ := loco.ProblemMessage(loco.ProblemRestartsExhausted)
-	data := crashed[0]
-	if data[events.FieldRestarts] != float64(stoppedRestarts) ||
-		data[events.FieldExitCode] != float64(1) || data[events.FieldMessage] != message {
-		t.Fatalf("deployment.crashed data = %v", data)
-	}
-	if failed := f.eventsOf(t, events.DeploymentFailed, id); len(failed) != 0 {
-		t.Fatalf("a steady-state stop recorded deployment.failed: %v", failed)
+	data := failed[0]
+	if data[events.FieldRestarts] != float64(stoppedRestarts) || data[events.FieldExitCode] != float64(1) ||
+		data[events.FieldMessage] != message || data["reason"] != string(loco.ProblemRestartsExhausted) {
+		t.Fatalf("deployment.failed data = %v", data)
 	}
 	if live := f.liveDeployment(t); live != id {
-		t.Fatalf("live deployment = %s, want the crashed %s without a rollback", live, id)
+		t.Fatalf("live deployment = %s, want the stopped %s without a rollback", live, id)
 	}
 
 	if err := restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
@@ -179,9 +216,6 @@ func TestARolloutStoppedForRestartsFails(t *testing.T) {
 	if len(failed) != 1 || failed[0][events.FieldRestarts] != float64(stoppedRestarts) {
 		t.Fatalf("deployment.failed events = %v, want one with the restarts", failed)
 	}
-	if crashed := f.eventsOf(t, events.DeploymentCrashed, id); len(crashed) != 0 {
-		t.Fatalf("a stopped rollout recorded deployment.crashed: %v", crashed)
-	}
 }
 
 func TestARolloutStoppedAtItsDeployTimeoutFailsWithoutAFallback(t *testing.T) {
@@ -209,8 +243,8 @@ func TestARolloutStoppedAtItsDeployTimeoutFailsWithoutAFallback(t *testing.T) {
 	if _, counted := failed[0][events.FieldRestarts]; counted {
 		t.Fatalf("a deploy timeout recorded restarts: %v", failed[0])
 	}
-	if crashed := f.eventsOf(t, events.DeploymentCrashed, id); len(crashed) != 0 {
-		t.Fatalf("a deploy timeout recorded deployment.crashed: %v", crashed)
+	if failed[0]["reason"] != string(loco.ProblemDeployTimeout) {
+		t.Fatalf("deployment.failed reason = %v, want %s", failed[0]["reason"], loco.ProblemDeployTimeout)
 	}
 }
 
@@ -236,8 +270,8 @@ func TestAStartupFailureFailsWithoutAFallback(t *testing.T) {
 	if _, counted := failed[0][events.FieldRestarts]; counted {
 		t.Fatalf("startup failure recorded restarts: %v", failed[0])
 	}
-	if crashed := f.eventsOf(t, events.DeploymentCrashed, id); len(crashed) != 0 {
-		t.Fatalf("startup failure recorded deployment.crashed: %v", crashed)
+	if failed[0]["reason"] != string(loco.ProblemConfigError) {
+		t.Fatalf("deployment.failed reason = %v, want the problem's %s", failed[0]["reason"], loco.ProblemConfigError)
 	}
 }
 
@@ -335,8 +369,8 @@ func TestARestartRecordsReadyOnceTheRestartedRevisionIsDeployed(t *testing.T) {
 	for range 3 {
 		f.reportStatus(t, stoppedReport())
 	}
-	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
-		t.Fatalf("deployment = %s, want crashed", got)
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusFailed {
+		t.Fatalf("deployment = %s, want failed", got)
 	}
 	if err := restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
 		t.Fatal(err)

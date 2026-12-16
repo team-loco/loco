@@ -8838,7 +8838,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "ListEnvironmentProblems",
-        "description": "ListEnvironmentProblems lists the regions of an environment's resources that have a problem:\n unavailable or degraded, a failed or crashed placement, or a cluster that stopped reporting.\n A caller who cannot list the workspace gets the problems of the resources of it that\n GetResource would return; one who can read none of them is denied.",
+        "description": "ListEnvironmentProblems lists the regions of an environment's resources that have a problem:\n unavailable or degraded, a failed placement, or a cluster that stopped reporting.\n A caller who cannot list the workspace gets the problems of the resources of it that\n GetResource would return; one who can read none of them is denied.",
         "operationId": "loco.resource.v1.ResourceService.ListEnvironmentProblems",
         "parameters": [
           {
@@ -17716,8 +17716,7 @@
           "DEPLOYMENT_STATUS_FAILED",
           "DEPLOYMENT_STATUS_CANCELED",
           "DEPLOYMENT_STATUS_SUPERSEDED",
-          "DEPLOYMENT_STATUS_DEGRADED",
-          "DEPLOYMENT_STATUS_CRASHED"
+          "DEPLOYMENT_STATUS_DEGRADED"
         ]
       },
       "loco.deployment.v1.DeploymentStatusCount": {
@@ -18428,7 +18427,6 @@
           "PLACEMENT_STATUS_DEPLOYING",
           "PLACEMENT_STATUS_RUNNING",
           "PLACEMENT_STATUS_DEGRADED",
-          "PLACEMENT_STATUS_CRASHED",
           "PLACEMENT_STATUS_FAILED",
           "PLACEMENT_STATUS_CANCELED",
           "PLACEMENT_STATUS_SUPERSEDED"
@@ -24030,7 +24028,7 @@
               "$ref": "#/components/schemas/loco.resource.v1.ResourceProblem"
             },
             "title": "problems",
-            "description": "Worst first: unavailable or degraded, then a failed or crashed placement, then unknown; then\n the oldest since, then by resource name and region."
+            "description": "Worst first: unavailable or degraded, then a failed placement, then unknown; then\n the oldest since, then by resource name and region."
           },
           "resourceCount": {
             "type": "integer",
@@ -24733,7 +24731,7 @@
           },
           "problemSeverity": {
             "title": "problem_severity",
-            "description": "Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or\n unknown, or its placement failed or crashed; WARNING when its cluster reports a warning.",
+            "description": "Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or\n unknown, or its placement failed; WARNING when its cluster reports a warning.",
             "$ref": "#/components/schemas/loco.resource.v1.ProblemSeverity"
           },
           "detail": {

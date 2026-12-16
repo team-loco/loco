@@ -16,9 +16,7 @@ describe("rolloutState", () => {
 	});
 
 	test("a stopped deployment over serving replicas is a failed update", () => {
-		for (const status of [PlacementStatus.FAILED, PlacementStatus.CRASHED]) {
-			expect(rolloutState([region(status, 2)])).toBe("failed");
-		}
+		expect(rolloutState([region(PlacementStatus.FAILED, 2)])).toBe("failed");
 	});
 
 	test("a failed update outranks a rollout in another region", () => {
@@ -40,13 +38,12 @@ describe("problemRollout", () => {
 
 	test("a degraded region whose newer placement failed or is rolling out names the rollout", () => {
 		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.FAILED))).toBe("failed");
-		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.CRASHED))).toBe("failed");
 		expect(problemRollout(problem(ResourceStatus.DEGRADED, PlacementStatus.DEPLOYING))).toBe("updating");
 	});
 
 	test("a region that serves nothing has no rollout", () => {
 		expect(problemRollout(problem(ResourceStatus.UNAVAILABLE, PlacementStatus.FAILED))).toBeUndefined();
-		expect(problemRollout(problem(ResourceStatus.UNKNOWN, PlacementStatus.CRASHED))).toBeUndefined();
+		expect(problemRollout(problem(ResourceStatus.UNKNOWN, PlacementStatus.FAILED))).toBeUndefined();
 	});
 
 	test("a region with a settled placement has no rollout", () => {

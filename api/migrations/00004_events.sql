@@ -426,7 +426,7 @@ $$;
 -- How the dashboard's Events view grades an event; a firing alert by its severity label.
 CREATE FUNCTION event_severity (type TEXT, data JSONB) RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN type IN ('build.failed', 'deployment.failed', 'deployment.crashed', 'job.run.failed') THEN 'error'
+    WHEN type IN ('build.failed', 'deployment.failed', 'job.run.failed') THEN 'error'
     WHEN type = 'alert.firing' AND data->'labels'->>'severity' = 'critical' THEN 'error'
     WHEN type IN ('resource.degraded', 'job.run.missed', 'alert.firing') THEN 'warning'
     ELSE 'normal'

@@ -33,7 +33,7 @@ describe("filters", () => {
 			[
 				{ status: DeploymentStatus.RUNNING, count: 2 },
 				{ status: DeploymentStatus.FAILED, count: 1 },
-				{ status: DeploymentStatus.CRASHED, count: 2 },
+				{ status: DeploymentStatus.DEGRADED, count: 2 },
 				{ status: DeploymentStatus.SUPERSEDED, count: 4 },
 			].map((c) => create(DeploymentStatusCountSchema, c)),
 		);

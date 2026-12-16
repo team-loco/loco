@@ -33,7 +33,6 @@ function deadlineLabel(seconds: number): string {
 function problemNote(deployment: Deployment, reason: string, deployTimeoutSeconds: number | undefined): string {
 	switch (deployment.status) {
 		case DeploymentStatus.FAILED:
-		case DeploymentStatus.CRASHED:
 			return reason === "build_failed" ? "Nothing was deployed." : "";
 		case DeploymentStatus.RUNNING:
 		case DeploymentStatus.DEGRADED:

@@ -14,11 +14,13 @@ enum DeploymentStatus {
   DEPLOYMENT_STATUS_BUILDING = 1;
   DEPLOYMENT_STATUS_DEPLOYING = 2;
   DEPLOYMENT_STATUS_RUNNING = 3;
+  // A region of it failed; each failed region's problem reason says why.
   DEPLOYMENT_STATUS_FAILED = 4;
   DEPLOYMENT_STATUS_CANCELED = 5;
   DEPLOYMENT_STATUS_SUPERSEDED = 6;
   DEPLOYMENT_STATUS_DEGRADED = 7;
-  DEPLOYMENT_STATUS_CRASHED = 8;
+  reserved 8;
+  reserved "DEPLOYMENT_STATUS_CRASHED";
 }
 
 // PlacementStatus is the state of one region of a deployment.
@@ -28,8 +30,13 @@ enum PlacementStatus {
   PLACEMENT_STATUS_PENDING = 1;
   PLACEMENT_STATUS_DEPLOYING = 2;
   PLACEMENT_STATUS_RUNNING = 3;
+  // Serves this version with a problem, such as a replica that restarted.
   PLACEMENT_STATUS_DEGRADED = 4;
-  PLACEMENT_STATUS_CRASHED = 5;
+  reserved 5;
+  reserved "PLACEMENT_STATUS_CRASHED";
+  // Runs nothing of this version: its build or apply failed, or the controller stopped it. The
+  // placement's problem reason says why: build_failed, apply_failed, image_pull_failed,
+  // restarts_exhausted or deploy_timeout.
   PLACEMENT_STATUS_FAILED = 6;
   PLACEMENT_STATUS_CANCELED = 7;
   PLACEMENT_STATUS_SUPERSEDED = 8;

@@ -279,19 +279,19 @@ func TestPruningAReplacementKeepsTheEarlierRegionsFinishTime(t *testing.T) {
 	}
 }
 
-func TestARolloutThatCrashesBeforeItIsReadyRecordsWhenItEnded(t *testing.T) {
+func TestARolloutStoppedBeforeItIsReadyFailsAndRecordsWhenItEnded(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, stoppedReport())
-	crashed := f.getDeployment(t, id.String())
-	if crashed.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
-		crashed.GetStartedAt() != nil || crashed.GetCompletedAt() == nil {
-		t.Fatalf("crashed rollout = status %s started %v completed %v",
-			crashed.GetStatus(), crashed.GetStartedAt(), crashed.GetCompletedAt())
+	stopped := f.getDeployment(t, id.String())
+	if stopped.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED ||
+		stopped.GetStartedAt() != nil || stopped.GetCompletedAt() == nil {
+		t.Fatalf("stopped rollout = status %s started %v completed %v",
+			stopped.GetStatus(), stopped.GetStartedAt(), stopped.GetCompletedAt())
 	}
-	if region := crashed.GetPlacements()[0]; region.GetCompletedAt() == nil {
-		t.Fatalf("crashed region has no end time: %v", region)
+	if region := stopped.GetPlacements()[0]; region.GetCompletedAt() == nil {
+		t.Fatalf("stopped region has no end time: %v", region)
 	}
 
 	if err := restartResource(t, f, f.envID, "", genDb.ScopeWrite); err != nil {
@@ -307,7 +307,7 @@ func TestARolloutThatCrashesBeforeItIsReadyRecordsWhenItEnded(t *testing.T) {
 	}
 }
 
-func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
+func TestADeploymentOutOfRestartsAfterItWasReadyIsDegradedWithNoEndTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
@@ -317,45 +317,45 @@ func TestADeploymentThatCrashesAfterItWasReadyHasNoEndTime(t *testing.T) {
 		t.Fatal("ready deployment has no ready time")
 	}
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
-	crashed := f.getDeployment(t, id.String())
-	if crashed.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
-		!crashed.GetStartedAt().AsTime().Equal(ready.AsTime()) || crashed.GetCompletedAt() != nil ||
-		crashed.GetPlacements()[0].GetCompletedAt() != nil {
-		t.Fatalf("crashed deployment = status %s started %v completed %v region completed %v",
-			crashed.GetStatus(), crashed.GetStartedAt(), crashed.GetCompletedAt(),
-			crashed.GetPlacements()[0].GetCompletedAt())
+	degraded := f.getDeployment(t, id.String())
+	if degraded.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEGRADED ||
+		!degraded.GetStartedAt().AsTime().Equal(ready.AsTime()) || degraded.GetCompletedAt() != nil ||
+		degraded.GetPlacements()[0].GetCompletedAt() != nil {
+		t.Fatalf("degraded deployment = status %s started %v completed %v region completed %v",
+			degraded.GetStatus(), degraded.GetStartedAt(), degraded.GetCompletedAt(),
+			degraded.GetPlacements()[0].GetCompletedAt())
 	}
 }
 
-func TestAReplacedCrashedRolloutStaysCrashedWithItsCrashTime(t *testing.T) {
+func TestAReplacedStoppedRolloutStaysFailedWithItsStopTime(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, stoppedReport())
-	crashedAt := f.getDeployment(t, id.String()).GetCompletedAt()
-	if crashedAt == nil {
-		t.Fatal("crashed rollout has no end time")
+	stoppedAt := f.getDeployment(t, id.String()).GetCompletedAt()
+	if stoppedAt == nil {
+		t.Fatal("stopped rollout has no end time")
 	}
 	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	got := f.getDeployment(t, id.String())
-	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
-		got.GetPlacements()[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_CRASHED {
-		t.Fatalf("replaced crashed rollout = status %s region %s, want crashed",
+	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED ||
+		got.GetPlacements()[0].GetStatus() != deploymentv1.PlacementStatus_PLACEMENT_STATUS_FAILED {
+		t.Fatalf("replaced stopped rollout = status %s region %s, want failed",
 			got.GetStatus(), got.GetPlacements()[0].GetStatus())
 	}
-	if !got.GetCompletedAt().AsTime().Equal(crashedAt.AsTime()) {
-		t.Fatalf("replaced rollout's end time = %v, want the crash at %v", got.GetCompletedAt(), crashedAt)
+	if !got.GetCompletedAt().AsTime().Equal(stoppedAt.AsTime()) {
+		t.Fatalf("replaced rollout's end time = %v, want the stop at %v", got.GetCompletedAt(), stoppedAt)
 	}
 }
 
-func TestAReplacedDeploymentThatCrashedAfterItWasReadyIsSuperseded(t *testing.T) {
+func TestAReplacedDegradedDeploymentIsSuperseded(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Problem: stoppedReport().GetProblem()})
-	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusCrashed {
-		t.Fatalf("deployment = %s, want crashed", got)
+	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusDegraded {
+		t.Fatalf("deployment = %s, want degraded", got)
 	}
 	f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
 	f.reportStatus(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true})
@@ -395,23 +395,23 @@ func (f *deployFixture) reportTo(t *testing.T, clusterID uuid.UUID, report *agen
 	f.agentServer().recordStatus(t.Context(), clusterID, 0, report)
 }
 
-func TestRegionsCrashingBeforeTheyAreReadyEndTheRolloutAtTheFirstCrash(t *testing.T) {
+func TestRegionsStoppedBeforeTheyAreReadyEndTheRolloutAtTheFirstStop(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id, second := twoRegionDeployment(t, f)
 	f.reportTo(t, f.clusterID, stoppedReport())
 	first := f.getDeployment(t, id)
-	if first.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED || first.GetCompletedAt() == nil {
-		t.Fatalf("deployment with one crashed region = status %s completed %v",
+	if first.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED || first.GetCompletedAt() == nil {
+		t.Fatalf("deployment with one stopped region = status %s completed %v",
 			first.GetStatus(), first.GetCompletedAt())
 	}
 	f.reportTo(t, second, stoppedReport())
 	if got := f.getDeployment(t, id).GetCompletedAt(); !got.AsTime().Equal(first.GetCompletedAt().AsTime()) {
-		t.Fatalf("second region's crash moved the end time from %v to %v", first.GetCompletedAt(), got)
+		t.Fatalf("second region's stop moved the end time from %v to %v", first.GetCompletedAt(), got)
 	}
 }
 
-func TestARegionCrashingAfterItWasReadyEndsADeploymentThatNeverWasReady(t *testing.T) {
+func TestARegionOutOfRestartsAfterItWasReadyLeavesTheRolloutOpen(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	id, _ := twoRegionDeployment(t, f)
@@ -425,11 +425,11 @@ func TestARegionCrashingAfterItWasReadyEndsADeploymentThatNeverWasReady(t *testi
 		}
 	}
 	if region.GetStartedAt() == nil || region.GetCompletedAt() != nil {
-		t.Fatalf("region crashed after it was ready = started %v completed %v",
+		t.Fatalf("region out of restarts after it was ready = started %v completed %v",
 			region.GetStartedAt(), region.GetCompletedAt())
 	}
-	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED ||
-		got.GetStartedAt() != nil || got.GetCompletedAt() == nil {
+	if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEPLOYING ||
+		got.GetStartedAt() != nil || got.GetCompletedAt() != nil {
 		t.Fatalf("deployment = status %s started %v completed %v",
 			got.GetStatus(), got.GetStartedAt(), got.GetCompletedAt())
 	}

@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"maps"
-	"strings"
 	"sync"
 	"time"
 
@@ -1080,8 +1079,8 @@ func advanceReportedPlacement(
 	return nil
 }
 
-// transitionCause is why a placement moved: the message events carry and, when the controller
-// stopped the revision, the stop.
+// transitionCause is why a placement moved: the reason and message events carry and, when the
+// controller stopped the revision, the stop.
 type transitionCause struct {
 	reason  string
 	message string
@@ -1090,14 +1089,12 @@ type transitionCause struct {
 	stopped *agentv1.StoppedRevision
 }
 
-// reportCause is why a placement report moves its deployment: the reason the controller stopped
-// the revision, or else the problem it reported.
+// reportCause is why a placement report moves its deployment: the problem the controller
+// reported, which names the reason it stopped the revision when it did.
 func reportCause(report *agentv1.PlacementStatus) transitionCause {
-	reason := report.GetProblem().GetReason()
-	if stop := report.GetStopped().GetReason(); stop != agentv1.StopReason_STOP_REASON_UNSPECIFIED {
-		reason = strings.ToLower(strings.TrimPrefix(stop.String(), "STOP_REASON_"))
+	return transitionCause{
+		reason: report.GetProblem().GetReason(), problem: report.GetProblem(), stopped: report.GetStopped(),
 	}
-	return transitionCause{reason: reason, problem: report.GetProblem(), stopped: report.GetStopped()}
 }
 
 func (c transitionCause) eventMessage() string {
@@ -1146,18 +1143,14 @@ func deploymentStatusEvent(row deploymentStatusChange) (string, bool) {
 	if row.Status == row.PreviousStatus {
 		return "", false
 	}
-	switch row.Status {
-	case genDb.DeploymentStatusFailed:
+	if row.Status == genDb.DeploymentStatusFailed {
 		return events.DeploymentFailed, true
-	case genDb.DeploymentStatusCrashed:
-		return events.DeploymentCrashed, true
-	default:
-		return "", false
 	}
+	return "", false
 }
 
 // recordDeploymentStatus recomputes a deployment's aggregate status from its placements and
-// records deployment.failed or deployment.crashed on that transition.
+// records deployment.failed on that transition.
 func recordDeploymentStatus(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -1194,12 +1187,10 @@ func recordDeploymentEvent(
 		return fmt.Errorf("list deployment placements: %w", err)
 	}
 	failed := status.Status == genDb.DeploymentStatusFailed
-	crashed := status.Status == genDb.DeploymentStatusCrashed
 	regions := []string{}
 	for _, placement := range placements {
 		if placement.Status == genDb.PlacementStatusCanceled ||
-			failed && placement.Status != genDb.PlacementStatusFailed ||
-			crashed && placement.Status != genDb.PlacementStatusCrashed {
+			failed && placement.Status != genDb.PlacementStatusFailed {
 			continue
 		}
 		regions = append(regions, placement.Region)

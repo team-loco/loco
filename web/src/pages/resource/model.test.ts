@@ -318,7 +318,7 @@ describe("tookMs", () => {
 
 	test("a finished deployment with no ready or end time took until its last change", () => {
 		const dep = create(DeploymentSchema, {
-			status: DeploymentStatus.CRASHED,
+			status: DeploymentStatus.FAILED,
 			createdAt: at(1_000),
 			updatedAt: at(204_000),
 		});

@@ -49,11 +49,11 @@ func newDeploymentListCmd() *cobra.Command {
 deployment in the workspace's environment. --env or LOCO_ENV names the environment; a workspace
 with a single environment uses it.
 
---status is one of building, deploying, running, failed, canceled, superseded, degraded, crashed.
+--status is one of building, deploying, running, failed, canceled, superseded, degraded.
 
 Examples:
   loco deployment list myapp
-  loco deployment list --status failed --status crashed -n 50
+  loco deployment list --status failed --status degraded -n 50
   loco deployment list myapp -o json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

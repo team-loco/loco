@@ -23,6 +23,7 @@ func TestNextPlacementStatus(t *testing.T) {
 	unproven := &agentv1.StoppedRevision{
 		PlacementRevision: 2, Reason: agentv1.StopReason_STOP_REASON_RESTARTS_EXHAUSTED, Restarts: 6, Rollout: true,
 	}
+	restartsExhausted := &agentv1.ProblemReport{Reason: string(loco.ProblemRestartsExhausted)}
 	for _, tt := range []struct {
 		name           string
 		previous, want genDb.PlacementStatus
@@ -58,17 +59,17 @@ func TestNextPlacementStatus(t *testing.T) {
 			&agentv1.PlacementStatus{Stopped: unproven}},
 		{"stopped before it proved itself", genDb.PlacementStatusRunning, genDb.PlacementStatusFailed,
 			&agentv1.PlacementStatus{Stopped: unproven}},
-		{"stopped while running", genDb.PlacementStatusRunning, genDb.PlacementStatusCrashed,
+		{"stopped while running", genDb.PlacementStatusRunning, genDb.PlacementStatusFailed,
 			&agentv1.PlacementStatus{Stopped: stopped}},
-		{"stopped while degraded", genDb.PlacementStatusDegraded, genDb.PlacementStatusCrashed,
+		{"stopped while degraded", genDb.PlacementStatusDegraded, genDb.PlacementStatusFailed,
 			&agentv1.PlacementStatus{Stopped: stopped}},
-		{"crashed stays", genDb.PlacementStatusCrashed, genDb.PlacementStatusCrashed,
+		{"stopped stays failed", genDb.PlacementStatusFailed, genDb.PlacementStatusFailed,
 			&agentv1.PlacementStatus{Stopped: stopped}},
-		{"restarts used up after deploying", genDb.PlacementStatusRunning, genDb.PlacementStatusCrashed,
-			&agentv1.PlacementStatus{Available: true, Problem: &agentv1.ProblemReport{
-				Reason: string(loco.ProblemRestartsExhausted),
-			}}},
-		{"a deployed revision recovers from used-up restarts", genDb.PlacementStatusCrashed,
+		{"restarts used up after deploying", genDb.PlacementStatusRunning, genDb.PlacementStatusDegraded,
+			&agentv1.PlacementStatus{Available: true, Problem: restartsExhausted}},
+		{"used-up restarts outrank health", genDb.PlacementStatusRunning, genDb.PlacementStatusDegraded,
+			&agentv1.PlacementStatus{Available: true, Healthy: true, Problem: restartsExhausted}},
+		{"a deployed revision recovers from used-up restarts", genDb.PlacementStatusDegraded,
 			genDb.PlacementStatusRunning, &agentv1.PlacementStatus{Available: true, Healthy: true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,7 +90,6 @@ func TestDeploymentStatusMapping(t *testing.T) {
 		{genDb.DeploymentStatusDeploying, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEPLOYING, false},
 		{genDb.DeploymentStatusRunning, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING, false},
 		{genDb.DeploymentStatusDegraded, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_DEGRADED, false},
-		{genDb.DeploymentStatusCrashed, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CRASHED, false},
 		{genDb.DeploymentStatusFailed, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED, false},
 		{genDb.DeploymentStatusCanceled, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_CANCELED, true},
 		{genDb.DeploymentStatusSuperseded, deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_SUPERSEDED, true},
