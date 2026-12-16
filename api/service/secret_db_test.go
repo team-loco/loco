@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -232,4 +233,37 @@ func rollbackOnCleanup(t *testing.T, tx pgx.Tx) {
 			t.Logf("rollback: %v", err)
 		}
 	})
+}
+
+const changedSecret = "CHANGED_SECRET"
+
+func TestASecretWrittenAfterAnEarlierStartedTransactionCountsAsChangedSinceThen(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	writer, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(t.Context()) }()
+	if _, err = writer.Exec(t.Context(), `SELECT 1`); err != nil {
+		t.Fatal(err)
+	}
+	var placed time.Time
+	if err = f.pool.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&placed); err != nil {
+		t.Fatal(err)
+	}
+	queries := f.queries
+	f.queries = genDb.New(writer)
+	f.upsert(t, []string{changedSecret}, []int32{1})
+	f.queries = queries
+	if err = writer.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := f.queries.SecretsChangedSince(t.Context(), genDb.SecretsChangedSinceParams{
+		EnvironmentID: f.environmentID, Names: []string{changedSecret}, Since: placed,
+	})
+	if err != nil || !changed {
+		t.Fatalf("changed since %s = %v, %v; want true", placed, changed, err)
+	}
 }

@@ -525,7 +525,7 @@ func (q *Queries) SetLockTimeout(ctx context.Context, timeout string) error {
 
 const upsertSecrets = `-- name: UpsertSecrets :exec
 INSERT INTO secrets (environment_id, name, version, nonce, ciphertext, format_version,
-                     created_by_audit_id, updated_by_audit_id)
+                     created_by_audit_id, updated_by_audit_id, updated_at)
 SELECT $1,
        unnest($2::text[]),
        unnest($3::int[]),
@@ -533,14 +533,15 @@ SELECT $1,
        unnest($5::bytea[]),
        unnest($6::smallint[]),
        $7,
-       $7
+       $7,
+       clock_timestamp()
 ON CONFLICT (environment_id, name) DO UPDATE
 SET version = EXCLUDED.version,
     nonce = EXCLUDED.nonce,
     ciphertext = EXCLUDED.ciphertext,
     format_version = EXCLUDED.format_version,
     updated_by_audit_id = EXCLUDED.updated_by_audit_id,
-    updated_at = NOW()
+    updated_at = clock_timestamp()
 `
 
 type UpsertSecretsParams struct {

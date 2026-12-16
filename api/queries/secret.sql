@@ -62,7 +62,7 @@ SELECT EXISTS (
 
 -- name: UpsertSecrets :exec
 INSERT INTO secrets (environment_id, name, version, nonce, ciphertext, format_version,
-                     created_by_audit_id, updated_by_audit_id)
+                     created_by_audit_id, updated_by_audit_id, updated_at)
 SELECT sqlc.arg(environment_id),
        unnest(sqlc.arg(names)::text[]),
        unnest(sqlc.arg(versions)::int[]),
@@ -70,14 +70,15 @@ SELECT sqlc.arg(environment_id),
        unnest(sqlc.arg(ciphertexts)::bytea[]),
        unnest(sqlc.arg(format_versions)::smallint[]),
        sqlc.arg(audit_id),
-       sqlc.arg(audit_id)
+       sqlc.arg(audit_id),
+       clock_timestamp()
 ON CONFLICT (environment_id, name) DO UPDATE
 SET version = EXCLUDED.version,
     nonce = EXCLUDED.nonce,
     ciphertext = EXCLUDED.ciphertext,
     format_version = EXCLUDED.format_version,
     updated_by_audit_id = EXCLUDED.updated_by_audit_id,
-    updated_at = NOW();
+    updated_at = clock_timestamp();
 
 -- name: DeleteSecrets :many
 DELETE FROM secrets
