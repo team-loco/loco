@@ -19,6 +19,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/charmbracelet/x/ansi"
 
 	"connectrpc.com/connect/v2"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
@@ -187,27 +188,53 @@ func TestUserAgentNamesTheCLIVersionSystemAndHost(t *testing.T) {
 	}
 }
 
+var deviceLoginStarted = &authv1.StartDeviceLoginResponse{
+	UserCode:                "ABCD-EFGH",
+	VerificationUri:         "https://loco.test/device",
+	VerificationUriComplete: "https://loco.test/device?code=ABCD-EFGH",
+	ExpiresIn:               600,
+}
+
 func TestDeviceLoginCopiesUserCode(t *testing.T) {
-	const code = "ABCD-EFGH"
-	m := initialModel(code, "https://loco.test/device", func() tea.Msg { return authSuccessMsg{} })
+	m := initialModel(deviceLoginStarted, time.Now(), func() tea.Msg { return authSuccessMsg{} })
 	msgs, ok := m.Init()().(tea.BatchMsg)
 	if !ok {
 		t.Fatal("device login did not initialize a batch of commands")
 	}
 	for _, cmd := range msgs {
-		if reflect.DeepEqual(cmd(), tea.SetClipboard(code)()) {
+		if reflect.DeepEqual(cmd(), tea.SetClipboard(deviceLoginStarted.GetUserCode())()) {
 			return
 		}
 	}
 	t.Fatal("device login did not request copying the user code")
 }
 
-func TestDeviceLoginShowsClipboardConfirmation(t *testing.T) {
-	const code = "ABCD-EFGH"
-	view := initialModel(code, "https://loco.test/device", nil).View()
-	for _, text := range []string{code, "Code already copied to clipboard."} {
-		if !strings.Contains(view.Content, text) {
-			t.Fatalf("device login view does not contain %q: %s", text, view.Content)
+func TestDeviceLoginShowsCodeLinksAndTimeLeft(t *testing.T) {
+	expiresAt := time.Now().Add(9*time.Minute + 30*time.Second)
+	view := ansi.Strip(initialModel(deviceLoginStarted, expiresAt, nil).View().Content)
+	for _, text := range []string{
+		deviceLoginStarted.GetUserCode(),
+		deviceLoginStarted.GetVerificationUri(),
+		deviceLoginStarted.GetVerificationUriComplete(),
+		"Copied to the clipboard",
+		"The code expires in 9:30.",
+	} {
+		if !strings.Contains(view, text) {
+			t.Fatalf("device login view does not contain %q: %s", text, view)
+		}
+	}
+}
+
+func TestTimeLeft(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[time.Duration]string{
+		10 * time.Minute:       "10:00",
+		65*time.Second + 400e6: "1:05",
+		9 * time.Second:        "0:09",
+		-time.Second:           "0:00",
+	} {
+		if got := timeLeft(in); got != want {
+			t.Errorf("timeLeft(%s) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -70,10 +70,11 @@ func (o *fakeAuthService) StartDeviceLogin(
 		return nil, err
 	}
 	resp := &authv1.StartDeviceLoginResponse{
-		DeviceCode:      fakeDeviceCode,
-		UserCode:        fakeUserCode,
-		VerificationUri: fakeVerificationURI,
-		ExpiresIn:       fakeApprovedExpiresIn,
+		DeviceCode:              fakeDeviceCode,
+		UserCode:                fakeUserCode,
+		VerificationUri:         fakeVerificationURI,
+		VerificationUriComplete: fakeVerificationURI + "?code=" + fakeUserCode,
+		ExpiresIn:               fakeApprovedExpiresIn,
 	}
 	if f.deviceLogin == deviceLoginExpired {
 		resp.ExpiresIn = fakeExpiredExpiresIn

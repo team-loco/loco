@@ -203,12 +203,14 @@ func deviceLogin(
 	if err != nil {
 		return nil, err
 	}
-	expiresIn := time.Duration(started.GetExpiresIn()) * time.Second
-	pollCtx, cancelPoll := context.WithTimeout(ctx, expiresIn)
+	expiresAt := time.Now().Add(time.Duration(started.GetExpiresIn()) * time.Second)
+	pollCtx, cancelPoll := context.WithDeadline(ctx, expiresAt)
 	defer cancelPoll()
 
 	if !interactive {
-		fmt.Printf("Open %s and enter the code %s\n", started.GetVerificationUri(), started.GetUserCode())
+		fmt.Printf("Open %s to approve this sign-in,\n", started.GetVerificationUriComplete())
+		fmt.Printf("or open %s and enter the code %s\n", started.GetVerificationUri(), started.GetUserCode())
+		fmt.Printf("The code expires at %s.\n", expiresAt.Format(time.Kitchen))
 		fmt.Println("Waiting for approval...")
 		return pollDeviceTokens(ctx, pollCtx, authClient, started)
 	}
@@ -221,7 +223,7 @@ func deviceLogin(
 		return authSuccessMsg{Tokens: tokens}
 	}
 
-	fm, err := tea.NewProgram(initialModel(started.GetUserCode(), started.GetVerificationUri(), poll)).Run()
+	fm, err := tea.NewProgram(initialModel(started, expiresAt, poll)).Run()
 	if err != nil {
 		return nil, err
 	}
