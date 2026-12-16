@@ -95,6 +95,9 @@ func (p *Platform) up(ctx context.Context) error {
 	if err := p.resetClusterState(ctx); err != nil {
 		return err
 	}
+	if err := p.reachBuckets(ctx); err != nil {
+		return err
+	}
 	logf("Starting the API, signing in and enrolling the cluster")
 	p.Webhook = startWebhookReceiver()
 	if err := p.StartAPI(ctx); err != nil {
@@ -119,10 +122,8 @@ func (p *Platform) up(ctx context.Context) error {
 			return err
 		}
 	}
-	if p.Observability || p.ApplicationFallback {
-		if err := p.forwardGateway(ctx); err != nil {
-			return err
-		}
+	if err := p.forwardGateway(ctx); err != nil {
+		return err
 	}
 	if err := p.startObsProxy(ctx); err != nil {
 		return err
@@ -514,6 +515,13 @@ exec nginx -c /tmp/e2e-nginx.conf -g 'daemon off;'`,
 			return err
 		}
 	}
+	if p.Buckets {
+		p.AWSCLIImage = host + "/aws-cli:e2e"
+		cli := fromImage(p.root, "tests/e2e/fixtures/aws-cli/Dockerfile")
+		if err = mirrorImage(ctx, cli, p.AWSCLIImage, target, nil); err != nil {
+			return err
+		}
+	}
 	alias := p.composeProject + "-public-image:5000"
 	if p.Builds {
 		if err = p.mirrorBaseImages(ctx, host, alias, target); err != nil {
@@ -583,8 +591,12 @@ func (p *Platform) resetClusterState(ctx context.Context) error {
 	return err
 }
 
-// forwardGateway forwards the Envoy proxy Service to the host for requests from the tests.
+// forwardGateway forwards the Envoy proxy Service to the host for requests from the tests, in the
+// shards that send them.
 func (p *Platform) forwardGateway(ctx context.Context) error {
+	if !p.Observability && !p.ApplicationFallback && !p.Buckets {
+		return nil
+	}
 	service, err := p.Kubectl(ctx, "-n", locoNamespace, "get", "services", "-l", gatewaySelector, "-o", "name")
 	if err != nil {
 		return err

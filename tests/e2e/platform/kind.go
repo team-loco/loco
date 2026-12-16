@@ -3,9 +3,7 @@ package platform
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -195,6 +193,10 @@ func (p *Platform) installWorker(ctx context.Context, images *images, collectors
 	if p.Observability {
 		args = append(args, setFlag, "global.exporter.ingestToken.enabled=true")
 	}
+	if p.Buckets {
+		args = append(args, "--values", filepath.Join(p.root, "tests", "e2e", "bucket-values.yaml"),
+			setFlag, "objectStore.existingTLSSecret="+gatewayTLSSecret)
+	}
 	if p.RegistryToken {
 		args = append(
 			args,
@@ -272,12 +274,20 @@ func (p *Platform) agentVariable(name string) string {
 	return ""
 }
 
+// gatewayTLSSecret makes the run's gateway certificate once, so processes that trust it keep
+// trusting it when the worker chart is installed again, and stores it in the gateway's Secret.
 func (p *Platform) gatewayTLSSecret(ctx context.Context) error {
 	key := filepath.Join(p.dir, "gateway-tls.key")
-	cert := filepath.Join(p.dir, "gateway-tls.crt")
+	cert := p.gatewayCertificate()
+	if p.gatewayCertMade {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(cert), 0o750); err != nil {
+		return err
+	}
 	if _, err := p.Command(ctx, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
 		"-subj", "/CN=*."+appDomain,
-		"-addext", "subjectAltName=DNS:*."+appDomain,
+		"-addext", "subjectAltName=DNS:*."+appDomain+",DNS:*.s3."+clusterRegion+"."+appDomain,
 		"-keyout", key, "-out", cert); err != nil {
 		return err
 	}
@@ -286,7 +296,11 @@ func (p *Platform) gatewayTLSSecret(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return p.Apply(ctx, secret)
+	if err := p.Apply(ctx, secret); err != nil {
+		return err
+	}
+	p.gatewayCertMade = true
+	return nil
 }
 
 const setFlag = "--set"
@@ -305,13 +319,9 @@ func (p *Platform) GatewayHTTPS(ctx context.Context, host, path string) (int, er
 }
 
 func (p *Platform) GatewayHTTPSResponse(ctx context.Context, host, path string) (*http.Response, error) {
-	pem, err := os.ReadFile(filepath.Join(p.dir, "gateway-tls.crt"))
+	roots, err := p.gatewayRoots()
 	if err != nil {
 		return nil, err
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(pem) {
-		return nil, errors.New("the gateway certificate is not PEM")
 	}
 	client := http.Client{
 		Timeout: 10 * time.Second,

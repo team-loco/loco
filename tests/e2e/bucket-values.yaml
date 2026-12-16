@@ -1,0 +1,16 @@
+# The shared object store on the one kind node: one pod with two disks, which share the node's device.
+objectStore:
+  enabled: true
+  nodes: 1
+  disksPerNode: 2
+  allowSharedDevice: true
+  diskSize: 1Gi
+  # Small enough that a 1.3-CPU build pod still fits the 4-CPU node.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  # Bucket usage reaches the API within a test's wait.
+  metricsIntervalSeconds: 15
