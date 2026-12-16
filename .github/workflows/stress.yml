@@ -2,6 +2,9 @@ name: Stress
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
   schedule:
     - cron: "41 9 * * *"
   workflow_dispatch:

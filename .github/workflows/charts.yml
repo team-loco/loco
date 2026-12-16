@@ -2,6 +2,9 @@ name: Charts
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
     inputs:
       images:
         description: Prebuilt images, with * standing for the image name; empty builds them here.
@@ -68,13 +71,9 @@ jobs:
         with:
           go-cache: e2e
           image-cache: true
-      - uses: ./.github/actions/registry-login
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        with:
-          registry: docker.io
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
+          dockerhub-login: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/registry-login
         if: inputs.images != ''
         with:

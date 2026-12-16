@@ -4,6 +4,9 @@ name: Publish a Docker image
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
     inputs:
       image_name:
         required: true

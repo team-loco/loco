@@ -171,6 +171,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/auth-conformance.yml
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   buf:
     name: Buf
@@ -190,7 +192,8 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/charts.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -201,7 +204,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/controller-helm-chart.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   docker:
     name: Docker
@@ -212,7 +216,8 @@ jobs:
       packages: read
       security-events: write
     uses: ./.github/workflows/docker.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -242,7 +247,8 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       shards: ${{ needs.changes.outputs.e2e-shards }}
       images: ${{ needs.images.outputs.images }}
@@ -255,7 +261,8 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e-installation.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -266,6 +273,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/go-lint-and-test.yml
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       modules: ${{ needs.changes.outputs.go-modules }}
 
@@ -285,7 +294,8 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/images.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   obs-chart:
     name: Observability Chart
@@ -294,6 +304,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/obs-chart.yml
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   osv:
     name: OSV
@@ -305,7 +317,8 @@ jobs:
       packages: read
       security-events: write
     uses: ./.github/workflows/osv.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -341,7 +354,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/web.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   workflows:
     name: Workflows
@@ -443,7 +457,8 @@ jobs:
             image: ui
             tag_suffix: -staging
     uses: ./.github/workflows/build-push.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       image_name: ${{ github.repository }}-${{ matrix.image }}
       tag_suffix: ${{ matrix.tag_suffix || '' }}
@@ -452,11 +467,12 @@ jobs:
   stress:
     name: Stress
     needs: [changes, gate]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.go-lint-and-test == 'true' }}
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.fork == false && needs.changes.outputs.go-lint-and-test == 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/stress.yml
-    secrets: inherit
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   pass-markers:
     name: Pass Marker ${{ matrix.check }}
