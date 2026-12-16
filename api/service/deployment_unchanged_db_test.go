@@ -2,10 +2,12 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
@@ -22,14 +24,20 @@ func (f *buildFixture) deployRunning(t *testing.T) uuid.UUID {
 	buildID := f.queued(t)
 	id := deployBuildWith(t, f, buildID, sameRegionSpec)
 	f.succeedWith(t, buildID, testImageDigest)
-	p := f.placement(t, f.clusterID)
-	f.agentServer().recordStatus(f.ctx, f.clusterID, 0, &agentv1.PlacementStatus{
-		PlacementId: p.ID.String(), ObservedRevision: p.DesiredRevision, Available: true, Healthy: true, Deployed: true,
-	})
+	f.reportDeployed(t)
 	if got := f.deploymentStatus(t, id); got != genDb.DeploymentStatusRunning {
 		t.Fatalf("first deployment status = %s", got)
 	}
 	return id
+}
+
+// reportDeployed reports the placement's current revision available, healthy and deployed.
+func (f *buildFixture) reportDeployed(t *testing.T) {
+	t.Helper()
+	p := f.placement(t, f.clusterID)
+	f.agentServer().recordStatus(f.ctx, f.clusterID, 0, &agentv1.PlacementStatus{
+		PlacementId: p.ID.String(), ObservedRevision: p.DesiredRevision, Available: true, Healthy: true, Deployed: true,
+	})
 }
 
 func (f *buildFixture) succeedWith(t *testing.T, buildID, digest string) {
@@ -185,15 +193,6 @@ func TestADeployKeepsTheRegionWhenNothingItRunsChanged(t *testing.T) {
 				setSecret(t, f, "2 hours")
 			},
 		},
-		{
-			name: "a secret that changed before the region restarted",
-			before: func(t *testing.T, f *buildFixture) {
-				t.Helper()
-				readSecret(t, f)
-				setSecret(t, f, "30 minutes")
-				f.exec(t, `UPDATE placements SET restarted_at = now() - interval '10 minutes' WHERE resource_id = $1`)
-			},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -208,6 +207,26 @@ func TestADeployKeepsTheRegionWhenNothingItRunsChanged(t *testing.T) {
 			requireKeptRunning(t, f, running, next, revision)
 		})
 	}
+}
+
+func TestADeployKeepsARestartedRegionThatReadsASecretChangedBeforeTheRestart(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	running := f.deployRunning(t)
+	buildID := f.queued(t)
+	next := deployBuildWith(t, f, buildID, sameRegionSpec)
+	readSecret(t, f)
+	setSecret(t, f, "30 minutes")
+	if _, err := f.queries.RestartResourcePlacements(f.ctx, genDb.RestartResourcePlacementsParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, RestartTime: placementRestartTime(time.Now()),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.reportDeployed(t)
+	revision := f.placement(t, f.clusterID).DesiredRevision
+	f.succeedWith(t, buildID, testImageDigest)
+
+	requireKeptRunning(t, f, running, next, revision)
 }
 
 func TestADeployRollsOutWhenTheRegionWouldChange(t *testing.T) {
@@ -361,5 +380,32 @@ func TestARedeployOfTheRunningImageRollsOut(t *testing.T) {
 	next := uuid.MustParse(response.GetDeploymentId())
 	if p := f.placement(t, f.clusterID); p.DeploymentID == nil || *p.DeploymentID != next {
 		t.Fatalf("placement deployment = %v, want the redeploy %s", p.DeploymentID, next)
+	}
+}
+
+func TestUnchangedDeploymentsLeaveStartedDeploymentsInTheHistory(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	f.setLimit(t, limits.DeploymentHistory, 3)
+	older := f.seedDeployment(t, f.otherCluster, testRegion, "superseded", "5 days")
+	f.deployRunning(t)
+	const deploys = 5
+	unchanged := make([]uuid.UUID, 0, deploys)
+	for range deploys {
+		buildID := f.queued(t)
+		unchanged = append(unchanged, deployBuildWith(t, f, buildID, sameRegionSpec))
+		f.succeedWith(t, buildID, testImageDigest)
+	}
+
+	if !f.deploymentExists(t, older) {
+		t.Error("unchanged deployments pushed a started deployment out of the history")
+	}
+	if f.deploymentExists(t, unchanged[0]) {
+		t.Error("the oldest unchanged deployment past the history limit survived")
+	}
+	for _, id := range unchanged[1:] {
+		if !f.deploymentExists(t, id) {
+			t.Errorf("unchanged deployment %s within the history limit was deleted", id)
+		}
 	}
 }

@@ -181,7 +181,8 @@ WITH finished AS (
            $5::uuid
     FROM placements p WHERE p.pending_deployment_id = $1 AND p.cluster_id = $2
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
-        snapshot = EXCLUDED.snapshot, superseded_by = EXCLUDED.superseded_by
+        snapshot = EXCLUDED.snapshot,
+        superseded_by = COALESCE(EXCLUDED.superseded_by, deployment_region_results.superseded_by)
 )
 , unused AS (
     DELETE FROM placements p WHERE p.pending_deployment_id = $1
@@ -1468,10 +1469,18 @@ func (q *Queries) PreviousRunningDeploymentForCluster(ctx context.Context, arg P
 const pruneDeploymentHistory = `-- name: PruneDeploymentHistory :execrows
 DELETE FROM deployment_requests d
 WHERE d.id IN (
-    SELECT old.id FROM deployments old
-    WHERE old.resource_id = $1 AND old.environment_id = $2
-    ORDER BY old.created_at DESC, old.id DESC
-    OFFSET $3::int
+    SELECT ranked.id FROM (
+        SELECT old.id, row_number() OVER (
+            PARTITION BY EXISTS (
+                SELECT 1 FROM deployment_region_results r JOIN deployment_requests kept ON kept.id = r.superseded_by
+                WHERE r.deployment_id = old.id AND kept.created_at < old.created_at
+            )
+            ORDER BY old.created_at DESC, old.id DESC
+        ) AS newer
+        FROM deployment_requests old
+        WHERE old.resource_id = $1 AND old.environment_id = $2
+    ) ranked
+    WHERE ranked.newer > $3::int
 )
   AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text, d.started_at)
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id)
@@ -1485,6 +1494,8 @@ type PruneDeploymentHistoryParams struct {
 
 // Deletes the resource's deployments in the environment past the newest keep, except unfinished
 // ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
+// Deployments left superseded by an older one, a deploy of what a region already runs, count toward
+// their own newest keep.
 func (q *Queries) PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneDeploymentHistory, arg.ResourceID, arg.EnvironmentID, arg.Keep)
 	if err != nil {

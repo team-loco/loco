@@ -83,7 +83,8 @@ WITH finished AS (
            sqlc.narg(superseded_by)::uuid
     FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id) AND p.cluster_id = sqlc.arg(cluster_id)
     ON CONFLICT (deployment_id,region) DO UPDATE SET outcome = EXCLUDED.outcome, completed_at = EXCLUDED.completed_at,
-        snapshot = EXCLUDED.snapshot, superseded_by = EXCLUDED.superseded_by
+        snapshot = EXCLUDED.snapshot,
+        superseded_by = COALESCE(EXCLUDED.superseded_by, deployment_region_results.superseded_by)
 )
 , unused AS (
     DELETE FROM placements p WHERE p.pending_deployment_id = sqlc.arg(deployment_id)
@@ -353,12 +354,22 @@ WHERE d.id = $1;
 -- name: PruneDeploymentHistory :execrows
 -- Deletes the resource's deployments in the environment past the newest keep, except unfinished
 -- ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
+-- Deployments left superseded by an older one, a deploy of what a region already runs, count toward
+-- their own newest keep.
 DELETE FROM deployment_requests d
 WHERE d.id IN (
-    SELECT old.id FROM deployments old
-    WHERE old.resource_id = sqlc.arg(resource_id) AND old.environment_id = sqlc.arg(environment_id)
-    ORDER BY old.created_at DESC, old.id DESC
-    OFFSET sqlc.arg(keep)::int
+    SELECT ranked.id FROM (
+        SELECT old.id, row_number() OVER (
+            PARTITION BY EXISTS (
+                SELECT 1 FROM deployment_region_results r JOIN deployment_requests kept ON kept.id = r.superseded_by
+                WHERE r.deployment_id = old.id AND kept.created_at < old.created_at
+            )
+            ORDER BY old.created_at DESC, old.id DESC
+        ) AS newer
+        FROM deployment_requests old
+        WHERE old.resource_id = sqlc.arg(resource_id) AND old.environment_id = sqlc.arg(environment_id)
+    ) ranked
+    WHERE ranked.newer > sqlc.arg(keep)::int
 )
   AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text, d.started_at)
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);

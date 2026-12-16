@@ -473,6 +473,8 @@ type Querier interface {
 	PruneBuildHistory(ctx context.Context, arg PruneBuildHistoryParams) (int64, error)
 	// Deletes the resource's deployments in the environment past the newest keep, except unfinished
 	// ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
+	// Deployments left superseded by an older one, a deploy of what a region already runs, count toward
+	// their own newest keep.
 	PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error)
 	// Deletes the job's finished and missed runs in the environment past the newest keep of them,
 	// except each region's newest run that decided its status.

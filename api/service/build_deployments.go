@@ -250,15 +250,24 @@ func (c candidate) rendersAs(placement genDb.Placement, region string) (bool, er
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", errDesiredSpec, err)
 	}
-	var next, current any
+	var next, current map[string]map[string]any
 	if err = json.Unmarshal(payload, &next); err != nil {
 		return false, fmt.Errorf("decode rendered payload: %w", err)
 	}
 	if err = json.Unmarshal(placement.DesiredSpec, &current); err != nil {
 		return false, fmt.Errorf("decode placement payload: %w", err)
 	}
+	// A restart stamps the placement's payload, and placing a deployment there keeps the stamp.
+	if restartedAt, restarted := current[placementAppSpec][placementRestartedAt]; restarted {
+		next[placementAppSpec][placementRestartedAt] = restartedAt
+	}
 	return reflect.DeepEqual(next, current), nil
 }
+
+const (
+	placementAppSpec     = "app_spec"
+	placementRestartedAt = "restartedAt"
+)
 
 // rollsOutOnlyChanges is whether deployments with the trigger skip the regions they would not change.
 func rollsOutOnlyChanges(trigger genDb.DeploymentTrigger) bool {
