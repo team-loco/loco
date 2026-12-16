@@ -1,9 +1,10 @@
 import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ClusterNodes } from "@/pages/system/ClusterNodes";
+import { showTitlesAsTooltips } from "@/lib/title-tooltip";
 import { renderConsole } from "../fixture";
 import { systemApi } from "./system-fixture";
 
@@ -146,8 +147,48 @@ test("workspace namespaces show the workspace and environment and the namespace 
 	const tip = page.getByRole("tooltip");
 	await expect.element(tip.getByText("shop / production", { exact: true })).toBeVisible();
 	await expect.element(tip).toMatchTextContent("loco-ws-bbb-prod");
-	await table.getByRole("button", { name: "shop / production", exact: true }).nth(1).hover();
-	await expect.element(page.getByRole("tooltip")).toMatchTextContent("loco-ws-bbb-prod");
 	await tiles.nth(1).click();
 	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.workspaceId).toBe("ws-b");
+});
+
+beforeAll(showTitlesAsTooltips);
+
+test("a truncated workspace name shows one tooltip with the label and the namespace", async () => {
+	const long = "a-workspace-name-far-too-long-to-fit-in-the-namespace-column-of-the-reservation-table-at-any-width";
+	const row = {
+		id: "loco-ws-long",
+		name: "loco-ws-long",
+		workspaceName: long,
+		environmentName: "production",
+		kind: "namespace",
+		cpuMillicores: 500n,
+		memoryBytes: 1024n ** 3n,
+		pods: 1,
+	};
+	const api = systemApi().on(ClusterAdminService, {
+		listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
+		listClusterNodes: () => ({
+			nodes: [node("node-a")],
+			totalCount: 1,
+			sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
+		}),
+		getNodeAllocations: (request) => ({
+			node: node(request.node),
+			sample: { id: request.sampleId, reportedAt: timestampFromMs(at) },
+			top: [row],
+			consumers: [row],
+			totalCount: 1,
+			memory: request.memory,
+		}),
+	});
+	await page.viewport(1440, 1000);
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	const cell = page
+		.getByRole("table", { name: "Reservations", exact: true })
+		.getByRole("button", { name: `${long} / production` });
+	await cell.hover();
+	const tip = () => document.querySelector('[data-slot="tooltip-content"]')?.textContent;
+	await expect.poll(tip).toBe(`${long} / productionloco-ws-long`);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	expect(document.getElementById("loco-tip")?.classList.contains("on")).toBe(false);
 });
