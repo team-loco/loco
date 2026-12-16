@@ -112,7 +112,7 @@ function JobForm({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 	const settings: JobSettings = {
 		schedule: "",
 		timeZone: "UTC",
-		regions: defaultRegions(regions, config.defaultRegion),
+		regions: defaultRegions(config.defaultRegion),
 		cpu: defaults.cpu,
 		memory: defaults.memory,
 		command: [],

@@ -11,7 +11,6 @@ fakeapi built app Dockerfile .
 fakeapi uploaded Dockerfile
 fakeapi uploaded main.go
 fakeapi called GetConfig
-fakeapi called ListRegions 'Bearer test-token'
 
 # a domain needs a port.
 ! exec loco deploy --domain app.onloco.test --yes

@@ -3,13 +3,7 @@ import { functionalUpdate, type ColumnSort, type Updater } from "@tanstack/react
 import { parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
 import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import {
-	ResourceStatus,
-	ResourceType,
-	type RegionInfo,
-	type Resource,
-	type ResourceFacets,
-} from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, ResourceType, type Resource, type ResourceFacets } from "@gen/loco/resource/v1/resource_pb";
 
 import { configuredBucket } from "@/lib/bucket";
 import { jobSchedule } from "@/lib/job";
@@ -196,7 +190,6 @@ export function draftRows(
 	drafts: readonly Draft[],
 	environmentId: string,
 	defaults: ServiceSizing | undefined,
-	regions: readonly RegionInfo[],
 	defaultRegion: string,
 ): DraftRow[] {
 	return drafts.map((draft) => {
@@ -204,7 +197,7 @@ export function draftRows(
 		return {
 			draft,
 			environmentId,
-			regions: draftRegions(draft, regions, defaultRegion),
+			regions: draftRegions(draft, defaultRegion),
 			cells: new Map(),
 			deployments: [],
 			replicas: size === undefined ? null : { min: size.replicas, max: size.replicas },

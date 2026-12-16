@@ -89,10 +89,9 @@ func buildQuickDeploy(cmd *cobra.Command, names []string, t cmdutil.Target) (*lo
 		return nil, nil, err
 	}
 	if region == "" {
-		ctx := cmd.Context()
-		region, err = fetchDefaultRegion(ctx, t, config.GetDefaultRegion())
-		if err != nil {
-			return nil, nil, err
+		region = config.GetDefaultRegion()
+		if region == "" {
+			return nil, nil, fmt.Errorf("%w, or pass --region", errNoDefaultRegion)
 		}
 	}
 	domain, err := quickDomain(cmd, t, name, region, port != nil)
