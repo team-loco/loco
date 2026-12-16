@@ -1,0 +1,43 @@
+# --region deploys to that region, not the platform's default region.
+fakeapi resource api
+fakeapi plan plan.json
+cd app
+exec loco deploy --name api --region us-va-1 --dockerfile Dockerfile --context . --yes
+fakeapi planned ../want.yaml
+! exists loco.yaml
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/Dockerfile --
+FROM scratch
+COPY main.go /
+-- app/main.go --
+package main
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "api", "needsDeploy": true}
+  ]
+}
+-- want.yaml --
+partial: api
+services:
+  api:
+    context: .
+    dockerfile: Dockerfile
+    regions:
+      us-va-1:
+        cpu: 100m
+        memory: 256Mi
+        replicas:
+          max: 2
+          min: 1
+version: 1
